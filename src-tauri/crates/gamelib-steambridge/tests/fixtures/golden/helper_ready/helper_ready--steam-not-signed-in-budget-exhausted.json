@@ -1,0 +1,1733 @@
+{
+  "family": "helper_ready",
+  "case": "helper_ready--steam-not-signed-in-budget-exhausted",
+  "tag": "helper-steam-wait",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "ensure",
+      "input": {
+        "appId": "206060",
+        "offline": false
+      },
+      "result": {
+        "answer": {
+          "status": "steam-not-signed-in",
+          "ready": false,
+          "error": "Steam did not finish signing in within the wait budget"
+        },
+        "frames": [],
+        "helpers": [],
+        "handles": [
+          {
+            "index": 0,
+            "id": "steam-bridge-helper-206060",
+            "kills": [
+              null
+            ],
+            "unregisters": 1
+          },
+          {
+            "index": 1,
+            "id": "steam-bridge-helper-206060",
+            "kills": [
+              null
+            ],
+            "unregisters": 1
+          },
+          {
+            "index": 2,
+            "id": "steam-bridge-helper-206060",
+            "kills": [
+              null
+            ],
+            "unregisters": 1
+          },
+          {
+            "index": 3,
+            "id": "steam-bridge-helper-206060",
+            "kills": [
+              null
+            ],
+            "unregisters": 1
+          },
+          {
+            "index": 4,
+            "id": "steam-bridge-helper-206060",
+            "kills": [
+              null
+            ],
+            "unregisters": 1
+          },
+          {
+            "index": 5,
+            "id": "steam-bridge-helper-206060",
+            "kills": [
+              null
+            ],
+            "unregisters": 1
+          },
+          {
+            "index": 6,
+            "id": "steam-bridge-helper-206060",
+            "kills": [
+              null
+            ],
+            "unregisters": 1
+          },
+          {
+            "index": 7,
+            "id": "steam-bridge-helper-206060",
+            "kills": [
+              null
+            ],
+            "unregisters": 1
+          },
+          {
+            "index": 8,
+            "id": "steam-bridge-helper-206060",
+            "kills": [
+              null
+            ],
+            "unregisters": 1
+          },
+          {
+            "index": 9,
+            "id": "steam-bridge-helper-206060",
+            "kills": [
+              null
+            ],
+            "unregisters": 1
+          },
+          {
+            "index": 10,
+            "id": "steam-bridge-helper-206060",
+            "kills": [
+              null
+            ],
+            "unregisters": 1
+          },
+          {
+            "index": 11,
+            "id": "steam-bridge-helper-206060",
+            "kills": [
+              null
+            ],
+            "unregisters": 1
+          },
+          {
+            "index": 12,
+            "id": "steam-bridge-helper-206060",
+            "kills": [
+              null
+            ],
+            "unregisters": 1
+          },
+          {
+            "index": 13,
+            "id": "steam-bridge-helper-206060",
+            "kills": [
+              null
+            ],
+            "unregisters": 1
+          },
+          {
+            "index": 14,
+            "id": "steam-bridge-helper-206060",
+            "kills": [
+              null
+            ],
+            "unregisters": 1
+          },
+          {
+            "index": 15,
+            "id": "steam-bridge-helper-206060",
+            "kills": [
+              null
+            ],
+            "unregisters": 1
+          },
+          {
+            "index": 16,
+            "id": "steam-bridge-helper-206060",
+            "kills": [
+              null
+            ],
+            "unregisters": 1
+          },
+          {
+            "index": 17,
+            "id": "steam-bridge-helper-206060",
+            "kills": [
+              null
+            ],
+            "unregisters": 1
+          },
+          {
+            "index": 18,
+            "id": "steam-bridge-helper-206060",
+            "kills": [
+              null
+            ],
+            "unregisters": 1
+          },
+          {
+            "index": 19,
+            "id": "steam-bridge-helper-206060",
+            "kills": [
+              null
+            ],
+            "unregisters": 1
+          }
+        ],
+        "logs": [
+          {
+            "level": "info",
+            "message": "steam api pin: source=cached path=/fixed/pin/libsteam_api.dylib elapsedMs=0"
+          },
+          {
+            "level": "info",
+            "message": "ensureHelperSpawned: spawning a bridge helper for appId 206060 from <HELPER> with the pinned libsteam_api /fixed/pin/libsteam_api.dylib (D-51-01)"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64321 appid=206060 mode=full"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] INIT   InitFlat failed r=1 err=ConnectToGlobalUser failed appid=206060 (is Steam running + signed in?) -- serving the identity only"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] READY  init=failed appid=206060"
+          },
+          {
+            "level": "info",
+            "message": "stopBridgeHelper: terminating the bridge helper for appId 206060"
+          },
+          {
+            "level": "info",
+            "message": "bridged launch wait notice bridge-wait-steam-not-signed-in pushed for appId 206060 (surface=in-app)"
+          },
+          {
+            "level": "info",
+            "message": "ensureHelperSpawned: spawning a bridge helper for appId 206060 from <HELPER> with the pinned libsteam_api /fixed/pin/libsteam_api.dylib (D-51-01)"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64321 appid=206060 mode=full"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] INIT   InitFlat failed r=1 err=ConnectToGlobalUser failed appid=206060 (is Steam running + signed in?) -- serving the identity only"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] READY  init=failed appid=206060"
+          },
+          {
+            "level": "info",
+            "message": "stopBridgeHelper: terminating the bridge helper for appId 206060"
+          },
+          {
+            "level": "info",
+            "message": "ensureHelperSpawned: spawning a bridge helper for appId 206060 from <HELPER> with the pinned libsteam_api /fixed/pin/libsteam_api.dylib (D-51-01)"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64321 appid=206060 mode=full"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] INIT   InitFlat failed r=1 err=ConnectToGlobalUser failed appid=206060 (is Steam running + signed in?) -- serving the identity only"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] READY  init=failed appid=206060"
+          },
+          {
+            "level": "info",
+            "message": "stopBridgeHelper: terminating the bridge helper for appId 206060"
+          },
+          {
+            "level": "info",
+            "message": "ensureHelperSpawned: spawning a bridge helper for appId 206060 from <HELPER> with the pinned libsteam_api /fixed/pin/libsteam_api.dylib (D-51-01)"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64321 appid=206060 mode=full"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] INIT   InitFlat failed r=1 err=ConnectToGlobalUser failed appid=206060 (is Steam running + signed in?) -- serving the identity only"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] READY  init=failed appid=206060"
+          },
+          {
+            "level": "info",
+            "message": "stopBridgeHelper: terminating the bridge helper for appId 206060"
+          },
+          {
+            "level": "info",
+            "message": "ensureHelperSpawned: spawning a bridge helper for appId 206060 from <HELPER> with the pinned libsteam_api /fixed/pin/libsteam_api.dylib (D-51-01)"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64321 appid=206060 mode=full"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] INIT   InitFlat failed r=1 err=ConnectToGlobalUser failed appid=206060 (is Steam running + signed in?) -- serving the identity only"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] READY  init=failed appid=206060"
+          },
+          {
+            "level": "info",
+            "message": "stopBridgeHelper: terminating the bridge helper for appId 206060"
+          },
+          {
+            "level": "info",
+            "message": "ensureHelperSpawned: spawning a bridge helper for appId 206060 from <HELPER> with the pinned libsteam_api /fixed/pin/libsteam_api.dylib (D-51-01)"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64321 appid=206060 mode=full"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] INIT   InitFlat failed r=1 err=ConnectToGlobalUser failed appid=206060 (is Steam running + signed in?) -- serving the identity only"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] READY  init=failed appid=206060"
+          },
+          {
+            "level": "info",
+            "message": "stopBridgeHelper: terminating the bridge helper for appId 206060"
+          },
+          {
+            "level": "info",
+            "message": "ensureHelperSpawned: spawning a bridge helper for appId 206060 from <HELPER> with the pinned libsteam_api /fixed/pin/libsteam_api.dylib (D-51-01)"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64321 appid=206060 mode=full"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] INIT   InitFlat failed r=1 err=ConnectToGlobalUser failed appid=206060 (is Steam running + signed in?) -- serving the identity only"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] READY  init=failed appid=206060"
+          },
+          {
+            "level": "info",
+            "message": "stopBridgeHelper: terminating the bridge helper for appId 206060"
+          },
+          {
+            "level": "info",
+            "message": "ensureHelperSpawned: spawning a bridge helper for appId 206060 from <HELPER> with the pinned libsteam_api /fixed/pin/libsteam_api.dylib (D-51-01)"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64321 appid=206060 mode=full"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] INIT   InitFlat failed r=1 err=ConnectToGlobalUser failed appid=206060 (is Steam running + signed in?) -- serving the identity only"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] READY  init=failed appid=206060"
+          },
+          {
+            "level": "info",
+            "message": "stopBridgeHelper: terminating the bridge helper for appId 206060"
+          },
+          {
+            "level": "info",
+            "message": "ensureHelperSpawned: spawning a bridge helper for appId 206060 from <HELPER> with the pinned libsteam_api /fixed/pin/libsteam_api.dylib (D-51-01)"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64321 appid=206060 mode=full"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] INIT   InitFlat failed r=1 err=ConnectToGlobalUser failed appid=206060 (is Steam running + signed in?) -- serving the identity only"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] READY  init=failed appid=206060"
+          },
+          {
+            "level": "info",
+            "message": "stopBridgeHelper: terminating the bridge helper for appId 206060"
+          },
+          {
+            "level": "info",
+            "message": "ensureHelperSpawned: spawning a bridge helper for appId 206060 from <HELPER> with the pinned libsteam_api /fixed/pin/libsteam_api.dylib (D-51-01)"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64321 appid=206060 mode=full"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] INIT   InitFlat failed r=1 err=ConnectToGlobalUser failed appid=206060 (is Steam running + signed in?) -- serving the identity only"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] READY  init=failed appid=206060"
+          },
+          {
+            "level": "info",
+            "message": "stopBridgeHelper: terminating the bridge helper for appId 206060"
+          },
+          {
+            "level": "info",
+            "message": "ensureHelperSpawned: spawning a bridge helper for appId 206060 from <HELPER> with the pinned libsteam_api /fixed/pin/libsteam_api.dylib (D-51-01)"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64321 appid=206060 mode=full"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] INIT   InitFlat failed r=1 err=ConnectToGlobalUser failed appid=206060 (is Steam running + signed in?) -- serving the identity only"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] READY  init=failed appid=206060"
+          },
+          {
+            "level": "info",
+            "message": "stopBridgeHelper: terminating the bridge helper for appId 206060"
+          },
+          {
+            "level": "info",
+            "message": "ensureHelperSpawned: spawning a bridge helper for appId 206060 from <HELPER> with the pinned libsteam_api /fixed/pin/libsteam_api.dylib (D-51-01)"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64321 appid=206060 mode=full"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] INIT   InitFlat failed r=1 err=ConnectToGlobalUser failed appid=206060 (is Steam running + signed in?) -- serving the identity only"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] READY  init=failed appid=206060"
+          },
+          {
+            "level": "info",
+            "message": "stopBridgeHelper: terminating the bridge helper for appId 206060"
+          },
+          {
+            "level": "info",
+            "message": "ensureHelperSpawned: spawning a bridge helper for appId 206060 from <HELPER> with the pinned libsteam_api /fixed/pin/libsteam_api.dylib (D-51-01)"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64321 appid=206060 mode=full"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] INIT   InitFlat failed r=1 err=ConnectToGlobalUser failed appid=206060 (is Steam running + signed in?) -- serving the identity only"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] READY  init=failed appid=206060"
+          },
+          {
+            "level": "info",
+            "message": "stopBridgeHelper: terminating the bridge helper for appId 206060"
+          },
+          {
+            "level": "info",
+            "message": "ensureHelperSpawned: spawning a bridge helper for appId 206060 from <HELPER> with the pinned libsteam_api /fixed/pin/libsteam_api.dylib (D-51-01)"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64321 appid=206060 mode=full"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] INIT   InitFlat failed r=1 err=ConnectToGlobalUser failed appid=206060 (is Steam running + signed in?) -- serving the identity only"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] READY  init=failed appid=206060"
+          },
+          {
+            "level": "info",
+            "message": "stopBridgeHelper: terminating the bridge helper for appId 206060"
+          },
+          {
+            "level": "info",
+            "message": "ensureHelperSpawned: spawning a bridge helper for appId 206060 from <HELPER> with the pinned libsteam_api /fixed/pin/libsteam_api.dylib (D-51-01)"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64321 appid=206060 mode=full"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] INIT   InitFlat failed r=1 err=ConnectToGlobalUser failed appid=206060 (is Steam running + signed in?) -- serving the identity only"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] READY  init=failed appid=206060"
+          },
+          {
+            "level": "info",
+            "message": "stopBridgeHelper: terminating the bridge helper for appId 206060"
+          },
+          {
+            "level": "info",
+            "message": "ensureHelperSpawned: spawning a bridge helper for appId 206060 from <HELPER> with the pinned libsteam_api /fixed/pin/libsteam_api.dylib (D-51-01)"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64321 appid=206060 mode=full"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] INIT   InitFlat failed r=1 err=ConnectToGlobalUser failed appid=206060 (is Steam running + signed in?) -- serving the identity only"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] READY  init=failed appid=206060"
+          },
+          {
+            "level": "info",
+            "message": "stopBridgeHelper: terminating the bridge helper for appId 206060"
+          },
+          {
+            "level": "info",
+            "message": "ensureHelperSpawned: spawning a bridge helper for appId 206060 from <HELPER> with the pinned libsteam_api /fixed/pin/libsteam_api.dylib (D-51-01)"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64321 appid=206060 mode=full"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] INIT   InitFlat failed r=1 err=ConnectToGlobalUser failed appid=206060 (is Steam running + signed in?) -- serving the identity only"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] READY  init=failed appid=206060"
+          },
+          {
+            "level": "info",
+            "message": "stopBridgeHelper: terminating the bridge helper for appId 206060"
+          },
+          {
+            "level": "info",
+            "message": "ensureHelperSpawned: spawning a bridge helper for appId 206060 from <HELPER> with the pinned libsteam_api /fixed/pin/libsteam_api.dylib (D-51-01)"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64321 appid=206060 mode=full"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] INIT   InitFlat failed r=1 err=ConnectToGlobalUser failed appid=206060 (is Steam running + signed in?) -- serving the identity only"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] READY  init=failed appid=206060"
+          },
+          {
+            "level": "info",
+            "message": "stopBridgeHelper: terminating the bridge helper for appId 206060"
+          },
+          {
+            "level": "info",
+            "message": "ensureHelperSpawned: spawning a bridge helper for appId 206060 from <HELPER> with the pinned libsteam_api /fixed/pin/libsteam_api.dylib (D-51-01)"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64321 appid=206060 mode=full"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] INIT   InitFlat failed r=1 err=ConnectToGlobalUser failed appid=206060 (is Steam running + signed in?) -- serving the identity only"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] READY  init=failed appid=206060"
+          },
+          {
+            "level": "info",
+            "message": "stopBridgeHelper: terminating the bridge helper for appId 206060"
+          },
+          {
+            "level": "info",
+            "message": "ensureHelperSpawned: spawning a bridge helper for appId 206060 from <HELPER> with the pinned libsteam_api /fixed/pin/libsteam_api.dylib (D-51-01)"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64321 appid=206060 mode=full"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] INIT   InitFlat failed r=1 err=ConnectToGlobalUser failed appid=206060 (is Steam running + signed in?) -- serving the identity only"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] READY  init=failed appid=206060"
+          },
+          {
+            "level": "info",
+            "message": "stopBridgeHelper: terminating the bridge helper for appId 206060"
+          },
+          {
+            "level": "warn",
+            "message": "ensureBridgeHelperReady: gave up waiting for Steam for appId 206060 (steam-not-signed-in) after 60000ms"
+          },
+          {
+            "level": "info",
+            "message": "bridged launch wait notice bridge-wait-end pushed for appId 206060 (surface=in-app)"
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "steam_api_pin_resolve",
+          "args": [],
+          "reply": {
+            "source": "cached",
+            "path": "/fixed/pin/libsteam_api.dylib"
+          }
+        },
+        {
+          "channel": "steampoll_next_notice_seq",
+          "args": [],
+          "reply": 1
+        },
+        {
+          "channel": "steampoll_next_notice_seq",
+          "args": [],
+          "reply": 2
+        }
+      ],
+      "emits": [
+        {
+          "channel": "steamRequestNotice",
+          "args": [
+            {
+              "appId": "206060",
+              "title": "Oracle Game",
+              "kind": "bridge-wait-steam-not-signed-in",
+              "seq": 1
+            }
+          ]
+        },
+        {
+          "channel": "steamBridgeSetupRequired",
+          "args": [
+            {
+              "appName": "206060",
+              "reason": "steam-not-signed-in",
+              "fallbackAvailable": false
+            }
+          ]
+        },
+        {
+          "channel": "steamRequestNotice",
+          "args": [
+            {
+              "appId": "206060",
+              "title": "Oracle Game",
+              "kind": "bridge-wait-end",
+              "seq": 2
+            }
+          ]
+        }
+      ],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "<HELPER>",
+            "--steam-playing-session"
+          ],
+          "timeoutMs": 10000,
+          "reply": {
+            "stdout": "{\"result\":\"ok\",\"loggedOn\":1,\"otherSessionPlaying\":0}\n",
+            "stderr": "",
+            "code": 0
+          }
+        },
+        {
+          "argv": [
+            "<HELPER>",
+            "--appid",
+            "206060",
+            "--port",
+            "0",
+            "--steam-api-dylib",
+            "/fixed/pin/libsteam_api.dylib"
+          ],
+          "timeoutMs": null,
+          "reply": {
+            "id": "steam-bridge-helper-206060",
+            "cwd": "<STATE>/206060",
+            "envKeys": [
+              "GAMELIB_BRIDGE_SECRET",
+              "PATH"
+            ],
+            "replaceEnv": true,
+            "spawnedAtMs": 0,
+            "timeline": [
+              {
+                "afterMs": 0,
+                "items": [
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64321 appid=206060 mode=full\n"
+                  },
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] INIT   InitFlat failed r=1 err=ConnectToGlobalUser failed appid=206060 (is Steam running + signed in?) -- serving the identity only\n"
+                  },
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] READY  init=failed appid=206060\n"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "argv": [
+            "<HELPER>",
+            "--steam-playing-session"
+          ],
+          "timeoutMs": 10000,
+          "reply": {
+            "stdout": "{\"result\":\"ok\",\"loggedOn\":1,\"otherSessionPlaying\":0}\n",
+            "stderr": "",
+            "code": 0
+          }
+        },
+        {
+          "argv": [
+            "<HELPER>",
+            "--appid",
+            "206060",
+            "--port",
+            "0",
+            "--steam-api-dylib",
+            "/fixed/pin/libsteam_api.dylib"
+          ],
+          "timeoutMs": null,
+          "reply": {
+            "id": "steam-bridge-helper-206060",
+            "cwd": "<STATE>/206060",
+            "envKeys": [
+              "GAMELIB_BRIDGE_SECRET",
+              "PATH"
+            ],
+            "replaceEnv": true,
+            "spawnedAtMs": 3000,
+            "timeline": [
+              {
+                "afterMs": 0,
+                "items": [
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64321 appid=206060 mode=full\n"
+                  },
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] INIT   InitFlat failed r=1 err=ConnectToGlobalUser failed appid=206060 (is Steam running + signed in?) -- serving the identity only\n"
+                  },
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] READY  init=failed appid=206060\n"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "argv": [
+            "<HELPER>",
+            "--steam-playing-session"
+          ],
+          "timeoutMs": 10000,
+          "reply": {
+            "stdout": "{\"result\":\"ok\",\"loggedOn\":1,\"otherSessionPlaying\":0}\n",
+            "stderr": "",
+            "code": 0
+          }
+        },
+        {
+          "argv": [
+            "<HELPER>",
+            "--appid",
+            "206060",
+            "--port",
+            "0",
+            "--steam-api-dylib",
+            "/fixed/pin/libsteam_api.dylib"
+          ],
+          "timeoutMs": null,
+          "reply": {
+            "id": "steam-bridge-helper-206060",
+            "cwd": "<STATE>/206060",
+            "envKeys": [
+              "GAMELIB_BRIDGE_SECRET",
+              "PATH"
+            ],
+            "replaceEnv": true,
+            "spawnedAtMs": 6000,
+            "timeline": [
+              {
+                "afterMs": 0,
+                "items": [
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64321 appid=206060 mode=full\n"
+                  },
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] INIT   InitFlat failed r=1 err=ConnectToGlobalUser failed appid=206060 (is Steam running + signed in?) -- serving the identity only\n"
+                  },
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] READY  init=failed appid=206060\n"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "argv": [
+            "<HELPER>",
+            "--steam-playing-session"
+          ],
+          "timeoutMs": 10000,
+          "reply": {
+            "stdout": "{\"result\":\"ok\",\"loggedOn\":1,\"otherSessionPlaying\":0}\n",
+            "stderr": "",
+            "code": 0
+          }
+        },
+        {
+          "argv": [
+            "<HELPER>",
+            "--appid",
+            "206060",
+            "--port",
+            "0",
+            "--steam-api-dylib",
+            "/fixed/pin/libsteam_api.dylib"
+          ],
+          "timeoutMs": null,
+          "reply": {
+            "id": "steam-bridge-helper-206060",
+            "cwd": "<STATE>/206060",
+            "envKeys": [
+              "GAMELIB_BRIDGE_SECRET",
+              "PATH"
+            ],
+            "replaceEnv": true,
+            "spawnedAtMs": 9000,
+            "timeline": [
+              {
+                "afterMs": 0,
+                "items": [
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64321 appid=206060 mode=full\n"
+                  },
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] INIT   InitFlat failed r=1 err=ConnectToGlobalUser failed appid=206060 (is Steam running + signed in?) -- serving the identity only\n"
+                  },
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] READY  init=failed appid=206060\n"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "argv": [
+            "<HELPER>",
+            "--steam-playing-session"
+          ],
+          "timeoutMs": 10000,
+          "reply": {
+            "stdout": "{\"result\":\"ok\",\"loggedOn\":1,\"otherSessionPlaying\":0}\n",
+            "stderr": "",
+            "code": 0
+          }
+        },
+        {
+          "argv": [
+            "<HELPER>",
+            "--appid",
+            "206060",
+            "--port",
+            "0",
+            "--steam-api-dylib",
+            "/fixed/pin/libsteam_api.dylib"
+          ],
+          "timeoutMs": null,
+          "reply": {
+            "id": "steam-bridge-helper-206060",
+            "cwd": "<STATE>/206060",
+            "envKeys": [
+              "GAMELIB_BRIDGE_SECRET",
+              "PATH"
+            ],
+            "replaceEnv": true,
+            "spawnedAtMs": 12000,
+            "timeline": [
+              {
+                "afterMs": 0,
+                "items": [
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64321 appid=206060 mode=full\n"
+                  },
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] INIT   InitFlat failed r=1 err=ConnectToGlobalUser failed appid=206060 (is Steam running + signed in?) -- serving the identity only\n"
+                  },
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] READY  init=failed appid=206060\n"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "argv": [
+            "<HELPER>",
+            "--steam-playing-session"
+          ],
+          "timeoutMs": 10000,
+          "reply": {
+            "stdout": "{\"result\":\"ok\",\"loggedOn\":1,\"otherSessionPlaying\":0}\n",
+            "stderr": "",
+            "code": 0
+          }
+        },
+        {
+          "argv": [
+            "<HELPER>",
+            "--appid",
+            "206060",
+            "--port",
+            "0",
+            "--steam-api-dylib",
+            "/fixed/pin/libsteam_api.dylib"
+          ],
+          "timeoutMs": null,
+          "reply": {
+            "id": "steam-bridge-helper-206060",
+            "cwd": "<STATE>/206060",
+            "envKeys": [
+              "GAMELIB_BRIDGE_SECRET",
+              "PATH"
+            ],
+            "replaceEnv": true,
+            "spawnedAtMs": 15000,
+            "timeline": [
+              {
+                "afterMs": 0,
+                "items": [
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64321 appid=206060 mode=full\n"
+                  },
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] INIT   InitFlat failed r=1 err=ConnectToGlobalUser failed appid=206060 (is Steam running + signed in?) -- serving the identity only\n"
+                  },
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] READY  init=failed appid=206060\n"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "argv": [
+            "<HELPER>",
+            "--steam-playing-session"
+          ],
+          "timeoutMs": 10000,
+          "reply": {
+            "stdout": "{\"result\":\"ok\",\"loggedOn\":1,\"otherSessionPlaying\":0}\n",
+            "stderr": "",
+            "code": 0
+          }
+        },
+        {
+          "argv": [
+            "<HELPER>",
+            "--appid",
+            "206060",
+            "--port",
+            "0",
+            "--steam-api-dylib",
+            "/fixed/pin/libsteam_api.dylib"
+          ],
+          "timeoutMs": null,
+          "reply": {
+            "id": "steam-bridge-helper-206060",
+            "cwd": "<STATE>/206060",
+            "envKeys": [
+              "GAMELIB_BRIDGE_SECRET",
+              "PATH"
+            ],
+            "replaceEnv": true,
+            "spawnedAtMs": 18000,
+            "timeline": [
+              {
+                "afterMs": 0,
+                "items": [
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64321 appid=206060 mode=full\n"
+                  },
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] INIT   InitFlat failed r=1 err=ConnectToGlobalUser failed appid=206060 (is Steam running + signed in?) -- serving the identity only\n"
+                  },
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] READY  init=failed appid=206060\n"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "argv": [
+            "<HELPER>",
+            "--steam-playing-session"
+          ],
+          "timeoutMs": 10000,
+          "reply": {
+            "stdout": "{\"result\":\"ok\",\"loggedOn\":1,\"otherSessionPlaying\":0}\n",
+            "stderr": "",
+            "code": 0
+          }
+        },
+        {
+          "argv": [
+            "<HELPER>",
+            "--appid",
+            "206060",
+            "--port",
+            "0",
+            "--steam-api-dylib",
+            "/fixed/pin/libsteam_api.dylib"
+          ],
+          "timeoutMs": null,
+          "reply": {
+            "id": "steam-bridge-helper-206060",
+            "cwd": "<STATE>/206060",
+            "envKeys": [
+              "GAMELIB_BRIDGE_SECRET",
+              "PATH"
+            ],
+            "replaceEnv": true,
+            "spawnedAtMs": 21000,
+            "timeline": [
+              {
+                "afterMs": 0,
+                "items": [
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64321 appid=206060 mode=full\n"
+                  },
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] INIT   InitFlat failed r=1 err=ConnectToGlobalUser failed appid=206060 (is Steam running + signed in?) -- serving the identity only\n"
+                  },
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] READY  init=failed appid=206060\n"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "argv": [
+            "<HELPER>",
+            "--steam-playing-session"
+          ],
+          "timeoutMs": 10000,
+          "reply": {
+            "stdout": "{\"result\":\"ok\",\"loggedOn\":1,\"otherSessionPlaying\":0}\n",
+            "stderr": "",
+            "code": 0
+          }
+        },
+        {
+          "argv": [
+            "<HELPER>",
+            "--appid",
+            "206060",
+            "--port",
+            "0",
+            "--steam-api-dylib",
+            "/fixed/pin/libsteam_api.dylib"
+          ],
+          "timeoutMs": null,
+          "reply": {
+            "id": "steam-bridge-helper-206060",
+            "cwd": "<STATE>/206060",
+            "envKeys": [
+              "GAMELIB_BRIDGE_SECRET",
+              "PATH"
+            ],
+            "replaceEnv": true,
+            "spawnedAtMs": 24000,
+            "timeline": [
+              {
+                "afterMs": 0,
+                "items": [
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64321 appid=206060 mode=full\n"
+                  },
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] INIT   InitFlat failed r=1 err=ConnectToGlobalUser failed appid=206060 (is Steam running + signed in?) -- serving the identity only\n"
+                  },
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] READY  init=failed appid=206060\n"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "argv": [
+            "<HELPER>",
+            "--steam-playing-session"
+          ],
+          "timeoutMs": 10000,
+          "reply": {
+            "stdout": "{\"result\":\"ok\",\"loggedOn\":1,\"otherSessionPlaying\":0}\n",
+            "stderr": "",
+            "code": 0
+          }
+        },
+        {
+          "argv": [
+            "<HELPER>",
+            "--appid",
+            "206060",
+            "--port",
+            "0",
+            "--steam-api-dylib",
+            "/fixed/pin/libsteam_api.dylib"
+          ],
+          "timeoutMs": null,
+          "reply": {
+            "id": "steam-bridge-helper-206060",
+            "cwd": "<STATE>/206060",
+            "envKeys": [
+              "GAMELIB_BRIDGE_SECRET",
+              "PATH"
+            ],
+            "replaceEnv": true,
+            "spawnedAtMs": 27000,
+            "timeline": [
+              {
+                "afterMs": 0,
+                "items": [
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64321 appid=206060 mode=full\n"
+                  },
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] INIT   InitFlat failed r=1 err=ConnectToGlobalUser failed appid=206060 (is Steam running + signed in?) -- serving the identity only\n"
+                  },
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] READY  init=failed appid=206060\n"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "argv": [
+            "<HELPER>",
+            "--steam-playing-session"
+          ],
+          "timeoutMs": 10000,
+          "reply": {
+            "stdout": "{\"result\":\"ok\",\"loggedOn\":1,\"otherSessionPlaying\":0}\n",
+            "stderr": "",
+            "code": 0
+          }
+        },
+        {
+          "argv": [
+            "<HELPER>",
+            "--appid",
+            "206060",
+            "--port",
+            "0",
+            "--steam-api-dylib",
+            "/fixed/pin/libsteam_api.dylib"
+          ],
+          "timeoutMs": null,
+          "reply": {
+            "id": "steam-bridge-helper-206060",
+            "cwd": "<STATE>/206060",
+            "envKeys": [
+              "GAMELIB_BRIDGE_SECRET",
+              "PATH"
+            ],
+            "replaceEnv": true,
+            "spawnedAtMs": 30000,
+            "timeline": [
+              {
+                "afterMs": 0,
+                "items": [
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64321 appid=206060 mode=full\n"
+                  },
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] INIT   InitFlat failed r=1 err=ConnectToGlobalUser failed appid=206060 (is Steam running + signed in?) -- serving the identity only\n"
+                  },
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] READY  init=failed appid=206060\n"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "argv": [
+            "<HELPER>",
+            "--steam-playing-session"
+          ],
+          "timeoutMs": 10000,
+          "reply": {
+            "stdout": "{\"result\":\"ok\",\"loggedOn\":1,\"otherSessionPlaying\":0}\n",
+            "stderr": "",
+            "code": 0
+          }
+        },
+        {
+          "argv": [
+            "<HELPER>",
+            "--appid",
+            "206060",
+            "--port",
+            "0",
+            "--steam-api-dylib",
+            "/fixed/pin/libsteam_api.dylib"
+          ],
+          "timeoutMs": null,
+          "reply": {
+            "id": "steam-bridge-helper-206060",
+            "cwd": "<STATE>/206060",
+            "envKeys": [
+              "GAMELIB_BRIDGE_SECRET",
+              "PATH"
+            ],
+            "replaceEnv": true,
+            "spawnedAtMs": 33000,
+            "timeline": [
+              {
+                "afterMs": 0,
+                "items": [
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64321 appid=206060 mode=full\n"
+                  },
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] INIT   InitFlat failed r=1 err=ConnectToGlobalUser failed appid=206060 (is Steam running + signed in?) -- serving the identity only\n"
+                  },
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] READY  init=failed appid=206060\n"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "argv": [
+            "<HELPER>",
+            "--steam-playing-session"
+          ],
+          "timeoutMs": 10000,
+          "reply": {
+            "stdout": "{\"result\":\"ok\",\"loggedOn\":1,\"otherSessionPlaying\":0}\n",
+            "stderr": "",
+            "code": 0
+          }
+        },
+        {
+          "argv": [
+            "<HELPER>",
+            "--appid",
+            "206060",
+            "--port",
+            "0",
+            "--steam-api-dylib",
+            "/fixed/pin/libsteam_api.dylib"
+          ],
+          "timeoutMs": null,
+          "reply": {
+            "id": "steam-bridge-helper-206060",
+            "cwd": "<STATE>/206060",
+            "envKeys": [
+              "GAMELIB_BRIDGE_SECRET",
+              "PATH"
+            ],
+            "replaceEnv": true,
+            "spawnedAtMs": 36000,
+            "timeline": [
+              {
+                "afterMs": 0,
+                "items": [
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64321 appid=206060 mode=full\n"
+                  },
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] INIT   InitFlat failed r=1 err=ConnectToGlobalUser failed appid=206060 (is Steam running + signed in?) -- serving the identity only\n"
+                  },
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] READY  init=failed appid=206060\n"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "argv": [
+            "<HELPER>",
+            "--steam-playing-session"
+          ],
+          "timeoutMs": 10000,
+          "reply": {
+            "stdout": "{\"result\":\"ok\",\"loggedOn\":1,\"otherSessionPlaying\":0}\n",
+            "stderr": "",
+            "code": 0
+          }
+        },
+        {
+          "argv": [
+            "<HELPER>",
+            "--appid",
+            "206060",
+            "--port",
+            "0",
+            "--steam-api-dylib",
+            "/fixed/pin/libsteam_api.dylib"
+          ],
+          "timeoutMs": null,
+          "reply": {
+            "id": "steam-bridge-helper-206060",
+            "cwd": "<STATE>/206060",
+            "envKeys": [
+              "GAMELIB_BRIDGE_SECRET",
+              "PATH"
+            ],
+            "replaceEnv": true,
+            "spawnedAtMs": 39000,
+            "timeline": [
+              {
+                "afterMs": 0,
+                "items": [
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64321 appid=206060 mode=full\n"
+                  },
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] INIT   InitFlat failed r=1 err=ConnectToGlobalUser failed appid=206060 (is Steam running + signed in?) -- serving the identity only\n"
+                  },
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] READY  init=failed appid=206060\n"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "argv": [
+            "<HELPER>",
+            "--steam-playing-session"
+          ],
+          "timeoutMs": 10000,
+          "reply": {
+            "stdout": "{\"result\":\"ok\",\"loggedOn\":1,\"otherSessionPlaying\":0}\n",
+            "stderr": "",
+            "code": 0
+          }
+        },
+        {
+          "argv": [
+            "<HELPER>",
+            "--appid",
+            "206060",
+            "--port",
+            "0",
+            "--steam-api-dylib",
+            "/fixed/pin/libsteam_api.dylib"
+          ],
+          "timeoutMs": null,
+          "reply": {
+            "id": "steam-bridge-helper-206060",
+            "cwd": "<STATE>/206060",
+            "envKeys": [
+              "GAMELIB_BRIDGE_SECRET",
+              "PATH"
+            ],
+            "replaceEnv": true,
+            "spawnedAtMs": 42000,
+            "timeline": [
+              {
+                "afterMs": 0,
+                "items": [
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64321 appid=206060 mode=full\n"
+                  },
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] INIT   InitFlat failed r=1 err=ConnectToGlobalUser failed appid=206060 (is Steam running + signed in?) -- serving the identity only\n"
+                  },
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] READY  init=failed appid=206060\n"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "argv": [
+            "<HELPER>",
+            "--steam-playing-session"
+          ],
+          "timeoutMs": 10000,
+          "reply": {
+            "stdout": "{\"result\":\"ok\",\"loggedOn\":1,\"otherSessionPlaying\":0}\n",
+            "stderr": "",
+            "code": 0
+          }
+        },
+        {
+          "argv": [
+            "<HELPER>",
+            "--appid",
+            "206060",
+            "--port",
+            "0",
+            "--steam-api-dylib",
+            "/fixed/pin/libsteam_api.dylib"
+          ],
+          "timeoutMs": null,
+          "reply": {
+            "id": "steam-bridge-helper-206060",
+            "cwd": "<STATE>/206060",
+            "envKeys": [
+              "GAMELIB_BRIDGE_SECRET",
+              "PATH"
+            ],
+            "replaceEnv": true,
+            "spawnedAtMs": 45000,
+            "timeline": [
+              {
+                "afterMs": 0,
+                "items": [
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64321 appid=206060 mode=full\n"
+                  },
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] INIT   InitFlat failed r=1 err=ConnectToGlobalUser failed appid=206060 (is Steam running + signed in?) -- serving the identity only\n"
+                  },
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] READY  init=failed appid=206060\n"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "argv": [
+            "<HELPER>",
+            "--steam-playing-session"
+          ],
+          "timeoutMs": 10000,
+          "reply": {
+            "stdout": "{\"result\":\"ok\",\"loggedOn\":1,\"otherSessionPlaying\":0}\n",
+            "stderr": "",
+            "code": 0
+          }
+        },
+        {
+          "argv": [
+            "<HELPER>",
+            "--appid",
+            "206060",
+            "--port",
+            "0",
+            "--steam-api-dylib",
+            "/fixed/pin/libsteam_api.dylib"
+          ],
+          "timeoutMs": null,
+          "reply": {
+            "id": "steam-bridge-helper-206060",
+            "cwd": "<STATE>/206060",
+            "envKeys": [
+              "GAMELIB_BRIDGE_SECRET",
+              "PATH"
+            ],
+            "replaceEnv": true,
+            "spawnedAtMs": 48000,
+            "timeline": [
+              {
+                "afterMs": 0,
+                "items": [
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64321 appid=206060 mode=full\n"
+                  },
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] INIT   InitFlat failed r=1 err=ConnectToGlobalUser failed appid=206060 (is Steam running + signed in?) -- serving the identity only\n"
+                  },
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] READY  init=failed appid=206060\n"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "argv": [
+            "<HELPER>",
+            "--steam-playing-session"
+          ],
+          "timeoutMs": 10000,
+          "reply": {
+            "stdout": "{\"result\":\"ok\",\"loggedOn\":1,\"otherSessionPlaying\":0}\n",
+            "stderr": "",
+            "code": 0
+          }
+        },
+        {
+          "argv": [
+            "<HELPER>",
+            "--appid",
+            "206060",
+            "--port",
+            "0",
+            "--steam-api-dylib",
+            "/fixed/pin/libsteam_api.dylib"
+          ],
+          "timeoutMs": null,
+          "reply": {
+            "id": "steam-bridge-helper-206060",
+            "cwd": "<STATE>/206060",
+            "envKeys": [
+              "GAMELIB_BRIDGE_SECRET",
+              "PATH"
+            ],
+            "replaceEnv": true,
+            "spawnedAtMs": 51000,
+            "timeline": [
+              {
+                "afterMs": 0,
+                "items": [
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64321 appid=206060 mode=full\n"
+                  },
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] INIT   InitFlat failed r=1 err=ConnectToGlobalUser failed appid=206060 (is Steam running + signed in?) -- serving the identity only\n"
+                  },
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] READY  init=failed appid=206060\n"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "argv": [
+            "<HELPER>",
+            "--steam-playing-session"
+          ],
+          "timeoutMs": 10000,
+          "reply": {
+            "stdout": "{\"result\":\"ok\",\"loggedOn\":1,\"otherSessionPlaying\":0}\n",
+            "stderr": "",
+            "code": 0
+          }
+        },
+        {
+          "argv": [
+            "<HELPER>",
+            "--appid",
+            "206060",
+            "--port",
+            "0",
+            "--steam-api-dylib",
+            "/fixed/pin/libsteam_api.dylib"
+          ],
+          "timeoutMs": null,
+          "reply": {
+            "id": "steam-bridge-helper-206060",
+            "cwd": "<STATE>/206060",
+            "envKeys": [
+              "GAMELIB_BRIDGE_SECRET",
+              "PATH"
+            ],
+            "replaceEnv": true,
+            "spawnedAtMs": 54000,
+            "timeline": [
+              {
+                "afterMs": 0,
+                "items": [
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64321 appid=206060 mode=full\n"
+                  },
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] INIT   InitFlat failed r=1 err=ConnectToGlobalUser failed appid=206060 (is Steam running + signed in?) -- serving the identity only\n"
+                  },
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] READY  init=failed appid=206060\n"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "argv": [
+            "<HELPER>",
+            "--steam-playing-session"
+          ],
+          "timeoutMs": 10000,
+          "reply": {
+            "stdout": "{\"result\":\"ok\",\"loggedOn\":1,\"otherSessionPlaying\":0}\n",
+            "stderr": "",
+            "code": 0
+          }
+        },
+        {
+          "argv": [
+            "<HELPER>",
+            "--appid",
+            "206060",
+            "--port",
+            "0",
+            "--steam-api-dylib",
+            "/fixed/pin/libsteam_api.dylib"
+          ],
+          "timeoutMs": null,
+          "reply": {
+            "id": "steam-bridge-helper-206060",
+            "cwd": "<STATE>/206060",
+            "envKeys": [
+              "GAMELIB_BRIDGE_SECRET",
+              "PATH"
+            ],
+            "replaceEnv": true,
+            "spawnedAtMs": 57000,
+            "timeline": [
+              {
+                "afterMs": 0,
+                "items": [
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64321 appid=206060 mode=full\n"
+                  },
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] INIT   InitFlat failed r=1 err=ConnectToGlobalUser failed appid=206060 (is Steam running + signed in?) -- serving the identity only\n"
+                  },
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] READY  init=failed appid=206060\n"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 60000
+    }
+  ]
+}

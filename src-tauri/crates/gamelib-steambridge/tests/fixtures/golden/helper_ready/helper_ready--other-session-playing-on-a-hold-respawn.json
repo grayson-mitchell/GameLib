@@ -1,0 +1,198 @@
+{
+  "family": "helper_ready",
+  "case": "helper_ready--other-session-playing-on-a-hold-respawn",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "ensure",
+      "input": {
+        "appId": "206060",
+        "offline": false
+      },
+      "result": {
+        "answer": {
+          "status": "other-session-playing",
+          "ready": false,
+          "error": "Another session of this Steam account is playing; starting a bridged game now would sign one session out"
+        },
+        "frames": [],
+        "helpers": [],
+        "handles": [
+          {
+            "index": 0,
+            "id": "steam-bridge-helper-206060",
+            "kills": [
+              null
+            ],
+            "unregisters": 1
+          }
+        ],
+        "logs": [
+          {
+            "level": "info",
+            "message": "steam api pin: source=cached path=/fixed/pin/libsteam_api.dylib elapsedMs=0"
+          },
+          {
+            "level": "info",
+            "message": "ensureHelperSpawned: spawning a bridge helper for appId 206060 from <HELPER> with the pinned libsteam_api /fixed/pin/libsteam_api.dylib (D-51-01)"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64321 appid=206060 mode=full"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] INIT   InitFlat failed r=1 err=Could not determine Steam client install directory appid=206060 (is Steam running + signed in?) -- serving the identity only"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] READY  init=failed appid=206060"
+          },
+          {
+            "level": "info",
+            "message": "stopBridgeHelper: terminating the bridge helper for appId 206060"
+          },
+          {
+            "level": "info",
+            "message": "bridged launch wait notice bridge-wait-steam-not-running pushed for appId 206060 (surface=in-app)"
+          },
+          {
+            "level": "info",
+            "message": "SteamGame: appId 206060 not starting a bridged session: another session of this Steam account is playing (app 730). Registering \"playing\" now would sign one of the two sessions out (\"Logged In Elsewhere\")."
+          },
+          {
+            "level": "info",
+            "message": "bridged launch wait notice bridge-wait-end pushed for appId 206060 (surface=in-app)"
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "steam_api_pin_resolve",
+          "args": [],
+          "reply": {
+            "source": "cached",
+            "path": "/fixed/pin/libsteam_api.dylib"
+          }
+        },
+        {
+          "channel": "steampoll_next_notice_seq",
+          "args": [],
+          "reply": 1
+        },
+        {
+          "channel": "steampoll_next_notice_seq",
+          "args": [],
+          "reply": 2
+        }
+      ],
+      "emits": [
+        {
+          "channel": "steamRequestNotice",
+          "args": [
+            {
+              "appId": "206060",
+              "title": "Oracle Game",
+              "kind": "bridge-wait-steam-not-running",
+              "seq": 1
+            }
+          ]
+        },
+        {
+          "channel": "steamRequestNotice",
+          "args": [
+            {
+              "appId": "206060",
+              "title": "Oracle Game",
+              "kind": "bridge-wait-end",
+              "seq": 2
+            }
+          ]
+        }
+      ],
+      "bus": [],
+      "opens": [
+        "steam://open/main"
+      ],
+      "spawns": [
+        {
+          "argv": [
+            "<HELPER>",
+            "--steam-playing-session"
+          ],
+          "timeoutMs": 10000,
+          "reply": {
+            "stdout": "{\"result\":\"ok\",\"loggedOn\":1,\"otherSessionPlaying\":0}\n",
+            "stderr": "",
+            "code": 0
+          }
+        },
+        {
+          "argv": [
+            "<HELPER>",
+            "--appid",
+            "206060",
+            "--port",
+            "0",
+            "--steam-api-dylib",
+            "/fixed/pin/libsteam_api.dylib"
+          ],
+          "timeoutMs": null,
+          "reply": {
+            "id": "steam-bridge-helper-206060",
+            "cwd": "<STATE>/206060",
+            "envKeys": [
+              "GAMELIB_BRIDGE_SECRET",
+              "PATH"
+            ],
+            "replaceEnv": true,
+            "spawnedAtMs": 0,
+            "timeline": [
+              {
+                "afterMs": 0,
+                "items": [
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64321 appid=206060 mode=full\n"
+                  },
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] INIT   InitFlat failed r=1 err=Could not determine Steam client install directory appid=206060 (is Steam running + signed in?) -- serving the identity only\n"
+                  },
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] READY  init=failed appid=206060\n"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "argv": [
+            "<HELPER>",
+            "--steam-playing-session"
+          ],
+          "timeoutMs": 10000,
+          "reply": {
+            "stdout": "{\"result\":\"ok\",\"loggedOn\":1,\"otherSessionPlaying\":1,\"otherAppId\":730}\n",
+            "stderr": "",
+            "code": 0
+          }
+        }
+      ],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 3000
+    }
+  ]
+}

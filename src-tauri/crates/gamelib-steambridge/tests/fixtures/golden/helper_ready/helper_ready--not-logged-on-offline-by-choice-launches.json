@@ -1,0 +1,187 @@
+{
+  "family": "helper_ready",
+  "case": "helper_ready--not-logged-on-offline-by-choice-launches",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/Steam/config/loginusers.vdf": "\"users\"\n{\n\t\"76561198000000001\"\n\t{\n\t\t\"MostRecent\"\t\t\"1\"\n\t\t\"WantsOfflineMode\"\t\t\"1\"\n\t}\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "ensure",
+      "input": {
+        "appId": "206060",
+        "offline": false
+      },
+      "result": {
+        "answer": {
+          "status": "ready",
+          "ready": true,
+          "port": 64321,
+          "secret": "<secret>"
+        },
+        "frames": [
+          {
+            "n": 0,
+            "atMs": 250,
+            "host": "127.0.0.1",
+            "port": 64321,
+            "refused": false,
+            "frames": [
+              {
+                "atMs": 250,
+                "ordinal": 65535,
+                "slot": 0,
+                "requestId": 1,
+                "arg": "",
+                "answer": {
+                  "status": 0,
+                  "retBlobHex": ""
+                }
+              },
+              {
+                "atMs": 250,
+                "ordinal": 65535,
+                "slot": 2,
+                "requestId": 1,
+                "arg": "<secret>01",
+                "answer": {
+                  "status": 0,
+                  "retBlobHex": ""
+                }
+              },
+              {
+                "atMs": 250,
+                "ordinal": 65535,
+                "slot": 1,
+                "requestId": 1,
+                "arg": "",
+                "answer": {
+                  "status": 1,
+                  "retBlobHex": "04"
+                }
+              }
+            ],
+            "destroyedAtMs": 250
+          }
+        ],
+        "helpers": [
+          {
+            "appId": "206060",
+            "identityOnly": false,
+            "port": 64321,
+            "initOutcome": "ok",
+            "initError": null
+          }
+        ],
+        "handles": [
+          {
+            "index": 0,
+            "id": "steam-bridge-helper-206060",
+            "kills": [],
+            "unregisters": 0
+          }
+        ],
+        "logs": [
+          {
+            "level": "info",
+            "message": "steam api pin: source=cached path=/fixed/pin/libsteam_api.dylib elapsedMs=0"
+          },
+          {
+            "level": "info",
+            "message": "ensureHelperSpawned: spawning a bridge helper for appId 206060 from <HELPER> with the pinned libsteam_api /fixed/pin/libsteam_api.dylib (D-51-01)"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64321 appid=206060 mode=full"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] READY  init=ok appid=206060"
+          },
+          {
+            "level": "info",
+            "message": "bridge helper [206060] Steam holds the account but is not logged on -- offline by choice, launching"
+          }
+        ],
+        "steamfilesReads": [
+          "steamfiles_read_loginusers_offline_mode"
+        ]
+      },
+      "rust": [
+        {
+          "channel": "steam_api_pin_resolve",
+          "args": [],
+          "reply": {
+            "source": "cached",
+            "path": "/fixed/pin/libsteam_api.dylib"
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "<HELPER>",
+            "--steam-playing-session"
+          ],
+          "timeoutMs": 10000,
+          "reply": {
+            "stdout": "{\"result\":\"ok\",\"loggedOn\":1,\"otherSessionPlaying\":0}\n",
+            "stderr": "",
+            "code": 0
+          }
+        },
+        {
+          "argv": [
+            "<HELPER>",
+            "--appid",
+            "206060",
+            "--port",
+            "0",
+            "--steam-api-dylib",
+            "/fixed/pin/libsteam_api.dylib"
+          ],
+          "timeoutMs": null,
+          "reply": {
+            "id": "steam-bridge-helper-206060",
+            "cwd": "<STATE>/206060",
+            "envKeys": [
+              "GAMELIB_BRIDGE_SECRET",
+              "PATH"
+            ],
+            "replaceEnv": true,
+            "spawnedAtMs": 0,
+            "timeline": [
+              {
+                "afterMs": 0,
+                "items": [
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64321 appid=206060 mode=full\n"
+                  },
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] READY  init=ok appid=206060\n"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 250
+    }
+  ]
+}

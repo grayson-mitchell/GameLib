@@ -57,6 +57,7 @@ import {
   expectEmptyCasesToFail,
   goldenCase,
   recordStep,
+  seedFiles,
   steamBridgeGoldenMode,
   syncManifest,
   withSteamBridgeOracleProfile,
@@ -107,13 +108,14 @@ const MODE = steamBridgeGoldenMode()
  * count is the floor; 96-08 raises it when it adds the Steam-wait, offline, other-session, reuse, pin and
  * concurrency arms.
  */
-const HELPER_READY_FLOOR = 12
+const HELPER_READY_FLOOR = 27
 
 const HELPER_PATH = '/fixed/bin/steam-bridge-helper'
 const STATE_DIR = '/fixed/state/steam-bridge'
 const PINNED_DYLIB = '/fixed/pin/libsteam_api.dylib'
 
 const A = '206060'
+const B = '1284190'
 const STAMP = '[2026-10-17T00:00:00Z]'
 
 /** The helper's own stderr lines, byte for byte (bridge_helper.c's `logts` format). */
@@ -145,6 +147,7 @@ const initFailedHelper = (
   }
 ]
 
+const STEAM_NOT_SIGNED_IN_TEXT = 'ConnectToGlobalUser failed'
 const STEAM_NOT_RUNNING_TEXT =
   'Could not determine Steam client install directory'
 
@@ -175,10 +178,37 @@ const OTHER_SESSION_CLEAR = {
   code: 0
 }
 
+type OtherSessionReply = typeof OTHER_SESSION_CLEAR
+
+/** The other-session helper's one result line for a readable Steam: signed in or out, and who is playing. */
+const otherSessionOk = (
+  loggedOn: 0 | 1,
+  otherSessionPlaying: 0 | 1,
+  otherAppId?: number
+): OtherSessionReply => ({
+  stdout: `${JSON.stringify({
+    result: 'ok',
+    loggedOn,
+    otherSessionPlaying,
+    ...(otherAppId === undefined ? {} : { otherAppId })
+  })}\n`,
+  stderr: '',
+  code: 0
+})
+
+/** Steam's own `config/loginusers.vdf` under the fake HOME (macOS root), the one user marked most recent. */
+const LOGINUSERS_FILE =
+  'Library/Application Support/Steam/config/loginusers.vdf'
+const loginusers = (wantsOfflineMode: '0' | '1'): Record<string, string> => ({
+  [LOGINUSERS_FILE]: `"users"\n{\n\t"76561198000000001"\n\t{\n\t\t"MostRecent"\t\t"1"\n\t\t"WantsOfflineMode"\t\t"${wantsOfflineMode}"\n\t}\n}\n`
+})
+
+/** Every call of a step list names its appId (default: the case's); `advance` moves virtual time only. */
 type Step =
-  | { op: 'ensure'; offline?: boolean }
-  | { op: 'stop' }
+  | { op: 'ensure'; offline?: boolean; appId?: string }
+  | { op: 'stop'; appId?: string }
   | { op: 'hasLive' }
+  | { op: 'advance'; ms: number }
 
 interface ReadyCase {
   id: string
@@ -190,14 +220,21 @@ interface ReadyCase {
   connections: SocketConnectionScript[]
   /** Stands in for every connection past `connections` (an empty list never answers a frame). */
   restConnection?: SocketConnectionScript
+  /** One answer per other-session helper run, in run order; the last repeats. Default: nobody else playing. */
+  otherSession?: OtherSessionReply[]
+  /** Files seeded into the fake HOME (Steam's loginusers.vdf); a case with them also records its steamfiles reads. */
+  files?: Record<string, string>
+  /** The Rust pin resolve's script (a value or a function of the args); default a cached pin. */
+  pin?: unknown
   steps: Step[]
 }
 
 const ID = (name: string): string => `helper_ready--${name}`
 
-const ensure = (offline?: boolean): Step => ({
+const ensure = (offline?: boolean, appId?: string): Step => ({
   op: 'ensure',
-  ...(offline === undefined ? {} : { offline })
+  ...(offline === undefined ? {} : { offline }),
+  ...(appId === undefined ? {} : { appId })
 })
 
 /** The identity-only (480) fallback helper: LISTEN with `mode=identity` and READY, both for appid 480. */
@@ -332,6 +369,178 @@ const CASES: ReadyCase[] = [
     ],
     connections: [probeOk],
     steps: [ensure()]
+  },
+  // The hold gives up at 60,000 ms (twenty helpers, the last spawned at 57,000 ms): `steam-not-signed-in`,
+  // one setup frame with `fallbackAvailable: false`, and the end notice.
+  {
+    id: ID('steam-not-signed-in-budget-exhausted'),
+    tag: 'helper-steam-wait',
+    helpers: Array.from({ length: 20 }, () =>
+      initFailedHelper(STEAM_NOT_SIGNED_IN_TEXT)
+    ),
+    connections: [],
+    steps: [ensure()]
+  },
+  // WHOAMI reason 0x03 (Steam parked at its sign-in screen): the same hold, then the next helper is ready.
+  {
+    id: ID('whoami-not-signed-in-holds'),
+    tag: 'helper-steam-wait',
+    helpers: [healthyHelper(), healthyHelper()],
+    connections: [[answerWith(0), answerWith(0), whoamiReason(0x03)], probeOk],
+    steps: [ensure()]
+  },
+  // WHOAMI reason 0x04 (account held, not logged on): Steam's own loginusers says offline mode was chosen.
+  {
+    id: ID('not-logged-on-offline-by-choice-launches'),
+    tag: 'none',
+    files: loginusers('1'),
+    helpers: [healthyHelper()],
+    connections: [[answerWith(0), answerWith(0), whoamiReason(0x04)]],
+    steps: [ensure()]
+  },
+  // Reason 0x04 with WantsOfflineMode 0 is a sign-out ("Logged In Elsewhere"): the launch holds.
+  {
+    id: ID('not-logged-on-signed-out-holds'),
+    tag: 'helper-steam-wait',
+    files: loginusers('0'),
+    helpers: [healthyHelper(), healthyHelper()],
+    connections: [[answerWith(0), answerWith(0), whoamiReason(0x04)], probeOk],
+    steps: [ensure()]
+  },
+  // No loginusers.vdf: the read fails soft to null and the launch goes ahead, as it always has.
+  {
+    id: ID('not-logged-on-unreadable-launches'),
+    tag: 'none',
+    files: {},
+    helpers: [healthyHelper()],
+    connections: [[answerWith(0), answerWith(0), whoamiReason(0x04)]],
+    steps: [ensure()]
+  },
+  // The Play's own no-network reading (`offline: true`) launches without reading loginusers, whose seeded
+  // answer (0) would have held.
+  {
+    id: ID('offline-flag-skips-loginusers-read'),
+    tag: 'none',
+    files: loginusers('0'),
+    helpers: [healthyHelper()],
+    connections: [[answerWith(0), answerWith(0), whoamiReason(0x04)]],
+    steps: [ensure(true)]
+  },
+  // Another session is playing: nothing is spawned, no pin is resolved, and the caller owns the message.
+  {
+    id: ID('other-session-playing-before-first-spawn'),
+    tag: 'none',
+    otherSession: [otherSessionOk(1, 1, 730)],
+    helpers: [],
+    connections: [],
+    steps: [ensure()]
+  },
+  // The guard asks again before each respawn of a hold: the first read is clear, the second is playing.
+  {
+    id: ID('other-session-playing-on-a-hold-respawn'),
+    tag: 'none',
+    otherSession: [otherSessionOk(1, 0), otherSessionOk(1, 1, 730)],
+    helpers: [initFailedHelper(STEAM_NOT_RUNNING_TEXT)],
+    connections: [],
+    steps: [ensure()]
+  },
+  // A signed-out reading, then a clear one after the hold: the clear is read again after the 2,000 ms settle.
+  {
+    id: ID('other-session-signed-out-then-clear-settles'),
+    tag: 'helper-steam-wait',
+    otherSession: [
+      otherSessionOk(0, 0),
+      otherSessionOk(1, 0),
+      otherSessionOk(1, 0)
+    ],
+    helpers: [initFailedHelper(STEAM_NOT_SIGNED_IN_TEXT), healthyHelper()],
+    connections: [probeOk],
+    steps: [ensure()]
+  },
+  // A live entry answers the second call: no pin resolve, no other-session run, no spawn.
+  {
+    id: ID('reused-live-entry-no-pin-and-no-guard'),
+    tag: 'none',
+    helpers: [healthyHelper()],
+    connections: [probeOk, probeOk],
+    steps: [ensure(), ensure()]
+  },
+  // A 480 entry left by the first call fails its probe on the second: it is stopped and a full-AppID helper
+  // (guard and pin asked again) replaces it.
+  {
+    id: ID('reused-identity-only-not-ready-respawns-full'),
+    tag: 'none',
+    helpers: [healthyHelper(), identityHelper(), healthyHelper(64500)],
+    connections: [
+      [answerWith(0), answerWith(0), whoamiRefused],
+      probeOk,
+      [answerWith(0), answerWith(0), whoamiRefused],
+      probeOk
+    ],
+    steps: [ensure(), ensure()]
+  },
+  // A registered entry whose InitFlat failed can never recover: the next call stops it and spawns afresh.
+  {
+    id: ID('initflat-failed-entry-is-stopped-and-respawned'),
+    tag: 'none',
+    helpers: [
+      initFailedHelper('SteamAPI_InitFlat refused'),
+      [
+        {
+          afterMs: 0,
+          items: [
+            err(listen(64400, '480', 'identity')),
+            err(ready('failed', '480'))
+          ]
+        }
+      ],
+      healthyHelper(64500)
+    ],
+    connections: [
+      [answerWith(0), answerWith(0), whoamiRefused],
+      [answerWith(0), answerWith(0), whoamiRefused],
+      probeOk
+    ],
+    steps: [ensure(), ensure()]
+  },
+  // One pin resolve per call, handed to the full spawn and to the 480 fallback spawn.
+  {
+    id: ID('pin-resolved-once-and-handed-to-the-fallback'),
+    tag: 'none',
+    pin: { source: 'fetched', path: PINNED_DYLIB },
+    helpers: [healthyHelper(), identityHelper()],
+    connections: [[answerWith(0), answerWith(0), whoamiRefused], probeOk],
+    steps: [ensure()]
+  },
+  // The pin answers 15,000 ms in: the resolver gives up at 10,000 ms (UNPINNED, no --steam-api-dylib), and
+  // the late reply is logged once it lands.
+  {
+    id: ID('pin-outlives-its-wait-is-unpinned'),
+    tag: 'none',
+    pin: () =>
+      new Promise((resolve) =>
+        setTimeout(
+          () => resolve({ source: 'cached', path: PINNED_DYLIB }),
+          15_000
+        )
+      ),
+    helpers: [healthyHelper()],
+    connections: [probeOk],
+    steps: [ensure(), { op: 'advance', ms: 10_000 }]
+  },
+  // Two games at once: two entries, two spawns, no lock (D-51-03); stopping one leaves the other live.
+  {
+    id: ID('two-appids-at-once'),
+    tag: 'two-games-at-once',
+    helpers: [healthyHelper(64321, A), healthyHelper(64322, B)],
+    connections: [probeOk, probeOk],
+    steps: [
+      ensure(undefined, A),
+      ensure(undefined, B),
+      { op: 'hasLive' },
+      { op: 'stop', appId: A },
+      { op: 'hasLive' }
+    ]
   }
 ]
 
@@ -344,7 +553,7 @@ const plain = (value: unknown): unknown =>
 async function runCase(
   p: SteamBridgeOracleProfile,
   def: ReadyCase
-): Promise<GoldenStep[]> {
+): Promise<{ steps: GoldenStep[]; files: Record<string, string> }> {
   // Fake `setTimeout`, `clearTimeout` and `Date` (the harness pinned `Date` only): every wait in the machine
   // is a virtual-time wait. Ticks, immediates and microtasks stay real so the scripted answers still land.
   jest.useFakeTimers({
@@ -376,6 +585,9 @@ async function runCase(
   })
   const savedSwitch = process.env.GAMELIB_STEAM_OTHER_SESSION_CHECK
   delete process.env.GAMELIB_STEAM_OTHER_SESSION_CHECK
+  // The loginusers read resolves Steam's root from this shell override first; a developer's value must not move it.
+  const savedRoot = process.env.GAMELIB_STEAM_ROOT_DEFAULT
+  delete process.env.GAMELIB_STEAM_ROOT_DEFAULT
 
   try {
     const appId = def.appId ?? A
@@ -398,10 +610,11 @@ async function runCase(
       return JSON.parse(text) as T
     }
 
-    p.scriptRust(RUST_STEAM_API_PIN_RESOLVE, {
-      source: 'cached',
-      path: PINNED_DYLIB
-    })
+    const seededFiles = def.files === undefined ? {} : seedFiles(p, def.files)
+    p.scriptRust(
+      RUST_STEAM_API_PIN_RESOLVE,
+      def.pin ?? { source: 'cached', path: PINNED_DYLIB }
+    )
     // The Rust notice counter: every call answers the next integer, so an end notice is newer than its begin.
     let noticeSeq = 0
     p.scriptRust(RUST_STEAMPOLL_NEXT_NOTICE_SEQ, () => {
@@ -409,6 +622,7 @@ async function runCase(
       return noticeSeq
     })
 
+    let otherSessionRuns = 0
     const rig = createScriptedHelperRunner(
       (record: HelperSpawnRecord) => {
         const secret = record.env[BRIDGE_SECRET_ENV]
@@ -439,8 +653,14 @@ async function runCase(
         void p.runHelper(normalised.argv)
       },
       (call) => {
-        // The other-session helper run: one scripted answer, and it is a recorded spawn like the helper's own.
-        p.scriptSpawn(OTHER_SESSION_CLEAR)
+        // The other-session helper run: one scripted answer (the case's list, the last one repeating), and it
+        // is a recorded spawn like the helper's own.
+        const replies = def.otherSession ?? [OTHER_SESSION_CLEAR]
+        p.scriptSpawn(
+          replies[Math.min(otherSessionRuns, replies.length - 1)] ??
+            OTHER_SESSION_CLEAR
+        )
+        otherSessionRuns += 1
         return p.runHelper(
           [scrub(call.file), ...call.args],
           call.timeoutMs ?? undefined
@@ -479,15 +699,30 @@ async function runCase(
       sendFrontendMessage: (channel: string, ...args: unknown[]) =>
         p.sendFrontendMessage(channel, ...args),
       requestRustInvoke: p.requestRustInvoke,
-      steamSession: {
-        libraryState: {
-          library: new Map([[appId, { title: 'Oracle Game' }]])
-        }
-      },
       steamInstallRuntime: { noticeSeq: { last: 0 } }
     }
-    const steamGame = { appId, deps } as unknown as SteamGameHandle
+    const gameFor = (forAppId: string): SteamGameHandle =>
+      ({
+        appId: forAppId,
+        deps: {
+          ...deps,
+          steamSession: {
+            libraryState: {
+              library: new Map([
+                [A, { title: 'Oracle Game' }],
+                [B, { title: 'Second Oracle Game' }],
+                [appId, { title: 'Oracle Game' }]
+              ])
+            }
+          }
+        }
+      }) as unknown as SteamGameHandle
 
+    // One loginusers.vdf read is one `steamfiles_*` call; a case that seeds files records how many it made.
+    const steamfilesReads = () =>
+      def.files === undefined
+        ? {}
+        : { steamfilesReads: p.steamfilesCalls.splice(0) }
     const registryState = () =>
       [...registry.helpers.values()].map((entry) => ({
         appId: entry.appId,
@@ -509,8 +744,9 @@ async function runCase(
     for (const step of def.steps) {
       switch (step.op) {
         case 'ensure': {
+          const stepAppId = step.appId ?? appId
           const { value: answer } = await advanceUntilSettled(
-            ensureLaunchHelperReady(steamGame, step.offline ?? false)
+            ensureLaunchHelperReady(gameFor(stepAppId), step.offline ?? false)
           )
           // The launch does not wait on the end notice (`void waitNotice.end()`): let it land.
           for (let i = 0; i < 3; i += 1) await flushMicrotasks()
@@ -518,27 +754,38 @@ async function runCase(
             recordStep(
               p,
               'ensure',
-              { appId, offline: step.offline ?? false },
+              { appId: stepAppId, offline: step.offline ?? false },
               {
                 answer: scrub(answer),
                 frames: scrub(sockets.take()),
                 helpers: scrub(registryState()),
                 handles: handleStates(),
-                logs: takeLogs()
+                logs: takeLogs(),
+                ...steamfilesReads()
               }
             )
           )
           break
         }
         case 'stop': {
-          registry.stop(appId)
+          const stepAppId = step.appId ?? appId
+          registry.stop(stepAppId)
           steps.push(
             recordStep(
               p,
               'stop',
-              { appId },
+              { appId: stepAppId },
               { handles: handleStates(), logs: takeLogs() }
             )
+          )
+          break
+        }
+        case 'advance': {
+          // Virtual time passes with no call in flight (a late pin reply lands).
+          await jest.advanceTimersByTimeAsync(step.ms)
+          for (let i = 0; i < 3; i += 1) await flushMicrotasks()
+          steps.push(
+            recordStep(p, 'advance', { ms: step.ms }, { logs: takeLogs() })
           )
           break
         }
@@ -562,7 +809,10 @@ async function runCase(
     expect(recorded).not.toMatch(/"[0-9a-f]{64}"/)
     expect(recorded).not.toContain(STATE_DIR)
     expect(recorded).not.toContain(HELPER_PATH)
-    return steps.map((s) => plain(s) as GoldenStep)
+    return {
+      steps: steps.map((s) => plain(s) as GoldenStep),
+      files: seededFiles
+    }
   } finally {
     Object.defineProperty(process, 'platform', platformDescriptor)
     if (savedSwitch === undefined) {
@@ -570,17 +820,28 @@ async function runCase(
     } else {
       process.env.GAMELIB_STEAM_OTHER_SESSION_CHECK = savedSwitch
     }
+    if (savedRoot === undefined) {
+      delete process.env.GAMELIB_STEAM_ROOT_DEFAULT
+    } else {
+      process.env.GAMELIB_STEAM_ROOT_DEFAULT = savedRoot
+    }
   }
 }
 
 describe('steam bridge oracle: helper_ready', () => {
   it.each(CASES.map((c) => [c.id, c] as const))('%s', async (_id, def) => {
     await withSteamBridgeOracleProfile(async (p) => {
-      const steps = await runCase(p, def)
+      const { steps, files } = await runCase(p, def)
       writeOrCompareGolden(
         FAMILY,
         def.id,
-        goldenCase(p, { family: FAMILY, case: def.id, tag: def.tag, steps }),
+        goldenCase(p, {
+          family: FAMILY,
+          case: def.id,
+          tag: def.tag,
+          seed: { files },
+          steps
+        }),
         MODE
       )
     })

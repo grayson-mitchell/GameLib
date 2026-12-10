@@ -211,6 +211,29 @@ export function fsBackedSteamFiles(overrides: Handlers = {}) {
       }
       return { exists: true, parsed: true, readError: null, paths }
     },
+    // The user marked MostRecent, or the only user; a missing or unpicked file is `null` like the crate's fail-soft read.
+    steamfiles_read_loginusers_offline_mode: ({ path }) => {
+      if (!existsSync(path)) return { wantsOfflineMode: null }
+      const users: Map<string, string>[] = []
+      let current: Map<string, string> | null = null
+      for (const line of readFileSync(path, 'utf8').split(/\r?\n/)) {
+        if (/^\s*"\d+"\s*$/.test(line)) {
+          current = new Map()
+          users.push(current)
+          continue
+        }
+        const m = KV.exec(line)
+        if (m && current) current.set(m[1]!.toLowerCase(), m[2]!)
+      }
+      const user =
+        users.find((u) => u.get('mostrecent')?.trim() === '1') ??
+        (users.length === 1 ? users[0] : undefined)
+      return {
+        wantsOfflineMode: user
+          ? user.get('wantsofflinemode')?.trim() === '1'
+          : null
+      }
+    },
     steamfiles_read_running_app_id: ({ path }) => {
       const v = existsSync(path)
         ? flatValues(readFileSync(path, 'utf8')).get('runningappid')

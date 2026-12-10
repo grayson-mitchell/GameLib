@@ -1,0 +1,524 @@
+{
+  "family": "helper_ready",
+  "case": "helper_ready--reused-identity-only-not-ready-respawns-full",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "ensure",
+      "input": {
+        "appId": "206060",
+        "offline": false
+      },
+      "result": {
+        "answer": {
+          "status": "fallback-identity",
+          "ready": true,
+          "port": 64400,
+          "secret": "<secret>"
+        },
+        "frames": [
+          {
+            "n": 0,
+            "atMs": 250,
+            "host": "127.0.0.1",
+            "port": 64321,
+            "refused": false,
+            "frames": [
+              {
+                "atMs": 250,
+                "ordinal": 65535,
+                "slot": 0,
+                "requestId": 1,
+                "arg": "",
+                "answer": {
+                  "status": 0,
+                  "retBlobHex": ""
+                }
+              },
+              {
+                "atMs": 250,
+                "ordinal": 65535,
+                "slot": 2,
+                "requestId": 1,
+                "arg": "<secret>01",
+                "answer": {
+                  "status": 0,
+                  "retBlobHex": ""
+                }
+              },
+              {
+                "atMs": 250,
+                "ordinal": 65535,
+                "slot": 1,
+                "requestId": 1,
+                "arg": "",
+                "answer": {
+                  "status": 1,
+                  "retBlobHex": ""
+                }
+              }
+            ],
+            "destroyedAtMs": 250
+          },
+          {
+            "n": 1,
+            "atMs": 500,
+            "host": "127.0.0.1",
+            "port": 64400,
+            "refused": false,
+            "frames": [
+              {
+                "atMs": 500,
+                "ordinal": 65535,
+                "slot": 0,
+                "requestId": 1,
+                "arg": "",
+                "answer": {
+                  "status": 0,
+                  "retBlobHex": ""
+                }
+              },
+              {
+                "atMs": 500,
+                "ordinal": 65535,
+                "slot": 2,
+                "requestId": 1,
+                "arg": "<secret>01",
+                "answer": {
+                  "status": 0,
+                  "retBlobHex": ""
+                }
+              },
+              {
+                "atMs": 500,
+                "ordinal": 65535,
+                "slot": 1,
+                "requestId": 1,
+                "arg": "",
+                "answer": {
+                  "status": 0,
+                  "retBlobHex": "3736353631313938303030303030303031"
+                }
+              }
+            ],
+            "destroyedAtMs": 500
+          }
+        ],
+        "helpers": [
+          {
+            "appId": "206060",
+            "identityOnly": true,
+            "port": 64400,
+            "initOutcome": "ok",
+            "initError": null
+          }
+        ],
+        "handles": [
+          {
+            "index": 0,
+            "id": "steam-bridge-helper-206060",
+            "kills": [
+              null
+            ],
+            "unregisters": 1
+          },
+          {
+            "index": 1,
+            "id": "steam-bridge-helper-206060",
+            "kills": [],
+            "unregisters": 0
+          }
+        ],
+        "logs": [
+          {
+            "level": "info",
+            "message": "steam api pin: source=cached path=/fixed/pin/libsteam_api.dylib elapsedMs=0"
+          },
+          {
+            "level": "info",
+            "message": "ensureHelperSpawned: spawning a bridge helper for appId 206060 from <HELPER> with the pinned libsteam_api /fixed/pin/libsteam_api.dylib (D-51-01)"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64321 appid=206060 mode=full"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] READY  init=ok appid=206060"
+          },
+          {
+            "level": "info",
+            "message": "ensureBridgeHelperReady: full-AppID WHOAMI failed for appId 206060 -- attempting an identity-only (480) fallback (D-51-04)"
+          },
+          {
+            "level": "info",
+            "message": "stopBridgeHelper: terminating the bridge helper for appId 206060"
+          },
+          {
+            "level": "info",
+            "message": "ensureHelperSpawned: spawning an identity-only (480) fallback bridge helper for appId 206060 from <HELPER> with the pinned libsteam_api /fixed/pin/libsteam_api.dylib (D-51-04)"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64400 appid=480 mode=identity"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] READY  init=ok appid=480"
+          },
+          {
+            "level": "info",
+            "message": "ensureBridgeHelperReady: identity-only fallback is ready for appId 206060 (D-51-04) -- AppID-scoped interfaces answer as stubs"
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "steam_api_pin_resolve",
+          "args": [],
+          "reply": {
+            "source": "cached",
+            "path": "/fixed/pin/libsteam_api.dylib"
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "<HELPER>",
+            "--steam-playing-session"
+          ],
+          "timeoutMs": 10000,
+          "reply": {
+            "stdout": "{\"result\":\"ok\",\"loggedOn\":1,\"otherSessionPlaying\":0}\n",
+            "stderr": "",
+            "code": 0
+          }
+        },
+        {
+          "argv": [
+            "<HELPER>",
+            "--appid",
+            "206060",
+            "--port",
+            "0",
+            "--steam-api-dylib",
+            "/fixed/pin/libsteam_api.dylib"
+          ],
+          "timeoutMs": null,
+          "reply": {
+            "id": "steam-bridge-helper-206060",
+            "cwd": "<STATE>/206060",
+            "envKeys": [
+              "GAMELIB_BRIDGE_SECRET",
+              "PATH"
+            ],
+            "replaceEnv": true,
+            "spawnedAtMs": 0,
+            "timeline": [
+              {
+                "afterMs": 0,
+                "items": [
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64321 appid=206060 mode=full\n"
+                  },
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] READY  init=ok appid=206060\n"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "argv": [
+            "<HELPER>",
+            "--appid",
+            "480",
+            "--port",
+            "0",
+            "--identity-only",
+            "--report-appid",
+            "206060",
+            "--steam-api-dylib",
+            "/fixed/pin/libsteam_api.dylib"
+          ],
+          "timeoutMs": null,
+          "reply": {
+            "id": "steam-bridge-helper-206060",
+            "cwd": "<STATE>/206060/identity",
+            "envKeys": [
+              "GAMELIB_BRIDGE_SECRET",
+              "PATH"
+            ],
+            "replaceEnv": true,
+            "spawnedAtMs": 250,
+            "timeline": [
+              {
+                "afterMs": 0,
+                "items": [
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64400 appid=480 mode=identity\n"
+                  },
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] READY  init=ok appid=480\n"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 500
+    },
+    {
+      "op": "ensure",
+      "input": {
+        "appId": "206060",
+        "offline": false
+      },
+      "result": {
+        "answer": {
+          "status": "ready",
+          "ready": true,
+          "port": 64500,
+          "secret": "<secret>"
+        },
+        "frames": [
+          {
+            "n": 2,
+            "atMs": 750,
+            "host": "127.0.0.1",
+            "port": 64400,
+            "refused": false,
+            "frames": [
+              {
+                "atMs": 750,
+                "ordinal": 65535,
+                "slot": 0,
+                "requestId": 1,
+                "arg": "",
+                "answer": {
+                  "status": 0,
+                  "retBlobHex": ""
+                }
+              },
+              {
+                "atMs": 750,
+                "ordinal": 65535,
+                "slot": 2,
+                "requestId": 1,
+                "arg": "<secret>01",
+                "answer": {
+                  "status": 0,
+                  "retBlobHex": ""
+                }
+              },
+              {
+                "atMs": 750,
+                "ordinal": 65535,
+                "slot": 1,
+                "requestId": 1,
+                "arg": "",
+                "answer": {
+                  "status": 1,
+                  "retBlobHex": ""
+                }
+              }
+            ],
+            "destroyedAtMs": 750
+          },
+          {
+            "n": 3,
+            "atMs": 1000,
+            "host": "127.0.0.1",
+            "port": 64500,
+            "refused": false,
+            "frames": [
+              {
+                "atMs": 1000,
+                "ordinal": 65535,
+                "slot": 0,
+                "requestId": 1,
+                "arg": "",
+                "answer": {
+                  "status": 0,
+                  "retBlobHex": ""
+                }
+              },
+              {
+                "atMs": 1000,
+                "ordinal": 65535,
+                "slot": 2,
+                "requestId": 1,
+                "arg": "<secret>01",
+                "answer": {
+                  "status": 0,
+                  "retBlobHex": ""
+                }
+              },
+              {
+                "atMs": 1000,
+                "ordinal": 65535,
+                "slot": 1,
+                "requestId": 1,
+                "arg": "",
+                "answer": {
+                  "status": 0,
+                  "retBlobHex": "3736353631313938303030303030303031"
+                }
+              }
+            ],
+            "destroyedAtMs": 1000
+          }
+        ],
+        "helpers": [
+          {
+            "appId": "206060",
+            "identityOnly": false,
+            "port": 64500,
+            "initOutcome": "ok",
+            "initError": null
+          }
+        ],
+        "handles": [
+          {
+            "index": 0,
+            "id": "steam-bridge-helper-206060",
+            "kills": [
+              null
+            ],
+            "unregisters": 1
+          },
+          {
+            "index": 1,
+            "id": "steam-bridge-helper-206060",
+            "kills": [
+              null
+            ],
+            "unregisters": 1
+          },
+          {
+            "index": 2,
+            "id": "steam-bridge-helper-206060",
+            "kills": [],
+            "unregisters": 0
+          }
+        ],
+        "logs": [
+          {
+            "level": "info",
+            "message": "ensureBridgeHelperReady: the reused identity-only (480) helper for appId 206060 is no longer ready (not-inited) -- respawning a full-AppID helper"
+          },
+          {
+            "level": "info",
+            "message": "stopBridgeHelper: terminating the bridge helper for appId 206060"
+          },
+          {
+            "level": "info",
+            "message": "steam api pin: source=cached path=/fixed/pin/libsteam_api.dylib elapsedMs=0"
+          },
+          {
+            "level": "info",
+            "message": "ensureHelperSpawned: spawning a bridge helper for appId 206060 from <HELPER> with the pinned libsteam_api /fixed/pin/libsteam_api.dylib (D-51-01)"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64500 appid=206060 mode=full"
+          },
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] READY  init=ok appid=206060"
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "steam_api_pin_resolve",
+          "args": [],
+          "reply": {
+            "source": "cached",
+            "path": "/fixed/pin/libsteam_api.dylib"
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "<HELPER>",
+            "--steam-playing-session"
+          ],
+          "timeoutMs": 10000,
+          "reply": {
+            "stdout": "{\"result\":\"ok\",\"loggedOn\":1,\"otherSessionPlaying\":0}\n",
+            "stderr": "",
+            "code": 0
+          }
+        },
+        {
+          "argv": [
+            "<HELPER>",
+            "--appid",
+            "206060",
+            "--port",
+            "0",
+            "--steam-api-dylib",
+            "/fixed/pin/libsteam_api.dylib"
+          ],
+          "timeoutMs": null,
+          "reply": {
+            "id": "steam-bridge-helper-206060",
+            "cwd": "<STATE>/206060",
+            "envKeys": [
+              "GAMELIB_BRIDGE_SECRET",
+              "PATH"
+            ],
+            "replaceEnv": true,
+            "spawnedAtMs": 750,
+            "timeline": [
+              {
+                "afterMs": 0,
+                "items": [
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] LISTEN 127.0.0.1:64500 appid=206060 mode=full\n"
+                  },
+                  {
+                    "pipe": "stderr",
+                    "chunk": "[2026-10-17T00:00:00Z] READY  init=ok appid=206060\n"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 1000
+    }
+  ]
+}
