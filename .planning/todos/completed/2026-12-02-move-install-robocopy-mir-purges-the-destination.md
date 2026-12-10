@@ -18,3 +18,7 @@ Recorded by the 91-09 move golden, copied by 91-16 (D-15, threat T-91-37, accept
 ## Solution
 
 Not part of the port. Replace `/MIR` with `/E` (copy subfolders, purge nothing) together with `/MOVE`, or refuse a destination that already exists and is not empty, and update the golden argv in the same step. Confirm the behaviour on the Windows machine first (Phase 99 live check): the goldens are synthetic and record only the argv.
+
+## Resolution 2026-12-10
+
+Fixed in fe2f0d0e20 (91.2-20, D-48 D): the argv is `/MOVE /E /NJH /NJS /NDL`, never `/MIR` (pinned in a gamelib-launch unit test; a real-tree test over a fake robocopy proves a file already in the destination survives); delta key move-windows-robocopy-copies-without-purging. The Phase 99 live move on a real Windows robocopy confirms it (D-44).
