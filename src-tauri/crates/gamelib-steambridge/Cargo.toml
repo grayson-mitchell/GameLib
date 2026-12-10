@@ -68,6 +68,11 @@ getrandom = "0.2"
 # The helper's three stderr line patterns (96-02), kept as close to the `helperSpawn.ts` regexes as Rust allows.
 # Already locked at 1.13.1 and built lean (no unicode tables), as gamelib-launch and gamelib-info build it.
 regex = { version = "1", default-features = false, features = ["std", "perf"] }
+# The session monitor (96.2-03) reads `ps` lines with the engine's own `launch::process_listing::parse_ps_line`, so the
+# parse is the one the non-Steam first-match watcher uses. That is the only item it calls. Production reaches the engine
+# through the shell (the launch ops, the listing's spawn seam); this is a normal dependency for one pure function.
+# Cycle-free: gamelib-engine depends on no steam crate, and gamelib-wine already pulls it in.
+gamelib-engine = { path = "../gamelib-engine" }
 
 [dev-dependencies]
 tempfile = "3"
@@ -76,9 +81,10 @@ tempfile = "3"
 # steam crate.
 gamelib-log = { path = "../gamelib-log" }
 # `tests/shutdown.rs` builds a real wine context (gamelib-engine's `EngineCtx` over gamelib-proc's
-# `SpecProcRunner`) and drives the production `ProcWineRunner` against `/bin/sleep`.
-gamelib-engine = { path = "../gamelib-engine" }
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }
+# `SpecProcRunner`) and drives the production `ProcWineRunner` against `/bin/sleep`; gamelib-engine is a normal
+# dependency since 96.2-03, so it needs no line here. `test-util` is the paused clock `tests/golden_session_monitor.rs`
+# replays the session monitor on (96.2-03): a feature of tokio, no new package.
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "test-util"] }
 # `tests/golden_helper_ready.rs` answers the readiness machine's offline-mode port by running the real
 # `steamfiles_read_loginusers_offline_mode` reader over each case's seeded `loginusers.vdf` (96-12). A path crate
 # already in the tree (gamelib-steaminstall depends on it); no package enters the lock.

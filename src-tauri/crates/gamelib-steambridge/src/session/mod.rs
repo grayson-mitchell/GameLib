@@ -21,9 +21,16 @@
 use std::sync::{Arc, RwLock};
 
 use gamelib_core::shutdown::Shutdown;
+use gamelib_steaminstall::ports::Frontend;
+use tokio::runtime::Handle;
 
 /// The `gamelib_bridge.cfg` writer: byte-equal to the TypeScript, contained, atomic, mode 0600 (96.2-02).
 pub mod cfg;
+/// The bridge arm of the process monitor: polls `ps` for the game's own processes and reports their start and end
+/// (96.2-03).
+pub mod monitor;
+/// The ports the monitor runs against: the process listing, the window raiser and the play-session record (96.2-03).
+pub mod ports;
 /// The per-appId registry of live sessions, with a generation id and a registrant each (96.2-01).
 pub mod registry;
 /// The dedicated, lazily built runtime session tasks run on (96.2 plan-time decision Q7).
@@ -37,15 +44,85 @@ pub struct SessionCtx {
     pub shutdown: Shutdown,
     /// The live sessions, by appId. Shared by every clone.
     pub registry: Arc<registry::Registry>,
+    /// The host the session runs on, as `process.platform` spells it (`darwin`, `linux`, `win32`). The bridge monitor
+    /// starts nothing off `darwin`, as the TypeScript `isMac` guard did.
+    pub platform: &'static str,
+    /// Where a session's `gameStatusUpdate` frames go.
+    pub frontend: Arc<dyn Frontend>,
+    /// One poll's process listing.
+    pub lister: Arc<dyn ports::ProcessLister>,
+    /// Brings the game's window to the front at its first match.
+    pub raiser: Arc<dyn ports::WindowRaiser>,
+    /// The runs-for-me record of a long session.
+    pub plays: Arc<dyn ports::PlaySessions>,
+    /// The runtime a monitor's tasks run on instead of [`runtime::runtime`]: `None` in production, a test's own (a
+    /// current-thread runtime on a paused clock).
+    pub task_handle: Option<Handle>,
+    /// The live monitors, by appId. Shared by every clone.
+    pub monitors: Arc<monitor::ActiveMonitors>,
 }
 
 impl SessionCtx {
-    /// A context with an empty registry. Does no I/O.
+    /// A context with an empty registry, no monitors and no-op ports (a lister that fails by name). Does no I/O.
     pub fn new(shutdown: Shutdown) -> SessionCtx {
         SessionCtx {
             shutdown,
             registry: Arc::new(registry::Registry::new()),
+            platform: host_platform(),
+            frontend: Arc::new(ports::NoFrontend),
+            lister: Arc::new(ports::NoLister),
+            raiser: Arc::new(ports::NoRaiser),
+            plays: Arc::new(ports::NoPlaySessions),
+            task_handle: None,
+            monitors: Arc::new(monitor::ActiveMonitors::default()),
         }
+    }
+
+    /// The host `platform`.
+    pub fn with_platform(mut self, platform: &'static str) -> SessionCtx {
+        self.platform = platform;
+        self
+    }
+
+    /// The `frontend` the session's frames go to.
+    pub fn with_frontend(mut self, frontend: Arc<dyn Frontend>) -> SessionCtx {
+        self.frontend = frontend;
+        self
+    }
+
+    /// The process `lister` a monitor polls.
+    pub fn with_lister(mut self, lister: Arc<dyn ports::ProcessLister>) -> SessionCtx {
+        self.lister = lister;
+        self
+    }
+
+    /// The window `raiser`.
+    pub fn with_raiser(mut self, raiser: Arc<dyn ports::WindowRaiser>) -> SessionCtx {
+        self.raiser = raiser;
+        self
+    }
+
+    /// The `plays` record.
+    pub fn with_plays(mut self, plays: Arc<dyn ports::PlaySessions>) -> SessionCtx {
+        self.plays = plays;
+        self
+    }
+
+    /// Runs a monitor's tasks on `handle` instead of the session runtime (a test's paused clock).
+    pub fn with_task_handle(mut self, handle: Handle) -> SessionCtx {
+        self.task_handle = Some(handle);
+        self
+    }
+}
+
+/// The host as `process.platform` spells it.
+fn host_platform() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "darwin"
+    } else if cfg!(windows) {
+        "win32"
+    } else {
+        "linux"
     }
 }
 
