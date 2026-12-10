@@ -19,6 +19,7 @@
       "op": "launch",
       "input": {
         "appId": "206060",
+        "offline": false,
         "opts": null
       },
       "result": {

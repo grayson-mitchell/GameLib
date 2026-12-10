@@ -1,0 +1,106 @@
+{
+  "family": "launch_flow",
+  "case": "launch_flow--without-steam-needs-steam-falls-back",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/cxbottle.conf": "[Bottle]\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_206060.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"206060\"\n\t\"installdir\"\t\t\"Launch Fixture Game\"\n\t\"StateFlags\"\t\t\"4\"\n}\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe": "MZ launch fixture exe .bind\n",
+      "Library/Application Support/GameLib/GamesConfig/206060.json": "{\n  \"206060\": {\n    \"steamOverlayOverride\": \"off\"\n  }\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "launch",
+      "input": {
+        "appId": "206060",
+        "offline": false,
+        "opts": {
+          "withoutSteam": {
+            "args": []
+          }
+        }
+      },
+      "result": {
+        "answer": false,
+        "cfg": [],
+        "wineLaunches": [],
+        "monitorStarts": [],
+        "drmSetups": [],
+        "logs": [
+          {
+            "level": "warn",
+            "message": "SteamGame: appId 206060 needs Steam DRM mode; falling back to the normal Steam launch"
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "steambridge_resolve_launch_exe",
+          "args": [
+            {
+              "appId": "206060",
+              "offline": false
+            }
+          ],
+          "reply": {
+            "exe": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+          }
+        },
+        {
+          "channel": "scan_contained_real",
+          "args": [
+            {
+              "path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe",
+              "rootDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game"
+            }
+          ],
+          "reply": {
+            "real": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe",
+            "reason": null
+          }
+        },
+        {
+          "channel": "scan_steamstub_section",
+          "args": [
+            {
+              "exePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            }
+          ],
+          "reply": {
+            "drmWrapper": "steamstub",
+            "readError": null
+          }
+        },
+        {
+          "channel": "scan_steam_drm",
+          "args": [
+            {
+              "exePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            }
+          ],
+          "reply": {
+            "parsed": true,
+            "cegMarkers": [],
+            "hasBindSection": true,
+            "readError": null
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

@@ -35,6 +35,8 @@ import { createTestSteamSession } from 'backend/testUtils/testSteamSession'
 import { createTestSteamBottle } from 'backend/testUtils/testSteamBottle'
 import { createTestSteamLaunchRuntime } from 'backend/testUtils/testSteamLaunchRuntime'
 import { createTestAppPaths } from 'backend/testUtils/testAppPaths'
+import { createTestHostServices } from 'backend/testUtils/testHostServices'
+import { createDisplayAcks } from 'backend/dialog/displayAck'
 import { stubRustScan } from 'backend/storeManagers/steam/bridge/__tests__/fixtures/stubRustScan'
 import type { ScanOp } from 'backend/scanners/scanTypes'
 import type { ManagerDeps } from 'backend/services/types'
@@ -175,6 +177,8 @@ export interface LaunchBottleOptions {
    * text, and the Rust replay seeds the same bytes).
    */
   exe?: string
+  /** Leave the exe out of the tree: the bottle is ready, the exe is gone. */
+  omitExe?: boolean
   /** Extra files in the game folder, as text. */
   files?: Record<string, string>
 }
@@ -192,7 +196,9 @@ export function seedLaunchBottle(
   const tree = seedBridgeBottle(profile.home, appId, {
     installdir: LAUNCH_INSTALLDIR,
     files: {
-      [LAUNCH_EXE]: options.exe ?? 'MZ launch fixture exe\n',
+      ...(options.omitExe
+        ? {}
+        : { [LAUNCH_EXE]: options.exe ?? 'MZ launch fixture exe\n' }),
       ...(options.files ?? {})
     }
   })
@@ -219,6 +225,24 @@ export function seedLaunchBottle(
       Object.entries(seed).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     )
   }
+}
+
+/** Where the app's exe lives in its per-game bottle, whether or not the tree is seeded. */
+export function launchExePath(
+  profile: SteamBridgeOracleProfile,
+  appId: string = LAUNCH_APP
+): string {
+  return join(
+    bottlesRootOf(profile.home),
+    bridgeBottleNameOf(appId),
+    'drive_c',
+    'Program Files (x86)',
+    'Steam',
+    'steamapps',
+    'common',
+    LAUNCH_INSTALLDIR,
+    LAUNCH_EXE
+  )
 }
 
 /** The paths the launch reads: the user's home is the profile's, the app folder is `<userData>`. */
@@ -249,6 +273,24 @@ export function seedOverlayOverride(
   return seedFiles(profile, {
     [rel]: `${JSON.stringify({ [appId]: { steamOverlayOverride: value } }, null, 2)}\n`
   })
+}
+
+/**
+ * Writes the title's local tier-2 known-fix profile (`<appId>-steam.profile.json`) with `profile` as its content: the
+ * source of the `fix.` lines the cfg carries. Returns the `seed.files` entry a golden holds.
+ */
+export function seedKnownFixProfile(
+  profile: SteamBridgeOracleProfile,
+  appId: string,
+  content: Record<string, unknown>
+): Record<string, string> {
+  const rel = relative(
+    profile.home,
+    join(launchPaths(profile).localFixesPath, `${appId}-steam.profile.json`)
+  )
+    .split(sep)
+    .join('/')
+  return seedFiles(profile, { [rel]: `${JSON.stringify(content, null, 2)}\n` })
 }
 
 /** Every `gamelib_bridge.cfg` under the app's bottle, as normalised lines (the secret as `<secret>`), sorted by path. */
@@ -388,6 +430,17 @@ export function buildLaunchHandle(
     }
   }
 
+  // The in-app dialogs carry an ack id the real table draws at random; a golden needs the same bytes every run.
+  const hostDialogs = createTestHostServices().dialogs
+  const acks = createDisplayAcks()
+  let ackCount = 0
+  const dialogs = Object.assign(
+    Object.create(hostDialogs) as typeof hostDialogs,
+    {
+      displayAcks: { ...acks, newId: () => `ack-${(ackCount += 1)}` }
+    }
+  )
+
   const gameConfigs = {
     get: () => ({
       config: { enviromentOptions: script.gameEnv } as unknown,
@@ -401,6 +454,7 @@ export function buildLaunchHandle(
     config,
     stores,
     paths,
+    dialogs,
     spawnAsync,
     requestRustInvoke: profile.requestRustInvoke,
     sendFrontendMessage: (channel, ...args) =>

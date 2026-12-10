@@ -1,0 +1,73 @@
+{
+  "family": "launch_flow",
+  "case": "launch_flow--bridge-not-installed-exe-gone",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/cxbottle.conf": "[Bottle]\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_206060.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"206060\"\n\t\"installdir\"\t\t\"Launch Fixture Game\"\n\t\"StateFlags\"\t\t\"4\"\n}\n",
+      "Library/Application Support/GameLib/GamesConfig/206060.json": "{\n  \"206060\": {\n    \"steamOverlayOverride\": \"off\"\n  }\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "launch",
+      "input": {
+        "appId": "206060",
+        "offline": false,
+        "opts": null
+      },
+      "result": {
+        "answer": false,
+        "cfg": [],
+        "wineLaunches": [],
+        "monitorStarts": [],
+        "drmSetups": [],
+        "logs": [
+          {
+            "level": "warn",
+            "message": "SteamGame: appId 206060 is bridge-eligible and marked installed, but the bridge bottle/exe is absent on disk (installed via a non-bridge path) — not firing wine at a non-existent exe (D-UAT-24-02)"
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "steambridge_resolve_launch_exe",
+          "args": [
+            {
+              "appId": "206060",
+              "offline": false
+            }
+          ],
+          "reply": {
+            "exe": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+          }
+        }
+      ],
+      "emits": [
+        {
+          "channel": "steamBridgeSetupRequired",
+          "args": [
+            {
+              "appName": "206060",
+              "reason": "bridge-not-installed",
+              "fallbackAvailable": true
+            }
+          ]
+        }
+      ],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}
