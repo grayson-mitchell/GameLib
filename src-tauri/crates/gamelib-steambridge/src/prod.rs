@@ -13,7 +13,7 @@
 //! | [`MaintenanceLibrary`] | [`OwnerMaintenanceLibrary`]: the owner's `update_state`, `update_invalidate` and `uninstall_observe`, in process (95.3-05) |
 //! | [`Copies`] | [`CatalogCopies`]: the shell's per-call profile-language catalog (95.3-05) |
 //! | [`HelperSpawner`] | [`ProcHelperSpawner`]: the native helper as a `gamelib-proc` helper-class spawn holding a Registrant (96-04) |
-//! | [`HelperClock`] | [`SystemHelperClock`]: the wall clock, and a sleep taken in short slices that ends as soon as shutdown begins (96-13) |
+//! | [`HelperClock`] | [`SystemHelperClock`]: a monotonic clock, and a sleep taken in short slices that ends as soon as shutdown begins (96-13) |
 //!
 //! A Rust write touches only the `.bridge` sub-record of the entry (`set_metadata_subkey(app, "bridge",
 //! ..)` and `remove_metadata_subkey`), never the whole `steam_metadata` entry (Pitfall 5): the entry's other
@@ -662,25 +662,31 @@ impl HelperSpawner for ProcHelperSpawner {
 /// 20 s READY wait or the 60 s Steam wait does not sit it out.
 const CLOCK_SLICE: Duration = Duration::from_millis(50);
 
-/// [`HelperClock`] over the real clock (96-13, the 96-07 carry-forward). `now_ms` is the wall clock; `sleep` waits
-/// in slices of at most [`CLOCK_SLICE`] and answers [`Slept::ShuttingDown`] as soon as the app's shutdown token is
-/// cancelled, so no wait of the helper's can outlast the exit budget. It starts nothing and holds nothing.
+/// [`HelperClock`] over the real clock (96-13, the 96-07 carry-forward). `now_ms` is monotonic: milliseconds since
+/// the clock was built, read from a [`std::time::Instant`], so the 1.5 s, 20 s and 60 s budgets (all measured as the
+/// difference of two readings) cannot stretch or collapse when the wall clock steps (an NTP correction, a manual
+/// change, a resync after sleep). Nothing needs an epoch, so none is offered. `sleep` waits in slices of at most
+/// [`CLOCK_SLICE`] and answers [`Slept::ShuttingDown`] as soon as the app's shutdown token is cancelled, so no wait
+/// of the helper's can outlast the exit budget. It starts nothing and holds nothing.
 pub struct SystemHelperClock {
     shutdown: Shutdown,
+    /// The monotonic origin `now_ms` counts from, captured at construction.
+    origin: std::time::Instant,
 }
 
 impl SystemHelperClock {
-    /// A clock that watches `shutdown` (the app's, in the shell).
+    /// A clock that watches `shutdown` (the app's, in the shell), counting from now.
     pub fn new(shutdown: Shutdown) -> SystemHelperClock {
-        SystemHelperClock { shutdown }
+        SystemHelperClock {
+            shutdown,
+            origin: std::time::Instant::now(),
+        }
     }
 }
 
 impl HelperClock for SystemHelperClock {
     fn now_ms(&self) -> u64 {
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+        u64::try_from(self.origin.elapsed().as_millis()).unwrap_or(u64::MAX)
     }
 
     fn sleep(&self, ms: u64) -> Slept {
@@ -994,7 +1000,11 @@ mod tests {
         let shutdown = Shutdown::new();
         let clock = SystemHelperClock::new(shutdown.clone());
         let before = clock.now_ms();
-        assert!(before > 1_700_000_000_000, "a wall clock in ms: {before}");
+        // Monotonic from construction, not an epoch: a wall-clock step cannot move it (WR-02).
+        assert!(
+            before < 5_000,
+            "milliseconds since the clock was built: {before}"
+        );
         let started = std::time::Instant::now();
         assert_eq!(clock.sleep(60), Slept::Done);
         assert!(started.elapsed() >= Duration::from_millis(60));

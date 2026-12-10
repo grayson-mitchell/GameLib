@@ -101,7 +101,8 @@ pub enum Slept {
 /// Every wait in the helper goes through here, so a golden replay runs on virtual time and a real sleep
 /// observes shutdown.
 pub trait HelperClock: Send + Sync + 'static {
-    /// The wall clock, in milliseconds.
+    /// A monotonic reading in milliseconds: only the difference of two readings means anything, so a wait budget
+    /// cannot be stretched or cut short by a wall-clock step.
     fn now_ms(&self) -> u64;
     /// Waits `ms` milliseconds, or less when shutdown begins.
     fn sleep(&self, ms: u64) -> Slept;
