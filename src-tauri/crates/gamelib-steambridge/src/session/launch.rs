@@ -36,6 +36,7 @@ use std::path::{Path, PathBuf};
 
 use gamelib_core::shutdown::Registrant;
 use gamelib_steaminstall::bridge_facts::bridge_bottle_name_for;
+use gamelib_wine::wine_cmd::command::MAX_COMMAND_PARTS;
 use gamelib_wine::wine_cmd::env::GameSettingsView;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -44,7 +45,9 @@ use super::cfg::{write_bridge_config, CfgRequest};
 use super::ports::EnsureAnswer;
 use super::registry::Generation;
 use super::SessionCtx;
+use crate::bottle::ops::PATH_MAX;
 use crate::bottle::BottleFacts;
+use crate::ops::utf16_len;
 
 /// The op's channel name, as its `bad-args` answer spells it (the wire arm is 96.2-11).
 pub const LAUNCH_OP: &str = "steambridge_launch";
@@ -57,6 +60,33 @@ pub const SETUP_REQUIRED_FRAME: &str = "steamBridgeSetupRequired";
 
 /// The `reason` of a cfg write refusal's frame.
 pub const CFG_WRITE_FAILED_REASON: &str = "bridge-config-write-failed";
+
+/// The most wine command parts: the wine command's own bound.
+pub const COMMAND_PARTS_MAX: usize = MAX_COMMAND_PARTS;
+/// The most characters (UTF-16 units) of one command part: the wine command's own bound.
+pub const COMMAND_PART_MAX: usize = 4096;
+/// The most shims a launch places a cfg beside.
+pub const SHIM_PATHS_MAX: usize = 8;
+/// The most known-fix lines.
+pub const FIX_LINES_MAX: usize = 64;
+/// The longest known-fix line, in UTF-16 units.
+pub const FIX_LINE_MAX: usize = 1024;
+/// The most interface-version pairs.
+pub const INTERFACE_VERSIONS_MAX: usize = 64;
+/// The longest family or version text of an interface-version pair, in UTF-16 units.
+pub const INTERFACE_TEXT_MAX: usize = 256;
+/// The longest game title, in UTF-16 units.
+pub const TITLE_MAX: usize = 512;
+/// The most bytes the shared-redist step's settings may serialise to.
+pub const REDIST_SETTINGS_BYTES_MAX: usize = 65536;
+/// The most environment entries of the launch settings.
+pub const ENV_ENTRIES_MAX: usize = 256;
+/// The longest environment key or value, in UTF-16 units.
+pub const ENV_TEXT_MAX: usize = 4096;
+/// The most overlay shim lines.
+pub const OVERLAY_LINES_MAX: usize = 64;
+/// The most digits of a Steam appId.
+const APP_ID_DIGITS_MAX: usize = 10;
 
 /// What the TypeScript head hands the helper-side steps: the shim's paths, the known fix's cfg lines and the shim's
 /// interface-version pool. `None` in [`LaunchInput::helper`] is a launch with no helper at all (no-steam-api, a
@@ -138,10 +168,68 @@ pub struct LaunchInput {
     pub overlay_shim_lines: Vec<String>,
 }
 
-/// Decodes the op's one argument object. Any member the type does not name, a missing member and a wrong type answer
-/// `steambridge_launch:bad-args`.
+impl LaunchInput {
+    /// The input's bounds (T-96.2-13), in UTF-16 code units as zod's `.length` counts them: a Steam appId of one to ten
+    /// digits, a title, command parts, shim paths, fix lines, interface versions, overlay lines and settings
+    /// environment entries within their caps, every path within [`PATH_MAX`], the redist settings within
+    /// [`REDIST_SETTINGS_BYTES_MAX`] bytes of JSON, and facts within [`BottleFacts::within_bounds`].
+    pub fn within_bounds(&self) -> bool {
+        let text_ok = |s: &String, max: usize| utf16_len(s) <= max;
+        let path_ok = |s: &String| text_ok(s, PATH_MAX);
+        let app_id_ok = (1..=APP_ID_DIGITS_MAX).contains(&self.app_id.len())
+            && self.app_id.bytes().all(|b| b.is_ascii_digit());
+        let helper_ok = self.helper.as_ref().is_none_or(|h| {
+            h.shim_paths.len() <= SHIM_PATHS_MAX
+                && h.shim_paths.iter().all(path_ok)
+                && h.fix_lines.len() <= FIX_LINES_MAX
+                && h.fix_lines.iter().all(|l| text_ok(l, FIX_LINE_MAX))
+                && h.interface_versions.len() <= INTERFACE_VERSIONS_MAX
+                && h.interface_versions.iter().all(|v| {
+                    text_ok(&v.family, INTERFACE_TEXT_MAX)
+                        && text_ok(&v.version, INTERFACE_TEXT_MAX)
+                })
+        });
+        let settings = &self.settings;
+        let settings_ok = settings.environment_options.len() <= ENV_ENTRIES_MAX
+            && settings
+                .environment_options
+                .iter()
+                .all(|e| text_ok(&e.key, ENV_TEXT_MAX) && text_ok(&e.value, ENV_TEXT_MAX))
+            && path_ok(&settings.wine_prefix);
+        // A value that cannot be written out is not within any bound.
+        let redist_ok = serde_json::to_string(&self.redist_settings)
+            .is_ok_and(|text| text.len() <= REDIST_SETTINGS_BYTES_MAX);
+        app_id_ok
+            && text_ok(&self.title, TITLE_MAX)
+            && path_ok(&self.exe_path)
+            && self.install_root.as_ref().is_none_or(path_ok)
+            && path_ok(&self.start_folder)
+            && helper_ok
+            && settings_ok
+            && redist_ok
+            && self.command_parts.len() <= COMMAND_PARTS_MAX
+            && self
+                .command_parts
+                .iter()
+                .all(|p| text_ok(p, COMMAND_PART_MAX))
+            && self.facts.within_bounds()
+            && self.wine_log.as_ref().is_none_or(|w| path_ok(&w.path))
+            && self.overlay_shim_lines.len() <= OVERLAY_LINES_MAX
+            && self
+                .overlay_shim_lines
+                .iter()
+                .all(|l| text_ok(l, FIX_LINE_MAX))
+    }
+}
+
+/// Decodes the op's one argument object, strictly and within bounds. A member the type does not name, a missing member,
+/// a wrong type and any bound exceeded answer `steambridge_launch:bad-args`, before any step runs.
 pub fn decode_launch_input(args: &[Value]) -> Result<LaunchInput, String> {
-    crate::ops::decode::<LaunchInput>(LAUNCH_OP, args)
+    let input = crate::ops::decode::<LaunchInput>(LAUNCH_OP, args)?;
+    if !input.within_bounds() {
+        return Err(format!("{LAUNCH_OP}:bad-args"));
+    }
+    Ok(input)
 }
 
 /// What the launch op answers. `started` is `true` only once the wine child is spawned (96.2-08); this plan's
@@ -694,5 +782,250 @@ mod tests {
         assert_eq!(answer, LaunchAnswer::refused_early());
         assert!(probe.calls().is_empty(), "no port is reached");
         assert!(ctx.registry.live_app_ids().is_empty());
+    }
+}
+
+/// The op's strict decode and its bounds (T-96.2-13): every case here answers `steambridge_launch:bad-args` before any
+/// step runs, and the same input one unit inside the bound decodes.
+#[cfg(test)]
+mod bounds_tests {
+    use super::*;
+
+    const BAD: &str = "steambridge_launch:bad-args";
+
+    fn base() -> Value {
+        json!({
+            "appId": "206060",
+            "offline": false,
+            "title": "Launch Fixture",
+            "exePath": "/bottle/drive_c/Game/Fixture.exe",
+            "installRoot": "/bottle/drive_c/Game",
+            "helper": {
+                "shimPaths": ["/bottle/drive_c/Game/steam_api.dll"],
+                "fixLines": ["fix.wgl.hideExtensions=WGL_ARB_create_context*"],
+                "interfaceVersions": [{ "family": "SteamUser", "version": "SteamUser019" }]
+            },
+            "settings": {
+                "wineVersion": {
+                    "bin": "/cx/bin/wine",
+                    "name": "CrossOver",
+                    "type": "crossover",
+                    "wineserver": "/cx/bin/wineserver"
+                },
+                "enviromentOptions": [{ "key": "A", "value": "1" }],
+                "wineCrossoverBottle": "GameLibSteamBridge-206060"
+            },
+            "redistSettings": { "wineCrossoverBottle": "GameLibSteamBridge-206060" },
+            "commandParts": ["/bottle/drive_c/Game/Fixture.exe", "-windowed"],
+            "startFolder": "/bottle/drive_c/Game",
+            "facts": {
+                "protectedNames": ["GameLibSteam"],
+                "drmRunnerBinDir": null,
+                "registeredWineserverBin": null,
+                "hintWineBins": []
+            },
+            "arms": { "withoutSteam": false, "drm": false, "overlay": false },
+            "wineLog": { "path": "/logs/206060.wine.log" },
+            "overlayShimLines": ["DYLD_INSERT_LIBRARIES=/shim.dylib"]
+        })
+    }
+
+    fn decodes(value: Value) -> bool {
+        decode_launch_input(&[value]).is_ok()
+    }
+
+    fn refused(value: Value) {
+        assert_eq!(decode_launch_input(&[value]).err().as_deref(), Some(BAD));
+    }
+
+    /// `base()` with `edit` applied.
+    fn with(edit: impl FnOnce(&mut Value)) -> Value {
+        let mut value = base();
+        edit(&mut value);
+        value
+    }
+
+    #[test]
+    fn a_well_formed_input_decodes_and_keeps_what_it_was_given() {
+        let input = decode_launch_input(&[base()]).expect("decodes");
+        assert_eq!(input.app_id, "206060");
+        assert_eq!(input.command_parts.len(), 2);
+        let helper = input.helper.expect("the helper is set");
+        assert_eq!(helper.shim_paths, ["/bottle/drive_c/Game/steam_api.dll"]);
+        assert_eq!(helper.interface_versions[0].family, "SteamUser");
+        assert!(!input.arms.drm && !input.arms.overlay && !input.arms.without_steam);
+        assert_eq!(
+            input.wine_log.expect("a wine log").path,
+            "/logs/206060.wine.log"
+        );
+    }
+
+    #[test]
+    fn nullable_members_may_be_null_or_absent() {
+        assert!(decodes(with(|v| {
+            v["installRoot"] = Value::Null;
+            v["helper"] = Value::Null;
+            v["wineLog"] = Value::Null;
+        })));
+        assert!(decodes(with(|v| {
+            let o = v.as_object_mut().unwrap();
+            o.remove("installRoot");
+            o.remove("helper");
+            o.remove("wineLog");
+            o.remove("overlayShimLines");
+        })));
+    }
+
+    #[test]
+    fn a_drm_launch_has_no_helper() {
+        assert!(decodes(with(|v| {
+            v["helper"] = Value::Null;
+            v["arms"]["drm"] = json!(true);
+        })));
+    }
+
+    #[test]
+    fn an_unknown_member_at_any_level_is_refused() {
+        refused(with(|v| v["extra"] = json!(1)));
+        refused(with(|v| v["helper"]["extra"] = json!(1)));
+        refused(with(|v| {
+            v["helper"]["interfaceVersions"][0]["extra"] = json!(1)
+        }));
+        refused(with(|v| v["arms"]["extra"] = json!(1)));
+        refused(with(|v| v["facts"]["extra"] = json!(1)));
+        refused(with(|v| v["wineLog"]["extra"] = json!(1)));
+    }
+
+    #[test]
+    fn a_missing_member_a_wrong_type_and_a_wrong_shape_are_refused() {
+        refused(with(|v| {
+            v.as_object_mut().unwrap().remove("title");
+        }));
+        refused(with(|v| v["offline"] = json!("no")));
+        refused(with(|v| v["commandParts"] = json!("not a list")));
+        assert_eq!(decode_launch_input(&[]).err().as_deref(), Some(BAD));
+        assert_eq!(
+            decode_launch_input(&[Value::Null]).err().as_deref(),
+            Some(BAD)
+        );
+        assert_eq!(
+            decode_launch_input(&[base(), base()]).err().as_deref(),
+            Some(BAD)
+        );
+    }
+
+    #[test]
+    fn an_app_id_is_one_to_ten_ascii_digits() {
+        for bad in ["", "abc", "20606x", "-1", "1 2", "12345678901", "٣٤٥"] {
+            refused(with(|v| v["appId"] = json!(bad)));
+        }
+        assert!(decodes(with(|v| v["appId"] = json!("1234567890"))));
+        assert!(decodes(with(|v| v["appId"] = json!("7"))));
+    }
+
+    #[test]
+    fn command_parts_are_bounded_in_count_and_in_utf16_units() {
+        let parts = |n: usize| json!(vec!["a"; n]);
+        assert!(decodes(with(|v| v["commandParts"] = parts(256))));
+        refused(with(|v| v["commandParts"] = parts(257)));
+        assert!(decodes(with(
+            |v| v["commandParts"] = json!(["a".repeat(4096)])
+        )));
+        refused(with(|v| v["commandParts"] = json!(["a".repeat(4097)])));
+        // 2049 astral characters are 4098 UTF-16 units, though only 2049 chars and 8196 bytes.
+        refused(with(|v| {
+            v["commandParts"] = json!(["\u{1F600}".repeat(2049)])
+        }));
+        assert!(decodes(with(
+            |v| v["commandParts"] = json!(["\u{1F600}".repeat(2048)])
+        )));
+    }
+
+    #[test]
+    fn shims_fix_lines_and_interface_versions_are_capped() {
+        let shims = |n: usize| json!(vec!["/bottle/drive_c/a.dll"; n]);
+        assert!(decodes(with(|v| v["helper"]["shimPaths"] = shims(8))));
+        refused(with(|v| v["helper"]["shimPaths"] = shims(9)));
+
+        let fixes = |n: usize| json!(vec!["fix.a=b"; n]);
+        assert!(decodes(with(|v| v["helper"]["fixLines"] = fixes(64))));
+        refused(with(|v| v["helper"]["fixLines"] = fixes(65)));
+
+        let ifaces = |n: usize| json!(vec![json!({ "family": "F", "version": "V" }); n]);
+        assert!(decodes(with(
+            |v| v["helper"]["interfaceVersions"] = ifaces(64)
+        )));
+        refused(with(|v| v["helper"]["interfaceVersions"] = ifaces(65)));
+    }
+
+    #[test]
+    fn a_fix_line_over_1024_units_is_refused() {
+        let line = |n: usize| format!("fix.x={}", "a".repeat(n - "fix.x=".len()));
+        assert!(decodes(with(
+            |v| v["helper"]["fixLines"] = json!([line(1024)])
+        )));
+        refused(with(|v| v["helper"]["fixLines"] = json!([line(1025)])));
+    }
+
+    #[test]
+    fn a_path_over_4096_units_is_refused_wherever_it_sits() {
+        let long = "/".to_string() + &"a".repeat(4096);
+        let ok = "/".to_string() + &"a".repeat(4095);
+        assert!(decodes(with(|v| v["exePath"] = json!(ok))));
+        refused(with(|v| v["exePath"] = json!(long)));
+        refused(with(|v| v["installRoot"] = json!(long)));
+        refused(with(|v| v["startFolder"] = json!(long)));
+        refused(with(|v| v["helper"]["shimPaths"] = json!([long])));
+        refused(with(|v| v["wineLog"]["path"] = json!(long)));
+        refused(with(|v| v["settings"]["winePrefix"] = json!(long)));
+    }
+
+    #[test]
+    fn a_title_over_512_units_is_refused() {
+        assert!(decodes(with(|v| v["title"] = json!("t".repeat(512)))));
+        refused(with(|v| v["title"] = json!("t".repeat(513))));
+    }
+
+    #[test]
+    fn redist_settings_over_65536_bytes_of_json_are_refused() {
+        // `{"k":"<n a's>"}` is n + 8 bytes.
+        let sized = |n: usize| json!({ "k": "a".repeat(n - 8) });
+        assert_eq!(serde_json::to_string(&sized(65536)).unwrap().len(), 65536);
+        assert!(decodes(with(|v| v["redistSettings"] = sized(65536))));
+        refused(with(|v| v["redistSettings"] = sized(65537)));
+    }
+
+    #[test]
+    fn more_than_256_settings_env_entries_are_refused() {
+        let env = |n: usize| json!(vec![json!({ "key": "K", "value": "V" }); n]);
+        assert!(decodes(with(
+            |v| v["settings"]["enviromentOptions"] = env(256)
+        )));
+        refused(with(|v| v["settings"]["enviromentOptions"] = env(257)));
+        refused(with(|v| {
+            v["settings"]["enviromentOptions"] = json!([{ "key": "K", "value": "v".repeat(4097) }])
+        }));
+    }
+
+    #[test]
+    fn facts_that_fail_their_own_bounds_are_refused() {
+        refused(with(|v| {
+            v["facts"]["hintWineBins"] = json!(["/".to_string() + &"a".repeat(4096)])
+        }));
+        refused(with(|v| {
+            v["facts"]["protectedNames"] = json!(vec!["GameLibSteam"; 1024])
+        }));
+        assert!(decodes(with(|v| {
+            v["facts"]["registeredWineserverBin"] = json!("/engines/wineserver")
+        })));
+    }
+
+    #[test]
+    fn overlay_lines_are_capped() {
+        assert!(decodes(with(
+            |v| v["overlayShimLines"] = json!(vec!["A=B"; 64])
+        )));
+        refused(with(|v| v["overlayShimLines"] = json!(vec!["A=B"; 65])));
+        refused(with(|v| v["overlayShimLines"] = json!(["a".repeat(1025)])));
     }
 }
