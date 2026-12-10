@@ -1,0 +1,54 @@
+{
+  "family": "other_session",
+  "case": "other_session--read-playing-app-zero-is-null",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "read",
+      "input": {
+        "platform": "darwin",
+        "helperExists": true,
+        "env": {
+          "GAMELIB_STEAM_OTHER_SESSION_CHECK": null
+        }
+      },
+      "result": {
+        "answer": {
+          "kind": "playing",
+          "otherAppId": null
+        },
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "<HELPER>",
+            "--steam-playing-session"
+          ],
+          "timeoutMs": 10000,
+          "reply": {
+            "stdout": "{\"result\":\"ok\",\"loggedOn\":1,\"otherSessionPlaying\":1,\"otherAppId\":0}\n",
+            "stderr": "",
+            "code": 0
+          }
+        }
+      ],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

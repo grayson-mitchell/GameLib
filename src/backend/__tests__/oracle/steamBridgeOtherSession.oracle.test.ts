@@ -56,7 +56,7 @@ const MODE = steamBridgeGoldenMode()
  * The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The recorded count
  * is the floor.
  */
-const OTHER_SESSION_FLOOR = 1
+const OTHER_SESSION_FLOOR = 36
 
 /** A fixed fake path: it does not exist on disk, and the injected `exists` probe is what answers for it. */
 const HELPER_PATH = '/fixed/bin/steam-bridge-helper'
@@ -158,6 +158,265 @@ const CASES: OtherSessionCase[] = [
   {
     id: ID('read-playing-with-app'),
     steps: [{ op: 'read', replies: [PLAYING_570] }]
+  },
+  {
+    id: ID('read-disabled-by-env'),
+    env: { [SWITCH]: 'off' },
+    steps: [{ op: 'read' }]
+  },
+  {
+    id: ID('read-not-macos'),
+    platform: 'linux',
+    steps: [{ op: 'read' }]
+  },
+  {
+    id: ID('read-helper-missing'),
+    helperExists: false,
+    steps: [{ op: 'read' }]
+  },
+  {
+    id: ID('read-run-throws'),
+    steps: [{ op: 'read', replies: [throws()] }]
+  },
+  {
+    // A timed-out or truncated run comes back as `code: null`; the result line it printed is never believed.
+    id: ID('read-timed-out-code-null'),
+    steps: [
+      {
+        op: 'read',
+        replies: [
+          raw(
+            line({
+              result: 'ok',
+              loggedOn: 1,
+              otherSessionPlaying: 1,
+              otherAppId: 570
+            }),
+            null
+          )
+        ]
+      }
+    ]
+  },
+  {
+    id: ID('read-no-result-line-logs-stderr-tail'),
+    steps: [{ op: 'read', replies: [raw('', 1, LONG_STDERR)] }]
+  },
+  {
+    id: ID('read-empty-stdout'),
+    steps: [{ op: 'read', replies: [raw('', 0, '')] }]
+  },
+  {
+    id: ID('read-blank-stdout'),
+    steps: [{ op: 'read', replies: [raw('\n  \n\n', 0, '')] }]
+  },
+  {
+    id: ID('read-non-json-last-line'),
+    steps: [
+      {
+        op: 'read',
+        replies: [
+          raw(`${line({ result: 'ok', loggedOn: 1 })}steam: not a json line\n`)
+        ]
+      }
+    ]
+  },
+  {
+    id: ID('read-json-non-object-last-line'),
+    steps: [{ op: 'read', replies: [raw('42\n')] }]
+  },
+  {
+    id: ID('read-unavailable-with-reason'),
+    steps: [
+      {
+        op: 'read',
+        replies: [out({ result: 'unavailable', reason: 'no-steamclient' })]
+      }
+    ]
+  },
+  {
+    id: ID('read-result-not-ok'),
+    steps: [{ op: 'read', replies: [out({ result: 'error' })] }]
+  },
+  {
+    id: ID('read-signed-out'),
+    steps: [{ op: 'read', replies: [SIGNED_OUT] }]
+  },
+  {
+    id: ID('read-playing-app-zero-is-null'),
+    steps: [
+      {
+        op: 'read',
+        replies: [
+          out({
+            result: 'ok',
+            loggedOn: 1,
+            otherSessionPlaying: 1,
+            otherAppId: 0
+          })
+        ]
+      }
+    ]
+  },
+  {
+    id: ID('read-clear'),
+    steps: [{ op: 'read', replies: [CLEAR] }]
+  },
+  {
+    id: ID('read-unknown-playing-value'),
+    steps: [
+      {
+        op: 'read',
+        replies: [
+          out({
+            result: 'ok',
+            loggedOn: 1,
+            otherSessionPlaying: null,
+            otherAppId: null
+          })
+        ]
+      }
+    ]
+  },
+  // ---- the guard ----
+  {
+    // The first `clear` after a signed-out reading waits 2,000 ms and reads again; only the second answer counts.
+    id: ID('guard-signed-out-then-clear-settles-and-rereads'),
+    steps: [
+      { op: 'guard', replies: [SIGNED_OUT] },
+      { op: 'guard', replies: [CLEAR, CLEAR] }
+    ]
+  },
+  {
+    // A second unknown with the same reason is not logged twice; a different reason is.
+    id: ID('guard-unknown-reason-logged-once'),
+    steps: [
+      { op: 'guard', replies: [SIGNED_OUT] },
+      { op: 'guard', replies: [SIGNED_OUT] },
+      { op: 'guard', replies: [throws()] }
+    ]
+  },
+  {
+    id: ID('guard-playing-logs-the-refusal'),
+    steps: [{ op: 'guard', replies: [PLAYING_570] }]
+  },
+  // ---- the kick ----
+  {
+    id: ID('kick-disabled'),
+    env: { [SWITCH]: 'off' },
+    steps: [{ op: 'kick' }]
+  },
+  {
+    id: ID('kick-not-macos'),
+    platform: 'win32',
+    steps: [{ op: 'kick' }]
+  },
+  {
+    id: ID('kick-helper-missing'),
+    helperExists: false,
+    steps: [{ op: 'kick' }]
+  },
+  {
+    id: ID('kick-run-throws'),
+    steps: [{ op: 'kick', replies: [throws()] }]
+  },
+  {
+    id: ID('kick-no-result-line'),
+    steps: [{ op: 'kick', replies: [raw('', 1, '  steam went away  ')] }]
+  },
+  {
+    id: ID('kick-unavailable-reason'),
+    steps: [
+      {
+        op: 'kick',
+        replies: [out({ result: 'unavailable', reason: 'method-unverified' })]
+      }
+    ]
+  },
+  {
+    id: ID('kick-signed-out'),
+    steps: [{ op: 'kick', replies: [SIGNED_OUT] }]
+  },
+  {
+    id: ID('kick-nobody-playing-is-already-clear'),
+    steps: [
+      {
+        op: 'kick',
+        replies: [
+          out({
+            result: 'ok',
+            loggedOn: 1,
+            otherSessionPlaying: 0,
+            otherAppId: 0,
+            kicked: 0,
+            reason: 'nobody-playing'
+          })
+        ]
+      }
+    ]
+  },
+  {
+    id: ID('kick-declined-other-reason-fails'),
+    steps: [
+      {
+        op: 'kick',
+        replies: [
+          out({
+            result: 'ok',
+            loggedOn: 1,
+            otherSessionPlaying: 1,
+            otherAppId: 570,
+            kicked: 0,
+            reason: 'method-unverified'
+          })
+        ]
+      }
+    ]
+  },
+  {
+    id: ID('kick-cleared'),
+    steps: [{ op: 'kick', replies: [KICKED_CLEARED] }]
+  },
+  {
+    id: ID('kick-still-playing'),
+    steps: [{ op: 'kick', replies: [KICKED_STILL_PLAYING] }]
+  },
+  {
+    id: ID('kick-cleared-missing-is-helper-failed'),
+    steps: [
+      {
+        op: 'kick',
+        replies: [
+          out({
+            result: 'ok',
+            loggedOn: 1,
+            otherSessionPlaying: 1,
+            otherAppId: 570,
+            kicked: 1,
+            returned: 1
+          })
+        ]
+      }
+    ]
+  },
+  // ---- Play here ----
+  {
+    id: ID('play-here-non-string-appid'),
+    steps: [{ op: 'playHere', appId: 3205720 }]
+  },
+  {
+    id: ID('play-here-eleven-digits'),
+    steps: [{ op: 'playHere', appId: '12345678901' }]
+  },
+  {
+    id: ID('play-here-valid-appid-cleared'),
+    steps: [{ op: 'playHere', appId: '3205720', replies: [KICKED_CLEARED] }]
+  },
+  {
+    id: ID('play-here-valid-appid-still-playing'),
+    steps: [
+      { op: 'playHere', appId: '3205720', replies: [KICKED_STILL_PLAYING] }
+    ]
   }
 ]
 

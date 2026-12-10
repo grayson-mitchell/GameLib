@@ -1,0 +1,46 @@
+{
+  "family": "other_session",
+  "case": "other_session--kick-not-macos",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "kick",
+      "input": {
+        "platform": "win32",
+        "helperExists": true,
+        "env": {
+          "GAMELIB_STEAM_OTHER_SESSION_CHECK": null
+        }
+      },
+      "result": {
+        "answer": {
+          "ok": false,
+          "reason": "unsupported-platform"
+        },
+        "logs": [
+          {
+            "level": "warn",
+            "message": "Steam play-here: could not clear the other session (unsupported-platform)"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}
