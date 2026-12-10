@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "96.1"
 current_phase_name: Bridge bottle lifecycle in Rust
 status: executing
-stopped_at: Completed 96.1-08-PLAN.md
-last_updated: "2026-12-10T10:31:33.694Z"
+stopped_at: Completed 96.1-09-PLAN.md
+last_updated: "2026-12-10T10:57:16.338Z"
 last_activity: 2026-12-10
 last_activity_desc: Phase 96.1 execution started
-state_head: eadb51199d967da3a90b9cfd0c28c4fbf12bd4b8
+state_head: 503adc4e1233de7ad85f9497123b4ab1262f6b52
 progress:
   total_phases: 37
   completed_phases: 25
   total_plans: 609
-  completed_plans: 600
+  completed_plans: 601
   percent: 68
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 96.1 (Bridge bottle lifecycle in Rust) — EXECUTING
-Plan: 9 of 10
+Plan: 10 of 10
 Status: Ready to execute
 Last activity: 2026-12-10 — Phase 96.1 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 68%)
@@ -853,6 +853,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 96.1 P06 | 60min | 3 tasks | 12 files |
 | Phase 96.1 P07 | 45min | 2 tasks | 12 files |
 | Phase 96.1 P08 | 3h | 3 tasks | 63 files |
+| Phase 96.1 P09 | 60min | 3 tasks | 30 files |
 
 ## Accumulated Context
 
@@ -2039,6 +2040,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 96.1]: 96.1-07: a cancel after the engine's create finished removes the bottle this call made and answers provision-aborted; provision, its cancel and discard are on the wire, provision on the long ceiling
 - [Phase 96.1]: 96.1-08: BottleSettles.cancel takes the transport (cancel(deps, appId)); the settle adapter holds only a per-instance ordering tail and no timer
 - [Phase 96.1]: 96.1-08: the launch_flow and session_monitor goldens were re-recorded: the stop family is one steambridge_bottle_stop request, not engine, spawn and reap effects
+- [Phase 96.1]: 96.1-09: provisionBridgeBottle takes fallbackEngine and fallbackPinId as a both-or-neither union; the retired ENGINE_PINS default is gone (no back-compat)
+- [Phase 96.1]: 96.1-09: five bridge-only engine bottle channels retired (arm pin 264 to 259); requestBottleReap retagged 96.3, reapBottleSurvivors row at 96.3
 
 ### Pending Todos
 
@@ -2492,8 +2495,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-10T10:31:17.992Z
-Stopped at: Completed 96.1-08-PLAN.md
+Last session: 2026-12-10T10:57:01.017Z
+Stopped at: Completed 96.1-09-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
