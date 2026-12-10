@@ -230,11 +230,6 @@ fn js_text(value: &Json) -> String {
     }
 }
 
-/// `${value}` of a property that may be `undefined`.
-fn js_text_opt(value: Option<&Json>) -> String {
-    value.map_or_else(|| "undefined".to_string(), js_text)
-}
-
 /// `value[0]`: an exception when `value` is `undefined` or `null`, `undefined` (`None`) for what has no first
 /// member. A string's first member is its first character.
 fn first_of(value: Option<&Json>) -> Result<Option<Json>, Thrown> {
@@ -308,13 +303,23 @@ pub fn empty_extra_info() -> Json {
     Json::Obj(out)
 }
 
-/// The slug query's answer: the first `productHome` mapping's `pageSlug` as the text the TS interpolates, or none
-/// when the namespace has no such mapping.
+/// What the slug query's first `productHome` mapping gave.
+enum Mapping {
+    /// The namespace has no such mapping.
+    Absent,
+    /// Its `pageSlug`, a JSON string.
+    Slug(String),
+    /// Its `pageSlug` is not a JSON string (a number, object, array, bool, null, or missing): the TS printed its
+    /// JavaScript text into the store-content URL (D-52a); it counts as no slug.
+    NotText,
+}
+
+/// The slug query's answer: the first `productHome` mapping's `pageSlug`, when that is text.
 async fn fetch_slug(
     ctx: &LegendaryCtx,
     namespace: &str,
     bounds: &ReadBounds,
-) -> Result<Option<String>, Fail> {
+) -> Result<Mapping, Fail> {
     let query = query_text(&SLUG_QUERY);
     let response = send_bounded(ctx, graphql_request(&query, namespace), bounds).await?;
     let data = axios_data(&response.body);
@@ -329,27 +334,41 @@ async fn fetch_slug(
     };
     for item in items {
         if is_str(member(Some(item), "pageType")?, "productHome") {
-            return Ok(Some(js_text_opt(member(Some(item), "pageSlug")?)));
+            return Ok(match member(Some(item), "pageSlug")? {
+                Some(Json::Str(slug)) => Mapping::Slug(slug.clone()),
+                _ => Mapping::NotText,
+            });
         }
     }
-    Ok(None)
+    Ok(Mapping::Absent)
+}
+
+/// The slug `getProductSlug` settled on, and whether the store-content API may be asked for it.
+struct ProductSlug {
+    slug: String,
+    /// `false` when the mapping's `pageSlug` was not text: the store-content request is not made (D-52a).
+    api: bool,
 }
 
 /// `getProductSlug`: the slug the namespace maps to, else the title's own. A failed query logs its category and
-/// uses the title; a title that is not a string is the TS's `toLowerCase` of `undefined`, an exception.
+/// uses the title; a title that is not a string is the TS's `toLowerCase` of `undefined`, an exception. A `pageSlug`
+/// that is not text logs once and uses the title, with no store-content request (D-52a).
 async fn product_slug(
     ctx: &LegendaryCtx,
     namespace: &str,
     title: Option<&Json>,
     bounds: &ReadBounds,
-) -> Result<String, ExtraInfoError> {
+) -> Result<ProductSlug, ExtraInfoError> {
     let from_title = |title: Option<&Json>| match title {
         Some(Json::Str(text)) => Ok(slug_from_title(text)),
         _ => Err(ExtraInfoError::Thrown),
     };
+    let titled = |api: bool| -> Result<ProductSlug, ExtraInfoError> {
+        from_title(title).map(|slug| ProductSlug { slug, api })
+    };
     match fetch_slug(ctx, namespace, bounds).await {
-        Ok(Some(slug)) => Ok(slug),
-        Ok(None) => match from_title(title) {
+        Ok(Mapping::Slug(slug)) => Ok(ProductSlug { slug, api: true }),
+        Ok(Mapping::Absent) => match titled(true) {
             Ok(slug) => Ok(slug),
             // The TS's `slugFromTitle` threw inside its `try`, so the error was logged and the call repeated in
             // the `catch`, where it threw again.
@@ -358,13 +377,17 @@ async fn product_slug(
                 Err(fail)
             }
         },
+        Ok(Mapping::NotText) => {
+            ctx.log(Level::Error, &Fail::Shape.category());
+            titled(false)
+        }
         Err(Fail::Timeout) => {
             ctx.log(Level::Error, &Fail::Timeout.category());
             Err(ExtraInfoError::Timeout)
         }
         Err(fail) => {
             ctx.log(Level::Error, &fail.category());
-            from_title(title)
+            titled(true)
         }
     }
 }
@@ -469,12 +492,17 @@ fn encode_slug_path(slug: &str) -> Option<String> {
 }
 
 /// `getExtraFromAPI`: the store-content product page for the slug, in the configured language. A failure is
-/// logged (its category) and answers none, as does a slug that cannot be a URL path (no request is made).
+/// logged (its category) and answers none, as does a slug that cannot be a URL path or a `pageSlug` that was not
+/// text (no request is made).
 async fn extra_from_api(
     ctx: &LegendaryCtx,
-    slug: &str,
+    product: &ProductSlug,
     bounds: &ReadBounds,
 ) -> Result<Option<Json>, ExtraInfoError> {
+    let slug = product.slug.as_str();
+    if !product.api {
+        return Ok(None);
+    }
     let Some(path) = encode_slug_path(slug) else {
         ctx.log(
             Level::Error,
@@ -627,13 +655,13 @@ async fn extra_info_inner(
     }
 
     let title = info.as_ref().and_then(|i| i.get("title"));
-    let slug = product_slug(ctx, &key, title, bounds).await?;
+    let product = product_slug(ctx, &key, title, bounds).await?;
 
     // Try the API first, it works for most games.
-    let mut extra = extra_from_api(ctx, &slug, bounds).await?;
+    let mut extra = extra_from_api(ctx, &product, bounds).await?;
     // If the API doesn't work, try graphql.
     if extra.is_none() {
-        extra = extra_from_graphql(ctx, &key, &slug, bounds).await?;
+        extra = extra_from_graphql(ctx, &key, &product.slug, bounds).await?;
     }
     match extra {
         Some(data) => {

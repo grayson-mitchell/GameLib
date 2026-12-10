@@ -947,6 +947,7 @@ fn deltas_names_the_one_difference() {
         [
             "legendary-extra-info-graphql-query-interpolates-the-namespace-as-text",
             "legendary-extra-info-requests-time-out",
+            "legendary-extra-non-string-slug-is-no-slug",
             "legendary-extra-slug-is-encoded-per-segment",
             "legendary-log-fixed-text",
             "legendary-sdl-content-type-is-compared-exactly-and-an-empty-language-leaves-a-blank-url-segment"
@@ -1227,9 +1228,9 @@ fn an_override_answer_is_returned_as_it_is_and_stored_only_when_truthy() {
 }
 
 #[test]
-fn extra_info_reads_a_number_slug_a_non_array_page_list_and_the_sandbox() {
+fn extra_info_reads_a_non_array_page_list_and_the_sandbox() {
     let slug_answer = r#"{"data":{"Catalog":{"catalogNs":{"mappings":[
-        {"pageType":"other","pageSlug":"no"},{"pageType":"productHome","pageSlug":7}]}}}}"#;
+        {"pageType":"other","pageSlug":"no"},{"pageType":"productHome","pageSlug":"oracle-slug"}]}}}}"#;
     // `pages` is an object: it has no `find`, so the API page is a `TypeError`.
     let page_answer = r#"{"pages":{}}"#;
     let sandbox_answer = r#"{"data":{"Product":{"sandbox":{"configuration":[{"configs":{
@@ -1249,13 +1250,13 @@ fn extra_info_reads_a_number_slug_a_non_array_page_list_and_the_sandbox() {
         Ok(json!({
             "about": { "description": "short", "shortDescription": "" },
             "reqs": [{ "title": "OS" }],
-            "storeUrl": "https://www.epicgames.com/store/product/7"
+            "storeUrl": "https://www.epicgames.com/store/product/oracle-slug"
         }))
     );
-    // The slug `7` is the JavaScript text of the number; none stored is `en-US`, not an empty segment.
+    // None stored is `en-US`, not an empty segment.
     assert_eq!(
         fetch.urls()[1],
-        "https://store-content.ak.epicgames.com/api/en-US/content/products/7"
+        "https://store-content.ak.epicgames.com/api/en-US/content/products/oracle-slug"
     );
     assert_eq!(
         lines(&recorder),
@@ -1277,16 +1278,19 @@ fn extra_info_reads_a_number_slug_a_non_array_page_list_and_the_sandbox() {
     assert_eq!(fetch.urls().len(), 3);
 }
 
+/// An answer that is an empty product page for the store-content request and an empty sandbox for the GraphQL one.
+const BOTH_EMPTY: &str = r#"{"pages":[],"data":{"Product":{"sandbox":{"configuration":[]}}}}"#;
+
 /// Runs `legendary_extra_info` where the slug query answers `slug_json` as the `pageSlug`, the product page has no
-/// `productHome` page and the sandbox answers nothing usable; the URLs asked and the log lines.
+/// `productHome` page and the sandbox has no configuration; the URLs asked and the log lines.
 fn extra_info_for_slug(slug_json: &str) -> (Vec<String>, Vec<(Level, String)>) {
     let slug_answer = format!(
         r#"{{"data":{{"Catalog":{{"catalogNs":{{"mappings":[{{"pageType":"productHome","pageSlug":{slug_json}}}]}}}}}}}}"#
     );
     let (_home, ctx, fetch, recorder) = stub_rig(vec![
         (200, "application/json", &slug_answer),
-        (200, "application/json", r#"{"pages":[]}"#),
-        (200, "application/json", "{}"),
+        (200, "application/json", BOTH_EMPTY),
+        (200, "application/json", BOTH_EMPTY),
     ]);
     let _ = dispatch_sync(
         "legendary_extra_info",
@@ -1338,6 +1342,54 @@ fn a_slug_that_would_change_the_url_shape_makes_no_store_content_request() {
             .count();
         assert_eq!(refused, 1, "{slug:?}: {log:?}");
     }
+}
+
+/// D-52a (`legendary-extra-non-string-slug-is-no-slug`): a `pageSlug` that is not a JSON string (a number, object,
+/// array, bool or null) is not printed as its JavaScript text. It counts as no slug: no store-content request, one
+/// fixed log line, and the sandbox query answers with the title's own slug in `storeUrl`.
+#[test]
+fn a_page_slug_that_is_not_text_is_no_slug_and_makes_no_store_content_request() {
+    for slug_json in ["42", "{}", "[1]", "[]", "true", "null"] {
+        let (urls, log) = extra_info_for_slug(slug_json);
+        assert!(
+            urls.iter().all(|url| !url.contains("store-content")),
+            "{slug_json}: {urls:?}"
+        );
+        assert_eq!(
+            urls.len(),
+            2,
+            "{slug_json}: the slug query and the sandbox query: {urls:?}"
+        );
+        let logged = log
+            .iter()
+            .filter(|(level, text)| *level == Level::Error && text == "unexpected-shape")
+            .count();
+        assert_eq!(logged, 1, "{slug_json}: {log:?}");
+        assert!(
+            log.iter()
+                .all(|(_, text)| !text.contains(slug_json) || text == "unexpected-shape"),
+            "{slug_json}: {log:?}"
+        );
+    }
+    // A mapping with no `pageSlug` at all is the same.
+    let (urls, _) = {
+        let answer =
+            r#"{"data":{"Catalog":{"catalogNs":{"mappings":[{"pageType":"productHome"}]}}}}"#;
+        let (_home, ctx, fetch, recorder) = stub_rig(vec![
+            (200, "application/json", answer),
+            (200, "application/json", BOTH_EMPTY),
+        ]);
+        let _ = dispatch_sync(
+            "legendary_extra_info",
+            &[json!({ "appName": APP_NAME })],
+            &ctx,
+        );
+        (fetch.urls(), lines(&recorder))
+    };
+    assert!(
+        urls.iter().all(|url| !url.contains("store-content")),
+        "{urls:?}"
+    );
 }
 
 #[test]
