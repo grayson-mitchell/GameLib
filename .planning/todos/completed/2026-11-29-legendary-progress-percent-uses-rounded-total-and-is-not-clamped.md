@@ -23,3 +23,7 @@ nothing clamps the result, so a run can report 144.3 percent (`progress--boundar
 
 Not part of the port. Clamp to 100 where the renderer shows it, or say in the progress type that the value can exceed
 100. Record the change as a delta on the golden.
+
+## Resolution 2026-12-10
+
+Fixed in 41541637df (91.2-17, D-48 A). The percent is built from the exact manifest byte total and clamped to 100; delta key legendary-progress-percent-is-exact-and-clamped.
