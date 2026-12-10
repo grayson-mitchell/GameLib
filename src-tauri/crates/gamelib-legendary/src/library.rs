@@ -61,11 +61,14 @@ pub fn load_games_in_account(ctx: &LegendaryCtx) {
 
 /// The app names the file names of the metadata folder give, in the order `readdirSync` lists them (byte
 /// order): a name that does not end in `.json` is not one, and the name is the file name without that suffix.
+/// An empty name (a file called `.json`) and a name that starts with `.` (a hidden file) are no app
+/// (`legendary-library-ignores-empty-and-dotted-names`; the TS added both).
 pub fn app_names_of(mut file_names: Vec<String>) -> Vec<String> {
     file_names.sort();
     file_names
         .into_iter()
         .filter_map(|name| name.strip_suffix(".json").map(str::to_string))
+        .filter(|name| !name.is_empty() && !name.starts_with('.'))
         .collect()
 }
 
@@ -1308,7 +1311,7 @@ mod tests {
     #[test]
     fn app_names_come_in_byte_order_whatever_order_the_directory_listed() {
         let listed = |names: &[&str]| app_names_of(names.iter().map(|n| n.to_string()).collect());
-        let want = vec!["", "Alpha", "Zed", "beta", "dotted.app.name"];
+        let want = vec!["Alpha", "Zed", "beta", "dotted.app.name"];
         for order in [
             vec![
                 "Zed.json",
@@ -1329,6 +1332,19 @@ mod tests {
         ] {
             assert_eq!(listed(&order), want, "{order:?}");
         }
+    }
+
+    #[test]
+    fn an_empty_or_dotted_name_is_no_app_name() {
+        // `legendary-library-ignores-empty-and-dotted-names`: `.json` (the empty name) and `.hidden.json` add nothing.
+        let listed = |names: &[&str]| app_names_of(names.iter().map(|n| n.to_string()).collect());
+        assert_eq!(
+            listed(&[".json", ".hidden.json", "A.json", "B.json", "..json"]),
+            ["A", "B"]
+        );
+        // Listing the same folder twice is the same list.
+        let names = [".json", "B.json", "A.json", ".hidden.json"];
+        assert_eq!(listed(&names), listed(&names));
     }
 
     #[test]

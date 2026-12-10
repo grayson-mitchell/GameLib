@@ -102,6 +102,10 @@ const STALE_SAVE_PATH_CASE: &str = "library--staleness--save-path-stale-until-re
 const STALE_SAVE_PATH_OLD: &str = "/qop/OLD-stale-save-path";
 const STALE_SAVE_PATH_NEW: &str = "/qop/NEW-fresh-save-path";
 
+/// The case whose metadata folder holds a file named `.json`: the TS added the empty app name to the account, Rust adds nothing
+/// for an empty or dotted name (`legendary-library-ignores-empty-and-dotted-names`), so `allGames` is as recorded without `""`.
+const EMPTY_NAME_CASE: &str = "library--loadgamesinaccount--filenames";
+
 /// What the fixed forced reload answers at call `index` of a case, where it differs from what the TS recorded (`None`: as recorded).
 fn force_reload_answer(id: &str, index: usize) -> Option<Option<Value>> {
     if DROPPED_ON_RELOAD_CASES.contains(&id) && index == 1 {
@@ -935,6 +939,20 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
         planted(want_state, &["library"], Json::Arr(Vec::new()))
     } else {
         want_state.clone()
+    };
+    // The empty app name is not in the account.
+    let want_state = if id == EMPTY_NAME_CASE {
+        let named: Vec<Json> = want_state
+            .get("allGames")
+            .and_then(Json::as_array)
+            .ok_or("no allGames")?
+            .iter()
+            .filter(|name| name.as_str().is_some_and(|n| !n.is_empty()))
+            .cloned()
+            .collect();
+        planted(&want_state, &["allGames"], Json::Arr(named))
+    } else {
+        want_state
     };
     let want_state = &want_state;
     let got_state = state_snapshot(&rig.ctx);
@@ -1932,6 +1950,33 @@ fn the_force_reload_cases_differ_from_what_the_ts_recorded() {
     replay_case(STALE_SAVE_PATH_CASE, &golden).unwrap_or_else(|e| panic!("{e}"));
 }
 
+/// `legendary-library-ignores-empty-and-dotted-names` is a real difference only while the TS golden recorded the empty name,
+/// and reading the same folder twice answers the same account.
+#[test]
+fn the_empty_name_case_differs_from_what_the_ts_recorded() {
+    let golden = golden_of(EMPTY_NAME_CASE);
+    let recorded: Vec<&str> = golden
+        .get("state")
+        .and_then(|state| state.get("allGames"))
+        .and_then(Json::as_array)
+        .unwrap()
+        .iter()
+        .map(|name| name.as_str().unwrap())
+        .collect();
+    assert!(recorded.contains(&""), "the TS recorded the empty name");
+    replay_case(EMPTY_NAME_CASE, &golden).unwrap_or_else(|e| panic!("{e}"));
+
+    // The probe edge: the folder read twice gives the same account, with a dotted file beside the others.
+    let rig = rig("metadata-dir-files");
+    std::fs::write(rig.ctx.paths.metadata_dir.join(".hidden.json"), "{}").unwrap();
+    library::load_games_in_account(&rig.ctx);
+    let first: Vec<String> = rig.ctx.library().all_games.iter().cloned().collect();
+    assert_eq!(first, ["OracleA", "OracleB", "dotted.app.name"]);
+    library::load_games_in_account(&rig.ctx);
+    let second: Vec<String> = rig.ctx.library().all_games.iter().cloned().collect();
+    assert_eq!(first, second);
+}
+
 /// `deltas.json` names exactly the known differences (the log fixed-text rule, and the watcher that Rust arms at
 /// boot even when `installed.json` is absent), and the replay's two rules for the first hold on their own.
 #[test]
@@ -1945,6 +1990,7 @@ fn deltas_names_exactly_the_known_differences() {
         keys,
         [
             "force-reload-keeps-the-old-entry-and-merges-stale-install-fields",
+            "legendary-library-ignores-empty-and-dotted-names",
             "legendary-log-fixed-text",
             "load-file-throws-on-metadata-missing-keys",
             "third-party-add-duplicates-and-overwrites-a-corrupt-list",
@@ -1997,6 +2043,11 @@ fn deltas_names_exactly_the_known_differences() {
         let name = case.strip_prefix("library--loadfile--").unwrap();
         assert!(skipping.contains(name), "the delta does not name {name}");
     }
+    let names = delta("legendary-library-ignores-empty-and-dotted-names");
+    assert!(
+        names.contains(EMPTY_NAME_CASE),
+        "the delta does not name {EMPTY_NAME_CASE}"
+    );
     let prose = delta("legendary-log-fixed-text");
     assert!(
         prose.contains("Prohibition 1"),
