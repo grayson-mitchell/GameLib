@@ -76,11 +76,11 @@ use gamelib_steambridge::session::effects::{
     DIDNT_START_TITLE_KEY,
 };
 use gamelib_steambridge::session::monitor::{
-    monitor_phase, start_monitor, stop_all_monitors, stop_monitor, MonitorEvents, MonitorHandle,
-    MonitorSpec,
+    monitor_phase, start_monitor, stop_all_monitors, MonitorEvents, MonitorHandle, MonitorSpec,
 };
 use gamelib_steambridge::session::registry::Generation;
 use gamelib_steambridge::session::server_watch::ServerWatch;
+use gamelib_steambridge::session::stop::stop_session;
 use gamelib_steambridge::session::SessionCtx;
 use gamelib_steaminstall::ports::Frontend;
 use serde_json::{json, Value};
@@ -95,7 +95,7 @@ const SESSION_MONITOR_FLOOR: usize = 45;
 // STAGE CONSTANTS BEGIN: the only block that differs between the three tasks' commits (96.2-03 grew the replayed set
 // task by task); the end state is what stands.
 
-/// The cases this file replays: 40.
+/// The cases this file replays: 41.
 const REPLAYED: &[&str] = &[
     "all-exit-stops-once",
     "bridge-start-match-exit",
@@ -133,46 +133,46 @@ const REPLAYED: &[&str] = &[
     "sibling-bottle-process-never-matches",
     "steam-client-binary-never-matches",
     "stop-all-silent",
+    "stop-bridge-session-own-bottle",
     "stopped-by-stop-no-onstopped",
     "superseded-no-onstopped",
     "two-processes-one-exits-still-running",
     "windows-path-form-matches-case-insensitively",
 ];
 
-/// The cases of the family that wait on a later plan, with the plan that replays each: 5.
+/// The cases of the family that wait on a later plan, with the plan that replays each: 4.
 const PENDING: &[(&str, &str)] = &[
     (
         "stop-bottle-stop-fails-still-stops-helper-and-monitor",
         "96.2-06",
     ),
     ("stop-bridge-session-foreign-bottle-refused", "96.2-06"),
-    ("stop-bridge-session-own-bottle", "96.2-06"),
     ("stop-ends-a-pending-starting-monitor", "96.2-06"),
     ("stop-with-nothing-running-answers-false", "96.2-06"),
 ];
 
 /// How many pending cases each plan takes: Stop (96.2-06).
-const PENDING_BY_PLAN: [(&str, usize); 1] = [("96.2-06", 5)];
+const PENDING_BY_PLAN: [(&str, usize); 1] = [("96.2-06", 4)];
 
 /// Every op the replayed cases record, with the number of steps recorded for it.
 const OPS: [(&str, usize); 13] = [
     ("start", 33),
-    ("tick", 82),
+    ("tick", 83),
     ("launcherExited", 6),
     ("phase", 13),
-    ("stop", 2),
+    ("stop", 3),
     ("stopAll", 1),
-    ("holdRecord", 9),
+    ("holdRecord", 10),
     ("select", 9),
     ("arm", 10),
-    ("startMonitor", 5),
+    ("startMonitor", 6),
     ("fire", 10),
     ("cancel", 3),
     ("bind", 1),
 ];
 
 /// The steps replayed: all of the replayed cases' steps.
-const STEPS_REPLAYED: usize = 184;
+const STEPS_REPLAYED: usize = 188;
 
 // STAGE CONSTANTS END
 
@@ -370,11 +370,19 @@ async fn replay_step(case: &str, index: usize, step: &Step, rig: &mut Rig) -> Ve
                 rig.generations.insert(app_id.clone(), begun.generation);
                 begun.generation
             } else {
+                // A monitor started with no launch record (`stop-ends-a-pending-starting-monitor`) is a session that holds
+                // none: its record is begun here, not held.
                 match rig.generations.get(&app_id) {
                     Some(generation) => *generation,
                     None => {
-                        found.push(format!("{at}: no session record is held for {app_id}"));
-                        return found;
+                        let begun = rig.ctx.registry.begin(
+                            &rig.ctx.shutdown,
+                            &app_id,
+                            &format!("GameLibSteamBridge-{app_id}"),
+                            BottleFacts::default(),
+                        );
+                        rig.generations.insert(app_id.clone(), begun.generation);
+                        begun.generation
                     }
                 }
             };
@@ -437,6 +445,9 @@ async fn replay_step(case: &str, index: usize, step: &Step, rig: &mut Rig) -> Ve
             );
             rig.generations
                 .insert(SESSION_APP.to_string(), begun.generation);
+            rig.ctx
+                .registry
+                .hold_launch_record(SESSION_APP, begun.generation);
             rig.ctx.library.set_running(SESSION_APP, true);
         }
         "select" => {
@@ -506,9 +517,18 @@ async fn replay_step(case: &str, index: usize, step: &Step, rig: &mut Rig) -> Ve
             settle().await;
         }
         "stop" => {
+            // The user's Stop, whole: the launch record's bottle, helper and flag when it holds one, then the monitor.
             let app_id = input["appId"].as_str().unwrap_or(SESSION_APP);
-            stop_monitor(&rig.ctx, app_id);
+            let outcome = stop_session(&rig.ctx, app_id).await;
             settle().await;
+            if let Some(answer) = step.result().get("answer") {
+                if *answer != json!(outcome.stopped) {
+                    found.push(format!(
+                        "{at}: the stop answered {}, the recording holds {answer}",
+                        outcome.stopped
+                    ));
+                }
+            }
         }
         "stopAll" => {
             stop_all_monitors(&rig.ctx);
@@ -581,11 +601,8 @@ async fn replay_step(case: &str, index: usize, step: &Step, rig: &mut Rig) -> Ve
     // The deadline rig's result: the deadlines and their states, the session record, the engine selection and the
     // monitor's phase, after the step.
     if recorded.get("deadlines").is_some() {
-        let record = rig
-            .ctx
-            .registry
-            .phase(SESSION_APP)
-            .map(|_| format!("GameLibSteamBridge-{SESSION_APP}"));
+        // The TypeScript's `bridgeLaunchBottles` entry: the record's bottle while the session holds the launch.
+        let record = rig.ctx.registry.launch_bottle(SESSION_APP);
         let phase = monitor_phase(&rig.ctx, SESSION_APP).map(|p| p.as_str());
         for (name, want, got) in [
             (

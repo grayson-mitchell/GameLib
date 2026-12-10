@@ -16,6 +16,9 @@
 //! callback; the one place the two meet is the deadline's first effect after the monitor stop (the kill), which opens
 //! the deadline's frames ([`Timeline::mark_deadline_phase`]).
 //!
+//! 96.2-06 adds the user's Stop: [`BottleControl::stop`] of [`DeadlineRig`] is the `steambridge_bottle_stop` call in
+//! `stop` mode, answered with its recorded `{ status }`.
+//!
 //! Nothing here reads a path or spawns a process, and nothing derives `Debug` (T-28-04).
 #![allow(dead_code)]
 
@@ -542,8 +545,25 @@ impl BottleControl for DeadlineRig {
         Box::pin(async move { killed })
     }
 
-    fn stop(&self, _app_id: &str, _facts: &BottleFacts) -> BoxFuture<StopAnswer> {
-        Box::pin(async { StopAnswer::Absent })
+    fn stop(&self, app_id: &str, facts: &BottleFacts) -> BoxFuture<StopAnswer> {
+        // The user's Stop of the app's own bottle (96.2-06): the same channel as the deadline's kill, in `stop` mode.
+        let answer = match self.call(
+            "steambridge_bottle_stop",
+            json!({
+                "appId": app_id,
+                "mode": "stop",
+                "facts": facts_json(facts),
+            }),
+        ) {
+            Ok(reply) => match reply["status"].as_str() {
+                Some("stopped") => StopAnswer::Stopped,
+                Some("absent") => StopAnswer::Absent,
+                _ => StopAnswer::Refused(reply["error"].as_str().unwrap_or_default().to_string()),
+            },
+            // A call the recording does not hold is already a problem of the step; the answer here is only a word.
+            Err(error) => StopAnswer::Refused(error),
+        };
+        Box::pin(async move { answer })
     }
 
     fn settle_schedule(&self, _app_id: &str, _bottle: &str) -> bool {

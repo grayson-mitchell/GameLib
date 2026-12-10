@@ -41,6 +41,8 @@ pub mod registry;
 pub mod runtime;
 /// The dead-wineserver watch: the monitor's tick counting and the bridge's lookup and gone action (96.2-04).
 pub mod server_watch;
+/// The user's Stop of a bridged session: the own-bottle stop, the helper, the flag and the monitor (96.2-06).
+pub mod stop;
 
 /// What a session runs against. Built through [`SessionCtx::new`], never as a literal: later 96.2 plans add ports.
 /// It derives no `Debug` (T-28-04): the registry's records hold paths.

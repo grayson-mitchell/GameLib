@@ -108,6 +108,10 @@ pub struct SessionRecord {
     /// The launch deadline is armed and not yet cancelled or stood down. A cancel claims this flag
     /// ([`Registry::disarm_deadline`]), so a second cancel of the same deadline makes no engine call.
     pub deadline_armed: bool,
+    /// The launch holds its record: the TypeScript `bridgeLaunchBottles` entry (96.2-06). Stop reads it to tell a launch
+    /// it must end (the bottle, the helper, the flag) from a monitor alone ([`Registry::hold_launch_record`],
+    /// [`Registry::release_launch_record`]).
+    pub launch_held: bool,
     /// The session's hold on the app-wide shutdown; it drops with the record.
     _registrant: Registrant,
 }
@@ -119,6 +123,8 @@ pub struct Ended {
     pub bottle_name: String,
     pub facts: BottleFacts,
     pub pids: Vec<SessionPid>,
+    /// The record held the launch ([`SessionRecord::launch_held`]) when it was taken.
+    pub launch_held: bool,
 }
 
 /// What [`Registry::begin`] answers.
@@ -169,6 +175,7 @@ impl Registry {
             monitor: None,
             armed_selection: None,
             deadline_armed: false,
+            launch_held: false,
             _registrant: registrant,
         };
         let replaced = self.lock().insert(app_id.to_string(), record);
@@ -216,6 +223,52 @@ impl Registry {
     pub fn take(&self, app_id: &str) -> Option<Ended> {
         let removed = self.lock().remove(app_id);
         removed.map(into_ended)
+    }
+
+    /// Takes `app_id`'s session only while it holds the launch record (Stop's bridge arm, 96.2-06). `None`, and
+    /// nothing changed, for a session that holds none and for no session: that session is a monitor alone, whose Stop
+    /// kills nothing.
+    pub fn take_launch_held(&self, app_id: &str) -> Option<Ended> {
+        let removed = {
+            let mut records = self.lock();
+            match records.get(app_id) {
+                Some(r) if r.launch_held => records.remove(app_id),
+                _ => None,
+            }
+        };
+        removed.map(into_ended)
+    }
+
+    /// Marks `generation`'s record as holding the launch (`holdLaunchRecord`). `false`, and nothing changed, when the
+    /// generation is not the one `app_id` holds.
+    pub fn hold_launch_record(&self, app_id: &str, generation: Generation) -> bool {
+        match self.lock().get_mut(app_id) {
+            Some(r) if r.generation == generation => {
+                r.launch_held = true;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Releases the launch record of `generation`'s session (`clearLaunchRecord`): the session and its monitor go on,
+    /// the launch no longer is held. `false` when the generation is not current or held nothing.
+    pub fn release_launch_record(&self, app_id: &str, generation: Generation) -> bool {
+        match self.lock().get_mut(app_id) {
+            Some(r) if r.generation == generation && r.launch_held => {
+                r.launch_held = false;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// The bottle name the launch record of `app_id` holds, `None` when the session holds none.
+    pub fn launch_bottle(&self, app_id: &str) -> Option<String> {
+        self.lock()
+            .get(app_id)
+            .filter(|r| r.launch_held)
+            .map(|r| r.bottle_name.clone())
     }
 
     /// The phase of `app_id`'s session, `None` with no session.
@@ -349,6 +402,7 @@ fn into_ended(record: SessionRecord) -> Ended {
         bottle_name,
         facts,
         pids,
+        launch_held,
         _registrant,
         ..
     } = record;
@@ -359,6 +413,7 @@ fn into_ended(record: SessionRecord) -> Ended {
         bottle_name,
         facts,
         pids,
+        launch_held,
     }
 }
 
@@ -573,6 +628,46 @@ mod tests {
         );
         let pids: Vec<u32> = reg.exit_targets().iter().map(|p| p.pid).collect();
         assert_eq!(pids, vec![1, 3, 2]);
+    }
+
+    #[test]
+    fn a_launch_record_is_held_and_released_by_generation_and_only_a_held_one_is_taken_for_stop() {
+        let shutdown = Shutdown::new();
+        let reg = Registry::new();
+        let g1 = begin(&reg, &shutdown, "206060").generation;
+        assert_eq!(
+            reg.launch_bottle("206060"),
+            None,
+            "a new session holds none"
+        );
+        assert!(
+            reg.take_launch_held("206060").is_none(),
+            "a monitor alone is not taken"
+        );
+        assert!(reg.is_current("206060", g1), "and is left where it was");
+
+        assert!(reg.hold_launch_record("206060", g1));
+        assert_eq!(
+            reg.launch_bottle("206060").as_deref(),
+            Some("GameLibSteamBridge-206060")
+        );
+        let g2 = begin(&reg, &shutdown, "206060").generation;
+        assert!(!reg.hold_launch_record("206060", g1), "a stale hold");
+        assert!(!reg.release_launch_record("206060", g1), "a stale release");
+        assert_eq!(
+            reg.launch_bottle("206060"),
+            None,
+            "the successor holds none"
+        );
+
+        assert!(reg.hold_launch_record("206060", g2));
+        assert!(reg.release_launch_record("206060", g2));
+        assert!(!reg.release_launch_record("206060", g2), "released once");
+        assert!(reg.hold_launch_record("206060", g2));
+        let ended = reg.take_launch_held("206060").expect("held, so taken");
+        assert!(ended.launch_held);
+        assert_eq!(ended.generation, g2);
+        assert!(held(&shutdown).is_empty());
     }
 
     #[test]
