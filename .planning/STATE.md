@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: 96
 current_phase_name: Steam bridge launch and bottle lifecycle
 status: executing
-stopped_at: Completed 96-06-PLAN.md
-last_updated: "2026-12-10T01:56:10.311Z"
+stopped_at: Completed 96-07-PLAN.md
+last_updated: "2026-12-10T02:16:09.208Z"
 last_activity: 2026-12-10
 last_activity_desc: Phase 96 execution started
-state_head: cd9e789bbf3a50c69ded2ffa2fc0d76b8d9f3487
+state_head: 85a95414d5280993c902b8af37e051c6cb2e115c
 progress:
   total_phases: 37
   completed_phases: 25
   total_plans: 599
-  completed_plans: 572
+  completed_plans: 573
   percent: 68
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 96 (Steam bridge launch and bottle lifecycle) — EXECUTING
-Plan: 7 of 26
+Plan: 8 of 26
 Status: Ready to execute
 Last activity: 2026-12-10 — Phase 96 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 68%)
@@ -825,6 +825,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 96 P04 | 70min | 3 tasks | 9 files |
 | Phase 96 P05 | 40min | 2 tasks | 5 files |
 | Phase 96 P06 | 13min | 3 tasks | 7 files |
+| Phase 96 P07 | 55min | 3 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -1974,6 +1975,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 96]: 96-06: the Rust spawn line drops the helper path and pinned dylib path (T-28-04); a named, tag-checked delta in helper_spawn/deltas.json, not fixed by logging the paths
 - [Phase 96]: 96-06: Registry keeps insertion order so stop_all stops helpers in start order (the recorded shutdownAll order); fixed, not listed as a delta
 - [Phase 96]: 96-06: gamelib_steambridge joins gamelib-log STEAM_TARGETS and DOMAIN_INFO_TARGETS; INFO census of 46 sites found none per-tick or secret-bearing, no module excluded
+- [Phase 96]: 96-07: ReadyError gains a Spawn variant; the non-numeric appId answer and log name no argument (T-28-04); a helper-closed probe socket is an unanswered stage
 
 ### Pending Todos
 
@@ -2427,8 +2429,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-10T01:55:48.737Z
-Stopped at: Completed 96-06-PLAN.md
+Last session: 2026-12-10T02:15:50.811Z
+Stopped at: Completed 96-07-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
