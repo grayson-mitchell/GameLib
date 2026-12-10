@@ -17,8 +17,14 @@
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import type { SteamRequestNoticePayload } from 'common/types/steam'
 import type { SteamGameHandle } from './router/steamGameHandle'
-import type { InitFlatErrorCause } from './bridge/helperSpawn'
 import { noticeSeq } from './noticeSeq'
+
+/**
+ * Why the bridge helper's Steam init is holding: Steam is not running, or it is running but not signed in. The Rust
+ * readiness machine (`steambridge_helper_ensure`, 96-17) decides it; the TS helper that used to classify it is deleted
+ * (96-21), so the type lives with the one notice that still names it.
+ */
+export type InitFlatErrorCause = 'steam-not-running' | 'steam-not-signed-in'
 
 type BridgeWaitNoticeKind = Extract<
   SteamRequestNoticePayload['kind'],

@@ -24,7 +24,7 @@ import {
 import {
   decodeRequest,
   encodeResponse
-} from 'backend/storeManagers/steam/bridge/protocol'
+} from 'backend/testUtils/steamBridgeHelperWire'
 import type {
   LongLivedHandle,
   LongLivedOptions,

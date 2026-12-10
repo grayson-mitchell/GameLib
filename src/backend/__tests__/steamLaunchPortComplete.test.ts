@@ -1,5 +1,6 @@
 /**
- * Phase 90.2 deletion gate (SC4, D-07, D-08): Steam launch, Mac Steam adoption, the install and uninstall route shells
+ * Phase 90.2 deletion gate (SC4, D-07, D-08), extended by 96-21 with the native bridge helper's process, spawn,
+ * registry and wire-codec files (SC4, D-02): Steam launch, Mac Steam adoption, the install and uninstall route shells
  * and the TS route verdict live only in Rust (`crates/gamelib-steamlaunch`, driven through the `steamlaunch_*` shims),
  * and `LibraryManager.getGame` answers the thin router (`router/steamRouter.ts`, 90.2-24).
  *
@@ -115,7 +116,25 @@ const DELETED: readonly Deleted[] = [
     tests: [`${STEAM_TESTS}/installFormIpc.test.ts`]
   },
   // The bridge install prescreen lost its caller with the install route shell (Rust's `route.rs` prescreens).
-  { source: `${STEAM}/bridge/bridgeInstallPrescreen.ts`, tests: [] }
+  { source: `${STEAM}/bridge/bridgeInstallPrescreen.ts`, tests: [] },
+  // 96-21: the native bridge helper (D-02): its behaviour is the gamelib-steambridge helper module, held to
+  // helper_protocol, helper_spawn and helper_ready.
+  {
+    source: `${STEAM}/bridge/helperProcess.ts`,
+    tests: [`${STEAM}/bridge/__tests__/helperProcess.test.ts`]
+  },
+  {
+    source: `${STEAM}/bridge/helperSpawn.ts`,
+    tests: [`${STEAM}/bridge/__tests__/helperSpawn.test.ts`]
+  },
+  {
+    source: `${STEAM}/bridge/helperRegistry.ts`,
+    tests: [`${STEAM}/bridge/__tests__/helperRegistry.test.ts`]
+  },
+  {
+    source: `${STEAM}/bridge/protocol.ts`,
+    tests: [`${STEAM}/bridge/__tests__/protocol.test.ts`]
+  }
 ]
 
 /**
