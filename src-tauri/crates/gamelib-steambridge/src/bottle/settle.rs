@@ -300,8 +300,27 @@ async fn wake_or_cancel(wake: &Notify, cancel: &CancellationToken) -> bool {
     .await
 }
 
-/// The one driver task: sleeps to the earliest deadline, hands every due callback to one blocking thread in order, and
-/// ends (dropping what is still queued) when shutdown begins. It holds no Registrant.
+/// Runs a due batch, in order, on a plain OS thread of its own.
+///
+/// Not on `tokio::task::spawn_blocking`: a blocking-pool thread has the runtime entered, and the production engine's
+/// `gamelib_engine::dispatch_sync` answers `wrong-thread` there, so the reap could never run (96.1 CR-01). The thread
+/// lives for the batch only (each reap is bounded by its grace) and holds no Registrant itself: every callback takes
+/// its own for its reap. A thread that cannot start drops the batch with one warn line, best-effort like the settle.
+fn fire_batch(due: Vec<Fire>) {
+    let spawned = std::thread::Builder::new()
+        .name("steambridge-bottle-settle".to_string())
+        .spawn(move || {
+            for fire in due {
+                fire();
+            }
+        });
+    if spawned.is_err() {
+        log::warn!("Steam: the bottle settle thread could not start, so a settle did not run");
+    }
+}
+
+/// The one driver task: sleeps to the earliest deadline, hands every due callback to one plain thread in order
+/// ([`fire_batch`]), and ends (dropping what is still queued) when shutdown begins. It holds no Registrant.
 async fn drive(wheel: Arc<Wheel>, cancel: CancellationToken) {
     loop {
         let next = wheel.next_deadline();
@@ -311,11 +330,7 @@ async fn drive(wheel: Arc<Wheel>, cancel: CancellationToken) {
                 Err(_) => {
                     let due = wheel.take_due(Instant::now());
                     if !due.is_empty() {
-                        drop(tokio::task::spawn_blocking(move || {
-                            for fire in due {
-                                fire();
-                            }
-                        }));
+                        fire_batch(due);
                     }
                     false
                 }
@@ -332,7 +347,7 @@ async fn drive(wheel: Arc<Wheel>, cancel: CancellationToken) {
 
 /// The production timer: the crate's runtime ([`runtime`]), built on the first [`SettleTimer::after`] and never at boot.
 ///
-/// A callback runs on a blocking thread (a reap is a blocking engine call). A runtime that cannot be built logs one warn
+/// A callback runs on a plain OS thread, outside the runtime (a reap is a blocking engine call that must not see one). A runtime that cannot be built logs one warn
 /// line and the settle does not run: best-effort, as the TypeScript settle was. Once shutdown has begun no callback is
 /// queued and the queued ones are dropped.
 pub struct RuntimeSettleTimer {
@@ -793,6 +808,45 @@ mod tests {
         assert!(schedule(&ctx, "1284190", OTHER, Some(10)));
         std::thread::sleep(Duration::from_millis(100));
         assert!(engine.calls().is_empty());
+    }
+
+    /// Answers `wrong-thread` as the production `ShellBridgeEngine` does (`gamelib_engine::dispatch_sync`) whenever the
+    /// calling thread has a tokio runtime entered.
+    struct ThreadStrictEngine {
+        reaped: AtomicUsize,
+        refused: AtomicUsize,
+    }
+
+    impl BridgeEngine for ThreadStrictEngine {
+        fn op(&self, op: &str, _args: Value) -> Result<Value, String> {
+            if tokio::runtime::Handle::try_current().is_ok() {
+                self.refused.fetch_add(1, Ordering::SeqCst);
+                return Err(format!("{op}:wrong-thread"));
+            }
+            self.reaped.fetch_add(1, Ordering::SeqCst);
+            Ok(json!({ "found": [], "terminated": 0, "killed": 0, "kept": [] }))
+        }
+    }
+
+    #[test]
+    fn the_production_settle_reaps_on_a_thread_with_no_runtime_entered() {
+        // 96.1 CR-01: the fire ran in `spawn_blocking`, where every engine op answered `wrong-thread`.
+        let engine = Arc::new(ThreadStrictEngine {
+            reaped: AtomicUsize::new(0),
+            refused: AtomicUsize::new(0),
+        });
+        let ctx = BottleCtx::new(engine.clone(), PathBuf::from("/fake-home"), Shutdown::new());
+        assert!(schedule(&ctx, "206060", BOTTLE, Some(30)));
+        wait_for("the reap or its refusal", || {
+            engine.reaped.load(Ordering::SeqCst) + engine.refused.load(Ordering::SeqCst) > 0
+        });
+        assert_eq!(
+            engine.refused.load(Ordering::SeqCst),
+            0,
+            "the reap ran where a runtime was entered (wrong-thread)"
+        );
+        assert_eq!(engine.reaped.load(Ordering::SeqCst), 1);
+        assert!(cancel(&ctx, "206060"));
     }
 
     #[test]
