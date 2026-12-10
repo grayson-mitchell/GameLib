@@ -4,17 +4,17 @@ milestone: v0.11
 milestone_name: Node Sidecar Retirement
 current_phase: 96
 current_phase_name: Steam bridge launch and bottle lifecycle
-status: executing
-stopped_at: Completed 96-25-PLAN.md
-last_updated: "2026-12-10T05:56:04.920Z"
+status: verifying
+stopped_at: Completed 96-26-PLAN.md
+last_updated: "2026-12-10T06:31:34.991Z"
 last_activity: 2026-12-10
 last_activity_desc: Phase 96 execution started
-state_head: abda4f029dbb741f03fb9ed100d37dc959e9447a
+state_head: 7531f1ffafd4f10db46d08e188aee944c4024d4d
 progress:
   total_phases: 37
   completed_phases: 25
   total_plans: 599
-  completed_plans: 591
+  completed_plans: 592
   percent: 68
 ---
 
@@ -78,7 +78,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 Phase: 96 (Steam bridge launch and bottle lifecycle) — EXECUTING
 Plan: 26 of 26
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-10 — Phase 96 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 68%)
 
@@ -844,6 +844,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 96 P23 | 30min | 2 tasks | 36 files |
 | Phase 96 P24 | 40min | 2 tasks | 16 files |
 | Phase 96 P25 | 50min | 2 tasks | 5 files |
+| Phase 96 P26 | ~3h | 3 tasks | 18 files |
 
 ## Accumulated Context
 
@@ -2017,6 +2018,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 96]: 96-22: a superseded launch deadline sends no cancel over the wire (Rust supersedes at the second arm); launch_flow records two arms and one first-match cancel
 - [Phase 96]: 96-23: the session_monitor family records frames, raises and the headless watch's calls in one ordered timeline (harness emits empty), and the watch at the monitor's SessionServerWatch seam
 - [Phase 96]: 96-24: backend-file census floor lowered 407 -> 402 (moduleStateCensus + DEFAULT_MIN_BACKEND_FILES) for the five deleted helper files
+- [Phase 96]: 96-26: every schedule row still deletedBy 96 is dated 96.4 (upper bound); a census pins the 96 literals to the planted-fixture allowance
 
 ### Pending Todos
 
@@ -2470,8 +2472,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-10T05:55:50.555Z
-Stopped at: Completed 96-25-PLAN.md
+Last session: 2026-12-10T06:31:05.022Z
+Stopped at: Completed 96-26-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
