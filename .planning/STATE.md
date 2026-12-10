@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: 96
 current_phase_name: Steam bridge launch and bottle lifecycle
 status: executing
-stopped_at: Completed 96-12-PLAN.md
-last_updated: "2026-12-10T03:12:09.614Z"
+stopped_at: Completed 96-13-PLAN.md
+last_updated: "2026-12-10T03:33:35.595Z"
 last_activity: 2026-12-10
 last_activity_desc: Phase 96 execution started
-state_head: 43ef029e9b38fd5e4c60598ff55f45dfcf35cdb9
+state_head: 18e499d51c378f584a0356d19feb856fa5ac823d
 progress:
   total_phases: 37
   completed_phases: 25
   total_plans: 599
-  completed_plans: 578
+  completed_plans: 579
   percent: 68
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 96 (Steam bridge launch and bottle lifecycle) — EXECUTING
-Plan: 13 of 26
+Plan: 14 of 26
 Status: Ready to execute
 Last activity: 2026-12-10 — Phase 96 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 68%)
@@ -831,6 +831,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 96 P10 | 40min | 2 tasks | 4 files |
 | Phase 96 P11 | 45min | 2 tasks | 37 files |
 | Phase 96 P12 | 70min | 2 tasks | 6 files |
+| Phase 96 P13 | 35min | 3 tasks | 13 files |
 
 ## Accumulated Context
 
@@ -1987,6 +1988,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 96]: 96-10: a shutdown during the 2,000 ms guard settle ends LaunchGuard::check with Unknown(shutting-down), no second read
 - [Phase 96]: 96-11: bottle_lifecycle goldens record engine ops scripted over fakeBottleRust with a sibling-untouched digest per step; 32 cases
 - [Phase 96]: 96-12: the hold loop stops the failed helper before the wait notice, matching the recorded TS log order; helper_ready deltas are limited to invalid-app-id, spawn-line and pin-port
+- [Phase 96]: 96-13: the helper context's bundled path at boot is the lexical guard only; the file lookup stays in ShellHelperRun, so boot does no I/O
+- [Phase 96]: 96-13: the pin wait is taken in 50 ms slices against the shutdown token, and the pin resolve thread holds no Registrant (gamelib_depot caches by temp file and rename)
 
 ### Pending Todos
 
@@ -2440,8 +2443,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-10T03:11:55.173Z
-Stopped at: Completed 96-12-PLAN.md
+Last session: 2026-12-10T03:33:21.448Z
+Stopped at: Completed 96-13-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
