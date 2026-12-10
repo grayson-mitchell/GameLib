@@ -58,8 +58,13 @@ const RENDERER_CHANNELS_FLOOR = 231
  * `src/backend/humble`, `testUtils/humbleOracle/{harImport,harness,wireRecorder}.ts`, `testUtils/testHumble.ts` and
  * `sidecar/humbleSecretStore.ts`) and added one (`stores/humbleConfigStore.ts`; the literal scan only moved), a net 18,
  * leaving 496 (514 before). The floor tracks the tree that plan shrank; it is not lowered to turn a run green.
+ *
+ * 484 -> 456 at Phase 91.2 plan 91.2-14 (2026-12-09, found by 91.2-29): the plan deleted exactly 28 files this walk read
+ * (`installedJsonWatcher.ts`, the 15 modules of `storeManagers/legendary/commands`, `legendary/{constants,games,launchFailure,
+ * library,setup,thirdParty,user}.ts`, `legendary/eos_overlay/eos_overlay.ts` and the four `testUtils/legendaryOracle` rigs)
+ * and added none, leaving 483. The floor tracks the tree that plan shrank; it is not lowered to turn a run green.
  */
-const BACKEND_FILES_FLOOR = 484
+const BACKEND_FILES_FLOOR = 456
 
 /**
  * RENDERER_CHANNELS names that no static registration matches, each with the route that serves it.
