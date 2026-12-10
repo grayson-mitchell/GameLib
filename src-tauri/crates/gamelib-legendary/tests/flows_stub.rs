@@ -1,7 +1,7 @@
 //! `legendary_install` on a real process (91-14, D-17): the crate's install op runs `gamelib-legendary-stub` through the
 //! production seam (`CallRunnerSeam` over `call_runner`, a `SpawnClass::Helper` child) and these tests prove, from
 //! outside, what the golden replay cannot: progress that streams, a cancel that ends the run and leaves no process, a
-//! second install of the same app that is not joined to the first, and an install in flight at shutdown.
+//! second install of the same app that is refused, and an install in flight at shutdown.
 //!
 //! The stub is the user's alternative binary, as in `runner_stub.rs`; the case it replays reaches it through the runner
 //! host's environment. The install info is cached (the `legendary_install_info` store), so the only spawn is the
@@ -86,18 +86,6 @@ async fn wait_for(what: &str, bound: Duration, condition: impl Fn() -> bool) {
         assert!(started.elapsed() < bound, "timed out waiting for {what}");
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
-}
-
-/// Ends a process the hard way (the survivor of the second-install test, which no abort id names any more).
-fn kill_pid(pid: u32) {
-    #[cfg(unix)]
-    let _ = std::process::Command::new("kill")
-        .args(["-KILL", &pid.to_string()])
-        .status();
-    #[cfg(not(unix))]
-    let _ = std::process::Command::new("taskkill")
-        .args(["/F", "/PID", &pid.to_string()])
-        .status();
 }
 
 /// (a) The stub replays the real install transcript; the renderer is sent `progressUpdate` messages, the sidecar one
@@ -204,9 +192,10 @@ async fn install_cancel_aborts() {
     .await;
 }
 
-/// (c) Spec-less edge, concurrency (explicit): an install of an app whose install is in flight is not joined (it
-/// observes), so it spawns a second process, and both carry the app name as abort id. The abort table holds one entry
-/// per id, so one cancel ends the later run and the first keeps running (Pitfall 6, filed as a todo).
+/// (c) A second install or update of an app whose install is in flight is refused (91.2-30, D-48 B: the abort table
+/// keeps one token per id, so a second run under the app name used to replace the first's entry and one cancel ended
+/// only the later run). The refusal starts no run; one cancel ends the one run; once that run has ended the app can be
+/// installed again (the claim is released).
 #[tokio::test]
 async fn install_twice_not_joined() {
     let (rig, _emitter, _ui) = Rig::wired(Shutdown::new());
@@ -222,46 +211,103 @@ async fn install_twice_not_joined() {
         rig.spawn_count() >= 1
     })
     .await;
-    let second = tokio::spawn({
-        let (ctx, args) = (rig.ctx.clone(), args.clone());
+    let pid = rig.spawned_pids()[0];
+
+    // The second install answers the fixed refusal and spawns nothing.
+    let second = dispatch("legendary_install", &args, &rig.ctx).await;
+    assert_eq!(second, Err("legendary_install:already-running".to_string()));
+    // So does an update, and it does not tell the renderer the title is updating.
+    let update = dispatch(
+        "legendary_update",
+        &[json!({ "appName": APP }), rig.host(&case)],
+        &rig.ctx,
+    )
+    .await;
+    assert_eq!(update, Err("legendary_update:already-running".to_string()));
+    assert_eq!(rig.spawn_count(), 1, "a refused call started a run");
+    assert!(pid_alive(pid), "a refused call ended the first run");
+
+    // One cancel by the app name ends the one run, and nothing is left to name afterwards.
+    assert!(run_abort(&rig.ctx.launch, APP));
+    assert_eq!(first.await.unwrap(), Ok(json!({ "status": "abort" })));
+    wait_for("the stub to end", Duration::from_secs(20), || {
+        !pid_alive(pid)
+    })
+    .await;
+    assert!(!run_abort(&rig.ctx.launch, APP));
+
+    // The claim went with the run: the app installs again.
+    let again = dispatch(
+        "legendary_install",
+        &[
+            install_args(&rig),
+            rig.host(&transcript("install-capture-title")),
+        ],
+        &rig.ctx,
+    )
+    .await;
+    assert_eq!(again, Ok(json!({ "status": "done" })));
+    assert_eq!(rig.spawn_count(), 2);
+}
+
+/// (c2) PROBE EDGE (concurrency): installs of two different apps run side by side as before; only the same app id is
+/// refused.
+#[tokio::test]
+async fn installs_of_two_apps_both_run() {
+    const OTHER: &str = "b65a0afe57db4cd1ae1d3f38e5c536a3";
+    let (rig, _emitter, _ui) = Rig::wired(Shutdown::new());
+    prepared(&rig);
+    // A second title: the capture title's metadata and install info under another app name.
+    let metadata = rig.ctx.paths.config_dir.join("metadata");
+    let text = std::fs::read_to_string(metadata.join(format!("{APP}.json"))).unwrap();
+    std::fs::write(
+        metadata.join(format!("{OTHER}.json")),
+        text.replace(APP, OTHER),
+    )
+    .unwrap();
+    stores::set_install_info(&rig.ctx, OTHER, stdout_json("info-json-installed").into())
+        .expect("the install info cache is writable");
+    library::init(&rig.ctx);
+    let case = held_install_case(rig.tmp.path());
+    let host = rig.host(&case);
+    let args_of = |app: &str| {
+        let mut args = install_args(&rig);
+        args["appName"] = json!(app);
+        [args, host.clone()]
+    };
+
+    let a = tokio::spawn({
+        let (ctx, args) = (rig.ctx.clone(), args_of(APP));
+        async move { dispatch("legendary_install", &args, &ctx).await }
+    });
+    wait_for("the first stub", Duration::from_secs(30), || {
+        rig.spawn_count() >= 1
+    })
+    .await;
+    let b = tokio::spawn({
+        let (ctx, args) = (rig.ctx.clone(), args_of(OTHER));
         async move { dispatch("legendary_install", &args, &ctx).await }
     });
     wait_for("the second stub", Duration::from_secs(30), || {
         rig.spawn_count() >= 2
     })
     .await;
-    assert_eq!(
-        rig.spawn_count(),
-        2,
-        "the second install was joined to the first"
+    assert!(
+        !a.is_finished() && !b.is_finished(),
+        "an install was refused"
     );
     let pids = rig.spawned_pids();
     assert!(pids.iter().all(|pid| pid_alive(*pid)));
 
-    // One cancel by the shared abort id: it ends one run, the one the table holds (the later one).
+    // Each cancel ends its own app's run.
     assert!(run_abort(&rig.ctx.launch, APP));
-    let (ended, survivor) = (pids[1], pids[0]);
-    wait_for("one stub to end", Duration::from_secs(20), || {
-        !pid_alive(ended)
-    })
-    .await;
-    assert!(pid_alive(survivor), "the cancel ended both runs");
-    assert_eq!(second.await.unwrap(), Ok(json!({ "status": "abort" })));
-    assert!(
-        !first.is_finished(),
-        "the first install ended with the cancel"
-    );
-    // Nothing names the first run any more: its table entry was replaced and went with the later run.
-    assert!(!run_abort(&rig.ctx.launch, APP));
-
-    // Clean up the survivor the hard way: its run answers an error (the stub died of a signal).
-    kill_pid(survivor);
-    let answer = first.await.unwrap().expect("the install answered");
-    assert_eq!(answer["status"], "error");
-    wait_for("the survivor to end", Duration::from_secs(20), || {
-        !pid_alive(survivor)
-    })
-    .await;
+    assert_eq!(a.await.unwrap(), Ok(json!({ "status": "abort" })));
+    assert!(!b.is_finished(), "the cancel of A ended B's install");
+    assert!(run_abort(&rig.ctx.launch, OTHER));
+    assert_eq!(b.await.unwrap(), Ok(json!({ "status": "abort" })));
+    for pid in pids {
+        wait_for("a stub to end", Duration::from_secs(20), || !pid_alive(pid)).await;
+    }
 }
 
 /// (d) An install in flight when the shutdown begins holds its registrant, answers inside the drain bound of the one

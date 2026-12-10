@@ -1,5 +1,6 @@
 //! `LegendaryGame.update` (games.ts 493-556) up to its result.
 //!
+//! A second install or update of an app whose install or update is in flight is refused first (`legendary_update:already-running`).
 //! The renderer is told the title is `updating`, the install info is read for the manifest's download size, then
 //! `legendary update <app> -y --skip-sdl` runs under the app name's abort id, observed, with the per-game `update` log
 //! writer, and the renderer is told `done` whatever happened. The result is `error` for a failed run (logged) and
@@ -11,7 +12,7 @@
 
 use std::sync::Arc;
 
-use gamelib_launch::runner::call_runner::RunnerHost;
+use gamelib_launch::runner::call_runner::{claim_abort_id, RunnerHost};
 use gamelib_launch::runner::stream::OutputSink;
 use gamelib_log::Level;
 
@@ -28,12 +29,18 @@ use crate::runner::{run_legendary, RunOptions};
 /// The fixed text of an update the TS would have thrown out of (the update rejects).
 const FAILED: &str = "legendary_update:failed";
 
+/// The fixed text of an update of an app whose install or update is in flight (91.2-30, D-48 B).
+const ALREADY_RUNNING: &str = "legendary_update:already-running";
+
 /// `LegendaryGame.update`. `Err` is where the TS rejected (see the module comment).
 pub async fn update(
     ctx: &LegendaryCtx,
     host: &RunnerHost,
     app_name: &str,
 ) -> Result<Status, String> {
+    // One run per app (`legendary-install-refuses-an-app-in-flight`): refused before the renderer is told `updating`.
+    let _claim =
+        claim_abort_id(&ctx.launch, app_name).ok_or_else(|| ALREADY_RUNNING.to_string())?;
     send_game_status(ctx, app_name, "updating");
     let settings = run_settings(ctx).map_err(|_| FAILED.to_string())?;
     let game = game_view(ctx, app_name).map_err(|_| FAILED.to_string())?;

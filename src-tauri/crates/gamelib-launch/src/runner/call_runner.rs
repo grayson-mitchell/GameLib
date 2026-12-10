@@ -1287,6 +1287,42 @@ pub fn run_abort(ctx: &LaunchCtx, abort_id: &str) -> bool {
     }
 }
 
+/// An abort id an op holds for the whole of its work (an Epic install or update), so one cancel by that id ends the one
+/// run the op has, and a second op under the same id is refused rather than registered over the first. Given back when
+/// dropped, however the op ended.
+pub struct AbortClaim {
+    tables: Arc<RunnerTables>,
+    id: String,
+}
+
+impl Drop for AbortClaim {
+    fn drop(&mut self) {
+        lock(&self.tables.claims).remove(&self.id);
+    }
+}
+
+/// Claims `abort_id` for an op, or `None` when a run is registered under it or another op holds it. The check and the
+/// claim are one step under the abort table's lock (no check-then-insert gap), and the claim outlives each run the op
+/// makes under the id, so a retry run keeps it and a second op cannot slip in between two runs.
+pub fn claim_abort_id(ctx: &LaunchCtx, abort_id: &str) -> Option<AbortClaim> {
+    claim_in(&ctx.runner, abort_id)
+}
+
+fn claim_in(tables: &Arc<RunnerTables>, abort_id: &str) -> Option<AbortClaim> {
+    let aborts = lock(&tables.aborts);
+    if aborts.contains_key(abort_id) {
+        return None;
+    }
+    if !lock(&tables.claims).insert(abort_id.to_string()) {
+        return None;
+    }
+    drop(aborts);
+    Some(AbortClaim {
+        tables: Arc::clone(tables),
+        id: abort_id.to_string(),
+    })
+}
+
 /// `run_abort` for a run of either class: a helper through its abort table, a game through the tracked
 /// registry (it ends the game's tree through its own handle and the run answers `{ abort: true }`).
 /// `false` when nothing answers to `abort_id`.
@@ -1322,6 +1358,34 @@ mod tests {
     }
 
     const RUNNER: &str = "/home/u/.config/GameLib/tools/legendary/legendary";
+
+    #[test]
+    fn a_claimed_abort_id_is_refused_until_the_claim_drops() {
+        let tables = Arc::new(RunnerTables::new());
+        let a = claim_in(&tables, "a").expect("a free id is claimed");
+        assert!(
+            claim_in(&tables, "a").is_none(),
+            "a held id was claimed twice"
+        );
+        assert!(claim_in(&tables, "b").is_some(), "another id was refused");
+        drop(a);
+        assert!(
+            claim_in(&tables, "a").is_some(),
+            "a released id was refused"
+        );
+        // A run registered under the id refuses a claim too (the table is the one place the id is held).
+        lock(&tables.aborts).insert(
+            "c".to_string(),
+            Registered {
+                serial: 0,
+                token: CancellationToken::new(),
+            },
+        );
+        assert!(
+            claim_in(&tables, "c").is_none(),
+            "an id in the table was claimed"
+        );
+    }
 
     #[test]
     fn the_general_log_command_names_the_runner_reduces_paths_and_lists_env_names() {

@@ -18,7 +18,10 @@
 //!   host that runs no installer at all;
 //! - the installer is downloaded over a fixed HTTPS URL and run unchecked (no signature or hash, as the TS).
 //!
-//! Fixed under D-15 (a delta in `golden/flows/deltas.json` each): the MemoryError retry reads what the failed run
+//! Fixed under D-15 (a delta in `golden/flows/deltas.json` each): an install or update of an app whose install or update is
+//! in flight is refused with `legendary_install:already-running` / `legendary_update:already-running`, the abort id
+//! claimed under the runner's abort-table lock for the whole op, the retry run included
+//! (`legendary-install-refuses-an-app-in-flight`, D-48 B); the MemoryError retry reads what the failed run
 //! printed on stderr, not the result's `stderr`, which the runner replaces with the exit text when the exit is not zero
 //! (`legendary-install-memory-error-retry-reads-the-run-output`); it runs once per install; and the retry's run carries
 //! the first run's `Installing <app>` log message prefix, which the TS gave it none (`legendary-install-retry-carries-the-prefix`).
@@ -27,7 +30,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use gamelib_core::process::Pipe;
-use gamelib_launch::runner::call_runner::RunnerHost;
+use gamelib_launch::runner::call_runner::{claim_abort_id, RunnerHost};
 use gamelib_launch::runner::stream::OutputSink;
 use gamelib_log::{Level, Prefix};
 
@@ -56,6 +59,9 @@ pub struct InstallArgs {
 
 /// The fixed text of an install the TS would have thrown out of (the install rejects).
 const FAILED: &str = "legendary_install:failed";
+
+/// The fixed text of an install of an app whose install or update is in flight (91.2-30, D-48 B).
+const ALREADY_RUNNING: &str = "legendary_install:already-running";
 
 /// What legendary prints when the download manager cannot allocate its shared memory.
 const MEMORY_ERROR: &str = "MemoryError:";
@@ -154,6 +160,10 @@ pub async fn install(
         return Ok(Status::error(None));
     }
 
+    // One run per app: the claim is taken before the first run and held to the end of the op, the retry run included
+    // (`legendary-install-refuses-an-app-in-flight`). A second install or an update of the app answers the fixed text.
+    let _claim =
+        claim_abort_id(&ctx.launch, app_name).ok_or_else(|| ALREADY_RUNNING.to_string())?;
     let settings = run_settings(ctx).map_err(|_| FAILED.to_string())?;
     let info = library::get_install_info(ctx, host, app_name, &args.platform_to_install).await?;
     let progress = Arc::new(ProgressSink::new(

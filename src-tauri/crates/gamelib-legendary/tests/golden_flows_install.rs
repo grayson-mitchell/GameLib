@@ -1303,6 +1303,7 @@ fn deltas_names_the_post_steps_the_error_text_and_the_bus() {
         "legendary-error-fixed-text",
         "legendary-install-logs-its-end",
         "legendary-install-memory-error-retry-reads-the-run-output",
+        "legendary-install-refuses-an-app-in-flight",
         "legendary-install-retry-carries-the-prefix",
         "legendary-repair-logs-its-end",
     ] {
