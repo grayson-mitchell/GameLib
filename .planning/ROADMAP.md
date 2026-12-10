@@ -2025,7 +2025,7 @@ Plans:
   3. The quit dialog's `isBridgeHosting` answer comes from Rust
   4. The helper TypeScript is deleted or reduced to thin `rustInvoke` shims tagged with a later sub-phase
 
-**Plans:** 22/26 plans executed in 12 waves (planning decisions 2026-12-10: record -> port -> delete; two lanes, the TS recorders and the Rust helper, joined at the ops; the launch and session recorders run after the helper cutover so their goldens hold the Rust helper calls; bottled-Steam recording is 96.3's; every row still `deletedBy: 96` is re-dated to 96.4 as an upper bound)
+**Plans:** 23/26 plans executed in 12 waves (planning decisions 2026-12-10: record -> port -> delete; two lanes, the TS recorders and the Rust helper, joined at the ops; the launch and session recorders run after the helper cutover so their goldens hold the Rust helper calls; bottled-Steam recording is 96.3's; every row still `deletedBy: 96` is re-dated to 96.4 as an upper bound)
 
 Plans:
 **Wave 1**
@@ -2069,7 +2069,7 @@ Plans:
 **Wave 10** *(blocked on Wave 9 completion)*
 - [x] 96-21-PLAN.md — `helperProcess`, `helperSpawn`, `helperRegistry` and `protocol` TS deleted
 - [x] 96-22-PLAN.md — The `launch_flow` family, second half (the wine launch, monitor callbacks, 87 56b-1)
-- [ ] 96-23-PLAN.md — The `session_monitor` family, first half (the bridge monitor and the headless watch)
+- [x] 96-23-PLAN.md — The `session_monitor` family, first half (the bridge monitor and the headless watch)
 
 **Wave 11** *(blocked on Wave 10 completion)*
 - [ ] 96-24-PLAN.md — The guard, kick, pin, offline, wait-notice and Play-here TS deleted; the orphaned channels as a todo for 96.4
