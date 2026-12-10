@@ -74,7 +74,7 @@ const MODE = steamBridgeGoldenMode()
  * The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The recorded count is the
  * floor; 96-25 added the deadline and Stop cases to the family and raised it to the final count.
  */
-const SESSION_MONITOR_FLOOR = 32
+const SESSION_MONITOR_FLOOR = 45
 
 type Op = 'start' | 'tick' | 'launcherExited' | 'stop' | 'stopAll' | 'phase'
 
@@ -614,6 +614,15 @@ const fire = (key?: string): DeadlineStepDef => ({
   op: 'fire',
   ...(key ? { key } : {})
 })
+const stop = (): DeadlineStepDef => ({ op: 'stop' })
+const cancel = (
+  reason: BridgeDeadlineCancelReason,
+  which?: number
+): DeadlineStepDef => ({
+  op: 'cancel',
+  reason,
+  ...(which !== undefined ? { which } : {})
+})
 const dtick = (...listings: ListingEntry[]): DeadlineStepDef => ({
   op: 'tick',
   listings
@@ -633,6 +642,136 @@ const DEADLINE_CASES: DeadlineCase[] = [
       dtick(ps(UNRELATED)),
       fire()
     ]
+  },
+  // ---- the cancel reasons: a cancelled deadline never fires ----
+  {
+    // The monitor's first sighting of the game cancels the deadline (`first-match`); Rust's frame that arrives anyway
+    // finds nothing armed and runs nothing.
+    deadline: true,
+    id: ID('deadline-cancelled-by-first-match'),
+    tag: 'none',
+    steps: [
+      hold(),
+      select(true),
+      arm(),
+      monitor(),
+      dtick(ps(UNRELATED, hostLine(4242))),
+      fire()
+    ]
+  },
+  {
+    // The launcher's exit stands the deadline down once: a second cancel reaches no one, and the late frame does nothing.
+    deadline: true,
+    id: ID('deadline-cancelled-launcher-exited'),
+    tag: 'none',
+    steps: [
+      hold(),
+      select(true),
+      arm(),
+      monitor(),
+      cancel('launcher-exited'),
+      cancel('first-match'),
+      { op: 'launcherExited', listing: ps(UNRELATED) },
+      fire()
+    ]
+  },
+  {
+    deadline: true,
+    id: ID('deadline-cancelled-launch-error'),
+    tag: 'none',
+    steps: [hold(), select(true), arm(), cancel('launch-error'), fire()]
+  },
+  {
+    // The second arm replaces the first handle here with no cancel sent (Rust supersedes its own at the arm); only the
+    // newest deadline's callback runs, once.
+    deadline: true,
+    id: ID('deadline-superseded-by-a-new-arm'),
+    tag: 'none',
+    steps: [hold(), select(true), arm(), arm(), fire(), fire()]
+  },
+  {
+    // No monitor started: an armed deadline would kill a running game nothing watches, so it is stood down at once.
+    deadline: true,
+    id: ID('deadline-monitor-unavailable-stands-down'),
+    tag: 'none',
+    steps: [hold(), select(true), arm(), { op: 'bind', monitor: false }, fire()]
+  },
+  // ---- the fired deadline's edges ----
+  {
+    // 59 UAT G5: the monitor's `onStopped` clears the record and the selection before the deadline fires; the fired
+    // deadline still names the engine seen at arm time, and finishes the stop.
+    deadline: true,
+    id: ID('deadline-fires-after-onstopped-uses-the-armed-selection'),
+    tag: 'deadline-fired',
+    steps: [
+      hold(),
+      select(true),
+      arm(),
+      monitor(),
+      { op: 'launcherExited', listing: ps(UNRELATED) },
+      fire()
+    ]
+  },
+  {
+    // A frame for a key nothing armed is ignored: the armed deadline of the app stays armed.
+    deadline: true,
+    id: ID('deadline-fired-unknown-key-ignored'),
+    tag: 'none',
+    steps: [hold(), select(true), arm(), fire('999999')]
+  },
+  {
+    // The bottle's `wineserver -k` cannot be spawned: the fired deadline logs nothing more and goes on to the helper stop,
+    // the record, the selection, `done` and the dialog.
+    deadline: true,
+    id: ID('deadline-kill-fails-effects-go-on'),
+    tag: 'deadline-fired',
+    killFails: true,
+    steps: [hold(), select(true), arm(), monitor(), fire()]
+  },
+  // ---- Stop ----
+  {
+    // A bridge-launched game in its own per-game bottle: the bottle stop, the helper stop and the monitor stop.
+    deadline: true,
+    id: ID('stop-bridge-session-own-bottle'),
+    tag: 'stop-mid-session',
+    bottleOnDisk: true,
+    steps: [hold(), monitor(), dtick(ps(UNRELATED, hostLine(4242))), stop()]
+  },
+  {
+    // A record that names a bottle that is not the app's own per-game bottle: no bottle-wide kill (it could end other
+    // games); the helper and the monitor are still stopped.
+    deadline: true,
+    id: ID('stop-bridge-session-foreign-bottle-refused'),
+    tag: 'stop-mid-session',
+    bottleOnDisk: true,
+    steps: [
+      hold('SharedBridgeBottle'),
+      monitor(),
+      dtick(ps(UNRELATED, hostLine(4242))),
+      stop()
+    ]
+  },
+  {
+    // No record, a monitor still `starting`: it is ended (the terminal `done`), the game process is not killed.
+    deadline: true,
+    id: ID('stop-ends-a-pending-starting-monitor'),
+    tag: 'stop-mid-session',
+    steps: [monitor(), dtick(ps(UNRELATED)), stop()]
+  },
+  {
+    deadline: true,
+    id: ID('stop-with-nothing-running-answers-false'),
+    tag: 'none',
+    steps: [stop()]
+  },
+  {
+    // The bottle's `wineserver -k` cannot be spawned: the stop goes on to the helper and the monitor and still answers true.
+    deadline: true,
+    id: ID('stop-bottle-stop-fails-still-stops-helper-and-monitor'),
+    tag: 'stop-mid-session',
+    bottleOnDisk: true,
+    killFails: true,
+    steps: [hold(), monitor(), dtick(ps(UNRELATED, hostLine(4242))), stop()]
   }
 ]
 
