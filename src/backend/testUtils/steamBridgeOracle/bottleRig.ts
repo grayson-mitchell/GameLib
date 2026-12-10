@@ -54,9 +54,11 @@ export const bridgeBottleNameOf = (appId: string): string =>
 export const bottlesRootOf = (home: string): string =>
   join(home, 'Library', 'Application Support', 'CrossOver', 'Bottles')
 
+const PLAIN_BOTTLE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
+
 /** A bottle name is one plain segment before any fixture directory is written or removed for it. */
 function plainBottleDir(home: string, name: unknown): string {
-  if (typeof name !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name)) {
+  if (typeof name !== 'string' || !PLAIN_BOTTLE_NAME.test(name)) {
     throw new Error(`bottleRig: ${JSON.stringify(name)} is not a plain name`)
   }
   return join(bottlesRootOf(home), name)
@@ -214,11 +216,16 @@ export function scriptEngineHost(
       return { status: 'done', createdHere: true }
     },
     [RUST_ENGINE_BOTTLE_REMOVE_CREATED]: (arg) => {
-      const dir = plainBottleDir(
-        profile.home,
-        (arg as { bottleName?: unknown }).bottleName
-      )
-      rmSync(dir, { recursive: true, force: true })
+      const name = (arg as { bottleName?: unknown }).bottleName
+      // Rust's safety guard refuses a name that is not one plain segment and answers `false` (the contract of
+      // `removeCreatedBottleDir`); the fixture removes nothing for it.
+      if (typeof name !== 'string' || !PLAIN_BOTTLE_NAME.test(name)) {
+        return false
+      }
+      rmSync(plainBottleDir(profile.home, name), {
+        recursive: true,
+        force: true
+      })
       return true
     },
     ...script.others
@@ -376,5 +383,38 @@ export function captureBottleLogs(mocks: {
         .sort((a, b) => a.order - b.order)
         .map(({ level, message }) => ({ level, message }))
     }
+  }
+}
+
+/**
+ * Virtual time for the settle cases: fakes `setTimeout`, `clearTimeout` and `Date` (the harness pinned `Date` only),
+ * from the instant the harness left the clock at. Ticks, immediates and microtasks stay real, so a scripted engine
+ * answer still lands. The harness's own disposer returns the real timers.
+ */
+export function useBottleVirtualTimers(): void {
+  jest.useFakeTimers({
+    now: Date.now(),
+    doNotFake: [
+      'hrtime',
+      'nextTick',
+      'performance',
+      'queueMicrotask',
+      'requestAnimationFrame',
+      'cancelAnimationFrame',
+      'requestIdleCallback',
+      'cancelIdleCallback',
+      'setImmediate',
+      'clearImmediate',
+      'setInterval',
+      'clearInterval'
+    ]
+  })
+}
+
+/** Moves virtual time forward by `ms`, then lets the promise chains a fired timer started settle. */
+export async function advanceBottleTime(ms: number): Promise<void> {
+  await jest.advanceTimersByTimeAsync(ms)
+  for (let i = 0; i < 3; i += 1) {
+    await new Promise<void>((resolve) => setImmediate(resolve))
   }
 }
