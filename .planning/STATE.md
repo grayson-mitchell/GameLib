@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "96.1"
 current_phase_name: Bridge bottle lifecycle in Rust
 status: executing
-stopped_at: Completed 96.1-06-PLAN.md
-last_updated: "2026-12-10T09:51:38.070Z"
+stopped_at: Completed 96.1-07-PLAN.md
+last_updated: "2026-12-10T10:03:58.602Z"
 last_activity: 2026-12-10
 last_activity_desc: Phase 96.1 execution started
-state_head: d8e14eac328352da6057ad26fe006b15948435d7
+state_head: e3d82c8e25ce2ea5287662f43860055c95a8fd33
 progress:
   total_phases: 37
   completed_phases: 25
   total_plans: 609
-  completed_plans: 598
+  completed_plans: 599
   percent: 68
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 96.1 (Bridge bottle lifecycle in Rust) — EXECUTING
-Plan: 7 of 10
+Plan: 8 of 10
 Status: Ready to execute
 Last activity: 2026-12-10 — Phase 96.1 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 68%)
@@ -851,6 +851,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 96.1 P04 | 110min | 3 tasks | 6 files |
 | Phase 96.1 P05 | 75min | 3 tasks | 7 files |
 | Phase 96.1 P06 | 60min | 3 tasks | 12 files |
+| Phase 96.1 P07 | 45min | 2 tasks | 12 files |
 
 ## Accumulated Context
 
@@ -2034,6 +2035,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 96.1]: 96.1-05: RuntimeSettleTimer is one ordered queue behind one lazily spawned driver (same-instant order is a rule, matching the virtual clock); pending settles hold no Registrant, a running reap holds steambridge-bottle-settle only for its duration
 - [Phase 96.1]: 96.1-05: settle cancel waits for every running reap of the app (count, bounded 10 s), fixing the TS cancel-after-reschedule gap; reap and redist_step log lines carry no engine text or path word
 - [Phase 96.1]: 96.1-06: steambridge_bottle_settle answers settle::cancel's own bool ({ cancelled: true } when nothing is left running, false only after a reap overran the 10 s wait); both bottle channels stay on the default 60 s ceiling; the cancel wait is left as 96.1-05 wrote it because the exit drain is bounded at 3.5 s whatever a blocked op does
+- [Phase 96.1]: 96.1-07: a cancel after the engine's create finished removes the bottle this call made and answers provision-aborted; provision, its cancel and discard are on the wire, provision on the long ceiling
 
 ### Pending Todos
 
@@ -2487,8 +2489,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-10T09:51:23.123Z
-Stopped at: Completed 96.1-06-PLAN.md
+Last session: 2026-12-10T10:03:42.512Z
+Stopped at: Completed 96.1-07-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
