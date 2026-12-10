@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: 96
 current_phase_name: Steam bridge launch and bottle lifecycle
 status: executing
-stopped_at: Completed 96-17-PLAN.md
-last_updated: "2026-12-10T04:24:11.159Z"
+stopped_at: Completed 96-18-PLAN.md
+last_updated: "2026-12-10T04:34:23.301Z"
 last_activity: 2026-12-10
 last_activity_desc: Phase 96 execution started
-state_head: a43029a2be47a372b90a2a21660f5adc669998d2
+state_head: 6937badd10b3da1678fe26c3765e69c6760c94b8
 progress:
   total_phases: 37
   completed_phases: 25
   total_plans: 599
-  completed_plans: 583
+  completed_plans: 584
   percent: 68
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 96 (Steam bridge launch and bottle lifecycle) — EXECUTING
-Plan: 18 of 26
+Plan: 19 of 26
 Status: Ready to execute
 Last activity: 2026-12-10 — Phase 96 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 68%)
@@ -836,6 +836,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 96 P15 | 25min | 3 tasks | 11 files |
 | Phase 96 P16 | 25min | 2 tasks | 2 files |
 | Phase 96 P17 | 50min | 3 tasks | 19 files |
+| Phase 96 P18 | 40min | 3 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -2000,6 +2001,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 96]: 96-16: the helper shutdown test drives the real ProcHelperSpawner and SystemHelperClock over global(); the real-helper test proves isolation by outcome (no init=ok), since ps shows no environment
 - [Phase 96]: 96-17: a rejected helper op reads as the op's safe answer (unreachable, no-op stop, not playing, not ok), except the hosting read, which reads as hosting so the quit dialog asks
 - [Phase 96]: 96-17: steamPlayHere reaches Rust over deps.launcher (the existing launcher slice), so SteamFlowDeps and handlers.ts are unchanged
+- [Phase 96]: 96-18: the helper_protocol codec test replays goldens through an op switch that fails on an unknown op; retiredSlots is derived, not retyped
+- [Phase 96]: 96-18: the converted C helper suite keeps its per-app state dir under the fake-HOME profile root so dispose shreds it
 
 ### Pending Todos
 
@@ -2453,8 +2456,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-10T04:23:20.641Z
-Stopped at: Completed 96-17-PLAN.md
+Last session: 2026-12-10T04:34:08.776Z
+Stopped at: Completed 96-18-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.

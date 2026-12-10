@@ -15,3 +15,7 @@
 - `steambridge_dispatch::tests::a_launch_after_a_timed_out_one_shares_the_resolve_still_in_flight` (`src-tauri/src/steambridge_dispatch.rs`, the pin-resolve share test from 96-13) failed once in a full
   `cargo test --bin gamelib-shell steambridge` run (assertion at the `left == right` near line 2346) and passed alone and on two
   reruns. It reads as timing-sensitive under parallel load; 96-15 changed nothing in the pin port. Not investigated further.
+
+## Found during 96-18 (2026-12-10), out of scope
+
+- `pnpm find-deadcode` reports knip findings in `src/backend/testUtils/steamBridgeOracle/bottleRig.ts` (`createBottleSpawn`, `scriptEngineHost`, `BottleSpawnScript`, `EngineHostScript`) and `helperRig.ts` (`answerWith`, `createScriptedSocketFactory`, `ScriptedSocketFactory`, `SocketConnectionScript`, `SocketFrameStep`). They predate 96-18, which touches neither file.
