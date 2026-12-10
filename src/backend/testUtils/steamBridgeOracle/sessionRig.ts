@@ -17,12 +17,37 @@
  * Listing lines may spell `<HOME>` for the profile root; it is replaced when the line is answered, so a case table is
  * profile-independent and the goldens carry `<HOME>` (T-95-05).
  */
-import { join } from 'path'
+import { basename, join } from 'path'
+import i18next from 'i18next'
+import { logInfo } from 'backend/logger'
 import { createScriptedRunner } from 'backend/testUtils/scriptedRunner'
 import { bottlesRootOf, bridgeBottleNameOf } from './bottleRig'
+import { buildLaunchHandle } from './launchRig'
 import type { SteamBridgeOracleProfile } from './harness'
 import type { SpawnAsync } from 'backend/spawnAsync'
 import type { SendFrontendMessage } from 'backend/host/frontendMessage'
+import {
+  RUST_ENGINE_DEADLINE_ARM,
+  RUST_ENGINE_DEADLINE_CANCEL,
+  RUST_ENGINE_SELECTION_CLEAR,
+  RUST_STEAMBRIDGE_HELPER_STOP,
+  RUST_STEAMLIB_BRIDGE_RUNNING
+} from 'common/types/sidecarTransport'
+import type { EngineSelection } from 'common/types/engine'
+import {
+  registerEngineDeadlineFired,
+  type BridgeDeadline,
+  type BridgeDeadlineCancelReason
+} from 'backend/enginewine/deadline'
+import { engineSelectionView } from 'backend/enginewine/selectionView'
+import {
+  armBridgeLaunchDeadline,
+  bindDeadlineToMonitor
+} from 'backend/storeManagers/steam/engine/bridgeDeadline'
+import { dropEngineSelection } from 'backend/storeManagers/steam/engine/engineSync'
+import { onBridgeLaunchDeadline } from 'backend/storeManagers/steam/bridge/bridgeLaunchNotices'
+import { stopBridgeSession } from 'backend/storeManagers/steam/bridge/bridgeStopProbe'
+import { syncBridgeRunning } from 'backend/storeManagers/steam/gameSessionState'
 import {
   createBottleProcessMonitors,
   type BottleMonitorStopReason,
@@ -295,6 +320,8 @@ export interface SessionStartOptions {
   kind?: 'bridge' | 'bottled-steam'
   /** Hands the monitor a scripted headless watch. */
   serverWatch?: ServerWatchScript
+  /** Extra callbacks run after the recorded ones (the launch's own wiring, `createDeadlineRig` hands it in). */
+  wire?: Partial<MonitorCallbacks>
 }
 
 export interface SessionRig {
@@ -358,7 +385,24 @@ export function createSessionRig(
           ? options.installPath.split('<HOME>').join(profile.home)
           : bottle.installPath
       const kind = options.kind ?? 'bridge'
-      const callbacks = recorder.beginSession()
+      const recorded = recorder.beginSession()
+      const wire = options.wire
+      const callbacks: MonitorCallbacks = wire
+        ? {
+            onFirstMatch: () => {
+              recorded.onFirstMatch()
+              wire.onFirstMatch?.()
+            },
+            onStopped: (reason) => {
+              recorded.onStopped(reason)
+              wire.onStopped?.(reason)
+            },
+            onUnavailable: () => {
+              recorded.onUnavailable()
+              wire.onUnavailable?.()
+            }
+          }
+        : recorded
       const serverWatch = options.serverWatch
         ? recorder.serverWatch(options.serverWatch)
         : undefined
@@ -392,5 +436,264 @@ export function createSessionRig(
       return { hadHandle: had }
     },
     flush
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The deadline and Stop rig (96-25)
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * The engine selection a deadline case arms with: CrossOver, healthy. A CrossOver selection needs no binary on disk
+ * (a pinned or wine-manager one must name a wine that exists), so nothing of the machine reaches a golden.
+ */
+export const DEADLINE_SELECTION: EngineSelection = {
+  kind: 'crossover',
+  reason: 'cx-healthy',
+  crossoverBuild: '25.0.0',
+  binDir: '/fixed/crossover/bin'
+}
+
+/** What the launch deadline's frame carries as its one reason (the schema's only literal). */
+const DEADLINE_FIRED_REASON = 'no-game-process'
+
+/** What a deadline case scripts besides the defaults. */
+export interface DeadlineRigScript {
+  /** The bottle's `wineserver -k` cannot be spawned (the bottle stop fails); default it runs to completion. */
+  killFails?: boolean
+}
+
+/** One handle the rig holds, as a golden shows it. */
+export interface DeadlineHandleView {
+  key: string
+  state: BridgeDeadline['state']
+}
+
+export interface DeadlineRig {
+  /** The app the deadline and Stop cases run for. */
+  readonly appId: string
+  /** What the case's own books say: the handles, the launch record, the engine selection and the real monitor's phase. */
+  state(): {
+    deadlines: DeadlineHandleView[]
+    launchRecord: string | null
+    engineSelection: string | null
+    monitorPhase: string | null
+  }
+  /** The ordered effects since the last call: every Rust call, spawn, frame, toast, monitor stop and record clear. */
+  takeEffects(): string[]
+  /** The `i18next.t` calls since the last call: the key, its inline default and its interpolation options. */
+  takeTranslations(): Array<{
+    key: string
+    default: string | null
+    params: unknown
+  }>
+  /** Restores the `i18next.t` spy. */
+  dispose(): void
+  /** The launch's record of its own bottle (`bridgeLaunchBottles`, named `bottle`, default the app's per-game bottle). */
+  holdRecord(bottle?: string): { bottle: string }
+  /** Registers (or clears, `null`) the engine selection the next arm reads, as the launch reads it at arm time. */
+  select(selection: EngineSelection | null): void
+  /** `armBridgeLaunchDeadline` with the launch's own callback (`onBridgeLaunchDeadline` over the handle). */
+  arm(): Promise<void>
+  /** A handle's own `cancel(reason)`: the call the launch makes at launcher exit and launch error (`which`: the Nth arm). */
+  cancel(reason: BridgeDeadlineCancelReason, which?: number): void
+  /** `bindDeadlineToMonitor`: a monitor that started leaves the deadline armed, none stands it down. */
+  bind(monitorStarted: boolean): void
+  /** Starts the real monitor with the launch's callbacks wired (first match, unavailable, stopped) and binds the deadline. */
+  startMonitor(): { input: Record<string, unknown>; started: boolean }
+  /** Rust's `engineDeadlineFired` frame for `key`, delivered to the listener `registerEngineDeadlineFired` installed. */
+  fire(key?: string): Promise<{ delivered: boolean }>
+  /** The real `stopBridgeSession` over the handle. */
+  stop(): Promise<boolean>
+}
+
+/**
+ * The deadline and Stop rig over `session`'s real monitors: the launch rig's scripted handle (engine host, scripted
+ * `wineserver`, recorded dialogs and frames), its monitors replaced by the session rig's own so a stop ends a real
+ * `starting` or `running` loop, and every effect noted in one ordered list. Nothing real runs (T-96-60): the kill is a
+ * scripted engine call, the helper stop a scripted reply, the dialog a recorded frame and toast.
+ */
+export function createDeadlineRig(
+  profile: SteamBridgeOracleProfile,
+  session: SessionRig,
+  script: DeadlineRigScript = {}
+): DeadlineRig {
+  const launch = buildLaunchHandle(profile, {}, jest.fn())
+  const appId = launch.handle.appId
+  const effects: string[] = []
+  const note = (effect: string): void => {
+    effects.push(effect)
+  }
+
+  profile.scriptRust(RUST_ENGINE_DEADLINE_ARM, null)
+  profile.scriptRust(RUST_ENGINE_DEADLINE_CANCEL, true)
+  profile.scriptRust(RUST_ENGINE_SELECTION_CLEAR, null)
+  profile.scriptRust(RUST_STEAMLIB_BRIDGE_RUNNING, null)
+  profile.scriptRust(RUST_STEAMBRIDGE_HELPER_STOP, { stopped: true })
+
+  // `i18next.t` is spied, call-through: no catalog is loaded, so the rendered text is the key, and the arguments of
+  // the call (the key, its inline default and the interpolation options) are what a golden holds of the dialog.
+  const translate = jest.spyOn(i18next, 't')
+  let translateSeen = translate.mock.calls.length
+
+  const base = launch.deps
+  const monitors = {
+    ...base.steamLaunchRuntime.monitors,
+    startBottleProcessMonitor: session.monitors.startBottleProcessMonitor,
+    getBottleProcessMonitorPhase: session.monitors.getBottleProcessMonitorPhase,
+    getActiveMonitorKind: session.monitors.getActiveMonitorKind,
+    stopBottleProcessMonitor: (id: string) => {
+      note(`monitor stop ${id}`)
+      session.monitors.stopBottleProcessMonitor(id)
+    }
+  }
+  const deps = {
+    ...base,
+    requestRustInvoke: ((channel: string, args: unknown[]) => {
+      note(`rust ${channel}`)
+      return (base.requestRustInvoke as (c: string, a: unknown[]) => unknown)(
+        channel,
+        args
+      )
+    }) as unknown as typeof base.requestRustInvoke,
+    // The one process the lifecycle spawns itself: `wineserver -k` of the bottle, bounded by the cap it was given.
+    spawnAsync: ((command: string, args: string[], options?: unknown) => {
+      note(`spawn ${basename(command)} ${args.join(' ')}`)
+      if (script.killFails) {
+        return Promise.reject(new Error('spawn wineserver ENOENT'))
+      }
+      return (
+        base.spawnAsync as (c: string, a: string[], o?: unknown) => unknown
+      )(command, args, options)
+    }) as unknown as typeof base.spawnAsync,
+    sendFrontendMessage: ((channel: string, ...args: unknown[]) => {
+      const status = (args[0] as { status?: string } | undefined)?.status
+      note(`frame ${channel}${status ? ` ${status}` : ''}`)
+      return (base.sendFrontendMessage as (...a: unknown[]) => boolean)(
+        channel,
+        ...args
+      )
+    }) as typeof base.sendFrontendMessage,
+    notifications: {
+      ...base.notifications,
+      show: (options: never, callbacks: never) => {
+        note('toast')
+        return base.notifications.show(options, callbacks)
+      }
+    } as typeof base.notifications,
+    steamLaunchRuntime: { ...base.steamLaunchRuntime, monitors }
+  } as typeof base
+  const handle = { ...launch.handle, deps }
+
+  // The launch's own record and the clear it hands the deadline (`clearLaunchRecord` of `gameBridgeWineLaunch`).
+  let launchRecord: { bottle: string } | null = null
+  const records = deps.steamSession.gameSession.bridgeLaunchBottles
+  const clearLaunchRecord = (): void => {
+    if (launchRecord !== null && records.get(appId) === launchRecord) {
+      note('launch record cleared')
+      records.delete(appId)
+      syncBridgeRunning(deps, appId)
+    }
+  }
+
+  // The `engineDeadlineFired` listener `registerEngineDeadlineFired` installs, held so a case can deliver a frame to it.
+  let listener: ((event: unknown, ...args: unknown[]) => void) | undefined
+  registerEngineDeadlineFired({
+    on: (channel: string, fn: (event: unknown, ...args: unknown[]) => void) => {
+      if (channel === 'engineDeadlineFired') listener = fn
+    }
+  } as never)
+
+  const deadlines: BridgeDeadline[] = []
+  const last = (): BridgeDeadline | undefined => deadlines[deadlines.length - 1]
+  const settle = async (): Promise<void> => {
+    for (let i = 0; i < 12; i++) {
+      await new Promise<void>((resolve) => setImmediate(resolve))
+    }
+  }
+  const bindLog = (message: string): void => {
+    logInfo(`SteamGame: appId ${appId} ${message}`)
+  }
+
+  return {
+    appId,
+    state: () => ({
+      deadlines: deadlines.map((d) => ({ key: d.key, state: d.state })),
+      launchRecord: records.get(appId)?.bottle ?? null,
+      engineSelection: engineSelectionView.get(appId)?.kind ?? null,
+      monitorPhase: session.monitors.getBottleProcessMonitorPhase(appId) ?? null
+    }),
+    takeEffects: () => effects.splice(0),
+    takeTranslations: () => {
+      const taken = translate.mock.calls.slice(translateSeen).map((call) => {
+        const [key, second, third] = call as unknown as unknown[]
+        return {
+          key: String(key),
+          default: typeof second === 'string' ? second : null,
+          params: JSON.parse(
+            JSON.stringify(
+              typeof second === 'string' ? (third ?? null) : second
+            )
+          ) as unknown
+        }
+      })
+      translateSeen = translate.mock.calls.length
+      return taken
+    },
+    dispose: () => translate.mockRestore(),
+    holdRecord(bottle = bridgeBottleNameOf(appId)) {
+      launchRecord = { bottle }
+      records.set(appId, launchRecord)
+      syncBridgeRunning(deps, appId)
+      return { bottle }
+    },
+    select(selection) {
+      engineSelectionView.apply(appId, selection)
+    },
+    async arm() {
+      // The selection the deadline falls back to is the one seen at arm time (59 UAT G5).
+      const armed = engineSelectionView.get(appId)
+      const deadline = await armBridgeLaunchDeadline(deps, {
+        key: appId,
+        onDeadline: () =>
+          onBridgeLaunchDeadline(handle, clearLaunchRecord, armed)
+      })
+      deadlines.push(deadline)
+      await settle()
+    },
+    cancel(reason, which) {
+      const target = which === undefined ? last() : deadlines[which]
+      target?.cancel(reason)
+    },
+    bind(monitorStarted) {
+      bindDeadlineToMonitor(last(), monitorStarted ? {} : null, bindLog)
+    },
+    startMonitor() {
+      const deadline = last()
+      const started = session.start({
+        wire: {
+          onFirstMatch: () => deadline?.cancel('first-match'),
+          onUnavailable: () => deadline?.cancel('monitor-unavailable'),
+          // The launch's `onStopped` clears its record and drops the engine selection before anything else can fire.
+          onStopped: () => {
+            clearLaunchRecord()
+            void dropEngineSelection(deps, appId)
+          }
+        }
+      })
+      bindDeadlineToMonitor(deadline, started.started ? {} : null, bindLog)
+      return started
+    },
+    async fire(key = appId) {
+      const delivered = listener !== undefined
+      listener?.({}, { key, reason: DEADLINE_FIRED_REASON })
+      await settle()
+      return { delivered }
+    },
+    async stop() {
+      const answer = await stopBridgeSession(handle)
+      await settle()
+      return answer
+    }
   }
 }

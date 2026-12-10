@@ -14,8 +14,15 @@
  * matches afterwards.
  *
  * A listing line spells `<HOME>` for the profile root, so a case table is profile-independent and the goldens carry the
- * placeholder. The launch's own reactions to these callbacks are `launch_flow` (96-22); the deadline's effects and Stop
- * are 96-25's.
+ * placeholder. The launch's own reactions to these callbacks are `launch_flow` (96-22).
+ *
+ * 96-25 adds the launch deadline and Stop (`DEADLINE_CASES`, `createDeadlineRig` in `sessionRig.ts`): the real
+ * `armBridgeLaunchDeadline` and `bindDeadlineToMonitor`, the TS callback map and the `engineDeadlineFired` listener
+ * `registerEngineDeadlineFired` installs (a case delivers Rust's frame to it), the cancel reasons, the fired deadline's
+ * effects (`onBridgeLaunchDeadline`) and the real `stopBridgeSession`, over the session rig's real monitors. A step
+ * records the ordered `effects` (every Rust call, frame, toast, monitor stop and record clear, in the order they happened),
+ * the deadline handles' states, the launch record, the engine selection and the monitor's phase. The kill, the helper stop
+ * and the dialog are scripted engine calls, a scripted reply and a recorded frame and toast: nothing real runs (T-96-60).
  *
  * `GAMELIB_WRITE_STEAMBRIDGE_GOLDEN=1` records from the TypeScript (write mode exists here, never from Rust); the
  * default run recomputes and compares byte for byte.
@@ -27,6 +34,7 @@ import {
   goldenCase,
   recordStep,
   steamBridgeGoldenMode,
+  seedFiles,
   syncManifest,
   withSteamBridgeOracleProfile,
   writeOrCompareGolden,
@@ -34,16 +42,22 @@ import {
   type GoldenStep,
   type SteamBridgeOracleProfile
 } from 'backend/testUtils/steamBridgeOracle/harness'
+import { seedLaunchBottle } from 'backend/testUtils/steamBridgeOracle/launchRig'
 import {
+  DEADLINE_SELECTION,
   SESSION_APP,
   SESSION_EXE,
   SESSION_INSTALLDIR,
   SESSION_TICK_MS,
   SIBLING_APP,
+  createDeadlineRig,
   createSessionRig,
   type ListingEntry,
   type SessionStartOptions
 } from 'backend/testUtils/steamBridgeOracle/sessionRig'
+import { bridgeDeadlines } from 'backend/enginewine/deadline'
+import type { BridgeDeadlineCancelReason } from 'backend/enginewine/deadline'
+import { engineSelectionView } from 'backend/enginewine/selectionView'
 
 jest.mock('backend/logger', () => ({
   logError: jest.fn(),
@@ -58,9 +72,9 @@ const MODE = steamBridgeGoldenMode()
 
 /**
  * The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The recorded count is the
- * floor; 96-25 adds the deadline and Stop cases to the family and raises it.
+ * floor; 96-25 added the deadline and Stop cases to the family and raised it to the final count.
  */
-const SESSION_MONITOR_FLOOR = 31
+const SESSION_MONITOR_FLOOR = 32
 
 type Op = 'start' | 'tick' | 'launcherExited' | 'stop' | 'stopAll' | 'phase'
 
@@ -539,14 +553,102 @@ const CASES: SessionCase[] = [
 // The runner
 // ---------------------------------------------------------------------------------------------
 
-const CASE_IDS = CASES.map((c) => c.id)
+// ---------------------------------------------------------------------------------------------
+// The launch deadline and Stop (96-25)
+// ---------------------------------------------------------------------------------------------
 
-async function runCase(
-  p: SteamBridgeOracleProfile,
-  def: SessionCase
-): Promise<GoldenStep[]> {
-  // The recording is platform-stable: `recordPlaySession` reads `process.platform`, so pin it, and clear the shell
-  // overrides a developer may carry.
+type DeadlineOp =
+  | 'holdRecord'
+  | 'select'
+  | 'arm'
+  | 'cancel'
+  | 'bind'
+  | 'startMonitor'
+  | 'tick'
+  | 'launcherExited'
+  | 'fire'
+  | 'stop'
+
+interface DeadlineStepDef {
+  op: DeadlineOp
+  /** `holdRecord`: the bottle the launch record names (default the app's own per-game bottle). */
+  bottle?: string
+  /** `select`: register the CrossOver selection (`true`) or clear it. */
+  selection?: boolean
+  /** `cancel`: the reason, and which arm's handle (default the newest). */
+  reason?: BridgeDeadlineCancelReason
+  which?: number
+  /** `bind`: whether a monitor started. */
+  monitor?: boolean
+  /** `tick`: one scripted poll per entry. */
+  listings?: ListingEntry[]
+  /** `launcherExited`: the one poll the exit's own check makes. */
+  listing?: ListingEntry
+  /** `fire`: the key Rust's frame names (default the app). */
+  key?: string
+}
+
+interface DeadlineCase {
+  /** Tells the case from a {@link SessionCase}: it runs over `createDeadlineRig`. */
+  deadline: true
+  id: string
+  tag: GateTag
+  steps: DeadlineStepDef[]
+  /** The per-game bottle is on disk (a Stop needs one to kill). */
+  bottleOnDisk?: boolean
+  /** The engine's `wineserver -k` rejects. */
+  killFails?: boolean
+}
+
+const hold = (bottle?: string): DeadlineStepDef => ({
+  op: 'holdRecord',
+  ...(bottle ? { bottle } : {})
+})
+const select = (selection: boolean): DeadlineStepDef => ({
+  op: 'select',
+  selection
+})
+const arm = (): DeadlineStepDef => ({ op: 'arm' })
+const monitor = (): DeadlineStepDef => ({ op: 'startMonitor' })
+const fire = (key?: string): DeadlineStepDef => ({
+  op: 'fire',
+  ...(key ? { key } : {})
+})
+const dtick = (...listings: ListingEntry[]): DeadlineStepDef => ({
+  op: 'tick',
+  listings
+})
+
+const DEADLINE_CASES: DeadlineCase[] = [
+  // ---- the tracer: the deadline fires with no game process seen, and its effects run in order ----
+  {
+    deadline: true,
+    id: ID('deadline-fires-and-stops-the-session'),
+    tag: 'deadline-fired',
+    steps: [
+      hold(),
+      select(true),
+      arm(),
+      monitor(),
+      dtick(ps(UNRELATED)),
+      fire()
+    ]
+  }
+]
+
+const ALL_CASES: Array<SessionCase | DeadlineCase> = [
+  ...CASES,
+  ...DEADLINE_CASES
+]
+const isDeadlineCase = (c: SessionCase | DeadlineCase): c is DeadlineCase =>
+  'deadline' in c
+const CASE_IDS = ALL_CASES.map((c) => c.id)
+
+/**
+ * The recording is platform-stable: `recordPlaySession` reads `process.platform`, so pin it, and clear the shell
+ * overrides a developer may carry. Returns what undoes it.
+ */
+function pinHost(): () => void {
   const platformDescriptor = Object.getOwnPropertyDescriptor(
     process,
     'platform'
@@ -559,7 +661,115 @@ async function runCase(
   delete process.env.GAMELIB_STEAM_OTHER_SESSION_CHECK
   const savedRoot = process.env.GAMELIB_STEAM_ROOT_DEFAULT
   delete process.env.GAMELIB_STEAM_ROOT_DEFAULT
+  return () => {
+    Object.defineProperty(process, 'platform', platformDescriptor)
+    if (savedSwitch === undefined)
+      delete process.env.GAMELIB_STEAM_OTHER_SESSION_CHECK
+    else process.env.GAMELIB_STEAM_OTHER_SESSION_CHECK = savedSwitch
+    if (savedRoot === undefined) delete process.env.GAMELIB_STEAM_ROOT_DEFAULT
+    else process.env.GAMELIB_STEAM_ROOT_DEFAULT = savedRoot
+  }
+}
 
+async function runDeadlineCase(
+  p: SteamBridgeOracleProfile,
+  def: DeadlineCase
+): Promise<{ seed: Record<string, string>; steps: GoldenStep[] }> {
+  const unpin = pinHost()
+  const session = createSessionRig(p)
+  const rig = createDeadlineRig(p, session, { killFails: def.killFails })
+  try {
+    const seed = def.bottleOnDisk
+      ? seedLaunchBottle(p, rig.appId).seed
+      : ({} as Record<string, string>)
+    seedFiles(p, {})
+    const logs = captureHelperLogs()
+    const steps: GoldenStep[] = []
+    for (const stepDef of def.steps) {
+      let input: Record<string, unknown> = {}
+      let extra: Record<string, unknown> = {}
+      switch (stepDef.op) {
+        case 'holdRecord':
+          extra = rig.holdRecord(stepDef.bottle)
+          input = { bottle: extra.bottle }
+          break
+        case 'select':
+          input = { selection: stepDef.selection === true }
+          rig.select(stepDef.selection ? DEADLINE_SELECTION : null)
+          break
+        case 'arm':
+          await rig.arm()
+          break
+        case 'cancel':
+          input = { reason: stepDef.reason, which: stepDef.which ?? null }
+          rig.cancel(
+            stepDef.reason as BridgeDeadlineCancelReason,
+            stepDef.which
+          )
+          break
+        case 'bind':
+          input = { monitorStarted: stepDef.monitor === true }
+          rig.bind(stepDef.monitor === true)
+          break
+        case 'startMonitor': {
+          const started = rig.startMonitor()
+          input = started.input
+          extra = { started: started.started }
+          break
+        }
+        case 'tick':
+          input = { listings: stepDef.listings ?? [], ms: SESSION_TICK_MS }
+          for (const entry of stepDef.listings ?? []) {
+            session.listing.push(entry)
+            await session.tick(SESSION_TICK_MS)
+          }
+          break
+        case 'launcherExited':
+          input = { listing: stepDef.listing ?? null }
+          if (stepDef.listing) session.listing.push(stepDef.listing)
+          extra = await session.launcherExited()
+          break
+        case 'fire':
+          input = { key: stepDef.key ?? rig.appId, reason: 'no-game-process' }
+          extra = await rig.fire(stepDef.key)
+          break
+        case 'stop':
+          extra = { answer: await rig.stop() }
+          break
+      }
+      await session.flush()
+      if (session.listing.pending() > 0) {
+        throw new Error(
+          `${def.id}: ${session.listing.pending()} scripted listing(s) were never polled after ${stepDef.op}`
+        )
+      }
+      steps.push(
+        recordStep(p, stepDef.op, input, {
+          ...extra,
+          ...rig.state(),
+          effects: rig.takeEffects(),
+          translations: rig.takeTranslations(),
+          callbacks: session.recorder.take(),
+          listing: session.listing.take(),
+          logs: logs.take()
+        })
+      )
+    }
+    return { seed, steps }
+  } finally {
+    session.monitors.stopAllBottleProcessMonitors()
+    rig.dispose()
+    engineSelectionView.reset()
+    bridgeDeadlines.reset()
+    unpin()
+  }
+}
+
+async function runCase(
+  p: SteamBridgeOracleProfile,
+  def: SessionCase
+): Promise<GoldenStep[]> {
+  const unpin = pinHost()
   const rig = createSessionRig(p)
   try {
     const logs = captureHelperLogs()
@@ -628,31 +838,35 @@ async function runCase(
     return steps
   } finally {
     rig.monitors.stopAllBottleProcessMonitors()
-    Object.defineProperty(process, 'platform', platformDescriptor)
-    if (savedSwitch === undefined)
-      delete process.env.GAMELIB_STEAM_OTHER_SESSION_CHECK
-    else process.env.GAMELIB_STEAM_OTHER_SESSION_CHECK = savedSwitch
-    if (savedRoot === undefined) delete process.env.GAMELIB_STEAM_ROOT_DEFAULT
-    else process.env.GAMELIB_STEAM_ROOT_DEFAULT = savedRoot
+    unpin()
   }
 }
 
 describe('steam bridge oracle: session_monitor', () => {
-  it.each(CASES.map((c) => [c.id, c] as const))('%s', async (_id, def) => {
+  it.each(ALL_CASES.map((c) => [c.id, c] as const))('%s', async (_id, def) => {
     await withSteamBridgeOracleProfile(
       async (p) => {
-        const steps = await runCase(p, def)
+        const { seed, steps } = isDeadlineCase(def)
+          ? await runDeadlineCase(p, def)
+          : { seed: {}, steps: await runCase(p, def) }
         const recorded = JSON.stringify(steps)
         // The raise and the logs carry the profile root as `<HOME>` and nothing of the machine that recorded them.
         expect(recorded).not.toContain(p.home)
+        expect(recorded).not.toContain('/Users/')
         writeOrCompareGolden(
           FAMILY,
           def.id,
-          goldenCase(p, { family: FAMILY, case: def.id, tag: def.tag, steps }),
+          goldenCase(p, {
+            family: FAMILY,
+            case: def.id,
+            tag: def.tag,
+            seed: { files: seed },
+            steps
+          }),
           MODE
         )
       },
-      { platform: def.platform }
+      { platform: isDeadlineCase(def) ? undefined : def.platform }
     )
   })
 
