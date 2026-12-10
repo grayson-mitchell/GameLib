@@ -23,8 +23,9 @@
 //!   something downloaded is an `Infinity` percent that is sent; a NaN total sends nothing);
 //! - `legendary-progress-zero-speed-counts-as-unfilled`: FIXED in 91.2-17 (D-48 A): a speed of 0 is a value, kept
 //!   until the update goes out (delta `legendary-progress-zero-speed-is-a-value`);
-//! - `legendary-progress-first-eta-wins-until-the-next-update` (`eta` and `bytes` keep their first match until an
-//!   update resets them);
+//! - `legendary-progress-first-eta-wins-until-the-next-update`: FIXED in 91.2-17 (D-48 A): the last `ETA` and
+//!   `Downloaded` match wins, and a later chunk's match replaces a pending one (delta
+//!   `legendary-progress-last-match-wins`);
 //! - `legendary-progress-mid-line-split-loses-the-value` (nothing is buffered across chunks).
 //!
 //! Every pattern spells its JS semantics out as explicit classes: `.` is "not a line terminator" including `\r`,
@@ -89,6 +90,14 @@ fn first_capture<'t>(re: &Regex, chunk: &'t str) -> Option<&'t str> {
     re.captures(chunk)
         .and_then(|c| c.get(1))
         .map(|m| m.as_str())
+}
+
+/// The first capture group of the last match: the newest figure of a field a chunk reports more than once.
+fn last_capture<'t>(re: &Regex, chunk: &'t str) -> Option<&'t str> {
+    re.captures_iter(chunk)
+        .filter_map(|c| c.get(1))
+        .map(|m| m.as_str())
+        .last()
 }
 
 /// How many times each progress pattern matches `text` (a global match, as `matchAll` counts), keyed like the
@@ -263,15 +272,14 @@ impl ProgressState {
 
         let progress = &mut self.pending;
 
-        // `if (progress.eta === '')`
-        if progress.eta.is_empty() {
-            progress.eta = first_capture(eta_re(), chunk).unwrap_or("").to_string();
+        // The last `ETA` and `Downloaded` of a chunk win, and a later chunk's match replaces a pending one before the
+        // update goes out (`legendary-progress-last-match-wins`; the TS kept the first match of each until an update
+        // reset it, so a second report in a chunk, or a lagging speed, sent the older figures).
+        if let Some(eta) = last_capture(eta_re(), chunk) {
+            progress.eta = eta.to_string();
         }
-        // `if (progress.bytes === '')`
-        if progress.bytes.is_empty() {
-            progress.bytes = first_capture(downloaded_re(), chunk)
-                .map(|m| format!("{m}MB"))
-                .unwrap_or_default();
+        if let Some(downloaded) = last_capture(downloaded_re(), chunk) {
+            progress.bytes = format!("{downloaded}MB");
         }
         // A speed of 0 is a value (a stalled download), kept until the update goes out; only an unset speed is read
         // again (`legendary-progress-zero-speed-is-a-value`; the TS tested `!progress.downSpeed`, so a 0 was re-read
@@ -385,6 +393,27 @@ mod tests {
         let payload = outcome.payload("app").expect("payload");
         assert_eq!(payload["progress"]["downSpeed"], 0.0);
         assert_eq!(payload["progress"]["diskSpeed"], 3.0);
+    }
+
+    #[test]
+    fn the_last_eta_and_downloaded_of_a_chunk_win() {
+        let mut state = ProgressState::new();
+        let two = "ETA: 00:00:11\nDownloaded: 5.00 MiB, Written: 1.00 MiB\nETA: 00:00:06\nDownloaded: 50.00 MiB, Written: 1.00 MiB\n";
+        state.on_chunk(Action::Installing, two, TOTAL);
+        assert_eq!(state.pending().eta, "00:00:06");
+        assert_eq!(state.pending().bytes, "50.00MB");
+    }
+
+    #[test]
+    fn a_later_chunks_eta_replaces_a_pending_one() {
+        let mut state = ProgressState::new();
+        state.on_chunk(Action::Installing, ETA, TOTAL);
+        assert_eq!(state.pending().eta, "00:00:05");
+        state.on_chunk(Action::Installing, "ETA: 00:00:04\n", TOTAL);
+        assert_eq!(state.pending().eta, "00:00:04");
+        // A chunk without an ETA leaves the pending one alone.
+        state.on_chunk(Action::Installing, DISK, TOTAL);
+        assert_eq!(state.pending().eta, "00:00:04");
     }
 
     #[test]

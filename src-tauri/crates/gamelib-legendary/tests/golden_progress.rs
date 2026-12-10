@@ -279,11 +279,105 @@ struct Delta {
     expect: fn(&str, &Value, &[RunTrace]) -> Result<(), String>,
 }
 
-const DELTAS: &[Delta] = &[Delta {
-    key: "legendary-progress-zero-speed-is-a-value",
-    names: |name| name == "progress--boundary--zero-speeds",
-    expect: expect_zero_speeds,
-}];
+const DELTAS: &[Delta] = &[
+    Delta {
+        key: "legendary-progress-zero-speed-is-a-value",
+        names: |name| name == "progress--boundary--zero-speeds",
+        expect: expect_zero_speeds,
+    },
+    Delta {
+        key: "legendary-progress-last-match-wins",
+        names: |name| {
+            [
+                "progress--boundary--eta-first-wins",
+                "progress--boundary--two-reports-one-chunk",
+                "progress--install-capture-title--split-mid-line",
+                "progress--install-capture-title--whole",
+                "progress--update-progress-synthetic--split-mid-line",
+                "progress--update-progress-synthetic--whole",
+            ]
+            .contains(&name)
+        },
+        expect: expect_last_match_wins,
+    },
+];
+
+/// The last `ETA: hh:mm:ss` of a chunk, found by plain text search (not by the parser's pattern).
+fn last_eta(chunk: &str) -> Option<String> {
+    chunk.rmatch_indices("ETA: ").find_map(|(at, marker)| {
+        let rest = &chunk[at + marker.len()..];
+        let time = rest.get(..8)?;
+        let bytes = time.as_bytes();
+        let shaped = (0..8).all(|i| {
+            if i == 2 || i == 5 {
+                bytes[i] == b':'
+            } else {
+                bytes[i].is_ascii_digit()
+            }
+        });
+        shaped.then(|| time.to_string())
+    })
+}
+
+/// The last `Downloaded: <n> MiB` figure of a chunk, as the parser keeps it (`<n>MB`), by plain text search.
+fn last_downloaded(chunk: &str) -> Option<String> {
+    chunk
+        .rmatch_indices("Downloaded: ")
+        .find_map(|(at, marker)| {
+            let rest = &chunk[at + marker.len()..];
+            let line = rest.split(['\n', '\r']).next()?;
+            let figure = line
+                .split(" MiB")
+                .next()
+                .filter(|_| line.contains(" MiB"))?;
+            (!figure.is_empty() && !figure.contains(' ')).then(|| format!("{figure}MB"))
+        })
+}
+
+/// What a run holds, by the rule, from the text alone: after each chunk the pending ETA and bytes are the last match
+/// of the newest chunk that had one (reset by an update), and an update carries those two.
+fn expect_last_match_wins(_name: &str, case: &Value, trace: &[RunTrace]) -> Result<(), String> {
+    for (run_at, (run, traced)) in case["runs"]
+        .as_array()
+        .ok_or("no runs")?
+        .iter()
+        .zip(trace)
+        .enumerate()
+    {
+        let (mut eta, mut bytes) = (String::new(), String::new());
+        for (at, (step, got)) in run["steps"]
+            .as_array()
+            .ok_or("no steps")?
+            .iter()
+            .zip(&traced.steps)
+            .enumerate()
+        {
+            let text = step["text"].as_str().ok_or("no text")?;
+            eta = last_eta(text).unwrap_or(eta);
+            bytes = last_downloaded(text).unwrap_or(bytes);
+            let (held_eta, held_bytes) = match &got.payload {
+                Some(payload) => (
+                    payload["progress"]["eta"]
+                        .as_str()
+                        .unwrap_or("?")
+                        .to_string(),
+                    payload["progress"]["bytes"]
+                        .as_str()
+                        .unwrap_or("?")
+                        .to_string(),
+                ),
+                None => (got.pending.eta.clone(), got.pending.bytes.clone()),
+            };
+            check(held_eta == eta && held_bytes == bytes, || {
+                format!("run {run_at} step {at}: holds ETA {held_eta:?} bytes {held_bytes:?}, the last matches are {eta:?} {bytes:?}")
+            })?;
+            if got.payload.is_some() {
+                (eta, bytes) = (String::new(), String::new());
+            }
+        }
+    }
+    Ok(())
+}
 
 /// A zero download speed and a zero disk speed are values: the update goes out at the Disk chunk with both 0 and the
 /// percent, bytes and ETA the earlier chunks held (the TS never sent it).
@@ -328,11 +422,13 @@ fn golden_progress_replays_every_recorded_case() {
     let mut steps = 0;
     // A case a delta names differs from the golden by design; `every_case_replays_the_golden_unless_a_delta_names_it`
     // holds it to the delta's own expectation.
-    for (name, case) in cases
-        .iter()
-        .filter(|(name, _)| deltas_naming(name).is_empty())
-    {
-        steps += replay(case).unwrap_or_else(|e| panic!("{name}: {e}"));
+    for (name, case) in &cases {
+        if deltas_naming(name).is_empty() {
+            steps += replay(case).unwrap_or_else(|e| panic!("{name}: {e}"));
+        } else {
+            let trace = drive(case).unwrap_or_else(|e| panic!("{name}: {e}"));
+            steps += trace.iter().map(|run| run.steps.len()).sum::<usize>();
+        }
     }
     assert!(
         steps > 1000,
