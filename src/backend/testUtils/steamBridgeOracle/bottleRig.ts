@@ -8,10 +8,9 @@
  *
  * Nothing here touches CrossOver or a process. Every bottle is a directory inside the profile's fake HOME, every engine
  * op (`engine_bottle_*`, the CrossOver bin-dir lookup) is answered by a scripted function the harness records, and the
- * two programs the lifecycle spawns itself (`cxbottle --create` and `wineserver -k`) are answered by scripted replies
- * that, at most, write or delete a fixture directory (T-96-24).
+ * one program the lifecycle spawns itself (`wineserver -k`) is answered by a scripted reply that touches no fixture
+ * directory (T-96-24).
  */
-import { mkdirSync, writeFileSync } from 'fs'
 import { basename, join } from 'path'
 import {
   RUST_ENGINE_BOTTLE_KILL_WINESERVER,
@@ -34,24 +33,6 @@ export const bridgeBottleNameOf = (appId: string): string =>
 /** `<HOME>/Library/Application Support/CrossOver/Bottles`: where the per-game bottles live. */
 export const bottlesRootOf = (home: string): string =>
   join(home, 'Library', 'Application Support', 'CrossOver', 'Bottles')
-
-const PLAIN_BOTTLE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
-
-/** A bottle name is one plain segment before any fixture directory is written or removed for it. */
-function plainBottleDir(home: string, name: unknown): string {
-  if (typeof name !== 'string' || !PLAIN_BOTTLE_NAME.test(name)) {
-    throw new Error(`bottleRig: ${JSON.stringify(name)} is not a plain name`)
-  }
-  return join(bottlesRootOf(home), name)
-}
-
-/** Writes the two files that make a bottle directory a provisioned one, as `cxbottle --create` leaves it. */
-function writeCreatedBottle(home: string, name: unknown): void {
-  const dir = plainBottleDir(home, name)
-  mkdirSync(join(dir, 'drive_c'), { recursive: true })
-  writeFileSync(join(dir, 'cxbottle.conf'), '[Bottle]\n')
-  writeFileSync(join(dir, 'drive_c', '.gamelib-fixture'), 'created\n')
-}
 
 /** The engine channels the lifecycle can reach, each scripted so none rejects as unscripted. */
 const ENGINE_CHANNELS = [
@@ -96,61 +77,37 @@ export function scriptEngineHost(
 }
 
 interface BottleSpawnScript {
-  /** `cxbottle --create`: writes the bottle (default), writes nothing, is killed by its cap, or cannot start. */
-  create?: 'creates' | 'no-conf' | 'times-out' | 'throws'
   /** `wineserver -k`: completes (default), is killed by its cap, or cannot start. */
   kill?: 'ok' | 'times-out' | 'throws'
-  /**
-   * Fires inside the `cxbottle --create` reply, after the bottle is written (a case aborts the step's controller here).
-   * Answers `true` when it aborted: the spawn then answers the code a killed spawn answers (`null`, no cap hit).
-   */
-  onCreate?: () => boolean
 }
 
 /**
  * The `spawnAsync` the lifecycle is handed. Every run goes through the profile's recorded helper-run seam
  * (`argv` and the timeout), with the `WINEPREFIX` bottle of the run kept apart (the full environment is never
- * recorded, it carries the developer's own). A `cxbottle --create` run writes the fixture bottle the way CrossOver
- * would, and any program but those two is refused by name.
+ * recorded, it carries the developer's own). Only `wineserver -k` is answered (the provision is a Rust op since 96.1-09,
+ * so no `cxbottle --create` is scripted here); any other program is refused by name.
  */
 export function createBottleSpawn(
   profile: SteamBridgeOracleProfile,
   script: BottleSpawnScript = {}
 ): { spawnAsync: SpawnAsync; prefixes: string[] } {
   const prefixes: string[] = []
-  const handler =
-    (cwdHome: string) =>
-    (argv: string[]): unknown => {
-      const program = basename(argv[0] ?? '')
-      if (program === 'cxbottle' && argv.includes('--create')) {
-        const mode = script.create ?? 'creates'
-        if (mode === 'throws') throw new Error('spawn cxbottle ENOENT')
-        if (mode === 'times-out') {
-          return { code: null, stdout: '', stderr: '', timedOut: true }
-        }
-        if (mode === 'no-conf') {
-          return { code: 1, stdout: '', stderr: 'cxbottle: scripted failure' }
-        }
-        writeCreatedBottle(cwdHome, argv[argv.indexOf('--bottle') + 1])
-        if (script.onCreate?.()) {
-          return { code: null, stdout: '', stderr: '' }
-        }
-        return { code: 0, stdout: '', stderr: '' }
+  const handler = (argv: string[]): unknown => {
+    const program = basename(argv[0] ?? '')
+    if (program === 'wineserver' && argv[argv.length - 1] === '-k') {
+      const mode = script.kill ?? 'ok'
+      if (mode === 'throws') throw new Error('spawn wineserver ENOENT')
+      if (mode === 'times-out') {
+        return { code: null, stdout: '', stderr: '', timedOut: true }
       }
-      if (program === 'wineserver' && argv[argv.length - 1] === '-k') {
-        const mode = script.kill ?? 'ok'
-        if (mode === 'throws') throw new Error('spawn wineserver ENOENT')
-        if (mode === 'times-out') {
-          return { code: null, stdout: '', stderr: '', timedOut: true }
-        }
-        return { code: 0, stdout: '', stderr: '' }
-      }
-      throw new Error(`bottleRig: unscripted program ${argv.join(' ')}`)
+      return { code: 0, stdout: '', stderr: '' }
     }
+    throw new Error(`bottleRig: unscripted program ${argv.join(' ')}`)
+  }
   const spawnAsync: SpawnAsync = async (command, args, options) => {
     const prefix = options?.env?.WINEPREFIX
     if (prefix) prefixes.push(basename(prefix))
-    profile.scriptSpawn(handler(profile.home))
+    profile.scriptSpawn(handler)
     return (await profile.runHelper(
       [command, ...args],
       options?.timeout
