@@ -1,0 +1,782 @@
+//! The readiness machine over scripted ports and a virtual clock (96-07). Every wait runs on
+//! `VirtualClock`, so the 60 s Steam wait costs no real time, and nothing here opens a socket or spawns a
+//! process.
+
+use super::*;
+use crate::helper::lines::Pipe;
+use crate::helper::ports::{HelperClock, HelperExit};
+use crate::helper::test_ports::{
+    capture_logs, captured_containing, helper_ctx_with, init_failed_line, listen_line,
+    probe_not_inited, probe_ok, ready_line, spawn_port, RecordingFrontend, RecordingOpener,
+    ScriptedPin, ScriptedProbe, ScriptedSpawner, VirtualClock,
+};
+use std::cell::Cell;
+
+const APP: &str = "206060";
+const NOT_RUNNING: &str = "Could not determine Steam client install directory";
+const NOT_SIGNED_IN: &str = "ConnectToGlobalUser failed";
+
+struct Rig {
+    ctx: HelperCtx,
+    spawner: Arc<ScriptedSpawner>,
+    clock: Arc<VirtualClock>,
+    frontend: Arc<RecordingFrontend>,
+    opener: Arc<RecordingOpener>,
+    probe: Arc<ScriptedProbe>,
+    _root: tempfile::TempDir,
+}
+
+fn rig() -> Rig {
+    let clock = VirtualClock::new(0);
+    let spawner = ScriptedSpawner::on_clock(&clock);
+    let frontend = RecordingFrontend::new();
+    let opener = RecordingOpener::new();
+    let root = tempfile::tempdir().expect("temp state root");
+    let mut ctx = helper_ctx_with(
+        spawner.clone(),
+        clock.clone(),
+        frontend.clone(),
+        opener.clone(),
+        root.path(),
+    );
+    let probe = ScriptedProbe::new();
+    ctx.probe = probe.clone();
+    Rig {
+        ctx,
+        spawner,
+        clock,
+        frontend,
+        opener,
+        probe,
+        _root: root,
+    }
+}
+
+/// Spawn `index` listens at +100 ms and reports READY ok at +200 ms, for `listen_id`.
+fn script_ready(r: &Rig, index: usize, listen_id: &str) {
+    r.spawner
+        .script_line(index, 100, Pipe::Stderr, &listen_line(index, listen_id));
+    r.spawner
+        .script_line(index, 200, Pipe::Stderr, &ready_line("ok", listen_id));
+}
+
+/// Spawn `index` listens, then fails InitFlat with `err`.
+fn script_failed(r: &Rig, index: usize, app_id: &str, err: &str) {
+    r.spawner
+        .script_line(index, 10, Pipe::Stderr, &listen_line(index, app_id));
+    r.spawner
+        .script_line(index, 20, Pipe::Stderr, &init_failed_line(err, app_id));
+    r.spawner
+        .script_line(index, 30, Pipe::Stderr, &ready_line("failed", app_id));
+}
+
+struct Called {
+    answer: Result<EnsureAnswer, ReadyError>,
+    waits: Vec<InitFlatCause>,
+}
+
+fn call(
+    r: &Rig,
+    app_id: &str,
+    offline: &mut dyn FnMut() -> bool,
+    guard: Option<&mut dyn FnMut() -> bool>,
+) -> Called {
+    let mut waits = Vec::new();
+    let mut on_wait = |cause: InitFlatCause| waits.push(cause);
+    let answer = ensure_ready(
+        &r.ctx,
+        app_id,
+        EnsureOptions {
+            on_waiting_for_steam: &mut on_wait,
+            offline_by_choice: offline,
+            guard: guard.map(|g| -> &mut dyn FnMut() -> bool { g }),
+        },
+    );
+    Called { answer, waits }
+}
+
+fn call_plain(r: &Rig, app_id: &str) -> Called {
+    call(r, app_id, &mut || true, None)
+}
+
+fn setup_frames(r: &Rig) -> Vec<Value> {
+    r.frontend
+        .emits()
+        .into_iter()
+        .filter(|(channel, _)| channel == "steamBridgeSetupRequired")
+        .map(|(_, payload)| payload)
+        .collect()
+}
+
+fn secret_of(r: &Rig, index: usize) -> String {
+    r.spawner.requests()[index].env[0].1.clone()
+}
+
+fn argv_of(r: &Rig, index: usize) -> Vec<String> {
+    r.spawner.requests()[index].argv.clone()
+}
+
+fn not_logged_on() -> ProbeResult {
+    ProbeResult {
+        not_logged_on: true,
+        ..probe_not_inited()
+    }
+}
+
+fn not_signed_in() -> ProbeResult {
+    ProbeResult {
+        not_signed_in: true,
+        ..probe_not_inited()
+    }
+}
+
+#[test]
+fn a_helper_that_listens_reports_ready_and_answers_ok_is_ready_after_one_spawn() {
+    let r = rig();
+    script_ready(&r, 0, APP);
+    r.probe.for_spawn(0, vec![probe_ok()]);
+    let done = call_plain(&r, APP);
+    let answer = done.answer.expect("answers");
+    assert_eq!(answer.status, ReadyStatus::Ready);
+    assert!(answer.ready);
+    assert_eq!(answer.port, Some(spawn_port(0)));
+    assert_eq!(answer.secret.as_deref(), Some(secret_of(&r, 0).as_str()));
+    assert!(answer.error.is_none());
+    assert_eq!(r.spawner.requests().len(), 1);
+    assert!(setup_frames(&r).is_empty());
+    assert!(done.waits.is_empty());
+    assert_eq!(
+        r.clock.slept().last(),
+        Some(&250),
+        "one poll gap before the probe"
+    );
+    assert!(
+        r.clock.now_ms() >= 450,
+        "LISTEN, READY, then the 250 ms gap"
+    );
+    let json = answer.to_json();
+    assert_eq!(json["status"], "ready");
+    assert_eq!(json["ready"], true);
+    assert_eq!(json["port"], 40_000);
+    assert_eq!(json["secret"].as_str(), Some(secret_of(&r, 0).as_str()));
+    assert!(json.get("error").is_none());
+}
+
+#[test]
+fn an_answer_omits_its_absent_keys_and_the_status_words_are_the_ts_ones() {
+    let answer = EnsureAnswer::failed(ReadyStatus::Unreachable, None, "x");
+    assert_eq!(
+        answer.to_json(),
+        json!({ "status": "unreachable", "ready": false, "error": "x" })
+    );
+    let words: Vec<&str> = [
+        ReadyStatus::Ready,
+        ReadyStatus::NotInited,
+        ReadyStatus::SteamClientUpdated,
+        ReadyStatus::Unreachable,
+        ReadyStatus::FallbackIdentity,
+        ReadyStatus::SteamNotRunning,
+        ReadyStatus::SteamNotSignedIn,
+        ReadyStatus::OtherSessionPlaying,
+    ]
+    .iter()
+    .map(|s| s.as_str())
+    .collect();
+    assert_eq!(
+        words,
+        [
+            "ready",
+            "not-inited",
+            "steam-client-updated",
+            "unreachable",
+            "fallback-identity",
+            "steam-not-running",
+            "steam-not-signed-in",
+            "other-session-playing"
+        ]
+    );
+}
+
+#[test]
+fn a_full_whoami_failure_falls_back_to_a_ready_480_helper_after_stopping_the_full_one() {
+    let r = rig();
+    script_ready(&r, 0, APP);
+    script_ready(&r, 1, "480");
+    r.probe.for_spawn(0, vec![probe_not_inited()]);
+    r.probe.for_spawn(1, vec![probe_ok()]);
+    let answer = call_plain(&r, APP).answer.expect("answers");
+    assert_eq!(answer.status, ReadyStatus::FallbackIdentity);
+    assert!(answer.ready);
+    assert_eq!(answer.port, Some(spawn_port(1)));
+    assert_eq!(answer.secret.as_deref(), Some(secret_of(&r, 1).as_str()));
+    let requests = r.spawner.requests();
+    assert_eq!(
+        requests.len(),
+        2,
+        "the full entry was gone before the 480 spawn"
+    );
+    assert!(r.spawner.stop_tokens()[0].is_cancelled());
+    assert!(!r.spawner.stop_tokens()[1].is_cancelled());
+    assert!(requests[1].argv.contains(&"--identity-only".to_string()));
+    assert!(
+        setup_frames(&r).is_empty(),
+        "a successful fallback sends no frame"
+    );
+}
+
+#[test]
+fn a_480_fallback_that_fails_too_is_one_not_inited_frame_and_stays_registered() {
+    let r = rig();
+    script_ready(&r, 0, APP);
+    script_ready(&r, 1, "480");
+    r.probe.for_spawn(0, vec![probe_not_inited()]);
+    r.probe.for_spawn(1, vec![probe_not_inited()]);
+    let answer = call_plain(&r, APP).answer.expect("answers");
+    assert_eq!(answer.status, ReadyStatus::NotInited);
+    assert!(!answer.ready);
+    assert_eq!(answer.port, Some(spawn_port(1)));
+    assert!(answer.secret.is_none());
+    assert_eq!(
+        setup_frames(&r),
+        [json!([{ "appName": APP, "reason": "not-inited" }])]
+    );
+    assert!(
+        r.ctx.registry.get(APP).is_some_and(|e| e.identity_only),
+        "the failed 480 helper is left for the next call to stop"
+    );
+    assert!(!r.spawner.stop_tokens()[1].is_cancelled());
+}
+
+#[test]
+fn steam_not_running_opens_steam_once_and_respawns_every_three_seconds_until_ready() {
+    let r = rig();
+    let guard_asked = Cell::new(0);
+    for index in 0..3 {
+        script_failed(&r, index, APP, NOT_RUNNING);
+    }
+    script_ready(&r, 3, APP);
+    r.probe.for_spawn(3, vec![probe_ok()]);
+    let mut guard = || {
+        guard_asked.set(guard_asked.get() + 1);
+        false
+    };
+    let done = call(&r, APP, &mut || true, Some(&mut guard));
+    let answer = done.answer.expect("answers");
+    assert_eq!(answer.status, ReadyStatus::Ready);
+    assert_eq!(answer.port, Some(spawn_port(3)));
+    assert_eq!(r.spawner.requests().len(), 4);
+    assert_eq!(
+        r.opener.opened(),
+        ["steam://open/main"],
+        "Steam opened once"
+    );
+    assert_eq!(done.waits, [InitFlatCause::SteamNotRunning], "told once");
+    assert_eq!(r.clock.slept().iter().filter(|&&ms| ms == 3_000).count(), 3);
+    assert_eq!(guard_asked.get(), 4, "asked before every real-AppID spawn");
+    assert!(setup_frames(&r).is_empty());
+    assert!(r.spawner.stop_tokens()[..3]
+        .iter()
+        .all(|t| t.is_cancelled()));
+}
+
+#[test]
+fn a_steam_that_never_signs_in_ends_with_one_frame_after_the_budget_and_about_twenty_spawns() {
+    let r = rig();
+    for index in 0..40 {
+        script_failed(&r, index, APP, NOT_SIGNED_IN);
+    }
+    let done = call_plain(&r, APP);
+    let answer = done.answer.expect("answers");
+    assert_eq!(answer.status, ReadyStatus::SteamNotSignedIn);
+    assert!(!answer.ready);
+    assert_eq!(
+        answer.error.as_deref(),
+        Some("Steam did not finish signing in within the wait budget")
+    );
+    assert_eq!(
+        setup_frames(&r),
+        [json!([{
+            "appName": APP,
+            "reason": "steam-not-signed-in",
+            "fallbackAvailable": false
+        }])]
+    );
+    let spawns = r.spawner.requests().len();
+    assert!((15..=22).contains(&spawns), "about 20 spawns, got {spawns}");
+    assert!(
+        r.clock.now_ms() < 60_000 + 3_000 + 200,
+        "ended at the budget"
+    );
+    assert!(
+        r.opener.opened().is_empty(),
+        "Steam is only started when it is not running"
+    );
+    assert_eq!(done.waits, [InitFlatCause::SteamNotSignedIn]);
+}
+
+#[test]
+fn the_budget_is_checked_before_every_spawn_and_a_not_running_steam_says_so() {
+    let mut r = rig();
+    r.ctx.steam_wait = SteamWaitSchedule {
+        budget_ms: 3_000,
+        interval_ms: 3_000,
+    };
+    script_failed(&r, 0, APP, NOT_RUNNING);
+    script_failed(&r, 1, APP, NOT_RUNNING);
+    let answer = call_plain(&r, APP).answer.expect("answers");
+    assert_eq!(answer.status, ReadyStatus::SteamNotRunning);
+    assert_eq!(
+        answer.error.as_deref(),
+        Some("Steam did not start within the wait budget")
+    );
+    assert_eq!(
+        r.spawner.requests().len(),
+        1,
+        "no spawn once the budget is spent"
+    );
+    assert_eq!(
+        setup_frames(&r),
+        [json!([{
+            "appName": APP,
+            "reason": "steam-not-running",
+            "fallbackAvailable": false
+        }])]
+    );
+}
+
+#[test]
+fn not_logged_on_launches_when_offline_by_choice_and_holds_when_it_is_not() {
+    // Offline by choice: ready, no hold.
+    let r = rig();
+    script_ready(&r, 0, APP);
+    r.probe.for_spawn(0, vec![not_logged_on()]);
+    let asked = Cell::new(0);
+    let mut by_choice = || {
+        asked.set(asked.get() + 1);
+        true
+    };
+    let done = call(&r, APP, &mut by_choice, None);
+    assert_eq!(done.answer.expect("answers").status, ReadyStatus::Ready);
+    assert!(done.waits.is_empty());
+    assert_eq!(asked.get(), 1);
+    assert_eq!(r.spawner.requests().len(), 1);
+
+    // Not by choice: the Steam-state hold, then a fresh helper that is ready.
+    let r = rig();
+    script_ready(&r, 0, APP);
+    script_ready(&r, 1, APP);
+    r.probe.for_spawn(0, vec![not_logged_on()]);
+    r.probe.for_spawn(1, vec![probe_ok()]);
+    let done = call(&r, APP, &mut || false, None);
+    assert_eq!(done.answer.expect("answers").status, ReadyStatus::Ready);
+    assert_eq!(done.waits, [InitFlatCause::SteamNotSignedIn]);
+    assert_eq!(r.spawner.requests().len(), 2);
+    assert!(r.opener.opened().is_empty());
+}
+
+#[test]
+fn a_signed_out_steam_at_whoami_holds_the_full_helper_but_not_the_480_one() {
+    let r = rig();
+    script_ready(&r, 0, APP);
+    script_ready(&r, 1, APP);
+    r.probe.for_spawn(0, vec![not_signed_in()]);
+    r.probe.for_spawn(1, vec![probe_ok()]);
+    let done = call_plain(&r, APP);
+    assert_eq!(done.answer.expect("answers").status, ReadyStatus::Ready);
+    assert_eq!(done.waits, [InitFlatCause::SteamNotSignedIn]);
+
+    // A reused identity-only helper keeps reporting not-inited, so the call replaces it with a full helper,
+    // whose own WHOAMI failure then falls back to a fresh 480.
+    let r = rig();
+    script_ready(&r, 0, "480");
+    script_ready(&r, 1, APP);
+    script_ready(&r, 2, "480");
+    let entry = ensure_spawned(&r.ctx, APP, true, None).expect("spawns");
+    assert!(entry.identity_only);
+    r.probe.for_spawn(0, vec![not_signed_in()]);
+    r.probe.for_spawn(1, vec![probe_not_inited()]);
+    r.probe.for_spawn(2, vec![probe_ok()]);
+    let done = call_plain(&r, APP);
+    assert!(
+        done.waits.is_empty(),
+        "no hold for the identity-only helper"
+    );
+    assert_eq!(
+        done.answer.expect("answers").status,
+        ReadyStatus::FallbackIdentity
+    );
+}
+
+#[test]
+fn the_guard_answering_playing_before_the_first_spawn_spawns_nothing_and_sends_no_frame() {
+    let r = rig();
+    let asked = Cell::new(0);
+    let mut guard = || {
+        asked.set(asked.get() + 1);
+        true
+    };
+    let answer = call(&r, APP, &mut || true, Some(&mut guard))
+        .answer
+        .expect("answers");
+    assert_eq!(answer.status, ReadyStatus::OtherSessionPlaying);
+    assert!(!answer.ready);
+    assert!(answer.port.is_none() && answer.secret.is_none());
+    assert!(answer.error.is_some());
+    assert_eq!(asked.get(), 1);
+    assert!(r.spawner.requests().is_empty());
+    assert!(setup_frames(&r).is_empty(), "the caller owns the message");
+    assert!(r.ctx.registry.get(APP).is_none());
+}
+
+#[test]
+fn the_guard_answering_playing_during_the_steam_hold_ends_the_call_with_no_further_spawn() {
+    let r = rig();
+    script_failed(&r, 0, APP, NOT_SIGNED_IN);
+    script_failed(&r, 1, APP, NOT_SIGNED_IN);
+    let asked = Cell::new(0);
+    let mut guard = || {
+        asked.set(asked.get() + 1);
+        asked.get() >= 2
+    };
+    let answer = call(&r, APP, &mut || true, Some(&mut guard))
+        .answer
+        .expect("answers");
+    assert_eq!(answer.status, ReadyStatus::OtherSessionPlaying);
+    assert_eq!(r.spawner.requests().len(), 1);
+    assert!(setup_frames(&r).is_empty());
+}
+
+#[test]
+fn the_guard_is_not_asked_for_a_reused_live_entry() {
+    let mut r = rig();
+    let pin = ScriptedPin::new(Some("/pinned/libsteam_api.dylib"));
+    r.ctx.pin = pin.clone();
+    script_ready(&r, 0, APP);
+    ensure_spawned(&r.ctx, APP, false, None).expect("spawns");
+    r.probe.for_spawn(0, vec![probe_ok()]);
+    let mut guard = || -> bool { panic!("a reused live entry must not ask the guard") };
+    let answer = call(&r, APP, &mut || true, Some(&mut guard))
+        .answer
+        .expect("answers");
+    assert_eq!(answer.status, ReadyStatus::Ready);
+    assert_eq!(r.spawner.requests().len(), 1, "reused, not respawned");
+    assert_eq!(pin.resolved(), 0, "a reused entry resolves no pin");
+}
+
+#[test]
+fn the_guard_is_not_asked_again_for_the_480_fallback() {
+    let r = rig();
+    script_ready(&r, 0, APP);
+    script_ready(&r, 1, "480");
+    r.probe.for_spawn(0, vec![probe_not_inited()]);
+    r.probe.for_spawn(1, vec![probe_ok()]);
+    let asked = Cell::new(0);
+    let mut guard = || {
+        asked.set(asked.get() + 1);
+        false
+    };
+    let answer = call(&r, APP, &mut || true, Some(&mut guard))
+        .answer
+        .expect("answers");
+    assert_eq!(answer.status, ReadyStatus::FallbackIdentity);
+    assert_eq!(asked.get(), 1);
+}
+
+#[test]
+fn the_pin_is_resolved_once_per_call_and_handed_to_every_spawn_the_fallback_included() {
+    let mut r = rig();
+    let pin = ScriptedPin::new(Some("/pinned/libsteam_api.dylib"));
+    r.ctx.pin = pin.clone();
+    script_failed(&r, 0, APP, NOT_RUNNING);
+    script_ready(&r, 1, APP);
+    script_ready(&r, 2, "480");
+    r.probe.for_spawn(1, vec![probe_not_inited()]);
+    r.probe.for_spawn(2, vec![probe_ok()]);
+    let answer = call_plain(&r, APP).answer.expect("answers");
+    assert_eq!(answer.status, ReadyStatus::FallbackIdentity);
+    assert_eq!(r.spawner.requests().len(), 3);
+    assert_eq!(pin.resolved(), 1);
+    for index in 0..3 {
+        let argv = argv_of(&r, index);
+        assert_eq!(
+            argv[argv.len() - 2..],
+            ["--steam-api-dylib", "/pinned/libsteam_api.dylib"],
+            "spawn {index}"
+        );
+    }
+}
+
+#[test]
+fn a_clock_that_reports_shutdown_ends_the_call_and_spawns_nothing_more() {
+    // During the readiness polls.
+    let r = rig();
+    script_ready(&r, 0, APP);
+    script_ready(&r, 1, APP);
+    r.clock.schedule_shutdown(300);
+    let outcome = call_plain(&r, APP).answer;
+    assert!(matches!(outcome, Err(ReadyError::ShuttingDown)));
+    assert_eq!(r.spawner.requests().len(), 1);
+    assert!(setup_frames(&r).is_empty());
+
+    // During the Steam wait.
+    let r = rig();
+    script_failed(&r, 0, APP, NOT_RUNNING);
+    script_failed(&r, 1, APP, NOT_RUNNING);
+    r.clock.schedule_shutdown(1_000);
+    let outcome = call_plain(&r, APP).answer;
+    assert!(matches!(outcome, Err(ReadyError::ShuttingDown)));
+    assert_eq!(r.spawner.requests().len(), 1, "no respawn after shutdown");
+    assert!(setup_frames(&r).is_empty());
+}
+
+#[test]
+fn a_non_numeric_app_id_is_unreachable_with_no_spawn_and_no_argument_in_the_log() {
+    capture_logs();
+    let r = rig();
+    let answer = call_plain(&r, "x9y8z7q").answer.expect("answers");
+    assert_eq!(answer.status, ReadyStatus::Unreachable);
+    assert!(!answer.ready);
+    assert_eq!(answer.error.as_deref(), Some("Invalid appId"));
+    assert!(r.spawner.requests().is_empty());
+    assert!(setup_frames(&r).is_empty());
+    assert!(!captured_containing("rejected a non-numeric appId").is_empty());
+    assert!(captured_containing("x9y8z7q").is_empty(), "T-28-04");
+    for bad in ["", "12a", "-1", " 1"] {
+        let a = call_plain(&r, bad).answer.expect("answers");
+        assert_eq!(a.status, ReadyStatus::Unreachable, "{bad:?}");
+    }
+    assert!(r.spawner.requests().is_empty());
+}
+
+#[test]
+fn a_helper_that_never_reports_a_port_is_unreachable_with_one_frame_and_no_fallback() {
+    let r = rig();
+    let answer = call_plain(&r, APP).answer.expect("answers");
+    assert_eq!(answer.status, ReadyStatus::Unreachable);
+    assert_eq!(answer.port, None);
+    assert_eq!(
+        answer.error.as_deref(),
+        Some("Bridge helper unreachable within the poll budget")
+    );
+    assert_eq!(
+        setup_frames(&r),
+        [json!([{ "appName": APP, "reason": "unreachable" }])]
+    );
+    assert_eq!(r.spawner.requests().len(), 1);
+    assert!(r.probe.calls().is_empty());
+    assert!(answer.to_json().get("port").is_none());
+}
+
+#[test]
+fn a_helper_that_exits_before_listening_is_unreachable_without_waiting_out_the_budget() {
+    let r = rig();
+    r.spawner.script_exit(
+        0,
+        50,
+        HelperExit {
+            code: Some(1),
+            signal: None,
+        },
+    );
+    let answer = call_plain(&r, APP).answer.expect("answers");
+    assert_eq!(answer.status, ReadyStatus::Unreachable);
+    assert!(r.clock.now_ms() < 500, "ended at the exit, not the budget");
+}
+
+#[test]
+fn six_unanswered_polls_are_unreachable_with_the_port() {
+    let r = rig();
+    script_ready(&r, 0, APP);
+    let answer = call_plain(&r, APP).answer.expect("answers");
+    assert_eq!(answer.status, ReadyStatus::Unreachable);
+    assert_eq!(answer.port, Some(spawn_port(0)));
+    assert_eq!(r.probe.calls().len(), 6);
+    assert_eq!(r.clock.slept().iter().filter(|&&ms| ms == 250).count(), 6);
+    assert_eq!(setup_frames(&r).len(), 1);
+    assert_eq!(r.spawner.requests().len(), 1, "never the 480 fallback");
+}
+
+#[test]
+fn a_helper_that_never_reports_ready_is_probed_anyway_after_twenty_seconds() {
+    capture_logs();
+    let r = rig();
+    let app = "515151";
+    r.spawner
+        .script_line(0, 100, Pipe::Stderr, &listen_line(0, app));
+    r.probe.for_spawn(0, vec![probe_ok()]);
+    let answer = call_plain(&r, app).answer.expect("answers");
+    assert_eq!(answer.status, ReadyStatus::Ready);
+    assert!(r.clock.now_ms() >= 20_000, "waited the whole READY budget");
+    assert_eq!(
+        captured_containing(
+            "bridge helper [515151] never reported READY within 20000ms -- probing anyway"
+        )
+        .len(),
+        1
+    );
+}
+
+#[test]
+fn a_timed_out_whoami_polls_again_and_a_late_answer_still_counts() {
+    let r = rig();
+    script_ready(&r, 0, APP);
+    let timed_out = ProbeResult {
+        health_ok: true,
+        auth_ok: true,
+        whoami_timed_out: true,
+        ..ProbeResult::default()
+    };
+    r.probe.for_spawn(0, vec![timed_out, timed_out, probe_ok()]);
+    let answer = call_plain(&r, APP).answer.expect("answers");
+    assert_eq!(answer.status, ReadyStatus::Ready);
+    assert_eq!(r.probe.calls().len(), 3);
+}
+
+#[test]
+fn a_refused_hello_is_unreachable_with_its_own_log_line_and_never_tries_the_480() {
+    capture_logs();
+    let r = rig();
+    // The log line names the appId, so this test uses one no other test does.
+    let app = "808080";
+    script_ready(&r, 0, app);
+    r.probe.for_spawn(
+        0,
+        vec![ProbeResult {
+            health_ok: true,
+            auth_ok: false,
+            ..ProbeResult::default()
+        }],
+    );
+    let answer = call_plain(&r, app).answer.expect("answers");
+    assert_eq!(answer.status, ReadyStatus::Unreachable);
+    assert_eq!(answer.port, Some(spawn_port(0)));
+    assert_eq!(r.spawner.requests().len(), 1, "WR-03: not the fallback");
+    assert_eq!(setup_frames(&r).len(), 1);
+    let lines = captured_containing("bridge helper [808080] rejected the readiness probe's HELLO");
+    assert_eq!(lines.len(), 1);
+    assert!(captured_containing(&secret_of(&r, 0)).is_empty(), "T-28-04");
+}
+
+#[test]
+fn a_missing_accessor_stops_the_helper_and_asks_for_a_bridge_update_with_no_fallback() {
+    let r = rig();
+    script_ready(&r, 0, APP);
+    r.probe.for_spawn(
+        0,
+        vec![ProbeResult {
+            accessor_missing: true,
+            ..probe_not_inited()
+        }],
+    );
+    let answer = call_plain(&r, APP).answer.expect("answers");
+    assert_eq!(answer.status, ReadyStatus::SteamClientUpdated);
+    assert!(!answer.ready);
+    assert_eq!(answer.port, Some(spawn_port(0)));
+    assert_eq!(
+        answer.error.as_deref(),
+        Some("Steam client updated; bridge helper could not resolve SteamUser for appId 206060 -- bridge needs an update")
+    );
+    assert_eq!(
+        setup_frames(&r),
+        [json!([{
+            "appName": APP,
+            "reason": "steam-client-updated",
+            "fallbackAvailable": false
+        }])]
+    );
+    assert_eq!(r.spawner.requests().len(), 1);
+    assert!(r.spawner.stop_tokens()[0].is_cancelled());
+}
+
+#[test]
+fn a_registered_entry_whose_initflat_failed_is_stopped_and_respawned() {
+    let r = rig();
+    let old = ensure_spawned(&r.ctx, APP, false, None).expect("spawns");
+    r.spawner.deliver(0, Pipe::Stderr, &listen_line(0, APP));
+    r.spawner
+        .deliver(0, Pipe::Stderr, &init_failed_line("something else", APP));
+    r.spawner
+        .deliver(0, Pipe::Stderr, &ready_line("failed", APP));
+    assert_eq!(
+        old.snapshot().init_outcome,
+        Some(InitOutcome::Failed),
+        "set up"
+    );
+    script_ready(&r, 1, APP);
+    r.probe.for_spawn(1, vec![probe_ok()]);
+    let answer = call_plain(&r, APP).answer.expect("answers");
+    assert_eq!(answer.status, ReadyStatus::Ready);
+    assert_eq!(answer.port, Some(spawn_port(1)));
+    assert!(r.spawner.stop_tokens()[0].is_cancelled());
+    assert_eq!(r.spawner.requests().len(), 2);
+}
+
+#[test]
+fn a_reused_480_helper_that_is_ready_answers_fallback_identity_without_a_spawn() {
+    let r = rig();
+    script_ready(&r, 0, "480");
+    ensure_spawned(&r.ctx, APP, true, None).expect("spawns");
+    r.probe.for_spawn(0, vec![probe_ok()]);
+    let answer = call_plain(&r, APP).answer.expect("answers");
+    assert_eq!(answer.status, ReadyStatus::FallbackIdentity);
+    assert!(answer.ready);
+    assert_eq!(r.spawner.requests().len(), 1);
+}
+
+#[test]
+fn a_reused_480_helper_that_is_no_longer_ready_is_replaced_by_a_full_helper_after_the_guard() {
+    capture_logs();
+    let r = rig();
+    let app = "424242";
+    script_ready(&r, 0, "480");
+    script_ready(&r, 1, app);
+    let old = ensure_spawned(&r.ctx, app, true, None).expect("spawns");
+    r.probe.for_spawn(0, vec![probe_not_inited()]);
+    r.probe.for_spawn(1, vec![probe_ok()]);
+    let asked = Cell::new(0);
+    let mut guard = || {
+        asked.set(asked.get() + 1);
+        false
+    };
+    let answer = call(&r, app, &mut || true, Some(&mut guard))
+        .answer
+        .expect("answers");
+    assert_eq!(
+        answer.status,
+        ReadyStatus::Ready,
+        "a full helper, not the 480"
+    );
+    assert_eq!(asked.get(), 1, "only the replacement is guarded");
+    assert!(old.stop.is_cancelled());
+    assert!(!argv_of(&r, 1).contains(&"--identity-only".to_string()));
+    assert!(setup_frames(&r).is_empty());
+    assert!(!captured_containing(
+        "the reused identity-only (480) helper for appId 424242 is no longer ready (not-inited) -- respawning a full-AppID helper"
+    )
+    .is_empty());
+}
+
+#[test]
+fn a_missing_helper_binary_is_a_spawn_error_not_an_answer() {
+    let mut r = rig();
+    r.ctx.helper_path = None;
+    let outcome = call_plain(&r, APP).answer;
+    assert!(matches!(
+        outcome,
+        Err(ReadyError::Spawn(SpawnError::HelperMissing))
+    ));
+    assert!(setup_frames(&r).is_empty());
+}
+
+#[test]
+fn a_non_darwin_hold_never_opens_steam() {
+    let mut r = rig();
+    r.ctx.platform = "linux";
+    script_failed(&r, 0, APP, NOT_RUNNING);
+    script_ready(&r, 1, APP);
+    r.probe.for_spawn(1, vec![probe_ok()]);
+    let done = call_plain(&r, APP);
+    assert_eq!(done.answer.expect("answers").status, ReadyStatus::Ready);
+    assert!(r.opener.opened().is_empty());
+    assert_eq!(done.waits, [InitFlatCause::SteamNotRunning]);
+}

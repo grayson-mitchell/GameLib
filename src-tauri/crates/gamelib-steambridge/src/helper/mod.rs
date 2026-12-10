@@ -19,6 +19,8 @@ pub mod ports;
 pub mod probe;
 /// The helper's wire codec: the length-prefixed request and response frames (`protocol.ts` twin).
 pub mod protocol;
+/// The helper readiness machine and the launch composition over it (`ensureBridgeHelperReady` twin, 96-07).
+pub mod ready;
 /// The per-appId registry of running helpers (`helperRegistry.ts` twin, 96-04).
 pub mod registry;
 /// The crate-owned runtime the helper's tasks run on, built on the first spawn (96-04).

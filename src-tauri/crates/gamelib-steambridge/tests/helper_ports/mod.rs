@@ -7,8 +7,9 @@
 //! opens a socket or reads the real HOME. Secret hygiene (T-28-04): nothing derives `Debug`.
 #![allow(dead_code)]
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Once};
 use std::time::Duration;
 
@@ -47,6 +48,22 @@ struct Run {
 pub struct ScriptedSpawner {
     refuse: Option<&'static str>,
     runs: Mutex<Vec<Arc<Run>>>,
+    /// The clock the timed lines run on (96-07), `None` for a spawner that only delivers by hand.
+    clock: Option<Arc<VirtualClock>>,
+    /// Lines and exits to deliver at an offset from the spawn, once the clock passes it.
+    scripts: Mutex<Vec<Script>>,
+}
+
+/// One timed delivery for spawn `index`, `offset_ms` after that spawn.
+struct Script {
+    index: usize,
+    offset_ms: u64,
+    what: ScriptWhat,
+}
+
+enum ScriptWhat {
+    Line(Pipe, String),
+    Exit(HelperExit),
 }
 
 impl ScriptedSpawner {
@@ -55,7 +72,40 @@ impl ScriptedSpawner {
         Arc::new(ScriptedSpawner {
             refuse: None,
             runs: Mutex::new(Vec::new()),
+            clock: None,
+            scripts: Mutex::new(Vec::new()),
         })
+    }
+
+    /// A spawner whose scripted lines and exits (see [`ScriptedSpawner::script_line`]) are delivered when
+    /// `clock` passes their time.
+    pub fn on_clock(clock: &Arc<VirtualClock>) -> Arc<ScriptedSpawner> {
+        Arc::new(ScriptedSpawner {
+            refuse: None,
+            runs: Mutex::new(Vec::new()),
+            clock: Some(clock.clone()),
+            scripts: Mutex::new(Vec::new()),
+        })
+    }
+
+    /// Delivers `text` on `pipe` to spawn `index`, `offset_ms` of virtual time after that spawn (the next clock
+    /// sleep that reaches it). Needs [`ScriptedSpawner::on_clock`].
+    pub fn script_line(&self, index: usize, offset_ms: u64, pipe: Pipe, text: &str) {
+        locked(&self.scripts).push(Script {
+            index,
+            offset_ms,
+            what: ScriptWhat::Line(pipe, text.to_string()),
+        });
+    }
+
+    /// Ends spawn `index` `offset_ms` of virtual time after it was spawned. Needs
+    /// [`ScriptedSpawner::on_clock`].
+    pub fn script_exit(&self, index: usize, offset_ms: u64, exit: HelperExit) {
+        locked(&self.scripts).push(Script {
+            index,
+            offset_ms,
+            what: ScriptWhat::Exit(exit),
+        });
     }
 
     /// A spawner that answers `Err(word)` to every request (and records none).
@@ -63,6 +113,8 @@ impl ScriptedSpawner {
         Arc::new(ScriptedSpawner {
             refuse: Some(word),
             runs: Mutex::new(Vec::new()),
+            clock: None,
+            scripts: Mutex::new(Vec::new()),
         })
     }
 
@@ -114,12 +166,42 @@ impl HelperSpawner for ScriptedSpawner {
         if let Some(word) = self.refuse {
             return Err(word);
         }
-        locked(&self.runs).push(Arc::new(Run {
+        let run = Arc::new(Run {
             request: req,
             on_line: Mutex::new(on_line),
             on_exit: Mutex::new(Some(on_exit)),
             stop,
-        }));
+        });
+        let index = {
+            let mut runs = locked(&self.runs);
+            runs.push(run.clone());
+            runs.len() - 1
+        };
+        if let Some(clock) = &self.clock {
+            let now = clock.now_ms();
+            for script in locked(&self.scripts).iter().filter(|s| s.index == index) {
+                let run = run.clone();
+                let action: Box<dyn FnOnce() + Send> = match &script.what {
+                    ScriptWhat::Line(pipe, text) => {
+                        let (pipe, text) = (*pipe, text.clone());
+                        Box::new(move || {
+                            let mut on_line = locked(&run.on_line);
+                            (*on_line)(pipe, &text);
+                        })
+                    }
+                    ScriptWhat::Exit(exit) => {
+                        let exit = *exit;
+                        Box::new(move || {
+                            let on_exit = locked(&run.on_exit).take();
+                            if let Some(on_exit) = on_exit {
+                                on_exit(exit);
+                            }
+                        })
+                    }
+                };
+                clock.schedule(now + script.offset_ms, action);
+            }
+        }
         Ok(())
     }
 }
@@ -134,6 +216,13 @@ pub struct VirtualClock {
     now: AtomicU64,
     shutting_down: AtomicBool,
     slept: Mutex<Vec<u64>>,
+    /// Deliveries and shutdowns waiting for the clock to pass their time: `(at_ms, action)`, in the order added.
+    due: Mutex<Vec<(u64, Due)>>,
+}
+
+enum Due {
+    Run(Box<dyn FnOnce() + Send>),
+    Shutdown,
 }
 
 impl VirtualClock {
@@ -143,7 +232,40 @@ impl VirtualClock {
             now: AtomicU64::new(start_ms),
             shutting_down: AtomicBool::new(false),
             slept: Mutex::new(Vec::new()),
+            due: Mutex::new(Vec::new()),
         })
+    }
+
+    /// Runs `action` the first time a `sleep` brings the clock to `at_ms` or past it.
+    pub fn schedule(&self, at_ms: u64, action: Box<dyn FnOnce() + Send>) {
+        locked(&self.due).push((at_ms, Due::Run(action)));
+    }
+
+    /// Makes the first `sleep` that reaches `at_ms` answer `ShuttingDown`, as a quit arriving mid-wait.
+    pub fn schedule_shutdown(&self, at_ms: u64) {
+        locked(&self.due).push((at_ms, Due::Shutdown));
+    }
+
+    /// Runs everything whose time has come, earliest first, outside the lock.
+    fn fire_due(&self) {
+        loop {
+            let now = self.now.load(Ordering::SeqCst);
+            let next = {
+                let mut due = locked(&self.due);
+                let at = due
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, (at, _))| *at <= now)
+                    .min_by_key(|(i, (at, _))| (*at, *i))
+                    .map(|(i, _)| i);
+                at.map(|i| due.remove(i).1)
+            };
+            match next {
+                Some(Due::Run(action)) => action(),
+                Some(Due::Shutdown) => self.begin_shutdown(),
+                None => return,
+            }
+        }
     }
 
     /// Makes every later `sleep` answer `ShuttingDown`.
@@ -173,6 +295,10 @@ impl HelperClock for VirtualClock {
         }
         locked(&self.slept).push(ms);
         self.now.fetch_add(ms, Ordering::SeqCst);
+        self.fire_due();
+        if self.shutting_down.load(Ordering::SeqCst) {
+            return Slept::ShuttingDown;
+        }
         Slept::Done
     }
 }
@@ -276,6 +402,185 @@ impl NoticeSeq for Quiet {
 impl HelperRun for Quiet {
     fn run(&self, _: Vec<String>, _: Duration) -> HelperOutput {
         HelperOutput::default()
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The scripted ports of the readiness machine (96-07)
+// ---------------------------------------------------------------------------------------------
+
+/// The first port a scripted LISTEN line announces: spawn `index` listens on `PROBE_PORT_BASE + index`, so a
+/// [`ScriptedProbe`] keys its answers by spawn.
+pub const PROBE_PORT_BASE: u16 = 40_000;
+
+/// The port spawn `index` announces.
+pub fn spawn_port(index: usize) -> u16 {
+    PROBE_PORT_BASE + index as u16
+}
+
+/// The helper's LISTEN stderr line for spawn `index`, as it echoes the `--appid` it was given.
+pub fn listen_line(index: usize, listen_app_id: &str) -> String {
+    format!(
+        "[ts] LISTEN 127.0.0.1:{} appid={listen_app_id} mode=full\n",
+        spawn_port(index)
+    )
+}
+
+/// The helper's READY stderr line.
+pub fn ready_line(outcome: &str, listen_app_id: &str) -> String {
+    format!("[ts] READY  init={outcome} appid={listen_app_id}\n")
+}
+
+/// The helper's `InitFlat failed` stderr line carrying `err`.
+pub fn init_failed_line(err: &str, listen_app_id: &str) -> String {
+    format!(
+        "[ts] INIT   InitFlat failed r=1 err={err} appid={listen_app_id} (is Steam running + signed in?) -- serving\n"
+    )
+}
+
+/// `ProbeResult` with WHOAMI answered ok.
+pub fn probe_ok() -> ProbeResult {
+    ProbeResult {
+        health_ok: true,
+        auth_ok: true,
+        whoami_ok: true,
+        ..ProbeResult::default()
+    }
+}
+
+/// `ProbeResult` with WHOAMI refused and no reason byte (init did not work against Steam).
+pub fn probe_not_inited() -> ProbeResult {
+    ProbeResult {
+        health_ok: true,
+        auth_ok: true,
+        ..ProbeResult::default()
+    }
+}
+
+/// Answers the probe per port: each call takes the next result scripted for that port, and the last one
+/// repeats. A port with nothing scripted answers [`ProbeResult::default`] (nothing seen).
+#[derive(Default)]
+pub struct ScriptedProbe {
+    by_port: Mutex<HashMap<u16, Vec<ProbeResult>>>,
+    calls: Mutex<Vec<u16>>,
+}
+
+impl ScriptedProbe {
+    pub fn new() -> Arc<ScriptedProbe> {
+        Arc::new(ScriptedProbe::default())
+    }
+
+    /// Scripts the answers of spawn `index` (its port is [`spawn_port`]).
+    pub fn for_spawn(&self, index: usize, results: Vec<ProbeResult>) {
+        locked(&self.by_port).insert(spawn_port(index), results);
+    }
+
+    /// The port of every probe, in order.
+    pub fn calls(&self) -> Vec<u16> {
+        locked(&self.calls).clone()
+    }
+}
+
+impl HelperProbe for ScriptedProbe {
+    fn probe(&self, port: u16, _: &str) -> ProbeResult {
+        locked(&self.calls).push(port);
+        let mut by_port = locked(&self.by_port);
+        match by_port.get_mut(&port) {
+            Some(results) if results.len() > 1 => results.remove(0),
+            Some(results) if results.len() == 1 => results[0],
+            _ => ProbeResult::default(),
+        }
+    }
+}
+
+/// The notice sequence counting 1, 2, 3 ...
+#[derive(Default)]
+pub struct CountingSeq {
+    last: AtomicUsize,
+}
+
+impl CountingSeq {
+    pub fn new() -> Arc<CountingSeq> {
+        Arc::new(CountingSeq::default())
+    }
+}
+
+impl NoticeSeq for CountingSeq {
+    fn next(&self) -> f64 {
+        (self.last.fetch_add(1, Ordering::SeqCst) + 1) as f64
+    }
+}
+
+/// The offline-mode choice, counting how often it was asked.
+pub struct ScriptedOffline {
+    answer: Option<bool>,
+    asked: AtomicUsize,
+}
+
+impl ScriptedOffline {
+    pub fn new(answer: Option<bool>) -> Arc<ScriptedOffline> {
+        Arc::new(ScriptedOffline {
+            answer,
+            asked: AtomicUsize::new(0),
+        })
+    }
+
+    pub fn asked(&self) -> usize {
+        self.asked.load(Ordering::SeqCst)
+    }
+}
+
+impl OfflineChoice for ScriptedOffline {
+    fn wants_offline_mode(&self) -> Option<bool> {
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        self.answer
+    }
+}
+
+/// A library with one title.
+pub struct ScriptedLibrary {
+    app_id: String,
+    title: String,
+}
+
+impl ScriptedLibrary {
+    pub fn new(app_id: &str, title: &str) -> Arc<ScriptedLibrary> {
+        Arc::new(ScriptedLibrary {
+            app_id: app_id.to_string(),
+            title: title.to_string(),
+        })
+    }
+}
+
+impl HelperLibrary for ScriptedLibrary {
+    fn title(&self, app_id: &str) -> Option<String> {
+        (app_id == self.app_id).then(|| self.title.clone())
+    }
+}
+
+/// A pinned-dylib resolver that counts its resolutions.
+pub struct ScriptedPin {
+    pin: Option<PathBuf>,
+    resolved: AtomicUsize,
+}
+
+impl ScriptedPin {
+    pub fn new(pin: Option<&str>) -> Arc<ScriptedPin> {
+        Arc::new(ScriptedPin {
+            pin: pin.map(PathBuf::from),
+            resolved: AtomicUsize::new(0),
+        })
+    }
+
+    pub fn resolved(&self) -> usize {
+        self.resolved.load(Ordering::SeqCst)
+    }
+}
+
+impl SteamApiPin for ScriptedPin {
+    fn resolve(&self) -> Option<PathBuf> {
+        self.resolved.fetch_add(1, Ordering::SeqCst);
+        self.pin.clone()
     }
 }
 
