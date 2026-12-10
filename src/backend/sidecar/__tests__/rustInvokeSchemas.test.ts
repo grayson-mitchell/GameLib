@@ -31,11 +31,14 @@ import {
   RUST_SHORTCUTS_STEAM_IS_ADDED,
   RUST_SHORTCUTS_STEAM_REMOVE,
   RUST_STEAMBRIDGE_CHANNELS,
+  RUST_STEAMBRIDGE_HELPER_ENSURE,
   RUST_STEAMBRIDGE_HELPER_HOSTING,
   RUST_STEAMBRIDGE_HELPER_STOP,
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_INSTALL_FINISH,
+  RUST_STEAMBRIDGE_OTHER_SESSION,
   RUST_STEAMBRIDGE_PLACE_SHIM,
+  RUST_STEAMBRIDGE_PLAY_HERE,
   RUST_STEAMBRIDGE_REDIST_INSTALL,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_STEAMBRIDGE_UNINSTALL,
@@ -192,7 +195,8 @@ describe('rustInvokeArgs', () => {
     // 95.3-10 (2026-12-10): 258 -> 260, steambridge_update and steambridge_verify.
     // 95.3-20 (2026-12-10): 260 -> 254, six channels retired: steaminstall_bridge_update_context, steaminstall_estimate_update, steaminstall_download_depots, steaminstall_verify and steaminstall_read_acf_installed_depots (the bridge crate calls their library functions in process) and steamlib_update_invalidate (the update's finish forgets the state in process through `MaintenanceLibrary`).
     // 96-13 (2026-12-10): 254 -> 256, steambridge_helper_hosting and steambridge_helper_stop.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(256)
+    // 96-15 (2026-12-10): 256 -> 259, steambridge_helper_ensure, steambridge_other_session and steambridge_play_here.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(259)
   })
 
   it('parses the store-embed wire fixtures', () => {
@@ -1451,6 +1455,53 @@ describe('rustInvokeArgs', () => {
           [{}],
           [{ appId: 206060 }],
           [{ appId: '9'.repeat(65) }],
+          [{ appId: '206060', extra: 1 }],
+          [{ appId: '206060' }, {}]
+        ]
+      ],
+      // 96-15: a bridged Play's helper readiness takes one strict { appId, offline }; the guard reading and the Play-here kick
+      // take one strict { appId }, and the kick's is one to ten digits.
+      [
+        RUST_STEAMBRIDGE_HELPER_ENSURE,
+        [
+          [{ appId: '206060', offline: false }],
+          [{ appId: '206060', offline: true }]
+        ],
+        [
+          [],
+          [{}],
+          [{ appId: '206060' }],
+          [{ offline: false }],
+          [{ appId: 206060, offline: false }],
+          [{ appId: '206060', offline: 'no' }],
+          [{ appId: '9'.repeat(65), offline: false }],
+          [{ appId: '206060', offline: false, extra: 1 }],
+          [{ appId: '206060', offline: false }, {}]
+        ]
+      ],
+      [
+        RUST_STEAMBRIDGE_OTHER_SESSION,
+        [[{ appId: '206060' }], [{ appId: 'not-numeric' }]],
+        [
+          [],
+          [{}],
+          [{ appId: 206060 }],
+          [{ appId: '9'.repeat(65) }],
+          [{ appId: '206060', extra: 1 }],
+          [{ appId: '206060' }, {}]
+        ]
+      ],
+      [
+        RUST_STEAMBRIDGE_PLAY_HERE,
+        [[{ appId: '1' }], [{ appId: '1234567890' }]],
+        [
+          [],
+          [{}],
+          [{ appId: 206060 }],
+          [{ appId: '12345678901' }],
+          [{ appId: '' }],
+          [{ appId: '12a' }],
+          [{ appId: '-1' }],
           [{ appId: '206060', extra: 1 }],
           [{ appId: '206060' }, {}]
         ]

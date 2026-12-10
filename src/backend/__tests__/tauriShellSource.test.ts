@@ -568,7 +568,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 95.3-10 (2026-12-10): 258 -> 260, steambridge_update and steambridge_verify.
     // 95.3-20 (2026-12-10): 260 -> 254, six channels retired: steaminstall_bridge_update_context, steaminstall_estimate_update, steaminstall_download_depots, steaminstall_verify, steaminstall_read_acf_installed_depots and steamlib_update_invalidate (the crate ops and library functions stay for the in-process bridge update).
     // 96-13 (2026-12-10): 254 -> 256, steambridge_helper_hosting and steambridge_helper_stop.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(256)
+    // 96-15 (2026-12-10): 256 -> 259, steambridge_helper_ensure, steambridge_other_session and steambridge_play_here.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(259)
     expect(router).not.toContain('_ =>')
   })
 
@@ -999,6 +1000,15 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // the installed helper context. NOT ATTEMPTED here: a live rustInvoke round trip (no TS caller until 96-17).
       'steambridge_helper_hosting',
       'steambridge_helper_stop',
+      // 96-15: the rest of the helper on the wire. PROVEN: `gamelib-steambridge`'s `helper::ops` tests hold the ensure shape over a
+      // ready helper (status, port and the launch secret), its not-macos and shutting-down words with nothing spawned, a refused
+      // spawn's own word, the guard reading's three kinds, the kick's outcomes and `bad-app-id` before any run, and the one
+      // caller of the kick; `golden_helper_ready` and `golden_other_session` replay the recorded cases through the same machine;
+      // `steambridge_dispatch::tests` drives each arm's generated and strict decodes and the answers over the installed helper
+      // context. NOT ATTEMPTED here: a live rustInvoke round trip (no TS caller until 96-17).
+      'steambridge_helper_ensure',
+      'steambridge_other_session',
+      'steambridge_play_here',
 
       // Quick 261117-ubb -- the pinned libsteam_api.dylib resolver (macOS bridge helper).
       // PROVEN: `gamelib_depot::steam_api_pin` tests (cache, snapshot, CDN, every integrity failure).

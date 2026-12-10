@@ -381,10 +381,13 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // and place_shim walks up to 512 PEs and writes, so both outlast the generic 60 s cap.
     // 95.3-07: steambridge_uninstall runs the per-game removal (stops the wineserver, the capped cxbottle, deletes the tree, which
     // can be gigabytes), so it outlasts the generic 60 s cap too. Rust bounds each step; the ceiling only ends a lost reply.
+    // 96-15: steambridge_helper_ensure can hold up to 60 s for Steam plus the last READY wait; Rust bounds each step and ends on
+    // shutdown, so it is long and not unbounded.
     const STEAMBRIDGE = [
       'RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE',
       'RUST_STEAMBRIDGE_PLACE_SHIM',
-      'RUST_STEAMBRIDGE_UNINSTALL'
+      'RUST_STEAMBRIDGE_UNINSTALL',
+      'RUST_STEAMBRIDGE_HELPER_ENSURE'
     ]
     // 95.1-14: a Steam game's per-game bridge bottle removal stops the wineserver, runs the capped cxbottle and deletes
     // the bottle tree, so it outlasts the generic 60 s cap too.
@@ -518,6 +521,17 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     expect(members).toContain('RUST_STEAMBRIDGE_VERIFY')
     expect(longMembers).not.toContain('RUST_STEAMBRIDGE_UPDATE')
     expect(longMembers).not.toContain('RUST_STEAMBRIDGE_VERIFY')
+    // 96-15: the helper ensure is long and not unbounded; the guard reading and the Play-here kick are on the default
+    // ceiling (their own bounds are 12 s and 15 s), so they are neither.
+    expect(longMembers).toContain('RUST_STEAMBRIDGE_HELPER_ENSURE')
+    expect(members).not.toContain('RUST_STEAMBRIDGE_HELPER_ENSURE')
+    for (const channel of [
+      'RUST_STEAMBRIDGE_OTHER_SESSION',
+      'RUST_STEAMBRIDGE_PLAY_HERE'
+    ]) {
+      expect(members).not.toContain(channel)
+      expect(longMembers).not.toContain(channel)
+    }
   })
 
   // SELF-TEST: the pre-fix single-member list must fail the equality assertion.

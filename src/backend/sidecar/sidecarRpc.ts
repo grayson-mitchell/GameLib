@@ -85,6 +85,7 @@ import {
   RUST_STEAMSVC_SESSION_ACQUIRE,
   RUST_STEAMINSTALL_DETECT_UPDATES,
   RUST_ENGINE_BOTTLE_REMOVE_BRIDGE,
+  RUST_STEAMBRIDGE_HELPER_ENSURE,
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_PLACE_SHIM,
   RUST_STEAMBRIDGE_REDIST_INSTALL,
@@ -445,6 +446,10 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
  *
  * 95.3-07 adds `steambridge_uninstall`: the uninstall runs the per-game removal, which stops the wineserver, runs the capped
  * `cxbottle --delete` and deletes the tree, which can be gigabytes. Rust bounds each step; the ceiling only ends a lost reply.
+ *
+ * 96-15 adds `steambridge_helper_ensure`: a bridged Play's helper readiness can hold up to 60 s for Steam plus the last
+ * READY wait; Rust bounds each step and ends on shutdown, and the ceiling only ends a lost reply. (`steambridge_other_session`
+ * and `steambridge_play_here` stay on the default ceiling: their own bounds are 12 s and 15 s.)
  */
 const LONG_RUST_CHANNELS: readonly string[] = [
   RUST_KNOWNFIX_APPLY_REGISTRY,
@@ -460,6 +465,7 @@ const LONG_RUST_CHANNELS: readonly string[] = [
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_STEAMBRIDGE_PLACE_SHIM,
   RUST_STEAMBRIDGE_UNINSTALL,
+  RUST_STEAMBRIDGE_HELPER_ENSURE,
   RUST_ENGINE_BOTTLE_REMOVE_BRIDGE
 ]
 
