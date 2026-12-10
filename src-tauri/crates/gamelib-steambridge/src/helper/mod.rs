@@ -13,6 +13,8 @@
 
 /// The helper's stderr line grammar and the line relay (`helperSpawn.ts` twin).
 pub mod lines;
+/// The other-session guard and the "Play here" kick (`otherSessionPlaying.ts` and `playHere.ts` twins, 96-10).
+pub mod other_session;
 /// The seams the helper runs over, and the context that bundles them (96-02).
 pub mod ports;
 /// The production readiness probe over a real loopback socket (`probeHealthAndWhoami` twin, 96-07).
