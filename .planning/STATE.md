@@ -6,10 +6,10 @@ current_phase: 96
 current_phase_name: Steam bridge launch and bottle lifecycle
 status: executing
 stopped_at: Phase 96 planned (26 plans, 12 waves; split into 96-96.4)
-last_updated: "2026-12-10T00:32:07.451Z"
+last_updated: "2026-12-10T00:53:45.576Z"
 last_activity: 2026-12-10
-last_activity_desc: Phase 96 planned (26 plans in 12 waves); 96.1-96.4 inserted
-state_head: 0880debfff7777ee3f8a4d0886ae28ce40f3ca31
+last_activity_desc: Phase 96 execution started
+state_head: 5467707001f30d66aade40dd09275540c4f3409c
 progress:
   total_phases: 37
   completed_phases: 25
@@ -25,7 +25,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-09)
 
 **Core value:** One launcher that manages your entire game library across Epic, GOG, Amazon, and Steam — without needing to open Steam, Epic, or GOG separately.
-**Current focus:** Phase 95.3 — Bridge update, verify and uninstall in Rust, final deletion and live gate
+**Current focus:** Phase 96 — Steam bridge launch and bottle lifecycle
 
 > **Version renumber (2026-07-20):** the whole project was renumbered from the
 > inflated `v1.x` planning labels to `0.x` to reflect pre-release status (map:
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 96 (Steam bridge launch and bottle lifecycle) — READY TO EXECUTE
-Plan: Not started
-Status: Ready to execute
-Last activity: 2026-12-10 — Phase 96 planned (26 plans in 12 waves); 96.1-96.4 inserted (D-05)
+Phase: 96 (Steam bridge launch and bottle lifecycle) — EXECUTING
+Plan: 1 of 26
+Status: Executing Phase 96
+Last activity: 2026-12-10 — Phase 96 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 68%)
 
 ## Native-Install Arc Phase Map (21–25)
