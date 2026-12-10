@@ -1138,6 +1138,64 @@ const SCHEDULE: readonly ScheduleRow[] = [
     ],
     deletedBy: 97
   },
+  // 96.1-09: the creation family's three shims (D-03). The install driver is the one caller of the two adapters and goes in
+  // 96.4, which takes the shims, the narrowers and the adapters with it.
+  {
+    shape: 'shim',
+    name: 'steambridgeBottleProvision',
+    file: `${SESSION_DIR}/bridgeShims.ts`,
+    channel: 'RUST_STEAMBRIDGE_BOTTLE_PROVISION',
+    why: "creates one app's own per-game bridge bottle in Rust (the CrossOver create under its cap, or a pinned fallback engine's, then the post-create kill and the engine marker); provisionBridgeBottle in bridgeBottleLifecycle.ts calls it for bridgeInstallDriver.ts until 96.4 ports the install driver",
+    deletedBy: 96.4
+  },
+  {
+    shape: 'shim',
+    name: 'steambridgeBottleProvisionCancel',
+    file: `${SESSION_DIR}/bridgeShims.ts`,
+    channel: 'RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL',
+    why: "ends a running provision by its cancel id; provisionBridgeBottle sends it when the install's AbortSignal aborts mid-call, for bridgeInstallDriver.ts until 96.4 ports the install driver",
+    deletedBy: 96.4
+  },
+  {
+    shape: 'shim',
+    name: 'steambridgeBottleDiscard',
+    file: `${SESSION_DIR}/bridgeShims.ts`,
+    channel: 'RUST_STEAMBRIDGE_BOTTLE_DISCARD',
+    why: "removes a bottle one of this process's provisions made, for an install that was then aborted; discardNewBridgeBottle in bridgeBottleLifecycle.ts calls it for bridgeInstallDriver.ts until 96.4 ports the install driver",
+    deletedBy: 96.4
+  },
+  {
+    shape: 'survivor',
+    name: 'parseBottleProvisionReply',
+    file: `${SESSION_DIR}/bridgeReplies.ts`,
+    why: 'narrows steambridge_bottle_provision to the ProvisionBottleResult the install driver reads, passing only the known error codes and failing closed to a fixed error so an unreadable answer is never a created bottle; provisionBridgeBottle reads it until 96.4',
+    usedBy: [`${STEAM_DIR}/bridgeBottleLifecycle.ts`],
+    deletedBy: 96.4
+  },
+  {
+    shape: 'survivor',
+    name: 'parseBottleDiscardReply',
+    file: `${SESSION_DIR}/bridgeReplies.ts`,
+    why: 'narrows steambridge_bottle_discard to true only for exactly { removed: true }; discardNewBridgeBottle reads it until 96.4',
+    usedBy: [`${STEAM_DIR}/bridgeBottleLifecycle.ts`],
+    deletedBy: 96.4
+  },
+  {
+    shape: 'survivor',
+    name: 'provisionBridgeBottle',
+    file: `${STEAM_DIR}/bridgeBottleLifecycle.ts`,
+    why: "the install's bridge-bottle creation, as a thin adapter over steambridge_bottle_provision (its Rust twin is bottle::provision::provision); its AbortSignal becomes a cancel id and one steambridge_bottle_provision_cancel; bridgeInstallDriver.ts is its one caller until 96.4 ports the install driver",
+    usedBy: [`${STEAM_DIR}/bridgeInstallDriver.ts`],
+    deletedBy: 96.4
+  },
+  {
+    shape: 'survivor',
+    name: 'discardNewBridgeBottle',
+    file: `${STEAM_DIR}/bridgeBottleLifecycle.ts`,
+    why: 'the discard of a bottle an aborted install created, as a thin adapter over steambridge_bottle_discard (its Rust twin is bottle::provision::discard); bridgeInstallDriver.ts is its one caller until 96.4 ports the install driver',
+    usedBy: [`${STEAM_DIR}/bridgeInstallDriver.ts`],
+    deletedBy: 96.4
+  },
   {
     shape: 'survivor',
     name: 'installBridgeSharedRedists',

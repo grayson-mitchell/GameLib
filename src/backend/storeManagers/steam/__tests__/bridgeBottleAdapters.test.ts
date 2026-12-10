@@ -4,16 +4,34 @@
  * and are thin adapters over `steambridge_bottle_stop`: each builds `bridgeBottleFacts(deps, appId)`, sends exactly one
  * request and maps the reply, failing soft. The behaviour behind the channel (the guard, the wineserver choice, the reap)
  * is Rust's and is held by the `bottle_lifecycle` goldens `golden_bottle_lifecycle.rs` replays, not asserted here.
+ *
+ * 96.1-09 adds the creation family: `provisionBridgeBottle` (one `steambridge_bottle_provision`, its `AbortSignal` turned into
+ * a cancel id and one `steambridge_bottle_provision_cancel`) and `discardNewBridgeBottle` (one `steambridge_bottle_discard`).
  */
-import { RUST_STEAMBRIDGE_BOTTLE_STOP } from 'common/types/sidecarTransport'
+import {
+  RUST_STEAMBRIDGE_BOTTLE_DISCARD,
+  RUST_STEAMBRIDGE_BOTTLE_PROVISION,
+  RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL,
+  RUST_STEAMBRIDGE_BOTTLE_STOP
+} from 'common/types/sidecarTransport'
 import { engineSelectionView } from 'backend/enginewine/selectionView'
 import { logWarning } from 'backend/logger'
-import type { NonCrossoverSelection } from 'common/types/engine'
+import type {
+  NonCrossoverEngine,
+  NonCrossoverSelection
+} from 'common/types/engine'
+import type { WineInstallation } from 'common/types'
+import {
+  parseBottleDiscardReply,
+  parseBottleProvisionReply
+} from '../session/bridgeReplies'
 import {
   bridgeBottleFacts,
+  discardNewBridgeBottle,
   endPerGameBridgeBottleSession,
   endPerGameBridgeBottleSessionWith,
   killBridgeBottleWineServer,
+  provisionBridgeBottle,
   stopPerGameBridgeBottle,
   type BottleLifecycleDeps
 } from '../bridgeBottleLifecycle'
@@ -370,5 +388,326 @@ describe('the three kill adapters (steambridge_bottle_stop, modes kill, end and 
       expect(await run(deps)).toBe(false)
       expect(calls).toEqual([])
     })
+  })
+})
+
+const PROVISION_NAME = 'GameLibSteamBridge-206060'
+const CANCEL_ID = /^[A-Za-z0-9_-]{1,64}$/
+const UNEXPECTED = 'Bottle provisioning answered unexpectedly'
+
+const ENGINE = {
+  wineBin: '/pins/bin/wine',
+  wineserverBin: '/pins/bin/wineserver',
+  label: 'Pinned Wine',
+  version: '9.0',
+  dxvk: { dir: '/pins/dxvk', version: '2.4' }
+} as unknown as NonCrossoverEngine
+
+const CX_WINE = {
+  bin: '/cx/wine/bin/wine',
+  name: 'CrossOver',
+  type: 'crossover'
+} as WineInstallation
+
+type ProvisionSent = Record<string, unknown> & { cancelId: string }
+
+/** One provision through the adapter over a recording transport, answering `done` unless the case scripts another. */
+async function provisionWith(
+  opts: Parameters<typeof provisionBridgeBottle>[1],
+  depsOptions: DepsOptions = {}
+) {
+  const { deps, calls } = adapterDeps({
+    answer: () => ({ status: 'done', createdHere: true }),
+    ...depsOptions
+  })
+  const result = await provisionBridgeBottle(deps, opts)
+  return { result, calls, deps }
+}
+
+/** A transport whose provision stays pending until `release`, so a case can abort while the call is in flight. */
+function pendingProvision(cancelAnswer: () => unknown) {
+  let release: (value: unknown) => void = () => undefined
+  const { deps, calls } = adapterDeps({
+    answer: (call) =>
+      call.channel === RUST_STEAMBRIDGE_BOTTLE_PROVISION
+        ? new Promise((resolve) => {
+            release = resolve
+          })
+        : cancelAnswer()
+  })
+  return { deps, calls, release: (value: unknown) => release(value) }
+}
+
+describe('provisionBridgeBottle (adapter over steambridge_bottle_provision)', () => {
+  test('sends one provision request with the facts as data, no abort flag and an engine-rule cancel id', async () => {
+    const { result, calls, deps } = await provisionWith({
+      bottleName: PROVISION_NAME,
+      createTimeoutMs: 120000
+    })
+
+    expect(result).toEqual({ status: 'done', createdHere: true })
+    expect(calls).toHaveLength(1)
+    expect(calls[0]?.channel).toBe(RUST_STEAMBRIDGE_BOTTLE_PROVISION)
+    const sent = calls[0]?.args[0] as ProvisionSent
+    expect(sent).toEqual({
+      bottleName: PROVISION_NAME,
+      createTimeoutMs: 120000,
+      fallbackSettings: deps.config.getSettings(),
+      hintWineBins: CX_HINT,
+      cancelId: expect.stringMatching(CANCEL_ID)
+    })
+    expect('aborted' in sent).toBe(false)
+  })
+
+  test('a fallback engine and its pin id both reach the wire, and no create timeout is invented', async () => {
+    const { calls } = await provisionWith({
+      bottleName: PROVISION_NAME,
+      fallbackEngine: ENGINE,
+      fallbackPinId: 'pin-1'
+    })
+
+    const sent = calls[0]?.args[0] as ProvisionSent
+    expect(sent.fallbackEngine).toBe(ENGINE)
+    expect(sent.fallbackPinId).toBe('pin-1')
+    expect('createTimeoutMs' in sent).toBe(false)
+  })
+
+  test('a CrossOver wineVersion puts its bin first in the hint bins and names its type', async () => {
+    const { calls } = await provisionWith({
+      bottleName: PROVISION_NAME,
+      wineVersion: CX_WINE
+    })
+
+    const sent = calls[0]?.args[0] as ProvisionSent
+    expect(sent.hintWineBins).toEqual([CX_WINE.bin, ...CX_HINT])
+    expect(sent.wineVersionType).toBe('crossover')
+  })
+
+  test('without a wineVersion the hint bins are the persisted ones and no type is sent', async () => {
+    const { calls } = await provisionWith(
+      { bottleName: PROVISION_NAME },
+      { hintWineBins: ['/a', '/b'] }
+    )
+
+    const sent = calls[0]?.args[0] as ProvisionSent
+    expect(sent.hintWineBins).toEqual(['/a', '/b'])
+    expect('wineVersionType' in sent).toBe(false)
+  })
+
+  test('aborting the signal mid-call sends one cancel with the same id, and the listener is gone afterwards', async () => {
+    const controller = new AbortController()
+    const { deps, calls, release } = pendingProvision(() => ({
+      cancelled: true
+    }))
+
+    const pending = provisionBridgeBottle(deps, {
+      bottleName: PROVISION_NAME,
+      signal: controller.signal
+    })
+    await Promise.resolve()
+    controller.abort()
+    await Promise.resolve()
+    release({
+      status: 'error',
+      errorCode: 'provision-aborted',
+      error: 'bottle creation cancelled'
+    })
+
+    expect(await pending).toEqual({
+      status: 'error',
+      errorCode: 'provision-aborted',
+      error: 'bottle creation cancelled'
+    })
+    const cancels = calls.filter(
+      (c) => c.channel === RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL
+    )
+    expect(cancels).toHaveLength(1)
+    expect(cancels[0]?.args).toEqual([
+      { cancelId: (calls[0]?.args[0] as ProvisionSent).cancelId }
+    ])
+    // The listener was removed in `finally`: it holds nothing on the signal once the call is over.
+    expect(controller.signal.aborted).toBe(true)
+  })
+
+  test('the abort listener is removed once the call answers', async () => {
+    const controller = new AbortController()
+    const removed = jest.spyOn(controller.signal, 'removeEventListener')
+    const { calls } = await provisionWith({
+      bottleName: PROVISION_NAME,
+      signal: controller.signal
+    })
+    controller.abort()
+    await Promise.resolve()
+
+    expect(removed).toHaveBeenCalledWith('abort', expect.any(Function))
+    expect(calls).toHaveLength(1)
+  })
+
+  test('a cancel that itself rejects is swallowed', async () => {
+    const controller = new AbortController()
+    const { deps, release } = pendingProvision(() =>
+      Promise.reject(new Error('steambridge:not-ready'))
+    )
+
+    const pending = provisionBridgeBottle(deps, {
+      bottleName: PROVISION_NAME,
+      signal: controller.signal
+    })
+    await Promise.resolve()
+    controller.abort()
+    await Promise.resolve()
+    release({ status: 'done', createdHere: false })
+
+    await expect(pending).resolves.toEqual({
+      status: 'done',
+      createdHere: false
+    })
+  })
+
+  test('an already-aborted signal is sent as aborted: true, with no cancel', async () => {
+    const controller = new AbortController()
+    controller.abort()
+    const { calls } = await provisionWith({
+      bottleName: PROVISION_NAME,
+      signal: controller.signal
+    })
+
+    expect(calls).toHaveLength(1)
+    expect(calls[0]?.channel).toBe(RUST_STEAMBRIDGE_BOTTLE_PROVISION)
+    expect((calls[0]?.args[0] as ProvisionSent).aborted).toBe(true)
+  })
+
+  test('a rejection answers the fixed error result with one warn line holding its category word', async () => {
+    const { deps } = adapterDeps({
+      answer: () => {
+        throw new Error('steambridge:shutting-down')
+      }
+    })
+
+    const result = await provisionBridgeBottle(deps, {
+      bottleName: PROVISION_NAME
+    })
+
+    expect(result).toEqual({ status: 'error', error: UNEXPECTED })
+    const warns = (logWarning as jest.Mock).mock.calls
+    expect(warns).toHaveLength(1)
+    expect(String(warns[0]?.[0])).toContain('(steambridge:shutting-down)')
+  })
+
+  test('an unreadable reply answers the fixed error result', async () => {
+    const { result } = await provisionWith(
+      { bottleName: PROVISION_NAME },
+      { answer: () => 'done' }
+    )
+
+    expect(result).toEqual({ status: 'error', error: UNEXPECTED })
+  })
+
+  test('a throw while reading the settings answers an error result and sends nothing', async () => {
+    const { deps, calls } = adapterDeps()
+    deps.config.getSettings = () => {
+      throw new Error('settings unreadable')
+    }
+
+    const result = await provisionBridgeBottle(deps, {
+      bottleName: PROVISION_NAME
+    })
+
+    expect(result).toEqual({ status: 'error', error: UNEXPECTED })
+    expect(calls).toEqual([])
+  })
+})
+
+describe('discardNewBridgeBottle (adapter over steambridge_bottle_discard)', () => {
+  test('sends one discard request naming the bottle, and resolves whatever it answers', async () => {
+    const { deps, calls } = adapterDeps({ answer: () => ({ removed: true }) })
+
+    await expect(
+      discardNewBridgeBottle(deps, PROVISION_NAME)
+    ).resolves.toBeUndefined()
+    expect(calls).toEqual([
+      {
+        channel: RUST_STEAMBRIDGE_BOTTLE_DISCARD,
+        args: [{ bottleName: PROVISION_NAME }]
+      }
+    ])
+  })
+
+  test.each([
+    ['a refusal', { removed: false }],
+    ['an unreadable answer', 'removed']
+  ])('%s resolves', async (_label, reply) => {
+    const { deps } = adapterDeps({ answer: () => reply })
+
+    await expect(
+      discardNewBridgeBottle(deps, PROVISION_NAME)
+    ).resolves.toBeUndefined()
+  })
+
+  test('a rejection resolves with one warn line holding its category word', async () => {
+    const { deps } = adapterDeps({
+      answer: () => {
+        throw new Error('steambridge:not-ready')
+      }
+    })
+
+    await expect(
+      discardNewBridgeBottle(deps, PROVISION_NAME)
+    ).resolves.toBeUndefined()
+    const warns = (logWarning as jest.Mock).mock.calls
+    expect(warns).toHaveLength(1)
+    expect(String(warns[0]?.[0])).toContain('(steambridge:not-ready)')
+  })
+})
+
+describe('parseBottleProvisionReply', () => {
+  const timeout = {
+    status: 'error',
+    errorCode: 'crossover-create-timeout',
+    error: 'slow',
+    createdHere: false
+  }
+
+  test.each([
+    [
+      { status: 'done', createdHere: true },
+      { status: 'done', createdHere: true }
+    ],
+    [{ status: 'done' }, { status: 'done' }],
+    [timeout, timeout],
+    [
+      { status: 'error', errorCode: 'something-new', error: 'x' },
+      { status: 'error', error: 'x' }
+    ],
+    [{ status: 'error' }, { status: 'error', error: UNEXPECTED }],
+    [{ status: 'done', createdHere: 'yes', extra: 1 }, { status: 'done' }]
+  ])('%j reads as %j', (raw, expected) => {
+    expect(parseBottleProvisionReply(raw)).toEqual(expected)
+  })
+
+  test.each([undefined, null, 'done', 3, [], { status: 'ok' }, {}])(
+    '%j fails closed to the fixed error',
+    (raw) => {
+      expect(parseBottleProvisionReply(raw)).toEqual({
+        status: 'error',
+        error: UNEXPECTED
+      })
+    }
+  )
+})
+
+describe('parseBottleDiscardReply', () => {
+  test('is true only for exactly { removed: true }', () => {
+    expect(parseBottleDiscardReply({ removed: true })).toBe(true)
+    for (const raw of [
+      { removed: false },
+      { removed: 1 },
+      undefined,
+      null,
+      'true',
+      [{ removed: true }]
+    ]) {
+      expect(parseBottleDiscardReply(raw)).toBe(false)
+    }
   })
 })

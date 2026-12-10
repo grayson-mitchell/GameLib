@@ -238,6 +238,42 @@ const CASES: ReadonlyArray<{
         bottleName: 'GameLibSteamBridge-206060'
       }
     ]
+  },
+  // 96.1-09: the creation family.
+  {
+    name: 'steambridgeBottleProvision',
+    call: (rust) =>
+      shims.steambridgeBottleProvision(rust, {
+        bottleName: 'GameLibSteamBridge-206060',
+        fallbackSettings: {},
+        hintWineBins: [],
+        cancelId: 'c-1'
+      }),
+    channel: 'steambridge_bottle_provision',
+    args: [
+      {
+        bottleName: 'GameLibSteamBridge-206060',
+        fallbackSettings: {},
+        hintWineBins: [],
+        cancelId: 'c-1'
+      }
+    ]
+  },
+  {
+    name: 'steambridgeBottleProvisionCancel',
+    call: (rust) =>
+      shims.steambridgeBottleProvisionCancel(rust, { cancelId: 'c-1' }),
+    channel: 'steambridge_bottle_provision_cancel',
+    args: [{ cancelId: 'c-1' }]
+  },
+  {
+    name: 'steambridgeBottleDiscard',
+    call: (rust) =>
+      shims.steambridgeBottleDiscard(rust, {
+        bottleName: 'GameLibSteamBridge-206060'
+      }),
+    channel: 'steambridge_bottle_discard',
+    args: [{ bottleName: 'GameLibSteamBridge-206060' }]
   }
 ]
 
@@ -277,7 +313,9 @@ describe('parseResolveLaunchExeReply (95-01)', () => {
 
   it('the narrower table covers every exported narrower', () => {
     expect(Object.keys(replies).sort()).toEqual([
+      'parseBottleDiscardReply',
       'parseBottleKilledReply',
+      'parseBottleProvisionReply',
       'parseBottleSettleReply',
       'parseBottleStopReply',
       'parseBridgeInstallReply',

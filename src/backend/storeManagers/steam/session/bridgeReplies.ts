@@ -3,6 +3,7 @@ import type { InstallResult } from 'common/types/game_manager'
 import { REMOVAL_REASONS, type RemovalReason } from 'common/types/safety'
 import { logWarning, LogPrefix } from 'backend/logger'
 import type { SteamBridgeScanVerdict } from '../stores'
+import type { ProvisionBottleResult } from '../provisionBottle'
 import { parseInstallReply } from './installReplies'
 
 /**
@@ -619,4 +620,54 @@ export function parseBottleSettleReply(
   key: 'scheduled' | 'cancelled'
 ): boolean {
   return isObj(raw) && raw[key] === true
+}
+
+/** What an unreadable provision reply, a rejection included, reads as: a fixed text, never a path. */
+const BOTTLE_PROVISION_BAD_REPLY = 'Bottle provisioning answered unexpectedly'
+
+/** The error codes the install driver branches on (`ProvisionBottleResult.errorCode`); any other code is dropped. */
+const PROVISION_ERROR_CODES: readonly NonNullable<
+  ProvisionBottleResult['errorCode']
+>[] = [
+  'crossover-missing',
+  'crossover-create-timeout',
+  'crossover-create-failed',
+  'provision-aborted'
+]
+
+/**
+ * Narrows `steambridge_bottle_provision` (96.1-09) to the `ProvisionBottleResult` the install driver reads. `status` must be
+ * `done` or `error`; `errorCode` is passed only when it is one of the known codes, `error` only as text and `createdHere`
+ * only as a boolean. Any other shape, a rejection included, is `{ status: 'error', error: 'Bottle provisioning answered
+ * unexpectedly' }`: an unreadable answer is never read as a created bottle. An error with no text takes the fixed text.
+ */
+export function parseBottleProvisionReply(raw: unknown): ProvisionBottleResult {
+  if (isObj(raw) && (raw.status === 'done' || raw.status === 'error')) {
+    const code = PROVISION_ERROR_CODES.find((known) => known === raw.errorCode)
+    const text =
+      typeof raw.error === 'string' && raw.error.length > 0
+        ? raw.error
+        : undefined
+    return {
+      status: raw.status,
+      ...(code ? { errorCode: code } : {}),
+      ...(text !== undefined
+        ? { error: text }
+        : raw.status === 'error'
+          ? { error: BOTTLE_PROVISION_BAD_REPLY }
+          : {}),
+      ...(typeof raw.createdHere === 'boolean'
+        ? { createdHere: raw.createdHere }
+        : {})
+    }
+  }
+  return { status: 'error', error: BOTTLE_PROVISION_BAD_REPLY }
+}
+
+/**
+ * Narrows `steambridge_bottle_discard` (96.1-09): `true` only for exactly `{ removed: true }`. Any other shape, a rejection
+ * included, is `false`: the discard is best effort, and an unreadable answer is never read as a removed bottle.
+ */
+export function parseBottleDiscardReply(raw: unknown): boolean {
+  return isObj(raw) && raw.removed === true
 }

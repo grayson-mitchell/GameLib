@@ -1,5 +1,8 @@
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
 import {
+  RUST_STEAMBRIDGE_BOTTLE_DISCARD,
+  RUST_STEAMBRIDGE_BOTTLE_PROVISION,
+  RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL,
   RUST_STEAMBRIDGE_BOTTLE_SETTLE,
   RUST_STEAMBRIDGE_BOTTLE_STOP,
   RUST_STEAMBRIDGE_HELPER_ENSURE,
@@ -51,6 +54,45 @@ export async function steambridgeBottleStop(
   args: OpArgs<typeof RUST_STEAMBRIDGE_BOTTLE_STOP>
 ): Promise<unknown> {
   return rust.requestRustInvoke(RUST_STEAMBRIDGE_BOTTLE_STOP, [args])
+}
+
+/**
+ * The creation of one app's own per-game bridge bottle in Rust (96.1-07; `steambridge_bottle_provision`): the CrossOver
+ * `cxbottle --create` or a pinned fallback engine's create, the post-create kill and the engine marker, all Rust's. The
+ * facts the crate cannot read itself ride as data (`fallbackSettings`, `hintWineBins`). Answers `{ status, errorCode?,
+ * error?, createdHere? }`; `parseBottleProvisionReply` narrows it. Its one caller is `provisionBridgeBottle`, for
+ * `bridgeInstallDriver.ts`, until 96.4 ports the install driver.
+ */
+export async function steambridgeBottleProvision(
+  rust: RustInvokeDeps,
+  args: OpArgs<typeof RUST_STEAMBRIDGE_BOTTLE_PROVISION>
+): Promise<unknown> {
+  return rust.requestRustInvoke(RUST_STEAMBRIDGE_BOTTLE_PROVISION, [args])
+}
+
+/**
+ * Ends a running provision by its cancel id (96.1-07; `steambridge_bottle_provision_cancel`), answering `{ cancelled }`.
+ * `provisionBridgeBottle` sends it when the install's `AbortSignal` aborts mid-call, until 96.4 ports the install driver.
+ */
+export async function steambridgeBottleProvisionCancel(
+  rust: RustInvokeDeps,
+  args: OpArgs<typeof RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL>
+): Promise<unknown> {
+  return rust.requestRustInvoke(RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL, [
+    args
+  ])
+}
+
+/**
+ * Discards a bottle this process created for an install that was then aborted (96.1-07; `steambridge_bottle_discard`),
+ * answering `{ removed }`; Rust removes only a bottle one of its provisions made. `discardNewBridgeBottle` is its one
+ * caller, for `bridgeInstallDriver.ts`, until 96.4 ports the install driver.
+ */
+export async function steambridgeBottleDiscard(
+  rust: RustInvokeDeps,
+  args: OpArgs<typeof RUST_STEAMBRIDGE_BOTTLE_DISCARD>
+): Promise<unknown> {
+  return rust.requestRustInvoke(RUST_STEAMBRIDGE_BOTTLE_DISCARD, [args])
 }
 
 /**
