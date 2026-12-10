@@ -1693,7 +1693,7 @@ Plans:
 **Requirements**: STO-01 (split 2026-11-28, `91-CONTEXT.md` D-09/D-21, which also governs 91.2; split from 91.1 on 2026-12-08)
 **Depends on:** Phase 91.1
 **Success Criteria**: 91's SC4 (deletions) is proven here, and the live gate stays at the end of this phase (D-09). STO-01's traceability row moves off `Pending` only when the gate passes.
-**Plans:** 20/31 plans executed
+**Plans:** 21/31 plans executed
 
 Plans:
 **Wave 1**
@@ -1737,7 +1737,7 @@ Plans:
 - [x] 91.2-16-PLAN.md — (W11) D-46 todo sweep and the crates README
 - [x] 91.2-17-PLAN.md — (W11) progress parser fixes (D-48 A)
 - [x] 91.2-18-PLAN.md — (W11) extra-info slug encoding and User-Agent (D-52, D-54)
-- [ ] 91.2-19-PLAN.md — (W11) MemoryError retry and the install/repair finished lines (D-48 B)
+- [x] 91.2-19-PLAN.md — (W11) MemoryError retry and the install/repair finished lines (D-48 B)
 - [ ] 91.2-20-PLAN.md — (W11) robocopy exit code, no purge, progress bytes (D-48 D)
 - [ ] 91.2-21-PLAN.md — (W11) library and disk reader fixes (D-48 C)
 
