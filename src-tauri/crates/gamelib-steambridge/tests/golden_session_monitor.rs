@@ -64,8 +64,10 @@
 //! - the rig's `holdRecord` is `Registry::begin` for the case plus `hold_launch_record` (the TypeScript's
 //!   `holdLaunchRecord` and its `bridgeLaunchBottles` set), and `startMonitor` over no record begins one that holds no
 //!   launch; the recorded `launchRecord` is the launch-held record's bottle;
-//! - the rig's `onStopped` of a monitor is the production `SessionEvents`, handed on after the timeline records it (the
-//!   rig's own subset of what the TypeScript `onStopped` did);
+//! - the rig's `onStopped` of a monitor is [`RigEvents`], handed on after the timeline records it: the first match and the
+//!   unavailable monitor cancel the deadline and the end clears the record, the selection and the flag (`end_record`), the
+//!   rig's own subset of what the TypeScript `onStopped` did. The production `SessionEvents` runs the whole of the exit
+//!   reactions (helper stop, ledger, settle, the notices: 96.2-09), which the launch family replays;
 //! - the TypeScript rig's `monitor stop <appId>` effect and the engine's virtual deadline clock are not in the `effects`
 //!   the replay compares: the monitor's stop is its terminal `done` in `callbacks`, and the timer is delivered by hand;
 //! - the stop, helper and library calls cross at the channel boundary (`steambridge_bottle_stop`,
@@ -93,12 +95,13 @@ use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::launch::deadline::CancelReason;
 use gamelib_steambridge::bottle::BottleFacts;
 use gamelib_steambridge::session::effects::{
-    arm_deadline, cancel_deadline, stand_down_without_monitor, SessionEvents,
+    arm_deadline, cancel_deadline, end_record, stand_down_without_monitor,
     DIDNT_START_BODY_DEFAULT, DIDNT_START_BODY_KEY, DIDNT_START_KIND, DIDNT_START_TITLE_DEFAULT,
     DIDNT_START_TITLE_KEY,
 };
 use gamelib_steambridge::session::monitor::{
     monitor_phase, start_monitor, stop_all_monitors, MonitorEvents, MonitorHandle, MonitorSpec,
+    StopReason,
 };
 use gamelib_steambridge::session::registry::Generation;
 use gamelib_steambridge::session::server_watch::ServerWatch;
@@ -199,6 +202,41 @@ const SESSION_APP: &str = "206060";
 
 fn id_of(name: &str) -> String {
     format!("{FAMILY}--{name}")
+}
+
+/// The callbacks a monitor of this family's deadline cases is handed: the production wiring for the deadline (a first
+/// match or an unavailable monitor cancels it) and, for the monitor's own end, [`end_record`] alone.
+struct RigEvents {
+    ctx: Arc<SessionCtx>,
+    app_id: String,
+    generation: Generation,
+}
+
+impl MonitorEvents for RigEvents {
+    fn on_first_match(&self) {
+        cancel_deadline(
+            &self.ctx,
+            &self.app_id,
+            self.generation,
+            CancelReason::FirstMatch,
+        );
+    }
+
+    fn on_unavailable(&self) {
+        cancel_deadline(
+            &self.ctx,
+            &self.app_id,
+            self.generation,
+            CancelReason::MonitorUnavailable,
+        );
+    }
+
+    fn on_stopped(&self, _reason: StopReason) {
+        let (ctx, app_id, generation) = (self.ctx.clone(), self.app_id.clone(), self.generation);
+        tokio::spawn(async move {
+            end_record(&ctx, &app_id, generation).await;
+        });
+    }
 }
 
 /// What one case's replay is made of.
@@ -392,11 +430,11 @@ async fn replay_step(case: &str, index: usize, step: &Step, rig: &mut Rig) -> Ve
             let events: Arc<dyn MonitorEvents> = if op == "start" {
                 rig.timeline.begin_session()
             } else {
-                rig.timeline.begin_session_over(Some(SessionEvents::new(
-                    rig.ctx.clone(),
-                    &app_id,
+                rig.timeline.begin_session_over(Some(Arc::new(RigEvents {
+                    ctx: rig.ctx.clone(),
+                    app_id: app_id.clone(),
                     generation,
-                )))
+                }) as Arc<dyn MonitorEvents>))
             };
             let server_watch: Option<Arc<dyn ServerWatch>> =
                 (input["hasServerWatch"] == json!(true)).then(|| {

@@ -43,8 +43,14 @@
 //! - any other not-ready status marks the app bridge-failed and sends the frame with `fallbackAvailable: true`;
 //! - a cfg write error marks it failed and sends `bridge-config-write-failed`.
 //!
-//! A wine launcher that cannot be spawned undoes the steps above it (the deadline, the monitor, the record, the ledger
-//! mark) and answers `started: false`; reporting the failure to the user is 96.2-09's.
+//! A wine launcher that cannot be spawned takes the reject arm ([`super::effects::on_launch_rejected`], 96.2-09): the
+//! deadline is cancelled with `launch-error`, the selection cleared, the ledger marked stopped, the record released, the
+//! failure reported by arm and the monitor told the launcher is gone. The op answers `started: false`.
+//!
+//! **A second Play supersedes the first** (96.2-09): `Registry::begin` replaces the record, and the old session's monitor
+//! is cancelled silently first ([`prepare`], no `on_stopped`, no `done`); the old wine child's late exit, the old
+//! monitor's late callbacks and the old server watch all name the old generation, so they change nothing, and the new
+//! launch arms its own deadline (the engine supersedes the old one).
 //!
 //! **The secret never leaves Rust** (T-96-34, T-96.2-14). The ensure port answers a [`Secret`] the op hands to the cfg
 //! writer and to nothing else: it is not an input, an answer, a frame member or a log word.
@@ -60,7 +66,6 @@ use std::sync::Arc;
 
 use gamelib_core::process::BoxFuture;
 use gamelib_core::shutdown::Registrant;
-use gamelib_engine::launch::deadline::CancelReason;
 use gamelib_steaminstall::bridge_facts::{bottle_dir, bridge_bottle_name_for};
 use gamelib_wine::wine_cmd::command::MAX_COMMAND_PARTS;
 use gamelib_wine::wine_cmd::env::GameSettingsView;
@@ -69,11 +74,12 @@ use serde_json::{json, Value};
 
 use super::cfg::{write_bridge_config, CfgRequest};
 use super::effects::{
-    arm_deadline, cancel_deadline, end_record, stand_down_without_monitor, SessionEvents,
+    arm_deadline, on_launch_rejected, on_wine_exit, send_spawned, stand_down_without_monitor,
+    SessionEvents, FAILURE_WINE_SPAWN,
 };
 use super::monitor::{start_monitor, MonitorSpec};
 use super::ports::{EnsureAnswer, WineExit, WineLaunchSpec};
-use super::registry::{Generation, PidKind, SessionPid};
+use super::registry::{Generation, PidKind, SessionArms, SessionPid};
 use super::server_watch::{off_runtime, BridgeServerWatch, ServerWatch};
 use super::SessionCtx;
 use crate::bottle::ops::PATH_MAX;
@@ -95,7 +101,7 @@ const LEDGER_REGISTRANT: &str = "steambridge-session-ledger";
 
 /// The engine ops of the running-games ledger.
 const LEDGER_RUNNING_OP: &str = "engine_ledger_mark_running";
-const LEDGER_STOPPED_OP: &str = "engine_ledger_mark_stopped";
+pub(super) const LEDGER_STOPPED_OP: &str = "engine_ledger_mark_stopped";
 
 /// The frame a refused launch sends the renderer.
 pub const SETUP_REQUIRED_FRAME: &str = "steamBridgeSetupRequired";
@@ -351,11 +357,22 @@ pub async fn prepare(ctx: &SessionCtx, input: &LaunchInput) -> Result<Prepared, 
         return Err(LaunchAnswer::refused_early());
     }
 
-    // 2. The session begins.
-    let generation = ctx
+    // 2. The session begins. A second Play of a live appId supersedes it: the old session's monitor ends silently, with no
+    //    `on_stopped` and no `done`, before the new one starts (its late exit, stop and server events name the old
+    //    generation and change nothing).
+    let old_monitor = ctx.registry.current_monitor(app_id);
+    let begun = ctx
         .registry
-        .begin(&ctx.shutdown, app_id, &bottle_name, input.facts.clone())
-        .generation;
+        .begin(&ctx.shutdown, app_id, &bottle_name, input.facts.clone());
+    let generation = begun.generation;
+    if begun.superseded.is_some() {
+        if let Some(handle) = old_monitor {
+            handle.cancel();
+        }
+        log::info!(
+            "Steam {app_id}: launch: superseded the live session; its monitor is stood down"
+        );
+    }
     // A refusal ends the session it began and says no helper is ready: the head's notice is for a launch that goes on.
     let refuse = || {
         ctx.registry.end_if_current(app_id, generation);
@@ -481,7 +498,12 @@ async fn run_redist_step(ctx: &SessionCtx, input: &LaunchInput) {
 }
 
 /// One call of the engine's running-games ledger, on a plain OS thread (96.1 CR-01). `true` when the engine recorded it.
-async fn ledger_mark(ctx: &SessionCtx, op: &'static str, bottle: &str, app_id: &str) -> bool {
+pub(super) async fn ledger_mark(
+    ctx: &SessionCtx,
+    op: &'static str,
+    bottle: &str,
+    app_id: &str,
+) -> bool {
     let engine = ctx.engine.clone();
     let args = json!({ "bottleName": bottle, "key": app_id });
     match off_runtime(&ctx.shutdown, LEDGER_REGISTRANT, move || {
@@ -503,9 +525,9 @@ async fn ledger_mark(ctx: &SessionCtx, op: &'static str, bottle: &str, app_id: &
     }
 }
 
-/// Waits for the wine child on the session runtime and records how it ended. It holds no registrant while it waits (the
-/// session's own record holds one for as long as the session lives) and ends at once on the shutdown token, so a game
-/// that runs for hours never holds up a quit. 96.2-09 adds the reactions to the exit.
+/// Waits for the wine child on the session runtime and routes how it ended to [`on_wine_exit`] (96.2-09). It holds no
+/// registrant while it waits (the session's own record holds one for as long as the session lives) and ends at once on
+/// the shutdown token, so a game that runs for hours never holds up a quit.
 fn watch_exit(
     ctx: &Arc<SessionCtx>,
     app_id: &str,
@@ -516,45 +538,15 @@ fn watch_exit(
         log::warn!("Steam {app_id}: launch: the session runtime is unavailable, the launcher's exit is not watched");
         return;
     };
+    let ctx = ctx.clone();
     let app_id = app_id.to_string();
     let token = ctx.shutdown.token();
     tasks.spawn(async move {
         tokio::select! {
-            ended = exit => {
-                match ended.error {
-                    Some(word) => log::warn!(
-                        "Steam {app_id}: the wine launcher of session {} could not be waited for ({word})",
-                        generation.value()
-                    ),
-                    None => log::info!(
-                        "Steam {app_id}: the wine launcher of session {} exited (code {:?})",
-                        generation.value(),
-                        ended.code
-                    ),
-                }
-            }
+            ended = exit => on_wine_exit(&ctx, &app_id, generation, ended).await,
             () = token.cancelled() => {}
         }
     });
-}
-
-/// Undoes the steps a launch took before its wine launcher failed to spawn: the deadline, the session's monitor, the
-/// record with the selection and the flag, and the ledger mark. The user-facing report of the failure is 96.2-09's.
-async fn undo_started(
-    ctx: &SessionCtx,
-    app_id: &str,
-    generation: Generation,
-    bottle: &str,
-    ledger_marked: bool,
-) {
-    cancel_deadline(ctx, app_id, generation, CancelReason::LaunchError);
-    if let Some(handle) = ctx.registry.monitor_of(app_id, generation) {
-        handle.stop();
-    }
-    end_record(ctx, app_id, generation).await;
-    if ledger_marked {
-        ledger_mark(ctx, LEDGER_STOPPED_OP, bottle, app_id).await;
-    }
 }
 
 /// The launch op (see the module docs): everything from the settle's cancel to the wine spawn. `Err`-free: a launch that
@@ -598,10 +590,9 @@ pub async fn launch(ctx: &Arc<SessionCtx>, input: LaunchInput) -> LaunchAnswer {
     }
 
     // 7. The running-games ledger, so the engine switch knows the bottle is in use (only a launch with a monitor).
-    let ledger_marked = match install_root {
-        Some(_) => ledger_mark(ctx, LEDGER_RUNNING_OP, &bottle, app_id).await,
-        None => false,
-    };
+    if install_root.is_some() {
+        ledger_mark(ctx, LEDGER_RUNNING_OP, &bottle, app_id).await;
+    }
     if !still_going(ctx, app_id, generation) {
         return ends_here(ctx, app_id, generation);
     }
@@ -660,6 +651,17 @@ pub async fn launch(ctx: &Arc<SessionCtx>, input: LaunchInput) -> LaunchAnswer {
         return ends_here(ctx, app_id, generation);
     }
     ctx.library.set_running(app_id, true);
+    // The arm and the monitor are kept with the record: the exit reactions and the sidecar events read them back.
+    ctx.registry.note_launch(
+        app_id,
+        generation,
+        SessionArms {
+            without_steam: input.arms.without_steam,
+            drm: input.arms.drm,
+            overlay: input.arms.overlay,
+        },
+        monitor.is_some(),
+    );
 
     // 10. The wine launcher is spawned from data and never awaited.
     let spec = WineLaunchSpec {
@@ -687,6 +689,7 @@ pub async fn launch(ctx: &Arc<SessionCtx>, input: LaunchInput) -> LaunchAnswer {
                 );
             }
             watch_exit(ctx, app_id, generation, child.exit);
+            send_spawned(ctx, app_id, generation, monitor.is_some());
             log::info!("Steam {app_id}: launch: the wine launcher is started");
             LaunchAnswer {
                 started: true,
@@ -696,7 +699,7 @@ pub async fn launch(ctx: &Arc<SessionCtx>, input: LaunchInput) -> LaunchAnswer {
         }
         Err(word) => {
             log::warn!("Steam {app_id}: launch: the wine launcher could not be started ({word})");
-            undo_started(ctx, app_id, generation, &bottle, ledger_marked).await;
+            on_launch_rejected(ctx, app_id, generation, FAILURE_WINE_SPAWN).await;
             LaunchAnswer {
                 started: false,
                 generation: Some(generation),
@@ -911,9 +914,11 @@ mod tests {
         *probe.ensure_answer.lock().unwrap() = Some(ready(&probe));
         let shim = exe.with_file_name("steam_api.dll");
         launch(&ctx, input(&exe, helper_with(&shim))).await;
+        // The first two calls are the steps this test is about; this rig has no wine port, so the spawn is refused and
+        // the reject arm marks the app failed (96.2-09).
         assert_eq!(
-            probe.calls(),
-            vec![
+            probe.calls()[..2],
+            [
                 "settle-cancel session=None".to_string(),
                 "ensure offline=false session=Some(\"launching\")".to_string(),
             ]
@@ -1109,6 +1114,7 @@ mod tail_tests {
 
     use gamelib_core::process::BoxFuture;
     use gamelib_core::shutdown::Shutdown;
+    use gamelib_engine::launch::deadline::CancelReason;
     use gamelib_steaminstall::ports::Frontend;
     use tokio::runtime::Handle;
 
@@ -1614,12 +1620,37 @@ mod tail_tests {
     }
 
     #[tokio::test]
-    async fn a_wine_launcher_that_cannot_start_undoes_the_launch_and_answers_not_started() {
+    async fn a_second_play_cancels_the_first_sessions_monitor_silently_and_rearms_the_deadline() {
+        let (ctx, tail, _home, exe, root) = rig();
+        let first = launch(&ctx, input_with(&exe, Some(&root), |_| {})).await;
+        assert!(first.started);
+        let first_generation = first.generation.unwrap();
+        let old_monitor = ctx
+            .registry
+            .monitor_of(APP, first_generation)
+            .expect("the first session has a monitor");
+        let second = launch(&ctx, input_with(&exe, Some(&root), |_| {})).await;
+        assert!(second.started);
+        assert_ne!(first.generation, second.generation);
+        // The old monitor ended with no `onStopped` and no `done`; its session is no longer current.
+        assert!(old_monitor.phase().is_none());
+        assert!(!ctx.registry.is_current(APP, first_generation));
+        settle().await;
+        let calls = tail.calls();
+        assert_eq!(calls.iter().filter(|c| *c == "arm").count(), 2, "{calls:?}");
+        assert!(!calls.contains(&"frame gameStatusUpdate done".to_string()));
+        assert!(!calls.contains(&"helper-stop".to_string()), "{calls:?}");
+        clean_up(&ctx, &second);
+    }
+
+    #[tokio::test]
+    async fn a_wine_launcher_that_cannot_start_takes_the_reject_arm_and_answers_not_started() {
         let (ctx, tail, _home, exe, root) = rig();
         tail.spawn_refused.store(true, Ordering::SeqCst);
         let answer = launch(&ctx, input_with(&exe, Some(&root), |_| {})).await;
         assert!(!answer.started);
         assert_eq!(answer.helper, None);
+        // The reject arm, in the recorded order: the deadline, the selection, the ledger, the mark and its frame, the flag.
         let calls = tail.calls();
         let after: Vec<&String> = calls
             .iter()
@@ -1630,12 +1661,18 @@ mod tail_tests {
             after,
             [
                 "cancel launch-error",
-                "frame gameStatusUpdate done",
                 "clear-selection",
-                "running false",
                 "engine engine_ledger_mark_stopped \"GameLibSteamBridge-206060\"",
+                "mark-failed",
+                "frame steamBridgeSetupRequired ",
+                "running false",
             ]
         );
+        // The monitor was told the launcher is gone: it ends itself, and the session's own stop ends the helper.
+        settle().await;
+        let calls = tail.calls();
+        assert!(calls.contains(&"frame gameStatusUpdate done".to_string()));
+        assert!(calls.contains(&"helper-stop".to_string()));
         assert!(ctx.registry.live_app_ids().is_empty());
         assert!(ctx.shutdown.drain(Duration::ZERO).is_empty());
     }

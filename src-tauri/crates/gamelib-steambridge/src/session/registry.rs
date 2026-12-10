@@ -24,6 +24,7 @@ use std::sync::{Mutex, MutexGuard};
 
 use gamelib_core::shutdown::{Registrant, Shutdown};
 use gamelib_proc::kill_tree::StampedPid;
+use tokio::time::Instant;
 
 use crate::bottle::BottleFacts;
 use crate::session::monitor::MonitorHandle;
@@ -82,6 +83,48 @@ pub struct SessionPid {
     pub pid: StampedPid,
 }
 
+/// Which arm of the launch a session is (the head's decisions, kept with the record, 96.2-09). A session whose arms
+/// has any flag set sends the sidecar its one-way events ([`SessionArms::any`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SessionArms {
+    /// The without-Steam arm.
+    pub without_steam: bool,
+    /// The DRM-mode arm.
+    pub drm: bool,
+    /// The overlay arm.
+    pub overlay: bool,
+}
+
+impl SessionArms {
+    /// `true` when the launch is one of the arms whose reactions the TypeScript residue still owns.
+    pub fn any(self) -> bool {
+        self.without_steam || self.drm || self.overlay
+    }
+}
+
+/// How the wine launcher ended, when it settled (96.2-09).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WrapperEnd {
+    /// The exit code; `None` when a signal ended the process.
+    pub code: Option<i32>,
+}
+
+/// What the session learned as it went (96.2-09): the exit reactions read it back. Times are milliseconds on the
+/// session's own clock, from the instant its record began.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SessionNotes {
+    /// The arm of the launch.
+    pub arms: SessionArms,
+    /// A process monitor watches the game.
+    pub monitored: bool,
+    /// The wine launcher was spawned.
+    pub spawned_ms: Option<u64>,
+    /// The monitor's first sighting of a game process.
+    pub first_match_ms: Option<u64>,
+    /// The wine launcher's end, once it settled.
+    pub wrapper: Option<WrapperEnd>,
+}
+
 /// One live session. It derives no formatting trait: the facts hold paths.
 pub struct SessionRecord {
     /// The appId (the registry key).
@@ -117,6 +160,10 @@ pub struct SessionRecord {
     /// it must end (the bottle, the helper, the flag) from a monitor alone ([`Registry::hold_launch_record`],
     /// [`Registry::release_launch_record`]).
     pub launch_held: bool,
+    /// When the record began: the zero of every time the session reports.
+    began_at: Instant,
+    /// What the session learned as it went.
+    pub notes: SessionNotes,
     /// The session's hold on the app-wide shutdown; it drops with the record.
     _registrant: Registrant,
 }
@@ -130,6 +177,12 @@ pub struct Ended {
     pub pids: Vec<SessionPid>,
     /// The record held the launch ([`SessionRecord::launch_held`]) when it was taken.
     pub launch_held: bool,
+    /// The launch deadline had fired for the session when its record was taken.
+    pub deadline_fired: bool,
+    /// What the session learned as it went.
+    pub notes: SessionNotes,
+    /// The session's own clock when its record was taken.
+    pub ended_ms: u64,
 }
 
 /// What [`Registry::begin`] answers.
@@ -182,6 +235,8 @@ impl Registry {
             deadline_armed: false,
             deadline_fired: false,
             launch_held: false,
+            began_at: Instant::now(),
+            notes: SessionNotes::default(),
             _registrant: registrant,
         };
         let replaced = self.lock().insert(app_id.to_string(), record);
@@ -191,6 +246,86 @@ impl Registry {
             generation,
             superseded,
         }
+    }
+
+    /// The monitor of the session `app_id` holds now, whatever its generation (a superseding launch cancels it).
+    pub fn current_monitor(&self, app_id: &str) -> Option<MonitorHandle> {
+        self.lock().get(app_id).and_then(|r| r.monitor.clone())
+    }
+
+    /// Keeps the launch's arm and whether a monitor watches on `generation`'s record. `false`, and nothing changed,
+    /// when the generation is not current.
+    pub fn note_launch(
+        &self,
+        app_id: &str,
+        generation: Generation,
+        arms: SessionArms,
+        monitored: bool,
+    ) -> bool {
+        self.edit_notes(app_id, generation, |notes, _| {
+            notes.arms = arms;
+            notes.monitored = monitored;
+        })
+        .is_some()
+    }
+
+    /// Notes that the wine launcher was spawned, answering the session's clock then. `None` when not current.
+    pub fn note_spawned(&self, app_id: &str, generation: Generation) -> Option<u64> {
+        self.edit_notes(app_id, generation, |notes, now| {
+            notes.spawned_ms = Some(now);
+            now
+        })
+    }
+
+    /// Notes the monitor's first sighting of a game process, answering the session's clock then: `Some` only for the
+    /// first sighting of a current session.
+    pub fn note_first_match(&self, app_id: &str, generation: Generation) -> Option<u64> {
+        self.edit_notes(app_id, generation, |notes, now| {
+            if notes.first_match_ms.is_some() {
+                return None;
+            }
+            notes.first_match_ms = Some(now);
+            Some(now)
+        })
+        .flatten()
+    }
+
+    /// Notes that the wine launcher settled with `code` (`None`: a signal), answering the session's clock then.
+    pub fn note_wrapper_settled(
+        &self,
+        app_id: &str,
+        generation: Generation,
+        code: Option<i32>,
+    ) -> Option<u64> {
+        self.edit_notes(app_id, generation, |notes, now| {
+            notes.wrapper = Some(WrapperEnd { code });
+            now
+        })
+    }
+
+    /// What `generation`'s session has learned, `None` when the generation is not current.
+    pub fn notes_of(&self, app_id: &str, generation: Generation) -> Option<SessionNotes> {
+        self.edit_notes(app_id, generation, |notes, _| *notes)
+    }
+
+    /// The session's own clock in milliseconds, `None` when `generation` is not current.
+    pub fn elapsed_ms(&self, app_id: &str, generation: Generation) -> Option<u64> {
+        self.edit_notes(app_id, generation, |_, now| now)
+    }
+
+    /// Runs `edit` over `generation`'s notes with the session's clock; `None` when the generation is not current.
+    fn edit_notes<T>(
+        &self,
+        app_id: &str,
+        generation: Generation,
+        edit: impl FnOnce(&mut SessionNotes, u64) -> T,
+    ) -> Option<T> {
+        let mut records = self.lock();
+        let record = records
+            .get_mut(app_id)
+            .filter(|r| r.generation == generation)?;
+        let now = elapsed_ms_of(record.began_at);
+        Some(edit(&mut record.notes, now))
     }
 
     /// `true` while `generation` is the session `app_id` holds now.
@@ -425,8 +560,14 @@ impl Registry {
     }
 }
 
+/// Whole milliseconds since `began_at`, saturating.
+fn elapsed_ms_of(began_at: Instant) -> u64 {
+    u64::try_from(began_at.elapsed().as_millis()).unwrap_or(u64::MAX)
+}
+
 /// Builds the answer and lets the record's registrant go. Called with the registry lock already released.
 fn into_ended(record: SessionRecord) -> Ended {
+    let ended_ms = elapsed_ms_of(record.began_at);
     let SessionRecord {
         app_id,
         generation,
@@ -434,6 +575,8 @@ fn into_ended(record: SessionRecord) -> Ended {
         facts,
         pids,
         launch_held,
+        deadline_fired,
+        notes,
         _registrant,
         ..
     } = record;
@@ -445,6 +588,9 @@ fn into_ended(record: SessionRecord) -> Ended {
         facts,
         pids,
         launch_held,
+        deadline_fired,
+        notes,
+        ended_ms,
     }
 }
 

@@ -95,6 +95,8 @@ pub struct SessionCtx {
     pub redist: Arc<dyn ports::RedistRun>,
     /// The wine launcher the launch spawns the game's child through.
     pub wine: Arc<dyn ports::WineLaunch>,
+    /// The one-way frames to the TypeScript sidecar (96.2-09).
+    pub sidecar: Arc<dyn ports::SidecarFrames>,
 }
 
 impl SessionCtx {
@@ -119,6 +121,7 @@ impl SessionCtx {
             engine: Arc::new(ports::NoEngine),
             redist: Arc::new(ports::NoRedistRun),
             wine: Arc::new(ports::NoWineLaunch),
+            sidecar: Arc::new(ports::NoSidecarFrames),
         }
     }
 
@@ -212,6 +215,12 @@ impl SessionCtx {
     /// The `wine` launcher.
     pub fn with_wine(mut self, wine: Arc<dyn ports::WineLaunch>) -> SessionCtx {
         self.wine = wine;
+        self
+    }
+
+    /// The `sidecar` frames sink.
+    pub fn with_sidecar(mut self, sidecar: Arc<dyn ports::SidecarFrames>) -> SessionCtx {
+        self.sidecar = sidecar;
         self
     }
 
