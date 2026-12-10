@@ -1693,7 +1693,7 @@ Plans:
 **Requirements**: STO-01 (split 2026-11-28, `91-CONTEXT.md` D-09/D-21, which also governs 91.2; split from 91.1 on 2026-12-08)
 **Depends on:** Phase 91.1
 **Success Criteria**: 91's SC4 (deletions) is proven here, and the live gate stays at the end of this phase (D-09). STO-01's traceability row moves off `Pending` only when the gate passes.
-**Plans:** 11/31 plans executed
+**Plans:** 12/31 plans executed
 
 Plans:
 **Wave 1**
@@ -1716,7 +1716,7 @@ Plans:
 - [x] 91.2-11-PLAN.md — (W4) thin router pair, library shims, construction switch (D-42 wave G)
 
 **Wave 5** *(blocked on Wave 4 completion)*
-- [ ] 91.2-12-PLAN.md — (W5) sign-in pass and protocol loader cut over (D-42 wave G)
+- [x] 91.2-12-PLAN.md — (W5) sign-in pass and protocol loader cut over (D-42 wave G)
 
 **Wave 6** *(blocked on Wave 5 completion)*
 - [ ] 91.2-28-PLAN.md — (W6) launch path traced and TS launch hooks trimmed; TS watcher boot step off (D-42 wave G)

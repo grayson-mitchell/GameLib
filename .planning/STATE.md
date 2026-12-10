@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "91.2"
 current_phase_name: Epic stub cut-over, TS deletion and the live gate
 status: executing
-stopped_at: Completed 91.2-11-PLAN.md
-last_updated: "2026-12-10T00:31:56.307Z"
+stopped_at: Completed 91.2-12-PLAN.md
+last_updated: "2026-12-10T01:51:29.455Z"
 last_activity: 2026-12-10
-last_activity_desc: Plan 91.2-11 complete (the Epic library manager is a thin Rust router; fifteen library shims scheduled)
-state_head: 1a0dff90540fd27ab233d99fc231efe84efd834f
+last_activity_desc: Plan 91.2-12 complete (the sign-in probe asks Rust whether Epic is signed in; the protocol loader refreshes Epic installed state through the router)
+state_head: 5a8f083f8489280322424ef45b3a0bd4ba76537f
 progress:
   total_phases: 30
   completed_phases: 24
@@ -77,9 +77,9 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 91.2 (Epic stub cut-over, TS deletion and the live gate) — EXECUTING
-Plan: 12 of 31
-Status: Executing Phase 91.2 (plans 01-11 complete)
-Last activity: 2026-12-10 — Plan 91.2-11 complete (the Epic library manager is a thin Rust router; fifteen library shims scheduled)
+Plan: 13 of 31
+Status: Executing Phase 91.2 (plans 01-12 complete)
+Last activity: 2026-12-10 — Plan 91.2-12 complete (the sign-in probe asks Rust whether Epic is signed in; the protocol loader refreshes Epic installed state through the router)
 Progress: [███████████████████░] 334/344 plans ([████████░░] 80%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -776,6 +776,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 91.2 P09 | 2h | 3 tasks | 19 files |
 | Phase 91.2 P10 | 75min | 3 tasks | 27 files |
 | Phase 91.2 P11 | 150min | 2 tasks | 18 files |
+| Phase 91.2 P12 | 25min | 2 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -2313,8 +2314,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-10T00:31:43.542Z
-Stopped at: Completed 91.2-11-PLAN.md
+Last session: 2026-12-10T01:51:16.145Z
+Stopped at: Completed 91.2-12-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
