@@ -476,6 +476,162 @@ const sendTable: FixtureTable<typeof sidecarInternalSendArgs> = {
       [{ key: '620', reason: 'no-game-process', extra: 1 }]
     ]
   },
+  // 96.2-14: a bridge launch's session event, one-way from Rust's session (D-06, the arms 97 serves)
+  steamBridgeSessionEvent: {
+    valid: [
+      [
+        {
+          appId: '206060',
+          generation: 3,
+          atMs: 0,
+          event: 'spawned',
+          monitored: true
+        }
+      ],
+      [{ appId: '206060', generation: 0, atMs: 10, event: 'first-match' }],
+      [
+        {
+          appId: '206060',
+          generation: 3,
+          atMs: 900,
+          event: 'launcher-settled',
+          wrapperCode: 1
+        }
+      ],
+      [
+        {
+          appId: '206060',
+          generation: 3,
+          atMs: 900,
+          event: 'launcher-settled',
+          wrapperCode: -1
+        }
+      ],
+      [
+        { appId: '206060', generation: 3, atMs: 900, event: 'launcher-settled' }
+      ],
+      [
+        {
+          appId: '206060',
+          generation: 3,
+          atMs: 5000,
+          event: 'stopped',
+          reason: 'game-gone',
+          endedOnItsOwn: true
+        }
+      ],
+      [
+        {
+          appId: '206060',
+          generation: 3,
+          atMs: 5000,
+          event: 'stopped',
+          reason: 'launcher-exited-before-match',
+          endedOnItsOwn: false
+        }
+      ],
+      [
+        {
+          appId: '206060',
+          generation: 3,
+          atMs: 5000,
+          event: 'stopped',
+          reason: 'ps-unavailable',
+          endedOnItsOwn: false
+        }
+      ],
+      [
+        {
+          appId: '206060',
+          generation: 3,
+          atMs: 5,
+          event: 'launch-failed',
+          failure: 'wine-launch-failed'
+        }
+      ],
+      [
+        {
+          appId: '206060',
+          generation: 3,
+          atMs: 5,
+          event: 'launch-failed',
+          failure: 'wine-spawn-failed'
+        }
+      ]
+    ],
+    invalid: [
+      [],
+      // a member beside the event's own
+      [
+        {
+          appId: '206060',
+          generation: 3,
+          atMs: 0,
+          event: 'first-match',
+          monitored: true
+        }
+      ],
+      [
+        {
+          appId: '206060',
+          generation: 3,
+          atMs: 0,
+          event: 'spawned',
+          monitored: true,
+          extra: 1
+        }
+      ],
+      // an unknown event word and a missing member
+      [{ appId: '206060', generation: 3, atMs: 0, event: 'deadline' }],
+      [{ appId: '206060', generation: 3, atMs: 0, event: 'spawned' }],
+      [
+        {
+          appId: '206060',
+          generation: 3,
+          atMs: 0,
+          event: 'stopped',
+          reason: 'game-gone'
+        }
+      ],
+      // a closed word enum
+      [
+        {
+          appId: '206060',
+          generation: 3,
+          atMs: 0,
+          event: 'stopped',
+          reason: 'killed',
+          endedOnItsOwn: true
+        }
+      ],
+      [
+        {
+          appId: '206060',
+          generation: 3,
+          atMs: 0,
+          event: 'launch-failed',
+          failure: 'Error: wine said no'
+        }
+      ],
+      // negative, fractional and unsafe numbers
+      [{ appId: '206060', generation: -1, atMs: 0, event: 'first-match' }],
+      [{ appId: '206060', generation: 1.5, atMs: 0, event: 'first-match' }],
+      [{ appId: '206060', generation: 3, atMs: -1, event: 'first-match' }],
+      [
+        {
+          appId: '206060',
+          generation: 3,
+          atMs: 0,
+          event: 'launcher-settled',
+          wrapperCode: 1.5
+        }
+      ],
+      // an over-long or non-numeric appId
+      [{ appId: '12345678901', generation: 3, atMs: 0, event: 'first-match' }],
+      [{ appId: '', generation: 3, atMs: 0, event: 'first-match' }],
+      [{ appId: 'abc', generation: 3, atMs: 0, event: 'first-match' }]
+    ]
+  },
   // 88.2-15: a runner call's output chunk and its child's spawn, sent by the shell ahead of the call's reply
   runnerOutput: {
     valid: [
@@ -627,7 +783,7 @@ describe('sidecarInternal schemas', () => {
   runFixtureTable(sidecarInternalInvokeArgs, invokeTable)
   runFixtureTable(sidecarInternalSendArgs, sendTable)
 
-  it('registers the seventeen channels with the right kind and caller', () => {
+  it('registers the eighteen channels with the right kind and caller', () => {
     const shell = [
       'health',
       'trayResolveRunner',
@@ -642,6 +798,7 @@ describe('sidecarInternal schemas', () => {
       'humbleSignInChanged',
       'steamInstallProgress',
       'engineDeadlineFired',
+      'steamBridgeSessionEvent',
       'runnerOutput',
       'runnerSpawned',
       'legendaryProgress'
@@ -663,9 +820,10 @@ describe('sidecarInternal schemas', () => {
     // 2026-12-05 (90.2-25): 16 -> 15, steamAdoptionState: Rust's steamlaunch slice handles the reading in process.
     // 2026-12-08 (merge of phase 91 into main): 16 -> 17, legendaryProgress (91-19), the Rust Epic install
     // or update's progress frame.
+    // 2026-12-11 (96.2-14): 17 -> 18, steamBridgeSessionEvent, the Rust bridge session's event for the arms 97 serves.
     expect(
       Object.keys(sidecarInternalInvokeArgs).length +
         Object.keys(sidecarInternalSendArgs).length
-    ).toBe(17)
+    ).toBe(18)
   })
 })

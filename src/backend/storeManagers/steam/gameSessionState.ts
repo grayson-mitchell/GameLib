@@ -3,6 +3,7 @@ import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import type { SteamStoresDeps } from './library/installRoot'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import { createBottleSettles, type BottleSettles } from './bridgeBottleSettle'
+import type { LaunchReactions } from './bridge/bridgeSessionReactions'
 import type { SteamLibraryStateDeps } from 'backend/services/types'
 import { RUST_STEAMLIB_SESSION_NATIVE } from 'common/types/sidecarTransport'
 import {
@@ -67,6 +68,12 @@ export interface SteamGameSessionState {
    * one, the next launch of the same appId cancels it. See `bridgeBottleSettle.ts`.
    */
   bottleSettles: BottleSettles
+  /**
+   * 96.2-14 (D-06, Phase 97 residue): appId -> the session-time reactions of the live launch's DRM, overlay and without-Steam
+   * arms, driven by Rust's `steamBridgeSessionEvent` frames. A later launch of the same app replaces its entry. See
+   * `bridge/bridgeSessionReactions.ts`.
+   */
+  bridgeSessionReactions: Map<string, LaunchReactions>
   /**
    * 90.2-07 (ruling 5): the tail of the {@link syncBridgeRunning} chain. Each sync waits for the one before it, so the
    * owner receives this boot's set and clear calls in the order the tables changed: the shell runs every rustInvoke
@@ -340,6 +347,7 @@ export function createSteamGameSessionState(
     bridgeLaunchesInFlight: new Map<string, Promise<boolean>>(),
     bridgeLaunchBottles: new Map<string, { bottle: string }>(),
     bottleSettles: createBottleSettles(),
+    bridgeSessionReactions: new Map<string, LaunchReactions>(),
     bridgeRunningSync: Promise.resolve(),
     loggedEmptyGameInfoMisses: new Set<string>(),
     isNativeInstallInFlight: (appId) => nativeInstallsInFlight.has(appId)

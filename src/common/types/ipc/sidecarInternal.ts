@@ -234,6 +234,47 @@ const engineDeadlineFired = z.strictObject({
   reason: z.literal('no-game-process')
 })
 
+// Phase 96.2 (96.2-14, D-06): one session event of a Steam bridge launch whose arms (without-Steam, DRM, overlay) the TypeScript
+// residue still serves until Phase 97. Rust's session sends it one-way (95 D-03: Rust never calls TS); no deadline or stop
+// rides it. `generation` is the session's id (it grows per launch of the app) and `atMs` is milliseconds on the session's own
+// clock, not wall time. The members each event may carry are the 96.2-09 payload, and a member beside them is refused.
+const steamBridgeSessionCommon = {
+  appId: steamLibraryAppId,
+  generation: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+  atMs: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
+}
+const steamBridgeSessionEvent = z.discriminatedUnion('event', [
+  z.strictObject({
+    ...steamBridgeSessionCommon,
+    event: z.literal('spawned'),
+    monitored: z.boolean()
+  }),
+  z.strictObject({
+    ...steamBridgeSessionCommon,
+    event: z.literal('first-match')
+  }),
+  z.strictObject({
+    ...steamBridgeSessionCommon,
+    event: z.literal('launcher-settled'),
+    wrapperCode: z.number().int().min(-2147483648).max(2147483647).optional()
+  }),
+  z.strictObject({
+    ...steamBridgeSessionCommon,
+    event: z.literal('stopped'),
+    reason: z.enum([
+      'game-gone',
+      'launcher-exited-before-match',
+      'ps-unavailable'
+    ]),
+    endedOnItsOwn: z.boolean()
+  }),
+  z.strictObject({
+    ...steamBridgeSessionCommon,
+    event: z.literal('launch-failed'),
+    failure: z.enum(['wine-launch-failed', 'wine-spawn-failed'])
+  })
+])
+
 // Phase 88.2 (88.2-15, D-02): output of a runner call that watches its stream, and the spawn of its child. The shell sends
 // them on the sidecar's stdin before the call's reply, so they reach the stream that asked in order; `seq` numbers a
 // stream's chunks from 0 and the stream table delivers by it. `chunk` is bounded by the largest read of a child (64 KiB)
@@ -443,6 +484,9 @@ export const sidecarInternalSendArgs = {
   steamInstallProgress: z.tuple([steamInstallProgress]),
   // Shell-originated: a Steam bridge launch's deadline fired in Rust (87-54). Never renderer-reachable.
   engineDeadlineFired: z.tuple([engineDeadlineFired]),
+  // Shell-originated, one-way (96.2-14, D-06): a bridge launch's session event, for the arms the residue serves until
+  // Phase 97. Never renderer-reachable.
+  steamBridgeSessionEvent: z.tuple([steamBridgeSessionEvent]),
   // Shell-originated: a runner call's output chunk and its child's spawn (88.2-15). Never renderer-reachable.
   runnerOutput: z.tuple([runnerOutputFrame]),
   runnerSpawned: z.tuple([runnerSpawnedFrame]),
@@ -466,11 +510,14 @@ export const sidecarInternalCallers = {
   humbleSignInChanged: 'shell',
   steamInstallProgress: 'shell',
   engineDeadlineFired: 'shell',
+  steamBridgeSessionEvent: 'shell',
   runnerOutput: 'shell',
   runnerSpawned: 'shell',
   legendaryProgress: 'shell'
 } as const
 
+/** One `steamBridgeSessionEvent` frame, as validated off the wire. */
+export type SteamBridgeSessionEvent = z.infer<typeof steamBridgeSessionEvent>
 /** One `runnerOutput` frame, as validated off the wire. */
 export type RunnerOutputFrame = z.infer<typeof runnerOutputFrame>
 /** One `runnerSpawned` frame, as validated off the wire. */
