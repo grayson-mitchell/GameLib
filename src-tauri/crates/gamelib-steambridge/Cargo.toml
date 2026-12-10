@@ -71,6 +71,10 @@ regex = { version = "1", default-features = false, features = ["std", "perf"] }
 
 [dev-dependencies]
 tempfile = "3"
+# `tests/helper_log_contract.rs` formats each relayed helper line through the real `gamelib-log` line format, to
+# prove the `meta/bridgeCensus.ts` patterns still attribute it (96-06, SC2). Cycle-free: `gamelib-log` depends on no
+# steam crate.
+gamelib-log = { path = "../gamelib-log" }
 # `tests/shutdown.rs` builds a real wine context (gamelib-engine's `EngineCtx` over gamelib-proc's
 # `SpecProcRunner`) and drives the production `ProcWineRunner` against `/bin/sleep`.
 gamelib-engine = { path = "../gamelib-engine" }
