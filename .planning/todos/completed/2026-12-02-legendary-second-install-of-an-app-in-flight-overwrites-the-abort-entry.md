@@ -18,3 +18,7 @@ Pitfall 6 of the 91 research, pinned by 91-14's `install_twice_not_joined`. Inst
 ## Solution
 
 Not part of the port. Refuse an install or update of an app that has a run in flight (answer `abort` or an error), or make the abort table hold every token of an id and end them all. Decide in the runner, since uninstall, repair and import share the abort id.
+
+## Resolution 2026-12-11
+
+Fixed in 054f500e33 (91.2-30, D-48 B): install and update claim the app's abort id atomically under the abort table's lock before their first run and hold it to the end of the op (the retry run included), and answer `legendary_install:already-running` / `legendary_update:already-running` when it is held; installs of different apps still run at once. Delta key legendary-install-refuses-an-app-in-flight; `flows_stub.rs` holds the refusal, the two-app case and the released claim.
