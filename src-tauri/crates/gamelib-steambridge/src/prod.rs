@@ -625,6 +625,21 @@ impl ProcHelperSpawner {
     }
 }
 
+/// The `gamelib-proc` spec of one helper spawn. The request's env (the per-spawn launch secret, T-28-04) goes into
+/// the spec's env and nowhere else; `ProcSpec`'s own `Debug` names the env's keys and redacts every value, so a spec
+/// that reaches a log line, an error path or a failed assertion cannot carry the secret with it.
+fn helper_spec(req: SpawnRequest, stop: CancellationToken) -> ProcSpec {
+    let mut spec = ProcSpec::new(req.label, req.program.to_string_lossy().into_owned());
+    spec.argv = req.argv;
+    spec.env = req.env;
+    spec.cwd = Some(req.cwd);
+    spec.timeout = None;
+    spec.max_buffer = HELPER_CAPTURE_BYTES;
+    spec.cancel = Some(stop);
+    spec.post_exit = PostExit::Drain;
+    spec
+}
+
 impl HelperSpawner for ProcHelperSpawner {
     fn spawn(
         &self,
@@ -635,14 +650,7 @@ impl HelperSpawner for ProcHelperSpawner {
     ) -> Result<(), &'static str> {
         let runtime = crate::helper::runtime::runtime().map_err(|_| "helper:no-runtime")?;
 
-        let mut spec = ProcSpec::new(req.label, req.program.to_string_lossy().into_owned());
-        spec.argv = req.argv;
-        spec.env = req.env;
-        spec.cwd = Some(req.cwd);
-        spec.timeout = None;
-        spec.max_buffer = HELPER_CAPTURE_BYTES;
-        spec.cancel = Some(stop);
-        spec.post_exit = PostExit::Drain;
+        let spec = helper_spec(req, stop);
 
         let registrant = self.shutdown.register(HELPER_REGISTRANT);
         runtime.spawn(async move {
@@ -1017,6 +1025,28 @@ mod tests {
             "{:?}",
             started.elapsed()
         );
+    }
+
+    #[test]
+    fn the_helper_spec_carries_the_secret_to_the_child_but_never_into_its_debug_form() {
+        let secret = "5c".repeat(32);
+        let request = SpawnRequest {
+            program: std::path::PathBuf::from("/bundle/steam-bridge-helper"),
+            argv: vec!["--appid".to_string(), "206060".to_string()],
+            cwd: std::path::PathBuf::from("/state/206060"),
+            env: vec![("GAMELIB_BRIDGE_SECRET".to_string(), secret.clone())],
+            label: "steam-bridge-helper",
+        };
+        let spec = helper_spec(request, CancellationToken::new());
+        assert_eq!(
+            spec.env,
+            [("GAMELIB_BRIDGE_SECRET".to_string(), secret.clone())],
+            "the child still gets it"
+        );
+        for shown in [format!("{spec:?}"), format!("{spec:#?}")] {
+            assert!(!shown.contains(&secret), "the secret leaked: {shown}");
+            assert!(shown.contains("GAMELIB_BRIDGE_SECRET"));
+        }
     }
 
     #[test]
