@@ -121,6 +121,8 @@ const ENGINE_TWIN_IMPORTERS: readonly string[] = [
   'src/backend/sidecar/settingsFlowRegistration.ts',
   'src/backend/storeManagers/gog/games.ts',
   'src/backend/storeManagers/legendary/games.ts',
+  // 91.2-11: the Epic router's stop(); games.ts leaves with 91.2-14.
+  'src/backend/storeManagers/legendary/router/legendaryRouterGame.ts',
   'src/backend/storeManagers/nile/games.ts',
   'src/backend/storeManagers/sideload/games.ts',
   'src/backend/storeManagers/steam/bottle.ts',
@@ -343,6 +345,8 @@ const RUNNER_SHIM_IMPORTERS: readonly string[] = [
   'src/backend/spawnAsync.ts',
   'src/backend/storeManagers/gog/games.ts',
   'src/backend/storeManagers/legendary/games.ts',
+  // 91.2-11: the Epic router's stop() (`trackedKill`); games.ts leaves with 91.2-14.
+  'src/backend/storeManagers/legendary/router/legendaryRouterGame.ts',
   'src/backend/storeManagers/nile/games.ts',
   'src/backend/storeManagers/sideload/games.ts',
   'src/backend/testUtils/legendaryOracle/launchRig.ts'

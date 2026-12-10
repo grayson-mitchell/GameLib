@@ -147,6 +147,8 @@ const SHORTCUT_RESOLVER_CALLERS: readonly string[] = [
   'src/backend/sidecar/shortcutsResolvers.ts',
   'src/backend/storeManagers/gog/games.ts',
   'src/backend/storeManagers/legendary/games.ts',
+  // 91.2-11: the Epic router's addShortcuts/removeShortcuts and uninstall post-steps; games.ts leaves with 91.2-14.
+  'src/backend/storeManagers/legendary/router/legendaryRouterGame.ts',
   'src/backend/storeManagers/nile/games.ts',
   'src/backend/storeManagers/sideload/games.ts',
   'src/backend/storeManagers/sideload/library.ts',

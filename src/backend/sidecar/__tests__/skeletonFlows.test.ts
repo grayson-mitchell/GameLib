@@ -259,6 +259,10 @@ describe('sidecar Steam skeleton flows (read + action, end to end)', () => {
       exec: { stdout: '1 games synced', stderr: '' },
       bridgeAppIds: []
     })
+    // 91.2-11: the Epic manager is the Rust router, so its refresh is one Rust call too (empty args), answered with the empty run.
+    const epicRefresh = rustFrame('legendary_refresh')
+    expect(epicRefresh?.args).toEqual([])
+    answer(epicRefresh?.id, { stdout: '', stderr: '' })
     await flush()
 
     // Nothing the TypeScript Refresh did is left: no CM refresh, no owner apply, no game push from the sidecar.
