@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: 96
 current_phase_name: Steam bridge launch and bottle lifecycle
 status: executing
-stopped_at: Phase 96 planned (26 plans, 12 waves; split into 96-96.4)
-last_updated: "2026-12-10T00:53:45.576Z"
+stopped_at: Completed 96-01-PLAN.md
+last_updated: "2026-12-10T00:59:47.276Z"
 last_activity: 2026-12-10
 last_activity_desc: Phase 96 execution started
-state_head: 5467707001f30d66aade40dd09275540c4f3409c
+state_head: 44f4574898c6abc52c60968da22ba9152f170f82
 progress:
   total_phases: 37
   completed_phases: 25
   total_plans: 599
-  completed_plans: 566
+  completed_plans: 567
   percent: 68
 ---
 
@@ -77,8 +77,8 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 96 (Steam bridge launch and bottle lifecycle) — EXECUTING
-Plan: 1 of 26
-Status: Executing Phase 96
+Plan: 2 of 26
+Status: Ready to execute
 Last activity: 2026-12-10 — Phase 96 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 68%)
 
@@ -819,6 +819,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 95.3 P22 | 25 min | 3 tasks | 2 files |
 | Phase 95.3 P23 | 3 min | 2 tasks | 4 files |
 | Phase 95.3 P24 | 12min live + evidence | 3 tasks | 2 files |
+| Phase 96 P01 | 20min | 2 tasks | 22 files |
 
 ## Accumulated Context
 
@@ -1959,6 +1960,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 95.3]: 95.3-22: bridge verify restores each parked steam_api original over its in-place shim before the depot job (not a depot-crate exclusion); shims deeper than the placement's walk roots keep reading repaired
 - [Phase 95.3]: 95.3-23: a repair zeroes the app's progress (one zero-percent progressUpdate after 'repairing') in dispatch.ts repair(), serving every runner; the bridge follow-up tail keeps the job's real 100%
 - [Phase 95.3]: 95.3-24: STM-03 held open: Planet Crafter cycle (item 8), clean Verify after play (12) and damage Verify (13) pass live, but no clean-tree Avernum 6 Verify ran (item 5); gamelib-steambridge INFO lines (restored N parked, starting verify) are not in gamelib.log at the default level
+- [Phase 96]: 96-01: helper_protocol cases are tagged none; the eight 96 live-gate tags exist for later recordings, floors land in 96-26
 
 ### Pending Todos
 
@@ -2412,9 +2414,9 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-09T21:01:15.694Z
-Stopped at: Phase 96 context gathered
-Resume file: .planning/phases/96-steam-bridge-launch-and-bottle-lifecycle/96-CONTEXT.md
+Last session: 2026-12-10T00:59:32.209Z
+Stopped at: Completed 96-01-PLAN.md
+Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
 
