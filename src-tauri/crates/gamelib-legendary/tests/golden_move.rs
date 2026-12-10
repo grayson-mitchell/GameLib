@@ -18,6 +18,9 @@
 //!   text;
 //! - `move-folder-without-a-name-is-no-install-path`: an install path with no folder name answers the TS "No install
 //!   path found" instead of moving a filesystem root;
+//! - `move-windows-robocopy-exit-code-is-read-by-its-bits` (D-48 D): the TS read robocopy's code inverted and answered
+//!   done whatever it was; Rust reads it by its bits (below 8 done, 8 and up an error with the new path unrecorded),
+//!   and the replay rewrites the code-0 case's log and the code-8 case's answer ([`robocopy_deltas`]);
 //! - `move-windows-destination-is-win32` (G-91-1 G2): the six `windows` cases were recorded on a POSIX host, so their
 //!   destination and the folder `move --skip-move` is given are posix; Rust builds them for the target platform, and
 //!   the replay compares the win32 form ([`win32_rewrite`]).
@@ -603,11 +606,14 @@ impl Win32Rewrite {
         if top["spawnCalls"].as_array().is_some_and(Vec::is_empty) {
             return Ok(());
         }
-        for (facet, count) in [
-            ("the robocopy destination argument", self.spawn_args),
-            ("the legendary parent folder", self.command_parts),
-            ("the recorded install path", self.state_strings),
-        ] {
+        // A move that failed (the answer is an error) calls legendary not at all and records no new path.
+        let moved = top["calls"][0]["result"]["status"] == "done";
+        let mut facets = vec![("the robocopy destination argument", self.spawn_args)];
+        if moved {
+            facets.push(("the legendary parent folder", self.command_parts));
+            facets.push(("the recorded install path", self.state_strings));
+        }
+        for (facet, count) in facets {
             check(count > 0, || {
                 format!("the windows rewrite found no {facet}: it compared nothing")
             })?;
@@ -616,11 +622,101 @@ impl Win32Rewrite {
     }
 }
 
+/// The robocopy deltas (D-48 D, `golden/move/deltas.json`): a `windows` case that ran robocopy is rewritten to what Rust
+/// answers, by whole values and only where the TS recorded the behaviour the delta changes, so a planted edit in the
+/// rewritten part is still seen.
+///
+/// - `move-windows-robocopy-exit-code-is-read-by-its-bits`: the code-0 case logged an error where Rust logs
+///   `Finished Moving`; the code-8 case (synthetic, no robocopy ran) answered done and recorded the new path, where Rust
+///   answers `robocopy exited with code 8`, logs it twice, calls legendary not at all and leaves the library as it was.
+fn robocopy_deltas(golden: &Json) -> Json {
+    let top = golden.to_value();
+    let spawn = &top["input"]["spawnScript"][0];
+    if top["platform"] != "windows" || spawn["command"] != "robocopy" {
+        return golden.clone();
+    }
+    let code = spawn["transcript"]["exit"]["code"]
+        .as_i64()
+        .or_else(|| spawn["result"]["code"].as_i64());
+    let logs = &top["logs"];
+    let title = logs[0]["text"]
+        .as_str()
+        .and_then(|t| t.strip_prefix("Moving "))
+        .and_then(|t| t.rsplit_once(" to "))
+        .map(|(title, _)| title.to_string());
+    let (Some(code), Some(title)) = (code, title) else {
+        return golden.clone();
+    };
+    let mut out = golden.clone();
+    if code == 0 && logs[1]["level"] == "error" && logs[1]["text"] == "Error: " {
+        out = planted(
+            &out,
+            &["logs", "1"],
+            Json::from(json!({
+                "level": "info", "prefix": "Backend", "text": format!("Finished Moving {title}")
+            })),
+        );
+    }
+    if code >= 8 && top["calls"][0]["result"]["status"] == "done" {
+        let error = format!("robocopy exited with code {code}");
+        let old = top["input"]["oldInstallPath"].clone();
+        let new_base = arg_of(top["calls"][0]["call"].as_str().unwrap_or("")).unwrap_or_default();
+        let recorded = format!(
+            "{new_base}/{}",
+            folder_of(old.as_str().unwrap_or("")).unwrap_or("")
+        );
+        out = planted(
+            &out,
+            &["calls", "0", "result"],
+            Json::from(json!({ "status": "error", "error": error })),
+        );
+        out = planted(&out, &["runnerCalls"], Json::from(json!([])));
+        out = planted(&out, &["input", "runnerScript"], Json::from(json!([])));
+        out = planted(
+            &out,
+            &["logs"],
+            Json::from(json!([
+                logs[0],
+                { "level": "error", "prefix": "Backend", "text": format!("Error: {error}") },
+                {
+                    "level": "error", "prefix": "Legendary",
+                    "text": format!("Error moving {title} to {new_base} {error}")
+                }
+            ])),
+        );
+        // The library is as it was: the recorded destination is the old install path.
+        let state = out.get("state").cloned().unwrap_or(Json::Null);
+        out = planted(
+            &out,
+            &["state"],
+            put_back(&state, &recorded, old.as_str().unwrap_or("")),
+        );
+    }
+    out
+}
+
+/// `value` with every string equal to `from` replaced by `to`.
+fn put_back(value: &Json, from: &str, to: &str) -> Json {
+    match value {
+        Json::Str(text) if text == from => Json::Str(to.to_string()),
+        Json::Arr(items) => Json::Arr(items.iter().map(|i| put_back(i, from, to)).collect()),
+        Json::Obj(fields) => {
+            let mut out = Obj::new();
+            for (key, item) in fields.iter() {
+                out.insert_js(key.clone(), put_back(item, from, to));
+            }
+            Json::Obj(out)
+        }
+        other => other.clone(),
+    }
+}
+
 // ---------------------------------------------------------------------------------------------------------
 // The replay
 // ---------------------------------------------------------------------------------------------------------
 
 fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
+    let golden = &robocopy_deltas(golden);
     let top = golden.to_value();
     check(top["case"] == id && top["flow"] == "moveInstall", || {
         "the case is not this replay's".to_string()
@@ -1016,7 +1112,13 @@ fn a_planted_mismatch_in_the_other_branches_fails_the_replay() {
             "move--windows--robocopy-code-0-logs-the-stderr-as-an-error-and-is-done",
             vec!["logs", "1", "level"],
             text("info"),
-            "the inverted robocopy logging",
+            "the code-0 case's Finished Moving line",
+        ),
+        (
+            "move--windows--robocopy-code-8-is-still-done",
+            vec!["calls", "0", "result", "status"],
+            text("error"),
+            "the code-8 case's answer",
         ),
         (
             "move--mac--no-install-path-is-an-error",
@@ -1038,7 +1140,7 @@ fn a_planted_mismatch_in_the_other_branches_fails_the_replay() {
 /// given in win32 form, whatever the host is: it is the replay's rewrite that is shown to be true here, not a host join.
 #[test]
 fn a_windows_case_records_the_win32_destination() {
-    let id = "move--windows--robocopy-code-8-is-still-done";
+    let id = "move--windows--robocopy-code-1-logs-finished-moving";
     let golden = golden_of(id);
     replay_case(id, &golden).unwrap_or_else(|e| panic!("{e}"));
     let top = golden.to_value();
@@ -1073,6 +1175,47 @@ fn a_windows_case_records_the_win32_destination() {
         // The form does not come from the host.
         assert!(destination.starts_with('\\'), "{destination}");
     }
+}
+
+/// D-48 D: a robocopy that failed (the synthetic code-8 case) answers an error naming the code, logs it, does not ask
+/// legendary to record the new folder and leaves the library on the old install path.
+#[test]
+fn a_robocopy_failure_answers_an_error_and_records_nothing() {
+    let id = "move--windows--robocopy-code-8-is-still-done";
+    let golden = golden_of(id);
+    replay_case(id, &golden).unwrap_or_else(|e| panic!("{e}"));
+    let top = robocopy_deltas(&golden).to_value();
+    let rig = rig(&top);
+    let new_base = rig.expand("<HOME>/Moved");
+    let got = dispatch_sync(
+        OP,
+        &[
+            json!({ "appName": APP, "newInstallPath": new_base }),
+            host(),
+        ],
+        &rig.ctx,
+    )
+    .unwrap();
+    assert_eq!(
+        got,
+        json!({ "status": "error", "error": "robocopy exited with code 8" })
+    );
+    assert!(
+        rig.runner.calls().is_empty(),
+        "legendary was asked to record"
+    );
+    let state = state_snapshot(&rig.ctx).to_value();
+    assert_eq!(
+        state["installedGames"][0][1]["install_path"],
+        json!(format!("/Games/Oracle/{APP}"))
+    );
+    let lines = rig.recorder.lines.lock().unwrap().clone();
+    assert!(
+        !lines
+            .iter()
+            .any(|(_, _, text)| text.starts_with("Finished Moving")),
+        "{lines:?}"
+    );
 }
 
 /// D-30: a delete the safety check refuses (or cannot judge) leaves the folder, logs one warning with the reason
@@ -1243,7 +1386,8 @@ fn deltas_names_the_replay_differences() {
             "move-logs-name-no-path",
             "move-old-folder-delete-through-safety",
             "move-start-failure-text",
-            "move-windows-destination-is-win32"
+            "move-windows-destination-is-win32",
+            "move-windows-robocopy-exit-code-is-read-by-its-bits"
         ]
     );
     let safety = deltas
@@ -1259,6 +1403,22 @@ fn deltas_names_the_replay_differences() {
         .unwrap();
     for word in ["win32", "D-13", "windows"] {
         assert!(win32.contains(word), "the win32 delta does not say {word}");
+    }
+    let bits = deltas
+        .get("move-windows-robocopy-exit-code-is-read-by-its-bits")
+        .and_then(Json::as_str)
+        .unwrap();
+    for word in [
+        "robocopy-code-0",
+        "robocopy-code-1",
+        "robocopy-code-8",
+        "synthetic",
+        "D-48",
+    ] {
+        assert!(
+            bits.contains(word),
+            "the exit-code delta does not say {word}"
+        );
     }
     for (key, value) in deltas.iter() {
         assert!(

@@ -21,9 +21,10 @@
 //! names the reason category. The move still answers done with the new path, as the TS ignored `rm`'s result.
 //! Nothing in this file deletes a path itself.
 //!
-//! Windows: `robocopy /MOVE /MIR /NJH /NJS /NDL`. Its exit code is read inverted (anything but 0 logs "Finished Moving",
-//! 0 logs an error) and `/MIR` purges the destination's extra files; both are copied as the TS has them (D-15, todos in
-//! `.planning/todos/pending`). Robocopy moves the folder itself, so no delete step follows.
+//! Windows: `robocopy /MOVE /MIR /NJH /NJS /NDL`. Robocopy moves the folder itself, so no delete step follows. Its exit
+//! code is read by its bits (D-48 D, `golden/move/deltas.json` `move-windows-robocopy-exit-code-is-read-by-its-bits`):
+//! below 8 is a move that worked, 8 and up answers an error and the new path is not recorded. The TS read it inverted
+//! and answered done whatever robocopy did.
 //!
 //! No log line names a path (Prohibition 1): the folders in a line are `<path>`.
 
@@ -555,8 +556,8 @@ fn no_install_path() -> MoveOutcome {
     }
 }
 
-/// `moveOnWindows`: robocopy moves the folder and its progress is read from its output. The exit code is read inverted
-/// and `/MIR` purges the destination (copied, D-15); the answer is done whatever robocopy did.
+/// `moveOnWindows`: robocopy moves the folder and its progress is read from its output. The exit code is read by its
+/// bits (below 8 is done, 8 and up answers an error and the caller records nothing, D-48 D).
 pub async fn move_on_windows(
     spawner: &dyn MoveSpawner,
     sink: &Arc<dyn MoveSink>,
@@ -601,23 +602,30 @@ pub async fn move_on_windows(
         })
     };
     let ran = spawner.spawn("robocopy", &args, Some(observer)).await?;
-    if ran.code != Some(0) {
-        sink.log(
-            Level::Info,
-            Prefix::Backend,
-            &format!("Finished Moving {}", input.title),
+    // D-48 D: robocopy's code is a bit set; below 8 is a move that worked (0 nothing to copy, 1 files copied, and the
+    // combinations with extras and mismatches), 8 and up is a failure. A run with no code (a signal, an abort) failed.
+    if !robocopy_succeeded(ran.code) {
+        let error = format!(
+            "robocopy exited with code {}",
+            ran.code
+                .map_or_else(|| "null".to_string(), |c| c.to_string())
         );
-    } else {
-        let paths = [install_path, destination.as_str(), input.new_install_path];
-        sink.log(
-            Level::Error,
-            Prefix::Backend,
-            &format!("Error: {}", scrub_paths(&ran.stderr, &paths)),
-        );
+        sink.log(Level::Error, Prefix::Backend, &format!("Error: {error}"));
+        return Ok(MoveOutcome::Error { error });
     }
+    sink.log(
+        Level::Info,
+        Prefix::Backend,
+        &format!("Finished Moving {}", input.title),
+    );
     Ok(MoveOutcome::Done {
         install_path: destination,
     })
+}
+
+/// Robocopy's exit code read by its bits: every code below 8 is a success.
+fn robocopy_succeeded(code: Option<i32>) -> bool {
+    matches!(code, Some(c) if (0..8).contains(&c))
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -1392,10 +1400,13 @@ mod tests {
         }
     }
 
+    /// D-48 D: robocopy's exit code is a bit set, not a boolean. Every code below 8 is a move that worked (0 nothing to
+    /// copy, 1 files copied, 2 extras, 3 and 7 combinations: a re-run into a destination that already holds the files
+    /// is among them); 8 and up, or a run with no code, failed.
     #[test]
-    fn a_robocopy_move_is_done_whatever_it_answered_and_deletes_nothing() {
+    fn a_robocopy_exit_code_is_read_by_its_bits() {
         let guard = guard();
-        for code in [Some(0), Some(1), Some(8), None] {
+        for code in [Some(0), Some(1), Some(2), Some(3), Some(7)] {
             let recorded = Arc::new(Recorded::default());
             let sink: Arc<dyn MoveSink> = recorded.clone();
             let mover = ScriptedMover::new().spawning(ScriptedRun::exiting(code));
@@ -1410,24 +1421,60 @@ mod tests {
                 got,
                 MoveOutcome::Done {
                     install_path: "\\new\\app".into()
-                }
+                },
+                "{code:?}"
             );
             let calls = mover.calls();
-            assert_eq!(calls.len(), 1);
+            assert_eq!(calls.len(), 1, "{code:?}: robocopy moves the folder itself");
             assert!(
                 matches!(&calls[0], MoveCall::Spawn { args, .. } if args[1] == "\\new\\app"),
                 "robocopy's destination is the answered path"
             );
             let logs = recorded.logs.lock().unwrap();
-            // Inverted, as the TS has it: 0 is the error line.
             assert_eq!(
-                logs[0].0,
-                if code == Some(0) {
-                    Level::Error
-                } else {
-                    Level::Info
-                }
+                *logs,
+                [(
+                    Level::Info,
+                    Prefix::Backend,
+                    "Finished Moving A Game".to_string()
+                )],
+                "{code:?}"
             );
+        }
+    }
+
+    #[test]
+    fn a_robocopy_exit_of_eight_or_more_is_an_error_and_names_the_code() {
+        let guard = guard();
+        for (code, text) in [
+            (Some(8), "robocopy exited with code 8"),
+            (Some(16), "robocopy exited with code 16"),
+            (None, "robocopy exited with code null"),
+        ] {
+            let recorded = Arc::new(Recorded::default());
+            let sink: Arc<dyn MoveSink> = recorded.clone();
+            let mover = ScriptedMover::new()
+                .spawning(ScriptedRun::exiting(code).with_stderr("ERROR 5 Access is denied.\n"));
+            let got = block_on(move_on_windows(
+                &mover,
+                &sink,
+                &input(&guard, Some("/old/app")),
+            ))
+            .unwrap();
+            assert_eq!(
+                got,
+                MoveOutcome::Error {
+                    error: text.to_string()
+                },
+                "{code:?}"
+            );
+            let logs = recorded.logs.lock().unwrap();
+            assert_eq!(
+                *logs,
+                [(Level::Error, Prefix::Backend, format!("Error: {text}"))],
+                "{code:?}: no Finished Moving line"
+            );
+            assert_eq!(mover.calls().len(), 1, "{code:?}: nothing deletes");
         }
     }
 }
