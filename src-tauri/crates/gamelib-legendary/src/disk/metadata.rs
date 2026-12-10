@@ -14,9 +14,11 @@
 //! loop (`library--loadfile--metadata-key-missing-throws`, `...categories-missing-throws`,
 //! `...release-info-missing-throws`, `...dlc-main-game-without-release-info-throws`).
 //!
+//! Fixed (91.2-21, D-48 C; deltas in `golden/library/deltas.json`): an empty `releaseInfo` is kept, not skipped as
+//! mobile-only because `[].every(...)` is true (`library--loadfile--mobile-empty-release-info-skipped`,
+//! `legendary-library-mobile-only-needs-a-mobile-release`).
+//!
 //! Quirks copied as the TS has them (D-15, filed as todos; the golden/library case ids are in brackets):
-//! - an empty `releaseInfo` is skipped as mobile-only, because `[].every(...)` is true
-//!   (`library--loadfile--mobile-empty-release-info-skipped`);
 //! - the Cloud save folder of a Mac title is read only once it is installed on a Mac, so a Mac title is
 //!   `cloud_save_enabled: false` before install (`library--loadfile--cloud-save-folder-mac-ignored-when-not-installed`);
 //! - the store url keeps `(`, `)` and `|` (the character class of `cleanTitle` lists them as members), and
@@ -133,8 +135,8 @@ pub fn load_file(
         return Ok(None);
     }
 
-    // Titles only for Android or iOS (Epic's mobile store) are not games of this library. `every` of nothing is
-    // true, so an empty `releaseInfo` is skipped too.
+    // Titles only for Android or iOS (Epic's mobile store) are not games of this library; one with no release data
+    // is kept.
     let Some(Json::Arr(releases)) = release_info else {
         return skip_unusable(ctx, app_name);
     };
@@ -400,14 +402,23 @@ fn find_slice(items: &[Json], predicate: impl Fn(&Json) -> bool) -> Result<Optio
     Ok(None)
 }
 
-/// `releaseInfo.every((info) => info.platform?.every((p) => p === 'Android' || p === 'iOS'))`.
+/// Whether a title is for Android or iOS only (Epic's mobile store): it has at least one release, and every release
+/// names a platform list of mobile platforms. The TS `releaseInfo.every((info) => info.platform?.every(...))` was true
+/// for no release and for a release naming no platform at all, so a title with an empty `releaseInfo` was dropped; a
+/// title with no release data is kept now (`legendary-library-mobile-only-needs-a-mobile-release`).
 fn only_mobile(releases: &[Json]) -> Result<bool, Thrown> {
+    if releases.is_empty() {
+        return Ok(false);
+    }
     for release in releases {
         let mobile = match member(Some(release), "platform")? {
             None | Some(Json::Null) => false,
-            Some(Json::Arr(platforms)) => platforms
-                .iter()
-                .all(|p| is_str(Some(p), "Android") || is_str(Some(p), "iOS")),
+            Some(Json::Arr(platforms)) => {
+                !platforms.is_empty()
+                    && platforms
+                        .iter()
+                        .all(|p| is_str(Some(p), "Android") || is_str(Some(p), "iOS"))
+            }
             // `.every` is not a function of text, a number or an object.
             Some(_) => return Err(Thrown),
         };

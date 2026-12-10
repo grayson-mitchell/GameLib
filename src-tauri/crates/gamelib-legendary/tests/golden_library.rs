@@ -118,6 +118,14 @@ const NOT_AN_OBJECT_WARNING: &str =
 /// one, Rust keeps the installed record (`legendary-library-installed-json-is-an-object`).
 const INSTALLED_WINS_CASE: &str = "library--refreshinstalled--third-party-appended-last-wins";
 
+/// The case whose title has an empty `releaseInfo`: the TS skipped it as mobile-only (`[].every(...)` is true), Rust keeps it
+/// like a title whose release names no platform (`legendary-library-mobile-only-needs-a-mobile-release`), so it answers the entry
+/// `NO_PLATFORM_CASE` recorded for `MobileNoPlatform` (the two seeds differ only in names and the release list) and logs the
+/// same `No platforms info` warning.
+const EMPTY_RELEASE_CASE: &str = "library--loadfile--mobile-empty-release-info-skipped";
+const EMPTY_RELEASE_APP: &str = "MobileEmptyRelease";
+const NO_PLATFORM_CASE: &str = "library--loadfile--release-info-without-platform-warns";
+
 /// What the fixed forced reload answers at call `index` of a case, where it differs from what the TS recorded (`None`: as recorded).
 fn force_reload_answer(id: &str, index: usize) -> Option<Option<Value>> {
     if DROPPED_ON_RELOAD_CASES.contains(&id) && index == 1 {
@@ -794,6 +802,24 @@ fn text_of<'a>(value: Option<&'a Json>, what: &str) -> Result<&'a str, String> {
         .ok_or_else(|| format!("{what} is not text"))
 }
 
+/// The entry a title with an empty `releaseInfo` is kept as: what `NO_PLATFORM_CASE` recorded for its twin seed, with the names
+/// of this one.
+fn kept_empty_release_entry() -> Json {
+    let golden = golden_of(NO_PLATFORM_CASE);
+    let recorded = golden
+        .get("calls")
+        .and_then(Json::as_array)
+        .and_then(|calls| calls.first())
+        .and_then(|call| call.get("result"))
+        .expect("the twin case answers an entry");
+    let text = String::from_utf8(json::to_compact_bytes(recorded))
+        .unwrap()
+        .replace("MobileNoPlatform", EMPTY_RELEASE_APP)
+        .replace("Mobile No Platform", "Mobile Empty Release")
+        .replace("mobile-no-platform", "mobile-empty-release");
+    json::parse(text.as_bytes()).unwrap()
+}
+
 /// The entry `app` has in the seed's `installed.json`.
 fn seeded_installed_entry(seed: &str, app: &str) -> Json {
     let bytes = std::fs::read(
@@ -909,6 +935,10 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
                     format!("{label}: the TS threw, Rust answered")
                 })?;
                 let want = force_reload_answer(id, index)
+                    .or_else(|| {
+                        (id == EMPTY_RELEASE_CASE)
+                            .then(|| Some(kept_empty_release_entry().to_value()))
+                    })
                     .unwrap_or_else(|| want_result.map(Json::to_value));
                 check(got == want, || {
                     format!("{label} (call {index}): result {got:?}, golden {want:?}")
@@ -946,6 +976,21 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
                 .as_bytes(),
         )
         .map_err(|_| "the warning line".to_string())?];
+    }
+    // A title kept for its empty release list is logged like one whose release names no platform.
+    if id == EMPTY_RELEASE_CASE {
+        want_logs.push(
+            json::parse(
+                json!({
+                    "level": "warning",
+                    "prefix": "Legendary",
+                    "text": format!("No platforms info for {EMPTY_RELEASE_APP}"),
+                })
+                .to_string()
+                .as_bytes(),
+            )
+            .map_err(|_| "the warning line".to_string())?,
+        );
     }
     let got_logs = rig.recorder.lines.lock().unwrap().clone();
     check(want_logs.len() == got_logs.len(), || {
@@ -999,6 +1044,19 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
             &want_state,
             &["installedGames", "1", "1"],
             seeded_installed_entry(seed, "InstalledB"),
+        )
+    } else {
+        want_state
+    };
+    // The kept title is in the library.
+    let want_state = if id == EMPTY_RELEASE_CASE {
+        planted(
+            &want_state,
+            &["library"],
+            Json::Arr(vec![Json::Arr(vec![
+                Json::Str(EMPTY_RELEASE_APP.to_string()),
+                kept_empty_release_entry(),
+            ])]),
         )
     } else {
         want_state
@@ -2103,6 +2161,55 @@ fn an_installed_record_is_never_replaced_by_a_third_party_one() {
     );
 }
 
+/// `legendary-library-mobile-only-needs-a-mobile-release` is a real difference only while the TS golden recorded the empty-release
+/// title skipped; a title is mobile-only only with a release, and every release naming only mobile platforms.
+#[test]
+fn the_empty_release_case_differs_from_what_the_ts_recorded() {
+    let golden = golden_of(EMPTY_RELEASE_CASE);
+    let calls = golden.get("calls").and_then(Json::as_array).unwrap();
+    assert!(calls[0].get("result").is_none(), "the TS skipped the title");
+    replay_case(EMPTY_RELEASE_CASE, &golden).unwrap_or_else(|e| panic!("{e}"));
+
+    // The three shapes of a release list, over the twin seeds' metadata with its release list replaced.
+    let rig = rig("mobile");
+    library::load_games_in_account(&rig.ctx);
+    let kept = |releases: &str| -> bool {
+        let path = rig.ctx.paths.metadata_dir.join("MobileEmptyRelease.json");
+        let mut metadata: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        metadata["metadata"]["releaseInfo"] = serde_json::from_str(releases).unwrap();
+        std::fs::write(&path, metadata.to_string()).unwrap();
+        let answer = dispatch_sync(
+            "legendary_game_info",
+            &[json!({ "appName": "MobileEmptyRelease", "forceReload": true })],
+            &rig.ctx,
+        )
+        .unwrap();
+        !answer.is_null()
+    };
+    assert!(kept("[]"), "an empty release list keeps the title");
+    assert!(
+        kept(r#"[{}]"#),
+        "a release with no platform keeps the title"
+    );
+    assert!(
+        kept(r#"[{"platform":[]}]"#),
+        "a release that names no platform keeps the title"
+    );
+    assert!(
+        !kept(r#"[{"platform":["iOS"]}]"#),
+        "an iOS-only release skips it"
+    );
+    assert!(
+        !kept(r#"[{"platform":["iOS"]},{"platform":["Android"]}]"#),
+        "mobile-only releases skip it"
+    );
+    assert!(
+        kept(r#"[{"platform":["iOS"]},{"platform":["Windows"]}]"#),
+        "a desktop release keeps it"
+    );
+}
+
 /// `deltas.json` names exactly the known differences (the log fixed-text rule, and the watcher that Rust arms at
 /// boot even when `installed.json` is absent), and the replay's two rules for the first hold on their own.
 #[test]
@@ -2118,6 +2225,7 @@ fn deltas_names_exactly_the_known_differences() {
             "force-reload-keeps-the-old-entry-and-merges-stale-install-fields",
             "legendary-library-ignores-empty-and-dotted-names",
             "legendary-library-installed-json-is-an-object",
+            "legendary-library-mobile-only-needs-a-mobile-release",
             "legendary-log-fixed-text",
             "load-file-throws-on-metadata-missing-keys",
             "third-party-add-duplicates-and-overwrites-a-corrupt-list",
@@ -2183,6 +2291,15 @@ fn deltas_names_exactly_the_known_differences() {
         let name = case.strip_prefix("library--refreshinstalled--").unwrap();
         assert!(installed.contains(name), "the delta does not name {name}");
     }
+    let mobile = delta("legendary-library-mobile-only-needs-a-mobile-release");
+    assert!(
+        mobile.contains(
+            EMPTY_RELEASE_CASE
+                .strip_prefix("library--loadfile--")
+                .unwrap()
+        ),
+        "the delta does not name {EMPTY_RELEASE_CASE}"
+    );
     let prose = delta("legendary-log-fixed-text");
     assert!(
         prose.contains("Prohibition 1"),
