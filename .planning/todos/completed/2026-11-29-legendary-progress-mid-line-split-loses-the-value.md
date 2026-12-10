@@ -22,3 +22,7 @@ next report repeats the figures, so the loss shows as a gap in the progress bar 
 
 Not part of the port: it replays at the recorded boundaries because that is what the TS does. A Rust parser can
 buffer the unterminated tail of each pipe and parse whole lines, once the goldens are re-recorded as a deliberate delta.
+
+## Resolution 2026-12-10
+
+Fixed in a53a784d7d (91.2-17, D-48 A). Each pipe's unterminated tail is held and the parser reads whole lines; delta key legendary-progress-whole-lines.
