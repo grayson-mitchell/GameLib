@@ -698,3 +698,74 @@ export function parseSessionPhaseReply(
   )
   return null
 }
+
+/** What `steambridge_launch` answers once the wine child is spawned: the session's generation and the helper's status word. */
+type LaunchReply =
+  | {
+      started: true
+      generation: number
+      helper: 'ready' | 'fallback-identity' | null
+    }
+  | { started: false }
+
+/**
+ * Narrows `steambridge_launch` (96.2-12): `{ started: true, generation, helper }` only for `{ started: true }` with a
+ * non-negative integer `generation` and a `helper` that is absent (`null` here), `ready` or `fallback-identity`. A refusal
+ * (`{ started: false }`, with or without a generation) is `{ started: false }` and silent. Any other shape, a rejection
+ * included (its category word only, `steambridge_launch:bad-args` for a non-Steam appId, never a path), is
+ * `{ started: false }` with one warning: an unreadable answer is never a started game. Members it does not know are dropped.
+ */
+export function parseLaunchReply(raw: unknown): LaunchReply {
+  if (raw instanceof Error) {
+    logWarning(
+      `steambridge_launch: rejected (${rejectionWord(raw)})`,
+      LogPrefix.Steam
+    )
+    return { started: false }
+  }
+  if (isObj(raw)) {
+    if (raw.started === false) return { started: false }
+    if (
+      raw.started === true &&
+      typeof raw.generation === 'number' &&
+      Number.isSafeInteger(raw.generation) &&
+      raw.generation >= 0 &&
+      (raw.helper === undefined ||
+        raw.helper === 'ready' ||
+        raw.helper === 'fallback-identity')
+    ) {
+      return {
+        started: true,
+        generation: raw.generation,
+        helper: raw.helper ?? null
+      }
+    }
+  }
+  logWarning(
+    'steambridge_launch: the reply is not a launch answer',
+    LogPrefix.Steam
+  )
+  return { started: false }
+}
+
+/**
+ * Narrows `steambridge_session_stop` (96.2-12): `true` only for exactly `{ stopped: true }`, `false` for `{ stopped: false }`
+ * (nothing of the bridge's was running), silently. Any other shape is `false` with one warning, and so is a rejection, with
+ * its category word only (`steambridge_session_stop:bad-args` for a non-Steam appId, never a path): an unreadable answer is
+ * never a session that ended.
+ */
+export function parseSessionStopReply(raw: unknown): boolean {
+  if (raw instanceof Error) {
+    logWarning(
+      `steambridge_session_stop: rejected (${rejectionWord(raw)})`,
+      LogPrefix.Steam
+    )
+    return false
+  }
+  if (isObj(raw) && typeof raw.stopped === 'boolean') return raw.stopped
+  logWarning(
+    'steambridge_session_stop: the reply is not a stop answer',
+    LogPrefix.Steam
+  )
+  return false
+}

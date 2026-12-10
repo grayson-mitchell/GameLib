@@ -1100,6 +1100,40 @@ const SCHEDULE: readonly ScheduleRow[] = [
     wiredIn: '96.2-18',
     deletedBy: 97
   },
+  {
+    shape: 'shim',
+    name: 'steambridgeLaunch',
+    file: `${SESSION_DIR}/bridgeShims.ts`,
+    channel: 'RUST_STEAMBRIDGE_LAUNCH',
+    why: "launches one bridged game's session in Rust (the cfg write, the helper wait, the wine spawn and the monitors), answered at the wine spawn; the launch body gameBridgeWineLaunch.ts is its one caller from 96.2-16, which is 97's residue (D-06)",
+    wiredIn: '96.2-16',
+    deletedBy: 97
+  },
+  {
+    shape: 'survivor',
+    name: 'parseLaunchReply',
+    file: `${SESSION_DIR}/bridgeReplies.ts`,
+    why: 'narrows steambridge_launch to { started: true, generation, helper } for exactly that shape and { started: false } for anything else, a rejection included, so an unreadable answer is never a started game; the launch body reads it from 96.2-16 until 97',
+    wiredIn: '96.2-16',
+    deletedBy: 97
+  },
+  {
+    shape: 'shim',
+    name: 'steambridgeSessionStop',
+    file: `${SESSION_DIR}/bridgeShims.ts`,
+    channel: 'RUST_STEAMBRIDGE_SESSION_STOP',
+    why: "the user's Stop of one app's bridged session in Rust (the own-bottle stop, the helper, the flag and the monitors); stopBridgeSession is its one caller from 96.2-18, the router's one-call adapter until 98 cuts the router over",
+    wiredIn: '96.2-18',
+    deletedBy: 98
+  },
+  {
+    shape: 'survivor',
+    name: 'parseSessionStopReply',
+    file: `${SESSION_DIR}/bridgeReplies.ts`,
+    why: 'narrows steambridge_session_stop to true only for { stopped: true }, so a rejection or an unreadable answer is never a session that ended; stopBridgeSession reads it from 96.2-18 until 98',
+    wiredIn: '96.2-18',
+    deletedBy: 98
+  },
   // 96.1-08: the stop family's one shim (D-03). The four TS shapes ride one channel; each survivor adapter below carries its
   // own last caller's phase, and the shim takes the latest of them, 97.
   {

@@ -20,6 +20,29 @@ function rustReturning(reply: unknown) {
   return { rust, calls }
 }
 
+/** A well-formed launch payload (96.2-12): the launch shim passes it on untouched. */
+const LAUNCH_ARGS = {
+  appId: '206060',
+  offline: false,
+  title: 'Portal 2',
+  exePath: '/b/drive_c/portal2.exe',
+  installRoot: null,
+  helper: null,
+  settings: {},
+  redistSettings: {},
+  commandParts: ['wine', 'portal2.exe'],
+  startFolder: '/b/drive_c',
+  facts: {
+    protectedNames: [],
+    drmRunnerBinDir: null,
+    registeredWineserverBin: null,
+    hintWineBins: []
+  },
+  arms: { withoutSteam: false, drm: false, overlay: false },
+  wineLog: null,
+  overlayShimLines: []
+}
+
 /** Each shim: how it is called, and the one `[channel, args]` it must send. */
 const CASES: ReadonlyArray<{
   name: keyof typeof shims
@@ -276,6 +299,18 @@ const CASES: ReadonlyArray<{
     args: [{ bottleName: 'GameLibSteamBridge-206060' }]
   },
   {
+    name: 'steambridgeLaunch',
+    call: (rust) => shims.steambridgeLaunch(rust, LAUNCH_ARGS),
+    channel: 'steambridge_launch',
+    args: [LAUNCH_ARGS]
+  },
+  {
+    name: 'steambridgeSessionStop',
+    call: (rust) => shims.steambridgeSessionStop(rust, { appId: '206060' }),
+    channel: 'steambridge_session_stop',
+    args: [{ appId: '206060' }]
+  },
+  {
     name: 'steambridgeSessionPhase',
     call: (rust) => shims.steambridgeSessionPhase(rust, { appId: '206060' }),
     channel: 'steambridge_session_phase',
@@ -332,12 +367,14 @@ describe('parseResolveLaunchExeReply (95-01)', () => {
       'parseHelperHostingReply',
       'parseHelperStopReply',
       'parseInstallFinishReply',
+      'parseLaunchReply',
       'parseOtherSessionReply',
       'parsePlaceShimReply',
       'parsePlayHereReply',
       'parseRedistInstallReply',
       'parseResolveLaunchExeReply',
-      'parseSessionPhaseReply'
+      'parseSessionPhaseReply',
+      'parseSessionStopReply'
     ])
   })
 
@@ -1329,5 +1366,126 @@ describe('parseSessionPhaseReply (96.2-12)', () => {
     replies.parseSessionPhaseReply(new Error('/Users/someone/secret path'))
     expect(JSON.stringify(warn.mock.calls[1])).not.toContain('/Users')
     expect(JSON.stringify(warn.mock.calls[1])).toContain('unknown')
+  })
+})
+
+describe('parseLaunchReply (96.2-12)', () => {
+  let warn: jest.SpyInstance
+  beforeEach(() => {
+    warn = jest.spyOn(logger, 'logWarning').mockImplementation(() => undefined)
+  })
+  afterEach(() => {
+    warn.mockRestore()
+  })
+
+  it('reads a started launch with its generation and helper word, with no warning', () => {
+    expect(
+      replies.parseLaunchReply({
+        started: true,
+        generation: 3,
+        helper: 'ready'
+      })
+    ).toEqual({ started: true, generation: 3, helper: 'ready' })
+    expect(
+      replies.parseLaunchReply({
+        started: true,
+        generation: 0,
+        helper: 'fallback-identity'
+      })
+    ).toEqual({ started: true, generation: 0, helper: 'fallback-identity' })
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('reads a started launch with no helper as helper null, and drops members it does not know', () => {
+    expect(
+      replies.parseLaunchReply({
+        started: true,
+        generation: 7,
+        extra: '/Users/someone/secret'
+      })
+    ).toEqual({ started: true, generation: 7, helper: null })
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('reads a refused launch as { started: false }, with or without its generation, silently', () => {
+    expect(replies.parseLaunchReply({ started: false })).toEqual({
+      started: false
+    })
+    expect(replies.parseLaunchReply({ started: false, generation: 4 })).toEqual(
+      { started: false }
+    )
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['started with no generation', { started: true }],
+    ['a fractional generation', { started: true, generation: 1.5 }],
+    ['a negative generation', { started: true, generation: -1 }],
+    ['a string generation', { started: true, generation: '3' }],
+    ['an unknown helper word', { started: true, generation: 1, helper: 'x' }],
+    ['a non-string helper', { started: true, generation: 1, helper: 5 }],
+    ['a non-boolean started', { started: 'true', generation: 1 }],
+    ['no started member', { generation: 1 }],
+    ['null', null],
+    ['an array', [{ started: true, generation: 1 }]],
+    ['a string', 'started'],
+    ['undefined', undefined]
+  ])('answers { started: false } and warns once on %s', (_label, raw) => {
+    expect(replies.parseLaunchReply(raw)).toEqual({ started: false })
+    expect(warn).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads a rejection as { started: false } with one warn word, never a path', () => {
+    expect(
+      replies.parseLaunchReply(new Error('steambridge_launch:bad-args'))
+    ).toEqual({ started: false })
+    expect(JSON.stringify(warn.mock.calls[0])).toContain(
+      'steambridge_launch:bad-args'
+    )
+    replies.parseLaunchReply(new Error('/Users/someone/secret path'))
+    expect(warn).toHaveBeenCalledTimes(2)
+    expect(JSON.stringify(warn.mock.calls[1])).not.toContain('/Users')
+    expect(JSON.stringify(warn.mock.calls[1])).toContain('unknown')
+  })
+})
+
+describe('parseSessionStopReply (96.2-12)', () => {
+  let warn: jest.SpyInstance
+  beforeEach(() => {
+    warn = jest.spyOn(logger, 'logWarning').mockImplementation(() => undefined)
+  })
+  afterEach(() => {
+    warn.mockRestore()
+  })
+
+  it('answers true only for { stopped: true }, and false for { stopped: false }, silently', () => {
+    expect(replies.parseSessionStopReply({ stopped: true })).toBe(true)
+    expect(replies.parseSessionStopReply({ stopped: false })).toBe(false)
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['a non-boolean stopped', { stopped: 1 }],
+    ['a string stopped', { stopped: 'true' }],
+    ['no stopped member', {}],
+    ['null', null],
+    ['an array', [{ stopped: true }]],
+    ['undefined', undefined]
+  ])('answers false and warns once on %s', (_label, raw) => {
+    expect(replies.parseSessionStopReply(raw)).toBe(false)
+    expect(warn).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads a rejection as false with one warn word, never a path', () => {
+    expect(
+      replies.parseSessionStopReply(
+        new Error('steambridge_session_stop:bad-args')
+      )
+    ).toBe(false)
+    expect(JSON.stringify(warn.mock.calls[0])).toContain(
+      'steambridge_session_stop:bad-args'
+    )
+    replies.parseSessionStopReply(new Error('/Users/someone/secret path'))
+    expect(JSON.stringify(warn.mock.calls[1])).not.toContain('/Users')
   })
 })

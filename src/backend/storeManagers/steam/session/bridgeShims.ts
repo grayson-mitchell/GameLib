@@ -10,12 +10,14 @@ import {
   RUST_STEAMBRIDGE_HELPER_STOP,
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_INSTALL_FINISH,
+  RUST_STEAMBRIDGE_LAUNCH,
   RUST_STEAMBRIDGE_OTHER_SESSION,
   RUST_STEAMBRIDGE_PLACE_SHIM,
   RUST_STEAMBRIDGE_PLAY_HERE,
   RUST_STEAMBRIDGE_REDIST_INSTALL,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_STEAMBRIDGE_SESSION_PHASE,
+  RUST_STEAMBRIDGE_SESSION_STOP,
   RUST_STEAMBRIDGE_UNINSTALL,
   RUST_STEAMBRIDGE_UPDATE,
   RUST_STEAMBRIDGE_VERIFY,
@@ -292,4 +294,34 @@ export async function steambridgeSessionPhase(
   args: OpArgs<typeof RUST_STEAMBRIDGE_SESSION_PHASE>
 ): Promise<unknown> {
   return rust.requestRustInvoke(RUST_STEAMBRIDGE_SESSION_PHASE, [args])
+}
+
+/**
+ * Launches one bridged game's session in Rust (96.2-12; `steambridge_launch`): the cfg write, the helper wait, the wine spawn
+ * and the session's monitors, answered at the wine spawn and never when the game ends. Every path, setting and command
+ * part rides as data the shell gathered; the strict tuple refuses an unknown member. Answers `{ started, generation?,
+ * helper? }`; `parseLaunchReply` narrows it. `appId` must be a Steam appId (one to ten digits): the crate answers
+ * `steambridge_launch:bad-args` for anything else. The run holds a worker through the helper wait and the shared-redist
+ * installers, so the channel is unbounded. The launch body (`gameBridgeWineLaunch.ts`, 96.2-16) calls it until 97, whose
+ * residue that file is.
+ */
+export async function steambridgeLaunch(
+  rust: RustInvokeDeps,
+  args: OpArgs<typeof RUST_STEAMBRIDGE_LAUNCH>
+): Promise<unknown> {
+  return rust.requestRustInvoke(RUST_STEAMBRIDGE_LAUNCH, [args])
+}
+
+/**
+ * The user's Stop of one app's bridged session in Rust (96.2-12; `steambridge_session_stop`): the own-bottle stop, the helper,
+ * the flag and the monitors. Answers `{ stopped }`, `false` when nothing of the bridge's was running;
+ * `parseSessionStopReply` narrows it. `appId` must be a Steam appId (one to ten digits): the crate answers
+ * `steambridge_session_stop:bad-args` for anything else. `stopBridgeSession` calls it from 96.2-18, as the router's
+ * one-call adapter, until 98 cuts the router over.
+ */
+export async function steambridgeSessionStop(
+  rust: RustInvokeDeps,
+  args: OpArgs<typeof RUST_STEAMBRIDGE_SESSION_STOP>
+): Promise<unknown> {
+  return rust.requestRustInvoke(RUST_STEAMBRIDGE_SESSION_STOP, [args])
 }
