@@ -56,9 +56,10 @@ interface ScheduleRow {
    * type alias (90.2-21's `SteamGameHandle`), checked against the file's type exports rather than its values.
    * `rust-shim` (90.2-23, D-23): one steamlaunch shim, exactly one `requestRustInvoke` on its row `channel` and one
    * strict parse, returned. `reply`: the strict parser a shim answers through. `router` (90.2-24): the Steam `Game`
-   * class itself, new code held to D-04 by the source gate below.
+   * class itself, new code held to D-04 by the source gate below. `residue` (96.2-14, D-06): new code that serves an arm
+   * whose session-time logic stays TypeScript until its phase ports it, so it moved out of nothing and has no channel.
    */
-  shape: 'relocated' | 'type' | 'rust-shim' | 'reply' | 'router'
+  shape: 'relocated' | 'type' | 'rust-shim' | 'reply' | 'router' | 'residue'
   /** The exported name. */
   name: string
   /** Repo-relative file holding it now. */
@@ -92,6 +93,7 @@ interface ScheduleRow {
 const NOTICE_USERS = {
   maybeNotifyBridgeLimited: [`${STEAM_DIR}/gameBridgeLaunch.ts`],
   maybeNotifyDrmModeFailed: [
+    `${BRIDGE_DIR}/bridgeSessionReactions.ts`,
     `${BRIDGE_DIR}/drm/drmModeLaunch.ts`,
     `${STEAM_DIR}/gameBridgeLaunch.ts`,
     `${STEAM_DIR}/gameBridgeWineLaunch.ts`
@@ -156,6 +158,8 @@ const HANDLE_USERS = [
   `${BRIDGE_DIR}/bridgeLaunchNotices.ts`,
   `${BRIDGE_DIR}/bridgeLaunchRoute.ts`,
   `${BRIDGE_DIR}/bridgeLaunchUpdateGate.ts`,
+  // 96.2-14: the session reactions carry the launch's handle to the direct-launch and DRM notices (type only).
+  `${BRIDGE_DIR}/bridgeSessionReactions.ts`,
   `${BRIDGE_DIR}/bridgeStopProbe.ts`,
   `${BRIDGE_DIR}/directLaunchBridge.ts`,
   `${BRIDGE_DIR}/drm/drmModeLaunch.ts`,
@@ -742,10 +746,47 @@ const SCHEDULE: readonly ScheduleRow[] = [
       file: `${BRIDGE_DIR}/bridgeDirectLaunchOutcome.ts`,
       from: `${STEAM_DIR}/directLaunch/directLaunchOutcome.ts`,
       why,
-      usedBy: [`${STEAM_DIR}/gameBridgeWineLaunch.ts`],
+      // 96.2-14: the session reactions call the early-exit test and the two notices; the started line stays the tail's.
+      usedBy:
+        name === 'formatDirectLaunchStartedLine'
+          ? [`${STEAM_DIR}/gameBridgeWineLaunch.ts`]
+          : [
+              `${BRIDGE_DIR}/bridgeSessionReactions.ts`,
+              `${STEAM_DIR}/gameBridgeWineLaunch.ts`
+            ],
       deletedBy: 97
     })
   ),
+  // 96.2-14 (D-06): the session-time reactions of the DRM, overlay and without-Steam arms, driven by Rust's one-way
+  // `steamBridgeSessionEvent` frame. 97's session-time logic stays TS until 97 ports it, and Rust never calls TS (95 D-03),
+  // so the launch moving onto the Rust op (96.2-16) leaves these three arms their reactions through events. New code, not
+  // moved, and the whole file goes with the arms it serves.
+  {
+    shape: 'residue',
+    name: 'registerBridgeSessionEvents',
+    file: `${BRIDGE_DIR}/bridgeSessionReactions.ts`,
+    why: "the boot registration of Rust's steamBridgeSessionEvent frame (D-06): it validates the frame strictly and runs the arms' reactions of the launch it names",
+    usedBy: ['src/backend/sidecar/handlers.ts'],
+    deletedBy: 97
+  },
+  {
+    shape: 'residue',
+    name: 'expectBridgeSessionReactions',
+    file: `${BRIDGE_DIR}/bridgeSessionReactions.ts`,
+    why: "registers a launch's DRM, overlay and without-Steam reactions before it calls the Rust op (D-06); the per-boot table holds them, not module state",
+    usedBy: [],
+    wiredIn: '96.2-16',
+    deletedBy: 97
+  },
+  {
+    shape: 'residue',
+    name: 'bindBridgeSessionGeneration',
+    file: `${BRIDGE_DIR}/bridgeSessionReactions.ts`,
+    why: "fixes a launch's reactions to the session generation the Rust op answered, so an older session's events are ignored (D-06)",
+    usedBy: [],
+    wiredIn: '96.2-16',
+    deletedBy: 97
+  },
   // 90.2-25 (D-08): the install form's two bridge-and-bottle writes, moved unchanged out of installFormIpc.ts (its read,
   // isSteamBottleEligible, is Rust's since 90.2-22). They go with the bottle store they write (96).
   {

@@ -284,6 +284,8 @@ const FALLBACK_SHIM_IMPORTERS: readonly string[] = [
  */
 const STATE_SHIM_IMPORTERS: readonly string[] = [
   'src/backend/storeManagers/steam/bridge/bridgeLaunchNotices.ts',
+  // 96.2-14: the session reactions publish the overlay exit notice from Rust's session events (97 residue).
+  'src/backend/storeManagers/steam/bridge/bridgeSessionReactions.ts',
   'src/backend/storeManagers/steam/bridge/overlay/launchOverlay.ts',
   'src/backend/storeManagers/steam/gameBridgeWineLaunch.ts'
 ]
