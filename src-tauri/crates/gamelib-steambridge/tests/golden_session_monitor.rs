@@ -2,12 +2,22 @@
 //! (`session::monitor`), held to the TypeScript goldens `steamBridgeSessionMonitor.oracle.test.ts` recorded from
 //! `bottleProcessMonitor.ts` (`kind: 'bridge'`).
 //!
-//! **What is replayed, and what is waiting.** The family holds 45 cases. This file replays the 40 that belong to the
-//! monitor and the launch deadline: the 22 listing, launcher-exit, matching and stop-all cases, plus
+//! **What is replayed.** All of it: the family holds 45 cases and 200 steps, and the replay holds every one
+//! ([`REPLAYED`], [`STEPS_TOTAL`], [`STEPS_REPLAYED`]): the 22 listing, launcher-exit, matching and stop-all cases, plus
 //! `raise-on-first-match-only` and `long-session-records-runs-for-me` (96.2-03), the 7 dead-wineserver watch cases
-//! (96.2-04) and the 9 launch deadline cases (96.2-05). The other 5 are listed in [`PENDING`] with the plan that
-//! replays them: Stop (96.2-06). The replay fails when a recorded case is in neither [`REPLAYED`] nor [`PENDING`], when
-//! a listed case is not recorded, and when the family grew or shrank, so a case is never skipped silently.
+//! (96.2-04), the 9 launch deadline cases (96.2-05) and the 5 Stop cases (96.2-06). The replay fails when a recorded case
+//! is not in [`REPLAYED`], when a listed case is not recorded, when the family grew or shrank, and when the steps replayed
+//! are not the steps recorded, so a case or a step is never skipped silently. [`DELTAS`] names the cases whose replay
+//! differs from the recording and `session_monitor/deltas.json` records why; none differs.
+//!
+//! **The Stop cases (96.2-06).** Their `stop` step runs the whole of the user's Stop through
+//! `session::stop::stop_session` over [`DeadlineRig`]: the launch record's per-game bottle stop (`steambridge_bottle_stop`
+//! in `stop` mode, with the record's facts), the bridge-running clear (`steamlib_bridge_running`), the helper stop
+//! (`steambridge_helper_stop`) and the monitor's one terminal `done`, each crossing asserted against the step's next
+//! recorded `rust` entry and answered with its recorded reply, in the recorded order (which differs between the
+//! own-bottle and the refused-foreign-bottle arms). The step's recorded `answer` is held to the outcome, and the
+//! recorded `launchRecord` to the record's launch-held bottle. `stop-ends-a-pending-starting-monitor` starts a monitor
+//! over a session that holds no launch record, and `stop-with-nothing-running-answers-false` stops nothing.
 //!
 //! **The deadline cases (96.2-05).** Their steps drive the TypeScript rig's deadline half: `holdRecord` (begin the
 //! session and set bridge-running), `select` (the launch holds an engine selection), `arm`, `startMonitor`, `cancel`,
@@ -51,6 +61,18 @@
 //!   that played 60 s becomes `auto`) and the same frame. The recorded `files.created` of that store file is held to the
 //!   call.
 //!
+//! - the rig's `holdRecord` is `Registry::begin` for the case plus `hold_launch_record` (the TypeScript's
+//!   `holdLaunchRecord` and its `bridgeLaunchBottles` set), and `startMonitor` over no record begins one that holds no
+//!   launch; the recorded `launchRecord` is the launch-held record's bottle;
+//! - the rig's `onStopped` of a monitor is the production `SessionEvents`, handed on after the timeline records it (the
+//!   rig's own subset of what the TypeScript `onStopped` did);
+//! - the TypeScript rig's `monitor stop <appId>` effect and the engine's virtual deadline clock are not in the `effects`
+//!   the replay compares: the monitor's stop is its terminal `done` in `callbacks`, and the timer is delivered by hand;
+//! - the stop, helper and library calls cross at the channel boundary (`steambridge_bottle_stop`,
+//!   `steambridge_helper_stop`, `steamlib_bridge_running`, `engine_selection_clear`, `engine_deadline_*`), each asserted
+//!   with its arguments and answered from the recording. The `showDialog` frame's ack id is the TypeScript dialog port's
+//!   and the Rust port has none.
+//!
 //! The deltas, each a plan wording or a TypeScript quirk the replay does not copy:
 //! - a listing that ends after Stop, a supersede or the quit began is never read (the TypeScript went on to send
 //!   `playing` and raise from an ended monitor). No recorded case holds that, so no recording changes;
@@ -92,10 +114,7 @@ const FAMILY: &str = "session_monitor";
 /// `steamBridgeSessionMonitor.oracle.test.ts`), so lowering `MANIFEST.json` alone cannot weaken it.
 const SESSION_MONITOR_FLOOR: usize = 45;
 
-// STAGE CONSTANTS BEGIN: the only block that differs between the three tasks' commits (96.2-03 grew the replayed set
-// task by task); the end state is what stands.
-
-/// The cases this file replays: 41.
+/// The cases this file replays: all 45.
 const REPLAYED: &[&str] = &[
     "all-exit-stops-once",
     "bridge-start-match-exit",
@@ -133,60 +152,44 @@ const REPLAYED: &[&str] = &[
     "sibling-bottle-process-never-matches",
     "steam-client-binary-never-matches",
     "stop-all-silent",
+    "stop-bottle-stop-fails-still-stops-helper-and-monitor",
+    "stop-bridge-session-foreign-bottle-refused",
     "stop-bridge-session-own-bottle",
+    "stop-ends-a-pending-starting-monitor",
+    "stop-with-nothing-running-answers-false",
     "stopped-by-stop-no-onstopped",
     "superseded-no-onstopped",
     "two-processes-one-exits-still-running",
     "windows-path-form-matches-case-insensitively",
 ];
 
-/// The cases of the family that wait on a later plan, with the plan that replays each: 4.
-const PENDING: &[(&str, &str)] = &[
-    (
-        "stop-bottle-stop-fails-still-stops-helper-and-monitor",
-        "96.2-06",
-    ),
-    ("stop-bridge-session-foreign-bottle-refused", "96.2-06"),
-    ("stop-ends-a-pending-starting-monitor", "96.2-06"),
-    ("stop-with-nothing-running-answers-false", "96.2-06"),
-];
-
-/// How many pending cases each plan takes: Stop (96.2-06).
-const PENDING_BY_PLAN: [(&str, usize); 1] = [("96.2-06", 4)];
-
-/// Every op the replayed cases record, with the number of steps recorded for it.
+/// Every op the family records, with the number of steps recorded for it.
 const OPS: [(&str, usize); 13] = [
-    ("start", 33),
-    ("tick", 83),
-    ("launcherExited", 6),
-    ("phase", 13),
-    ("stop", 3),
-    ("stopAll", 1),
-    ("holdRecord", 10),
-    ("select", 9),
-    ("arm", 10),
-    ("startMonitor", 6),
-    ("fire", 10),
-    ("cancel", 3),
-    ("bind", 1),
-];
-
-/// The steps replayed: all of the replayed cases' steps.
-const STEPS_REPLAYED: usize = 188;
-
-// STAGE CONSTANTS END
-
-/// The monitor ops across the whole family, pending cases included: `start` 33, `tick` 86, `launcherExited` 6, `phase`
-/// 13, `stop` 7 (five of them the Stop cases'), `stopAll` 1. The deadline rig's own ops (`holdRecord`, `select`, `arm`,
-/// `startMonitor`, `fire`, `cancel`, `bind`) are all replayed and counted in [`OPS`].
-const FAMILY_OPS: [(&str, usize); 6] = [
     ("start", 33),
     ("tick", 86),
     ("launcherExited", 6),
     ("phase", 13),
     ("stop", 7),
     ("stopAll", 1),
+    ("holdRecord", 12),
+    ("select", 9),
+    ("arm", 10),
+    ("startMonitor", 9),
+    ("fire", 10),
+    ("cancel", 3),
+    ("bind", 1),
 ];
+
+/// The steps the recording holds.
+const STEPS_TOTAL: usize = 200;
+
+/// The steps replayed: every one.
+const STEPS_REPLAYED: usize = 200;
+
+/// The cases replayed as a documented delta from the recording (`session_monitor/deltas.json`): none. A replay that
+/// differs from the recording in any step fails; the cases the TypeScript recorded a quirk in would be named here with
+/// the reason in the file.
+const DELTAS: [&str; 0] = [];
 
 /// One cadence of the monitor, the TypeScript rig's `SESSION_TICK_MS`.
 const TICK_MS: u64 = 1500;
@@ -774,7 +777,7 @@ fn replay_case(case: &Case) -> Result<Vec<String>, Vec<String>> {
 }
 
 #[test]
-fn the_monitor_cases_are_the_replayed_set_and_every_other_case_is_pending_by_plan() {
+fn the_replayed_cases_are_exactly_the_recorded_family_and_its_ops_are_the_recorded_ones() {
     let (cases, manifest) = load_family(FAMILY).expect("the session_monitor family loads");
     assert!(
         cases.len() >= SESSION_MONITOR_FLOOR && manifest.floor >= SESSION_MONITOR_FLOOR,
@@ -784,67 +787,52 @@ fn the_monitor_cases_are_the_replayed_set_and_every_other_case_is_pending_by_pla
     );
     let ids: BTreeSet<String> = cases.iter().map(|c| c.id.clone()).collect();
     let replayed: BTreeSet<String> = REPLAYED.iter().map(|n| id_of(n)).collect();
-    let pending: BTreeSet<String> = PENDING.iter().map(|(n, _)| id_of(n)).collect();
 
     assert_eq!(
         replayed.len(),
         REPLAYED.len(),
         "REPLAYED names distinct cases"
     );
-    assert_eq!(pending.len(), PENDING.len(), "PENDING names distinct cases");
+    let unreplayed: Vec<&String> = ids.difference(&replayed).collect();
     assert!(
-        replayed.is_disjoint(&pending),
-        "a case is replayed or pending, never both"
+        unreplayed.is_empty(),
+        "recorded case(s) not in REPLAYED: {unreplayed:?}"
     );
-    let neither: Vec<&String> = ids
-        .iter()
-        .filter(|id| !replayed.contains(*id) && !pending.contains(*id))
-        .collect();
-    assert!(
-        neither.is_empty(),
-        "recorded case(s) in neither REPLAYED nor PENDING: {neither:?}"
-    );
-    let unrecorded: Vec<&String> = replayed
-        .union(&pending)
-        .filter(|id| !ids.contains(*id))
-        .collect();
+    let unrecorded: Vec<&String> = replayed.difference(&ids).collect();
     assert!(
         unrecorded.is_empty(),
         "listed case(s) the family does not record: {unrecorded:?}"
     );
-    assert_eq!(
-        ids.len(),
-        replayed.len() + pending.len(),
-        "the family is exactly the replayed and the pending cases"
-    );
+    assert_eq!(ids.len(), replayed.len(), "the family is exactly REPLAYED");
 
-    // The recording did not grow or shrink: the monitor ops of every case, the pending ones too.
+    // The recording did not grow or shrink: the ops of every case, and the steps they make.
     let mut family_ops: BTreeMap<String, usize> = BTreeMap::new();
     for case in &cases {
         for step in case.steps() {
             *family_ops.entry(step.op().to_string()).or_default() += 1;
         }
     }
-    for (op, count) in FAMILY_OPS {
+    for (op, count) in OPS {
         assert_eq!(
             family_ops.get(op).copied().unwrap_or(0),
             count,
             "steps recorded for {op} across the family"
         );
     }
-
-    // The waiting plans are the ones the monitor hands over to.
-    let mut by_plan: BTreeMap<&str, usize> = BTreeMap::new();
-    for (_, plan) in PENDING {
-        *by_plan.entry(plan).or_default() += 1;
-    }
-    assert_eq!(by_plan, BTreeMap::from(PENDING_BY_PLAN));
+    assert_eq!(
+        family_ops.values().sum::<usize>(),
+        STEPS_TOTAL,
+        "the recording grew or shrank: re-count the treatments"
+    );
 }
 
 #[test]
 fn the_session_monitor_goldens_replay_through_the_rust_monitor() {
     let (cases, manifest) = load_family(FAMILY).expect("the session_monitor family loads");
     let replayed: BTreeSet<String> = REPLAYED.iter().map(|n| id_of(n)).collect();
+    // A case is replayed as a documented delta only when a step is treated differently from its recording: none is, so
+    // a case that replays at all replays identically, and the table of deltas is empty.
+    let deltas: Vec<&str> = Vec::new();
 
     let mut per_op: BTreeMap<String, usize> = BTreeMap::new();
     let mut failures: Vec<String> = Vec::new();
@@ -873,6 +861,7 @@ fn the_session_monitor_goldens_replay_through_the_rust_monitor() {
         REPLAYED.len(),
         "every listed case was found"
     );
+    assert_eq!(deltas, DELTAS, "the delta is exactly the documented cases");
     for (op, count) in OPS {
         assert_eq!(
             per_op.get(op).copied().unwrap_or(0),
@@ -886,11 +875,19 @@ fn the_session_monitor_goldens_replay_through_the_rust_monitor() {
         "every recorded op is one the replay knows"
     );
     assert_eq!(steps, STEPS_REPLAYED, "replayed steps");
+    assert_eq!(
+        steps, STEPS_TOTAL,
+        "every recorded step replays: none is skipped"
+    );
+    assert_eq!(
+        cases_replayed,
+        cases.len(),
+        "every recorded case replays: none is skipped"
+    );
     report(FAMILY, cases_replayed, manifest.floor);
     common::print_line(&format!(
-        "golden {FAMILY}: replayed {cases_replayed} of {} cases ({steps} steps), {} pending by plan",
-        cases.len(),
-        PENDING.len()
+        "golden {FAMILY}: replayed {cases_replayed} of {} cases ({steps} of {STEPS_TOTAL} steps)",
+        cases.len()
     ));
 }
 
@@ -1072,5 +1069,103 @@ fn a_tampered_server_watch_call_fails_the_replay_naming_the_case() {
     assert!(
         other.iter().any(|m| m.contains("the monitor did")),
         "{other:?}"
+    );
+}
+
+/// `session_monitor/deltas.json` names exactly the cases [`DELTAS`] replays differently, each with a reason (none).
+#[test]
+fn the_documented_session_monitor_deltas_are_exactly_those_this_replay_treats_differently() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join(common::GOLDEN_ROOT)
+        .join(FAMILY)
+        .join("deltas.json");
+    let text = std::fs::read_to_string(&path).expect("session_monitor/deltas.json exists");
+    let deltas: Value = serde_json::from_str(&text).expect("deltas.json is JSON");
+    let deltas = deltas.as_object().expect("deltas.json is an object");
+    let mut named: Vec<&str> = deltas.keys().map(String::as_str).collect();
+    named.sort_unstable();
+    let mut table: Vec<String> = DELTAS.iter().map(|n| id_of(n)).collect();
+    table.sort_unstable();
+    assert_eq!(named, table);
+    for (case, reason) in deltas {
+        assert!(
+            reason.as_str().is_some_and(|r| r.len() > 80),
+            "{case}: a delta carries its reason"
+        );
+    }
+}
+
+#[test]
+fn a_tampered_stop_fails_the_replay_naming_the_case() {
+    const OWN: &str = "stop-bridge-session-own-bottle";
+    // The bottle stop with other facts than the record's, and one the Rust never makes.
+    let facts = tampered(OWN, |v| {
+        v["steps"][3]["rust"][0]["args"][0]["facts"]["registeredWineserverBin"] =
+            json!("/engines/wine/bin/wineserver");
+    });
+    assert!(facts.iter().all(|m| m.contains(&id_of(OWN))), "{facts:?}");
+    assert!(
+        facts.iter().any(|m| m.contains("steambridge_bottle_stop")),
+        "{facts:?}"
+    );
+    let extra = tampered(OWN, |v| {
+        v["steps"][3]["rust"]
+            .as_array_mut()
+            .expect("the rust calls")
+            .push(json!({
+                "channel": "steambridge_bottle_stop",
+                "args": [{ "appId": SESSION_APP, "mode": "kill" }],
+                "reply": { "killed": true },
+            }));
+    });
+    assert!(!extra.is_empty(), "{extra:?}");
+    // The recorded order of the crossings: the helper stopped before the bottle.
+    let order = tampered(OWN, |v| {
+        v["steps"][3]["result"]["effects"]
+            .as_array_mut()
+            .expect("the effects")
+            .swap(0, 2);
+    });
+    assert!(order.iter().any(|m| m.contains("effects")), "{order:?}");
+    // The answer, and a launch record the Stop left behind.
+    let answer = tampered(OWN, |v| v["steps"][3]["result"]["answer"] = json!(false));
+    assert!(
+        answer.iter().any(|m| m.contains("the stop answered")),
+        "{answer:?}"
+    );
+    let record = tampered(OWN, |v| {
+        v["steps"][3]["result"]["launchRecord"] = json!("GameLibSteamBridge-206060");
+    });
+    assert!(
+        record.iter().any(|m| m.contains("launchRecord")),
+        "{record:?}"
+    );
+    // The foreign bottle refused: a recording that has the Rust stop it (a call the refusal never makes).
+    let foreign = tampered("stop-bridge-session-foreign-bottle-refused", |v| {
+        v["steps"][3]["rust"]
+            .as_array_mut()
+            .expect("the rust calls")
+            .insert(
+                0,
+                json!({
+                    "channel": "steambridge_bottle_stop",
+                    "args": [{ "appId": SESSION_APP, "mode": "stop" }],
+                    "reply": { "status": "stopped" },
+                }),
+            );
+    });
+    assert!(
+        foreign
+            .iter()
+            .any(|m| m.contains("steambridge_helper_stop")),
+        "{foreign:?}"
+    );
+    // The Stop of nothing answering true.
+    let nothing = tampered("stop-with-nothing-running-answers-false", |v| {
+        v["steps"][0]["result"]["answer"] = json!(true);
+    });
+    assert!(
+        nothing.iter().any(|m| m.contains("the stop answered")),
+        "{nothing:?}"
     );
 }
