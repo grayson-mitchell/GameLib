@@ -123,9 +123,10 @@ function scanTree(root: string): { files: number; offenders: string[] } {
  * plus one added case each in `originals`, `verdict` and `launch_exe`, were committed without a raise,
  * and quick 261209-u8v brought the floor back to the measured 413 on 2026-12-09. Phases 96-11 to 96-14 then
  * committed `bottle_lifecycle` (60 cases plus its MANIFEST.json) and the other 96 families with no raise, and 96-14
- * brought the floor to the measured 659 on 2026-12-10.
+ * brought the floor to the measured 659 on 2026-12-10. 96-20 commits `launch_flow`: the floor follows its count (cases plus its
+ * MANIFEST.json).
  */
-const GOLDEN_FILE_FLOOR = 659
+const GOLDEN_FILE_FLOOR = 661
 
 /**
  * The dir holding the `install_root` vectors, which `steamBridgeInstallRoot.oracle.test.ts` records on a

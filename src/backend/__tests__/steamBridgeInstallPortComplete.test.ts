@@ -385,6 +385,8 @@ const KEPT = [
   `${GOLDEN}/other_session/MANIFEST.json`,
   // The bottle_lifecycle golden family (96-11): the per-game bridge bottle provision, stop, wineserver kill and session-end kill recorded from the TS `bridgeBottleLifecycle.ts`, replayed by the 96.1 Rust port.
   `${GOLDEN}/bottle_lifecycle/MANIFEST.json`,
+  // The launch_flow golden family (96-20, 96-21): the bridged Play's launch body (`launchBridgeGameBody`) recorded from the TS after the helper cutover, replayed by the 96.2 Rust launch op.
+  `${GOLDEN}/launch_flow/MANIFEST.json`,
   // The install-root vectors (95.2-03): `resolveInstallRoot`'s cases, recorded from the TS and replayed by the crate's `install/root.rs`.
   `${CRATE}/tests/fixtures/install_root/vectors.json`,
   // The reader vectors `steamBridgeScanReaders.oracle.test.ts` recorded from the TS (95-15): the interface-version and
@@ -588,8 +590,8 @@ describe('steam bridge install port complete (Phase 95 SC4)', () => {
       .filter((e) => e.isDirectory())
       .map((e) => e.name)
       .sort()
-    // Never lower: 18 families recorded by 95-05, 95-06, 95.1-01, 95.1-05, 95.2-01, 95.3-01, 95.3-04, 96-01, 96-03, 96-05, 96-09 and 96-11.
-    assertAtOrAboveFloor('golden families', families.length, 18)
+    // Never lower: 19 families recorded by 95-05, 95-06, 95.1-01, 95.1-05, 95.2-01, 95.3-01, 95.3-04, 96-01, 96-03, 96-05, 96-09, 96-11 and 96-20.
+    assertAtOrAboveFloor('golden families', families.length, 19)
     const manifests = families.map((f) => `${GOLDEN}/${f}/MANIFEST.json`)
     expect(KEPT.filter((p) => p.endsWith('/MANIFEST.json')).sort()).toEqual(
       manifests
