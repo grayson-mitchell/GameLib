@@ -106,7 +106,7 @@ const MODE = steamBridgeGoldenMode()
  * count is the floor; 96-08 raises it when it adds the Steam-wait, offline, other-session, reuse, pin and
  * concurrency arms.
  */
-const HELPER_READY_FLOOR = 1
+const HELPER_READY_FLOOR = 11
 
 const HELPER_PATH = '/fixed/bin/steam-bridge-helper'
 const STATE_DIR = '/fixed/state/steam-bridge'
@@ -175,12 +175,123 @@ const ensure = (offline?: boolean): Step => ({
   ...(offline === undefined ? {} : { offline })
 })
 
+/** The identity-only (480) fallback helper: LISTEN with `mode=identity` and READY, both for appid 480. */
+const identityHelper = (port = 64400): HelperScript => [
+  {
+    afterMs: 0,
+    items: [err(listen(port, '480', 'identity')), err(ready('ok', '480'))]
+  }
+]
+
+const whoamiRefused = answerWith(1)
+
+/** A WHOAMI that answers STATUS_ERR with the one-byte reason (WHOAMI_ERR_REASON_*). */
+const whoamiReason = (reason: number): ReturnType<typeof answerWith> =>
+  answerWith(1, reason.toString(16).padStart(2, '0'))
+
 const CASES: ReadyCase[] = [
   {
     id: ID('ready-on-first-probe'),
     tag: 'none',
     helpers: [healthyHelper()],
     connections: [probeOk],
+    steps: [ensure()]
+  },
+  // The full helper's WHOAMI is refused (empty STATUS_ERR): the full helper is stopped and a 480 helper,
+  // spawned for the same appId, answers.
+  {
+    id: ID('fallback-identity-after-full-whoami-fails'),
+    tag: 'none',
+    helpers: [healthyHelper(), identityHelper()],
+    connections: [
+      [answerWith(0), answerWith(0), whoamiRefused],
+      [answerWith(0), answerWith(0), answerWith(0, STEAM_ID_HEX)]
+    ],
+    steps: [ensure()]
+  },
+  // Both are refused: exactly one `not-inited` setup frame, and the failed 480 entry stays registered.
+  {
+    id: ID('not-inited-full-and-fallback'),
+    tag: 'none',
+    helpers: [healthyHelper(), identityHelper()],
+    connections: [
+      [answerWith(0), answerWith(0), whoamiRefused],
+      [answerWith(0), answerWith(0), whoamiRefused]
+    ],
+    steps: [ensure()]
+  },
+  // A helper that never reports LISTEN: no `port` in the answer, the setup frame says `unreachable`.
+  {
+    id: ID('unreachable-no-listen'),
+    tag: 'none',
+    helpers: [[]],
+    connections: [],
+    steps: [ensure()]
+  },
+  // Six polls of 250 ms, each connection accepted and never answered.
+  {
+    id: ID('unreachable-health-never-answers'),
+    tag: 'none',
+    helpers: [healthyHelper()],
+    connections: [],
+    restConnection: [],
+    steps: [ensure()]
+  },
+  // HELLO refused: an auth fault is unreachable, never `not-inited`, so no fallback is tried (WR-03).
+  {
+    id: ID('hello-refused-is-unreachable'),
+    tag: 'none',
+    helpers: [healthyHelper()],
+    connections: [[answerWith(0), answerWith(1)]],
+    steps: [ensure()]
+  },
+  // WHOAMI reason 0x02 (accessor missing): the helper is stopped and there is no 480 fallback.
+  {
+    id: ID('accessor-missing-is-steam-client-updated'),
+    tag: 'none',
+    helpers: [healthyHelper()],
+    connections: [[answerWith(0), answerWith(0), whoamiReason(0x02)]],
+    steps: [ensure()]
+  },
+  // LISTEN and no READY: the wait ends at 20,000 ms, the timeout is logged and the probe goes ahead.
+  {
+    id: ID('no-ready-within-20s-probes-anyway'),
+    tag: 'none',
+    helpers: [[{ afterMs: 0, items: [err(listen(64321))] }]],
+    connections: [probeOk],
+    steps: [ensure()]
+  },
+  // The helper reports LISTEN, then exits before READY: unreachable, with the port that was known.
+  {
+    id: ID('helper-exits-before-ready'),
+    tag: 'none',
+    helpers: [
+      [
+        { afterMs: 0, items: [err(listen(64321))] },
+        {
+          afterMs: 100,
+          items: [{ exit: { code: 1, signal: null } }, { close: true }]
+        }
+      ]
+    ],
+    connections: [],
+    steps: [ensure()]
+  },
+  // The first WHOAMI is not answered within 1,500 ms (not an answered "not inited"): the next poll answers.
+  {
+    id: ID('whoami-timeout-then-ready'),
+    tag: 'none',
+    helpers: [healthyHelper()],
+    connections: [[answerWith(0), answerWith(0), 'silent'], probeOk],
+    steps: [ensure()]
+  },
+  // A non-numeric appId is refused up front: no spawn, no connection, the rejection is logged.
+  {
+    id: ID('non-numeric-appid'),
+    tag: 'none',
+    appId: '20a',
+    helpers: [],
+    connections: [],
     steps: [ensure()]
   }
 ]

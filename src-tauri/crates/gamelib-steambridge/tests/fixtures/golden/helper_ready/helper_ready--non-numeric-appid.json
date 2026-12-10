@@ -1,0 +1,47 @@
+{
+  "family": "helper_ready",
+  "case": "helper_ready--non-numeric-appid",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "ensure",
+      "input": {
+        "appId": "20a",
+        "offline": false
+      },
+      "result": {
+        "answer": {
+          "status": "unreachable",
+          "ready": false,
+          "error": "Invalid appId: \"20a\""
+        },
+        "frames": [],
+        "helpers": [],
+        "handles": [],
+        "logs": [
+          {
+            "level": "warn",
+            "message": "ensureBridgeHelperReady: rejected non-numeric appId \"20a\" (T-24-07)"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}
