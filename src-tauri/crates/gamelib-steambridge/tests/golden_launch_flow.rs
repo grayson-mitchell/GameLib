@@ -161,6 +161,40 @@ const REPLAYED: &[&str] = &[
     "no-steam-api-direct-launch",
     "withheld-direct-launch",
     "without-steam-direct-launch",
+    "deadline-fires-before-first-match",
+];
+
+/// The cases the Q1 reorder touches (96.2 plan-time decision Q1), written out: [`q1_reasons`] computes the set from the
+/// recordings and the test holds it, and `launch_flow/deltas.json`, to exactly these. The TypeScript ran the known fixes,
+/// the DLL overrides and the DRM and overlay merges after the deadline arm; the Rust op takes their result as input, so
+/// they run in the head before the helper ensure and outside the 180 s deadline. A case is touched when its recording
+/// shows one of those merges ran: the wine settings it spawned with differ from the settings the shared-redist step ran
+/// under, or a merge logged its outcome. No case this plan replays is a behaviour delta beyond that.
+const DELTAS: [&str; 4] = [
+    "known-fix-env-and-launch-args-ride-the-wine-command",
+    "known-fix-exe-override-replaces-the-exe",
+    "known-fix-exe-override-that-is-missing-is-ignored",
+    "overlay-unavailable-launches-without-it",
+];
+
+/// What each delta's reason must name besides the decision itself: the case's own merge.
+const DELTA_NEEDLES: [(&str, &[&str]); 4] = [
+    (
+        "known-fix-env-and-launch-args-ride-the-wine-command",
+        &["CX_GRAPHICS_BACKEND", "launch args"],
+    ),
+    (
+        "known-fix-exe-override-replaces-the-exe",
+        &["exe override", "-safe"],
+    ),
+    (
+        "known-fix-exe-override-that-is-missing-is-ignored",
+        &["exe override", "missing", "ignored"],
+    ),
+    (
+        "overlay-unavailable-launches-without-it",
+        &["overlay", "unavailable"],
+    ),
 ];
 
 /// A launch whose recording holds a ledger mark and a settled shared-redist step: the tampered replays edit it.
@@ -168,9 +202,9 @@ const SETTLED_CASE: &str = "redist-step-settled";
 
 /// How many cases [`REPLAYED`] holds, how many of the other list are left and how many of those 96.2-08 still owes, written
 /// out so a case moved on its own fails the accounting.
-const REPLAYED_CASES: usize = 26;
-const PENDING_CASES: usize = 17;
-const PENDING_08_CASES: usize = 1;
+const REPLAYED_CASES: usize = 27;
+const PENDING_CASES: usize = 16;
+const PENDING_08_CASES: usize = 0;
 
 /// The plan that takes the launch to the wine spawn and replays its 19 cases.
 const PLAN_08: &str = "96.2-08";
@@ -180,7 +214,6 @@ const PLAN_09: &str = "96.2-09";
 /// The cases that reach the deadline arm, each with the plan that replays it. A case in none of [`HEAD_ONLY`],
 /// [`REPLAYED`] and this list fails the accounting; 96.2-08 and 96.2-09 move their cases out of it.
 const PENDING: &[(&str, &str)] = &[
-    ("deadline-fires-before-first-match", PLAN_08),
     ("game-starts-then-exits-on-its-own", PLAN_09),
     (
         "builtin-engine-launch-registers-then-clears-the-selection",
@@ -507,6 +540,8 @@ fn replay_case(case: &Case) -> Replayed {
         // fired deadline's dialog sends: the op sends none of its own. They are held apart (see the module docs), and the
         // limited-functionality one is tied to what the op answers.
         let fires = deadline_fires_in_redist(&calls[start..]);
+        // A fired deadline's own selection clear is the one recorded clear: the TypeScript gate's was a no-op after it.
+        let gate_calls = if fires { 0 } else { gate_tail(&calls) };
         let head_notifies = if fires { Vec::new() } else { step.notifies() };
         let mut loaded = step.clone();
         if !fires {
@@ -515,7 +550,7 @@ fn replay_case(case: &Case) -> Replayed {
             }
         }
         scripted.begin(&loaded);
-        let (head, gate) = scripted.trim_recorded(start, gate_tail(&calls));
+        let (head, gate) = scripted.trim_recorded(start, gate_calls);
         let op_calls = &calls[start..calls.len() - gate.len()];
 
         let input = launch_input_of(step, &home);
@@ -1147,6 +1182,165 @@ fn a_tampered_arm_of_the_launch_fails_the_replay_naming_what_differs() {
         found
             .iter()
             .any(|p| p.starts_with("engine_ledger_mark_running:")),
+        "{found:?}"
+    );
+}
+
+/// Which of the TypeScript head's merges the recording shows ran after the deadline arm (96.2 plan-time decision Q1):
+/// `wine-settings` when the settings the wine child was spawned with differ from the ones the shared-redist step ran
+/// under, and one word per merge that logged its outcome (`known-fix`, `overlay`, `dll-override`). Empty for a case the
+/// reorder does not touch.
+fn q1_reasons(case: &Case) -> Vec<&'static str> {
+    let step = &case.steps()[0];
+    let calls = step.rust();
+    let result = step.result();
+    let mut reasons = Vec::new();
+    if let (Some(redist), Some(launch)) = (
+        first_call(&calls, "steambridge_redist_install"),
+        result["wineLaunches"].get(0),
+    ) {
+        let base = &redist["args"][0]["bottleSettings"];
+        let wine = &launch["settings"];
+        let member = |value: &Value, name: &str| value.get(name).cloned().unwrap_or(Value::Null);
+        let env = |value: &Value, name: &str| {
+            value
+                .get(name)
+                .cloned()
+                .filter(|v| !v.is_null())
+                .unwrap_or_else(|| json!([]))
+        };
+        let same = member(base, "wineVersion") == member(wine, "wineVersion")
+            && member(base, "wineCrossoverBottle") == member(wine, "wineCrossoverBottle")
+            && member(base, "winePrefix") == member(wine, "winePrefix")
+            && env(base, "enviromentOptions") == env(wine, "env");
+        if !same {
+            reasons.push("wine-settings");
+        }
+    }
+    for log in result["logs"].as_array().cloned().unwrap_or_default() {
+        let message = log["message"].as_str().unwrap_or_default();
+        let merge = if message.starts_with("Known fix for '")
+            || message.contains("known-fix env applied")
+        {
+            Some("known-fix")
+        } else if message.contains("overlay input fix=") {
+            Some("overlay")
+        } else if message.contains("DLL override") {
+            Some("dll-override")
+        } else {
+            None
+        };
+        if let Some(merge) = merge {
+            if !reasons.contains(&merge) {
+                reasons.push(merge);
+            }
+        }
+    }
+    reasons
+}
+
+#[test]
+fn the_q1_deltas_are_exactly_the_cases_the_reorder_touches_and_deltas_json_names_them() {
+    let cases = family();
+    let computed: BTreeSet<String> = REPLAYED
+        .iter()
+        .filter(|name| !q1_reasons(case_named(&cases, name)).is_empty())
+        .map(|name| id_of(name))
+        .collect();
+    let table: BTreeSet<String> = DELTAS.iter().map(|name| id_of(name)).collect();
+    assert_eq!(computed, table, "DELTAS is the set the recordings compute");
+    assert_eq!(DELTA_NEEDLES.len(), DELTAS.len());
+
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join(common::GOLDEN_ROOT)
+        .join(FAMILY)
+        .join("deltas.json");
+    let text = fs::read_to_string(&path).expect("launch_flow/deltas.json exists");
+    let deltas: Value = serde_json::from_str(&text).expect("deltas.json is JSON");
+    let deltas = deltas.as_object().expect("deltas.json is an object");
+    let named: BTreeSet<String> = deltas.keys().cloned().collect();
+    assert_eq!(named, table, "deltas.json names exactly DELTAS");
+    for (name, needles) in DELTA_NEEDLES {
+        let reason = deltas[&id_of(name)].as_str().unwrap_or_default();
+        assert!(reason.len() > 200, "{name}: a delta carries its reason");
+        assert!(
+            reason.contains("96.2 plan-time decision Q1"),
+            "{name}: the reason names the decision"
+        );
+        assert!(
+            reason.contains("outside the 180 s deadline") && reason.contains("recorded order"),
+            "{name}: the reason says what moved and what did not"
+        );
+        for needle in needles {
+            assert!(reason.contains(needle), "{name}: the reason names {needle}");
+        }
+    }
+}
+
+#[test]
+fn the_q1_computation_sees_a_merge_and_leaves_a_plain_launch_alone() {
+    let cases = family();
+    let tcp = case_named(&cases, "tcp-bridge-launch-succeeds");
+    assert!(q1_reasons(tcp).is_empty(), "a plain launch is not touched");
+
+    // A merge that changed the wine settings.
+    let merged = tampered(tcp, |v| {
+        v["steps"][0]["result"]["wineLaunches"][0]["settings"]["env"] =
+            json!([{ "key": "A", "value": "b" }])
+    });
+    assert_eq!(q1_reasons(&merged), ["wine-settings"]);
+
+    // A merge that logged its outcome and changed nothing.
+    let logged = tampered(tcp, |v| {
+        v["steps"][0]["result"]["logs"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({ "level": "warn", "message": "Steam 206060: DLL override nvapi64 threw: x" }))
+    });
+    assert_eq!(q1_reasons(&logged), ["dll-override"]);
+}
+
+#[test]
+fn a_deadline_that_fires_between_steps_ends_the_launch_and_a_tampered_recording_of_it_fails() {
+    let cases = family();
+    let fired = case_named(&cases, "deadline-fires-before-first-match");
+    let replayed = replay_case(fired);
+    assert!(replayed.problems.is_empty(), "{:#?}", replayed.problems);
+
+    // The answer: a deadline that fired before the game started cannot have started it.
+    let found = replay_case(&tampered(fired, |v| {
+        v["steps"][0]["result"]["answer"] = json!(true)
+    }))
+    .problems;
+    assert!(found.iter().any(|p| p.starts_with("answer:")), "{found:?}");
+
+    // The deadline's dialog is the recording's `emits`: a recording without it is caught.
+    let found = replay_case(&tampered(fired, |v| {
+        v["steps"][0]["emits"].as_array_mut().unwrap().pop();
+    }))
+    .problems;
+    assert!(found.iter().any(|p| p.starts_with("emits:")), "{found:?}");
+
+    // A recording that holds a ledger mark between the redist step and the kill is a launch that went on, not a deadline
+    // that fired inside the step: the op then goes on to the spawn and the recorded kill is never made.
+    let found = replay_case(&tampered(fired, |v| {
+        let calls = v["steps"][0]["rust"].as_array_mut().unwrap();
+        let at = calls
+            .iter()
+            .position(|c| c["channel"] == json!("steambridge_redist_install"))
+            .unwrap();
+        calls.insert(
+            at + 1,
+            json!({
+                "channel": "engine_ledger_mark_running",
+                "args": [{ "bottleName": "GameLibSteamBridge-206060", "key": "206060" }],
+                "reply": true
+            }),
+        );
+    }))
+    .problems;
+    assert!(
+        found.iter().any(|p| p.contains("steambridge_bottle_stop")),
         "{found:?}"
     );
 }

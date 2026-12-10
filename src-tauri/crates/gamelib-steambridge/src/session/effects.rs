@@ -249,8 +249,10 @@ pub async fn on_deadline(
         return;
     }
 
-    // 6. The bridge-running flag, only when this fire cleared the record.
-    if ended.is_some() {
+    // 6. The bridge-running flag, only when this fire cleared a record that held the launch: the flag is set at the
+    //    hold (96.2-08), so a deadline that fires before it (inside the redist step) has nothing to clear, as the
+    //    TypeScript's `clearLaunchRecord` found no record to sync.
+    if ended.as_ref().is_some_and(|ended| ended.launch_held) {
         ctx.library.set_running(app_id, false);
     }
     if quitting(ctx) {
@@ -484,7 +486,15 @@ mod tests {
         )
     }
 
+    /// A session that holds its launch record, as one is when its deadline fires after the wine spawn's setup.
     fn begin(ctx: &SessionCtx, facts: BottleFacts) -> Generation {
+        let generation = begin_unheld(ctx, facts);
+        assert!(ctx.registry.hold_launch_record("206060", generation));
+        generation
+    }
+
+    /// A session whose launch has not held its record yet (the deadline fires inside the shared-redist step).
+    fn begin_unheld(ctx: &SessionCtx, facts: BottleFacts) -> Generation {
         ctx.registry
             .begin(&ctx.shutdown, "206060", "GameLibSteamBridge-206060", facts)
             .generation
@@ -543,6 +553,22 @@ mod tests {
         assert_eq!(probe.calls(), the_recorded_effects());
         assert_eq!(probe.kill_cap.load(Ordering::SeqCst), 15_000);
         assert_eq!(*probe.kill_facts.lock().unwrap(), Some(facts));
+        assert!(!ctx.registry.has_live(), "the record is cleared");
+    }
+
+    #[tokio::test]
+    async fn a_deadline_that_fires_before_the_launch_held_its_record_clears_no_flag() {
+        let probe = Probe::new();
+        let ctx = ctx_over(&probe);
+        let generation = begin_unheld(&ctx, BottleFacts::default());
+        on_deadline(&ctx, "206060", generation, None).await;
+        let mut expected = the_recorded_effects();
+        expected.retain(|call| call != "running 206060 false");
+        assert_eq!(
+            probe.calls(),
+            expected,
+            "the kill, the helper stop, the selection clear, the frame and the dialog: no flag was ever set"
+        );
         assert!(!ctx.registry.has_live(), "the record is cleared");
     }
 
