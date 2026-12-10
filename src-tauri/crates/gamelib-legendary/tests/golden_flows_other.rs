@@ -785,11 +785,17 @@ fn expected_log(golden: &str) -> String {
 /// (91.2-22; the goldens are not edited): the TS appended the `ERROR:` lines of stderr to the run's error with nothing
 /// between them, the op puts a newline between the run's error and each line, and the `Failed to import` log line
 /// carries the same text. The run's own part is what the recorded error holds before the lines it ended with; an
-/// error that does not end with them is kept whole, so a golden edited to anything else still fails.
+/// error that does not end with them is kept whole, so a golden edited to anything else still fails. A clean import
+/// answers no `error` key (`legendary-import-answers-no-empty-error`), where the golden holds an empty text.
 fn with_import_deltas(mut top: Value) -> Value {
     let is_import = top["calls"][0]["call"]
         .as_str()
         .is_some_and(|label| label.starts_with("importGame("));
+    if is_import && top["calls"][0]["result"]["error"] == "" {
+        if let Some(result) = top["calls"][0]["result"].as_object_mut() {
+            result.remove("error");
+        }
+    }
     let recorded = top["calls"][0]["result"]["error"]
         .as_str()
         .filter(|error| !error.is_empty())
@@ -1733,7 +1739,8 @@ fn a_planted_mismatch_in_the_force_uninstall_and_import_cases_fails_the_replay()
     );
 
     // The import's `error` is every `ERROR:` line joined with a newline (`legendary-import-error-lines-are-newline-joined`; the
-    // recorded golden joins them with nothing), and is set even when it is empty.
+    // recorded golden joins them with nothing), and is set only when there is one (`legendary-import-answers-no-empty-error`;
+    // the recorded golden answers an empty text for a clean import).
     let joined = "flows--import--error-lines-are-joined-without-a-separator";
     let golden = replay_ok(joined);
     refused(
@@ -1751,7 +1758,7 @@ fn a_planted_mismatch_in_the_force_uninstall_and_import_cases_fails_the_replay()
         &golden,
         &["calls", "0", "result", "error"],
         text("x"),
-        "the empty error",
+        "an error on a clean import",
     );
     refused(
         clean,
@@ -2235,6 +2242,7 @@ fn deltas_names_the_post_steps_and_the_replay_differences() {
             "legendary-egl-sync-treats-the-word-error-in-stderr-as-a-failure",
             "legendary-error-fixed-text",
             "legendary-force-uninstall-logs-a-runner-failure-as-an-installed-json-read-error",
+            "legendary-import-answers-no-empty-error",
             "legendary-import-error-lines-are-newline-joined",
             "legendary-install-logs-its-end",
             "legendary-install-memory-error-retry-reads-the-run-output",

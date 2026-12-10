@@ -3,14 +3,13 @@
 //! The run is under the app name's abort id with the per-game `import` log writer and no message prefix; it is not
 //! observed. The result is the run's own, with one change: every line of its stderr that contains `ERROR:` is
 //! appended to `error`, each after a newline (the TS joined them with no separator, so two errors ran together:
-//! `legendary-import-error-lines-are-newline-joined`), and `error` is then always set, an empty text when the import went well. A non-empty `error` is logged
+//! `legendary-import-error-lines-are-newline-joined`), and `error` is set only when the text is not empty
+//! (`legendary-import-answers-no-empty-error`: the TS answered an empty text for an import that went well). A non-empty `error` is logged
 //! (`Failed to import <app>: <error>`).
 //!
 //! What the TS did right after the run stays in the TS caller until 91.1 (`golden/flows/deltas.json`,
-//! `import-post-steps-run-in-ts`): adding the desktop shortcuts, which it did whether or not the import worked.
-//!
-//! Quirks copied as the TypeScript has them (todo in `.planning/todos/pending`): the shortcuts are added even for an
-//! import that failed, and `error` is the empty text rather than absent for one that did not.
+//! `import-post-steps-run-in-ts`): adding the desktop shortcuts, which the router's `importGame` now does only for an
+//! import that answers no `error` (91.2-11).
 
 use std::sync::Arc;
 
@@ -79,7 +78,9 @@ pub async fn import_game(
             ),
         );
     }
-    res.error = Some(error);
+    // `error` is set only when there is one (`legendary-import-answers-no-empty-error`): a clean import answers no key,
+    // where the TS answered an empty text a caller testing `'error' in res` read as a failure.
+    res.error = (!error.is_empty()).then_some(error);
     Ok(res)
 }
 
