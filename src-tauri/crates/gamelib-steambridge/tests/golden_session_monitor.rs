@@ -68,8 +68,9 @@ const SESSION_MONITOR_FLOOR: usize = 45;
 // STAGE CONSTANTS BEGIN: the only block that differs between the three tasks' commits (96.2-03 grew the replayed set
 // task by task); the end state is what stands.
 
-/// The cases this file replays at this stage of 96.2-03.
+/// The cases this file replays: 24.
 const REPLAYED: &[&str] = &[
+    "all-exit-stops-once",
     "bridge-start-match-exit",
     "empty-listing-stays-starting",
     "install-outside-bottle-starts-nothing",
@@ -78,21 +79,25 @@ const REPLAYED: &[&str] = &[
     "launcher-exits-and-finds-the-game-matches",
     "launcher-exits-before-match-stops",
     "listing-read-fails",
+    "long-session-records-runs-for-me",
     "no-match-backs-off-after-ten-minutes",
     "no-match-stays-starting",
     "non-macos-starts-nothing",
     "phase-probe-starting-and-running",
     "ps-falls-back-to-pgrep",
     "ps-unavailable-after-20-failures",
+    "raise-on-first-match-only",
     "sibling-bottle-process-never-matches",
     "steam-client-binary-never-matches",
+    "stop-all-silent",
+    "stopped-by-stop-no-onstopped",
+    "superseded-no-onstopped",
     "two-processes-one-exits-still-running",
     "windows-path-form-matches-case-insensitively",
 ];
 
-/// The cases of the family that wait on a later task or plan, with the one that replays each.
+/// The cases of the family that wait on a later plan, with the plan that replays each: 21.
 const PENDING: &[(&str, &str)] = &[
-    ("all-exit-stops-once", "task 3 of 96.2-03"),
     ("deadline-cancelled-by-first-match", "96.2-05"),
     ("deadline-cancelled-launch-error", "96.2-05"),
     ("deadline-cancelled-launcher-exited", "96.2-05"),
@@ -105,8 +110,6 @@ const PENDING: &[(&str, &str)] = &[
     ("deadline-kill-fails-effects-go-on", "96.2-05"),
     ("deadline-monitor-unavailable-stands-down", "96.2-05"),
     ("deadline-superseded-by-a-new-arm", "96.2-05"),
-    ("long-session-records-runs-for-me", "task 3 of 96.2-03"),
-    ("raise-on-first-match-only", "task 3 of 96.2-03"),
     ("server-blip-under-4-ticks-ignored", "96.2-04"),
     (
         "server-gone-callback-throws-and-the-loop-runs-on",
@@ -117,7 +120,6 @@ const PENDING: &[(&str, &str)] = &[
     ("server-lookup-rejects-is-warned-and-retried", "96.2-04"),
     ("server-lookup-retried-every-three-ticks", "96.2-04"),
     ("server-pid-learned-once", "96.2-04"),
-    ("stop-all-silent", "task 3 of 96.2-03"),
     (
         "stop-bottle-stop-fails-still-stops-helper-and-monitor",
         "96.2-06",
@@ -126,30 +128,23 @@ const PENDING: &[(&str, &str)] = &[
     ("stop-bridge-session-own-bottle", "96.2-06"),
     ("stop-ends-a-pending-starting-monitor", "96.2-06"),
     ("stop-with-nothing-running-answers-false", "96.2-06"),
-    ("stopped-by-stop-no-onstopped", "task 3 of 96.2-03"),
-    ("superseded-no-onstopped", "task 3 of 96.2-03"),
 ];
 
-/// How many pending cases each task or plan takes.
-const PENDING_BY_PLAN: [(&str, usize); 4] = [
-    ("96.2-04", 7),
-    ("96.2-05", 9),
-    ("96.2-06", 5),
-    ("task 3 of 96.2-03", 6),
-];
+/// How many pending cases each plan takes: the server watch (96.2-04), the launch deadline (96.2-05) and Stop (96.2-06).
+const PENDING_BY_PLAN: [(&str, usize); 3] = [("96.2-04", 7), ("96.2-05", 9), ("96.2-06", 5)];
 
 /// Every op the replayed cases record, with the number of steps recorded for it.
 const OPS: [(&str, usize); 6] = [
-    ("start", 18),
-    ("tick", 40),
+    ("start", 26),
+    ("tick", 58),
     ("launcherExited", 4),
-    ("phase", 12),
-    ("stop", 1),
-    ("stopAll", 0),
+    ("phase", 13),
+    ("stop", 2),
+    ("stopAll", 1),
 ];
 
 /// The steps replayed: all of the replayed cases' steps.
-const STEPS_REPLAYED: usize = 75;
+const STEPS_REPLAYED: usize = 104;
 
 // STAGE CONSTANTS END
 
