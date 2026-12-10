@@ -39,6 +39,8 @@ pub mod launch;
 /// The bridge arm of the process monitor: polls `ps` for the game's own processes and reports their start and end
 /// (96.2-03).
 pub mod monitor;
+/// The session's wire ops: the launch, the Stop and the phase query (96.2-11).
+pub mod ops;
 /// The ports the monitor runs against: the process listing, the window raiser and the play-session record (96.2-03).
 pub mod ports;
 /// The per-appId registry of live sessions, with a generation id and a registrant each (96.2-01).

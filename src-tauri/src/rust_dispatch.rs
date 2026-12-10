@@ -214,6 +214,7 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::SteambridgePlaceShim => rpc_steambridge_place_shim(args),
         RustInvokeChannel::SteambridgeRedistInstall => rpc_steambridge_redist_install(args),
         RustInvokeChannel::SteambridgeResolveLaunchExe => rpc_steambridge_resolve_launch_exe(args),
+        RustInvokeChannel::SteambridgeSessionPhase => rpc_steambridge_session_phase(args),
         RustInvokeChannel::SteambridgeUninstall => rpc_steambridge_uninstall(args),
         RustInvokeChannel::SteambridgeUpdate => rpc_steambridge_update(args),
         RustInvokeChannel::SteambridgeVerify => rpc_steambridge_verify(args),

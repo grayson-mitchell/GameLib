@@ -1367,6 +1367,16 @@ pub(crate) fn rpc_steambridge_resolve_launch_exe(args: &[Value]) -> Result<Value
     run_op("steambridge_resolve_launch_exe", args)
 }
 
+/// `steambridge_session_phase`: the phase of one app's live bridged launch session (96.2-11, Pitfall 8: what the TypeScript
+/// sync readers of the monitor phase await once the bridge monitor is Rust's). Answers `{ phase: 'starting' | 'running' |
+/// null }`, `null` for an app with no session. The generated decode runs first (the shape zod sent); the crate decodes
+/// strictly again and refuses anything but a one to ten digit appId. Before the boot it answers `steambridge:not-ready`;
+/// once shutdown began `steambridge:shutting-down`.
+pub(crate) fn rpc_steambridge_session_phase(args: &[Value]) -> Result<Value, String> {
+    SteambridgeSessionPhaseArgs::from_args(args)?;
+    run_op("steambridge_session_phase", args)
+}
+
 /// `steambridge_uninstall`: uninstalls a bridge game (95.3-07). The generated decode runs first (the shape zod
 /// sent); the crate decodes strictly again, runs the app's own per-game bottle removal through the engine's guarded
 /// op (the bottle is never an argument), then, for a removed or absent bottle, the owner's observation. Answers
@@ -3143,6 +3153,69 @@ mod tests {
         );
         assert_eq!(rpc_steambridge_helper_stop(&[]), bad);
         gamelib_steambridge::helper::reset_for_test();
+    }
+
+    /// 96.2-11: `steambridge_session_phase` over the wire from the shell's handler. The generated decode refuses a
+    /// malformed payload before the crate, the handler answers `not-ready` until the session context is installed, and
+    /// then answers the registry's phase: `null` with no session, `starting` and `running` as the session advances.
+    #[test]
+    fn steambridge_session_phase_refuses_malformed_waits_for_the_boot_and_answers_the_phase() {
+        use gamelib_steambridge::bottle::BottleFacts;
+        use gamelib_steambridge::session::registry::Phase;
+        let _turn = turn();
+        gamelib_steambridge::session::reset_for_test();
+        let home = fictional_home();
+        gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(home.as_path(), json!({}))));
+        // The generated decode alone refuses a shape zod would not have sent.
+        for args in [
+            vec![],
+            vec![json!({})],
+            vec![json!({ "appId": 7 })],
+            vec![Value::Null],
+        ] {
+            assert!(
+                SteambridgeSessionPhaseArgs::from_args(&args).is_err(),
+                "{args:?}"
+            );
+            assert_eq!(
+                rpc_steambridge_session_phase(&args),
+                Err("steambridge_session_phase:bad-args".to_string()),
+                "{args:?}"
+            );
+        }
+        // A member the generated struct ignores is the crate's strict decode.
+        assert_eq!(
+            rpc_steambridge_session_phase(&[json!({ "appId": "1", "extra": true })]),
+            Err("steambridge_session_phase:bad-args".to_string())
+        );
+        let ask = || rpc_steambridge_session_phase(&[json!({ "appId": "206060" })]);
+        assert_eq!(
+            ask(),
+            Err(gamelib_steambridge::ops::NOT_READY.to_string()),
+            "before the session context is installed"
+        );
+
+        let session = Arc::new(SessionCtx::new(gamelib_core::shutdown::Shutdown::new()));
+        gamelib_steambridge::session::install_for_test(session.clone());
+        assert_eq!(ask(), Ok(json!({ "phase": null })), "no session");
+        let generation = session
+            .registry
+            .begin(
+                &session.shutdown,
+                "206060",
+                "GameLibSteamBridge-206060",
+                BottleFacts::default(),
+            )
+            .generation;
+        assert!(session
+            .registry
+            .set_phase("206060", generation, Phase::Starting));
+        assert_eq!(ask(), Ok(json!({ "phase": "starting" })));
+        assert!(session
+            .registry
+            .set_phase("206060", generation, Phase::Running));
+        assert_eq!(ask(), Ok(json!({ "phase": "running" })));
+        gamelib_steambridge::session::reset_for_test();
     }
 
     /// An engine that records its ops and answers a CrossOver bin dir and a successful kill.

@@ -90,6 +90,7 @@ import {
   RUST_STEAMBRIDGE_PLAY_HERE,
   RUST_STEAMBRIDGE_REDIST_INSTALL,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
+  RUST_STEAMBRIDGE_SESSION_PHASE,
   RUST_STEAMBRIDGE_UNINSTALL,
   RUST_STEAMBRIDGE_UPDATE,
   RUST_STEAMBRIDGE_VERIFY,
@@ -1467,6 +1468,13 @@ export const rustInvokeArgs = {
   ]),
   [RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE]: z.tuple([
     z.object({ appId: steamlaunchAppId, offline: z.boolean() }).strict()
+  ]),
+  // Phase 96.2 (96.2-11): the phase of one app's live bridged launch session, what the TS sync readers of the monitor phase
+  // await once the bridge monitor is Rust's (Pitfall 8). `appId` is bounded text; the crate re-decodes it strictly and refuses
+  // anything but one to ten digits (`bad-args`). Answers `{ phase: 'starting' | 'running' | null }`. `.strict()`: an unknown
+  // member is refused.
+  [RUST_STEAMBRIDGE_SESSION_PHASE]: z.tuple([
+    z.object({ appId: steamsvcText(64) }).strict()
   ]),
   // Phase 95.3 (95.3-07): the bridge uninstall. `appId` is bounded text, not a digit pattern: a non-numeric id reaches the
   // engine's name guard and answers `error`, as the TS did. The bottle is never an argument (the engine derives

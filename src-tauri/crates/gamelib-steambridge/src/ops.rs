@@ -36,6 +36,7 @@ use crate::maintenance::verify::{self, VerifyArgs};
 use crate::place::{self, PlaceArgs};
 use crate::ports::BridgeCtx;
 use crate::redist::{self, RedistInstallArgs};
+use crate::session::ops::{self as session_ops, SESSION_PHASE_OP};
 
 /// Every op, sorted: the `steambridge_*` rustInvoke channels (`RUST_STEAMBRIDGE_*` in
 /// `sidecarTransport.ts`), one for one.
@@ -55,6 +56,7 @@ pub const OPS: &[&str] = &[
     "steambridge_play_here",
     "steambridge_redist_install",
     "steambridge_resolve_launch_exe",
+    "steambridge_session_phase",
     "steambridge_uninstall",
     "steambridge_update",
     "steambridge_verify",
@@ -124,6 +126,7 @@ fn route(op: &str, ctx: &BridgeCtx, args: &[Value]) -> Result<Value, String> {
         HELPER_ENSURE_OP => helper_ops::ensure_op(args),
         OTHER_SESSION_OP => helper_ops::other_session_op(args),
         PLAY_HERE_OP => helper_ops::play_here_op(args),
+        SESSION_PHASE_OP => session_ops::session_phase_op(args),
         "steambridge_install" => {
             let a: InstallArgs = decode(op, args)?;
             install::install_op(ctx, &a)
@@ -242,7 +245,7 @@ mod tests {
     const VERIFY_OP: &str = "steambridge_verify";
 
     #[test]
-    fn the_op_list_is_sorted_and_names_all_eighteen_ops() {
+    fn the_op_list_is_sorted_and_names_all_nineteen_ops() {
         assert_eq!(
             OPS,
             &[
@@ -261,6 +264,7 @@ mod tests {
                 PLAY_HERE_OP,
                 REDIST_OP,
                 OP,
+                SESSION_PHASE_OP,
                 UNINSTALL_OP,
                 UPDATE_OP,
                 VERIFY_OP

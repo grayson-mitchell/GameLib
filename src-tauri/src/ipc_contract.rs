@@ -181,6 +181,7 @@ pub(crate) enum RustInvokeChannel {
     SteambridgePlayHere,
     SteambridgeRedistInstall,
     SteambridgeResolveLaunchExe,
+    SteambridgeSessionPhase,
     SteambridgeUninstall,
     SteambridgeUpdate,
     SteambridgeVerify,
@@ -444,6 +445,7 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteambridgePlayHere,
         RustInvokeChannel::SteambridgeRedistInstall,
         RustInvokeChannel::SteambridgeResolveLaunchExe,
+        RustInvokeChannel::SteambridgeSessionPhase,
         RustInvokeChannel::SteambridgeUninstall,
         RustInvokeChannel::SteambridgeUpdate,
         RustInvokeChannel::SteambridgeVerify,
@@ -707,6 +709,7 @@ impl RustInvokeChannel {
             "steambridge_play_here" => Some(RustInvokeChannel::SteambridgePlayHere),
             "steambridge_redist_install" => Some(RustInvokeChannel::SteambridgeRedistInstall),
             "steambridge_resolve_launch_exe" => Some(RustInvokeChannel::SteambridgeResolveLaunchExe),
+            "steambridge_session_phase" => Some(RustInvokeChannel::SteambridgeSessionPhase),
             "steambridge_uninstall" => Some(RustInvokeChannel::SteambridgeUninstall),
             "steambridge_update" => Some(RustInvokeChannel::SteambridgeUpdate),
             "steambridge_verify" => Some(RustInvokeChannel::SteambridgeVerify),
@@ -972,6 +975,7 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteambridgePlayHere => "steambridge_play_here",
             RustInvokeChannel::SteambridgeRedistInstall => "steambridge_redist_install",
             RustInvokeChannel::SteambridgeResolveLaunchExe => "steambridge_resolve_launch_exe",
+            RustInvokeChannel::SteambridgeSessionPhase => "steambridge_session_phase",
             RustInvokeChannel::SteambridgeUninstall => "steambridge_uninstall",
             RustInvokeChannel::SteambridgeUpdate => "steambridge_update",
             RustInvokeChannel::SteambridgeVerify => "steambridge_verify",
@@ -4661,6 +4665,19 @@ impl SteambridgeResolveLaunchExeArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "steambridge_resolve_launch_exe:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "steambridge_resolve_launch_exe:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteambridgeSessionPhaseArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+}
+
+impl SteambridgeSessionPhaseArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steambridge_session_phase:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steambridge_session_phase:bad-args".to_string())
     }
 }
 
