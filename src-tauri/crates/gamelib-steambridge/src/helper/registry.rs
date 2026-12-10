@@ -12,7 +12,6 @@
 //!
 //! Secret hygiene (T-28-04): the entry holds the per-spawn secret and derives no formatting trait.
 
-use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use tokio_util::sync::CancellationToken;
@@ -94,10 +93,11 @@ impl Entry {
     }
 }
 
-/// The map of running helpers, one entry per appId.
+/// The map of running helpers, one entry per appId. It keeps insertion order, as the TS `Map` did, so
+/// [`Registry::stop_all`] stops the helpers in the order they were started (the recorded `shutdownAll` order).
 #[derive(Default)]
 pub struct Registry {
-    map: Mutex<HashMap<String, Arc<Entry>>>,
+    map: Mutex<Vec<(String, Arc<Entry>)>>,
 }
 
 impl Registry {
@@ -106,13 +106,13 @@ impl Registry {
         Registry::default()
     }
 
-    fn lock(&self) -> MutexGuard<'_, HashMap<String, Arc<Entry>>> {
+    fn lock(&self) -> MutexGuard<'_, Vec<(String, Arc<Entry>)>> {
         self.map.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     /// The entry for `app_id`, if one is registered.
     pub fn get(&self, app_id: &str) -> Option<Arc<Entry>> {
-        self.lock().get(app_id).cloned()
+        find(&self.lock(), app_id).cloned()
     }
 
     /// The entry for `app_id`, or the one `make` builds and inserts, as one critical section (D-51-01: a live
@@ -124,11 +124,11 @@ impl Registry {
         make: impl FnOnce() -> Arc<Entry>,
     ) -> (Arc<Entry>, bool) {
         let mut map = self.lock();
-        if let Some(existing) = map.get(app_id) {
+        if let Some(existing) = find(&map, app_id) {
             return (existing.clone(), false);
         }
         let entry = make();
-        map.insert(app_id.to_string(), entry.clone());
+        map.push((app_id.to_string(), entry.clone()));
         (entry, true)
     }
 
@@ -136,9 +136,9 @@ impl Registry {
     /// drop a newer entry for the same appId.
     pub fn remove_if_same(&self, app_id: &str, entry: &Arc<Entry>) -> bool {
         let mut map = self.lock();
-        match map.get(app_id) {
-            Some(held) if Arc::ptr_eq(held, entry) => {
-                map.remove(app_id);
+        match map.iter().position(|(id, _)| id == app_id) {
+            Some(at) if Arc::ptr_eq(&map[at].1, entry) => {
+                map.remove(at);
                 true
             }
             _ => false,
@@ -148,7 +148,12 @@ impl Registry {
     /// Stops the helper for `app_id`: removes its entry, fires its stop token (the spawner ends the child) and
     /// logs it. `false` and nothing else for an appId with no entry.
     pub fn stop(&self, app_id: &str) -> bool {
-        let removed = self.lock().remove(app_id);
+        let removed = {
+            let mut map = self.lock();
+            map.iter()
+                .position(|(id, _)| id == app_id)
+                .map(|at| map.remove(at).1)
+        };
         match removed {
             Some(entry) => {
                 stop_entry(&entry);
@@ -165,7 +170,7 @@ impl Registry {
 
     /// Stops every helper; the number stopped.
     pub fn stop_all(&self) -> usize {
-        let drained: Vec<Arc<Entry>> = self.lock().drain().map(|(_, e)| e).collect();
+        let drained: Vec<Arc<Entry>> = self.lock().drain(..).map(|(_, e)| e).collect();
         for entry in &drained {
             stop_entry(entry);
         }
@@ -178,6 +183,10 @@ impl Registry {
         let port = entry.snapshot().port?;
         Some((port, entry.secret().to_string()))
     }
+}
+
+fn find<'a>(map: &'a [(String, Arc<Entry>)], app_id: &str) -> Option<&'a Arc<Entry>> {
+    map.iter().find(|(id, _)| id == app_id).map(|(_, e)| e)
 }
 
 fn stop_entry(entry: &Entry) {
