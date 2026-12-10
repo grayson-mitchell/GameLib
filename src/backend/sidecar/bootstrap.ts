@@ -24,7 +24,6 @@ import { existsSync, renameSync } from 'graceful-fs'
 import { join } from 'node:path'
 import Backend from 'i18next-fs-backend'
 import i18next from 'i18next'
-import { createInstalledJsonWatcher } from './installedJsonWatcher'
 import { createAppShellState } from './appShellFlowRegistration'
 import { createStoreEmbedSeam } from '../store/storeEmbedSeam'
 import { removeLegacyZoomData } from './legacyZoomDataCleanup'
@@ -60,9 +59,7 @@ import type {
 // `sidecar/createStores` already imports `playtimeSyncQueue` from this exact
 // module, so this is a second binding onto an already-resident singleton, not a new edge.
 // Block G (todo 2026-09-06, quick-260908-wk0). Adds NO new module to the sidecar bundle:
-// `bootstrap.ts` already imports `./installedJsonWatcher` at its own line 39, and
-// `installedJsonWatcher.ts` already reaches the manager table through its injected deps --
-// so this is a second binding onto an already-resident singleton, strictly stronger than the
+// this is a second binding onto an already-resident singleton, strictly stronger than the
 // `./handlers`-transitive route (`runnerMiscFlowRegistration.ts:92`,
 // `installFlowRegistration.ts:125`, `appShellFlowRegistration.ts:164` all also import it), not a
 // new edge.
@@ -312,7 +309,6 @@ export const BOOT_STEP_NAMES = [
   'online-monitor',
   'anticheat-listener',
   'releases-fetch',
-  'installed-json-watcher',
   'playtime-lock-clear',
   'legacy-zoom-cleanup',
   'store-user-reconcile',
@@ -378,8 +374,8 @@ interface BootState {
    */
   outboundHttp: OutboundHttpTracker | null
   /**
-   * This boot's shell instances ('app-shell-state' step), read by 'register-handlers' and
-   * 'installed-json-watcher'. Held here, not on `BootServices`: no handler reads it after boot.
+   * This boot's shell instances ('app-shell-state' step), read by 'register-handlers'. Held here, not on
+   * `BootServices`: no handler reads it after boot.
    */
   shellState: ShellState | null
   /**
@@ -2376,18 +2372,11 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
     },
     {
       name: 'app-shell-state',
-      // No I/O, no timer, no watcher at construction: the tray timer and the debounce arm lazily
-      // on the boot clock (unref'd), the watcher opens only when 'installed-json-watcher' starts it.
+      // No I/O, no timer, no watcher at construction: the tray timer arms lazily on the boot clock (unref'd).
       run: (ctx, _io, state) => {
         const services = requireServices(state)
         state.shellState = {
           appShell: createAppShellState({ clock: ctx.clock }),
-          installedJson: createInstalledJsonWatcher({
-            clock: ctx.clock,
-            managers: services.managers,
-            paths: services.paths,
-            sendFrontendMessage: requireHost(state).sendFrontendMessage
-          }),
           storeEmbed: createStoreEmbedSeam()
         }
       }
@@ -2611,43 +2600,7 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
         }
       }
     },
-    {
-      name: 'installed-json-watcher',
-      run: (_ctx, _io, state) => {
-        // Block C — the `installed.json` watcher (Phase 35 plan 35-10, REQ-35-16). Ports
-        // `main.ts:1036-1048`, an Electron-only module-scope side effect that the sidecar never
-        // inherited: plan 35-01's D-17 census found ZERO import edges from the sidecar into
-        // `main.ts`, so under Tauri nothing refreshed the in-memory `installedGames` map and
-        // `legendary sync-saves` computed save paths against a stale view. See
-        // `installedJsonWatcher.ts` for the full mechanism, the debounce rationale and teardown.
-        //
-        // Placement: after Block B and immediately before READY_SENTINEL, so the existence check runs
-        // once the app-data path shim is fully resolved rather than at module load — a fresh profile
-        // has no `installed.json` until legendary first writes one, which is exactly what `main.ts`'s
-        // own `existsSync` guard is for. Idempotence is owned by the watcher module itself (a second
-        // start returns `false`), so this call site deliberately carries no extra flag of its own.
-        //
-        // JEST GUARD, and it is load-bearing rather than cosmetic. `legendaryInstalled` resolves to
-        // the developer's REAL `~/Library/Application Support/gamelib/legendaryConfig/installed.json`
-        // in any suite that calls `init()` without a homedir override — and most do not. Opening a
-        // real `fs.watch` there leaks a libuv handle into the Jest worker, which then parks in
-        // `uv__io_poll` and never exits: measured directly during this plan's mutation testing, where
-        // an orphaned watch handle hung the run outright instead of failing it. `JEST_WORKER_ID` is
-        // Jest's own zero-config signal (always set in a worker, never set for the real Tauri sidecar
-        // process), mirroring `handlers.ts:145`'s existing use of it for the same class of problem —
-        // under real Tauri this is unconditionally false and the watcher always arms.
-        if (process.env.JEST_WORKER_ID === undefined) {
-          try {
-            requireShellState(state).installedJson.start()
-          } catch (error) {
-            logWarning(
-              `[bootstrap] installedJson.start() failed: ${error}`,
-              LogPrefix.Backend
-            )
-          }
-        }
-      }
-    },
+    // 91.2-28: the Rust watcher (legendary_watch) is the only installed.json watcher; the TS file goes in 91.2-14.
     {
       name: 'playtime-lock-clear',
       run: (_ctx, _io, state) => {

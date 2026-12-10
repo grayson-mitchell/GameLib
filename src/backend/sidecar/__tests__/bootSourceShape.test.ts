@@ -72,6 +72,9 @@ describe('bootstrap.ts source shape (D-08)', () => {
     expect(positions.every((position) => position >= 0)).toBe(true)
     expect([...positions].sort((a, b) => a - b)).toEqual(positions)
     expect(new Set(names).size).toBe(names.length)
+    // 91.2-28 (research Pitfall 3): Rust's legendary_watch is the only installed.json watcher, so no TS step opens one.
+    expect(names).not.toContain('installed-json-watcher')
+    expect(strippedBootstrap).not.toContain('createInstalledJsonWatcher')
   })
 })
 

@@ -10,7 +10,6 @@
  * see the whole `BootServices`.
  */
 import type { AppShellState } from '../sidecar/appShellFlowRegistration'
-import type { InstalledJsonWatcher } from '../sidecar/installedJsonWatcher'
 import type { StoreEmbedSeamHolder } from '../store/storeEmbedSeam'
 import type { StoreRegistry } from 'backend/stores/storeRegistry'
 import type { StoreRoot } from 'backend/stores/storeRoot'
@@ -268,13 +267,12 @@ export interface SteamLibraryStateDeps {
 
 /**
  * The sidecar shell's per-boot instances (66.4-16, D-05), built by the 'app-shell-state' boot step:
- * the app-shell flags/timers/wake-lock ids, the installed.json watcher and the store-embed seam
- * holder. Carried beside `BootServices` (not on it): only 'register-handlers' and
- * 'installed-json-watcher' read it.
+ * the app-shell flags/timers/wake-lock ids and the store-embed seam holder (91.2-28: the TS installed.json watcher is
+ * gone, Rust's legendary_watch is the only one). Carried beside `BootServices` (not on it): only 'register-handlers'
+ * reads it.
  */
 export interface ShellState {
   appShell: AppShellState
-  installedJson: InstalledJsonWatcher
   storeEmbed: StoreEmbedSeamHolder
 }
 
