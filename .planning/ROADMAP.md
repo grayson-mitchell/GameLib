@@ -2025,7 +2025,7 @@ Plans:
   3. The quit dialog's `isBridgeHosting` answer comes from Rust
   4. The helper TypeScript is deleted or reduced to thin `rustInvoke` shims tagged with a later sub-phase
 
-**Plans:** 5/26 plans executed in 12 waves (planning decisions 2026-12-10: record -> port -> delete; two lanes, the TS recorders and the Rust helper, joined at the ops; the launch and session recorders run after the helper cutover so their goldens hold the Rust helper calls; bottled-Steam recording is 96.3's; every row still `deletedBy: 96` is re-dated to 96.4 as an upper bound)
+**Plans:** 6/26 plans executed in 12 waves (planning decisions 2026-12-10: record -> port -> delete; two lanes, the TS recorders and the Rust helper, joined at the ops; the launch and session recorders run after the helper cutover so their goldens hold the Rust helper calls; bottled-Steam recording is 96.3's; every row still `deletedBy: 96` is re-dated to 96.4 as an upper bound)
 
 Plans:
 **Wave 1**
@@ -2038,7 +2038,7 @@ Plans:
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [x] 96-05-PLAN.md — `ensureLaunchHelperReady` extracted; the `helper_ready` core arms recorded
-- [ ] 96-06-PLAN.md — `golden_helper_spawn`, the census relay contract, the bridge crate's `[Steam]` prefix and INFO lines
+- [x] 96-06-PLAN.md — `golden_helper_spawn`, the census relay contract, the bridge crate's `[Steam]` prefix and INFO lines
 - [ ] 96-07-PLAN.md — The Rust loopback probe, readiness machine, Steam wait and wait notice
 
 **Wave 4** *(blocked on Wave 3 completion)*
