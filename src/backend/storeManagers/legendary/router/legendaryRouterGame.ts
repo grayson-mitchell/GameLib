@@ -33,7 +33,6 @@ import {
   removeNonSteamGame,
   removeShortcuts as removeShortcutsUtil
 } from 'backend/humbleshortcuts/shortcuts'
-import { checkInstalledMacArch } from 'backend/macArch/recovery'
 import { isMac, isWindows } from 'backend/constants/environment'
 import { shutdownWine } from 'backend/utils'
 import { collectKnownInstalls } from 'backend/safety/knownInstalls'
@@ -43,12 +42,10 @@ import { trackedKill } from 'backend/launchrust/runner'
 import { bestEffortTrackedKill } from 'backend/storeManagers/storeManagerCommon/bestEffortKill'
 import { legendaryInstall, legendaryUpdate } from 'backend/legendaryrust/flows'
 import {
-  legendaryApplyMacArch,
   legendaryExtraInfo,
   legendaryForceUninstall,
   legendaryImport,
   legendaryMoveInstall,
-  legendaryRefreshInstalled,
   legendaryRepair,
   legendarySyncSaves,
   legendaryUninstall
@@ -178,8 +175,9 @@ export class LegendaryRouterGame implements Game {
   }
 
   /**
-   * The install in Rust (`legendary_install`, D-12). After a `done`, what acts on TS-owned state: the desktop shortcuts and, on
-   * macOS for a Mac install, the installed list refresh and the arch check. A rejected call rejects the install (D-13).
+   * The install in Rust (`legendary_install`, D-12). After a `done`, what acts on TS-owned state: the desktop shortcuts. The
+   * installed list refresh and the arch check of a Mac install are Rust's, inside the op (91.2-24, D-48 batch B). A rejected
+   * call rejects the install (D-13).
    */
   async install({
     path,
@@ -203,7 +201,7 @@ export class LegendaryRouterGame implements Game {
         ? { status: 'error' }
         : { status: 'error', error: answer.error }
     }
-    // A third-party launcher title (EA App, Ubisoft Connect) is recorded by Rust and has no shortcut or arch check.
+    // A third-party launcher title (EA App, Ubisoft Connect) is recorded by Rust and has no shortcut.
     if (gameInfo.thirdPartyManagedApp) return { status: 'done' }
     void this.addShortcuts().catch((error: unknown) =>
       logWarning(
@@ -211,42 +209,7 @@ export class LegendaryRouterGame implements Game {
         LogPrefix.Legendary
       )
     )
-    if (isMac && platformToInstall === 'Mac') {
-      // Fire-and-forget: never delays the done status (quick 261029-t39).
-      void this.checkMacArch(gameInfo).catch((error: unknown) =>
-        logWarning(
-          ['Could not check the arch of', this.appName, error],
-          LogPrefix.Legendary
-        )
-      )
-    }
     return { status: 'done' }
-  }
-
-  /** The macOS arch check of a fresh native install: the installed list is re-read in Rust, then the mirror's install is checked. */
-  private async checkMacArch(gameInfo: LegendaryGameInfo): Promise<void> {
-    await legendaryRefreshInstalled(this.deps)
-    const installed = this.getGameInfo().install
-    const installPath = installed.install_path
-    if (!installPath) return
-    await checkInstalledMacArch({
-      deps: this.deps,
-      runner: 'legendary',
-      appName: this.appName,
-      installPath,
-      executable: installed.executable,
-      title: gameInfo.title,
-      apply: (appName, verdict) => {
-        void legendaryApplyMacArch(this.deps, { appName, verdict }).catch(
-          (error: unknown) =>
-            logWarning(
-              ['Could not apply the arch verdict for', appName, error],
-              LogPrefix.Legendary
-            )
-        )
-      },
-      prompt: true
-    })
   }
 
   /** The update in Rust (`legendary_update`, D-12); a rejected call rejects the update (D-13). */

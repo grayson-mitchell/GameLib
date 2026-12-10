@@ -10,7 +10,6 @@
 import type { ManagerDeps } from 'backend/services/types'
 import type { GameSettings } from 'common/types'
 import {
-  RUST_LEGENDARY_APPLY_MAC_ARCH,
   RUST_LEGENDARY_CHANGE_INSTALL_PATH,
   RUST_LEGENDARY_EXTRA_INFO,
   RUST_LEGENDARY_FORCE_UNINSTALL,
@@ -399,42 +398,25 @@ describe('LegendaryRouterGame members', () => {
     expect(addShortcuts).not.toHaveBeenCalled()
   })
 
-  test('a Mac install of a native build refreshes the installed list and checks the arch, applying the verdict through Rust', async () => {
+  test('a Mac install of a native build makes no arch call and no installed refresh: Rust runs both inside the op, shortcuts stay', async () => {
     jest.replaceProperty(environment, 'isMac', true)
     const check = jest
       .spyOn(recovery, 'checkInstalledMacArch')
       .mockResolvedValue(undefined)
-    const r = rig({
-      [RUST_LEGENDARY_INSTALL]: { status: 'done' },
-      [RUST_LEGENDARY_REFRESH_INSTALLED]: null,
-      [RUST_LEGENDARY_APPLY_MAC_ARCH]: null
-    })
+    const r = rig({ [RUST_LEGENDARY_INSTALL]: { status: 'done' } })
     seed(r.mirror, [
       legendaryGameInfoFixture({
         app_name: APP,
         install: { install_path: '/g/f', executable: 'f.app', platform: 'Mac' }
       })
     ])
-    await r.game().install({ platformToInstall: 'Mac' } as never)
+    expect(
+      await r.game().install({ platformToInstall: 'Mac' } as never)
+    ).toEqual({ status: 'done' })
     await new Promise((resolve) => setImmediate(resolve))
-    expect(r.of(RUST_LEGENDARY_REFRESH_INSTALLED)).toHaveLength(1)
-    expect(check).toHaveBeenCalledTimes(1)
-    const args = check.mock.calls[0]?.[0]
-    expect(args).toMatchObject({
-      runner: 'legendary',
-      appName: APP,
-      installPath: '/g/f',
-      executable: 'f.app',
-      prompt: true
-    })
-    args?.apply(APP, '32')
-    await new Promise((resolve) => setImmediate(resolve))
-    expect(r.of(RUST_LEGENDARY_APPLY_MAC_ARCH)).toEqual([
-      {
-        channel: RUST_LEGENDARY_APPLY_MAC_ARCH,
-        args: [{ appName: APP, verdict: '32' }]
-      }
-    ])
+    expect(check).not.toHaveBeenCalled()
+    expect(r.calls.map((c) => c.channel)).toEqual([RUST_LEGENDARY_INSTALL])
+    expect(addShortcuts).toHaveBeenCalledTimes(1)
   })
 
   test('update sends legendary_update and maps its status', async () => {

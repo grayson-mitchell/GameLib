@@ -1,5 +1,4 @@
 import {
-  RUST_LEGENDARY_APPLY_MAC_ARCH,
   RUST_LEGENDARY_CHANGE_INSTALL_PATH,
   RUST_LEGENDARY_EXTRA_INFO,
   RUST_LEGENDARY_FORCE_UNINSTALL,
@@ -142,12 +141,4 @@ export async function legendaryRefreshInstalled(
   deps: RustInvokeDeps
 ): Promise<unknown> {
   return deps.requestRustInvoke(RUST_LEGENDARY_REFRESH_INSTALLED, [])
-}
-
-/** The Mac arch verdict's apply (`checkInstalledMacArch`'s `apply`): the verdict into Rust's entry and the stored library. Answers `null`. */
-export async function legendaryApplyMacArch(
-  deps: RustInvokeDeps,
-  request: Req<typeof RUST_LEGENDARY_APPLY_MAC_ARCH>
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_LEGENDARY_APPLY_MAC_ARCH, [request])
 }

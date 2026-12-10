@@ -240,7 +240,6 @@ export const SCHEDULE: readonly ScheduleRow[] = [
   libraryShim('legendaryGameInfo', 'RUST_LEGENDARY_GAME_INFO'),
   libraryShim('legendaryRefresh', 'RUST_LEGENDARY_REFRESH'),
   libraryShim('legendaryRefreshInstalled', 'RUST_LEGENDARY_REFRESH_INSTALLED'),
-  libraryShim('legendaryApplyMacArch', 'RUST_LEGENDARY_APPLY_MAC_ARCH'),
   // 91.2-11, D-42 wave G: the Epic `Game` and `LibraryManager` routers (thin, stateless, over the shims and the mirror). The Game is
   // built by the library router's `getGame`; the library router is constructed by `createStoreManagers`. They go with `getGame` (98).
   {
@@ -454,8 +453,7 @@ describe('legendaryShimSchedule', () => {
       ['legendaryExtraInfo', 98],
       ['legendaryGameInfo', 98],
       ['legendaryRefresh', 98],
-      ['legendaryRefreshInstalled', 98],
-      ['legendaryApplyMacArch', 98]
+      ['legendaryRefreshInstalled', 98]
     ])
     expect(scheduledKeys(SCHEDULE)).toContain(
       key(PROGRESS_FILE, 'registerLegendaryProgressListener')

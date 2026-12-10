@@ -6,7 +6,6 @@
  */
 import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
 import {
-  RUST_LEGENDARY_APPLY_MAC_ARCH,
   RUST_LEGENDARY_CHANGE_INSTALL_PATH,
   RUST_LEGENDARY_EXTRA_INFO,
   RUST_LEGENDARY_FORCE_UNINSTALL,
@@ -25,7 +24,6 @@ import {
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
 import {
-  legendaryApplyMacArch,
   legendaryChangeInstallPath,
   legendaryExtraInfo,
   legendaryForceUninstall,
@@ -166,12 +164,6 @@ const REQUEST_CASES: Array<{
     channel: RUST_LEGENDARY_REFRESH_INSTALLED,
     call: (d) => legendaryRefreshInstalled(d),
     args: []
-  },
-  {
-    name: 'legendaryApplyMacArch',
-    channel: RUST_LEGENDARY_APPLY_MAC_ARCH,
-    call: (d) => legendaryApplyMacArch(d, { ...app, verdict: '32' }),
-    args: [{ ...app, verdict: '32' }]
   }
 ]
 
@@ -208,7 +200,6 @@ describe('libraryShims', () => {
   it('the channel names are the wire names the crate answers', () => {
     expect(RUST_LEGENDARY_UNINSTALL).toBe('legendary_uninstall')
     expect(RUST_LEGENDARY_REFRESH_INSTALLED).toBe('legendary_refresh_installed')
-    expect(RUST_LEGENDARY_APPLY_MAC_ARCH).toBe('legendary_apply_mac_arch')
   })
 
   it('the schemas refuse a stray key and a platform the crate would refuse', () => {
