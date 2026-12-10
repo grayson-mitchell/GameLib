@@ -261,7 +261,9 @@ pub(crate) fn on_sidecar_ready_steamlib() {
 
 /// Sidecar stdout EOF (90.2-07, ruling 5, T-90.2-16): empties the owner's bridge-running set. The set mirrors the TS
 /// `bridgeLaunchesInFlight` and `bridgeLaunchBottles` tables, which died with the sidecar, so no `clear` can ever come
-/// for what it holds; left alone it would refuse a Mac Steam restart for the rest of the boot. Logs the count only.
+/// for what it holds; left alone it would refuse a Mac Steam restart for the rest of the boot. Only that set is
+/// emptied: the Rust session registry's own bridge-session set (96.2-10, plan-time decision Q5) stays, because a
+/// session outlives a dead sidecar and keeps refusing the restart while it runs. Logs the count only.
 /// Does nothing without an owner. Never blocks: one lock, no I/O.
 pub(crate) fn on_sidecar_eof_steamlib() {
     if let Some(owner) = facade::current() {
@@ -399,6 +401,46 @@ mod tests {
             Ok(json!({ "appId": "730", "running": true }))
         );
         assert_eq!(owner.running_bridged_app_id(), 730);
+        facade::reset_for_test();
+    }
+
+    /// 96.2-10 (Q5): the session's library port reaches the owner in process. A live session answers the Mac Steam restart
+    /// check with the TS set's appId beside it (the lowest of the union), a sidecar EOF empties the TS set only so the
+    /// session keeps refusing the restart, and `mark_failed` is the owner's own bridge-failed mark.
+    #[test]
+    fn a_session_flag_reaches_the_owner_and_survives_the_sidecar_eof() {
+        use gamelib_steambridge::session::ports::SessionLibrary;
+        use gamelib_steamlib::session::BridgeRunningOp;
+        let _turn = facade_turn();
+        let home = FakeHome::new("gamelib-steamlib-shell-");
+        let recording = Arc::new(Recording::default());
+        let owner = open_over(StoreHost::new(), &home, &recording).expect("owner installed");
+        owner.replace_entries(vec![game("206060")], PersistClass::Skip);
+        let library = gamelib_steambridge::prod::OwnerSessionLibrary::new(|| None);
+
+        library.set_running("206060", true);
+        assert_eq!(owner.running_bridged_app_id(), 206060);
+        owner.bridge_running("440", BridgeRunningOp::Set);
+        assert_eq!(
+            owner.running_bridged_app_id(),
+            440,
+            "the lowest of the union"
+        );
+
+        on_sidecar_eof_steamlib();
+        assert_eq!(
+            owner.running_bridged_app_id(),
+            206060,
+            "the sidecar's EOF forgot the TS set and kept the live session"
+        );
+        assert_eq!(library.title("206060"), "Test Game 206060");
+        assert_eq!(library.title("99"), "99");
+
+        tauri::async_runtime::block_on(library.mark_failed("206060"));
+        assert_eq!(owner.bridge_failed_ids(), vec!["206060".to_string()]);
+
+        library.set_running("206060", false);
+        assert_eq!(owner.running_bridged_app_id(), 0);
         facade::reset_for_test();
     }
 

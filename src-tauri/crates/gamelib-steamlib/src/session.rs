@@ -36,6 +36,11 @@
 //! the tables it mirrors it is per-boot: it is never persisted, and the shell empties it when the sidecar's stdout ends
 //! ([`Owner::clear_bridge_running`]), because the tables die with the sidecar.
 //!
+//! The bridge-session set (96.2-10, plan-time decision Q5) is the Rust session registry's own: the appIds of bridged
+//! sessions that are live in Rust. It sits beside the bridge-running set and [`Owner::running_bridged_app_id`] answers
+//! the lowest appId of the union. A sidecar EOF empties only the TS set, because a Rust session survives the sidecar:
+//! it keeps refusing a Mac Steam restart for as long as it runs.
+//!
 //! # An op that never arrives
 //!
 //! The registers make the ORDER of delivery irrelevant. They cannot recover a message that is lost: an
@@ -116,6 +121,11 @@ pub struct SessionFlags {
     /// The appIds of bridged games launched this boot that are still starting or running (ruling 5). Ordered, so the
     /// lowest is the first member. Never persisted.
     bridge_running: BTreeSet<u32>,
+    /// The appIds of bridged sessions the Rust session registry holds live (96.2-10, plan-time decision Q5). A set of its
+    /// own, beside `bridge_running`: the sidecar's EOF empties the TS set because the TS tables died with the sidecar,
+    /// but a Rust session outlives the sidecar, so [`SessionFlags::clear_bridge_running`] leaves this one alone. Never
+    /// persisted.
+    bridge_sessions: BTreeSet<u32>,
 }
 
 impl SessionFlags {
@@ -186,13 +196,34 @@ impl SessionFlags {
         Some(self.bridge_running.contains(&id))
     }
 
-    /// The lowest appId in the bridge-running set, or 0 when it is empty: the TS `runningBridgedAppId`'s answer, which
-    /// picks the lowest positive appId so the answer is deterministic.
-    pub fn running_bridged_app_id(&self) -> u32 {
-        self.bridge_running.first().copied().unwrap_or(0)
+    /// Sets (`live`) or clears `app_id` in the bridge-session set. `None` when `app_id` is not a positive numeric appId (the
+    /// set is then unchanged); otherwise whether the app is in the set after the call.
+    pub fn bridge_session_op(&mut self, app_id: &str, live: bool) -> Option<bool> {
+        let id = bridge_app_id(app_id)?;
+        if live {
+            self.bridge_sessions.insert(id);
+        } else {
+            self.bridge_sessions.remove(&id);
+        }
+        Some(self.bridge_sessions.contains(&id))
     }
 
-    /// Empties the bridge-running set and returns how many appIds it held.
+    /// The lowest appId of the union of the bridge-running set (the TS tables' mirror) and the bridge-session set (the Rust
+    /// session registry's), or 0 when both are empty: the TS `runningBridgedAppId`'s answer, which picks the lowest positive
+    /// appId so the answer is deterministic.
+    pub fn running_bridged_app_id(&self) -> u32 {
+        let ts = self.bridge_running.first().copied();
+        let rust = self.bridge_sessions.first().copied();
+        match (ts, rust) {
+            (Some(a), Some(b)) => a.min(b),
+            (Some(a), None) | (None, Some(a)) => a,
+            (None, None) => 0,
+        }
+    }
+
+    /// Empties the bridge-running set (the TS tables' mirror) and returns how many appIds it held. The bridge-session
+    /// set is left alone (96.2 plan-time decision Q5): a Rust session outlives a dead sidecar, so a sidecar EOF forgets
+    /// no live session and a Mac Steam restart stays refused while one runs.
     pub fn clear_bridge_running(&mut self) -> usize {
         let held = self.bridge_running.len();
         self.bridge_running.clear();
@@ -306,9 +337,17 @@ impl Owner {
         self.inner.lock().session.running_bridged_app_id()
     }
 
+    /// Sets (`live`) or clears `app_id` in the bridge-session set, the Rust session registry's own (96.2-10, Q5). `None`
+    /// when `app_id` is not a positive numeric appId; otherwise whether the app is in the set after the call. Nothing the
+    /// mirror holds changes and nothing is persisted, so `rev` does not move. [`Owner::running_bridged_app_id`] reads this
+    /// set and the TS one together.
+    pub fn bridge_session(&self, app_id: &str, live: bool) -> Option<bool> {
+        self.inner.lock().session.bridge_session_op(app_id, live)
+    }
+
     /// Empties the bridge-running set, returning how many appIds it held. The shell calls it when the sidecar's stdout
     /// ends: the TS tables the set mirrors died with the sidecar, so a set left behind would refuse a Mac Steam restart
-    /// for the rest of the boot.
+    /// for the rest of the boot. The bridge-session set is not touched (Q5): a Rust session outlives the sidecar.
     pub fn clear_bridge_running(&self) -> usize {
         self.inner.lock().session.clear_bridge_running()
     }

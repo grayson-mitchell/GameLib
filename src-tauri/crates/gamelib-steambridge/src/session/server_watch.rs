@@ -193,7 +193,7 @@ pub fn wine_server_pid_of(report: &ReapReport) -> Option<u32> {
 /// Runs `work` on a plain OS thread of its own and answers its result. The thread holds a registrant named `name` until
 /// `work` returns. `Err` carries a fixed word when the thread could not start or was lost. The one way a session task
 /// reaches the engine or a blocking pass: never `spawn_blocking`, whose pool thread has the runtime entered (96.1 CR-01).
-pub(super) fn off_runtime<T: Send + 'static>(
+pub(crate) fn off_runtime<T: Send + 'static>(
     shutdown: &Shutdown,
     name: &'static str,
     work: impl FnOnce() -> T + Send + 'static,

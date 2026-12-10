@@ -29,8 +29,9 @@ use gamelib_steambridge::ports::{BridgeCtx, BridgeEngine, BridgePaths};
 use gamelib_steambridge::prod::{
     BoundedWineLog, CatalogCopies, InProcessRedistDownload, InProcessScans, InProcessSteps,
     KnownFixRedistOptIn, OwnerBridgeStore, OwnerInstallLibrary, OwnerMaintenanceLibrary,
-    ProcHelperSpawner, ProcWineRunner, ShimLineForwarder, SteaminstallDepot,
-    SteaminstallMaintenance, SystemHelperClock,
+    OwnerSessionLibrary, ProcHelperSpawner, ProcWineRunner, ProdBottleControl, ProdHelperControl,
+    ProdRedistRun, ShimLineForwarder, SteaminstallDepot, SteaminstallMaintenance,
+    SystemHelperClock,
 };
 use gamelib_steambridge::redist::RedistCtx;
 use gamelib_steambridge::session::ports::{
@@ -886,6 +887,13 @@ fn session_ctx_over(frontend: Arc<dyn Frontend>, home: &Path) -> SessionCtx {
         .with_frontend(frontend)
         .with_user_home(home.to_path_buf())
         .with_engine(Arc::new(ShellBridgeEngine))
+        // The crate's own helper, bottle, redist and steamlib-owner code, in process (no rustInvoke hop).
+        .with_library(Arc::new(OwnerSessionLibrary::new(|| {
+            engine_dispatch::engine_ctx().cloned()
+        })))
+        .with_helper(Arc::new(ProdHelperControl::new(global().clone())))
+        .with_bottle(Arc::new(ProdBottleControl::new(global().clone())))
+        .with_redist(Arc::new(ProdRedistRun))
         .with_wine(Arc::new(ShellWineLaunch::production()))
         .with_sidecar(Arc::new(ShellSidecarFrames))
 }

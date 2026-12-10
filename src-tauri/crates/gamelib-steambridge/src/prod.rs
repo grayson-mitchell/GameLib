@@ -25,8 +25,9 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use gamelib_core::process::{PostExit, ProcSpec, SpecRunner};
+use gamelib_core::process::{BoxFuture, PostExit, ProcSpec, SpecRunner};
 use gamelib_core::shutdown::Shutdown;
+use gamelib_engine::ctx::EngineCtx;
 use gamelib_i18n::Catalog;
 use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_knownfix::reader::read_known_fix_profile;
@@ -48,15 +49,24 @@ use gamelib_wine::wine_cmd::WineHost;
 use serde_json::{json, Map, Value};
 use tokio_util::sync::CancellationToken;
 
+use crate::bottle::stop::{self as bottle_stop, StopAnswer};
+use crate::bottle::{settle as bottle_settle, BottleFacts};
+use crate::helper::ops::{ensure_guarded, ready_error_word};
 use crate::helper::ports::{
     HelperClock, HelperExit, HelperSpawner, OnExit, OnLine, Slept, SpawnRequest,
 };
+use crate::helper::ready::EnsureAnswer as ReadyAnswer;
+use crate::helper::secret::Secret;
 use crate::install::ports::{DepotInstall, InstallLibrary, InstallSteps};
 use crate::launch_exe::resolve_launch_exe;
 use crate::maintenance::ports::{Copies, MaintenanceDepot, MaintenanceLibrary};
 use crate::place::{place_shim, PlaceArgs};
 use crate::ports::{BridgeStore, PeScans, RedistDownload, RedistOptIn, WineOutcome, WineRunner};
 use crate::redist::{self, RedistInstallArgs};
+use crate::session::ports::{
+    BottleControl, EnsureAnswer, HelperControl, RedistRun, SessionLibrary,
+};
+use crate::session::server_watch::off_runtime;
 
 /// What a write answers when the owner is not installed yet.
 pub const NOT_READY: &str = "steambridge:not-ready";
@@ -714,6 +724,244 @@ impl HelperClock for SystemHelperClock {
 }
 
 // ---------------------------------------------------------------------------------------------
+// The bridged launch session's in-process ports (96.2-10)
+// ---------------------------------------------------------------------------------------------
+
+/// What a session port answers when its own work could not run: the thread that was to run it did not start or was
+/// lost. A fixed word, never a message.
+pub const SESSION_THREAD: &str = "steambridge:session-thread";
+
+/// What the ensure answers off macOS: nothing was spawned.
+pub const SESSION_NOT_MACOS: &str = "steambridge:not-macos";
+
+/// What the ensure answers when the readiness machine said ready and carried no usable port or secret.
+pub const SESSION_READY_INCOMPLETE: &str = "steambridge:ready-incomplete";
+
+/// The registrants the session's off-runtime port work holds on the shutdown registry while it runs.
+const ENSURE_REGISTRANT: &str = "steambridge-session-ensure";
+const KILL_REGISTRANT: &str = "steambridge-session-kill";
+const STOP_REGISTRANT: &str = "steambridge-session-stop";
+const SETTLE_CANCEL_REGISTRANT: &str = "steambridge-session-settle-cancel";
+
+/// [`SessionLibrary`] over the 89 owner and the engine's selection registry, in process (96.2-10).
+///
+/// The session's flag is the owner's bridge-session set, the Rust registry's own (plan-time decision Q5): a sidecar EOF
+/// empties the TypeScript set and leaves this one, so a session that outlives the sidecar keeps refusing a Mac Steam
+/// restart. The `steamlib_bridge_failed` mark is the owner's own. The selection label and the clear go to the engine
+/// context's registry directly (a lock and a log line, no engine op, so no thread is needed), looked up at the call so
+/// the boot order does not matter. A missing owner or engine reads as nothing to do.
+pub struct OwnerSessionLibrary {
+    engine: Box<dyn Fn() -> Option<Arc<EngineCtx>> + Send + Sync>,
+}
+
+impl OwnerSessionLibrary {
+    /// A library whose engine context is whatever `engine` answers at each call.
+    pub fn new(
+        engine: impl Fn() -> Option<Arc<EngineCtx>> + Send + Sync + 'static,
+    ) -> OwnerSessionLibrary {
+        OwnerSessionLibrary {
+            engine: Box::new(engine),
+        }
+    }
+}
+
+impl SessionLibrary for OwnerSessionLibrary {
+    fn mark_failed(&self, app_id: &str) -> BoxFuture<()> {
+        if numeric_app_id(app_id) {
+            if let Some(owner) = owner() {
+                owner.bridge_failed(app_id, BridgeFailedOp::Mark);
+            }
+        }
+        Box::pin(async {})
+    }
+
+    fn set_running(&self, app_id: &str, running: bool) {
+        if let Some(owner) = owner() {
+            // A refused appId (`None`) changes nothing; the session registry only ever holds numeric ones.
+            let _ = owner.bridge_session(app_id, running);
+        }
+    }
+
+    fn title(&self, app_id: &str) -> String {
+        // The library entry's title (the TypeScript `getGameInfo().title`), else the metadata entry's, else the appId.
+        let titled = |entry: Option<Json>| -> Option<String> {
+            entry?
+                .to_value()
+                .get("title")?
+                .as_str()
+                .map(str::to_string)
+                .filter(|title| !title.is_empty())
+        };
+        owner()
+            .and_then(|owner| {
+                titled(owner.get(app_id)).or_else(|| titled(owner.metadata_entry(app_id)))
+            })
+            .unwrap_or_else(|| app_id.to_string())
+    }
+
+    fn selection_label(&self, app_id: &str) -> Option<String> {
+        let engine = (self.engine)()?;
+        engine
+            .registry
+            .get_engine_selection(app_id)
+            .map(|selection| selection.log_label())
+    }
+
+    fn clear_selection(&self, app_id: &str) -> BoxFuture<()> {
+        if let Some(engine) = (self.engine)() {
+            // Not the quiet clear: the op the TypeScript called answered the sidecar's own view in its reply, so the
+            // change hook stayed quiet there. A clear the session makes has no reply to carry it, so the hook tells the
+            // sidecar's view (`engineSelectionChanged`).
+            engine
+                .registry
+                .clear_engine_selection(engine.log.as_deref(), app_id);
+        }
+        Box::pin(async {})
+    }
+}
+
+/// The readiness machine's answer as the launch reads it. A ready or fallback-identity answer carries the helper entry's
+/// own secret as a typed [`Secret`] (T-96-34); one that is not ready carries only its status word.
+fn session_answer(answer: ReadyAnswer) -> EnsureAnswer {
+    if !answer.ready {
+        return EnsureAnswer::NotReady {
+            status: answer.status.as_str().to_string(),
+        };
+    }
+    match (
+        answer.port,
+        answer.secret.as_deref().and_then(Secret::from_minted_hex),
+    ) {
+        (Some(port), Some(secret)) => EnsureAnswer::Ready {
+            status: answer.status,
+            port,
+            secret,
+        },
+        _ => EnsureAnswer::Rejected(SESSION_READY_INCOMPLETE),
+    }
+}
+
+/// One ensure call over the installed helper context, blocking: the readiness machine waits (up to 60 s for Steam), so
+/// the caller runs it on a plain thread.
+fn ensure_blocking(app_id: &str, offline: bool) -> EnsureAnswer {
+    let Some(ctx) = crate::helper::current() else {
+        return EnsureAnswer::Rejected(crate::ops::NOT_READY);
+    };
+    if ctx.platform != "darwin" {
+        return EnsureAnswer::Rejected(SESSION_NOT_MACOS);
+    }
+    if ctx.shutdown.token().is_cancelled() {
+        return EnsureAnswer::Rejected(crate::ops::SHUTTING_DOWN);
+    }
+    match ensure_guarded(&ctx, app_id, offline) {
+        Ok(answer) => session_answer(answer),
+        Err(error) => EnsureAnswer::Rejected(ready_error_word(error)),
+    }
+}
+
+/// [`HelperControl`] over the helper crate's own code, in process (96.2-10): the readiness ensure behind a fresh
+/// other-session guard, and the per-appId stop, with no `rustInvoke` hop. The ensure waits for Steam, so it runs on a plain
+/// OS thread of its own holding a registrant, and answers its future from there (never `spawn_blocking`, 96.1 CR-01).
+/// Before the helper context is installed it is rejected `steambridge:not-ready`; once shutdown began,
+/// `steambridge:shutting-down`.
+pub struct ProdHelperControl {
+    shutdown: Shutdown,
+}
+
+impl ProdHelperControl {
+    /// A control whose blocking work registers with `shutdown` (the app's, in the shell).
+    pub fn new(shutdown: Shutdown) -> ProdHelperControl {
+        ProdHelperControl { shutdown }
+    }
+}
+
+impl HelperControl for ProdHelperControl {
+    fn ensure(&self, app_id: &str, offline: bool) -> BoxFuture<EnsureAnswer> {
+        let app_id = app_id.to_string();
+        let work = off_runtime(&self.shutdown, ENSURE_REGISTRANT, move || {
+            ensure_blocking(&app_id, offline)
+        });
+        Box::pin(async move { work.await.unwrap_or(EnsureAnswer::Rejected(SESSION_THREAD)) })
+    }
+
+    fn stop(&self, app_id: &str) -> BoxFuture<bool> {
+        // A lookup, a token cancel and no wait (the child's end runs through gamelib-proc), so it needs no thread.
+        let stopped = crate::helper::current().is_some_and(|ctx| ctx.registry.stop(app_id));
+        Box::pin(async move { stopped })
+    }
+}
+
+/// [`BottleControl`] over the 96.1 stop and settle family, in process (96.2-10). Each call that reaches the engine (a
+/// `wineserver -k`, the reap) runs on a plain OS thread of its own holding a registrant and answers its future from
+/// there: the engine's synchronous dispatch answers `wrong-thread` on any thread with a runtime entered, a
+/// `spawn_blocking` pool thread included (96.1 CR-01). The settle's schedule only arms a timer and answers at once.
+/// Before the bottle context is installed every call is its own "nothing done" answer.
+pub struct ProdBottleControl {
+    shutdown: Shutdown,
+}
+
+impl ProdBottleControl {
+    /// A control whose blocking work registers with `shutdown` (the app's, in the shell).
+    pub fn new(shutdown: Shutdown) -> ProdBottleControl {
+        ProdBottleControl { shutdown }
+    }
+}
+
+impl BottleControl for ProdBottleControl {
+    fn kill(&self, app_id: &str, facts: &BottleFacts, timeout_ms: u64) -> BoxFuture<bool> {
+        let (app_id, facts) = (app_id.to_string(), facts.clone());
+        let work = off_runtime(&self.shutdown, KILL_REGISTRANT, move || {
+            crate::bottle::current()
+                .is_some_and(|ctx| bottle_stop::kill(&ctx, &app_id, &facts, timeout_ms))
+        });
+        Box::pin(async move { work.await.unwrap_or(false) })
+    }
+
+    fn stop(&self, app_id: &str, facts: &BottleFacts) -> BoxFuture<StopAnswer> {
+        let (app_id, facts) = (app_id.to_string(), facts.clone());
+        let work = off_runtime(
+            &self.shutdown,
+            STOP_REGISTRANT,
+            move || match crate::bottle::current() {
+                Some(ctx) => bottle_stop::stop(&ctx, &app_id, &facts),
+                None => StopAnswer::Refused(crate::ops::NOT_READY.to_string()),
+            },
+        );
+        Box::pin(async move {
+            work.await
+                .unwrap_or_else(|_| StopAnswer::Refused(SESSION_THREAD.to_string()))
+        })
+    }
+
+    fn settle_schedule(&self, app_id: &str, bottle: &str) -> bool {
+        crate::bottle::current()
+            .is_some_and(|ctx| bottle_settle::schedule(&ctx, app_id, bottle, None))
+    }
+
+    fn settle_cancel(&self, app_id: &str) -> BoxFuture<bool> {
+        let app_id = app_id.to_string();
+        let work = off_runtime(&self.shutdown, SETTLE_CANCEL_REGISTRANT, move || {
+            crate::bottle::current().is_none_or(|ctx| bottle_settle::cancel(&ctx, &app_id))
+        });
+        Box::pin(async move { work.await.unwrap_or(false) })
+    }
+}
+
+/// [`RedistRun`] over `redist::install_op`, in process (96.2-10): the launch's `{ appId, bottleSettings, allowLogon,
+/// wineserverBinDir? }` decoded as the op's own strict arguments and run over the installed redist context. It may run
+/// for minutes (it downloads), so the launch calls it on a plain thread. An argument that does not decode answers
+/// `steambridge:bad-args`; before the redist context is installed the op's own `steambridge_redist_install:not-ready`.
+pub struct ProdRedistRun;
+
+impl RedistRun for ProdRedistRun {
+    fn run(&self, args: &Value) -> Result<Value, String> {
+        let args: RedistInstallArgs =
+            serde_json::from_value(args.clone()).map_err(|_| INSTALL_BAD_ARGS.to_string())?;
+        redist::install_op(&args)
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
 // The bridged wine launcher's output (96.2-10)
 // ---------------------------------------------------------------------------------------------
 
@@ -1311,5 +1559,262 @@ mod tests {
             BoundedWineLog::open(dir.path()).is_none(),
             "a directory is not a log"
         );
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // The session's in-process ports (96.2-10)
+    // -----------------------------------------------------------------------------------------
+
+    use crate::bottle::BottleCtx;
+    use crate::ports::BridgeEngine;
+    use gamelib_engine::bottles::registry::EngineSelection;
+    use gamelib_engine::ctx::{EnginePaths, Platform};
+    use std::sync::Mutex;
+
+    const OWN_BOTTLE: &str = "GameLibSteamBridge-206060";
+
+    /// A scripted engine that refuses any call made from a thread with a tokio runtime entered, as the shell's
+    /// `dispatch_sync` does (`wrong-thread`, 96.1 CR-01), and records each op it answered.
+    #[derive(Default)]
+    struct StrictEngine {
+        answered: Mutex<Vec<String>>,
+    }
+
+    impl BridgeEngine for StrictEngine {
+        fn op(&self, op: &str, _args: Value) -> Result<Value, String> {
+            if tokio::runtime::Handle::try_current().is_ok() {
+                return Err(format!("{op}:wrong-thread"));
+            }
+            self.answered.lock().unwrap().push(op.to_string());
+            match op {
+                "engine_cx_resolve_bin_dir" => Ok(json!("/cx/bin")),
+                "engine_bottle_kill_wineserver" => Ok(json!(true)),
+                _ => Ok(json!(null)),
+            }
+        }
+    }
+
+    fn engine_over(root: &Path) -> Arc<EngineCtx> {
+        Arc::new(EngineCtx::new(
+            Arc::new(gamelib_store::host::StoreHost::new()),
+            Arc::new(gamelib_core::clock::SystemClock),
+            Platform::Linux,
+            EnginePaths {
+                app_folder: root.to_path_buf(),
+                user_data: root.to_path_buf(),
+                tools_path: root.join("tools"),
+                user_home: root.join("home"),
+                temp: root.join("temp"),
+            },
+            Shutdown::new(),
+        ))
+    }
+
+    /// 96.2-10: the readiness machine's answer reaches the launch as a typed secret, only when it is ready with a port and
+    /// a secret of the minted shape; anything else is a status word or a fixed rejection.
+    #[test]
+    fn the_session_answer_carries_a_typed_secret_only_for_a_ready_helper() {
+        let minted = crate::helper::secret::new_secret().unwrap();
+        let ready = |status, secret: Option<String>, port| ReadyAnswer {
+            status,
+            ready: true,
+            port,
+            secret,
+            error: None,
+        };
+        use crate::helper::ready::ReadyStatus;
+        match session_answer(ready(
+            ReadyStatus::Ready,
+            Some(minted.as_str().to_string()),
+            Some(40123),
+        )) {
+            EnsureAnswer::Ready {
+                status,
+                port,
+                secret,
+            } => {
+                assert_eq!(status, ReadyStatus::Ready);
+                assert_eq!(port, 40123);
+                assert_eq!(secret.as_str(), minted.as_str());
+            }
+            _ => panic!("a ready answer is Ready"),
+        }
+        match session_answer(ready(
+            ReadyStatus::FallbackIdentity,
+            Some(minted.as_str().to_string()),
+            Some(1),
+        )) {
+            EnsureAnswer::Ready { status, .. } => assert_eq!(status, ReadyStatus::FallbackIdentity),
+            _ => panic!("the identity fallback is ready too"),
+        }
+        for (secret, port) in [
+            (None, Some(1)),
+            (Some("not a secret".to_string()), Some(1)),
+            (Some(minted.as_str().to_string()), None),
+        ] {
+            assert!(matches!(
+                session_answer(ready(ReadyStatus::Ready, secret, port)),
+                EnsureAnswer::Rejected(SESSION_READY_INCOMPLETE)
+            ));
+        }
+        let waiting = ReadyAnswer {
+            status: ReadyStatus::SteamNotRunning,
+            ready: false,
+            port: None,
+            secret: None,
+            error: Some("Steam is not running".to_string()),
+        };
+        match session_answer(waiting) {
+            EnsureAnswer::NotReady { status } => assert_eq!(status, "steam-not-running"),
+            _ => panic!("a not-ready answer is NotReady"),
+        }
+    }
+
+    /// 96.2-10: before the helper context is installed the ensure is rejected `steambridge:not-ready`, and a stop is a
+    /// quiet no.
+    #[test]
+    fn the_production_helper_control_is_rejected_before_the_helper_context() {
+        let _turn = crate::helper::SLOT_TURN
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        crate::helper::reset_for_test();
+        let control = ProdHelperControl::new(Shutdown::new());
+        block_on(async {
+            assert!(matches!(
+                control.ensure("206060", false).await,
+                EnsureAnswer::Rejected(word) if word == crate::ops::NOT_READY
+            ));
+            assert!(!control.stop("206060").await);
+        });
+    }
+
+    /// A current-thread runtime for the tests that hold a slot turn (a std guard may not be held across an await).
+    fn block_on<T>(work: impl std::future::Future<Output = T>) -> T {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("a runtime")
+            .block_on(work)
+    }
+
+    /// 96.2-10: the stop family runs over the installed bottle context, every engine call on a plain thread (the strict
+    /// engine refuses a thread with a runtime entered), and each call is its own "nothing done" answer before the context.
+    #[test]
+    fn the_production_bottle_control_runs_the_stop_family_on_plain_threads_over_the_installed_context(
+    ) {
+        let _turn = crate::bottle::slot_turn();
+        crate::bottle::reset_for_test();
+        let control = ProdBottleControl::new(Shutdown::new());
+        let facts = BottleFacts::default();
+        block_on(async {
+            assert!(!control.kill("206060", &facts, 1_000).await);
+            assert_eq!(
+                control.stop("206060", &facts).await,
+                StopAnswer::Refused(NOT_READY.to_string())
+            );
+            assert!(!control.settle_schedule("206060", OWN_BOTTLE));
+            assert!(control.settle_cancel("206060").await);
+
+            let home = tempfile::tempdir().expect("temp home");
+            std::fs::create_dir_all(gamelib_steaminstall::bridge_facts::bottle_dir(
+                home.path(),
+                OWN_BOTTLE,
+            ))
+            .unwrap();
+            let engine = Arc::new(StrictEngine::default());
+            crate::bottle::install_for_test(Arc::new(BottleCtx::new(
+                engine.clone(),
+                home.path().to_path_buf(),
+                Shutdown::new(),
+            )));
+            assert!(
+                control.kill("206060", &facts, 15_000).await,
+                "the kill ran on a plain thread and the engine answered"
+            );
+            assert_eq!(control.stop("206060", &facts).await, StopAnswer::Stopped);
+            assert!(
+                engine
+                    .answered
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .any(|op| op == "engine_bottle_kill_wineserver"),
+                "the engine saw the kill"
+            );
+            // Another app's bottle is refused by the guard, with no engine call.
+            assert!(!control.settle_schedule("206060", "GameLibSteamBridge-2060"));
+            assert!(control.settle_schedule("206060", OWN_BOTTLE));
+            assert!(
+                control.settle_cancel("206060").await,
+                "the pending settle is cancelled"
+            );
+        });
+        crate::bottle::reset_for_test();
+    }
+
+    /// 96.2-10: the redist port decodes the op's own strict arguments, applies the per-game rule and waits for the context.
+    #[test]
+    fn the_production_redist_run_decodes_strictly_and_waits_for_its_context() {
+        let _turn = crate::redist::SLOT_TURN
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        crate::redist::reset_for_test();
+        assert_eq!(
+            ProdRedistRun.run(&json!({ "appId": 206060 })),
+            Err(INSTALL_BAD_ARGS.to_string())
+        );
+        assert_eq!(
+            ProdRedistRun.run(&json!({ "appId": "206060", "bottleSettings": {}, "extra": 1 })),
+            Err(INSTALL_BAD_ARGS.to_string())
+        );
+        let other = json!({ "appId": "206060",
+            "bottleSettings": { "wineCrossoverBottle": "GameLibSteamBridge-2060" } });
+        assert_eq!(
+            ProdRedistRun.run(&other),
+            Err("steambridge_redist_install:bad-args".to_string()),
+            "another app's bottle is refused before any context"
+        );
+        let own = json!({ "appId": "206060",
+            "bottleSettings": { "wineCrossoverBottle": OWN_BOTTLE }, "allowLogon": false });
+        assert_eq!(
+            ProdRedistRun.run(&own),
+            Err(crate::ops::NOT_READY.to_string())
+        );
+    }
+
+    /// 96.2-10: without an owner the library does nothing and reads the appId for a title; the selection label and the
+    /// clear read the engine context's registry.
+    #[tokio::test]
+    async fn the_owner_session_library_reads_the_selection_and_does_nothing_without_an_owner() {
+        let home = tempfile::tempdir().expect("temp home");
+        let engine = engine_over(home.path());
+        let lookup = engine.clone();
+        let library = OwnerSessionLibrary::new(move || Some(lookup.clone()));
+        let none = OwnerSessionLibrary::new(|| None);
+
+        // No test of this crate installs an owner, so the facade is empty here.
+        library.set_running("206060", true);
+        library.mark_failed("206060").await;
+        assert_eq!(library.title("206060"), "206060");
+
+        assert_eq!(library.selection_label("206060"), None);
+        assert!(engine.registry.set_engine_selection(
+            None,
+            "206060",
+            EngineSelection::Crossover {
+                reason: "auto".to_string(),
+                crossover_build: Some("25.0.0".to_string()),
+                bin_dir: "/cx/bin".to_string(),
+            }
+        ));
+        assert_eq!(
+            library.selection_label("206060").as_deref(),
+            Some("engine=crossover build=25.0.0 reason=auto")
+        );
+        assert_eq!(none.selection_label("206060"), None);
+        none.clear_selection("206060").await;
+        assert!(engine.registry.get_engine_selection("206060").is_some());
+        library.clear_selection("206060").await;
+        assert_eq!(library.selection_label("206060"), None);
     }
 }

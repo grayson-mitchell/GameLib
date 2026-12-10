@@ -24,6 +24,17 @@ impl Secret {
     pub(crate) fn for_cfg(&self) -> &str {
         &self.0
     }
+
+    /// The typed secret of a helper entry, from the text the readiness answer carries (96.2-10, the 96.2-07
+    /// carry-forward): the ensure answer is built from the entry's own secret and holds it as text, so the production
+    /// port turns it back into a [`Secret`] here and the cfg writer never sees a free string. `None` unless `hex` is
+    /// exactly what [`new_secret`] mints: 64 lowercase hex characters. It checks the shape and cannot prove the origin;
+    /// the one caller is the port that reads the answer of the readiness machine.
+    pub(crate) fn from_minted_hex(hex: &str) -> Option<Secret> {
+        (hex.len() == BRIDGE_SECRET_HEX_LEN
+            && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')))
+        .then(|| Secret(hex.to_string()))
+    }
 }
 
 /// Why a secret could not be made.
@@ -66,6 +77,27 @@ mod tests {
             .as_str()
             .bytes()
             .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')));
+    }
+
+    #[test]
+    fn a_minted_secret_round_trips_and_nothing_else_is_taken() {
+        let minted = new_secret().unwrap();
+        let again = Secret::from_minted_hex(minted.as_str()).expect("a minted secret");
+        assert_eq!(again.as_str(), minted.as_str());
+        let sixty_three = "a".repeat(63);
+        let sixty_five = "a".repeat(65);
+        let upper = "A".repeat(64);
+        let not_hex = "g".repeat(64);
+        for bad in [
+            "",
+            "abc",
+            sixty_three.as_str(),
+            sixty_five.as_str(),
+            upper.as_str(),
+            not_hex.as_str(),
+        ] {
+            assert!(Secret::from_minted_hex(bad).is_none(), "{bad:?}");
+        }
     }
 
     #[test]
