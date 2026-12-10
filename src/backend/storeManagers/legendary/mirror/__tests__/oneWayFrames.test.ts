@@ -100,12 +100,12 @@ describe('legendaryMacArchVerdict listener', () => {
   })
 
   test('a frame delivered before ManagerDeps exist reads them per frame, once, and is not replayed', async () => {
-    let built: ReturnType<typeof createTestManagerDeps> | undefined
+    const services: { built?: ReturnType<typeof createTestManagerDeps> } = {}
     let reads = 0
     const listeners = install(() => {
       reads += 1
-      if (!built) throw new Error('services not built yet')
-      return built
+      if (!services.built) throw new Error('services not built yet')
+      return services.built
     })
     // Registration reads nothing: the deps are built per frame.
     expect(reads).toBe(0)
@@ -116,7 +116,7 @@ describe('legendaryMacArchVerdict listener', () => {
     await settle()
     expect(offer).not.toHaveBeenCalled()
     // Once built, the same listener offers once for the next frame.
-    built = createTestManagerDeps()
+    services.built = createTestManagerDeps()
     listeners.get(channel)?.({}, { appName: 'Late', verdict: '32' })
     await settle()
     expect(offer).toHaveBeenCalledTimes(1)

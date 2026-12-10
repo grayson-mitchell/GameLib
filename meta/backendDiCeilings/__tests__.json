@@ -6,7 +6,6 @@
     "src/backend/__tests__/constants.test.ts": 1,
     "src/backend/__tests__/detectVCRedistDialog.test.ts": 3,
     "src/backend/__tests__/gameConfigFirstWrite.test.ts": 2,
-    "src/backend/__tests__/getDefaultLegendarySavePathRefresh.test.ts": 8,
     "src/backend/__tests__/getShellPath.test.ts": 3,
     "src/backend/__tests__/moveOnUnix.test.ts": 4,
     "src/backend/__tests__/notificationFailureLogging.test.ts": 3,
