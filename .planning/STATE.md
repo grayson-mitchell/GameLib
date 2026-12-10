@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: 96
 current_phase_name: Steam bridge launch and bottle lifecycle
 status: executing
-stopped_at: Completed 96-09-PLAN.md
-last_updated: "2026-12-10T02:31:36.300Z"
+stopped_at: Completed 96-10-PLAN.md
+last_updated: "2026-12-10T02:44:06.807Z"
 last_activity: 2026-12-10
 last_activity_desc: Phase 96 execution started
-state_head: f69d874fc3a99ed0eec5f43c954ea7184b538bb7
+state_head: 91a442e08bd7cea19e37155915e1aa95c064b919
 progress:
   total_phases: 37
   completed_phases: 25
   total_plans: 599
-  completed_plans: 575
+  completed_plans: 576
   percent: 68
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 96 (Steam bridge launch and bottle lifecycle) — EXECUTING
-Plan: 10 of 26
+Plan: 11 of 26
 Status: Ready to execute
 Last activity: 2026-12-10 — Phase 96 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 68%)
@@ -828,6 +828,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 96 P07 | 55min | 3 tasks | 7 files |
 | Phase 96 P08 | 45min | 2 tasks | 19 files |
 | Phase 96 P09 | 25min | 2 tasks | 40 files |
+| Phase 96 P10 | 40min | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -1980,6 +1981,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 96]: 96-07: ReadyError gains a Spawn variant; the non-numeric appId answer and log name no argument (T-28-04); a helper-closed probe socket is an unanswered stage
 - [Phase 96]: 96-08: the unreadable offline arm is a missing loginusers.vdf (the crate's fail-soft null); the file-backed steamfiles double answers loginusers offline mode from the seeded HOME
 - [Phase 96]: 96-09: every other_session case is tagged none; each step records its call input (platform, helper exists, env switch, raw appId), answer, logger lines and helper runs
+- [Phase 96]: 96-10: a recorded run that rejects replays as the HelperRun spawn-failure answer (code None); three other_session cases carry the [run-rejects] delta
+- [Phase 96]: 96-10: a shutdown during the 2,000 ms guard settle ends LaunchGuard::check with Unknown(shutting-down), no second read
 
 ### Pending Todos
 
@@ -2433,8 +2436,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-10T02:31:18.255Z
-Stopped at: Completed 96-09-PLAN.md
+Last session: 2026-12-10T02:43:48.155Z
+Stopped at: Completed 96-10-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
