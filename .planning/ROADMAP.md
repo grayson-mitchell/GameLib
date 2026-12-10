@@ -202,8 +202,9 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [ ] **Phase 91: Epic (legendary) runner** — 24/24 plans executed; UAT gap G-91-1 closed on three-OS CI 2026-12-08; human UAT owed (test 1 on the signed 91.2 build, test 5 on a Windows host) (split 2026-11-28, `91-CONTEXT.md` D-09/D-21; 91.1 shares the CONTEXT)
 - [x] **Phase 91.1: Epic sign-in, launch hooks and native channels** — 26/26 plans executed; UAT gaps G-91.1-3 and G-91.1-4 closed by 91.1-25 and 91.1-26; verified 2026-12-09 (split 2026-12-08 at the Rust/TS boundary; 91.2 runs the 91 live gate)
 - [ ] **Phase 91.2: Epic stub cut-over, TS deletion and the live gate** — 31 plans (runs the 91 live gate)
-- [ ] **Phase 92: GOG runner** — not planned (split 2026-11-27, `92-CONTEXT.md` D-01; 92.1 shares the CONTEXT)
-- [ ] **Phase 92.1: Amazon and sideloaded runners** — not planned
+- [ ] **Phase 92: GOG runner (Rust side)** — not planned (split 2026-11-27, `92-CONTEXT.md` D-01; re-split 2026-12-11, D-20; 92.1 and 92.2 share the CONTEXT)
+- [ ] **Phase 92.1: GOG cut-over and TS deletion** — not planned (D-20)
+- [ ] **Phase 92.2: Amazon and sideloaded runners** — not planned (was 92.1 before D-20)
 - [ ] **Phase 93: Download manager** — not planned
 - [x] **Phase 94: Humble Bundle and shortcuts** — 37/37 plans (32 in 18 waves + 5 gap closure 94-33..37 for CR-01, WR-04/05); completed 2026-12-08, re-verified passed 6/6, UAT item 6 passed live on signed v0.15.3 (SVC-04, SVC-05; D-01, D-02)
 - [ ] **Phase 95: Steam bridge install** — not planned
@@ -327,7 +328,7 @@ Milestone v0.11 Node Sidecar Retirement. Planned 2026-11-17 alongside v0.10; sta
 **Lanes** (set 2026-11-24 from the research's own dependency rules and a check of the TS imports; each lane runs in its own worktree):
 
 - **Lane A — Steam (sets the pace):** 87 → 88 → 88.1 → 88.2 → 88.3 → 89 → 90 → 90.1 → 90.2 → 95 → 96 → 97
-- **Lane B — runners:** after 88.3: 91 → 91.1 → 91.2 → 92 → 92.1 → 93 (93 also waits for 90.1, because the download queue calls Steam install code: `cancelDelete`, `queueHeadRevalidation`, `gameRequirements`)
+- **Lane B — runners:** after 88.3: 91 → 91.1 → 91.2 → 92 → 92.1 → 92.2 → 93 (93 also waits for 90.1, because the download queue calls Steam install code: `cancelDelete`, `queueHeadRevalidation`, `gameRequirements`)
 - **Lane C — Humble and shortcuts:** 94, startable now (Humble imports only Steam *types*; shortcuts use `process/context` and the Rust steamfiles)
 - **Join:** 98 after 93, 94 and 97; then 99.
 
@@ -1765,44 +1766,60 @@ Plans:
 **Wave 19** *(blocked on Wave 18 completion)*
 - [ ] 91.2-27-PLAN.md — (W19) EOS panel hidden on macOS after the gate (D-45)
 
-### Phase 92: GOG runner
+### Phase 92: GOG runner (Rust side)
 
-**Goal**: GOG runs from Rust over the bundled gogdl and comet binaries.
-**Requirements**: STO-02 (split 2026-11-27, `92-CONTEXT.md` D-01, which also governs 92.1)
+**Goal**: The GOG runner exists in Rust over the bundled gogdl and comet binaries, proven by goldens and three-OS CI, while the GOG TypeScript stays deployed.
+**Requirements**: STO-02 (split 2026-11-27, `92-CONTEXT.md` D-01; re-split 2026-12-11, D-20, which governs 92, 92.1 and 92.2)
 **Depends on**: Phase 91.2
 **Research flag**: Needs deeper research (gogdl/comet binary formats, save-sync output, Windows kill and quoting)
 **Success Criteria** (what must be TRUE):
-  1. A user can sign in to GOG, see the library, install, update, repair, move and uninstall a game, launch it, and sync cloud saves (goldens and three-OS CI in 92; the live proof is the 92.1 gate, D-02)
-  2. Discord rich presence is absent by the recorded operator decision, not by accident: the dead Settings toggle is removed and a gate test fails if a Discord client or toggle returns (D-08)
-  3. The gog TypeScript, `save_sync` and their sidecar registrations are deleted in this phase
+  1. Rust GOG argv builders, parsers, sign-in, library, install-family, setup/elevation, saves, launch, presence and playtime pass goldens recorded from the TS, on the three-OS CI matrix
+  2. Discord rich presence is absent by the recorded operator decision, not by accident: a gate test fails if a Discord client or toggle returns (D-08)
+  3. `92.2-HUMAN-UAT.md` (the one operator gate, D-02) is written before any 92 code
 
 **Plans:** 0 plans
 
 Plans:
 - [ ] TBD (run /gsd-plan-phase 92 to break down)
 
-### Phase 92.1: Amazon and sideloaded runners (INSERTED)
+### Phase 92.1: GOG cut-over and TS deletion (INSERTED)
 
-**Goal**: Amazon and sideloaded apps run from Rust, and the `ManagerHooks` channel is gone.
-**Requirements**: STO-03 (`92-CONTEXT.md` D-01)
+**Goal**: GOG runs from Rust in the app, and the GOG TypeScript is deleted.
+**Requirements**: STO-02 (`92-CONTEXT.md` D-20)
 **Depends on**: Phase 92
-**Research flag**: Needs deeper research (nile binary format); shares `92-CONTEXT.md`
+**Research flag**: Standard (the 91.1/91.2 cut-over shape)
 **Success Criteria** (what must be TRUE):
-  1. A user can sign in to Amazon, see the library, and install, launch and uninstall an Amazon game
-  2. A sideloaded app can be added, launched and removed as before
-  3. The nile and sideload TypeScript, `storeManagerCommon`, the `ManagerHooks` channel and their sidecar registrations are deleted in this phase
-  4. The operator gate for 92 and 92.1 together (`92.1-HUMAN-UAT.md`, written before 92's coding) passes on a signed build installed over the previous signed build (D-02)
+  1. The shell GOG ctx, boot task, GOG-only native channels (D-21), mirror frames and the GOG arm of `RoutedHooks` are live; cross-runner channels stay on a thin scheduled GOG router until 92.2
+  2. The gog TypeScript, `save_sync` and their sidecar registrations are deleted by name behind a port-complete gate test
+  3. Schedules, ownership and knip follow the deletion; three-OS CI is green
 
 **Plans:** 0 plans
 
 Plans:
 - [ ] TBD (run /gsd-plan-phase 92.1 to break down)
 
+### Phase 92.2: Amazon and sideloaded runners (INSERTED)
+
+**Goal**: Amazon and sideloaded apps run from Rust, and the `ManagerHooks` channel is gone.
+**Requirements**: STO-03 (`92-CONTEXT.md` D-01, D-20)
+**Depends on**: Phase 92.1
+**Research flag**: Needs deeper research (nile binary format); shares `92-CONTEXT.md`
+**Success Criteria** (what must be TRUE):
+  1. A user can sign in to Amazon, see the library, and install, launch and uninstall an Amazon game
+  2. A sideloaded app can be added, launched and removed as before
+  3. The nile and sideload TypeScript, `storeManagerCommon`, the `ManagerHooks` channel, the generic sign-in probe (D-22) and their sidecar registrations are deleted in this phase
+  4. The operator gate for GOG, Amazon and sideload together (`92.2-HUMAN-UAT.md`, written before 92's coding) passes on a signed build installed over the previous signed build (D-02)
+
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 92.2 to break down)
+
 ### Phase 93: Download manager
 
 **Goal**: The download queue runs in Rust and keeps every behaviour users rely on.
 **Requirements**: STO-04
-**Depends on**: Phases 90.1, 92.1 (the queue calls Steam install code that 90.1 ports)
+**Depends on**: Phases 90.1, 92.2 (the queue calls Steam install code that 90.1 ports)
 **Research flag**: Needs deeper research (regression scenarios from `steam-dm-queue-wedge` and `gog-download-resume-from-zero`)
 **Success Criteria** (what must be TRUE):
   1. Downloads can be paused and resumed, and a download interrupted by quitting resumes after relaunch without restarting from zero
