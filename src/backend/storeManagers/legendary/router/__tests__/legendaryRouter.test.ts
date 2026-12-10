@@ -538,11 +538,6 @@ const ISLAND = [
   /^src\/backend\/testUtils\/legendaryOracle\//
 ]
 
-/** Calls the non-island code still makes that the router does not serve; 91.2-12 deletes each entry when its caller stops. */
-const G2_PENDING: readonly string[] = [
-  'src/backend/protocol.ts#loadGamesInAccount'
-]
-
 const MEMBER_CALL =
   /(?:\blibrary|\blibraryManagers|\bmanagers\.library)(?:\.legendary|\[\s*['"]legendary['"]\s*\])\s*\??\.\s*([A-Za-z_$][\w$]*)/g
 
@@ -574,13 +569,8 @@ describe('member-surface guard (T-91.2-24)', () => {
     )
   })
 
-  test('every member a non-island file calls on the Epic library manager is a router member, bar the one pending call', () => {
-    expect(missingMembers(backendWalk.files)).toEqual([...G2_PENDING].sort())
-  })
-
-  test('the pending allowance is still needed (91.2-12 deletes it with the call)', () => {
-    const missing = missingMembers(backendWalk.files)
-    for (const entry of G2_PENDING) expect(missing).toContain(entry)
+  test('every member a non-island file calls on the Epic library manager is a router member', () => {
+    expect(missingMembers(backendWalk.files)).toEqual([])
   })
 
   test('the detector sees a planted call to a member the router lacks, in both spellings', () => {

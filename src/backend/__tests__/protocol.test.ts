@@ -31,8 +31,7 @@ const dialog = {
 const libraryManagerMap = {
   legendary: {
     getGame: jest.fn(),
-    refreshInstalled: jest.fn(),
-    loadGamesInAccount: jest.fn()
+    refreshInstalled: jest.fn()
   },
   gog: {
     getGame: jest.fn(),
@@ -299,13 +298,30 @@ describe('protocol.ts --no-gui behavior', () => {
       )
     })
 
-    test('legendary also loads its account games and installed state', async () => {
+    test('legendary awaits the router refreshInstalled once (the mirror already holds the account games)', async () => {
       await handleProtocol(deps, [
         'gamelib://launch?appName=test-game&runner=legendary'
       ])
 
-      expect(libraryManagerMap.legendary.loadGamesInAccount).toHaveBeenCalled()
-      expect(libraryManagerMap.legendary.refreshInstalled).toHaveBeenCalled()
+      expect(
+        libraryManagerMap.legendary.refreshInstalled
+      ).toHaveBeenCalledTimes(1)
+    })
+
+    test('a rejected legendary refresh is logged and does not stop the launch', async () => {
+      libraryManagerMap.legendary.refreshInstalled.mockRejectedValueOnce(
+        new Error('rust not ready')
+      )
+
+      await handleProtocol(deps, [
+        'gamelib://launch?appName=test-game&runner=legendary'
+      ])
+
+      expect(logError).toHaveBeenCalledWith(
+        ['Could not load installed state for legendary:', expect.any(Error)],
+        expect.anything()
+      )
+      expect(launchEventCallback).toHaveBeenCalled()
     })
   })
 

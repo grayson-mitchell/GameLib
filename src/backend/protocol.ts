@@ -401,9 +401,10 @@ async function confirmUrlLaunchParameters(
 
 /**
  * Populates the per-runner installed state from the persisted stores, the same local reads
- * `init()`/`refresh()` do first, minus their network work. Synchronous and idempotent. Nile
- * self-loads in `getGameInfo`; Steam falls back to its persisted cache; sideload has no
- * library-manager lookup. So only gog and legendary need this.
+ * `init()`/`refresh()` do first, minus their network work. Idempotent. Epic's library is the Rust
+ * mirror, so only its installed state is refreshed (the router answers it through the shim and
+ * resolves once the mirror is fresh). Nile self-loads in `getGameInfo`; Steam falls back to its
+ * persisted cache; sideload has no library-manager lookup. So only gog and legendary need this.
  */
 export async function loadInstalledStateFromDisk(
   deps: Pick<ProtocolDeps, 'managers'>,
@@ -415,8 +416,9 @@ export async function loadInstalledStateFromDisk(
       if (target === 'gog') {
         deps.managers.library.gog.refreshInstalled()
       } else if (target === 'legendary') {
-        deps.managers.library.legendary.loadGamesInAccount()
-        deps.managers.library.legendary.refreshInstalled()
+        // The slot is typed as the old TS manager (sync) until 91.2-14 retypes it to the router, whose refreshInstalled is async.
+        // eslint-disable-next-line @typescript-eslint/await-thenable
+        await deps.managers.library.legendary.refreshInstalled()
       }
     } catch (error) {
       logError(
