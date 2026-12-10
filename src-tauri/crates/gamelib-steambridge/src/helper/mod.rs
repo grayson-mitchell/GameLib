@@ -15,6 +15,8 @@
 pub mod lines;
 /// The seams the helper runs over, and the context that bundles them (96-02).
 pub mod ports;
+/// The production readiness probe over a real loopback socket (`probeHealthAndWhoami` twin, 96-07).
+pub mod probe;
 /// The helper's wire codec: the length-prefixed request and response frames (`protocol.ts` twin).
 pub mod protocol;
 /// The per-appId registry of running helpers (`helperRegistry.ts` twin, 96-04).
