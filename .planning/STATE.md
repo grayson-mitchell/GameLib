@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "91.2"
 current_phase_name: Epic stub cut-over, TS deletion and the live gate
 status: executing
-stopped_at: Completed 91.2-10-PLAN.md
-last_updated: "2026-12-10T00:10:06.679Z"
+stopped_at: Completed 91.2-11-PLAN.md
+last_updated: "2026-12-10T00:31:56.307Z"
 last_activity: 2026-12-10
-last_activity_desc: Plan 91.2-09 complete (legendary_default_save_path channel, save_sync.ts cut over, IN-05 fixed)
-state_head: 377a61e6373e192227d2dbda61491ea95b5840e9
+last_activity_desc: Plan 91.2-11 complete (the Epic library manager is a thin Rust router; fifteen library shims scheduled)
+state_head: 1a0dff90540fd27ab233d99fc231efe84efd834f
 progress:
   total_phases: 30
   completed_phases: 24
@@ -77,9 +77,9 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 91.2 (Epic stub cut-over, TS deletion and the live gate) — EXECUTING
-Plan: 11 of 31
-Status: Executing Phase 91.2 (plans 01-10 complete)
-Last activity: 2026-12-10 — Plan 91.2-09 complete (legendary_default_save_path channel, save_sync.ts cut over, IN-05 fixed)
+Plan: 12 of 31
+Status: Executing Phase 91.2 (plans 01-11 complete)
+Last activity: 2026-12-10 — Plan 91.2-11 complete (the Epic library manager is a thin Rust router; fifteen library shims scheduled)
 Progress: [███████████████████░] 334/344 plans ([████████░░] 80%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -775,6 +775,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 91.2 P08 | 50min | 2 tasks | 9 files |
 | Phase 91.2 P09 | 2h | 3 tasks | 19 files |
 | Phase 91.2 P10 | 75min | 3 tasks | 27 files |
+| Phase 91.2 P11 | 150min | 2 tasks | 18 files |
 
 ## Accumulated Context
 
@@ -1857,6 +1858,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 91.2]: 91.2-08: the 32-bit verdict frame is sent from apply_mac_arch (sweep and op share it) and the sidecar listener enqueues the offer on the shared macArchPrompts chain
 - [Phase 91.2]: 91.2-09: legendary_default_save_path channel takes [{ appName }] (not a bare string); the op joins LIBRARY_CHANGING_OPS so its reply follows the mirror frame; defaultsavepath oracle cases retire like install/update
 - [Phase 91.2]: 91.2-10: legendary_clear_cache scope is a closed enum on both sides (title 'scope' for the generator); a cleanup run that spawns and fails answers null, only a RunError (idle bound, unresolvable binary) is an error text
+- [Phase 91.2]: 91.2-11: library.legendary is a thin LegendaryRouterLibrary (one shim or mirror read per member); getLegendaryVersion runs legendary --version itself; cast is as unknown as the slot type
 
 ### Pending Todos
 
@@ -2311,8 +2313,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-10T00:09:53.782Z
-Stopped at: Completed 91.2-10-PLAN.md
+Last session: 2026-12-10T00:31:43.542Z
+Stopped at: Completed 91.2-11-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
