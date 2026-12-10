@@ -229,7 +229,8 @@ impl ProvisionAnswer {
 
 /// Creates the per-game bottle the request names, or answers that it already exists. Never panics.
 ///
-/// A bottle this call created (`createdHere: true`) is remembered, so a later [`discard`] of it is allowed.
+/// A bottle this call created (`createdHere: true`) is remembered, so a later [`discard`] of it is allowed. A later
+/// provision that reuses the bottle forgets it again: only the install that made a bottle may discard it.
 pub fn provision(ctx: &BottleCtx, req: &ProvisionRequest) -> ProvisionAnswer {
     let answer = provision_checked(ctx, req);
     if answer.is_done() && answer.created_here == Some(true) {
@@ -293,8 +294,11 @@ fn provision_checked(ctx: &BottleCtx, req: &ProvisionRequest) -> ProvisionAnswer
         }
     }
 
-    // (3) Idempotent: a bottle with a cxbottle.conf is reused, with no engine call.
+    // (3) Idempotent: a bottle with a cxbottle.conf is reused, with no engine call. A bottle that is being reused
+    // pre-existed this call: it may hold an installed game now, so an earlier create's claim on it ends here and a
+    // later [`discard`] of it is refused (T-96.1-09).
     if is_bridge_bottle_ready(&ctx.user_home, name) {
+        ctx.provisions.created().remove(name);
         return ProvisionAnswer::done(false);
     }
 
@@ -946,6 +950,29 @@ mod tests {
             engine.names().is_empty(),
             "no engine call for any of them: {:?}",
             engine.names()
+        );
+    }
+
+    #[test]
+    fn a_bottle_a_later_provision_reuses_is_no_longer_discardable() {
+        // 96.1 WR-02: the created set must not outlive the install that made the bottle.
+        let engine = Fake::good();
+        let home = tempfile::tempdir().unwrap();
+        let ctx = ctx(&engine, home.path());
+        let first = provision(&ctx, &request(NAME));
+        assert_eq!(first.created_here, Some(true));
+        // The create made the bottle on disk (the fake makes none, so the test does).
+        let dir = gamelib_steaminstall::bridge_facts::bottle_dir(home.path(), NAME);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("cxbottle.conf"), "[Bottle]\n").unwrap();
+        let second = provision(&ctx, &request(NAME));
+        assert_eq!(second.created_here, Some(false));
+        let before = engine.names().len();
+        assert!(!discard(&ctx, NAME), "a reused bottle is never discarded");
+        assert_eq!(
+            engine.names().len(),
+            before,
+            "and nothing is asked of the engine"
         );
     }
 
