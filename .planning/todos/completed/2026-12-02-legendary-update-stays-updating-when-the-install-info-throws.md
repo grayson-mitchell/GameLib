@@ -17,3 +17,7 @@ Found by 91-14 while porting `update`. `gameStatusUpdate` `updating` is sent fir
 ## Solution
 
 Not part of the port. Send `done` (or an error status) from a `finally` path, and add a flows case with an install info that cannot be read.
+
+## Resolution 2026-12-11
+
+Fixed in da364f7269 (91.2-22, D-48 B): `update` holds a guard from the `updating` message to every exit that sends `done` once (an unreadable install info or settings, a failed run, a dropped future), and the op still answers the error as before; an update refused by 91.2-30's claim sends no status. Delta key legendary-update-always-clears-updating; the new cases are synthetic Rust tests in `golden_flows_install.rs` (the TS rig never made the install info unreadable).
