@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: 96
 current_phase_name: Steam bridge launch and bottle lifecycle
 status: executing
-stopped_at: Completed 96-15-PLAN.md
-last_updated: "2026-12-10T03:54:56.839Z"
+stopped_at: Completed 96-16-PLAN.md
+last_updated: "2026-12-10T04:01:26.994Z"
 last_activity: 2026-12-10
 last_activity_desc: Phase 96 execution started
-state_head: 994872fb615876abdbe441c9314b3740c2eafe1e
+state_head: fcfa6edf276e396b347684abef406f34e469336d
 progress:
   total_phases: 37
   completed_phases: 25
   total_plans: 599
-  completed_plans: 581
+  completed_plans: 582
   percent: 68
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 96 (Steam bridge launch and bottle lifecycle) — EXECUTING
-Plan: 16 of 26
+Plan: 17 of 26
 Status: Ready to execute
 Last activity: 2026-12-10 — Phase 96 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 68%)
@@ -834,6 +834,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 96 P13 | 35min | 3 tasks | 13 files |
 | Phase 96 P14 | 20min | 2 tasks | 33 files |
 | Phase 96 P15 | 25min | 3 tasks | 11 files |
+| Phase 96 P16 | 25min | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -1995,6 +1996,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 96]: 96-14: the bottle rig answers false (removes nothing) for a created-bottle removal of a name that is not one plain segment, as Rust's guard does; settle ownership is per step so two apps' settles are proven independent
 - [Phase 96]: 96-15: play_here_op answers a bad appId as Ok({ ok: false, reason: 'bad-app-id' }) before the helper context lookup; the Play-here appId schema is steamlibAppId because genIpcContract supports no pattern keyword
 - [Phase 96]: 96-15: only steambridge_helper_ensure is in LONG_RUST_CHANNELS; steambridge_other_session and steambridge_play_here stay on the default 60 s ceiling
+- [Phase 96]: 96-16: the helper shutdown test drives the real ProcHelperSpawner and SystemHelperClock over global(); the real-helper test proves isolation by outcome (no init=ok), since ps shows no environment
 
 ### Pending Todos
 
@@ -2448,8 +2450,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-10T03:54:42.200Z
-Stopped at: Completed 96-15-PLAN.md
+Last session: 2026-12-10T04:01:12.758Z
+Stopped at: Completed 96-16-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
