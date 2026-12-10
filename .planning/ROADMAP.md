@@ -2025,7 +2025,7 @@ Plans:
   3. The quit dialog's `isBridgeHosting` answer comes from Rust
   4. The helper TypeScript is deleted or reduced to thin `rustInvoke` shims tagged with a later sub-phase
 
-**Plans:** 18/26 plans executed in 12 waves (planning decisions 2026-12-10: record -> port -> delete; two lanes, the TS recorders and the Rust helper, joined at the ops; the launch and session recorders run after the helper cutover so their goldens hold the Rust helper calls; bottled-Steam recording is 96.3's; every row still `deletedBy: 96` is re-dated to 96.4 as an upper bound)
+**Plans:** 19/26 plans executed in 12 waves (planning decisions 2026-12-10: record -> port -> delete; two lanes, the TS recorders and the Rust helper, joined at the ops; the launch and session recorders run after the helper cutover so their goldens hold the Rust helper calls; bottled-Steam recording is 96.3's; every row still `deletedBy: 96` is re-dated to 96.4 as an upper bound)
 
 Plans:
 **Wave 1**
@@ -2063,7 +2063,7 @@ Plans:
 - [x] 96-18-PLAN.md — The C helper's integration suite on a test-only codec and its own spawn
 
 **Wave 9** *(blocked on Wave 8 completion)*
-- [ ] 96-19-PLAN.md — The TS helper registry out of boot and the service types
+- [x] 96-19-PLAN.md — The TS helper registry out of boot and the service types
 - [ ] 96-20-PLAN.md — The `launch_flow` family, first half (the launch body, D-06 inputs recorded as data)
 
 **Wave 10** *(blocked on Wave 9 completion)*
