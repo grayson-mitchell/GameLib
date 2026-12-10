@@ -530,12 +530,13 @@ export async function selectLaunchEngine(
  * the user. No fallback retry, no markBridgeFailedThisSession, no
  * steamBridgeSetupRequired: a game that never appeared on CrossOver is not
  * evidence that the bridge is broken, and retrying on the built-in engine
- * would hide the problem the user needs to see.
+ * would hide the problem the user needs to see. `endSession` is the launch's once-only engine-session end.
  */
 export async function onBridgeLaunchDeadline(
   steamGame: SteamGameHandle,
   clearLaunchRecord: () => void,
-  armedSelection: EngineSelection | undefined
+  armedSelection: EngineSelection | undefined,
+  endSession: () => Promise<void>
 ): Promise<void> {
   const { engineLogLabel } = await import('backend/enginewine/twin')
   const { LAUNCH_DEADLINE_MS } = await import('common/types/engine')
@@ -552,7 +553,8 @@ export async function onBridgeLaunchDeadline(
   await killBridgeBottleWineServer(steamGame.deps, steamGame.appId, 15_000)
   steamGame.deps.bridgeHelpers.stop(steamGame.appId)
   clearLaunchRecord()
-  await dropEngineSelection(steamGame.deps, steamGame.appId)
+  // quick 261211-9uv: the launch's once-only engine-session end (selection clear and ledger stop).
+  await endSession()
   sendLaunchDone(steamGame)
   showEngineDialog(
     steamGame,

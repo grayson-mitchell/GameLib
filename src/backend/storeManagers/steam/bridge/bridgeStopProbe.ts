@@ -68,6 +68,10 @@ export async function stopBridgeSession(
     return true
   }
 
+  // quick 261211-9uv: no engine session is ended here. A bridge launch's record is set synchronously right after its
+  // monitor starts, and every path that deletes the record ends the session first, so a bridge monitor without a
+  // record has already ended it (the wine reject path is the one that leaves a matched monitor running). A bottled-Steam
+  // monitor registers no engine selection: `setSteamEngineSelection` is called only by the bridge engine step.
   // quick/261024-gvu: a pending bottle/bridge monitor holds `launching`
   // with no deadline (LD-4); ending it is the user's escape hatch. This does
   // NOT kill the game process (Steam/Wine still owns it) — it only ends

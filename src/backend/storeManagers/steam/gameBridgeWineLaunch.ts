@@ -15,12 +15,7 @@ import {
   syncBridgeRunning
 } from './gameSessionState'
 import { getBridgeBottleSettings } from './bridgeBottle'
-import {
-  createEngineSessionEnd,
-  dropEngineSelection,
-  recordGameRunning,
-  recordGameStopped
-} from './engine/engineSync'
+import { createEngineSessionEnd, recordGameRunning } from './engine/engineSync'
 import { engineSelectionView } from 'backend/enginewine/selectionView'
 import { publishOverlayExitNotice } from 'backend/enginewine/state'
 import { getBottleDir } from 'backend/enginewine/twin'
@@ -282,13 +277,9 @@ export async function fireBridgeWineLaunch(
       steamGame.deps.steamLaunchRuntime.monitors
     const { armBridgeLaunchDeadline, bindDeadlineToMonitor } =
       await import('./engine/bridgeDeadline')
-    // 87-42: the selection is read through the sync view; the clears and the ledger writes land locally at once and
-    // in Rust after (`engineSync`), so the callbacks below, which cannot await, only start the Rust half.
+    // 87-42: the selection is read through the sync view; the clear and the ledger stop go through the launch's
+    // once-only end (`endSession`, quick 261211-9uv), which lands the view at once and Rust after.
     const engineTransport = steamGame.deps
-    const clearEngineSelection = (key: string) =>
-      void dropEngineSelection(engineTransport, key)
-    const markGameStopped = (bottle: string, key: string) =>
-      void recordGameStopped(engineTransport, bottle, key)
     const { applySteamBridgeKnownFixes, steamBridgeLaunchCommandParts } =
       await import('./bridgeKnownFixes')
     const { applyBridgeBottleDllOverrides } =
@@ -332,7 +323,7 @@ export async function fireBridgeWineLaunch(
       deadline = await armBridgeLaunchDeadline(steamGame.deps, {
         key: steamGame.appId,
         onDeadline: () =>
-          onBridgeLaunchDeadline(steamGame, clearLaunchRecord, sel)
+          onBridgeLaunchDeadline(steamGame, clearLaunchRecord, sel, endSession)
       })
     }
 
@@ -685,9 +676,7 @@ export async function fireBridgeWineLaunch(
               ) === launchRecord
             clearLaunchRecord()
             steamGame.deps.bridgeHelpers.stop(steamGame.appId)
-            clearEngineSelection(steamGame.appId)
-            markGameStopped(ledgerBottle, steamGame.appId)
-            relogOnce()
+            void endSession()
             // A self-exit leaves the bottle to Wine's own shutdown; make sure nothing of it outlives the game
             // (debug orphan-winedevice-stale-claim). Stop, a superseding launch and the deadline end the session
             // themselves, so only a self-exit schedules it.
@@ -845,9 +834,7 @@ export async function fireBridgeWineLaunch(
         // gone; the launcher process exiting says nothing about the game.
         if (!handle) {
           clearLaunchRecord()
-          clearEngineSelection(steamGame.appId)
-          markGameStopped(ledgerBottle, steamGame.appId)
-          relogOnce()
+          void endSession()
         }
         if (getBottleProcessMonitorPhase(steamGame.appId) !== 'running') {
           deadline?.cancel('launcher-exited')
@@ -858,10 +845,8 @@ export async function fireBridgeWineLaunch(
         wrapperSettled = true
         maybeReportOverlayAbnormalExit(false)
         deadline?.cancel('launch-error')
-        clearEngineSelection(steamGame.appId)
-        markGameStopped(ledgerBottle, steamGame.appId)
         clearLaunchRecord()
-        relogOnce()
+        void endSession()
         await reportLaunchFailure(error)
         handle?.launcherExited()
       }
@@ -876,12 +861,7 @@ export async function fireBridgeWineLaunch(
     return true
   } catch (error) {
     deadline?.cancel('launch-error')
-    await dropEngineSelection(steamGame.deps, steamGame.appId)
-    await recordGameStopped(
-      steamGame.deps,
-      bridgeBottleSettings.wineCrossoverBottle,
-      steamGame.appId
-    )
+    await endEngineSession()
     clearLaunchRecord()
     await reportLaunchFailure(error)
     return false

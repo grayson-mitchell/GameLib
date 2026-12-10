@@ -17,12 +17,23 @@ import { engineSelectionView } from 'backend/enginewine/selectionView'
 import { createEngineSessionEnd } from '../../engine/engineSync'
 import { createSteamGameSessionState } from '../../gameSessionState'
 import { stopBridgeSession } from '../bridgeStopProbe'
-import { stopPerGameBridgeBottle } from '../../bridgeBottleLifecycle'
+import {
+  killBridgeBottleWineServer,
+  stopPerGameBridgeBottle
+} from '../../bridgeBottleLifecycle'
+import { onBridgeLaunchDeadline } from '../bridgeLaunchNotices'
+import * as logger from 'backend/logger'
 import type { SteamGameHandle } from '../../router/steamGameHandle'
 
 jest.mock('../../bridgeBottleLifecycle', () => ({
   ...jest.requireActual('../../bridgeBottleLifecycle'),
-  stopPerGameBridgeBottle: jest.fn()
+  stopPerGameBridgeBottle: jest.fn(),
+  killBridgeBottleWineServer: jest.fn()
+}))
+jest.mock('../../gameEngineDialogs', () => ({ showEngineDialog: jest.fn() }))
+jest.mock('backend/utils', () => ({
+  ...jest.requireActual('backend/utils'),
+  sendGameStatusUpdate: jest.fn()
 }))
 
 const APP_ID = '206060'
@@ -66,7 +77,11 @@ function setup() {
       }
     }
   }
-  const handle = { appId: APP_ID, deps } as unknown as SteamGameHandle
+  const handle = {
+    appId: APP_ID,
+    getGameInfo: () => ({ title: 'Avernum 6' }),
+    deps
+  } as unknown as SteamGameHandle
   const records = deps.steamSession.gameSession.bridgeLaunchBottles
   return {
     handle,
@@ -187,5 +202,83 @@ describe('stopBridgeSession ends the launch engine session (quick 261211-9uv)', 
     await expect(stopBridgeSession(s.handle)).resolves.toBe(true)
 
     expect(s.engineOps).toEqual([])
+  })
+})
+
+describe('onBridgeLaunchDeadline ends the launch engine session (quick 261211-9uv)', () => {
+  beforeEach(() => {
+    stopPerGame.mockReset()
+    ;(killBridgeBottleWineServer as jest.Mock).mockReset()
+    ;(killBridgeBottleWineServer as jest.Mock).mockImplementation(() => {
+      return Promise.resolve(true)
+    })
+  })
+  afterEach(() => jest.restoreAllMocks())
+
+  function deadlineOn(s: Setup, record: ReturnType<typeof addLaunch>) {
+    const clearLaunchRecord = () => {
+      s.callLog.push('clearLaunchRecord')
+      s.records.delete(APP_ID)
+    }
+    return onBridgeLaunchDeadline(
+      s.handle,
+      clearLaunchRecord,
+      undefined,
+      record.endSession
+    )
+  }
+
+  it('sends one selection clear and one ledger stop, after the monitor cancel, the kill and the record clear, and the warning still names the selection', async () => {
+    const warn = jest
+      .spyOn(logger, 'logWarning')
+      .mockImplementation(() => undefined)
+    const s = setup()
+    const PIN: EngineSelection = {
+      kind: 'pinned',
+      reason: 'cx-missing',
+      name: 'Pin',
+      version: '1',
+      wineBin: '/w/wine',
+      wineserverBin: '/w/wineserver'
+    } as unknown as EngineSelection
+    engineSelectionView.apply(APP_ID, PIN)
+    const record = addLaunch(s, PER_GAME_BOTTLE)
+    ;(killBridgeBottleWineServer as jest.Mock).mockImplementation(() => {
+      s.callLog.push('kill')
+      return Promise.resolve(true)
+    })
+
+    await deadlineOn(s, record)
+
+    expect(s.engineOps).toEqual([
+      [RUST_ENGINE_SELECTION_CLEAR, { key: APP_ID }],
+      [
+        RUST_ENGINE_LEDGER_MARK_STOPPED,
+        { bottleName: PER_GAME_BOTTLE, key: APP_ID }
+      ]
+    ])
+    const at = (name: string) => s.callLog.indexOf(name)
+    expect(at('endSession')).toBeGreaterThan(at('monitor-cancel'))
+    expect(at('endSession')).toBeGreaterThan(at('kill'))
+    expect(at('endSession')).toBeGreaterThan(at('clearLaunchRecord'))
+    const warning = String(warn.mock.calls[0]?.[0])
+    expect(warning).toContain('launch deadline fired')
+    expect(warning).toContain('engine=')
+    expect(warning).not.toContain('engine=crossover')
+  })
+
+  it('a Stop of the same launch after the deadline sends no second engine op', async () => {
+    const s = setup()
+    engineSelectionView.apply(APP_ID, PINNED)
+    const record = addLaunch(s, PER_GAME_BOTTLE)
+    await deadlineOn(s, record)
+    expect(s.engineOps).toHaveLength(2)
+
+    // The same launch's record is back (a Stop racing the deadline), and its end already ran.
+    s.records.set(APP_ID, record)
+    stopPerGame.mockResolvedValue({ status: 'stopped' })
+    await stopBridgeSession(s.handle)
+
+    expect(s.engineOps).toHaveLength(2)
   })
 })
