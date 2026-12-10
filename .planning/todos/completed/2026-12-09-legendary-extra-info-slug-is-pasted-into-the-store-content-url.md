@@ -17,3 +17,7 @@ Split out of 2026-12-02-legendary-extra-info-graphql-query-interpolates-the-name
 ## Solution
 
 Percent-encode the slug as a path segment only after checking that Epic's real slugs never hold a `/` the store-content API expects unencoded (ask the live endpoint with a few namespaces first; a slug such as `game/edition` would break if its slash were encoded), and reject a `pageSlug` that is not a string instead of printing its JavaScript text. The recorded exchanges pin the slug URL byte for byte, so this is a named delta in `golden/extra/deltas.json` with its replay rule, as the namespace fix is.
+
+## Resolution 2026-12-10
+
+Slug encoding fixed in c235bf6ea3 (91.2-18, D-52a): per-segment percent-encoding with the slash between segments kept, an empty, `.` or `..` segment refused; delta key legendary-extra-slug-is-encoded-per-segment. The non-string `pageSlug` half is fixed in the next 91.2-18 commit (delta key legendary-extra-non-string-slug-is-no-slug).
