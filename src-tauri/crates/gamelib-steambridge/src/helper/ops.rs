@@ -44,15 +44,20 @@ fn bad_args(op: &str) -> String {
     format!("{op}:bad-args")
 }
 
-/// `steambridge_helper_hosting`: answers `{ hosting }`, `true` while any helper is registered (the TypeScript
-/// `hasLive()`, the quit dialog's `isBridgeHosting`, SC3, D-07). It takes no argument: any argument at all answers
-/// `steambridge_helper_hosting:bad-args`. Before the helper context is installed it answers `steambridge:not-ready`.
+/// `steambridge_helper_hosting`: answers `{ hosting }`, `true` while any helper is registered OR any bridged
+/// launch session is live (the quit dialog's `isBridgeHosting`, SC3, D-07). The TypeScript answered helper-only
+/// (`hasLive()`), so a helper-less bridged game (a no-steam-api title spawns none, a withheld one neither) was quit
+/// with no dialog; 96.2 plan-time decision Q4 widens the answer to the session registry. A session context that is
+/// not installed yet reads as no session, so the helper answer stands. It takes no argument: any argument at all
+/// answers `steambridge_helper_hosting:bad-args`. Before the helper context is installed it answers
+/// `steambridge:not-ready`.
 pub fn hosting_op(args: &[Value]) -> Result<Value, String> {
     if !args.is_empty() {
         return Err(bad_args(HELPER_HOSTING_OP));
     }
     let ctx = super::current().ok_or_else(|| NOT_READY.to_string())?;
-    Ok(json!({ "hosting": ctx.registry.has_live() }))
+    let sessions_live = crate::session::current().is_some_and(|c| c.registry.has_live());
+    Ok(json!({ "hosting": ctx.registry.has_live() || sessions_live }))
 }
 
 /// The fixed word an ensure call's [`ReadyError`] is answered with (96-07 carry-forward): `ShuttingDown` is the
@@ -242,9 +247,37 @@ mod tests {
         assert_eq!(hosting_op(&[json!(1), json!(2)]), bad);
     }
 
+    /// The two slots are process-wide. A test that asks `hosting_op` takes the session turn first and the helper
+    /// turn second, always in that order, and empties the session slot, so no other test's live session reads here.
+    fn hosting_turns() -> (
+        std::sync::MutexGuard<'static, ()>,
+        std::sync::MutexGuard<'static, ()>,
+    ) {
+        let session = crate::session::slot_turn();
+        let helper = SLOT_TURN.lock().unwrap_or_else(|e| e.into_inner());
+        crate::session::reset_for_test();
+        (session, helper)
+    }
+
+    /// Installs a session context over its own shutdown and begins one session for `app_id`; the context stays
+    /// installed for the test, which resets the slot.
+    fn live_session(app_id: &str) -> Arc<crate::session::SessionCtx> {
+        let session = Arc::new(crate::session::SessionCtx::new(
+            gamelib_core::shutdown::Shutdown::new(),
+        ));
+        crate::session::install_for_test(session.clone());
+        session.registry.begin(
+            &session.shutdown,
+            app_id,
+            &format!("GameLibSteamBridge-{app_id}"),
+            crate::bottle::BottleFacts::default(),
+        );
+        session
+    }
+
     #[test]
     fn hosting_follows_the_registry() {
-        let _slot = SLOT_TURN.lock().unwrap_or_else(|e| e.into_inner());
+        let _turns = hosting_turns();
         let ctx = Arc::new(helper_ctx(ScriptedSpawner::new(), Path::new("/state")));
         install_for_test(ctx.clone());
         assert_eq!(hosting_op(&[]), Ok(json!({ "hosting": false })));
@@ -252,6 +285,53 @@ mod tests {
         assert_eq!(hosting_op(&[]), Ok(json!({ "hosting": true })));
         assert!(ctx.registry.stop("206060"));
         assert_eq!(hosting_op(&[]), Ok(json!({ "hosting": false })));
+        reset_for_test();
+    }
+
+    #[test]
+    fn hosting_counts_a_live_session_with_no_helper() {
+        let _turns = hosting_turns();
+        let ctx = Arc::new(helper_ctx(ScriptedSpawner::new(), Path::new("/state")));
+        install_for_test(ctx.clone());
+        assert_eq!(
+            hosting_op(&[]),
+            Ok(json!({ "hosting": false })),
+            "no helper and no session"
+        );
+        // Q4: a no-steam-api launch spawns no helper, and its session is what the quit dialog asks about.
+        let session = live_session("206060");
+        assert!(!ctx.registry.has_live());
+        assert_eq!(hosting_op(&[]), Ok(json!({ "hosting": true })));
+        assert!(session.registry.take("206060").is_some());
+        assert_eq!(hosting_op(&[]), Ok(json!({ "hosting": false })));
+        crate::session::reset_for_test();
+        reset_for_test();
+    }
+
+    #[test]
+    fn hosting_with_a_helper_and_no_session_is_unchanged() {
+        let _turns = hosting_turns();
+        let ctx = Arc::new(helper_ctx(ScriptedSpawner::new(), Path::new("/state")));
+        install_for_test(ctx.clone());
+        let session = Arc::new(crate::session::SessionCtx::new(
+            gamelib_core::shutdown::Shutdown::new(),
+        ));
+        crate::session::install_for_test(session);
+        ctx.registry.insert_if_absent("206060", || entry("206060"));
+        assert_eq!(hosting_op(&[]), Ok(json!({ "hosting": true })));
+        crate::session::reset_for_test();
+        reset_for_test();
+    }
+
+    #[test]
+    fn hosting_with_no_session_context_installed_yet_is_the_helper_answer() {
+        let _turns = hosting_turns();
+        let ctx = Arc::new(helper_ctx(ScriptedSpawner::new(), Path::new("/state")));
+        install_for_test(ctx.clone());
+        assert!(crate::session::current().is_none());
+        assert_eq!(hosting_op(&[]), Ok(json!({ "hosting": false })));
+        ctx.registry.insert_if_absent("206060", || entry("206060"));
+        assert_eq!(hosting_op(&[]), Ok(json!({ "hosting": true })));
         reset_for_test();
     }
 
