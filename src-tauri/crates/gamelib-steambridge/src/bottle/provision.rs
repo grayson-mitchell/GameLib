@@ -17,9 +17,10 @@
 //! Every effect on a bottle goes through [`crate::ports::BridgeEngine::op`]: this module spawns and deletes nothing
 //! itself. Secret hygiene (T-28-04): a log line names the bottle, never a path or a setting.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -39,6 +40,12 @@ pub const PROVISION_ABORTED: &str = "provision-aborted";
 pub const CROSSOVER_REQUIRED_MESSAGE: &str =
     "CrossOver is required. Install CrossOver from https://www.codeweavers.com/crossover, then try again.";
 
+/// The most cancels remembered for provisions that had not registered yet (WR-01). The oldest goes first.
+const EARLY_CANCEL_CAP: usize = 32;
+/// How long such a cancel is remembered. A provision registers within milliseconds of its request; a cancel for one
+/// that never comes (it had already finished) ages out instead of lingering.
+const EARLY_CANCEL_TTL: Duration = Duration::from_secs(60);
+
 /// The provisions running in this process, by cancel id: the private state of [`BottleCtx`] that lets [`cancel`] mark
 /// a provision that has not reached its create yet (96.1-04, OD-3).
 #[derive(Default)]
@@ -48,12 +55,23 @@ pub(super) struct Provisions {
     /// The per-game bottles a provision in this process answered `createdHere: true` for and that were not discarded:
     /// the only bottles [`discard`] may remove (T-96.1-09).
     created: Mutex<BTreeSet<String>>,
+    /// Cancels that reached [`cancel`] before their provision registered, oldest first, at most
+    /// [`EARLY_CANCEL_CAP`] and each [`EARLY_CANCEL_TTL`] old at most: the shell handles every request on its own
+    /// thread, so a cancel can overtake the provision it ends (WR-01). [`Provisions::register`] consumes its id.
+    early_cancels: Mutex<VecDeque<(Instant, String)>>,
 }
 
 impl Provisions {
     /// Registers a provision under its cancel id (none: nothing to cancel it by). The entry ends with the guard.
     fn register(&self, id: Option<&str>) -> Running<'_> {
-        let flag = Arc::new(AtomicBool::new(false));
+        self.register_at(id, Instant::now())
+    }
+
+    /// [`Provisions::register`] with the clock named: how a test holds the age-out to the code.
+    fn register_at(&self, id: Option<&str>, now: Instant) -> Running<'_> {
+        // A cancel that arrived first starts the provision already marked, so it answers before any create.
+        let early = id.is_some_and(|id| self.take_early_cancel(id, now));
+        let flag = Arc::new(AtomicBool::new(early));
         let generation = self.generation.fetch_add(1, Ordering::Relaxed);
         if let Some(id) = id {
             self.running
@@ -73,13 +91,53 @@ impl Provisions {
         self.created.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Marks the provision running under `id`; `false` when none is.
+    /// Marks the provision running under `id`; `false` when none is, and then the cancel is remembered for the
+    /// provision that may register it next (WR-01).
     fn mark(&self, id: &str) -> bool {
-        let running = self.running.lock().unwrap_or_else(|e| e.into_inner());
-        running
-            .get(id)
-            .map(|(_, flag)| flag.store(true, Ordering::SeqCst))
-            .is_some()
+        self.mark_at(id, Instant::now())
+    }
+
+    fn mark_at(&self, id: &str, now: Instant) -> bool {
+        let marked = {
+            let running = self.running.lock().unwrap_or_else(|e| e.into_inner());
+            running
+                .get(id)
+                .map(|(_, flag)| flag.store(true, Ordering::SeqCst))
+                .is_some()
+        };
+        if !marked {
+            let mut early = self.early_cancels();
+            Self::age_out(&mut early, now);
+            if !early.iter().any(|(_, known)| known == id) {
+                if early.len() >= EARLY_CANCEL_CAP {
+                    early.pop_front();
+                }
+                early.push_back((now, id.to_string()));
+            }
+        }
+        marked
+    }
+
+    fn early_cancels(&self) -> std::sync::MutexGuard<'_, VecDeque<(Instant, String)>> {
+        self.early_cancels.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Drops the remembered cancels older than [`EARLY_CANCEL_TTL`] at `now`.
+    fn age_out(early: &mut VecDeque<(Instant, String)>, now: Instant) {
+        early.retain(|(at, _)| now.saturating_duration_since(*at) < EARLY_CANCEL_TTL);
+    }
+
+    /// Takes the remembered cancel for `id`, if one is still young: `true` when there was one.
+    fn take_early_cancel(&self, id: &str, now: Instant) -> bool {
+        let mut early = self.early_cancels();
+        Self::age_out(&mut early, now);
+        match early.iter().position(|(_, known)| known == id) {
+            Some(at) => {
+                early.remove(at);
+                true
+            }
+            None => false,
+        }
     }
 }
 
@@ -317,7 +375,9 @@ fn provision_checked(ctx: &BottleCtx, req: &ProvisionRequest) -> ProvisionAnswer
 
 /// Ends the creation of the provision that registered `cancel_id`, either engine's. A provision that has not
 /// reached its create yet is marked and answers `provision-aborted` without making one; a create in flight is ended
-/// through `engine_bottle_cancel_create`. `true` when either knew the id; `false` for a creation already finished.
+/// through `engine_bottle_cancel_create`. `true` when either knew the id; `false` for a creation already finished or
+/// not registered yet. In that last case the cancel is remembered (bounded, aged out) and the provision that registers
+/// the id next starts already cancelled, because a cancel can overtake the provision it ends (WR-01).
 pub fn cancel(ctx: &BottleCtx, cancel_id: &str) -> bool {
     let marked = ctx.provisions.mark(cancel_id);
     let forwarded = matches!(
@@ -989,6 +1049,74 @@ mod tests {
         assert!(!failed
             .names()
             .contains(&"engine_bottle_remove_created".to_string()));
+    }
+
+    #[test]
+    fn a_cancel_that_reaches_rust_before_the_provision_registers_still_ends_it() {
+        // 96.1 WR-01: the shell handles each request on its own thread, so the cancel can overtake the provision.
+        for builtin in [false, true] {
+            let engine = Fake::good();
+            let home = tempfile::tempdir().unwrap();
+            let ctx = ctx(&engine, home.path());
+            assert!(
+                !cancel(&ctx, "c-early"),
+                "nothing was running and the engine knew no such create"
+            );
+            let mut req = request(NAME);
+            req.cancel_id = Some("c-early".to_string());
+            if builtin {
+                req.fallback = Some(Fallback {
+                    engine: json!({}),
+                    pin_id: "p".to_string(),
+                });
+                req.fallback_settings = json!({});
+            }
+            let answer = provision(&ctx, &req);
+            assert_eq!(answer.error_code.as_deref(), Some(PROVISION_ABORTED));
+            let names = engine.names();
+            assert!(
+                !names.contains(&"engine_bottle_create_crossover".to_string())
+                    && !names.contains(&"engine_bottle_create_fallback".to_string()),
+                "no create ran for a provision cancelled before it registered (builtin: {builtin}): {names:?}"
+            );
+            // Consumed: the same id on a new provision is not cancelled again.
+            assert!(provision(&ctx, &req).is_done());
+        }
+    }
+
+    #[test]
+    fn a_cancel_for_another_id_does_not_end_a_provision() {
+        let engine = Fake::good();
+        let home = tempfile::tempdir().unwrap();
+        let ctx = ctx(&engine, home.path());
+        cancel(&ctx, "someone-else");
+        let mut req = request(NAME);
+        req.cancel_id = Some("mine".to_string());
+        assert!(provision(&ctx, &req).is_done());
+    }
+
+    #[test]
+    fn the_cancelled_before_registered_set_is_capped_and_ages_out() {
+        let state = Provisions::default();
+        let t0 = Instant::now();
+        for n in 0..(EARLY_CANCEL_CAP + 8) {
+            state.mark_at(&format!("id-{n}"), t0);
+        }
+        assert_eq!(state.early_cancels().len(), EARLY_CANCEL_CAP);
+        // The oldest eight were dropped to make room; the newest are kept.
+        assert!(!state.take_early_cancel("id-0", t0));
+        assert!(state.take_early_cancel(&format!("id-{}", EARLY_CANCEL_CAP + 7), t0));
+        // The same id twice is remembered once.
+        state.mark_at("dup", t0);
+        state.mark_at("dup", t0);
+        assert!(state.take_early_cancel("dup", t0));
+        assert!(!state.take_early_cancel("dup", t0));
+        // Past the TTL a remembered cancel no longer ends a provision, and the next cancel prunes it.
+        state.mark_at("old", t0);
+        let later = t0 + EARLY_CANCEL_TTL + Duration::from_secs(1);
+        assert!(!state.register_at(Some("old"), later).cancelled());
+        state.mark_at("new", later);
+        assert!(state.early_cancels().iter().all(|(at, _)| *at == later));
     }
 
     #[test]
