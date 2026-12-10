@@ -1,0 +1,94 @@
+{
+  "family": "helper_protocol",
+  "case": "helper_protocol--decode-declared-length-below-the-header",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "decodeRequest",
+      "input": {
+        "frame": "0700000000000000000000"
+      },
+      "result": {
+        "threw": "FrameTruncatedError",
+        "message": "Frame declares length 8 but only 7 bytes are available -- truncated, not accepted"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "decodeRequest",
+      "input": {
+        "frame": "00000000"
+      },
+      "result": {
+        "threw": "FrameTruncatedError",
+        "message": "Frame declares length 8 but only 0 bytes are available -- truncated, not accepted"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "decodeResponse",
+      "input": {
+        "frame": "0400000000000000"
+      },
+      "result": {
+        "threw": "FrameTruncatedError",
+        "message": "Frame declares length 5 but only 4 bytes are available -- truncated, not accepted"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "decodeResponse",
+      "input": {
+        "frame": "00000000"
+      },
+      "result": {
+        "threw": "FrameTruncatedError",
+        "message": "Frame declares length 5 but only 0 bytes are available -- truncated, not accepted"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

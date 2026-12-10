@@ -1,0 +1,74 @@
+{
+  "family": "helper_protocol",
+  "case": "helper_protocol--decode-header-announces-more-than-the-buffer-holds",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "decodeRequest",
+      "input": {
+        "frame": "640000000000000000000000"
+      },
+      "result": {
+        "threw": "FrameTruncatedError",
+        "message": "Frame declares length 104 but only 12 bytes are available -- truncated, not accepted"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "decodeResponse",
+      "input": {
+        "frame": "640000000000000000"
+      },
+      "result": {
+        "threw": "FrameTruncatedError",
+        "message": "Frame declares length 104 but only 9 bytes are available -- truncated, not accepted"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "decodeRequest",
+      "input": {
+        "frame": "090000000000000000000000"
+      },
+      "result": {
+        "threw": "FrameTruncatedError",
+        "message": "Frame declares length 13 but only 12 bytes are available -- truncated, not accepted"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

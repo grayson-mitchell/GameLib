@@ -1,0 +1,150 @@
+{
+  "family": "helper_protocol",
+  "case": "helper_protocol--range-guards",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "encodeRequest",
+      "input": {
+        "requestId": -1,
+        "ordinal": 0,
+        "slot": 0,
+        "argBlob": ""
+      },
+      "result": {
+        "threw": "RangeError",
+        "message": "requestId must be a uint32, got -1"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "encodeRequest",
+      "input": {
+        "requestId": 4294967296,
+        "ordinal": 0,
+        "slot": 0,
+        "argBlob": ""
+      },
+      "result": {
+        "threw": "RangeError",
+        "message": "requestId must be a uint32, got 4294967296"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "encodeRequest",
+      "input": {
+        "requestId": 1,
+        "ordinal": 65536,
+        "slot": 0,
+        "argBlob": ""
+      },
+      "result": {
+        "threw": "RangeError",
+        "message": "ordinal must be a uint16 (0-65535), got 65536"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "encodeRequest",
+      "input": {
+        "requestId": 1,
+        "ordinal": 0,
+        "slot": 65536,
+        "argBlob": ""
+      },
+      "result": {
+        "threw": "RangeError",
+        "message": "slot must be a uint16 (0-65535), got 65536"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "encodeResponse",
+      "input": {
+        "requestId": 1,
+        "status": 256,
+        "retBlob": ""
+      },
+      "result": {
+        "threw": "RangeError",
+        "message": "status must be a uint8 (0-255), got 256"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "encodeResponse",
+      "input": {
+        "requestId": -1,
+        "status": 0,
+        "retBlob": ""
+      },
+      "result": {
+        "threw": "RangeError",
+        "message": "requestId must be a uint32, got -1"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

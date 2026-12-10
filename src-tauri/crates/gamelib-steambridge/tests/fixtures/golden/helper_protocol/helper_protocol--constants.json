@@ -1,0 +1,65 @@
+{
+  "family": "helper_protocol",
+  "case": "helper_protocol--constants",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "constants",
+      "input": {},
+      "result": {
+        "MAX_FRAME_BYTES": 65536,
+        "CONTROL_ORDINAL": 65535,
+        "INTERFACE_ORDINAL": {
+          "flat": 0,
+          "user": 1,
+          "friends": 2
+        },
+        "CONTROL_SLOT": {
+          "health": 0,
+          "whoami": 1,
+          "hello": 2,
+          "reportVersion": 4,
+          "reportInit": 5,
+          "drainCallbacks": 6,
+          "reportNullSret": 7,
+          "reportStubCall": 8,
+          "requestCurrentStats": 9,
+          "reportCbDispatch": 10,
+          "drainCallResults": 11,
+          "drainServerEvents": 12,
+          "reportCbRegister": 15
+        },
+        "retiredSlots": [
+          3,
+          13,
+          14
+        ],
+        "BRIDGE_SECRET_ENV": "GAMELIB_BRIDGE_SECRET",
+        "BRIDGE_SECRET_HEX_LEN": 64,
+        "HELLO_ROLE_PROBE": 1,
+        "STATUS_OK": 0,
+        "STATUS_ERR": 1,
+        "WHOAMI_ERR_REASON_ACCESSOR_MISSING": 2,
+        "WHOAMI_ERR_REASON_NOT_SIGNED_IN": 3,
+        "WHOAMI_ERR_REASON_NOT_LOGGED_ON": 4
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

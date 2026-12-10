@@ -1,0 +1,74 @@
+{
+  "family": "helper_protocol",
+  "case": "helper_protocol--decode-declared-length-over-max-frame-reads-no-body",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "decodeRequest",
+      "input": {
+        "frame": "01000100"
+      },
+      "result": {
+        "threw": "FrameTooLargeError",
+        "message": "Frame declares length 65537, exceeding MAX_FRAME_BYTES (65536) -- rejected before allocating (T-24-03)"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "decodeResponse",
+      "input": {
+        "frame": "01000100"
+      },
+      "result": {
+        "threw": "FrameTooLargeError",
+        "message": "Frame declares length 65537, exceeding MAX_FRAME_BYTES (65536) -- rejected before allocating (T-24-03)"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "decodeRequest",
+      "input": {
+        "frame": "ffffffff"
+      },
+      "result": {
+        "threw": "FrameTooLargeError",
+        "message": "Frame declares length 4294967295, exceeding MAX_FRAME_BYTES (65536) -- rejected before allocating (T-24-03)"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}
