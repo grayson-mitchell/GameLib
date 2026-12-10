@@ -23,6 +23,11 @@
 //! the engine's deadline able to fire inside it) and [`ReplayWine`] (the wine launcher, recording what it was asked to
 //! start and what the session looked like at that moment).
 //!
+//! 96.2-09 adds the exit half of a launch replay: [`HeldLister`] (a listing that never answers, so the real monitor
+//! stays quiet and the replay fires its callbacks by hand, as the TypeScript rig's fake monitor was driven),
+//! [`RecordingSidecar`] (the one-way session event frames the residue is told) and [`ReplayWine`]'s children, whose
+//! exits the replay delivers (`settle`, `reject`) at the recorded step.
+//!
 //! Nothing here reads a path or spawns a process, and nothing derives `Debug` (T-28-04).
 #![allow(dead_code)]
 
@@ -32,6 +37,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use gamelib_core::process::BoxFuture;
 use gamelib_engine::launch::deadline::CancelReason;
+use gamelib_steambridge::bottle::settle::SETTLE_DELAY_MS;
 use gamelib_steambridge::bottle::stop::StopAnswer;
 use gamelib_steambridge::bottle::BottleFacts;
 use gamelib_steambridge::helper::ready::ReadyStatus;
@@ -41,8 +47,8 @@ use gamelib_steambridge::session::monitor::{
 };
 use gamelib_steambridge::session::ports::{
     BottleControl, EnsureAnswer, HelperControl, PlaySessions, ProcessLister, RaiseTarget,
-    RedistRun, SessionDeadline, SessionDialogs, SessionLibrary, WindowRaiser, WineChild, WineExit,
-    WineLaunch, WineLaunchSpec, LISTING_UNAVAILABLE,
+    RedistRun, SessionDeadline, SessionDialogs, SessionLibrary, SidecarFrames, WindowRaiser,
+    WineChild, WineExit, WineLaunch, WineLaunchSpec, LISTING_UNAVAILABLE,
 };
 use gamelib_steambridge::session::registry::Registry;
 use gamelib_steambridge::session::server_watch::ServerWatch;
@@ -407,6 +413,9 @@ pub struct DeadlineRig {
     /// Every dialog shown: `{ kind, params }`.
     dialogs: Mutex<Vec<Value>>,
     acks: AtomicU32,
+    /// Every exit settle the session scheduled: `{ op, appId, bottleName, delayMs, scheduled }` (the TypeScript rig's
+    /// `settles`).
+    settles: Mutex<Vec<Value>>,
 }
 
 impl DeadlineRig {
@@ -420,7 +429,13 @@ impl DeadlineRig {
             title: title.to_string(),
             dialogs: Mutex::new(Vec::new()),
             acks: AtomicU32::new(0),
+            settles: Mutex::new(Vec::new()),
         })
+    }
+
+    /// The exit settles scheduled since the last call, as a recorded result spells them.
+    pub fn take_settles(&self) -> Vec<Value> {
+        std::mem::take(&mut *locked(&self.settles))
     }
 
     /// The launch holds an engine selection named `engine` (the rig's `select` step).
@@ -574,8 +589,15 @@ impl BottleControl for DeadlineRig {
         Box::pin(async move { answer })
     }
 
-    fn settle_schedule(&self, _app_id: &str, _bottle: &str) -> bool {
-        false
+    fn settle_schedule(&self, app_id: &str, bottle: &str) -> bool {
+        locked(&self.settles).push(json!({
+            "op": "schedule",
+            "appId": app_id,
+            "bottleName": bottle,
+            "delayMs": SETTLE_DELAY_MS,
+            "scheduled": true,
+        }));
+        true
     }
 
     fn settle_cancel(&self, _app_id: &str) -> BoxFuture<bool> {
@@ -738,12 +760,14 @@ pub struct SpawnSeen {
     pub phase: Option<&'static str>,
 }
 
-/// The wine launcher of a replay: records every spawn and answers a child that never exits (the game is running), or a
-/// refusal when told to.
+/// The wine launcher of a replay: records every spawn and answers a child whose exit the replay delivers ([`ReplayWine::settle`],
+/// [`ReplayWine::reject`]; until then the game is running and the launcher never exits), or a refusal when told to.
 pub struct ReplayWine {
     registry: Arc<Registry>,
     seen: Mutex<Vec<SpawnSeen>>,
     refuse: AtomicBool,
+    /// The exit of each child spawned, in spawn order: taken when the replay delivers it.
+    exits: Mutex<Vec<Option<tokio::sync::oneshot::Sender<WineExit>>>>,
 }
 
 impl ReplayWine {
@@ -752,6 +776,7 @@ impl ReplayWine {
             registry,
             seen: Mutex::new(Vec::new()),
             refuse: AtomicBool::new(false),
+            exits: Mutex::new(Vec::new()),
         })
     }
 
@@ -763,6 +788,36 @@ impl ReplayWine {
     /// The spawns since the last call.
     pub fn take_seen(&self) -> Vec<SpawnSeen> {
         std::mem::take(&mut *locked(&self.seen))
+    }
+
+    /// How many children have been spawned.
+    pub fn children(&self) -> usize {
+        locked(&self.exits).len()
+    }
+
+    fn deliver(&self, session: Option<usize>, exit: WineExit) -> bool {
+        let mut exits = locked(&self.exits);
+        let at = session.unwrap_or_else(|| exits.len().saturating_sub(1));
+        match exits.get_mut(at).and_then(Option::take) {
+            Some(tx) => tx.send(exit).is_ok(),
+            None => false,
+        }
+    }
+
+    /// Delivers the exit of child `session` (default the newest): the launcher settled with `code` (`None`: a signal).
+    pub fn settle(&self, session: Option<usize>, code: Option<i32>) -> bool {
+        self.deliver(session, WineExit { code, error: None })
+    }
+
+    /// Delivers the end of child `session` (default the newest) as a rejection: it could not be waited for.
+    pub fn reject(&self, session: Option<usize>) -> bool {
+        self.deliver(
+            session,
+            WineExit {
+                code: None,
+                error: Some("scripted-wine-rejected".to_string()),
+            },
+        )
     }
 }
 
@@ -814,8 +869,67 @@ impl WineLaunch for ReplayWine {
         if self.refuse.swap(false, Ordering::SeqCst) {
             return Err("scripted-spawn-refused".to_string());
         }
-        // The game is running: the launcher's exit never arrives within a replay.
-        let exit: BoxFuture<WineExit> = Box::pin(std::future::pending());
+        // The game is running: the launcher's exit arrives only when the replay delivers it.
+        let (tx, rx) = tokio::sync::oneshot::channel::<WineExit>();
+        locked(&self.exits).push(Some(tx));
+        let exit: BoxFuture<WineExit> = Box::pin(async move {
+            match rx.await {
+                Ok(exit) => exit,
+                Err(_) => std::future::pending().await,
+            }
+        });
         Ok(WineChild { pid: None, exit })
+    }
+}
+
+/// A process listing that never answers: the session's real monitor makes its calls and waits on them for good, so it
+/// sees no game process and stops nothing by itself. A replay fires the monitor's callbacks by hand, as the TypeScript
+/// rig fired its fake monitor's, and reads [`HeldLister::calls`] to see a launcher-exit check was asked for (the recorded
+/// `launcherExited` event).
+pub struct HeldLister {
+    calls: AtomicUsize,
+}
+
+impl HeldLister {
+    pub fn new() -> Arc<HeldLister> {
+        Arc::new(HeldLister {
+            calls: AtomicUsize::new(0),
+        })
+    }
+
+    /// The listings asked for so far.
+    pub fn calls(&self) -> usize {
+        self.calls.load(Ordering::SeqCst)
+    }
+}
+
+impl ProcessLister for HeldLister {
+    fn list(&self) -> BoxFuture<Result<String, &'static str>> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        Box::pin(std::future::pending())
+    }
+}
+
+/// The sidecar frames a session sent, in order: `(channel, payload)` each.
+pub struct RecordingSidecar {
+    frames: Mutex<Vec<(String, Value)>>,
+}
+
+impl RecordingSidecar {
+    pub fn new() -> Arc<RecordingSidecar> {
+        Arc::new(RecordingSidecar {
+            frames: Mutex::new(Vec::new()),
+        })
+    }
+
+    /// The frames sent since the last call.
+    pub fn take(&self) -> Vec<(String, Value)> {
+        std::mem::take(&mut *locked(&self.frames))
+    }
+}
+
+impl SidecarFrames for RecordingSidecar {
+    fn send(&self, channel: &str, payload: Value) {
+        locked(&self.frames).push((channel.to_string(), payload));
     }
 }

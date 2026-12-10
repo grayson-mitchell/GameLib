@@ -1,12 +1,12 @@
-//! The launch_flow family (96.2-07, 96.2-08) replayed through the Rust launch op (`session::launch`), held to the
-//! TypeScript goldens `steamBridgeLaunchFlow.oracle.test.ts` recorded from `gameBridgeLaunch.ts` and
-//! `gameBridgeWineLaunch.ts`.
+//! The launch_flow family (96.2-07, 96.2-08, 96.2-09) replayed through the Rust launch op (`session::launch`) and the
+//! session's exit reactions (`session::effects`), held to the TypeScript goldens `steamBridgeLaunchFlow.oracle.test.ts`
+//! recorded from `gameBridgeLaunch.ts` and `gameBridgeWineLaunch.ts`.
 //!
 //! **What a recorded step is, and what the Rust op owns of it.** A `launch` step records the whole TypeScript Play: the
 //! head (resolve the exe, pick the engine, place the shim, the DRM and CEG checks) and the body the Rust op takes over
 //! (the helper ensure and the cfg write, the deadline arm, the shared-redist step, the ledger mark, the monitor start and
-//! the wine spawn). The op's answer comes right after the spawn: the replay's wine child never exits, so a replay that
-//! passes has shown the op does not wait for the game.
+//! the wine spawn). The op's answer comes right after the spawn: the replay's wine child exits only when a recorded step
+//! says so, so a replay that passes has shown the op does not wait for the game.
 //! Everything recorded before the op's first channel is the TypeScript head's: it stays TypeScript until 97, so the
 //! replay drops those calls ([`op_start`]) and holds the op to the calls from its first channel on. The op's first
 //! channel is the first of [`OP_CHANNELS`]; `steamlib_bridge_failed`, `steambridge_bottle_stop` and
@@ -56,6 +56,29 @@
 //! the helper ensure, outside the 180 s deadline. The replay computes which cases that touches from the recording
 //! ([`q1_reasons`]) and holds the file to exactly that set.
 //!
+//! **The whole family is replayed (96.2-09).** The 56 cases hold 88 steps; the 13 head-only cases end in the TypeScript
+//! head (13 steps) and the other 43 cases replay all 75 of theirs ([`STEPS_REPLAYED`] plus the head-only steps is
+//! [`STEPS_TOTAL`], and [`OPS`] counts every recorded op). A case's first step is its `launch`; the steps after it are
+//! what the TypeScript rig did once the launch returned, and the replay does the same over the session's real wiring:
+//! - `monitorFirstMatch`, `monitorGameGone` and `monitorLauncherExitedBeforeMatch` fire the monitor's callbacks by hand
+//!   ([`SessionEvents`]), as the rig fired its fake monitor's. The Rust monitor itself stays quiet: its listing never
+//!   answers ([`HeldLister`]), so the dead-wineserver lookups the monitor family holds (96.2-04) are not made where the
+//!   recording holds none;
+//! - `wineSettles` and `wineRejects` deliver the wine child's end ([`ReplayWine`]); the recorded `launcherExited` is the
+//!   monitor being asked for one listing;
+//! - `monitorServerGone` drives the production [`BridgeServerWatch`] of the session by hand (one `observe` reap names the
+//!   server, one `all` reap ends the session, only while the session stands);
+//! - `deadlineFires` fires the armed deadline's callback; `playAgain` runs the launch again for the same appId.
+//!
+//! Each step is held to its recorded `rust` calls (in order, with arguments), `emits`, `notifies`, `settles` and the
+//! `state` it left (the launch record held or not, the engine selection held or cleared).
+//!
+//! **The residue's notices are translated** (seam translation, D-06): the without-Steam direct-launch notices
+//! (`steampoll_next_notice_seq`, the `steamRequestNotice` frame) are the TypeScript residue's until 97, so the Rust sends
+//! the sidecar one-way `steamBridgeSessionEvent` frames instead. The replay drops the two recorded entries and holds the
+//! Rust to the events: every frame is of an allowed shape, and the notice the residue would make of them (an own exit
+//! within 15 s of the start needs Steam; a failed wine launcher is a failed direct launch) is the recorded one.
+//!
 //! Unix only: a recorded path is `/`-separated.
 #![cfg(unix)]
 
@@ -70,13 +93,21 @@ use std::time::Duration;
 
 use common::{load_family, report, Case, FakeHome, Scripted, Step};
 use gamelib_core::shutdown::Shutdown;
+use gamelib_steambridge::session::effects::{
+    is_direct_launch_early_exit, SessionEvents, SESSION_EVENT_CHANNEL,
+};
 use gamelib_steambridge::session::launch::{decode_launch_input, launch};
-use gamelib_steambridge::session::monitor::derive_prefixes;
-use gamelib_steambridge::session::registry::Phase;
+use gamelib_steambridge::session::monitor::{
+    derive_prefixes, stop_all_monitors, MonitorEvents, StopReason,
+};
+use gamelib_steambridge::session::registry::{Generation, Phase};
+use gamelib_steambridge::session::server_watch::{BridgeServerWatch, ServerWatch};
 use gamelib_steambridge::session::SessionCtx;
 use gamelib_steaminstall::ports::Frontend;
 use serde_json::{json, Value};
-use session_ports::{DeadlineRig, ReplayRedist, ReplayWine, Timeline};
+use session_ports::{
+    DeadlineRig, HeldLister, RecordingSidecar, ReplayRedist, ReplayWine, Timeline,
+};
 
 const FAMILY: &str = "launch_flow";
 
@@ -162,6 +193,23 @@ const REPLAYED: &[&str] = &[
     "withheld-direct-launch",
     "without-steam-direct-launch",
     "deadline-fires-before-first-match",
+    // 96.2-09: the sessions the TypeScript rig drove after the launch (the monitor's callbacks, the wine child's end).
+    "game-starts-then-exits-on-its-own",
+    "builtin-engine-launch-registers-then-clears-the-selection",
+    "deadline-fires-after-the-wine-launch-before-first-match",
+    "launcher-exit-after-the-game-matched-leaves-the-deadline-alone",
+    "launcher-exits-before-any-match",
+    "launcher-exits-cleanly-before-any-match-says-nothing",
+    "launcher-killed-by-a-signal-before-any-match-counts-as-abnormal",
+    "overlay-arm-hands-over-its-data",
+    "wine-launch-rejects",
+    "superseded-by-a-second-play",
+    "headless-wineserver-gone-ends-the-session",
+    "headless-server-gone-after-the-record-is-replaced-is-ignored",
+    "without-steam-early-exit-reported",
+    "without-steam-exits-before-any-match-reports-the-direct-notice-only",
+    "without-steam-long-session-reports-nothing",
+    "without-steam-wine-launch-rejects-does-not-poison-the-bridge",
 ];
 
 /// The cases the Q1 reorder touches (96.2 plan-time decision Q1), written out: [`q1_reasons`] computes the set from the
@@ -170,15 +218,16 @@ const REPLAYED: &[&str] = &[
 /// they run in the head before the helper ensure and outside the 180 s deadline. A case is touched when its recording
 /// shows one of those merges ran: the wine settings it spawned with differ from the settings the shared-redist step ran
 /// under, or a merge logged its outcome. No case this plan replays is a behaviour delta beyond that.
-const DELTAS: [&str; 4] = [
+const DELTAS: [&str; 5] = [
     "known-fix-env-and-launch-args-ride-the-wine-command",
     "known-fix-exe-override-replaces-the-exe",
     "known-fix-exe-override-that-is-missing-is-ignored",
+    "overlay-arm-hands-over-its-data",
     "overlay-unavailable-launches-without-it",
 ];
 
 /// What each delta's reason must name besides the decision itself: the case's own merge.
-const DELTA_NEEDLES: [(&str, &[&str]); 4] = [
+const DELTA_NEEDLES: [(&str, &[&str]); 5] = [
     (
         "known-fix-env-and-launch-args-ride-the-wine-command",
         &["CX_GRAPHICS_BACKEND", "launch args"],
@@ -192,6 +241,10 @@ const DELTA_NEEDLES: [(&str, &[&str]); 4] = [
         &["exe override", "missing", "ignored"],
     ),
     (
+        "overlay-arm-hands-over-its-data",
+        &["overlay", "DYLD_INSERT_LIBRARIES", "session events"],
+    ),
+    (
         "overlay-unavailable-launches-without-it",
         &["overlay", "unavailable"],
     ),
@@ -200,60 +253,22 @@ const DELTA_NEEDLES: [(&str, &[&str]); 4] = [
 /// A launch whose recording holds a ledger mark and a settled shared-redist step: the tampered replays edit it.
 const SETTLED_CASE: &str = "redist-step-settled";
 
-/// How many cases [`REPLAYED`] holds, how many of the other list are left and how many of those 96.2-08 still owes, written
+/// How many cases [`REPLAYED`] holds, and how many steps they hold (the family's 88 less the 13 head-only ones), written
 /// out so a case moved on its own fails the accounting.
-const REPLAYED_CASES: usize = 27;
-const PENDING_CASES: usize = 16;
-const PENDING_08_CASES: usize = 0;
+const REPLAYED_CASES: usize = 43;
+const STEPS_REPLAYED: usize = 75;
 
-/// The plan that takes the launch to the wine spawn and replays its 19 cases.
-const PLAN_08: &str = "96.2-08";
-/// The plan that takes the session's exit reactions and replays these 16 cases.
-const PLAN_09: &str = "96.2-09";
-
-/// The cases that reach the deadline arm, each with the plan that replays it. A case in none of [`HEAD_ONLY`],
-/// [`REPLAYED`] and this list fails the accounting; 96.2-08 and 96.2-09 move their cases out of it.
-const PENDING: &[(&str, &str)] = &[
-    ("game-starts-then-exits-on-its-own", PLAN_09),
-    (
-        "builtin-engine-launch-registers-then-clears-the-selection",
-        PLAN_09,
-    ),
-    (
-        "deadline-fires-after-the-wine-launch-before-first-match",
-        PLAN_09,
-    ),
-    (
-        "launcher-exit-after-the-game-matched-leaves-the-deadline-alone",
-        PLAN_09,
-    ),
-    ("launcher-exits-before-any-match", PLAN_09),
-    (
-        "launcher-exits-cleanly-before-any-match-says-nothing",
-        PLAN_09,
-    ),
-    (
-        "launcher-killed-by-a-signal-before-any-match-counts-as-abnormal",
-        PLAN_09,
-    ),
-    ("overlay-arm-hands-over-its-data", PLAN_09),
-    ("wine-launch-rejects", PLAN_09),
-    ("superseded-by-a-second-play", PLAN_09),
-    ("headless-wineserver-gone-ends-the-session", PLAN_09),
-    (
-        "headless-server-gone-after-the-record-is-replaced-is-ignored",
-        PLAN_09,
-    ),
-    ("without-steam-early-exit-reported", PLAN_09),
-    (
-        "without-steam-exits-before-any-match-reports-the-direct-notice-only",
-        PLAN_09,
-    ),
-    ("without-steam-long-session-reports-nothing", PLAN_09),
-    (
-        "without-steam-wine-launch-rejects-does-not-poison-the-bridge",
-        PLAN_09,
-    ),
+/// Every op the family records, with the number of steps recorded for it.
+const OPS: [(&str, usize); 9] = [
+    ("launch", 56),
+    ("monitorFirstMatch", 10),
+    ("monitorGameGone", 5),
+    ("wineSettles", 6),
+    ("monitorLauncherExitedBeforeMatch", 4),
+    ("wineRejects", 2),
+    ("playAgain", 2),
+    ("monitorServerGone", 2),
+    ("deadlineFires", 1),
 ];
 
 fn id_of(name: &str) -> String {
@@ -293,7 +308,7 @@ fn parent_of(path: &str) -> String {
 
 /// The op's input as the TypeScript head handed it to its leaves, recorded (D-06), `<HOME>` expanded. Built from leaf
 /// arguments only, never from `result.answer`; see the module docs.
-fn launch_input_of(step: &Step, home: &FakeHome) -> Value {
+fn launch_input_of(step: &Step, first: &Step, home: &FakeHome) -> Value {
     let calls = step.rust();
     let result = step.result();
     let ensure = first_call(&calls, "steambridge_helper_ensure");
@@ -400,6 +415,18 @@ fn launch_input_of(step: &Step, home: &FakeHome) -> Value {
         .map(|c| c["args"][0]["facts"].clone())
         .unwrap_or_else(|| json!({}));
 
+    // The arm is the head's decision, read from the case's first step (`opts`); the overlay arm is the launch whose wine
+    // child has an output sink and is not a without-Steam launch.
+    let without_steam = first.input()["opts"]["withoutSteam"].is_object();
+    let overlay = !without_steam
+        && result["logs"].as_array().is_some_and(|logs| {
+            logs.iter().any(|l| {
+                l["message"]
+                    .as_str()
+                    .is_some_and(|m| m.contains("overlay launch appId"))
+            })
+        });
+
     home.expand(&json!({
         "appId": app_id,
         "offline": offline,
@@ -412,7 +439,7 @@ fn launch_input_of(step: &Step, home: &FakeHome) -> Value {
         "commandParts": command_parts,
         "startFolder": start_folder,
         "facts": facts,
-        "arms": { "withoutSteam": step.input()["opts"]["withoutSteam"].is_object(), "drm": false, "overlay": false },
+        "arms": { "withoutSteam": without_steam, "drm": false, "overlay": overlay },
         "wineLog": null,
         "overlayShimLines": [],
     }))
@@ -438,13 +465,32 @@ fn cfg_files_under(dir: &Path) -> Vec<String> {
     found
 }
 
-/// What one replayed step observed.
+/// What one replayed case observed.
 struct Replayed {
-    /// The channels of the recorded calls dropped as the TypeScript head's, and as the gate's.
+    /// The channels of the recorded calls dropped as the TypeScript head's, and as the gate's (the first launch step's).
     head: Vec<String>,
     gate: Vec<String>,
     problems: Vec<String>,
 }
+
+/// The recorded call of the TypeScript residue's notice sequence number, and the frame it pushes: the without-Steam
+/// direct-launch notices are the residue's until 97, so the Rust sends the sidecar a session event instead and the replay
+/// holds Rust to the notice those events would make (see [`residue_notices`]).
+const RESIDUE_NOTICE_SEQ: &str = "steampoll_next_notice_seq";
+const RESIDUE_NOTICE_FRAME: &str = "steamRequestNotice";
+
+/// The members a session event frame may carry (T-96.2-19): nothing else, so no path, setting or secret rides it.
+const EVENT_MEMBERS: [&str; 9] = [
+    "appId",
+    "generation",
+    "event",
+    "atMs",
+    "monitored",
+    "reason",
+    "endedOnItsOwn",
+    "wrapperCode",
+    "failure",
+];
 
 /// `true` when the recording ends the launch because the engine's deadline fired inside the shared-redist pass: the op's
 /// recorded call right after `steambridge_redist_install` is the deadline's kill (`steambridge_bottle_stop`, mode `kill`).
@@ -468,6 +514,19 @@ async fn settle() {
     }
 }
 
+/// Waits until every recorded call of the step in hand has been made, then lets the tasks run. A reaction that reaches
+/// the engine does it on a plain OS thread, so the wait yields and sleeps real milliseconds (the clock is paused).
+async fn quiesce(run: &Run) {
+    for _ in 0..400 {
+        if run.scripted.next_channel().is_none() {
+            break;
+        }
+        tokio::task::yield_now().await;
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    settle().await;
+}
+
 /// `<HOME>`-expanded text of a string member, empty when it is not one.
 fn text_of(home: &FakeHome, value: &Value) -> String {
     home.expand_text(value.as_str().unwrap_or_default())
@@ -486,7 +545,723 @@ fn recorded_cfg_lines(path: &Path) -> Option<Vec<String>> {
     )
 }
 
-/// Replays one case's one `launch` step through the Rust op on a paused current-thread runtime.
+/// The world one case replays in: every port the session runs against, over the recording.
+struct Run {
+    home: FakeHome,
+    scripted: Arc<Scripted>,
+    timeline: Arc<Timeline>,
+    rig: Arc<DeadlineRig>,
+    redist: Arc<ReplayRedist>,
+    wine: Arc<ReplayWine>,
+    lister: Arc<HeldLister>,
+    sidecar: Arc<RecordingSidecar>,
+    ctx: Arc<SessionCtx>,
+}
+
+/// Builds the world for `case`. Runs inside the paused runtime.
+fn run_for(case: &Case) -> Run {
+    let home = FakeHome::for_case(case);
+    let scripted = Scripted::new(case, &home);
+    let timeline = Timeline::new();
+    let rig = DeadlineRig::new(timeline.clone(), scripted.clone(), FIXTURE_TITLE);
+    let base = SessionCtx::new(Shutdown::new());
+    let redist = ReplayRedist::new(scripted.clone());
+    let wine = ReplayWine::new(base.registry.clone());
+    let lister = HeldLister::new();
+    let sidecar = RecordingSidecar::new();
+    let ctx = Arc::new(
+        base.with_platform(case.platform())
+            .with_frontend(timeline.clone())
+            .with_deadline(rig.clone())
+            .with_bottle(rig.clone())
+            .with_helper(rig.clone())
+            .with_library(rig.clone())
+            .with_dialogs(rig.clone())
+            .with_engine(scripted.clone())
+            .with_redist(redist.clone())
+            .with_wine(wine.clone())
+            .with_lister(lister.clone())
+            .with_sidecar(sidecar.clone())
+            .with_user_home(home.path().to_path_buf())
+            .with_task_handle(tokio::runtime::Handle::current()),
+    );
+    Run {
+        home,
+        scripted,
+        timeline,
+        rig,
+        redist,
+        wine,
+        lister,
+        sidecar,
+        ctx,
+    }
+}
+
+/// `step` with the TypeScript residue's notices taken out: the recorded `steampoll_next_notice_seq` calls and the
+/// `steamRequestNotice` frames. Answers the notice kinds those frames carried, in order.
+fn strip_residue(step: &Step) -> (Step, Vec<String>) {
+    let mut out = step.clone();
+    let mut kinds = Vec::new();
+    if let Some(object) = out.value.as_object_mut() {
+        if let Some(Value::Array(calls)) = object.get_mut("rust") {
+            calls.retain(|c| c["channel"] != json!(RESIDUE_NOTICE_SEQ));
+        }
+        if let Some(Value::Array(emits)) = object.get_mut("emits") {
+            emits.retain(|e| {
+                if e["channel"] != json!(RESIDUE_NOTICE_FRAME) {
+                    return true;
+                }
+                if let Some(kind) = e["args"][0]["kind"].as_str() {
+                    kinds.push(kind.to_string());
+                }
+                false
+            });
+        }
+    }
+    (out, kinds)
+}
+
+/// The frames the session sent the renderer since the last call, in order, as the step's `emits`: the monitor's own
+/// `gameStatusUpdate` frames (`launching`, `playing`, `done`) are the monitor family's and are not part of this one
+/// (a seam translation); the deadline's own `done`, the dialogs and the setup frames are. Answers how many `done` frames
+/// the monitor sent.
+fn flush_frames(run: &Run) -> usize {
+    let mut monitor_done = 0;
+    for event in run.timeline.take() {
+        if event["kind"] != json!("frame") {
+            continue;
+        }
+        let detail = &event["detail"];
+        let channel = detail["channel"].as_str().unwrap_or_default().to_string();
+        let args = detail["args"].clone();
+        if channel == "gameStatusUpdate" {
+            if args[0]["status"] == json!("done") {
+                monitor_done += 1;
+            }
+            continue;
+        }
+        Frontend::emit(&*run.scripted, &channel, args);
+    }
+    for late in run.timeline.take_late() {
+        let channel = late["channel"].as_str().unwrap_or_default().to_string();
+        Frontend::emit(&*run.scripted, &channel, late["args"].clone());
+    }
+    monitor_done
+}
+
+/// The events a step sent the sidecar, as payloads, after holding each to the frame's shape: the one channel, an object of
+/// the allowed members, the session's app and generation and a number for `atMs`.
+fn take_events(
+    run: &Run,
+    at: &str,
+    app_id: &str,
+    generation: Option<Generation>,
+    problems: &mut Vec<String>,
+) -> Vec<Value> {
+    let mut events = Vec::new();
+    for (channel, payload) in run.sidecar.take() {
+        if channel != SESSION_EVENT_CHANNEL {
+            problems.push(format!("{at}: a sidecar frame on `{channel}`"));
+            continue;
+        }
+        let Some(object) = payload.as_object() else {
+            problems.push(format!("{at}: a session event that is not an object"));
+            continue;
+        };
+        if let Some(extra) = object.keys().find(|k| !EVENT_MEMBERS.contains(&k.as_str())) {
+            problems.push(format!("{at}: a session event carries `{extra}`"));
+        }
+        if object["appId"] != json!(app_id)
+            || generation.is_some_and(|g| object["generation"] != json!(g.value()))
+            || !object["atMs"].is_u64()
+        {
+            problems.push(format!(
+                "{at}: a session event with the wrong identity: {payload}"
+            ));
+        }
+        events.push(payload);
+    }
+    events
+}
+
+/// Holds the events a step sent to the ones it must send: `want` is each event's word and the members it must carry.
+fn hold_events(at: &str, got: &[Value], want: &[Value], problems: &mut Vec<String>) {
+    let words = |events: &[Value]| -> Vec<String> {
+        events
+            .iter()
+            .map(|e| e["event"].as_str().unwrap_or_default().to_string())
+            .collect()
+    };
+    if words(got) != words(want) {
+        problems.push(format!(
+            "{at}: session events {:?}, expected {:?}",
+            words(got),
+            words(want)
+        ));
+        return;
+    }
+    for (got, want) in got.iter().zip(want) {
+        for (member, value) in want.as_object().into_iter().flatten() {
+            if got.get(member) != Some(value) {
+                problems.push(format!(
+                    "{at}: event {} has {member} {}, expected {value}",
+                    got["event"],
+                    got.get(member).unwrap_or(&Value::Null)
+                ));
+            }
+        }
+        // `wrapperCode` is present only when a code ended the launcher.
+        if want.get("wrapperCode").is_none() && got.get("wrapperCode").is_some() {
+            problems.push(format!(
+                "{at}: event {} carries a wrapper code the launcher did not have",
+                got["event"]
+            ));
+        }
+    }
+}
+
+/// The residue notices the TypeScript would make from `step_events` (97 ports them): a without-Steam launch that ends on its
+/// own within 15 s of its start needs Steam (`direct-launch-needs-steam`), and one whose wine launcher fails is
+/// `direct-launch-failed`. `all` is every event so far, for the start time (`first-match`, else `spawned`).
+fn residue_notices(without_steam: bool, step_events: &[Value], all: &[Value]) -> Vec<String> {
+    if !without_steam {
+        return Vec::new();
+    }
+    let at = |word: &str| -> Option<u64> {
+        all.iter()
+            .find(|e| e["event"] == json!(word))
+            .and_then(|e| e["atMs"].as_u64())
+    };
+    let mut kinds = Vec::new();
+    for event in step_events {
+        match event["event"].as_str() {
+            Some("stopped") if event["endedOnItsOwn"] == json!(true) => {
+                let started = at("first-match").or_else(|| at("spawned")).unwrap_or(0);
+                if is_direct_launch_early_exit(started, event["atMs"].as_u64().unwrap_or(0)) {
+                    kinds.push("direct-launch-needs-steam".to_string());
+                }
+            }
+            Some("launch-failed") => kinds.push("direct-launch-failed".to_string()),
+            _ => {}
+        }
+    }
+    kinds
+}
+
+/// What a launch step answered.
+struct LaunchOut {
+    head: Vec<String>,
+    gate: Vec<String>,
+    arms_any: bool,
+    started: bool,
+    generation: Option<Generation>,
+    app_id: String,
+}
+
+/// Replays one `launch` (or `playAgain`) step through the Rust op. `first` is the case's first step. `cleanup` ends the
+/// monitor and the session when the step is over (a case that is only a launch); a driven case ends them itself.
+async fn launch_step(
+    run: &Run,
+    case: &Case,
+    step: &Step,
+    index: usize,
+    cleanup: bool,
+    problems: &mut Vec<String>,
+) -> Option<LaunchOut> {
+    let ctx = &run.ctx;
+    let first = case.steps().remove(0);
+    let at = format!("{} step {index} ({})", case.id, step.op());
+    let calls = step.rust();
+    let Some(start) = op_start(&calls) else {
+        problems.push("the step holds no op channel: it is a head-only case".to_string());
+        return None;
+    };
+    // The toasts of a step are the TypeScript head's (the limited-functionality notice, the overlay's), except the ones a
+    // fired deadline's dialog sends: the op sends none of its own. They are held apart (see the module docs), and the
+    // limited-functionality one is tied to what the op answers.
+    let fires = deadline_fires_in_redist(&calls[start..]);
+    // A fired deadline's own selection clear is the one recorded clear: the TypeScript gate's was a no-op after it.
+    let gate_calls = if fires { 0 } else { gate_tail(&calls) };
+    let head_notifies = if fires { Vec::new() } else { step.notifies() };
+    let (mut loaded, _) = strip_residue(step);
+    if !fires {
+        if let Some(object) = loaded.value.as_object_mut() {
+            object.remove("notifies");
+        }
+    }
+    run.scripted.begin(&loaded);
+    let (head, gate) = run.scripted.trim_recorded(start, gate_calls);
+    let op_calls = &calls[start..calls.len() - gate.len()];
+
+    let input = launch_input_of(step, &first, &run.home);
+    let app_id = input["appId"].as_str().unwrap_or_default().to_string();
+    let arms = &input["arms"];
+    let arms_any = arms["withoutSteam"] == json!(true)
+        || arms["drm"] == json!(true)
+        || arms["overlay"] == json!(true);
+    let input = match decode_launch_input(&[input]) {
+        Ok(input) => input,
+        Err(word) => {
+            problems.push(format!("the op's input did not decode: {word}"));
+            return Some(LaunchOut {
+                head,
+                gate,
+                arms_any,
+                started: false,
+                generation: None,
+                app_id,
+            });
+        }
+    };
+    // A second Play of a live appId supersedes it: the first session's monitor is cancelled silently.
+    let old_handle = ctx
+        .registry
+        .generation_of(&app_id)
+        .and_then(|g| ctx.registry.monitor_of(&app_id, g));
+    if fires {
+        let (rig, app_id) = (run.rig.clone(), app_id.clone());
+        run.redist.fire_after(Box::new(move || rig.fire(&app_id)));
+    }
+    let answer = launch(ctx, input).await;
+    // A fired deadline's effects are tasks of the session runtime: let them run before the step is read.
+    if fires {
+        settle().await;
+    }
+
+    let recorded_started = step.result()["answer"].as_bool();
+    if Some(answer.started) != recorded_started {
+        problems.push(format!(
+            "answer: recorded {}, the Rust answered started={}",
+            step.result()["answer"],
+            answer.started
+        ));
+    }
+    // The head's limited-functionality notice follows the helper's identity fallback, which only the op's answer tells.
+    let limited_notice = head_notifies
+        .iter()
+        .any(|n| n["title"] == json!("gamelib:steam.bridge.limited.title"));
+    if limited_notice != (answer.started && answer.helper == Some("fallback-identity")) {
+        problems.push(format!(
+            "the head's limited-functionality notice is {} in the recording, the op answered helper {:?}",
+            if limited_notice { "sent" } else { "not sent" },
+            answer.helper
+        ));
+    }
+    let ensured = first_call(op_calls, "steambridge_helper_ensure");
+    if answer.started {
+        let want = ensured
+            .map(|c| {
+                c["reply"]["status"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_string()
+            })
+            .filter(|status| !status.is_empty());
+        if answer.helper.map(str::to_string) != want {
+            problems.push(format!(
+                "answer: the ready helper is {:?}, the recording's ensure answered {want:?}",
+                answer.helper
+            ));
+        }
+    } else if answer.helper.is_some() {
+        problems.push("a launch that did not start names no ready helper".to_string());
+    }
+
+    // The frames the op and the deadline's effects sent, in the order they were sent, are the step's `emits`.
+    let monitor_done = flush_frames(run);
+    if let Some(old) = &old_handle {
+        // The superseded session's monitor ends with no `onStopped` and no `done`, and nothing of its record is left.
+        if old.phase().is_some() {
+            problems.push("the superseded session's monitor is still live".to_string());
+        }
+        if monitor_done != 0 {
+            problems.push("the superseded session's monitor sent a `done`".to_string());
+        }
+    }
+
+    let result = step.result();
+    let launches = run.wine.take_seen();
+    let events = take_events(run, &at, &app_id, answer.generation, problems);
+    if answer.started {
+        let generation = answer.generation;
+        // The session is `Starting`, its launch record held and its deadline armed.
+        if ctx.registry.phase(&app_id) != Some(Phase::Starting) {
+            problems.push(format!(
+                "the session is {:?}, not starting",
+                ctx.registry.phase(&app_id).map(Phase::as_str)
+            ));
+        }
+        if ctx.registry.launch_bottle(&app_id).is_none() {
+            problems.push("the session holds no launch record".to_string());
+        }
+        let armed = json!({ "key": app_id, "state": "armed" });
+        let states = run.rig.deadline_states();
+        if states.as_array().and_then(|s| s.last()) != Some(&armed) {
+            problems.push(format!("deadlines: {states}, the recording armed one"));
+        }
+        // What the head registered (the engine selection) the session holds until its end clears it.
+        run.rig.select("crossover");
+
+        // The wine launch, as recorded.
+        let recorded_launches = run.home.expand(&result["wineLaunches"]);
+        let spawned = Value::Array(launches.iter().map(|l| l.spec.clone()).collect());
+        if recorded_launches != spawned {
+            problems.push(format!(
+                "wine launch: recorded {recorded_launches}, the Rust spawned {spawned}"
+            ));
+        }
+        for seen in &launches {
+            if !seen.monitor_attached {
+                problems.push("the spawn ran before the monitor was attached (51-23)".to_string());
+            }
+            if !seen.launch_held {
+                problems.push("the spawn ran before the launch record was held".to_string());
+            }
+        }
+
+        // The monitor, as recorded: its command prefixes come from the recorded bottle directory and install path.
+        let starts = result["monitorStarts"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        let handle = generation.and_then(|g| ctx.registry.monitor_of(&app_id, g));
+        match (starts.len(), &handle) {
+            (1, Some(handle)) => {
+                let start = &starts[0];
+                let want = derive_prefixes(
+                    Path::new(&text_of(&run.home, &start["bottleDir"])),
+                    Path::new(&text_of(&run.home, &start["installPath"])),
+                );
+                if want.as_deref() != Some(handle.prefixes()) {
+                    problems.push(format!(
+                        "monitor: recorded prefixes {want:?}, the Rust watches {:?}",
+                        handle.prefixes()
+                    ));
+                }
+                if start["hasServerWatch"] != json!(handle.has_server_watch()) {
+                    problems.push(format!(
+                        "monitor: recorded hasServerWatch {}, the Rust started it with {}",
+                        start["hasServerWatch"],
+                        handle.has_server_watch()
+                    ));
+                }
+                if start["kind"] != json!("bridge") {
+                    problems
+                        .push("monitor: the recording's monitor is not a bridge one".to_string());
+                }
+            }
+            (0, None) => {}
+            (recorded, found) => problems.push(format!(
+                "monitor: the recording started {recorded}, the Rust has {} attached",
+                usize::from(found.is_some())
+            )),
+        }
+
+        // The sidecar was told the launcher is spawned, for a launch with an arm set; a plain bridge launch is told nothing.
+        let want: Vec<Value> = if arms_any {
+            vec![json!({ "event": "spawned", "monitored": starts.len() == 1 })]
+        } else {
+            Vec::new()
+        };
+        hold_events(&at, &events, &want, problems);
+
+        // The cfg files, as recorded: the same paths, the same lines (the secret is the helper's own).
+        let cfgs = cfg_files_under(run.home.path());
+        let recorded_cfgs: BTreeSet<String> = result["cfg"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+            .iter()
+            .map(|c| text_of(&run.home, &c["path"]))
+            .collect();
+        if cfgs.iter().cloned().collect::<BTreeSet<_>>() != recorded_cfgs {
+            problems.push(format!(
+                "cfg files: recorded {} paths, the Rust wrote {}",
+                recorded_cfgs.len(),
+                cfgs.len()
+            ));
+        }
+        for recorded in result["cfg"].as_array().cloned().unwrap_or_default() {
+            let path = text_of(&run.home, &recorded["path"]);
+            let want: Vec<String> = recorded["lines"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_string)
+                .collect();
+            if recorded_cfg_lines(Path::new(&path)).as_ref() != Some(&want) {
+                problems.push("cfg: the lines written differ from the recording's".to_string());
+            }
+        }
+
+        // A launch that is only a launch ends here: the monitor ends silently and the session ends, so nothing is left held.
+        if cleanup {
+            if let Some(handle) = handle {
+                handle.cancel();
+            }
+            if let Some(generation) = generation {
+                ctx.registry.end_if_current(&app_id, generation);
+            }
+        }
+    } else {
+        if !launches.is_empty() {
+            problems.push(format!(
+                "a launch that did not start spawned {} wine launcher(s)",
+                launches.len()
+            ));
+        }
+        if !events.is_empty() {
+            problems.push(format!(
+                "a launch that did not start sent {} event(s)",
+                events.len()
+            ));
+        }
+        if fires && run.rig.deadline_states() != json!([{ "key": app_id, "state": "fired" }]) {
+            problems.push(format!(
+                "deadlines: {}, the recording's deadline fired",
+                run.rig.deadline_states()
+            ));
+        }
+        if !fires {
+            let cfgs = cfg_files_under(run.home.path());
+            if !cfgs.is_empty() {
+                problems.push(format!("a cfg file was written: {} file(s)", cfgs.len()));
+            }
+        }
+        let live = ctx.registry.live_app_ids();
+        if !live.is_empty() {
+            problems.push(format!("sessions left registered: {live:?}"));
+        }
+    }
+    if let Err(found) = run.scripted.finish() {
+        problems.extend(found);
+    }
+    Some(LaunchOut {
+        head,
+        gate,
+        arms_any,
+        started: answer.started,
+        generation: answer.generation,
+        app_id,
+    })
+}
+
+/// Everything a driven case carries from one step to the next.
+struct Drive {
+    app_id: String,
+    /// The generation of each launch, in order (`session` of a recorded step indexes it).
+    generations: Vec<Generation>,
+    /// The arm of the case's launch (the first step's `opts`).
+    without_steam: bool,
+    arms_any: bool,
+    /// Every session event the case has sent, in order.
+    events: Vec<Value>,
+}
+
+/// Replays one follow-up step of a driven case: what the monitor, the wine child or the clock did after the launch
+/// returned. The monitor's callbacks are fired by hand, as the TypeScript rig fired its fake monitor's, over the session's
+/// real wiring ([`SessionEvents`]); the wine child's exit is delivered through [`ReplayWine`].
+async fn drive_step(
+    run: &Run,
+    case: &Case,
+    step: &Step,
+    index: usize,
+    drive: &mut Drive,
+    problems: &mut Vec<String>,
+) {
+    let ctx = &run.ctx;
+    let at = format!("{} step {index} ({})", case.id, step.op());
+    let input = step.input();
+    let app_id = drive.app_id.clone();
+    let (loaded, residue_kinds) = strip_residue(step);
+    run.scripted.begin(&loaded);
+    run.timeline.take_late();
+    run.timeline.take_order();
+    if let Some(ms) = input["afterMs"].as_u64() {
+        tokio::time::advance(Duration::from_millis(ms)).await;
+        settle().await;
+    }
+    let generation = match input["session"].as_u64() {
+        Some(session) => drive.generations.get(session as usize).copied(),
+        None => drive.generations.last().copied(),
+    };
+    let Some(generation) = generation else {
+        problems.push(format!("{at}: no launch to drive"));
+        return;
+    };
+    let current = ctx.registry.is_current(&app_id, generation);
+    let held_before = current && ctx.registry.launch_bottle(&app_id).is_some();
+    let events = SessionEvents::new(ctx.clone(), &app_id, generation);
+    let lister_before = run.lister.calls();
+    let recorded = step.result();
+    let mut want_events: Vec<Value> = Vec::new();
+    let mut launcher_exited_asked = false;
+    let mut server_pid: Option<Option<String>> = None;
+    let fired_handle = ctx.registry.monitor_of(&app_id, generation);
+
+    match step.op() {
+        "monitorFirstMatch" => {
+            events.on_first_match();
+            if current && drive.arms_any {
+                want_events.push(json!({ "event": "first-match" }));
+            }
+        }
+        op @ ("monitorGameGone" | "monitorLauncherExitedBeforeMatch") => {
+            let reason = if op == "monitorGameGone" {
+                StopReason::GameGone
+            } else {
+                StopReason::LauncherExitedBeforeMatch
+            };
+            events.on_stopped(reason);
+            if current && drive.arms_any {
+                want_events.push(json!({
+                    "event": "stopped",
+                    "reason": reason.as_str(),
+                    "endedOnItsOwn": held_before,
+                }));
+            }
+        }
+        op @ ("wineSettles" | "wineRejects") => {
+            let session = input["session"].as_u64().map(|s| s as usize);
+            let delivered = if op == "wineSettles" {
+                let code = input["code"].as_i64().and_then(|c| i32::try_from(c).ok());
+                run.wine.settle(session, code)
+            } else {
+                run.wine.reject(session)
+            };
+            if !delivered {
+                problems.push(format!("{at}: the wine child had already ended"));
+            }
+            if current && drive.arms_any {
+                if op == "wineSettles" {
+                    let mut event = json!({ "event": "launcher-settled" });
+                    if let Some(code) = input["code"].as_i64() {
+                        event["wrapperCode"] = json!(code);
+                    }
+                    want_events.push(event);
+                } else {
+                    want_events
+                        .push(json!({ "event": "launch-failed", "failure": "wine-launch-failed" }));
+                }
+            }
+            launcher_exited_asked = true;
+        }
+        "monitorServerGone" => {
+            // The production watch of the session, driven by hand as the TypeScript rig drove its server watch: the lookup
+            // names the server (one `observe` reap), and a server named is declared gone (one `all` reap, only while the
+            // session stands).
+            let watch = BridgeServerWatch::new(
+                ctx.engine.clone(),
+                ctx.registry.clone(),
+                ctx.shutdown.clone(),
+                &app_id,
+                generation,
+                &format!("GameLibSteamBridge-{app_id}"),
+            );
+            match watch {
+                Some(watch) => {
+                    let pid = watch.lookup().await;
+                    match pid {
+                        Ok(pid) => {
+                            if let Some(pid) = &pid {
+                                if let Err(word) = watch.on_gone(pid) {
+                                    problems.push(format!("{at}: the gone action failed: {word}"));
+                                }
+                            }
+                            server_pid = Some(pid);
+                        }
+                        Err(word) => problems.push(format!("{at}: the lookup failed: {word}")),
+                    }
+                }
+                None => problems.push(format!("{at}: the bottle is not the app's own")),
+            }
+        }
+        "deadlineFires" => {
+            run.rig.fire(&app_id);
+        }
+        other => problems.push(format!("{at}: an op this replay does not know: {other}")),
+    }
+    quiesce(run).await;
+    flush_frames(run);
+
+    // The launcher-exit check: the recorded `launcherExited` is the monitor being asked for one listing.
+    let asked = run.lister.calls() - lister_before;
+    let recorded_events = recorded["monitorEvents"].clone();
+    let want_monitor_events = match step.op() {
+        "deadlineFires" => json!([format!("stop {app_id}")]),
+        _ if launcher_exited_asked && asked == 1 => json!(["launcherExited"]),
+        _ => json!([]),
+    };
+    if recorded_events != want_monitor_events {
+        problems.push(format!(
+            "{at}: the monitor was told {want_monitor_events}, the recording holds {recorded_events}"
+        ));
+    }
+    if step.op() == "deadlineFires" {
+        if fired_handle.as_ref().is_none_or(|h| h.phase().is_some()) {
+            problems.push(format!("{at}: the fired deadline left the monitor live"));
+        }
+        if recorded["fired"] != json!(true)
+            || run.rig.deadline_states().as_array().and_then(|s| s.last())
+                != Some(&json!({ "key": app_id, "state": "fired" }))
+        {
+            problems.push(format!("{at}: the deadline did not fire as recorded"));
+        }
+    }
+    if let Some(pid) = server_pid {
+        if recorded["serverPid"] != json!(pid) {
+            problems.push(format!(
+                "{at}: the server pid is {pid:?}, the recording holds {}",
+                recorded["serverPid"]
+            ));
+        }
+    }
+
+    // The settle the session scheduled, the launch record and the engine selection, after the step.
+    let settles = run.rig.take_settles();
+    if recorded["settles"] != Value::Array(settles.clone()) {
+        problems.push(format!(
+            "{at}: settles {}, the recording holds {}",
+            Value::Array(settles),
+            recorded["settles"]
+        ));
+    }
+    let record_held = ctx.registry.launch_bottle(&app_id).is_some();
+    if recorded["state"]["launchRecordHeld"] != json!(record_held) {
+        problems.push(format!(
+            "{at}: launchRecordHeld {record_held}, the recording holds {}",
+            recorded["state"]["launchRecordHeld"]
+        ));
+    }
+    let selection = run.rig.selection_name().is_some();
+    if recorded["state"]["engineSelection"].is_null() == selection {
+        problems.push(format!(
+            "{at}: the engine selection is {}, the recording holds {}",
+            if selection { "held" } else { "cleared" },
+            recorded["state"]["engineSelection"]
+        ));
+    }
+
+    // What the sidecar was told, and the notice the residue would make of it.
+    let sent = take_events(run, &at, &app_id, Some(generation), problems);
+    hold_events(&at, &sent, &want_events, problems);
+    drive.events.extend(sent.iter().cloned());
+    let notices = residue_notices(drive.without_steam, &sent, &drive.events);
+    if notices != residue_kinds {
+        problems.push(format!(
+            "{at}: the residue would report {notices:?} from the session events, the recording holds {residue_kinds:?}"
+        ));
+    }
+    if let Err(found) = run.scripted.finish() {
+        problems.extend(found.into_iter().map(|p| format!("{at}: {p}")));
+    }
+}
+
+/// Replays one case through the Rust op on a paused current-thread runtime: its `launch` step, then every step the
+/// TypeScript rig drove after it.
 fn replay_case(case: &Case) -> Replayed {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_time()
@@ -496,293 +1271,99 @@ fn replay_case(case: &Case) -> Replayed {
     runtime.block_on(async {
         let steps = case.steps();
         let mut problems = Vec::new();
-        if steps.len() != 1 || steps[0].op() != "launch" {
-            problems.push("a replayed case is one `launch` step".to_string());
+        let mut head = Vec::new();
+        let mut gate = Vec::new();
+        if steps.is_empty() || steps[0].op() != "launch" {
+            problems.push("a replayed case starts with a `launch` step".to_string());
             return Replayed {
-                head: Vec::new(),
-                gate: Vec::new(),
+                head,
+                gate,
                 problems,
             };
         }
-        let step = &steps[0];
-        let home = FakeHome::for_case(case);
-        let scripted = Scripted::new(case, &home);
-        let timeline = Timeline::new();
-        let rig = DeadlineRig::new(timeline.clone(), scripted.clone(), FIXTURE_TITLE);
-        let base = SessionCtx::new(Shutdown::new());
-        let redist = ReplayRedist::new(scripted.clone());
-        let wine = ReplayWine::new(base.registry.clone());
-        let ctx = Arc::new(
-            base.with_platform(case.platform())
-                .with_frontend(timeline.clone())
-                .with_deadline(rig.clone())
-                .with_bottle(rig.clone())
-                .with_helper(rig.clone())
-                .with_library(rig.clone())
-                .with_dialogs(rig.clone())
-                .with_engine(scripted.clone())
-                .with_redist(redist.clone())
-                .with_wine(wine.clone())
-                .with_user_home(home.path().to_path_buf())
-                .with_task_handle(tokio::runtime::Handle::current()),
-        );
-
-        let calls = step.rust();
-        let Some(start) = op_start(&calls) else {
-            problems.push("the step holds no op channel: it is a head-only case".to_string());
-            return Replayed {
-                head: Vec::new(),
-                gate: Vec::new(),
-                problems,
-            };
+        let run = run_for(case);
+        let driven = steps.len() > 1;
+        let opts = steps[0].input()["opts"].clone();
+        let mut drive = Drive {
+            app_id: String::new(),
+            generations: Vec::new(),
+            without_steam: opts["withoutSteam"].is_object(),
+            arms_any: false,
+            events: Vec::new(),
         };
-        // The toasts of a step are the TypeScript head's (the limited-functionality notice, the overlay's), except the ones a
-        // fired deadline's dialog sends: the op sends none of its own. They are held apart (see the module docs), and the
-        // limited-functionality one is tied to what the op answers.
-        let fires = deadline_fires_in_redist(&calls[start..]);
-        // A fired deadline's own selection clear is the one recorded clear: the TypeScript gate's was a no-op after it.
-        let gate_calls = if fires { 0 } else { gate_tail(&calls) };
-        let head_notifies = if fires { Vec::new() } else { step.notifies() };
-        let mut loaded = step.clone();
-        if !fires {
-            if let Some(object) = loaded.value.as_object_mut() {
-                object.remove("notifies");
-            }
-        }
-        scripted.begin(&loaded);
-        let (head, gate) = scripted.trim_recorded(start, gate_calls);
-        let op_calls = &calls[start..calls.len() - gate.len()];
-
-        let input = launch_input_of(step, &home);
-        let app_id = input["appId"].as_str().unwrap_or_default().to_string();
-        let input = match decode_launch_input(&[input]) {
-            Ok(input) => input,
-            Err(word) => {
-                problems.push(format!("the op's input did not decode: {word}"));
-                return Replayed {
-                    head,
-                    gate,
-                    problems,
-                };
-            }
-        };
-        if fires {
-            let (rig, app_id) = (rig.clone(), app_id.clone());
-            redist.fire_after(Box::new(move || rig.fire(&app_id)));
-        }
-        let answer = launch(&ctx, input).await;
-        // A fired deadline's effects are tasks of the session runtime: let them run before the step is read.
-        if fires {
-            settle().await;
-        }
-
-        let recorded_started = step.result()["answer"].as_bool();
-        if Some(answer.started) != recorded_started {
-            problems.push(format!(
-                "answer: recorded {}, the Rust answered started={}",
-                step.result()["answer"],
-                answer.started
-            ));
-        }
-        // The head's limited-functionality notice follows the helper's identity fallback, which only the op's answer tells.
-        let limited_notice = head_notifies
-            .iter()
-            .any(|n| n["title"] == json!("gamelib:steam.bridge.limited.title"));
-        if limited_notice != (answer.started && answer.helper == Some("fallback-identity")) {
-            problems.push(format!(
-                "the head's limited-functionality notice is {} in the recording, the op answered helper {:?}",
-                if limited_notice { "sent" } else { "not sent" },
-                answer.helper
-            ));
-        }
-        let ensured = first_call(op_calls, "steambridge_helper_ensure");
-        if answer.started {
-            let want = ensured
-                .map(|c| {
-                    c["reply"]["status"]
-                        .as_str()
-                        .unwrap_or_default()
-                        .to_string()
-                })
-                .filter(|status| !status.is_empty());
-            if answer.helper.map(str::to_string) != want {
-                problems.push(format!(
-                    "answer: the ready helper is {:?}, the recording's ensure answered {want:?}",
-                    answer.helper
-                ));
-            }
-        } else if answer.helper.is_some() {
-            problems.push("a launch that did not start names no ready helper".to_string());
-        }
-
-        // The frames the op and the deadline's effects sent, in the order they were sent, are the step's `emits`. The
-        // monitor's own `launching` status frame is a seam translation (see the module docs).
-        let mut frames: Vec<(String, Value)> = Vec::new();
-        for event in timeline.take() {
-            if event["kind"] != json!("frame") {
-                continue;
-            }
-            let detail = &event["detail"];
-            let channel = detail["channel"].as_str().unwrap_or_default().to_string();
-            let args = detail["args"].clone();
-            if channel == "gameStatusUpdate" && args[0]["status"] == json!("launching") {
-                continue;
-            }
-            frames.push((channel, args));
-        }
-        for late in timeline.take_late() {
-            let channel = late["channel"].as_str().unwrap_or_default().to_string();
-            frames.push((channel, late["args"].clone()));
-        }
-        for (channel, args) in frames {
-            Frontend::emit(&*scripted, &channel, args);
-        }
-
-        let result = step.result();
-        let launches = wine.take_seen();
-        if answer.started {
-            let generation = answer.generation;
-            // The session is `Starting`, its launch record held and its deadline armed.
-            if ctx.registry.phase(&app_id) != Some(Phase::Starting) {
-                problems.push(format!(
-                    "the session is {:?}, not starting",
-                    ctx.registry.phase(&app_id).map(Phase::as_str)
-                ));
-            }
-            if ctx.registry.launch_bottle(&app_id).is_none() {
-                problems.push("the session holds no launch record".to_string());
-            }
-            let armed = json!([{ "key": app_id, "state": "armed" }]);
-            if rig.deadline_states() != armed {
-                problems.push(format!(
-                    "deadlines: {}, the recording armed one",
-                    rig.deadline_states()
-                ));
-            }
-
-            // The wine launch, as recorded.
-            let recorded_launches = home.expand(&result["wineLaunches"]);
-            let spawned = Value::Array(launches.iter().map(|l| l.spec.clone()).collect());
-            if recorded_launches != spawned {
-                problems.push(format!(
-                    "wine launch: recorded {recorded_launches}, the Rust spawned {spawned}"
-                ));
-            }
-            for seen in &launches {
-                if !seen.monitor_attached {
-                    problems
-                        .push("the spawn ran before the monitor was attached (51-23)".to_string());
-                }
-                if !seen.launch_held {
-                    problems.push("the spawn ran before the launch record was held".to_string());
-                }
-            }
-
-            // The monitor, as recorded: its command prefixes come from the recorded bottle directory and install path.
-            let starts = result["monitorStarts"]
-                .as_array()
-                .cloned()
-                .unwrap_or_default();
-            let handle = generation.and_then(|g| ctx.registry.monitor_of(&app_id, g));
-            match (starts.len(), &handle) {
-                (1, Some(handle)) => {
-                    let start = &starts[0];
-                    let want = derive_prefixes(
-                        Path::new(&text_of(&home, &start["bottleDir"])),
-                        Path::new(&text_of(&home, &start["installPath"])),
-                    );
-                    if want.as_deref() != Some(handle.prefixes()) {
-                        problems.push(format!(
-                            "monitor: recorded prefixes {want:?}, the Rust watches {:?}",
-                            handle.prefixes()
-                        ));
+        for (index, step) in steps.iter().enumerate() {
+            match step.op() {
+                "launch" | "playAgain" => {
+                    if step.op() == "playAgain" {
+                        if let Some(ms) = step.input()["afterMs"].as_u64() {
+                            tokio::time::advance(Duration::from_millis(ms)).await;
+                            settle().await;
+                        }
                     }
-                    if start["hasServerWatch"] != json!(handle.has_server_watch()) {
-                        problems.push(format!(
-                            "monitor: recorded hasServerWatch {}, the Rust started it with {}",
-                            start["hasServerWatch"],
-                            handle.has_server_watch()
-                        ));
+                    let Some(out) =
+                        launch_step(&run, case, step, index, !driven, &mut problems).await
+                    else {
+                        break;
+                    };
+                    if index == 0 {
+                        head = out.head;
+                        gate = out.gate;
                     }
-                    if start["kind"] != json!("bridge") {
-                        problems.push(
-                            "monitor: the recording's monitor is not a bridge one".to_string(),
-                        );
+                    drive.app_id = out.app_id;
+                    if let Some(generation) = out.generation.filter(|_| out.started) {
+                        drive.generations.push(generation);
+                    }
+                    drive.arms_any = out.arms_any;
+                    if !out.started {
+                        break;
                     }
                 }
-                (0, None) => {}
-                (recorded, found) => problems.push(format!(
-                    "monitor: the recording started {recorded}, the Rust has {} attached",
-                    usize::from(found.is_some())
-                )),
-            }
-
-            // The cfg files, as recorded: the same paths, the same lines (the secret is the helper's own).
-            let cfgs = cfg_files_under(home.path());
-            let recorded_cfgs: BTreeSet<String> = result["cfg"]
-                .as_array()
-                .cloned()
-                .unwrap_or_default()
-                .iter()
-                .map(|c| text_of(&home, &c["path"]))
-                .collect();
-            if cfgs.iter().cloned().collect::<BTreeSet<_>>() != recorded_cfgs {
-                problems.push(format!(
-                    "cfg files: recorded {} paths, the Rust wrote {}",
-                    recorded_cfgs.len(),
-                    cfgs.len()
-                ));
-            }
-            for recorded in result["cfg"].as_array().cloned().unwrap_or_default() {
-                let path = text_of(&home, &recorded["path"]);
-                let want: Vec<String> = recorded["lines"]
-                    .as_array()
-                    .cloned()
-                    .unwrap_or_default()
-                    .iter()
-                    .filter_map(Value::as_str)
-                    .map(str::to_string)
-                    .collect();
-                if recorded_cfg_lines(Path::new(&path)).as_ref() != Some(&want) {
-                    problems.push("cfg: the lines written differ from the recording's".to_string());
-                }
-            }
-
-            // The step is over: the monitor ends silently and the session ends, so nothing is left held.
-            if let Some(handle) = handle {
-                handle.cancel();
-            }
-            if let Some(generation) = generation {
-                ctx.registry.end_if_current(&app_id, generation);
-            }
-        } else {
-            if !launches.is_empty() {
-                problems.push(format!(
-                    "a launch that did not start spawned {} wine launcher(s)",
-                    launches.len()
-                ));
-            }
-            if fires && rig.deadline_states() != json!([{ "key": app_id, "state": "fired" }]) {
-                problems.push(format!(
-                    "deadlines: {}, the recording's deadline fired",
-                    rig.deadline_states()
-                ));
-            }
-            if !fires {
-                let cfgs = cfg_files_under(home.path());
-                if !cfgs.is_empty() {
-                    problems.push(format!("a cfg file was written: {} file(s)", cfgs.len()));
-                }
-            }
-            let live = ctx.registry.live_app_ids();
-            if !live.is_empty() {
-                problems.push(format!("sessions left registered: {live:?}"));
+                _ => drive_step(&run, case, step, index, &mut drive, &mut problems).await,
             }
         }
-        if let Err(found) = scripted.finish() {
-            problems.extend(found);
+
+        // The case is over. A second child's late exit changes nothing: the first launch's wine child ends after the
+        // second Play superseded it, and the session of the second is untouched (T-96.2-20).
+        if run.wine.children() >= 2 {
+            let app_id = drive.app_id.clone();
+            let newest = drive.generations.last().copied();
+            run.scripted.begin(&Step { value: json!({}) });
+            let delivered = run.wine.settle(Some(0), Some(0));
+            quiesce(&run).await;
+            flush_frames(&run);
+            if !delivered {
+                problems.push("the first wine child had already ended".to_string());
+            }
+            if newest.is_none_or(|g| {
+                !run.ctx.registry.is_current(&app_id, g)
+                    || run.ctx.registry.launch_bottle(&app_id).is_none()
+            }) {
+                problems
+                    .push("a superseded session's late exit touched the new session".to_string());
+            }
+            if !run.sidecar.take().is_empty() {
+                problems
+                    .push("a superseded session's late exit sent the sidecar a frame".to_string());
+            }
+            if let Err(found) = run.scripted.finish() {
+                problems.extend(
+                    found
+                        .into_iter()
+                        .map(|p| format!("a superseded session's late exit: {p}")),
+                );
+            }
         }
-        let holding = ctx.shutdown.drain(Duration::ZERO);
+        if driven {
+            stop_all_monitors(&run.ctx);
+            for generation in &drive.generations {
+                run.ctx.registry.end_if_current(&drive.app_id, *generation);
+            }
+        }
+        let live = run.ctx.registry.live_app_ids();
+        if !live.is_empty() {
+            problems.push(format!("sessions left registered: {live:?}"));
+        }
+        let holding = run.ctx.shutdown.drain(Duration::ZERO);
         if !holding.is_empty() {
             problems.push(format!("registrants left held: {holding:?}"));
         }
@@ -816,12 +1397,11 @@ fn case_named<'a>(cases: &'a [Case], name: &str) -> &'a Case {
 }
 
 #[test]
-fn every_recorded_case_is_head_only_replayed_or_pending_and_the_head_cases_hold_no_op_channel() {
+fn every_recorded_case_is_head_only_or_replayed_and_the_head_cases_hold_no_op_channel() {
     let cases = family();
     let named = |names: &[&str]| -> Vec<String> { names.iter().map(|n| id_of(n)).collect() };
     let head: Vec<String> = named(HEAD_ONLY);
     let replayed: Vec<String> = named(REPLAYED);
-    let pending: Vec<String> = PENDING.iter().map(|(n, _)| id_of(n)).collect();
 
     assert_eq!(
         HEAD_ONLY.len(),
@@ -829,21 +1409,12 @@ fn every_recorded_case_is_head_only_replayed_or_pending_and_the_head_cases_hold_
         "HEAD_ONLY_CASES counts HEAD_ONLY"
     );
     assert_eq!(REPLAYED.len(), REPLAYED_CASES);
-    assert_eq!(pending.len(), PENDING_CASES);
-    assert_eq!(
-        PENDING.iter().filter(|(_, plan)| *plan == PLAN_08).count(),
-        PENDING_08_CASES
-    );
-    assert_eq!(
-        PENDING.iter().filter(|(_, plan)| *plan == PLAN_09).count(),
-        16
-    );
 
-    let mut all: Vec<&String> = head.iter().chain(&replayed).chain(&pending).collect();
+    let mut all: Vec<&String> = head.iter().chain(&replayed).collect();
     all.sort();
     let before = all.len();
     all.dedup();
-    assert_eq!(all.len(), before, "a case is in two of the three sets");
+    assert_eq!(all.len(), before, "a case is in both sets");
     let recorded: Vec<String> = cases.iter().map(|c| c.id.clone()).collect();
     for id in &all {
         assert!(recorded.contains(id), "{id} is listed but not recorded");
@@ -851,11 +1422,11 @@ fn every_recorded_case_is_head_only_replayed_or_pending_and_the_head_cases_hold_
     for id in &recorded {
         assert!(
             all.contains(&id),
-            "{id} is recorded but is in none of HEAD_ONLY, REPLAYED and PENDING"
+            "{id} is recorded but is in neither HEAD_ONLY nor REPLAYED"
         );
     }
 
-    // The head-only cases hold no op-owned channel; every other case holds one, and a replayed case's first is the ensure.
+    // The head-only cases hold no op-owned channel; every replayed case holds one, and its first is the ensure.
     for name in HEAD_ONLY {
         for step in case_named(&cases, name).steps() {
             assert_eq!(
@@ -880,31 +1451,37 @@ fn every_recorded_case_is_head_only_replayed_or_pending_and_the_head_cases_hold_
             "{name}'s first op channel is {first}"
         );
     }
-    for (name, _) in PENDING {
-        assert!(
-            op_start(&case_named(&cases, name).steps()[0].rust()).is_some(),
-            "{name} is pending but records no op channel"
-        );
-    }
 
-    // The steps: every recorded one is accounted as head-only, replayed or pending.
+    // The steps: every recorded one is accounted as head-only or replayed, and the ops are the recorded ones.
     let steps_of = |names: &mut dyn Iterator<Item = &str>| -> usize {
         names.map(|n| case_named(&cases, n).steps().len()).sum()
     };
     let head_steps = steps_of(&mut HEAD_ONLY.iter().copied());
     let replayed_steps = steps_of(&mut REPLAYED.iter().copied());
-    let pending_steps = steps_of(&mut PENDING.iter().map(|(n, _)| *n));
     assert_eq!(head_steps, 13, "each head-only case is one step");
+    assert_eq!(replayed_steps, STEPS_REPLAYED);
     assert_eq!(
-        replayed_steps, REPLAYED_CASES,
-        "each replayed case is one step"
+        replayed_steps + head_steps,
+        STEPS_TOTAL,
+        "STEPS_REPLAYED plus the head-only steps is every step the family records"
     );
-    assert_eq!(head_steps + replayed_steps + pending_steps, STEPS_TOTAL);
     assert_eq!(
         cases.iter().map(|c| c.steps().len()).sum::<usize>(),
         STEPS_TOTAL,
         "the family holds {STEPS_TOTAL} steps"
     );
+    let mut ops: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    for case in &cases {
+        for step in case.steps() {
+            *ops.entry(step.op().to_string()).or_default() += 1;
+        }
+    }
+    let want: std::collections::BTreeMap<String, usize> = OPS
+        .iter()
+        .map(|(op, count)| (op.to_string(), *count))
+        .collect();
+    assert_eq!(ops, want, "the family records exactly these ops");
+    assert_eq!(OPS.iter().map(|(_, n)| n).sum::<usize>(), STEPS_TOTAL);
 }
 
 #[test]
@@ -927,13 +1504,13 @@ fn the_replayed_cases_run_through_the_op_exactly_as_recorded() {
         );
     }
     assert!(failures.is_empty(), "{failures:#?}");
-    assert_eq!(steps_replayed, REPLAYED_CASES);
+    assert_eq!(steps_replayed, STEPS_REPLAYED);
     report(FAMILY, REPLAYED.len(), REPLAYED_CASES);
     // How the family is accounted, past libtest's capture.
     common::print_line(&format!(
-        "launch_flow accounted: head-only {HEAD_ONLY_CASES} replayed {} pending {} of {}",
+        "launch_flow accounted: head-only {HEAD_ONLY_CASES} replayed {} cases, {steps_replayed} steps (+ {} head-only = {STEPS_TOTAL}) of {} cases",
         REPLAYED.len(),
-        PENDING.len(),
+        HEAD_ONLY_CASES,
         cases.len()
     ));
 }
@@ -1343,6 +1920,234 @@ fn a_deadline_that_fires_between_steps_ends_the_launch_and_a_tampered_recording_
         found.iter().any(|p| p.contains("steambridge_bottle_stop")),
         "{found:?}"
     );
+}
+
+/// The recorded calls of step `step` of `case`, as a mutable array.
+fn rust_of(value: &mut Value, step: usize) -> &mut Vec<Value> {
+    value["steps"][step]["rust"].as_array_mut().unwrap()
+}
+
+#[test]
+fn a_tampered_exit_reaction_fails_the_replay_naming_what_differs() {
+    let cases = family();
+    let own = case_named(&cases, "game-starts-then-exits-on-its-own");
+
+    // The replay is not vacuous: the untouched case passes.
+    assert!(replay_case(own).problems.is_empty());
+
+    // A reaction the recording does not hold (the helper's stop), and one the Rust must make and the recording holds.
+    let found = replay_case(&tampered(own, |v| {
+        rust_of(v, 2).retain(|c| c["channel"] != json!("steambridge_helper_stop"));
+    }))
+    .problems;
+    assert!(
+        found.iter().any(|p| p.contains("steambridge_helper_stop")),
+        "{found:?}"
+    );
+    // The order: the ledger mark before the selection clear.
+    let found = replay_case(&tampered(own, |v| rust_of(v, 2).swap(1, 2))).problems;
+    assert!(
+        !found.is_empty(),
+        "an order the recording does not hold is caught"
+    );
+    // The settle: a self-exit schedules it once, with the bottle's name and the 6 s delay.
+    let found = replay_case(&tampered(own, |v| {
+        v["steps"][2]["result"]["settles"][0]["delayMs"] = json!(1000)
+    }))
+    .problems;
+    assert!(found.iter().any(|p| p.contains("settles")), "{found:?}");
+    let found = replay_case(&tampered(own, |v| {
+        v["steps"][2]["result"]["settles"] = json!([])
+    }))
+    .problems;
+    assert!(found.iter().any(|p| p.contains("settles")), "{found:?}");
+    // The state after the exit: the record is released and the selection cleared.
+    let found = replay_case(&tampered(own, |v| {
+        v["steps"][2]["result"]["state"]["launchRecordHeld"] = json!(true)
+    }))
+    .problems;
+    assert!(
+        found.iter().any(|p| p.contains("launchRecordHeld")),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn a_tampered_notice_wine_exit_or_event_fails_the_replay_naming_what_differs() {
+    let cases = family();
+
+    // The exited-before-start notice: due for a nonzero code and for a signal, skipped for code 0.
+    let abnormal = case_named(&cases, "launcher-exits-before-any-match");
+    let found = replay_case(&tampered(abnormal, |v| {
+        v["steps"][2]["emits"] = json!([]);
+        v["steps"][2]["notifies"] = json!([]);
+    }))
+    .problems;
+    assert!(found.iter().any(|p| p.contains("emits")), "{found:?}");
+    let clean = case_named(
+        &cases,
+        "launcher-exits-cleanly-before-any-match-says-nothing",
+    );
+    let found = replay_case(&tampered(clean, |v| {
+        v["steps"][1]["input"]["code"] = json!(1)
+    }))
+    .problems;
+    assert!(found.iter().any(|p| p.contains("emits")), "{found:?}");
+
+    // The rejected launcher: the mark and the setup frame are the plain bridge launch's.
+    let rejects = case_named(&cases, "wine-launch-rejects");
+    let found = replay_case(&tampered(rejects, |v| {
+        rust_of(v, 1).retain(|c| c["channel"] != json!("steamlib_bridge_failed"));
+    }))
+    .problems;
+    assert!(
+        found.iter().any(|p| p.contains("steamlib_bridge_failed")),
+        "{found:?}"
+    );
+    let found = replay_case(&tampered(rejects, |v| v["steps"][1]["emits"] = json!([]))).problems;
+    assert!(
+        found
+            .iter()
+            .any(|p| p.starts_with("emits:") || p.contains("emits")),
+        "{found:?}"
+    );
+
+    // A without-Steam launch's notice is the residue's: told by event, never a mark.
+    let direct_rejects = case_named(
+        &cases,
+        "without-steam-wine-launch-rejects-does-not-poison-the-bridge",
+    );
+    let found = replay_case(&tampered(direct_rejects, |v| {
+        rust_of(v, 1).push(json!({
+            "channel": "steamlib_bridge_failed",
+            "args": [{ "appId": "206060", "op": "mark" }],
+            "reply": { "bridgeFailed": true }
+        }));
+    }))
+    .problems;
+    assert!(
+        found.iter().any(|p| p.contains("steamlib_bridge_failed")),
+        "{found:?}"
+    );
+    let found = replay_case(&tampered(direct_rejects, |v| {
+        v["steps"][1]["emits"][0]["args"][0]["kind"] = json!("direct-launch-needs-steam")
+    }))
+    .problems;
+    assert!(
+        found.iter().any(|p| p.contains("the residue would report")),
+        "{found:?}"
+    );
+
+    // The early exit window: a without-Steam game that played 10 minutes is no early exit, one gone in 3 s is.
+    let early = case_named(&cases, "without-steam-early-exit-reported");
+    let found = replay_case(&tampered(early, |v| {
+        v["steps"][2]["input"]["afterMs"] = json!(600000)
+    }))
+    .problems;
+    assert!(
+        found.iter().any(|p| p.contains("the residue would report")),
+        "{found:?}"
+    );
+    let long = case_named(&cases, "without-steam-long-session-reports-nothing");
+    let found = replay_case(&tampered(long, |v| {
+        v["steps"][2]["input"]["afterMs"] = json!(3000)
+    }))
+    .problems;
+    assert!(
+        found.iter().any(|p| p.contains("the residue would report")),
+        "{found:?}"
+    );
+
+    // The launcher's end after the game matched leaves the deadline alone: a recorded cancel here is caught.
+    let matched = case_named(
+        &cases,
+        "launcher-exit-after-the-game-matched-leaves-the-deadline-alone",
+    );
+    let found = replay_case(&tampered(matched, |v| {
+        rust_of(v, 2).push(json!({
+            "channel": "engine_deadline_cancel",
+            "args": [{ "key": "206060", "reason": "launcher-exited" }],
+            "reply": true
+        }));
+    }))
+    .problems;
+    assert!(
+        found.iter().any(|p| p.contains("engine_deadline_cancel")),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn a_superseded_session_and_a_replaced_record_change_nothing_and_a_tampered_recording_of_them_fails(
+) {
+    let cases = family();
+    let second = case_named(&cases, "superseded-by-a-second-play");
+    assert!(replay_case(second).problems.is_empty());
+    // The first launch's deadline is superseded by the engine with no cancel: a recorded one is caught.
+    let found = replay_case(&tampered(second, |v| {
+        rust_of(v, 1).push(json!({
+            "channel": "engine_deadline_cancel",
+            "args": [{ "key": "206060", "reason": "launch-error" }],
+            "reply": true
+        }));
+    }))
+    .problems;
+    assert!(
+        found.iter().any(|p| p.contains("engine_deadline_cancel")),
+        "{found:?}"
+    );
+
+    // The superseded session's server gone is ignored: a recorded second reap (the `all` one) is never made.
+    let replaced = case_named(
+        &cases,
+        "headless-server-gone-after-the-record-is-replaced-is-ignored",
+    );
+    assert!(replay_case(replaced).problems.is_empty());
+    let found = replay_case(&tampered(replaced, |v| {
+        let call = json!({
+            "channel": "engine_bottle_reap_survivors",
+            "args": [{ "bottleName": "GameLibSteamBridge-206060", "scope": "all" }],
+            "reply": { "found": [], "terminated": 0, "killed": 0, "kept": [] }
+        });
+        rust_of(v, 3).push(call);
+    }))
+    .problems;
+    assert!(
+        found
+            .iter()
+            .any(|p| p.contains("engine_bottle_reap_survivors")),
+        "{found:?}"
+    );
+
+    // The headless session that stands reaps once the server is confirmed gone, and ends normally after.
+    let headless = case_named(&cases, "headless-wineserver-gone-ends-the-session");
+    assert!(replay_case(headless).problems.is_empty());
+    let found = replay_case(&tampered(headless, |v| {
+        rust_of(v, 2).pop();
+    }))
+    .problems;
+    assert!(
+        found
+            .iter()
+            .any(|p| p.contains("engine_bottle_reap_survivors")),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn a_deadline_that_fires_after_the_spawn_runs_the_recorded_effects_and_leaves_the_session_ended() {
+    let cases = family();
+    let fired = case_named(
+        &cases,
+        "deadline-fires-after-the-wine-launch-before-first-match",
+    );
+    assert!(replay_case(fired).problems.is_empty());
+    // The dialog is the deadline's own: a recording without it is caught.
+    let found = replay_case(&tampered(fired, |v| {
+        v["steps"][1]["emits"].as_array_mut().unwrap().pop();
+    }))
+    .problems;
+    assert!(found.iter().any(|p| p.contains("emits")), "{found:?}");
 }
 
 #[test]
