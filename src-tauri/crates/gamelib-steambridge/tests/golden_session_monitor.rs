@@ -69,11 +69,30 @@ const SESSION_MONITOR_FLOOR: usize = 45;
 // task by task); the end state is what stands.
 
 /// The cases this file replays at this stage of 96.2-03.
-const REPLAYED: &[&str] = &["bridge-start-match-exit"];
+const REPLAYED: &[&str] = &[
+    "bridge-start-match-exit",
+    "empty-listing-stays-starting",
+    "install-outside-bottle-starts-nothing",
+    "launcher-exit-with-a-failed-listing-counts-as-no-match",
+    "launcher-exits-after-match-keeps-running",
+    "launcher-exits-and-finds-the-game-matches",
+    "launcher-exits-before-match-stops",
+    "listing-read-fails",
+    "no-match-backs-off-after-ten-minutes",
+    "no-match-stays-starting",
+    "non-macos-starts-nothing",
+    "phase-probe-starting-and-running",
+    "ps-falls-back-to-pgrep",
+    "ps-unavailable-after-20-failures",
+    "sibling-bottle-process-never-matches",
+    "steam-client-binary-never-matches",
+    "two-processes-one-exits-still-running",
+    "windows-path-form-matches-case-insensitively",
+];
 
 /// The cases of the family that wait on a later task or plan, with the one that replays each.
 const PENDING: &[(&str, &str)] = &[
-    ("all-exit-stops-once", "tasks 2 and 3 of 96.2-03"),
+    ("all-exit-stops-once", "task 3 of 96.2-03"),
     ("deadline-cancelled-by-first-match", "96.2-05"),
     ("deadline-cancelled-launch-error", "96.2-05"),
     ("deadline-cancelled-launcher-exited", "96.2-05"),
@@ -86,48 +105,8 @@ const PENDING: &[(&str, &str)] = &[
     ("deadline-kill-fails-effects-go-on", "96.2-05"),
     ("deadline-monitor-unavailable-stands-down", "96.2-05"),
     ("deadline-superseded-by-a-new-arm", "96.2-05"),
-    ("empty-listing-stays-starting", "tasks 2 and 3 of 96.2-03"),
-    (
-        "install-outside-bottle-starts-nothing",
-        "tasks 2 and 3 of 96.2-03",
-    ),
-    (
-        "launcher-exit-with-a-failed-listing-counts-as-no-match",
-        "tasks 2 and 3 of 96.2-03",
-    ),
-    (
-        "launcher-exits-after-match-keeps-running",
-        "tasks 2 and 3 of 96.2-03",
-    ),
-    (
-        "launcher-exits-and-finds-the-game-matches",
-        "tasks 2 and 3 of 96.2-03",
-    ),
-    (
-        "launcher-exits-before-match-stops",
-        "tasks 2 and 3 of 96.2-03",
-    ),
-    ("listing-read-fails", "tasks 2 and 3 of 96.2-03"),
-    (
-        "long-session-records-runs-for-me",
-        "tasks 2 and 3 of 96.2-03",
-    ),
-    (
-        "no-match-backs-off-after-ten-minutes",
-        "tasks 2 and 3 of 96.2-03",
-    ),
-    ("no-match-stays-starting", "tasks 2 and 3 of 96.2-03"),
-    ("non-macos-starts-nothing", "tasks 2 and 3 of 96.2-03"),
-    (
-        "phase-probe-starting-and-running",
-        "tasks 2 and 3 of 96.2-03",
-    ),
-    ("ps-falls-back-to-pgrep", "tasks 2 and 3 of 96.2-03"),
-    (
-        "ps-unavailable-after-20-failures",
-        "tasks 2 and 3 of 96.2-03",
-    ),
-    ("raise-on-first-match-only", "tasks 2 and 3 of 96.2-03"),
+    ("long-session-records-runs-for-me", "task 3 of 96.2-03"),
+    ("raise-on-first-match-only", "task 3 of 96.2-03"),
     ("server-blip-under-4-ticks-ignored", "96.2-04"),
     (
         "server-gone-callback-throws-and-the-loop-runs-on",
@@ -138,15 +117,7 @@ const PENDING: &[(&str, &str)] = &[
     ("server-lookup-rejects-is-warned-and-retried", "96.2-04"),
     ("server-lookup-retried-every-three-ticks", "96.2-04"),
     ("server-pid-learned-once", "96.2-04"),
-    (
-        "sibling-bottle-process-never-matches",
-        "tasks 2 and 3 of 96.2-03",
-    ),
-    (
-        "steam-client-binary-never-matches",
-        "tasks 2 and 3 of 96.2-03",
-    ),
-    ("stop-all-silent", "tasks 2 and 3 of 96.2-03"),
+    ("stop-all-silent", "task 3 of 96.2-03"),
     (
         "stop-bottle-stop-fails-still-stops-helper-and-monitor",
         "96.2-06",
@@ -155,16 +126,8 @@ const PENDING: &[(&str, &str)] = &[
     ("stop-bridge-session-own-bottle", "96.2-06"),
     ("stop-ends-a-pending-starting-monitor", "96.2-06"),
     ("stop-with-nothing-running-answers-false", "96.2-06"),
-    ("stopped-by-stop-no-onstopped", "tasks 2 and 3 of 96.2-03"),
-    ("superseded-no-onstopped", "tasks 2 and 3 of 96.2-03"),
-    (
-        "two-processes-one-exits-still-running",
-        "tasks 2 and 3 of 96.2-03",
-    ),
-    (
-        "windows-path-form-matches-case-insensitively",
-        "tasks 2 and 3 of 96.2-03",
-    ),
+    ("stopped-by-stop-no-onstopped", "task 3 of 96.2-03"),
+    ("superseded-no-onstopped", "task 3 of 96.2-03"),
 ];
 
 /// How many pending cases each task or plan takes.
@@ -172,21 +135,21 @@ const PENDING_BY_PLAN: [(&str, usize); 4] = [
     ("96.2-04", 7),
     ("96.2-05", 9),
     ("96.2-06", 5),
-    ("tasks 2 and 3 of 96.2-03", 23),
+    ("task 3 of 96.2-03", 6),
 ];
 
 /// Every op the replayed cases record, with the number of steps recorded for it.
 const OPS: [(&str, usize); 6] = [
-    ("start", 1),
-    ("tick", 6),
-    ("launcherExited", 0),
-    ("phase", 0),
-    ("stop", 0),
+    ("start", 18),
+    ("tick", 40),
+    ("launcherExited", 4),
+    ("phase", 12),
+    ("stop", 1),
     ("stopAll", 0),
 ];
 
 /// The steps replayed: all of the replayed cases' steps.
-const STEPS_REPLAYED: usize = 7;
+const STEPS_REPLAYED: usize = 75;
 
 // STAGE CONSTANTS END
 
