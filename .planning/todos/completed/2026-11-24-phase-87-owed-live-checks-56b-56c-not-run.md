@@ -35,3 +35,11 @@ and the engine log in Phase 87 and to track the rest as todos, so these are deli
 Run each on a signed build when its precondition exists: a DRM-mode Steam title for 56b-2, a Mac with CrossOver under
 `~/Applications` for 56b-3, a fresh notices store (a profile where the engine notices were never dismissed) for 56c-3, and a
 log line or a visible indicator for the live selection before 56b-1 can be observed at all.
+
+## Resolution
+
+Run on 2026-12-11 on the signed 0.15.3 build from the 261128-acl run sheet. 56b-2, 56b-3 and 56c-3 pass (56b-2's install half
+skipped: no update over an existing per-game bottle was pending). 56b-1 failed its Stop half (no selection cleared after Stop)
+and was fixed in code by quick 261211-9uv (commits 2d4b4290af and 937291a3d3). The results are items 5 to 8 of
+`.planning/phases/87-engine-wine-and-tools/87-HUMAN-UAT.md`; item 5 stays `issue` until a signed build carrying the fix
+repeats the Stop half.
