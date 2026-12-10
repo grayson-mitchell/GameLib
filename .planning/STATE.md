@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "96.1"
 current_phase_name: Bridge bottle lifecycle in Rust
 status: executing
-stopped_at: Completed 96.1-07-PLAN.md
-last_updated: "2026-12-10T10:03:58.602Z"
+stopped_at: Completed 96.1-08-PLAN.md
+last_updated: "2026-12-10T10:31:33.694Z"
 last_activity: 2026-12-10
 last_activity_desc: Phase 96.1 execution started
-state_head: e3d82c8e25ce2ea5287662f43860055c95a8fd33
+state_head: eadb51199d967da3a90b9cfd0c28c4fbf12bd4b8
 progress:
   total_phases: 37
   completed_phases: 25
   total_plans: 609
-  completed_plans: 599
+  completed_plans: 600
   percent: 68
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 96.1 (Bridge bottle lifecycle in Rust) — EXECUTING
-Plan: 8 of 10
+Plan: 9 of 10
 Status: Ready to execute
 Last activity: 2026-12-10 — Phase 96.1 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 68%)
@@ -852,6 +852,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 96.1 P05 | 75min | 3 tasks | 7 files |
 | Phase 96.1 P06 | 60min | 3 tasks | 12 files |
 | Phase 96.1 P07 | 45min | 2 tasks | 12 files |
+| Phase 96.1 P08 | 3h | 3 tasks | 63 files |
 
 ## Accumulated Context
 
@@ -2036,6 +2037,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 96.1]: 96.1-05: settle cancel waits for every running reap of the app (count, bounded 10 s), fixing the TS cancel-after-reschedule gap; reap and redist_step log lines carry no engine text or path word
 - [Phase 96.1]: 96.1-06: steambridge_bottle_settle answers settle::cancel's own bool ({ cancelled: true } when nothing is left running, false only after a reap overran the 10 s wait); both bottle channels stay on the default 60 s ceiling; the cancel wait is left as 96.1-05 wrote it because the exit drain is bounded at 3.5 s whatever a blocked op does
 - [Phase 96.1]: 96.1-07: a cancel after the engine's create finished removes the bottle this call made and answers provision-aborted; provision, its cancel and discard are on the wire, provision on the long ceiling
+- [Phase 96.1]: 96.1-08: BottleSettles.cancel takes the transport (cancel(deps, appId)); the settle adapter holds only a per-instance ordering tail and no timer
+- [Phase 96.1]: 96.1-08: the launch_flow and session_monitor goldens were re-recorded: the stop family is one steambridge_bottle_stop request, not engine, spawn and reap effects
 
 ### Pending Todos
 
@@ -2489,8 +2492,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-10T10:03:42.512Z
-Stopped at: Completed 96.1-07-PLAN.md
+Last session: 2026-12-10T10:31:17.992Z
+Stopped at: Completed 96.1-08-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
