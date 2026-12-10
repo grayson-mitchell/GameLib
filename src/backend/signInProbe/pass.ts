@@ -60,7 +60,7 @@
  */
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import type { AbortRegistry } from 'backend/utils/aborthandler/aborthandler'
-import { LegendaryUser } from 'backend/storeManagers/legendary/user'
+import { legendaryIsLoggedIn } from 'backend/legendaryrust/auth'
 import { GOGUser } from 'backend/storeManagers/gog/user'
 import { NileUser } from 'backend/storeManagers/nile/user'
 import type { RequestRustInvoke } from 'backend/host'
@@ -106,8 +106,11 @@ interface RustVerdictAnswer {
 }
 
 export interface SignInProbeRegistration {
-  /** The store's own logged-in flag; a store that is not logged in is not probed. */
-  isLoggedIn: () => boolean
+  /**
+   * The store's own logged-in flag; a store that is not logged in is not probed. Epic answers a promise (Rust owns its
+   * `user.json`, 91.2-12); a throw or a rejection counts as signed out for that pass.
+   */
+  isLoggedIn: () => boolean | Promise<boolean>
   probe: () => Promise<SignInProbeOutcome>
   /** Set for spawn-based probes: aborted at the bound so the child cannot outlive it. */
   abortId?: string
@@ -205,7 +208,7 @@ export function createSignInProbePassDeps(
     sendFrontendMessage: deps.sendFrontendMessage,
     registrations: {
       legendary: {
-        isLoggedIn: () => Boolean(LegendaryUser.isLoggedIn(deps)),
+        isLoggedIn: () => legendaryIsLoggedIn(deps).then(Boolean),
         probe: () => probeLegendarySession(deps),
         abortId: SIGN_IN_PROBE_ABORT_IDS.legendary
       },
@@ -296,14 +299,23 @@ function verdictStoreOf(store: SignInStore): VerdictStore {
   return store as VerdictStore
 }
 
-function loggedInStores(deps: SignInProbePassDeps): SignInStore[] {
-  return SIGN_IN_STORES.filter((store) => {
-    try {
-      return deps.registrations[store].isLoggedIn()
-    } catch {
-      return false
-    }
-  })
+/**
+ * The stores that answer signed in. Every store is asked at once and awaited; one that throws or rejects (Epic before
+ * the Rust context is ready) counts as signed out for this pass only, and the other stores still probe.
+ */
+async function loggedInStores(
+  deps: SignInProbePassDeps
+): Promise<SignInStore[]> {
+  const answers = await Promise.all(
+    SIGN_IN_STORES.map(async (store) => {
+      try {
+        return Boolean(await deps.registrations[store].isLoggedIn())
+      } catch {
+        return false
+      }
+    })
+  )
+  return SIGN_IN_STORES.filter((_store, index) => answers[index])
 }
 
 /**
@@ -314,7 +326,7 @@ function loggedInStores(deps: SignInProbePassDeps): SignInStore[] {
 export async function runSignInProbePass(
   deps: SignInProbePassDeps
 ): Promise<void> {
-  const stores = loggedInStores(deps)
+  const stores = await loggedInStores(deps)
   logInfo(
     `[signInProbe] pass started stores=${stores.join(',')}`,
     LogPrefix.Backend

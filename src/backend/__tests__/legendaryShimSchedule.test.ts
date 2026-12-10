@@ -65,6 +65,7 @@ const ROUTER_LIBRARY_FILE = `${ROUTER_DIR}/legendaryRouterLibrary.ts`
 const LIBRARY_SHIM_CALLERS = [ROUTER_GAME_FILE, ROUTER_LIBRARY_FILE] as const
 /** The files that import `auth.ts` (the check is per file, so every row of it lists all three): each calls its own shim. */
 const AUTH_CALLERS = [
+  'src/backend/signInProbe/pass.ts',
   'src/backend/signInProbe/runnerProbes.ts',
   'src/backend/sidecar/bootstrap.ts',
   'src/backend/sidecar/runnerAuthFlowRegistration.ts'
