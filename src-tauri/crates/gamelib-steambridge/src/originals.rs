@@ -171,8 +171,13 @@ pub fn parent_is_within_bottle(bottle_dir: &Path, path: &Path) -> bool {
 /// and `dst` is untouched.
 ///
 /// The caller holds the per-bottle placement lock, so two writers never share a temp path.
+///
+/// `mode` (Unix only, a no-op elsewhere) is the permission bits the temp is created with and then set to on the open
+/// descriptor, so the umask cannot widen them and the renamed file is, at every instant, never wider than `mode`
+/// (96.2-02: the launch cfg carries the launch secret).
 fn write_atomically_with(
     dst: &Path,
+    mode: Option<u32>,
     fill: impl FnOnce(&mut File) -> io::Result<()>,
 ) -> io::Result<()> {
     let mut temp_name = dst.as_os_str().to_os_string();
@@ -181,11 +186,26 @@ fn write_atomically_with(
     if fs::symlink_metadata(&temp).is_ok() {
         fs::remove_file(&temp)?;
     }
-    let mut out = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&temp)?;
-    let filled = fill(&mut out).and_then(|()| out.sync_all());
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    if let Some(bits) = mode {
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, bits);
+    }
+    let mut out = options.open(&temp)?;
+    #[cfg(unix)]
+    let pinned = match mode {
+        Some(bits) => out.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(bits)),
+        None => Ok(()),
+    };
+    #[cfg(not(unix))]
+    let pinned: io::Result<()> = {
+        let _ = mode;
+        Ok(())
+    };
+    let filled = pinned
+        .and_then(|()| fill(&mut out))
+        .and_then(|()| out.sync_all());
     drop(out);
     let renamed = filled.and_then(|()| fs::rename(&temp, dst));
     if renamed.is_err() {
@@ -199,7 +219,7 @@ fn write_atomically_with(
 /// temp exists.
 pub fn write_file_atomically(src: &Path, dst: &Path) -> io::Result<()> {
     let mut from = File::open(src)?;
-    write_atomically_with(dst, |out| {
+    write_atomically_with(dst, None, |out| {
         io::copy(&mut from, out)?;
         // The copy kept the source's mode; a failure to set it is not a failure to copy.
         if let Ok(meta) = from.metadata() {
@@ -212,7 +232,14 @@ pub fn write_file_atomically(src: &Path, dst: &Path) -> io::Result<()> {
 /// CR-01: writes `bytes` to `dst` atomically (see [`write_atomically_with`]): the per-bottle ledger and any
 /// other small file that must never be torn or redirected through a link at its temp name.
 pub fn write_bytes_atomically(dst: &Path, bytes: &[u8]) -> io::Result<()> {
-    write_atomically_with(dst, |out| out.write_all(bytes))
+    write_atomically_with(dst, None, |out| out.write_all(bytes))
+}
+
+/// [`write_bytes_atomically`] for a file that holds a secret (96.2-02, the launch cfg): the temp is created with
+/// `mode` (0600) and set to it on the open descriptor before a byte is written, so no instant exists at which the
+/// bytes sit in a wider file. A no-op for the mode on a non-Unix target.
+pub fn write_bytes_atomically_private(dst: &Path, bytes: &[u8], mode: u32) -> io::Result<()> {
+    write_atomically_with(dst, Some(mode), |out| out.write_all(bytes))
 }
 
 /// `Some(true)` iff `prefix` (the first bytes of a file of `len` bytes) holds a PE whose headers and section

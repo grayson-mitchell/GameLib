@@ -22,6 +22,8 @@ use std::sync::{Arc, RwLock};
 
 use gamelib_core::shutdown::Shutdown;
 
+/// The `gamelib_bridge.cfg` writer: byte-equal to the TypeScript, contained, atomic, mode 0600 (96.2-02).
+pub mod cfg;
 /// The per-appId registry of live sessions, with a generation id and a registrant each (96.2-01).
 pub mod registry;
 /// The dedicated, lazily built runtime session tasks run on (96.2 plan-time decision Q7).

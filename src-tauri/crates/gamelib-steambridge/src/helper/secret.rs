@@ -18,6 +18,12 @@ impl Secret {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+
+    /// The hex for `gamelib_bridge.cfg` (96.2-02, T-96-34): the one accessor the cfg writer uses, so the launch
+    /// secret reaches the file from a helper-minted [`Secret`] and never from a free string.
+    pub(crate) fn for_cfg(&self) -> &str {
+        &self.0
+    }
 }
 
 /// Why a secret could not be made.
@@ -73,6 +79,12 @@ mod tests {
     fn a_secret_encodes_into_a_hello_frame() {
         let s = new_secret().unwrap();
         assert!(super::super::protocol::encode_hello(1, s.as_str(), None).is_ok());
+    }
+
+    #[test]
+    fn the_cfg_accessor_yields_the_same_hex() {
+        let s = new_secret().unwrap();
+        assert_eq!(s.for_cfg(), s.as_str());
     }
 
     #[test]
