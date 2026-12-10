@@ -84,15 +84,15 @@ const OVERLAY_EXIT_GRACE_MS = 3000
  * orphan-winedevice-stale-claim, `bridgeBottleSettle.ts`): Wine is trusted to shut its own session down, and when a
  * service of it does not (the HID-hosting `winedevice.exe`) the survivor keeps Mac Steam's tracker, and so the
  * account's "playing" claim, open. Only a self-exit schedules it: Stop and the launch deadline end the session with
- * their own `wineserver -k` (which reaps), and a superseding launch owns the bottle now. Returns whether it was
- * scheduled; false for any bottle that is not exactly this appId's own per-game bottle.
+ * their own `wineserver -k` (which reaps), and a superseding launch owns the bottle now. Resolves whether Rust
+ * scheduled it; false for any bottle that is not exactly this appId's own per-game bottle.
  */
 export function settleBottleAfterExit(
   steamGame: SteamGameHandle,
   bottleName: string,
   endedOnItsOwn: boolean
-): boolean {
-  if (!endedOnItsOwn) return false
+): Promise<boolean> {
+  if (!endedOnItsOwn) return Promise.resolve(false)
   return steamGame.deps.steamSession.gameSession.bottleSettles.schedule(
     steamGame.deps,
     steamGame.appId,
@@ -674,7 +674,7 @@ export async function fireBridgeWineLaunch(
             // A self-exit leaves the bottle to Wine's own shutdown; make sure nothing of it outlives the game
             // (debug orphan-winedevice-stale-claim). Stop, a superseding launch and the deadline end the session
             // themselves, so only a self-exit schedules it.
-            settleBottleAfterExit(steamGame, ledgerBottle, endedOnItsOwn)
+            void settleBottleAfterExit(steamGame, ledgerBottle, endedOnItsOwn)
             let directEarlyExitReported = false
             if (opts?.withoutSteam && endedOnItsOwn) {
               const endedAt = Date.now()

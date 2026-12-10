@@ -1,5 +1,6 @@
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
 import {
+  RUST_STEAMBRIDGE_BOTTLE_SETTLE,
   RUST_STEAMBRIDGE_BOTTLE_STOP,
   RUST_STEAMBRIDGE_HELPER_ENSURE,
   RUST_STEAMBRIDGE_HELPER_HOSTING,
@@ -50,6 +51,19 @@ export async function steambridgeBottleStop(
   args: OpArgs<typeof RUST_STEAMBRIDGE_BOTTLE_STOP>
 ): Promise<unknown> {
   return rust.requestRustInvoke(RUST_STEAMBRIDGE_BOTTLE_STOP, [args])
+}
+
+/**
+ * The exit settle of one app's own per-game bridge bottle in Rust (96.1-06; `steambridge_bottle_settle`): `schedule` arms
+ * the delayed idle-only reap and answers `{ scheduled }`, `cancel` drops it, waits for a reap already running and answers
+ * `{ cancelled }`. `parseBottleSettleReply` narrows both. The settle registry (`bridgeBottleSettle.ts`), which the launch
+ * session and the launch gate use, is its one caller until 96.2 moves them into Rust.
+ */
+export async function steambridgeBottleSettle(
+  rust: RustInvokeDeps,
+  args: OpArgs<typeof RUST_STEAMBRIDGE_BOTTLE_SETTLE>
+): Promise<unknown> {
+  return rust.requestRustInvoke(RUST_STEAMBRIDGE_BOTTLE_SETTLE, [args])
 }
 
 /**

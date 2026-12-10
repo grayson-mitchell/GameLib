@@ -703,12 +703,18 @@ function withRecordedSettles(
   settles: RecordedSettle[]
 ): SteamSessionServices {
   const bottleSettles: BottleSettles = {
-    schedule: (_deps, appId, bottleName, delayMs = BOTTLE_SETTLE_DELAY_MS) => {
+    schedule: (_deps, appId, bottleName) => {
       const scheduled = bridgeBottleNameFor(appId) === bottleName
-      settles.push({ op: 'schedule', appId, bottleName, delayMs, scheduled })
-      return scheduled
+      settles.push({
+        op: 'schedule',
+        appId,
+        bottleName,
+        delayMs: BOTTLE_SETTLE_DELAY_MS,
+        scheduled
+      })
+      return Promise.resolve(scheduled)
     },
-    cancel: (appId) => {
+    cancel: (_deps, appId) => {
       settles.push({ op: 'cancel', appId })
       return Promise.resolve()
     }

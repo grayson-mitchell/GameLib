@@ -193,6 +193,51 @@ const CASES: ReadonlyArray<{
     call: (rust) => shims.steambridgePlayHere(rust, { appId: '206060' }),
     channel: 'steambridge_play_here',
     args: [{ appId: '206060' }]
+  },
+  // 96.1-08: the bottle stop family and the exit settle.
+  {
+    name: 'steambridgeBottleStop',
+    call: (rust) =>
+      shims.steambridgeBottleStop(rust, {
+        appId: '206060',
+        mode: 'stop',
+        facts: {
+          protectedNames: [],
+          drmRunnerBinDir: null,
+          registeredWineserverBin: null,
+          hintWineBins: []
+        }
+      }),
+    channel: 'steambridge_bottle_stop',
+    args: [
+      {
+        appId: '206060',
+        mode: 'stop',
+        facts: {
+          protectedNames: [],
+          drmRunnerBinDir: null,
+          registeredWineserverBin: null,
+          hintWineBins: []
+        }
+      }
+    ]
+  },
+  {
+    name: 'steambridgeBottleSettle',
+    call: (rust) =>
+      shims.steambridgeBottleSettle(rust, {
+        action: 'schedule',
+        appId: '206060',
+        bottleName: 'GameLibSteamBridge-206060'
+      }),
+    channel: 'steambridge_bottle_settle',
+    args: [
+      {
+        action: 'schedule',
+        appId: '206060',
+        bottleName: 'GameLibSteamBridge-206060'
+      }
+    ]
   }
 ]
 
@@ -232,6 +277,9 @@ describe('parseResolveLaunchExeReply (95-01)', () => {
 
   it('the narrower table covers every exported narrower', () => {
     expect(Object.keys(replies).sort()).toEqual([
+      'parseBottleKilledReply',
+      'parseBottleSettleReply',
+      'parseBottleStopReply',
       'parseBridgeInstallReply',
       'parseBridgeUninstallReply',
       'parseBridgeUpdateReply',
@@ -1117,5 +1165,73 @@ describe('parsePlayHereReply (96-17)', () => {
     ['a rejection', new Error('steambridge:not-ready')]
   ])('answers false on %s', (_label, raw) => {
     expect(replies.parsePlayHereReply(raw)).toBe(false)
+  })
+})
+
+describe('the bottle stop and settle narrowers (96.1-08)', () => {
+  it('parseBottleStopReply reads the three outcomes and keeps Rust refusal text', () => {
+    expect(replies.parseBottleStopReply({ status: 'stopped' })).toEqual({
+      status: 'stopped'
+    })
+    expect(replies.parseBottleStopReply({ status: 'absent' })).toEqual({
+      status: 'absent'
+    })
+    expect(
+      replies.parseBottleStopReply({
+        status: 'refused',
+        error: 'Invalid appId'
+      })
+    ).toEqual({ status: 'refused', error: 'Invalid appId' })
+  })
+
+  it.each([
+    ['null', null],
+    ['an array', [{ status: 'stopped' }]],
+    ['an unknown status', { status: 'killed' }],
+    ['a refusal with no text', { status: 'refused' }],
+    ['a rejection', new Error('steambridge:not-ready')]
+  ])(
+    'parseBottleStopReply fails closed to the fixed refusal on %s',
+    (_l, raw) => {
+      expect(replies.parseBottleStopReply(raw)).toEqual({
+        status: 'refused',
+        error: 'Bottle stop answered unexpectedly'
+      })
+    }
+  )
+
+  it('parseBottleKilledReply is true only for exactly { killed: true }', () => {
+    expect(replies.parseBottleKilledReply({ killed: true })).toBe(true)
+    for (const raw of [
+      { killed: false },
+      { killed: 1 },
+      {},
+      null,
+      [{ killed: true }],
+      new Error('steambridge:not-ready')
+    ]) {
+      expect(replies.parseBottleKilledReply(raw)).toBe(false)
+    }
+  })
+
+  it('parseBottleSettleReply reads the key it is asked for, true only for a true boolean', () => {
+    expect(
+      replies.parseBottleSettleReply({ scheduled: true }, 'scheduled')
+    ).toBe(true)
+    expect(
+      replies.parseBottleSettleReply({ cancelled: true }, 'cancelled')
+    ).toBe(true)
+    expect(
+      replies.parseBottleSettleReply({ cancelled: true }, 'scheduled')
+    ).toBe(false)
+    for (const raw of [
+      { scheduled: false },
+      { scheduled: 1 },
+      null,
+      [{ scheduled: true }],
+      new Error('steambridge:not-ready')
+    ]) {
+      expect(replies.parseBottleSettleReply(raw, 'scheduled')).toBe(false)
+    }
   })
 })

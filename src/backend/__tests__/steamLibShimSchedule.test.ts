@@ -340,8 +340,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: SESSION_FILE,
     shape: 'survivor',
     member: true,
-    why: "the exit settles of bridged games' per-game bottles (debug orphan-winedevice-stale-claim); a settle is scheduled by the TS launch's stop hook and cancelled by the next TS launch, both Phase 96",
-    deletedBy: 96.4
+    why: "the exit settles of bridged games' per-game bottles (debug orphan-winedevice-stale-claim), now an ordered adapter over the Rust registry (96.1-08); a settle is scheduled by the launch's stop hook and cancelled by the next launch's gate, both the 96.2 launch session",
+    deletedBy: 96.2
   },
   // D-30/D-07: the poll controls. The polls run in Rust; these start, stop and read them for callers that are later-phase TS.
   // `startInstallPolling`: census of the export is 90.1 (`gameInstall`, `gameInstallDepot`, `updateNative`, `resume`), but
