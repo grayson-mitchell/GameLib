@@ -64,7 +64,9 @@ describe('storeTable.json', () => {
     // stores (their rows moved to EXTRA_ROWS). The floor tracks the list that plan shrank.
     // 39 -> 29 at Phase 94 plan 94-30 (2026-12-07): the literal lost the ten `humble_*` caches with their TS stores (their rows
     // moved to EXTRA_ROWS).
-    expect(names.length).toBeGreaterThanOrEqual(29)
+    // 29 -> 25 at Phase 91.2 plan 91.2-14 (2026-12-10): the literal lost the four `legendary_*` caches with their TS stores (their
+    // rows moved to EXTRA_ROWS).
+    expect(names.length).toBeGreaterThanOrEqual(25)
     const rows = committed().rows
     const missing: string[] = []
     const wrongKind: string[] = []

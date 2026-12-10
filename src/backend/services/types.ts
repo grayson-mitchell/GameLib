@@ -57,7 +57,7 @@ import type { SteamGameSessionState } from 'backend/storeManagers/steam/gameSess
 import type { RunnerAdapter } from 'backend/runnerAdapter'
 import type { RunnerStreams } from 'backend/runnerStream'
 import type GOGLibraryManager from 'backend/storeManagers/gog/library'
-import type LegendaryLibraryManager from 'backend/storeManagers/legendary/library'
+import type { LegendaryRouterLibrary } from 'backend/storeManagers/legendary/router/legendaryRouterLibrary'
 import type NileLibraryManager from 'backend/storeManagers/nile/library'
 import type SideloadLibraryManager from 'backend/storeManagers/sideload/library'
 import type SteamLibraryManager from 'backend/storeManagers/steam/library'
@@ -104,7 +104,8 @@ export interface StoreManagers {
     'gog' | 'legendary' | 'nile' | 'sideload' | 'steam'
   > & {
     gog: GOGLibraryManager
-    legendary: LegendaryLibraryManager
+    /** The Rust-backed router (91.2): reads answer from the mirror, writes go to Rust (D-23). */
+    legendary: LegendaryRouterLibrary
     nile: NileLibraryManager
     /** `sideload` keeps its concrete type: game-details adds a sideloaded app through it. */
     sideload: SideloadLibraryManager
@@ -183,7 +184,7 @@ export interface ManagerDeps {
   steamInstallRuntime: SteamInstallRuntime
   /** The boot-owned GOG runtime: library maps, presence keep-alive, resume baselines, credential cache, e2e stubs (66.4-10). */
   gogRuntime: GogRuntime
-  /** The boot-owned Legendary runtime: library, installed and account-game collections, e2e stubs (66.4-11). */
+  /** The boot-owned Legendary runtime: the read-only mirror of Rust's Epic library (91.2-14). */
   legendaryRuntime: LegendaryRuntime
   /** The boot-owned Nile runtime: login-data single-flight, e2e stubs (66.4-11). */
   nileRuntime: NileRuntime
@@ -317,7 +318,7 @@ export interface BootServices {
   steamInstallRuntime: SteamInstallRuntime
   /** The boot-owned GOG runtime: library maps, presence keep-alive, resume baselines, credential cache, e2e stubs (66.4-10). */
   gogRuntime: GogRuntime
-  /** The boot-owned Legendary runtime: library, installed and account-game collections, e2e stubs (66.4-11). */
+  /** The boot-owned Legendary runtime: the read-only mirror of Rust's Epic library (91.2-14). */
   legendaryRuntime: LegendaryRuntime
   /** The boot-owned Nile runtime: login-data single-flight, e2e stubs (66.4-11). */
   nileRuntime: NileRuntime

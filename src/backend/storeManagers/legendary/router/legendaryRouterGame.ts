@@ -158,7 +158,7 @@ export class LegendaryRouterGame implements Game {
     _totalDownloadSize: number
   ): void {
     logWarning(
-      `LegendaryGame.onInstallOrUpdateOutput is Rust's (appName: ${this.appName})`,
+      `LegendaryRouterGame.onInstallOrUpdateOutput is Rust's (appName: ${this.appName})`,
       LogPrefix.Legendary
     )
   }
@@ -281,7 +281,7 @@ export class LegendaryRouterGame implements Game {
     _skipVersionCheck?: boolean
   ): Promise<boolean> {
     logWarning(
-      `LegendaryGame.launch is Rust's Play funnel, not this router's (appName: ${this.appName})`,
+      `LegendaryRouterGame.launch is Rust's Play funnel, not this router's (appName: ${this.appName})`,
       LogPrefix.Legendary
     )
     return Promise.resolve(false)

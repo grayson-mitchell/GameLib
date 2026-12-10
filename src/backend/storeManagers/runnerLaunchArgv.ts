@@ -1,8 +1,8 @@
 import shlex from 'shlex'
 
 /**
- * Pure argv composition for the legendary and nile `launch` subcommands, split out of
- * `legendary/games.ts` and `nile/games.ts` so it can be tested without either module's
+ * Pure argv composition for the nile `launch` subcommand, split out of
+ * `nile/games.ts` so it can be tested without either module's
  * import graph.
  *
  * Passthrough game args (`args`) go after a `--` end-of-options marker. Both runners parse
@@ -42,24 +42,6 @@ interface LaunchArgvInputs {
    * runner can never parse one as its own option.
    */
   knownFixLaunchArgs?: string[]
-}
-
-export function legendaryLaunchArgumentFields({
-  args,
-  launchArgumentArgs,
-  launcherArgs,
-  knownFixLaunchArgs
-}: LaunchArgvInputs): { extraArguments: string; gameArguments?: string[] } {
-  return {
-    extraArguments: [launchArgumentArgs, launcherArgs]
-      .filter(Boolean)
-      .join(' '),
-    // `commandToArgsArray` emits this after every option, behind a `--`, one entry per
-    // argument exactly as nile does -- never joined and re-split.
-    ...(args.length || knownFixLaunchArgs?.length
-      ? { gameArguments: [...(knownFixLaunchArgs ?? []), ...args] }
-      : {})
-  }
 }
 
 export function nileLaunchCommandParts({

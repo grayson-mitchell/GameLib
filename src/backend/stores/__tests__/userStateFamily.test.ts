@@ -27,6 +27,7 @@ import { storeSchemaVersionOf } from '../../testUtils/storeSchemaVersions'
  * 90.2-25 added `store_cache/steam_pending_adoption` (the adoption watch list is `gamelib-steamlaunch`'s).
  * 94-30 added the eight user-state `store_cache/humble_*` rows (the Humble library, reveal, ownership override, gift,
  * audit, local-redeemed, notified-expiration and settle-declined records are `gamelib-humble`'s).
+ * 91.2-14 added `store_cache/legendary_library` (the Epic library is `gamelib-legendary`'s; the sidecar reads it through the mirror).
  */
 const NO_TS_STORE: readonly string[] = [
   'store/game-overrides',
@@ -38,6 +39,7 @@ const NO_TS_STORE: readonly string[] = [
   'store_cache/humble_ownership_override',
   'store_cache/humble_revealed',
   'store_cache/humble_settle_declined',
+  'store_cache/legendary_library',
   'store_cache/steam_engine_notices',
   'store_cache/steam_library',
   'store_cache/steam_pending_adoption',

@@ -1,9 +1,10 @@
 /**
  * Which runner spawns are Game class (Phase 88.2, 88.2-21, D-05, T-88.2-29). A game outlives GameLib's helpers, so Rust spawns
  * it as `SpawnClass::Game` (never reaped at exit); every other runner spawn (installs, auth, lists, the Steam bridge) stays
- * Helper. Exactly five launch spawns say so, through the new `CallRunnerOptions.spawnClass: 'game'`:
+ * Helper. Exactly four launch spawns say so, through the new `CallRunnerOptions.spawnClass: 'game'` (Epic's launch is Rust's
+ * funnel since 91.1, and its TypeScript `launch()` was deleted in 91.2-14):
  *
- * - legendary's, gog's and nile's `launch()` runner call,
+ * - gog's and nile's `launch()` runner call,
  * - the sideload native `callRunner` and the sideload wine `runWineCommand` in storeManagerCommon's `launchGame`.
  *
  * Two kinds of proof, because a manager's `launch()` cannot be driven without a launcher, a prefix and a game:
@@ -140,12 +141,6 @@ function walk(dir: string): string[] {
 const GAME_CLASS = /spawnClass:\s*'game'/g
 
 describe('the launch sites name the game class (T-88.2-29)', () => {
-  it('legendary launch() sets it on its runner call', () => {
-    const body = bodyFrom(source('legendary', 'games.ts'), 'async launch(')
-    expect(body).toContain('legendary.runRunnerCommand(')
-    expect(body.match(GAME_CLASS)).toHaveLength(1)
-  })
-
   it('gog launch() sets it on its runner call', () => {
     const body = bodyFrom(source('gog', 'games.ts'), 'async launch(')
     expect(body).toContain('gog.runRunnerCommand(')
@@ -176,7 +171,7 @@ describe('the launch sites name the game class (T-88.2-29)', () => {
 })
 
 describe('no other call sets the game class (T-88.2-29)', () => {
-  it('exactly the five launch sites name spawnClass in the manager code: no install, auth, list or bridge call does', () => {
+  it('exactly the four launch sites name spawnClass in the manager code: no install, auth, list or bridge call does', () => {
     const counts: Record<string, number> = {}
     for (const file of walk(MANAGERS)) {
       const found = stripSourceComments(readFileSync(file, 'utf8')).match(
@@ -186,7 +181,6 @@ describe('no other call sets the game class (T-88.2-29)', () => {
     }
     expect(counts).toEqual({
       'gog/games.ts': 1,
-      'legendary/games.ts': 1,
       'nile/games.ts': 1,
       'storeManagerCommon/games.ts': 2
     })

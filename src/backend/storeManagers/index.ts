@@ -205,11 +205,8 @@ export function createStoreManagers(
   Object.assign(library, {
     sideload: new SideloadLibraryManager(managerDeps),
     gog: new GOGLibraryManager(managerDeps),
-    // 91.2 G..H window: the router serves every live reader (legendaryRouter.test.ts member-surface guard); 91.2-14 types the slot as
-    // LegendaryRouterLibrary when the TS it stands in for is deleted.
-    legendary: new LegendaryRouterLibrary(
-      managerDeps
-    ) as unknown as StoreManagers['library']['legendary'],
+    // The router serves every live reader (legendaryRouter.test.ts member-surface guard); the TS manager is deleted (91.2-14).
+    legendary: new LegendaryRouterLibrary(managerDeps),
     nile: new NileLibraryManager(managerDeps),
     steam: new SteamLibraryManager(managerDeps)
   } satisfies Record<Runner, LibraryManager>)

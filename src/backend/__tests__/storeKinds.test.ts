@@ -80,7 +80,11 @@ const EXEMPT_NAMES: readonly { name: string; reason: string }[] = [
 // (humble_library, humble_sync, humble_revealed, humble_ownership_override, humble_gifted_at, humble_audit,
 // humble_local_redeemed, humble_notified_expiration, humble_settle_declined, humble_steam_appid), leaving 29; the
 // humbleConfigStore construction moved with its factory to stores/humbleConfigStore.ts, so the file floor stays.
-const MIN_CONSTRUCTIONS = 29
+// 29 -> 25 at Phase 91.2 plan 91.2-14 (2026-12-10): deleting the four Epic CacheStore constructions in legendary/stores.ts
+// (legendary_library, legendary_install_info, legendary_games_override, legendary_gameinfo) removed exactly four, leaving 25; the
+// file keeps legendaryConfigStore, so the file floor stays. The floor tracks the construction list that plan shrank; it is not
+// lowered to turn a run green.
+const MIN_CONSTRUCTIONS = 25
 // 15 -> 13 at Phase 86 plan 86-24 (2026-11-23): the same two deleted files, wiki_game_info/stores.ts and
 // crossover_index/stores.ts, were two of the files holding a construction.
 // 13 -> 12 at Phase 87 plan 87-37 (2026-11-24): wine/manager/stores.ts was one of the files holding a construction.
@@ -111,7 +115,6 @@ const EXPECTED_KINDS: Record<string, Kind> = {
   runsForMeStore: 'user-state',
   // CacheStore (29)
   gog_library: 'user-state',
-  legendary_library: 'user-state',
   nile_library: 'user-state',
   steam_metadata: 'cache',
   steam_known_fix_reports: 'user-state',
@@ -125,10 +128,7 @@ const EXPECTED_KINDS: Record<string, Kind> = {
   gog_achievements: 'cache',
   gog_install_info: 'cache',
   gog_playtime_sync_queue: 'user-state',
-  nile_install_info: 'cache',
-  legendary_install_info: 'cache',
-  legendary_games_override: 'cache',
-  legendary_gameinfo: 'cache'
+  nile_install_info: 'cache'
   // 94-30: the ten `humble_*` caches (library, sync, revealed, ownership_override, gifted_at, audit, local_redeemed,
   // notified_expiration, settle_declined, steam_appid) lost their TS stores with src/backend/humble/; their
   // `storeTable.json` rows stay for the Rust host (`EXTRA_ROWS`), so they are no longer TS declarations named here.
@@ -263,14 +263,12 @@ describe('classification (D-02, D-13, D-14)', () => {
     ).toEqual(EXPECTED_TOKEN_BEARING)
   })
 
-  test.each([
-    'gog_library',
-    'legendary_library',
-    'nile_library',
-    'sideloadedStore'
-  ])('D-02 library store %s is user-state', (name) => {
-    expect(scannedKinds[name]).toBe('user-state')
-  })
+  test.each(['gog_library', 'nile_library', 'sideloadedStore'])(
+    'D-02 library store %s is user-state',
+    (name) => {
+      expect(scannedKinds[name]).toBe('user-state')
+    }
+  )
 
   test.each(['steam_known_fix_reports', 'runsForMeStore', 'macArchStore'])(
     'D-14 store %s is user-state',
@@ -328,7 +326,7 @@ describe('renderer mirror parity (D-02)', () => {
     }
   })
 
-  test.each(['legendary_library', 'gog_library', 'nile_library'])(
+  test.each(['gog_library', 'nile_library'])(
     'library mirror %s exists and is user-state',
     (name) => {
       expect(mirrors).toContain(name)

@@ -7,7 +7,6 @@ import * as logger from 'backend/logger'
 import { clearCache, startLegendaryCleanup } from 'backend/utils'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import type { ClearCacheDeps } from 'backend/utils'
-import type { LegendaryUserDeps } from 'backend/storeManagers/legendary/user'
 import {
   RUST_INFO_WIKI_CACHE_CLEAR,
   RUST_LEGENDARY_CLEANUP,
@@ -129,14 +128,11 @@ describe('clearCache and the wiki cache', () => {
   // test files): an `@ts-expect-error` that stops being an error fails the type check, so the
   // omission that stopped sign-outs emptying the wiki cache (86-23, fixed at one site in 86-27)
   // cannot come back without a compile error at the construction.
-  it('requires requestRustInvoke on ClearCacheDeps and on the Legendary sign-out deps', () => {
+  it('requires requestRustInvoke on ClearCacheDeps', () => {
     type WithoutTransport<T> = Omit<T, 'requestRustInvoke'>
     // @ts-expect-error a ClearCacheDeps without the Rust transport is not assignable
     const clearDeps: ClearCacheDeps = {} as WithoutTransport<ClearCacheDeps>
-    // @ts-expect-error nor are the Epic sign-out's deps
-    const legendaryDeps: LegendaryUserDeps =
-      {} as WithoutTransport<LegendaryUserDeps>
-    expect([clearDeps, legendaryDeps]).toHaveLength(2)
+    expect([clearDeps]).toHaveLength(1)
   })
 })
 

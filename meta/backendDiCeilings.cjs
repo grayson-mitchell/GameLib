@@ -81,7 +81,8 @@ const SKIP_PATHS = ['src/backend/testUtils']
 // 445 -> 407 at Phase 90.1 plan 90.1-26 (2026-12-04): the plan deleted exactly 38 non-test backend files this walk reads
 // (depot/, depotRust/, depotHostRegistration.ts and 16 named install/update/uninstall files), leaving 437. The floor
 // tracks the tree that plan shrank; it is not lowered to turn a run green.
-const DEFAULT_MIN_BACKEND_FILES = 407
+// 407 -> 406 at Phase 91.2 plan 91.2-14 (2026-12-10): the Epic TypeScript deletion (about 20 non-test files under storeManagers/legendary and sidecar) left the walk reading 406; the floor tracks the tree that plan shrank.
+const DEFAULT_MIN_BACKEND_FILES = 406
 const DEFAULT_MIN_SRC_FILES = 1765
 
 const SECTIONS = ['childProcess', 'jestMock']

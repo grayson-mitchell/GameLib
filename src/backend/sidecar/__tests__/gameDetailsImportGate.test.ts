@@ -68,7 +68,7 @@ function listTsFiles(dir: string): string[] {
 // 94-29 (2026-12-07): 45 -> 42. The drop is the deliberate deletion of `humbleFlowRegistration.ts` and
 // `humbleLoginFlowRegistration.ts` (measured files, not a scan miss; the scan reads 44), with the same 2-wide margin
 // of safety left under the measure.
-const SIDECAR_FILES_FLOOR = 42
+const SIDECAR_FILES_FLOOR = 41
 const GAMEDETAILS_FILES_FLOOR = 2
 
 describe('gameDetailsImportGate (Phase 34.2 Plan 04 — REQ-34.2-01/REQ-34.2-03/REQ-34.2-10/REQ-34.2-14)', () => {

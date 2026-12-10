@@ -82,17 +82,10 @@ jest.mock('backend/logger', () => ({
   }
 }))
 
-// ── LegendaryUser / GOGUser — factory-mocked so login/logout are directly controllable and
-// assertable. This suite proves registration + this plan's trust-boundary validation/send-guard,
-// not the runners' own internal logic ──────────────────────────────────────────────────────────
-const mockLegendaryLogin = jest.fn()
-const mockLegendaryLogout = jest.fn()
-jest.mock('../../storeManagers/legendary/user', () => ({
-  LegendaryUser: {
-    login: (...args: unknown[]) => mockLegendaryLogin(...args),
-    logout: (...args: unknown[]) => mockLegendaryLogout(...args)
-  }
-}))
+// ── GOGUser — factory-mocked so login/logout are directly controllable and assertable (Epic's
+// login and logout are Rust's, `legendary_login` and `legendary_logout`, since 91.1-12; the TypeScript
+// LegendaryUser is deleted, 91.2-14). This suite proves registration + this plan's trust-boundary
+// validation/send-guard, not the runners' own internal logic ─────────────────────────────────────
 
 const mockGOGLogin = jest.fn()
 const mockGOGLogout = jest.fn()
@@ -231,7 +224,6 @@ describe('T-34.5-21/T-34.5-22 — login and authGOG reject a non-string/empty pa
     const result = await loginHandler()(undefined, { not: 'a string' })
 
     expect(result).toEqual({ status: 'failed', data: undefined })
-    expect(mockLegendaryLogin).not.toHaveBeenCalled()
     expect(flowDeps.requestRustInvoke).not.toHaveBeenCalled()
     expect(mockNoteSignInSucceeded).not.toHaveBeenCalled()
     for (const call of (logWarning as jest.Mock).mock.calls) {
@@ -243,7 +235,6 @@ describe('T-34.5-21/T-34.5-22 — login and authGOG reject a non-string/empty pa
     const result = await loginHandler()(undefined, '')
 
     expect(result).toEqual({ status: 'failed', data: undefined })
-    expect(mockLegendaryLogin).not.toHaveBeenCalled()
     expect(flowDeps.requestRustInvoke).not.toHaveBeenCalled()
     expect(mockNoteSignInSucceeded).not.toHaveBeenCalled()
   })
@@ -260,7 +251,6 @@ describe('T-34.5-21/T-34.5-22 — login and authGOG reject a non-string/empty pa
     expect(result).toEqual({ status: 'done', data: account })
     expect(mockNoteSignInSucceeded).toHaveBeenCalledTimes(1)
     expect(mockNoteSignInSucceeded).toHaveBeenCalledWith('legendary')
-    expect(mockLegendaryLogin).not.toHaveBeenCalled()
   })
 
   it('91.1-12 login answers data: undefined where Rust sends null (both mean none), still noting a done sign-in', async () => {
@@ -513,7 +503,7 @@ describe('91.1-12: logoutLegendary runs the Rust sign-out and notes the outcome 
   const logoutHandler = () =>
     defined(handlerRegistry.get('logoutLegendary'), 'logoutLegendary handler')
 
-  it('sends legendary_logout with no arguments over the registered transport, notes the sign-out and never runs the TS LegendaryUser.logout', async () => {
+  it('sends legendary_logout with no arguments over the registered transport, notes the sign-out', async () => {
     const request = flowDeps.requestRustInvoke as jest.Mock
     request.mockResolvedValueOnce(null)
 
@@ -523,7 +513,6 @@ describe('91.1-12: logoutLegendary runs the Rust sign-out and notes the outcome 
     expect(request).toHaveBeenCalledWith(RUST_LEGENDARY_LOGOUT, [])
     expect(mockNoteSignedOut).toHaveBeenCalledTimes(1)
     expect(mockNoteSignedOut).toHaveBeenCalledWith('legendary')
-    expect(mockLegendaryLogout).not.toHaveBeenCalled()
   })
 
   it('notes the sign-out and rethrows when the Rust call fails, so sign-out never reports success with Epic data left', async () => {

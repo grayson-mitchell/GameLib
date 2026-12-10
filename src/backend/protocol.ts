@@ -416,8 +416,6 @@ export async function loadInstalledStateFromDisk(
       if (target === 'gog') {
         deps.managers.library.gog.refreshInstalled()
       } else if (target === 'legendary') {
-        // The slot is typed as the old TS manager (sync) until 91.2-14 retypes it to the router, whose refreshInstalled is async.
-        // eslint-disable-next-line @typescript-eslint/await-thenable
         await deps.managers.library.legendary.refreshInstalled()
       }
     } catch (error) {
