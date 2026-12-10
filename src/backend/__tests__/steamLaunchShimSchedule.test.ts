@@ -174,7 +174,9 @@ const HANDLE_USERS = [
   `${STEAM_DIR}/playHere.ts`,
   // 90.2-24: the router class implements it.
   ROUTER,
-  `${STEAM_DIR}/uninstallBottle.ts`
+  `${STEAM_DIR}/uninstallBottle.ts`,
+  // 96-20: the launch_flow oracle's rig builds the scripted handle (type only).
+  'src/backend/testUtils/steamBridgeOracle/launchRig.ts'
 ] as const
 
 /**
