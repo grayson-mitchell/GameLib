@@ -1010,6 +1010,15 @@ export const RUST_STEAMLAUNCH_ENRICH = 'steamlaunch_enrich' as const
  * (`gamelib_steambridge::ops::dispatch`). Each takes one strict object; the crate re-decodes it strictly and answers its
  * own fixed refusal codes. The crate never calls TS (D-03).
  */
+/** Rust-side channel name: `steambridge_bottle_discard`. Removes the per-game bridge bottle a `steambridge_bottle_provision` in this process created and the caller no longer wants (96.1-07; caller: the install driver, until 96.4 deletes it): args `{ bottleName }`, answers `{ removed: boolean }`. Only a bottle named exactly `GameLibSteamBridge-<digits>` that a provision in this process answered `createdHere: true` for is removed (through the engine's trust-rooted removal); any other name, a pre-existing bottle, or a second discard answers `{ removed: false }` with nothing touched. Default ceiling: the removal is bounded by the engine. */
+export const RUST_STEAMBRIDGE_BOTTLE_DISCARD =
+  'steambridge_bottle_discard' as const
+/** Rust-side channel name: `steambridge_bottle_provision`. Creates, or reuses, the app's own per-game bridge bottle (96.1-07; caller: the install driver, until 96.4 deletes it): args `{ bottleName, wineVersionType?, fallbackEngine?, fallbackPinId?, fallbackSettings, createTimeoutMs?, hintWineBins, cancelId?, aborted? }` and answers `{ status: 'done' | 'error', errorCode?, error?, createdHere? }`, the TS `ProvisionBottleResult`. `bottleName` must be exactly `GameLibSteamBridge-<digits>` (anything else answers the `Invalid bottle name` error before any path is built); a `wineVersionType` other than `crossover` is refused; a bottle that already has a `cxbottle.conf` is reused (`createdHere: false`). `fallbackEngine` and `fallbackPinId` come together or not at all and select the built-in engine arm (the engine is passed opaque to the create, which refuses an untrusted one); `fallbackSettings` is an object (`{}` when there is nothing to say). `cancelId` (1 to 64 of `[A-Za-z0-9_-]`) names the creation for `steambridge_bottle_provision_cancel`; a cancel that lands at any point before the answer, including after the engine finished the create, answers `errorCode: 'provision-aborted'` and removes the bottle this call made. No CrossOver answers `crossover-missing`; there is no reroute to the bottled-Steam bottle. Before the shell's boot it answers `steambridge:not-ready`, once shutdown began `steambridge:shutting-down`. Long ceiling: a create may run to the engine's 120 s cap and the built-in engine's wineboot longer; Rust bounds every step, so the ceiling only ends a lost reply. */
+export const RUST_STEAMBRIDGE_BOTTLE_PROVISION =
+  'steambridge_bottle_provision' as const
+/** Rust-side channel name: `steambridge_bottle_provision_cancel`. Ends the creation that registered `cancelId` (96.1-07; caller: the install driver, until 96.4 deletes it): args `{ cancelId }`, answers `{ cancelled: boolean }`, `true` when a provision running in this process or the engine knew the id, `false` for a creation that already finished. Default ceiling: it only marks the provision and asks the engine to end its create. */
+export const RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL =
+  'steambridge_bottle_provision_cancel' as const
 /** Rust-side channel name: `steambridge_bottle_settle`. The exit settle of one app's own per-game bridge bottle (96.1-06; callers: 96.2): `action` `'schedule'` arms the settle (the 6 s default, or `delayMs` up to 600000) and answers `{ scheduled: boolean }`, `false` unless `bottleName` is exactly the bottle the numeric `appId` names; `'cancel'` drops a pending settle, waits for a reap already running (at most 10 s) and answers `{ cancelled: boolean }`, `true` when nothing is left running and `false` when a reap overran the wait. Args `{ action, appId, bottleName?, delayMs? }`: `schedule` requires `bottleName`, `cancel` takes neither `bottleName` nor `delayMs`. The settle's reap is idle-only (a process in use is kept) and a pending settle never fires once the app is quitting. Before the shell's boot it answers `steambridge:not-ready`, once shutdown began `steambridge:shutting-down`. Default ceiling: a cancel waits at most 10 s. */
 export const RUST_STEAMBRIDGE_BOTTLE_SETTLE =
   'steambridge_bottle_settle' as const
@@ -2260,6 +2269,9 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMLAUNCH_ROUTE,
   RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT,
   RUST_STEAMLAUNCH_ENRICH,
+  RUST_STEAMBRIDGE_BOTTLE_DISCARD,
+  RUST_STEAMBRIDGE_BOTTLE_PROVISION,
+  RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL,
   RUST_STEAMBRIDGE_BOTTLE_SETTLE,
   RUST_STEAMBRIDGE_BOTTLE_STOP,
   RUST_STEAMBRIDGE_HELPER_ENSURE,
@@ -2522,6 +2534,9 @@ export const RUST_STEAMLAUNCH_CHANNELS = [
  * `gamelib_steambridge::ops::OPS` (a shell test holds the two equal).
  */
 export const RUST_STEAMBRIDGE_CHANNELS = [
+  RUST_STEAMBRIDGE_BOTTLE_DISCARD,
+  RUST_STEAMBRIDGE_BOTTLE_PROVISION,
+  RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL,
   RUST_STEAMBRIDGE_BOTTLE_SETTLE,
   RUST_STEAMBRIDGE_BOTTLE_STOP,
   RUST_STEAMBRIDGE_HELPER_ENSURE,

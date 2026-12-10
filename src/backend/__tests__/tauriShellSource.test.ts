@@ -570,7 +570,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 96-13 (2026-12-10): 254 -> 256, steambridge_helper_hosting and steambridge_helper_stop.
     // 96-15 (2026-12-10): 256 -> 259, steambridge_helper_ensure, steambridge_other_session and steambridge_play_here.
     // 96.1-06 (2026-12-10): 259 -> 261, steambridge_bottle_stop and steambridge_bottle_settle.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(261)
+    // 96.1-07 (2026-12-10): 261 -> 264, steambridge_bottle_provision, steambridge_bottle_provision_cancel and steambridge_bottle_discard.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(264)
     expect(router).not.toContain('_ =>')
   })
 
@@ -1019,6 +1020,16 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // running drains inside the exit budget. NOT ATTEMPTED here: a live rustInvoke round trip (no TS caller until 96.2 and 97).
       'steambridge_bottle_settle',
       'steambridge_bottle_stop',
+      // 96.1-07: the bottle provision, its cancel and the discard. PROVEN: `gamelib-steambridge`'s `bottle::ops` tests hold the
+      // strict decode of all three (the both-or-neither fallback, the object checks, the cancel id rule, every bound), the
+      // answers over a scripted engine (a ready bottle reused with no call, a CrossOver and a built-in create with the pin
+      // recorded, a refused name answered and never used as a path, a cancel nobody knew, a discard of only a bottle this
+      // process created) and the not-ready and shutting-down words; `bottle::provision` holds the late-cancel removal;
+      // `steambridge_dispatch::tests` drives each arm's generated and strict decodes over the installed bottle context.
+      // NOT ATTEMPTED here: a live rustInvoke round trip (no TS caller until 96.4 moves the install driver onto them).
+      'steambridge_bottle_provision',
+      'steambridge_bottle_provision_cancel',
+      'steambridge_bottle_discard',
 
       // Quick 261117-ubb -- the pinned libsteam_api.dylib resolver (macOS bridge helper).
       // PROVEN: `gamelib_depot::steam_api_pin` tests (cache, snapshot, CDN, every integrity failure).

@@ -85,6 +85,7 @@ import {
   RUST_STEAMSVC_SESSION_ACQUIRE,
   RUST_STEAMINSTALL_DETECT_UPDATES,
   RUST_ENGINE_BOTTLE_REMOVE_BRIDGE,
+  RUST_STEAMBRIDGE_BOTTLE_PROVISION,
   RUST_STEAMBRIDGE_HELPER_ENSURE,
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_PLACE_SHIM,
@@ -450,6 +451,11 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
  * 96-15 adds `steambridge_helper_ensure`: a bridged Play's helper readiness can hold up to 60 s for Steam plus the last
  * READY wait; Rust bounds each step and ends on shutdown, and the ceiling only ends a lost reply. (`steambridge_other_session`
  * and `steambridge_play_here` stay on the default ceiling: their own bounds are 12 s and 15 s.)
+ *
+ * 96.1-07 adds `steambridge_bottle_provision`: a bottle create runs up to the engine's 120 s cap (the built-in engine's wineboot
+ * longer). Rust bounds the create, ends it on `steambridge_bottle_provision_cancel` and on the app shutdown token; the ceiling
+ * only ends a lost reply. (`_provision_cancel` and `steambridge_bottle_discard` stay on the default ceiling: one marks a flag
+ * and asks the engine to end its create, the other runs one capped removal.)
  */
 const LONG_RUST_CHANNELS: readonly string[] = [
   RUST_KNOWNFIX_APPLY_REGISTRY,
@@ -466,6 +472,7 @@ const LONG_RUST_CHANNELS: readonly string[] = [
   RUST_STEAMBRIDGE_PLACE_SHIM,
   RUST_STEAMBRIDGE_UNINSTALL,
   RUST_STEAMBRIDGE_HELPER_ENSURE,
+  RUST_STEAMBRIDGE_BOTTLE_PROVISION,
   RUST_ENGINE_BOTTLE_REMOVE_BRIDGE
 ]
 

@@ -20,7 +20,10 @@ use std::panic::AssertUnwindSafe;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::bottle::ops::{self as bottle_ops, BOTTLE_SETTLE_OP, BOTTLE_STOP_OP};
+use crate::bottle::ops::{
+    self as bottle_ops, BOTTLE_DISCARD_OP, BOTTLE_PROVISION_CANCEL_OP, BOTTLE_PROVISION_OP,
+    BOTTLE_SETTLE_OP, BOTTLE_STOP_OP,
+};
 use crate::helper::ops::{
     self as helper_ops, HELPER_ENSURE_OP, HELPER_HOSTING_OP, HELPER_STOP_OP, OTHER_SESSION_OP,
     PLAY_HERE_OP,
@@ -37,6 +40,9 @@ use crate::redist::{self, RedistInstallArgs};
 /// Every op, sorted: the `steambridge_*` rustInvoke channels (`RUST_STEAMBRIDGE_*` in
 /// `sidecarTransport.ts`), one for one.
 pub const OPS: &[&str] = &[
+    "steambridge_bottle_discard",
+    "steambridge_bottle_provision",
+    "steambridge_bottle_provision_cancel",
     "steambridge_bottle_settle",
     "steambridge_bottle_stop",
     "steambridge_helper_ensure",
@@ -108,6 +114,9 @@ pub fn dispatch(op: &str, ctx: Option<&BridgeCtx>, args: &[Value]) -> Result<Val
 
 fn route(op: &str, ctx: &BridgeCtx, args: &[Value]) -> Result<Value, String> {
     match op {
+        BOTTLE_DISCARD_OP => bottle_ops::discard_op(args),
+        BOTTLE_PROVISION_CANCEL_OP => bottle_ops::provision_cancel_op(args),
+        BOTTLE_PROVISION_OP => bottle_ops::provision_op(args),
         BOTTLE_SETTLE_OP => bottle_ops::settle_op(args),
         BOTTLE_STOP_OP => bottle_ops::stop_op(args),
         HELPER_HOSTING_OP => helper_ops::hosting_op(args),
@@ -233,10 +242,13 @@ mod tests {
     const VERIFY_OP: &str = "steambridge_verify";
 
     #[test]
-    fn the_op_list_is_sorted_and_names_all_fifteen_ops() {
+    fn the_op_list_is_sorted_and_names_all_eighteen_ops() {
         assert_eq!(
             OPS,
             &[
+                BOTTLE_DISCARD_OP,
+                BOTTLE_PROVISION_OP,
+                BOTTLE_PROVISION_CANCEL_OP,
                 BOTTLE_SETTLE_OP,
                 BOTTLE_STOP_OP,
                 HELPER_ENSURE_OP,
@@ -927,6 +939,27 @@ mod tests {
             dispatch(BOTTLE_SETTLE_OP, Some(&c), &[json!({ "action": "cancel" })]),
             Err("steambridge_bottle_settle:bad-args".to_string())
         );
+        // 96.1-07: the provision, its cancel and the discard.
+        let provision = json!({ "bottleName": "GameLibSteamBridge-206060",
+            "fallbackSettings": {}, "hintWineBins": [] });
+        let cancel = json!({ "cancelId": "c-1" });
+        let discard = json!({ "bottleName": "GameLibSteamBridge-206060" });
+        for (op, payload) in [
+            (BOTTLE_PROVISION_OP, &provision),
+            (BOTTLE_PROVISION_CANCEL_OP, &cancel),
+            (BOTTLE_DISCARD_OP, &discard),
+        ] {
+            assert_eq!(
+                dispatch(op, Some(&c), std::slice::from_ref(payload)),
+                Err(NOT_READY.to_string()),
+                "{op}"
+            );
+            assert_eq!(
+                dispatch(op, Some(&c), &[json!({ "surprise": 1 })]),
+                Err(format!("{op}:bad-args")),
+                "{op}"
+            );
+        }
         assert!(shutdown.drain(Duration::ZERO).is_empty(), "nothing held");
         shutdown.token().cancel();
         assert_eq!(
@@ -937,5 +970,16 @@ mod tests {
             dispatch(BOTTLE_SETTLE_OP, Some(&c), &[settle]),
             Err(SHUTTING_DOWN.to_string())
         );
+        for (op, payload) in [
+            (BOTTLE_PROVISION_OP, provision),
+            (BOTTLE_PROVISION_CANCEL_OP, cancel),
+            (BOTTLE_DISCARD_OP, discard),
+        ] {
+            assert_eq!(
+                dispatch(op, Some(&c), &[payload]),
+                Err(SHUTTING_DOWN.to_string()),
+                "{op}"
+            );
+        }
     }
 }

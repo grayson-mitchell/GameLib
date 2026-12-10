@@ -30,6 +30,9 @@ import {
   RUST_SHORTCUTS_STEAM_ADD,
   RUST_SHORTCUTS_STEAM_IS_ADDED,
   RUST_SHORTCUTS_STEAM_REMOVE,
+  RUST_STEAMBRIDGE_BOTTLE_DISCARD,
+  RUST_STEAMBRIDGE_BOTTLE_PROVISION,
+  RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL,
   RUST_STEAMBRIDGE_BOTTLE_SETTLE,
   RUST_STEAMBRIDGE_BOTTLE_STOP,
   RUST_STEAMBRIDGE_CHANNELS,
@@ -207,7 +210,8 @@ describe('rustInvokeArgs', () => {
     // 96-13 (2026-12-10): 254 -> 256, steambridge_helper_hosting and steambridge_helper_stop.
     // 96-15 (2026-12-10): 256 -> 259, steambridge_helper_ensure, steambridge_other_session and steambridge_play_here.
     // 96.1-06 (2026-12-10): 259 -> 261, steambridge_bottle_stop and steambridge_bottle_settle.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(261)
+    // 96.1-07 (2026-12-10): 261 -> 264, steambridge_bottle_provision, steambridge_bottle_provision_cancel and steambridge_bottle_discard.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(264)
   })
 
   it('parses the store-embed wire fixtures', () => {
@@ -1627,6 +1631,220 @@ describe('rustInvokeArgs', () => {
               delayMs: -1
             }
           ]
+        ]
+      ],
+      // 96.1-07: the provision of one app's own per-game bottle, its cancel and the discard. `fallbackEngine` and
+      // `fallbackPinId` come together or not at all, both opaque objects are objects, and the cancel id follows the engine's rule.
+      [
+        RUST_STEAMBRIDGE_BOTTLE_PROVISION,
+        [
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
+              fallbackSettings: {},
+              hintWineBins: []
+            }
+          ],
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
+              wineVersionType: 'crossover',
+              fallbackEngine: { label: 'Wine' },
+              fallbackPinId: 'pin-1',
+              fallbackSettings: { wineVersion: { name: 'x' } },
+              createTimeoutMs: 300000,
+              hintWineBins: ['/cx/bin/wine'],
+              cancelId: 'a_b-1'.padEnd(64, 'z'),
+              aborted: false
+            }
+          ]
+        ],
+        [
+          [],
+          [{}],
+          [{ bottleName: 'GameLibSteamBridge-206060', hintWineBins: [] }],
+          [{ bottleName: 'GameLibSteamBridge-206060', fallbackSettings: {} }],
+          [{ bottleName: 7, fallbackSettings: {}, hintWineBins: [] }],
+          [
+            {
+              bottleName: 'n'.repeat(257),
+              fallbackSettings: {},
+              hintWineBins: []
+            }
+          ],
+          // A path is not an argument, and an unknown member or an extra argument is refused.
+          [{ path: '/tmp/x', fallbackSettings: {}, hintWineBins: [] }],
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
+              fallbackSettings: {},
+              hintWineBins: [],
+              extra: 1
+            }
+          ],
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
+              fallbackSettings: {},
+              hintWineBins: []
+            },
+            {}
+          ],
+          // The opaque objects are objects (not arrays, null or text).
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
+              fallbackSettings: [],
+              hintWineBins: []
+            }
+          ],
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
+              fallbackSettings: null,
+              hintWineBins: []
+            }
+          ],
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
+              fallbackSettings: 'x',
+              hintWineBins: []
+            }
+          ],
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
+              fallbackEngine: [],
+              fallbackPinId: 'p',
+              fallbackSettings: {},
+              hintWineBins: []
+            }
+          ],
+          // Both or neither: an engine without its pin, a pin without its engine.
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
+              fallbackEngine: {},
+              fallbackSettings: {},
+              hintWineBins: []
+            }
+          ],
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
+              fallbackPinId: 'p',
+              fallbackSettings: {},
+              hintWineBins: []
+            }
+          ],
+          // Bounds: the cancel id's rule, the create bound's ceiling, the pin, the engine type and the hint list.
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
+              fallbackSettings: {},
+              hintWineBins: [],
+              cancelId: 'bad id'
+            }
+          ],
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
+              fallbackSettings: {},
+              hintWineBins: [],
+              cancelId: ''
+            }
+          ],
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
+              fallbackSettings: {},
+              hintWineBins: [],
+              cancelId: 'a'.repeat(65)
+            }
+          ],
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
+              fallbackSettings: {},
+              hintWineBins: [],
+              createTimeoutMs: 300001
+            }
+          ],
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
+              fallbackSettings: {},
+              hintWineBins: [],
+              createTimeoutMs: -1
+            }
+          ],
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
+              fallbackSettings: {},
+              hintWineBins: [],
+              wineVersionType: 't'.repeat(65)
+            }
+          ],
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
+              fallbackEngine: {},
+              fallbackPinId: 'p'.repeat(129),
+              fallbackSettings: {},
+              hintWineBins: []
+            }
+          ],
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
+              fallbackSettings: {},
+              hintWineBins: Array(17).fill('/x')
+            }
+          ],
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
+              fallbackSettings: {},
+              hintWineBins: ['h'.repeat(4097)]
+            }
+          ],
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
+              fallbackSettings: {},
+              hintWineBins: [],
+              aborted: 'yes'
+            }
+          ]
+        ]
+      ],
+      [
+        RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL,
+        [[{ cancelId: 'c-1' }], [{ cancelId: 'a'.repeat(64) }]],
+        [
+          [],
+          [{}],
+          [{ cancelId: 'bad id' }],
+          [{ cancelId: '' }],
+          [{ cancelId: 'a'.repeat(65) }],
+          [{ cancelId: 7 }],
+          [{ cancelId: 'c-1', extra: 1 }],
+          [{ cancelId: 'c-1' }, {}]
+        ]
+      ],
+      [
+        RUST_STEAMBRIDGE_BOTTLE_DISCARD,
+        [[{ bottleName: 'GameLibSteamBridge-206060' }]],
+        [
+          [],
+          [{}],
+          [{ bottleName: 7 }],
+          [{ bottleName: 'n'.repeat(257) }],
+          [{ bottleName: 'GameLibSteamBridge-206060', extra: 1 }],
+          [{ path: '/tmp/x' }],
+          [{ bottleName: 'GameLibSteamBridge-206060' }, {}]
         ]
       ],
       // 96-13: the quit dialog's hosting question takes no argument; the per-app stop takes exactly one strict object.

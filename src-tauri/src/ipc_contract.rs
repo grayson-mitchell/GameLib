@@ -166,6 +166,9 @@ pub(crate) enum RustInvokeChannel {
     SteamlaunchRoute,
     SteamlaunchDirectLaunchVerdict,
     SteamlaunchEnrich,
+    SteambridgeBottleDiscard,
+    SteambridgeBottleProvision,
+    SteambridgeBottleProvisionCancel,
     SteambridgeBottleSettle,
     SteambridgeBottleStop,
     SteambridgeHelperEnsure,
@@ -431,6 +434,9 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteamlaunchRoute,
         RustInvokeChannel::SteamlaunchDirectLaunchVerdict,
         RustInvokeChannel::SteamlaunchEnrich,
+        RustInvokeChannel::SteambridgeBottleDiscard,
+        RustInvokeChannel::SteambridgeBottleProvision,
+        RustInvokeChannel::SteambridgeBottleProvisionCancel,
         RustInvokeChannel::SteambridgeBottleSettle,
         RustInvokeChannel::SteambridgeBottleStop,
         RustInvokeChannel::SteambridgeHelperEnsure,
@@ -696,6 +702,9 @@ impl RustInvokeChannel {
             "steamlaunch_route" => Some(RustInvokeChannel::SteamlaunchRoute),
             "steamlaunch_direct_launch_verdict" => Some(RustInvokeChannel::SteamlaunchDirectLaunchVerdict),
             "steamlaunch_enrich" => Some(RustInvokeChannel::SteamlaunchEnrich),
+            "steambridge_bottle_discard" => Some(RustInvokeChannel::SteambridgeBottleDiscard),
+            "steambridge_bottle_provision" => Some(RustInvokeChannel::SteambridgeBottleProvision),
+            "steambridge_bottle_provision_cancel" => Some(RustInvokeChannel::SteambridgeBottleProvisionCancel),
             "steambridge_bottle_settle" => Some(RustInvokeChannel::SteambridgeBottleSettle),
             "steambridge_bottle_stop" => Some(RustInvokeChannel::SteambridgeBottleStop),
             "steambridge_helper_ensure" => Some(RustInvokeChannel::SteambridgeHelperEnsure),
@@ -963,6 +972,9 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteamlaunchRoute => "steamlaunch_route",
             RustInvokeChannel::SteamlaunchDirectLaunchVerdict => "steamlaunch_direct_launch_verdict",
             RustInvokeChannel::SteamlaunchEnrich => "steamlaunch_enrich",
+            RustInvokeChannel::SteambridgeBottleDiscard => "steambridge_bottle_discard",
+            RustInvokeChannel::SteambridgeBottleProvision => "steambridge_bottle_provision",
+            RustInvokeChannel::SteambridgeBottleProvisionCancel => "steambridge_bottle_provision_cancel",
             RustInvokeChannel::SteambridgeBottleSettle => "steambridge_bottle_settle",
             RustInvokeChannel::SteambridgeBottleStop => "steambridge_bottle_stop",
             RustInvokeChannel::SteambridgeHelperEnsure => "steambridge_helper_ensure",
@@ -4289,6 +4301,82 @@ impl SteamlaunchEnrichArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "steamlaunch_enrich:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "steamlaunch_enrich:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteambridgeBottleDiscardArgs {
+    #[serde(rename = "bottleName")]
+    pub(crate) bottle_name: String,
+}
+
+impl SteambridgeBottleDiscardArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steambridge_bottle_discard:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steambridge_bottle_discard:bad-args".to_string())
+    }
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct SteambridgeBottleProvisionArgs {
+    #[serde(rename = "bottleName")]
+    pub(crate) bottle_name: String,
+    #[serde(rename = "wineVersionType")]
+    #[serde(default)]
+    pub(crate) wine_version_type: Option<String>,
+    #[serde(rename = "fallbackEngine")]
+    #[serde(default)]
+    pub(crate) fallback_engine: Option<Value>,
+    #[serde(rename = "fallbackPinId")]
+    #[serde(default)]
+    pub(crate) fallback_pin_id: Option<String>,
+    #[serde(rename = "fallbackSettings")]
+    pub(crate) fallback_settings: Value,
+    #[serde(rename = "createTimeoutMs")]
+    #[serde(default)]
+    pub(crate) create_timeout_ms: Option<i64>,
+    #[serde(rename = "hintWineBins")]
+    pub(crate) hint_wine_bins: Vec<String>,
+    #[serde(rename = "cancelId")]
+    #[serde(default)]
+    pub(crate) cancel_id: Option<String>,
+    #[serde(default)]
+    pub(crate) aborted: Option<bool>,
+}
+
+impl std::fmt::Debug for SteambridgeBottleProvisionArgs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SteambridgeBottleProvisionArgs")
+            .field("bottle_name", &self.bottle_name)
+            .field("wine_version_type", &self.wine_version_type)
+            .field("fallback_engine", &self.fallback_engine)
+            .field("fallback_pin_id", &self.fallback_pin_id)
+            .field("fallback_settings", &"<redacted>")
+            .field("create_timeout_ms", &self.create_timeout_ms)
+            .field("hint_wine_bins", &self.hint_wine_bins)
+            .field("cancel_id", &self.cancel_id)
+            .field("aborted", &self.aborted)
+            .finish()
+    }
+}
+
+impl SteambridgeBottleProvisionArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steambridge_bottle_provision:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steambridge_bottle_provision:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteambridgeBottleProvisionCancelArgs {
+    #[serde(rename = "cancelId")]
+    pub(crate) cancel_id: String,
+}
+
+impl SteambridgeBottleProvisionCancelArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steambridge_bottle_provision_cancel:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steambridge_bottle_provision_cancel:bad-args".to_string())
     }
 }
 

@@ -1,5 +1,6 @@
-//! The bottle lifecycle's wire ops (Phase 96.1-06, STM-04, D-05): `steambridge_bottle_stop`, the stop family on the
-//! wire, and `steambridge_bottle_settle`, the exit settle on the wire.
+//! The bottle lifecycle's wire ops (Phase 96.1-06 and 96.1-07, STM-04, D-05): `steambridge_bottle_stop`, the stop family
+//! on the wire, `steambridge_bottle_settle`, the exit settle on the wire, and `steambridge_bottle_provision`, its
+//! `_cancel` and `steambridge_bottle_discard`, the create, its cancel and the discard of a bottle this process created.
 //!
 //! They run behind [`crate::ops::dispatch`], which decodes nothing itself but answers `steambridge:shutting-down` once
 //! shutdown has begun and holds the `steambridge` Registrant for the op's duration, so nothing here registers again.
@@ -18,6 +19,7 @@
 use serde::Deserialize;
 use serde_json::{json, Value};
 
+use super::provision::{self, Fallback, ProvisionRequest};
 use super::{current, settle, stop, BottleCtx, BottleFacts};
 use crate::ops::{decode, utf16_len, ID_MAX, NOT_READY, SHUTTING_DOWN};
 
@@ -26,6 +28,15 @@ pub const BOTTLE_STOP_OP: &str = "steambridge_bottle_stop";
 
 /// The op: schedule or cancel the exit settle of the app's own per-game bottle.
 pub const BOTTLE_SETTLE_OP: &str = "steambridge_bottle_settle";
+
+/// The op: create or reuse the app's own per-game bottle.
+pub const BOTTLE_PROVISION_OP: &str = "steambridge_bottle_provision";
+
+/// The op: end the creation that registered a cancel id.
+pub const BOTTLE_PROVISION_CANCEL_OP: &str = "steambridge_bottle_provision_cancel";
+
+/// The op: remove a per-game bottle a provision in this process created.
+pub const BOTTLE_DISCARD_OP: &str = "steambridge_bottle_discard";
 
 /// The longest bottle name, in UTF-16 code units.
 pub const BOTTLE_NAME_MAX: usize = 256;
@@ -37,6 +48,10 @@ pub const PROTECTED_NAMES_MAX: usize = 8;
 pub const HINT_WINE_BINS_MAX: usize = 16;
 /// The longest kill bound a caller may name (5 minutes; the engine caps a kill well below it).
 pub const TIMEOUT_MAX_MS: u64 = 300_000;
+/// The longest engine type word a provision names (`crossover`; anything longer is refused outright).
+pub const WINE_VERSION_TYPE_MAX: usize = 64;
+/// The longest pin id a provision names.
+pub const PIN_ID_MAX: usize = 128;
 /// The longest settle delay a caller may name (10 minutes; the default is [`settle::SETTLE_DELAY_MS`]).
 pub const DELAY_MAX_MS: u64 = 600_000;
 
@@ -219,6 +234,172 @@ pub fn settle_op_with(ctx: &BottleCtx, a: &BottleSettleArgs) -> Result<Value, St
     }
 }
 
+/// A cancel id the sidecar makes: 1 to 64 of `[A-Za-z0-9_-]`, the engine's own rule (`gamelib-engine`, which this
+/// crate does not depend on at run time).
+fn is_cancel_id(id: &str) -> bool {
+    (1..=64).contains(&id.len())
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
+/// `steambridge_bottle_provision`'s one argument object. No `Debug`: the fallback settings are a setting (T-28-04).
+///
+/// The target is only ever the per-game bottle `bottleName` names, and [`provision::provision`] refuses a name that is
+/// not exactly `GameLibSteamBridge-<digits>` before any path is built (T-96.1-19): no path or directory is an argument.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BottleProvisionArgs {
+    bottle_name: String,
+    /// The engine type the caller selected, when it selected one. Anything but `crossover` is refused by the provision.
+    #[serde(default)]
+    wine_version_type: Option<String>,
+    /// The built-in engine to create with instead of CrossOver: opaque here, decoded strictly and refused when
+    /// untrusted by `engine_bottle_create_fallback` (T-96.1-21). Comes with `fallback_pin_id`, or not at all.
+    #[serde(default)]
+    fallback_engine: Option<Value>,
+    #[serde(default)]
+    fallback_pin_id: Option<String>,
+    /// The game's settings for the built-in engine's bottle: an object, opaque here.
+    fallback_settings: Value,
+    #[serde(default)]
+    create_timeout_ms: Option<u64>,
+    hint_wine_bins: Vec<String>,
+    #[serde(default)]
+    cancel_id: Option<String>,
+    #[serde(default)]
+    aborted: Option<bool>,
+}
+
+impl BottleProvisionArgs {
+    /// Whether the payload is inside its bounds and obeys the both-or-neither and object rules.
+    pub fn within_bounds(&self) -> bool {
+        let text_ok = |s: &String, max: usize| utf16_len(s) <= max;
+        utf16_len(&self.bottle_name) <= BOTTLE_NAME_MAX
+            && self
+                .wine_version_type
+                .iter()
+                .all(|s| text_ok(s, WINE_VERSION_TYPE_MAX))
+            && self.fallback_pin_id.iter().all(|s| text_ok(s, PIN_ID_MAX))
+            && self.fallback_engine.is_some() == self.fallback_pin_id.is_some()
+            && self.fallback_engine.iter().all(Value::is_object)
+            && self.fallback_settings.is_object()
+            && self.create_timeout_ms.is_none_or(|t| t <= TIMEOUT_MAX_MS)
+            && self.hint_wine_bins.len() <= HINT_WINE_BINS_MAX
+            && self.hint_wine_bins.iter().all(|s| text_ok(s, PATH_MAX))
+            && self.cancel_id.iter().all(|id| is_cancel_id(id))
+    }
+
+    fn into_request(self) -> ProvisionRequest {
+        let fallback = match (self.fallback_engine, self.fallback_pin_id) {
+            (Some(engine), Some(pin_id)) => Some(Fallback { engine, pin_id }),
+            // `within_bounds` requires both or neither; one alone is dropped with its partner.
+            _ => None,
+        };
+        ProvisionRequest {
+            bottle_name: self.bottle_name,
+            wine_version_type: self.wine_version_type,
+            fallback,
+            fallback_settings: self.fallback_settings,
+            create_timeout_ms: self.create_timeout_ms,
+            hint_wine_bins: self.hint_wine_bins,
+            cancel_id: self.cancel_id,
+            aborted: self.aborted.unwrap_or(false),
+        }
+    }
+}
+
+/// `steambridge_bottle_provision` over the installed bottle context (`NOT_READY` before the shell's boot): answers
+/// `{ status, errorCode?, error?, createdHere? }`, the TypeScript's `ProvisionBottleResult`.
+///
+/// A create may run up to the engine's 120 s cap (the built-in engine's wineboot longer): the channel is a long one.
+pub fn provision_op(args: &[Value]) -> Result<Value, String> {
+    let a: BottleProvisionArgs = decode(BOTTLE_PROVISION_OP, args)?;
+    if !a.within_bounds() {
+        return Err(bad_args(BOTTLE_PROVISION_OP));
+    }
+    let ctx = current().ok_or_else(|| NOT_READY.to_string())?;
+    provision_op_with(&ctx, a)
+}
+
+/// [`provision_op`] over an explicit context (a test's own), the payload already decoded and bounded.
+pub fn provision_op_with(ctx: &BottleCtx, a: BottleProvisionArgs) -> Result<Value, String> {
+    if ctx.shutdown.token().is_cancelled() {
+        return Err(SHUTTING_DOWN.to_string());
+    }
+    Ok(provision::provision(ctx, &a.into_request()).to_json())
+}
+
+/// `steambridge_bottle_provision_cancel`'s one argument object.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BottleProvisionCancelArgs {
+    cancel_id: String,
+}
+
+impl BottleProvisionCancelArgs {
+    /// Whether the cancel id follows the engine's rule.
+    pub fn within_bounds(&self) -> bool {
+        is_cancel_id(&self.cancel_id)
+    }
+}
+
+/// `steambridge_bottle_provision_cancel` over the installed bottle context: answers `{ cancelled }`, `true` when a
+/// provision running here or the engine knew the id, `false` for a creation already finished.
+pub fn provision_cancel_op(args: &[Value]) -> Result<Value, String> {
+    let a: BottleProvisionCancelArgs = decode(BOTTLE_PROVISION_CANCEL_OP, args)?;
+    if !a.within_bounds() {
+        return Err(bad_args(BOTTLE_PROVISION_CANCEL_OP));
+    }
+    let ctx = current().ok_or_else(|| NOT_READY.to_string())?;
+    provision_cancel_op_with(&ctx, &a)
+}
+
+/// [`provision_cancel_op`] over an explicit context (a test's own), the payload already decoded and bounded.
+pub fn provision_cancel_op_with(
+    ctx: &BottleCtx,
+    a: &BottleProvisionCancelArgs,
+) -> Result<Value, String> {
+    if ctx.shutdown.token().is_cancelled() {
+        return Err(SHUTTING_DOWN.to_string());
+    }
+    Ok(json!({ "cancelled": provision::cancel(ctx, &a.cancel_id) }))
+}
+
+/// `steambridge_bottle_discard`'s one argument object.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BottleDiscardArgs {
+    bottle_name: String,
+}
+
+impl BottleDiscardArgs {
+    /// Whether the name is inside its bound. Whether it is a bottle this process created is [`provision::discard`]'s.
+    pub fn within_bounds(&self) -> bool {
+        utf16_len(&self.bottle_name) <= BOTTLE_NAME_MAX
+    }
+}
+
+/// `steambridge_bottle_discard` over the installed bottle context: answers `{ removed }`. Only a per-game bottle that a
+/// provision in this process answered `createdHere: true` for is removed; any other name answers `false` with no
+/// engine call (T-96.1-19).
+pub fn discard_op(args: &[Value]) -> Result<Value, String> {
+    let a: BottleDiscardArgs = decode(BOTTLE_DISCARD_OP, args)?;
+    if !a.within_bounds() {
+        return Err(bad_args(BOTTLE_DISCARD_OP));
+    }
+    let ctx = current().ok_or_else(|| NOT_READY.to_string())?;
+    discard_op_with(&ctx, &a)
+}
+
+/// [`discard_op`] over an explicit context (a test's own), the payload already decoded and bounded.
+pub fn discard_op_with(ctx: &BottleCtx, a: &BottleDiscardArgs) -> Result<Value, String> {
+    if ctx.shutdown.token().is_cancelled() {
+        return Err(SHUTTING_DOWN.to_string());
+    }
+    Ok(json!({ "removed": provision::discard(ctx, &a.bottle_name) }))
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
@@ -250,6 +431,14 @@ mod tests {
             match op {
                 "engine_cx_resolve_bin_dir" => Ok(json!("/cx/bin")),
                 "engine_bottle_kill_wineserver" => Ok(json!(true)),
+                // 96.1-07: a create that makes the bottle, its markers, its removal and a cancel nobody knew.
+                "engine_bottle_create_crossover" | "engine_bottle_create_fallback" => {
+                    Ok(json!({ "status": "done", "createdHere": true }))
+                }
+                "engine_bottle_record_crossover"
+                | "engine_bottle_record_pinned"
+                | "engine_bottle_remove_created" => Ok(json!(true)),
+                "engine_bottle_cancel_create" => Ok(json!(false)),
                 _ => Ok(json!(null)),
             }
         }
@@ -625,6 +814,289 @@ mod tests {
         );
         ctx.shutdown.token().cancel();
         assert_eq!(settle_run(&ctx, valid), Err(SHUTTING_DOWN.to_string()));
+        super::super::reset_for_test();
+    }
+
+    fn provision_run(ctx: &BottleCtx, payload: Value) -> Result<Value, String> {
+        let a: BottleProvisionArgs = decode(BOTTLE_PROVISION_OP, &[payload])?;
+        if !a.within_bounds() {
+            return Err(bad_args(BOTTLE_PROVISION_OP));
+        }
+        provision_op_with(ctx, a)
+    }
+
+    fn cancel_run(ctx: &BottleCtx, payload: Value) -> Result<Value, String> {
+        let a: BottleProvisionCancelArgs = decode(BOTTLE_PROVISION_CANCEL_OP, &[payload])?;
+        if !a.within_bounds() {
+            return Err(bad_args(BOTTLE_PROVISION_CANCEL_OP));
+        }
+        provision_cancel_op_with(ctx, &a)
+    }
+
+    fn discard_run(ctx: &BottleCtx, payload: Value) -> Result<Value, String> {
+        let a: BottleDiscardArgs = decode(BOTTLE_DISCARD_OP, &[payload])?;
+        if !a.within_bounds() {
+            return Err(bad_args(BOTTLE_DISCARD_OP));
+        }
+        discard_op_with(ctx, &a)
+    }
+
+    /// The smallest valid provision payload for `name`.
+    fn provision_payload(name: &str) -> Value {
+        json!({ "bottleName": name, "fallbackSettings": {}, "hintWineBins": [] })
+    }
+
+    #[test]
+    fn provision_of_a_ready_bottle_reuses_it_with_no_engine_call() {
+        let (dir, ctx, rec) = setup(&[OWN]);
+        std::fs::write(
+            bottle_dir(dir.path(), OWN).join("cxbottle.conf"),
+            "[Bottle]\n",
+        )
+        .unwrap();
+        assert_eq!(
+            provision_run(&ctx, provision_payload(OWN)),
+            Ok(json!({ "status": "done", "createdHere": false }))
+        );
+        assert!(rec.ops().is_empty());
+    }
+
+    #[test]
+    fn provision_refuses_a_name_that_is_not_a_per_game_bottle_without_a_call() {
+        let (_h, ctx, rec) = setup(&[]);
+        for bad in ["a/../b", "GameLibSteam", "GameLibSteamBridge-", "../x", ""] {
+            assert_eq!(
+                provision_run(&ctx, provision_payload(bad)),
+                Ok(
+                    json!({ "status": "error", "error": format!("Invalid bottle name: \"{bad}\"") })
+                ),
+                "{bad}"
+            );
+        }
+        assert!(rec.ops().is_empty());
+    }
+
+    #[test]
+    fn provision_creates_through_crossover_then_discard_removes_it_once() {
+        let (_h, ctx, rec) = setup(&[]);
+        let mut payload = provision_payload(OWN);
+        payload["cancelId"] = json!("c-1");
+        payload["createTimeoutMs"] = json!(60000);
+        payload["hintWineBins"] = json!(["/cx/bin/wine"]);
+        assert_eq!(
+            provision_run(&ctx, payload),
+            Ok(json!({ "status": "done", "createdHere": true }))
+        );
+        assert!(rec
+            .ops()
+            .contains(&"engine_bottle_create_crossover".to_string()));
+        assert_eq!(
+            discard_run(&ctx, json!({ "bottleName": OWN })),
+            Ok(json!({ "removed": true }))
+        );
+        assert_eq!(
+            discard_run(&ctx, json!({ "bottleName": OWN })),
+            Ok(json!({ "removed": false })),
+            "forgotten once discarded"
+        );
+        let removes = rec
+            .ops()
+            .iter()
+            .filter(|o| *o == "engine_bottle_remove_created")
+            .count();
+        assert_eq!(removes, 1);
+    }
+
+    #[test]
+    fn provision_with_a_fallback_creates_with_the_built_in_engine_and_records_the_pin() {
+        let (_h, ctx, rec) = setup(&[]);
+        let mut payload = provision_payload(OWN);
+        payload["fallbackEngine"] = json!({ "label": "Wine" });
+        payload["fallbackPinId"] = json!("pin-1");
+        payload["fallbackSettings"] = json!({ "wineVersion": { "name": "x" } });
+        assert_eq!(
+            provision_run(&ctx, payload),
+            Ok(json!({ "status": "done", "createdHere": true }))
+        );
+        let calls = rec.0.lock().unwrap();
+        let create = calls
+            .iter()
+            .find(|(o, _)| o == "engine_bottle_create_fallback")
+            .expect("the built-in create ran");
+        assert_eq!(create.1["engine"], json!({ "label": "Wine" }));
+        assert_eq!(
+            create.1["fallbackSettings"],
+            json!({ "wineVersion": { "name": "x" } })
+        );
+        assert!(calls
+            .iter()
+            .any(|(o, a)| o == "engine_bottle_record_pinned" && a["pinId"] == "pin-1"));
+        assert!(!calls
+            .iter()
+            .any(|(o, _)| o == "engine_bottle_create_crossover"));
+    }
+
+    #[test]
+    fn provision_payloads_that_do_not_fit_are_bad_args_and_touch_nothing() {
+        let (_h, ctx, rec) = setup(&[]);
+        let bad = Err(bad_args(BOTTLE_PROVISION_OP));
+        let with = |k: &str, v: Value| {
+            let mut p = provision_payload(OWN);
+            p[k] = v;
+            p
+        };
+        let mut engine_only = provision_payload(OWN);
+        engine_only["fallbackEngine"] = json!({});
+        let mut pin_only = provision_payload(OWN);
+        pin_only["fallbackPinId"] = json!("p");
+        let mut no_settings = provision_payload(OWN);
+        no_settings
+            .as_object_mut()
+            .unwrap()
+            .remove("fallbackSettings");
+        let mut no_hints = provision_payload(OWN);
+        no_hints.as_object_mut().unwrap().remove("hintWineBins");
+        let mut engine_array = provision_payload(OWN);
+        engine_array["fallbackEngine"] = json!([]);
+        engine_array["fallbackPinId"] = json!("p");
+        for payload in [
+            engine_only,
+            pin_only,
+            engine_array,
+            no_settings,
+            no_hints,
+            with("fallbackSettings", json!([])),
+            with("fallbackSettings", json!(null)),
+            with("fallbackSettings", json!("x")),
+            with("cancelId", json!("bad id")),
+            with("cancelId", json!("")),
+            with("cancelId", json!("a".repeat(65))),
+            with("createTimeoutMs", json!(300_001)),
+            with("createTimeoutMs", json!(-1)),
+            with("extra", json!(true)),
+            with("bottleName", json!("n".repeat(BOTTLE_NAME_MAX + 1))),
+            with(
+                "wineVersionType",
+                json!("t".repeat(WINE_VERSION_TYPE_MAX + 1)),
+            ),
+            with("fallbackPinId", json!("p".repeat(PIN_ID_MAX + 1))),
+            with("hintWineBins", json!(vec!["/x"; HINT_WINE_BINS_MAX + 1])),
+            with("hintWineBins", json!(["h".repeat(PATH_MAX + 1)])),
+            with("aborted", json!("yes")),
+            json!("not an object"),
+        ] {
+            assert_eq!(provision_run(&ctx, payload.clone()), bad, "{payload}");
+        }
+        // The ceilings themselves are accepted, and an aborted request is answered, not refused.
+        let mut ok = provision_payload(OWN);
+        ok["cancelId"] = json!("a".repeat(64));
+        ok["createTimeoutMs"] = json!(TIMEOUT_MAX_MS);
+        ok["aborted"] = json!(true);
+        assert_eq!(
+            provision_run(&ctx, ok),
+            Ok(json!({
+                "status": "error",
+                "errorCode": "provision-aborted",
+                "error": "bottle creation cancelled"
+            }))
+        );
+        assert!(rec.ops().is_empty(), "nothing reached the engine");
+    }
+
+    #[test]
+    fn the_cancel_op_answers_whether_anything_knew_the_id_and_refuses_a_bad_one() {
+        let (_h, ctx, rec) = setup(&[]);
+        assert_eq!(
+            cancel_run(&ctx, json!({ "cancelId": "c-1" })),
+            Ok(json!({ "cancelled": false })),
+            "nothing registered it"
+        );
+        assert_eq!(rec.ops(), ["engine_bottle_cancel_create"]);
+        let bad = Err(bad_args(BOTTLE_PROVISION_CANCEL_OP));
+        for payload in [
+            json!({ "cancelId": "bad id" }),
+            json!({ "cancelId": "" }),
+            json!({ "cancelId": "a".repeat(65) }),
+            json!({ "cancelId": 7 }),
+            json!({}),
+            json!({ "cancelId": "c", "extra": 1 }),
+        ] {
+            assert_eq!(cancel_run(&ctx, payload.clone()), bad, "{payload}");
+        }
+        assert_eq!(rec.ops().len(), 1, "a bad id never reaches the engine");
+    }
+
+    #[test]
+    fn the_discard_op_removes_only_a_bottle_this_process_created() {
+        let (_h, ctx, rec) = setup(&[OWN]);
+        // A bottle that is there, but that no provision here created: never removed.
+        assert_eq!(
+            discard_run(&ctx, json!({ "bottleName": OWN })),
+            Ok(json!({ "removed": false }))
+        );
+        for name in ["a/../b", "GameLibSteam", "GameLibSteamBridge-1a", ""] {
+            assert_eq!(
+                discard_run(&ctx, json!({ "bottleName": name })),
+                Ok(json!({ "removed": false })),
+                "{name}"
+            );
+        }
+        assert!(rec.ops().is_empty(), "no engine call for any of them");
+        let bad = Err(bad_args(BOTTLE_DISCARD_OP));
+        for payload in [
+            json!({}),
+            json!({ "bottleName": 7 }),
+            json!({ "bottleName": "n".repeat(BOTTLE_NAME_MAX + 1) }),
+            json!({ "bottleName": OWN, "extra": 1 }),
+            json!({ "path": "/tmp/x" }),
+        ] {
+            assert_eq!(discard_run(&ctx, payload.clone()), bad, "{payload}");
+        }
+    }
+
+    #[test]
+    fn the_provision_family_is_not_ready_before_the_boot_and_refuses_once_shutdown_began() {
+        let _turn = super::super::slot_turn();
+        super::super::reset_for_test();
+        let provision = provision_payload(OWN);
+        let cancel = json!({ "cancelId": "c-1" });
+        let discard = json!({ "bottleName": OWN });
+        assert_eq!(
+            provision_op(std::slice::from_ref(&provision)),
+            Err(NOT_READY.to_string())
+        );
+        assert_eq!(
+            provision_cancel_op(std::slice::from_ref(&cancel)),
+            Err(NOT_READY.to_string())
+        );
+        assert_eq!(
+            discard_op(std::slice::from_ref(&discard)),
+            Err(NOT_READY.to_string())
+        );
+        // The strict decode runs before the context is looked up.
+        assert_eq!(provision_op(&[]), Err(bad_args(BOTTLE_PROVISION_OP)));
+        assert_eq!(
+            provision_cancel_op(&[json!({ "cancelId": "bad id" })]),
+            Err(bad_args(BOTTLE_PROVISION_CANCEL_OP))
+        );
+        assert_eq!(discard_op(&[json!({})]), Err(bad_args(BOTTLE_DISCARD_OP)));
+
+        let (_h, ctx, rec) = setup(&[]);
+        super::super::install_for_test(Arc::new(ctx.clone()));
+        assert_eq!(
+            provision_op(std::slice::from_ref(&provision)),
+            Ok(json!({ "status": "done", "createdHere": true })),
+            "the installed context answers"
+        );
+        ctx.shutdown.token().cancel();
+        let calls = rec.ops().len();
+        assert_eq!(
+            provision_run(&ctx, provision),
+            Err(SHUTTING_DOWN.to_string())
+        );
+        assert_eq!(cancel_run(&ctx, cancel), Err(SHUTTING_DOWN.to_string()));
+        assert_eq!(discard_run(&ctx, discard), Err(SHUTTING_DOWN.to_string()));
+        assert_eq!(rec.ops().len(), calls, "and do nothing");
         super::super::reset_for_test();
     }
 }

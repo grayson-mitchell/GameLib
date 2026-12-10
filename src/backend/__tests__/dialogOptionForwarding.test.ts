@@ -383,11 +383,14 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // can be gigabytes), so it outlasts the generic 60 s cap too. Rust bounds each step; the ceiling only ends a lost reply.
     // 96-15: steambridge_helper_ensure can hold up to 60 s for Steam plus the last READY wait; Rust bounds each step and ends on
     // shutdown, so it is long and not unbounded.
+    // 96.1-07: steambridge_bottle_provision runs a bottle create (the engine's 120 s cap, the built-in engine's wineboot longer);
+    // Rust bounds it and ends it on a cancel or the shutdown token, so it is long and not unbounded.
     const STEAMBRIDGE = [
       'RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE',
       'RUST_STEAMBRIDGE_PLACE_SHIM',
       'RUST_STEAMBRIDGE_UNINSTALL',
-      'RUST_STEAMBRIDGE_HELPER_ENSURE'
+      'RUST_STEAMBRIDGE_HELPER_ENSURE',
+      'RUST_STEAMBRIDGE_BOTTLE_PROVISION'
     ]
     // 95.1-14: a Steam game's per-game bridge bottle removal stops the wineserver, runs the capped cxbottle and deletes
     // the bottle tree, so it outlasts the generic 60 s cap too.
@@ -525,13 +528,19 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // ceiling (their own bounds are 12 s and 15 s), so they are neither.
     expect(longMembers).toContain('RUST_STEAMBRIDGE_HELPER_ENSURE')
     expect(members).not.toContain('RUST_STEAMBRIDGE_HELPER_ENSURE')
+    // 96.1-07: the provision is long and not unbounded; its cancel marks a flag and asks the engine to end its create, and the
+    // discard runs one capped removal, so both stay on the default ceiling.
+    expect(longMembers).toContain('RUST_STEAMBRIDGE_BOTTLE_PROVISION')
+    expect(members).not.toContain('RUST_STEAMBRIDGE_BOTTLE_PROVISION')
     // 96.1-06: a bottle stop's kill is capped at 15 s plus a 2 s reap grace and a settle cancel waits at most 10 s, so
     // both bottle channels stay on the default 60 s ceiling: neither unbounded nor long.
     for (const channel of [
       'RUST_STEAMBRIDGE_OTHER_SESSION',
       'RUST_STEAMBRIDGE_PLAY_HERE',
       'RUST_STEAMBRIDGE_BOTTLE_STOP',
-      'RUST_STEAMBRIDGE_BOTTLE_SETTLE'
+      'RUST_STEAMBRIDGE_BOTTLE_SETTLE',
+      'RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL',
+      'RUST_STEAMBRIDGE_BOTTLE_DISCARD'
     ]) {
       expect(members).not.toContain(channel)
       expect(longMembers).not.toContain(channel)

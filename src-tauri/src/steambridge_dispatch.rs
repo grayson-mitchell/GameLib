@@ -832,6 +832,32 @@ pub(crate) fn on_sidecar_eof_settle_install_finishes() -> usize {
     n
 }
 
+/// `steambridge_bottle_provision`: the create of one app's own per-game bridge bottle on the wire (96.1-07, D-05, STM-04).
+/// It answers the TypeScript's `ProvisionBottleResult` `{ status, errorCode?, error?, createdHere? }`. The generated decode
+/// runs first (the shape zod sent, `fallbackEngine` and `fallbackSettings` opaque); the crate decodes strictly again and
+/// refuses a half-named fallback, a non-object engine or settings, a bad cancel id and a name that is not exactly
+/// `GameLibSteamBridge-<digits>` (answered, never used to build a path). A create may run to the engine's 120 s cap and the
+/// built-in engine's wineboot longer, so the TS side puts the channel on the long ceiling; Rust bounds every step. Before the
+/// boot it answers `steambridge:not-ready`; once shutdown began `steambridge:shutting-down`.
+pub(crate) fn rpc_steambridge_bottle_provision(args: &[Value]) -> Result<Value, String> {
+    SteambridgeBottleProvisionArgs::from_args(args)?;
+    run_op("steambridge_bottle_provision", args)
+}
+
+/// `steambridge_bottle_provision_cancel`: ends the creation that registered a cancel id (96.1-07, OD-3). Answers
+/// `{ cancelled }`. The generated decode runs first; the crate checks the id against the engine's rule.
+pub(crate) fn rpc_steambridge_bottle_provision_cancel(args: &[Value]) -> Result<Value, String> {
+    SteambridgeBottleProvisionCancelArgs::from_args(args)?;
+    run_op("steambridge_bottle_provision_cancel", args)
+}
+
+/// `steambridge_bottle_discard`: removes a per-game bottle a provision in this process created (96.1-07, T-96.1-19).
+/// Answers `{ removed }`; any other name, or a bottle no provision here created, answers `false` with nothing touched.
+pub(crate) fn rpc_steambridge_bottle_discard(args: &[Value]) -> Result<Value, String> {
+    SteambridgeBottleDiscardArgs::from_args(args)?;
+    run_op("steambridge_bottle_discard", args)
+}
+
 /// `steambridge_bottle_settle`: the exit settle on the wire (96.1-06, D-05): `schedule` arms the 6 s settle of one app's own
 /// per-game bridge bottle (answers `{ scheduled }`, `false` for any other bottle's name), `cancel` drops a pending one and
 /// waits for a running reap (answers `{ cancelled }`, `true` when nothing is left running, `false` after a reap overran
@@ -2729,6 +2755,13 @@ mod tests {
             match op {
                 "engine_cx_resolve_bin_dir" => Ok(json!("/cx/bin")),
                 "engine_bottle_kill_wineserver" => Ok(json!(true)),
+                "engine_bottle_create_crossover" | "engine_bottle_create_fallback" => {
+                    Ok(json!({ "status": "done", "createdHere": true }))
+                }
+                "engine_bottle_record_crossover"
+                | "engine_bottle_record_pinned"
+                | "engine_bottle_remove_created" => Ok(json!(true)),
+                "engine_bottle_cancel_create" => Ok(json!(false)),
                 _ => Ok(json!(null)),
             }
         }
@@ -2903,6 +2936,112 @@ mod tests {
             bad
         );
         assert!(engine.0.lock().unwrap().is_empty(), "no reap ran");
+        gamelib_steambridge::bottle::reset_for_test();
+    }
+
+    /// 96.1-07 (T-96.1-19, T-96.1-21): `steambridge_bottle_provision`, `_provision_cancel` and `steambridge_bottle_discard`
+    /// over the wire from the shell's handlers. Each answers `not-ready` before the bottle context is installed; a
+    /// provision creates only the per-game bottle, a discard removes only a bottle that provision created, and a payload the
+    /// generated decode or the crate's strict decode refuses is `bad-args` with nothing reaching the engine.
+    #[test]
+    fn steambridge_bottle_provision_cancel_and_discard_run_over_the_wire_and_refuse_a_bad_payload()
+    {
+        let _turn = turn();
+        gamelib_steambridge::bottle::reset_for_test();
+        let home = fictional_home();
+        gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(home.as_path(), json!({}))));
+        let provision = json!({ "bottleName": "GameLibSteamBridge-206060",
+            "fallbackSettings": {}, "hintWineBins": [], "cancelId": "c-1" });
+        let cancel = json!({ "cancelId": "c-1" });
+        let discard = json!({ "bottleName": "GameLibSteamBridge-206060" });
+        let not_ready = Err("steambridge:not-ready".to_string());
+        assert_eq!(
+            rpc_steambridge_bottle_provision(std::slice::from_ref(&provision)),
+            not_ready
+        );
+        assert_eq!(
+            rpc_steambridge_bottle_provision_cancel(std::slice::from_ref(&cancel)),
+            not_ready
+        );
+        assert_eq!(
+            rpc_steambridge_bottle_discard(std::slice::from_ref(&discard)),
+            not_ready
+        );
+        let engine = Arc::new(RecordingEngine(Mutex::new(Vec::new())));
+        let ctx = BottleCtx::new(
+            engine.clone(),
+            home.clone(),
+            gamelib_core::shutdown::Shutdown::new(),
+        );
+        assert!(gamelib_steambridge::bottle::install(Arc::new(ctx)));
+        // A name that is not this app's per-game bottle is answered, and nothing is created or removed for it.
+        assert_eq!(
+            rpc_steambridge_bottle_provision(&[json!({ "bottleName": "a/../b",
+                "fallbackSettings": {}, "hintWineBins": [] })]),
+            Ok(json!({ "status": "error", "error": "Invalid bottle name: \"a/../b\"" }))
+        );
+        assert_eq!(
+            rpc_steambridge_bottle_discard(&[json!({ "bottleName": "GameLibSteamBridge-206060" })]),
+            Ok(json!({ "removed": false })),
+            "nothing created it yet"
+        );
+        assert!(engine.0.lock().unwrap().is_empty(), "no engine call yet");
+        assert_eq!(
+            rpc_steambridge_bottle_provision(std::slice::from_ref(&provision)),
+            Ok(json!({ "status": "done", "createdHere": true }))
+        );
+        assert_eq!(
+            rpc_steambridge_bottle_provision_cancel(std::slice::from_ref(&cancel)),
+            Ok(json!({ "cancelled": false })),
+            "that creation already finished"
+        );
+        assert_eq!(
+            rpc_steambridge_bottle_discard(std::slice::from_ref(&discard)),
+            Ok(json!({ "removed": true }))
+        );
+        let before = engine.0.lock().unwrap().len();
+        let bad = |op: &str| Err(format!("{op}:bad-args"));
+        let provision_op = "steambridge_bottle_provision";
+        // The generated decode: no payload, a wrong type, a settings array; then the crate's: a half-named fallback.
+        assert_eq!(rpc_steambridge_bottle_provision(&[]), bad(provision_op));
+        assert_eq!(
+            rpc_steambridge_bottle_provision(&[json!({ "bottleName": 7,
+                "fallbackSettings": {}, "hintWineBins": [] })]),
+            bad(provision_op)
+        );
+        assert_eq!(
+            rpc_steambridge_bottle_provision(&[json!({ "bottleName": "GameLibSteamBridge-206060",
+                "fallbackSettings": [], "hintWineBins": [] })]),
+            bad(provision_op)
+        );
+        assert_eq!(
+            rpc_steambridge_bottle_provision(&[json!({ "bottleName": "GameLibSteamBridge-206060",
+                "fallbackEngine": {}, "fallbackSettings": {}, "hintWineBins": [] })]),
+            bad(provision_op)
+        );
+        assert_eq!(
+            rpc_steambridge_bottle_provision(&[json!({ "bottleName": "GameLibSteamBridge-206060",
+                "fallbackSettings": {}, "hintWineBins": [], "cancelId": "bad id" })]),
+            bad(provision_op)
+        );
+        assert_eq!(
+            rpc_steambridge_bottle_provision(&[json!({ "path": "/tmp/x",
+                "fallbackSettings": {}, "hintWineBins": [] })]),
+            bad(provision_op)
+        );
+        assert_eq!(
+            rpc_steambridge_bottle_provision_cancel(&[json!({ "cancelId": "bad id" })]),
+            bad("steambridge_bottle_provision_cancel")
+        );
+        assert_eq!(
+            rpc_steambridge_bottle_discard(&[json!({ "bottleName": "x", "extra": 1 })]),
+            bad("steambridge_bottle_discard")
+        );
+        assert_eq!(
+            engine.0.lock().unwrap().len(),
+            before,
+            "a refused payload reaches no engine op"
+        );
         gamelib_steambridge::bottle::reset_for_test();
     }
 }

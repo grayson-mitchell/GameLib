@@ -197,6 +197,11 @@ pub(crate) fn dispatch_rust_channel(
             rpc_steamlaunch_direct_launch_verdict(args)
         }
         RustInvokeChannel::SteamlaunchEnrich => rpc_steamlaunch_enrich(args),
+        RustInvokeChannel::SteambridgeBottleDiscard => rpc_steambridge_bottle_discard(args),
+        RustInvokeChannel::SteambridgeBottleProvision => rpc_steambridge_bottle_provision(args),
+        RustInvokeChannel::SteambridgeBottleProvisionCancel => {
+            rpc_steambridge_bottle_provision_cancel(args)
+        }
         RustInvokeChannel::SteambridgeBottleSettle => rpc_steambridge_bottle_settle(args),
         RustInvokeChannel::SteambridgeBottleStop => rpc_steambridge_bottle_stop(args),
         RustInvokeChannel::SteambridgeHelperEnsure => rpc_steambridge_helper_ensure(args),

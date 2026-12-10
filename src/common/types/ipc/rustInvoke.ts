@@ -75,6 +75,9 @@ import {
   RUST_STEAMSVC_REFRESH,
   RUST_STEAMSVC_SESSION_ACQUIRE,
   RUST_STEAMSVC_SESSION_ACQUIRE_OPEN,
+  RUST_STEAMBRIDGE_BOTTLE_DISCARD,
+  RUST_STEAMBRIDGE_BOTTLE_PROVISION,
+  RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL,
   RUST_STEAMBRIDGE_BOTTLE_SETTLE,
   RUST_STEAMBRIDGE_BOTTLE_STOP,
   RUST_STEAMBRIDGE_HELPER_ENSURE,
@@ -341,6 +344,12 @@ const steamsvcReason = z.enum([
 ])
 const steamsvcText = (max: number) =>
   z.string().refine((v) => v.length <= max, `at most ${max} characters`)
+// Phase 96.1 (96.1-07): a bottle provision's cancel id, the engine's own rule (1 to 64 of `[A-Za-z0-9_-]`). A refine, not a
+// `pattern`: the contract generator takes no JSON Schema `pattern`, and the crate checks the same rule again.
+const bottleCancelId = steamsvcText(64).refine(
+  (v) => /^[A-Za-z0-9_-]{1,64}$/.test(v),
+  'a cancel id is 1 to 64 of A-Z, a-z, 0-9, _ and -'
+)
 // Phase 90.1 (90.1-19): the Steam install ops. The bounds are the crate's (`gamelib_steaminstall::ops`): zod's `.length`
 // counts UTF-16 code units and so does the crate, so the two refuse alike (the 90 WR-04 class). An appId is bounded text,
 // not a digit pattern, because the crate answers an invalid id with the op's own refusal. A path is `x-secret`: the
@@ -1197,6 +1206,62 @@ export const rustInvokeArgs = {
   ]),
   [RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT]: steamlaunchAppArg,
   [RUST_STEAMLAUNCH_ENRICH]: steamlaunchAppArg,
+  // Phase 96.1 (96.1-07): the provision of one app's own per-game bridge bottle (caller: the install driver, until 96.4
+  // deletes it). `bottleName` is bounded text: the crate refuses anything but exactly `GameLibSteamBridge-<digits>` with its
+  // own error answer before a path is built, and no path or directory is an argument. `fallbackEngine` and `fallbackPinId`
+  // come together or not at all (the crate's rule), and `fallbackEngine` and `fallbackSettings` are opaque objects to the
+  // generated decode (`x-rust-value`; the settings `x-secret`), like the redist's `bottleSettings`: the engine op decodes the
+  // engine strictly and refuses an untrusted one. `cancelId` follows the engine's rule (1 to 64 of `[A-Za-z0-9_-]`),
+  // `createTimeoutMs` is at most 300000. `.strict()`: an unknown member is refused.
+  [RUST_STEAMBRIDGE_BOTTLE_PROVISION]: z.tuple([
+    z
+      .object({
+        bottleName: steamsvcText(256),
+        wineVersionType: steamsvcText(64).optional(),
+        fallbackEngine: z
+          .unknown()
+          .refine(
+            (value) =>
+              typeof value === 'object' &&
+              value !== null &&
+              !Array.isArray(value),
+            'fallbackEngine must be an object'
+          )
+          .meta({ title: 'fallbackEngine', 'x-rust-value': true })
+          .optional(),
+        fallbackPinId: steamsvcText(128).optional(),
+        fallbackSettings: z
+          .unknown()
+          .refine(
+            (value) =>
+              typeof value === 'object' &&
+              value !== null &&
+              !Array.isArray(value),
+            'fallbackSettings must be an object'
+          )
+          .meta({
+            title: 'fallbackSettings',
+            'x-rust-value': true,
+            'x-secret': true
+          }),
+        createTimeoutMs: z.number().int().min(0).max(300000).optional(),
+        hintWineBins: z.array(steamsvcText(4096)).max(16),
+        cancelId: bottleCancelId.optional(),
+        aborted: z.boolean().optional()
+      })
+      .strict()
+      .refine(
+        (v) =>
+          (v.fallbackEngine === undefined) === (v.fallbackPinId === undefined),
+        'fallbackEngine and fallbackPinId come together or not at all'
+      )
+  ]),
+  [RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL]: z.tuple([
+    z.object({ cancelId: bottleCancelId }).strict()
+  ]),
+  [RUST_STEAMBRIDGE_BOTTLE_DISCARD]: z.tuple([
+    z.object({ bottleName: steamsvcText(256) }).strict()
+  ]),
   // Phase 96.1 (96.1-06): the exit settle of one app's own per-game bridge bottle (callers: 96.2). `schedule` requires
   // `bottleName` (the crate accepts exactly the bottle the numeric `appId` names and answers `{ scheduled: false }` for any
   // other) and takes an optional `delayMs` (at most 600000); `cancel` takes neither. The crate refuses a member the
