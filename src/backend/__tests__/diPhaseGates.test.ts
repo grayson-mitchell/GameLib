@@ -364,7 +364,6 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     'src/backend/sidecar/processGuards.ts',
     'src/backend/storeManagers/steam/gameSessionState.ts',
     'src/backend/storeManagers/steam/state.ts',
-    'src/backend/storeManagers/steam/bridge/helperRegistry.ts',
     'src/backend/signInProbe/pass.ts',
     'src/backend/signInProbe/outcomes.ts',
     'src/backend/signInProbe/sessionEpoch.ts',
@@ -406,7 +405,7 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     expect(callsStaticConfigGet('gameConfigs.get(appName)')).toBe(false)
   })
 
-  it('OWNED_66_3 lists the 13 files 66.3 owns, all existing (but the deleted platform delegate) and none sanctioned', () => {
+  it('OWNED_66_3 lists the 12 files 66.3 owns, all existing (but the deleted platform delegate) and none sanctioned', () => {
     // 66.3-17 deleted humble/humbleStores.ts outright (its holder had no remaining reader), so it
     // leaves the owned list: the file went away, it did not move.
     // Phase 86 plan 86-15 (2026-11-23): 28 -> 26. The SteamGridDB secret store and its sidecar
@@ -421,7 +420,8 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     // Phase 94 Plan 30: 19 -> 14. humble/classify.ts, library.ts, secretStore.ts, syncFence.ts and user.ts were deleted
     // with src/backend/humble/ (the Humble library, session and secret are Rust's); loginWindowSeam.ts stays (92).
     // Phase 95 Plan 14: 14 -> 13. bridge/shimCoverage.ts was deleted (the coverage tables are gamelib-steambridge's).
-    expect(OWNED_66_3).toHaveLength(13)
+    // Phase 96 Plan 21: 13 -> 12. bridge/helperRegistry.ts was deleted (the helper registry is gamelib-steambridge's).
+    expect(OWNED_66_3).toHaveLength(12)
     const root = join(BACKEND, '..', '..')
     const sanctioned = [
       'src/backend/logger/index.ts',

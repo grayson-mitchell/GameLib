@@ -43,11 +43,12 @@
  *
  * Still ONE persistent `127.0.0.1` loopback-only connection per game
  * process, speaking the SAME binary frame defined in
- * `src/backend/storeManagers/steam/bridge/protocol.ts`
+ * `src-tauri/crates/gamelib-steambridge/src/helper/protocol.rs`
+ * (the TS side is now the test-only `src/backend/testUtils/steamBridgeHelperWire.ts`)
  * (24-RESEARCH.md Pattern 3) that the generated shim's own
  * `bridge_transact()` speaks (native/steam-bridge/generated/steam_api_shim.c).
  *
- * Wire frame (matches protocol.ts byte-for-byte):
+ * Wire frame (matches protocol.rs byte-for-byte):
  *   Request:  [4B LE total_len][4B LE request_id][2B LE ordinal][2B LE slot][N argBlob]
  *     total_len = byte count of request_id+ordinal+slot+argBlob (excludes itself)
  *   Response: [4B LE total_len][4B LE request_id][1B status][N retBlob]
@@ -232,7 +233,7 @@ static void gl_ovl_publish_closed_at_exit(void) {
   if (g_ovl.publish) (void)gl_ovl_publish(&g_ovl, 0);
 }
 
-// === Frame constants (MUST match src/backend/storeManagers/steam/bridge/protocol.ts) ===
+// === Frame constants (MUST match src-tauri/crates/gamelib-steambridge/src/helper/protocol.rs) ===
 
 #define LENGTH_FIELD_BYTES 4
 #define REQUEST_ID_BYTES 4
@@ -242,7 +243,7 @@ static void gl_ovl_publish_closed_at_exit(void) {
 #define REQUEST_HEADER_BYTES (REQUEST_ID_BYTES + ORDINAL_BYTES + SLOT_BYTES) // 8
 #define RESPONSE_HEADER_BYTES (REQUEST_ID_BYTES + STATUS_BYTES)             // 5
 
-// T-24-03: hard cap on a frame's DECLARED length, matching protocol.ts's
+// T-24-03: hard cap on a frame's DECLARED length, matching protocol.rs's
 // MAX_FRAME_BYTES exactly. Also sizes the fixed argument buffer below, so
 // no read into an attacker-controlled-size allocation is ever possible.
 #define MAX_FRAME_BYTES 65536
@@ -256,19 +257,19 @@ static void gl_ovl_publish_closed_at_exit(void) {
 // "InitFlat succeeded but the SteamUser accessor/flat could not be resolved
 // from libsteam_api.dylib" (Steam client updated past this helper). An empty
 // retBlob still means not-inited. MUST equal WHOAMI_ERR_REASON_ACCESSOR_MISSING
-// in src/backend/storeManagers/steam/bridge/protocol.ts.
+// in src-tauri/crates/gamelib-steambridge/src/helper/protocol.rs.
 #define WHOAMI_ERR_REASON_ACCESSOR_MISSING 0x02
 // Bridged-launch-while-signed-out fix: one-byte retBlob on a CONTROL WHOAMI
 // STATUS_ERR meaning "InitFlat succeeded but Mac Steam has no signed-in
 // account" (Steam is at its sign-in screen). The backend holds the launch on
 // it, exactly as for an InitFlat `ConnectToGlobalUser failed`. MUST equal
-// WHOAMI_ERR_REASON_NOT_SIGNED_IN in src/backend/storeManagers/steam/bridge/protocol.ts.
+// WHOAMI_ERR_REASON_NOT_SIGNED_IN in src-tauri/crates/gamelib-steambridge/src/helper/protocol.rs.
 #define WHOAMI_ERR_REASON_NOT_SIGNED_IN 0x03
 // Round 3: Steam holds the account but is not logged on. Offline mode by choice
 // and a "Logged In Elsewhere" kick both read this way (BLoggedOn 0, account id
 // kept; measured at the kicked sign-in screen 2026-11-21), so the helper does
 // not decide: the backend reads loginusers.vdf WantsOfflineMode. MUST equal
-// WHOAMI_ERR_REASON_NOT_LOGGED_ON in src/backend/storeManagers/steam/bridge/protocol.ts.
+// WHOAMI_ERR_REASON_NOT_LOGGED_ON in src-tauri/crates/gamelib-steambridge/src/helper/protocol.rs.
 #define WHOAMI_ERR_REASON_NOT_LOGGED_ON 0x04
 // D-51-01: the shim's own connect-time handshake slot (see module doc).
 #define CONTROL_SLOT_HELLO 2
@@ -301,7 +302,7 @@ static void gl_ovl_publish_closed_at_exit(void) {
 #define STATUS_OK 0
 #define STATUS_ERR 1
 
-// WR-03: per-launch secret (backend -> env). Matches protocol.ts's
+// WR-03: per-launch secret (backend -> env). Matches protocol.rs's
 // BRIDGE_SECRET_ENV / BRIDGE_SECRET_HEX_LEN / HELLO_ROLE_PROBE exactly.
 #define BRIDGE_SECRET_ENV "GAMELIB_BRIDGE_SECRET"
 #define BRIDGE_SECRET_HEX_LEN 64
