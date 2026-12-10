@@ -28,7 +28,7 @@ use super::lines::{
 };
 use super::ports::{HelperCtx, HelperExit, SpawnRequest};
 use super::protocol::BRIDGE_SECRET_ENV;
-use super::registry::Entry;
+use super::registry::{Entry, StopStamp};
 use super::secret::new_secret;
 
 /// The label the helper child carries in the process table and the logs.
@@ -52,6 +52,9 @@ pub enum SpawnError {
     NoRuntime,
     /// The spawner refused.
     SpawnFailed,
+    /// A stop of this appId (or of every helper) happened after the ensure that asked for this spawn began (WR-03):
+    /// nothing was spawned or registered. Only [`ensure_spawned_for`] answers it.
+    Stopped,
 }
 
 impl SpawnError {
@@ -64,6 +67,7 @@ impl SpawnError {
             SpawnError::NoRng => "helper:no-rng",
             SpawnError::NoRuntime => "helper:no-runtime",
             SpawnError::SpawnFailed => "helper:spawn-failed",
+            SpawnError::Stopped => "helper:stopped",
         }
     }
 }
@@ -211,8 +215,26 @@ pub fn ensure_spawned(
     identity_only: bool,
     steam_api_dylib: Option<&Path>,
 ) -> Result<Arc<Entry>, SpawnError> {
+    ensure_spawned_for(ctx, app_id, identity_only, steam_api_dylib, None)
+}
+
+/// [`ensure_spawned`] for an ensure that holds the [`StopStamp`] it started under (WR-03). The stamp is checked
+/// before anything is built, again inside the registry's insert (the same critical section that inserts, so a stop
+/// cannot slip between the check and the entry), and once more just before the spawner is handed the request. A
+/// stamp a stop has moved past answers [`SpawnError::Stopped`] with nothing spawned and nothing left registered.
+/// `None` is an ensure with no stamp (the plain [`ensure_spawned`]).
+pub fn ensure_spawned_for(
+    ctx: &HelperCtx,
+    app_id: &str,
+    identity_only: bool,
+    steam_api_dylib: Option<&Path>,
+    stamp: Option<StopStamp>,
+) -> Result<Arc<Entry>, SpawnError> {
     if !is_valid_app_id(app_id) {
         return Err(SpawnError::BadAppId);
+    }
+    if stamp.is_some_and(|stamp| !ctx.registry.is_current(app_id, stamp)) {
+        return Err(SpawnError::Stopped);
     }
     if let Some(live) = ctx.registry.get(app_id) {
         return Ok(live);
@@ -235,9 +257,14 @@ pub fn ensure_spawned(
         "Steam client libsteam_api"
     };
 
-    let (entry, made) = ctx.registry.insert_if_absent(app_id, || {
-        Arc::new(Entry::new(app_id, identity_only, secret))
-    });
+    let make = || Arc::new(Entry::new(app_id, identity_only, secret));
+    let (entry, made) = match stamp {
+        Some(stamp) => ctx
+            .registry
+            .insert_if_absent_at(app_id, stamp, make)
+            .map_err(|_| SpawnError::Stopped)?,
+        None => ctx.registry.insert_if_absent(app_id, make),
+    };
     if !made {
         // Another caller inserted this appId's entry between the check above and now.
         return Ok(entry);
@@ -283,6 +310,13 @@ pub fn ensure_spawned(
             registry.remove_if_same(&app_id, &entry);
         })
     };
+
+    // A stop that landed between the insert and here has already removed the entry and fired its token: spawn
+    // nothing for a helper that is already stopped.
+    if entry.stop.is_cancelled() {
+        ctx.registry.remove_if_same(app_id, &entry);
+        return Err(SpawnError::Stopped);
+    }
 
     let request = SpawnRequest {
         program: helper_path,
@@ -496,6 +530,35 @@ mod tests {
             Some("ConnectToGlobalUser failed")
         );
         assert!(entry.snapshot().exited);
+    }
+
+    #[test]
+    fn a_spawn_under_a_stamp_a_stop_has_overtaken_spawns_and_registers_nothing() {
+        let spawner = ScriptedSpawner::new();
+        let (ctx, _root) = ctx_over(&spawner);
+        let stamp = ctx.registry.stamp("42");
+        // A current stamp spawns as ever.
+        let live = ensure_spawned_for(&ctx, "42", false, None, Some(stamp)).expect("current");
+        assert_eq!(spawner.requests().len(), 1);
+        // The stop-all lands; the same stamp is now stale.
+        assert_eq!(ctx.registry.stop_all(), 1);
+        assert!(live.stop.is_cancelled());
+        let stale = ensure_spawned_for(&ctx, "42", false, None, Some(stamp));
+        assert_eq!(stale.err(), Some(SpawnError::Stopped));
+        assert_eq!(spawner.requests().len(), 1, "no second spawn");
+        assert!(!ctx.registry.has_live(), "and nothing registered");
+        // A user's Stop of the app does the same to a stamp taken after the stop-all.
+        let stamp = ctx.registry.stamp("42");
+        assert!(!ctx.registry.stop("42"));
+        assert_eq!(
+            ensure_spawned_for(&ctx, "42", false, None, Some(stamp)).err(),
+            Some(SpawnError::Stopped)
+        );
+        assert_eq!(spawner.requests().len(), 1);
+        assert!(!ctx.registry.has_live());
+        // The plain call has no stamp and is never stale.
+        ensure_spawned(&ctx, "42", false, None).expect("an unstamped spawn");
+        assert_eq!(spawner.requests().len(), 2);
     }
 
     #[test]

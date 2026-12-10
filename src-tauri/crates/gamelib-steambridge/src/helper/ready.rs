@@ -29,8 +29,8 @@ use serde_json::{json, Map, Value};
 
 use super::lines::{classify_init_flat_error, InitFlatCause, InitOutcome};
 use super::ports::{HelperCtx, ProbeResult, Slept, SteamWaitSchedule};
-use super::registry::Entry;
-use super::spawn::{ensure_spawned, is_valid_app_id, SpawnError};
+use super::registry::{Entry, StopStamp};
+use super::spawn::{ensure_spawned_for, is_valid_app_id, SpawnError};
 use super::wait_notice::WaitNotice;
 
 /// The LISTEN wait: six polls of 250 ms (`POLL_ATTEMPTS * POLL_INTERVAL_MS`).
@@ -149,6 +149,9 @@ impl EnsureAnswer {
 pub enum ReadyError {
     /// Shutdown began during a wait. Nothing more was spawned.
     ShuttingDown,
+    /// The appId's helper was stopped (the user's Stop, or every helper at the sidecar's end) after this call began
+    /// (WR-03). Nothing more was spawned or registered, and nothing is launched.
+    Stopped,
     /// A helper could not be spawned (the TS call rejected). The caller owns the message.
     Spawn(SpawnError),
 }
@@ -396,12 +399,19 @@ struct Spawns<'a> {
     ctx: &'a HelperCtx,
     app_id: &'a str,
     pinned: Option<Option<PathBuf>>,
+    /// The stop generation this call started under (WR-03): a stop of the appId, or of every helper, after it
+    /// makes every later spawn of this call answer [`ReadyError::Stopped`].
+    stamp: StopStamp,
 }
 
 impl Spawns<'_> {
     /// The helper for the appId: a live entry as it is (no pin resolved, nothing spawned), otherwise a new
-    /// spawn with the pin of this call.
+    /// spawn with the pin of this call. A call a stop has overtaken spawns nothing (WR-03): the stamp is checked
+    /// before the pin is resolved, and again under the registry lock right before the entry is inserted.
     fn spawn(&mut self, identity_only: bool) -> Result<Arc<Entry>, ReadyError> {
+        if !self.ctx.registry.is_current(self.app_id, self.stamp) {
+            return Err(ReadyError::Stopped);
+        }
         let live = self.ctx.registry.get(self.app_id).is_some();
         let pin = if live {
             None
@@ -410,8 +420,17 @@ impl Spawns<'_> {
                 .get_or_insert_with(|| self.ctx.pin.resolve())
                 .clone()
         };
-        ensure_spawned(self.ctx, self.app_id, identity_only, pin.as_deref())
-            .map_err(ReadyError::Spawn)
+        ensure_spawned_for(
+            self.ctx,
+            self.app_id,
+            identity_only,
+            pin.as_deref(),
+            Some(self.stamp),
+        )
+        .map_err(|error| match error {
+            SpawnError::Stopped => ReadyError::Stopped,
+            other => ReadyError::Spawn(other),
+        })
     }
 }
 
@@ -486,13 +505,16 @@ pub fn ensure_ready(
         .get(app_id)
         .is_some_and(|e| e.snapshot().init_outcome == Some(InitOutcome::Failed))
     {
-        ctx.registry.stop(app_id);
+        ctx.registry.retire(app_id);
     }
 
+    // WR-03: taken before the first spawn and never refreshed, so a stop at any later point (the 60 s Steam hold
+    // included) overtakes this call. The machine's own replacements go through `retire`, which keeps it current.
     let mut spawns = Spawns {
         ctx,
         app_id,
         pinned: None,
+        stamp: ctx.registry.stamp(app_id),
     };
 
     // A full-AppID spawn registers "playing" with Steam the moment its InitFlat runs, so it is the one place
@@ -511,7 +533,7 @@ pub fn ensure_ready(
             "ensureBridgeHelperReady: the reused identity-only (480) helper for appId {app_id} is no longer ready ({}) -- respawning a full-AppID helper",
             probe.outcome.as_str()
         );
-        ctx.registry.stop(app_id);
+        ctx.registry.retire(app_id);
         if other_session_playing(ctx, app_id, &mut guard) {
             return Ok(other_session_answer());
         }
@@ -531,7 +553,7 @@ pub fn ensure_ready(
         // The helper that reported the hold is stopped before anyone is told: it has nothing more to say, and
         // the recorded TS logged the stop ahead of the wait notice (its notice push awaits the title and the
         // seq, so the stop ran first). The golden replay holds the two lines in that order (96-12).
-        ctx.registry.stop(app_id);
+        ctx.registry.retire(app_id);
         if !notified {
             notified = true;
             on_waiting_for_steam(cause);
@@ -613,7 +635,7 @@ pub fn ensure_ready(
                 "Steam client updated; bridge helper could not resolve SteamUser for appId {app_id} -- bridge needs an update"
             );
             log::warn!("ensureBridgeHelperReady: {error} (quick 261113-n39)");
-            ctx.registry.stop(app_id);
+            ctx.registry.retire(app_id);
             setup_required(
                 ctx,
                 json!({
@@ -707,7 +729,7 @@ fn not_inited(
     log::info!(
         "ensureBridgeHelperReady: full-AppID WHOAMI failed for appId {app_id} -- attempting an identity-only (480) fallback (D-51-04)"
     );
-    ctx.registry.stop(app_id);
+    ctx.registry.retire(app_id);
     let fallback = spawns.spawn(true)?;
     let fallback_probe = probe_readiness(ctx, &fallback, None)?;
 

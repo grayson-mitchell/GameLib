@@ -18,6 +18,10 @@ use super::ports::HelperCtx;
 use super::ready::{ensure_for_launch, EnsureAnswer, ReadyError};
 use crate::ops::{decode, utf16_len, ID_MAX, NOT_READY, SHUTTING_DOWN};
 
+/// The word an ensure that a stop overtook is answered with (WR-03): the user's Stop of the appId, or every helper
+/// stopped at the sidecar's end, landed while the call was waiting. Nothing was spawned after it.
+pub const STOPPED: &str = "steambridge:stopped";
+
 /// The op: whether any helper is registered.
 pub const HELPER_HOSTING_OP: &str = "steambridge_helper_hosting";
 
@@ -52,12 +56,13 @@ pub fn hosting_op(args: &[Value]) -> Result<Value, String> {
 }
 
 /// The fixed word an ensure call's [`ReadyError`] is answered with (96-07 carry-forward): `ShuttingDown` is the
-/// op's own `steambridge:shutting-down`; a [`ReadyError::Spawn`] is the spawn's fixed word (`helper:helper-missing`,
-/// `helper:spawn-failed` and the rest), where the TypeScript call rejected. Neither carries a path or a message
+/// op's own `steambridge:shutting-down`; `Stopped` is [`STOPPED`]; a [`ReadyError::Spawn`] is the spawn's fixed
+/// word (`helper:helper-missing`, `helper:spawn-failed` and the rest), where the TypeScript call rejected. Neither carries a path or a message
 /// (T-28-04). The ensure op of 96-15 answers an `Err` with this word.
 pub fn ready_error_word(error: ReadyError) -> &'static str {
     match error {
         ReadyError::ShuttingDown => SHUTTING_DOWN,
+        ReadyError::Stopped => STOPPED,
         ReadyError::Spawn(spawn) => spawn.word(),
     }
 }
@@ -136,8 +141,9 @@ pub struct HelperEnsureArgs {
 /// `appId` of at most [`ID_MAX`] code units and a boolean `offline` answers `steambridge_helper_ensure:bad-args`.
 /// Before the helper context is installed it answers `steambridge:not-ready`; off macOS it answers
 /// `steambridge_helper_ensure:not-macos` with nothing spawned; once shutdown began, or if it begins during a
-/// wait, it answers `steambridge:shutting-down`; a refused spawn answers the spawn's own `helper:*` word
-/// ([`ready_error_word`]). Every wait inside is bounded (the 60 s Steam wait, the 20 s READY wait, the 3 s
+/// wait, it answers `steambridge:shutting-down`; a Stop of the appId's helper (or every helper stopped at the
+/// sidecar's end) while it waits answers [`STOPPED`] and spawns nothing more (WR-03); a refused spawn answers the
+/// spawn's own `helper:*` word ([`ready_error_word`]). Every wait inside is bounded (the 60 s Steam wait, the 20 s READY wait, the 3 s
 /// interval) and ends on shutdown.
 pub fn ensure_op(args: &[Value]) -> Result<Value, String> {
     let a: HelperEnsureArgs = decode(HELPER_ENSURE_OP, args)?;
@@ -366,6 +372,7 @@ mod tests {
             ready_error_word(ReadyError::ShuttingDown),
             "steambridge:shutting-down"
         );
+        assert_eq!(ready_error_word(ReadyError::Stopped), "steambridge:stopped");
         for (error, word) in [
             (SpawnError::BadAppId, "helper:bad-app-id"),
             (SpawnError::HelperMissing, "helper:helper-missing"),

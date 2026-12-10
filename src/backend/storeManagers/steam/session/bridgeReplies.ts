@@ -439,6 +439,9 @@ const LAUNCH_SECRET = /^[0-9a-f]{64}$/
 /** The category word of the rejection a quit racing a Play produces (`steambridge:shutting-down`). */
 const SHUTTING_DOWN_WORD = 'steambridge:shutting-down'
 
+/** The category word of the rejection a Stop (or the sidecar's end) overtaking a waiting ensure produces (WR-03). */
+const STOPPED_WORD = 'steambridge:stopped'
+
 /** What an unreadable ensure reply reads as: the helper never answered, so the launch does not go ahead. */
 function ensureUnreachable(): HelperEnsureReply {
   return { status: 'unreachable', ready: false }
@@ -451,13 +454,13 @@ function ensureUnreachable(): HelperEnsureReply {
  * a port and a secret). A rejection answers `{ status: 'rejected', ready: false, error: <category word> }`, kept apart
  * from a real `unreachable` because a rejection is not an answer about the game's bridge (WR-01). Any other unreadable
  * reply answers `{ status: 'unreachable', ready: false }`. Unknown members are dropped. The warning names a rejection's
- * category word only (and none for `steambridge:shutting-down`, a quit racing a Play): it never holds the reply, so it
+ * category word only (and none for `steambridge:shutting-down` or `steambridge:stopped`, a quit or a Stop racing a Play): it never holds the reply, so it
  * never holds the secret.
  */
 export function parseHelperEnsureReply(raw: unknown): HelperEnsureReply {
   if (raw instanceof Error) {
     const word = rejectionWord(raw)
-    if (word !== SHUTTING_DOWN_WORD) {
+    if (word !== SHUTTING_DOWN_WORD && word !== STOPPED_WORD) {
       logWarning(
         `steambridge_helper_ensure: rejected (${word})`,
         LogPrefix.Steam

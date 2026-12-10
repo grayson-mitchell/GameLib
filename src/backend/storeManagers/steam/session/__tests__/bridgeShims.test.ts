@@ -962,16 +962,17 @@ describe('parseHelperEnsureReply (96-17, T-96-34)', () => {
     expect(String(warn.mock.calls[0]?.[0])).toContain(word)
   })
 
-  it('answers rejected and says nothing for steambridge:shutting-down', () => {
-    expect(
-      replies.parseHelperEnsureReply(new Error('steambridge:shutting-down'))
-    ).toEqual({
-      status: 'rejected',
-      ready: false,
-      error: 'steambridge:shutting-down'
-    })
-    expect(warn).not.toHaveBeenCalled()
-  })
+  it.each(['steambridge:shutting-down', 'steambridge:stopped'])(
+    'answers rejected and says nothing for %s',
+    (word) => {
+      expect(replies.parseHelperEnsureReply(new Error(word))).toEqual({
+        status: 'rejected',
+        ready: false,
+        error: word
+      })
+      expect(warn).not.toHaveBeenCalled()
+    }
+  )
 
   it('answers rejected with the word unknown for a rejection that is not a category word, never echoing it', () => {
     expect(

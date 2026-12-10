@@ -5,6 +5,7 @@
 use super::*;
 use crate::helper::lines::Pipe;
 use crate::helper::ports::{HelperClock, HelperExit};
+use crate::helper::spawn::ensure_spawned;
 use crate::helper::test_ports::{
     capture_logs, captured_containing, helper_ctx_with, init_failed_line, listen_line,
     probe_not_inited, probe_ok, ready_line, spawn_port, CountingSeq, RecordingFrontend,
@@ -964,4 +965,135 @@ fn the_guard_reaches_the_machine_and_a_playing_answer_pushes_no_notice() {
     assert_eq!(asked.get(), 1);
     assert!(r.spawner.requests().is_empty());
     assert!(notices(&r).is_empty());
+}
+
+// ---- WR-03: a stop overtakes an ensure that is already running ----
+
+/// A rig whose Steam never signs in: every spawn fails InitFlat, so the call sits in the 60 s hold, respawning every
+/// 3 s on the virtual clock, until something outside ends it.
+fn holding_rig() -> Rig {
+    let r = rig();
+    for index in 0..40 {
+        script_failed(&r, index, APP, NOT_SIGNED_IN);
+    }
+    r
+}
+
+/// At virtual time `at_ms`, runs `stop` and records how many helpers had been spawned by then.
+fn stop_at(
+    r: &Rig,
+    at_ms: u64,
+    stop: impl FnOnce(&crate::helper::registry::Registry) + Send + 'static,
+) -> Arc<std::sync::atomic::AtomicUsize> {
+    let spawned_by_then = Arc::new(std::sync::atomic::AtomicUsize::new(usize::MAX));
+    let (registry, spawner, seen) = (
+        r.ctx.registry.clone(),
+        r.spawner.clone(),
+        spawned_by_then.clone(),
+    );
+    r.clock.schedule(
+        at_ms,
+        Box::new(move || {
+            stop(&registry);
+            seen.store(
+                spawner.requests().len(),
+                std::sync::atomic::Ordering::SeqCst,
+            );
+        }),
+    );
+    spawned_by_then
+}
+
+#[test]
+fn a_stop_all_during_the_steam_hold_spawns_and_registers_no_helper_afterwards() {
+    let r = holding_rig();
+    let at_stop = stop_at(&r, 4_000, |registry| {
+        registry.stop_all();
+    });
+    let done = call_plain(&r, APP);
+    assert!(
+        matches!(done.answer, Err(ReadyError::Stopped)),
+        "the overtaken call answers Stopped"
+    );
+    let at_stop = at_stop.load(std::sync::atomic::Ordering::SeqCst);
+    assert!(
+        (1..40).contains(&at_stop),
+        "the stop landed mid-hold: {at_stop}"
+    );
+    assert_eq!(
+        r.spawner.requests().len(),
+        at_stop,
+        "no spawn after the stop-all"
+    );
+    assert!(
+        !r.ctx.registry.has_live() && r.ctx.registry.get(APP).is_none(),
+        "no helper is registered after the stop-all, so none can hold a playing claim"
+    );
+    assert!(setup_frames(&r).is_empty(), "a stop is not a Steam answer");
+    assert!(
+        r.clock.now_ms() < 10_000,
+        "the call ended at the stop, not at the 60 s budget: {}",
+        r.clock.now_ms()
+    );
+}
+
+#[test]
+fn a_users_stop_of_the_app_during_the_steam_hold_spawns_and_registers_no_helper_afterwards() {
+    let r = holding_rig();
+    let at_stop = stop_at(&r, 4_000, |registry| {
+        registry.stop(APP);
+    });
+    let done = call_plain(&r, APP);
+    assert!(matches!(done.answer, Err(ReadyError::Stopped)));
+    let at_stop = at_stop.load(std::sync::atomic::Ordering::SeqCst);
+    assert!((1..40).contains(&at_stop), "mid-hold: {at_stop}");
+    assert_eq!(
+        r.spawner.requests().len(),
+        at_stop,
+        "no spawn after the Stop"
+    );
+    assert!(r.ctx.registry.get(APP).is_none());
+    assert!(setup_frames(&r).is_empty());
+}
+
+#[test]
+fn a_stop_of_another_app_does_not_overtake_the_hold() {
+    let r = rig();
+    for index in 0..2 {
+        script_failed(&r, index, APP, NOT_SIGNED_IN);
+    }
+    script_ready(&r, 2, APP);
+    r.probe.for_spawn(2, vec![probe_ok()]);
+    stop_at(&r, 1_000, |registry| {
+        registry.stop("777");
+    });
+    let answer = call_plain(&r, APP).answer.expect("answers");
+    assert_eq!(answer.status, ReadyStatus::Ready);
+    assert_eq!(r.spawner.requests().len(), 3);
+}
+
+#[test]
+fn a_call_that_starts_after_a_stop_is_not_overtaken_by_it() {
+    let r = rig();
+    r.ctx.registry.stop_all();
+    r.ctx.registry.stop(APP);
+    script_ready(&r, 0, APP);
+    r.probe.for_spawn(0, vec![probe_ok()]);
+    let answer = call_plain(&r, APP).answer.expect("answers");
+    assert_eq!(answer.status, ReadyStatus::Ready);
+    assert_eq!(r.spawner.requests().len(), 1);
+}
+
+#[test]
+fn the_machines_own_replacements_never_overtake_their_own_call() {
+    // The 480 fallback retires the full helper, a Steam hold retires each held helper, and a failed InitFlat is
+    // retired at the start: none of those is a stop, so each call goes on to its answer.
+    let r = rig();
+    script_ready(&r, 0, APP);
+    script_ready(&r, 1, "480");
+    r.probe.for_spawn(0, vec![probe_not_inited()]);
+    r.probe.for_spawn(1, vec![probe_ok()]);
+    let answer = call_plain(&r, APP).answer.expect("answers");
+    assert_eq!(answer.status, ReadyStatus::FallbackIdentity);
+    assert_eq!(r.spawner.requests().len(), 2);
 }
