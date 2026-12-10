@@ -17,7 +17,7 @@
 //! Every effect on a bottle goes through [`crate::ports::BridgeEngine::op`]: this module spawns and deletes nothing
 //! itself. Secret hygiene (T-28-04): a log line names the bottle, never a path or a setting.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 
@@ -45,6 +45,9 @@ pub const CROSSOVER_REQUIRED_MESSAGE: &str =
 pub(super) struct Provisions {
     running: Mutex<HashMap<String, (u64, Arc<AtomicBool>)>>,
     generation: AtomicU64,
+    /// The per-game bottles a provision in this process answered `createdHere: true` for and that were not discarded:
+    /// the only bottles [`discard`] may remove (T-96.1-09).
+    created: Mutex<BTreeSet<String>>,
 }
 
 impl Provisions {
@@ -64,6 +67,10 @@ impl Provisions {
             generation,
             flag,
         }
+    }
+
+    fn created(&self) -> std::sync::MutexGuard<'_, BTreeSet<String>> {
+        self.created.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     /// Marks the provision running under `id`; `false` when none is.
@@ -221,7 +228,49 @@ impl ProvisionAnswer {
 }
 
 /// Creates the per-game bottle the request names, or answers that it already exists. Never panics.
+///
+/// A bottle this call created (`createdHere: true`) is remembered, so a later [`discard`] of it is allowed.
 pub fn provision(ctx: &BottleCtx, req: &ProvisionRequest) -> ProvisionAnswer {
+    let answer = provision_checked(ctx, req);
+    if answer.is_done() && answer.created_here == Some(true) {
+        ctx.provisions.created().insert(req.bottle_name.clone());
+    }
+    answer
+}
+
+/// Removes the bottle a provision of this process created and the caller no longer wants (the install was
+/// abandoned after the create). `true` when the engine removed it.
+///
+/// Only a per-game bridge bottle that a [`provision`] in this process answered `createdHere: true` for is removed,
+/// through `engine_bottle_remove_created` (which holds its own trust-root guard and removes only below the Bottles
+/// root); any other name answers `false` with no engine call. The TypeScript removed whatever its caller named and
+/// documented "never call for a bottle that pre-existed" as the caller's promise: this makes it a rule (T-96.1-09).
+/// The name is forgotten whatever the engine answered, so a second discard asks nothing.
+pub fn discard(ctx: &BottleCtx, bottle_name: &str) -> bool {
+    if guard::per_game_app_id(bottle_name).is_none() {
+        log::warn!(
+            "Steam provision: refused to discard a bottle that is not a per-game bridge bottle"
+        );
+        return false;
+    }
+    if !ctx.provisions.created().remove(bottle_name) {
+        log::warn!("Steam provision: refused to discard bottle {bottle_name:?}: no provision here created it");
+        return false;
+    }
+    log::info!("Steam provision: discarding newly created bottle {bottle_name:?}");
+    match ctx.engine.op(
+        "engine_bottle_remove_created",
+        json!({ "bottleName": bottle_name }),
+    ) {
+        Ok(Value::Bool(removed)) => removed,
+        _ => {
+            log::warn!("Steam provision: could not discard bottle {bottle_name:?}");
+            false
+        }
+    }
+}
+
+fn provision_checked(ctx: &BottleCtx, req: &ProvisionRequest) -> ProvisionAnswer {
     let name = req.bottle_name.as_str();
 
     // (1) Refuse anything that is not exactly this app's per-game bottle name, before any path is built (T-24-06).
@@ -470,6 +519,7 @@ mod tests {
                     Ok(self.resolve.clone())
                 }
                 "engine_bottle_cancel_create" => Ok(json!(self.cancel_reply)),
+                "engine_bottle_remove_created" => Ok(json!(true)),
                 "engine_bottle_create_crossover" | "engine_bottle_create_fallback" => {
                     self.create.clone()
                 }
@@ -731,6 +781,62 @@ mod tests {
             fake.args("engine_bottle_cancel_create"),
             Some(json!({ "cancelId": "nobody" }))
         );
+    }
+
+    #[test]
+    fn a_bottle_this_provision_created_is_discarded_once_through_the_engine() {
+        let engine = Fake::good();
+        let home = tempfile::tempdir().unwrap();
+        let ctx = ctx(&engine, home.path());
+        assert!(provision(&ctx, &request(NAME)).is_done());
+        assert!(discard(&ctx, NAME));
+        assert_eq!(
+            engine.args("engine_bottle_remove_created"),
+            Some(json!({ "bottleName": NAME }))
+        );
+        // Forgotten: a second discard asks nothing.
+        let before = engine.names().len();
+        assert!(!discard(&ctx, NAME));
+        assert_eq!(engine.names().len(), before);
+    }
+
+    #[test]
+    fn a_bottle_no_provision_here_created_is_never_discarded() {
+        let engine = Fake::good();
+        let home = tempfile::tempdir().unwrap();
+        let ctx = ctx(&engine, home.path());
+        // Never provisioned in this process: a pre-existing bottle.
+        assert!(!discard(&ctx, NAME));
+        // Reused (createdHere false) is not created here either.
+        let dir = gamelib_steaminstall::bridge_facts::bottle_dir(home.path(), NAME);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("cxbottle.conf"), "[Bottle]\n").unwrap();
+        assert!(provision(&ctx, &request(NAME)).is_done());
+        assert!(!discard(&ctx, NAME));
+        // A foreign or shared name is refused outright, whatever was provisioned.
+        for bad in ["a/../b", "GameLibSteam", "GameLibSteamBridge-1a", ""] {
+            assert!(!discard(&ctx, bad), "{bad}");
+        }
+        assert!(
+            engine.names().is_empty(),
+            "no engine call for any of them: {:?}",
+            engine.names()
+        );
+    }
+
+    #[test]
+    fn a_failed_create_or_a_refused_engine_answer_does_not_make_a_bottle_discardable() {
+        let failed = Fake::new(
+            json!("/cx/bin"),
+            Ok(json!({ "status": "error", "errorCode": "crossover-create-failed", "error": "x" })),
+        );
+        let home = tempfile::tempdir().unwrap();
+        let ctx = ctx(&failed, home.path());
+        assert!(!provision(&ctx, &request(NAME)).is_done());
+        assert!(!discard(&ctx, NAME));
+        assert!(!failed
+            .names()
+            .contains(&"engine_bottle_remove_created".to_string()));
     }
 
     #[test]

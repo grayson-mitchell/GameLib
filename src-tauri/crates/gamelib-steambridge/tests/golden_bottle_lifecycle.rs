@@ -4,10 +4,10 @@
 //! The unit is the recorded STEP, not the case, and every step has exactly one treatment, counted so the total
 //! always balances and a step the TypeScript recorded is never skipped silently:
 //! - REPLAYED: the step's op is ported and the replay holds the Rust to the recording (the stop half, 96.1-03:
-//!   `stop`, `killWineServer`, `endSession`, `endSessionWith`; the create half, 96.1-04: `provision`);
-//! - PENDING against the plan that ports its op: `discard` to 96.1-04; `reap`,
-//!   `settleSchedule`, `settleCancel`, `advance` and `redist` to 96.1-05. The counts are asserted, so a step that
-//!   moves between treatments fails the replay until the constants are changed on purpose.
+//!   `stop`, `killWineServer`, `endSession`, `endSessionWith`; the create half, 96.1-04: `provision`, `discard`);
+//! - PENDING against the plan that ports its op: `reap`, `settleSchedule`, `settleCancel`, `advance` and `redist`
+//!   to 96.1-05. The counts are asserted, so a step that moves between treatments fails the replay until the
+//!   constants are changed on purpose.
 //!
 //! A replayed step is held to the recording on:
 //! - the answer (`result.answer`);
@@ -66,6 +66,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use common::{build_bottle_ctx, load_family, report, tree_digest, Case, FakeHome, Scripted, Step};
+use gamelib_steambridge::bottle::guard;
 use gamelib_steambridge::bottle::provision::{self, Fallback, ProvisionRequest};
 use gamelib_steambridge::bottle::stop;
 use gamelib_steambridge::bottle::{BottleCtx, BottleFacts};
@@ -85,17 +86,19 @@ const BOTTLE_LIFECYCLE_FLOOR: usize = 64;
 /// Every recorded step of the family: 88 at the time of writing (96.1-01).
 const STEPS_TOTAL: usize = 88;
 /// The steps replayed through `bottle::stop` (stop 9, killWineServer 7, endSession 5, endSessionWith 8) and
-/// `bottle::provision` (14).
-const STEPS_REPLAYED: usize = 43;
-/// The steps `bottle::discard` will replay: discard 3.
-const STEPS_PENDING_96_1_04: usize = 3;
+/// `bottle::provision` (14) and `bottle::provision::discard` (3).
+const STEPS_REPLAYED: usize = 46;
+/// 96.1-04 ports every create-half op: nothing of it is pending.
+const STEPS_PENDING_96_1_04: usize = 0;
 /// The steps the reap, the settle schedule and cancel, advance and the redist adapter will replay:
 /// reap 6, settleSchedule 10, settleCancel 3, advance 16, redist 7.
 const STEPS_PENDING_96_1_05: usize = 42;
 
 /// The cases replayed as a documented delta from the recording (`bottle_lifecycle/deltas.json`).
-const DELTAS: [&str; 11] = [
+const DELTAS: [&str; 13] = [
     "bottle_lifecycle--discard-after-provision-removes-what-it-created",
+    "bottle_lifecycle--discard-new-bottle-removes-only-its-own",
+    "bottle_lifecycle--discard-refused-foreign-name",
     "bottle_lifecycle--end-session-kill-rejects-answers-false",
     "bottle_lifecycle--provision-cancelled-during-create",
     "bottle_lifecycle--provision-create-fails",
@@ -122,7 +125,7 @@ const OPS: [(&str, Treatment, usize); 11] = [
     ("endSession", Treatment::Replayed, 5),
     ("endSessionWith", Treatment::Replayed, 8),
     ("provision", Treatment::Replayed, 14),
-    ("discard", Treatment::Pending("96.1-04"), 3),
+    ("discard", Treatment::Replayed, 3),
     ("reap", Treatment::Pending("96.1-05"), 6),
     ("settleSchedule", Treatment::Pending("96.1-05"), 10),
     ("settleCancel", Treatment::Pending("96.1-05"), 3),
@@ -330,6 +333,36 @@ fn provision_expectation(step: &Step) -> ProvisionExpectation {
     }
 }
 
+/// A `discard` step as the Rust is held to it. The TypeScript removed whatever its caller named; the Rust removes
+/// only a per-game bottle that a provision earlier in the same case (this process) answered `createdHere: true`
+/// for, which `created` holds from the recordings of those provisions. Anything else is refused before the engine
+/// call, so the removal the TypeScript recorded is not expected and the answer is `false`: a named delta. An
+/// allowed discard answers the recorded removal's own reply (the TypeScript's answer was `void`).
+fn discard_expectation(step: &Step, created: &BTreeSet<String>) -> ProvisionExpectation {
+    let name = step.input()["bottleName"].as_str().unwrap_or_default();
+    let mut expected = step.clone();
+    if guard::per_game_app_id(name).is_some() && created.contains(name) {
+        let reply = step
+            .rust()
+            .iter()
+            .find(|e| e["channel"] == json!("engine_bottle_remove_created"))
+            .map_or(json!(false), |e| e["reply"].clone());
+        return ProvisionExpectation {
+            step: expected,
+            answer: reply,
+            delta: false,
+        };
+    }
+    if let Some(rust) = expected.value["rust"].as_array_mut() {
+        rust.retain(|e| e["channel"] != json!("engine_bottle_remove_created"));
+    }
+    ProvisionExpectation {
+        step: expected,
+        answer: json!(false),
+        delta: true,
+    }
+}
+
 /// A `provision` step's request. Its recorded `facts` carry the settings and the hint wine binaries, which the
 /// request holds as its own members (the stop ops' `BottleFacts` denies `fallbackSettings`).
 fn provision_request(home: &FakeHome, step: &Step) -> ProvisionRequest {
@@ -366,6 +399,12 @@ fn call(ctx: &BottleCtx, home: &FakeHome, step: &Step) -> Value {
     let input = step.input();
     if step.op() == "provision" {
         return provision::provision(ctx, &provision_request(home, step)).to_json();
+    }
+    if step.op() == "discard" {
+        return json!(provision::discard(
+            ctx,
+            input["bottleName"].as_str().unwrap_or_default()
+        ));
     }
     let app_id = input["appId"].as_str().unwrap_or_default();
     let facts = facts_of(home, step);
@@ -494,6 +533,7 @@ fn replay_step(
     home: &FakeHome,
     scripted: &Arc<Scripted>,
     ctx: &BottleCtx,
+    created: &BTreeSet<String>,
 ) -> Result<bool, Vec<String>> {
     let at = |p: String| format!("{id} step {index} ({}): {p}", step.op());
     let mut problems: Vec<String> = Vec::new();
@@ -506,7 +546,11 @@ fn replay_step(
     // A step the recording and the Rust differ on by a named delta is held to the recording plus that delta,
     // derived from it (never typed by hand).
     let reap_fix = with_reap_after_rejected_kill(step);
-    let provisioned = (step.op() == "provision").then(|| provision_expectation(step));
+    let provisioned = match step.op() {
+        "provision" => Some(provision_expectation(step)),
+        "discard" => Some(discard_expectation(step, created)),
+        _ => None,
+    };
     let expected = match (&provisioned, &reap_fix) {
         (Some(p), _) => &p.step,
         (None, Some(fix)) => fix,
@@ -590,6 +634,9 @@ fn the_bottle_lifecycle_goldens_replay_through_the_rust_stop() {
     for case in &cases {
         let (home, scripted, ctx) = case_run(case);
         let mut pending_before = false;
+        // The per-game bottles this case's recorded provisions created (and its discards have not yet removed): what
+        // the Rust may be asked to discard.
+        let mut created: BTreeSet<String> = BTreeSet::new();
         for (index, step) in case.steps().iter().enumerate() {
             total += 1;
             *per_op.entry(step.op().to_string()).or_default() += 1;
@@ -604,9 +651,24 @@ fn the_bottle_lifecycle_goldens_replay_through_the_rust_stop() {
                         "{}: a replayed step follows a pending one, so the case needs its state carried over",
                         case.id
                     );
-                    match replay_step(&case.id, index, step, &home, &scripted, &ctx) {
+                    match replay_step(&case.id, index, step, &home, &scripted, &ctx, &created) {
                         Ok(delta) => {
                             replayed += 1;
+                            let name = step.input()["bottleName"]
+                                .as_str()
+                                .unwrap_or_default()
+                                .to_string();
+                            match step.op() {
+                                "provision"
+                                    if step.result()["answer"]["createdHere"] == json!(true) =>
+                                {
+                                    created.insert(name);
+                                }
+                                "discard" => {
+                                    created.remove(&name);
+                                }
+                                _ => {}
+                            }
                             if delta && !deltas.contains(&case.id) {
                                 deltas.push(case.id.clone());
                             }
@@ -686,6 +748,12 @@ fn provision_needles(case: &str) -> &'static [&'static str] {
         "bottle_lifecycle--provision-create-times-out" => {
             &["96.1-04", "T-96.1-09", "engine_bottle_remove_created"]
         }
+        "bottle_lifecycle--discard-new-bottle-removes-only-its-own" => {
+            &["96.1-04", "T-96.1-09", "no provision"]
+        }
+        "bottle_lifecycle--discard-refused-foreign-name" => {
+            &["96.1-04", "T-96.1-09", "before the engine call"]
+        }
         "bottle_lifecycle--provision-cancelled-during-create" => &[
             "96.1-04",
             BOUND,
@@ -738,7 +806,7 @@ fn tampered(id: &str, edit: impl FnOnce(&mut Value)) -> Vec<String> {
     let mut step = case.steps().remove(0);
     edit(&mut step.value);
     let (home, scripted, ctx) = case_run(case);
-    replay_step(&case.id, 0, &step, &home, &scripted, &ctx)
+    replay_step(&case.id, 0, &step, &home, &scripted, &ctx, &BTreeSet::new())
         .expect_err("a tampered recording must fail the replay")
 }
 
@@ -833,6 +901,35 @@ fn a_cancel_the_recording_does_not_hold_or_a_wrong_failure_code_fails_the_step()
             .any(|m| m.contains("engine_bottle_remove_created") && m.contains("never made")),
         "{twice:?}"
     );
+}
+
+/// What a discard is expected to do is derived from the recordings of the provisions before it, never typed: a bottle
+/// no provision created, and a name that is no per-game bottle, expect no removal and `false`.
+#[test]
+fn a_discard_is_expected_to_reach_the_engine_only_for_a_bottle_a_provision_created() {
+    const NAME: &str = "GameLibSteamBridge-206060";
+    let discard = |name: &str| Step {
+        value: json!({ "op": "discard", "input": { "bottleName": name },
+            "rust": [{ "channel": "engine_bottle_remove_created",
+                       "args": [{ "bottleName": name }], "reply": true }] }),
+    };
+    let created: BTreeSet<String> = [NAME.to_string()].into();
+
+    let allowed = discard_expectation(&discard(NAME), &created);
+    assert_eq!(allowed.answer, json!(true));
+    assert!(!allowed.delta);
+    assert_eq!(allowed.step.rust().len(), 1);
+
+    for (name, set) in [
+        (NAME, BTreeSet::new()),
+        ("a/../b", [NAME.to_string(), "a/../b".to_string()].into()),
+        ("GameLibSteam", ["GameLibSteam".to_string()].into()),
+    ] {
+        let refused = discard_expectation(&discard(name), &set);
+        assert_eq!(refused.answer, json!(false), "{name}");
+        assert!(refused.delta, "{name}");
+        assert!(refused.step.rust().is_empty(), "{name}");
+    }
 }
 
 #[test]
