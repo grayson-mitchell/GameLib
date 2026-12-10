@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "96.2"
 current_phase_name: Bridge launch session in Rust
 status: executing
-stopped_at: Completed 96.2-11-PLAN.md
-last_updated: "2026-12-10T22:27:13.685Z"
+stopped_at: Completed 96.2-12-PLAN.md
+last_updated: "2026-12-10T22:33:29.246Z"
 last_activity: 2026-12-11
 last_activity_desc: Phase 96.2 execution started
-state_head: 39443598a7744c41ed8dce3fcb4b7313484c3ed2
+state_head: b7b955b127dde9133acdd21696f1a4eb09bf6e97
 progress:
   total_phases: 37
   completed_phases: 26
   total_plans: 632
-  completed_plans: 613
+  completed_plans: 614
   percent: 70
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 96.2 (Bridge launch session in Rust) — EXECUTING
-Plan: 12 of 23
+Plan: 13 of 23
 Status: Ready to execute
 Last activity: 2026-12-11 — Phase 96.2 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 70%)
@@ -866,6 +866,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 96.2 P09 | 3h | 3 tasks | 9 files |
 | Phase 96.2 P10 | n/a | 3 tasks | 9 files |
 | Phase 96.2 P11 | 27 min | 2 tasks | 13 files |
+| Phase 96.2 P12 | 15min | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -2071,6 +2072,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 96.2]: 96.2-09: steamBridgeSessionEvent frames (arms-set launches only) carry atMs on the session's own clock, not wall time, and only allow-listed members; payload shape is in 96.2-09-SUMMARY.md frontmatter for 96.2-14
 - [Phase 96.2]: 96.2-10: the bridged game is a Helper-class child through gamelib-launch's launch variant (D-07); the owner keeps live Rust sessions in a set of its own and a sidecar EOF empties only the TS set (Q5); a refused wine command answers an exit error word so the session rejects the launch at once
 - [Phase 96.2]: 96.2-11: the session ops take a digits-only appId (one to ten ASCII digits) and answer bad-args for anything else; steambridge_launch returns at the wine spawn on the session runtime and is unbounded on the TS side; the phase op answers Registry::monitor_phase (null until the monitor starts)
+- [Phase 96.2]: 96.2-12: parseLaunchReply reads helper as null when absent and accepts only the crate's two status words (ready, fallback-identity); any other shape or a rejection is started false
 
 ### Pending Todos
 
@@ -2524,8 +2526,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-10T22:26:57.855Z
-Stopped at: Completed 96.2-11-PLAN.md
+Last session: 2026-12-10T22:33:13.442Z
+Stopped at: Completed 96.2-12-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
