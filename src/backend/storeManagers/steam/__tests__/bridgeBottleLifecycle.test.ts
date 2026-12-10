@@ -59,7 +59,6 @@ import {
   discardNewBridgeBottle,
   removePerGameBridgeBottle,
   bridgeRemovalFacts,
-  stopPerGameBridgeBottle,
   endPerGameBridgeBottleSession,
   installBridgeSharedRedists,
   killBridgeBottleWineServer,
@@ -775,89 +774,6 @@ describe('bottle.ts', () => {
       })
     })
 
-    describe('stopPerGameBridgeBottle', () => {
-      const perGameName = 'GameLibSteamBridge-206040'
-      const perGameDir = getBottleDir(paths, perGameName)
-
-      beforeEach(() => {
-        mockedGetNodefault.mockReturnValue(undefined)
-        mockedGlobalConfigGet.mockReturnValue({
-          getSettings: () => ({ wineVersion: defaultWine }) as GameSettings
-        })
-        mockedSpawnAsync.mockResolvedValue({ code: 0, stdout: '', stderr: '' })
-      })
-
-      test('present dir: one wineserver -k scoped to the per-game WINEPREFIX; no cxbottle, no rmSync', async () => {
-        mockedExistsSync.mockImplementation(
-          (path: string) => path === perGameDir
-        )
-
-        const result = await stopPerGameBridgeBottle(spawnDeps, '206040')
-
-        expect(result).toEqual({ status: 'stopped' })
-        const wineserverCalls = mockedSpawnAsync.mock.calls.filter(([bin]) =>
-          String(bin).includes('wineserver')
-        )
-        expect(wineserverCalls).toHaveLength(1)
-        expect(wineserverCalls[0][1]).toEqual(['-k'])
-        expect(wineserverCalls[0][2]?.env?.WINEPREFIX).toBe(perGameDir)
-        expect(wineserverCalls[0][2]?.env?.CX_ROOT).toBeTruthy()
-        expect(
-          mockedSpawnAsync.mock.calls.some(([bin]) =>
-            String(bin).includes('cxbottle')
-          )
-        ).toBe(false)
-        expect(mockedRmSync).not.toHaveBeenCalled()
-      })
-
-      test('non-numeric appId is refused with no spawn', async () => {
-        mockedExistsSync.mockReturnValue(true)
-
-        const result = await stopPerGameBridgeBottle(spawnDeps, 'abc')
-
-        expect(result.status).toBe('refused')
-        expect(mockedSpawnAsync).not.toHaveBeenCalled()
-      })
-
-      test('refuses when the stored Phase 17 bottle name equals the per-game name', async () => {
-        mockedGetNodefault.mockImplementation((key: string) =>
-          key === 'bottleName' ? `  ${perGameName}  ` : undefined
-        )
-        mockedExistsSync.mockReturnValue(true)
-
-        const result = await stopPerGameBridgeBottle(spawnDeps, '206040')
-
-        expect(result.status).toBe('refused')
-        expect(mockedSpawnAsync).not.toHaveBeenCalled()
-      })
-
-      test('refuses when the shared GOG/Epic bottle equals the per-game name', async () => {
-        mockedGlobalConfigGet.mockReturnValue({
-          getSettings: () =>
-            ({
-              wineVersion: defaultWine,
-              wineCrossoverBottle: perGameName
-            }) as GameSettings
-        })
-        mockedExistsSync.mockReturnValue(true)
-
-        const result = await stopPerGameBridgeBottle(spawnDeps, '206040')
-
-        expect(result.status).toBe('refused')
-        expect(mockedSpawnAsync).not.toHaveBeenCalled()
-      })
-
-      test('absent dir: returns absent with no spawn', async () => {
-        mockedExistsSync.mockReturnValue(false)
-
-        const result = await stopPerGameBridgeBottle(spawnDeps, '206040')
-
-        expect(result).toEqual({ status: 'absent' })
-        expect(mockedSpawnAsync).not.toHaveBeenCalled()
-        expect(mockedRmSync).not.toHaveBeenCalled()
-      })
-    })
-
     describe('endPerGameBridgeBottleSession', () => {
       const perGameName = 'GameLibSteamBridge-206040'
       const perGameDir = getBottleDir(paths, perGameName)
@@ -1265,17 +1181,6 @@ describe('Phase 59 engine registry', () => {
       expect(killCalls()).toEqual([])
     })
 
-    test('stop/end per-game use the registered engine wineserver', async () => {
-      setEngineSelection('620', pinned)
-      mockedExistsSync.mockReturnValue(true)
-      await stopPerGameBridgeBottle(spawnDeps, '620')
-      await endPerGameBridgeBottleSession(spawnDeps, '620', bottle, 5000)
-      expect(killCalls().map((c) => c.wineserverBin)).toEqual([
-        pinned.wineserverBin,
-        pinned.wineserverBin
-      ])
-    })
-
     // debug orphan-winedevice-stale-claim: `wineserver -k` signals the bottle's wineserver, so once the server is
     // gone it reaches nothing and the bottle's other Wine processes carry on as orphans that keep Mac Steam's
     // tracker open. Every kill GameLib issues is therefore followed by a reap of the bottle's own survivors.
@@ -1310,15 +1215,6 @@ describe('Phase 59 engine registry', () => {
         expect(reapCalls()).toEqual([
           { bottleName: bottle, scope: 'all', graceMs: undefined }
         ])
-      })
-
-      test('the Stop button and the end of a session reap too, once each', async () => {
-        mockedExistsSync.mockReturnValue(true)
-        await stopPerGameBridgeBottle(spawnDeps, '620')
-        expect(reapCalls()).toHaveLength(1)
-        await endPerGameBridgeBottleSession(spawnDeps, '620', bottle, 5000)
-        expect(reapCalls()).toHaveLength(2)
-        expect(reapCalls().every((c) => c.bottleName === bottle)).toBe(true)
       })
 
       test('the kill timed out or found no server: the reap still runs, and the answer is still the kill', async () => {
@@ -1366,7 +1262,6 @@ describe('Phase 59 engine registry', () => {
 
       test('a refused appId reaches neither the kill nor the reap', async () => {
         await killBridgeBottleWineServer(spawnDeps, 'abc', 5000)
-        await stopPerGameBridgeBottle(spawnDeps, 'abc')
         expect(mockedSpawnAsync).not.toHaveBeenCalled()
         expect(killCalls()).toEqual([])
         expect(reapCalls()).toEqual([])

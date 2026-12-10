@@ -30,6 +30,7 @@ import {
   RUST_ENGINE_DEADLINE_ARM,
   RUST_ENGINE_DEADLINE_CANCEL,
   RUST_ENGINE_SELECTION_CLEAR,
+  RUST_STEAMBRIDGE_BOTTLE_STOP,
   RUST_STEAMBRIDGE_HELPER_STOP,
   RUST_STEAMLIB_BRIDGE_RUNNING
 } from 'common/types/sidecarTransport'
@@ -530,6 +531,18 @@ export function createDeadlineRig(
   profile.scriptRust(RUST_ENGINE_SELECTION_CLEAR, null)
   profile.scriptRust(RUST_STEAMLIB_BRIDGE_RUNNING, null)
   profile.scriptRust(RUST_STEAMBRIDGE_HELPER_STOP, { stopped: true })
+  // 96.1-08: the stop family is one Rust op (`steambridge_bottle_stop`), so the rig scripts its answer by mode: the user's
+  // Stop answers `stopped` (a failing kill answers a refusal, which the Stop path logs and goes past), and the kill modes
+  // answer `{ killed }`. What the op does to the bottle is Rust's, held by the `bottle_lifecycle` goldens.
+  profile.scriptRust(RUST_STEAMBRIDGE_BOTTLE_STOP, (args: unknown) => {
+    const [{ mode }] = args as [{ mode: string }]
+    if (mode === 'stop') {
+      return script.killFails
+        ? { status: 'refused', error: 'scripted failure' }
+        : { status: 'stopped' }
+    }
+    return { killed: script.killFails !== true }
+  })
 
   // `i18next.t` is spied, call-through: no catalog is loaded, so the rendered text is the key, and the arguments of
   // the call (the key, its inline default and the interpolation options) are what a golden holds of the dialog.

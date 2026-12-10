@@ -140,7 +140,11 @@ const DELETED_ORACLE_RUNNERS: readonly string[] = [
   // (`update_flow`, `verify_flow`, `uninstall_flow`) stay counted and KEPT, replayed by `golden_update`, `golden_verify`
   // and `golden_uninstall` in `gamelib-steambridge`.
   'src/backend/testUtils/steamBridgeOracle/maintenanceRig.ts',
-  'src/backend/testUtils/steamBridgeOracle/__tests__/maintenanceRig.test.ts'
+  'src/backend/testUtils/steamBridgeOracle/__tests__/maintenanceRig.test.ts',
+  // 96.1-08: the bottle_lifecycle recorder, which drove the TS stop family (`stopPerGameBridgeBottle` and the three kills).
+  // Those are thin adapters over `steambridge_bottle_stop` now; the 64 `bottle_lifecycle` goldens stay counted and KEPT
+  // (below) and `golden_bottle_lifecycle` replays them in `gamelib-steambridge`.
+  'src/backend/__tests__/oracle/steamBridgeBottleLifecycle.oracle.test.ts'
 ]
 
 const DELETED: readonly string[] = [
@@ -383,7 +387,7 @@ const KEPT = [
   `${GOLDEN}/helper_ready/MANIFEST.json`,
   // The other_session golden family (96-09): the other-session guard and the "Play here" kick recorded from the TS `otherSessionPlaying.ts` and `playHere.ts`, replayed by the crate's `helper/other_session.rs` (96-10).
   `${GOLDEN}/other_session/MANIFEST.json`,
-  // The bottle_lifecycle golden family (96-11): the per-game bridge bottle provision, stop, wineserver kill and session-end kill recorded from the TS `bridgeBottleLifecycle.ts`, replayed by the 96.1 Rust port.
+  // The bottle_lifecycle golden family (96-11): the per-game bridge bottle provision, stop, wineserver kill and session-end kill recorded from the TS `bridgeBottleLifecycle.ts` (its recorder retired in 96.1-08), replayed by the 96.1 Rust port (`golden_bottle_lifecycle.rs`).
   `${GOLDEN}/bottle_lifecycle/MANIFEST.json`,
   // The launch_flow golden family (96-20, 96-21, 96-22): the bridged Play's launch body (`launchBridgeGameBody`) recorded from the TS after the helper cutover, replayed by the 96.2 Rust launch op.
   `${GOLDEN}/launch_flow/MANIFEST.json`,

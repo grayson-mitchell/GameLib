@@ -198,10 +198,8 @@
         "engineSelection": null,
         "monitorPhase": null,
         "effects": [
-          "rust engine_cx_resolve_bin_dir",
+          "rust steambridge_bottle_stop",
           "rust steamlib_bridge_running",
-          "spawn wineserver -k",
-          "rust engine_bottle_reap_survivors",
           "rust steambridge_helper_stop",
           "monitor stop 206060"
         ],
@@ -230,24 +228,30 @@
             "message": "SteamGame.stop: stopping bridge-launched appId 206060 — wineserver -k in its per-game bottle GameLibSteamBridge-206060"
           },
           {
-            "level": "info",
-            "message": "stopPerGameBridgeBottle: wineserver -k for bottle \"GameLibSteamBridge-206060\" (appId 206060)"
-          },
-          {
             "level": "warn",
-            "message": "killBottleWineServer: wineserver -k for bottle \"GameLibSteamBridge-206060\" failed (best-effort — provisioning continues),Error: spawn wineserver ENOENT"
+            "message": "SteamGame.stop: per-game bridge bottle stop for appId 206060 returned refused (scripted failure)"
           }
         ]
       },
       "rust": [
         {
-          "channel": "engine_cx_resolve_bin_dir",
+          "channel": "steambridge_bottle_stop",
           "args": [
             {
-              "hintWineBins": []
+              "appId": "206060",
+              "mode": "stop",
+              "facts": {
+                "protectedNames": [],
+                "drmRunnerBinDir": null,
+                "registeredWineserverBin": null,
+                "hintWineBins": []
+              }
             }
           ],
-          "reply": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin"
+          "reply": {
+            "status": "refused",
+            "error": "scripted failure"
+          }
         },
         {
           "channel": "steamlib_bridge_running",
@@ -258,21 +262,6 @@
             }
           ],
           "reply": null
-        },
-        {
-          "channel": "engine_bottle_reap_survivors",
-          "args": [
-            {
-              "bottleName": "GameLibSteamBridge-206060",
-              "scope": "all"
-            }
-          ],
-          "reply": {
-            "found": [],
-            "terminated": 0,
-            "killed": 0,
-            "kept": []
-          }
         },
         {
           "channel": "steambridge_helper_stop",

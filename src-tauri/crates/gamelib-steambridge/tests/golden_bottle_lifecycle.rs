@@ -92,8 +92,8 @@ const FAMILY: &str = "bottle_lifecycle";
 const REPLAY_CANCEL_ID: &str = "replay-cancel-1";
 
 /// The floor the test itself carries: the recorder's own case floor (`BOTTLE_LIFECYCLE_FLOOR` in
-/// `src/backend/__tests__/oracle/steamBridgeBottleLifecycle.oracle.test.ts`), so lowering `MANIFEST.json` alone
-/// cannot weaken it.
+/// `src/backend/__tests__/oracle/steamBridgeBottleLifecycle.oracle.test.ts`, retired in 96.1-08 with the TS it recorded;
+/// the goldens stay committed and this test is what replays them), so lowering `MANIFEST.json` alone cannot weaken it.
 const BOTTLE_LIFECYCLE_FLOOR: usize = 64;
 
 /// Every recorded step of the family: 88 at the time of writing (96.1-01), the family's measured step count.

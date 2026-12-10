@@ -27,7 +27,6 @@ import { downloadFile } from 'backend/utils'
 import { createTestStores } from 'backend/testUtils/testServices'
 import { createSteamBottle, DEFAULT_BRIDGE_BOTTLE_NAME } from '../bottle'
 import {
-  stopPerGameBridgeBottle,
   endPerGameBridgeBottleSession,
   endPerGameBridgeBottleSessionWith
 } from '../bridgeBottleLifecycle'
@@ -715,24 +714,17 @@ describe('bottle.ts', () => {
         expect(call[0]).toBe(CX_ROOT + '/bin/wineserver')
       })
 
-      test('stop and end-session run the clone wineserver', async () => {
+      test('end-session runs the clone wineserver', async () => {
         const dir = getBottleDir(paths, 'GameLibSteamBridge-219990')
         mockedExistsSync.mockImplementation((path: string) => path === dir)
         setDrmBridgeRunner('219990', R)
-        await stopPerGameBridgeBottle(spawnDeps, '219990')
-        let call = mockedSpawnAsync.mock.calls.at(-1)!
-        expect(call[0]).toBe(CX_ROOT + '/bin/wineserver')
-        expect(call[1]).toEqual(['-k'])
-        expect(call[2]?.env?.WINEPREFIX).toBe(dir)
-        expect(call[2]?.env?.CX_ROOT).toBe(CX_ROOT)
-        mockedSpawnAsync.mockClear()
         await endPerGameBridgeBottleSession(
           spawnDeps,
           '219990',
           'GameLibSteamBridge-219990',
           5000
         )
-        call = mockedSpawnAsync.mock.calls.at(-1)!
+        const call = mockedSpawnAsync.mock.calls.at(-1)!
         expect(call[0]).toBe(CX_ROOT + '/bin/wineserver')
         expect(call[2]?.timeout).toBe(5000)
       })
@@ -771,15 +763,6 @@ describe('bottle.ts', () => {
           expect(setOverlayBridgeRunner('620', R)).toBe(false)
           expect(setDrmBridgeRunner('620', OV)).toBe(false)
           expect(setOverlayBridgeRunner('abc', OV)).toBe(false)
-        })
-
-        test('stop uses the overlay clone wineserver', async () => {
-          const dir = getBottleDir(paths, 'GameLibSteamBridge-620')
-          mockedExistsSync.mockImplementation((path: string) => path === dir)
-          setOverlayBridgeRunner('620', OV)
-          await stopPerGameBridgeBottle(spawnDeps, '620')
-          const call = mockedSpawnAsync.mock.calls.at(-1)!
-          expect(call[0]).toBe(OV_ROOT + '/bin/wineserver')
         })
 
         test('endPerGameBridgeBottleSessionWith uses the given bin dir', async () => {

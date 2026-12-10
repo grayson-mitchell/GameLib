@@ -1082,6 +1082,40 @@ const SCHEDULE: readonly ScheduleRow[] = [
     usedBy: ['src/backend/sidecar/steamFlowRegistration.ts'],
     deletedBy: 98
   },
+  // 96.1-08: the stop family's one shim (D-03). The four TS shapes ride one channel; each survivor adapter below carries its
+  // own last caller's phase, and the shim takes the latest of them, 97.
+  {
+    shape: 'shim',
+    name: 'steambridgeBottleStop',
+    file: `${SESSION_DIR}/bridgeShims.ts`,
+    channel: 'RUST_STEAMBRIDGE_BOTTLE_STOP',
+    why: "the stop family of one app's own per-game bridge bottle in Rust (the guard, the wineserver choice, the kill and the reap); the four adapters in bridgeBottleLifecycle.ts call it for bridge/bridgeStopProbe.ts (stop) and bridge/bridgeLaunchNotices.ts (the deadline kill), which 96.2 ports, and for bridge/drm/bottleProcesses.ts, bridge/drm/drmLaunchSetup.ts and bridge/overlay/launchOverlay.ts (the end-of-session kills), which 97 ports",
+    deletedBy: 97
+  },
+  {
+    shape: 'survivor',
+    name: 'parseBottleStopReply',
+    file: `${SESSION_DIR}/bridgeReplies.ts`,
+    why: 'narrows steambridge_bottle_stop in stop mode to stopped, absent or refused (with its text), failing closed to a fixed refusal so an unreadable answer is never a stopped bottle; stopPerGameBridgeBottle reads it until 96.2',
+    usedBy: [`${STEAM_DIR}/bridgeBottleLifecycle.ts`],
+    deletedBy: 96.2
+  },
+  {
+    shape: 'survivor',
+    name: 'parseBottleKilledReply',
+    file: `${SESSION_DIR}/bridgeReplies.ts`,
+    why: 'narrows steambridge_bottle_stop in kill, end and end-with mode to true only for exactly { killed: true }; the three kill adapters read it until 97',
+    wiredIn: '96.1-08',
+    deletedBy: 97
+  },
+  {
+    shape: 'survivor',
+    name: 'stopPerGameBridgeBottle',
+    file: `${STEAM_DIR}/bridgeBottleLifecycle.ts`,
+    why: "the user's Stop of a bridged game's per-game bottle, as a thin adapter over steambridge_bottle_stop (the guard and the kill are Rust's); bridge/bridgeStopProbe.ts is its one caller until 96.2 ports the Stop path",
+    usedBy: [`${STEAM_DIR}/bridge/bridgeStopProbe.ts`],
+    deletedBy: 96.2
+  },
   // 95-13 (SC4): shimGenerate.ts and shimPlacement.ts are deleted (Rust's place op replaces them). shimDrmWrapper.ts
   // keeps the two detectors the launch routing still calls, and both go with those callers in 97.
   {

@@ -1,5 +1,6 @@
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
 import {
+  RUST_STEAMBRIDGE_BOTTLE_STOP,
   RUST_STEAMBRIDGE_HELPER_ENSURE,
   RUST_STEAMBRIDGE_HELPER_HOSTING,
   RUST_STEAMBRIDGE_HELPER_STOP,
@@ -34,6 +35,22 @@ import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
 /** The one object a channel takes, as its zod tuple types it. */
 type OpArgs<C extends RustInvokeChannel> = RustInvokeArgsOf<C>[0]
+
+/**
+ * The stop family of one app's own per-game bridge bottle in Rust (96.1-06; `steambridge_bottle_stop`): the four TS shapes
+ * (`stopPerGameBridgeBottle`, `killBridgeBottleWineServer`, `endPerGameBridgeBottleSession` and
+ * `endPerGameBridgeBottleSessionWith`) ride one channel, told apart by `mode`. `stop` answers `{ status, error? }`, the
+ * other three `{ killed }`; `parseBottleStopReply` and `parseBottleKilledReply` narrow them. Callers until their phases
+ * port: `bridge/bridgeStopProbe.ts` (stop) and `bridge/bridgeLaunchNotices.ts` (the deadline kill) in 96.2, and
+ * `bridge/drm/bottleProcesses.ts`, `bridge/drm/drmLaunchSetup.ts` and `bridge/overlay/launchOverlay.ts` (the two
+ * end-of-session kills) in 97, which is why the shim goes with 97.
+ */
+export async function steambridgeBottleStop(
+  rust: RustInvokeDeps,
+  args: OpArgs<typeof RUST_STEAMBRIDGE_BOTTLE_STOP>
+): Promise<unknown> {
+  return rust.requestRustInvoke(RUST_STEAMBRIDGE_BOTTLE_STOP, [args])
+}
 
 /**
  * A bridge title's Windows launch executable, from the stored `.bridge.launchTarget` under the title's bridge bottle

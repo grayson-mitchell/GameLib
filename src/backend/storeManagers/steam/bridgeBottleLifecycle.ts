@@ -51,8 +51,14 @@ import { steamSafetyRequest, type SteamSafetyDeps } from './safeSteamRemove'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import { crossoverBinDir } from './engine/crossoverBinDir'
 import { reapBottleSurvivors } from './bridgeBottleReap'
-import { steambridgeRedistInstall } from './session/bridgeShims'
-import { parseRedistInstallReply } from './session/bridgeReplies'
+import {
+  steambridgeBottleStop,
+  steambridgeRedistInstall
+} from './session/bridgeShims'
+import {
+  parseBottleStopReply,
+  parseRedistInstallReply
+} from './session/bridgeReplies'
 
 /**
  * The guard chain shared by removePerGameBridgeBottle and
@@ -507,31 +513,21 @@ export async function stopPerGameBridgeBottle(
   | { status: 'absent' }
   | { status: 'refused'; error: string }
 > {
-  const guard = guardPerGameBridgeBottleName(
-    deps,
-    appId,
-    'stopPerGameBridgeBottle'
-  )
-  if (!guard.ok) {
-    return { status: 'refused', error: guard.error }
-  }
-  const { name } = guard
-
-  if (!existsSync(getBottleDir(deps.paths, name))) {
-    logInfo(
-      `stopPerGameBridgeBottle: bottle "${name}" is absent for appId "${appId}", nothing to stop`,
+  try {
+    return parseBottleStopReply(
+      await steambridgeBottleStop(deps, {
+        appId,
+        mode: 'stop',
+        facts: bridgeBottleFacts(deps, appId)
+      })
+    )
+  } catch (error) {
+    logWarning(
+      `stopPerGameBridgeBottle: the stop call rejected for appId "${appId}" (${rejectionWord(error)})`,
       LogPrefix.Steam
     )
-    return { status: 'absent' }
+    return parseBottleStopReply(undefined)
   }
-
-  logInfo(
-    `stopPerGameBridgeBottle: wineserver -k for bottle "${name}" (appId ${appId})`,
-    LogPrefix.Steam
-  )
-  // D-11: a registered DRM runner's own wineserver, one runner per bottle.
-  await killForRegisteredEngine(deps, appId, name)
-  return { status: 'stopped' }
 }
 
 /**
