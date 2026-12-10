@@ -23,3 +23,8 @@ On the Phase 99 live checks, open a game page for an Epic title and read the des
 2026-12-09, operator (91.2 D-54): folded into 91.2 batch C (D-48), in the extra-info plan with the D-52 slug fix. Set
 an explicit User-Agent on the reqwest client now, rather than waiting for a live refusal on the Phase 99 checks. The
 replay pins the recorded absence, so the change is named in `golden/extra/deltas.json` as the Solution describes.
+
+## Resolution 2026-12-10
+
+Fixed in 68d9c0e136 (91.2-18, D-54): the store-content GET goes through `axios_client_get` and carries the GameLib User-Agent; delta key legendary-extra-store-content-sends-the-gamelib-agent (the replay relaxes the recorded absence for that one header; the recordings are not edited). The Phase 99 live check of an Epic game page (description and requirements) still applies.
+

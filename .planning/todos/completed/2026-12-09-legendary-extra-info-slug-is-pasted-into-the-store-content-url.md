@@ -20,4 +20,4 @@ Percent-encode the slug as a path segment only after checking that Epic's real s
 
 ## Resolution 2026-12-10
 
-Slug encoding fixed in c235bf6ea3 (91.2-18, D-52a): per-segment percent-encoding with the slash between segments kept, an empty, `.` or `..` segment refused; delta key legendary-extra-slug-is-encoded-per-segment. The non-string `pageSlug` half is fixed in the next 91.2-18 commit (delta key legendary-extra-non-string-slug-is-no-slug).
+Slug encoding fixed in c235bf6ea3 (91.2-18, D-52a): per-segment percent-encoding with the slash between segments kept, an empty, `.` or `..` segment refused; delta key legendary-extra-slug-is-encoded-per-segment. The non-string `pageSlug` half is fixed in b3123baaf6 (91.2-18, D-52a): `pageSlug` is read only as a JSON string; anything else logs once, makes no store-content request and uses the title slug; delta key legendary-extra-non-string-slug-is-no-slug.
