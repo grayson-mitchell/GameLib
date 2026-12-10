@@ -211,7 +211,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 95.2: Bridge install runs in Rust** — complete 2026-12-09: 18 plans (16 in 8 waves, plus 2 UAT gap-closure plans); UAT 6/6, security threats_open 0
 - [x] **Phase 95.3: Bridge update, verify and uninstall in Rust, final deletion and live gate** — complete 2026-12-10: 24 plans (21 in 15 waves, plus 3 live-gate gap-closure plans); live gate passed (Avernum 6 + The Planet Crafter), STM-03 complete, security threats_open 0
 - [x] **Phase 96: Steam bridge launch and bottle lifecycle** — completed 2026-12-10 (split 2026-12-10 into 96 / 96.1 / 96.2 / 96.3 / 96.4, `96-CONTEXT.md` D-01; the sub-phases share the CONTEXT, and 96.4 runs the live gate)
-- [ ] **Phase 96.1: Bridge bottle lifecycle in Rust**
+- [x] **Phase 96.1: Bridge bottle lifecycle in Rust** — completed 2026-12-11
 - [ ] **Phase 96.2: Bridge launch session in Rust**
 - [ ] **Phase 96.3: Bottled Steam fallback in Rust**
 - [ ] **Phase 96.4: Bridge launch cutover, TS deletion and live gate**
@@ -2088,7 +2088,7 @@ Plans:
   2. Stop and the sweep reuse the shared removal core in `gamelib-engine` (95 D-02, 95.1 OD-1)
   3. The `enginewine/` bottle, decision and state shims that exist only for the bridge are deleted or reduced to shims tagged with a later sub-phase
 
-**Plans:** 10/10 plans executed in 8 waves (planning decisions 2026-12-10: OD-1 SC2 = same primitives, one shared `bottle::session_end` that redist also calls, no new engine stop op; OD-2 SC3 = the existing 96.4 tag on decision/state is enough, delete the five bridge-only `enginewine/bottles.ts` helpers and `fallbackBottleCall.ts`, retag `requestBottleReap` 96.3 and `killBottleWineServerWith` 98; OD-3 RESEARCH open questions 3-6 as recommended; open question 2 deviates by code evidence: the registered engine is input data, since the TS mirror holds selections Rust's registry never receives)
+**Plans:** 10/10 plans complete in 8 waves (planning decisions 2026-12-10: OD-1 SC2 = same primitives, one shared `bottle::session_end` that redist also calls, no new engine stop op; OD-2 SC3 = the existing 96.4 tag on decision/state is enough, delete the five bridge-only `enginewine/bottles.ts` helpers and `fallbackBottleCall.ts`, retag `requestBottleReap` 96.3 and `killBottleWineServerWith` 98; OD-3 RESEARCH open questions 3-6 as recommended; open question 2 deviates by code evidence: the registered engine is input data, since the TS mirror holds selections Rust's registry never receives)
 
 Plans:
 **Wave 1**
