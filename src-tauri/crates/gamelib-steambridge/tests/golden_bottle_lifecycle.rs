@@ -1,0 +1,574 @@
+//! The bottle_lifecycle family (96.1-01) replayed through `bottle::stop` (96.1-03): the Stop button, the deadline
+//! kill and the two end-of-session kills of one per-game bridge bottle, held to the TypeScript goldens.
+//!
+//! The unit is the recorded STEP, not the case, and every step has exactly one treatment, counted so the total
+//! always balances and a step the TypeScript recorded is never skipped silently:
+//! - REPLAYED: the step's op is ported and the replay holds the Rust to the recording (the stop half, 96.1-03);
+//! - PENDING against the plan that ports its op: `provision` and `discard` to 96.1-04; `reap`, `settleSchedule`,
+//!   `settleCancel`, `advance` and `redist` to 96.1-05. The counts are asserted, so a step that moves between
+//!   treatments fails the replay until the constants are changed on purpose.
+//!
+//! A replayed step is held to the recording on:
+//! - the answer (`result.answer`);
+//! - the engine calls: `common::Scripted` asserts each against the next recorded `rust` entry (channel and
+//!   arguments), and reports one the recording lacks, one it holds that the Rust never made, and a recorded
+//!   `wineserver -k` spawn the Rust never asked for;
+//! - the bottle names those calls carry: each within the step's own `bottlesNamed`, none a sibling's (the
+//!   `siblingDigestBefore` keys), and the reap exactly as many times as recorded and last, so the kill (or the
+//!   failed attempt to name one) always precedes it, also when the kill was skipped;
+//! - every sibling bottle's tree digest (port of the TS `treeDigest`) equal to the recorded one before and after
+//!   the step: a sibling is never touched.
+//!
+//! Logs are not compared: the TypeScript lines carry TypeScript function names, and `bottle_log_hygiene`
+//! (96.1-05) covers what the Rust logs.
+//!
+//! Seam translations (not behaviour deltas):
+//! - The TypeScript's stock-CrossOver and DRM-runner kills spawned `<bin>/wineserver -k` itself, so the recording
+//!   holds a `spawns` entry; the Rust asks `engine_bottle_kill_wineserver { bottleName, wineserverBin, extraEnv,
+//!   timeoutMs }`. `common::Scripted` holds that call to the spawn (binary, `-k`, bound).
+//! - A recorded `<HOME>` is the fake profile's own path.
+//!
+//! The one delta (`bottle_lifecycle/deltas.json`, [`DELTAS`]): the TypeScript Stop spawned `wineserver -k` with no
+//! bound at all (a recorded `timeoutMs: null`). The Rust Stop leaves the bound out and the engine caps an unbounded
+//! `-k` at 15 s (T-96.1-07), so the replay holds an omitted bound to the recorded `null` for exactly those steps.
+//!
+//! Unix only: a recorded path is `/`-separated.
+#![cfg(unix)]
+
+mod common;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use common::{build_bottle_ctx, load_family, report, tree_digest, Case, FakeHome, Scripted, Step};
+use gamelib_steambridge::bottle::stop;
+use gamelib_steambridge::bottle::{BottleCtx, BottleFacts};
+use serde_json::{json, Value};
+
+const FAMILY: &str = "bottle_lifecycle";
+
+/// The floor the test itself carries: the recorder's own case floor (`BOTTLE_LIFECYCLE_FLOOR` in
+/// `src/backend/__tests__/oracle/steamBridgeBottleLifecycle.oracle.test.ts`), so lowering `MANIFEST.json` alone
+/// cannot weaken it.
+const BOTTLE_LIFECYCLE_FLOOR: usize = 64;
+
+/// Every recorded step of the family: 88 at the time of writing (96.1-01).
+const STEPS_TOTAL: usize = 88;
+/// The steps replayed through `bottle::stop`: stop 9, killWineServer 7, endSession 5, endSessionWith 8.
+const STEPS_REPLAYED: usize = 9;
+/// The steps held back for 96.1-03's second task (removed when it lands).
+const STEPS_PENDING_96_1_03: usize = 20;
+/// The steps `bottle::provision` and `bottle::discard` will replay: provision 14, discard 3.
+const STEPS_PENDING_96_1_04: usize = 17;
+/// The steps the reap, the settle schedule and cancel, advance and the redist adapter will replay:
+/// reap 6, settleSchedule 10, settleCancel 3, advance 16, redist 7.
+const STEPS_PENDING_96_1_05: usize = 42;
+
+/// The cases replayed as a documented delta from the recording (`bottle_lifecycle/deltas.json`).
+const DELTAS: [&str; 3] = [
+    "bottle_lifecycle--stop-own-bottle-stopped",
+    "bottle_lifecycle--stop-prefix-sharing-ids",
+    "bottle_lifecycle--stop-wineserver-kill-fails",
+];
+
+/// What the family does with a step of this op.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Treatment {
+    Replayed,
+    Pending(&'static str),
+}
+
+/// The treatment of every op the family records, with the number of steps recorded for it.
+const OPS: [(&str, Treatment, usize); 11] = [
+    ("stop", Treatment::Replayed, 9),
+    ("killWineServer", Treatment::Pending("96.1-03"), 7),
+    ("endSession", Treatment::Pending("96.1-03"), 5),
+    ("endSessionWith", Treatment::Pending("96.1-03"), 8),
+    ("provision", Treatment::Pending("96.1-04"), 14),
+    ("discard", Treatment::Pending("96.1-04"), 3),
+    ("reap", Treatment::Pending("96.1-05"), 6),
+    ("settleSchedule", Treatment::Pending("96.1-05"), 10),
+    ("settleCancel", Treatment::Pending("96.1-05"), 3),
+    ("advance", Treatment::Pending("96.1-05"), 16),
+    ("redist", Treatment::Pending("96.1-05"), 7),
+];
+
+fn treatment(op: &str) -> Treatment {
+    OPS.iter()
+        .find(|(name, _, _)| *name == op)
+        .map(|(_, t, _)| *t)
+        .unwrap_or_else(|| panic!("the family records an op this replay does not know: {op}"))
+}
+
+fn bottles_root(home: &Path) -> PathBuf {
+    home.join("Library/Application Support/CrossOver/Bottles")
+}
+
+/// The recorded digests of the sibling bottles, by bottle name (`siblingDigestBefore` or `siblingDigestAfter`).
+fn recorded_digests(step: &Step, member: &str) -> BTreeMap<String, Vec<String>> {
+    step.result()[member]
+        .as_object()
+        .map(|siblings| {
+            siblings
+                .iter()
+                .map(|(name, lines)| {
+                    let lines = lines
+                        .as_array()
+                        .map(|l| {
+                            l.iter()
+                                .filter_map(|x| x.as_str().map(str::to_string))
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    (name.clone(), lines)
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// A sibling's digest as the profile holds it now, against the recording. One line per difference.
+fn check_digests(home: &Path, step: &Step, member: &str, when: &str) -> Vec<String> {
+    let mut problems = Vec::new();
+    for (name, want) in recorded_digests(step, member) {
+        let got = tree_digest(&bottles_root(home).join(&name));
+        if got != want {
+            problems.push(format!(
+                "sibling {name} {when} the step: its digest differs from the recording ({} lines recorded, {} found)",
+                want.len(),
+                got.len()
+            ));
+        }
+    }
+    problems
+}
+
+/// Every whole name or path segment in `value`'s strings: a string split at `/`, `\` and whitespace.
+fn names_in(value: &Value) -> Vec<String> {
+    match value {
+        Value::String(s) => s
+            .split(|c: char| c == '/' || c == '\\' || c.is_whitespace())
+            .filter(|p| !p.is_empty())
+            .map(str::to_string)
+            .collect(),
+        Value::Array(items) => items.iter().flat_map(names_in).collect(),
+        Value::Object(map) => map.values().flat_map(names_in).collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Holds the engine calls the Rust made to the step's own bottle names and to the kill-then-reap order.
+/// `calls` are `(op, args)` as made; `siblings` the names the step must never name.
+fn check_calls(step: &Step, calls: &[(String, Value)], siblings: &BTreeSet<String>) -> Vec<String> {
+    let mut problems = Vec::new();
+    let own: BTreeSet<String> = step.result()["bottlesNamed"]
+        .as_array()
+        .map(|names| {
+            names
+                .iter()
+                .filter_map(|n| n.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default();
+    for (op, args) in calls {
+        if let Some(name) = args["bottleName"].as_str() {
+            if siblings.contains(name) {
+                problems.push(format!("{op} names the sibling bottle {name}"));
+            } else if !own.contains(name) {
+                problems.push(format!(
+                    "{op} names {name}, which is not one of the step's own"
+                ));
+            }
+        }
+        // Whole names only: `GameLibSteamBridge-2060` is a prefix of `GameLibSteamBridge-206060`, so a substring
+        // match would call the own bottle a sibling (the adjacency case this replay exists for).
+        for sibling in siblings {
+            if names_in(args).iter().any(|n| n == sibling) {
+                problems.push(format!("{op} carries the sibling's name {sibling}"));
+            }
+        }
+    }
+    let reaps = calls
+        .iter()
+        .filter(|(op, _)| op == "engine_bottle_reap_survivors")
+        .count();
+    let want_reaps = step
+        .rust()
+        .iter()
+        .filter(|e| e["channel"] == json!("engine_bottle_reap_survivors"))
+        .count();
+    if reaps != want_reaps || reaps > 1 {
+        problems.push(format!(
+            "the reap ran {reaps} time(s), the recording holds {want_reaps} (never more than one)"
+        ));
+    }
+    if reaps == 1 && calls.last().map(|(op, _)| op.as_str()) != Some("engine_bottle_reap_survivors")
+    {
+        problems.push("the reap is not the last call: the kill must come first".to_string());
+    }
+    problems
+}
+
+/// A replayed step's `facts`, decoded into the type the wire will use (96.1-06).
+fn facts_of(home: &FakeHome, step: &Step) -> BottleFacts {
+    serde_json::from_value(home.expand(&step.input()["facts"]))
+        .unwrap_or_else(|e| panic!("the step's facts do not decode into BottleFacts: {e}"))
+}
+
+/// Makes the call the step records, through the Rust port, and answers what it answered as JSON.
+fn call(ctx: &BottleCtx, home: &FakeHome, step: &Step) -> Value {
+    let input = step.input();
+    let app_id = input["appId"].as_str().unwrap_or_default();
+    let facts = facts_of(home, step);
+    match step.op() {
+        "stop" => stop::stop(ctx, app_id, &facts).to_json(),
+        other => unreachable!("{other} is pending, never replayed"),
+    }
+}
+
+/// A step whose recorded `wineserver -k` spawn carried no bound (`timeoutMs: null`): the delta of [`DELTAS`].
+fn is_unbounded_kill_step(step: &Step) -> bool {
+    step.spawns().iter().any(|s| {
+        s["timeoutMs"].is_null()
+            && s["argv"].as_array().and_then(|a| a.last()) == Some(&json!("-k"))
+    })
+}
+
+/// Replays one step against the recording. `Err` holds every difference, each naming the case and the step.
+fn replay_step(
+    id: &str,
+    index: usize,
+    step: &Step,
+    home: &FakeHome,
+    scripted: &Arc<Scripted>,
+    ctx: &BottleCtx,
+) -> Result<bool, Vec<String>> {
+    let at = |p: String| format!("{id} step {index} ({}): {p}", step.op());
+    let mut problems: Vec<String> = Vec::new();
+    problems.extend(
+        check_digests(home.path(), step, "siblingDigestBefore", "before")
+            .into_iter()
+            .map(&at),
+    );
+
+    let delta = is_unbounded_kill_step(step);
+    scripted.omitted_kill_bound_is_null(delta);
+    scripted.take_engine_calls();
+    scripted.begin(step);
+    let answer = call(ctx, home, step);
+    if let Err(found) = scripted.finish() {
+        problems.extend(found.into_iter().map(&at));
+    }
+    scripted.omitted_kill_bound_is_null(false);
+
+    if answer != step.result()["answer"] {
+        problems.push(at(format!(
+            "answered {answer}, the recording holds {}",
+            step.result()["answer"]
+        )));
+    }
+    let siblings: BTreeSet<String> = recorded_digests(step, "siblingDigestBefore")
+        .into_keys()
+        .collect();
+    problems.extend(
+        check_calls(step, &scripted.take_engine_calls(), &siblings)
+            .into_iter()
+            .map(&at),
+    );
+    problems.extend(
+        check_digests(home.path(), step, "siblingDigestAfter", "after")
+            .into_iter()
+            .map(&at),
+    );
+    if problems.is_empty() {
+        Ok(delta)
+    } else {
+        Err(problems)
+    }
+}
+
+/// One fresh case run: the profile, the scripted ports and the case's one context.
+fn case_run(case: &Case) -> (FakeHome, Arc<Scripted>, BottleCtx) {
+    let home = FakeHome::for_case(case);
+    let scripted = Scripted::new(case, &home);
+    let ctx = build_bottle_ctx(&scripted, &home);
+    (home, scripted, ctx)
+}
+
+#[test]
+fn the_bottle_lifecycle_goldens_replay_through_the_rust_stop() {
+    let (cases, manifest) = load_family(FAMILY).expect("the bottle_lifecycle family loads");
+    assert!(
+        cases.len() >= BOTTLE_LIFECYCLE_FLOOR && manifest.floor >= BOTTLE_LIFECYCLE_FLOOR,
+        "{} cases, manifest floor {}, the test's floor is {BOTTLE_LIFECYCLE_FLOOR}",
+        cases.len(),
+        manifest.floor
+    );
+
+    let (mut total, mut replayed) = (0, 0);
+    let mut pending: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut per_op: BTreeMap<String, usize> = BTreeMap::new();
+    let mut deltas: Vec<String> = Vec::new();
+    let mut failures: Vec<String> = Vec::new();
+
+    for case in &cases {
+        let (home, scripted, ctx) = case_run(case);
+        let mut pending_before = false;
+        for (index, step) in case.steps().iter().enumerate() {
+            total += 1;
+            *per_op.entry(step.op().to_string()).or_default() += 1;
+            match treatment(step.op()) {
+                Treatment::Pending(plan) => {
+                    *pending.entry(plan).or_default() += 1;
+                    pending_before = true;
+                }
+                Treatment::Replayed => {
+                    assert!(
+                        !pending_before,
+                        "{}: a replayed step follows a pending one, so the case needs its state carried over",
+                        case.id
+                    );
+                    match replay_step(&case.id, index, step, &home, &scripted, &ctx) {
+                        Ok(delta) => {
+                            replayed += 1;
+                            if delta && !deltas.contains(&case.id) {
+                                deltas.push(case.id.clone());
+                            }
+                        }
+                        Err(found) => failures.extend(found),
+                    }
+                }
+            }
+        }
+    }
+
+    assert!(
+        failures.is_empty(),
+        "{} difference(s) from the recording:\n  {}",
+        failures.len(),
+        failures.join("\n  ")
+    );
+    assert_eq!(
+        total, STEPS_TOTAL,
+        "the recording grew or shrank: re-count the treatments"
+    );
+    for (op, _, count) in OPS {
+        assert_eq!(
+            per_op.get(op).copied().unwrap_or(0),
+            count,
+            "steps recorded for {op}"
+        );
+    }
+    assert_eq!(replayed, STEPS_REPLAYED, "replayed steps");
+    assert_eq!(
+        pending.get("96.1-03").copied().unwrap_or(0),
+        STEPS_PENDING_96_1_03
+    );
+    assert_eq!(
+        pending.get("96.1-04").copied().unwrap_or(0),
+        STEPS_PENDING_96_1_04
+    );
+    assert_eq!(
+        pending.get("96.1-05").copied().unwrap_or(0),
+        STEPS_PENDING_96_1_05
+    );
+    assert_eq!(
+        replayed + pending.values().sum::<usize>(),
+        total,
+        "replayed and pending steps must sum to the family"
+    );
+    deltas.sort();
+    assert_eq!(deltas, DELTAS, "the delta is exactly the documented cases");
+    report(FAMILY, replayed, STEPS_REPLAYED);
+    common::print_line(&format!(
+        "golden {FAMILY}: pending 96.1-03 {STEPS_PENDING_96_1_03}, 96.1-04 {STEPS_PENDING_96_1_04}, 96.1-05 {STEPS_PENDING_96_1_05} of {total}"
+    ));
+}
+
+/// `bottle_lifecycle/deltas.json` names exactly the cases [`DELTAS`] replays differently, each with a reason.
+#[test]
+fn the_documented_bottle_lifecycle_deltas_are_exactly_those_this_replay_treats_differently() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join(common::GOLDEN_ROOT)
+        .join(FAMILY)
+        .join("deltas.json");
+    let text = fs::read_to_string(&path).expect("bottle_lifecycle/deltas.json exists");
+    let deltas: Value = serde_json::from_str(&text).expect("deltas.json is JSON");
+    let deltas = deltas.as_object().expect("deltas.json is an object");
+    let mut named: Vec<&str> = deltas.keys().map(String::as_str).collect();
+    named.sort_unstable();
+    let mut table = DELTAS.to_vec();
+    table.sort_unstable();
+    assert_eq!(named, table);
+    for (case, reason) in deltas {
+        let reason = reason.as_str().unwrap_or_default();
+        assert!(reason.len() > 80, "{case}: a delta carries its reason");
+        for needle in ["96.1-03", "T-96.1-07", "15 s"] {
+            assert!(reason.contains(needle), "{case}: the reason names {needle}");
+        }
+    }
+}
+
+/// The replay can fail: the same step, with its recording tampered with, is reported naming the case.
+fn tampered(id: &str, edit: impl FnOnce(&mut Value)) -> Vec<String> {
+    let (cases, _) = load_family(FAMILY).expect("the family loads");
+    let case = cases
+        .iter()
+        .find(|c| c.id == id)
+        .expect("the case is recorded");
+    let mut step = case.steps().remove(0);
+    edit(&mut step.value);
+    let (home, scripted, ctx) = case_run(case);
+    replay_step(&case.id, 0, &step, &home, &scripted, &ctx)
+        .expect_err("a tampered recording must fail the replay")
+}
+
+#[test]
+fn a_missing_extra_or_wrong_engine_call_fails_the_step_naming_the_case() {
+    const OWN: &str = "bottle_lifecycle--stop-own-bottle-stopped";
+    // A recorded call the Rust never makes.
+    let missing = tampered(OWN, |s| {
+        let extra =
+            json!({ "channel": "engine_bottle_reap_survivors", "args": [{}], "reply": null });
+        s["rust"].as_array_mut().unwrap().push(extra);
+    });
+    assert!(missing.iter().all(|m| m.contains(OWN)), "{missing:?}");
+    assert!(
+        missing.iter().any(|m| m.contains("never made")),
+        "{missing:?}"
+    );
+    // A call the Rust makes that the recording does not hold.
+    let unrecorded = tampered(OWN, |s| {
+        s["rust"].as_array_mut().unwrap().pop();
+    });
+    assert!(
+        unrecorded
+            .iter()
+            .any(|m| m.contains("engine_bottle_reap_survivors")),
+        "{unrecorded:?}"
+    );
+    // A different answer.
+    let answer = tampered(OWN, |s| {
+        s["result"]["answer"] = json!({ "status": "absent" })
+    });
+    assert!(answer.iter().any(|m| m.contains("answered")), "{answer:?}");
+}
+
+#[test]
+fn a_changed_sibling_or_a_call_naming_one_fails_the_step() {
+    const OWN: &str = "bottle_lifecycle--stop-own-bottle-stopped";
+    let digest = tampered(OWN, |s| {
+        s["result"]["siblingDigestAfter"]["GameLibSteamBridge-1284190"]
+            .as_array_mut()
+            .unwrap()
+            .pop();
+    });
+    assert!(
+        digest
+            .iter()
+            .any(|m| m.contains("GameLibSteamBridge-1284190") && m.contains("digest")),
+        "{digest:?}"
+    );
+
+    let step = Step {
+        value: json!({ "result": { "bottlesNamed": ["GameLibSteamBridge-1"] }, "rust": [] }),
+    };
+    let sibling: BTreeSet<String> = ["GameLibSteamBridge-2".to_string()].into();
+    let named = check_calls(
+        &step,
+        &[(
+            "engine_bottle_kill_wineserver".to_string(),
+            json!({ "bottleName": "GameLibSteamBridge-2" }),
+        )],
+        &sibling,
+    );
+    assert!(
+        named.iter().any(|m| m.contains("names the sibling")),
+        "{named:?}"
+    );
+    let strange = check_calls(
+        &step,
+        &[(
+            "engine_bottle_kill_wineserver".to_string(),
+            json!({ "bottleName": "Other" }),
+        )],
+        &sibling,
+    );
+    assert!(
+        strange
+            .iter()
+            .any(|m| m.contains("not one of the step's own")),
+        "{strange:?}"
+    );
+}
+
+#[test]
+fn a_bottle_whose_name_starts_with_a_siblings_is_not_named_the_sibling() {
+    let step = Step {
+        value: json!({ "result": { "bottlesNamed": ["GameLibSteamBridge-206060"] }, "rust": [] }),
+    };
+    let sibling: BTreeSet<String> = ["GameLibSteamBridge-2060".to_string()].into();
+    let own = (
+        "engine_bottle_kill_wineserver".to_string(),
+        json!({ "bottleName": "GameLibSteamBridge-206060" }),
+    );
+    assert!(check_calls(&step, &[own], &sibling).is_empty());
+    let path = (
+        "engine_bottle_remove".to_string(),
+        json!({ "bottleName": "GameLibSteamBridge-206060", "path": "/b/GameLibSteamBridge-2060/drive_c" }),
+    );
+    let found = check_calls(&step, &[path], &sibling);
+    assert!(
+        found
+            .iter()
+            .any(|m| m.contains("carries the sibling's name")),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn the_reap_is_last_and_runs_exactly_as_recorded() {
+    let step = Step {
+        value: json!({ "result": { "bottlesNamed": ["B"] },
+            "rust": [{ "channel": "engine_bottle_reap_survivors" }] }),
+    };
+    let none = BTreeSet::new();
+    let reap = |name: &str| (name.to_string(), json!({ "bottleName": "B" }));
+    let ok = check_calls(
+        &step,
+        &[
+            reap("engine_bottle_kill_wineserver"),
+            reap("engine_bottle_reap_survivors"),
+        ],
+        &none,
+    );
+    assert!(ok.is_empty(), "{ok:?}");
+    let first = check_calls(
+        &step,
+        &[
+            reap("engine_bottle_reap_survivors"),
+            reap("engine_bottle_kill_wineserver"),
+        ],
+        &none,
+    );
+    assert!(
+        first.iter().any(|m| m.contains("not the last call")),
+        "{first:?}"
+    );
+    let twice = check_calls(
+        &step,
+        &[
+            reap("engine_bottle_reap_survivors"),
+            reap("engine_bottle_reap_survivors"),
+        ],
+        &none,
+    );
+    assert!(twice.iter().any(|m| m.contains("2 time(s)")), "{twice:?}");
+    let skipped = check_calls(&step, &[reap("engine_bottle_kill_wineserver")], &none);
+    assert!(
+        skipped.iter().any(|m| m.contains("0 time(s)")),
+        "{skipped:?}"
+    );
+}

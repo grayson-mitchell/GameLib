@@ -46,6 +46,7 @@ pub mod tree;
 
 use gamelib_core::clock::Clock;
 use gamelib_i18n::Catalog;
+use gamelib_steambridge::bottle::BottleCtx;
 use gamelib_steambridge::install::ports::{
     DepotInstall, FixReporter, InstallLibrary, InstallPollOps, InstallSteps, Notifier,
 };
@@ -567,6 +568,12 @@ pub struct Scripted {
     /// The title the case's own recorded toast carried: the oracle knew the title from its game info, which
     /// the seed does not hold, so the toast is the one place a recording names it.
     toast_title: Option<String>,
+    /// Whether a `engine_bottle_kill_wineserver` that omits `timeoutMs` is held to a recorded `null` bound
+    /// (96.1-03: the TypeScript Stop spawned `wineserver -k` unbounded, the engine caps an omitted bound).
+    omitted_kill_bound_is_null: AtomicBool,
+    /// Every `engine_*` op the Rust made, in order, with its arguments as made (96.1-03): the bottle replay
+    /// holds the kill/reap order and the bottle names to this, not to the recording.
+    engine_log: Mutex<Vec<(String, Value)>>,
 }
 
 impl Scripted {
@@ -599,6 +606,8 @@ impl Scripted {
                 .iter()
                 .flat_map(Step::notifies)
                 .find_map(|n| n["title"].as_str().map(str::to_string)),
+            omitted_kill_bound_is_null: AtomicBool::new(false),
+            engine_log: Mutex::new(Vec::new()),
         })
     }
 
@@ -684,6 +693,16 @@ impl Scripted {
     /// helper directly where the Rust goes through an engine op: a seam translation, never a behaviour delta)
     /// and answers its `reply`. A spawn the recording does not hold, or one that differs, is a problem.
     pub fn take_spawn(&self, argv: &[String], timeout_ms: u64) -> Result<Value, String> {
+        self.take_spawn_bound(argv, Some(timeout_ms))
+    }
+
+    /// [`Scripted::take_spawn`] with the bound as the recording spells it: `None` is a recorded `null` (no bound).
+    pub fn take_spawn_bound(
+        &self,
+        argv: &[String],
+        timeout_ms: Option<u64>,
+    ) -> Result<Value, String> {
+        let timeout = timeout_ms.map_or(Value::Null, |ms| json!(ms));
         let mut st = locked(&self.state);
         let Some(next) = st.spawns.pop_front() else {
             st.problems.push(format!(
@@ -691,14 +710,27 @@ impl Scripted {
             ));
             return Err("scripted:spawn:unrecorded".to_string());
         };
-        if next["argv"] != json!(argv) || next["timeoutMs"] != json!(timeout_ms) {
+        if next["argv"] != json!(argv) || next["timeoutMs"] != timeout {
             st.problems.push(format!(
-                "spawn: the next recorded spawn is {} within {}, the Rust ran {argv:?} within {timeout_ms}",
+                "spawn: the next recorded spawn is {} within {}, the Rust ran {argv:?} within {timeout}",
                 next["argv"], next["timeoutMs"]
             ));
             return Err("scripted:spawn:mismatch".to_string());
         }
         Ok(next["reply"].clone())
+    }
+
+    /// Holds a `engine_bottle_kill_wineserver` that leaves `timeoutMs` out to a recorded spawn with a `null`
+    /// bound (96.1-03, T-96.1-07). The TypeScript Stop spawned `wineserver -k` with no bound at all; the Rust leaves
+    /// the bound out and the engine caps it at 15 s. That is a named delta, so a replay turns this on only for a
+    /// step it has named.
+    pub fn omitted_kill_bound_is_null(&self, on: bool) {
+        self.omitted_kill_bound_is_null.store(on, Ordering::SeqCst);
+    }
+
+    /// Every engine op the Rust made since the last call, in order, with its arguments as made. Clears the log.
+    pub fn take_engine_calls(&self) -> Vec<(String, Value)> {
+        std::mem::take(&mut *locked(&self.engine_log))
     }
 
     /// Makes the next opt-in read cancel the running op of the app it was asked about.
@@ -1093,10 +1125,14 @@ impl BridgeEngine for Scripted {
     /// asks `engine_bottle_kill_wineserver`. The call is held to that spawn (the binary, `-k`, the bound) and
     /// answers as the TypeScript read the spawn: it ran to an exit unless its code was null.
     fn op(&self, op: &str, args: Value) -> Result<Value, String> {
+        locked(&self.engine_log).push((op.to_string(), args.clone()));
         if op == "engine_bottle_kill_wineserver" && self.next_channel().as_deref() != Some(op) {
             let bin = args["wineserverBin"].as_str().unwrap_or_default();
-            let timeout = args["timeoutMs"].as_u64().unwrap_or(0);
-            let reply = self.take_spawn(&[bin.to_string(), "-k".to_string()], timeout)?;
+            let timeout = match args["timeoutMs"].as_u64() {
+                None if self.omitted_kill_bound_is_null.load(Ordering::SeqCst) => None,
+                other => Some(other.unwrap_or(0)),
+            };
+            let reply = self.take_spawn_bound(&[bin.to_string(), "-k".to_string()], timeout)?;
             return Ok(json!(!reply["code"].is_null()));
         }
         if op == "engine_cx_resolve_bin_dir"
@@ -1199,6 +1235,51 @@ pub fn build_redist_ctx(scripted: &Arc<Scripted>, home: &FakeHome) -> RedistCtx 
         platform: "darwin",
         shutdown: gamelib_core::shutdown::Shutdown::new(),
     }
+}
+
+/// The context a bottle lifecycle op runs against (96.1-03): the scripted engine, the fake profile and a fresh
+/// shutdown. One per case, shared by the case's steps: the created set (96.1-04) and the settle registry (96.1-05)
+/// are case state, so later plans change this one constructor. The recorded `spawns` are part of what a step must
+/// do, as for the redist session end.
+pub fn build_bottle_ctx(scripted: &Arc<Scripted>, home: &FakeHome) -> BottleCtx {
+    scripted.expect_spawns();
+    BottleCtx::new(
+        scripted.clone(),
+        home.path().to_path_buf(),
+        gamelib_core::shutdown::Shutdown::new(),
+    )
+}
+
+/// A sorted, path-and-size listing of `dir` (a directory is `path/`, a file `path size`): the Rust port of the
+/// TypeScript oracle's `treeDigest` (`bottleRig.ts`), so a bottle can be proved unchanged against a recording.
+/// A missing directory lists as `[]`.
+pub fn tree_digest(dir: &Path) -> Vec<String> {
+    fn walk(root: &Path, current: &Path, out: &mut Vec<String>) {
+        let Ok(entries) = fs::read_dir(current) else {
+            return;
+        };
+        for entry in entries.filter_map(Result::ok) {
+            let full = entry.path();
+            let rel = full
+                .strip_prefix(root)
+                .unwrap_or(&full)
+                .to_string_lossy()
+                .replace(std::path::MAIN_SEPARATOR, "/");
+            if entry.file_type().is_ok_and(|t| t.is_dir()) {
+                out.push(format!("{rel}/"));
+                walk(root, &full, out);
+            } else {
+                let size = fs::metadata(&full).map_or(0, |m| m.len());
+                out.push(format!("{rel} {size}"));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    if dir.exists() {
+        walk(dir, dir, &mut out);
+    }
+    out.sort();
+    out
 }
 
 // ---------------------------------------------------------------------------------------------

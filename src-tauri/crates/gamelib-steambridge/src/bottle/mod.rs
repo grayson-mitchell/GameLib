@@ -22,6 +22,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 
 use gamelib_core::shutdown::Shutdown;
+use serde::Deserialize;
 
 use crate::ports::BridgeEngine;
 
@@ -29,6 +30,32 @@ use crate::ports::BridgeEngine;
 pub mod guard;
 /// The one session end: choose the bottle's wineserver, kill it, reap what it left (96.1-02, OD-1).
 pub mod session_end;
+/// Stop, the deadline kill and the two end-of-session kills (96.1-03), over the guard and the one session end.
+pub mod stop;
+
+/// The facts the caller sends with a bottle op (D-06): everything the TypeScript read from its own stores. The
+/// recorded `input.facts` of the `bottle_lifecycle` goldens and, from 96.1-06, the wire decode into this one type.
+///
+/// Nothing here is read from a store by Rust. A member the sender left out is empty or `None`; a member nobody
+/// defined is an error (`deny_unknown_fields`), so a typo on the wire fails loudly instead of protecting nothing.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BottleFacts {
+    /// Bottle names no per-game op may touch besides `GameLibSteam`: the Phase 17 stored name and the shared
+    /// CrossOver bottle (CR-01). Each is trimmed by the guard.
+    #[serde(default)]
+    pub protected_names: Vec<String>,
+    /// A registered DRM runner's wineserver bin directory.
+    #[serde(default)]
+    pub drm_runner_bin_dir: Option<String>,
+    /// The registered non-CrossOver engine's wineserver. Input data and not a registry read: see
+    /// [`stop::kill`] for why.
+    #[serde(default)]
+    pub registered_wineserver_bin: Option<String>,
+    /// The wine binaries that hint where a CrossOver install is.
+    #[serde(default)]
+    pub hint_wine_bins: Vec<String>,
+}
 
 /// Everything a bottle lifecycle op runs against.
 ///
