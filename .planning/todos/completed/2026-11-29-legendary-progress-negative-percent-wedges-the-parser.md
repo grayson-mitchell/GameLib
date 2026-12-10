@@ -27,3 +27,7 @@ should not produce, but the EOS overlay install (91-17) takes its total from a d
 
 Not part of the port. Decide whether `bytes` should be the latest figure rather than the first, and whether an
 undefined percent should leave the pending fields to be refreshed by the next chunk. Any change updates the goldens.
+
+## Resolution 2026-12-10
+
+Fixed in c9e8850916 (91.2-17, D-48 A). A negative percent is not sent and releases the pending fields; delta key legendary-progress-negative-percent-does-not-wedge.
