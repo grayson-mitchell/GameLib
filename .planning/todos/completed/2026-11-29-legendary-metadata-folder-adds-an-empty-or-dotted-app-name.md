@@ -20,3 +20,7 @@ files, so this only matters for a hand-edited folder, where the empty name then 
 ## Solution
 
 Not part of the port. Ignore an empty name.
+
+## Resolution 2026-12-11
+
+Fixed in 39dc875199 (91.2-21, D-48 C): `library::app_names_of` leaves out an empty name (a file called `.json`) and a name that starts with `.`; a name with a dot inside is still an app. Delta key legendary-library-ignores-empty-and-dotted-names; reading the same folder twice gives the same account.
