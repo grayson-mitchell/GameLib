@@ -758,6 +758,22 @@ describe('installBridgeSharedRedists (95.1-17)', () => {
     )
   })
 
+  test.each([
+    ['a path first', '/Users/someone/Library/bottle failed'],
+    ['a windows path first', 'C:\\Users\\someone\\bottle failed'],
+    ['a word over 64 characters', `${'a'.repeat(65)} failed`],
+    ['no words at all', '   ']
+  ])('a rejection with %s logs only the word failed', async (_, message) => {
+    answer = () => {
+      throw new Error(message)
+    }
+    await installBridgeSharedRedists(transport(), '620', bottleSettings)
+    expect(logWarning).toHaveBeenCalledWith(
+      'Steam 620: shared redist step failed, launching anyway: failed',
+      'Steam'
+    )
+  })
+
   test('an unexpected reply shape resolves and logs', async () => {
     answer = () => ({ status: 'aborted' })
     await expect(

@@ -192,6 +192,17 @@ function rejectionWord(error: unknown): string {
   return /^[a-z0-9_:-]{1,64}$/i.test(text) ? text : 'unknown'
 }
 
+/**
+ * The first word of a rejection's message, for a log line: `failed` when there is none, or when it is over 64 characters
+ * or holds a path separator, so a path-first message never reaches a log (T-28-04, T-96.1-15; Rust's
+ * `redist_step::rejection_word` keeps the same rule).
+ */
+function rejectionFirstWord(error: unknown): string {
+  const message = error instanceof Error ? error.message : ''
+  const word = message.trim().split(/\s/)[0] ?? ''
+  return word === '' || word.length > 64 || /[\\/]/.test(word) ? 'failed' : word
+}
+
 /** Narrows Rust's `engine_bottle_remove_bridge` reply to the reply union the callers read. */
 function mapRemoveBridgeReply(
   appId: string,
@@ -517,8 +528,7 @@ export async function installBridgeSharedRedists(
       logWarning(line, LogPrefix.Steam)
     }
   } catch (error) {
-    const message = error instanceof Error ? error.message : ''
-    const word = message.split(/\s/)[0] || 'failed'
+    const word = rejectionFirstWord(error)
     logWarning(
       `Steam ${appId}: shared redist step failed, launching anyway: ${word}`,
       LogPrefix.Steam
