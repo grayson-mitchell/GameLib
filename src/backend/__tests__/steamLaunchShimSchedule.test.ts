@@ -157,7 +157,6 @@ const HANDLE_USERS = [
   `${STEAM_DIR}/bridgeInstallState.ts`,
   // 95.3-14: the maintenance drivers take the handle (type only).
   `${STEAM_DIR}/bridgeMaintenanceDriver.ts`,
-  `${STEAM_DIR}/bridgeWaitNotice.ts`,
   // 95.2-12: ensureBuiltInEngineForInstall moved here from gameInstallBridge.ts (now bridgeInstallDriver.ts, 95.2-14); it takes the handle (type only).
   `${STEAM_DIR}/engine/pinnedEngine.ts`,
   // A callee the bridge passes the handle to, widened (types only): the direct-launch notice pair (90.2-25 moved it out
@@ -171,7 +170,6 @@ const HANDLE_USERS = [
   `${STEAM_DIR}/installFlight.ts`,
   `${STEAM_DIR}/moveNative.ts`,
   `${STEAM_DIR}/noticeSeq.ts`,
-  `${STEAM_DIR}/playHere.ts`,
   // 90.2-24: the router class implements it.
   ROUTER,
   `${STEAM_DIR}/uninstallBottle.ts`,
@@ -188,7 +186,6 @@ const BRIDGE_AND_BOTTLE_MODULES = [
   `${STEAM_DIR}/bridgeInstallDriver.ts`,
   `${STEAM_DIR}/bridgeInstallState.ts`,
   `${STEAM_DIR}/bridgeMaintenanceDriver.ts`,
-  `${STEAM_DIR}/bridgeWaitNotice.ts`,
   `${STEAM_DIR}/gameBridgeLaunch.ts`,
   `${STEAM_DIR}/gameBridgeLaunchGate.ts`,
   `${STEAM_DIR}/gameBridgeWineLaunch.ts`,
@@ -197,7 +194,6 @@ const BRIDGE_AND_BOTTLE_MODULES = [
   `${STEAM_DIR}/installFlight.ts`,
   `${STEAM_DIR}/moveNative.ts`,
   `${STEAM_DIR}/noticeSeq.ts`,
-  `${STEAM_DIR}/playHere.ts`,
   `${STEAM_DIR}/uninstallBottle.ts`
 ] as const
 

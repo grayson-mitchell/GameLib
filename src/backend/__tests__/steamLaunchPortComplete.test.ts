@@ -134,6 +134,28 @@ const DELETED: readonly Deleted[] = [
   {
     source: `${STEAM}/bridge/protocol.ts`,
     tests: [`${STEAM}/bridge/__tests__/protocol.test.ts`]
+  },
+  // 96-24: the rest of the native helper (D-02 and its correction): the guard and Play here are gamelib-steambridge's
+  // helper/other_session.rs, the wait notice helper/wait_notice.rs, the pin and loginusers reads the shell's ports.
+  {
+    source: `${STEAM}/bridge/otherSessionPlaying.ts`,
+    tests: [`${STEAM}/bridge/__tests__/otherSessionPlaying.test.ts`]
+  },
+  {
+    source: `${STEAM}/bridge/steamOfflineMode.ts`,
+    tests: [`${STEAM}/bridge/__tests__/steamOfflineMode.test.ts`]
+  },
+  {
+    source: `${STEAM}/bridge/steamApiPin.ts`,
+    tests: [`${STEAM}/bridge/__tests__/steamApiPin.test.ts`]
+  },
+  {
+    source: `${STEAM}/bridgeWaitNotice.ts`,
+    tests: [`${STEAM_TESTS}/bridgeWaitNotice.test.ts`]
+  },
+  {
+    source: `${STEAM}/playHere.ts`,
+    tests: [`${STEAM_TESTS}/playHere.test.ts`]
   }
 ]
 
