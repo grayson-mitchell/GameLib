@@ -748,9 +748,20 @@ struct WineOutput {
     shim: Option<Mutex<ShimLineForwarder>>,
     launch: Arc<gamelib_launch::ctx::LaunchCtx>,
     app_id: String,
+    /// Where the launcher's stamped pid goes once the child has started (96.2-13).
+    pid_sink: gamelib_steambridge::session::ports::PidSink,
 }
 
 impl gamelib_launch::runner::stream::OutputSink for WineOutput {
+    /// The launcher's pid, read the moment it started: stamped with its start time (`probe::start_time`) so a later
+    /// signal can never land on a reused pid, and handed to the session. A pid whose stamp cannot be read (already gone)
+    /// is not handed over.
+    fn helper_spawned(&self, pid: u32) {
+        if let Some(stamp) = gamelib_proc::probe::start_time(pid) {
+            (self.pid_sink)(gamelib_proc::kill_tree::StampedPid { pid, stamp });
+        }
+    }
+
     fn chunk(&self, _pipe: gamelib_core::process::Pipe, text: &str) {
         if let Some(log) = self.log.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
             log.append(text);
@@ -779,7 +790,9 @@ impl gamelib_launch::runner::stream::OutputSink for WineOutput {
 /// The launch context and the host facts are read at every spawn, so a launch before the boot answers
 /// [`WINE_LAUNCH_NOT_READY`] and a changed environment is seen. A refused wine command answers `error:
 /// "wine-not-run"`, so the session takes its rejected-launch arm instead of waiting out the 180 s deadline; a child a
-/// signal ended answers no code and no error. The helper path of the variant reports no pid, so none is recorded.
+/// signal ended answers no code and no error. The launcher's pid is not known when the spawn answers (the child starts on
+/// a task), so it comes through the spec's `pid_sink` instead of the answer: the variant's helper path hands it to the
+/// output sink the moment the child has started, and [`WineOutput::helper_spawned`] stamps it and passes it on (96.2-13).
 struct ShellWineLaunch {
     launch: LaunchLookup,
     host: WineHostFacts,
@@ -810,6 +823,7 @@ impl WineLaunch for ShellWineLaunch {
         let app_id = spec.app_id.clone();
         let wine_log = spec.wine_log.clone();
         let shim_lines = spec.overlay_shim_lines;
+        let pid_sink = spec.pid_sink.clone();
         let args = LaunchWineCommandArgs {
             stream_id: String::new(),
             game_settings: Some(spec.settings),
@@ -843,6 +857,7 @@ impl WineLaunch for ShellWineLaunch {
                 shim: shim_lines.then(|| Mutex::new(ShimLineForwarder::new())),
                 launch: Arc::clone(&launch),
                 app_id,
+                pid_sink,
             });
             let result = launch_wine_command(&launch, args, &host, sink).await;
             if result.ran {
@@ -3864,6 +3879,7 @@ mod session_tests {
                     skip_prefix_check: true,
                     wine_log: Some(wine_log.to_string_lossy().into_owned()),
                     overlay_shim_lines: true,
+                    pid_sink: Arc::new(|_| {}),
                 })
                 .unwrap_or_else(|word| panic!("the spawn is refused: {word}"));
 
@@ -3905,6 +3921,105 @@ mod session_tests {
         }
     }
 
+    /// 96.2-13 (T-96.2-28, the carry-forward from 96.2-10): the PRODUCTION wine launch surfaces the Helper child's pid with
+    /// its start-time stamp through the spec's `pid_sink`, so a session records a launcher pid and the quit drain can end
+    /// it. A test port that hands a pid back from `spawn` would pass whether or not production ever learned one: this
+    /// runs the real `ShellWineLaunch` over a real child (a stand-in `wine` that sleeps), takes the pid it reported, proves
+    /// it is the live stand-in with the stamp `probe::start_time` reads, then ends exactly that pid through
+    /// `terminate_stamped_pids` and watches the production exit future resolve.
+    #[cfg(unix)]
+    #[test]
+    fn the_production_spawn_reports_the_helper_childs_stamped_pid_and_a_stamped_kill_ends_it() {
+        use gamelib_proc::kill_tree::{terminate_stamped_pids, StampedOutcome, StampedPid};
+
+        let home = FakeHome::new("steambridge-wine-pid-");
+        let root = home.root().to_path_buf();
+        std::fs::create_dir_all(&root).unwrap();
+        let wine = root.join("wine");
+        let wineserver = root.join("wineserver");
+        script(&wine, "exec sleep 30\n");
+        script(&wineserver, "exit 0\n");
+        let launch = launch_over(&root, Arc::new(Recorded::default()));
+        let port = ShellWineLaunch::over(
+            Box::new(move || Some(launch.clone())),
+            Box::new(|| {
+                serde_json::from_value(json!({ "env": { "PATH": "/usr/bin:/bin" } })).unwrap()
+            }),
+        );
+        let settings: GameSettingsView = serde_json::from_value(json!({
+            "winePrefix": root.join("prefix"),
+            "wineVersion": { "bin": wine, "name": "stand-in", "type": "wine", "wineserver": wineserver }
+        }))
+        .unwrap();
+        let reported: Arc<Mutex<Vec<StampedPid>>> = Arc::default();
+        let sink = {
+            let reported = reported.clone();
+            Arc::new(move |pid: StampedPid| reported.lock().unwrap().push(pid))
+        };
+        let child = port
+            .spawn(WineLaunchSpec {
+                app_id: "206060".to_string(),
+                generation: a_generation(),
+                settings,
+                command_parts: vec!["C:\\game\\game.exe".to_string()],
+                start_folder: root.to_string_lossy().into_owned(),
+                wait: false,
+                proton_verb: "run",
+                skip_prefix_check: true,
+                wine_log: None,
+                overlay_shim_lines: false,
+                pid_sink: sink,
+            })
+            .unwrap_or_else(|word| panic!("the spawn is refused: {word}"));
+        assert!(
+            child.pid.is_none(),
+            "the answer carries no pid: the child starts on a task, the pid comes through the sink"
+        );
+
+        let until = Instant::now() + Duration::from_secs(10);
+        let target = loop {
+            if let Some(pid) = reported.lock().unwrap().first().copied() {
+                break pid;
+            }
+            assert!(
+                Instant::now() < until,
+                "production never reported the launcher's pid"
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        assert_eq!(reported.lock().unwrap().len(), 1, "reported exactly once");
+        assert!(target.pid > 1, "a real pid");
+        assert!(
+            gamelib_proc::probe::is_alive(target.pid),
+            "the reported pid is the live launcher"
+        );
+        assert_eq!(
+            gamelib_proc::probe::start_time(target.pid),
+            Some(target.stamp),
+            "the stamp is the live process's own start time"
+        );
+
+        // The quit drain's call, on the pid the session would have recorded: the launcher ends and the run resolves.
+        let outcomes = terminate_stamped_pids(&[target], Duration::from_secs(2), &|| false);
+        assert_eq!(outcomes.len(), 1);
+        assert!(
+            matches!(
+                outcomes[0].1,
+                StampedOutcome::Terminated | StampedOutcome::Killed
+            ),
+            "{:?}",
+            outcomes[0]
+        );
+        let exit = gamelib_steambridge::session::runtime::runtime()
+            .expect("the session runtime builds")
+            .block_on(child.exit);
+        assert_eq!(exit.error, None, "{exit:?}");
+        assert!(
+            !gamelib_proc::probe::is_alive(target.pid),
+            "the launcher is gone"
+        );
+    }
+
     /// 96.2-10: before the boot installed the launch context the spawn is refused by name, and a refused wine
     /// command (no usable wine) answers an exit that carries an error word, so the session rejects the launch at once.
     #[test]
@@ -3928,6 +4043,7 @@ mod session_tests {
             skip_prefix_check: true,
             wine_log: None,
             overlay_shim_lines: false,
+            pid_sink: Arc::new(|_| {}),
         };
         let before = ShellWineLaunch::over(Box::new(|| None), Box::new(Default::default));
         assert_eq!(

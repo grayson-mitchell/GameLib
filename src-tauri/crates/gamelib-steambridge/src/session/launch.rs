@@ -78,7 +78,7 @@ use super::effects::{
     stand_down_without_monitor, SessionEvents, FAILURE_WINE_SPAWN,
 };
 use super::monitor::{start_monitor, MonitorSpec};
-use super::ports::{EnsureAnswer, WineExit, WineLaunchSpec};
+use super::ports::{EnsureAnswer, PidSink, WineExit, WineLaunchSpec};
 use super::registry::{Generation, PidKind, SessionArms, SessionPid};
 use super::server_watch::{off_runtime, BridgeServerWatch, ServerWatch};
 use super::SessionCtx;
@@ -675,6 +675,7 @@ pub async fn launch(ctx: &Arc<SessionCtx>, input: LaunchInput) -> LaunchAnswer {
         skip_prefix_check: true,
         wine_log: input.wine_log.map(|log| log.path),
         overlay_shim_lines: input.arms.overlay,
+        pid_sink: wine_pid_sink(ctx, app_id, generation),
     };
     match ctx.wine.spawn(spec) {
         Ok(child) => {
@@ -712,6 +713,25 @@ pub async fn launch(ctx: &Arc<SessionCtx>, input: LaunchInput) -> LaunchAnswer {
             }
         }
     }
+}
+
+/// Where the wine launcher's stamped pid goes the moment the child has started (96.2-13): on `generation`'s record, as
+/// [`PidKind::WineChild`], so the quit drain can end exactly that process. The record is generation-checked, so a pid of
+/// a superseded or ended session lands nowhere. Holds the registry only, never the context, so the sink the production
+/// port keeps for the child's life does not keep the session alive.
+fn wine_pid_sink(ctx: &SessionCtx, app_id: &str, generation: Generation) -> PidSink {
+    let registry = ctx.registry.clone();
+    let app_id = app_id.to_string();
+    Arc::new(move |pid| {
+        registry.record_pid(
+            &app_id,
+            generation,
+            SessionPid {
+                kind: PidKind::WineChild,
+                pid,
+            },
+        );
+    })
 }
 
 #[cfg(test)]
@@ -1466,6 +1486,42 @@ mod tail_tests {
         assert_eq!(spec.app_id, APP);
         drop(specs);
         clean_up(&ctx, &answer);
+    }
+
+    /// 96.2-13: the production port learns the launcher's pid after it answered, so the spec carries a sink that records
+    /// it on THIS session's record as the wine child; a late pid of a superseded session lands nowhere.
+    #[tokio::test]
+    async fn the_specs_pid_sink_records_the_wine_child_on_its_own_session_only() {
+        let (ctx, tail, _home, exe, root) = rig();
+        let answer = launch(&ctx, input_with(&exe, Some(&root), |_| {})).await;
+        assert!(answer.started);
+        let sink = tail.specs.lock().unwrap()[0].pid_sink.clone();
+        let target = gamelib_proc::kill_tree::StampedPid {
+            pid: 4242,
+            stamp: 7,
+        };
+        sink(target);
+        sink(target);
+        assert_eq!(
+            ctx.registry.exit_targets(),
+            vec![target],
+            "recorded once, as a stamped pid"
+        );
+
+        // The session ends: a late report from its child records nothing on the next session.
+        clean_up(&ctx, &answer);
+        let next = ctx
+            .registry
+            .begin(
+                &ctx.shutdown,
+                APP,
+                "GameLibSteamBridge-206060",
+                BottleFacts::default(),
+            )
+            .generation;
+        sink(gamelib_proc::kill_tree::StampedPid { pid: 99, stamp: 1 });
+        assert!(ctx.registry.exit_targets().is_empty());
+        ctx.registry.end_if_current(APP, next);
     }
 
     #[tokio::test]

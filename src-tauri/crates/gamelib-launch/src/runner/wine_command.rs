@@ -35,7 +35,8 @@
 //! - the helper path's spawn seam does not report a spawn, so its header is written with the first chunk or,
 //!   for a command that printed nothing, when it ends (and not at all for a command that never started);
 //! - `onSpawn` is a TS callback with a child handle and has no wire form: the game path reports the pid to the
-//!   output sink (`runnerSpawned`), the helper path has none to report.
+//!   output sink (`runnerSpawned`), the helper path reports it to [`OutputSink::helper_spawned`] (96.2-13), which the
+//!   `runnerSpawned` sink leaves alone.
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -415,6 +416,12 @@ async fn run_helper(
     spec.hide_window = false;
     spec.read_chunk = RUNNER_READ_CHUNK;
     spec.post_exit = post_exit_of(resolve_on_exit);
+    // The sink hears the child's pid once it has started (96.2-13): the bridge records it, stamped, so a quit can end
+    // exactly this process.
+    spec.on_spawn = Some({
+        let output = Arc::clone(&shared.output);
+        Arc::new(move |pid| output.helper_spawned(pid))
+    });
 
     let mut run = ctx.engine.proc.run_streamed(spec, shared.sink());
     let caller_cancel = async {

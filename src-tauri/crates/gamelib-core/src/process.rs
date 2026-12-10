@@ -3,6 +3,7 @@
 use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
+use std::sync::Arc;
 use std::time::Duration;
 
 use tokio_util::sync::CancellationToken;
@@ -36,6 +37,10 @@ pub const DEFAULT_MAX_BUFFER: usize = 1024 * 1024;
 /// Default size of one pipe read of a [`ProcSpec`] run: 8 KiB. A raw-chunk run hands the reader's
 /// slices to its sink, so this is also the largest chunk the sink sees.
 pub const DEFAULT_READ_CHUNK: usize = 8 * 1024;
+
+/// Told the child's pid right after it started ([`ProcSpec::on_spawn`]). Runs on the thread that started the child, so it
+/// must be quick and never block.
+pub type SpawnHook = Arc<dyn Fn(u32) + Send + Sync>;
 
 /// How long a run keeps reading a child's pipes after the child itself has exited (a descendant that
 /// inherited a pipe, a wineserver or a daemonised helper, keeps it open long after).
@@ -89,6 +94,10 @@ pub struct ProcSpec {
     /// What a run does about a pipe a descendant still holds after the child has exited
     /// ([`PostExit::Drain`] unless a spec asks otherwise).
     pub post_exit: PostExit,
+    /// Told the child's pid once it has started (96.2-13): how a caller learns the pid of a child it cannot reach, so
+    /// it can stamp it and signal exactly that process later. Never called for a child that did not start. `None` for
+    /// every spec that does not ask.
+    pub on_spawn: Option<SpawnHook>,
 }
 
 /// The placeholder `Debug` prints in place of an env value or the stdin text of a [`ProcSpec`].
@@ -115,6 +124,7 @@ impl std::fmt::Debug for ProcSpec {
             .field("hide_window", &self.hide_window)
             .field("read_chunk", &self.read_chunk)
             .field("post_exit", &self.post_exit)
+            .field("on_spawn", &self.on_spawn.as_ref().map(|_| "<hook>"))
             .finish()
     }
 }
@@ -137,6 +147,7 @@ impl ProcSpec {
             hide_window: false,
             read_chunk: DEFAULT_READ_CHUNK,
             post_exit: PostExit::Drain,
+            on_spawn: None,
         }
     }
 }

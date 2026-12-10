@@ -26,6 +26,8 @@
 //! filled has a lister that fails by name, so a monitor started on it gives up after
 //! [`crate::session::monitor::MAX_CONSECUTIVE_LISTING_FAILURES`] polls instead of watching nothing silently.
 
+use std::sync::Arc;
+
 use gamelib_core::process::BoxFuture;
 use gamelib_engine::launch::deadline::CancelReason;
 use gamelib_proc::kill_tree::StampedPid;
@@ -197,7 +199,17 @@ pub struct WineLaunchSpec {
     pub wine_log: Option<String>,
     /// The child's output is forwarded to the launch log as shim lines (the overlay arm).
     pub overlay_shim_lines: bool,
+    /// Told the launcher's pid, stamped, as soon as the child has started (96.2-13). The spawn answers before the
+    /// child exists in production (it starts on a task), so a pid the answer cannot carry arrives here instead; the
+    /// launch's own sink records it on the session as [`super::registry::PidKind::WineChild`], which is what lets a quit
+    /// end exactly this process. A port that learns the pid at once may use this or [`WineChild::pid`]; either records
+    /// it once.
+    pub pid_sink: PidSink,
 }
+
+/// What a [`WineLaunchSpec`] hands the launcher's stamped pid to ([`WineLaunchSpec::pid_sink`]). Called from any thread;
+/// quick, never blocking.
+pub type PidSink = Arc<dyn Fn(StampedPid) + Send + Sync>;
 
 /// How the wine child ended. The launch hands it to the session's exit reactions (96.2-09).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -210,7 +222,8 @@ pub struct WineExit {
 
 /// The spawned wine launcher.
 pub struct WineChild {
-    /// The child's pid with its start stamp, when the spawn learned one.
+    /// The child's pid with its start stamp, when the spawn learned one before it answered. A port that starts the
+    /// child later reports it through [`WineLaunchSpec::pid_sink`] instead.
     pub pid: Option<StampedPid>,
     /// Resolves when the child has ended. `'static`, so the launch can hand it to a session-runtime task; it holds
     /// nothing of the spawn's arguments.
