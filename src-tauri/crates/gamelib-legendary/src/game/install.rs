@@ -3,7 +3,7 @@
 //! The install of an Epic title runs `legendary install` under the app name's abort id, observed (so the progress
 //! parser sees every chunk and the run is never joined to an identical one, Pitfall 14), with the per-game `install`
 //! log writer. A run that printed `MemoryError:` on stderr, whatever its exit, is run once more with
-//! `--max-shared-memory 5000` and no log message prefix. The result is `abort` for an aborted run, `error` (logged unless the text names a
+//! `--max-shared-memory 5000` and the same log message prefix. The result is `abort` for an aborted run, `error` (logged unless the text names a
 //! signal) for a failed one, and `done` otherwise; a `done` install logs `Finished installing <app>` first.
 //!
 //! What the TS did after a `done` stays in the TS caller until 91.1 (`golden/flows/deltas.json`,
@@ -14,14 +14,14 @@
 //! it on Windows (exit code 3 is an abort) and on every OS record the title in `third-party-installed.json`.
 //!
 //! Quirks copied as the TypeScript has them (91-09 "D-20 candidates"; todos in `.planning/todos/pending`):
-//! - the retry's run has no log message prefix;
 //! - a third-party install records the title whatever the installer did (any exit code but 3), and records it on a
 //!   host that runs no installer at all;
 //! - the installer is downloaded over a fixed HTTPS URL and run unchecked (no signature or hash, as the TS).
 //!
 //! Fixed under D-15 (a delta in `golden/flows/deltas.json` each): the MemoryError retry reads what the failed run
 //! printed on stderr, not the result's `stderr`, which the runner replaces with the exit text when the exit is not zero
-//! (`legendary-install-memory-error-retry-reads-the-run-output`); it runs once per install.
+//! (`legendary-install-memory-error-retry-reads-the-run-output`); it runs once per install; and the retry's run carries
+//! the first run's `Installing <app>` log message prefix, which the TS gave it none (`legendary-install-retry-carries-the-prefix`).
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -193,7 +193,7 @@ pub async fn install(
             &command,
             RunOptions {
                 abort_id: Some(app_name.to_string()),
-                log_message_prefix: None,
+                log_message_prefix: Some(format!("Installing {app_name}")),
                 // The writer the first run used: its rotation is already taken.
                 log_targets: vec![log_writer(
                     app_name,

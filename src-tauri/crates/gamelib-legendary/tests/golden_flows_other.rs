@@ -2197,6 +2197,7 @@ fn deltas_names_the_post_steps_and_the_replay_differences() {
             "legendary-force-uninstall-logs-a-runner-failure-as-an-installed-json-read-error",
             "legendary-install-logs-its-end",
             "legendary-install-memory-error-retry-reads-the-run-output",
+            "legendary-install-retry-carries-the-prefix",
             "legendary-repair-logs-its-end",
             "legendary-sync-saves-arg-can-name-any-legendary-flag",
             "legendary-thrown-validation-is-bad-args",

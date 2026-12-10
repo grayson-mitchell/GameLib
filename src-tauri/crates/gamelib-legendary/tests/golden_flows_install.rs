@@ -505,10 +505,12 @@ fn expand_runner_calls(rig: &Rig, golden: &Value) -> Value {
 /// The case the TS recorded as a MemoryError that exits non-zero and so never retries.
 const MEMORY_ERROR_NON_ZERO: &str = "flows--install--memory-error-on-a-non-zero-exit-never-retries";
 
-/// The golden as the Rust op is held to it after the MemoryError delta (the goldens are not edited):
-/// `legendary-install-memory-error-retry-reads-the-run-output`: the run that died of a MemoryError and exited non-zero
-/// runs once more with `--max-shared-memory 5000`; the case's one scripted run is scripted twice (the retry dies of the
-/// same MemoryError and is not retried again) and the golden gains the retry's runner call.
+/// The golden as the Rust op is held to it after the MemoryError deltas (the goldens are not edited):
+/// - `legendary-install-memory-error-retry-reads-the-run-output`: the run that died of a MemoryError and exited non-zero
+///   runs once more with `--max-shared-memory 5000`; the case's one scripted run is scripted twice (the retry dies of the
+///   same MemoryError and is not retried again) and the golden gains the retry's runner call;
+/// - `legendary-install-retry-carries-the-prefix`: a retry's runner call carries the first run's `Installing <app>`
+///   message prefix, where the TS recorded none.
 fn with_retry_deltas(id: &str, mut top: Value) -> Value {
     if id == MEMORY_ERROR_NON_ZERO {
         let step = top["input"]["runnerScript"][0].clone();
@@ -520,12 +522,19 @@ fn with_retry_deltas(id: &str, mut top: Value) -> Value {
         let parts = retry["commandParts"].as_array_mut().expect("commandParts");
         parts.push(json!("--max-shared-memory"));
         parts.push(json!("5000"));
-        // The retry of the TS carried no message prefix (the next delta gives it one).
-        retry["logMessagePrefix"] = Value::Null;
         top["runnerCalls"]
             .as_array_mut()
             .expect("runnerCalls")
             .push(retry);
+    }
+    let prefix = top["runnerCalls"][0]["logMessagePrefix"].clone();
+    for call in top["runnerCalls"].as_array_mut().into_iter().flatten() {
+        let retries = call["commandParts"]
+            .as_array()
+            .is_some_and(|parts| parts.iter().any(|p| p == "--max-shared-memory"));
+        if retries {
+            call["logMessagePrefix"] = prefix.clone();
+        }
     }
     top
 }
@@ -1148,13 +1157,16 @@ fn a_planted_mismatch_in_the_other_branches_fails_the_replay() {
     assert!(second
         .windows(2)
         .any(|w| w[0] == "--max-shared-memory" && w[1] == "5000"));
+    // The golden records the TS retry with no prefix; the replay holds the Rust retry to the first run's
+    // (`legendary-install-retry-carries-the-prefix`, pinned in `the_memory_error_retry_runs_once_and_reads_the_run_output`),
+    // so a first run's prefix of another word fails the replay of both runs.
     assert_eq!(calls[1]["logMessagePrefix"], Value::Null);
     assert!(replay_case(
         retry,
         &planted(
             &golden,
-            &["runnerCalls", "1", "logMessagePrefix"],
-            text("Installing")
+            &["runnerCalls", "0", "logMessagePrefix"],
+            text("Retrying")
         )
     )
     .is_err());
@@ -1291,6 +1303,7 @@ fn deltas_names_the_post_steps_the_error_text_and_the_bus() {
         "legendary-error-fixed-text",
         "legendary-install-logs-its-end",
         "legendary-install-memory-error-retry-reads-the-run-output",
+        "legendary-install-retry-carries-the-prefix",
         "legendary-repair-logs-its-end",
     ] {
         assert!(deltas.get(key).is_some(), "deltas.json lacks {key}");
@@ -1602,6 +1615,8 @@ fn the_memory_error_retry_runs_once_and_reads_the_run_output() {
     assert!(second
         .windows(2)
         .any(|w| w[0] == "--max-shared-memory" && w[1] == "5000"));
+    assert_eq!(calls[1]["logMessagePrefix"], calls[0]["logMessagePrefix"]);
+    assert_eq!(calls[1]["logMessagePrefix"], format!("Installing {APP}"));
     // The recorded goldens still say what the TS did: one run, and a retry with no prefix.
     assert_eq!(
         golden.to_value()["runnerCalls"].as_array().unwrap().len(),
