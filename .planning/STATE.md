@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: 96
 current_phase_name: Steam bridge launch and bottle lifecycle
 status: executing
-stopped_at: Completed 96-24-PLAN.md
-last_updated: "2026-12-10T05:44:24.394Z"
+stopped_at: Completed 96-25-PLAN.md
+last_updated: "2026-12-10T05:56:04.920Z"
 last_activity: 2026-12-10
 last_activity_desc: Phase 96 execution started
-state_head: 65c225df7b860d1b212c4f9115dd0a4ab3e10468
+state_head: abda4f029dbb741f03fb9ed100d37dc959e9447a
 progress:
   total_phases: 37
   completed_phases: 25
   total_plans: 599
-  completed_plans: 590
+  completed_plans: 591
   percent: 68
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 96 (Steam bridge launch and bottle lifecycle) — EXECUTING
-Plan: 25 of 26
+Plan: 26 of 26
 Status: Ready to execute
 Last activity: 2026-12-10 — Phase 96 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 68%)
@@ -843,6 +843,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 96 P22 | 37min | 2 tasks | 33 files |
 | Phase 96 P23 | 30min | 2 tasks | 36 files |
 | Phase 96 P24 | 40min | 2 tasks | 16 files |
+| Phase 96 P25 | 50min | 2 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -2469,8 +2470,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-10T05:44:09.234Z
-Stopped at: Completed 96-24-PLAN.md
+Last session: 2026-12-10T05:55:50.555Z
+Stopped at: Completed 96-25-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
