@@ -46,10 +46,9 @@
 
 import { defined } from 'backend/testUtils/indexed'
 import { readFileSync } from 'fs'
-import { join, resolve } from 'path'
 
-const REPO_ROOT = resolve(join(__dirname, '../../../..'))
-const SRC_BACKEND_DIR = join(REPO_ROOT, 'src/backend')
+// 91.2-15: the `REPO_ROOT`/`SRC_BACKEND_DIR` path constants went with the last registered site; a future site's `file`
+// is an absolute path it builds itself (`join(__dirname, ...)`).
 
 // ── Capability-category mapping (shared convention with seam-parity-sweep.py) ──────────────────
 // UNCHANGED by this inversion — same keys, same values. If a future plan changes this shape,
