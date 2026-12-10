@@ -23,6 +23,9 @@
 //!   and the replay rewrites the code-0 case's log and the code-8 case's answer ([`robocopy_deltas`]);
 //! - `move-windows-robocopy-copies-without-purging` (D-48 D): the TS passed `/MIR`, which purges the destination; Rust
 //!   passes `/E`, and the replay rewrites that one argument of every robocopy case;
+//! - `move-windows-robocopy-progress-has-bytes-and-eta` (D-48 D): robocopy sends a percent and a name, so the TS sent
+//!   blank bytes and eta; Rust sums the source tree first and derives both. The replay's sources do not exist, so its
+//!   messages stay blank as recorded, and one test gives the mover a size and checks the derived values;
 //! - `move-windows-destination-is-win32` (G-91-1 G2): the six `windows` cases were recorded on a POSIX host, so their
 //!   destination and the folder `move --skip-move` is given are posix; Rust builds them for the target platform, and
 //!   the replay compares the win32 form ([`win32_rewrite`]).
@@ -1235,6 +1238,49 @@ fn a_robocopy_failure_answers_an_error_and_records_nothing() {
     );
 }
 
+/// D-48 D: given the source tree's size, the code-1 case's chunks (one of them edited to read 50%) send half of it as
+/// bytes in the unit rsync's are sent in, and an ETA; a chunk before any percent sends zero bytes and no ETA.
+#[test]
+fn a_windows_move_progress_carries_bytes_and_an_eta_when_the_source_has_a_size() {
+    let id = "move--windows--robocopy-code-1-logs-finished-moving";
+    let golden = planted(
+        &golden_of(id),
+        &[
+            "input",
+            "spawnScript",
+            "0",
+            "transcript",
+            "chunks",
+            "2",
+            "text",
+        ],
+        text("\n  50%\r"),
+    );
+    let top = robocopy_deltas(&golden).to_value();
+    let rig = build_rig(&top, mover_of(&top["input"]).with_source_size(2048));
+    let new_base = rig.expand("<HOME>/Moved");
+    let got = dispatch_sync(
+        OP,
+        &[
+            json!({ "appName": APP, "newInstallPath": new_base }),
+            host(),
+        ],
+        &rig.ctx,
+    )
+    .unwrap();
+    assert_eq!(got, json!({ "status": "done" }));
+    let sent = rig.emitter.pushed();
+    assert_eq!(sent.len(), 4, "{sent:?}");
+    let progress = |i: usize| sent[i].1[0]["progress"].clone();
+    assert_eq!(progress(0)["bytes"], "0 B");
+    assert_eq!(progress(0)["eta"], "");
+    assert_eq!(progress(2)["percent"], 50);
+    assert_eq!(progress(2)["bytes"], "1 KiB");
+    assert_eq!(progress(2)["file"], "C:\\Games\\Oracle\\data\\pak0.bin");
+    let eta = progress(2)["eta"].as_str().unwrap().to_string();
+    assert_eq!(eta.matches(':').count(), 2, "{eta:?}");
+}
+
 /// D-30: a delete the safety check refuses (or cannot judge) leaves the folder, logs one warning with the reason
 /// category, and the move still answers done with the new path recorded.
 #[test]
@@ -1405,7 +1451,8 @@ fn deltas_names_the_replay_differences() {
             "move-start-failure-text",
             "move-windows-destination-is-win32",
             "move-windows-robocopy-copies-without-purging",
-            "move-windows-robocopy-exit-code-is-read-by-its-bits"
+            "move-windows-robocopy-exit-code-is-read-by-its-bits",
+            "move-windows-robocopy-progress-has-bytes-and-eta"
         ]
     );
     let safety = deltas
@@ -1444,6 +1491,16 @@ fn deltas_names_the_replay_differences() {
         .unwrap();
     for word in ["/MIR", "/E", "/MOVE", "D-44", "D-48"] {
         assert!(purge.contains(word), "the purge delta does not say {word}");
+    }
+    let progress = deltas
+        .get("move-windows-robocopy-progress-has-bytes-and-eta")
+        .and_then(Json::as_str)
+        .unwrap();
+    for word in ["bytes", "eta", "blocking pool", "D-44", "D-48"] {
+        assert!(
+            progress.contains(word),
+            "the progress delta does not say {word}"
+        );
     }
     for (key, value) in deltas.iter() {
         assert!(

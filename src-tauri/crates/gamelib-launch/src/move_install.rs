@@ -30,9 +30,11 @@
 //! No log line names a path (Prohibition 1): the folders in a line are `<path>`.
 
 use std::future::Future;
+use std::path::Path;
 use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gamelib_core::process::Pipe;
 use gamelib_log::format::is_js_space;
@@ -57,6 +59,9 @@ pub const NO_INSTALL_PATH: &str = "No install path found";
 
 /// `RSYNC_PROBE_TIMEOUT_MS`.
 pub const RSYNC_PROBE_TIMEOUT: Duration = Duration::from_millis(5_000);
+
+/// The most entries (files, folders and links) the size walk of a Windows move visits; a bigger tree has no size.
+pub const TREE_SIZE_ENTRY_CAP: u64 = 2_000_000;
 
 /// The `progressUpdate` renderer channel.
 pub const PROGRESS_UPDATE: &str = "progressUpdate";
@@ -102,6 +107,13 @@ pub trait MoveSpawner: Send + Sync {
         args: &'a [String],
         on_data: Option<OnData>,
     ) -> MoveFuture<'a, Result<RunOutcome, StartFailure>>;
+
+    /// The summed size in bytes of the files under `path` (symlinks not followed), for the Windows move's progress; `None`
+    /// when the folder cannot be walked or holds more than [`TREE_SIZE_ENTRY_CAP`] entries. The walk is part of the
+    /// awaited future and stops when it is dropped. The default answers `None`: a spawner with no size has blank bytes.
+    fn tree_size<'a>(&'a self, _path: &'a str) -> MoveFuture<'a, Option<u64>> {
+        Box::pin(async { None })
+    }
 
     /// `gamelib_safety::remove::check_removal`: read-only.
     fn check_removal<'a>(&'a self, request: &'a Request) -> MoveFuture<'a, Reply>;
@@ -307,7 +319,7 @@ pub fn parse_rsync_chunk(data: &str, current_file: &mut String) -> RsyncProgress
 }
 
 /// One robocopy chunk's reading: the first `<n>[.<m>]%` in it and the file name its end spells (`current_file` keeps the
-/// last one seen). Robocopy reports no bytes moved and no ETA, so those are blank.
+/// last one seen). Robocopy reports no bytes moved and no ETA; [`robocopy_bytes_and_eta`] derives them.
 pub fn parse_robocopy_chunk(data: &str, current_file: &mut String) -> (Value, String) {
     let percent = robocopy_percent_re()
         .captures(data)
@@ -317,6 +329,66 @@ pub fn parse_robocopy_chunk(data: &str, current_file: &mut String) -> (Value, St
         *current_file = m.as_str().to_string();
     }
     (percent, current_file.clone())
+}
+
+/// Robocopy's progress as the other movers send it (D-48 D): robocopy prints a percent and a name, never bytes or a
+/// time left, so with the source tree's `total` size the bytes moved are `total * percent / 100` in the unit rsync's
+/// are sent in (`filesize`, base 2), and the ETA is the rest over the rate so far, as `H:MM:SS` like rsync's. Without a
+/// total, or with nothing moved yet, the ETA is blank, and without a total both are.
+pub fn robocopy_bytes_and_eta(
+    total: Option<u64>,
+    percent: &Value,
+    elapsed: Duration,
+) -> (String, String) {
+    let (Some(total), Some(percent)) = (total, percent.as_u64()) else {
+        return (String::new(), String::new());
+    };
+    let moved = (u128::from(total) * u128::from(percent.min(100)) / 100) as u64;
+    let bytes = gamelib_info::sysinfo::format::filesize(moved as f64, true);
+    if moved == 0 {
+        return (bytes, String::new());
+    }
+    // A coarse clock can read no time at all for the first chunk.
+    let seconds = elapsed.max(Duration::from_millis(1)).as_secs_f64();
+    let rate = moved as f64 / seconds;
+    let left = ((total - moved) as f64 / rate).round() as u64;
+    (
+        bytes,
+        format!("{}:{:02}:{:02}", left / 3600, left / 60 % 60, left % 60),
+    )
+}
+
+/// The summed size of the files under `root`, symlinks neither followed nor counted. `None` for a folder that cannot be
+/// read, one that holds more than `cap` entries, or a walk `cancel` stopped.
+pub fn walk_size(root: &Path, cap: u64, cancel: &AtomicBool) -> Option<u64> {
+    let mut total: u64 = 0;
+    let mut seen: u64 = 0;
+    let mut pending = vec![root.to_path_buf()];
+    while let Some(dir) = pending.pop() {
+        for entry in std::fs::read_dir(&dir).ok()? {
+            let entry = entry.ok()?;
+            seen += 1;
+            if seen > cap || cancel.load(Ordering::Relaxed) {
+                return None;
+            }
+            let kind = entry.file_type().ok()?;
+            if kind.is_dir() {
+                pending.push(entry.path());
+            } else if kind.is_file() {
+                total = total.saturating_add(entry.metadata().ok()?.len());
+            }
+        }
+    }
+    Some(total)
+}
+
+/// Stops a [`walk_size`] when the future that started it is dropped (the op was aborted).
+struct CancelOnDrop(Arc<AtomicBool>);
+
+impl Drop for CancelOnDrop {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -584,6 +656,11 @@ pub async fn move_on_windows(
     .map(|a| (*a).to_string())
     .collect();
 
+    // D-48 D: robocopy reports no bytes or time left, so the source's size is summed first and the bytes and the ETA are
+    // derived from its percent. A tree that cannot be walked leaves both blank, as before, and the move still runs.
+    let total = spawner.tree_size(install_path).await;
+    let started = Instant::now();
+
     let current_file = Arc::new(Mutex::new(String::new()));
     let observer: OnData = {
         let sink = Arc::clone(sink);
@@ -592,13 +669,12 @@ pub async fn move_on_windows(
         Arc::new(move |data: &str| {
             let mut file = current_file.lock().unwrap_or_else(|e| e.into_inner());
             let (percent, file) = parse_robocopy_chunk(data, &mut file);
-            // Carried from the TS for parity (D-15): robocopy does not report bytes moved or an ETA, so those stay
-            // blank. Todo: 2026-12-03-move-install-robocopy-progress-has-no-bytes-or-eta.
+            let (bytes, eta) = robocopy_bytes_and_eta(total, &percent, started.elapsed());
             sink.progress(json!({
                 "appName": app_name,
                 "runner": runner,
                 "status": "moving",
-                "progress": { "percent": percent, "file": file, "bytes": "", "eta": "" }
+                "progress": { "percent": percent, "file": file, "bytes": bytes, "eta": eta }
             }));
         })
     };
@@ -704,6 +780,19 @@ impl MoveSpawner for LaunchMover {
         on_data: Option<OnData>,
     ) -> MoveFuture<'a, Result<RunOutcome, StartFailure>> {
         Box::pin(self.run(command, args, None, on_data))
+    }
+
+    fn tree_size<'a>(&'a self, path: &'a str) -> MoveFuture<'a, Option<u64>> {
+        Box::pin(async move {
+            let cancel = Arc::new(AtomicBool::new(false));
+            // Dropped with this future: an aborted op stops the walk instead of leaving it to run on.
+            let _stop = CancelOnDrop(Arc::clone(&cancel));
+            let root = std::path::PathBuf::from(path);
+            tokio::task::spawn_blocking(move || walk_size(&root, TREE_SIZE_ENTRY_CAP, &cancel))
+                .await
+                .ok()
+                .flatten()
+        })
     }
 
     fn check_removal<'a>(&'a self, request: &'a Request) -> MoveFuture<'a, Reply> {
@@ -837,6 +926,8 @@ pub mod scripted {
     pub struct ScriptedMover {
         state: Mutex<State>,
         removal: ScriptedRemoval,
+        /// What `tree_size` answers; the size walk is not a recorded call.
+        source_size: Option<u64>,
     }
 
     fn locked<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -848,7 +939,14 @@ pub mod scripted {
             ScriptedMover {
                 state: Mutex::new(State::default()),
                 removal: ScriptedRemoval::default(),
+                source_size: None,
             }
+        }
+
+        /// The source tree's size, as the Windows move's progress sees it (none by default: the bytes stay blank).
+        pub fn with_source_size(mut self, bytes: u64) -> ScriptedMover {
+            self.source_size = Some(bytes);
+            self
         }
 
         /// The next probe is answered with `run`.
@@ -959,6 +1057,11 @@ pub mod scripted {
                 }
             };
             Box::pin(async move { answer })
+        }
+
+        fn tree_size<'a>(&'a self, _path: &'a str) -> MoveFuture<'a, Option<u64>> {
+            let size = self.source_size;
+            Box::pin(async move { size })
         }
 
         fn check_removal<'a>(&'a self, request: &'a Request) -> MoveFuture<'a, Reply> {
@@ -1399,6 +1502,124 @@ mod tests {
             );
             assert_eq!(calls.len(), 2);
         }
+    }
+
+    /// D-48 D: a 1000-byte source and a robocopy chunk at 50% sends 500 bytes in the unit rsync's are sent in and an ETA;
+    /// a source with no size sends both blank, and the move still runs.
+    #[test]
+    fn a_robocopy_chunk_carries_bytes_and_an_eta_from_the_source_size() {
+        let guard = guard();
+        let chunks = || {
+            ScriptedRun::exiting(Some(1)).with_chunks(vec![
+                (Pipe::Stdout, "C:\\Games\\app\\pak0.bin".to_string()),
+                (Pipe::Stdout, "\n  50%\r".to_string()),
+            ])
+        };
+        let recorded = Arc::new(Recorded::default());
+        let sink: Arc<dyn MoveSink> = recorded.clone();
+        let mover = ScriptedMover::new()
+            .with_source_size(1000)
+            .spawning(chunks());
+        block_on(move_on_windows(
+            &mover,
+            &sink,
+            &input(&guard, Some("/old/app")),
+        ))
+        .unwrap();
+        let progress = recorded.progress.lock().unwrap();
+        assert_eq!(progress[1]["progress"]["percent"], json!(50));
+        assert_eq!(progress[1]["progress"]["bytes"], json!("500 B"));
+        let eta = progress[1]["progress"]["eta"].as_str().unwrap();
+        assert!(
+            Regex::new(r"^[0-9]+:[0-9]{2}:[0-9]{2}$")
+                .unwrap()
+                .is_match(eta),
+            "{eta:?}"
+        );
+        // Nothing moved yet: the bytes read zero and there is no ETA to give.
+        assert_eq!(progress[0]["progress"]["bytes"], json!("0 B"));
+        assert_eq!(progress[0]["progress"]["eta"], json!(""));
+        assert_eq!(
+            mover.calls().len(),
+            1,
+            "the size walk is not a recorded call"
+        );
+        drop(progress);
+
+        // A walk that failed: blank bytes and eta as before, and the move ran.
+        let recorded = Arc::new(Recorded::default());
+        let sink: Arc<dyn MoveSink> = recorded.clone();
+        let mover = ScriptedMover::new().spawning(chunks());
+        let got = block_on(move_on_windows(
+            &mover,
+            &sink,
+            &input(&guard, Some("/old/app")),
+        ))
+        .unwrap();
+        assert!(matches!(got, MoveOutcome::Done { .. }));
+        for message in recorded.progress.lock().unwrap().iter() {
+            assert_eq!(message["progress"]["bytes"], json!(""));
+            assert_eq!(message["progress"]["eta"], json!(""));
+        }
+    }
+
+    #[test]
+    fn the_eta_is_the_rest_over_the_rate_so_far() {
+        let ten = Duration::from_secs(10);
+        // 500 of 1000 bytes in 10 s: 50 B/s, 500 B left, 10 s.
+        assert_eq!(
+            robocopy_bytes_and_eta(Some(1000), &json!(50), ten),
+            ("500 B".to_string(), "0:00:10".to_string())
+        );
+        // 25% of 4 MiB in a minute: 3 MiB left at 1 MiB a minute.
+        assert_eq!(
+            robocopy_bytes_and_eta(Some(4 << 20), &json!(25), Duration::from_secs(60)),
+            ("1 MiB".to_string(), "0:03:00".to_string())
+        );
+        // The hours column counts past one hour; a percent past 100 stops at the whole.
+        assert_eq!(
+            robocopy_bytes_and_eta(Some(1000), &json!(1), Duration::from_secs(40)).1,
+            "1:06:00"
+        );
+        assert_eq!(
+            robocopy_bytes_and_eta(Some(1000), &json!(250), ten),
+            ("1000 B".to_string(), "0:00:00".to_string())
+        );
+        // No size, or a percent that is not a whole number: blank.
+        assert_eq!(
+            robocopy_bytes_and_eta(None, &json!(50), ten),
+            (String::new(), String::new())
+        );
+        assert_eq!(
+            robocopy_bytes_and_eta(Some(1000), &Value::Null, ten),
+            (String::new(), String::new())
+        );
+    }
+
+    #[test]
+    fn the_size_walk_sums_files_follows_no_link_and_gives_up_past_its_cap() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::create_dir_all(root.join("a").join("b")).unwrap();
+        std::fs::write(root.join("one.bin"), vec![0u8; 600]).unwrap();
+        std::fs::write(root.join("a").join("b").join("two.bin"), vec![0u8; 400]).unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::write(outside.path().join("big.bin"), vec![0u8; 9999]).unwrap();
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(outside.path(), root.join("link-to-dir")).unwrap();
+            std::os::unix::fs::symlink(outside.path().join("big.bin"), root.join("link")).unwrap();
+        }
+        let go = AtomicBool::new(false);
+        assert_eq!(walk_size(root, TREE_SIZE_ENTRY_CAP, &go), Some(1000));
+        // Entries: one.bin, a, b, two.bin (and the two links on unix): a cap below that is no size.
+        assert_eq!(walk_size(root, 3, &go), None);
+        assert_eq!(
+            walk_size(&root.join("missing"), TREE_SIZE_ENTRY_CAP, &go),
+            None
+        );
+        let stop = AtomicBool::new(true);
+        assert_eq!(walk_size(root, TREE_SIZE_ENTRY_CAP, &stop), None);
     }
 
     /// D-48 D: the argv copies the subfolders and has no purge flag, so a file already in the destination that the install
