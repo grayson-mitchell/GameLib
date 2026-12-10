@@ -55,6 +55,7 @@ use gamelib_legendary::ctx::{LegendaryCtx, LegendaryPaths, Platform};
 use gamelib_legendary::dispatch_sync;
 use gamelib_legendary::game::save_path::SavePathWine;
 use gamelib_legendary::launch::{LaunchHosts, LaunchSource, LegendaryHooks};
+use gamelib_legendary::parse::output::import_error_lines;
 use gamelib_legendary::runner::{LegendaryRunner, SeamFuture};
 use gamelib_legendary::testing::{
     golden_dir, manifest_of, state_snapshot, Chunk, Fragmentation, Pipe, RunnerScriptStep,
@@ -780,9 +781,47 @@ fn expected_log(golden: &str) -> String {
     golden.to_string()
 }
 
+/// The golden of an import as the Rust op is held to it after `legendary-import-error-lines-are-newline-joined`
+/// (91.2-22; the goldens are not edited): the TS appended the `ERROR:` lines of stderr to the run's error with nothing
+/// between them, the op puts a newline between the run's error and each line, and the `Failed to import` log line
+/// carries the same text. The run's own part is what the recorded error holds before the lines it ended with; an
+/// error that does not end with them is kept whole, so a golden edited to anything else still fails.
+fn with_import_deltas(mut top: Value) -> Value {
+    let is_import = top["calls"][0]["call"]
+        .as_str()
+        .is_some_and(|label| label.starts_with("importGame("));
+    let recorded = top["calls"][0]["result"]["error"]
+        .as_str()
+        .filter(|error| !error.is_empty())
+        .map(str::to_string);
+    if let (true, Some(recorded)) = (is_import, recorded) {
+        let stderr = top["calls"][0]["result"]["stderr"]
+            .as_str()
+            .unwrap_or("")
+            .to_string();
+        let lines = import_error_lines(&stderr);
+        let run_error = recorded.strip_suffix(&lines.concat()).unwrap_or(&recorded);
+        let mut parts: Vec<&str> = vec![run_error];
+        parts.extend(lines);
+        let now = parts
+            .into_iter()
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n");
+        top["calls"][0]["result"]["error"] = json!(now);
+        let was = format!("Failed to import {APP}: {recorded}");
+        for line in top["logs"].as_array_mut().into_iter().flatten() {
+            if line["text"] == was {
+                line["text"] = json!(format!("Failed to import {APP}: {now}"));
+            }
+        }
+    }
+    top
+}
+
 /// One golden case against the Rust ops.
 fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
-    let top = golden.to_value();
+    let top = with_import_deltas(golden.to_value());
     check(top["case"] == id, || {
         "the case field is not its id".to_string()
     })?;
@@ -1693,14 +1732,15 @@ fn a_planted_mismatch_in_the_force_uninstall_and_import_cases_fails_the_replay()
         "the argv",
     );
 
-    // The import's `error` is every `ERROR:` line joined with no separator, and is set even when it is empty.
+    // The import's `error` is every `ERROR:` line joined with a newline (`legendary-import-error-lines-are-newline-joined`; the
+    // recorded golden joins them with nothing), and is set even when it is empty.
     let joined = "flows--import--error-lines-are-joined-without-a-separator";
     let golden = replay_ok(joined);
     refused(
         joined,
         &golden,
         &["calls", "0", "result", "error"],
-        text("[cli] ERROR: first problem\n[cli] ERROR: second problem"),
+        text("[cli] ERROR: first problem"),
         "the joined error",
     );
     let clean = "flows--import--capture-title";
@@ -2195,6 +2235,7 @@ fn deltas_names_the_post_steps_and_the_replay_differences() {
             "legendary-egl-sync-treats-the-word-error-in-stderr-as-a-failure",
             "legendary-error-fixed-text",
             "legendary-force-uninstall-logs-a-runner-failure-as-an-installed-json-read-error",
+            "legendary-import-error-lines-are-newline-joined",
             "legendary-install-logs-its-end",
             "legendary-install-memory-error-retry-reads-the-run-output",
             "legendary-install-refuses-an-app-in-flight",
@@ -2204,6 +2245,9 @@ fn deltas_names_the_post_steps_and_the_replay_differences() {
             "legendary-third-party-install-reads-the-exit-code",
             "legendary-thrown-validation-is-bad-args",
             "legendary-uninstall-of-a-title-never-loaded-rejects-after-legendary-removed-it",
+            "legendary-update-abort-answers-abort",
+            "legendary-update-always-clears-updating",
+            "legendary-update-logs-its-end",
             "third-party-add-duplicates-and-overwrites-a-corrupt-list",
             "third-party-remove-of-an-absent-app-drops-the-last-entry",
             "third-party-write-is-not-atomic",

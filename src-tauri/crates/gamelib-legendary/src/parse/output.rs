@@ -16,10 +16,10 @@ pub fn import_error_lines(stderr: &str) -> Vec<&str> {
         .collect()
 }
 
-/// `errorMatch`: the matches joined with NO separator (`?.join('') ?? ''`), which the import flow appends to the
-/// result's error. Copied as the TS has it; see `legendary-import-error-lines-are-joined-with-no-separator`.
+/// `errorMatch`, the error lines of the import flow: the matches joined with a newline, where the TS joined them with
+/// nothing (`?.join('')`) and two errors ran together (`legendary-import-error-lines-are-newline-joined`, 91.2-22).
 pub fn import_error_text(stderr: &str) -> String {
-    import_error_lines(stderr).concat()
+    import_error_lines(stderr).join("\n")
 }
 
 /// `toggle-sync`: a failure is a stderr line legendary logged at error level, which is `[<logger>] ERROR: <message>` (the
@@ -64,7 +64,7 @@ mod tests {
         );
         assert_eq!(
             import_error_text(stderr),
-            "[cli] ERROR: first[Core] ERROR: second"
+            "[cli] ERROR: first\n[Core] ERROR: second"
         );
         assert_eq!(import_error_text("nothing here"), "");
     }
