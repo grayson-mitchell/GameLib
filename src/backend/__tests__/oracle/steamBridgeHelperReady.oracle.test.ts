@@ -162,7 +162,7 @@ const healthyHelper = (port = 64321, appId = A): HelperScript => [
   }
 ]
 
-const STEAM_ID_HEX = Buffer.from('76561198000000001').toString('hex')
+const STEAM_ID_HEX = Buffer.from('76561190000000001').toString('hex')
 
 /** One probe connection: HEALTH ok, HELLO ok, WHOAMI ok with a SteamID64. */
 const probeOk: SocketConnectionScript = [
@@ -200,7 +200,7 @@ const otherSessionOk = (
 const LOGINUSERS_FILE =
   'Library/Application Support/Steam/config/loginusers.vdf'
 const loginusers = (wantsOfflineMode: '0' | '1'): Record<string, string> => ({
-  [LOGINUSERS_FILE]: `"users"\n{\n\t"76561198000000001"\n\t{\n\t\t"MostRecent"\t\t"1"\n\t\t"WantsOfflineMode"\t\t"${wantsOfflineMode}"\n\t}\n}\n`
+  [LOGINUSERS_FILE]: `"users"\n{\n\t"76561190000000001"\n\t{\n\t\t"MostRecent"\t\t"1"\n\t\t"WantsOfflineMode"\t\t"${wantsOfflineMode}"\n\t}\n}\n`
 })
 
 /** Every call of a step list names its appId (default: the case's); `advance` moves virtual time only. */

@@ -8,7 +8,7 @@
     "library": null,
     "stores": {},
     "files": {
-      "Library/Application Support/Steam/config/loginusers.vdf": "\"users\"\n{\n\t\"76561198000000001\"\n\t{\n\t\t\"MostRecent\"\t\t\"1\"\n\t\t\"WantsOfflineMode\"\t\t\"1\"\n\t}\n}\n"
+      "Library/Application Support/Steam/config/loginusers.vdf": "\"users\"\n{\n\t\"76561190000000001\"\n\t{\n\t\t\"MostRecent\"\t\t\"1\"\n\t\t\"WantsOfflineMode\"\t\t\"1\"\n\t}\n}\n"
     }
   },
   "steps": [
