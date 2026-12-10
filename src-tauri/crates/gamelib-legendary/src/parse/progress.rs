@@ -17,8 +17,9 @@
 //!   prints no `Download size:` line computes its percent from the previous run's);
 //! - `legendary-progress-percent-uses-rounded-total-and-is-not-clamped` (percent is built from the manifest
 //!   size rounded to MiB with two decimals, and can pass 100);
-//! - `legendary-progress-negative-percent-wedges-the-parser` (a negative percent is dropped, and the first-match
-//!   fields then stay put, so the parser can stay silent for a whole run);
+//! - `legendary-progress-negative-percent-wedges-the-parser`: FIXED in 91.2-17 (D-48 A): a negative percent is not
+//!   sent and releases the pending fields, so the next good chunk emits (delta
+//!   `legendary-progress-negative-percent-does-not-wedge`);
 //! - `legendary-progress-zero-total-sends-infinity-and-undefined-total-sends-nothing` (a zero total with
 //!   something downloaded is an `Infinity` percent that is sent; a NaN total sends nothing);
 //! - `legendary-progress-zero-speed-counts-as-unfilled`: FIXED in 91.2-17 (D-48 A): a speed of 0 is a value, kept
@@ -299,8 +300,16 @@ impl ProgressState {
             let download_cache = total - self.current_download_size.unwrap_or(0.0);
             let total_downloaded = downloaded + download_cache;
             let new_percent = js::round(total_downloaded / total * 10000.0) / 100.0;
-            // `newPercent >= 0 ? newPercent : undefined` (NaN is not >= 0).
-            progress.percent = (new_percent >= 0.0).then_some(new_percent);
+            if new_percent < 0.0 {
+                // A negative percent is not sent, and it does not wedge the parser: the pending fields are released, so
+                // nothing stale (the speeds above all) rides on the first good update, and the next good chunk fills
+                // them afresh (`legendary-progress-negative-percent-does-not-wedge`; the TS kept the first match of
+                // each until an update went out, and an update needed a percent).
+                *progress = Pending::empty();
+            } else {
+                // `newPercent >= 0 ? newPercent : undefined` (NaN is not >= 0).
+                progress.percent = (new_percent >= 0.0).then_some(new_percent);
+            }
         }
 
         // Only send when every value is set.
@@ -414,6 +423,28 @@ mod tests {
         // A chunk without an ETA leaves the pending one alone.
         state.on_chunk(Action::Installing, DISK, TOTAL);
         assert_eq!(state.pending().eta, "00:00:04");
+    }
+
+    #[test]
+    fn a_negative_percent_sends_nothing_and_does_not_wedge() {
+        // A Download size (500 MiB) far above the manifest total (10 MiB) makes the first reports negative.
+        let big_size = DOWNLOAD_SIZE.replace("10.00", "500.00");
+        let report = |downloaded: &str| {
+            format!(
+                "{ETA}[DLManager] INFO:  - Downloaded: {downloaded} MiB, Written: 1.00 MiB\n\
+                 [DLManager] INFO:  + Download\t- 2.00 MiB/s (raw)\n{DISK}"
+            )
+        };
+        let mut state = ProgressState::new();
+        state.on_chunk(Action::Installing, &big_size, TOTAL);
+        let first = state.on_chunk(Action::Installing, &report("1.00"), TOTAL);
+        assert!(first.emit.is_none());
+        assert_eq!(state.pending(), &Pending::empty(), "nothing is held stale");
+        // Downloaded passes 490 MiB: the percent is positive and the next chunk sends it.
+        let good = state.on_chunk(Action::Installing, &report("495.00"), TOTAL);
+        let emit = good.emit.expect("the next good chunk emits");
+        assert_eq!(emit.bytes, "495.00MB");
+        assert_eq!(emit.down_speed, 2.0);
     }
 
     #[test]

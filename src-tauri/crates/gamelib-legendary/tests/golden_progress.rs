@@ -106,6 +106,16 @@ fn compare_pending(pending: &Pending, want: &Value) -> Result<(), String> {
     Ok(())
 }
 
+fn empty_pending() -> Pending {
+    Pending {
+        bytes: String::new(),
+        eta: String::new(),
+        percent: None,
+        disk_speed: None,
+        down_speed: None,
+    }
+}
+
 /// What the parser did at one step: the update it built (the payload both channels carry), its log line, the
 /// download size it holds and the pending fields it still holds.
 struct StepTrace {
@@ -300,7 +310,31 @@ const DELTAS: &[Delta] = &[
         },
         expect: expect_last_match_wins,
     },
+    Delta {
+        key: "legendary-progress-negative-percent-does-not-wedge",
+        names: |name| name == "progress--boundary--negative-percent",
+        expect: expect_negative_percent,
+    },
 ];
+
+/// The report whose percent is negative sends nothing and leaves nothing pending (the TS kept the first
+/// `Downloaded` and the speeds, which is what wedged it); the Disk chunk that follows holds only its own speed.
+fn expect_negative_percent(_name: &str, _case: &Value, trace: &[RunTrace]) -> Result<(), String> {
+    let steps = &trace[0].steps;
+    check(trace[0].payloads().is_empty(), || {
+        "a negative percent is not sent".to_string()
+    })?;
+    check(steps[2].pending == empty_pending(), || {
+        format!("the negative report left {:?} pending", steps[2].pending)
+    })?;
+    check(
+        steps[3].pending.disk_speed == Some(3.0)
+            && steps[3].pending.down_speed.is_none()
+            && steps[3].pending.bytes.is_empty()
+            && steps[3].pending.eta.is_empty(),
+        || format!("the Disk chunk holds {:?}", steps[3].pending),
+    )
+}
 
 /// The last `ETA: hh:mm:ss` of a chunk, found by plain text search (not by the parser's pattern).
 fn last_eta(chunk: &str) -> Option<String> {
