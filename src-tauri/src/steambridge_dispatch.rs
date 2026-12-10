@@ -17,6 +17,7 @@
 use super::*;
 use gamelib_core::process::{ProcSpec, SpecRunner};
 use gamelib_core::shutdown::global;
+use gamelib_engine::launch::deadline::CancelReason;
 use gamelib_steambridge::bottle::BottleCtx;
 use gamelib_steambridge::helper::ports::{
     HelperCtx, HelperLibrary, NoticeSeq, OfflineChoice, SteamApiPin, SteamWaitSchedule,
@@ -35,7 +36,8 @@ use gamelib_steambridge::prod::{
 };
 use gamelib_steambridge::redist::RedistCtx;
 use gamelib_steambridge::session::ports::{
-    SidecarFrames, WineChild, WineExit, WineLaunch, WineLaunchSpec,
+    PlaySessions, ProcessLister, RaiseTarget, SessionDeadline, SessionDialogs, SidecarFrames,
+    WindowRaiser, WineChild, WineExit, WineLaunch, WineLaunchSpec,
 };
 use gamelib_steambridge::session::SessionCtx;
 use gamelib_steaminstall::ports::{Frontend, HelperRun, Opener};
@@ -878,6 +880,190 @@ impl SidecarFrames for ShellSidecarFrames {
     }
 }
 
+/// Where the session ports below find the engine context at every call (the boot order never matters, and a test hands
+/// its own).
+type EngineLookup = Box<dyn Fn() -> Option<Arc<gamelib_engine::ctx::EngineCtx>> + Send + Sync>;
+
+/// [`SessionDeadline`] over the engine's launch deadline timer (96.2-10): arms `DeadlineKind::Effect` on the engine
+/// context for the engine's 180 s, so the session's own callback runs when the timer fires and nothing goes to the
+/// sidecar. The engine keeps one deadline per appId, so arming again supersedes the earlier one. `Err` carries the
+/// engine's own fixed word (`bad-args` for a key that is not an engine key, `not-shared`, `no-runtime`) or
+/// `engine:not-ready` before the engine context exists; the launch then goes on without a deadline.
+struct ShellSessionDeadline {
+    engine: EngineLookup,
+    delay: Duration,
+}
+
+impl ShellSessionDeadline {
+    fn production() -> ShellSessionDeadline {
+        ShellSessionDeadline {
+            engine: Box::new(|| engine_dispatch::engine_ctx().cloned()),
+            delay: Duration::from_millis(gamelib_engine::launch::deadline::LAUNCH_DEADLINE_MS),
+        }
+    }
+}
+
+impl SessionDeadline for ShellSessionDeadline {
+    fn arm(&self, app_id: &str, effect: Box<dyn Fn() + Send + Sync>) -> Result<(), String> {
+        use gamelib_engine::launch::deadline::{arm_for, DeadlineEffect, DeadlineKind};
+        let engine = (self.engine)().ok_or_else(|| "engine:not-ready".to_string())?;
+        arm_for(
+            &engine,
+            app_id,
+            DeadlineKind::Effect(DeadlineEffect::from_boxed(effect)),
+            self.delay,
+        )
+        .map_err(|e| e.as_str().to_string())
+    }
+
+    fn cancel(&self, app_id: &str, reason: CancelReason) -> bool {
+        (self.engine)()
+            .is_some_and(|engine| gamelib_engine::launch::deadline::cancel(&engine, app_id, reason))
+    }
+
+    fn stand_down(&self, app_id: &str) -> bool {
+        (self.engine)().is_some_and(|engine| {
+            gamelib_engine::launch::deadline::stand_down_without_monitor(&engine, app_id)
+        })
+    }
+}
+
+/// [`SessionDialogs`] over the engine's refused-launch dialog (96.2-10): the catalogue copy rendered as plain text in the
+/// profile's language (the install context's catalogue, the one every bridge copy uses, G-95.2-3: the engine context's own
+/// catalogue is empty), then `show_engine_dialog` for the OS notification, the window raise and the in-app dialog. A
+/// copy the catalogue lacks falls back to its inline English default. Nothing is shown before the engine context exists.
+/// The dialog's ack task needs a runtime, so the caller is a session task.
+struct ShellSessionDialogs {
+    engine: EngineLookup,
+    catalog: Box<dyn Fn() -> Option<Arc<gamelib_i18n::Catalog>> + Send + Sync>,
+}
+
+impl ShellSessionDialogs {
+    fn production() -> ShellSessionDialogs {
+        ShellSessionDialogs {
+            engine: Box::new(|| engine_dispatch::engine_ctx().cloned()),
+            catalog: Box::new(|| steaminstall_dispatch::op_ctx().map(|ctx| ctx.catalog)),
+        }
+    }
+}
+
+/// The inline English default of a session copy key: what the catalogue answers when it lacks the key.
+fn session_copy_default(key: &str) -> &str {
+    use gamelib_steambridge::session::effects::{
+        DIDNT_START_BODY_DEFAULT, DIDNT_START_BODY_KEY, DIDNT_START_TITLE_DEFAULT,
+        DIDNT_START_TITLE_KEY, EXITED_BEFORE_START_BODY_DEFAULT, EXITED_BEFORE_START_BODY_KEY,
+    };
+    match key {
+        DIDNT_START_TITLE_KEY => DIDNT_START_TITLE_DEFAULT,
+        DIDNT_START_BODY_KEY => DIDNT_START_BODY_DEFAULT,
+        EXITED_BEFORE_START_BODY_KEY => EXITED_BEFORE_START_BODY_DEFAULT,
+        other => other,
+    }
+}
+
+impl SessionDialogs for ShellSessionDialogs {
+    fn show(
+        &self,
+        app_id: &str,
+        kind: &str,
+        title_key: &str,
+        body_key: &str,
+        params: &serde_json::Map<String, Value>,
+    ) {
+        use gamelib_engine::launch::dialogs::{show_engine_dialog, Notice};
+        let Some(engine) = (self.engine)() else {
+            return;
+        };
+        let catalog = (self.catalog)().unwrap_or_default();
+        let none = serde_json::Map::new();
+        let title = catalog.t_unescaped(title_key, session_copy_default(title_key), &none);
+        let body = catalog.t_unescaped(body_key, session_copy_default(body_key), params);
+        show_engine_dialog(
+            &engine,
+            &Notice {
+                key: app_id,
+                title: &title,
+                body: &body,
+                tag: kind,
+            },
+        );
+    }
+}
+
+/// [`WindowRaiser`] over `gamelib-launch`'s `raise_wine_window` (96.2-10): the raise (up to twelve attempts, then a
+/// settle re-raise) runs as a task of its own on the session runtime, holding the launch context's `wine-window-raise`
+/// registrant and ending on the shutdown token. Nothing happens before the launch context exists. Best effort: it never
+/// fails and never blocks the monitor.
+struct ShellWindowRaiser {
+    launch: LaunchLookup,
+}
+
+impl WindowRaiser for ShellWindowRaiser {
+    fn raise(&self, _app_id: &str, target: &RaiseTarget) {
+        use gamelib_launch::raise::{raise_wine_window, RaiseArgs};
+        let Some(launch) = (self.launch)() else {
+            return;
+        };
+        let args = RaiseArgs {
+            context: target.context.clone(),
+            pids: Some(target.pids.clone()),
+            process_names: Some(target.process_names.clone()),
+        };
+        // The answer (a future of the task's end) is not read: the raise is fire and forget.
+        let _ = gamelib_steambridge::session::runtime::spawn_joined(async move {
+            raise_wine_window(&launch, args).await;
+        });
+    }
+}
+
+/// [`PlaySessions`] over `gamelib-launch`'s runs-for-me record (96.2-10): a session of at least the monitor's threshold
+/// makes an unset game `auto` and pushes `runsForMeChanged`; a game the user chose is never changed. macOS only (the
+/// record's own rule). Nothing happens before the launch context exists, and a store that refuses is the record's own
+/// fixed warning, never a failed stop.
+struct ShellPlaySessions {
+    launch: LaunchLookup,
+}
+
+impl PlaySessions for ShellPlaySessions {
+    fn record(&self, app_id: &str, duration_ms: u64) {
+        use gamelib_launch::funnel::playtime::record_play_session;
+        use gamelib_launch::runner::RunnerName;
+        let Some(launch) = (self.launch)() else {
+            return;
+        };
+        let elapsed = i64::try_from(duration_ms).unwrap_or(i64::MAX);
+        record_play_session(
+            &launch,
+            app_id,
+            RunnerName::Steam,
+            elapsed,
+            launch.engine.platform,
+        );
+    }
+}
+
+/// [`ProcessLister`] over the engine's `ps` listing with its `pgrep` fallback (96.2-10), through the engine context's
+/// spawn seam (`SpecProcRunner` in the shell, so each listing is a registered, reaped child). The listing is polled by
+/// the monitor's task on the session runtime. A failure of both is the fixed `listing-unavailable` word; the text of the
+/// failure is dropped (a listing is every process's command line, T-28-04).
+struct ShellProcessLister {
+    engine: EngineLookup,
+}
+
+impl ProcessLister for ShellProcessLister {
+    fn list(&self) -> gamelib_core::process::BoxFuture<Result<String, &'static str>> {
+        let engine = (self.engine)();
+        Box::pin(async move {
+            let Some(engine) = engine else {
+                return Err(gamelib_steambridge::session::ports::LISTING_UNAVAILABLE);
+            };
+            gamelib_engine::launch::process_listing::list_processes(&engine)
+                .await
+                .map_err(|_| gamelib_steambridge::session::ports::LISTING_UNAVAILABLE)
+        })
+    }
+}
+
 /// The session context (96.2-10) over `frontend` and the user's `home`. Pure: every port is a handle that does nothing
 /// until a launch uses it, no file is read, no task starts, no runtime is built (the session runtime is built on the
 /// first session task, never at boot) and nothing is spawned. The contexts the ports need (launch, engine, helper,
@@ -894,6 +1080,17 @@ fn session_ctx_over(frontend: Arc<dyn Frontend>, home: &Path) -> SessionCtx {
         .with_helper(Arc::new(ProdHelperControl::new(global().clone())))
         .with_bottle(Arc::new(ProdBottleControl::new(global().clone())))
         .with_redist(Arc::new(ProdRedistRun))
+        .with_deadline(Arc::new(ShellSessionDeadline::production()))
+        .with_dialogs(Arc::new(ShellSessionDialogs::production()))
+        .with_raiser(Arc::new(ShellWindowRaiser {
+            launch: Box::new(|| launch_dispatch::launch_ctx().cloned()),
+        }))
+        .with_plays(Arc::new(ShellPlaySessions {
+            launch: Box::new(|| launch_dispatch::launch_ctx().cloned()),
+        }))
+        .with_lister(Arc::new(ShellProcessLister {
+            engine: Box::new(|| engine_dispatch::engine_ctx().cloned()),
+        }))
         .with_wine(Arc::new(ShellWineLaunch::production()))
         .with_sidecar(Arc::new(ShellSidecarFrames))
 }
@@ -3303,12 +3500,16 @@ mod session_tests {
         }
     }
 
-    /// A launch context over `root` on Linux, its log sink `log`.
-    pub(super) fn launch_over(root: &Path, log: Arc<Recorded>) -> Arc<LaunchCtx> {
-        let engine = Arc::new(EngineCtx::new(
+    /// A shared engine context over `root` on `platform`, with the sinks a test hands it.
+    pub(super) fn engine_on(
+        root: &Path,
+        platform: Platform,
+        configure: impl FnOnce(EngineCtx) -> EngineCtx,
+    ) -> Arc<EngineCtx> {
+        configure(EngineCtx::new(
             Arc::new(StoreHost::new()),
             Arc::new(SystemClock),
-            Platform::Linux,
+            platform,
             EnginePaths {
                 app_folder: root.to_path_buf(),
                 user_data: root.to_path_buf(),
@@ -3317,7 +3518,16 @@ mod session_tests {
                 temp: root.join("temp"),
             },
             Shutdown::new(),
-        ));
+        ))
+        .share()
+    }
+
+    /// A launch context over `engine`, its log sink `log`.
+    pub(super) fn launch_over_engine(
+        root: &Path,
+        engine: Arc<EngineCtx>,
+        log: Arc<Recorded>,
+    ) -> Arc<LaunchCtx> {
         let knownfix = Arc::new(KnownFixCtx::new(
             engine.clone(),
             None,
@@ -3340,6 +3550,11 @@ mod session_tests {
             Arc::new(ReqwestHttp::new()),
         ));
         Arc::new(LaunchCtx::new(engine, knownfix, wine, info).with_log_sink(log))
+    }
+
+    /// A launch context over `root` on Linux, its log sink `log`.
+    pub(super) fn launch_over(root: &Path, log: Arc<Recorded>) -> Arc<LaunchCtx> {
+        launch_over_engine(root, engine_on(root, Platform::Linux, |e| e), log)
     }
 
     #[cfg(unix)]
@@ -3525,5 +3740,283 @@ mod session_tests {
         assert!(gamelib_steambridge::session::install(ctx()));
         assert!(!gamelib_steambridge::session::install(ctx()));
         gamelib_steambridge::session::reset_for_test();
+    }
+
+    /// Records what the engine's UI is asked for, in order.
+    #[derive(Default)]
+    struct RecordedUi(Mutex<Vec<String>>);
+
+    impl gamelib_engine::sinks::EngineUi for RecordedUi {
+        fn notify(&self, title: &str, body: &str) {
+            self.0
+                .lock()
+                .unwrap()
+                .push(format!("notify {title}|{body}"));
+        }
+        fn show_dialog(&self, title: &str, body: &str, kind: &str, _ack_id: &str) -> bool {
+            self.0
+                .lock()
+                .unwrap()
+                .push(format!("dialog {kind} {title}|{body}"));
+            true
+        }
+        fn raise_main_window(&self) {
+            self.0.lock().unwrap().push("raise".to_string());
+        }
+        fn send_to_sidecar(&self, channel: &str, _args: Vec<Value>) {
+            self.0.lock().unwrap().push(format!("sidecar {channel}"));
+        }
+    }
+
+    /// A spawn seam that answers `ps` with `listing` (when it has one) and fails every other program.
+    struct ScriptedPs(Option<&'static str>);
+
+    impl gamelib_core::process::SpecRunner for ScriptedPs {
+        fn run(
+            &self,
+            spec: gamelib_core::process::ProcSpec,
+            _on_line: Option<gamelib_core::process::LineSink>,
+        ) -> gamelib_core::process::BoxFuture<gamelib_core::process::SpecOutput> {
+            let out = match (spec.program.as_str(), self.0) {
+                ("ps", Some(listing)) => gamelib_core::process::SpecOutput {
+                    code: Some(0),
+                    stdout: listing.to_string(),
+                    ..Default::default()
+                },
+                _ => gamelib_core::process::SpecOutput::default(),
+            };
+            Box::pin(async move { out })
+        }
+    }
+
+    fn engine_lookup(engine: &Arc<EngineCtx>) -> EngineLookup {
+        let engine = Arc::clone(engine);
+        Box::new(move || Some(Arc::clone(&engine)))
+    }
+
+    /// Runs `work` on the session runtime from a plain test thread, as a session task would be.
+    fn on_session<T>(work: impl std::future::Future<Output = T>) -> T {
+        gamelib_steambridge::session::runtime::runtime()
+            .expect("the session runtime builds")
+            .block_on(work)
+    }
+
+    /// Waits up to five seconds for `done`.
+    fn wait_for(what: &str, done: impl Fn() -> bool) {
+        let until = Instant::now() + Duration::from_secs(5);
+        while !done() {
+            assert!(Instant::now() < until, "never happened: {what}");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// 96.2-10: the production deadline arms an `Effect` deadline on the engine context for the engine's 180 s. A test
+    /// shortens the delay: the effect runs once when the timer fires and never after a cancel or a stand-down, and a key
+    /// the engine refuses or a missing engine context is a fixed word.
+    #[test]
+    fn the_production_deadline_arms_an_effect_on_the_engine_and_a_cancel_stops_it() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        assert_eq!(
+            ShellSessionDeadline::production().delay,
+            Duration::from_secs(180)
+        );
+
+        let home = FakeHome::new("steambridge-deadline-");
+        let engine = engine_on(home.root(), Platform::Linux, |e| e);
+        let port = ShellSessionDeadline {
+            engine: engine_lookup(&engine),
+            delay: Duration::from_millis(60),
+        };
+        let fired = Arc::new(AtomicUsize::new(0));
+        let effect = || -> Box<dyn Fn() + Send + Sync> {
+            let fired = Arc::clone(&fired);
+            Box::new(move || {
+                fired.fetch_add(1, Ordering::SeqCst);
+            })
+        };
+
+        on_session(async { port.arm("206060", effect()).expect("armed") });
+        wait_for("the effect", || fired.load(Ordering::SeqCst) == 1);
+        std::thread::sleep(Duration::from_millis(200));
+        assert_eq!(fired.load(Ordering::SeqCst), 1, "the effect runs once");
+        assert!(
+            !port.cancel("206060", CancelReason::FirstMatch),
+            "none left"
+        );
+
+        let long = ShellSessionDeadline {
+            engine: engine_lookup(&engine),
+            delay: Duration::from_millis(250),
+        };
+        on_session(async { long.arm("206060", effect()).expect("armed") });
+        assert!(long.cancel("206060", CancelReason::FirstMatch));
+        assert!(!long.cancel("206060", CancelReason::FirstMatch));
+        on_session(async { long.arm("206060", effect()).expect("armed") });
+        assert!(long.stand_down("206060"));
+        std::thread::sleep(Duration::from_millis(450));
+        assert_eq!(
+            fired.load(Ordering::SeqCst),
+            1,
+            "a cancelled or stood-down deadline never fires"
+        );
+
+        assert_eq!(
+            on_session(async { port.arm("not an engine key", effect()) }),
+            Err("bad-args".to_string())
+        );
+        let none = ShellSessionDeadline {
+            engine: Box::new(|| None),
+            delay: Duration::from_millis(60),
+        };
+        assert_eq!(
+            none.arm("206060", effect()),
+            Err("engine:not-ready".to_string())
+        );
+        assert!(!none.cancel("206060", CancelReason::Superseded));
+        assert!(!none.stand_down("206060"));
+    }
+
+    /// 96.2-10: the production dialog renders `didntStart` with `{ title, seconds: 180 }` in the profile language through
+    /// `show_engine_dialog` (a notification, a raise and the in-app dialog), falls back to the inline English when the
+    /// catalogue lacks the copy, and shows nothing before the engine context exists.
+    #[test]
+    fn the_production_dialog_renders_the_profile_language_copy_through_the_engine_dialog() {
+        use gamelib_steambridge::session::effects::{
+            DIDNT_START_BODY_KEY, DIDNT_START_KIND, DIDNT_START_TITLE_KEY,
+        };
+        let home = FakeHome::new("steambridge-dialog-");
+        let root = home.root().to_path_buf();
+        std::fs::create_dir_all(root.join("locales").join("fr")).unwrap();
+        std::fs::write(
+            root.join("locales").join("fr").join("gamelib.json"),
+            r#"{"steam":{"engine":{"didntStart":{"title":"Jeu non demarre","body":"{{title}} n'a pas demarre en {{seconds}} secondes."}}}}"#,
+        )
+        .unwrap();
+        let french = Arc::new(gamelib_i18n::Catalog::load(&root.join("locales"), "fr"));
+        let mut params = serde_json::Map::new();
+        params.insert("title".to_string(), json!("Half-Life"));
+        params.insert("seconds".to_string(), json!(180));
+
+        let show = |catalog: Option<Arc<gamelib_i18n::Catalog>>| -> Vec<String> {
+            let ui = Arc::new(RecordedUi::default());
+            let engine = engine_on(&root, Platform::Linux, |e| e.with_ui(ui.clone()));
+            let port = ShellSessionDialogs {
+                engine: engine_lookup(&engine),
+                catalog: Box::new(move || catalog.clone()),
+            };
+            on_session(async {
+                port.show(
+                    "206060",
+                    DIDNT_START_KIND,
+                    DIDNT_START_TITLE_KEY,
+                    DIDNT_START_BODY_KEY,
+                    &params,
+                )
+            });
+            let events = ui.0.lock().unwrap().clone();
+            events
+        };
+        assert_eq!(
+            show(Some(french)),
+            [
+                "notify Jeu non demarre|Half-Life n'a pas demarre en 180 secondes.",
+                "raise",
+                "dialog MESSAGE Jeu non demarre|Half-Life n'a pas demarre en 180 secondes."
+            ]
+        );
+        let english = show(None);
+        assert_eq!(
+            english[0],
+            "notify Game didn't start|Half-Life did not start within 180 seconds, so GameLib stopped it. Check the launch log (Settings > Logs) and this game's known fixes."
+        );
+        assert_eq!(
+            english.len(),
+            3,
+            "the notification, the raise and the dialog"
+        );
+
+        let before_engine = ShellSessionDialogs {
+            engine: Box::new(|| None),
+            catalog: Box::new(|| None),
+        };
+        before_engine.show("206060", "didnt-start", "k", "k", &params);
+    }
+
+    /// 96.2-10: the production play-session port records a long session as `auto` for an unset game (macOS only, the
+    /// record's rule) and a short one not at all, and the raiser and the record do nothing before the launch context.
+    #[test]
+    fn the_production_play_sessions_record_a_long_session_and_the_ports_wait_for_the_launch_context(
+    ) {
+        use gamelib_launch::funnel::playtime::{CtxRunsForMe, RunsForMeIo};
+        let home = FakeHome::new("steambridge-plays-");
+        let root = home.root().to_path_buf();
+        std::fs::create_dir_all(&root).unwrap();
+        let launch = launch_over_engine(
+            &root,
+            engine_on(&root, Platform::Mac, |e| e),
+            Arc::new(Recorded::default()),
+        );
+        let plays = ShellPlaySessions {
+            launch: Box::new({
+                let launch = Arc::clone(&launch);
+                move || Some(Arc::clone(&launch))
+            }),
+        };
+        let games = || CtxRunsForMe::new(&launch).read_games().unwrap();
+        plays.record("206060", 59_999);
+        assert_eq!(games(), json!({}), "a short session records nothing");
+        plays.record("206060", 90_000);
+        assert_eq!(games(), json!({ "206060_steam": "auto" }));
+
+        let raiser = ShellWindowRaiser {
+            launch: Box::new({
+                let launch = Arc::clone(&launch);
+                move || Some(Arc::clone(&launch))
+            }),
+        };
+        let target = RaiseTarget {
+            context: "bridge:206060".to_string(),
+            pids: Vec::new(),
+            process_names: Vec::new(),
+        };
+        // No pid and no name: the raise ends at once, whatever the platform.
+        raiser.raise("206060", &target);
+
+        let waiting = ShellWindowRaiser {
+            launch: Box::new(|| None),
+        };
+        waiting.raise("206060", &target);
+        ShellPlaySessions {
+            launch: Box::new(|| None),
+        }
+        .record("206060", 90_000);
+    }
+
+    /// 96.2-10: the production lister answers the engine's `ps` listing through the engine context's spawn seam, and a
+    /// failure of both listings (or no engine context) is the fixed `listing-unavailable` word.
+    #[test]
+    fn the_production_lister_answers_the_engines_ps_listing_and_a_fixed_word_on_failure() {
+        use gamelib_steambridge::session::ports::LISTING_UNAVAILABLE;
+        let home = FakeHome::new("steambridge-lister-");
+        let root = home.root().to_path_buf();
+        let lister_over = |runner: ScriptedPs| -> ShellProcessLister {
+            let engine = engine_on(&root, Platform::Linux, |e| e.with_proc(Arc::new(runner)));
+            ShellProcessLister {
+                engine: engine_lookup(&engine),
+            }
+        };
+        let listing = "  41 /games/x.exe\n";
+        assert_eq!(
+            on_session(lister_over(ScriptedPs(Some(listing))).list()),
+            Ok(listing.to_string())
+        );
+        assert_eq!(
+            on_session(lister_over(ScriptedPs(None)).list()),
+            Err(LISTING_UNAVAILABLE)
+        );
+        let none = ShellProcessLister {
+            engine: Box::new(|| None),
+        };
+        assert_eq!(on_session(none.list()), Err(LISTING_UNAVAILABLE));
     }
 }

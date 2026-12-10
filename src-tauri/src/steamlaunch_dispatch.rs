@@ -7,9 +7,12 @@
 //! vetted `steam://` opener, the OS notification, the Steam window raise, the online monitor, the engine's
 //! ops, the bottle monitors and the authenticated-session lease. Two are stated limits, not stubs that pass:
 //!
-//! - **The bottle monitors** ([`NoLiveBottleMonitors`]) answer "none live". The monitors are the sidecar's
-//!   (`bottleProcessMonitor.ts`), with no Rust source to read; the route then reads the bottle's own facts.
-//!   The TS router (90.2-24) checks its own monitor phase before it asks (carry-forward).
+//! - **The bottle monitors** ([`SessionBottleMonitors`]) answer a bridged app's phase from the Rust session registry
+//!   (96.2-10, the 96.1 carry-forward e): `starting` while the session's game is being started and `running` once
+//!   it is, `None` before its monitor starts and for any app the registry does not hold. The bottled-Steam monitors
+//!   are still the sidecar's (`bottleProcessMonitor.ts`) and answer "none live" from here until 96.3 moves them;
+//!   the route then reads the bottle's own facts. The TS router (90.2-24) checks its own monitor phase before it
+//!   asks (carry-forward).
 //! - **The app-runtime bus** ([`LaunchFrontend::bus`]) is dropped: no listener of the bus's
 //!   `gameStatusUpdate` exists in the sidecar, and the frame half reaches the renderer.
 //!
@@ -144,12 +147,33 @@ impl EngineOps for LaunchEngine {
     }
 }
 
-/// The bottle monitors live in the sidecar with no Rust source (module doc): none is live from here.
-struct NoLiveBottleMonitors;
+/// Where [`SessionBottleMonitors`] finds the session context at every question.
+type SessionLookup =
+    Box<dyn Fn() -> Option<Arc<gamelib_steambridge::session::SessionCtx>> + Send + Sync>;
 
-impl BottleMonitors for NoLiveBottleMonitors {
-    fn phase(&self, _app_id: &str) -> Option<String> {
-        None
+/// The bridged sessions' monitors, answered from the Rust session registry (96.2-10, the 96.1 carry-forward e): an
+/// app with a live session whose monitor has started answers its phase (`starting`, `running`); one still launching, one
+/// the registry does not hold (a bottled-Steam app, whose monitors are the sidecar's until 96.3) and a question before
+/// the session context is installed all answer none. A lookup and a lock, so it is safe on any thread.
+struct SessionBottleMonitors {
+    session: SessionLookup,
+}
+
+impl SessionBottleMonitors {
+    /// The production monitors: the session context the boot installed.
+    fn production() -> SessionBottleMonitors {
+        SessionBottleMonitors {
+            session: Box::new(gamelib_steambridge::session::current),
+        }
+    }
+}
+
+impl BottleMonitors for SessionBottleMonitors {
+    fn phase(&self, app_id: &str) -> Option<String> {
+        (self.session)()?
+            .registry
+            .monitor_phase(app_id)
+            .map(str::to_string)
     }
 }
 
@@ -283,7 +307,7 @@ pub(crate) fn install_steamlaunch(app: &AppHandle, user_data: &Path) -> bool {
             steam_window: Arc::new(LaunchSteamWindow),
             network: Arc::new(LaunchNetwork),
             engine: Arc::new(LaunchEngine),
-            monitors: Arc::new(NoLiveBottleMonitors),
+            monitors: Arc::new(SessionBottleMonitors::production()),
             lease: Arc::new(ServicesAuthLease),
         },
         contexts: ShellContexts {
@@ -2342,5 +2366,54 @@ mod tests {
         no_path.settings = Some(json!({ "enableSteamNativeDelete": true }));
         assert_eq!(run(no_path), closed_delete_route());
         assert_eq!(registry.in_flight(), 0);
+    }
+
+    /// 96.2-10 (the 96.1 carry-forward e): the route's bottle monitors answer a bridged app's phase from the session
+    /// registry instead of "none live". `starting` while the session's game is being started, `running` once it is, none
+    /// while it is only launching, none for an app the registry does not hold (a bottled-Steam app) and none before the
+    /// session context is installed.
+    #[test]
+    fn the_route_monitors_answer_a_bridged_apps_phase_from_the_session_registry() {
+        use gamelib_steambridge::bottle::BottleFacts;
+        use gamelib_steambridge::session::registry::Phase;
+        use gamelib_steambridge::session::SessionCtx;
+
+        let ctx = Arc::new(SessionCtx::new(Shutdown::new()));
+        let monitors = SessionBottleMonitors {
+            session: Box::new({
+                let ctx = Arc::clone(&ctx);
+                move || Some(Arc::clone(&ctx))
+            }),
+        };
+        assert_eq!(monitors.phase("206060"), None, "no session yet");
+
+        let generation = ctx
+            .registry
+            .begin(
+                &ctx.shutdown,
+                "206060",
+                "GameLibSteamBridge-206060",
+                BottleFacts::default(),
+            )
+            .generation;
+        assert_eq!(monitors.phase("206060"), None, "launching: no monitor yet");
+        assert!(ctx
+            .registry
+            .set_phase("206060", generation, Phase::Starting));
+        assert_eq!(monitors.phase("206060").as_deref(), Some("starting"));
+        assert!(ctx.registry.set_phase("206060", generation, Phase::Running));
+        assert_eq!(monitors.phase("206060").as_deref(), Some("running"));
+        assert_eq!(
+            monitors.phase("300"),
+            None,
+            "a bottled-Steam app is not in the registry"
+        );
+
+        let before_boot = SessionBottleMonitors {
+            session: Box::new(|| None),
+        };
+        assert_eq!(before_boot.phase("206060"), None);
+        assert!(ctx.registry.end_if_current("206060", generation).is_some());
+        assert_eq!(monitors.phase("206060"), None, "an ended session is gone");
     }
 }
