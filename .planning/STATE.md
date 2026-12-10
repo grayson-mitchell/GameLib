@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "91.2"
 current_phase_name: Epic stub cut-over, TS deletion and the live gate
 status: executing
-stopped_at: Completed 91.2-20-PLAN.md
-last_updated: "2026-12-10T11:26:54.379Z"
+stopped_at: Completed 91.2-21-PLAN.md
+last_updated: "2026-12-10T12:46:04.935Z"
 last_activity: 2026-12-10
-last_activity_desc: Plan 91.2-20 complete (the Windows move reads robocopy's exit code by its bits, copies with /E and never purges the destination, and sends bytes and an ETA in its progress; the live Windows check is Phase 99's); plan 91.2-19 complete (a finished install and repair log their end, the MemoryError retry reads the failed run's stderr and carries the Installing prefix); plan 91.2-18 complete (the extra-info slug encoded per segment, a non-text pageSlug refused, the GameLib User-Agent on the store-content GET)
-state_head: 0a42b323dc95afcebfc97e5d23fb81941ced7b01
+last_activity_desc: Plan 91.2-21 complete (an empty or dotted metadata file name adds no app, installed.json is read as an object only and the installed record wins, an empty releaseInfo keeps its title, a Mac title reads its cloud save folder before install and the store url drops ( ) and |; four library delta keys, four todos closed); plan 91.2-20 complete (the Windows move reads robocopy's exit code by its bits, copies with /E and never purges the destination, and sends bytes and an ETA in its progress; the live Windows check is Phase 99's); plan 91.2-19 complete (a finished install and repair log their end, the MemoryError retry reads the failed run's stderr and carries the Installing prefix); plan 91.2-18 complete (the extra-info slug encoded per segment, a non-text pageSlug refused, the GameLib User-Agent on the store-content GET)
+state_head: a00ad30188b0004d571e52aaee7f61453c415c48
 progress:
   total_phases: 30
   completed_phases: 24
   total_plans: 552
-  completed_plans: 536
+  completed_plans: 537
   percent: 80
 ---
 
@@ -77,9 +77,9 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 91.2 (Epic stub cut-over, TS deletion and the live gate) — EXECUTING
-Plan: 21 of 31
-Status: Executing Phase 91.2 (plans 01-20, 28 and 29 complete)
-Last activity: 2026-12-10 — Plan 91.2-20 complete (the Windows move reads robocopy's exit code by its bits, copies with /E and never purges the destination, and sends bytes and an ETA in its progress; the live Windows check is Phase 99's); plan 91.2-19 complete (a finished install and repair log their end, the MemoryError retry reads the failed run's stderr and carries the Installing prefix); plan 91.2-18 complete (the extra-info slug encoded per segment, a non-text pageSlug refused, the GameLib User-Agent on the store-content GET); plan 91.2-17 complete (the eight legendary progress todos fixed with golden/progress deltas); plan 91.2-15 complete (the six source-text gates agree with the deletion; full jest green; wave H CI equals wave G)
+Plan: 22 of 31
+Status: Executing Phase 91.2 (plans 01-21, 28 and 29 complete)
+Last activity: 2026-12-10 — Plan 91.2-21 complete (an empty or dotted metadata file name adds no app, installed.json is read as an object only and the installed record wins, an empty releaseInfo keeps its title, a Mac title reads its cloud save folder before install and the store url drops ( ) and |; four library delta keys, four todos closed); plan 91.2-20 complete (the Windows move reads robocopy's exit code by its bits, copies with /E and never purges the destination, and sends bytes and an ETA in its progress; the live Windows check is Phase 99's); plan 91.2-19 complete (a finished install and repair log their end, the MemoryError retry reads the failed run's stderr and carries the Installing prefix); plan 91.2-18 complete (the extra-info slug encoded per segment, a non-text pageSlug refused, the GameLib User-Agent on the store-content GET); plan 91.2-17 complete (the eight legendary progress todos fixed with golden/progress deltas); plan 91.2-15 complete (the six source-text gates agree with the deletion; full jest green; wave H CI equals wave G)
 Progress: [███████████████████░] 334/344 plans ([████████░░] 80%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -787,6 +787,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 91.2 P18 | 75min | 2 tasks | 5 files |
 | Phase 91.2 P19 | 90min | 2 tasks | 7 files |
 | Phase 91.2 P20 | 2h | 3 tasks | 4 files |
+| Phase 91.2 P21 | 1h40m | 3 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -1879,6 +1880,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 91.2]: 91.2-18: a non-text pageSlug skips the store-content request (title slug kept for the sandbox query); a slug refused by encode_slug_path logs once and falls to the sandbox query
 - [Phase 91.2]: 91.2-19: the MemoryError retry reads the child's stderr through a sink wrapper (MemoryErrorWatch), not a new ExecResult field; an abort is never retried
 - [Phase 91.2]: 91.2-20: a failed robocopy answers 'robocopy exited with code N' (not its stderr, which is usually empty); the move size walk is a MoveSpawner::tree_size method, capped, no symlinks, stopped on drop
+- [Phase 91.2]: 91.2-21: the Mac cloud save folder follows the title's effective platform (an install decides by its own platform; a not-installed title uses a Mac host plus a listed Mac release)
+- [Phase 91.2]: 91.2-21: installed.json that is valid JSON but not an object reads as no installs with one warning, not as a corrupted file
 
 ### Pending Todos
 
@@ -2333,8 +2336,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-10T11:26:41.499Z
-Stopped at: Completed 91.2-20-PLAN.md
+Last session: 2026-12-10T12:45:52.056Z
+Stopped at: Completed 91.2-21-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
