@@ -684,8 +684,9 @@ describe('gamelib-steambridge source rules (Rust shutdown contract, D-19)', () =
     // Six .rs files under src/ at 95-04 (2026-12-08): lib, ops, ports, prod, verdict, launch_exe. 95.1-19 (2026-12-09)
     // re-measured 16 (the 12 top-level files plus `redist/{mod,pure,ledger,run}.rs`) and raised the floor to it. 95.2-16
     // (2026-12-09) re-measured 22 (those 16 plus `install/{mod,ports,root,flow,finish,test_fakes}.rs`) and raised the
-    // floor to it. Never lower.
-    assertAtOrAboveFloor('steambridge crate src files', crateFiles.length, 22)
+    // floor to it. 96.1-02 (2026-12-10) re-measured 47 (every `.rs` under `src/` after the helper, maintenance, flight and
+    // `bottle/{mod,guard,session_end}.rs` modules landed) and raised the floor to it. Never lower.
+    assertAtOrAboveFloor('steambridge crate src files', crateFiles.length, 47)
     for (const m of ['lib.rs', 'ops.rs', 'launch_exe.rs', 'install/flow.rs'])
       expect(crateFiles.some((f) => f.endsWith(`/src/${m}`))).toBe(true)
   })
@@ -752,5 +753,80 @@ describe('gamelib-steambridge source rules (Rust shutdown contract, D-19)', () =
         '//! Never std::process::Command or Command::new( here\n/// no libc::kill, no PR_SET_PDEATHSIG\n/* remove_dir_all */'
       )
     ).toEqual([])
+  })
+})
+
+/**
+ * 96.1-02 (OD-1, SC2): the bottle module spawns, kills and deletes nothing itself. SC2's "same primitives" reading is
+ * that the Stop and the end-of-session kill reuse the engine primitives the removal core uses: the kill, the reap, the
+ * create and the delete are the engine's existing ops, reached as strings through `BridgeEngine::op`. A `ProcSpec`, a
+ * `gamelib_proc` import, a `spawn_helper` call, a `ProcRunner` or a file removal written under `src/bottle/` would be a
+ * second implementation of what the engine already does (RESEARCH Pitfall 6), so it turns this gate red. Scanned comments
+ * stripped over `gamelib-steambridge/src/bottle` only; the crate-wide rules above still hold for it too.
+ */
+const BOTTLE_FORBIDDEN: readonly Forbidden[] = [
+  { name: 'ProcSpec', re: /\bProcSpec\b/ },
+  { name: 'gamelib_proc', re: /\bgamelib_proc\b/ },
+  { name: 'spawn_helper', re: /\bspawn_helper\b/ },
+  { name: 'ProcRunner', re: /\bProcRunner\b/ },
+  { name: 'remove_tree', re: /\bremove_tree\b/ },
+  { name: 'std::fs::remove_', re: /\bstd::fs::remove_/ },
+  { name: 'fs::remove_ (after use std::fs)', re: /\bfs::remove_/ },
+  {
+    name: 'std::fs import of remove_',
+    re: /\bstd::fs::\{[^}]*\bremove_/
+  }
+]
+
+const bottleHits = (src: string): string[] => {
+  const code = stripComments(src)
+  return BOTTLE_FORBIDDEN.filter(({ re }) => re.test(code)).map(
+    ({ name }) => name
+  )
+}
+
+describe('gamelib-steambridge bottle module rules (OD-1, SC2)', () => {
+  const bottleFiles: string[] = []
+  walk(join(ROOT, CRATE, 'src', 'bottle'), bottleFiles)
+
+  it('nothing under src/bottle names a spawn seam, a hand-rolled kill or a file removal (comments stripped)', () => {
+    const hits: string[] = []
+    for (const f of bottleFiles) {
+      for (const h of bottleHits(readFileSync(f, 'utf8')))
+        hits.push(`${relative(ROOT, f)}: ${h}`)
+    }
+    expect(hits).toEqual([])
+  })
+
+  it('anti-vacuity: the bottle walk read at least 3 files, the guard and the one session end among them', () => {
+    // 96.1-02 (2026-12-10): `bottle/{mod,guard,session_end}.rs`, three files. Never lower.
+    assertAtOrAboveFloor('steambridge bottle src files', bottleFiles.length, 3)
+    for (const m of ['mod.rs', 'guard.rs', 'session_end.rs'])
+      expect(bottleFiles.some((f) => f.endsWith(`/src/bottle/${m}`))).toBe(true)
+  })
+
+  it('the bottle scan can fail: each planted token fires in code, the same in a comment does not', () => {
+    const planted: ReadonlyArray<readonly [string, string]> = [
+      ['ProcSpec', 'let spec = ProcSpec::new("wineserver", bin);'],
+      ['gamelib_proc', 'use gamelib_proc::SpawnClass;'],
+      ['spawn_helper', 'let child = spawn_helper(spec)?;'],
+      ['ProcRunner', 'fn run(r: &dyn ProcRunner) {}'],
+      ['remove_tree', 'remove_tree(&dir)?;'],
+      ['std::fs::remove_', 'std::fs::remove_dir(&dir)?;'],
+      ['fs::remove_ (after use std::fs)', 'fs::remove_file(&marker)?;'],
+      ['std::fs import of remove_', 'use std::fs::{read, remove_file};']
+    ]
+    for (const [name, code] of planted) {
+      expect(bottleHits(code)).toContain(name)
+      expect(bottleHits(`// ${code}\n/// ${code}\n//! ${code}`)).toEqual([])
+      expect(bottleHits(`/* ${code} */`)).toEqual([])
+    }
+    // Legal shapes: an engine string op, and a guard that reads no file.
+    expect(
+      bottleHits(
+        'engine.op("engine_bottle_kill_wineserver", json!({ "bottleName": name }))'
+      )
+    ).toEqual([])
+    expect(bottleHits('let dir = bottle_dir(home, &name);')).toEqual([])
   })
 })
