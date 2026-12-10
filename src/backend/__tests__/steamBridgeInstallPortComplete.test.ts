@@ -387,6 +387,8 @@ const KEPT = [
   `${GOLDEN}/bottle_lifecycle/MANIFEST.json`,
   // The launch_flow golden family (96-20, 96-21, 96-22): the bridged Play's launch body (`launchBridgeGameBody`) recorded from the TS after the helper cutover, replayed by the 96.2 Rust launch op.
   `${GOLDEN}/launch_flow/MANIFEST.json`,
+  // The session_monitor golden family (96-23): the bridged session's process monitor and headless wineserver watch (`createBottleProcessMonitors`, kind `bridge`) recorded from the TS over a fake clock and a scripted `ps` listing, replayed by the 96.2 Rust monitor.
+  `${GOLDEN}/session_monitor/MANIFEST.json`,
   // The install-root vectors (95.2-03): `resolveInstallRoot`'s cases, recorded from the TS and replayed by the crate's `install/root.rs`.
   `${CRATE}/tests/fixtures/install_root/vectors.json`,
   // The reader vectors `steamBridgeScanReaders.oracle.test.ts` recorded from the TS (95-15): the interface-version and
