@@ -1,7 +1,8 @@
 //! Tauri-free Steam bridge install (Phase 95, STM-03).
 //!
 //! The bridge runs a Windows Steam game in a per-game CrossOver bottle with GameLib's own `steam_api`
-//! shim. Phases 95 to 97 move that path from TypeScript into this crate. 95-01 is the tracer: the `.bridge`
+//! shim. Phases 95 to 97 move that path from TypeScript into this crate, and Phase 96 also moves the bridge's
+//! native helper here ([`helper`]). 95-01 is the tracer: the `.bridge`
 //! verdict schema ([`verdict`]) moved here out of `gamelib-steamlaunch`, and one op,
 //! `steambridge_resolve_launch_exe` ([`launch_exe`]), runs end to end from a TS shim through the shell's
 //! `steambridge_dispatch` into [`ops::dispatch`].
@@ -22,6 +23,8 @@ pub mod coverage;
 pub mod drm_stamp;
 /// The bridge ops' one per-app flight table (95.3-06).
 pub mod flight;
+/// The native bridge helper: spawn, readiness, the other-session guard and the per-app registry (Phase 96, D-02).
+pub mod helper;
 /// The bridge install op, part by part (95.2): the install-root and bridge-mode derivations land first (95.2-03).
 pub mod install;
 /// Resolves a bridge title's Windows launch executable (95-01: the stored-target arm).
