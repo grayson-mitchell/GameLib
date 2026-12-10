@@ -2025,10 +2025,58 @@ Plans:
   3. The quit dialog's `isBridgeHosting` answer comes from Rust
   4. The helper TypeScript is deleted or reduced to thin `rustInvoke` shims tagged with a later sub-phase
 
-**Plans:** 0 plans
+**Plans:** 26 plans in 12 waves (planning decisions 2026-12-10: record -> port -> delete; two lanes, the TS recorders and the Rust helper, joined at the ops; the launch and session recorders run after the helper cutover so their goldens hold the Rust helper calls; bottled-Steam recording is 96.3's; every row still `deletedBy: 96` is re-dated to 96.4 as an upper bound)
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 96 to break down)
+**Wave 1**
+- [ ] 96-01-PLAN.md — Tracer: the 96 recording lane, the `helper_protocol` family from the real `protocol.ts`, the eight 96 live-gate tags
+- [ ] 96-02-PLAN.md — `gamelib-steambridge` `helper` module: wire codec, LISTEN/READY/INIT grammar, line relay, per-spawn secret, ports and slot
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 96-03-PLAN.md — The `helper_spawn` family: spawn, line rules, relay text and registry recorded from the real TS
+- [ ] 96-04-PLAN.md — The Rust registry, spawn and relay over `gamelib-proc` with a Registrant; `golden_helper_protocol`
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 96-05-PLAN.md — `ensureLaunchHelperReady` extracted; the `helper_ready` core arms recorded
+- [ ] 96-06-PLAN.md — `golden_helper_spawn`, the census relay contract, the bridge crate's `[Steam]` prefix and INFO lines
+- [ ] 96-07-PLAN.md — The Rust loopback probe, readiness machine, Steam wait and wait notice
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 96-08-PLAN.md — The rest of `helper_ready` recorded (Steam wait, offline, guard, reuse, pin, two at once)
+- [ ] 96-09-PLAN.md — The `other_session` family: the guard and the Play-here kick recorded
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 96-10-PLAN.md — The Rust other-session guard and kick; `golden_other_session`
+- [ ] 96-11-PLAN.md — The `bottle_lifecycle` family, first half (provision, reuse, stop, kills; sibling untouched)
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 96-12-PLAN.md — `golden_helper_ready`: every readiness case through the Rust machine and the real guard
+- [ ] 96-13-PLAN.md — Tracer: `steambridge_helper_hosting` and `_stop` on the wire, the helper context at boot, the sidecar-EOF stop
+- [ ] 96-14-PLAN.md — The `bottle_lifecycle` family, second half (end-session, discard, reap, settle, redist adapter)
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 96-15-PLAN.md — `steambridge_helper_ensure`, `steambridge_other_session` and `steambridge_play_here` on the wire
+- [ ] 96-16-PLAN.md — `shutdown_helper` (quit drains inside the budget) and `helper_real` (the real compiled helper, macOS)
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 96-17-PLAN.md — TS cutover: five shims (96.4/97/98), the launch, stops, DRM check, Play here and the quit dialog on Rust
+- [ ] 96-18-PLAN.md — The C helper's integration suite on a test-only codec and its own spawn
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [ ] 96-19-PLAN.md — The TS helper registry out of boot and the service types
+- [ ] 96-20-PLAN.md — The `launch_flow` family, first half (the launch body, D-06 inputs recorded as data)
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [ ] 96-21-PLAN.md — `helperProcess`, `helperSpawn`, `helperRegistry` and `protocol` TS deleted
+- [ ] 96-22-PLAN.md — The `launch_flow` family, second half (the wine launch, monitor callbacks, 87 56b-1)
+- [ ] 96-23-PLAN.md — The `session_monitor` family, first half (the bridge monitor and the headless watch)
+
+**Wave 11** *(blocked on Wave 10 completion)*
+- [ ] 96-24-PLAN.md — The guard, kick, pin, offline, wait-notice and Play-here TS deleted; the orphaned channels as a todo for 96.4
+- [ ] 96-25-PLAN.md — The `session_monitor` family, second half (the deadline and its effects, Stop)
+
+**Wave 12** *(blocked on Wave 11 completion)*
+- [ ] 96-26-PLAN.md — The 96 tag floors, every remaining 96 row re-dated to 96.4 with a census, the phase battery
 
 ### Phase 96.1: Bridge bottle lifecycle in Rust (INSERTED)
 
