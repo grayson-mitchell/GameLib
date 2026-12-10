@@ -1,0 +1,503 @@
+//! The per-appId registry of live bridged sessions (96.2-01, D-05: "the session registry").
+//!
+//! One record per appId, two appIds at once, no lock between them (D-51-01, D-51-03). The map holds a
+//! [`SessionRecord`] per appId, each with a [`Generation`] and the one `steambridge-session` [`Registrant`] the
+//! session holds on the app-wide shutdown for exactly as long as its record lives: taking, ending or superseding
+//! the record drops it.
+//!
+//! **Generations, never object identity (Pitfall 7).** Beginning a session for an appId that already has one
+//! supersedes it: the new record gets a new generation, and the old session's late end, phase change or pid record
+//! names the old generation, so [`Registry::is_current`] refuses it. Which session a late event belongs to is
+//! decided by the id alone, whatever order the two sessions' events arrive in.
+//!
+//! **The lock is never held across an await, a spawn, a sleep or an engine call.** Every method takes it, reads or
+//! edits the map, and lets go before it does anything else. In particular the [`Registrant`] of a record leaving
+//! the map is dropped after the lock is released (the drop takes the shutdown registry's own lock and wakes the
+//! drain), and the new session's [`Registrant`] is taken before the lock is.
+//!
+//! Secret hygiene (T-28-04): a record carries paths in its [`BottleFacts`], so neither it nor [`Ended`] derives a
+//! formatting trait.
+
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, MutexGuard};
+
+use gamelib_core::shutdown::{Registrant, Shutdown};
+use gamelib_proc::kill_tree::StampedPid;
+
+use crate::bottle::BottleFacts;
+
+/// The name every live session holds on the app-wide shutdown.
+const REGISTRANT_NAME: &str = "steambridge-session";
+
+/// Which session of an appId an event belongs to. Ids only grow, so a later session always compares greater.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Generation(u64);
+
+impl Generation {
+    /// The id as a number (for a log line or a wire answer).
+    pub fn value(self) -> u64 {
+        self.0
+    }
+}
+
+/// How far a session has got.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Phase {
+    /// The launch op has begun and nothing is running yet.
+    Launching,
+    /// The game's process is being started.
+    Starting,
+    /// The game is running.
+    Running,
+}
+
+impl Phase {
+    /// The word of the phase.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Phase::Launching => "launching",
+            Phase::Starting => "starting",
+            Phase::Running => "running",
+        }
+    }
+}
+
+/// What a recorded pid is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PidKind {
+    /// A process the wine launch spawned.
+    WineChild,
+    /// The bottle's wineserver.
+    WineServer,
+    /// The game itself.
+    Game,
+}
+
+/// One pid of a session, with the stamp that keeps a later signal off a reused pid.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SessionPid {
+    pub kind: PidKind,
+    pub pid: StampedPid,
+}
+
+/// One live session. It derives no formatting trait: the facts hold paths.
+pub struct SessionRecord {
+    /// The appId (the registry key).
+    pub app_id: String,
+    /// The session's id.
+    pub generation: Generation,
+    /// The `GameLibSteamBridge-<appId>` bottle the session runs in.
+    pub bottle_name: String,
+    /// How far the session has got.
+    pub phase: Phase,
+    /// The launch op's input data kept with the record (96.2 plan-time decision Q6): Stop and the deadline kill
+    /// read the registered wineserver from here, never from a registry read.
+    pub facts: BottleFacts,
+    /// The pids recorded so far, in the order they were recorded.
+    pub pids: Vec<SessionPid>,
+    /// The session's hold on the app-wide shutdown; it drops with the record.
+    _registrant: Registrant,
+}
+
+/// What a caller needs after a record is gone. Its [`Registrant`] has already been dropped.
+pub struct Ended {
+    pub app_id: String,
+    pub generation: Generation,
+    pub bottle_name: String,
+    pub facts: BottleFacts,
+    pub pids: Vec<SessionPid>,
+}
+
+/// What [`Registry::begin`] answers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Begun {
+    /// The new session's id.
+    pub generation: Generation,
+    /// The id of the session this one took the appId's slot from, if there was one.
+    pub superseded: Option<Generation>,
+}
+
+/// The map of live sessions, one record per appId.
+#[derive(Default)]
+pub struct Registry {
+    records: Mutex<HashMap<String, SessionRecord>>,
+    counter: AtomicU64,
+}
+
+impl Registry {
+    /// An empty registry.
+    pub fn new() -> Registry {
+        Registry::default()
+    }
+
+    fn lock(&self) -> MutexGuard<'_, HashMap<String, SessionRecord>> {
+        self.records.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Begins a session for `app_id` in `bottle_name`, in [`Phase::Launching`]. A record already held for the appId
+    /// is superseded: it is replaced in the same critical section, and its [`Registrant`] drops after the lock is
+    /// released. The new session's registrant is taken before the lock.
+    pub fn begin(
+        &self,
+        shutdown: &Shutdown,
+        app_id: &str,
+        bottle_name: &str,
+        facts: BottleFacts,
+    ) -> Begun {
+        let registrant = shutdown.register(REGISTRANT_NAME);
+        let generation = Generation(self.counter.fetch_add(1, Ordering::Relaxed) + 1);
+        let record = SessionRecord {
+            app_id: app_id.to_string(),
+            generation,
+            bottle_name: bottle_name.to_string(),
+            phase: Phase::Launching,
+            facts,
+            pids: Vec::new(),
+            _registrant: registrant,
+        };
+        let replaced = self.lock().insert(app_id.to_string(), record);
+        let superseded = replaced.as_ref().map(|old| old.generation);
+        drop(replaced);
+        Begun {
+            generation,
+            superseded,
+        }
+    }
+
+    /// `true` while `generation` is the session `app_id` holds now.
+    pub fn is_current(&self, app_id: &str, generation: Generation) -> bool {
+        self.lock()
+            .get(app_id)
+            .is_some_and(|r| r.generation == generation)
+    }
+
+    /// Moves `generation`'s session to `phase`. `false`, and nothing changed, when the generation is not the one
+    /// `app_id` holds (a superseded or ended session's late event).
+    pub fn set_phase(&self, app_id: &str, generation: Generation, phase: Phase) -> bool {
+        match self.lock().get_mut(app_id) {
+            Some(r) if r.generation == generation => {
+                r.phase = phase;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Ends `generation`'s session and answers what it held. `None`, and nothing changed, when the generation is not
+    /// the one `app_id` holds: a superseded session's late end must not end its successor.
+    pub fn end_if_current(&self, app_id: &str, generation: Generation) -> Option<Ended> {
+        let removed = {
+            let mut records = self.lock();
+            match records.get(app_id) {
+                Some(r) if r.generation == generation => records.remove(app_id),
+                _ => None,
+            }
+        };
+        removed.map(into_ended)
+    }
+
+    /// Takes whatever session `app_id` holds, whatever its generation (Stop, and the deadline).
+    pub fn take(&self, app_id: &str) -> Option<Ended> {
+        let removed = self.lock().remove(app_id);
+        removed.map(into_ended)
+    }
+
+    /// The phase of `app_id`'s session, `None` with no session.
+    pub fn phase(&self, app_id: &str) -> Option<Phase> {
+        self.lock().get(app_id).map(|r| r.phase)
+    }
+
+    /// The phase the TypeScript monitor reported: `None` until the monitor starts, so [`Phase::Launching`] reads
+    /// `None`, then `"starting"` and `"running"`.
+    pub fn monitor_phase(&self, app_id: &str) -> Option<&'static str> {
+        match self.phase(app_id)? {
+            Phase::Launching => None,
+            other => Some(other.as_str()),
+        }
+    }
+
+    /// `true` while any session is live.
+    pub fn has_live(&self) -> bool {
+        !self.lock().is_empty()
+    }
+
+    /// The appIds of the live sessions, sorted.
+    pub fn live_app_ids(&self) -> Vec<String> {
+        let mut ids: Vec<String> = self.lock().keys().cloned().collect();
+        ids.sort();
+        ids
+    }
+
+    /// Records `pid` for `generation`'s session. `false`, and nothing recorded, when the generation is not the one
+    /// `app_id` holds. A pid already recorded (same pid and stamp) is not recorded twice.
+    pub fn record_pid(&self, app_id: &str, generation: Generation, pid: SessionPid) -> bool {
+        match self.lock().get_mut(app_id) {
+            Some(r) if r.generation == generation => {
+                if !r.pids.iter().any(|p| p.pid == pid.pid) {
+                    r.pids.push(pid);
+                }
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// A snapshot of every pid every live session has recorded, for the quit drain: sessions in appId order, each
+    /// session's pids in recorded order. Empty with no session.
+    pub fn exit_targets(&self) -> Vec<StampedPid> {
+        let records = self.lock();
+        let mut ids: Vec<&String> = records.keys().collect();
+        ids.sort();
+        ids.into_iter()
+            .flat_map(|id| records[id].pids.iter().map(|p| p.pid))
+            .collect()
+    }
+}
+
+/// Builds the answer and lets the record's registrant go. Called with the registry lock already released.
+fn into_ended(record: SessionRecord) -> Ended {
+    let SessionRecord {
+        app_id,
+        generation,
+        bottle_name,
+        facts,
+        pids,
+        _registrant,
+        ..
+    } = record;
+    drop(_registrant);
+    Ended {
+        app_id,
+        generation,
+        bottle_name,
+        facts,
+        pids,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use super::*;
+
+    fn begin(reg: &Registry, shutdown: &Shutdown, app_id: &str) -> Begun {
+        reg.begin(
+            shutdown,
+            app_id,
+            &format!("GameLibSteamBridge-{app_id}"),
+            BottleFacts::default(),
+        )
+    }
+
+    fn pid(kind: PidKind, pid: u32) -> SessionPid {
+        SessionPid {
+            kind,
+            pid: StampedPid {
+                pid,
+                stamp: u64::from(pid) * 10,
+            },
+        }
+    }
+
+    fn held(shutdown: &Shutdown) -> Vec<&'static str> {
+        shutdown.drain(Duration::ZERO)
+    }
+
+    #[test]
+    fn a_session_begins_reads_its_phase_and_ends_holding_its_registrant_only_while_live() {
+        let shutdown = Shutdown::new();
+        let reg = Registry::new();
+        assert!(held(&shutdown).is_empty());
+        let begun = reg.begin(
+            &shutdown,
+            "206060",
+            "GameLibSteamBridge-206060",
+            BottleFacts::default(),
+        );
+        assert_eq!(begun.generation, Generation(1));
+        assert_eq!(begun.superseded, None);
+        assert_eq!(reg.phase("206060"), Some(Phase::Launching));
+        assert_eq!(held(&shutdown), vec!["steambridge-session"]);
+
+        let ended = reg
+            .end_if_current("206060", begun.generation)
+            .expect("the current generation ends");
+        assert_eq!(ended.bottle_name, "GameLibSteamBridge-206060");
+        assert_eq!(ended.generation, begun.generation);
+        assert_eq!(reg.phase("206060"), None);
+        assert!(
+            held(&shutdown).is_empty(),
+            "the registrant went with the record"
+        );
+    }
+
+    #[test]
+    fn the_monitor_phase_is_null_until_the_monitor_starts() {
+        let shutdown = Shutdown::new();
+        let reg = Registry::new();
+        let g1 = begin(&reg, &shutdown, "206060").generation;
+        assert_eq!(reg.monitor_phase("206060"), None);
+        assert!(reg.set_phase("206060", g1, Phase::Starting));
+        assert_eq!(reg.monitor_phase("206060"), Some("starting"));
+        assert!(reg.set_phase("206060", g1, Phase::Running));
+        assert_eq!(reg.monitor_phase("206060"), Some("running"));
+        assert_eq!(reg.monitor_phase("999"), None);
+    }
+
+    #[test]
+    fn with_no_session_nothing_is_live() {
+        let reg = Registry::new();
+        assert_eq!(reg.phase("206060"), None);
+        assert!(!reg.has_live());
+        assert!(reg.live_app_ids().is_empty());
+        assert!(reg.exit_targets().is_empty());
+        assert!(reg.take("206060").is_none());
+    }
+
+    #[test]
+    fn the_record_keeps_its_facts_for_stop_and_the_deadline() {
+        let shutdown = Shutdown::new();
+        let reg = Registry::new();
+        let facts = BottleFacts {
+            registered_wineserver_bin: Some("/engines/wine/bin/wineserver".to_string()),
+            ..BottleFacts::default()
+        };
+        reg.begin(&shutdown, "206060", "GameLibSteamBridge-206060", facts);
+        let ended = reg.take("206060").expect("taken");
+        assert_eq!(
+            ended.facts.registered_wineserver_bin.as_deref(),
+            Some("/engines/wine/bin/wineserver")
+        );
+    }
+
+    #[test]
+    fn a_second_begin_supersedes_and_holds_one_registrant() {
+        let shutdown = Shutdown::new();
+        let reg = Registry::new();
+        let g1 = begin(&reg, &shutdown, "206060").generation;
+        let second = begin(&reg, &shutdown, "206060");
+        assert_eq!(second.generation, Generation(2));
+        assert_eq!(second.superseded, Some(g1));
+        assert_eq!(
+            held(&shutdown),
+            vec!["steambridge-session"],
+            "named once, not twice"
+        );
+        assert!(reg.is_current("206060", second.generation));
+        assert!(!reg.is_current("206060", g1));
+    }
+
+    #[test]
+    fn a_superseded_generations_late_events_change_nothing() {
+        let shutdown = Shutdown::new();
+        let reg = Registry::new();
+        let g1 = begin(&reg, &shutdown, "206060").generation;
+        let g2 = begin(&reg, &shutdown, "206060").generation;
+        assert!(reg.record_pid("206060", g2, pid(PidKind::WineServer, 42)));
+
+        assert!(reg.end_if_current("206060", g1).is_none());
+        assert!(!reg.set_phase("206060", g1, Phase::Running));
+        assert!(!reg.record_pid("206060", g1, pid(PidKind::Game, 7)));
+
+        assert_eq!(reg.phase("206060"), Some(Phase::Launching));
+        assert_eq!(
+            reg.exit_targets(),
+            vec![StampedPid {
+                pid: 42,
+                stamp: 420
+            }]
+        );
+        assert!(reg.is_current("206060", g2));
+        assert_eq!(held(&shutdown), vec!["steambridge-session"]);
+    }
+
+    #[test]
+    fn an_ended_generation_is_stale_to_every_later_event() {
+        let shutdown = Shutdown::new();
+        let reg = Registry::new();
+        let g1 = begin(&reg, &shutdown, "206060").generation;
+        assert!(reg.end_if_current("206060", g1).is_some());
+        assert!(reg.end_if_current("206060", g1).is_none(), "a second end");
+        assert!(!reg.set_phase("206060", g1, Phase::Running));
+        assert!(!reg.record_pid("206060", g1, pid(PidKind::Game, 7)));
+        assert!(!reg.has_live());
+    }
+
+    #[test]
+    fn prefix_sharing_app_ids_are_two_records() {
+        let shutdown = Shutdown::new();
+        let reg = Registry::new();
+        let short = begin(&reg, &shutdown, "206060").generation;
+        let long = begin(&reg, &shutdown, "2060600").generation;
+        assert_eq!(reg.live_app_ids(), vec!["206060", "2060600"]);
+        assert!(reg.set_phase("2060600", long, Phase::Running));
+
+        assert!(reg.take("206060").is_some());
+        assert_eq!(reg.phase("2060600"), Some(Phase::Running));
+        assert_eq!(reg.live_app_ids(), vec!["2060600"]);
+        assert!(reg.is_current("2060600", long));
+        assert!(!reg.is_current("206060", short));
+        assert_eq!(held(&shutdown), vec!["steambridge-session"]);
+
+        let again = begin(&reg, &shutdown, "206060");
+        assert_eq!(again.superseded, None, "the long id never superseded it");
+        assert!(reg.end_if_current("206060", again.generation).is_some());
+        assert_eq!(reg.live_app_ids(), vec!["2060600"]);
+    }
+
+    #[test]
+    fn two_threads_begin_and_end_500_times_for_two_app_ids_with_nothing_left() {
+        let shutdown = Shutdown::new();
+        let reg = Arc::new(Registry::new());
+        let workers: Vec<_> = ["206060", "2060600"]
+            .into_iter()
+            .map(|app_id| {
+                let (reg, shutdown) = (reg.clone(), shutdown.clone());
+                std::thread::spawn(move || {
+                    for _ in 0..500 {
+                        let g = begin(&reg, &shutdown, app_id).generation;
+                        assert!(reg.set_phase(app_id, g, Phase::Starting));
+                        assert!(reg.end_if_current(app_id, g).is_some());
+                    }
+                })
+            })
+            .collect();
+        for worker in workers {
+            worker.join().expect("no panic, no deadlock");
+        }
+        assert!(!reg.has_live());
+        assert!(held(&shutdown).is_empty(), "no Registrant was lost");
+    }
+
+    #[test]
+    fn exit_targets_lists_every_sessions_pids_in_app_id_order() {
+        let shutdown = Shutdown::new();
+        let reg = Registry::new();
+        let b = begin(&reg, &shutdown, "2060600").generation;
+        let a = begin(&reg, &shutdown, "206060").generation;
+        assert!(reg.record_pid("2060600", b, pid(PidKind::WineServer, 2)));
+        assert!(reg.record_pid("206060", a, pid(PidKind::WineServer, 1)));
+        assert!(reg.record_pid("206060", a, pid(PidKind::Game, 3)));
+        assert!(
+            reg.record_pid("206060", a, pid(PidKind::Game, 3)),
+            "answers current, records once"
+        );
+        let pids: Vec<u32> = reg.exit_targets().iter().map(|p| p.pid).collect();
+        assert_eq!(pids, vec![1, 3, 2]);
+    }
+
+    #[test]
+    fn take_ends_whatever_generation_is_current_and_returns_its_pids() {
+        let shutdown = Shutdown::new();
+        let reg = Registry::new();
+        let g = begin(&reg, &shutdown, "206060").generation;
+        assert!(reg.record_pid("206060", g, pid(PidKind::WineChild, 9)));
+        let ended = reg.take("206060").expect("taken");
+        assert_eq!(ended.generation, g);
+        assert_eq!(ended.pids, vec![pid(PidKind::WineChild, 9)]);
+        assert!(held(&shutdown).is_empty());
+    }
+}

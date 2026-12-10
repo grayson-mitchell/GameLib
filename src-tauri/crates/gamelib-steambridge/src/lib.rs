@@ -51,6 +51,8 @@ pub mod ports;
 pub mod prod;
 /// The shared-redistributable runner's context, ports and slot (95.1-03).
 pub mod redist;
+/// The bridged launch session: its registry, generations and runtime (Phase 96.2, STM-04).
+pub mod session;
 /// The generated shim export and served-version tables (`meta/gen_vtables.ts`, 95-07).
 pub mod shim_tables;
 /// The `.bridge` verdict record's shape and zod rules.
