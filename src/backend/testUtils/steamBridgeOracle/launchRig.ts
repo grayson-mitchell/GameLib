@@ -149,13 +149,10 @@ interface MonitorSession {
 }
 
 /** A recorded call on the monitor: the handle the launch holds, or the stop it asks for by appId. */
-export type RecordedMonitorEvent =
-  | 'launcherExited'
-  | 'cancel'
-  | `stop ${string}`
+type RecordedMonitorEvent = 'launcherExited' | 'cancel' | `stop ${string}`
 
 /** A recorded exit settle: the schedule (and whether it was accepted) or the cancel of the app's pending one. */
-export type RecordedSettle =
+type RecordedSettle =
   | {
       op: 'schedule'
       appId: string

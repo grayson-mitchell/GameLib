@@ -72,13 +72,13 @@ export const SESSION_EXE = 'LaunchFixture.exe'
 export const SESSION_TICK_MS = 1500
 
 /** Where a session's bottle and install folder are: paths inside the fake HOME, nothing is written. */
-export interface SessionBottle {
+interface SessionBottle {
   bottleDir: string
   installPath: string
 }
 
 /** The per-game bottle of `appId` and the install folder of `installdir` inside it. */
-export function sessionBottle(
+function sessionBottle(
   profile: SteamBridgeOracleProfile,
   appId: string = SESSION_APP,
   installdir: string = SESSION_INSTALLDIR
@@ -111,13 +111,13 @@ export type ListingEntry =
   | { psFails: string; pgrep?: string[] }
 
 /** One spawn the listing answered, as a golden holds it. */
-export interface RecordedPsCall {
+interface RecordedPsCall {
   command: string
   args: string[]
   outcome: string
 }
 
-export interface ScriptedListing {
+interface ScriptedListing {
   /** The `spawnAsync` the monitor lists processes through. */
   spawnAsync: SpawnAsync
   /** Queues the answers of the next polls, one entry each. */
@@ -132,7 +132,7 @@ export interface ScriptedListing {
  * The scripted `ps` / `pgrep` listing over `timeline` (more can be pushed). A poll the queue cannot answer rejects with
  * `unscripted ps listing`.
  */
-export function scriptedListing(
+function scriptedListing(
   timeline: ListingEntry[] = [],
   home?: string
 ): ScriptedListing {
@@ -192,7 +192,7 @@ export function scriptedListing(
 // ---------------------------------------------------------------------------------------------
 
 /** One thing the monitor did, in order, with the virtual time and the session it belongs to. */
-export interface SessionEvent {
+interface SessionEvent {
   atMs: number
   /** The Nth `start` of the case (1-based). Frames and raises belong to the newest session when they are made. */
   session: number
@@ -208,22 +208,22 @@ export interface SessionEvent {
 }
 
 /** The three callbacks `startBottleProcessMonitor` takes. */
-export interface MonitorCallbacks {
+interface MonitorCallbacks {
   onFirstMatch: () => void
   onStopped: (reason: BottleMonitorStopReason) => void
   onUnavailable: () => void
 }
 
 /** What the scripted `serverWatch` answers: the pids `findServerPid` returns in order (then `undefined`). */
-export type ServerAnswer = string | undefined | { rejects: string }
+type ServerAnswer = string | undefined | { rejects: string }
 
-export interface ServerWatchScript {
+interface ServerWatchScript {
   answers: ServerAnswer[]
   /** `onServerGone` throws (the monitor logs it and goes on). */
   throwsOnGone?: boolean
 }
 
-export interface MonitorRecorder {
+interface MonitorRecorder {
   /** Opens the next session and returns the callbacks the monitor is handed for it. */
   beginSession(): MonitorCallbacks
   /** The 1-based number of the newest session (0 before the first). */
@@ -244,7 +244,7 @@ export interface MonitorRecorder {
 }
 
 /** The recorder of every callback, frame, raise and watch call, stamped by `atMs()`. */
-export function recordMonitorCallbacks(atMs: () => number): MonitorRecorder {
+function recordMonitorCallbacks(atMs: () => number): MonitorRecorder {
   let events: SessionEvent[] = []
   let session = 0
   const add = (kind: SessionEvent['kind'], detail: unknown): void => {
@@ -464,7 +464,7 @@ export interface DeadlineRigScript {
 }
 
 /** One handle the rig holds, as a golden shows it. */
-export interface DeadlineHandleView {
+interface DeadlineHandleView {
   key: string
   state: BridgeDeadline['state']
 }
