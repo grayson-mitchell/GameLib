@@ -41,6 +41,9 @@
 //!   hands to the cfg writer as it would the helper's own;
 //! - the TypeScript called `markBridgeFailedThisSession` and `sendFrontendMessage`; the Rust op calls the
 //!   `SessionLibrary::mark_failed` port (the recorded `steamlib_bridge_failed`) and the context's `Frontend`;
+//! - the toasts a recorded step holds are the head's (the limited-functionality notice after an identity fallback, the
+//!   overlay's): the op sends none, so the replay loads the step without them and holds the limited notice to the op's
+//!   own answer (`helper: "fallback-identity"`), which is what the head reads to send it;
 //! - the TypeScript rig's monitor was a fake that sent nothing; the Rust op starts the real monitor, whose first act is
 //!   the `launching` status frame. The replay drops that one frame from the observed `emits`;
 //! - `deadline-fires-before-first-match`: the recorded order puts the deadline's kill right after the shared-redist
@@ -141,13 +144,33 @@ const REPLAYED: &[&str] = &[
     "helper-not-ready-steam-cause-no-mark",
     "helper-not-ready-steam-not-signed-in-no-mark",
     "helper-other-session-playing-no-mark",
+    "fallback-identity-launches-with-limited-notice",
+    "offline-launch-uses-the-stored-target",
+    "placed-with-verdict-persists-it-and-writes-its-interface-versions",
+    "per-game-env-replaces-a-same-named-global-entry",
+    "known-fix-env-and-launch-args-ride-the-wine-command",
+    "known-fix-exe-override-replaces-the-exe",
+    "known-fix-exe-override-that-is-missing-is-ignored",
+    "known-fix-shim-feature-lines-ride-in-the-cfg",
+    "overlay-unavailable-launches-without-it",
+    "redist-step-settled",
+    "redist-step-unsettled-launches-anyway",
+    "redist-step-rejects-launches-anyway",
+    "redist-step-offline-status-warns-and-launches",
+    "redist-step-skipped-offline",
+    "no-steam-api-direct-launch",
+    "withheld-direct-launch",
+    "without-steam-direct-launch",
 ];
+
+/// A launch whose recording holds a ledger mark and a settled shared-redist step: the tampered replays edit it.
+const SETTLED_CASE: &str = "redist-step-settled";
 
 /// How many cases [`REPLAYED`] holds, how many of the other list are left and how many of those 96.2-08 still owes, written
 /// out so a case moved on its own fails the accounting.
-const REPLAYED_CASES: usize = 9;
-const PENDING_CASES: usize = 34;
-const PENDING_08_CASES: usize = 18;
+const REPLAYED_CASES: usize = 26;
+const PENDING_CASES: usize = 17;
+const PENDING_08_CASES: usize = 1;
 
 /// The plan that takes the launch to the wine spawn and replays its 19 cases.
 const PLAN_08: &str = "96.2-08";
@@ -157,29 +180,6 @@ const PLAN_09: &str = "96.2-09";
 /// The cases that reach the deadline arm, each with the plan that replays it. A case in none of [`HEAD_ONLY`],
 /// [`REPLAYED`] and this list fails the accounting; 96.2-08 and 96.2-09 move their cases out of it.
 const PENDING: &[(&str, &str)] = &[
-    ("fallback-identity-launches-with-limited-notice", PLAN_08),
-    ("offline-launch-uses-the-stored-target", PLAN_08),
-    (
-        "placed-with-verdict-persists-it-and-writes-its-interface-versions",
-        PLAN_08,
-    ),
-    ("per-game-env-replaces-a-same-named-global-entry", PLAN_08),
-    (
-        "known-fix-env-and-launch-args-ride-the-wine-command",
-        PLAN_08,
-    ),
-    ("known-fix-exe-override-replaces-the-exe", PLAN_08),
-    ("known-fix-exe-override-that-is-missing-is-ignored", PLAN_08),
-    ("known-fix-shim-feature-lines-ride-in-the-cfg", PLAN_08),
-    ("overlay-unavailable-launches-without-it", PLAN_08),
-    ("redist-step-settled", PLAN_08),
-    ("redist-step-unsettled-launches-anyway", PLAN_08),
-    ("redist-step-rejects-launches-anyway", PLAN_08),
-    ("redist-step-offline-status-warns-and-launches", PLAN_08),
-    ("redist-step-skipped-offline", PLAN_08),
-    ("no-steam-api-direct-launch", PLAN_08),
-    ("withheld-direct-launch", PLAN_08),
-    ("without-steam-direct-launch", PLAN_08),
     ("deadline-fires-before-first-match", PLAN_08),
     ("game-starts-then-exits-on-its-own", PLAN_09),
     (
@@ -503,7 +503,18 @@ fn replay_case(case: &Case) -> Replayed {
                 problems,
             };
         };
-        scripted.begin(step);
+        // The toasts of a step are the TypeScript head's (the limited-functionality notice, the overlay's), except the ones a
+        // fired deadline's dialog sends: the op sends none of its own. They are held apart (see the module docs), and the
+        // limited-functionality one is tied to what the op answers.
+        let fires = deadline_fires_in_redist(&calls[start..]);
+        let head_notifies = if fires { Vec::new() } else { step.notifies() };
+        let mut loaded = step.clone();
+        if !fires {
+            if let Some(object) = loaded.value.as_object_mut() {
+                object.remove("notifies");
+            }
+        }
+        scripted.begin(&loaded);
         let (head, gate) = scripted.trim_recorded(start, gate_tail(&calls));
         let op_calls = &calls[start..calls.len() - gate.len()];
 
@@ -520,7 +531,6 @@ fn replay_case(case: &Case) -> Replayed {
                 };
             }
         };
-        let fires = deadline_fires_in_redist(op_calls);
         if fires {
             let (rig, app_id) = (rig.clone(), app_id.clone());
             redist.fire_after(Box::new(move || rig.fire(&app_id)));
@@ -537,6 +547,17 @@ fn replay_case(case: &Case) -> Replayed {
                 "answer: recorded {}, the Rust answered started={}",
                 step.result()["answer"],
                 answer.started
+            ));
+        }
+        // The head's limited-functionality notice follows the helper's identity fallback, which only the op's answer tells.
+        let limited_notice = head_notifies
+            .iter()
+            .any(|n| n["title"] == json!("gamelib:steam.bridge.limited.title"));
+        if limited_notice != (answer.started && answer.helper == Some("fallback-identity")) {
+            problems.push(format!(
+                "the head's limited-functionality notice is {} in the recording, the op answered helper {:?}",
+                if limited_notice { "sent" } else { "not sent" },
+                answer.helper
             ));
         }
         let ensured = first_call(op_calls, "steambridge_helper_ensure");
@@ -1072,6 +1093,62 @@ fn a_tampered_launch_that_ends_at_the_spawn_fails_the_replay_naming_what_differs
     }))
     .problems;
     assert!(found.iter().any(|p| p.starts_with("answer:")), "{found:?}");
+}
+
+#[test]
+fn a_tampered_arm_of_the_launch_fails_the_replay_naming_what_differs() {
+    let cases = family();
+
+    // The identity fallback: the op's answer is what tells the head to send its limited-functionality notice.
+    let fallback = case_named(&cases, "fallback-identity-launches-with-limited-notice");
+    let found = replay_case(&tampered(fallback, |v| {
+        let calls = v["steps"][0]["rust"].as_array_mut().unwrap();
+        let ensure = calls
+            .iter_mut()
+            .find(|c| c["channel"] == json!("steambridge_helper_ensure"))
+            .unwrap();
+        ensure["reply"]["status"] = json!("ready");
+    }))
+    .problems;
+    assert!(
+        found
+            .iter()
+            .any(|p| p.contains("limited-functionality notice")),
+        "{found:?}"
+    );
+
+    // A direct launch makes no ensure and no cfg: a recording that wrote one is caught.
+    let direct = case_named(&cases, "no-steam-api-direct-launch");
+    let found = replay_case(&tampered(direct, |v| {
+        v["steps"][0]["result"]["cfg"] = json!([{
+            "path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/gamelib_bridge.cfg",
+            "lines": ["port=1", "appid=206060", "secret=<secret>"]
+        }]);
+    }))
+    .problems;
+    assert!(found.iter().any(|p| p.starts_with("cfg")), "{found:?}");
+
+    // The cfg's lines are the recording's: a changed port is caught.
+    let tcp = case_named(&cases, "tcp-bridge-launch-succeeds");
+    let found = replay_case(&tampered(tcp, |v| {
+        v["steps"][0]["result"]["cfg"][0]["lines"][0] = json!("port=1");
+    }))
+    .problems;
+    assert!(found.iter().any(|p| p.starts_with("cfg:")), "{found:?}");
+
+    // The redist step is run once, and a launch with no recorded ledger mark makes none.
+    let settled = case_named(&cases, SETTLED_CASE);
+    let found = replay_case(&tampered(settled, |v| {
+        let calls = v["steps"][0]["rust"].as_array_mut().unwrap();
+        calls.retain(|c| c["channel"] != json!("engine_ledger_mark_running"));
+    }))
+    .problems;
+    assert!(
+        found
+            .iter()
+            .any(|p| p.starts_with("engine_ledger_mark_running:")),
+        "{found:?}"
+    );
 }
 
 #[test]
