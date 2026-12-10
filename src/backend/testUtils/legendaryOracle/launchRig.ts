@@ -39,6 +39,7 @@ import {
 } from 'backend/launchrust/funnelHooks'
 import { registerLaunchManagerHooks } from 'backend/launchrust/runner'
 import { buildLaunchHooks } from 'backend/storeManagers'
+import { legendarySetup } from 'backend/storeManagers/legendary/setup'
 import { createTestGameConfigs } from 'backend/testUtils/testConfig'
 import * as environment from 'backend/constants/environment'
 import {
@@ -165,7 +166,7 @@ export interface LaunchRig {
   facts(appName: string): Promise<Outcome>
   /** The `launchManagerCall` handler's `game_title`. */
   title(appName: string): Promise<Outcome>
-  /** `launchHooks.legendary.prepareLaunch`, the hook production calls before a wine launch. */
+  /** `legendarySetup`, what the hook production called before a wine launch (91.2-28: called directly, the hook is gone). */
   setup(appName: string): Promise<Outcome>
   exists(path: string): boolean
   /** Writes a file into the profile (its folder is made). */
@@ -641,9 +642,8 @@ export async function createLaunchRig<T>(
               false,
               { rotationOwed: true }
             )
-            const hook = funnelDeps.launchHooks.legendary.prepareLaunch
-            if (!hook) throw new Error('legendary has no prepareLaunch hook')
-            await hook(appName, writer)
+            // 91.2-28: the hook is gone (Epic's launch is Rust's), so the oracle calls the TS setup it records directly.
+            await legendarySetup(deps, appName, writer)
             return null
           }),
         exists: (path) => existsSync(path),

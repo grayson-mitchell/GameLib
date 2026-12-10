@@ -6,9 +6,7 @@ import SteamLibraryManager from 'backend/storeManagers/steam/library'
 
 import gogSetup from 'backend/storeManagers/gog/setup'
 import nileSetup from 'backend/storeManagers/nile/setup'
-import { legendarySetup } from 'backend/storeManagers/legendary/setup'
 import gogPresence from 'backend/storeManagers/gog/presence'
-import { isEnabled as isEosOverlayEnabled } from 'backend/storeManagers/legendary/eos_overlay/eos_overlay'
 import { createLauncher } from 'backend/launchrust/launcher'
 import type { Launcher } from 'backend/launchrust/launcher'
 import type { ManagerDeps, StoreManagers } from 'backend/services/types'
@@ -74,16 +72,14 @@ export function buildLaunchHooks(
         await gogPresence.setPresence(deps)
       }
     },
+    // 91.2-28: Epic's launch is Rust's funnel, which runs the wine prepare, the store setup and the EOS overlay check
+    // itself (gamelib-legendary launch/steps.rs); only the expired flag is still read here, for the Rust prepare step.
     legendary: {
-      prepareLaunch: async (appName, logWriter) => {
-        await legendarySetup(deps, appName, logWriter)
-      },
       // R8 (Phase 49): the expired flag is read here, once per launch.
       storeExpired: () =>
         Boolean(
           deps.stores.legendary.legendaryConfigStore.get_nodefault('expired')
-        ),
-      isOverlayEnabled: (appName) => isEosOverlayEnabled(deps, appName)
+        )
     },
     nile: {
       prepareLaunch: async (appName) => {
