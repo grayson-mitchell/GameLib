@@ -18,6 +18,8 @@ use gamelib_core::shutdown::Shutdown;
 use gamelib_steaminstall::ports::{Frontend, HelperRun, Opener};
 use tokio_util::sync::CancellationToken;
 
+use super::registry::Registry;
+
 /// How a spawn is to be run. The `env` holds the additions only: the inherited environment stays, as
 /// `helperSpawn.ts` keeps the real ambient env.
 #[derive(Clone)]
@@ -184,6 +186,9 @@ pub struct HelperCtx {
     pub steam_wait: SteamWaitSchedule,
     /// The app's shutdown token.
     pub shutdown: Shutdown,
+    /// The one per-boot registry of running helpers, one entry per appId (D-51-01, D-51-03). The TypeScript
+    /// registry is boot-owned the same way.
+    pub registry: Arc<Registry>,
 }
 
 #[cfg(test)]

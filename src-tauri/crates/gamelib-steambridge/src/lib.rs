@@ -17,6 +17,11 @@
 //!
 //! Secret hygiene (T-28-04): no op logs an argument, a path or a record. Errors carry fixed codes.
 
+// Under `cfg(test)` the crate names itself, so a recording module shared with the integration tests (which reach
+// the crate as `gamelib_steambridge::`) compiles unchanged inside the unit tests (96-04, `helper::test_ports`).
+#[cfg(test)]
+extern crate self as gamelib_steambridge;
+
 /// Shim coverage and interface-version resolution (95-07), over the generated tables.
 pub mod coverage;
 /// The DRM stamp on a placement result: SteamStub wrapper, CEG markers and the effective arch (95-10).

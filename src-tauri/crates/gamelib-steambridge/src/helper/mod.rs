@@ -1,8 +1,9 @@
 //! The native bridge helper (Phase 96, D-02): the Rust side of the long-lived arm64 host helper that
 //! `bridge_helper.c` builds. The helper is a `SpawnClass::Helper` child, one per appId (D-51-01, D-51-03).
-//! This module holds the foundation first: the wire codec ([`protocol`]), the stderr line grammar ([`lines`]),
-//! the per-spawn secret ([`secret`]) and the ports and context slot ([`ports`]); later plans add the spawn, the
-//! readiness probe, the other-session guard and the per-app registry on them.
+//! This module holds the wire codec ([`protocol`]), the stderr line grammar ([`lines`]), the per-spawn secret
+//! ([`secret`]), the ports and context slot ([`ports`]) and, from 96-04, the per-appId registry ([`registry`]),
+//! the spawn with its line relay ([`spawn`]) and the crate-owned runtime ([`runtime`]); later plans add the
+//! readiness probe and the other-session guard on them.
 //!
 //! The context lives in its own slot, as the redist, install and maintenance contexts do, and is not widened
 //! into [`crate::ports::BridgeCtx`]. Before [`install`] ran, [`current`] is `None`.
@@ -16,8 +17,20 @@ pub mod lines;
 pub mod ports;
 /// The helper's wire codec: the length-prefixed request and response frames (`protocol.ts` twin).
 pub mod protocol;
+/// The per-appId registry of running helpers (`helperRegistry.ts` twin, 96-04).
+pub mod registry;
+/// The crate-owned runtime the helper's tasks run on, built on the first spawn (96-04).
+pub(crate) mod runtime;
 /// The per-spawn secret: 32 OS-RNG bytes as 64 lowercase hex characters.
 pub mod secret;
+/// The spawn with its stderr and stdout relay and line handling (`helperSpawn.ts` twin, 96-04).
+pub mod spawn;
+
+/// The shared recording ports of `tests/helper_ports`, compiled into the unit tests too (the crate names itself
+/// `gamelib_steambridge` under `cfg(test)`, see `lib.rs`).
+#[cfg(test)]
+#[path = "../../tests/helper_ports/mod.rs"]
+pub(crate) mod test_ports;
 
 use std::sync::{Arc, RwLock};
 
@@ -153,6 +166,7 @@ mod tests {
             other_session_check_enabled: Arc::new(|| true),
             steam_wait: SteamWaitSchedule::DEFAULT,
             shutdown: gamelib_core::shutdown::Shutdown::new(),
+            registry: Arc::new(registry::Registry::new()),
         })
     }
 
