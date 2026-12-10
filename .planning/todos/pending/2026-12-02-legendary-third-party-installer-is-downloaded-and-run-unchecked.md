@@ -3,7 +3,6 @@ created: 2026-12-02T04:20:00.000Z
 title: "The EA and Ubisoft installers are downloaded from a fixed URL and run on Windows with no hash or signature check"
 area: legendary
 files:
-  - src/backend/storeManagers/legendary/games.ts:709-796 (installEA, installUbisoft, downloadFile)
   - src-tauri/crates/gamelib-legendary/src/game/install.rs (EA, UBISOFT, install_launcher)
   - src-tauri/crates/gamelib-legendary/src/ctx.rs (LaunchInstaller)
 severity: medium
