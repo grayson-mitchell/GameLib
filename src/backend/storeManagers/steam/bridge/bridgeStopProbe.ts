@@ -9,6 +9,8 @@ import { stopPerGameBridgeBottle } from '../bridgeBottleLifecycle'
 import { syncBridgeRunning } from '../gameSessionState'
 import * as bridgeBottle from '../bridgeBottle'
 import type { SteamGameHandle } from '../router/steamGameHandle'
+import { steambridgeHelperStop } from '../session/bridgeShims'
+import { parseHelperStopReply } from '../session/bridgeReplies'
 
 /**
  * Stops this game's bridge session, if it has one. Resolves true when a bridge launch record or a live bottle/bridge
@@ -53,7 +55,10 @@ export async function stopBridgeSession(
         LogPrefix.Steam
       )
     }
-    steamGame.deps.bridgeHelpers.stop(steamGame.appId)
+    // A rejection reads as a no-op stop with one word logged (96-17), so the cascade goes on.
+    await steambridgeHelperStop(steamGame.deps, {
+      appId: steamGame.appId
+    }).then(parseHelperStopReply, parseHelperStopReply)
     steamGame.deps.steamLaunchRuntime.monitors.stopBottleProcessMonitor(
       steamGame.appId
     )

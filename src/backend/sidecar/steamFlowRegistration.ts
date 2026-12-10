@@ -104,9 +104,9 @@ import { isMac } from '../constants/environment'
 import type { BootServices } from '../services/types'
 import type LogWriter from '../logger/targetWriter'
 import { toView } from '../storeManagers/steam/bridge/directLaunchVerdictCore'
-// Debug play-here-other-device: the "Play here" handler body. otherSessionPlaying.ts (its only real
-// dependency) is already in this graph through the SteamGame launch cluster, so this adds one file.
-import { answerSteamPlayHere } from '../storeManagers/steam/playHere'
+// 96-17: the "Play here" kick is Rust's (`steambridge_play_here`), reached through its one shim and narrower.
+import { steambridgePlayHere } from '../storeManagers/steam/session/bridgeShims'
+import { parsePlayHereReply } from '../storeManagers/steam/session/bridgeReplies'
 import type { SteamDirectLaunchView } from 'common/types/steam'
 import { logInfo, logWarning, LogPrefix, RunnerToLogPrefixMap } from '../logger'
 import type { LaunchParams, Runner, StatusPromise } from 'common/types'
@@ -484,6 +484,28 @@ export type SteamFlowDeps = Pick<
     humble: RustInvokeDeps
   }
 
+/**
+ * The `steamPlayHere` handler body behind the "Playing on another device" dialog's "Play here" button (96-17). The
+ * appId is renderer input: only a string of one to ten digits reaches Rust (zod and the crate check it again), anything
+ * else answers false with no call. The answer is the kick's `ok`: true means the other device's play claim is gone and
+ * the renderer may press Play again, false means the dialog stays. It never launches anything, and a rejection answers
+ * false.
+ */
+async function handlePlayHere(
+  deps: Pick<SteamFlowDeps, 'launcher'>,
+  appId: unknown
+): Promise<boolean> {
+  if (typeof appId !== 'string' || !/^\d{1,10}$/.test(appId)) return false
+  try {
+    return parsePlayHereReply(
+      await steambridgePlayHere(deps.launcher, { appId })
+    )
+  } catch (err) {
+    logWarning(['steamPlayHere failed:', err], LogPrefix.Steam)
+    return false
+  }
+}
+
 export function registerSteamFlows(deps: SteamFlowDeps): void {
   deps.ipc.handle('refreshLibrary', (event: unknown, ...args: unknown[]) =>
     handleRefreshLibrary(deps, event, ...args)
@@ -505,10 +527,7 @@ export function registerSteamFlows(deps: SteamFlowDeps): void {
   // native invokes of the Rust `steamlaunch` slice (`nativeChannels.json`, `steamlaunch_dispatch.rs`), with the same
   // replies. The sidecar registers none of them, so each channel has one owner (no fallback).
   deps.ipc.handle('steamPlayHere', (_event: unknown, ...args: unknown[]) =>
-    answerSteamPlayHere(
-      (id) => deps.managers.library.steam.getGame(id),
-      args[0]
-    )
+    handlePlayHere(deps, args[0])
   )
 
   // Restores the install-badge reconciliation trigger dropped in the

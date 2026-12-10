@@ -418,7 +418,7 @@ export interface HelperEnsureReply {
   error?: string
 }
 
-const ENSURE_STATUSES: ReadonlySet<string> = new Set<HelperEnsureStatus>([
+const ENSURE_STATUSES: readonly string[] = [
   'ready',
   'not-inited',
   'steam-client-updated',
@@ -427,7 +427,7 @@ const ENSURE_STATUSES: ReadonlySet<string> = new Set<HelperEnsureStatus>([
   'steam-not-running',
   'steam-not-signed-in',
   'other-session-playing'
-])
+] satisfies HelperEnsureStatus[]
 
 const LAUNCH_SECRET = /^[0-9a-f]{64}$/
 
@@ -467,7 +467,7 @@ export function parseHelperEnsureReply(raw: unknown): HelperEnsureReply {
       (typeof raw.secret === 'string' && LAUNCH_SECRET.test(raw.secret))
     const readyStatus = status === 'ready' || status === 'fallback-identity'
     if (
-      ENSURE_STATUSES.has(status) &&
+      ENSURE_STATUSES.includes(status) &&
       typeof raw.ready === 'boolean' &&
       raw.ready === readyStatus &&
       portOk &&
@@ -489,4 +489,58 @@ export function parseHelperEnsureReply(raw: unknown): HelperEnsureReply {
     LogPrefix.Steam
   )
   return ensureUnreachable()
+}
+
+/**
+ * Narrows `steambridge_helper_stop` (96-17): `{ stopped }` with a boolean. Any other shape, a rejection included, is
+ * `{ stopped: false }`: a stop is a safe no-op, so an unreadable answer never fails the stop path. A rejection logs one
+ * warning holding its category word only.
+ */
+export function parseHelperStopReply(raw: unknown): { stopped: boolean } {
+  if (raw instanceof Error) {
+    logWarning(
+      `steambridge_helper_stop: rejected (${rejectionWord(raw)})`,
+      LogPrefix.Steam
+    )
+    return { stopped: false }
+  }
+  if (isObj(raw) && typeof raw.stopped === 'boolean') {
+    return { stopped: raw.stopped }
+  }
+  return { stopped: false }
+}
+
+/** What `steambridge_other_session` answers: the guard's three verdicts. */
+export type OtherSessionReply =
+  | { kind: 'playing'; otherAppId: number | null }
+  | { kind: 'clear' }
+  | { kind: 'unknown'; reason: string }
+
+/**
+ * Narrows `steambridge_other_session` (96-17): `playing` (with the other app's id or `null`), `clear`, or `unknown`
+ * (with a reason word). Any other shape, a rejection included, is `{ kind: 'unknown', reason: 'bad-reply' }`: an
+ * unreadable reading is never "playing", so it never blocks a launch.
+ */
+export function parseOtherSessionReply(raw: unknown): OtherSessionReply {
+  if (isObj(raw)) {
+    if (
+      raw.kind === 'playing' &&
+      (raw.otherAppId === null || typeof raw.otherAppId === 'number')
+    ) {
+      return { kind: 'playing', otherAppId: raw.otherAppId }
+    }
+    if (raw.kind === 'clear') return { kind: 'clear' }
+    if (raw.kind === 'unknown' && typeof raw.reason === 'string') {
+      return { kind: 'unknown', reason: raw.reason }
+    }
+  }
+  return { kind: 'unknown', reason: 'bad-reply' }
+}
+
+/**
+ * Narrows `steambridge_play_here` (96-17): `true` only for `{ ok: true, ... }`. A refusal (`{ ok: false, reason }`,
+ * `bad-app-id` included), any other shape and a rejection are `false`: the dialog stays and nothing is launched.
+ */
+export function parsePlayHereReply(raw: unknown): boolean {
+  return isObj(raw) && raw.ok === true
 }

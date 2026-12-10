@@ -24,19 +24,17 @@ import {
 } from './bridge/drm/steamclientLayerMode'
 import {
   steambridgeHelperEnsure,
+  steambridgeOtherSession,
   steambridgePlaceShim,
   steambridgeResolveLaunchExe
 } from './session/bridgeShims'
 import {
   parseHelperEnsureReply,
+  parseOtherSessionReply,
   parsePlaceShimReply,
   parseResolveLaunchExeReply,
   type HelperEnsureReply
 } from './session/bridgeReplies'
-import {
-  createOtherSessionGuard,
-  createSteamInstallAppRun
-} from './bridge/otherSessionPlaying'
 import { writeBridgeConfig } from './bridge/bridgeConfig'
 import {
   readBridgeVerdict,
@@ -76,27 +74,20 @@ export interface BridgeLaunchOptions {
 }
 
 /**
- * Debug bridged-launch-kicks-other-session: one guard per launch (it remembers a signed-out
- * reading, see createOtherSessionGuard). It asks the helper's `--steam-playing-session`, which
- * registers nothing, so asking is always safe.
- */
-function createLaunchOtherSessionGuard(steamGame: SteamGameHandle) {
-  return createOtherSessionGuard({
-    appId: steamGame.appId,
-    paths: steamGame.deps.paths,
-    run: createSteamInstallAppRun({ runner: steamGame.deps.runner })
-  })
-}
-
-/**
  * The DRM-mode launch has no helper spawn to guard: its game process registers "playing" through
- * lsteamclient. Same rule, same message, asked once right before the wine launch. True means the
- * launch must not go ahead; the dialog is already sent.
+ * lsteamclient. Same rule, same message, asked once right before the wine launch: one
+ * `steambridge_other_session` call (96-17). True means the launch must not go ahead; the dialog is already
+ * sent. Only a positive `playing` reading blocks: an unreadable or failed reading answers false, as the
+ * TypeScript guard did.
+ *
+ * @public consumed by bridgeHelperStops.test.ts
  */
-async function otherSessionBlocksDrmLaunch(
+export async function otherSessionBlocksDrmLaunch(
   steamGame: SteamGameHandle
 ): Promise<boolean> {
-  const verdict = await createLaunchOtherSessionGuard(steamGame)()
+  const verdict = await steambridgeOtherSession(steamGame.deps, {
+    appId: steamGame.appId
+  }).then(parseOtherSessionReply, parseOtherSessionReply)
   if (verdict.kind !== 'playing') return false
   steamGame.deps.sendFrontendMessage('steamBridgeSetupRequired', {
     appName: steamGame.appId,

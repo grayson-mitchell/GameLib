@@ -1011,6 +1011,58 @@ const SCHEDULE: readonly ScheduleRow[] = [
     usedBy: [`${STEAM_DIR}/gameBridgeLaunch.ts`],
     deletedBy: 96.4
   },
+  {
+    shape: 'shim',
+    name: 'steambridgeHelperStop',
+    file: `${SESSION_DIR}/bridgeShims.ts`,
+    channel: 'RUST_STEAMBRIDGE_HELPER_STOP',
+    why: "stops one app's native helper in Rust; the session's onStopped hook (gameBridgeWineLaunch.ts), the fired launch deadline (bridge/bridgeLaunchNotices.ts) and stopBridgeSession (bridge/bridgeStopProbe.ts) call it until the TS stop, deadline and session-end callers leave at the 96 family's cutover (96.4)",
+    deletedBy: 96.4
+  },
+  {
+    shape: 'survivor',
+    name: 'parseHelperStopReply',
+    file: `${SESSION_DIR}/bridgeReplies.ts`,
+    why: 'narrows steambridge_helper_stop to { stopped }, reading a rejection or any other shape as a no-op stop with one word logged, so a stop never fails its path; the three stop sites read it until 96.4',
+    usedBy: [
+      `${STEAM_DIR}/gameBridgeWineLaunch.ts`,
+      `${STEAM_DIR}/bridge/bridgeLaunchNotices.ts`,
+      `${STEAM_DIR}/bridge/bridgeStopProbe.ts`
+    ],
+    deletedBy: 96.4
+  },
+  {
+    shape: 'shim',
+    name: 'steambridgeOtherSession',
+    file: `${SESSION_DIR}/bridgeShims.ts`,
+    channel: 'RUST_STEAMBRIDGE_OTHER_SESSION',
+    why: "one fresh other-session guard reading in Rust; the DRM-mode launch's check in gameBridgeLaunch.ts (otherSessionBlocksDrmLaunch) is its one caller until 97 ports the DRM-mode launch",
+    deletedBy: 97
+  },
+  {
+    shape: 'survivor',
+    name: 'parseOtherSessionReply',
+    file: `${SESSION_DIR}/bridgeReplies.ts`,
+    why: "narrows steambridge_other_session to playing, clear or unknown, failing closed to unknown bad-reply so an unreadable reading never blocks a launch; the DRM-mode launch's check reads it until 97",
+    usedBy: [`${STEAM_DIR}/gameBridgeLaunch.ts`],
+    deletedBy: 97
+  },
+  {
+    shape: 'shim',
+    name: 'steambridgePlayHere',
+    file: `${SESSION_DIR}/bridgeShims.ts`,
+    channel: 'RUST_STEAMBRIDGE_PLAY_HERE',
+    why: 'the "Play here" kick of the other device\'s Steam session in Rust; the steamPlayHere registration in sidecar/steamFlowRegistration.ts is its one caller until 98 moves the registration into the shell',
+    deletedBy: 98
+  },
+  {
+    shape: 'survivor',
+    name: 'parsePlayHereReply',
+    file: `${SESSION_DIR}/bridgeReplies.ts`,
+    why: 'narrows steambridge_play_here to its ok flag, true only for { ok: true }, so a refusal or an unreadable reply leaves the dialog up; the steamPlayHere registration reads it until 98',
+    usedBy: ['src/backend/sidecar/steamFlowRegistration.ts'],
+    deletedBy: 98
+  },
   // 95-13 (SC4): shimGenerate.ts and shimPlacement.ts are deleted (Rust's place op replaces them). shimDrmWrapper.ts
   // keeps the two detectors the launch routing still calls, and both go with those callers in 97.
   {

@@ -169,6 +169,24 @@ const CASES: ReadonlyArray<{
       shims.steambridgeHelperEnsure(rust, { appId: '200510', offline: false }),
     channel: 'steambridge_helper_ensure',
     args: [{ appId: '200510', offline: false }]
+  },
+  {
+    name: 'steambridgeHelperStop',
+    call: (rust) => shims.steambridgeHelperStop(rust, { appId: '200510' }),
+    channel: 'steambridge_helper_stop',
+    args: [{ appId: '200510' }]
+  },
+  {
+    name: 'steambridgeOtherSession',
+    call: (rust) => shims.steambridgeOtherSession(rust, { appId: '200510' }),
+    channel: 'steambridge_other_session',
+    args: [{ appId: '200510' }]
+  },
+  {
+    name: 'steambridgePlayHere',
+    call: (rust) => shims.steambridgePlayHere(rust, { appId: '206060' }),
+    channel: 'steambridge_play_here',
+    args: [{ appId: '206060' }]
   }
 ]
 
@@ -213,8 +231,11 @@ describe('parseResolveLaunchExeReply (95-01)', () => {
       'parseBridgeUpdateReply',
       'parseBridgeVerifyReply',
       'parseHelperEnsureReply',
+      'parseHelperStopReply',
       'parseInstallFinishReply',
+      'parseOtherSessionReply',
       'parsePlaceShimReply',
+      'parsePlayHereReply',
       'parseRedistInstallReply',
       'parseResolveLaunchExeReply'
     ])
@@ -945,5 +966,96 @@ describe('parseHelperEnsureReply (96-17, T-96-34)', () => {
     const logged = JSON.stringify([...warn.mock.calls, ...info.mock.calls])
     expect(logged).not.toContain(SECRET.slice(1))
     info.mockRestore()
+  })
+})
+
+describe('parseHelperStopReply (96-17)', () => {
+  let warn: jest.SpyInstance
+  beforeEach(() => {
+    warn = jest.spyOn(logger, 'logWarning').mockImplementation(() => undefined)
+  })
+  afterEach(() => {
+    warn.mockRestore()
+  })
+
+  it('logs one word for a rejection and nothing for a readable reply', () => {
+    replies.parseHelperStopReply({ stopped: false })
+    expect(warn).not.toHaveBeenCalled()
+    replies.parseHelperStopReply(new Error('steambridge:not-ready'))
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(JSON.stringify(warn.mock.calls)).toContain('steambridge:not-ready')
+    replies.parseHelperStopReply(new Error('/Users/someone/secret path'))
+    expect(JSON.stringify(warn.mock.calls[1])).not.toContain('/Users')
+  })
+
+  it('reads { stopped }', () => {
+    expect(replies.parseHelperStopReply({ stopped: true })).toEqual({
+      stopped: true
+    })
+    expect(replies.parseHelperStopReply({ stopped: false })).toEqual({
+      stopped: false
+    })
+  })
+
+  it.each([
+    ['a non-boolean stopped', { stopped: 1 }],
+    ['no stopped member', {}],
+    ['null', null],
+    ['an array', [{ stopped: true }]],
+    ['a rejection', new Error('steambridge:not-ready')]
+  ])('answers { stopped: false } on %s', (_label, raw) => {
+    expect(replies.parseHelperStopReply(raw)).toEqual({ stopped: false })
+  })
+})
+
+describe('parseOtherSessionReply (96-17)', () => {
+  it('reads the three verdict shapes', () => {
+    expect(
+      replies.parseOtherSessionReply({ kind: 'playing', otherAppId: 570 })
+    ).toEqual({ kind: 'playing', otherAppId: 570 })
+    expect(
+      replies.parseOtherSessionReply({ kind: 'playing', otherAppId: null })
+    ).toEqual({ kind: 'playing', otherAppId: null })
+    expect(replies.parseOtherSessionReply({ kind: 'clear' })).toEqual({
+      kind: 'clear'
+    })
+    expect(
+      replies.parseOtherSessionReply({ kind: 'unknown', reason: 'signed-out' })
+    ).toEqual({ kind: 'unknown', reason: 'signed-out' })
+  })
+
+  it.each([
+    ['playing with a string appId', { kind: 'playing', otherAppId: '570' }],
+    ['playing with no otherAppId', { kind: 'playing' }],
+    ['unknown with no reason', { kind: 'unknown' }],
+    ['an unknown kind', { kind: 'busy' }],
+    ['null', null],
+    ['an array', []],
+    ['a rejection', new Error('steambridge:not-ready')]
+  ])('answers unknown bad-reply on %s', (_label, raw) => {
+    expect(replies.parseOtherSessionReply(raw)).toEqual({
+      kind: 'unknown',
+      reason: 'bad-reply'
+    })
+  })
+})
+
+describe('parsePlayHereReply (96-17)', () => {
+  it('answers true only for { ok: true }', () => {
+    expect(replies.parsePlayHereReply({ ok: true, outcome: 'cleared' })).toBe(
+      true
+    )
+    expect(replies.parsePlayHereReply({ ok: true })).toBe(true)
+  })
+
+  it.each([
+    ['{ ok: false, reason }', { ok: false, reason: 'bad-app-id' }],
+    ['a truthy non-boolean', { ok: 1 }],
+    ['no ok member', {}],
+    ['null', null],
+    ['an array', [{ ok: true }]],
+    ['a rejection', new Error('steambridge:not-ready')]
+  ])('answers false on %s', (_label, raw) => {
+    expect(replies.parsePlayHereReply(raw)).toBe(false)
   })
 })

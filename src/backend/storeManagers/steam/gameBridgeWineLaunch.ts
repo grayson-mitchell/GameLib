@@ -64,6 +64,8 @@ import {
   type DrmWineLaunch
 } from './gameDrmLaunch'
 import type { SteamGameHandle } from './router/steamGameHandle'
+import { steambridgeHelperStop } from './session/bridgeShims'
+import { parseHelperStopReply } from './session/bridgeReplies'
 import { resolveBridgeGameInstallRoot } from './bridgeInstallState'
 import {
   maybeNotifyDrmModeFailed,
@@ -661,7 +663,11 @@ export async function fireBridgeWineLaunch(
                 steamGame.appId
               ) === launchRecord
             clearLaunchRecord()
-            steamGame.deps.bridgeHelpers.stop(steamGame.appId)
+            // The stop is Rust's now (96-17). This hook stays synchronous: the promise is not awaited, and the
+            // narrower reads a rejection as a no-op stop with one word logged, so it never rejects.
+            void steambridgeHelperStop(steamGame.deps, {
+              appId: steamGame.appId
+            }).then(parseHelperStopReply, parseHelperStopReply)
             clearEngineSelection(steamGame.appId)
             markGameStopped(ledgerBottle, steamGame.appId)
             relogOnce()

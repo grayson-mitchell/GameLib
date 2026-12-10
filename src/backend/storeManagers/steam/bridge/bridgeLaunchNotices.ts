@@ -27,6 +27,8 @@ import {
 } from './bridgeVerdict'
 import { engineLabelForLog, drmStepNoticeText } from '../gameDrmLaunch'
 import type { SteamGameHandle } from '../router/steamGameHandle'
+import { steambridgeHelperStop } from '../session/bridgeShims'
+import { parseHelperStopReply } from '../session/bridgeReplies'
 import { showEngineDialog } from '../gameEngineDialogs'
 import {
   ensureBuiltInEngineForInstall,
@@ -552,7 +554,10 @@ export async function onBridgeLaunchDeadline(
     steamGame.appId
   )
   await killBridgeBottleWineServer(steamGame.deps, steamGame.appId, 15_000)
-  steamGame.deps.bridgeHelpers.stop(steamGame.appId)
+  // A rejection reads as a no-op stop with one word logged (96-17), so the deadline path goes on.
+  await steambridgeHelperStop(steamGame.deps, {
+    appId: steamGame.appId
+  }).then(parseHelperStopReply, parseHelperStopReply)
   clearLaunchRecord()
   await dropEngineSelection(steamGame.deps, steamGame.appId)
   sendLaunchDone(steamGame)

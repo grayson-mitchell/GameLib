@@ -1,9 +1,12 @@
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
 import {
   RUST_STEAMBRIDGE_HELPER_ENSURE,
+  RUST_STEAMBRIDGE_HELPER_STOP,
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_INSTALL_FINISH,
+  RUST_STEAMBRIDGE_OTHER_SESSION,
   RUST_STEAMBRIDGE_PLACE_SHIM,
+  RUST_STEAMBRIDGE_PLAY_HERE,
   RUST_STEAMBRIDGE_REDIST_INSTALL,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_STEAMBRIDGE_UNINSTALL,
@@ -152,4 +155,40 @@ export async function steambridgeHelperEnsure(
   args: OpArgs<typeof RUST_STEAMBRIDGE_HELPER_ENSURE>
 ): Promise<unknown> {
   return rust.requestRustInvoke(RUST_STEAMBRIDGE_HELPER_ENSURE, [args])
+}
+
+/**
+ * Stops one app's native helper in Rust (96-17; `steambridge_helper_stop`). Answers `{ stopped }`, false for an app with
+ * no helper; `parseHelperStopReply` narrows it. The session's `onStopped`, the fired launch deadline and
+ * `stopBridgeSession` call it until 96.4.
+ */
+export async function steambridgeHelperStop(
+  rust: RustInvokeDeps,
+  args: OpArgs<typeof RUST_STEAMBRIDGE_HELPER_STOP>
+): Promise<unknown> {
+  return rust.requestRustInvoke(RUST_STEAMBRIDGE_HELPER_STOP, [args])
+}
+
+/**
+ * One fresh other-session guard reading (96-17; `steambridge_other_session`), the DRM-mode launch's check: is another
+ * session of the account playing? Answers `{ kind: 'playing', otherAppId } | { kind: 'clear' } | { kind: 'unknown',
+ * reason }`; `parseOtherSessionReply` narrows it. the DRM-mode launch in `gameBridgeLaunch.ts` calls it until 97.
+ */
+export async function steambridgeOtherSession(
+  rust: RustInvokeDeps,
+  args: OpArgs<typeof RUST_STEAMBRIDGE_OTHER_SESSION>
+): Promise<unknown> {
+  return rust.requestRustInvoke(RUST_STEAMBRIDGE_OTHER_SESSION, [args])
+}
+
+/**
+ * "Play here" (96-17; `steambridge_play_here`): disconnects the other device's Steam session so this Mac may claim the
+ * play slot. The kick is account-wide and nothing is launched. Answers `{ ok: true, outcome } | { ok: false, reason }`;
+ * `parsePlayHereReply` narrows it to the `ok` flag. The `steamPlayHere` registration calls it until 98.
+ */
+export async function steambridgePlayHere(
+  rust: RustInvokeDeps,
+  args: OpArgs<typeof RUST_STEAMBRIDGE_PLAY_HERE>
+): Promise<unknown> {
+  return rust.requestRustInvoke(RUST_STEAMBRIDGE_PLAY_HERE, [args])
 }
