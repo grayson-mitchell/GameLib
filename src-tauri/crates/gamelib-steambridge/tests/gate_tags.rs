@@ -58,13 +58,28 @@ const FAMILIES: [&str; 20] = [
 /// - `ceg-dead-end` (1): a CEG title, whose install ends in the dead end;
 /// - `fresh-install` (1): a first install of a title.
 ///
+/// Each of the eight 96 tags is a 96.4 live-gate item (96-26, D-08), floored at the count the 96 families hold
+/// when 96 closed: `helper-steam-wait` (7, the Steam wait), `two-games-at-once` (4, two games at once),
+/// `launch-verified-relaunch` (3, a verified title relaunched), `stop-mid-session` (6, Stop mid-session),
+/// `deadline-fired` (5, the launch deadline), `bottle-reuse` (1, bottle reuse),
+/// `bottle-remove-sibling-untouched` (7, a sibling bottle untouched) and `builtin-engine-selection` (10, the
+/// built-in engine's selection, 87 56b-1).
+///
 /// Raising a number is deliberate: a count measured today is a floor only once it is written here.
-const TAG_FLOOR: [(&str, usize); 5] = [
+const TAG_FLOOR: [(&str, usize); 13] = [
     ("verify-clean-repaired", 2),
     ("verified-reinstall", 4),
     ("stop-mid-install", 1),
     ("ceg-dead-end", 1),
     ("fresh-install", 1),
+    ("helper-steam-wait", 7),
+    ("two-games-at-once", 4),
+    ("launch-verified-relaunch", 3),
+    ("stop-mid-session", 6),
+    ("deadline-fired", 5),
+    ("bottle-reuse", 1),
+    ("bottle-remove-sibling-untouched", 7),
+    ("builtin-engine-selection", 10),
 ];
 
 /// One problem per floored tag the census holds too few cases of. A tag the census does not list counts as
@@ -351,6 +366,19 @@ fn a_census_missing_a_required_tag_fails_naming_it() {
     let zero = tag_floor_problems(&census_at_floor_with(&[("ceg-dead-end", Some(0))]));
     assert_eq!(zero.len(), 1, "{zero:?}");
     assert!(zero[0].contains("`ceg-dead-end`"), "{zero:?}");
+}
+
+#[test]
+fn a_census_missing_a_96_tag_fails_naming_it() {
+    let problems = tag_floor_problems(&census_at_floor_with(&[("deadline-fired", None)]));
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(problems[0].contains("`deadline-fired`"), "{problems:?}");
+    let short = tag_floor_problems(&census_at_floor_with(&[("two-games-at-once", Some(1))]));
+    assert_eq!(short.len(), 1, "{short:?}");
+    assert!(
+        short[0].contains("`two-games-at-once`") && short[0].contains("floor is 4"),
+        "{short:?}"
+    );
 }
 
 #[test]
