@@ -17,7 +17,7 @@
 use std::path::{Component, Path};
 
 use gamelib_steaminstall::bridge_facts::{
-    bottle_dir, bridge_bottle_name_for, sanitize_bottle_name, DEFAULT_BRIDGE_BOTTLE_NAME,
+    bottle_dir, bridge_bottle_name_for, sanitize_bottle_name,
 };
 
 /// The shared Steam bottle's default name (`DEFAULT_STEAM_BOTTLE_NAME`, mirrored by the engine's `remove_bridge.rs`).
@@ -135,9 +135,9 @@ fn is_direct_child(home: &Path, name: &str) -> bool {
 /// The app id a per-game bottle name belongs to, `None` for any name that is not exactly
 /// `GameLibSteamBridge-<digits>`: a prefix of another app's name, the shared bottle and a traversal all answer `None`.
 pub fn per_game_app_id(name: &str) -> Option<&str> {
-    let rest = name
-        .strip_prefix(DEFAULT_BRIDGE_BOTTLE_NAME)?
-        .strip_prefix('-')?;
+    // The id is what follows the last dash; the name must round-trip through the one per-game builder, so a
+    // look-alike prefix, the shared bottle and a traversal all answer `None` without naming the bare shared bottle.
+    let (_, rest) = name.rsplit_once('-')?;
     (bridge_bottle_name_for(rest).as_deref() == Some(name)).then_some(rest)
 }
 
