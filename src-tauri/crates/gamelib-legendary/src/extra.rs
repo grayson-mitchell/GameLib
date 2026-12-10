@@ -424,15 +424,69 @@ fn read_product_page(data: &Json, slug: &str) -> Result<Option<Json>, Fail> {
     Ok(Some(Json::Obj(out)))
 }
 
+/// `slug` as the path of the store-content URL: each `/`-separated segment percent-encoded outside RFC 3986 `pchar`,
+/// the slashes kept (an edition slug such as `game/edition` still reaches its page). `None` for a slug with an empty,
+/// `.` or `..` segment, which would change the URL's shape (D-52a).
+fn encode_slug_path(slug: &str) -> Option<String> {
+    let mut out = String::with_capacity(slug.len());
+    for (index, segment) in slug.split('/').enumerate() {
+        if matches!(segment, "" | "." | "..") {
+            return None;
+        }
+        if index > 0 {
+            out.push('/');
+        }
+        for &byte in segment.as_bytes() {
+            // pchar: unreserved, sub-delims, ":" and "@" (a `%` is encoded: the slug is raw text, not yet encoded).
+            let plain = byte.is_ascii_alphanumeric()
+                || matches!(
+                    byte,
+                    b'-' | b'.'
+                        | b'_'
+                        | b'~'
+                        | b'!'
+                        | b'$'
+                        | b'&'
+                        | b'\''
+                        | b'('
+                        | b')'
+                        | b'*'
+                        | b'+'
+                        | b','
+                        | b';'
+                        | b'='
+                        | b':'
+                        | b'@'
+                );
+            if plain {
+                out.push(char::from(byte));
+            } else {
+                out.push_str(&format!("%{byte:02X}"));
+            }
+        }
+    }
+    Some(out)
+}
+
 /// `getExtraFromAPI`: the store-content product page for the slug, in the configured language. A failure is
-/// logged (its category) and answers none.
+/// logged (its category) and answers none, as does a slug that cannot be a URL path (no request is made).
 async fn extra_from_api(
     ctx: &LegendaryCtx,
     slug: &str,
     bounds: &ReadBounds,
 ) -> Result<Option<Json>, ExtraInfoError> {
+    let Some(path) = encode_slug_path(slug) else {
+        ctx.log(
+            Level::Error,
+            &format!(
+                "Failed to get info from Epic API: {}",
+                Fail::Shape.category()
+            ),
+        );
+        return Ok(None);
+    };
     let url = format!(
-        "https://store-content.ak.epicgames.com/api/{}/content/products/{slug}",
+        "https://store-content.ak.epicgames.com/api/{}/content/products/{path}",
         language(ctx)
     );
     let attempt = async {
@@ -750,6 +804,33 @@ pub async fn game_sdl(ctx: &LegendaryCtx, app_name: &str) -> Vec<Json> {
 mod tests {
     use super::*;
     use serde_json::{json, Value};
+
+    /// D-52a: the slug is percent-encoded per path segment outside RFC 3986 `pchar`, a `/` between segments is kept, and a
+    /// slug whose segment is empty, `.` or `..` is no path at all.
+    #[test]
+    fn a_slug_is_encoded_per_segment_and_a_segment_that_changes_the_url_shape_is_refused() {
+        let encoded = |slug: &str| encode_slug_path(slug);
+        assert_eq!(encoded("oracle-quest"), Some("oracle-quest".to_string()));
+        assert_eq!(encoded("my game"), Some("my%20game".to_string()));
+        assert_eq!(encoded("game/edition"), Some("game/edition".to_string()));
+        assert_eq!(encoded("a?b#c"), Some("a%3Fb%23c".to_string()));
+        // A `%` is encoded: an already-encoded slug is encoded again (Epic's slugs are raw text).
+        assert_eq!(encoded("a%20b"), Some("a%2520b".to_string()));
+        // pchar stays as it is (sub-delims, `:` and `@`), a non-ASCII character is its UTF-8 bytes.
+        assert_eq!(
+            encoded("a:b@c!$&'()*+,;=~._"),
+            Some("a:b@c!$&'()*+,;=~._".to_string())
+        );
+        assert_eq!(encoded("caf\u{e9}"), Some("caf%C3%A9".to_string()));
+        assert_eq!(encoded("a\\b\"c<d>"), Some("a%5Cb%22c%3Cd%3E".to_string()));
+        for refused in [
+            "", "/", "a/", "/a", "a//b", ".", "..", "../x", "a/./b", "a/..",
+        ] {
+            assert_eq!(encoded(refused), None, "{refused:?}");
+        }
+        // `...` and `.hidden` are ordinary segments.
+        assert_eq!(encoded("..."), Some("...".to_string()));
+    }
 
     /// The namespace is a value of the request, never part of the query text: a namespace holding a quote, a brace or a
     /// GraphQL comment changes only `variables.ns`, and both queries are the same text whatever it is.

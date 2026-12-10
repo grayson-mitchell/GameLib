@@ -947,6 +947,7 @@ fn deltas_names_the_one_difference() {
         [
             "legendary-extra-info-graphql-query-interpolates-the-namespace-as-text",
             "legendary-extra-info-requests-time-out",
+            "legendary-extra-slug-is-encoded-per-segment",
             "legendary-log-fixed-text",
             "legendary-sdl-content-type-is-compared-exactly-and-an-empty-language-leaves-a-blank-url-segment"
         ]
@@ -1274,6 +1275,69 @@ fn extra_info_reads_a_number_slug_a_non_array_page_list_and_the_sandbox() {
     );
     assert_eq!(again, answer);
     assert_eq!(fetch.urls().len(), 3);
+}
+
+/// Runs `legendary_extra_info` where the slug query answers `slug_json` as the `pageSlug`, the product page has no
+/// `productHome` page and the sandbox answers nothing usable; the URLs asked and the log lines.
+fn extra_info_for_slug(slug_json: &str) -> (Vec<String>, Vec<(Level, String)>) {
+    let slug_answer = format!(
+        r#"{{"data":{{"Catalog":{{"catalogNs":{{"mappings":[{{"pageType":"productHome","pageSlug":{slug_json}}}]}}}}}}}}"#
+    );
+    let (_home, ctx, fetch, recorder) = stub_rig(vec![
+        (200, "application/json", &slug_answer),
+        (200, "application/json", r#"{"pages":[]}"#),
+        (200, "application/json", "{}"),
+    ]);
+    let _ = dispatch_sync(
+        "legendary_extra_info",
+        &[json!({ "appName": APP_NAME })],
+        &ctx,
+    );
+    (fetch.urls(), lines(&recorder))
+}
+
+const STORE_CONTENT: &str = "https://store-content.ak.epicgames.com/api/en-US/content/products/";
+
+/// D-52a (`legendary-extra-slug-is-encoded-per-segment`): the slug reaches the store-content URL percent-encoded per
+/// path segment, an edition slug keeps its slash, and an already-encoded slug is encoded again.
+#[test]
+fn the_store_content_url_carries_the_slug_encoded_per_path_segment() {
+    for (slug, path) in [
+        ("my game", "my%20game"),
+        ("game/edition", "game/edition"),
+        ("a?b#c", "a%3Fb%23c"),
+        ("a%20b", "a%2520b"),
+        ("caf\u{e9}", "caf%C3%A9"),
+    ] {
+        let (urls, _) = extra_info_for_slug(&serde_json::to_string(slug).unwrap());
+        assert_eq!(urls[1], format!("{STORE_CONTENT}{path}"), "{slug:?}");
+    }
+}
+
+/// D-52a: a slug with an empty, `.` or `..` segment makes no store-content request, logs once, and the op carries on
+/// to the sandbox query as it does for a product page that has no page.
+#[test]
+fn a_slug_that_would_change_the_url_shape_makes_no_store_content_request() {
+    for slug in ["../x", "a//b", ".", "..", "a/./b", "/a", "a/", ""] {
+        let (urls, log) = extra_info_for_slug(&serde_json::to_string(slug).unwrap());
+        assert!(
+            urls.iter().all(|url| !url.contains("store-content")),
+            "{slug:?}: {urls:?}"
+        );
+        assert_eq!(
+            urls.len(),
+            2,
+            "{slug:?}: the slug query and the sandbox query: {urls:?}"
+        );
+        let refused = log
+            .iter()
+            .filter(|(level, text)| {
+                *level == Level::Error
+                    && text == "Failed to get info from Epic API: unexpected-shape"
+            })
+            .count();
+        assert_eq!(refused, 1, "{slug:?}: {log:?}");
+    }
 }
 
 #[test]
