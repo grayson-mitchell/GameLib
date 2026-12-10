@@ -5,17 +5,17 @@ milestone_name: Node Sidecar Retirement
 current_phase: "91.2"
 current_phase_name: Epic stub cut-over, TS deletion and the live gate
 status: executing
-stopped_at: Completed 91.2-24-PLAN.md
-last_updated: "2026-12-10T18:29:36.532Z"
+stopped_at: Completed 91.2-25-PLAN.md
+last_updated: "2026-12-10T19:17:42.095Z"
 last_activity: 2026-12-11
 last_activity_desc: Plan 91.2-24 complete (a done native Mac Epic install refreshes the installed list and checks that one title's arch in Rust, a 32-bit verdict reaching the Windows-reinstall offer; the router's install keeps only shortcuts; one todo closed); Plan 91.2-22 complete (a cancelled Epic update answers abort and a finished one logs Finished updating, no update leaves the title at updating, an import's ERROR lines are newline-joined and a clean import answers no error key; five flows delta keys, four todos closed); Plan 91.2-30 complete (an install or update of an Epic app in flight is refused with the fixed already-running error under an atomic abort-id claim that outlives the retry run, and an EA or Ubisoft installer on Windows records the title only when it exited 0; two flows delta keys, two todos closed); plan 91.2-21 complete (an empty or dotted metadata file name adds no app, installed.json is read as an object only and the installed record wins, an empty releaseInfo keeps its title, a Mac title reads its cloud save folder before install and the store url drops ( ) and |; four library delta keys, four todos closed); plan 91.2-20 complete (the Windows move reads robocopy's exit code by its bits, copies with /E and never purges the destination, and sends bytes and an ETA in its progress; the live Windows check is Phase 99's); plan 91.2-19 complete (a finished install and repair log their end, the MemoryError retry reads the failed run's stderr and carries the Installing prefix); plan 91.2-18 complete (the extra-info slug encoded per segment, a non-text pageSlug refused, the GameLib User-Agent on the store-content GET)
-state_head: 535ec1466b80c983095b165f9f68edf6ea4f0885
+state_head: 9657526147009e94fbfe1cbec9ba719dac74bafe
 progress:
-  total_phases: 30
+  total_phases: 31
   completed_phases: 24
   total_plans: 552
-  completed_plans: 541
-  percent: 80
+  completed_plans: 542
+  percent: 77
 ---
 
 # Project State
@@ -77,10 +77,10 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 91.2 (Epic stub cut-over, TS deletion and the live gate) — EXECUTING
-Plan: 25 of 31
-Status: Executing Phase 91.2 (plans 01-24, 28, 29 and 30 complete)
+Plan: 26 of 31
+Status: Executing Phase 91.2 (plans 01-25, 28, 29 and 30 complete)
 Last activity: 2026-12-11 — Quick 261211-9uv complete (a Stop of a bridge-launched game now ends its engine session once: selection clear and ledger stop, the launch deadline too; Phase 87 owed checks 56b-1 issue, 56b-2, 56b-3, 56c-3 pass recorded, todo closed); Plan 91.2-24 complete (a done native Mac Epic install refreshes the installed list and checks that one title's arch in the Rust install op, a 32-bit verdict reaching the Windows-reinstall offer through the 91.2-08 frame; the router's install keeps only shortcuts and the apply-mac-arch shim is gone; one todo closed); Plan 91.2-23 complete (an Epic move logs under Legendary, puts the files and the record back when legendary cannot record the new path, and its old-folder delete sees every store's installs via a knownInstalls field on the move channel; three move delta keys, two todos closed); Plan 91.2-22 complete (a cancelled Epic update answers abort and a finished one logs Finished updating, no update leaves the title at updating, an import's ERROR lines are newline-joined and a clean import answers no error key; five flows delta keys, four todos closed); Plan 91.2-30 complete (an install or update of an Epic app in flight is refused with the fixed already-running error under an atomic abort-id claim that outlives the retry run, and an EA or Ubisoft installer on Windows records the title only when it exited 0; two flows delta keys, two todos closed); plan 91.2-21 complete (an empty or dotted metadata file name adds no app, installed.json is read as an object only and the installed record wins, an empty releaseInfo keeps its title, a Mac title reads its cloud save folder before install and the store url drops ( ) and |; four library delta keys, four todos closed); plan 91.2-20 complete (the Windows move reads robocopy's exit code by its bits, copies with /E and never purges the destination, and sends bytes and an ETA in its progress; the live Windows check is Phase 99's); plan 91.2-19 complete (a finished install and repair log their end, the MemoryError retry reads the failed run's stderr and carries the Installing prefix); plan 91.2-18 complete (the extra-info slug encoded per segment, a non-text pageSlug refused, the GameLib User-Agent on the store-content GET); plan 91.2-17 complete (the eight legendary progress todos fixed with golden/progress deltas); plan 91.2-15 complete (the six source-text gates agree with the deletion; full jest green; wave H CI equals wave G)
-Progress: [███████████████████░] 334/344 plans ([████████░░] 80%)
+Progress: [███████████████████░] 334/344 plans ([████████░░] 77%)
 
 ## Native-Install Arc Phase Map (21–25)
 
@@ -792,6 +792,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 91.2 P22 | 2h | 3 tasks | 10 files |
 | Phase 91.2 P23 | 2h | 2 tasks | 11 files |
 | Phase 91.2 P24 | 90min | 2 tasks | 10 files |
+| Phase 91.2 P25 | 3h45m | 3 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -1889,6 +1890,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 91.2]: 91.2-22: an aborted Epic update answers abort and still sends done; the done status is a drop guard so every exit clears updating; the import's error lines are newline-joined and error is set only when present
 - [Phase 91.2]: 91.2-23: the record is put back on the old path whether or not the move back worked (legendary's own record never moved); a missing knownInstalls reads as null so an old caller can only make the delete refuse; Rust's own legendary installs are joined to the caller's list by key and path
 - [Phase 91.2]: 91.2-24: a reinstall of a 32-bit Mac Epic title offers the Windows build again; the install's check ignores a recorded verdict while the sweep skips it
+- [Phase 91.2]: 91.2-25: release/v0.15.4 cut from the CI-proven 1a9c98e22e, not main's local tip; draft v0.15.4 dispatched once (run 48619101560) under the 2026-12-09 pre-approval, first of the two covered dispatches
 
 ### Pending Todos
 
@@ -2344,8 +2346,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-10T15:35:35.178Z
-Stopped at: Completed 91.2-24-PLAN.md
+Last session: 2026-12-10T19:17:08.858Z
+Stopped at: Completed 91.2-25-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.

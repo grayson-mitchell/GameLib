@@ -1694,7 +1694,7 @@ Plans:
 **Requirements**: STO-01 (split 2026-11-28, `91-CONTEXT.md` D-09/D-21, which also governs 91.2; split from 91.1 on 2026-12-08)
 **Depends on:** Phase 91.1
 **Success Criteria**: 91's SC4 (deletions) is proven here, and the live gate stays at the end of this phase (D-09). STO-01's traceability row moves off `Pending` only when the gate passes.
-**Plans:** 27/31 plans executed
+**Plans:** 28/31 plans executed
 
 Plans:
 **Wave 1**
@@ -1755,7 +1755,7 @@ Plans:
 - [x] 91.2-24-PLAN.md — (W15) Mac install post-steps moved to Rust (D-48 B)
 
 **Wave 16** *(blocked on Wave 15 completion)*
-- [ ] 91.2-25-PLAN.md — (W16) three-OS CI proof, then the signed build on the operator's OK, pre-approved 2026-12-09 (D-38, checkpoint)
+- [x] 91.2-25-PLAN.md — (W16) three-OS CI proof, then the signed build on the operator's OK, pre-approved 2026-12-09 (D-38, checkpoint)
 
 **Wave 17** *(blocked on Wave 16 completion)*
 - [ ] 91.2-31-PLAN.md — (W17) the gate contract's deferred rows re-checked at the build head (D-40, D-53)
