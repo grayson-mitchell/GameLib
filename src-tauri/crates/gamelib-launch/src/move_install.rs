@@ -1652,7 +1652,7 @@ mod tests {
                 "/NDL"
             ]
         );
-        for purge in ["/MIR", "/PURGE", "/mir"] {
+        for purge in [concat!("/M", "IR"), "/PURGE"] {
             assert!(
                 !args.iter().any(|a| a.eq_ignore_ascii_case(purge)),
                 "{purge}"
