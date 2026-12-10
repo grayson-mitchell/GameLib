@@ -209,6 +209,20 @@ fn every_relayed_helper_line_is_attributed_by_the_census_patterns() {
     }
 }
 
+/// The prefix the formatted lines above carry is the one `gamelib-log` really gives this crate's targets: if the
+/// target map stops mapping `gamelib_steambridge` to `[Steam]`, the relayed lines would read `[Backend]` (and its
+/// INFO lines would be dropped) while the rest of this file stayed green.
+#[test]
+fn the_log_bridge_maps_this_crate_to_the_steam_prefix() {
+    for target in [
+        "gamelib_steambridge",
+        "gamelib_steambridge::helper::spawn",
+        "gamelib_steambridge::helper::registry",
+    ] {
+        assert_eq!(gamelib_log::bridge::target_prefix(target), Prefix::Steam);
+    }
+}
+
 #[test]
 fn a_relayed_hello_still_verifies_for_its_own_appid_only() {
     let census = Census::read().expect("the census patterns");

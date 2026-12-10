@@ -46,15 +46,28 @@ pub fn crate_level_from_env(value: Option<&str>) -> CrateLevel {
     }
 }
 
-/// Crates whose events are Steam session or depot events.
-const STEAM_TARGETS: [&str; 3] = ["steam_vent", "gamelib_steamcm", "gamelib_depot"];
+/// Crates whose events are Steam session or depot events. `gamelib_steambridge` (Phase 96) is here too: the TS
+/// bridge, including the native helper's relay (`bridge helper [<appId>]: ...`), logged under `LogPrefix.Steam`, and
+/// the Rust port keeps that, so `pnpm bridge-census` reads the same `[Steam]` lines.
+const STEAM_TARGETS: [&str; 4] = [
+    "steam_vent",
+    "gamelib_steamcm",
+    "gamelib_depot",
+    "gamelib_steambridge",
+];
 /// Crates whose events are the shell's own.
 const SHELL_TARGETS: [&str; 1] = ["gamelib_shell"];
 
 /// The ported Steam services whose INFO lines were in `gamelib.log` while they were TypeScript
 /// (`logInfo`, D-18 parity). Under [`CrateLevel::Warn`] their INFO records are admitted; every
-/// other crate stays at WARN (the D-17 crate map: steam-vent, steamcm, reqwest and the rest).
-const DOMAIN_INFO_TARGETS: [&str; 2] = ["gamelib_steamlaunch", "gamelib_steaminstall"];
+/// other crate stays at WARN (the D-17 crate map: steam-vent, steamcm, reqwest and the rest). `gamelib_steambridge` joined at Phase 96: the TS
+/// bridge, including the native helper's relay, logged its one-shot lines at INFO (`logInfo(.., LogPrefix.Steam)`),
+/// and the Rust port keeps that.
+const DOMAIN_INFO_TARGETS: [&str; 3] = [
+    "gamelib_steamlaunch",
+    "gamelib_steaminstall",
+    "gamelib_steambridge",
+];
 
 /// Modules (full module paths, matched on a module boundary) under [`DOMAIN_INFO_TARGETS`] whose
 /// INFO lines stay out of the log under the default level. Each entry is a module with a line that
@@ -64,6 +77,14 @@ const DOMAIN_INFO_TARGETS: [&str; 2] = ["gamelib_steamlaunch", "gamelib_steamins
 ///
 /// Empty at 90.2-40 (INFO census, 90.2-40-SUMMARY): every `log::info!` in both crates outside
 /// 90.2-34's four files is a one-shot line with no secret.
+///
+/// Still empty at Phase 96-06 (INFO census of `gamelib_steambridge`, 46 `log::info!` sites in 13 files): every
+/// one is a one-shot or per-op line (the launch-exe resolve, the shim place and originals, the install flow and
+/// finish, the redist run's per-depot lines, the maintenance verify, update, uninstall and follow-ups lines, and
+/// the helper's spawn, stop and relay lines), none per tick, per chunk or per file, and none carries a secret,
+/// the helper path or the pinned dylib path (the helper spawn line drops both, T-28-04). The one line that
+/// repeats is the relay of a helper's stdout, at INFO as the TS logged it, and the helper writes nothing to
+/// stdout. So 46 lines are kept and no module is excluded or demoted.
 const DOMAIN_INFO_EXCLUDED_MODULES: &[&str] = &[];
 
 /// A record's severity, common to the `tracing` and `log` level types.
@@ -453,6 +474,12 @@ mod tests {
         assert_eq!(target_prefix("reqwest::connect"), Prefix::Backend);
         assert_eq!(target_prefix("gamelib_proc::diag"), Prefix::Backend);
         assert_eq!(target_prefix("gamelib_core"), Prefix::Backend);
+        assert_eq!(target_prefix("gamelib_steambridge"), Prefix::Steam);
+        assert_eq!(
+            target_prefix("gamelib_steambridge::helper::spawn"),
+            Prefix::Steam
+        );
+        assert_eq!(target_prefix("gamelib_steambridgex"), Prefix::Backend);
         assert_eq!(target_prefix("steam_ventilator"), Prefix::Backend);
         assert_eq!(target_prefix("steam_vent_proto::x"), Prefix::Backend);
         assert_eq!(target_prefix(""), Prefix::Backend);
@@ -815,6 +842,109 @@ mod tests {
                     "{module} would hide gamelib_steamlaunch::{launch}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn bridge_crate_lines_read_as_steam_and_their_info_is_admitted() {
+        let (seen, sink) = recorder();
+        let bridge = LogBridge::with_sink(CrateLevel::Warn, sink);
+        feed(
+            &bridge,
+            record(
+                "gamelib_steambridge::helper::spawn",
+                log::Level::Info,
+                "ensureHelperSpawned: spawning a bridge helper",
+            ),
+        );
+        feed(
+            &bridge,
+            record(
+                "gamelib_steambridge::helper::spawn",
+                log::Level::Warn,
+                "bridge helper [206060]: LISTEN",
+            ),
+        );
+        // A module boundary: another crate that merely starts with the name stays out at INFO.
+        feed(
+            &bridge,
+            record("gamelib_steambridgex", log::Level::Info, "chatty"),
+        );
+        feed(
+            &bridge,
+            record(
+                "gamelib_steambridge::helper::spawn",
+                log::Level::Debug,
+                "tick",
+            ),
+        );
+        assert_eq!(
+            lines(&seen),
+            vec![
+                (
+                    Prefix::Steam,
+                    Level::Info,
+                    "ensureHelperSpawned: spawning a bridge helper".to_string()
+                ),
+                (
+                    Prefix::Steam,
+                    Level::Warning,
+                    "bridge helper [206060]: LISTEN".to_string()
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_bridge_module_in_the_exclusion_list_stays_at_warn() {
+        // The shipped list names no bridge module (the 96-06 census), so the test passes its own.
+        const EXCLUDED: &[&str] = &["gamelib_steambridge::redist"];
+        let (seen, sink) = recorder();
+        let bridge = LogBridge::with_sink(CrateLevel::Warn, sink).with_excluded(EXCLUDED);
+        feed(
+            &bridge,
+            record(
+                "gamelib_steambridge::redist::run",
+                log::Level::Info,
+                "excluded",
+            ),
+        );
+        feed(
+            &bridge,
+            record("gamelib_steambridge::place", log::Level::Info, "kept"),
+        );
+        let got: Vec<String> = lines(&seen).into_iter().map(|(_, _, m)| m).collect();
+        assert_eq!(got, vec!["kept"]);
+    }
+
+    #[test]
+    fn every_bridge_module_with_an_info_line_is_admitted_by_the_shipped_list() {
+        // The modules the 96-06 census found INFO lines in: none may sit under an excluded module.
+        for module in [
+            "drm_stamp",
+            "helper::registry",
+            "helper::spawn",
+            "install::finish",
+            "install::flow",
+            "launch_exe",
+            "maintenance::followups",
+            "maintenance::uninstall",
+            "maintenance::update",
+            "maintenance::verify",
+            "originals",
+            "place",
+            "redist::run",
+        ] {
+            let target = format!("gamelib_steambridge::{module}");
+            assert!(
+                admits(
+                    CrateLevel::Warn,
+                    Severity::Info,
+                    &target,
+                    DOMAIN_INFO_EXCLUDED_MODULES
+                ),
+                "{target} is not admitted at INFO"
+            );
         }
     }
 
