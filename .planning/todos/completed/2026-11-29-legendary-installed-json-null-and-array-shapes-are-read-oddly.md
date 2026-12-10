@@ -23,3 +23,7 @@ none of these shapes today.
 ## Solution
 
 Not part of the port. Accept only an object, and let the installed record win over a third-party one.
+
+## Resolution 2026-12-11
+
+Fixed in 7bbf3ae2c0 (91.2-21, D-48 C): `disk::installed::read_installed_file` accepts only a JSON object. Anything else (`null`, an array, a number, text, a boolean) reads as no installs and logs the one warning `legendary installed.json is not an object; reading no installs`; the corrupted-file line stays for a file that cannot be read or is not JSON. The third-party list now adds an entry only for an app `installed.json` does not hold, so the installed record keeps its install path and version. Delta key legendary-library-installed-json-is-an-object.
