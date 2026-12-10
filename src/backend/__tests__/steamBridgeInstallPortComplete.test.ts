@@ -375,6 +375,8 @@ const KEPT = [
   `${GOLDEN}/verify_flow/MANIFEST.json`,
   // The uninstall_flow golden family (95.3-04): the bridge uninstall recorded from the real uninstallBridgeGame (deleted in 95.3-15, with its recorder) through the maintenance rig.
   `${GOLDEN}/uninstall_flow/MANIFEST.json`,
+  // The helper_protocol golden family (96-01): the native helper's wire codec recorded from the TS `protocol.ts`, replayed by the crate's `helper/protocol.rs` (96-04).
+  `${GOLDEN}/helper_protocol/MANIFEST.json`,
   // The install-root vectors (95.2-03): `resolveInstallRoot`'s cases, recorded from the TS and replayed by the crate's `install/root.rs`.
   `${CRATE}/tests/fixtures/install_root/vectors.json`,
   // The reader vectors `steamBridgeScanReaders.oracle.test.ts` recorded from the TS (95-15): the interface-version and

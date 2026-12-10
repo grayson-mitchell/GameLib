@@ -6,5 +6,9 @@
 //! Rust never calls TS (95 D-03): every effect is a port. The per-spawn secret never enters a log line
 //! (T-28-04): it has no `Debug` or `Display`, and no type here that holds one derives either.
 
+/// The helper's stderr line grammar and the line relay (`helperSpawn.ts` twin).
+pub mod lines;
 /// The helper's wire codec: the length-prefixed request and response frames (`protocol.ts` twin).
 pub mod protocol;
+/// The per-spawn secret: 32 OS-RNG bytes as 64 lowercase hex characters.
+pub mod secret;
