@@ -22,3 +22,7 @@ download) computes its percent from the old value.
 
 Not part of the port. If a game instance can ever run two different jobs, clear the size when a job starts and keep it
 only across a pause and resume of the same job.
+
+## Resolution 2026-12-10
+
+Fixed in 2d597b46ab (91.2-17, D-48 A). The download size survives only into the next run of the same action; delta key legendary-progress-download-size-only-across-a-resume.
