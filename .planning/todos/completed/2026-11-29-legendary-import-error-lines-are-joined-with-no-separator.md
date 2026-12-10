@@ -22,3 +22,7 @@ The real `import-missing-folder` capture has one such line, so the effect has no
 
 Not part of the port: `import_error_lines` returns the lines and `import_error_text` joins them as the TS does. Join
 with a newline where the text is shown.
+
+## Resolution 2026-12-11
+
+Fixed in a347f17e32 (91.2-22, D-48 B): `import_error_text` joins the `ERROR:` lines with a newline and the import answer puts a newline between the run's own error and each line, so two errors read as two lines in the log and in the error shown to the user. Delta key legendary-import-error-lines-are-newline-joined; the replay maps the golden's error and its `Failed to import` line, and the goldens are not edited.
