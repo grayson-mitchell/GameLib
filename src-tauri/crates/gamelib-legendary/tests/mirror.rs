@@ -731,10 +731,11 @@ fn the_writer_releases_its_registrant_within_the_exit_budget_when_the_token_is_c
 #[test]
 fn an_installed_entry_that_is_not_an_object_is_left_out_of_frames_and_the_snapshot() {
     let rig = rig();
-    // `installed.json` as an array: legendary never writes it, and the reader keys it by index (a copied quirk).
+    // An `installed.json` object with one entry that is not an object (legendary never writes it). A file that is not an
+    // object at all reads as no installs (91.2-21, `legendary-library-installed-json-is-an-object`).
     std::fs::write(
         &rig.ctx.paths.installed_json,
-        "[\"x\", {\"app_name\": \"B\"}]",
+        "{\"A\": \"x\", \"B\": {\"app_name\": \"B\"}}",
     )
     .unwrap();
     library::refresh_installed(&rig.ctx);
@@ -747,7 +748,7 @@ fn an_installed_entry_that_is_not_an_object_is_left_out_of_frames_and_the_snapsh
         .iter()
         .map(|p| p["appName"].as_str().unwrap())
         .collect();
-    assert_eq!(names, vec!["1"]);
+    assert_eq!(names, vec!["B"]);
     assert_eq!(rig.ctx.library().installed_games.len(), 2);
     assert_eq!(mirror::snapshot(&rig.ctx).installed.len(), 1);
 }
