@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "96.2"
 current_phase_name: Bridge launch session in Rust
 status: executing
-stopped_at: Completed 96.2-07-PLAN.md
-last_updated: "2026-12-10T20:31:52.570Z"
+stopped_at: Completed 96.2-08-PLAN.md
+last_updated: "2026-12-10T21:01:44.103Z"
 last_activity: 2026-12-11
 last_activity_desc: Phase 96.2 execution started
-state_head: 5dfbb18a738b33d3e3ca3237c9755b5003875c1c
+state_head: 6dc6b4b9ded79d97af450e4377ed0557a4a6a9a7
 progress:
   total_phases: 37
   completed_phases: 26
   total_plans: 632
-  completed_plans: 609
+  completed_plans: 610
   percent: 70
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 96.2 (Bridge launch session in Rust) — EXECUTING
-Plan: 8 of 23
+Plan: 9 of 23
 Status: Ready to execute
 Last activity: 2026-12-11 — Phase 96.2 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 70%)
@@ -862,6 +862,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 96.2 P05 | 180min | 3 tasks | 8 files |
 | Phase 96.2 P06 | 1h | 2 tasks | 6 files |
 | Phase 96.2 P07 | 80min | 3 tasks | 8 files |
+| Phase 96.2 P08 | 35min | 3 tasks | 10 files |
 
 ## Accumulated Context
 
@@ -2061,6 +2062,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 96.2]: 96.2-05: the armed engine selection label is captured by the deadline closure as well as kept on the record, because the record is gone in the G5 case
 - [Phase 96.2]: 96.2-06: a monitor-only Stop also drops the session record (a Stop sends no on_stopped, so nothing else would clear it); the own-bottle and refused-foreign Stop orders are the recorded ones
 - [Phase 96.2]: 96.2-07: a refused launch answers helper None (the head's limited-functionality notice is for a launch that goes on); launch() splits into prepare() and a tail 96.2-08 replaces, which ends the session until then
+- [Phase 96.2]: 96.2-08: the launch op reads the record's deadline_fired flag (set by the engine callback the instant it wins) after each awaiting step, so a fired deadline ends the launch before its effects end the record
+- [Phase 96.2]: 96.2-08: a deadline that fires before the launch holds its record clears no bridge-running flag; the Q1-touched launch_flow cases (4) are computed from the recordings, not asserted
 
 ### Pending Todos
 
@@ -2514,8 +2517,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-10T20:31:36.871Z
-Stopped at: Completed 96.2-07-PLAN.md
+Last session: 2026-12-10T21:01:28.727Z
+Stopped at: Completed 96.2-08-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
