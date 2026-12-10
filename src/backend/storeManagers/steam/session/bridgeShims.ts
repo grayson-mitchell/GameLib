@@ -59,7 +59,7 @@ export async function steambridgeBottleStop(
 /**
  * The creation of one app's own per-game bridge bottle in Rust (96.1-07; `steambridge_bottle_provision`): the CrossOver
  * `cxbottle --create` or a pinned fallback engine's create, the post-create kill and the engine marker, all Rust's. The
- * facts the crate cannot read itself ride as data (`fallbackSettings`, `hintWineBins`). Answers `{ status, errorCode?,
+ * facts the crate cannot read itself ride as data (`fallbackSettings`, built-in arm only; `hintWineBins`). Answers `{ status, errorCode?,
  * error?, createdHere? }`; `parseBottleProvisionReply` narrows it. Its one caller is `provisionBridgeBottle`, for
  * `bridgeInstallDriver.ts`, until 96.4 ports the install driver.
  */

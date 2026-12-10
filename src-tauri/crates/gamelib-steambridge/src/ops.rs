@@ -941,7 +941,7 @@ mod tests {
         );
         // 96.1-07: the provision, its cancel and the discard.
         let provision = json!({ "bottleName": "GameLibSteamBridge-206060",
-            "fallbackSettings": {}, "hintWineBins": [] });
+            "hintWineBins": [] });
         let cancel = json!({ "cancelId": "c-1" });
         let discard = json!({ "bottleName": "GameLibSteamBridge-206060" });
         for (op, payload) in [

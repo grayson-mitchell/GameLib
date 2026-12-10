@@ -467,10 +467,11 @@ export async function provisionBridgeBottle(
         ...(opts.fallbackEngine
           ? {
               fallbackEngine: opts.fallbackEngine,
-              fallbackPinId: opts.fallbackPinId
+              fallbackPinId: opts.fallbackPinId,
+              // Only the built-in arm reads the settings (96.1 IN-04): the CrossOver arm sends none.
+              fallbackSettings: deps.config.getSettings()
             }
           : {}),
-        fallbackSettings: deps.config.getSettings(),
         ...(opts.createTimeoutMs !== undefined
           ? { createTimeoutMs: opts.createTimeoutMs }
           : {}),

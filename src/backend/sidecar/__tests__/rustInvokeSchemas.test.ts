@@ -1642,7 +1642,6 @@ describe('rustInvokeArgs', () => {
           [
             {
               bottleName: 'GameLibSteamBridge-206060',
-              fallbackSettings: {},
               hintWineBins: []
             }
           ],
@@ -1658,27 +1657,34 @@ describe('rustInvokeArgs', () => {
               cancelId: 'a_b-1'.padEnd(64, 'z'),
               aborted: false
             }
+          ],
+          // The settings' ceiling itself (the compact JSON `{"blob":"…"}` is 11 characters of frame).
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
+              fallbackEngine: {},
+              fallbackPinId: 'p',
+              fallbackSettings: { blob: 'x'.repeat(65536 - 11) },
+              hintWineBins: []
+            }
           ]
         ],
         [
           [],
           [{}],
-          [{ bottleName: 'GameLibSteamBridge-206060', hintWineBins: [] }],
-          [{ bottleName: 'GameLibSteamBridge-206060', fallbackSettings: {} }],
-          [{ bottleName: 7, fallbackSettings: {}, hintWineBins: [] }],
+          [{ bottleName: 'GameLibSteamBridge-206060' }],
+          [{ bottleName: 7, hintWineBins: [] }],
           [
             {
               bottleName: 'n'.repeat(257),
-              fallbackSettings: {},
               hintWineBins: []
             }
           ],
           // A path is not an argument, and an unknown member or an extra argument is refused.
-          [{ path: '/tmp/x', fallbackSettings: {}, hintWineBins: [] }],
+          [{ path: '/tmp/x', hintWineBins: [] }],
           [
             {
               bottleName: 'GameLibSteamBridge-206060',
-              fallbackSettings: {},
               hintWineBins: [],
               extra: 1
             }
@@ -1686,7 +1692,6 @@ describe('rustInvokeArgs', () => {
           [
             {
               bottleName: 'GameLibSteamBridge-206060',
-              fallbackSettings: {},
               hintWineBins: []
             },
             {}
@@ -1695,6 +1700,8 @@ describe('rustInvokeArgs', () => {
           [
             {
               bottleName: 'GameLibSteamBridge-206060',
+              fallbackEngine: {},
+              fallbackPinId: 'p',
               fallbackSettings: [],
               hintWineBins: []
             }
@@ -1702,6 +1709,8 @@ describe('rustInvokeArgs', () => {
           [
             {
               bottleName: 'GameLibSteamBridge-206060',
+              fallbackEngine: {},
+              fallbackPinId: 'p',
               fallbackSettings: null,
               hintWineBins: []
             }
@@ -1709,6 +1718,8 @@ describe('rustInvokeArgs', () => {
           [
             {
               bottleName: 'GameLibSteamBridge-206060',
+              fallbackEngine: {},
+              fallbackPinId: 'p',
               fallbackSettings: 'x',
               hintWineBins: []
             }
@@ -1735,7 +1746,32 @@ describe('rustInvokeArgs', () => {
             {
               bottleName: 'GameLibSteamBridge-206060',
               fallbackPinId: 'p',
+              hintWineBins: []
+            }
+          ],
+          // Settings belong to the built-in arm alone: with no engine, or the engine without them.
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
               fallbackSettings: {},
+              hintWineBins: []
+            }
+          ],
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
+              fallbackEngine: {},
+              fallbackPinId: 'p',
+              hintWineBins: []
+            }
+          ],
+          // Over the ceiling.
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
+              fallbackEngine: {},
+              fallbackPinId: 'p',
+              fallbackSettings: { blob: 'x'.repeat(65536) },
               hintWineBins: []
             }
           ],
@@ -1743,7 +1779,6 @@ describe('rustInvokeArgs', () => {
           [
             {
               bottleName: 'GameLibSteamBridge-206060',
-              fallbackSettings: {},
               hintWineBins: [],
               cancelId: 'bad id'
             }
@@ -1751,7 +1786,6 @@ describe('rustInvokeArgs', () => {
           [
             {
               bottleName: 'GameLibSteamBridge-206060',
-              fallbackSettings: {},
               hintWineBins: [],
               cancelId: ''
             }
@@ -1759,7 +1793,6 @@ describe('rustInvokeArgs', () => {
           [
             {
               bottleName: 'GameLibSteamBridge-206060',
-              fallbackSettings: {},
               hintWineBins: [],
               cancelId: 'a'.repeat(65)
             }
@@ -1767,7 +1800,6 @@ describe('rustInvokeArgs', () => {
           [
             {
               bottleName: 'GameLibSteamBridge-206060',
-              fallbackSettings: {},
               hintWineBins: [],
               createTimeoutMs: 300001
             }
@@ -1775,7 +1807,6 @@ describe('rustInvokeArgs', () => {
           [
             {
               bottleName: 'GameLibSteamBridge-206060',
-              fallbackSettings: {},
               hintWineBins: [],
               createTimeoutMs: -1
             }
@@ -1783,7 +1814,6 @@ describe('rustInvokeArgs', () => {
           [
             {
               bottleName: 'GameLibSteamBridge-206060',
-              fallbackSettings: {},
               hintWineBins: [],
               wineVersionType: 't'.repeat(65)
             }
@@ -1800,21 +1830,18 @@ describe('rustInvokeArgs', () => {
           [
             {
               bottleName: 'GameLibSteamBridge-206060',
-              fallbackSettings: {},
               hintWineBins: Array(17).fill('/x')
             }
           ],
           [
             {
               bottleName: 'GameLibSteamBridge-206060',
-              fallbackSettings: {},
               hintWineBins: ['h'.repeat(4097)]
             }
           ],
           [
             {
               bottleName: 'GameLibSteamBridge-206060',
-              fallbackSettings: {},
               hintWineBins: [],
               aborted: 'yes'
             }

@@ -4311,7 +4311,8 @@ pub(crate) struct SteambridgeBottleProvisionArgs {
     #[serde(default)]
     pub(crate) fallback_pin_id: Option<String>,
     #[serde(rename = "fallbackSettings")]
-    pub(crate) fallback_settings: Value,
+    #[serde(default)]
+    pub(crate) fallback_settings: Option<Value>,
     #[serde(rename = "createTimeoutMs")]
     #[serde(default)]
     pub(crate) create_timeout_ms: Option<i64>,

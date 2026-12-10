@@ -345,6 +345,16 @@ const bottleCancelId = steamsvcText(64).refine(
   (v) => /^[A-Za-z0-9_-]{1,64}$/.test(v),
   'a cancel id is 1 to 64 of A-Z, a-z, 0-9, _ and -'
 )
+// Phase 96.1 (96.1 IN-04): the most a provision's `fallbackSettings` may serialize to, in UTF-16 code units of its compact
+// JSON (a game's settings are a few KB). The crate bounds the same text the same way (`FALLBACK_SETTINGS_MAX`).
+const BOTTLE_FALLBACK_SETTINGS_MAX = 65536
+const fallbackSettingsFit = (value: unknown): boolean => {
+  try {
+    return (JSON.stringify(value)?.length ?? 0) <= BOTTLE_FALLBACK_SETTINGS_MAX
+  } catch {
+    return false
+  }
+}
 // Phase 90.1 (90.1-19): the Steam install ops. The bounds are the crate's (`gamelib_steaminstall::ops`): zod's `.length`
 // counts UTF-16 code units and so does the crate, so the two refuse alike (the 90 WR-04 class). An appId is bounded text,
 // not a digit pattern, because the crate answers an invalid id with the op's own refusal. A path is `x-secret`: the
@@ -1206,8 +1216,10 @@ export const rustInvokeArgs = {
   // own error answer before a path is built, and no path or directory is an argument. `fallbackEngine` and `fallbackPinId`
   // come together or not at all (the crate's rule), and `fallbackEngine` and `fallbackSettings` are opaque objects to the
   // generated decode (`x-rust-value`; the settings `x-secret`), like the redist's `bottleSettings`: the engine op decodes the
-  // engine strictly and refuses an untrusted one. `cancelId` follows the engine's rule (1 to 64 of `[A-Za-z0-9_-]`),
-  // `createTimeoutMs` is at most 300000. `.strict()`: an unknown member is refused.
+  // engine strictly and refuses an untrusted one. `fallbackSettings` belongs to the built-in arm alone: it rides with
+  // `fallbackEngine` or not at all, and serializes to at most `BOTTLE_FALLBACK_SETTINGS_MAX` characters (96.1 IN-04).
+  // `cancelId` follows the engine's rule (1 to 64 of `[A-Za-z0-9_-]`), `createTimeoutMs` is at most 300000. `.strict()`: an
+  // unknown member is refused.
   [RUST_STEAMBRIDGE_BOTTLE_PROVISION]: z.tuple([
     z
       .object({
@@ -1234,11 +1246,16 @@ export const rustInvokeArgs = {
               !Array.isArray(value),
             'fallbackSettings must be an object'
           )
+          .refine(
+            fallbackSettingsFit,
+            `fallbackSettings must serialize to at most ${BOTTLE_FALLBACK_SETTINGS_MAX} characters`
+          )
           .meta({
             title: 'fallbackSettings',
             'x-rust-value': true,
             'x-secret': true
-          }),
+          })
+          .optional(),
         createTimeoutMs: z.number().int().min(0).max(300000).optional(),
         hintWineBins: z.array(steamsvcText(4096)).max(16),
         cancelId: bottleCancelId.optional(),
@@ -1249,6 +1266,12 @@ export const rustInvokeArgs = {
         (v) =>
           (v.fallbackEngine === undefined) === (v.fallbackPinId === undefined),
         'fallbackEngine and fallbackPinId come together or not at all'
+      )
+      .refine(
+        (v) =>
+          (v.fallbackEngine === undefined) ===
+          (v.fallbackSettings === undefined),
+        'fallbackSettings goes with fallbackEngine (the built-in arm) or not at all'
       )
   ]),
   [RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL]: z.tuple([

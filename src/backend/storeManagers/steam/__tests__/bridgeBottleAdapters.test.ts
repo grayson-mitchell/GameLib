@@ -452,15 +452,16 @@ describe('provisionBridgeBottle (adapter over steambridge_bottle_provision)', ()
     expect(sent).toEqual({
       bottleName: PROVISION_NAME,
       createTimeoutMs: 120000,
-      fallbackSettings: deps.config.getSettings(),
       hintWineBins: CX_HINT,
       cancelId: expect.stringMatching(CANCEL_ID)
     })
     expect('aborted' in sent).toBe(false)
+    // 96.1 IN-04: the CrossOver arm sends no settings; only the built-in arm reads them.
+    expect('fallbackSettings' in sent).toBe(false)
   })
 
   test('a fallback engine and its pin id both reach the wire, and no create timeout is invented', async () => {
-    const { calls } = await provisionWith({
+    const { calls, deps } = await provisionWith({
       bottleName: PROVISION_NAME,
       fallbackEngine: ENGINE,
       fallbackPinId: 'pin-1'
@@ -469,6 +470,7 @@ describe('provisionBridgeBottle (adapter over steambridge_bottle_provision)', ()
     const sent = calls[0]?.args[0] as ProvisionSent
     expect(sent.fallbackEngine).toBe(ENGINE)
     expect(sent.fallbackPinId).toBe('pin-1')
+    expect(sent.fallbackSettings).toEqual(deps.config.getSettings())
     expect('createTimeoutMs' in sent).toBe(false)
   })
 
@@ -603,8 +605,26 @@ describe('provisionBridgeBottle (adapter over steambridge_bottle_provision)', ()
     expect(result).toEqual({ status: 'error', error: UNEXPECTED })
   })
 
-  test('a throw while reading the settings answers an error result and sends nothing', async () => {
+  test('a throw while reading the settings (the built-in arm reads them) answers an error result and sends nothing', async () => {
     const { deps, calls } = adapterDeps()
+    deps.config.getSettings = () => {
+      throw new Error('settings unreadable')
+    }
+
+    const result = await provisionBridgeBottle(deps, {
+      bottleName: PROVISION_NAME,
+      fallbackEngine: ENGINE,
+      fallbackPinId: 'pin-1'
+    })
+
+    expect(result).toEqual({ status: 'error', error: UNEXPECTED })
+    expect(calls).toEqual([])
+  })
+
+  test('the CrossOver arm never reads the settings', async () => {
+    const { deps, calls } = adapterDeps({
+      answer: () => ({ status: 'done', createdHere: true })
+    })
     deps.config.getSettings = () => {
       throw new Error('settings unreadable')
     }
@@ -613,8 +633,8 @@ describe('provisionBridgeBottle (adapter over steambridge_bottle_provision)', ()
       bottleName: PROVISION_NAME
     })
 
-    expect(result).toEqual({ status: 'error', error: UNEXPECTED })
-    expect(calls).toEqual([])
+    expect(result).toEqual({ status: 'done', createdHere: true })
+    expect(calls).toHaveLength(1)
   })
 })
 

@@ -52,6 +52,9 @@ pub const TIMEOUT_MAX_MS: u64 = 300_000;
 pub const WINE_VERSION_TYPE_MAX: usize = 64;
 /// The longest pin id a provision names.
 pub const PIN_ID_MAX: usize = 128;
+/// The most a provision's `fallbackSettings` may serialize to, in UTF-16 code units of its compact JSON: the same text
+/// zod bounds with `JSON.stringify` (`BOTTLE_FALLBACK_SETTINGS_MAX`). A game's settings are a few KB.
+pub const FALLBACK_SETTINGS_MAX: usize = 65_536;
 /// The longest settle delay a caller may name (10 minutes; the default is [`settle::SETTLE_DELAY_MS`]).
 pub const DELAY_MAX_MS: u64 = 600_000;
 
@@ -260,8 +263,11 @@ pub struct BottleProvisionArgs {
     fallback_engine: Option<Value>,
     #[serde(default)]
     fallback_pin_id: Option<String>,
-    /// The game's settings for the built-in engine's bottle: an object, opaque here.
-    fallback_settings: Value,
+    /// The game's settings for the built-in engine's bottle: an object, opaque here, at most
+    /// [`FALLBACK_SETTINGS_MAX`] long, and sent with `fallback_engine` or not at all (the CrossOver arm reads none). A
+    /// present `null` is kept (and refused as not an object), not read as absent.
+    #[serde(default, deserialize_with = "present_value")]
+    fallback_settings: Option<Value>,
     #[serde(default)]
     create_timeout_ms: Option<u64>,
     hint_wine_bins: Vec<String>,
@@ -269,6 +275,16 @@ pub struct BottleProvisionArgs {
     cancel_id: Option<String>,
     #[serde(default)]
     aborted: Option<bool>,
+}
+
+/// A member that is present, `null` included, as `Some`: a missing one is `None` through `#[serde(default)]`.
+fn present_value<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Value>, D::Error> {
+    Value::deserialize(d).map(Some)
+}
+
+/// Whether `settings` serializes to at most [`FALLBACK_SETTINGS_MAX`] UTF-16 code units.
+fn settings_fit(settings: &Value) -> bool {
+    serde_json::to_string(settings).is_ok_and(|text| utf16_len(&text) <= FALLBACK_SETTINGS_MAX)
 }
 
 impl BottleProvisionArgs {
@@ -283,7 +299,11 @@ impl BottleProvisionArgs {
             && self.fallback_pin_id.iter().all(|s| text_ok(s, PIN_ID_MAX))
             && self.fallback_engine.is_some() == self.fallback_pin_id.is_some()
             && self.fallback_engine.iter().all(Value::is_object)
-            && self.fallback_settings.is_object()
+            && self.fallback_settings.is_some() == self.fallback_engine.is_some()
+            && self
+                .fallback_settings
+                .iter()
+                .all(|v| v.is_object() && settings_fit(v))
             && self.create_timeout_ms.is_none_or(|t| t <= TIMEOUT_MAX_MS)
             && self.hint_wine_bins.len() <= HINT_WINE_BINS_MAX
             && self.hint_wine_bins.iter().all(|s| text_ok(s, PATH_MAX))
@@ -300,7 +320,7 @@ impl BottleProvisionArgs {
             bottle_name: self.bottle_name,
             wine_version_type: self.wine_version_type,
             fallback,
-            fallback_settings: self.fallback_settings,
+            fallback_settings: self.fallback_settings.unwrap_or_else(|| json!({})),
             create_timeout_ms: self.create_timeout_ms,
             hint_wine_bins: self.hint_wine_bins,
             cancel_id: self.cancel_id,
@@ -843,7 +863,7 @@ mod tests {
 
     /// The smallest valid provision payload for `name`.
     fn provision_payload(name: &str) -> Value {
-        json!({ "bottleName": name, "fallbackSettings": {}, "hintWineBins": [] })
+        json!({ "bottleName": name, "hintWineBins": [] })
     }
 
     #[test]
@@ -949,11 +969,18 @@ mod tests {
         engine_only["fallbackEngine"] = json!({});
         let mut pin_only = provision_payload(OWN);
         pin_only["fallbackPinId"] = json!("p");
-        let mut no_settings = provision_payload(OWN);
-        no_settings
-            .as_object_mut()
-            .unwrap()
-            .remove("fallbackSettings");
+        // The built-in arm needs its settings; the CrossOver arm sends none (96.1 IN-04).
+        let mut builtin = provision_payload(OWN);
+        builtin["fallbackEngine"] = json!({});
+        builtin["fallbackPinId"] = json!("p");
+        let builtin_with = |settings: Value| {
+            let mut p = builtin.clone();
+            p["fallbackSettings"] = settings;
+            p
+        };
+        let no_settings = builtin.clone();
+        let crossover_with_settings = with("fallbackSettings", json!({}));
+        let too_big_settings = builtin_with(json!({ "blob": "x".repeat(FALLBACK_SETTINGS_MAX) }));
         let mut no_hints = provision_payload(OWN);
         no_hints.as_object_mut().unwrap().remove("hintWineBins");
         let mut engine_array = provision_payload(OWN);
@@ -964,10 +991,12 @@ mod tests {
             pin_only,
             engine_array,
             no_settings,
+            crossover_with_settings,
+            too_big_settings,
             no_hints,
-            with("fallbackSettings", json!([])),
-            with("fallbackSettings", json!(null)),
-            with("fallbackSettings", json!("x")),
+            builtin_with(json!([])),
+            builtin_with(json!(null)),
+            builtin_with(json!("x")),
             with("cancelId", json!("bad id")),
             with("cancelId", json!("")),
             with("cancelId", json!("a".repeat(65))),
@@ -987,6 +1016,14 @@ mod tests {
         ] {
             assert_eq!(provision_run(&ctx, payload.clone()), bad, "{payload}");
         }
+        // The settings' ceiling itself is accepted on the built-in arm (`{"blob":"…"}` is 11 units of frame).
+        let frame = serde_json::to_string(&json!({ "blob": "" })).unwrap().len();
+        let at_ceiling = builtin_with(json!({ "blob": "x".repeat(FALLBACK_SETTINGS_MAX - frame) }));
+        assert!(
+            decode::<BottleProvisionArgs>(BOTTLE_PROVISION_OP, &[at_ceiling])
+                .unwrap()
+                .within_bounds()
+        );
         // The ceilings themselves are accepted, and an aborted request is answered, not refused.
         let mut ok = provision_payload(OWN);
         ok["cancelId"] = json!("a".repeat(64));

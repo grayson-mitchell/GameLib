@@ -2951,7 +2951,7 @@ mod tests {
         let home = fictional_home();
         gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(home.as_path(), json!({}))));
         let provision = json!({ "bottleName": "GameLibSteamBridge-206060",
-            "fallbackSettings": {}, "hintWineBins": [], "cancelId": "c-1" });
+            "hintWineBins": [], "cancelId": "c-1" });
         let cancel = json!({ "cancelId": "c-1" });
         let discard = json!({ "bottleName": "GameLibSteamBridge-206060" });
         let not_ready = Err("steambridge:not-ready".to_string());
@@ -2977,7 +2977,7 @@ mod tests {
         // A name that is not this app's per-game bottle is answered, and nothing is created or removed for it.
         assert_eq!(
             rpc_steambridge_bottle_provision(&[json!({ "bottleName": "a/../b",
-                "fallbackSettings": {}, "hintWineBins": [] })]),
+                "hintWineBins": [] })]),
             Ok(json!({ "status": "error", "error": "Invalid bottle name: \"a/../b\"" }))
         );
         assert_eq!(
@@ -3006,12 +3006,12 @@ mod tests {
         assert_eq!(rpc_steambridge_bottle_provision(&[]), bad(provision_op));
         assert_eq!(
             rpc_steambridge_bottle_provision(&[json!({ "bottleName": 7,
-                "fallbackSettings": {}, "hintWineBins": [] })]),
+                "hintWineBins": [] })]),
             bad(provision_op)
         );
         assert_eq!(
             rpc_steambridge_bottle_provision(&[json!({ "bottleName": "GameLibSteamBridge-206060",
-                "fallbackSettings": [], "hintWineBins": [] })]),
+                "fallbackEngine": {}, "fallbackPinId": "p", "fallbackSettings": [], "hintWineBins": [] })]),
             bad(provision_op)
         );
         assert_eq!(
@@ -3019,14 +3019,26 @@ mod tests {
                 "fallbackEngine": {}, "fallbackSettings": {}, "hintWineBins": [] })]),
             bad(provision_op)
         );
+        // 96.1 IN-04: settings belong to the built-in arm alone, and are bounded.
         assert_eq!(
             rpc_steambridge_bottle_provision(&[json!({ "bottleName": "GameLibSteamBridge-206060",
-                "fallbackSettings": {}, "hintWineBins": [], "cancelId": "bad id" })]),
+                "fallbackSettings": {}, "hintWineBins": [] })]),
+            bad(provision_op)
+        );
+        assert_eq!(
+            rpc_steambridge_bottle_provision(&[json!({ "bottleName": "GameLibSteamBridge-206060",
+                "fallbackEngine": {}, "fallbackPinId": "p",
+                "fallbackSettings": { "blob": "x".repeat(70_000) }, "hintWineBins": [] })]),
+            bad(provision_op)
+        );
+        assert_eq!(
+            rpc_steambridge_bottle_provision(&[json!({ "bottleName": "GameLibSteamBridge-206060",
+                "hintWineBins": [], "cancelId": "bad id" })]),
             bad(provision_op)
         );
         assert_eq!(
             rpc_steambridge_bottle_provision(&[json!({ "path": "/tmp/x",
-                "fallbackSettings": {}, "hintWineBins": [] })]),
+                "hintWineBins": [] })]),
             bad(provision_op)
         );
         assert_eq!(
