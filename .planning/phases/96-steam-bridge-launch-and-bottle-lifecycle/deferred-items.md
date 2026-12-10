@@ -19,3 +19,8 @@
 ## Found during 96-18 (2026-12-10), out of scope
 
 - `pnpm find-deadcode` reports knip findings in `src/backend/testUtils/steamBridgeOracle/bottleRig.ts` (`createBottleSpawn`, `scriptEngineHost`, `BottleSpawnScript`, `EngineHostScript`) and `helperRig.ts` (`answerWith`, `createScriptedSocketFactory`, `ScriptedSocketFactory`, `SocketConnectionScript`, `SocketFrameStep`). They predate 96-18, which touches neither file.
+
+## Found during 96-21 (2026-12-10), out of scope
+
+- `src/backend/__tests__/steamLaunchShimSchedule.test.ts` "every row is named by exactly its usedBy files" fails: the `SteamGameHandle` (type) row's `usedBy` does not list `src/backend/testUtils/steamBridgeOracle/launchRig.ts`, which 96-20 (`ab29520d1c`) added and which names the type. 96-21 touches neither the schedule nor the rig. Fix: add `launchRig.ts` to that row's `usedBy`.
+- `src/backend/__tests__/fakeHomeIsolation.test.ts` failed once in the full `pnpm exec jest src/backend meta` run and passed alone on rerun (load-sensitive). Not investigated further.

@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: 96
 current_phase_name: Steam bridge launch and bottle lifecycle
 status: executing
-stopped_at: Completed 96-20-PLAN.md
-last_updated: "2026-12-10T04:53:59.328Z"
+stopped_at: Completed 96-21-PLAN.md
+last_updated: "2026-12-10T05:03:15.284Z"
 last_activity: 2026-12-10
 last_activity_desc: Phase 96 execution started
-state_head: 4a2c32cdd590431e7f19eda0a92f7da227db034a
+state_head: ab9aa16aa40a780ce56340ba5024824cbd2b8041
 progress:
   total_phases: 37
   completed_phases: 25
   total_plans: 599
-  completed_plans: 586
+  completed_plans: 587
   percent: 68
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 96 (Steam bridge launch and bottle lifecycle) — EXECUTING
-Plan: 21 of 26
+Plan: 22 of 26
 Status: Ready to execute
 Last activity: 2026-12-10 — Phase 96 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 68%)
@@ -839,6 +839,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 96 P18 | 40min | 3 tasks | 5 files |
 | Phase 96 P19 | 12 min | 2 tasks | 9 files |
 | Phase 96 P20 | 13min | 2 tasks | 36 files |
+| Phase 96 P21 | 25min | 2 tasks | 16 files |
 
 ## Accumulated Context
 
@@ -2007,6 +2008,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 96]: 96-18: the converted C helper suite keeps its per-app state dir under the fake-HOME profile root so dispose shreds it
 - [Phase 96]: 96-19: the TS bridge-helper registry is out of the sidecar boot (no bridge-helper-registry step, no bridgeHelpers service or dep); residual bridgeHelpers names are the 96-21-retired spawn oracle's private registry and a negative guard test
 - [Phase 96]: 96-20: the launch_flow cases run with the Steam overlay off by the user's per-game setting so no overlay payload rides along; one case records the overlay-unavailable arm. The game's wine launch never settles and the monitor fake stays silent (96-23's family).
+- [Phase 96]: 96-21: helperRig.ts kept (steamBridgeOtherSession oracle still uses it), its codec import moved to the test-only steamBridgeHelperWire; InitFlatErrorCause now lives in bridgeWaitNotice.ts
 
 ### Pending Todos
 
@@ -2460,8 +2462,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-10T04:53:44.200Z
-Stopped at: Completed 96-20-PLAN.md
+Last session: 2026-12-10T05:03:00.551Z
+Stopped at: Completed 96-21-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
