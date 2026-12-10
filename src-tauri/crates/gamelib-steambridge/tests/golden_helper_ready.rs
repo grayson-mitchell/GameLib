@@ -501,24 +501,30 @@ fn case_named(id: &str) -> Case {
 }
 
 /// Replays every case of `cases` and holds the count to the floor. An empty family, or a manifest that lowered
-/// its floor, fails here rather than passing vacuously. The cases that needed a delta are exactly the
-/// documented ones, each documented with a reason that carries the tag of every difference it needed.
+/// its floor, is an `Err` rather than a vacuous pass. The cases that needed a delta are exactly the documented
+/// ones, each documented with a reason that carries the tag of every difference it needed.
 fn replay_all(
     cases: &[Case],
     manifest: Manifest,
     documented: &serde_json::Map<String, Value>,
-) -> usize {
-    assert!(
-        manifest.count >= HELPER_READY_FLOOR && manifest.floor >= HELPER_READY_FLOOR,
-        "the manifest ({} cases, floor {}) is below the test's floor {HELPER_READY_FLOOR}",
-        manifest.count,
-        manifest.floor
-    );
-    assert_eq!(cases.len(), manifest.count);
+) -> Result<usize, String> {
+    if manifest.count < HELPER_READY_FLOOR || manifest.floor < HELPER_READY_FLOOR {
+        return Err(format!(
+            "the manifest ({} cases, floor {}) is below the test's floor {HELPER_READY_FLOOR}",
+            manifest.count, manifest.floor
+        ));
+    }
+    if cases.len() != manifest.count {
+        return Err(format!(
+            "{} cases loaded, the manifest says {}",
+            cases.len(),
+            manifest.count
+        ));
+    }
     let mut replayed = 0usize;
     let mut found: Vec<&str> = Vec::new();
     for case in cases {
-        let tags = replay(case);
+        let tags = replay_value(case, true).map_err(|problem| format!("{}: {problem}", case.id))?;
         replayed += 1;
         if tags.is_empty() {
             continue;
@@ -528,26 +534,22 @@ fn replay_all(
             .get(&case.id)
             .and_then(Value::as_str)
             .unwrap_or_default();
-        assert_eq!(
-            named_tags(reason),
-            tags,
-            "{}: the reason does not name exactly the differences the replay needed",
-            case.id
-        );
+        if named_tags(reason) != tags {
+            return Err(format!(
+                "{}: the reason names {:?}, the replay needed {tags:?}",
+                case.id,
+                named_tags(reason)
+            ));
+        }
     }
-    assert_eq!(
-        replayed, manifest.count,
-        "every case is replayed, none deferred"
-    );
-    assert!(
-        replayed >= HELPER_READY_FLOOR,
-        "{replayed} replayed, below the floor"
-    );
+    if replayed != manifest.count || replayed < HELPER_READY_FLOOR {
+        return Err(format!("{replayed} replayed, none may be deferred"));
+    }
     let named: Vec<&str> = documented.keys().map(String::as_str).collect();
-    if let Err(problem) = check_deltas(&found, &named) {
-        panic!("the cases that differ are not the documented ones: {problem}");
-    }
-    replayed
+    check_deltas(&found, &named).map_err(|problem| {
+        format!("the cases that differ are not the documented ones: {problem}")
+    })?;
+    Ok(replayed)
 }
 
 /// The tracer: the ready-on-first-probe case replays through the Rust machine with the real guard, needing only
@@ -561,17 +563,16 @@ fn the_ready_on_first_probe_case_replays_through_ensure_for_launch() {
 
 /// Every case replays and equals its recording, none deferred.
 #[test]
-#[ignore = "96-12 task 2"]
 fn every_case_is_replayed_and_matches_the_recording() {
     let (cases, manifest) = load_family("helper_ready").expect("the helper_ready family loads");
-    let replayed = replay_all(&cases, manifest, &documented_deltas());
+    let replayed = replay_all(&cases, manifest, &documented_deltas())
+        .unwrap_or_else(|problem| panic!("{problem}"));
     report("helper_ready", replayed, HELPER_READY_FLOOR);
 }
 
 /// An empty family fails the replay, whatever its manifest says, and a missing family or a manifest below its
 /// own floor does not load.
 #[test]
-#[ignore = "96-12 task 2"]
 fn an_empty_family_or_a_lowered_floor_fails() {
     let empty = tempfile::tempdir().unwrap();
     let family = empty.path().join("helper_ready");
@@ -583,7 +584,7 @@ fn an_empty_family_or_a_lowered_floor_fails() {
     .unwrap();
     let (cases, manifest) = load_family_in(empty.path(), "helper_ready").expect("loads empty");
     assert!(cases.is_empty());
-    let outcome = std::panic::catch_unwind(|| replay_all(&cases, manifest, &documented_deltas()));
+    let outcome = replay_all(&cases, manifest, &documented_deltas());
     assert!(outcome.is_err(), "an empty family must not pass");
     let nowhere = tempfile::tempdir().unwrap();
     assert!(load_family_in(nowhere.path(), "helper_ready").is_err());
@@ -597,7 +598,6 @@ fn an_empty_family_or_a_lowered_floor_fails() {
 
 /// `deltas.json`: every entry is a recorded case, carries a written reason and names at least one known tag.
 #[test]
-#[ignore = "96-12 task 2"]
 fn every_documented_delta_is_a_recorded_case_with_a_reason() {
     let (cases, _) = load_family("helper_ready").expect("the helper_ready family loads");
     let ids: BTreeSet<&str> = cases.iter().map(|c| c.id.as_str()).collect();
@@ -614,7 +614,6 @@ fn every_documented_delta_is_a_recorded_case_with_a_reason() {
 
 /// A deltas entry naming a case that does not differ fails the check, and so does a difference nobody listed.
 #[test]
-#[ignore = "96-12 task 2"]
 fn a_planted_delta_that_does_not_differ_or_a_difference_not_listed_fails_the_check() {
     let found = ["a", "b"];
     assert_eq!(check_deltas(&found, &["b", "a"]), Ok(()));
@@ -626,7 +625,6 @@ fn a_planted_delta_that_does_not_differ_or_a_difference_not_listed_fails_the_che
 
 /// With the deltas off the cases that carry one fail: the Rust really does log and answer differently there.
 #[test]
-#[ignore = "96-12 task 2"]
 fn without_the_deltas_the_differing_cases_fail() {
     for (id, names) in [
         ("helper_ready--ready-on-first-probe", "logs"),
@@ -652,7 +650,6 @@ fn mutated(case: &Case, change: impl FnOnce(&mut Value)) -> Case {
 /// answer status, a dropped log line, a dropped probe connection, a changed spawn argument, a changed frame, an
 /// added open, a changed end time and a recorded call the Rust never made.
 #[test]
-#[ignore = "96-12 task 2"]
 fn a_mutated_case_fails_the_replay() {
     let case = case_named("helper_ready--steam-not-running-hold-then-ready");
     assert!(
@@ -715,7 +712,6 @@ fn a_mutated_case_fails_the_replay() {
 
 /// An op nobody replays fails rather than passing silently.
 #[test]
-#[ignore = "96-12 task 2"]
 fn an_unknown_op_fails_the_replay() {
     let case = case_named("helper_ready--ready-on-first-probe");
     let teleport = mutated(&case, |v| v["steps"][0]["op"] = json!("teleport"));

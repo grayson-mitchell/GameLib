@@ -528,6 +528,10 @@ pub fn ensure_ready(
     } = ctx.steam_wait;
     while let Outcome::SteamWait(cause) = probe.outcome {
         let started = *wait_start.get_or_insert_with(|| ctx.clock.now_ms());
+        // The helper that reported the hold is stopped before anyone is told: it has nothing more to say, and
+        // the recorded TS logged the stop ahead of the wait notice (its notice push awaits the title and the
+        // seq, so the stop ran first). The golden replay holds the two lines in that order (96-12).
+        ctx.registry.stop(app_id);
         if !notified {
             notified = true;
             on_waiting_for_steam(cause);
@@ -536,7 +540,6 @@ pub fn ensure_ready(
             steam_started = true;
             start_steam(ctx);
         }
-        ctx.registry.stop(app_id);
         sleep(ctx, interval_ms)?;
         // The budget is checked BEFORE every new spawn (T-aue-02, T-96-17).
         let elapsed = ctx.clock.now_ms().saturating_sub(started);
