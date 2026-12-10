@@ -23,3 +23,7 @@ report later than the ETA, the update carries the older ETA.
 
 Not part of the port. If the lag matters on screen, take the last match of each field in a chunk and let a later
 `Downloaded` or `ETA` replace the pending one. Changes the goldens.
+
+## Resolution 2026-12-10
+
+Fixed in 0d52daf18a (91.2-17, D-48 A). The last ETA and Downloaded match wins; delta key legendary-progress-last-match-wins.
