@@ -397,4 +397,271 @@ mod tests {
             assert!(!error.as_str().contains(['/', '\\', ' ']));
         }
     }
+
+    /// The recorded `iface.` pairs of the placed-with-verdict golden, the shape the verdict stores them in.
+    fn iface_pairs() -> Vec<(String, String)> {
+        vec![
+            ("SteamUser".to_string(), "SteamUser019".to_string()),
+            ("SteamUtils".to_string(), "SteamUtils008".to_string()),
+        ]
+    }
+
+    fn written_cfg(dir: &Path) -> String {
+        fs::read_to_string(dir.join(BRIDGE_CONFIG_FILENAME)).unwrap()
+    }
+
+    #[test]
+    fn the_known_fix_golden_fix_lines_produce_the_recorded_lines() {
+        let (home, exe) = fixture();
+        let secret = new_secret().unwrap();
+        let fixes = vec!["fix.wgl.hideExtensions=WGL_ARB_create_context*".to_string()];
+        let mut req = request(home.path(), &exe, &secret, &[]);
+        req.fix_lines = &fixes;
+        write_bridge_config(&req).unwrap();
+        assert_eq!(
+            written_cfg(exe.parent().unwrap()),
+            golden_cfg(
+                "launch_flow--known-fix-shim-feature-lines-ride-in-the-cfg",
+                &secret
+            )
+        );
+    }
+
+    #[test]
+    fn the_placed_with_verdict_golden_interface_versions_produce_the_recorded_lines() {
+        let (home, exe) = fixture();
+        let secret = new_secret().unwrap();
+        let pairs = iface_pairs();
+        let mut req = request(home.path(), &exe, &secret, &[]);
+        req.interface_versions = &pairs;
+        write_bridge_config(&req).unwrap();
+        assert_eq!(
+            written_cfg(exe.parent().unwrap()),
+            golden_cfg(
+                "launch_flow--placed-with-verdict-persists-it-and-writes-its-interface-versions",
+                &secret
+            )
+        );
+    }
+
+    #[test]
+    fn interface_versions_come_before_fix_lines_in_insertion_order() {
+        let (home, exe) = fixture();
+        let secret = new_secret().unwrap();
+        let pairs = vec![
+            ("Z".to_string(), "Z1".to_string()),
+            ("A".to_string(), "A1".to_string()),
+        ];
+        let fixes = vec!["fix.b=1".to_string(), "fix.a=2".to_string()];
+        let mut req = request(home.path(), &exe, &secret, &[]);
+        req.interface_versions = &pairs;
+        req.fix_lines = &fixes;
+        write_bridge_config(&req).unwrap();
+        let lines: Vec<String> = written_cfg(exe.parent().unwrap())
+            .lines()
+            .skip(3)
+            .map(str::to_string)
+            .collect();
+        assert_eq!(lines, ["iface.Z=Z1", "iface.A=A1", "fix.b=1", "fix.a=2"]);
+    }
+
+    #[test]
+    fn a_malformed_fix_line_or_interface_version_is_dropped_and_the_rest_are_written() {
+        let (home, exe) = fixture();
+        let secret = new_secret().unwrap();
+        let fixes = vec![
+            "not-a-fix=1".to_string(),
+            "fix.a=1\nsecret=evil".to_string(),
+            "fix.b=1\r".to_string(),
+            "fix.ok=1".to_string(),
+        ];
+        let pairs = vec![
+            ("Bad\nFamily".to_string(), "V1".to_string()),
+            ("SteamUser".to_string(), "V\r1".to_string()),
+            ("SteamUtils".to_string(), "SteamUtils008".to_string()),
+        ];
+        let mut req = request(home.path(), &exe, &secret, &[]);
+        req.fix_lines = &fixes;
+        req.interface_versions = &pairs;
+        write_bridge_config(&req).unwrap();
+        let content = written_cfg(exe.parent().unwrap());
+        assert_eq!(
+            content,
+            format!(
+                "port=40123\nappid=206060\nsecret={}\niface.SteamUtils=SteamUtils008\nfix.ok=1\n",
+                secret.for_cfg()
+            )
+        );
+        assert_eq!(content.matches("secret=").count(), 1);
+    }
+
+    #[test]
+    fn no_interface_versions_and_no_fix_lines_write_the_three_base_lines_and_one_copy() {
+        let (home, exe) = fixture();
+        let secret = new_secret().unwrap();
+        let written = write_bridge_config(&request(home.path(), &exe, &secret, &[])).unwrap();
+        assert_eq!(written.copies, 1);
+        assert_eq!(written_cfg(exe.parent().unwrap()).lines().count(), 3);
+        assert_eq!(find_cfg_and_temps(home.path()).len(), 1);
+    }
+
+    #[test]
+    fn a_non_numeric_app_id_or_a_low_port_refuses_before_any_file_exists() {
+        let (home, exe) = fixture();
+        let secret = new_secret().unwrap();
+        let mut req = request(home.path(), &exe, &secret, &[]);
+        for bad in ["abc", "", "206060x", "20 6", "../206060", "-1"] {
+            req.app_id = bad;
+            assert_eq!(
+                write_bridge_config(&req).unwrap_err(),
+                CfgError::InvalidAppId
+            );
+        }
+        req.app_id = APP;
+        for bad in [0u16, 1, 1023] {
+            req.port = bad;
+            assert_eq!(
+                write_bridge_config(&req).unwrap_err(),
+                CfgError::InvalidPort
+            );
+        }
+        assert!(
+            find_cfg_and_temps(home.path()).is_empty(),
+            "no refusal left a file"
+        );
+        req.port = 1024;
+        assert!(write_bridge_config(&req).is_ok(), "1024 is the lowest port");
+        req.port = 65535;
+        assert!(
+            write_bridge_config(&req).is_ok(),
+            "65535 is the highest port"
+        );
+    }
+
+    #[test]
+    fn an_exe_outside_the_bottle_or_in_a_sibling_bottle_refuses_and_writes_nothing() {
+        let (home, _exe) = fixture();
+        let secret = new_secret().unwrap();
+        let outside_dir = home.path().join("Library/Application Support/Outside");
+        let sibling_dir = bottle_dir(home.path(), "GameLibSteamBridge-2060600").join("drive_c");
+        let traversal = bottle_dir(home.path(), "GameLibSteamBridge-206060")
+            .join("..")
+            .join("GameLibSteamBridge-2060600")
+            .join("drive_c")
+            .join("Elsewhere.exe");
+        for dir in [&outside_dir, &sibling_dir] {
+            fs::create_dir_all(dir).unwrap();
+        }
+        for bad in [
+            outside_dir.join("Elsewhere.exe"),
+            sibling_dir.join("Elsewhere.exe"),
+            traversal,
+            PathBuf::from("Elsewhere.exe"),
+        ] {
+            let req = request(home.path(), &bad, &secret, &[]);
+            assert_eq!(
+                write_bridge_config(&req).unwrap_err(),
+                CfgError::ExeOutsideBottle
+            );
+        }
+        assert!(
+            find_cfg_and_temps(home.path()).is_empty(),
+            "no file was created anywhere"
+        );
+    }
+
+    #[test]
+    fn one_shim_path_outside_the_bottle_refuses_the_whole_call_and_writes_nothing() {
+        let (home, exe) = fixture();
+        let secret = new_secret().unwrap();
+        let outside_dir = home.path().join("Library/Application Support/Outside");
+        fs::create_dir_all(&outside_dir).unwrap();
+        fs::create_dir_all(exe.parent().unwrap().join("x64")).unwrap();
+        let shims = vec![
+            exe.parent().unwrap().join("x64").join("steam_api64.dll"),
+            outside_dir.join("Elsewhere.exe"),
+        ];
+        let err = write_bridge_config(&request(home.path(), &exe, &secret, &shims)).unwrap_err();
+        assert_eq!(err, CfgError::ShimOutsideBottle);
+        assert!(
+            find_cfg_and_temps(home.path()).is_empty(),
+            "the exe folder and the valid shim folder got no copy either"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_symlinked_shim_folder_that_leads_out_of_the_bottle_writes_no_copy() {
+        let (home, exe) = fixture();
+        let secret = new_secret().unwrap();
+        let outside = home.path().join("elsewhere");
+        fs::create_dir_all(&outside).unwrap();
+        std::os::unix::fs::symlink(&outside, exe.parent().unwrap().join("x64")).unwrap();
+        let shims = vec![exe.parent().unwrap().join("x64").join("steam_api64.dll")];
+        let err = write_bridge_config(&request(home.path(), &exe, &secret, &shims)).unwrap_err();
+        assert_eq!(err, CfgError::ShimOutsideBottle);
+        assert!(
+            find_cfg_and_temps(home.path()).is_empty(),
+            "neither the exe folder nor the link target holds a copy"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_symlinked_exe_folder_that_leads_out_of_the_bottle_writes_no_copy() {
+        let (home, _exe) = fixture();
+        let secret = new_secret().unwrap();
+        let bottle = bottle_dir(home.path(), "GameLibSteamBridge-206060");
+        let outside = home.path().join("elsewhere");
+        fs::create_dir_all(&outside).unwrap();
+        std::os::unix::fs::symlink(&outside, bottle.join("linked")).unwrap();
+        let exe = bottle.join("linked").join("Game.exe");
+        let err = write_bridge_config(&request(home.path(), &exe, &secret, &[])).unwrap_err();
+        assert_eq!(err, CfgError::ExeOutsideBottle);
+        assert!(find_cfg_and_temps(home.path()).is_empty());
+    }
+
+    #[test]
+    fn a_missing_target_folder_is_a_write_failure_and_nothing_is_created() {
+        let (home, exe) = fixture();
+        let secret = new_secret().unwrap();
+        let shims = vec![exe.parent().unwrap().join("absent").join("steam_api64.dll")];
+        let err = write_bridge_config(&request(home.path(), &exe, &secret, &shims)).unwrap_err();
+        assert_eq!(err, CfgError::WriteFailed);
+        assert!(find_cfg_and_temps(home.path()).is_empty());
+        assert!(!exe.parent().unwrap().join("absent").exists());
+    }
+
+    #[test]
+    fn a_shim_in_a_second_folder_writes_two_copies() {
+        let (home, exe) = fixture();
+        let secret = new_secret().unwrap();
+        let game = exe.parent().unwrap();
+        fs::create_dir_all(game.join("x64")).unwrap();
+        let shims = vec![
+            game.join("steam_api.dll"),
+            game.join("x64").join("steam_api64.dll"),
+        ];
+        let written = write_bridge_config(&request(home.path(), &exe, &secret, &shims)).unwrap();
+        assert_eq!(written.copies, 2);
+        assert_eq!(written_cfg(game), written_cfg(&game.join("x64")));
+        assert_eq!(find_cfg_and_temps(home.path()).len(), 2);
+    }
+
+    #[test]
+    fn shims_sharing_one_folder_or_the_exe_folder_write_one_copy_per_folder() {
+        let (home, exe) = fixture();
+        let secret = new_secret().unwrap();
+        let game = exe.parent().unwrap();
+        fs::create_dir_all(game.join("Plugins")).unwrap();
+        let shims = vec![
+            game.join("steam_api.dll"),
+            game.join("Plugins").join("a.dll"),
+            game.join("Plugins").join("b.dll"),
+            game.join("..").join("Launch Fixture Game").join("c.dll"),
+        ];
+        let written = write_bridge_config(&request(home.path(), &exe, &secret, &shims)).unwrap();
+        assert_eq!(written.copies, 2);
+        assert_eq!(find_cfg_and_temps(home.path()).len(), 2);
+    }
 }
