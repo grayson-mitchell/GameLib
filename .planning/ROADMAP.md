@@ -2127,7 +2127,7 @@ Plans:
   2. The fired bridge deadline's effects (stop the bottle, the helper and the monitor, then the dialog) are Rust's; the TS `bridgeDeadlines` callback map and the `engineDeadlineFired` bridge path are gone
   3. Two bridged games run at once with no lock (D-51-01, D-51-03), and quitting GameLib stops a running bridged game, its helper and its wineserver inside `ExitBudget::DEFAULT` (D-07)
 
-**Plans:** 6/23 plans executed in 21 waves (planning decisions 2026-12-11: Q1 one non-blocking `steambridge_launch` op, the TS head passes its outputs as data and the known fixes leave the 180 s deadline, recorded as a delta; Q5 sidecar EOF stops helpers only; Q2/Q3 verdict persistence and `selectLaunchEngine` stay in the TS head; Q4 hosting = helpers OR live sessions; Q6 the registered wineserver is op input kept on the session record; Q7 a dedicated session runtime; Q8 the quit observation added to 96.4's gate item; the quit drain signals stamped pids and spawns nothing. Revised 2026-12-11 at plan check: the wire, cutover, Stop/monitor and SC2-deletion plans were each split in two for the per-plan context budget, 19 -> 23 plans)
+**Plans:** 7/23 plans executed in 21 waves (planning decisions 2026-12-11: Q1 one non-blocking `steambridge_launch` op, the TS head passes its outputs as data and the known fixes leave the 180 s deadline, recorded as a delta; Q5 sidecar EOF stops helpers only; Q2/Q3 verdict persistence and `selectLaunchEngine` stay in the TS head; Q4 hosting = helpers OR live sessions; Q6 the registered wineserver is op input kept on the session record; Q7 a dedicated session runtime; Q8 the quit observation added to 96.4's gate item; the quit drain signals stamped pids and spawns nothing. Revised 2026-12-11 at plan check: the wire, cutover, Stop/monitor and SC2-deletion plans were each split in two for the per-plan context budget, 19 -> 23 plans)
 
 Plans:
 **Wave 1**
@@ -2149,7 +2149,7 @@ Plans:
 - [x] 96.2-06-PLAN.md — Stop in Rust; the full `session_monitor` replay (45 cases, 200 steps) and its deltas
 
 **Wave 7** *(blocked on Wave 6 completion)*
-- [ ] 96.2-07-PLAN.md — The launch op's input and first steps (settle cancel, helper ensure, cfg write, refusals); `golden_launch_flow` harness
+- [x] 96.2-07-PLAN.md — The launch op's input and first steps (settle cancel, helper ensure, cfg write, refusals); `golden_launch_flow` harness
 
 **Wave 8** *(blocked on Wave 7 completion)*
 - [ ] 96.2-08-PLAN.md — The launch op to the spawn (deadline arm, redist step, ledger, record, monitor, spawn); the Q1 deltas
