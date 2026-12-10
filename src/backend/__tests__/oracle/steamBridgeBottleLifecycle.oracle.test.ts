@@ -67,7 +67,7 @@ const MODE = steamBridgeGoldenMode()
  * The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The recorded count
  * is the floor.
  */
-const BOTTLE_LIFECYCLE_FLOOR = 1
+const BOTTLE_LIFECYCLE_FLOOR = 32
 
 const SWITCH = 'GAMELIB_STEAM_OTHER_SESSION_CHECK'
 const OWN = '206060'
@@ -136,17 +136,265 @@ interface BottleCase {
 
 const ID = (name: string): string => `bottle_lifecycle--${name}`
 
+const OWN_NAME = bridgeBottleNameOf(OWN)
+const SIBLING_NAME = bridgeBottleNameOf(SIBLING)
+const SHARED_IS_OWN: BottleDepsOptions = {
+  settings: { wineCrossoverBottle: OWN_NAME } as Partial<GameSettings>
+}
+const NO_CROSSOVER: BottleDepsOptions = { engine: { crossoverBinDir: null } }
+const REGISTERED_PINNED = { appId: OWN, selection: PINNED_SELECTION }
+
+const provision = (args: Partial<ProvisionArgs> = {}): StepDef => ({
+  op: 'provision',
+  appId: OWN,
+  args: { bottleName: OWN_NAME, ...args }
+})
+const stop = (appId: string = OWN): StepDef => ({ op: 'stop', appId })
+const kill = (timeoutMs = 10_000, appId: string = OWN): StepDef => ({
+  op: 'killWineServer',
+  appId,
+  timeoutMs
+})
+const endSession = (
+  appId: string,
+  bottleName: string | undefined,
+  runnerBinDir?: string
+): StepDef => ({
+  op: 'endSessionWith',
+  appId,
+  bottleName,
+  runnerBinDir,
+  timeoutMs: 10_000
+})
+
 const CASES: BottleCase[] = [
+  // ---- provision ----
   {
     id: ID('provision-creates-the-per-game-bottle'),
     tag: 'bottle-remove-sibling-untouched',
     seed: [SIBLING],
+    steps: [provision()]
+  },
+  {
+    id: ID('provision-reuses-an-existing-bottle'),
+    tag: 'bottle-reuse',
+    seed: [SIBLING, OWN],
+    steps: [provision()]
+  },
+  {
+    id: ID('provision-create-fails'),
+    tag: 'none',
+    seed: [SIBLING],
+    deps: { spawn: { create: 'no-conf' } },
+    steps: [provision()]
+  },
+  {
+    id: ID('provision-create-fails-into-an-existing-directory'),
+    tag: 'none',
+    seed: [SIBLING],
+    bare: [OWN],
+    deps: { spawn: { create: 'no-conf' } },
+    steps: [provision()]
+  },
+  {
+    id: ID('provision-create-times-out'),
+    tag: 'none',
+    seed: [SIBLING],
+    deps: { spawn: { create: 'times-out' } },
+    steps: [provision({ createTimeoutMs: 120_000 })]
+  },
+  {
+    id: ID('provision-create-throws'),
+    tag: 'none',
+    seed: [SIBLING],
+    deps: { spawn: { create: 'throws' } },
+    steps: [provision()]
+  },
+  {
+    id: ID('provision-crossover-missing'),
+    tag: 'none',
+    seed: [SIBLING],
+    deps: NO_CROSSOVER,
+    steps: [provision()]
+  },
+  {
+    id: ID('provision-refuses-a-foreign-name'),
+    tag: 'none',
+    seed: [SIBLING],
+    steps: [provision({ bottleName: 'a/../b' })]
+  },
+  {
+    id: ID('provision-refuses-a-non-crossover-wine-version'),
+    tag: 'none',
+    seed: [SIBLING],
     steps: [
-      {
-        op: 'provision',
-        appId: OWN,
-        args: { bottleName: bridgeBottleNameOf(OWN) }
-      }
+      provision({
+        wineVersion: {
+          bin: '/fixed/gptk/bin/wine64',
+          name: 'Game Porting Toolkit',
+          type: 'toolkit'
+        }
+      })
+    ]
+  },
+  {
+    id: ID('provision-already-aborted'),
+    tag: 'none',
+    seed: [SIBLING],
+    steps: [provision({ aborted: true })]
+  },
+  {
+    id: ID('provision-builtin-engine-selection'),
+    tag: 'builtin-engine-selection',
+    seed: [SIBLING],
+    steps: [
+      provision({
+        fallbackEngine: BUILTIN_ENGINE,
+        fallbackPinId: 'wine-staging-fixture'
+      })
+    ]
+  },
+  // ---- stop ----
+  {
+    id: ID('stop-own-bottle-stopped'),
+    tag: 'bottle-remove-sibling-untouched',
+    seed: [SIBLING, OWN],
+    steps: [stop()]
+  },
+  {
+    id: ID('stop-absent-bottle'),
+    tag: 'none',
+    seed: [SIBLING],
+    steps: [stop()]
+  },
+  {
+    id: ID('stop-refused-non-numeric-appid'),
+    tag: 'none',
+    seed: [SIBLING],
+    steps: [stop('abc')]
+  },
+  {
+    id: ID('stop-refused-protected-bottle'),
+    tag: 'none',
+    seed: [SIBLING, OWN],
+    deps: SHARED_IS_OWN,
+    steps: [stop()]
+  },
+  {
+    id: ID('stop-wineserver-kill-fails'),
+    tag: 'none',
+    seed: [SIBLING, OWN],
+    deps: { spawn: { kill: 'throws' } },
+    steps: [stop()]
+  },
+  {
+    id: ID('stop-with-registered-builtin-engine'),
+    tag: 'builtin-engine-selection',
+    seed: [SIBLING, OWN],
+    registered: REGISTERED_PINNED,
+    steps: [stop()]
+  },
+  // ---- kill the registered engine's wineserver ----
+  {
+    id: ID('kill-for-registered-crossover-engine'),
+    tag: 'none',
+    seed: [SIBLING, OWN],
+    registered: { appId: OWN, selection: CROSSOVER_SELECTION },
+    steps: [kill()]
+  },
+  {
+    id: ID('kill-for-registered-builtin-engine'),
+    tag: 'builtin-engine-selection',
+    seed: [SIBLING, OWN],
+    registered: REGISTERED_PINNED,
+    steps: [kill()]
+  },
+  {
+    id: ID('kill-no-registered-engine'),
+    tag: 'none',
+    seed: [SIBLING, OWN],
+    steps: [kill()]
+  },
+  {
+    id: ID('kill-for-drm-runner'),
+    tag: 'none',
+    seed: [SIBLING, OWN],
+    deps: { drmRunnerBinDirs: { [OWN]: '/fixed/drm-runner/bin' } },
+    steps: [kill()]
+  },
+  {
+    id: ID('kill-no-crossover-installed'),
+    tag: 'none',
+    seed: [SIBLING, OWN],
+    deps: NO_CROSSOVER,
+    steps: [kill()]
+  },
+  {
+    id: ID('kill-refused-guard'),
+    tag: 'none',
+    seed: [SIBLING, OWN],
+    deps: SHARED_IS_OWN,
+    steps: [kill()]
+  },
+  {
+    id: ID('kill-15s-cap-passed-through'),
+    tag: 'builtin-engine-selection',
+    seed: [SIBLING, OWN],
+    registered: REGISTERED_PINNED,
+    steps: [kill(15_000)]
+  },
+  // ---- the session-end kill ----
+  {
+    id: ID('end-session-with-previous-runner-bin-dir'),
+    tag: 'bottle-remove-sibling-untouched',
+    seed: [SIBLING, OWN],
+    steps: [endSession(OWN, OWN_NAME, '/fixed/previous-runner/bin')]
+  },
+  {
+    id: ID('end-session-stock-crossover'),
+    tag: 'none',
+    seed: [SIBLING, OWN],
+    steps: [endSession(OWN, OWN_NAME)]
+  },
+  {
+    id: ID('end-session-wrong-bottle-name-refused'),
+    tag: 'none',
+    seed: [SIBLING, OWN],
+    steps: [endSession(OWN, SIBLING_NAME)]
+  },
+  {
+    id: ID('end-session-no-bottle-name'),
+    tag: 'none',
+    seed: [SIBLING, OWN],
+    steps: [endSession(OWN, undefined)]
+  },
+  {
+    id: ID('end-session-no-bottle-dir'),
+    tag: 'none',
+    seed: [SIBLING],
+    steps: [endSession(OWN, OWN_NAME)]
+  },
+  {
+    id: ID('end-session-refused-protected-bottle'),
+    tag: 'none',
+    seed: [SIBLING, OWN],
+    deps: SHARED_IS_OWN,
+    steps: [endSession(OWN, OWN_NAME)]
+  },
+  // ---- ids that share a prefix: each is addressed only by its own exact name ----
+  {
+    id: ID('stop-prefix-sharing-ids'),
+    tag: 'bottle-remove-sibling-untouched',
+    seed: ['2060', '206060'],
+    steps: [stop('2060'), stop('206060')]
+  },
+  {
+    id: ID('end-session-prefix-sharing-ids'),
+    tag: 'bottle-remove-sibling-untouched',
+    seed: ['2060', '206060'],
+    steps: [
+      endSession('2060', bridgeBottleNameOf('2060')),
+      endSession('206060', bridgeBottleNameOf('206060'))
     ]
   }
 ]
