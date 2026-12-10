@@ -65,7 +65,7 @@ import {
   MSVC_CCALLBACKBASE_VSLOT_RUN_3ARG,
   USER_STATS_RECEIVED_LAYOUT
 } from '../msvcCallbackLayout'
-import { CONTROL_SLOT } from '../../src/backend/storeManagers/steam/bridge/protocol'
+import { CONTROL_SLOT } from '../../src/backend/testUtils/steamBridgeHelperWire'
 import { at, defined, group } from './fixtures/indexed'
 
 const SDK_DIR = join(__dirname, '..', 'sdk')
