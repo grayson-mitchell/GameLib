@@ -87,8 +87,8 @@ fn session_bottle(
     bottle_exists(ctx, &name).then_some(name)
 }
 
-/// Stops the app's own per-game bottle: `wineserver -k` (the registered engine's, else the DRM runner's, else
-/// CrossOver's), then the reap. It stops; it never deletes.
+/// Stops the app's own per-game bottle: `wineserver -k` (the DRM runner's, else the registered engine's, else a usable
+/// hint's, else CrossOver's: `session_end::choose`), then the reap. It stops; it never deletes.
 pub fn stop(ctx: &BottleCtx, app_id: &str, facts: &BottleFacts) -> StopAnswer {
     let name = match guarded(ctx, app_id, facts) {
         Ok(name) => name,
