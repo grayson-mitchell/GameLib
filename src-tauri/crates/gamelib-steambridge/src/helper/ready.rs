@@ -31,6 +31,7 @@ use super::lines::{classify_init_flat_error, InitFlatCause, InitOutcome};
 use super::ports::{HelperCtx, ProbeResult, Slept, SteamWaitSchedule};
 use super::registry::Entry;
 use super::spawn::{ensure_spawned, is_valid_app_id, SpawnError};
+use super::wait_notice::WaitNotice;
 
 /// The LISTEN wait: six polls of 250 ms (`POLL_ATTEMPTS * POLL_INTERVAL_MS`).
 const PORT_WAIT_BUDGET_MS: u64 = 6 * 250;
@@ -633,6 +634,41 @@ pub fn ensure_ready(
             "Bridge helper unreachable within the poll budget",
         )),
     }
+}
+
+/// The one helper-readiness seam of a bridged Play (`ensureLaunchHelperReady` twin): the wait notice, the
+/// offline-by-choice read, the other-session guard and [`ensure_ready`], in the order the launch has always made
+/// them.
+///
+/// * The wait notice begins once, on the first Steam-state hold, and ends when this call returns by any path
+///   (a notice never changes the launch's result).
+/// * `offline` is the Play's own connectivity reading: a launch with no network goes ahead whatever Steam's own
+///   offline setting says. Otherwise the choice is read lazily, only when WHOAMI says not-logged-on, and an
+///   unreadable file (`None`) launches: offline by choice is `offline || choice != Some(false)`.
+/// * `guard` is asked before every real-AppID spawn that does not reuse a live entry, never before the 480
+///   fallback (see [`ensure_ready`]).
+pub fn ensure_for_launch(
+    ctx: &HelperCtx,
+    app_id: &str,
+    offline: bool,
+    guard: Option<&mut dyn FnMut() -> bool>,
+) -> Result<EnsureAnswer, ReadyError> {
+    let mut notice = WaitNotice::new(app_id);
+    let result = {
+        let mut on_waiting = |cause: InitFlatCause| notice.begin(ctx, cause);
+        let mut offline_by_choice = || offline || ctx.offline.wants_offline_mode() != Some(false);
+        ensure_ready(
+            ctx,
+            app_id,
+            EnsureOptions {
+                on_waiting_for_steam: &mut on_waiting,
+                offline_by_choice: &mut offline_by_choice,
+                guard: guard.map(|g| -> &mut dyn FnMut() -> bool { g }),
+            },
+        )
+    };
+    notice.end(ctx);
+    result
 }
 
 const NOT_INITED_ERROR: &str =

@@ -29,6 +29,8 @@ pub(crate) mod runtime;
 pub mod secret;
 /// The spawn with its stderr and stdout relay and line handling (`helperSpawn.ts` twin, 96-04).
 pub mod spawn;
+/// The in-app "Waiting for Steam" notice of a bridged Play (`bridgeWaitNotice.ts` twin, 96-07).
+pub mod wait_notice;
 
 /// The shared recording ports of `tests/helper_ports`, compiled into the unit tests too (the crate names itself
 /// `gamelib_steambridge` under `cfg(test)`, see `lib.rs`).

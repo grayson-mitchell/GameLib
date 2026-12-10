@@ -7,8 +7,9 @@ use crate::helper::lines::Pipe;
 use crate::helper::ports::{HelperClock, HelperExit};
 use crate::helper::test_ports::{
     capture_logs, captured_containing, helper_ctx_with, init_failed_line, listen_line,
-    probe_not_inited, probe_ok, ready_line, spawn_port, RecordingFrontend, RecordingOpener,
-    ScriptedPin, ScriptedProbe, ScriptedSpawner, VirtualClock,
+    probe_not_inited, probe_ok, ready_line, spawn_port, CountingSeq, RecordingFrontend,
+    RecordingOpener, ScriptedLibrary, ScriptedOffline, ScriptedPin, ScriptedProbe, ScriptedSpawner,
+    VirtualClock,
 };
 use std::cell::Cell;
 
@@ -779,4 +780,188 @@ fn a_non_darwin_hold_never_opens_steam() {
     assert_eq!(done.answer.expect("answers").status, ReadyStatus::Ready);
     assert!(r.opener.opened().is_empty());
     assert_eq!(done.waits, [InitFlatCause::SteamNotRunning]);
+}
+
+// ---------------------------------------------------------------------------------------------
+// ensure_for_launch: the wait notice and offline-by-choice
+// ---------------------------------------------------------------------------------------------
+
+fn notices(r: &Rig) -> Vec<Value> {
+    r.frontend
+        .emits()
+        .into_iter()
+        .filter(|(channel, _)| channel == "steamRequestNotice")
+        .map(|(_, payload)| payload)
+        .collect()
+}
+
+fn launch_rig() -> Rig {
+    let mut r = rig();
+    r.ctx.notice_seq = CountingSeq::new();
+    r.ctx.library = ScriptedLibrary::new(APP, "Some Game");
+    r
+}
+
+#[test]
+fn a_hold_pushes_one_wait_notice_and_one_end_with_a_newer_seq_when_the_call_returns() {
+    let r = launch_rig();
+    script_failed(&r, 0, APP, NOT_RUNNING);
+    script_failed(&r, 1, APP, NOT_RUNNING);
+    script_ready(&r, 2, APP);
+    r.probe.for_spawn(2, vec![probe_ok()]);
+    let answer = ensure_for_launch(&r.ctx, APP, false, None).expect("answers");
+    assert_eq!(answer.status, ReadyStatus::Ready);
+    assert_eq!(
+        notices(&r),
+        [
+            json!([{
+                "appId": APP,
+                "title": "Some Game",
+                "kind": "bridge-wait-steam-not-running",
+                "seq": 1
+            }]),
+            json!([{
+                "appId": APP,
+                "title": "Some Game",
+                "kind": "bridge-wait-end",
+                "seq": 2
+            }]),
+        ]
+    );
+}
+
+#[test]
+fn a_signed_out_hold_has_its_own_notice_kind() {
+    let r = launch_rig();
+    script_failed(&r, 0, APP, NOT_SIGNED_IN);
+    script_ready(&r, 1, APP);
+    r.probe.for_spawn(1, vec![probe_ok()]);
+    ensure_for_launch(&r.ctx, APP, false, None).expect("answers");
+    let kinds: Vec<Value> = notices(&r).iter().map(|n| n[0]["kind"].clone()).collect();
+    assert_eq!(
+        kinds,
+        [
+            json!("bridge-wait-steam-not-signed-in"),
+            json!("bridge-wait-end")
+        ]
+    );
+}
+
+#[test]
+fn a_call_that_never_holds_pushes_no_notice() {
+    let r = launch_rig();
+    script_ready(&r, 0, APP);
+    r.probe.for_spawn(0, vec![probe_ok()]);
+    ensure_for_launch(&r.ctx, APP, false, None).expect("answers");
+    assert!(notices(&r).is_empty());
+}
+
+#[test]
+fn the_notice_ends_when_the_budget_runs_out_and_when_shutdown_cuts_the_wait_short() {
+    // Budget exhausted: the setup frame and then the end.
+    let mut r = launch_rig();
+    r.ctx.steam_wait = SteamWaitSchedule {
+        budget_ms: 3_000,
+        interval_ms: 3_000,
+    };
+    script_failed(&r, 0, APP, NOT_RUNNING);
+    let answer = ensure_for_launch(&r.ctx, APP, false, None).expect("answers");
+    assert_eq!(answer.status, ReadyStatus::SteamNotRunning);
+    let kinds: Vec<Value> = notices(&r).iter().map(|n| n[0]["kind"].clone()).collect();
+    assert_eq!(
+        kinds,
+        [
+            json!("bridge-wait-steam-not-running"),
+            json!("bridge-wait-end")
+        ]
+    );
+    assert_eq!(setup_frames(&r).len(), 1);
+
+    // Shutdown mid-hold: the call fails, the notice still ends.
+    let r = launch_rig();
+    script_failed(&r, 0, APP, NOT_RUNNING);
+    r.clock.schedule_shutdown(1_000);
+    let outcome = ensure_for_launch(&r.ctx, APP, false, None);
+    assert!(matches!(outcome, Err(ReadyError::ShuttingDown)));
+    let kinds: Vec<Value> = notices(&r).iter().map(|n| n[0]["kind"].clone()).collect();
+    assert_eq!(
+        kinds,
+        [
+            json!("bridge-wait-steam-not-running"),
+            json!("bridge-wait-end")
+        ]
+    );
+}
+
+#[test]
+fn offline_by_the_plays_own_reading_never_asks_the_offline_choice() {
+    let mut r = launch_rig();
+    let choice = ScriptedOffline::new(Some(false));
+    r.ctx.offline = choice.clone();
+    script_ready(&r, 0, APP);
+    r.probe.for_spawn(0, vec![not_logged_on()]);
+    let answer = ensure_for_launch(&r.ctx, APP, true, None).expect("answers");
+    assert_eq!(answer.status, ReadyStatus::Ready);
+    assert_eq!(choice.asked(), 0);
+    assert!(notices(&r).is_empty());
+}
+
+#[test]
+fn online_asks_the_choice_once_and_only_a_known_false_holds() {
+    // Some(false): signed out, so the launch holds, then a fresh helper is ready.
+    let mut r = launch_rig();
+    let choice = ScriptedOffline::new(Some(false));
+    r.ctx.offline = choice.clone();
+    script_ready(&r, 0, APP);
+    script_ready(&r, 1, APP);
+    r.probe.for_spawn(0, vec![not_logged_on()]);
+    r.probe.for_spawn(1, vec![probe_ok()]);
+    let answer = ensure_for_launch(&r.ctx, APP, false, None).expect("answers");
+    assert_eq!(answer.status, ReadyStatus::Ready);
+    assert_eq!(
+        choice.asked(),
+        1,
+        "asked once, when WHOAMI said not-logged-on"
+    );
+    assert_eq!(r.spawner.requests().len(), 2);
+    assert_eq!(notices(&r).len(), 2);
+
+    // Some(true) and None (unreadable) both launch.
+    for answer_of_file in [Some(true), None] {
+        let mut r = launch_rig();
+        let choice = ScriptedOffline::new(answer_of_file);
+        r.ctx.offline = choice.clone();
+        script_ready(&r, 0, APP);
+        r.probe.for_spawn(0, vec![not_logged_on()]);
+        let answer = ensure_for_launch(&r.ctx, APP, false, None).expect("answers");
+        assert_eq!(answer.status, ReadyStatus::Ready, "{answer_of_file:?}");
+        assert_eq!(choice.asked(), 1);
+        assert_eq!(r.spawner.requests().len(), 1);
+    }
+}
+
+#[test]
+fn a_call_that_is_never_not_logged_on_never_reads_the_choice() {
+    let mut r = launch_rig();
+    let choice = ScriptedOffline::new(Some(false));
+    r.ctx.offline = choice.clone();
+    script_ready(&r, 0, APP);
+    r.probe.for_spawn(0, vec![probe_ok()]);
+    ensure_for_launch(&r.ctx, APP, false, None).expect("answers");
+    assert_eq!(choice.asked(), 0, "read lazily");
+}
+
+#[test]
+fn the_guard_reaches_the_machine_and_a_playing_answer_pushes_no_notice() {
+    let r = launch_rig();
+    let asked = Cell::new(0);
+    let mut guard = || {
+        asked.set(asked.get() + 1);
+        true
+    };
+    let answer = ensure_for_launch(&r.ctx, APP, false, Some(&mut guard)).expect("answers");
+    assert_eq!(answer.status, ReadyStatus::OtherSessionPlaying);
+    assert_eq!(asked.get(), 1);
+    assert!(r.spawner.requests().is_empty());
+    assert!(notices(&r).is_empty());
 }
