@@ -793,6 +793,24 @@ impl Scripted {
         st.rust.remove(at).map(|e| e["reply"].clone())
     }
 
+    /// Writes the step's recorded `files.created` under the profile: what a good create leaves behind (96.1-04).
+    fn write_created_files(&self) -> Result<(), String> {
+        let files = locked(&self.state).files_created.clone();
+        for file in files {
+            let path = Path::new(&file);
+            if let Some(parent) = path.parent() {
+                fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            }
+            let body = if file.ends_with("cxbottle.conf") {
+                "[Bottle]\n"
+            } else {
+                "fixture\n"
+            };
+            fs::write(path, body).map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+
     /// The engine's `engine_bottle_create_crossover`, answered from the recorded `cxbottle --create` spawn (a seam
     /// translation: the TypeScript spawned it itself, the Rust asks the engine to). The spawn is held to its argv
     /// and bound; what a good create leaves (`files.created`) is written under the profile; the answer is the
@@ -850,19 +868,7 @@ impl Scripted {
                 )
             };
         }
-        let files = locked(&self.state).files_created.clone();
-        for file in files {
-            let path = Path::new(&file);
-            if let Some(parent) = path.parent() {
-                fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-            }
-            let body = if file.ends_with("cxbottle.conf") {
-                "[Bottle]\n"
-            } else {
-                "fixture\n"
-            };
-            fs::write(path, body).map_err(|e| e.to_string())?;
-        }
+        self.write_created_files()?;
         if !dir.join("cxbottle.conf").exists() {
             return failed(
                 "crossover-create-failed",
@@ -1301,6 +1307,10 @@ impl BridgeEngine for Scripted {
         }
         if op == "engine_bottle_create_fallback" {
             let reply = self.take(op, vec![args]);
+            // What a good built-in engine create leaves behind is the step's recorded `files.created`.
+            if reply.as_ref().is_ok_and(|r| r["status"] == json!("done")) {
+                self.write_created_files()?;
+            }
             // A recorded abort during the built-in engine's creation lands after the create took its answer.
             self.fire_create_hook();
             return reply;

@@ -157,16 +157,24 @@ async fn route(op: &str, args: &[Value], ctx: &EngineCtx) -> Result<Value, Strin
             Ok(Value::Bool(recorded))
         }
         // `cxbottle --create` for a per-game bottle, capped; on a failure what this call made is cleaned.
-        // The answer is the sidecar's `CreateBottleResult`. Only an app shutdown cancels it early.
+        // The answer is the sidecar's `CreateBottleResult`. An app shutdown or the caller's `cancelId` (ended by
+        // `engine_bottle_cancel_create`) cancels it early.
         "engine_bottle_create_crossover" => {
             let request: CreateCrossoverRequest = decode(op, args)?;
             if !Path::new(&request.bin_dir).is_absolute() {
                 return Err(format!("{op}:bad-args"));
             }
+            // The caller's `cancelId` names this creation, as the built-in engine's creation does (96.1-04).
+            let cancel = match request.cancel_id.as_deref() {
+                None => None,
+                Some(id) if is_cancel_id(id) => Some(register_create_cancel(id)),
+                Some(_) => return Err(format!("{op}:bad-args")),
+            };
             let mut opts = bottles::lifecycle::CreateOptions::default();
             if let Some(ms) = request.create_timeout_ms {
                 opts.create_timeout = Duration::from_millis(ms.min(MAX_SPAWN_CAP_MS));
             }
+            opts.cancel = cancel.as_ref().map(|(token, _)| token.clone());
             let result = bottles::lifecycle::create_crossover_bottle(
                 ctx,
                 &request.bottle_name,
@@ -174,6 +182,7 @@ async fn route(op: &str, args: &[Value], ctx: &EngineCtx) -> Result<Value, Strin
                 &opts,
             )
             .await;
+            drop(cancel);
             Ok(result.to_value())
         }
         // `wineboot -i` and `wineserver -w` with the built-in engine, its DXVK, then the conf, for a bottle
@@ -202,7 +211,8 @@ async fn route(op: &str, args: &[Value], ctx: &EngineCtx) -> Result<Value, Strin
             drop(cancel);
             Ok(result.to_value())
         }
-        // Cancels the fallback creation that registered `cancelId`; `true` when one was in flight.
+        // Cancels the creation (CrossOver's or the built-in engine's) that registered `cancelId`; `true` when one
+        // was in flight.
         "engine_bottle_cancel_create" => {
             let request: CancelCreateRequest = decode(op, args)?;
             if !is_cancel_id(&request.cancel_id) {
@@ -790,7 +800,7 @@ fn is_cancel_id(id: &str) -> bool {
 type CreateCancels =
     std::sync::Mutex<std::collections::HashMap<String, (u64, tokio_util::sync::CancellationToken)>>;
 
-/// The fallback creations in flight by cancel id. The entry ends with its creation.
+/// The creations in flight by cancel id, CrossOver's and the built-in engine's. The entry ends with its creation.
 fn create_cancels() -> &'static CreateCancels {
     static CANCELS: OnceLock<CreateCancels> = OnceLock::new();
     CANCELS.get_or_init(Default::default)
@@ -858,6 +868,9 @@ struct CreateCrossoverRequest {
     bin_dir: String,
     #[serde(default)]
     create_timeout_ms: Option<u64>,
+    /// Names the creation so `engine_bottle_cancel_create` can end it: 1 to 64 of `[A-Za-z0-9_-]`.
+    #[serde(default)]
+    cancel_id: Option<String>,
 }
 
 /// The argument of `engine_bottle_kill_wineserver`.
@@ -2162,6 +2175,66 @@ mod tests {
             .unwrap_err();
             assert_eq!(err, "engine_bottle_cancel_create:bad-args", "{bad}");
         }
+    }
+
+    /// 96.1-04 (OD-3): the CrossOver create takes the same `cancelId` the built-in engine's create takes, and the one
+    /// cancel op ends either. A bad id is refused before anything runs; without an id nothing is registered.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn the_crossover_create_registers_its_cancel_id_and_the_cancel_op_ends_it() {
+        let home = FakeHome::new("engine-lib-");
+        let ctx = ctx(&home);
+        let bin = home.root().join("cx/bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        for bad in ["", "a b", "../x", &"x".repeat(65)] {
+            let err = dispatch(
+                "engine_bottle_create_crossover",
+                &[json!({"bottleName": "GameLibSteamBridge-1", "binDir": bin, "cancelId": bad})],
+                &ctx,
+            )
+            .await
+            .unwrap_err();
+            assert_eq!(err, "engine_bottle_create_crossover:bad-args", "{bad}");
+            assert!(
+                !create_cancels().lock().unwrap().contains_key(bad),
+                "a refused id registers nothing"
+            );
+        }
+
+        // A `cxbottle` that never ends on its own and a `wineserver` that does.
+        for (name, body) in [("cxbottle", "exec sleep 30"), ("wineserver", "exit 0")] {
+            let path = bin.join(name);
+            std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+            std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+                .unwrap();
+        }
+        let args = [
+            json!({"bottleName": "GameLibSteamBridge-1", "binDir": bin, "cancelId": "cx-cancel-1"}),
+        ];
+        let create = dispatch("engine_bottle_create_crossover", &args, &ctx);
+        let cancel = async {
+            for _ in 0..500 {
+                if create_cancels().lock().unwrap().contains_key("cx-cancel-1") {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            dispatch(
+                "engine_bottle_cancel_create",
+                &[json!({"cancelId": "cx-cancel-1"})],
+                &ctx,
+            )
+            .await
+        };
+        let (made, cancelled) = tokio::join!(create, cancel);
+        assert_eq!(cancelled.unwrap(), json!(true), "the create was in flight");
+        let made = made.unwrap();
+        assert_eq!(made["status"], json!("error"));
+        assert_eq!(made["errorCode"], json!("provision-aborted"));
+        assert!(
+            !create_cancels().lock().unwrap().contains_key("cx-cancel-1"),
+            "the registration ends with its creation"
+        );
     }
 
     #[tokio::test]

@@ -17,10 +17,16 @@
 //! Every effect on a bottle goes through [`crate::ports::BridgeEngine::op`]: this module spawns and deletes nothing
 //! itself. Secret hygiene (T-28-04): a log line names the bottle, never a path or a setting.
 
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::Mutex;
+
 use serde::Deserialize;
 use serde_json::{json, Value};
 
 use gamelib_steaminstall::bridge_facts::is_bridge_bottle_ready;
+
+use std::sync::Arc;
 
 use super::guard;
 use super::BottleCtx;
@@ -32,6 +38,71 @@ pub const PROVISION_ABORTED: &str = "provision-aborted";
 /// What the caller shows for [`CROSSOVER_MISSING`], byte for byte the TypeScript's.
 pub const CROSSOVER_REQUIRED_MESSAGE: &str =
     "CrossOver is required. Install CrossOver from https://www.codeweavers.com/crossover, then try again.";
+
+/// The provisions running in this process, by cancel id: the private state of [`BottleCtx`] that lets [`cancel`] mark
+/// a provision that has not reached its create yet (96.1-04, OD-3).
+#[derive(Default)]
+pub(super) struct Provisions {
+    running: Mutex<HashMap<String, (u64, Arc<AtomicBool>)>>,
+    generation: AtomicU64,
+}
+
+impl Provisions {
+    /// Registers a provision under its cancel id (none: nothing to cancel it by). The entry ends with the guard.
+    fn register(&self, id: Option<&str>) -> Running<'_> {
+        let flag = Arc::new(AtomicBool::new(false));
+        let generation = self.generation.fetch_add(1, Ordering::Relaxed);
+        if let Some(id) = id {
+            self.running
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(id.to_string(), (generation, flag.clone()));
+        }
+        Running {
+            state: self,
+            id: id.map(str::to_string),
+            generation,
+            flag,
+        }
+    }
+
+    /// Marks the provision running under `id`; `false` when none is.
+    fn mark(&self, id: &str) -> bool {
+        let running = self.running.lock().unwrap_or_else(|e| e.into_inner());
+        running
+            .get(id)
+            .map(|(_, flag)| flag.store(true, Ordering::SeqCst))
+            .is_some()
+    }
+}
+
+/// One running provision's registration.
+struct Running<'a> {
+    state: &'a Provisions,
+    id: Option<String>,
+    generation: u64,
+    flag: Arc<AtomicBool>,
+}
+
+impl Running<'_> {
+    /// Whether [`cancel`] landed on this provision.
+    fn cancelled(&self) -> bool {
+        self.flag.load(Ordering::SeqCst)
+    }
+}
+
+impl Drop for Running<'_> {
+    /// Ends the registration, but only if the entry is still this provision's own.
+    fn drop(&mut self) {
+        let Some(id) = &self.id else {
+            return;
+        };
+        let mut running = self.state.running.lock().unwrap_or_else(|e| e.into_inner());
+        if running.get(id).is_some_and(|(g, _)| *g == self.generation) {
+            running.remove(id);
+        }
+    }
+}
 
 /// The built-in engine a creation uses instead of CrossOver: opaque to this module. `engine_bottle_create_fallback`
 /// refuses one that is not trusted (T-96.1-11); nothing here runs it.
@@ -183,10 +254,27 @@ pub fn provision(ctx: &BottleCtx, req: &ProvisionRequest) -> ProvisionAnswer {
         return aborted();
     }
 
+    // Registered from here to the end of the call, so a cancel that lands before the create is seen by it.
+    let running = ctx.provisions.register(req.cancel_id.as_deref());
     match &req.fallback {
-        Some(fallback) => provision_builtin(ctx, req, fallback),
-        None => provision_crossover(ctx, req),
+        Some(fallback) => provision_builtin(ctx, req, fallback, &running),
+        None => provision_crossover(ctx, req, &running),
     }
+}
+
+/// Ends the creation of the provision that registered `cancel_id`, either engine's. A provision that has not
+/// reached its create yet is marked and answers `provision-aborted` without making one; a create in flight is ended
+/// through `engine_bottle_cancel_create`. `true` when either knew the id; `false` for a creation already finished.
+pub fn cancel(ctx: &BottleCtx, cancel_id: &str) -> bool {
+    let marked = ctx.provisions.mark(cancel_id);
+    let forwarded = matches!(
+        ctx.engine.op(
+            "engine_bottle_cancel_create",
+            json!({ "cancelId": cancel_id })
+        ),
+        Ok(Value::Bool(true))
+    );
+    marked || forwarded
 }
 
 fn aborted() -> ProvisionAnswer {
@@ -194,7 +282,11 @@ fn aborted() -> ProvisionAnswer {
 }
 
 /// The CrossOver arm: resolve its bin directory, create, reap what the create left, record the marker.
-fn provision_crossover(ctx: &BottleCtx, req: &ProvisionRequest) -> ProvisionAnswer {
+fn provision_crossover(
+    ctx: &BottleCtx,
+    req: &ProvisionRequest,
+    running: &Running,
+) -> ProvisionAnswer {
     let name = req.bottle_name.as_str();
     let resolved = ctx.engine.op(
         "engine_cx_resolve_bin_dir",
@@ -210,9 +302,19 @@ fn provision_crossover(ctx: &BottleCtx, req: &ProvisionRequest) -> ProvisionAnsw
         }
     };
 
+    // A cancel that landed while CrossOver was being found is honoured before anything is created.
+    if running.cancelled() {
+        log::info!("Steam provision: bottle creation cancelled for {name:?} before it started");
+        return aborted();
+    }
+
+    // No `createTimeoutMs` means the engine's own 120 s cap (the TypeScript spawn had no bound at all).
     let mut args = json!({ "bottleName": name, "binDir": bin_dir });
     if let Some(ms) = req.create_timeout_ms {
         args["createTimeoutMs"] = json!(ms);
+    }
+    if let Some(id) = &req.cancel_id {
+        args["cancelId"] = json!(id);
     }
     let made = match ctx.engine.op("engine_bottle_create_crossover", args) {
         Ok(reply) => ProvisionAnswer::from_engine(&reply),
@@ -226,12 +328,13 @@ fn provision_crossover(ctx: &BottleCtx, req: &ProvisionRequest) -> ProvisionAnsw
             );
         }
     };
+    // The engine killed the wineserver and removed only what it created before it answered; this ends what a failed
+    // or finished create's server left behind, as the TypeScript's kill did on every path.
+    reap(ctx, name);
     if !made.is_done() {
         return made;
     }
 
-    // The create's own kill ends the wineserver it started; this ends what that server left behind.
-    reap(ctx, name);
     // D-07a: the marker, so a new bottle never relies on inference. A missing marker is a warn line, not a failure.
     let recorded = ctx.engine.op(
         "engine_bottle_record_crossover",
@@ -251,8 +354,13 @@ fn provision_builtin(
     ctx: &BottleCtx,
     req: &ProvisionRequest,
     fallback: &Fallback,
+    running: &Running,
 ) -> ProvisionAnswer {
     let name = req.bottle_name.as_str();
+    if running.cancelled() {
+        log::info!("Steam provision: bottle creation cancelled for {name:?} before it started");
+        return aborted();
+    }
     let mut args = json!({
         "bottleName": name,
         "engine": fallback.engine,
@@ -311,6 +419,10 @@ mod tests {
         calls: Mutex<Vec<(String, Value)>>,
         resolve: Value,
         create: Result<Value, String>,
+        /// Runs when CrossOver is being resolved: a cancel that lands before the create.
+        on_resolve: Mutex<Option<Box<dyn Fn() + Send>>>,
+        /// What `engine_bottle_cancel_create` answers.
+        cancel_reply: bool,
     }
 
     impl Fake {
@@ -319,6 +431,8 @@ mod tests {
                 calls: Mutex::new(Vec::new()),
                 resolve,
                 create,
+                on_resolve: Mutex::new(None),
+                cancel_reply: false,
             })
         }
         fn good() -> Arc<Fake> {
@@ -349,7 +463,13 @@ mod tests {
         fn op(&self, op: &str, args: Value) -> Result<Value, String> {
             self.calls.lock().unwrap().push((op.to_string(), args));
             match op {
-                "engine_cx_resolve_bin_dir" => Ok(self.resolve.clone()),
+                "engine_cx_resolve_bin_dir" => {
+                    if let Some(hook) = self.on_resolve.lock().unwrap().as_ref() {
+                        hook();
+                    }
+                    Ok(self.resolve.clone())
+                }
+                "engine_bottle_cancel_create" => Ok(json!(self.cancel_reply)),
                 "engine_bottle_create_crossover" | "engine_bottle_create_fallback" => {
                     self.create.clone()
                 }
@@ -521,9 +641,110 @@ mod tests {
             answer.to_json(),
             json!({ "status": "error", "errorCode": "crossover-create-timeout", "error": "late" })
         );
+        let names = engine.names();
+        assert!(!names.contains(&"engine_bottle_record_crossover".to_string()));
+        assert_eq!(
+            names.last().map(String::as_str),
+            Some("engine_bottle_reap_survivors"),
+            "a failed create is reaped, as the TypeScript's kill was on every path"
+        );
+    }
+
+    #[test]
+    fn a_refused_create_is_not_reaped_because_nothing_started() {
+        let engine = Fake::new(json!("/cx/bin"), Err("bad-args".to_string()));
+        let home = tempfile::tempdir().unwrap();
+        let answer = provision(&ctx(&engine, home.path()), &request(NAME));
+        assert!(!answer.is_done());
+        assert_eq!(answer.error_code, None);
         assert!(!engine
             .names()
-            .contains(&"engine_bottle_record_crossover".to_string()));
+            .contains(&"engine_bottle_reap_survivors".to_string()));
+    }
+
+    #[test]
+    fn the_cancel_id_rides_both_creates() {
+        let home = tempfile::tempdir().unwrap();
+        let engine = Fake::good();
+        let mut req = request(NAME);
+        req.cancel_id = Some("c-1".to_string());
+        provision(&ctx(&engine, home.path()), &req);
+        assert_eq!(
+            engine.args("engine_bottle_create_crossover").unwrap()["cancelId"],
+            json!("c-1")
+        );
+        let engine = Fake::good();
+        req.fallback = Some(Fallback {
+            engine: json!({}),
+            pin_id: "p".to_string(),
+        });
+        req.fallback_settings = json!({});
+        provision(&ctx(&engine, home.path()), &req);
+        assert_eq!(
+            engine.args("engine_bottle_create_fallback").unwrap()["cancelId"],
+            json!("c-1")
+        );
+        // No id, none sent.
+        let engine = Fake::good();
+        provision(&ctx(&engine, home.path()), &request(NAME));
+        assert!(engine.args("engine_bottle_create_crossover").unwrap()["cancelId"].is_null());
+    }
+
+    #[test]
+    fn a_cancel_that_lands_before_the_create_is_honoured_with_no_create_call() {
+        let engine = Fake::good();
+        let home = tempfile::tempdir().unwrap();
+        let ctx = ctx(&engine, home.path());
+        let mut req = request(NAME);
+        req.cancel_id = Some("c-2".to_string());
+        // The cancel lands while CrossOver is being found: after the provision registered, before its create.
+        let cancelling = ctx.clone();
+        *engine.on_resolve.lock().unwrap() = Some(Box::new(move || {
+            assert!(
+                cancel(&cancelling, "c-2"),
+                "a running provision knows its id"
+            );
+        }));
+        let answer = provision(&ctx, &req);
+        assert_eq!(answer.error_code.as_deref(), Some(PROVISION_ABORTED));
+        assert_eq!(answer.error.as_deref(), Some("bottle creation cancelled"));
+        let names = engine.names();
+        assert!(!names.contains(&"engine_bottle_create_crossover".to_string()));
+        assert!(
+            !names.contains(&"engine_bottle_reap_survivors".to_string()),
+            "nothing was started, so nothing is reaped"
+        );
+        // The cancel was also forwarded: the engine may be creating under that id.
+        assert!(names.contains(&"engine_bottle_cancel_create".to_string()));
+    }
+
+    #[test]
+    fn cancel_answers_true_for_a_running_provision_or_an_engine_that_knew_the_id() {
+        let home = tempfile::tempdir().unwrap();
+        let mut fake = Fake::good();
+        // Unknown to the crate, unknown to the engine.
+        assert!(!cancel(&ctx(&fake, home.path()), "nobody"));
+        // Unknown to the crate, known to the engine (a create another caller started).
+        Arc::get_mut(&mut fake).unwrap().cancel_reply = true;
+        assert!(cancel(&ctx(&fake, home.path()), "nobody"));
+        assert_eq!(
+            fake.args("engine_bottle_cancel_create"),
+            Some(json!({ "cancelId": "nobody" }))
+        );
+    }
+
+    #[test]
+    fn a_finished_provision_leaves_no_cancel_entry_behind() {
+        let engine = Fake::good();
+        let home = tempfile::tempdir().unwrap();
+        let ctx = ctx(&engine, home.path());
+        let mut req = request(NAME);
+        req.cancel_id = Some("c-3".to_string());
+        assert!(provision(&ctx, &req).is_done());
+        assert!(
+            !ctx.provisions.mark("c-3"),
+            "the entry ended with its provision"
+        );
     }
 
     /// No reroute (standing rule): the code of this module never names the bottled-Steam bottle.

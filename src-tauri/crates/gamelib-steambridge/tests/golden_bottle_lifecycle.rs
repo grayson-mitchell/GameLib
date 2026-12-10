@@ -5,7 +5,7 @@
 //! always balances and a step the TypeScript recorded is never skipped silently:
 //! - REPLAYED: the step's op is ported and the replay holds the Rust to the recording (the stop half, 96.1-03:
 //!   `stop`, `killWineServer`, `endSession`, `endSessionWith`; the create half, 96.1-04: `provision`);
-//! - PENDING against the plan that ports its op: `discard` to 96.1-04 (this task's later work); `reap`,
+//! - PENDING against the plan that ports its op: `discard` to 96.1-04; `reap`,
 //!   `settleSchedule`, `settleCancel`, `advance` and `redist` to 96.1-05. The counts are asserted, so a step that
 //!   moves between treatments fails the replay until the constants are changed on purpose.
 //!
@@ -31,6 +31,9 @@
 //!   itself, so the recording holds `spawns`; the Rust asks `engine_bottle_create_crossover`. `common::Scripted`
 //!   answers it from those spawns (argv and bound held), writes the step's recorded `files.created` under the
 //!   profile and answers the engine's `CreateBottleResult` the recorded outcome stands for.
+//! - The TypeScript made a random cancel id for the built-in engine's create (`<CANCEL-ID>` in the recording); the
+//!   replay names one and holds the recorded calls to it. A recorded abort during a create (`input.abortDuring`)
+//!   is fired from inside the scripted create (`Scripted::on_create`), through `provision::cancel`.
 //! - A recorded `<HOME>` is the fake profile's own path.
 //!
 //! The deltas (`bottle_lifecycle/deltas.json`, [`DELTAS`]), each a TypeScript quirk fixed rather than copied:
@@ -42,7 +45,15 @@
 //! - the TypeScript CrossOver create spawned `cxbottle --create` with no bound at all (a recorded `timeoutMs:
 //!   null`) and killed the wineserver after a good create with none either. The Rust create leaves the bound out
 //!   and the engine caps the create at 120 s and the kill at 15 s (T-96.1-10), so the replay holds an omitted bound
-//!   to the recorded `null` for exactly those steps.
+//!   to the recorded `null` for exactly those steps;
+//! - a failed CrossOver create: the TypeScript killed the wineserver, reaped, and then removed the bottle it made
+//!   (`engine_bottle_remove_created`, recorded after the reap). The engine now kills and removes inside the create
+//!   (T-96.1-09: only what the call made), so the Rust makes no call of its own for it and `Scripted` takes the
+//!   recorded one as done by the create. The engine's own failure text, `Failed to create CrossOver bottle "<name>"`,
+//!   replaces the TypeScript's `...CrossOver bridge bottle...` and its `Error: ` prefix (the install driver reads only
+//!   `errorCode`);
+//! - a cancel during a CrossOver create: the TypeScript's `AbortSignal` ended its spawn directly; the Rust ends the
+//!   create through `engine_bottle_cancel_create`, one call the recording does not hold (derived, never typed).
 //!
 //! Unix only: a recorded path is `/`-separated.
 #![cfg(unix)]
@@ -62,6 +73,10 @@ use serde_json::{json, Value};
 
 const FAMILY: &str = "bottle_lifecycle";
 
+/// The cancel id a replayed provision carries where the recording holds the TypeScript's random `<CANCEL-ID>`, and
+/// where a recorded abort is fired through `provision::cancel`.
+const REPLAY_CANCEL_ID: &str = "replay-cancel-1";
+
 /// The floor the test itself carries: the recorder's own case floor (`BOTTLE_LIFECYCLE_FLOOR` in
 /// `src/backend/__tests__/oracle/steamBridgeBottleLifecycle.oracle.test.ts`), so lowering `MANIFEST.json` alone
 /// cannot weaken it.
@@ -70,18 +85,23 @@ const BOTTLE_LIFECYCLE_FLOOR: usize = 64;
 /// Every recorded step of the family: 88 at the time of writing (96.1-01).
 const STEPS_TOTAL: usize = 88;
 /// The steps replayed through `bottle::stop` (stop 9, killWineServer 7, endSession 5, endSessionWith 8) and
-/// `bottle::provision` (7 so far of 14).
-const STEPS_REPLAYED: usize = 36;
-/// The steps `bottle::provision` (the 7 cases of [`PROVISION_LATER`]) and `bottle::discard` (3) will replay.
-const STEPS_PENDING_96_1_04: usize = 10;
+/// `bottle::provision` (14).
+const STEPS_REPLAYED: usize = 43;
+/// The steps `bottle::discard` will replay: discard 3.
+const STEPS_PENDING_96_1_04: usize = 3;
 /// The steps the reap, the settle schedule and cancel, advance and the redist adapter will replay:
 /// reap 6, settleSchedule 10, settleCancel 3, advance 16, redist 7.
 const STEPS_PENDING_96_1_05: usize = 42;
 
 /// The cases replayed as a documented delta from the recording (`bottle_lifecycle/deltas.json`).
-const DELTAS: [&str; 6] = [
+const DELTAS: [&str; 11] = [
     "bottle_lifecycle--discard-after-provision-removes-what-it-created",
     "bottle_lifecycle--end-session-kill-rejects-answers-false",
+    "bottle_lifecycle--provision-cancelled-during-create",
+    "bottle_lifecycle--provision-create-fails",
+    "bottle_lifecycle--provision-create-fails-into-an-existing-directory",
+    "bottle_lifecycle--provision-create-throws",
+    "bottle_lifecycle--provision-create-times-out",
     "bottle_lifecycle--provision-creates-the-per-game-bottle",
     "bottle_lifecycle--stop-own-bottle-stopped",
     "bottle_lifecycle--stop-prefix-sharing-ids",
@@ -95,19 +115,7 @@ enum Treatment {
     Pending(&'static str),
 }
 
-/// The provision cases not replayed yet (the failures, the built-in engine arm and the cancels).
-const PROVISION_LATER: [&str; 7] = [
-    "bottle_lifecycle--provision-builtin-engine-selection",
-    "bottle_lifecycle--provision-cancelled-during-create",
-    "bottle_lifecycle--provision-create-fails",
-    "bottle_lifecycle--provision-create-fails-into-an-existing-directory",
-    "bottle_lifecycle--provision-create-throws",
-    "bottle_lifecycle--provision-create-times-out",
-    "bottle_lifecycle--provision-fallback-cancelled-during-create",
-];
-
-/// The treatment of every op the family records, with the number of steps recorded for it. `provision` is
-/// replayed except for the cases of [`PROVISION_LATER`].
+/// The treatment of every op the family records, with the number of steps recorded for it.
 const OPS: [(&str, Treatment, usize); 11] = [
     ("stop", Treatment::Replayed, 9),
     ("killWineServer", Treatment::Replayed, 7),
@@ -122,10 +130,7 @@ const OPS: [(&str, Treatment, usize); 11] = [
     ("redist", Treatment::Pending("96.1-05"), 7),
 ];
 
-fn treatment(case_id: &str, op: &str) -> Treatment {
-    if op == "provision" && PROVISION_LATER.contains(&case_id) {
-        return Treatment::Pending("96.1-04");
-    }
+fn treatment(op: &str) -> Treatment {
     OPS.iter()
         .find(|(name, _, _)| *name == op)
         .map(|(_, t, _)| *t)
@@ -251,6 +256,80 @@ fn facts_of(home: &FakeHome, step: &Step) -> BottleFacts {
         .unwrap_or_else(|e| panic!("the step's facts do not decode into BottleFacts: {e}"))
 }
 
+/// Whether the recording cancels the provision while its create runs.
+fn abort_during_create(step: &Step) -> bool {
+    step.input()["abortDuring"] == json!("create")
+}
+
+/// Puts the replay's cancel id where the recording holds the TypeScript's random one.
+fn use_replay_cancel_id(value: &mut Value) {
+    match value {
+        Value::String(s) if s == "<CANCEL-ID>" => *s = REPLAY_CANCEL_ID.to_string(),
+        Value::Array(items) => items.iter_mut().for_each(use_replay_cancel_id),
+        Value::Object(map) => map.values_mut().for_each(use_replay_cancel_id),
+        _ => {}
+    }
+}
+
+/// A provision step as the Rust is held to it: the recording, with each named delta derived from it (never typed)
+/// and the cancel id seam applied, plus the answer expected and whether any delta applied.
+struct ProvisionExpectation {
+    step: Step,
+    answer: Value,
+    delta: bool,
+}
+
+fn provision_expectation(step: &Step) -> ProvisionExpectation {
+    let mut expected = step.clone();
+    let mut answer = step.result()["answer"].clone();
+    let mut delta = is_unbounded_create_step(step);
+    if let Some(rust) = expected.value["rust"].as_array_mut() {
+        rust.iter_mut().for_each(use_replay_cancel_id);
+    }
+    let channels: Vec<Value> = step.rust().iter().map(|e| e["channel"].clone()).collect();
+    let has = |channel: &str| channels.contains(&json!(channel));
+    // The engine removes what a failed create made inside the create: no call of the Rust's own.
+    if has("engine_bottle_remove_created") {
+        delta = true;
+    }
+    // The TypeScript's AbortSignal ended its CrossOver spawn directly; the Rust cancels the create by its id.
+    if abort_during_create(step) && !has("engine_bottle_create_fallback") {
+        if let (Some(at), Some(rust)) = (
+            channels
+                .iter()
+                .position(|c| c == &json!("engine_cx_resolve_bin_dir")),
+            expected.value["rust"].as_array_mut(),
+        ) {
+            rust.insert(
+                at + 1,
+                json!({
+                    "channel": "engine_bottle_cancel_create",
+                    "args": [{ "cancelId": REPLAY_CANCEL_ID }],
+                    "reply": true
+                }),
+            );
+            delta = true;
+        }
+    }
+    // The engine's failure text against the TypeScript's.
+    if answer["errorCode"] == json!("crossover-create-failed") {
+        if let Some(text) = answer["error"].as_str() {
+            let engine = text
+                .replace("CrossOver bridge bottle", "CrossOver bottle")
+                .replace(": Error: ", ": ");
+            if engine != text {
+                answer["error"] = json!(engine);
+                delta = true;
+            }
+        }
+    }
+    ProvisionExpectation {
+        step: expected,
+        answer,
+        delta,
+    }
+}
+
 /// A `provision` step's request. Its recorded `facts` carry the settings and the hint wine binaries, which the
 /// request holds as its own members (the stop ops' `BottleFacts` denies `fallbackSettings`).
 fn provision_request(home: &FakeHome, step: &Step) -> ProvisionRequest {
@@ -276,7 +355,8 @@ fn provision_request(home: &FakeHome, step: &Step) -> ProvisionRequest {
                     .collect()
             })
             .unwrap_or_default(),
-        cancel_id: None,
+        cancel_id: (input.get("fallbackEngine").is_some() || abort_during_create(step))
+            .then(|| REPLAY_CANCEL_ID.to_string()),
         aborted: input["aborted"] == json!(true),
     }
 }
@@ -426,15 +506,31 @@ fn replay_step(
     // A step the recording and the Rust differ on by a named delta is held to the recording plus that delta,
     // derived from it (never typed by hand).
     let reap_fix = with_reap_after_rejected_kill(step);
-    let expected = reap_fix.as_ref().unwrap_or(step);
+    let provisioned = (step.op() == "provision").then(|| provision_expectation(step));
+    let expected = match (&provisioned, &reap_fix) {
+        (Some(p), _) => &p.step,
+        (None, Some(fix)) => fix,
+        (None, None) => step,
+    };
+    let want_answer = provisioned
+        .as_ref()
+        .map_or_else(|| step.result()["answer"].clone(), |p| p.answer.clone());
     let unbounded = step.op() != "provision" && is_unbounded_kill_step(step);
     let unbounded_create = is_unbounded_create_step(step);
-    let delta = unbounded || unbounded_create || reap_fix.is_some();
+    let delta = unbounded || reap_fix.is_some() || provisioned.as_ref().is_some_and(|p| p.delta);
     scripted.omitted_kill_bound_is_null(unbounded);
     scripted.engine_caps_unbounded_spawns(unbounded_create);
     scripted.take_engine_calls();
     scripted.begin(expected);
+    if abort_during_create(step) {
+        // The recorded abort lands from inside the create, through the Rust's own cancel.
+        let cancelling = ctx.clone();
+        scripted.on_create(Some(Arc::new(move || {
+            provision::cancel(&cancelling, REPLAY_CANCEL_ID);
+        })));
+    }
     let answer = call(ctx, home, step);
+    scripted.on_create(None);
     if let Err(found) = scripted.finish() {
         problems.extend(found.into_iter().map(&at));
     }
@@ -442,10 +538,9 @@ fn replay_step(
     scripted.engine_caps_unbounded_spawns(false);
     problems.extend(check_created_files(home.path(), step).into_iter().map(&at));
 
-    if answer != step.result()["answer"] {
+    if answer != want_answer {
         problems.push(at(format!(
-            "answered {answer}, the recording holds {}",
-            step.result()["answer"]
+            "answered {answer}, the recording holds {want_answer}"
         )));
     }
     let siblings: BTreeSet<String> = recorded_digests(step, "siblingDigestBefore")
@@ -498,7 +593,7 @@ fn the_bottle_lifecycle_goldens_replay_through_the_rust_stop() {
         for (index, step) in case.steps().iter().enumerate() {
             total += 1;
             *per_op.entry(step.op().to_string()).or_default() += 1;
-            match treatment(&case.id, step.op()) {
+            match treatment(step.op()) {
                 Treatment::Pending(plan) => {
                     *pending.entry(plan).or_default() += 1;
                     pending_before = true;
@@ -567,6 +662,41 @@ fn the_bottle_lifecycle_goldens_replay_through_the_rust_stop() {
     ));
 }
 
+/// What the reason of a provision or discard delta must name, by what the replay derives for the case: an unbounded
+/// create (`120 s`), the engine's failure text (`bridge bottle`), the removal inside the create
+/// (`engine_bottle_remove_created`), the cancel through the engine (`AbortSignal`).
+fn provision_needles(case: &str) -> &'static [&'static str] {
+    const BOUND: &str = "T-96.1-10";
+    match case {
+        "bottle_lifecycle--provision-creates-the-per-game-bottle"
+        | "bottle_lifecycle--discard-after-provision-removes-what-it-created" => {
+            &["96.1-04", BOUND, "120 s"]
+        }
+        "bottle_lifecycle--provision-create-fails"
+        | "bottle_lifecycle--provision-create-throws" => &[
+            "96.1-04",
+            BOUND,
+            "120 s",
+            "bridge bottle",
+            "engine_bottle_remove_created",
+        ],
+        "bottle_lifecycle--provision-create-fails-into-an-existing-directory" => {
+            &["96.1-04", BOUND, "120 s", "bridge bottle"]
+        }
+        "bottle_lifecycle--provision-create-times-out" => {
+            &["96.1-04", "T-96.1-09", "engine_bottle_remove_created"]
+        }
+        "bottle_lifecycle--provision-cancelled-during-create" => &[
+            "96.1-04",
+            BOUND,
+            "120 s",
+            "engine_bottle_remove_created",
+            "AbortSignal",
+        ],
+        other => panic!("{other}: a delta this test does not know the reason of"),
+    }
+}
+
 /// `bottle_lifecycle/deltas.json` names exactly the cases [`DELTAS`] replays differently, each with a reason.
 #[test]
 fn the_documented_bottle_lifecycle_deltas_are_exactly_those_this_replay_treats_differently() {
@@ -588,7 +718,7 @@ fn the_documented_bottle_lifecycle_deltas_are_exactly_those_this_replay_treats_d
         let needles: &[&str] = if case.contains("kill-rejects") {
             &["96.1-03", "reap", "standing rule"]
         } else if case.contains("provision") || case.contains("discard") {
-            &["96.1-04", "T-96.1-10", "120 s"]
+            provision_needles(case)
         } else {
             &["96.1-03", "T-96.1-07", "15 s"]
         };
@@ -666,6 +796,43 @@ fn a_tampered_provision_recording_fails_the_step_naming_the_case() {
         s["spawns"][0]["timeoutMs"] = json!(5000);
     });
     assert!(bound.iter().any(|m| m.contains("spawn")), "{bound:?}");
+}
+
+#[test]
+fn a_cancel_the_recording_does_not_hold_or_a_wrong_failure_code_fails_the_step() {
+    const FALLBACK: &str = "bottle_lifecycle--provision-fallback-cancelled-during-create";
+    let dropped = tampered(FALLBACK, |s| {
+        let rust = s["rust"].as_array_mut().unwrap();
+        rust.retain(|e| e["channel"] != json!("engine_bottle_cancel_create"));
+    });
+    assert!(
+        dropped
+            .iter()
+            .any(|m| m.contains("engine_bottle_cancel_create")),
+        "{dropped:?}"
+    );
+    const TIMES_OUT: &str = "bottle_lifecycle--provision-create-times-out";
+    // The create answered a timeout; a recording that says it failed instead is a different answer.
+    let code = tampered(TIMES_OUT, |s| {
+        s["result"]["answer"]["errorCode"] = json!("crossover-create-failed");
+    });
+    assert!(code.iter().any(|m| m.contains("answered")), "{code:?}");
+    // A removal the recording holds twice is one the engine's create does not make twice.
+    let twice = tampered(TIMES_OUT, |s| {
+        let rust = s["rust"].as_array_mut().unwrap();
+        let removal = rust
+            .iter()
+            .find(|e| e["channel"] == json!("engine_bottle_remove_created"))
+            .cloned()
+            .unwrap();
+        rust.push(removal);
+    });
+    assert!(
+        twice
+            .iter()
+            .any(|m| m.contains("engine_bottle_remove_created") && m.contains("never made")),
+        "{twice:?}"
+    );
 }
 
 #[test]

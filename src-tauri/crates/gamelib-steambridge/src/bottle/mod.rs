@@ -71,6 +71,8 @@ pub struct BottleCtx {
     pub user_home: PathBuf,
     /// The app-wide shutdown a bottle op registers with, as [`crate::ports::BridgeCtx::shutdown`] does.
     pub shutdown: Shutdown,
+    /// The provisions running in this process (96.1-04): how a cancel finds the one it names. Shared by every clone.
+    provisions: Arc<provision::Provisions>,
 }
 
 impl BottleCtx {
@@ -79,6 +81,7 @@ impl BottleCtx {
             engine,
             user_home,
             shutdown,
+            provisions: Arc::default(),
         }
     }
 }
