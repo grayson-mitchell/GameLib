@@ -31,6 +31,8 @@ import {
   RUST_SHORTCUTS_STEAM_IS_ADDED,
   RUST_SHORTCUTS_STEAM_REMOVE,
   RUST_STEAMBRIDGE_CHANNELS,
+  RUST_STEAMBRIDGE_HELPER_HOSTING,
+  RUST_STEAMBRIDGE_HELPER_STOP,
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_INSTALL_FINISH,
   RUST_STEAMBRIDGE_PLACE_SHIM,
@@ -189,7 +191,8 @@ describe('rustInvokeArgs', () => {
     // 95.3-07 (2026-12-09): 257 -> 258, steambridge_uninstall.
     // 95.3-10 (2026-12-10): 258 -> 260, steambridge_update and steambridge_verify.
     // 95.3-20 (2026-12-10): 260 -> 254, six channels retired: steaminstall_bridge_update_context, steaminstall_estimate_update, steaminstall_download_depots, steaminstall_verify and steaminstall_read_acf_installed_depots (the bridge crate calls their library functions in process) and steamlib_update_invalidate (the update's finish forgets the state in process through `MaintenanceLibrary`).
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(254)
+    // 96-13 (2026-12-10): 254 -> 256, steambridge_helper_hosting and steambridge_helper_stop.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(256)
   })
 
   it('parses the store-embed wire fixtures', () => {
@@ -1436,6 +1439,20 @@ describe('rustInvokeArgs', () => {
           // The strict object: an unknown member, a planted bottle name among them, is refused.
           [{ appId: '1000000', bottleSettings: {}, bottleName: 'x' }],
           [{ appId: '1000000', bottleSettings: {} }, {}]
+        ]
+      ],
+      // 96-13: the quit dialog's hosting question takes no argument; the per-app stop takes exactly one strict object.
+      [RUST_STEAMBRIDGE_HELPER_HOSTING, [[]], [[{}], [null], [1], [{}, {}]]],
+      [
+        RUST_STEAMBRIDGE_HELPER_STOP,
+        [[{ appId: '206060' }], [{ appId: 'not-numeric' }]],
+        [
+          [],
+          [{}],
+          [{ appId: 206060 }],
+          [{ appId: '9'.repeat(65) }],
+          [{ appId: '206060', extra: 1 }],
+          [{ appId: '206060' }, {}]
         ]
       ],
       [

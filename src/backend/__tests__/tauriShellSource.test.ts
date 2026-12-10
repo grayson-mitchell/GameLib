@@ -567,7 +567,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 95.3-07 (2026-12-09): 257 -> 258, steambridge_uninstall.
     // 95.3-10 (2026-12-10): 258 -> 260, steambridge_update and steambridge_verify.
     // 95.3-20 (2026-12-10): 260 -> 254, six channels retired: steaminstall_bridge_update_context, steaminstall_estimate_update, steaminstall_download_depots, steaminstall_verify, steaminstall_read_acf_installed_depots and steamlib_update_invalidate (the crate ops and library functions stay for the in-process bridge update).
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(254)
+    // 96-13 (2026-12-10): 254 -> 256, steambridge_helper_hosting and steambridge_helper_stop.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(256)
     expect(router).not.toContain('_ =>')
   })
 
@@ -992,6 +993,12 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // own depot port under a `de` catalog. NOT ATTEMPTED here: a live rustInvoke round trip (no TS caller until 95.3-16).
       'steambridge_update',
       'steambridge_verify',
+      // 96-13: the native bridge helper's quit-dialog question and per-app stop. PROVEN: `gamelib-steambridge`'s `helper::ops` tests
+      // hold the registry answers (not-ready before boot, bad-args on any argument, `{ hosting }` following the registry, `{ stopped }`
+      // for only the named app), and `steambridge_dispatch::tests` drives each arm's generated and strict decodes and the answers over
+      // the installed helper context. NOT ATTEMPTED here: a live rustInvoke round trip (no TS caller until 96-17).
+      'steambridge_helper_hosting',
+      'steambridge_helper_stop',
 
       // Quick 261117-ubb -- the pinned libsteam_api.dylib resolver (macOS bridge helper).
       // PROVEN: `gamelib_depot::steam_api_pin` tests (cache, snapshot, CDN, every integrity failure).
