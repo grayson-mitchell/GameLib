@@ -644,10 +644,18 @@ pub(crate) fn steambridge_exit_drain(bound: Duration) -> bool {
     }
 }
 
-/// Stops every helper when the sidecar's stdout ends (96-13, T-96-30): the TypeScript session monitor that would
-/// have stopped a game's helper is gone until 96.2 moves it to Rust, so without this a helper keeps a playing
-/// claim with nobody to end it. A stop and no wait (each helper's end runs through `gamelib-proc`); 0 before the
-/// helper context is installed. Logs the count only.
+/// Stops every helper when the sidecar's stdout ends (96-13, T-96-30), and nothing else: **it never ends a running
+/// bridged session** (96.2 plan-time decision Q5, 96.2-13).
+///
+/// The reason: the game is the player's, and a dead sidecar is no reason to end it. Rust's own session monitor still
+/// ends each session normally when its game exits (its record, its monitor and the owner's session set all live on
+/// the Rust side, and the owner's TypeScript set is the only one a sidecar EOF empties, `on_sidecar_eof_steamlib`). What
+/// the dead sidecar does take away is the one caller who could press Stop, so the helpers' playing claims, which would
+/// otherwise be held with nobody to release them, are released here. Quitting GameLib is the other case and is the
+/// `steambridge` exit drain's ([`steambridge_exit_drain`]), which does end the games with GameLib (D-07).
+///
+/// A stop and no wait (each helper's end runs through `gamelib-proc`); 0 before the helper context is installed. Logs
+/// the count only.
 pub(crate) fn on_sidecar_eof_stop_helpers() -> usize {
     let n = gamelib_steambridge::helper::current().map_or(0, |ctx| ctx.registry.stop_all());
     shell_log(&format!("bridge helpers stopped on sidecar EOF: {n}"));
@@ -3168,6 +3176,81 @@ mod tests {
             .find("on_sidecar_eof_stop_helpers();")
             .expect("the EOF path stops the helpers");
         assert!(settle < stop, "stopped after the install finishes settle");
+    }
+
+    /// 96.2-13 (96.2 plan-time decision Q5, D-07): a sidecar EOF with a live bridged session stops the helper and ONLY the
+    /// helper. The game is the player's, so its session record, its launch record, the pids it recorded and the registrant
+    /// it holds on the shutdown all stay where they were; Rust's own monitor ends the session when the game exits. (The
+    /// owner's session set is the owner's; `on_sidecar_eof_steamlib` empties only the TypeScript set, proven in
+    /// `gamelib-steamlib`'s `bridge_running` tests.)
+    #[test]
+    fn the_sidecar_eof_stops_the_helper_and_leaves_a_running_bridged_session_alone() {
+        use gamelib_steambridge::session::registry::{PidKind, SessionPid};
+
+        let _turn = turn();
+        gamelib_steambridge::helper::reset_for_test();
+        gamelib_steambridge::session::reset_for_test();
+        let helper_ctx = Arc::new(inert_helper_ctx(
+            None,
+            Path::new("/gamelib-steambridge-test"),
+        ));
+        assert!(gamelib_steambridge::helper::install(helper_ctx.clone()));
+        let helper = registered(&helper_ctx, "206060");
+
+        let session_shutdown = gamelib_core::shutdown::Shutdown::new();
+        let session = Arc::new(gamelib_steambridge::session::SessionCtx::new(
+            session_shutdown.clone(),
+        ));
+        gamelib_steambridge::session::install_for_test(session.clone());
+        let generation = session
+            .registry
+            .begin(
+                &session_shutdown,
+                "206060",
+                "GameLibSteamBridge-206060",
+                gamelib_steambridge::bottle::BottleFacts::default(),
+            )
+            .generation;
+        assert!(session.registry.hold_launch_record("206060", generation));
+        let game = gamelib_proc::kill_tree::StampedPid {
+            pid: 4242,
+            stamp: 7,
+        };
+        assert!(session.registry.record_pid(
+            "206060",
+            generation,
+            SessionPid {
+                kind: PidKind::Game,
+                pid: game
+            }
+        ));
+
+        assert_eq!(on_sidecar_eof_stop_helpers(), 1, "the helper is stopped");
+        assert!(helper.stop.is_cancelled());
+        assert!(!helper_ctx.registry.has_live());
+
+        assert!(
+            session.registry.is_current("206060", generation),
+            "the running session is still the live one"
+        );
+        assert_eq!(
+            session.registry.launch_bottle("206060").as_deref(),
+            Some("GameLibSteamBridge-206060"),
+            "its launch record is still held"
+        );
+        assert_eq!(session.registry.exit_targets(), vec![game]);
+        assert!(
+            !session_shutdown.token().is_cancelled(),
+            "a sidecar EOF is not a quit"
+        );
+        assert_eq!(
+            session_shutdown.drain(Duration::ZERO),
+            vec!["steambridge-session"],
+            "the session still holds its registrant"
+        );
+
+        gamelib_steambridge::session::reset_for_test();
+        gamelib_steambridge::helper::reset_for_test();
     }
 
     /// 96-13 (SC3, T-96-28): `steambridge_helper_stop` over the wire from the shell's handler stops only the named

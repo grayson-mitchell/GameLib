@@ -48,3 +48,16 @@ dev build only (item 3 of the earlier session), not on the signed one.
 
 Still open, so the file stays in `pending/` with its triage keys unchanged: **bridge (Steam) launches** keep the D-15
 interim until Phases 95 to 97, and no bridge title was used in the gate (a Steam bridge title is excluded by design).
+
+## 96.2-13 update, 2026-12-11: D-07 folds the bridge arm as a disposition
+
+Phase 96.2 (D-07) decided that **bridged games stop with GameLib**: a graceful quit now ends every running bridged game, its
+launcher and its wineserver through the `steambridge` exit drain (`session::stop::exit_stop`, 96.2-13), which signals only
+the stamped pids the session recorded, in one pass inside the 5 s exit budget, and spawns nothing. So the bridge arm of this
+todo is no longer "the game should outlive GameLib" but "the game ends with GameLib", and the Rust bridge launcher is a
+`SpawnClass::Helper` child (the reaper's), not a `Game` one.
+
+What a quit does not cover, and why the arm is not closed yet: a **SIGKILL** of GameLib (Force Quit, `kill -9`, a crash)
+skips every exit path, and the reaper reclaims helpers only, so the bridged launcher goes with the reaper but the
+wineserver and the game processes it left behind stay running. The bridge arm closes when 96.4's live gate observes a
+quit during a run (96.2-23, Q8) and records what a SIGKILL leaves.

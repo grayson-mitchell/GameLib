@@ -6012,6 +6012,47 @@ describe('Phase 80 plan 21: steampoll lifecycle wiring', () => {
     ).toHaveLength(1)
   })
 
+  test('handle_exit drains the bridged sessions inside the bound it is handed, spawning nothing, and names them when they overrun (Phase 96.2, 96.2-13, D-07)', () => {
+    const body = readTopLevelFnBody(loadMainRsCode(), 'handle_exit', 5)
+    const drain = body.indexOf('"steambridge"')
+    const call = body.indexOf('steambridge_exit_drain(bound)')
+    const children = body.indexOf('let children = |grace')
+    expect(drain).toBeGreaterThan(-1)
+    expect(call).toBeGreaterThan(drain)
+    expect(children).toBeGreaterThan(call)
+    expect(body.match(/steambridge_exit_drain\(bound\)/g)).toHaveLength(1)
+    // An overrun holds the drain open, so the deadline line names `steambridge`.
+    expect(body.slice(call, body.indexOf('}),', call))).toContain(
+      'hold_exit_drain_open()'
+    )
+    // The drain runs after the app-wide token is cancelled, so nothing in it may start anything: a spawn would never run
+    // (RESEARCH Pitfall 1), and a wait of its own would spend the budget the other drains share.
+    const dispatch = readTauriShellProductionFile('steambridge_dispatch.rs')
+    const exit = readTopLevelFnBody(dispatch, 'steambridge_exit_drain', 3)
+    expect(exit).toContain('session::stop::exit_stop(')
+    expect(exit).not.toMatch(
+      /spawn|Command|sleep|recv_timeout|join\(|wait|engine|\bop\(|stop_session|ctx\.(bottle|helper)/
+    )
+  })
+
+  test('the sidecar EOF hook stops the bridge helpers only and never ends a running bridged session (Phase 96.2, 96.2-13, Q5)', () => {
+    const src = readTauriShellProductionFile('sidecar.rs')
+    expect(src.match(/on_sidecar_eof_stop_helpers\(\)/g)).toHaveLength(1)
+    // A dead sidecar is no reason to end the player's game: no session stop, no exit stop, no record taken from EOF.
+    expect(src).not.toMatch(
+      /session_stop|stop_session|exit_stop|steambridge_exit_drain|registry\.take/
+    )
+    const dispatch = readTauriShellProductionFile('steambridge_dispatch.rs')
+    const hook = readTopLevelFnBody(dispatch, 'on_sidecar_eof_stop_helpers', 3)
+    expect(hook).toContain('helper::current()')
+    expect(hook).toContain('registry.stop_all()')
+    expect(hook).not.toMatch(
+      /session|exit_stop|stop_session|sleep|recv_timeout|join\(|wait/
+    )
+    // The decision is written where it lives.
+    expect(dispatch).toContain('Q5')
+  })
+
   test('the sidecar EOF hook marks the Steam services shutting down before the steamcm close (Phase 90, D-19)', () => {
     const src = readTauriShellProductionFile('sidecar.rs')
     const teardown = src.indexOf('sidecar_eof_teardown(\n')
