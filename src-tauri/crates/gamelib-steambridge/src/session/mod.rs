@@ -35,6 +35,8 @@ pub mod ports;
 pub mod registry;
 /// The dedicated, lazily built runtime session tasks run on (96.2 plan-time decision Q7).
 pub mod runtime;
+/// The dead-wineserver watch: the monitor's tick counting and the bridge's lookup and gone action (96.2-04).
+pub mod server_watch;
 
 /// What a session runs against. Built through [`SessionCtx::new`], never as a literal: later 96.2 plans add ports.
 /// It derives no `Debug` (T-28-04): the registry's records hold paths.

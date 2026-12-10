@@ -55,9 +55,10 @@ use gamelib_steambridge::bottle::BottleFacts;
 use gamelib_steambridge::session::monitor::{
     monitor_phase, start_monitor, stop_all_monitors, stop_monitor, MonitorHandle, MonitorSpec,
 };
+use gamelib_steambridge::session::server_watch::ServerWatch;
 use gamelib_steambridge::session::SessionCtx;
 use serde_json::{json, Value};
-use session_ports::{ScriptedLister, Timeline};
+use session_ports::{ScriptedAnswer, ScriptedLister, ScriptedServerWatch, Timeline};
 
 const FAMILY: &str = "session_monitor";
 
@@ -68,7 +69,7 @@ const SESSION_MONITOR_FLOOR: usize = 45;
 // STAGE CONSTANTS BEGIN: the only block that differs between the three tasks' commits (96.2-03 grew the replayed set
 // task by task); the end state is what stands.
 
-/// The cases this file replays: 24.
+/// The cases this file replays: 25.
 const REPLAYED: &[&str] = &[
     "all-exit-stops-once",
     "bridge-start-match-exit",
@@ -87,6 +88,7 @@ const REPLAYED: &[&str] = &[
     "ps-falls-back-to-pgrep",
     "ps-unavailable-after-20-failures",
     "raise-on-first-match-only",
+    "server-gone-confirmed-after-4-ticks",
     "sibling-bottle-process-never-matches",
     "steam-client-binary-never-matches",
     "stop-all-silent",
@@ -96,7 +98,7 @@ const REPLAYED: &[&str] = &[
     "windows-path-form-matches-case-insensitively",
 ];
 
-/// The cases of the family that wait on a later plan, with the plan that replays each: 21.
+/// The cases of the family that wait on a later plan, with the plan that replays each: 20.
 const PENDING: &[(&str, &str)] = &[
     ("deadline-cancelled-by-first-match", "96.2-05"),
     ("deadline-cancelled-launch-error", "96.2-05"),
@@ -115,7 +117,6 @@ const PENDING: &[(&str, &str)] = &[
         "server-gone-callback-throws-and-the-loop-runs-on",
         "96.2-04",
     ),
-    ("server-gone-confirmed-after-4-ticks", "96.2-04"),
     ("server-lookup-gives-up-after-12-answers", "96.2-04"),
     ("server-lookup-rejects-is-warned-and-retried", "96.2-04"),
     ("server-lookup-retried-every-three-ticks", "96.2-04"),
@@ -131,12 +132,12 @@ const PENDING: &[(&str, &str)] = &[
 ];
 
 /// How many pending cases each plan takes: the server watch (96.2-04), the launch deadline (96.2-05) and Stop (96.2-06).
-const PENDING_BY_PLAN: [(&str, usize); 3] = [("96.2-04", 7), ("96.2-05", 9), ("96.2-06", 5)];
+const PENDING_BY_PLAN: [(&str, usize); 3] = [("96.2-04", 6), ("96.2-05", 9), ("96.2-06", 5)];
 
 /// Every op the replayed cases record, with the number of steps recorded for it.
 const OPS: [(&str, usize); 6] = [
-    ("start", 26),
-    ("tick", 58),
+    ("start", 27),
+    ("tick", 62),
     ("launcherExited", 4),
     ("phase", 13),
     ("stop", 2),
@@ -144,7 +145,7 @@ const OPS: [(&str, usize); 6] = [
 ];
 
 /// The steps replayed: all of the replayed cases' steps.
-const STEPS_REPLAYED: usize = 104;
+const STEPS_REPLAYED: usize = 109;
 
 // STAGE CONSTANTS END
 
@@ -182,6 +183,36 @@ struct Rig {
     newest: Option<MonitorHandle>,
     /// The apps the case has touched (the snapshot's keys).
     apps: BTreeSet<String>,
+    /// What the rig's server watch answers, read from the recording's own `findServerPid` calls, in order.
+    server_answers: Vec<ScriptedAnswer>,
+    /// The rig's `onServerGone` threw (the recording logged "onServerGone callback threw").
+    throws_on_gone: bool,
+}
+
+/// The lookups the recorded rig's server watch answered, in order (`result.callbacks`), and whether its gone action
+/// threw (a recorded log line). The recording is the script: the replay then holds the monitor to WHEN it asked and
+/// what it did with the answers.
+fn server_script(case: &Case) -> (Vec<ScriptedAnswer>, bool) {
+    let mut answers = Vec::new();
+    let mut throws = false;
+    for step in case.steps() {
+        for callback in step.result()["callbacks"].as_array().into_iter().flatten() {
+            if callback["kind"] != "findServerPid" {
+                continue;
+            }
+            let detail = &callback["detail"];
+            answers.push(match detail["rejects"].as_str() {
+                Some(text) => ScriptedAnswer::Rejects(text.to_string()),
+                None => ScriptedAnswer::Pid(detail["answer"].as_str().map(str::to_string)),
+            });
+        }
+        for log in step.result()["logs"].as_array().into_iter().flatten() {
+            throws |= log["message"]
+                .as_str()
+                .is_some_and(|m| m.contains("onServerGone callback threw"));
+        }
+    }
+    (answers, throws)
 }
 
 impl Rig {
@@ -196,6 +227,7 @@ impl Rig {
             .with_plays(timeline.clone())
             .with_lister(lister.clone())
             .with_task_handle(tokio::runtime::Handle::current());
+        let (server_answers, throws_on_gone) = server_script(case);
         Rig {
             home,
             ctx: Arc::new(ctx),
@@ -204,6 +236,8 @@ impl Rig {
             handles: HashMap::new(),
             newest: None,
             apps: BTreeSet::from([SESSION_APP.to_string()]),
+            server_answers,
+            throws_on_gone,
         }
     }
 }
@@ -268,6 +302,14 @@ async fn replay_step(case: &str, index: usize, step: &Step, rig: &mut Rig) -> Ve
                 BottleFacts::default(),
             );
             let events = rig.timeline.begin_session();
+            let server_watch: Option<Arc<dyn ServerWatch>> =
+                (input["hasServerWatch"] == json!(true)).then(|| {
+                    ScriptedServerWatch::new(
+                        rig.timeline.clone(),
+                        rig.server_answers.clone(),
+                        rig.throws_on_gone,
+                    ) as Arc<dyn ServerWatch>
+                });
             let spec = MonitorSpec {
                 app_id: app_id.clone(),
                 generation: begun.generation,
@@ -279,6 +321,7 @@ async fn replay_step(case: &str, index: usize, step: &Step, rig: &mut Rig) -> Ve
                     .home
                     .expand_text(input["bottleDir"].as_str().unwrap_or_default())
                     .into(),
+                server_watch,
             };
             let handle = start_monitor(&rig.ctx, spec, events);
             started = Some(handle.is_some());
@@ -670,5 +713,26 @@ fn a_recorded_runs_for_me_write_is_held_to_the_play_session_the_monitor_hands_ov
     assert!(
         invented.iter().any(|m| m.contains("runs-for-me store")),
         "{invented:?}"
+    );
+}
+
+#[test]
+fn a_tampered_server_watch_call_fails_the_replay_naming_the_case() {
+    const GONE: &str = "server-gone-confirmed-after-4-ticks";
+    // The gone action one tick early, and a lookup answer that names another pid (so the debounce never completes).
+    let early = tampered(GONE, |v| {
+        v["steps"][2]["result"]["callbacks"][0]["atMs"] = json!(7500);
+    });
+    assert!(early.iter().all(|m| m.contains(&id_of(GONE))), "{early:?}");
+    assert!(
+        early.iter().any(|m| m.contains("the monitor did")),
+        "{early:?}"
+    );
+    let other = tampered(GONE, |v| {
+        v["steps"][1]["result"]["callbacks"][3]["detail"]["answer"] = json!("3001");
+    });
+    assert!(
+        other.iter().any(|m| m.contains("the monitor did")),
+        "{other:?}"
     );
 }

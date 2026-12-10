@@ -50,6 +50,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::ports::RaiseTarget;
 use super::registry::{Generation, Phase, PidKind, SessionPid};
+use super::server_watch::{listed_pids, ServerState, ServerStep, ServerWatch};
 use super::{runtime, SessionCtx};
 
 /// How often the monitor polls (`DEFAULT_POLL_INTERVAL_MS`).
@@ -128,6 +129,9 @@ pub struct MonitorSpec {
     pub install_path: PathBuf,
     /// The per-game bottle directory.
     pub bottle_dir: PathBuf,
+    /// The dead-wineserver watch, `None` for a session that has none (a bottle that is not the app's own per-game
+    /// one). The monitor counts the ticks; the watch learns the server and ends the session.
+    pub server_watch: Option<Arc<dyn ServerWatch>>,
 }
 
 /// Where a monitor is. The one state every claim is made on.
@@ -152,6 +156,8 @@ struct State {
     stopped_fired: bool,
     /// The pids already recorded on the session, so a repeated tick does not stamp them again.
     recorded_pids: HashSet<String>,
+    /// What the dead-wineserver watch has learned.
+    server: ServerState,
 }
 
 /// One live monitor. Built by [`start_monitor`]; held by [`ActiveMonitors`] and the tasks that serve it.
@@ -163,6 +169,7 @@ pub struct Shared {
     events: Arc<dyn MonitorEvents>,
     /// The two lowercased prefixes a command must start with.
     prefixes: Vec<String>,
+    server_watch: Option<Arc<dyn ServerWatch>>,
     state: Mutex<State>,
 }
 
@@ -491,6 +498,7 @@ pub fn start_monitor(
         cancel: ctx.shutdown.token().child_token(),
         events,
         prefixes,
+        server_watch: spec.server_watch,
         state: Mutex::new(State {
             stage: Stage::Starting,
             ever_matched: false,
@@ -498,6 +506,7 @@ pub fn start_monitor(
             terminal_sent: false,
             stopped_fired: false,
             recorded_pids: HashSet::new(),
+            server: ServerState::default(),
         }),
     });
     lock(&ctx.monitors).insert(shared.app_id.clone(), shared.clone());
@@ -609,7 +618,73 @@ async fn poll_loop(ctx: Arc<SessionCtx>, shared: Arc<Shared>) {
             game_gone(&ctx, &shared);
             return;
         }
-        // Empty before the first match, or still matching after it: nothing to do.
+        // Only while a game process is matched on this very tick, so a server that is missing because the game is
+        // ending is never counted.
+        if !matches.is_empty() && shared.server_watch.is_some() && shared.ever_matched() {
+            watch_session_server(&ctx, &shared, &listed_pids(&text));
+        }
+    }
+}
+
+/// One tick of a live session's wineserver watch. The one lookup it may start runs on its own task and is ignored when
+/// the monitor ended meanwhile, so the poll loop is never held up by it. Nothing runs once the quit began.
+fn watch_session_server(ctx: &Arc<SessionCtx>, shared: &Arc<Shared>, listed: &HashSet<String>) {
+    let Some(watch) = shared.server_watch.clone() else {
+        return;
+    };
+    if quitting(ctx) {
+        return;
+    }
+    let step = shared.state().server.tick(listed);
+    match step {
+        ServerStep::Idle => {}
+        ServerStep::GaveUp(lookups) => log::info!(
+            "session monitor [{}]: could not identify the bottle's wineserver after {lookups} lookups, the dead-server watch stays off for this session",
+            shared.app_id
+        ),
+        ServerStep::Lookup => {
+            let shared = shared.clone();
+            tokio::spawn(async move {
+                let answer = watch.lookup().await;
+                finish_lookup(&shared, answer);
+            });
+        }
+        ServerStep::Gone(pid) => {
+            let mut failed = false;
+            guarded(&shared.app_id, "onServerGone", || {
+                failed = watch.on_gone(&pid).is_err();
+            });
+            if failed {
+                log::warn!(
+                    "session monitor [{}]: the onServerGone callback failed",
+                    shared.app_id
+                );
+            }
+        }
+    }
+}
+
+/// A lookup answered. A monitor that ended meanwhile is never polled again, so its late answer is not read.
+fn finish_lookup(shared: &Shared, answer: Result<Option<String>, String>) {
+    let live = shared.is_live();
+    let learned = match answer {
+        Ok(pid) if live => pid,
+        Ok(_) => None,
+        Err(_) => {
+            log::warn!(
+                "session monitor [{}]: the wineserver lookup failed",
+                shared.app_id
+            );
+            None
+        }
+    };
+    let named = learned.is_some();
+    shared.state().server.lookup_finished(learned);
+    if named {
+        log::info!(
+            "session monitor [{}]: watching the bottle's wineserver while the game runs",
+            shared.app_id
+        );
     }
 }
 
@@ -958,6 +1033,7 @@ mod tests {
             generation,
             install_path: install(),
             bottle_dir: bottle(),
+            server_watch: None,
         }
     }
 

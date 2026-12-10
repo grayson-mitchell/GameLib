@@ -21,6 +21,7 @@ use gamelib_steambridge::session::monitor::{
 use gamelib_steambridge::session::ports::{
     PlaySessions, ProcessLister, RaiseTarget, WindowRaiser, LISTING_UNAVAILABLE,
 };
+use gamelib_steambridge::session::server_watch::ServerWatch;
 use gamelib_steaminstall::ports::Frontend;
 use serde_json::{json, Value};
 use tokio::time::Instant;
@@ -223,5 +224,69 @@ impl ProcessLister for ScriptedLister {
         }
         let answer = next.unwrap_or(Err("unscripted-listing"));
         Box::pin(async move { answer })
+    }
+}
+
+/// One answer of the scripted server watch's lookup: a pid or none, or a rejection (`ServerAnswer`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ScriptedAnswer {
+    /// `findServerPid` answered this pid (`None`: it named no single wineserver).
+    Pid(Option<String>),
+    /// `findServerPid` rejected with this text.
+    Rejects(String),
+}
+
+/// The rig's server watch (`recorder.serverWatch`): answers the scripted lookups in order, then none, and records each
+/// call in the timeline at the moment it is made, as the TypeScript rig did.
+pub struct ScriptedServerWatch {
+    timeline: Arc<Timeline>,
+    answers: Mutex<VecDeque<ScriptedAnswer>>,
+    throws_on_gone: bool,
+}
+
+impl ScriptedServerWatch {
+    pub fn new(
+        timeline: Arc<Timeline>,
+        answers: Vec<ScriptedAnswer>,
+        throws_on_gone: bool,
+    ) -> Arc<ScriptedServerWatch> {
+        Arc::new(ScriptedServerWatch {
+            timeline,
+            answers: Mutex::new(answers.into()),
+            throws_on_gone,
+        })
+    }
+}
+
+impl ServerWatch for ScriptedServerWatch {
+    fn lookup(&self) -> BoxFuture<Result<Option<String>, String>> {
+        let next = locked(&self.answers).pop_front();
+        let answer = match next {
+            Some(ScriptedAnswer::Rejects(text)) => {
+                self.timeline
+                    .add("findServerPid", json!({ "rejects": text }));
+                Err(text)
+            }
+            Some(ScriptedAnswer::Pid(pid)) => {
+                self.timeline.add("findServerPid", json!({ "answer": pid }));
+                Ok(pid)
+            }
+            None => {
+                self.timeline
+                    .add("findServerPid", json!({ "answer": Value::Null }));
+                Ok(None)
+            }
+        };
+        Box::pin(async move { answer })
+    }
+
+    fn on_gone(&self, server_pid: &str) -> Result<(), String> {
+        self.timeline
+            .add("onServerGone", json!({ "serverPid": server_pid }));
+        if self.throws_on_gone {
+            Err("onServerGone failed".to_string())
+        } else {
+            Ok(())
+        }
     }
 }
