@@ -44,6 +44,7 @@ import {
   captureHelperLogs,
   createScriptedHelperRunner,
   createScriptedSocketFactory,
+  flushMicrotasks,
   normaliseHelperSpawn,
   runChunkTimeline,
   scrubHelperText,
@@ -106,7 +107,7 @@ const MODE = steamBridgeGoldenMode()
  * count is the floor; 96-08 raises it when it adds the Steam-wait, offline, other-session, reuse, pin and
  * concurrency arms.
  */
-const HELPER_READY_FLOOR = 11
+const HELPER_READY_FLOOR = 12
 
 const HELPER_PATH = '/fixed/bin/steam-bridge-helper'
 const STATE_DIR = '/fixed/state/steam-bridge'
@@ -122,6 +123,30 @@ const ready = (init: string, appId = A): string =>
   `${STAMP} READY  init=${init} appid=${appId}\n`
 
 const err = (chunk: string): TimelineItem => ({ pipe: 'stderr', chunk })
+
+/**
+ * A full-mode helper whose InitFlat failed with `errText`: LISTEN, the INIT failure line (the one
+ * `bridge_helper.c`'s `init_steam_api_once` logs) and `READY init=failed`.
+ */
+const initFailedHelper = (
+  errText: string,
+  port = 64321,
+  appId = A
+): HelperScript => [
+  {
+    afterMs: 0,
+    items: [
+      err(listen(port, appId)),
+      err(
+        `${STAMP} INIT   InitFlat failed r=1 err=${errText} appid=${appId} (is Steam running + signed in?) -- serving the identity only\n`
+      ),
+      err(ready('failed', appId))
+    ]
+  }
+]
+
+const STEAM_NOT_RUNNING_TEXT =
+  'Could not determine Steam client install directory'
 
 /** What one spawned helper does, relative to its own spawn: items pushed `afterMs` after the spawn. */
 type HelperScript = Array<{ afterMs: number; items: TimelineItem[] }>
@@ -293,6 +318,20 @@ const CASES: ReadyCase[] = [
     helpers: [],
     connections: [],
     steps: [ensure()]
+  },
+  // Steam is not running: the first two helpers' InitFlat fail with the quit-Steam text, so each is a hold.
+  // One `steam://open/main`, the begin notice, a respawn every 3,000 virtual ms, and the third helper is
+  // ready; the end notice follows the begin notice with a newer seq.
+  {
+    id: ID('steam-not-running-hold-then-ready'),
+    tag: 'helper-steam-wait',
+    helpers: [
+      initFailedHelper(STEAM_NOT_RUNNING_TEXT),
+      initFailedHelper(STEAM_NOT_RUNNING_TEXT),
+      healthyHelper()
+    ],
+    connections: [probeOk],
+    steps: [ensure()]
   }
 ]
 
@@ -363,7 +402,12 @@ async function runCase(
       source: 'cached',
       path: PINNED_DYLIB
     })
-    p.scriptRust(RUST_STEAMPOLL_NEXT_NOTICE_SEQ, 1)
+    // The Rust notice counter: every call answers the next integer, so an end notice is newer than its begin.
+    let noticeSeq = 0
+    p.scriptRust(RUST_STEAMPOLL_NEXT_NOTICE_SEQ, () => {
+      noticeSeq += 1
+      return noticeSeq
+    })
 
     const rig = createScriptedHelperRunner(
       (record: HelperSpawnRecord) => {
@@ -468,6 +512,8 @@ async function runCase(
           const { value: answer } = await advanceUntilSettled(
             ensureLaunchHelperReady(steamGame, step.offline ?? false)
           )
+          // The launch does not wait on the end notice (`void waitNotice.end()`): let it land.
+          for (let i = 0; i < 3; i += 1) await flushMicrotasks()
           steps.push(
             recordStep(
               p,
