@@ -82,7 +82,7 @@ fn with_third_party(ctx: &LegendaryCtx, entries: Vec<(String, Json)>) -> IndexMa
     let held = installed.len();
     for (name, entry) in third_party::get_installed_games(ctx) {
         // The installed record is the whole entry; a third-party one names only the app and its platform.
-        if installed.get_index_of(&name).is_none_or(|at| at >= held) {
+        if !matches!(installed.get_index_of(&name), Some(at) if at < held) {
             installed.insert(name, entry);
         }
     }
