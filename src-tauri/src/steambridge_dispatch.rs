@@ -16,17 +16,22 @@
 
 use super::*;
 use gamelib_core::shutdown::global;
+use gamelib_steambridge::helper::ports::{
+    HelperClock, HelperCtx, HelperLibrary, NoticeSeq, OfflineChoice, Slept, SteamApiPin,
+    SteamWaitSchedule,
+};
+use gamelib_steambridge::helper::probe::TcpHelperProbe;
 use gamelib_steambridge::install::ports::{FixReporter, InstallPollOps, Notifier};
 use gamelib_steambridge::install::InstallCtx;
 use gamelib_steambridge::maintenance::MaintenanceCtx;
 use gamelib_steambridge::ports::{BridgeCtx, BridgeEngine, BridgePaths};
 use gamelib_steambridge::prod::{
     CatalogCopies, InProcessRedistDownload, InProcessScans, InProcessSteps, KnownFixRedistOptIn,
-    OwnerBridgeStore, OwnerInstallLibrary, OwnerMaintenanceLibrary, ProcWineRunner,
-    SteaminstallDepot, SteaminstallMaintenance,
+    OwnerBridgeStore, OwnerInstallLibrary, OwnerMaintenanceLibrary, ProcHelperSpawner,
+    ProcWineRunner, SteaminstallDepot, SteaminstallMaintenance,
 };
 use gamelib_steambridge::redist::RedistCtx;
-use gamelib_steaminstall::ports::Frontend;
+use gamelib_steaminstall::ports::{Frontend, HelperRun, Opener};
 use gamelib_steaminstall::prod::ServicesInstallCm;
 use gamelib_steamlib::owner::{KnownFixOp, KnownFixReport};
 use gamelib_steampoll::host::{Notification, NotifyText};
@@ -267,6 +272,92 @@ fn install_ctx(
     }
 }
 
+/// The ports Task 2 of 96-13 fills with their production impls. Until then each answers "nothing": no pin, no
+/// offline choice, no title, a zero sequence, and a clock that answers `ShuttingDown` at once rather than wait.
+/// No op reaches the context before 96-15, so nothing runs over these.
+struct BootStandIn;
+
+impl HelperClock for BootStandIn {
+    fn now_ms(&self) -> u64 {
+        0
+    }
+    fn sleep(&self, _: u64) -> Slept {
+        Slept::ShuttingDown
+    }
+}
+
+impl SteamApiPin for BootStandIn {
+    fn resolve(&self) -> Option<PathBuf> {
+        None
+    }
+}
+
+impl OfflineChoice for BootStandIn {
+    fn wants_offline_mode(&self) -> Option<bool> {
+        None
+    }
+}
+
+impl HelperLibrary for BootStandIn {
+    fn title(&self, _: &str) -> Option<String> {
+        None
+    }
+}
+
+impl NoticeSeq for BootStandIn {
+    fn next(&self) -> f64 {
+        0.0
+    }
+}
+
+/// The helper context (96-13, D-02) over `frontend`, `opener` and `helper_run`. Pure: every port is a handle that
+/// does nothing until an op uses it, no file is read, no process starts, no socket opens and the helper runtime
+/// is not built (it is built on the first ensure). The spawner is `gamelib-proc` over the app-wide shutdown, the
+/// probe a loopback socket opened per probe, the helper binary the guarded bundled path (a lexical check; a file
+/// that is not there fails at the first spawn), and the state root `<user_data>/steam-bridge`.
+fn helper_ctx_over(
+    frontend: Arc<dyn Frontend>,
+    opener: Arc<dyn Opener>,
+    helper_run: Arc<dyn HelperRun>,
+    bundled: Option<&Path>,
+    user_data: &Path,
+    _home: &Path,
+) -> HelperCtx {
+    HelperCtx {
+        spawner: Arc::new(ProcHelperSpawner::new(global().clone())),
+        probe: Arc::new(TcpHelperProbe),
+        clock: Arc::new(BootStandIn),
+        pin: Arc::new(BootStandIn),
+        offline: Arc::new(BootStandIn),
+        library: Arc::new(BootStandIn),
+        notice_seq: Arc::new(BootStandIn),
+        frontend,
+        opener,
+        helper_run,
+        helper_path: steaminstall_dispatch::lexically_guarded_bundled_helper(bundled),
+        state_root: user_data.join("steam-bridge"),
+        platform: bridge_platform(),
+        other_session_check_enabled: Arc::new(|| true),
+        steam_wait: SteamWaitSchedule::DEFAULT,
+        // The helper's waits and spawns hold the app-wide shutdown, so a quit ends them (D-02).
+        shutdown: global().clone(),
+        registry: Arc::new(gamelib_steambridge::helper::registry::Registry::new()),
+    }
+}
+
+/// The helper context over the shell's production ports (96-13). Plain handles only; see [`helper_ctx_over`].
+fn helper_ctx(app: &AppHandle, user_data: &Path, home: &Path) -> HelperCtx {
+    let bundled = steampoll_dispatch::bundled_bridge_helper_path(app);
+    helper_ctx_over(
+        Arc::new(steaminstall_dispatch::ShellFrontend::new(app)),
+        Arc::new(steaminstall_dispatch::ShellOpener::new(app)),
+        Arc::new(steaminstall_dispatch::ShellHelperRun::new(bundled.clone())),
+        bundled.as_deref(),
+        user_data,
+        home,
+    )
+}
+
 /// Boot (95-01): builds the one bridge context, and from 95.1-03 the one redist context, over the production
 /// ports and installs them. Bounded: no file is read or written, no process starts and nothing waits. Call
 /// once, beside `install_steamlaunch`. `false` when the bridge context could not be built (the channels then
@@ -296,6 +387,19 @@ pub(crate) fn install_steambridge(app: &AppHandle, user_data: &Path) -> bool {
         Arc::new(ShellInstallNotifier::new(app)),
         Path::new(&home),
     )));
+    let helper = gamelib_steambridge::helper::install(Arc::new(helper_ctx(
+        app,
+        user_data,
+        Path::new(&home),
+    )));
+    shell_eprintln!(
+        "[shell] steambridge helper: {}",
+        if helper {
+            "context installed"
+        } else {
+            "context was already installed"
+        }
+    );
     let maintenance = gamelib_steambridge::maintenance::install(Arc::new(maintenance_ctx()));
     shell_eprintln!(
         "[shell] steambridge maintenance: {}",
@@ -357,6 +461,15 @@ pub(crate) fn on_sidecar_eof_settle_install_finishes() -> usize {
         "bridge install finishes settled on sidecar EOF: {n}"
     ));
     n
+}
+
+/// `steambridge_helper_hosting`: whether any native bridge helper is registered, the quit dialog's bridged-session
+/// question (96-13, SC3, D-07). Answers `{ hosting }`. The generated decode runs first (the tuple is empty), and the
+/// crate refuses any argument at all (`steambridge_helper_hosting:bad-args`). Before the boot it answers
+/// `steambridge:not-ready`.
+pub(crate) fn rpc_steambridge_helper_hosting(args: &[Value]) -> Result<Value, String> {
+    SteambridgeHelperHostingArgs::from_args(args)?;
+    run_op("steambridge_helper_hosting", args)
 }
 
 /// `steambridge_install`: the whole bridge install of one game in its own per-game bridge bottle (95.2-06). The
@@ -1596,5 +1709,88 @@ mod tests {
             .steamstub_section(Path::new("/gamelib-steambridge-test-home/none.exe"))
             .expect("the scan answers in process");
         assert!(answer.get("drmWrapper").is_some(), "{answer}");
+    }
+
+    /// An opener and a helper runner that do nothing: the boot builder is handed them, since real ones need an app.
+    struct Inert;
+
+    impl Opener for Inert {
+        fn open(&self, _: &str) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
+    impl HelperRun for Inert {
+        fn run(
+            &self,
+            _: Vec<String>,
+            _: std::time::Duration,
+        ) -> gamelib_steaminstall::ports::HelperOutput {
+            gamelib_steaminstall::ports::HelperOutput::default()
+        }
+    }
+
+    fn inert_helper_ctx(bundled: Option<&Path>, user_data: &Path) -> HelperCtx {
+        helper_ctx_over(
+            Arc::new(Silent),
+            Arc::new(Inert),
+            Arc::new(Inert),
+            bundled,
+            user_data,
+            &fictional_home(),
+        )
+    }
+
+    /// 96-13 (T-96-29): the boot builds the helper context from plain handles over a path that does not exist, and
+    /// spawns nothing: the registry is empty, the state root is `<user_data>/steam-bridge` and the bundled path
+    /// is the lexically guarded one.
+    #[test]
+    fn boot_builds_the_helper_context_over_a_path_that_does_not_exist_and_spawns_nothing() {
+        let user_data = PathBuf::from("/gamelib-steambridge-test-user-data");
+        let bundled =
+            PathBuf::from("/gamelib-steambridge-test-app/bin/arm64/darwin/steam-bridge-helper");
+        let ctx = inert_helper_ctx(Some(&bundled), &user_data);
+        assert_eq!(ctx.state_root, user_data.join("steam-bridge"));
+        assert_eq!(ctx.helper_path.as_deref(), Some(bundled.as_path()));
+        assert!(!ctx.registry.has_live(), "nothing was spawned");
+        assert!(["darwin", "linux", "win32"].contains(&ctx.platform));
+        // A relative, climbing or wrongly named path is no helper.
+        for bad in [
+            "steam-bridge-helper",
+            "/a/../steam-bridge-helper",
+            "/a/other",
+        ] {
+            let ctx = inert_helper_ctx(Some(Path::new(bad)), &user_data);
+            assert_eq!(ctx.helper_path, None, "{bad}");
+        }
+        assert_eq!(inert_helper_ctx(None, &user_data).helper_path, None);
+    }
+
+    /// 96-13 (SC3): over the wire from the shell's handler the hosting question answers `not-ready` before the
+    /// helper context is installed, refuses any argument, and answers `{ hosting: false }` after it.
+    #[test]
+    fn steambridge_helper_hosting_answers_over_the_installed_helper_context() {
+        let _turn = turn();
+        gamelib_steambridge::helper::reset_for_test();
+        let home = fictional_home();
+        gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(home.as_path(), json!({}))));
+        assert_eq!(
+            rpc_steambridge_helper_hosting(&[]),
+            Err(gamelib_steambridge::ops::NOT_READY.to_string())
+        );
+        let ctx = Arc::new(inert_helper_ctx(
+            None,
+            Path::new("/gamelib-steambridge-test"),
+        ));
+        assert!(gamelib_steambridge::helper::install(ctx));
+        assert_eq!(
+            rpc_steambridge_helper_hosting(&[]),
+            Ok(json!({ "hosting": false }))
+        );
+        assert_eq!(
+            rpc_steambridge_helper_hosting(&[json!({})]),
+            Err("steambridge_helper_hosting:bad-args".to_string())
+        );
+        gamelib_steambridge::helper::reset_for_test();
     }
 }

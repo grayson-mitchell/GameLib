@@ -132,6 +132,13 @@ pub(crate) struct ShellOpener {
     app: AppHandle,
 }
 
+impl ShellOpener {
+    /// The vetted opener over `app` (96-13: the helper context's opener off macOS). Builds a handle; opens nothing.
+    pub(crate) fn new(app: &AppHandle) -> ShellOpener {
+        ShellOpener { app: app.clone() }
+    }
+}
+
 impl Opener for ShellOpener {
     fn open(&self, url: &str) -> Result<(), String> {
         open_external(url.to_string(), self.app.clone())
@@ -227,6 +234,14 @@ fn vet_spawn(argv: &[String], helper: Option<&Path>) -> Option<Spawn> {
 /// The bundled helper when it is the shell's own: absolute, not climbing, named `steam-bridge-helper`
 /// and resolving to an existing file (T-79-104, the steamsvc check).
 fn guarded_bundled_helper(bundled: Option<&Path>) -> Option<PathBuf> {
+    let p = lexically_guarded_bundled_helper(bundled)?;
+    std::fs::canonicalize(&p).ok().map(|_| p)
+}
+
+/// [`guarded_bundled_helper`] without the file lookup: absolute, not climbing and named `steam-bridge-helper`.
+/// The helper context (96-13) is built at boot with no I/O, so it takes only this half; a bundled file that is
+/// not there answers at the first spawn, not at boot.
+pub(crate) fn lexically_guarded_bundled_helper(bundled: Option<&Path>) -> Option<PathBuf> {
     let p = bundled?;
     let climbs = p
         .components()
@@ -237,7 +252,7 @@ fn guarded_bundled_helper(bundled: Option<&Path>) -> Option<PathBuf> {
     {
         return None;
     }
-    std::fs::canonicalize(p).ok().map(|_| p.to_path_buf())
+    Some(p.to_path_buf())
 }
 
 /// The HelperRun contract on a finished spec run: `code` is `None` for a timeout, a cancel, a kill or a
@@ -315,6 +330,11 @@ pub(crate) struct ShellHelperRun {
 }
 
 impl ShellHelperRun {
+    /// The runner over the bundled helper path (`None` off macOS). Builds a handle; runs nothing.
+    pub(crate) fn new(bundled: Option<PathBuf>) -> ShellHelperRun {
+        ShellHelperRun { bundled }
+    }
+
     fn run_with(
         &self,
         argv: Vec<String>,
