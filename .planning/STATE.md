@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "96.1"
 current_phase_name: Bridge bottle lifecycle in Rust
 status: executing
-stopped_at: Completed 96.1-03-PLAN.md
-last_updated: "2026-12-10T08:46:48.264Z"
+stopped_at: Completed 96.1-04-PLAN.md
+last_updated: "2026-12-10T09:13:02.405Z"
 last_activity: 2026-12-10
 last_activity_desc: Phase 96.1 execution started
-state_head: bdebc91ac7aade89c372e4575a9173ed6fd02de0
+state_head: 15dedb307653adacc4b96c03e01cb4b2692a1642
 progress:
   total_phases: 37
   completed_phases: 25
   total_plans: 609
-  completed_plans: 595
+  completed_plans: 596
   percent: 68
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 96.1 (Bridge bottle lifecycle in Rust) — EXECUTING
-Plan: 4 of 10
+Plan: 5 of 10
 Status: Ready to execute
 Last activity: 2026-12-10 — Phase 96.1 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 68%)
@@ -848,6 +848,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 96.1 P01 | ~25min | 2 tasks | 9 files |
 | Phase 96.1 P02 | 25min | 3 tasks | 6 files |
 | Phase 96.1 P03 | 45min | 2 tasks | 5 files |
+| Phase 96.1 P04 | 110min | 3 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -2026,6 +2027,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 96.1]: 96.1-02 OD-1: bottle::session_end::kill_and_reap is the one Rust session end; redist end_session delegates to it
 - [Phase 96.1]: 96.1-03: the registered engine reaches bottle::stop as input data (facts.registeredWineserverBin), not a Rust registry read; 96.2 passes the registry value to the same parameter
 - [Phase 96.1]: 96.1-03: a rejected kill reaps too and Stop's kill is capped by the engine at 15 s; both are named replay deltas, TS quirks fixed not copied
+- [Phase 96.1]: 96.1-04 OD-3: engine_bottle_create_crossover takes the optional cancelId the built-in create had; one engine_bottle_cancel_create ends either create, and a crate-side mark checked before each create covers a cancel that lands first
+- [Phase 96.1]: 96.1-04: provision accepts only exactly GameLibSteamBridge-<digits> (stricter than the TS clean-name rule); discard removes only a bottle a provision in this process answered createdHere for, else false with no engine call (T-96.1-09)
 
 ### Pending Todos
 
@@ -2479,8 +2482,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-10T08:46:33.017Z
-Stopped at: Completed 96.1-03-PLAN.md
+Last session: 2026-12-10T09:12:47.087Z
+Stopped at: Completed 96.1-04-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
