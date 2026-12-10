@@ -1356,6 +1356,7 @@ fn deltas_names_the_post_steps_the_error_text_and_the_bus() {
         "legendary-repair-logs-its-end",
         "legendary-third-party-install-reads-the-exit-code",
         "legendary-update-abort-answers-abort",
+        "legendary-update-always-clears-updating",
         "legendary-update-logs-its-end",
     ] {
         assert!(deltas.get(key).is_some(), "deltas.json lacks {key}");
@@ -1484,6 +1485,91 @@ fn a_max_workers_that_is_not_a_positive_integer_fails_the_install() {
     };
     assert_eq!(error, "legendary_install:failed");
     assert!(rig.runner.calls().is_empty());
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The update clears `updating` on every exit (91.2-22, `legendary-update-always-clears-updating`)
+// ---------------------------------------------------------------------------------------------------------
+
+/// The statuses the renderer was sent for the title, in order.
+fn statuses(rig: &Rig) -> Vec<String> {
+    rig.emitter
+        .pushed()
+        .into_iter()
+        .filter(|(channel, _)| channel == "gameStatusUpdate")
+        .map(|(_, args)| args[0]["status"].as_str().unwrap_or("").to_string())
+        .collect()
+}
+
+/// A SYNTHETIC case (the TS rig had none: its oracle never made the install info unreadable): an update whose install
+/// info is not cached and whose `legendary info` prints text that is not JSON. The op answers the install-info error as
+/// the TS rejected, and the renderer, which was sent `updating`, is sent `done` and nothing else.
+#[test]
+fn an_update_whose_install_info_cannot_be_read_still_clears_updating() {
+    let mut golden = golden_of("flows--update--already-up-to-date").to_value();
+    golden["input"]["installInfoCached"] = json!(false);
+    golden["input"]["runnerScript"] = json!([{
+        "subcommand": "info",
+        "fragment": "whole",
+        "transcript": {
+            "caseId": "update-unreadable-install-info",
+            "source": "synthetic",
+            "exit": { "code": 0, "signal": null },
+            "chunks": [{ "pipe": "stdout", "text": "this is not json" }]
+        }
+    }]);
+    let rig = rig(&golden, false);
+    let Outcome::Threw(error) = run_call(&rig, &Call::Update { aborted: false }) else {
+        panic!("the update answered")
+    };
+    assert!(
+        error.starts_with("Failed to parse install info for"),
+        "{error}"
+    );
+    assert_eq!(statuses(&rig), ["updating", "done"]);
+    assert_eq!(rig.runner.calls().len(), 1, "only legendary info ran");
+}
+
+/// The other exits after `updating`: settings that cannot be read, and a failed run, each send `done` once.
+#[test]
+fn an_update_that_cannot_read_its_settings_or_fails_its_run_still_clears_updating() {
+    // `maxWorkers` the TS `PositiveInteger.parse` throws on: the settings are unreadable after `updating` was sent.
+    let mut golden = golden_of("flows--update--already-up-to-date").to_value();
+    golden["input"]["settings"] = json!({ "maxWorkers": 2.5 });
+    let first = rig(&golden, false);
+    let Outcome::Threw(error) = run_call(&first, &Call::Update { aborted: false }) else {
+        panic!("the update answered")
+    };
+    assert_eq!(error, "legendary_update:failed");
+    assert_eq!(statuses(&first), ["updating", "done"]);
+    assert!(first.runner.calls().is_empty());
+
+    // A run the scripted runner has no step for answers a failed run (an error result, not a rejection): one `done`.
+    let mut golden = golden_of("flows--update--already-up-to-date").to_value();
+    golden["input"]["runnerScript"] = json!([]);
+    let second = rig(&golden, false);
+    let Outcome::Result(answer) = run_call(&second, &Call::Update { aborted: false }) else {
+        panic!("the update threw")
+    };
+    assert_eq!(answer["status"], "error");
+    assert_eq!(statuses(&second), ["updating", "done"]);
+}
+
+/// A refused update (91.2-30's claim) sends no `updating` and no `done`: the title's status belongs to the run in
+/// flight, whose own exit clears it.
+#[test]
+fn a_refused_update_sends_no_status_at_all() {
+    let golden = golden_of("flows--update--already-up-to-date").to_value();
+    let rig = rig(&golden, false);
+    let claim = gamelib_launch::runner::call_runner::claim_abort_id(&rig.ctx.launch, APP)
+        .expect("the app is free");
+    let Outcome::Threw(error) = run_call(&rig, &Call::Update { aborted: false }) else {
+        panic!("the update answered")
+    };
+    assert_eq!(error, "legendary_update:already-running");
+    assert!(statuses(&rig).is_empty(), "{:?}", statuses(&rig));
+    assert!(rig.runner.calls().is_empty());
+    drop(claim);
 }
 
 // ---------------------------------------------------------------------------------------------------------

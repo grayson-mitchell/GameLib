@@ -3,11 +3,9 @@
 //! A second install or update of an app whose install or update is in flight is refused first (`legendary_update:already-running`).
 //! The renderer is told the title is `updating`, the install info is read for the manifest's download size, then
 //! `legendary update <app> -y --skip-sdl` runs under the app name's abort id, observed, with the per-game `update` log
-//! writer, and the renderer is told `done` whatever happened. The result is `abort` for an aborted run (as an install
+//! writer, and the renderer is told `done` whatever happened (on every exit after `updating`, an unreadable install
+//! info or settings included: `legendary-update-always-clears-updating`). The result is `abort` for an aborted run (as an install
 //! does), `error` for a failed run (logged) and `done` otherwise; a `done` update logs `Finished updating <app>` first.
-//!
-//! One quirk is still copied as the TypeScript has it (todo in `.planning/todos/pending`): an install info that cannot be
-//! read leaves the renderer at `updating`, because the rejection skips the `done` message.
 
 use std::sync::Arc;
 
@@ -31,6 +29,20 @@ const FAILED: &str = "legendary_update:failed";
 /// The fixed text of an update of an app whose install or update is in flight (91.2-30, D-48 B).
 const ALREADY_RUNNING: &str = "legendary_update:already-running";
 
+/// The renderer's `done` for a title it was told was `updating`, sent when the update ends by any exit: a result, an
+/// error text, or the future being dropped (`legendary-update-always-clears-updating`). It is created right after the
+/// claim, so it drops first and the title is `done` before the claim lets a second update of the app announce itself.
+struct ClearsUpdating<'a> {
+    ctx: &'a LegendaryCtx,
+    app_name: &'a str,
+}
+
+impl Drop for ClearsUpdating<'_> {
+    fn drop(&mut self) {
+        send_game_status(self.ctx, self.app_name, "done");
+    }
+}
+
 /// `LegendaryGame.update`. `Err` is where the TS rejected (see the module comment).
 pub async fn update(
     ctx: &LegendaryCtx,
@@ -41,6 +53,7 @@ pub async fn update(
     let _claim =
         claim_abort_id(&ctx.launch, app_name).ok_or_else(|| ALREADY_RUNNING.to_string())?;
     send_game_status(ctx, app_name, "updating");
+    let _clears = ClearsUpdating { ctx, app_name };
     let settings = run_settings(ctx).map_err(|_| FAILED.to_string())?;
     let game = game_view(ctx, app_name).map_err(|_| FAILED.to_string())?;
     // `install.platform!`: absent for a title that is not installed, which the argv builder leaves out (an empty
@@ -82,8 +95,6 @@ pub async fn update(
     .await;
     progress.finish();
     let res = res.map_err(|e| e.text().to_string())?;
-
-    send_game_status(ctx, app_name, "done");
 
     // The user's cancel is read before the run's error, as `install` reads it (`legendary-update-abort-answers-abort`).
     if res.abort == Some(true) {
