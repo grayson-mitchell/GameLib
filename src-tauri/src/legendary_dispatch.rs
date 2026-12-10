@@ -1532,6 +1532,7 @@ pub(crate) mod tests {
         installed: PathBuf,
         save_path: String,
         hosts: Mutex<Vec<RunnerHost>>,
+        write_lock: Mutex<()>,
     }
 
     impl LegendaryRunner for SavePathWritingRunner {
@@ -1544,11 +1545,16 @@ pub(crate) mod tests {
             self.hosts.lock().unwrap().push(host.clone());
             Box::pin(async move {
                 let result = self.inner.run(args, host, sink).await;
+                // Two runs of one title overlap in the concurrency probe: serialise the read-modify-write and swap the
+                // file in whole, so the op never reads the half-written file a bare `fs::write` truncates first.
+                let _guard = self.write_lock.lock().unwrap();
                 let mut data: Value =
                     serde_json::from_str(&std::fs::read_to_string(&self.installed).unwrap())
                         .unwrap();
                 data[APP]["save_path"] = json!(self.save_path);
-                std::fs::write(&self.installed, serde_json::to_string(&data).unwrap()).unwrap();
+                let staged = self.installed.with_extension("json.tmp");
+                std::fs::write(&staged, serde_json::to_string(&data).unwrap()).unwrap();
+                std::fs::rename(&staged, &self.installed).unwrap();
                 result
             })
         }
@@ -1577,6 +1583,7 @@ pub(crate) mod tests {
             installed: probe.paths.installed_json.clone(),
             save_path: save_path.to_string(),
             hosts: Mutex::new(Vec::new()),
+            write_lock: Mutex::new(()),
         });
         let ctx = probe
             .with_runner(runner.clone())
