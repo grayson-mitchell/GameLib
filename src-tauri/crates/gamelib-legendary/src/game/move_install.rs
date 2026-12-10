@@ -10,11 +10,14 @@
 //! The first line, `Moving <title> to <path>`, is logged under the Legendary prefix (the TS copied it from the GOG
 //! manager and logged it as GOG's; `golden/move/deltas.json`, `legendary-move-logs-under-legendary`).
 //!
+//! When legendary cannot record the new path (`move --skip-move` fails) the files are moved back through the same mover
+//! and the record is put back, and the op answers `error` (`legendary-move-undoes-when-the-record-fails`): a move never
+//! leaves the record pointing at an empty folder.
+//!
 //! **D-30**: the old folder is removed through `gamelib-safety`, not `rm -rf` (`golden/move/deltas.json`,
-//! `move-old-folder-delete-through-safety`). What the safety request can see in 91 is the legendary installs
+//! `move-old-folder-delete-through-safety`). What the safety request can see is the legendary installs
 //! (`installed_games`, the third-party ones too); the other stores' install roots are not known to this crate yet, so a
-//! folder another store's game sits in is only protected by the home and app folders and by the destination
-//! (`.planning/todos/pending`).
+//! folder another store's game sits in is only protected by the home and app folders and by the destination.
 
 use std::sync::Arc;
 
@@ -70,8 +73,22 @@ fn known_installs(ctx: &LegendaryCtx) -> Vec<Known> {
         .collect()
 }
 
-/// `LegendaryGame.moveInstall(newInstallPath)`: `new_install_path` is the parent folder the files move into. `Err` is
-/// where the TS rejected (a fixed text); the files may then have moved.
+/// One run of the platform's mover.
+async fn run_mover(
+    ctx: &LegendaryCtx,
+    sink: &Arc<dyn MoveSink>,
+    input: &MoveInput<'_>,
+) -> Result<MoveOutcome, String> {
+    if ctx.platform == Platform::Windows {
+        move_on_windows(ctx.mover(), sink, input).await
+    } else {
+        move_on_unix(ctx.mover(), sink, input).await
+    }
+    .map_err(|_| COULD_NOT_START.to_string())
+}
+
+/// `LegendaryGame.moveInstall(newInstallPath)`: `new_install_path` is the parent folder the files move into.
+/// `Err` is where the TS rejected (a fixed text); the files may then have moved.
 pub async fn move_install(
     ctx: &LegendaryCtx,
     host: &RunnerHost,
@@ -102,12 +119,7 @@ pub async fn move_install(
         guard: &guard,
     };
     let sink: Arc<dyn MoveSink> = Arc::new(CtxMoveSink { ctx: ctx.clone() });
-    let outcome = if ctx.platform == Platform::Windows {
-        move_on_windows(ctx.mover(), &sink, &input).await
-    } else {
-        move_on_unix(ctx.mover(), &sink, &input).await
-    }
-    .map_err(|_| COULD_NOT_START.to_string())?;
+    let outcome = run_mover(ctx, &sink, &input).await?;
 
     match outcome {
         MoveOutcome::Error { error } => {
@@ -121,10 +133,76 @@ pub async fn move_install(
             Ok(Status::error(Some(error)))
         }
         MoveOutcome::Done { install_path } => {
-            library::change_install_path(ctx, host, app_name, &install_path)
+            let failed = library::change_install_path_checked(ctx, host, app_name, &install_path)
                 .await
                 .map_err(|e| e.text().to_string())?;
-            Ok(Status::done())
+            match failed {
+                None => Ok(Status::done()),
+                Some(record_error) => {
+                    let old = game.install_path.as_deref().unwrap_or_default();
+                    Ok(undo_move(
+                        ctx,
+                        &sink,
+                        &guard,
+                        &game.title,
+                        (app_name, old, &install_path),
+                        &record_error,
+                    )
+                    .await)
+                }
+            }
+        }
+    }
+}
+
+/// Legendary could not record the new path: the files go back to `old` through the same mover (the new folder is now
+/// the source, and the old folder's parent the chosen folder), the record is put back, and the answer is an error. When
+/// the files cannot be moved back either, the error names both folders so the user knows where they are.
+async fn undo_move(
+    ctx: &LegendaryCtx,
+    sink: &Arc<dyn MoveSink>,
+    guard: &RemovalGuard,
+    title: &str,
+    (app_name, old, new): (&str, &str, &str),
+    record_error: &str,
+) -> Status {
+    let back_parent = library::dirname(ctx.platform == Platform::Windows, old);
+    let input = MoveInput {
+        app_name,
+        runner: "legendary",
+        title,
+        install_path: Some(new),
+        new_install_path: &back_parent,
+        guard,
+    };
+    let back = run_mover(ctx, sink, &input).await;
+    // Legendary's own record never moved (its `--skip-move` failed), so ours goes back to the old folder too.
+    library::record_install_path(ctx, app_name, old);
+    let paths = [old, new, back_parent.as_str()];
+    match back {
+        Ok(MoveOutcome::Done { .. }) => {
+            ctx.log(
+                Level::Error,
+                &format!("Error moving {title} to <path> legendary could not record the new install path; the files were moved back"),
+            );
+            Status::error(Some(format!(
+                "Could not record the new install path ({record_error}); the files are back in the old folder"
+            )))
+        }
+        failed => {
+            let why = match failed {
+                Ok(MoveOutcome::Error { error }) => error,
+                Err(text) => text,
+                Ok(MoveOutcome::Done { .. }) => String::new(),
+            };
+            let scrubbed = gamelib_launch::move_install::scrub_paths(&why, &paths);
+            ctx.log(
+                Level::Error,
+                &format!("Error moving {title} to <path> legendary could not record the new install path and the files could not be moved back: {scrubbed}"),
+            );
+            Status::error(Some(format!(
+                "Could not record the new install path ({record_error}) and could not move the files back: they are in {new} (the old folder was {old})"
+            )))
         }
     }
 }

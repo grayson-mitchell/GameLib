@@ -31,7 +31,10 @@
 //!   the replay compares the win32 form ([`win32_rewrite`]).
 //!
 //! - `legendary-move-logs-under-legendary` (D-48 D): the first line `Moving <title> to <path>` is logged under the
-//!   Legendary prefix where the TS (copied from GOG) used the GOG prefix; the replay maps that one prefix.
+//!   Legendary prefix where the TS (copied from GOG) used the GOG prefix; the replay maps that one prefix;
+//! - `legendary-move-undoes-when-the-record-fails` (D-48 D): where `legendary move --skip-move` failed the TS answered done
+//!   with the record on the new folder; Rust moves the files back, restores the record and answers an error
+//!   ([`skip_move_deltas`], [`undo_of`]);
 //!
 //! Each comparison is proved able to fail by editing a copy of a case (82 D-05).
 
@@ -253,7 +256,27 @@ fn spawn_run(step: &Value) -> ScriptedRun {
 }
 
 /// What the TS rig was given, as the mover's script: the probe, each spawn, and the removal the TS `rm -rf` becomes.
+/// Whether the case's legendary `move --skip-move` fails after the files moved: Rust then moves them back
+/// (`legendary-move-undoes-when-the-record-fails`), which the mover must be scripted for.
+fn skip_move_fails(input: &Value) -> bool {
+    input["runnerScript"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|step| {
+            step["subcommand"] == "move"
+                && step["transcript"]["exit"]["code"]
+                    .as_i64()
+                    .is_some_and(|code| code != 0)
+        })
+}
+
 fn mover_of(input: &Value) -> ScriptedMover {
+    mover_with_back(input, ScriptedRun::exiting(Some(0)))
+}
+
+/// [`mover_of`] with `back` as the run of the move back, for a case whose `--skip-move` fails.
+fn mover_with_back(input: &Value, back: ScriptedRun) -> ScriptedMover {
     let mut mover = ScriptedMover::new();
     for step in input["processScript"].as_array().into_iter().flatten() {
         mover = mover.probing(probe_run(step));
@@ -269,7 +292,18 @@ fn mover_of(input: &Value) -> ScriptedMover {
             mover = mover.spawning(spawn_run(step));
         }
     }
+    if skip_move_fails(input) {
+        mover = with_back_move(mover, input, back);
+    }
     mover.removing(removal)
+}
+
+/// The move back after a failed record: the same probe where the move used one (unix), then one run of `back`.
+fn with_back_move(mut mover: ScriptedMover, input: &Value, back: ScriptedRun) -> ScriptedMover {
+    if let Some(probe) = input["processScript"].as_array().and_then(|p| p.first()) {
+        mover = mover.probing(probe_run(probe));
+    }
+    mover.spawning(back)
 }
 
 fn build_rig(top: &Value, mover: ScriptedMover) -> Rig {
@@ -403,11 +437,22 @@ fn arg_of(label: &str) -> Result<String, String> {
 /// target; the legendary installs as the known ones, the title's own among them; the home and app folders, the
 /// destination and the folder the user chose protected.
 fn expected_request(rig: &Rig, old: &str, destination: &str, new_base: &str) -> Value {
+    expected_request_of(rig, old, old, destination, new_base)
+}
+
+/// The safety request of a delete of `target`, when the title's own recorded install (a known install) is `known`.
+fn expected_request_of(
+    rig: &Rig,
+    target: &str,
+    known: &str,
+    destination: &str,
+    new_base: &str,
+) -> Value {
     json!({
         "targets": [{
-            "id": APP, "path": old, "kind": "game-install", "trustRoot": null, "executable": null
+            "id": APP, "path": target, "kind": "game-install", "trustRoot": null, "executable": null
         }],
-        "knownInstalls": [{ "key": format!("legendary:{APP}"), "path": old }],
+        "knownInstalls": [{ "key": format!("legendary:{APP}"), "path": known }],
         "selfKey": format!("legendary:{APP}"),
         "protectedRoots": [
             rig.root.join("home").to_string_lossy(),
@@ -733,12 +778,149 @@ fn put_back(value: &Json, from: &str, to: &str) -> Json {
     }
 }
 
+/// The skip-move delta (D-48 D, `legendary-move-undoes-when-the-record-fails`): the two cases whose `legendary move
+/// --skip-move` failed were recorded as a move that is done with the record pointing at the new folder. Rust moves the
+/// files back and answers an error naming what legendary said, with the library on the old install path. What the
+/// move back adds (its calls, its log lines) is [`Undo`].
+fn skip_move_deltas(golden: &Json) -> Json {
+    let top = golden.to_value();
+    let failed = top["logs"].as_array().into_iter().flatten().any(|line| {
+        line["text"]
+            .as_str()
+            .is_some_and(|t| t.starts_with("Failed to set install path for "))
+    });
+    if !failed || top["calls"][0]["result"]["status"] != "done" {
+        return golden.clone();
+    }
+    let old = top["input"]["oldInstallPath"].clone();
+    let new_base = arg_of(top["calls"][0]["call"].as_str().unwrap_or("")).unwrap_or_default();
+    let recorded = format!(
+        "{new_base}/{}",
+        folder_of(old.as_str().unwrap_or("")).unwrap_or("")
+    );
+    let record_error = record_error_of(&top).unwrap_or_default();
+    let mut out = planted(
+        golden,
+        &["calls", "0", "result"],
+        Json::from(json!({ "status": "error", "error": undone_answer(&record_error) })),
+    );
+    let state = out.get("state").cloned().unwrap_or(Json::Null);
+    out = planted(
+        &out,
+        &["state"],
+        put_back(&state, &recorded, old.as_str().unwrap_or("")),
+    );
+    out
+}
+
+/// What the op answers when the files were moved back.
+fn undone_answer(record_error: &str) -> String {
+    format!(
+        "Could not record the new install path ({record_error}); the files are back in the old folder"
+    )
+}
+
+/// What legendary said, from the golden's `Failed to set install path for <app>: <error>` line.
+fn record_error_of(top: &Value) -> Option<String> {
+    let prefix = format!("Failed to set install path for {APP}: ");
+    top["logs"].as_array()?.iter().find_map(|line| {
+        line["text"]
+            .as_str()?
+            .strip_prefix(&prefix)
+            .map(str::to_string)
+    })
+}
+
+/// The mover's calls and the log lines of the move back, as Rust makes them after a failed record.
+struct Undo {
+    calls: Vec<MoveCall>,
+    logs: Vec<(String, String, String)>,
+}
+
+/// The move back of a [`skip_move_deltas`] case, derived from the forward move's own expected calls and log lines: the
+/// same program with the destination as its origin and the old install as its destination, and, on unix, the safety
+/// check and removal of the new folder.
+fn undo_of(
+    rig: &Rig,
+    top: &Value,
+    new_base: &str,
+    forward_calls: &[MoveCall],
+    forward_logs: &[(String, String, String)],
+) -> Result<Undo, String> {
+    let windows = top["platform"] == "windows";
+    let old = rig.expand(
+        top["input"]["oldInstallPath"]
+            .as_str()
+            .ok_or("oldInstallPath")?,
+    );
+    let name = folder_of(&old)?;
+    let destination = join_path(windows, new_base, name);
+    let back_parent = gamelib_legendary::library::dirname(windows, &old);
+    let back_destination = join_path(windows, &back_parent, name);
+    let mut calls = Vec::new();
+    if windows {
+        let Some(MoveCall::Spawn { command, args }) = forward_calls.first() else {
+            return Err("the forward move is not one robocopy run".to_string());
+        };
+        let mut back = vec![destination.clone(), back_destination.clone()];
+        back.extend(args[2..].iter().cloned());
+        calls.push(MoveCall::Spawn {
+            command: command.clone(),
+            args: back,
+        });
+    } else {
+        for call in forward_calls {
+            if let MoveCall::Probe { .. } = call {
+                calls.push(call.clone());
+            }
+        }
+        let Some(MoveCall::Spawn { command, args }) = forward_calls
+            .iter()
+            .find(|c| matches!(c, MoveCall::Spawn { .. }))
+        else {
+            return Err("the forward move has no rsync run".to_string());
+        };
+        let mut back = args[..args.len() - 2].to_vec();
+        back.push(format!("{destination}/"));
+        back.push(back_destination.clone());
+        calls.push(MoveCall::Spawn {
+            command: command.clone(),
+            args: back,
+        });
+        let request = expected_request_of(rig, &destination, &old, &back_destination, &back_parent);
+        calls.push(MoveCall::Check(request.clone()));
+        calls.push(MoveCall::Remove(request));
+    }
+
+    // The mover's lines of the forward move (between `Moving` and legendary's complaint) are the move back's too: the
+    // folders are `<path>` in both.
+    let failed_at = forward_logs
+        .iter()
+        .position(|(_, _, text)| text.starts_with("Failed to set install path for "))
+        .ok_or("no Failed to set install path line")?;
+    let title = forward_logs[0]
+        .2
+        .strip_prefix("Moving ")
+        .and_then(|t| t.rsplit_once(" to "))
+        .map(|(title, _)| title.to_string())
+        .ok_or("the first line is not Moving <title> to <path>")?;
+    let mut logs: Vec<_> = forward_logs[1..failed_at].to_vec();
+    logs.push((
+        "error".to_string(),
+        "Legendary".to_string(),
+        format!(
+            "Error moving {title} to <path> legendary could not record the new install path; the files were moved back"
+        ),
+    ));
+    Ok(Undo { calls, logs })
+}
+
 // ---------------------------------------------------------------------------------------------------------
 // The replay
 // ---------------------------------------------------------------------------------------------------------
 
 fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
-    let golden = &robocopy_deltas(golden);
+    let golden = &skip_move_deltas(&robocopy_deltas(golden));
     let top = golden.to_value();
     check(top["case"] == id && top["flow"] == "moveInstall", || {
         "the case is not this replay's".to_string()
@@ -820,6 +1002,13 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
     if let Some(rewrite) = rewrite.as_mut() {
         rewrite.spawns(&mut want_calls);
     }
+    let undone = skip_move_fails(&top["input"]) && top["calls"][0]["result"]["status"] == "error";
+    let mut want_logs = expected_logs(&rig, &top, &new_base)?;
+    if undone {
+        let undo = undo_of(&rig, &top, &new_base, &want_calls, &want_logs)?;
+        want_calls.extend(undo.calls);
+        want_logs.extend(undo.logs);
+    }
     let got_calls = rig.mover.calls();
     check(got_calls == want_calls, || {
         format!("mover calls differ.\nRust:   {got_calls:?}\ngolden: {want_calls:?}")
@@ -846,7 +1035,6 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
     })?;
 
     // The log lines, in order, and none of them names a folder.
-    let want_logs = expected_logs(&rig, &top, &new_base)?;
     let got_logs = rig.recorder.lines.lock().unwrap().clone();
     check(want_logs.len() == got_logs.len(), || {
         format!(
@@ -1349,6 +1537,103 @@ fn a_refused_or_unknown_safety_verdict_leaves_the_old_folder_and_the_move_is_don
     }
 }
 
+/// D-48 D: legendary could not record the new path, so the files are moved back, the record is put back, and the
+/// answer is an error (the replay compares the whole case; this reads the outcome).
+#[test]
+fn a_record_that_fails_puts_the_files_and_the_record_back() {
+    let id = "move--mac--skip-move-failing-is-logged-and-the-move-is-done";
+    let golden = golden_of(id);
+    replay_case(id, &golden).unwrap_or_else(|e| panic!("{e}"));
+    let top = golden.to_value();
+    let rig = rig(&top);
+    let new_base = rig.expand("<HOME>/Moved");
+    let got = dispatch_sync(
+        OP,
+        &[
+            json!({ "appName": APP, "newInstallPath": new_base }),
+            host(),
+        ],
+        &rig.ctx,
+    )
+    .unwrap();
+    assert_eq!(
+        got,
+        json!({
+            "status": "error",
+            "error": "Could not record the new install path (Process exited with code 1); the files are back in the old folder"
+        })
+    );
+    let state = state_snapshot(&rig.ctx).to_value();
+    let old = format!("/Games/Oracle/{APP}");
+    assert_eq!(state["installedGames"][0][1]["install_path"], json!(old));
+    let calls = rig.mover.calls();
+    let names: Vec<&str> = calls
+        .iter()
+        .map(|c| match c {
+            MoveCall::Probe { command, .. } | MoveCall::Spawn { command, .. } => command.as_str(),
+            MoveCall::Check(_) => "check",
+            MoveCall::Remove(_) => "remove",
+        })
+        .collect();
+    assert_eq!(
+        names,
+        ["rsync", "rsync", "check", "remove", "rsync", "rsync", "check", "remove"]
+    );
+}
+
+/// D-48 D: when the move back fails too, the answer names both folders (so the user knows where the files are), the log
+/// line names none, and the record is still put back on the old install path.
+#[test]
+fn a_record_that_fails_and_a_move_back_that_fails_names_both_folders() {
+    let id = "move--mac--skip-move-failing-is-logged-and-the-move-is-done";
+    let top = skip_move_deltas(&golden_of(id)).to_value();
+    let back = ScriptedRun::exiting(Some(1)).with_stderr("rsync: no space left on device");
+    let rig = build_rig(&top, mover_with_back(&top["input"], back));
+    let new_base = rig.expand("<HOME>/Moved");
+    let got = dispatch_sync(
+        OP,
+        &[
+            json!({ "appName": APP, "newInstallPath": new_base }),
+            host(),
+        ],
+        &rig.ctx,
+    )
+    .unwrap();
+    let old = format!("/Games/Oracle/{APP}");
+    let new = format!("{new_base}/{APP}");
+    assert_eq!(got["status"], "error");
+    let error = got["error"].as_str().unwrap();
+    assert!(
+        error.contains(&old) && error.contains(&new),
+        "the answer names both folders: {error}"
+    );
+    let state = state_snapshot(&rig.ctx).to_value();
+    assert_eq!(state["installedGames"][0][1]["install_path"], json!(old));
+    let calls = rig.mover.calls();
+    assert_eq!(
+        calls
+            .iter()
+            .filter(|c| matches!(c, MoveCall::Remove(_)))
+            .count(),
+        1,
+        "only the first move removed a folder: {calls:?}"
+    );
+    let root_text = rig.root.to_string_lossy().into_owned();
+    let lines = rig.recorder.lines.lock().unwrap().clone();
+    let last = lines.last().unwrap();
+    assert_eq!(last.0, Level::Error);
+    assert!(
+        last.2.starts_with("Error moving Our Free World Demo to <path> legendary could not record the new install path and the files could not be moved back"),
+        "{last:?}"
+    );
+    assert!(
+        lines
+            .iter()
+            .all(|(_, _, text)| !text.contains(&old) && !text.contains(&root_text)),
+        "a log line names a folder: {lines:?}"
+    );
+}
+
 /// An rsync, mv or robocopy that cannot be started is the op's fixed `could-not-start`, and the library is not changed.
 #[test]
 fn a_program_that_cannot_be_started_is_a_fixed_error_and_changes_nothing() {
@@ -1454,6 +1739,7 @@ fn deltas_names_the_replay_differences() {
         keys,
         [
             "legendary-move-logs-under-legendary",
+            "legendary-move-undoes-when-the-record-fails",
             "move-folder-without-a-name-is-no-install-path",
             "move-logs-name-no-path",
             "move-old-folder-delete-through-safety",

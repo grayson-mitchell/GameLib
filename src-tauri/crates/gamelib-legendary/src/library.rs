@@ -701,38 +701,20 @@ pub async fn change_install_path(
     app_name: &str,
     new_path: &str,
 ) -> Result<(), RunError> {
-    {
-        let mut state = ctx.library();
-        let mut change = Change::default();
-        match state.library.get_mut(app_name) {
-            Some(entry) => {
-                let before = entry.clone();
-                set_install_path(entry, new_path);
-                if *entry != before {
-                    change.games.push(app_name.to_string());
-                }
-            }
-            None => ctx.log(
-                Level::Warning,
-                &format!("library game info not found in changeGameInstallPath for {app_name}"),
-            ),
-        }
-        match state.installed_games.get_mut(app_name) {
-            Some(Json::Obj(installed)) => {
-                let before = installed.clone();
-                installed.insert_js("install_path", Json::Str(new_path.to_string()));
-                if *installed != before {
-                    change.installed.push(app_name.to_string());
-                }
-            }
-            Some(_) => {}
-            None => ctx.log(
-                Level::Warning,
-                &format!("installed game info not found in changeGameInstallPath for {app_name}"),
-            ),
-        }
-        mirror::commit(ctx, &mut state, change);
-    }
+    change_install_path_checked(ctx, host, app_name, new_path)
+        .await
+        .map(|_| ())
+}
+
+/// [`change_install_path`] that hands back what legendary said when `--skip-move` failed (the failure is logged as
+/// always), so a caller that moved the files can put them back (91.2-23, D-48 D). `Ok(None)` is a recorded path.
+pub async fn change_install_path_checked(
+    ctx: &LegendaryCtx,
+    host: &RunnerHost,
+    app_name: &str,
+    new_path: &str,
+) -> Result<Option<String>, RunError> {
+    record_install_path(ctx, app_name, new_path);
 
     let command = LegendaryCommand::move_game(
         app_name,
@@ -755,8 +737,44 @@ pub async fn change_install_path(
             Level::Error,
             &format!("Failed to set install path for {app_name}: {error}"),
         );
+        return Ok(Some(error));
     }
-    Ok(())
+    Ok(None)
+}
+
+/// The in-memory half of [`change_install_path`]: the library entry and the installed record take `new_path` (a warning
+/// for each that is not there). Legendary is not told.
+pub fn record_install_path(ctx: &LegendaryCtx, app_name: &str, new_path: &str) {
+    let mut state = ctx.library();
+    let mut change = Change::default();
+    match state.library.get_mut(app_name) {
+        Some(entry) => {
+            let before = entry.clone();
+            set_install_path(entry, new_path);
+            if *entry != before {
+                change.games.push(app_name.to_string());
+            }
+        }
+        None => ctx.log(
+            Level::Warning,
+            &format!("library game info not found in changeGameInstallPath for {app_name}"),
+        ),
+    }
+    match state.installed_games.get_mut(app_name) {
+        Some(Json::Obj(installed)) => {
+            let before = installed.clone();
+            installed.insert_js("install_path", Json::Str(new_path.to_string()));
+            if *installed != before {
+                change.installed.push(app_name.to_string());
+            }
+        }
+        Some(_) => {}
+        None => ctx.log(
+            Level::Warning,
+            &format!("installed game info not found in changeGameInstallPath for {app_name}"),
+        ),
+    }
+    mirror::commit(ctx, &mut state, change);
 }
 
 /// `Array.from(library.values())`: the list `refresh` persists and `getListOfGames` answers.
