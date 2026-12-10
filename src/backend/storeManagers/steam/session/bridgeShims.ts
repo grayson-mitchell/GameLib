@@ -1,5 +1,6 @@
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
 import {
+  RUST_STEAMBRIDGE_HELPER_ENSURE,
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_INSTALL_FINISH,
   RUST_STEAMBRIDGE_PLACE_SHIM,
@@ -136,4 +137,19 @@ export async function steambridgeVerify(
   args: OpArgs<typeof RUST_STEAMBRIDGE_VERIFY>
 ): Promise<unknown> {
   return rust.requestRustInvoke(RUST_STEAMBRIDGE_VERIFY, [args])
+}
+
+/**
+ * Makes a bridged Play's native helper ready in Rust (96-17: the Steam wait and its notice, the spawn behind the
+ * other-session guard, the READY wait and the probe; `steambridge_helper_ensure`). `offline` is the Play's own
+ * connectivity reading. Answers `{ status, ready, port?, secret?, error? }`, where `secret` is the per-spawn launch secret
+ * the TypeScript cfg write needs until 96.2 moves that write into Rust (T-96-34: the reply is never logged);
+ * `parseHelperEnsureReply` narrows it and fails closed to `unreachable`. The wait is bounded (it outlasts the short
+ * ceiling). The launch body (`ensureLaunchHelperReady`) calls it until 96.4.
+ */
+export async function steambridgeHelperEnsure(
+  rust: RustInvokeDeps,
+  args: OpArgs<typeof RUST_STEAMBRIDGE_HELPER_ENSURE>
+): Promise<unknown> {
+  return rust.requestRustInvoke(RUST_STEAMBRIDGE_HELPER_ENSURE, [args])
 }

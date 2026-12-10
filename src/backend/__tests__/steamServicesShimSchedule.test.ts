@@ -994,6 +994,23 @@ const SCHEDULE: readonly ScheduleRow[] = [
     usedBy: [`${STEAM_DIR}/bridgeMaintenanceDriver.ts`],
     deletedBy: 96
   },
+  // 96-17: the native helper's shims (D-02, D-03).
+  {
+    shape: 'shim',
+    name: 'steambridgeHelperEnsure',
+    file: `${SESSION_DIR}/bridgeShims.ts`,
+    channel: 'RUST_STEAMBRIDGE_HELPER_ENSURE',
+    why: "makes a bridged Play's native helper ready in Rust (the Steam wait and its notice, the guard, the spawn and the probe); ensureLaunchHelperReady in gameBridgeLaunch.ts is its one caller, which the 96 family's cutover deletes (96.4), and the secret member leaves the reply when 96.2 moves the cfg write into Rust",
+    deletedBy: 96.4
+  },
+  {
+    shape: 'survivor',
+    name: 'parseHelperEnsureReply',
+    file: `${SESSION_DIR}/bridgeReplies.ts`,
+    why: "narrows steambridge_helper_ensure to its readiness answer (port 1024..65535, secret exactly 64 lowercase hex, ready agreeing with the status), failing closed to unreachable so an unreadable answer never launches a game; the launch body's ensureLaunchHelperReady reads it until 96.4",
+    usedBy: [`${STEAM_DIR}/gameBridgeLaunch.ts`],
+    deletedBy: 96.4
+  },
   // 95-13 (SC4): shimGenerate.ts and shimPlacement.ts are deleted (Rust's place op replaces them). shimDrmWrapper.ts
   // keeps the two detectors the launch routing still calls, and both go with those callers in 97.
   {

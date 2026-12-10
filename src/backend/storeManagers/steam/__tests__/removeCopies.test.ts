@@ -197,10 +197,8 @@ jest.mock('../bridge/launchTarget', () => ({
 }))
 jest.mock('../session/bridgeShims', () => ({
   steambridgeResolveLaunchExe: jest.fn(),
-  steambridgePlaceShim: jest.fn()
-}))
-jest.mock('../bridge/helperProcess', () => ({
-  ensureBridgeHelperReady: jest.fn()
+  steambridgePlaceShim: jest.fn(),
+  steambridgeHelperEnsure: jest.fn()
 }))
 // ── platformCapture mock ──────────────────────────────────────────────────────
 jest.mock('../platformCapture', () => ({

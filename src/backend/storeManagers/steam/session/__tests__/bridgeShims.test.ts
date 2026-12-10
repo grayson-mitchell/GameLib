@@ -162,6 +162,13 @@ const CASES: ReadonlyArray<{
         redistSkipped: 'no engine'
       }
     ]
+  },
+  {
+    name: 'steambridgeHelperEnsure',
+    call: (rust) =>
+      shims.steambridgeHelperEnsure(rust, { appId: '200510', offline: false }),
+    channel: 'steambridge_helper_ensure',
+    args: [{ appId: '200510', offline: false }]
   }
 ]
 
@@ -205,6 +212,7 @@ describe('parseResolveLaunchExeReply (95-01)', () => {
       'parseBridgeUninstallReply',
       'parseBridgeUpdateReply',
       'parseBridgeVerifyReply',
+      'parseHelperEnsureReply',
       'parseInstallFinishReply',
       'parsePlaceShimReply',
       'parseRedistInstallReply',
@@ -789,5 +797,153 @@ describe('parseBridgeVerifyReply (95.3-14)', () => {
     expect(
       replies.parseBridgeVerifyReply(new Error('failed at /Users/someone/x'))
     ).toEqual({ outcome: 'error', error: 'unknown', drmPrefetch: null })
+  })
+})
+
+describe('parseHelperEnsureReply (96-17, T-96-34)', () => {
+  const SECRET = 'a1b2c3d4'.repeat(8)
+  let warn: jest.SpyInstance
+  beforeEach(() => {
+    warn = jest.spyOn(logger, 'logWarning').mockImplementation(() => undefined)
+  })
+  afterEach(() => {
+    warn.mockRestore()
+  })
+
+  it('passes a ready reply through, dropping unknown members', () => {
+    expect(
+      replies.parseHelperEnsureReply({
+        status: 'ready',
+        ready: true,
+        port: 50001,
+        secret: SECRET,
+        extra: 1
+      })
+    ).toEqual({ status: 'ready', ready: true, port: 50001, secret: SECRET })
+  })
+
+  it.each([
+    'not-inited',
+    'steam-client-updated',
+    'unreachable',
+    'steam-not-running',
+    'steam-not-signed-in',
+    'other-session-playing'
+  ])(
+    'passes a not-ready %s reply, with an optional port and no secret',
+    (status) => {
+      expect(
+        replies.parseHelperEnsureReply({ status, ready: false, port: 40000 })
+      ).toEqual({ status, ready: false, port: 40000 })
+      expect(replies.parseHelperEnsureReply({ status, ready: false })).toEqual({
+        status,
+        ready: false
+      })
+    }
+  )
+
+  it('passes fallback-identity with its port and secret', () => {
+    expect(
+      replies.parseHelperEnsureReply({
+        status: 'fallback-identity',
+        ready: true,
+        port: 1024,
+        secret: SECRET
+      })
+    ).toEqual({
+      status: 'fallback-identity',
+      ready: true,
+      port: 1024,
+      secret: SECRET
+    })
+  })
+
+  const unreachable = { status: 'unreachable', ready: false }
+
+  it.each([
+    [
+      'a port below 1024',
+      { status: 'ready', ready: true, port: 80, secret: SECRET }
+    ],
+    [
+      'a port above 65535',
+      { status: 'ready', ready: true, port: 65536, secret: SECRET }
+    ],
+    [
+      'a fractional port',
+      { status: 'ready', ready: true, port: 5000.5, secret: SECRET }
+    ],
+    [
+      'a 63-char secret',
+      { status: 'ready', ready: true, port: 50001, secret: SECRET.slice(1) }
+    ],
+    [
+      'an uppercase secret',
+      {
+        status: 'ready',
+        ready: true,
+        port: 50001,
+        secret: SECRET.toUpperCase()
+      }
+    ],
+    [
+      'a non-hex secret',
+      { status: 'ready', ready: true, port: 50001, secret: 'g'.repeat(64) }
+    ],
+    [
+      'a ready reply with no secret',
+      { status: 'ready', ready: true, port: 50001 }
+    ],
+    [
+      'a ready reply with no port',
+      { status: 'ready', ready: true, secret: SECRET }
+    ],
+    [
+      'ready: true on a not-ready status',
+      { status: 'unreachable', ready: true, port: 50001, secret: SECRET }
+    ],
+    [
+      'ready: false on a ready status',
+      { status: 'ready', ready: false, port: 50001, secret: SECRET }
+    ],
+    ['an unknown status', { status: 'bogus', ready: false }],
+    [
+      'a non-boolean ready',
+      { status: 'ready', ready: 1, port: 50001, secret: SECRET }
+    ],
+    ['null', null],
+    ['undefined', undefined],
+    ['an array', []],
+    ['a bare string', 'ready'],
+    ['a rejection', new Error('steambridge_helper_ensure:not-macos')]
+  ])('answers unreachable on %s', (_label, raw) => {
+    expect(replies.parseHelperEnsureReply(raw)).toEqual(unreachable)
+  })
+
+  it('never puts the secret in a log line, whether the reply passes or not', () => {
+    const info = jest
+      .spyOn(logger, 'logInfo')
+      .mockImplementation(() => undefined)
+    replies.parseHelperEnsureReply({
+      status: 'ready',
+      ready: true,
+      port: 50001,
+      secret: SECRET
+    })
+    replies.parseHelperEnsureReply({
+      status: 'ready',
+      ready: true,
+      port: 80,
+      secret: SECRET
+    })
+    replies.parseHelperEnsureReply({
+      status: 'ready',
+      ready: true,
+      port: 50001,
+      secret: SECRET.slice(1)
+    })
+    const logged = JSON.stringify([...warn.mock.calls, ...info.mock.calls])
+    expect(logged).not.toContain(SECRET.slice(1))
+    info.mockRestore()
   })
 })

@@ -393,3 +393,100 @@ export function parseBridgeVerifyReply(raw: unknown): BridgeVerifyReply {
   )
   return { outcome: 'error', error: VERIFY_BAD_REPLY, drmPrefetch: null }
 }
+
+/** The words `steambridge_helper_ensure` answers as a status: the TS readiness words, unchanged. */
+export type HelperEnsureStatus =
+  | 'ready'
+  | 'not-inited'
+  | 'steam-client-updated'
+  | 'unreachable'
+  | 'fallback-identity'
+  | 'steam-not-running'
+  | 'steam-not-signed-in'
+  | 'other-session-playing'
+
+/**
+ * What `steambridge_helper_ensure` answers once narrowed: the readiness of a bridged Play's helper. `port` and `secret`
+ * are the helper's real port and the launch secret of the exact entry probed; both are present on `ready` and
+ * `fallback-identity`, and the secret is exactly 64 lowercase hex.
+ */
+export interface HelperEnsureReply {
+  status: HelperEnsureStatus
+  ready: boolean
+  port?: number
+  secret?: string
+  error?: string
+}
+
+const ENSURE_STATUSES: ReadonlySet<string> = new Set<HelperEnsureStatus>([
+  'ready',
+  'not-inited',
+  'steam-client-updated',
+  'unreachable',
+  'fallback-identity',
+  'steam-not-running',
+  'steam-not-signed-in',
+  'other-session-playing'
+])
+
+const LAUNCH_SECRET = /^[0-9a-f]{64}$/
+
+/** What an unreadable ensure reply reads as: the helper never answered, so the launch does not go ahead. */
+function ensureUnreachable(): HelperEnsureReply {
+  return { status: 'unreachable', ready: false }
+}
+
+/**
+ * Narrows `steambridge_helper_ensure` (96-17, T-96-34): `{ status, ready, port?, secret? }` where `status` is one of the
+ * eight readiness words, `port` an integer in 1024..65535 when present, and `secret` exactly 64 lowercase hex when
+ * present. `ready` must agree with the status (`ready` and `fallback-identity` are the only ready ones, and carry both
+ * a port and a secret). Anything else, a rejection included, answers `{ status: 'unreachable', ready: false }`. Unknown
+ * members are dropped. The warning names a rejection's category word only: it never holds the reply, so it never holds
+ * the secret.
+ */
+export function parseHelperEnsureReply(raw: unknown): HelperEnsureReply {
+  if (raw instanceof Error) {
+    logWarning(
+      `steambridge_helper_ensure: rejected (${rejectionWord(raw)})`,
+      LogPrefix.Steam
+    )
+    return ensureUnreachable()
+  }
+  if (isObj(raw) && typeof raw.status === 'string') {
+    const status = raw.status
+    const hasPort = raw.port !== undefined && raw.port !== null
+    const hasSecret = raw.secret !== undefined && raw.secret !== null
+    const portOk =
+      !hasPort ||
+      (typeof raw.port === 'number' &&
+        Number.isInteger(raw.port) &&
+        raw.port >= 1024 &&
+        raw.port <= 65535)
+    const secretOk =
+      !hasSecret ||
+      (typeof raw.secret === 'string' && LAUNCH_SECRET.test(raw.secret))
+    const readyStatus = status === 'ready' || status === 'fallback-identity'
+    if (
+      ENSURE_STATUSES.has(status) &&
+      typeof raw.ready === 'boolean' &&
+      raw.ready === readyStatus &&
+      portOk &&
+      secretOk &&
+      (!readyStatus || (hasPort && hasSecret)) &&
+      (raw.error === undefined || typeof raw.error === 'string')
+    ) {
+      return {
+        status: status as HelperEnsureStatus,
+        ready: raw.ready,
+        ...(hasPort ? { port: raw.port as number } : {}),
+        ...(hasSecret ? { secret: raw.secret as string } : {}),
+        ...(typeof raw.error === 'string' ? { error: raw.error } : {})
+      }
+    }
+  }
+  logWarning(
+    'steambridge_helper_ensure: the reply is not a readiness answer',
+    LogPrefix.Steam
+  )
+  return ensureUnreachable()
+}

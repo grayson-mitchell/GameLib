@@ -12,7 +12,6 @@ import { existsSync } from 'graceful-fs'
 import { basename } from 'node:path'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import { checkConnectivityNow } from 'backend/connectivityNow'
-import { readSteamWantsOfflineMode } from './bridge/steamOfflineMode'
 import { sendGameStatusUpdate } from 'backend/utils'
 import { isBridgeBottleReady, getBridgeBottleSettings } from './bridgeBottle'
 import { getBottleDir } from 'backend/enginewine/twin'
@@ -24,19 +23,20 @@ import {
   drmStepError
 } from './bridge/drm/steamclientLayerMode'
 import {
+  steambridgeHelperEnsure,
   steambridgePlaceShim,
   steambridgeResolveLaunchExe
 } from './session/bridgeShims'
 import {
+  parseHelperEnsureReply,
   parsePlaceShimReply,
-  parseResolveLaunchExeReply
+  parseResolveLaunchExeReply,
+  type HelperEnsureReply
 } from './session/bridgeReplies'
-import { ensureBridgeHelperReady } from './bridge/helperProcess'
 import {
   createOtherSessionGuard,
   createSteamInstallAppRun
 } from './bridge/otherSessionPlaying'
-import { createBridgeWaitNotice } from './bridgeWaitNotice'
 import { writeBridgeConfig } from './bridge/bridgeConfig'
 import {
   readBridgeVerdict,
@@ -107,47 +107,24 @@ async function otherSessionBlocksDrmLaunch(
 }
 
 /**
- * The one helper-readiness seam of a bridged Play: the wait notice, the offline-by-choice read, the
- * other-session guard and `ensureBridgeHelperReady`, in the order the launch has always made them. It
- * is the unit the `helper_ready` oracle records and the Rust `steambridge_helper_ensure` op replaces
- * (96-17). `offline` is the Play's own connectivity reading (G25): a launch with no network goes ahead
- * whatever Steam's own offline setting says.
+ * The one helper-readiness seam of a bridged Play: one `steambridge_helper_ensure` call. Rust makes the helper
+ * ready (the bounded Steam wait and its in-app notice, the offline-by-choice read, the other-session guard, the
+ * spawn and the probe) and sends the setup frames for a Steam-state cause itself (96-17). `offline` is the Play's
+ * own connectivity reading (G25), sent as it is: a launch with no network goes ahead whatever Steam's own offline
+ * setting says. The answer is narrowed fail closed (`parseHelperEnsureReply`): a rejection (`not-macos`,
+ * `shutting-down`, a spawn's `helper:*` word) or an unreadable reply is `unreachable`, and the launch does not go
+ * ahead. The reply carries the launch secret for the cfg write until 96.2; nothing here logs it (T-96-34).
  *
  * @public consumed by the helper_ready oracle
  */
 export async function ensureLaunchHelperReady(
   steamGame: SteamGameHandle,
   offline: boolean
-): Promise<Awaited<ReturnType<typeof ensureBridgeHelperReady>>> {
-  // 261027-aue: InitFlat fails fast while Steam is quit or signing in, so the
-  // helper layer waits (bounded) for it -- tell the user, who would
-  // otherwise see up to a minute of silence after pressing Play. The notice
-  // is in-app (a system notification was never seen) and is retracted the
-  // moment the hold ends, whether the game launches or the Steam dialog takes
-  // over. A launch that never waits pushes nothing.
-  const waitNotice = createBridgeWaitNotice(steamGame)
-  try {
-    return await ensureBridgeHelperReady(steamGame.deps, steamGame.appId, {
-      onWaitingForSteam: (cause) => waitNotice.begin(cause),
-      // Round 3: Steam holds the account but is not logged on. Offline mode
-      // by choice (loginusers.vdf WantsOfflineMode) and a launch with no
-      // network go ahead; otherwise Steam was signed out ("Logged In
-      // Elsewhere") and the launch holds. An unreadable file keeps the old
-      // rule and launches.
-      steamOfflineByChoice: async () =>
-        offline ||
-        (await readSteamWantsOfflineMode(
-          steamGame.deps,
-          steamGame.deps.paths.userHome
-        )) !== false,
-      // Before every real-AppID helper spawn: its InitFlat registers "playing" past Mac Steam's
-      // own prompt, and with another session playing the CM logs one session off.
-      checkOtherSessionPlaying: createLaunchOtherSessionGuard(steamGame)
-    })
-  } finally {
-    // Not awaited: the launch must not wait on a notice. `end` never rejects.
-    void waitNotice.end()
-  }
+): Promise<HelperEnsureReply> {
+  return steambridgeHelperEnsure(steamGame.deps, {
+    appId: steamGame.appId,
+    offline
+  }).then(parseHelperEnsureReply, parseHelperEnsureReply)
 }
 
 export async function launchBridgeGameBody(
@@ -573,7 +550,7 @@ export async function launchBridgeGameBody(
 
   // D-51-09 (Task 2): a title that imports nothing from
   // steam_api(64)?.dll at all has nothing for the bridge helper to
-  // interpose on -- skip ensureBridgeHelperReady/writeBridgeConfig
+  // interpose on -- skip the helper ensure and writeBridgeConfig
   // entirely and launch directly (mirrors there being no helper to spawn
   // for a no-steam-api install in the first place).
   if (
@@ -611,7 +588,7 @@ export async function launchBridgeGameBody(
     // 261027-aue: a Steam-state cause is about Steam, not this game's bridge:
     // do not poison the session (the next Play retries the bridge) and do
     // not offer the bottled-Steam fallback. The setup message itself was
-    // already sent by ensureBridgeHelperReady for these statuses.
+    // already sent by Rust's helper ensure for these statuses.
     // 'other-session-playing' is the same kind of cause (about the account, not
     // the bridge); nothing was spawned, and the message below is its only dialog.
     const steamStateCause =
