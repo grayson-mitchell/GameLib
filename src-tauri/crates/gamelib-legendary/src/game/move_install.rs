@@ -7,8 +7,8 @@
 //! the library entry, the installed record, and `legendary move <app> <dirname> --skip-move`) and answers `{ status:
 //! "done" }`. The renderer is sent `progressUpdate` messages with status `moving` while rsync or robocopy runs.
 //!
-//! The first line, `Moving <title> to <path>`, is logged under the GOG prefix: the TS copied it from the GOG manager
-//! and the golden records it so (copied quirk, D-15).
+//! The first line, `Moving <title> to <path>`, is logged under the Legendary prefix (the TS copied it from the GOG
+//! manager and logged it as GOG's; `golden/move/deltas.json`, `legendary-move-logs-under-legendary`).
 //!
 //! **D-30**: the old folder is removed through `gamelib-safety`, not `rm -rf` (`golden/move/deltas.json`,
 //! `move-old-folder-delete-through-safety`). What the safety request can see in 91 is the legendary installs
@@ -79,11 +79,7 @@ pub async fn move_install(
     new_install_path: &str,
 ) -> Result<Status, String> {
     let game = game_view(ctx, app_name).map_err(|_| FAILED.to_string())?;
-    ctx.log_as(
-        Prefix::Gog,
-        Level::Info,
-        &format!("Moving {} to <path>", game.title),
-    );
+    ctx.log(Level::Info, &format!("Moving {} to <path>", game.title));
 
     // What the delete may not take: the user's home, the app's own folder, the other legendary installs. The mover
     // adds the destination and the folder the user chose.

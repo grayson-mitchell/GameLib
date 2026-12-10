@@ -30,6 +30,9 @@
 //!   destination and the folder `move --skip-move` is given are posix; Rust builds them for the target platform, and
 //!   the replay compares the win32 form ([`win32_rewrite`]).
 //!
+//! - `legendary-move-logs-under-legendary` (D-48 D): the first line `Moving <title> to <path>` is logged under the
+//!   Legendary prefix where the TS (copied from GOG) used the GOG prefix; the replay maps that one prefix.
+//!
 //! Each comparison is proved able to fail by editing a copy of a case (82 D-05).
 
 use std::path::{Path, PathBuf};
@@ -506,9 +509,14 @@ fn expected_logs(
             scrub_paths(&golden, &paths)
         };
         let is_finished = text.starts_with("Finished Moving ");
+        // `legendary-move-logs-under-legendary`: the TS logged `Moving <title> to <path>` under the GOG prefix.
+        let prefix = match line["prefix"].as_str().unwrap_or("") {
+            "Gog" if text.starts_with("Moving ") => "Legendary",
+            other => other,
+        };
         out.push((
             line["level"].as_str().ok_or("a log's level")?.to_string(),
-            line["prefix"].as_str().unwrap_or("").to_string(),
+            prefix.to_string(),
             text,
         ));
         if is_finished && rm_failed {
@@ -1053,7 +1061,7 @@ fn a_planted_mismatch_in_any_part_of_a_case_fails_the_replay() {
         (
             "a log line's prefix",
             vec!["logs", "0", "prefix"],
-            text("Legendary"),
+            text("Backend"),
         ),
         (
             "the installed set of the library state",
@@ -1445,6 +1453,7 @@ fn deltas_names_the_replay_differences() {
     assert_eq!(
         keys,
         [
+            "legendary-move-logs-under-legendary",
             "move-folder-without-a-name-is-no-install-path",
             "move-logs-name-no-path",
             "move-old-folder-delete-through-safety",
