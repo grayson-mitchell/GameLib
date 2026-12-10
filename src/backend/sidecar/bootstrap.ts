@@ -214,11 +214,6 @@ import { createSpawnAsync } from '../spawnAsync'
 import { createQuitHandler } from '../quitHandler'
 import { tOrFallback } from '../i18nFallback'
 import { createDownloadQueue } from '../downloadmanager/downloadqueue'
-import {
-  createBridgeHelperRegistry,
-  DEFAULT_STEAM_WAIT_SCHEDULE
-} from '../storeManagers/steam/bridge/helperRegistry'
-import { createSteamApiPinResolver } from '../storeManagers/steam/bridge/steamApiPin'
 import { createSteamSessionShim } from '../storeManagers/steam/session/sessionShim'
 import { steambridgeHelperHosting } from '../storeManagers/steam/session/bridgeShims'
 import { parseHelperHostingReply } from '../storeManagers/steam/session/bridgeReplies'
@@ -276,7 +271,6 @@ export const BOOT_STEP_NAMES = [
   'sign-in-probe-state',
   'steam-session-state',
   'steam-anonymous-client',
-  'bridge-helper-registry',
   'stores',
   'config',
   'secret-vault',
@@ -424,12 +418,6 @@ function requireSteamProcesses(state: BootState): SteamProcesses {
   return steamProcesses
 }
 
-function requireBridgeHelpers(state: BootState): BootServices['bridgeHelpers'] {
-  const { bridgeHelpers } = state.services
-  if (!bridgeHelpers) throw new Error('bridge-helper-registry step has not run')
-  return bridgeHelpers
-}
-
 function requireHost(state: BootState): HostServices {
   const { host } = state.services
   if (!host) throw new Error('host-services step has not run')
@@ -507,7 +495,6 @@ function requireServices(state: BootState): BootServices {
     signInProbe,
     steamSession,
     anonymousClient,
-    bridgeHelpers,
     steamBottle,
     steamUser,
     loginWindowSeam
@@ -546,7 +533,6 @@ function requireServices(state: BootState): BootServices {
     !signInProbe ||
     !steamSession ||
     !anonymousClient ||
-    !bridgeHelpers ||
     !steamBottle ||
     !steamUser ||
     !loginWindowSeam
@@ -586,7 +572,6 @@ function requireServices(state: BootState): BootServices {
         'signInProbe',
         'steamSession',
         'anonymousClient',
-        'bridgeHelpers',
         'steamBottle',
         'steamUser',
         'loginWindowSeam'
@@ -628,7 +613,6 @@ function requireServices(state: BootState): BootServices {
     signInProbe,
     steamSession,
     anonymousClient,
-    bridgeHelpers,
     steamBottle,
     steamUser,
     loginWindowSeam
@@ -1486,28 +1470,6 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
       }
     },
     {
-      name: 'bridge-helper-registry',
-      // Builds the one bridge-helper registry of this boot (D-05, D-66.3-14): the per-appId helper
-      // map and the exit teardown. Construction spawns nothing and installs no listener (the
-      // process 'exit' teardown is added on the first spawn). The wait schedule, helper path and
-      // spawn env are the production values; a test hands the boot a prebuilt registry. Quick
-      // 261117-ubb: the pinned-dylib resolver is still inert here -- the first rustInvoke is issued
-      // only from a bridge launch, bounded at 10 s, never at boot (exit contract).
-      run: (ctx, _io, state) => {
-        state.services.bridgeHelpers =
-          prebuilt.bridgeHelpers ??
-          createBridgeHelperRegistry({
-            steamWaitSchedule: DEFAULT_STEAM_WAIT_SCHEDULE,
-            helperPath: () => ctx.paths.steamBridgeHelperPath,
-            spawnEnv: () => process.env,
-            resolveSteamApiDylib: createSteamApiPinResolver({
-              requestRustInvoke: requireHost(state).requestRustInvoke,
-              isMac
-            })
-          })
-      }
-    },
-    {
       name: 'stores',
       // Builds every store family against ONE per-boot registry (66.1 plan 25, A3); that registry
       // is what the name-keyed store RPC handlers resolve through. Store construction opens no
@@ -1967,7 +1929,6 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
           signInProbe,
           steamSession,
           anonymousClient,
-          bridgeHelpers,
           steamBottle,
           steamUser,
           loginWindowSeam
@@ -1997,7 +1958,6 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
           !signInProbe ||
           !steamSession ||
           !anonymousClient ||
-          !bridgeHelpers ||
           !steamBottle ||
           !steamUser ||
           !loginWindowSeam
@@ -2050,7 +2010,6 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
           signIn: signInProbe,
           steamSession,
           anonymousClient,
-          bridgeHelpers,
           steamBottle,
           steamUser,
           loginWindowSeam
