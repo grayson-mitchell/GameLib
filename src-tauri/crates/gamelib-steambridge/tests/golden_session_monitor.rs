@@ -95,11 +95,19 @@ const SESSION_MONITOR_FLOOR: usize = 45;
 // STAGE CONSTANTS BEGIN: the only block that differs between the three tasks' commits (96.2-03 grew the replayed set
 // task by task); the end state is what stands.
 
-/// The cases this file replays: 32.
+/// The cases this file replays: 40.
 const REPLAYED: &[&str] = &[
     "all-exit-stops-once",
     "bridge-start-match-exit",
+    "deadline-cancelled-by-first-match",
+    "deadline-cancelled-launch-error",
+    "deadline-cancelled-launcher-exited",
+    "deadline-fired-unknown-key-ignored",
+    "deadline-fires-after-onstopped-uses-the-armed-selection",
     "deadline-fires-and-stops-the-session",
+    "deadline-kill-fails-effects-go-on",
+    "deadline-monitor-unavailable-stands-down",
+    "deadline-superseded-by-a-new-arm",
     "empty-listing-stays-starting",
     "install-outside-bottle-starts-nothing",
     "launcher-exit-with-a-failed-listing-counts-as-no-match",
@@ -131,19 +139,8 @@ const REPLAYED: &[&str] = &[
     "windows-path-form-matches-case-insensitively",
 ];
 
-/// The cases of the family that wait on a later plan, with the plan that replays each: 13.
+/// The cases of the family that wait on a later plan, with the plan that replays each: 5.
 const PENDING: &[(&str, &str)] = &[
-    ("deadline-cancelled-by-first-match", "96.2-05"),
-    ("deadline-cancelled-launch-error", "96.2-05"),
-    ("deadline-cancelled-launcher-exited", "96.2-05"),
-    ("deadline-fired-unknown-key-ignored", "96.2-05"),
-    (
-        "deadline-fires-after-onstopped-uses-the-armed-selection",
-        "96.2-05",
-    ),
-    ("deadline-kill-fails-effects-go-on", "96.2-05"),
-    ("deadline-monitor-unavailable-stands-down", "96.2-05"),
-    ("deadline-superseded-by-a-new-arm", "96.2-05"),
     (
         "stop-bottle-stop-fails-still-stops-helper-and-monitor",
         "96.2-06",
@@ -154,32 +151,34 @@ const PENDING: &[(&str, &str)] = &[
     ("stop-with-nothing-running-answers-false", "96.2-06"),
 ];
 
-/// How many pending cases each plan takes: the launch deadline (96.2-05) and Stop (96.2-06).
-const PENDING_BY_PLAN: [(&str, usize); 2] = [("96.2-05", 8), ("96.2-06", 5)];
+/// How many pending cases each plan takes: Stop (96.2-06).
+const PENDING_BY_PLAN: [(&str, usize); 1] = [("96.2-06", 5)];
 
 /// Every op the replayed cases record, with the number of steps recorded for it.
-const OPS: [(&str, usize); 11] = [
+const OPS: [(&str, usize); 13] = [
     ("start", 33),
-    ("tick", 81),
-    ("launcherExited", 4),
+    ("tick", 82),
+    ("launcherExited", 6),
     ("phase", 13),
     ("stop", 2),
     ("stopAll", 1),
-    ("holdRecord", 1),
-    ("select", 1),
-    ("arm", 1),
-    ("startMonitor", 1),
-    ("fire", 1),
+    ("holdRecord", 9),
+    ("select", 9),
+    ("arm", 10),
+    ("startMonitor", 5),
+    ("fire", 10),
+    ("cancel", 3),
+    ("bind", 1),
 ];
 
 /// The steps replayed: all of the replayed cases' steps.
-const STEPS_REPLAYED: usize = 139;
+const STEPS_REPLAYED: usize = 184;
 
 // STAGE CONSTANTS END
 
 /// The monitor ops across the whole family, pending cases included: `start` 33, `tick` 86, `launcherExited` 6, `phase`
 /// 13, `stop` 7 (five of them the Stop cases'), `stopAll` 1. The deadline rig's own ops (`holdRecord`, `select`, `arm`,
-/// `startMonitor`, `fire`, `cancel`, `bind`) are 96.2-05's and are not counted here.
+/// `startMonitor`, `fire`, `cancel`, `bind`) are all replayed and counted in [`OPS`].
 const FAMILY_OPS: [(&str, usize); 6] = [
     ("start", 33),
     ("tick", 86),
@@ -996,6 +995,46 @@ fn a_tampered_deadline_effect_fails_the_replay_naming_the_case() {
             .pop();
     });
     assert!(frame.iter().any(|m| m.contains("emits")), "{frame:?}");
+}
+
+#[test]
+fn a_tampered_cancel_supersede_or_unknown_key_fails_the_replay_naming_the_case() {
+    // A second cancel of one deadline that the recording says reached the engine: the Rust makes no such call.
+    let second = tampered("deadline-cancelled-launcher-exited", |v| {
+        v["steps"][5]["rust"] = json!([{
+            "channel": "engine_deadline_cancel",
+            "args": [{ "key": SESSION_APP, "reason": "first-match" }],
+            "reply": true,
+        }]);
+    });
+    assert!(
+        second
+            .iter()
+            .all(|m| m.contains(&id_of("deadline-cancelled-launcher-exited"))),
+        "{second:?}"
+    );
+    assert!(
+        second.iter().any(|m| m.contains("engine_deadline_cancel")),
+        "{second:?}"
+    );
+    // A superseded deadline the recording still calls armed.
+    let superseded = tampered("deadline-superseded-by-a-new-arm", |v| {
+        v["steps"][3]["result"]["deadlines"][0]["state"] = json!("armed");
+    });
+    assert!(
+        superseded.iter().any(|m| m.contains("deadlines")),
+        "{superseded:?}"
+    );
+    // A fire that does reach an armed deadline runs effects the recording does not hold.
+    let reached = tampered("deadline-fired-unknown-key-ignored", |v| {
+        v["steps"][3]["input"]["key"] = json!(SESSION_APP);
+    });
+    assert!(
+        reached
+            .iter()
+            .any(|m| m.contains("the recording holds no further call")),
+        "{reached:?}"
+    );
 }
 
 #[test]
