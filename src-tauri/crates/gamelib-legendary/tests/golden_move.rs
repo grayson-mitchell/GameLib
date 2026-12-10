@@ -21,6 +21,8 @@
 //! - `move-windows-robocopy-exit-code-is-read-by-its-bits` (D-48 D): the TS read robocopy's code inverted and answered
 //!   done whatever it was; Rust reads it by its bits (below 8 done, 8 and up an error with the new path unrecorded),
 //!   and the replay rewrites the code-0 case's log and the code-8 case's answer ([`robocopy_deltas`]);
+//! - `move-windows-robocopy-copies-without-purging` (D-48 D): the TS passed `/MIR`, which purges the destination; Rust
+//!   passes `/E`, and the replay rewrites that one argument of every robocopy case;
 //! - `move-windows-destination-is-win32` (G-91-1 G2): the six `windows` cases were recorded on a POSIX host, so their
 //!   destination and the folder `move --skip-move` is given are posix; Rust builds them for the target platform, and
 //!   the replay compares the win32 form ([`win32_rewrite`]).
@@ -629,6 +631,8 @@ impl Win32Rewrite {
 /// - `move-windows-robocopy-exit-code-is-read-by-its-bits`: the code-0 case logged an error where Rust logs
 ///   `Finished Moving`; the code-8 case (synthetic, no robocopy ran) answered done and recorded the new path, where Rust
 ///   answers `robocopy exited with code 8`, logs it twice, calls legendary not at all and leaves the library as it was.
+///
+/// - `move-windows-robocopy-copies-without-purging`: the recorded `/MIR` is `/E`.
 fn robocopy_deltas(golden: &Json) -> Json {
     let top = golden.to_value();
     let spawn = &top["input"]["spawnScript"][0];
@@ -648,6 +652,13 @@ fn robocopy_deltas(golden: &Json) -> Json {
         return golden.clone();
     };
     let mut out = golden.clone();
+    if top["spawnCalls"][0]["args"][3] == "/MIR" {
+        out = planted(
+            &out,
+            &["spawnCalls", "0", "args", "3"],
+            Json::Str("/E".to_string()),
+        );
+    }
     if code == 0 && logs[1]["level"] == "error" && logs[1]["text"] == "Error: " {
         out = planted(
             &out,
@@ -1115,6 +1126,12 @@ fn a_planted_mismatch_in_the_other_branches_fails_the_replay() {
             "the code-0 case's Finished Moving line",
         ),
         (
+            "move--windows--robocopy-code-1-logs-finished-moving",
+            vec!["spawnCalls", "0", "args", "3"],
+            text("/PURGE"),
+            "the robocopy copy flag",
+        ),
+        (
             "move--windows--robocopy-code-8-is-still-done",
             vec!["calls", "0", "result", "status"],
             text("error"),
@@ -1387,6 +1404,7 @@ fn deltas_names_the_replay_differences() {
             "move-old-folder-delete-through-safety",
             "move-start-failure-text",
             "move-windows-destination-is-win32",
+            "move-windows-robocopy-copies-without-purging",
             "move-windows-robocopy-exit-code-is-read-by-its-bits"
         ]
     );
@@ -1419,6 +1437,13 @@ fn deltas_names_the_replay_differences() {
             bits.contains(word),
             "the exit-code delta does not say {word}"
         );
+    }
+    let purge = deltas
+        .get("move-windows-robocopy-copies-without-purging")
+        .and_then(Json::as_str)
+        .unwrap();
+    for word in ["/MIR", "/E", "/MOVE", "D-44", "D-48"] {
+        assert!(purge.contains(word), "the purge delta does not say {word}");
     }
     for (key, value) in deltas.iter() {
         assert!(

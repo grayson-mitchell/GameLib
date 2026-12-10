@@ -12,6 +12,10 @@
 //!   another install is refused and nothing is deleted;
 //! - a delete the safety check refuses leaves the old folder and the move is still done, with one fixed warning.
 //!
+//! The Windows mover runs against a fake `robocopy` (a shell script that does what robocopy's flags document), because
+//! the real one is Windows only; it proves what the mover's argv does to real files, not robocopy itself (the live
+//! check is Phase 99's, D-44).
+//!
 //! When `rsync` is absent the move runs the `mv -f` branch and that is asserted instead; a rsync-only test prints
 //! why it is skipped. A child is the system's `rsync` or `mv`, so the file is unix only.
 #![cfg(unix)]
@@ -29,10 +33,12 @@ use gamelib_launch::move_install::{
     move_on_unix, removal_request, Known, LaunchMover, MoveInput, MoveOutcome, MoveSink,
     MoveSpawner, Outcome, Reason, RemovalGuard, Tri,
 };
+use gamelib_launch::move_install::{move_on_windows, MoveFuture, OnData, RunOutcome, StartFailure};
 use gamelib_log::{Level, Prefix};
 use gamelib_proc::SpecProcRunner;
 use gamelib_testutil::{make_dir_link, require_link, LinkKind};
 use serde_json::Value;
+use std::time::Duration;
 
 #[derive(Default)]
 struct Recorded {
@@ -379,4 +385,151 @@ fn a_move_that_failed_keeps_the_old_folder() {
     assert!(tree.old.join("Game.sh").is_file());
     assert!(tree.old.join("data").join("pak0.bin").is_file());
     assert!(tree.outside_file.is_file());
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The Windows mover over a fake robocopy (D-48 D)
+// ---------------------------------------------------------------------------------------------------------
+
+/// A miniature robocopy: `<src> <dst> [/MOVE] [/MIR] [/E] ...`. The destination arrives in win32 form, which the script
+/// turns back into a path. `/MIR` purges what the source does not have, as the real flag does; `/MOVE` removes the
+/// source; `/E` alone copies and purges nothing. It prints a half-way progress line and exits 1 (files copied).
+const FAKE_ROBOCOPY: &str = r#"#!/bin/sh
+src="$1"
+dst=$(printf '%s' "$2" | tr '\\' '/')
+shift 2
+mir=0
+mv=0
+for flag in "$@"; do
+  case "$flag" in
+    /MIR) mir=1 ;;
+    /MOVE) mv=1 ;;
+  esac
+done
+mkdir -p "$dst"
+if [ "$mir" = 1 ]; then rm -rf "$dst"/* "$dst"/.[!.]*; fi
+cp -R "$src"/. "$dst"/
+if [ "$mv" = 1 ]; then rm -rf "$src"; fi
+printf '  50%%\r'
+printf '%s' "$dst/pak0.bin"
+exit 1
+"#;
+
+/// The production mover with `robocopy` answered by [`FAKE_ROBOCOPY`].
+struct FakeRobocopyMover {
+    inner: LaunchMover,
+    script: PathBuf,
+}
+
+impl FakeRobocopyMover {
+    fn new(rig: &Rig) -> FakeRobocopyMover {
+        let script = rig.root().join("fake-robocopy.sh");
+        fs::write(&script, FAKE_ROBOCOPY).unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+        FakeRobocopyMover {
+            inner: mover(rig),
+            script,
+        }
+    }
+}
+
+impl MoveSpawner for FakeRobocopyMover {
+    fn probe<'a>(
+        &'a self,
+        command: &'a str,
+        args: &'a [String],
+        timeout: Duration,
+    ) -> MoveFuture<'a, Result<RunOutcome, StartFailure>> {
+        self.inner.probe(command, args, timeout)
+    }
+
+    fn spawn<'a>(
+        &'a self,
+        command: &'a str,
+        args: &'a [String],
+        on_data: Option<OnData>,
+    ) -> MoveFuture<'a, Result<RunOutcome, StartFailure>> {
+        assert_eq!(command, "robocopy");
+        let script = self.script.to_str().unwrap();
+        self.inner.spawn(script, args, on_data)
+    }
+
+    fn check_removal<'a>(
+        &'a self,
+        request: &'a gamelib_safety::wire::Request,
+    ) -> MoveFuture<'a, gamelib_safety::wire::Reply> {
+        self.inner.check_removal(request)
+    }
+
+    fn remove_tree<'a>(
+        &'a self,
+        request: &'a gamelib_safety::wire::Request,
+    ) -> MoveFuture<'a, gamelib_safety::wire::RemoveReply> {
+        self.inner.remove_tree(request)
+    }
+}
+
+/// The move the fake robocopy sees: the same install, the mover's real argv.
+fn windows_move(rig: &Rig, tree: &Tree) -> (MoveOutcome, PathBuf) {
+    let guard = guard(rig, Vec::new());
+    let recorded = Arc::new(Recorded::default());
+    let sink: Arc<dyn MoveSink> = recorded;
+    let mover = FakeRobocopyMover::new(rig);
+    let got = block_on(move_on_windows(&mover, &sink, &input(tree, &guard))).unwrap();
+    (got, tree.new_base.join("Oracle"))
+}
+
+/// D-48 D, the prohibition: a file already in the destination that the install does not have survives the move. The
+/// control runs the same fake with `/MIR`, which purges it, so the survival is the argv's doing.
+#[test]
+fn a_windows_move_never_deletes_a_file_the_destination_already_holds() {
+    let rig = Rig::new();
+    let tree = build_tree(&rig);
+    let destination = tree.new_base.join("Oracle");
+    fs::create_dir_all(destination.join("saves")).unwrap();
+    fs::write(
+        destination.join("saves").join("slot1.sav"),
+        "the user's own\n",
+    )
+    .unwrap();
+    fs::write(destination.join("notes.txt"), "kept\n").unwrap();
+
+    let (got, _) = windows_move(&rig, &tree);
+
+    // The destination as the mover answers it is win32 text; the files are where the unix form says.
+    assert!(
+        matches!(got, MoveOutcome::Done { .. }),
+        "a robocopy exit of 1 is done: {got:?}"
+    );
+    assert!(destination.join("saves").join("slot1.sav").is_file());
+    assert!(destination.join("notes.txt").is_file());
+    // What the install brought arrived, and the fake removed the source as /MOVE says.
+    assert!(destination.join("data").join("pak0.bin").is_file());
+    assert!(destination
+        .join("data")
+        .join("nested")
+        .join("deep.txt")
+        .is_file());
+    assert!(!tree.old.exists(), "/MOVE removes the source");
+
+    // Control: the old argv would have purged both.
+    let control = Rig::new();
+    let tree = build_tree(&control);
+    let destination = tree.new_base.join("Oracle");
+    fs::create_dir_all(&destination).unwrap();
+    fs::write(destination.join("notes.txt"), "lost\n").unwrap();
+    let script = FakeRobocopyMover::new(&control).script;
+    let status = std::process::Command::new(&script)
+        .arg(&tree.old)
+        .arg(&destination)
+        .args(["/MOVE", "/MIR", "/NJH", "/NJS", "/NDL"])
+        .output()
+        .unwrap()
+        .status;
+    assert_eq!(status.code(), Some(1));
+    assert!(
+        !destination.join("notes.txt").exists(),
+        "the control did not purge: the fake cannot tell /MIR from /E"
+    );
 }

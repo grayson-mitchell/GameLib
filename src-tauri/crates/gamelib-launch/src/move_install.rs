@@ -21,10 +21,11 @@
 //! names the reason category. The move still answers done with the new path, as the TS ignored `rm`'s result.
 //! Nothing in this file deletes a path itself.
 //!
-//! Windows: `robocopy /MOVE /MIR /NJH /NJS /NDL`. Robocopy moves the folder itself, so no delete step follows. Its exit
+//! Windows: `robocopy /MOVE /E /NJH /NJS /NDL`. Robocopy moves the folder itself, so no delete step follows. Its exit
 //! code is read by its bits (D-48 D, `golden/move/deltas.json` `move-windows-robocopy-exit-code-is-read-by-its-bits`):
 //! below 8 is a move that worked, 8 and up answers an error and the new path is not recorded. The TS read it inverted
-//! and answered done whatever robocopy did.
+//! and answered done whatever robocopy did. The TS also passed `/MIR`, which purges the destination's files the install
+//! does not have; `/E` copies the subfolders and purges nothing (`move-windows-robocopy-copies-without-purging`).
 //!
 //! No log line names a path (Prohibition 1): the folders in a line are `<path>`.
 
@@ -574,7 +575,7 @@ pub async fn move_on_windows(
         install_path,
         destination.as_str(),
         "/MOVE",
-        "/MIR",
+        "/E",
         "/NJH",
         "/NJS",
         "/NDL",
@@ -1397,6 +1398,44 @@ mod tests {
                 matches!(&calls[1], MoveCall::Spawn { command, args } if command == "mv" && args == &["-f", "/old/app", "/new/app"])
             );
             assert_eq!(calls.len(), 2);
+        }
+    }
+
+    /// D-48 D: the argv copies the subfolders and has no purge flag, so a file already in the destination that the install
+    /// does not have survives (the TS passed `/MIR`).
+    #[test]
+    fn the_robocopy_argv_copies_with_e_and_never_purges() {
+        let guard = guard();
+        let sink: Arc<dyn MoveSink> = Arc::new(Recorded::default());
+        let mover = ScriptedMover::new().spawning(ScriptedRun::exiting(Some(1)));
+        block_on(move_on_windows(
+            &mover,
+            &sink,
+            &input(&guard, Some("/old/app")),
+        ))
+        .unwrap();
+        let calls = mover.calls();
+        let [MoveCall::Spawn { command, args }] = calls.as_slice() else {
+            panic!("one robocopy run expected: {calls:?}")
+        };
+        assert_eq!(command, "robocopy");
+        assert_eq!(
+            args,
+            &[
+                "/old/app",
+                "\\new\\app",
+                "/MOVE",
+                "/E",
+                "/NJH",
+                "/NJS",
+                "/NDL"
+            ]
+        );
+        for purge in ["/MIR", "/PURGE", "/mir"] {
+            assert!(
+                !args.iter().any(|a| a.eq_ignore_ascii_case(purge)),
+                "{purge}"
+            );
         }
     }
 
