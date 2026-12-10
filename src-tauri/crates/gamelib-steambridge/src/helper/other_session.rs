@@ -287,6 +287,12 @@ impl LaunchGuard {
     }
 }
 
+/// The per-launch guard of one ensure call (`createOtherSessionGuard`): the name the readiness machine wires
+/// (96-13). Call it once per ensure call, never to share state across launches.
+pub fn launch_guard(app_id: &str) -> LaunchGuard {
+    LaunchGuard::new(app_id)
+}
+
 /// A named failure of the kick: logged once, and the caller must NOT launch.
 fn kick_failed(reason: &str, detail: &str) -> Result<KickResult, String> {
     log::warn!("Steam play-here: could not clear the other session ({reason}){detail}");
@@ -650,6 +656,19 @@ mod tests {
         // The settle is spent: a later clear pays nothing.
         locked(&fake.replies).push_back(out(CLEAR));
         assert_eq!(guard.check(&ctx), OtherSessionVerdict::Clear);
+        assert_eq!(clock.slept(), vec![2_000]);
+    }
+
+    #[test]
+    fn launch_guard_is_a_fresh_guard_per_call() {
+        let (ctx, _, clock) = ctx_over(vec![out(SIGNED_OUT), out(CLEAR), out(CLEAR), out(CLEAR)]);
+        let mut first = launch_guard("9100016");
+        let _ = first.check(&ctx);
+        // A second launch's guard has not seen the signed-out reading: no settle.
+        let mut second = launch_guard("9100016");
+        assert_eq!(second.check(&ctx), OtherSessionVerdict::Clear);
+        assert!(clock.slept().is_empty());
+        assert_eq!(first.check(&ctx), OtherSessionVerdict::Clear);
         assert_eq!(clock.slept(), vec![2_000]);
     }
 
