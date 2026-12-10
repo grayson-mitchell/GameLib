@@ -115,7 +115,7 @@ interface ScheduleRow {
  * Rows are added by the plan that creates the survivor, in the same commit. Each row needs its file,
  * name, shape and callers; shims and resolvers a channel; twins and views a vectors test.
  */
-/** The non-test importers of `src/backend/login/loginWindowSeam.ts` (94-04): the boot, the OAuth flows, the test services and the legendary oracle login rig (91.1-04; it goes with the Epic TypeScript in 91.2) (Humble's three importers and testHumble.ts left with the Humble TS, 94-30). */
+/** The non-test importers of `src/backend/login/loginWindowSeam.ts` (94-04): the boot, the OAuth flows, the test services (the legendary oracle login rig and the Epic `user.ts` left with the Epic TypeScript, 91.2-14) (Humble's three importers and testHumble.ts left with the Humble TS, 94-30). */
 const LOGIN_SEAM_CALLERS: readonly string[] = [
   'src/backend/services/types.ts',
   'src/backend/sidecar/bootstrap.ts',
@@ -124,9 +124,7 @@ const LOGIN_SEAM_CALLERS: readonly string[] = [
   'src/backend/sidecar/oauthLoginCapture.ts',
   'src/backend/sidecar/oauthLoginFlowRegistration.ts',
   'src/backend/storeManagers/gog/user.ts',
-  'src/backend/storeManagers/legendary/user.ts',
   'src/backend/storeManagers/nile/user.ts',
-  'src/backend/testUtils/legendaryOracle/loginWindowRig.ts',
   'src/backend/testUtils/testServices.ts'
 ]
 
@@ -140,14 +138,13 @@ const HUMBLE_SIGN_IN_CALLERS: readonly string[] = [
 /**
  * The non-test importers of `src/backend/humbleshortcuts/shortcuts.ts` (94-22): the renderer handles' module and
  * the five store managers (D-04). The schedule checks a file's callers as a set, so every row of the file lists all
- * of them; the phase that deletes a row is the last caller's owner (steam 90.2, legendary 91, gog, nile and
- * sideload 92).
+ * of them; the phase that deletes a row is the last caller's owner (steam 90.2, gog, nile and sideload 92; the Epic router, whose `games.ts`
+ * predecessor left in 91.2, calls them cross-store like the Steam router).
  */
 const SHORTCUT_RESOLVER_CALLERS: readonly string[] = [
   'src/backend/sidecar/shortcutsResolvers.ts',
   'src/backend/storeManagers/gog/games.ts',
-  'src/backend/storeManagers/legendary/games.ts',
-  // 91.2-11: the Epic router's addShortcuts/removeShortcuts and uninstall post-steps; games.ts leaves with 91.2-14.
+  // 91.2-11: the Epic router's addShortcuts/removeShortcuts and uninstall post-steps (91.2-14 deleted legendary/games.ts).
   'src/backend/storeManagers/legendary/router/legendaryRouterGame.ts',
   'src/backend/storeManagers/nile/games.ts',
   'src/backend/storeManagers/sideload/games.ts',
@@ -194,17 +191,24 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: LOGIN_SEAM_CALLERS,
     deletedBy: 92
   },
-  // The browser user agent helper (94-04, D-03), moved unchanged. Legendary's sign-in flow reads it
-  // until 92. The Rust user agent port (94-17) is pinned to the vectors in the moved test.
+  // The DEV-ONLY Epic cookie-host sweep channel (`devSweepEpicCookieDomain`, D-35-19-15). It imports no Epic TypeScript, so
+  // it survives the Epic TypeScript deletion (91.2-14) and is scheduled here (91.2-29). Its one caller is the sidecar
+  // registration list; it reads the login-window seam, so it goes with the shell cutover in 98, not with the OAuth flows in 92.
+  {
+    name: 'registerDevEpicCookieSweepFlow',
+    file: 'src/backend/sidecar/devEpicCookieSweepRegistration.ts',
+    shape: 'relocated',
+    callers: ['src/backend/sidecar/handlers.ts'],
+    deletedBy: 98
+  },
+  // The browser user agent helper (94-04, D-03), moved unchanged. The Epic sign-in flow that read it
+  // was deleted in 91.2-14; the login-seam registration reads it until 92. The Rust user agent port (94-17) is pinned to the vectors in the moved test.
   {
     name: 'standardBrowserUserAgent',
     file: 'src/backend/login/userAgent.ts',
     shape: 'twin',
     vectors: 'src/backend/login/__tests__/userAgent.test.ts',
-    callers: [
-      'src/backend/sidecar/loginSeamRegistration.ts',
-      'src/backend/storeManagers/legendary/user.ts'
-    ],
+    callers: ['src/backend/sidecar/loginSeamRegistration.ts'],
     deletedBy: 92
   },
   // 94-11, the shortcuts tracer: `shortcutsExists` is a RESOLVER (D-24), not a shim. The path rules, the
@@ -275,10 +279,10 @@ export const SCHEDULE: readonly ScheduleRow[] = [
   },
   // 94-22, the store managers' same-signature resolvers (D-04): they take the `Game` itself (`addShortcuts(deps, game,
   // fromMenu?)`, `removeShortcuts(deps, game)`, `removeNonSteamGame(deps, game)`), pass `notify: false` and keep their
-  // method signatures at the callers: steam/games.ts, gog/games.ts, legendary/games.ts, nile/games.ts,
+  // method signatures at the callers: steam/games.ts, gog/games.ts, nile/games.ts,
   // sideload/games.ts and sideload/library.ts. `addShortcuts` rejects on a partial failure as the TS did, because Rust
   // answers an add that wrote less than was asked with the TS's own message. The last caller's owner deletes them: steam
-  // 90.2, legendary 91, gog, nile and sideload 92.
+  // 90.2, gog, nile and sideload 92 (legendary/games.ts went in 91.2-14; the Epic router calls them like the Steam router).
   {
     name: 'addShortcuts',
     file: 'src/backend/humbleshortcuts/shortcuts.ts',

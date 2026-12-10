@@ -49,6 +49,13 @@
  * `bridge/directLaunchBridge.ts` (97, 90.2-16), which reads the verdict. `steam_pending_adoption` stays 90.2 (its
  * readers are all 90.2 TS) and is listed in `DELETED_IN_PHASE_90_2` for 90.2-25. 82-STATE-OWNERSHIP.md moved with this
  * file in the same commit.
+ *
+ * Amended 2026-12 (Phase 91.2, 91.2-29, D-26, D-42): `legendaryConfigStore` moves 91 -> 92, because the expired-session
+ * flag (the persisted Epic sign-in verdict) stays TS until 92 (D-26) and its registration survives the Epic TypeScript
+ * deletion. The four `legendary_*` caches (`legendary_library`, `legendary_install_info`, `legendary_games_override`,
+ * `legendary_gameinfo`) move 91 -> 91.2 and are listed in `DELETED_IN_PHASE_91_2` (91.2-14 deleted their TS registrations
+ * with the Epic TypeScript; Rust is the sole owner and opens the files, so their `storeTable.json` rows stay in
+ * `EXTRA_ROWS`). 82-STATE-OWNERSHIP.md moved with this file in the same commit.
  */
 import { existsSync, readFileSync } from 'fs'
 import { join } from 'path'
@@ -156,6 +163,20 @@ const DELETED_IN_PHASE_94: ReadonlySet<string> = new Set([
   'humble_steam_appid'
 ])
 
+/**
+ * Mirrors a Phase 91.2 plan has already deleted, on the same terms as `DELETED_IN_PHASE_90_2`. 91.2-14 (2026-12-09): the
+ * four `store_cache/legendary_*` stores (the Epic library, install info, per-game override list and game info caches;
+ * their readers, the Epic TypeScript, are deleted and Rust owns every file), their `storeTable.json` rows in
+ * `EXTRA_ROWS` for the Rust host. `legendaryConfigStore` is also scheduled in the 82 table's original text for 91 but
+ * moved to 92 (D-26: the expired flag stays TS), so it is not listed here and its registration stays.
+ */
+const DELETED_IN_PHASE_91_2: ReadonlySet<string> = new Set([
+  'legendary_library',
+  'legendary_install_info',
+  'legendary_games_override',
+  'legendary_gameinfo'
+])
+
 /** Store (TS name) -> the slice that deletes its TS mirror (82-STATE-OWNERSHIP.md). */
 const SCHEDULE: Readonly<Record<string, number>> = {
   configStore: 98,
@@ -169,7 +190,8 @@ const SCHEDULE: Readonly<Record<string, number>> = {
   gogSyncStore: 92,
   gogPrivateBranches: 92,
   nileConfigStore: 92,
-  legendaryConfigStore: 91,
+  // 91.2-29 (D-26): the expired flag stays TS until 92.
+  legendaryConfigStore: 92,
   sideloadedStore: 92,
   humbleConfigStore: 92,
   downloadManager: 93,
@@ -181,7 +203,7 @@ const SCHEDULE: Readonly<Record<string, number>> = {
   uploadedLogs: 84,
   steam_library: 89,
   gog_library: 92,
-  legendary_library: 91,
+  legendary_library: 91.2,
   nile_library: 92,
   steam_metadata: 97,
   steam_sync: 89,
@@ -196,9 +218,9 @@ const SCHEDULE: Readonly<Record<string, number>> = {
   gog_install_info: 92,
   gog_playtime_sync_queue: 92,
   nile_install_info: 92,
-  legendary_install_info: 91,
-  legendary_games_override: 91,
-  legendary_gameinfo: 91,
+  legendary_install_info: 91.2,
+  legendary_games_override: 91.2,
+  legendary_gameinfo: 91.2,
   humble_library: 94,
   humble_sync: 94,
   humble_revealed: 94,
@@ -386,6 +408,7 @@ describe('TS-mirror deletion schedule (D-19)', () => {
           ...DELETED_IN_PHASE_89,
           ...DELETED_IN_PHASE_90_1,
           ...DELETED_IN_PHASE_90_2,
+          ...DELETED_IN_PHASE_91_2,
           ...DELETED_IN_PHASE_94
         ])
       )
@@ -445,6 +468,26 @@ describe('TS-mirror deletion schedule (D-19)', () => {
       .map(([store]) => store)
       .sort()
     expect(due).toEqual([...DELETED_IN_PHASE_94].sort())
+  })
+
+  it('DELETED_IN_PHASE_91_2 lists every mirror scheduled for 91.2 and no other (91.2-29)', () => {
+    const due = Object.entries(SCHEDULE)
+      .filter(([, phase]) => phase === 91.2)
+      .map(([store]) => store)
+      .sort()
+    expect(due).toEqual([...DELETED_IN_PHASE_91_2].sort())
+  })
+
+  it('every store a Phase 91.2 plan deleted is scheduled for 91.2, has no registration and no documented class, and legendaryConfigStore stays registered until 92 (91.2-29)', () => {
+    expect(DELETED_IN_PHASE_91_2.size).toBe(4)
+    for (const store of DELETED_IN_PHASE_91_2) {
+      expect([store, SCHEDULE[store]]).toEqual([store, 91.2])
+      expect([store, registered.has(store)]).toEqual([store, false])
+      expect([store, DOCUMENTED_CLASSES[store]]).toEqual([store, undefined])
+      expect([store, mirrorExists(store, registered)]).toEqual([store, false])
+    }
+    expect(SCHEDULE['legendaryConfigStore']).toBe(92)
+    expect(registered.has('legendaryConfigStore')).toBe(true)
   })
 
   it('every store a Phase 94 plan deleted is scheduled for 94, has no registration and no documented class, and humbleConfigStore stays registered until 92 (94-30)', () => {

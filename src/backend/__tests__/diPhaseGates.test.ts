@@ -659,7 +659,6 @@ describe('66.4 end state: long tail at zero, census is a test, path shim gone', 
     'src/backend/sidecar/appShellFlowRegistration.ts',
     'src/backend/sidecar/devEpicCookieSweepRegistration.ts',
     'src/backend/sidecar/enrichmentFlowRegistration.ts',
-    'src/backend/sidecar/installedJsonWatcher.ts',
     'src/backend/sidecar/ipcValidation.ts',
     'src/backend/sidecar/outboundHttpRegistry.ts',
     'src/backend/sidecar/runnerAuthFlowRegistration.ts',
@@ -670,7 +669,6 @@ describe('66.4 end state: long tail at zero, census is a test, path shim gone', 
     'src/backend/storeManagers/gog/presence.ts',
     'src/backend/storeManagers/gog/resumeProgress.ts',
     'src/backend/storeManagers/gog/user.ts',
-    'src/backend/storeManagers/legendary/library.ts',
     'src/backend/storeManagers/nile/user.ts',
     'src/backend/storeManagers/steam/bottleProcessMonitor.ts',
     'src/backend/storeManagers/steam/bottledSteam.ts',
@@ -759,7 +757,9 @@ describe('66.4 end state: long tail at zero, census is a test, path shim gone', 
     // Phase 90.1 Plan 26 (2026-12-04) deleted depot/appinfoOrder.ts, depot/sharedRedist.ts and depotRust/jobRegistry.ts
     // with depot/ and depotRust/ (D-08, SC4): 47 -> 44. The same plan deleted depotDecodeErrors.ts and depotErrors.ts by
     // name (D-08, SC4): 44 -> 42.
-    assertAtOrAboveFloor('66.4 owned list', OWNED_66_4.length, 42)
+    // Phase 91.2 Plan 14 (292424bafc) deleted sidecar/installedJsonWatcher.ts and storeManagers/legendary/library.ts with
+    // the Epic TypeScript (D-42); 91.2-29 took their entries out of the list: 42 -> 40.
+    assertAtOrAboveFloor('66.4 owned list', OWNED_66_4.length, 40)
   })
 
   it.each(OWNED_66_4)('%s is absent from the census', (file) => {
