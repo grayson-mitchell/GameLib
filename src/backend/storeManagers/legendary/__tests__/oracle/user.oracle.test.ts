@@ -38,7 +38,7 @@
  * A recorded answer that looks wrong is kept as recorded (D-15, D-20); the SUMMARY lists those.
  * `GAMELIB_WRITE_LEGENDARY_GOLDEN=1` writes goldens and the manifest; the default compares.
  */
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { userInfo } from 'os'
 import { dirname, join } from 'path'
 import { realTurn } from 'backend/testUtils/legendaryOracle/oracleCommon'
@@ -652,175 +652,33 @@ const LOGOUT_CASES: LogoutCase[] = [
   }
 ]
 
-const AUTH_DELETE_ERROR = invented('auth-delete-error', EXIT_1, [
-  'stderr',
-  '[cli] ERROR: could not remove the user data\n'
-])
-const AUTH_DELETE_ABORT = invented(
-  'auth-delete-abort',
-  EXIT_OK,
-  ['stderr', '[cli] INFO: Removing user data...\n'],
-  ['stderr', '[cli] INFO: User data deleted.\n']
-)
-
-/** The runner script of a logout case: per run, `auth --delete` then the fire-and-forget `cleanup`. */
-function logoutScript(c: LogoutCase): RunnerScriptStep[] {
-  const authDelete: string | Transcript =
-    c.authDelete === 'error'
-      ? AUTH_DELETE_ERROR
-      : c.authDelete === 'abort'
-        ? AUTH_DELETE_ABORT
-        : 'auth-delete'
-  return Array.from({ length: c.runs ?? 1 }, () => [
-    { argv: ['auth', '--delete'], transcript: authDelete },
-    { argv: ['cleanup'], transcript: 'cleanup' }
-  ]).flat()
-}
-
-interface Offsets {
-  timeline: number
-  logs: number
-  runnerCalls: number
-  seamCalls: number
-  storeCalls: number
-  notes: number
-  rustInvocations: number
-}
-const ZERO: Offsets = {
-  timeline: 0,
-  logs: 0,
-  runnerCalls: 0,
-  seamCalls: 0,
-  storeCalls: 0,
-  notes: 0,
-  rustInvocations: 0
-}
-
-const runLogoutCase = async (c: LogoutCase): Promise<void> => {
-  const script = logoutScript(c)
-  const runs: Json[] = []
-  await withUserCtx(
-    {
-      platform: c.platform,
-      script,
-      seam: c.seam,
-      setup: ({ put }) => put('user.json', USER_JSON),
-      afterRun: (parts, result, { userJsonPath }) => {
-        // `legendary auth --delete` removes the stored account when it ran to the end.
-        if (
-          parts[0] === 'auth' &&
-          parts[1] === '--delete' &&
-          !result.error &&
-          !result.abort
-        ) {
-          rmSync(userJsonPath, { force: true })
-        }
-      }
-    },
-    async (ctx) => {
-      let from = ZERO
-      for (let run = 1; run <= (c.runs ?? 1); run += 1) {
-        const userJsonBefore = existsSync(ctx.userJsonPath)
-        let threw: string | null = null
-        try {
-          if (c.authDelete === 'abort') {
-            await abortWhileRunning(ctx.rig, 'legendary-logout', () =>
-              LegendaryUser.logout(ctx.deps)
-            )
-          } else {
-            await LegendaryUser.logout(ctx.deps)
-          }
-        } catch (error) {
-          threw = String(error)
-        }
-        await settle()
-        const rec = ctx.rig.record()
-        const logs = rec.logs as unknown[]
-        const runnerCalls = rec.runnerCalls as unknown[]
-        const rustInvocations = rec.rustInvocations as unknown[]
-        const storeCalls = ctx.storeCalls.slice(from.storeCalls)
-        const { kvs, legendary } = ctx.rig.deps.stores
-        runs.push({
-          run,
-          threw,
-          userJson: {
-            before: userJsonBefore,
-            after: existsSync(ctx.userJsonPath)
-          },
-          timeline: ctx.timeline.slice(from.timeline),
-          runnerCalls: runnerCalls.slice(from.runnerCalls),
-          seamCalls: ctx.rig.profile.normaliseValue(
-            ctx.seam.calls.slice(from.seamCalls)
-          ),
-          logs: logs.slice(from.logs),
-          store: {
-            userInfoDeleted: storeCalls.some(
-              (call) =>
-                call.store === 'configStore' &&
-                call.op === 'delete' &&
-                call.key === 'userInfo'
-            ),
-            expiredDeleted: storeCalls.some(
-              (call) =>
-                call.store === 'legendaryConfigStore' &&
-                call.op === 'delete' &&
-                call.key === 'expired'
-            ),
-            cachesCleared: [
-              'installStore',
-              'libraryStore',
-              'gameInfoStore'
-            ].every((name) =>
-              storeCalls.some(
-                (call) => call.store === name && call.op === 'clear'
-              )
-            ),
-            userInfoPresent:
-              kvs.configStore.get_nodefault('userInfo') !== undefined,
-            expiredPresent:
-              legendary.legendaryConfigStore.get_nodefault('expired') !==
-              undefined,
-            cacheEntries:
-              legendary.installStore.entries().length +
-              legendary.libraryStore.entries().length +
-              legendary.gameInfoStore.entries().length
-          },
-          signIn: ctx.notes.slice(from.notes),
-          rustInvocations: rustInvocations.slice(from.rustInvocations)
-        })
-        from = {
-          timeline: ctx.timeline.length,
-          logs: logs.length,
-          runnerCalls: runnerCalls.length,
-          seamCalls: ctx.seam.calls.length,
-          storeCalls: ctx.storeCalls.length,
-          notes: ctx.notes.length,
-          rustInvocations: rustInvocations.length
-        }
-      }
-      ctx.rig.runner?.expectAllConsumed()
-      writeOrCompareGolden(
-        LOGOUT,
-        c.id,
-        withOsUserPlaceholder({
-          case: c.id,
-          platform: c.platform,
-          input: {
-            userAgentFallback: USER_AGENT_FALLBACK[c.platform],
-            seam: c.seam,
-            authDelete: c.authDelete ?? 'ok',
-            runnerScript: script.map(describeStep)
-          },
-          runs
-        })
-      )
-    }
-  )
-}
-
 describe('legendary sign-in and sign-out oracle: logout', () => {
-  it.each(LOGOUT_CASES.map((c) => [c.id, c] as const))('%s', async (_id, c) => {
-    await runLogoutCase(c)
+  // 91.2-10: the TS logout's cleanup run and its Epic cache clear are now the `legendaryCleanup` and `legendaryClearCache` shims (one
+  // rustInvoke call each), so driving `LegendaryUser.logout` no longer records the `cleanup` runner call or the three cache-store
+  // clears the goldens hold. The seventeen goldens stay as the committed reference, and `golden_logout.rs` holds the Rust logout to
+  // them (the TS logout is deleted in 91.2-14).
+  it('the logout cases are retired from compare mode: each golden stays and the Rust replay names them (91.2-10)', () => {
+    // Anti-vacuity: the retired list is the whole logout list and is not empty.
+    expect(LOGOUT_CASES.length).toBeGreaterThanOrEqual(LOGOUT_FLOOR)
+    expect(LOGOUT_CASES.every((c) => c.id.startsWith('logout--'))).toBe(true)
+    const goldenDir = join(RUST_CRATE, 'fixtures', 'golden', LOGOUT)
+    for (const c of LOGOUT_CASES) {
+      expect({
+        id: c.id,
+        golden: existsSync(join(goldenDir, `${c.id}.json`))
+      }).toEqual({ id: c.id, golden: true })
+    }
+    // The Rust replay holds `auth::logout` to them: it names the slice and its case floor.
+    const replay = readFileSync(join(RUST_CRATE, 'golden_logout.rs'), 'utf8')
+    expect(replay).toContain('const SLICE: &str = "logout";')
+    expect(replay).toContain(`const CASE_FLOOR: usize = ${LOGOUT_FLOOR};`)
+    // The TS logout's two Rust-owned steps are the shims.
+    const utils = readFileSync(
+      join(__dirname, ...Array<string>(4).fill('..'), 'utils.ts'),
+      'utf8'
+    )
+    expect(utils).toContain('legendaryClearCache')
+    expect(utils).toContain('legendaryCleanup')
   })
 
   it('has the vacuous-pass guards', () => {
