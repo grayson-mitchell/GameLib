@@ -787,6 +787,19 @@ const SCHEDULE: readonly ScheduleRow[] = [
     wiredIn: '96.2-16',
     deletedBy: 97
   },
+  // 96.2-15 (D-06, Q1): the one pure builder of the `steambridge_launch` payload. The Rust op takes the launch's prepared
+  // inputs as data, and the TS head that prepares them (known fixes, DLL overrides, DRM and overlay staging, engine
+  // selection) stays until 97 moves it, so the payload's builder is 97 residue like the reactions above. New code, and its
+  // caller, `fireBridgeWineLaunch`, arrives with the cutover (96.2-16). `BridgeLaunchOpParts` is a type, so it has no row.
+  {
+    shape: 'residue',
+    name: 'buildBridgeLaunchOpInput',
+    file: `${BRIDGE_DIR}/bridgeLaunchOp.ts`,
+    why: "builds the steambridge_launch payload of every arm (bridge, no-helper, without-Steam, DRM, overlay) from the head's prepared parts, one pure function proven against the wire's strict tuple (D-06, Q1)",
+    usedBy: [],
+    wiredIn: '96.2-16',
+    deletedBy: 97
+  },
   // 90.2-25 (D-08): the install form's two bridge-and-bottle writes, moved unchanged out of installFormIpc.ts (its read,
   // isSteamBottleEligible, is Rust's since 90.2-22). They go with the bottle store they write (96).
   {
