@@ -941,7 +941,8 @@ const STRUCTURALLY_CONTAINED_SUITES = [
   // 94-30: humbleSecretStore.test.ts is deleted with the sidecar's Humble secret store (the secret is Rust's, D-18).
   'importGameEngine.test.ts',
   'installFlows.test.ts',
-  'installedJsonWatcher.test.ts',
+  // 91.2-14: installedJsonWatcher.test.ts is deleted with installedJsonWatcher.ts (Rust's legendary_watch is the only
+  // installed.json watcher); the paragraph on it above is the history of its classification.
   'invokeReturnValueSweep.test.ts',
   'ipcDomainCensus.test.ts',
   'ipcRegistry.test.ts',

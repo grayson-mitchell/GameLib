@@ -188,9 +188,10 @@ describe('66.1 MH-3: registrations take slices', () => {
     'callRunner',
     'runWineCommand'
   ]
-  const allFiles = readdirSync(SIDECAR_DIR).filter(
-    (name) =>
-      name.endsWith('Registration.ts') || name === 'installedJsonWatcher.ts'
+  // 91.2-14: `installedJsonWatcher.ts` is deleted (Rust's legendary_watch is the only installed.json watcher), so the
+  // scan is the `*Registration.ts` files alone.
+  const allFiles = readdirSync(SIDECAR_DIR).filter((name) =>
+    name.endsWith('Registration.ts')
   )
   const files = allFiles
   const sources = files.map((name) => ({
@@ -213,7 +214,8 @@ describe('66.1 MH-3: registrations take slices', () => {
     // 21 -> 19 (2026-12-07, Phase 94 Plan 29): `humbleFlowRegistration.ts` and `humbleLoginFlowRegistration.ts` are deleted
     // (every Humble renderer channel is native); the scan reads 19.
     // 19 -> 18 (2026-12-09, Phase 91.1 Plan 22): `eosOverlayFlowRegistration.ts` is deleted (all eight EOS overlay channels are native).
-    expect(allFiles.length).toBeGreaterThanOrEqual(18)
+    // 18 -> 17 (2026-12-10, Phase 91.2 Plan 15): `installedJsonWatcher.ts` is deleted (91.2-14), the one non-`Registration.ts` file in the scan.
+    expect(allFiles.length).toBeGreaterThanOrEqual(17)
     const offenders: string[] = []
     for (const { name, source } of sources) {
       for (const { clause, path } of valueImports(source)) {

@@ -214,15 +214,11 @@ interface SiteDef {
   functionName: string
 }
 
-// 94-30: `humble/user.ts disconnect()` left this registry with the file (the Humble user is Rust's, D-23); the
-// single surviving site is Legendary's `logout()`.
-const SITES: SiteDef[] = [
-  {
-    label: 'storeManagers/legendary/user.ts logout()',
-    file: join(SRC_BACKEND_DIR, 'storeManagers/legendary/user.ts'),
-    functionName: 'logout'
-  }
-]
+// 94-30: `humble/user.ts disconnect()` left this registry with the file (the Humble user is Rust's, D-23).
+// 91.2-14: the last site, `storeManagers/legendary/user.ts logout()`, left with that file (Epic's sign-out is Rust's).
+// The registry is now an empty, reusable mechanism: a future single-path `wipeSteps` site added here re-arms
+// every per-site check below.
+const SITES: SiteDef[] = []
 
 // ── KNOWN_GAP registry — seeded from 34.4.1-SEAM-PARITY-SWEEP.md's SILENTLY-DROPPED findings ────
 // Unrelated to the branch collapse; untouched by this inversion. Stays a live, reusable,
@@ -264,20 +260,9 @@ interface DeclaredEntry {
   categoryTerms: string[]
 }
 
-const DECLARED: DeclaredEntry[] = [
-  {
-    site: 'storeManagers/legendary/user.ts logout()',
-    droppedCategory: 'authCache',
-    threatId: 'T-34.4.1-73',
-    categoryTerms: ['clearAuthCache', 'auth cache']
-  },
-  {
-    site: 'storeManagers/legendary/user.ts logout()',
-    droppedCategory: 'hostResolver',
-    threatId: 'T-34.4.1-73',
-    categoryTerms: ['clearHostResolverCache', 'DNS resolver', 'host resolver']
-  }
-]
+// 91.2-14: the two `storeManagers/legendary/user.ts logout()` entries (authCache, hostResolver; T-34.4.1-73) left with
+// the file. Empty, like SITES, until a future site is registered.
+const DECLARED: DeclaredEntry[] = []
 
 /**
  * A DECLARED entry is only honoured if the REAL source of the file it names carries both its
@@ -359,103 +344,119 @@ describe('seamBranchParity — INVERTED by Phase 39 Plan 04 Task 2 (was Phase 34
   })
 
   describe('DECLARED entries are well-formed (every entry names a threatId AND at least one category term)', () => {
-    it.each(DECLARED.map((entry, i) => [i, entry] as const))(
-      'entry %i (%j) has a non-empty threatId and a non-empty categoryTerms list',
-      (_i, entry) => {
-        expect(entry.threatId.trim().length).toBeGreaterThan(0)
-        expect(entry.categoryTerms.length).toBeGreaterThan(0)
-      }
-    )
-  })
-
-  describe.each(SITES.map((site) => [site.label, site] as const))(
-    'collapsed site: %s',
-    (_label, site) => {
-      let sourceText: string
-      let functionBody: string
-      let currentCategories: Set<string>
-
-      beforeAll(() => {
-        sourceText = readFileSync(site.file, 'utf-8')
-        functionBody = findFunctionBody(sourceText, site.functionName)
-        currentCategories = categoriesForLabels(
-          extractWipeStepLabels(functionBody)
-        )
-      })
-
-      it('has NOT regrown a dual-branch `if (seam === null) { ... } else { ... }` wipe shape', () => {
-        expect(hasDualBranchWipeShape(functionBody)).toBe(false)
-      })
-
-      it('every category dropped from the original five-step wipe is either present in the surviving path, covered by a dated KNOWN_GAP entry, or a validated DECLARED entry', () => {
-        const knownGapForSite = KNOWN_GAP.filter((g) => g.site === site.label)
-        const declaredForSite = DECLARED.filter((d) => d.site === site.label)
-        const validDeclared = declaredForSite.filter((d) =>
-          isDeclaredInSource(sourceText, d)
-        )
-        const softenedCategories: KnownGapEntry[] = [
-          ...knownGapForSite,
-          ...validDeclared.map((d) => ({
-            site: d.site,
-            droppedCategory: d.droppedCategory,
-            findingId: d.threatId,
-            closingPlan: 'n/a (DECLARED, not a gap)'
-          }))
-        ]
-        const drops = undeclaredDrops(
-          ORIGINAL_FIVE_STEP_CATEGORIES,
-          currentCategories,
-          softenedCategories
-        )
-        expect(drops).toEqual([])
-      })
-
-      it('no stale KNOWN_GAP entries (a declared drop that no longer exists in source must be removed)', () => {
-        const declaredForSite = KNOWN_GAP.filter((g) => g.site === site.label)
-        const stale = staleKnownGapEntries(
-          ORIGINAL_FIVE_STEP_CATEGORIES,
-          currentCategories,
-          declaredForSite
-        )
-        if (stale.length > 0) {
-          throw new Error(
-            `seamBranchParity: KNOWN_GAP contains ${stale.length} stale entry(ies) for ` +
-              `'${site.label}' whose declared category is no longer actually dropped in source ` +
-              `— the capability landed (plan ${stale[0]?.closingPlan}); DELETE the entry so this ` +
-              `test starts enforcing true parity: ${JSON.stringify(stale)}`
-          )
+    // it.each rejects an empty table (see KNOWN_GAP above), so the per-entry check is guarded and an
+    // empty registry is asserted instead of silently vacuous; a future DECLARED entry re-arms it.
+    if (DECLARED.length > 0) {
+      it.each(DECLARED.map((entry, i) => [i, entry] as const))(
+        'entry %i (%j) has a non-empty threatId and a non-empty categoryTerms list',
+        (_i, entry) => {
+          expect(entry.threatId.trim().length).toBeGreaterThan(0)
+          expect(entry.categoryTerms.length).toBeGreaterThan(0)
         }
-        expect(stale).toEqual([])
-      })
-
-      it('no stale DECLARED entries (a declared category no longer actually dropped from the original five must be removed)', () => {
-        const declaredForSite = DECLARED.filter((d) => d.site === site.label)
-        const actuallyDropped = new Set(
-          [...ORIGINAL_FIVE_STEP_CATEGORIES].filter(
-            (c) => !currentCategories.has(c)
-          )
-        )
-        const stale = declaredForSite.filter(
-          (d) => !actuallyDropped.has(d.droppedCategory)
-        )
-        if (stale.length > 0) {
-          throw new Error(
-            `seamBranchParity: DECLARED contains ${stale.length} stale entry(ies) for ` +
-              `'${site.label}' whose category is no longer actually dropped in source — the ` +
-              `capability landed; DELETE the entry: ${JSON.stringify(stale)}`
-          )
-        }
-        expect(stale).toEqual([])
-      })
-
-      it('every DECLARED entry for this site is actually validated by isDeclaredInSource (not silently unmatched)', () => {
-        const declaredForSite = DECLARED.filter((d) => d.site === site.label)
-        for (const entry of declaredForSite) {
-          expect(isDeclaredInSource(sourceText, entry)).toBe(true)
-        }
+      )
+    } else {
+      it('DECLARED is currently empty by design (91.2-14 deleted the last site, Legendary logout())', () => {
+        expect(DECLARED).toEqual([])
       })
     }
-  )
+  })
+
+  // describe.each rejects an empty table, so the per-site block is guarded and an empty registry is
+  // asserted instead of silently vacuous; a future registered site re-arms every check inside it.
+  if (SITES.length === 0) {
+    it('SITES is currently empty by design (91.2-14 deleted the last site, Legendary logout())', () => {
+      expect(SITES).toEqual([])
+    })
+  } else {
+    describe.each(SITES.map((site) => [site.label, site] as const))(
+      'collapsed site: %s',
+      (_label, site) => {
+        let sourceText: string
+        let functionBody: string
+        let currentCategories: Set<string>
+
+        beforeAll(() => {
+          sourceText = readFileSync(site.file, 'utf-8')
+          functionBody = findFunctionBody(sourceText, site.functionName)
+          currentCategories = categoriesForLabels(
+            extractWipeStepLabels(functionBody)
+          )
+        })
+
+        it('has NOT regrown a dual-branch `if (seam === null) { ... } else { ... }` wipe shape', () => {
+          expect(hasDualBranchWipeShape(functionBody)).toBe(false)
+        })
+
+        it('every category dropped from the original five-step wipe is either present in the surviving path, covered by a dated KNOWN_GAP entry, or a validated DECLARED entry', () => {
+          const knownGapForSite = KNOWN_GAP.filter((g) => g.site === site.label)
+          const declaredForSite = DECLARED.filter((d) => d.site === site.label)
+          const validDeclared = declaredForSite.filter((d) =>
+            isDeclaredInSource(sourceText, d)
+          )
+          const softenedCategories: KnownGapEntry[] = [
+            ...knownGapForSite,
+            ...validDeclared.map((d) => ({
+              site: d.site,
+              droppedCategory: d.droppedCategory,
+              findingId: d.threatId,
+              closingPlan: 'n/a (DECLARED, not a gap)'
+            }))
+          ]
+          const drops = undeclaredDrops(
+            ORIGINAL_FIVE_STEP_CATEGORIES,
+            currentCategories,
+            softenedCategories
+          )
+          expect(drops).toEqual([])
+        })
+
+        it('no stale KNOWN_GAP entries (a declared drop that no longer exists in source must be removed)', () => {
+          const declaredForSite = KNOWN_GAP.filter((g) => g.site === site.label)
+          const stale = staleKnownGapEntries(
+            ORIGINAL_FIVE_STEP_CATEGORIES,
+            currentCategories,
+            declaredForSite
+          )
+          if (stale.length > 0) {
+            throw new Error(
+              `seamBranchParity: KNOWN_GAP contains ${stale.length} stale entry(ies) for ` +
+                `'${site.label}' whose declared category is no longer actually dropped in source ` +
+                `— the capability landed (plan ${stale[0]?.closingPlan}); DELETE the entry so this ` +
+                `test starts enforcing true parity: ${JSON.stringify(stale)}`
+            )
+          }
+          expect(stale).toEqual([])
+        })
+
+        it('no stale DECLARED entries (a declared category no longer actually dropped from the original five must be removed)', () => {
+          const declaredForSite = DECLARED.filter((d) => d.site === site.label)
+          const actuallyDropped = new Set(
+            [...ORIGINAL_FIVE_STEP_CATEGORIES].filter(
+              (c) => !currentCategories.has(c)
+            )
+          )
+          const stale = declaredForSite.filter(
+            (d) => !actuallyDropped.has(d.droppedCategory)
+          )
+          if (stale.length > 0) {
+            throw new Error(
+              `seamBranchParity: DECLARED contains ${stale.length} stale entry(ies) for ` +
+                `'${site.label}' whose category is no longer actually dropped in source — the ` +
+                `capability landed; DELETE the entry: ${JSON.stringify(stale)}`
+            )
+          }
+          expect(stale).toEqual([])
+        })
+
+        it('every DECLARED entry for this site is actually validated by isDeclaredInSource (not silently unmatched)', () => {
+          const declaredForSite = DECLARED.filter((d) => d.site === site.label)
+          for (const entry of declaredForSite) {
+            expect(isDeclaredInSource(sourceText, entry)).toBe(true)
+          }
+        })
+      }
+    )
+  }
 
   describe('anti-vacuity: the comparison functions actually reject the bad input they exist to reject', () => {
     it('a synthetic current-path missing a category (no matching KNOWN_GAP) is rejected by undeclaredDrops', () => {

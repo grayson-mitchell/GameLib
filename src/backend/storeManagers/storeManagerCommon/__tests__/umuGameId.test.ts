@@ -73,10 +73,10 @@ describe('resolveLaunchUmuId (WR-41)', () => {
   })
 })
 
-// WR-41 source gate: the three launch() bodies reach the umu id only through the best-effort helper.
+// WR-41 source gate: the TS launch() bodies reach the umu id only through the best-effort helper.
+// 91.2-14 deleted `legendary/games.ts` (Epic's launch is Rust's), so two bodies remain.
 const MANAGERS = [
   'src/backend/storeManagers/gog/games.ts',
-  'src/backend/storeManagers/legendary/games.ts',
   'src/backend/storeManagers/nile/games.ts'
 ] as const
 
@@ -112,8 +112,8 @@ describe('launch() umu id source gate (WR-41)', () => {
     expect(violations(`// getUmuId(d)\nresolveLaunchUmuId(d)`)).toEqual([])
   })
 
-  it('WR-41: the gate reads all three store managers', () => {
-    expect(MANAGERS).toHaveLength(3)
+  it('WR-41: the gate reads both remaining store managers', () => {
+    expect(MANAGERS).toHaveLength(2)
   })
 
   it.each(MANAGERS)(

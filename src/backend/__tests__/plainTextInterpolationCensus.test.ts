@@ -113,16 +113,7 @@ const CENSUS: CensusFile[] = [
     escaped: ['box.error.moving'],
     inert: []
   },
-  {
-    file: 'src/backend/storeManagers/legendary/launchFailure.ts',
-    plain: [],
-    escaped: [
-      'gamelib:box.error.launch.epic.credentials',
-      'gamelib:box.error.launch.epic.network',
-      'gamelib:box.error.launch.epic.loginFailed'
-    ],
-    inert: []
-  },
+  // 91.2-14: the `legendary/launchFailure.ts` entry (3 escaped calls) is deleted with the file (Epic's launch is Rust's).
   {
     file: 'src/backend/sidecar/appShellFlowRegistration.ts',
     plain: [],
@@ -258,7 +249,7 @@ function walkSteam(dir: string, out: string[]): void {
 }
 
 describe('plain-text interpolation census (quick 261204-bjt)', () => {
-  it('the table holds 22 plain, 5 escaped and 4 inert calls', () => {
+  it('the table holds 22 plain, 2 escaped and 4 inert calls', () => {
     const count = (pick: (f: CensusFile) => string[]) =>
       CENSUS.reduce((sum, f) => sum + pick(f).length, 0)
     expect({
@@ -267,7 +258,8 @@ describe('plain-text interpolation census (quick 261204-bjt)', () => {
       escaped: count((f) => f.escaped),
       inert: count((f) => f.inert)
       // 94-30: 12 files and 26 plain calls before expirationAlerts.ts (4 plain) was deleted with src/backend/humble/.
-    }).toEqual({ files: 11, plain: 22, escaped: 5, inert: 4 })
+      // 91.2-14: 11 files and 5 escaped calls before launchFailure.ts (3 escaped) was deleted.
+    }).toEqual({ files: 10, plain: 22, escaped: 2, inert: 4 })
   })
 
   it('every steam file with an options-carrying translate call is classified', () => {
