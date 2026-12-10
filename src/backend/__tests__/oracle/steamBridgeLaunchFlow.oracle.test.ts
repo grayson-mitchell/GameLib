@@ -1,5 +1,5 @@
 /**
- * The bridged Play's launch body oracle (Phase 96-20): the `launch_flow` golden family the 96.2 Rust launch op is held
+ * The bridged Play's launch body oracle (Phase 96-20, 96-22): the `launch_flow` golden family the 96.2 Rust launch op is held
  * to (record before port, 95.3 Pitfall 1). It drives the real `launchBridgeGameBody` over a fake HOME that holds the
  * app's per-game bridge bottle, after the helper cutover (96-17): `ensureLaunchHelperReady` is one
  * `steambridge_helper_ensure` call, so every helper call the launch makes is the recorded rustInvoke the 96.2 launch op
@@ -17,6 +17,13 @@
  * The setup frame a Steam-state cause already got from Rust's helper ensure is Rust's own and is not part of what is
  * recorded here (the ensure is scripted): the launch's own `steamBridgeSetupRequired` frame is. 96.2 owns how the two
  * compose when the launch op calls the ensure in process.
+ *
+ * 96-22 records the rest of the family: the wine-launch half (`fireBridgeWineLaunch`) with the monitor's callbacks and the
+ * wine child's exit played by the case (`then` steps, each its own recorded step with its own `atMs`), the launch
+ * deadline's arm, cancel and where a fired one lands, the shared-redist step, the known fixes that reach the wine command,
+ * the without-Steam direct launch and the dead-wineserver watch. The monitor is scripted, so what the monitor itself
+ * sends (`launching`, `playing`, `done`) is not part of this family; the launch's own reactions to the monitor's
+ * callbacks are.
  */
 import { join } from 'path'
 import { launchBridgeGameBody } from 'backend/storeManagers/steam/gameBridgeLaunch'
@@ -50,6 +57,7 @@ import {
   redactStep,
   scriptLaunchScans,
   seedLaunchBottle,
+  seedKnownFix,
   seedKnownFixProfile,
   seedOverlayOverride,
   type LaunchBottleOptions,
@@ -75,7 +83,7 @@ const MODE = steamBridgeGoldenMode()
  * The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The recorded count is
  * the floor.
  */
-const LAUNCH_FLOW_FLOOR = 30
+const LAUNCH_FLOW_FLOOR = 31
 
 const SWITCH = 'GAMELIB_STEAM_OTHER_SESSION_CHECK'
 
@@ -127,6 +135,34 @@ interface CaseContext {
   home: string
 }
 
+/**
+ * One thing the monitor, the wine child or the clock does after the launch returned. Each is its own recorded step with
+ * its own `atMs`, so the golden shows what the launch did in answer, in order (the callbacks the rig captured from
+ * `startBottleProcessMonitor` are the real ones; what the monitor itself sends, `launching` / `playing` / `done`, is the
+ * monitor's own family and is not part of this one).
+ */
+interface DriveStep {
+  op:
+    | 'monitorFirstMatch'
+    | 'monitorGameGone'
+    | 'monitorLauncherExitedBeforeMatch'
+    | 'monitorServerGone'
+    | 'wineSettles'
+    | 'wineRejects'
+    | 'deadlineFires'
+    | 'playAgain'
+  /** Virtual time that passes before the step. */
+  afterMs?: number
+  /** Which monitor start (or wine launch) the step plays, by order. Default the last. */
+  session?: number
+  /** `wineSettles`: the wrapper's exit code. Omitted, the process ended by a signal. */
+  code?: number
+  /** `wineRejects`: the error's message. */
+  message?: string
+  /** Re-scripts Rust channels from here on (a later reply for a channel the launch already used). */
+  rust?: (ctx: CaseContext) => Record<string, unknown>
+}
+
 interface LaunchCase {
   id: string
   tag: GateTag
@@ -138,6 +174,10 @@ interface LaunchCase {
   noBottle?: boolean
   /** The title's local tier-2 known-fix profile: its `shimFeatures` become `fix.` lines in the cfg. */
   knownFixProfile?: Record<string, unknown>
+  /** The title's local tier-1 known fix: its env, launch arguments and exe override reach the wine command. */
+  knownFix?: Record<string, unknown>
+  /** What happens after the launch returned, in order. */
+  then?: DriveStep[]
   /** Files under the fake HOME outside the bottle (path relative to `<HOME>`, content). */
   extraFiles?: Record<string, string>
   opts?: BridgeLaunchOptions
@@ -433,6 +473,15 @@ const CASES: LaunchCase[] = [
       }
     }
   },
+  // ---- a whole session: the monitor's callbacks and the wine child's exit, played by the case ----
+  {
+    id: ID('game-starts-then-exits-on-its-own'),
+    tag: 'launch-verified-relaunch',
+    then: [
+      { op: 'monitorFirstMatch', afterMs: 9000 },
+      { op: 'monitorGameGone', afterMs: 600000 }
+    ]
+  },
   // ---- a launch without Steam: no shim, no helper, no cfg ----
   {
     id: ID('without-steam-direct-launch'),
@@ -486,6 +535,16 @@ function scriptDefaults(p: SteamBridgeOracleProfile, ctx: CaseContext): void {
   p.scriptRust('engine_deadline_arm', null)
   p.scriptRust('engine_deadline_cancel', true)
   p.scriptRust('engine_state_publish_overlay_notice', false)
+  // The notice stack's next sequence number, from Rust's counter.
+  let noticeSeq = 0
+  p.scriptRust('steampoll_next_notice_seq', () => (noticeSeq += 1))
+}
+
+/** Lets the launch's fire-and-forget tails (a deadline arm, a ledger write, a dialog's dynamic import) settle. */
+async function settleTails(): Promise<void> {
+  for (let round = 0; round < 8; round += 1) {
+    await new Promise<void>((resolve) => setImmediate(resolve))
+  }
 }
 
 async function runCase(
@@ -515,6 +574,7 @@ async function runCase(
     const fixSeed = def.knownFixProfile
       ? seedKnownFixProfile(p, appId, def.knownFixProfile)
       : {}
+    const tierOneSeed = def.knownFix ? seedKnownFix(p, appId, def.knownFix) : {}
     const overlaySeed = def.overlayDefault
       ? {}
       : seedOverlayOverride(p, appId, 'off')
@@ -539,12 +599,36 @@ async function runCase(
       def.script ?? {},
       checkConnectivityNow as unknown as jest.Mock
     )
+    const driven = def.then !== undefined
+
+    /** The facts a driven case reads off the launch's own books: whether its record and its engine selection stand. */
+    const state = () => ({
+      launchRecordHeld:
+        rig.deps.steamSession.gameSession.bridgeLaunchBottles.has(appId),
+      engineSelection: engineSelectionView.get(appId) ?? null
+    })
+    /** What one launch recorded, the shape of a `launch` step's result. */
+    const launchResult = (answer: boolean) => ({
+      answer,
+      cfg: readWrittenCfg(p, appId),
+      wineLaunches: rig.takeWineLaunches(),
+      monitorStarts: rig.takeMonitorStarts(),
+      drmSetups: rig.takeDrmSetups(),
+      logs: logs.take(),
+      ...(driven
+        ? {
+            monitorEvents: rig.takeMonitorEvents(),
+            settles: rig.takeSettles(),
+            state: state()
+          }
+        : {})
+    })
 
     const answer = await launchBridgeGameBody(rig.handle, def.opts)
     // Let the fire-and-forget tails (a deadline arm, a ledger write) settle before the step closes.
-    await new Promise<void>((resolve) => setImmediate(resolve))
+    await settleTails()
 
-    const step = recordStep(
+    const launchStep = recordStep(
       p,
       'launch',
       {
@@ -554,17 +638,76 @@ async function runCase(
       },
       {}
     )
-    step.result = {
-      answer,
-      cfg: readWrittenCfg(p, appId),
-      wineLaunches: rig.takeWineLaunches(),
-      monitorStarts: rig.takeMonitorStarts(),
-      drmSetups: rig.takeDrmSetups(),
-      logs: logs.take()
+    launchStep.result = launchResult(answer)
+    const steps: GoldenStep[] = [redactStep(launchStep)]
+
+    for (const next of def.then ?? []) {
+      if (next.afterMs) p.advance(next.afterMs)
+      for (const [channel, reply] of Object.entries(next.rust?.(ctx) ?? {})) {
+        p.scriptRust(channel, reply)
+      }
+      const input: Record<string, unknown> = {
+        ...(next.afterMs !== undefined ? { afterMs: next.afterMs } : {}),
+        ...(next.session !== undefined ? { session: next.session } : {}),
+        ...(next.code !== undefined ? { code: next.code } : {}),
+        ...(next.message !== undefined ? { message: next.message } : {})
+      }
+      let result: Record<string, unknown> = {}
+      switch (next.op) {
+        case 'monitorFirstMatch':
+          rig.drive.firstMatch(next.session)
+          break
+        case 'monitorGameGone':
+          rig.drive.stopped('game-gone', next.session)
+          break
+        case 'monitorLauncherExitedBeforeMatch':
+          rig.drive.stopped('launcher-exited-before-match', next.session)
+          break
+        case 'monitorServerGone':
+          result = {
+            serverPid: (await rig.drive.serverGone(next.session)) ?? null
+          }
+          break
+        case 'wineSettles':
+          rig.drive.wineSettles(next.code, next.session)
+          break
+        case 'wineRejects':
+          rig.drive.wineRejects(next.message ?? 'wine: scripted', next.session)
+          break
+        case 'deadlineFires':
+          result = { fired: bridgeDeadlines.fire(appId) }
+          break
+        case 'playAgain': {
+          const again = await launchBridgeGameBody(rig.handle, def.opts)
+          await settleTails()
+          const closed = recordStep(p, next.op, input, {})
+          closed.result = launchResult(again)
+          steps.push(redactStep(closed))
+          continue
+        }
+      }
+      await settleTails()
+      const closed = recordStep(p, next.op, input, {})
+      closed.result = {
+        ...result,
+        monitorEvents: rig.takeMonitorEvents(),
+        settles: rig.takeSettles(),
+        state: state(),
+        logs: logs.take()
+      }
+      steps.push(redactStep(closed))
     }
+    // The overlay's attach watch (a bounded, unref'd poll the launch never awaits) ends with the case.
+    rig.deps.aborts.abortAll()
     return {
-      seed: { ...seeded.seed, ...extraSeed, ...fixSeed, ...overlaySeed },
-      steps: [redactStep(step)]
+      seed: {
+        ...seeded.seed,
+        ...extraSeed,
+        ...fixSeed,
+        ...tierOneSeed,
+        ...overlaySeed
+      },
+      steps
     }
   } finally {
     engineSelectionView.reset()

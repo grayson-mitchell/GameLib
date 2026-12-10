@@ -385,7 +385,7 @@ const KEPT = [
   `${GOLDEN}/other_session/MANIFEST.json`,
   // The bottle_lifecycle golden family (96-11): the per-game bridge bottle provision, stop, wineserver kill and session-end kill recorded from the TS `bridgeBottleLifecycle.ts`, replayed by the 96.1 Rust port.
   `${GOLDEN}/bottle_lifecycle/MANIFEST.json`,
-  // The launch_flow golden family (96-20, 96-21): the bridged Play's launch body (`launchBridgeGameBody`) recorded from the TS after the helper cutover, replayed by the 96.2 Rust launch op.
+  // The launch_flow golden family (96-20, 96-21, 96-22): the bridged Play's launch body (`launchBridgeGameBody`) recorded from the TS after the helper cutover, replayed by the 96.2 Rust launch op.
   `${GOLDEN}/launch_flow/MANIFEST.json`,
   // The install-root vectors (95.2-03): `resolveInstallRoot`'s cases, recorded from the TS and replayed by the crate's `install/root.rs`.
   `${CRATE}/tests/fixtures/install_root/vectors.json`,

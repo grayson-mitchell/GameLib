@@ -28,6 +28,11 @@ import {
   createBottleSpawn,
   scriptEngineHost
 } from './bottleRig'
+import { bridgeBottleNameFor } from 'backend/storeManagers/steam/bridgeBottle'
+import {
+  BOTTLE_SETTLE_DELAY_MS,
+  type BottleSettles
+} from 'backend/storeManagers/steam/bridgeBottleSettle'
 import { createTestManagerDeps } from 'backend/testUtils/testServices'
 import { createTestGlobalConfig } from 'backend/testUtils/testConfig'
 import { createTestOnlineMonitor } from 'backend/testUtils/testOnlineMonitor'
@@ -39,11 +44,12 @@ import { createTestHostServices } from 'backend/testUtils/testHostServices'
 import { createDisplayAcks } from 'backend/dialog/displayAck'
 import { stubRustScan } from 'backend/storeManagers/steam/bridge/__tests__/fixtures/stubRustScan'
 import type { ScanOp } from 'backend/scanners/scanTypes'
-import type { ManagerDeps } from 'backend/services/types'
+import type { ManagerDeps, SteamSessionServices } from 'backend/services/types'
 import type { SteamGameHandle } from 'backend/storeManagers/steam/router/steamGameHandle'
 import type {
   BottleMonitorStopReason,
-  BottleProcessMonitors
+  BottleProcessMonitors,
+  SessionServerWatch
 } from 'backend/storeManagers/steam/bottleProcessMonitor'
 
 /** The app the launch cases run for: a synthetic numeric id, the per-game bottle is `GameLibSteamBridge-<it>`. */
@@ -134,6 +140,31 @@ export interface LaunchScript {
     | { status: 'error'; step: string; cause: string }
 }
 
+/** The callbacks one `startBottleProcessMonitor` call handed the rig: what a case drives to play the monitor's part. */
+interface MonitorSession {
+  onFirstMatch?: () => void
+  onStopped?: (reason: BottleMonitorStopReason) => void
+  onUnavailable?: () => void
+  serverWatch?: SessionServerWatch
+}
+
+/** A recorded call on the monitor: the handle the launch holds, or the stop it asks for by appId. */
+export type RecordedMonitorEvent =
+  | 'launcherExited'
+  | 'cancel'
+  | `stop ${string}`
+
+/** A recorded exit settle: the schedule (and whether it was accepted) or the cancel of the app's pending one. */
+export type RecordedSettle =
+  | {
+      op: 'schedule'
+      appId: string
+      bottleName: string
+      delayMs: number
+      scheduled: boolean
+    }
+  | { op: 'cancel'; appId: string }
+
 interface LaunchRig {
   handle: SteamGameHandle
   deps: ManagerDeps
@@ -143,10 +174,34 @@ interface LaunchRig {
   takeMonitorStarts(): RecordedMonitorStart[]
   /** Every DRM setup call since the last take. */
   takeDrmSetups(): RecordedDrmSetup[]
+  /** Every call on the monitor (its handle's `launcherExited` and `cancel`, `stopBottleProcessMonitor`) since the last take. */
+  takeMonitorEvents(): RecordedMonitorEvent[]
+  /** Every exit settle scheduled or cancelled since the last take. */
+  takeSettles(): RecordedSettle[]
   /** The callbacks of the last monitor start, so a case can drive the session's end. */
   readonly monitorCallbacks: {
     onFirstMatch?: () => void
     onStopped?: (reason: BottleMonitorStopReason) => void
+  }
+  /** Every monitor start, in order: the callbacks the case drives (`session` indexes this list, default the last). */
+  readonly monitorSessions: readonly MonitorSession[]
+  /** Plays the monitor's and the wine child's parts: each call is one thing the real process would have done. */
+  readonly drive: {
+    /** The monitor saw the game's first process: the launch's `onFirstMatch` runs. */
+    firstMatch(session?: number): void
+    /** The monitor's session ended: the launch's `onStopped` runs with `reason`. */
+    stopped(reason: BottleMonitorStopReason, session?: number): void
+    /** The monitor cannot list processes: the launch's `onUnavailable` runs. */
+    unavailable(session?: number): void
+    /**
+     * The monitor's server watch finds the bottle's wineserver and then sees it gone: `findServerPid` runs, and
+     * `onServerGone` with the pid it named. Resolves the pid, or undefined when none could be named (nothing then runs).
+     */
+    serverGone(session?: number): Promise<string | undefined>
+    /** The wine launch's wrapper process exits with `code` (undefined: a signal). */
+    wineSettles(code: number | undefined, session?: number): void
+    /** The wine launch's wrapper process cannot be run. */
+    wineRejects(message: string, session?: number): void
   }
 }
 
@@ -245,12 +300,47 @@ export function launchExePath(
   )
 }
 
+/** Where the overlay's built modules sit under the fake HOME (a case seeds them, or leaves them missing). */
+const OVERLAY_BUILT_REL = 'Library/Application Support/GameLib/overlay-built'
+
+/** Mac Steam's client folder under the fake HOME: the overlay's two Steam dylibs are read from it. */
+const MAC_STEAM_CLIENT_REL =
+  'Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS'
+
+/**
+ * The files an overlay launch's inputs check reads: Mac Steam's two overlay dylibs and the built shim. Text stands in
+ * for each (nothing loads them). Spread into a case's `extraFiles`.
+ */
+export const OVERLAY_INPUT_FILES: Record<string, string> = {
+  [`${MAC_STEAM_CLIENT_REL}/steamloader.dylib`]: 'steamloader fixture\n',
+  [`${MAC_STEAM_CLIENT_REL}/gameoverlayrenderer.dylib`]:
+    'gameoverlayrenderer fixture\n',
+  [`${OVERLAY_BUILT_REL}/overlay_shim.dylib`]: 'overlay shim fixture\n'
+}
+
 /** The paths the launch reads: the user's home is the profile's, the app folder is `<userData>`. */
 function launchPaths(profile: SteamBridgeOracleProfile) {
   return createTestAppPaths(profile.userData, {
     userHome: profile.home,
     appFolder: profile.userData,
-    gamesConfigPath: join(profile.userData, 'GamesConfig')
+    gamesConfigPath: join(profile.userData, 'GamesConfig'),
+    // The overlay's built modules live under the fake HOME, so whether they exist is the case's seed and not the
+    // machine's build output.
+    builtOverlayShimPath: join(
+      profile.home,
+      OVERLAY_BUILT_REL,
+      'overlay_shim.dylib'
+    ),
+    builtOverlayInputPath: join(
+      profile.home,
+      OVERLAY_BUILT_REL,
+      'overlay_input.dylib'
+    ),
+    builtOverlayInputProbePath: join(
+      profile.home,
+      OVERLAY_BUILT_REL,
+      'overlay_input_probe.dylib'
+    )
   } as never)
 }
 
@@ -287,6 +377,24 @@ export function seedKnownFixProfile(
   const rel = relative(
     profile.home,
     join(launchPaths(profile).localFixesPath, `${appId}-steam.profile.json`)
+  )
+    .split(sep)
+    .join('/')
+  return seedFiles(profile, { [rel]: `${JSON.stringify(content, null, 2)}\n` })
+}
+
+/**
+ * Writes the title's local tier-1 known fix (`<appId>-steam.json`): the source of the env, the launch arguments and the
+ * exe override the wine command carries. Returns the `seed.files` entry a golden holds.
+ */
+export function seedKnownFix(
+  profile: SteamBridgeOracleProfile,
+  appId: string,
+  content: Record<string, unknown>
+): Record<string, string> {
+  const rel = relative(
+    profile.home,
+    join(launchPaths(profile).localFixesPath, `${appId}-steam.json`)
   )
     .split(sep)
     .join('/')
@@ -363,6 +471,20 @@ export function buildLaunchHandle(
   const monitorStarts: RecordedMonitorStart[] = []
   const drmSetups: RecordedDrmSetup[] = []
   const monitorCallbacks: LaunchRig['monitorCallbacks'] = {}
+  const monitorSessions: MonitorSession[] = []
+  const monitorEvents: RecordedMonitorEvent[] = []
+  const settles: RecordedSettle[] = []
+  /**
+   * What `getBottleProcessMonitorPhase` answers: the monitor's phase as the cases drive it. It reads `starting` from the
+   * start (the recorded launch asks the engine decision with that phase, 96-20's goldens), `running` once a case plays
+   * the first match and nothing once the session is stopped.
+   */
+  let monitorPhase: 'starting' | 'running' | null = 'starting'
+  /** The wine launches' wrapper processes, in launch order: each settles only when a case says so. */
+  const wineSessions: Array<{
+    settle: (code: number | undefined) => void
+    fail: (error: Error) => void
+  }> = []
 
   connectivity.mockImplementation(() =>
     Promise.resolve({
@@ -397,13 +519,27 @@ export function buildLaunchHandle(
       })
       monitorCallbacks.onFirstMatch = args.onFirstMatch
       monitorCallbacks.onStopped = args.onStopped
+      monitorSessions.push({
+        onFirstMatch: args.onFirstMatch,
+        onStopped: args.onStopped,
+        onUnavailable: args.onUnavailable,
+        serverWatch: args.serverWatch
+      })
+      monitorPhase = 'starting'
       return {
-        launcherExited: () => undefined,
-        cancel: () => undefined
+        launcherExited: () => {
+          monitorEvents.push('launcherExited')
+        },
+        cancel: () => {
+          monitorEvents.push('cancel')
+        }
       } as never
     },
-    getBottleProcessMonitorPhase: () => 'starting',
-    stopBottleProcessMonitor: () => undefined
+    getBottleProcessMonitorPhase: () => monitorPhase,
+    stopBottleProcessMonitor: (appIdToStop: string) => {
+      monitorEvents.push(`stop ${appIdToStop}`)
+      monitorPhase = null
+    }
   }
 
   const commandRunner = {
@@ -425,8 +561,13 @@ export function buildLaunchHandle(
         settings: reducedSettings(spec.gameSettings),
         hasOutputSink: spec.options?.onOutput !== undefined
       })
-      // The game's wrapper process lives as long as the game: this one never settles.
-      return new Promise(() => undefined)
+      // The game's wrapper process lives as long as the game: this one settles only when a case plays its exit.
+      return new Promise((resolve, reject) => {
+        wineSessions.push({
+          settle: (code) => resolve({ stdout: '', stderr: '', code }),
+          fail: (error) => reject(error)
+        })
+      })
     }
   }
 
@@ -464,7 +605,10 @@ export function buildLaunchHandle(
         profile.notifications.show(options, callbacks)
     } as ManagerDeps['notifications'],
     onlineMonitor: createTestOnlineMonitor(),
-    steamSession: createTestSteamSession(profile.rustDeps),
+    steamSession: withRecordedSettles(
+      createTestSteamSession(profile.rustDeps),
+      settles
+    ),
     steamBottle: createTestSteamBottle({ stores, config, paths }),
     steamLaunchRuntime: { ...realRuntime, monitors },
     steamProcesses: {
@@ -499,12 +643,73 @@ export function buildLaunchHandle(
     restorePinEngine: () => Promise.resolve(null)
   }
 
+  const sessionAt = (index: number | undefined): MonitorSession => {
+    const found = monitorSessions[index ?? monitorSessions.length - 1]
+    if (!found) throw new Error('launch rig: no monitor session was started')
+    return found
+  }
+  const wineAt = (index: number | undefined) => {
+    const found = wineSessions[index ?? wineSessions.length - 1]
+    if (!found) throw new Error('launch rig: no wine launch was made')
+    return found
+  }
+
   return {
     handle,
     deps,
     takeWineLaunches: () => wineLaunches.splice(0),
     takeMonitorStarts: () => monitorStarts.splice(0),
     takeDrmSetups: () => drmSetups.splice(0),
-    monitorCallbacks
+    takeMonitorEvents: () => monitorEvents.splice(0),
+    takeSettles: () => settles.splice(0),
+    monitorCallbacks,
+    monitorSessions,
+    drive: {
+      firstMatch: (session) => {
+        monitorPhase = 'running'
+        sessionAt(session).onFirstMatch?.()
+      },
+      stopped: (reason, session) => {
+        monitorPhase = null
+        sessionAt(session).onStopped?.(reason)
+      },
+      unavailable: (session) => sessionAt(session).onUnavailable?.(),
+      serverGone: async (session) => {
+        const watch = sessionAt(session).serverWatch
+        const pid = await watch?.findServerPid()
+        if (watch && pid !== undefined) watch.onServerGone(pid)
+        return pid
+      },
+      wineSettles: (code, session) => wineAt(session).settle(code),
+      wineRejects: (message, session) =>
+        wineAt(session).fail(new Error(message))
+    }
+  }
+}
+
+/**
+ * The session cluster with the exit-settle table replaced by a recorder: the real one arms a six-second timer that would
+ * outlive the case and reap through a channel the case did not script. The accept rule is the real one (only the app's
+ * own per-game bottle), so what a golden holds is the schedule the launch asked for; what the settle then does is the
+ * `bottle_lifecycle` family's.
+ */
+function withRecordedSettles(
+  session: SteamSessionServices,
+  settles: RecordedSettle[]
+): SteamSessionServices {
+  const bottleSettles: BottleSettles = {
+    schedule: (_deps, appId, bottleName, delayMs = BOTTLE_SETTLE_DELAY_MS) => {
+      const scheduled = bridgeBottleNameFor(appId) === bottleName
+      settles.push({ op: 'schedule', appId, bottleName, delayMs, scheduled })
+      return scheduled
+    },
+    cancel: (appId) => {
+      settles.push({ op: 'cancel', appId })
+      return Promise.resolve()
+    }
+  }
+  return {
+    ...session,
+    gameSession: { ...session.gameSession, bottleSettles }
   }
 }

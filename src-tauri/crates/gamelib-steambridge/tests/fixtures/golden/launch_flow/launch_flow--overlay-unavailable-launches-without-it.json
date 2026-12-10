@@ -96,6 +96,10 @@
           },
           {
             "level": "warn",
+            "message": "SteamGame: appId 206060 overlay input fix=X-RELEASE+BLOCK applied=false reason=missing"
+          },
+          {
+            "level": "warn",
             "message": "[bridge-notice] appId=206060 reason=overlay-steam-dylibs cause=steamloader.dylib-missing"
           },
           {
@@ -109,10 +113,6 @@
           {
             "level": "info",
             "message": "endPerGameBridgeBottleSessionWith: wineserver -k for bottle \"GameLibSteamBridge-206060\" (appId 206060)"
-          },
-          {
-            "level": "warn",
-            "message": "SteamGame: appId 206060 overlay input fix=X-RELEASE+BLOCK applied=false reason=not-injected"
           },
           {
             "level": "info",
