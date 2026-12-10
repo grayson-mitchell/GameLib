@@ -18,7 +18,11 @@
       "op": "provision",
       "input": {
         "appId": "206060",
-        "bottleName": "a/../b"
+        "bottleName": "a/../b",
+        "facts": {
+          "hintWineBins": [],
+          "fallbackSettings": {}
+        }
       },
       "result": {
         "answer": {

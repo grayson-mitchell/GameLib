@@ -24,7 +24,13 @@
         "bottleSettings": {
           "wineCrossoverBottle": "GameLibSteamBridge-206060"
         },
-        "allowLogon": null
+        "allowLogon": null,
+        "facts": {
+          "protectedNames": [],
+          "drmRunnerBinDir": "/fixed/drm-runner/bin",
+          "registeredWineserverBin": null,
+          "hintWineBins": []
+        }
       },
       "result": {
         "answer": null,

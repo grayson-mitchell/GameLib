@@ -23,6 +23,10 @@
           "bin": "/fixed/gptk/bin/wine64",
           "name": "Game Porting Toolkit",
           "type": "toolkit"
+        },
+        "facts": {
+          "hintWineBins": [],
+          "fallbackSettings": {}
         }
       },
       "result": {

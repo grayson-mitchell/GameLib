@@ -25,7 +25,13 @@
         "engineHint": {
           "wineserverBin": "/fixed/missing/wineserver"
         },
-        "timeoutMs": 10000
+        "timeoutMs": 10000,
+        "facts": {
+          "protectedNames": [],
+          "drmRunnerBinDir": null,
+          "registeredWineserverBin": null,
+          "hintWineBins": []
+        }
       },
       "result": {
         "answer": true,

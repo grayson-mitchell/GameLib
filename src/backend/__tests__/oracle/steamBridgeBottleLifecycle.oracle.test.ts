@@ -82,7 +82,7 @@ const MODE = steamBridgeGoldenMode()
  * The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The recorded count
  * is the floor.
  */
-const BOTTLE_LIFECYCLE_FLOOR = 60
+const BOTTLE_LIFECYCLE_FLOOR = 64
 
 const SWITCH = 'GAMELIB_STEAM_OTHER_SESSION_CHECK'
 const OWN = '206060'
@@ -117,6 +117,11 @@ interface ProvisionArgs {
   createTimeoutMs?: number
   /** Hand the call an `AbortSignal` that is already aborted. */
   aborted?: boolean
+  /**
+   * Hand the call an `AbortSignal` the engine aborts while the creation is in flight: from inside the `cxbottle --create`
+   * spawn (CrossOver) or the `engine_bottle_create_fallback` call (built-in engine). The 96.1 replay cancels there.
+   */
+  abortDuring?: 'create'
 }
 
 type ReapScope = 'all' | 'idle-only' | 'observe'
@@ -372,6 +377,24 @@ const CASES: BottleCase[] = [
     steps: [provision({ aborted: true })]
   },
   {
+    id: ID('provision-cancelled-during-create'),
+    tag: 'bottle-remove-sibling-untouched',
+    seed: [SIBLING],
+    steps: [provision({ abortDuring: 'create' })]
+  },
+  {
+    id: ID('provision-fallback-cancelled-during-create'),
+    tag: 'bottle-remove-sibling-untouched',
+    seed: [SIBLING],
+    steps: [
+      provision({
+        fallbackEngine: BUILTIN_ENGINE,
+        fallbackPinId: 'wine-staging-fixture',
+        abortDuring: 'create'
+      })
+    ]
+  },
+  {
     id: ID('provision-builtin-engine-selection'),
     tag: 'builtin-engine-selection',
     seed: [SIBLING],
@@ -406,6 +429,13 @@ const CASES: BottleCase[] = [
     tag: 'none',
     seed: [SIBLING, OWN],
     deps: SHARED_IS_OWN,
+    steps: [stop()]
+  },
+  {
+    id: ID('stop-refused-stored-steam-bottle-name'),
+    tag: 'none',
+    seed: [SIBLING, OWN],
+    deps: { storedBottleName: OWN_NAME },
     steps: [stop()]
   },
   {
@@ -554,6 +584,12 @@ const CASES: BottleCase[] = [
     tag: 'bottle-remove-sibling-untouched',
     seed: [SIBLING, OWN],
     steps: [discard(OWN_NAME)]
+  },
+  {
+    id: ID('discard-after-provision-removes-what-it-created'),
+    tag: 'bottle-remove-sibling-untouched',
+    seed: [SIBLING],
+    steps: [provision(), discard(OWN_NAME)]
   },
   {
     id: ID('discard-refused-foreign-name'),
@@ -826,7 +862,17 @@ async function runCase(
       warn: logWarning,
       error: logError
     })
-    const { deps, prefixes } = createBottleDeps(p, def.deps)
+    // The controller of the step that aborts its own creation; the rig hooks fire it from inside the engine's reply.
+    const creating: { controller?: AbortController } = {}
+    const abortCreating = (): boolean => {
+      creating.controller?.abort()
+      return creating.controller !== undefined
+    }
+    const { deps, prefixes } = createBottleDeps(p, {
+      ...def.deps,
+      spawn: { ...def.deps?.spawn, onCreate: abortCreating },
+      engine: { ...def.deps?.engine, onCreateFallback: abortCreating }
+    })
     const root = bottlesRootOf(p.home)
     const digestOf = (appIds: string[]): Record<string, string[]> =>
       Object.fromEntries(
@@ -849,12 +895,22 @@ async function runCase(
       let answer: unknown
       let input: unknown
       if (stepDef.op === 'provision') {
-        const { aborted, ...args } = stepDef.args
-        input = { appId: stepDef.appId, ...stepDef.args }
+        const { aborted, abortDuring, ...args } = stepDef.args
+        input = {
+          appId: stepDef.appId,
+          ...stepDef.args,
+          facts: {
+            hintWineBins: deps.steamBottle.persistedWineBins(),
+            fallbackSettings: deps.config.getSettings()
+          }
+        }
+        creating.controller = abortDuring ? new AbortController() : undefined
         answer = await provisionBridgeBottle(deps as never, {
           ...args,
-          ...(aborted ? { signal: AbortSignal.abort() } : {})
+          ...(aborted ? { signal: AbortSignal.abort() } : {}),
+          ...(creating.controller ? { signal: creating.controller.signal } : {})
         })
+        creating.controller = undefined
       } else if (stepDef.op === 'stop') {
         input = {
           appId: stepDef.appId,
@@ -862,7 +918,11 @@ async function runCase(
         }
         answer = await stopPerGameBridgeBottle(deps, stepDef.appId)
       } else if (stepDef.op === 'killWineServer') {
-        input = { appId: stepDef.appId, timeoutMs: stepDef.timeoutMs }
+        input = {
+          appId: stepDef.appId,
+          timeoutMs: stepDef.timeoutMs,
+          facts: bridgeBottleFacts(deps, stepDef.appId)
+        }
         answer = await killBridgeBottleWineServer(
           deps,
           stepDef.appId,
@@ -907,7 +967,8 @@ async function runCase(
           bottleSettings: {
             wineCrossoverBottle: bridgeBottleNameOf(stepDef.appId)
           },
-          allowLogon: stepDef.allowLogon ?? null
+          allowLogon: stepDef.allowLogon ?? null,
+          facts: bridgeBottleFacts(deps, stepDef.appId)
         }
         p.scriptRust(RUST_STEAMBRIDGE_REDIST_INSTALL, () => {
           if (stepDef.rejects !== undefined) throw new Error(stepDef.rejects)
@@ -928,7 +989,8 @@ async function runCase(
           appId: stepDef.appId,
           bottleName: stepDef.bottleName ?? null,
           engineHint: stepDef.engineHint ?? null,
-          timeoutMs: stepDef.timeoutMs
+          timeoutMs: stepDef.timeoutMs,
+          facts: bridgeBottleFacts(deps, stepDef.appId)
         }
         answer = await endPerGameBridgeBottleSession(
           deps,
@@ -942,7 +1004,8 @@ async function runCase(
           appId: stepDef.appId,
           bottleName: stepDef.bottleName ?? null,
           runnerBinDir: stepDef.runnerBinDir ?? null,
-          timeoutMs: stepDef.timeoutMs
+          timeoutMs: stepDef.timeoutMs,
+          facts: bridgeBottleFacts(deps, stepDef.appId)
         }
         answer = await endPerGameBridgeBottleSessionWith(
           deps,

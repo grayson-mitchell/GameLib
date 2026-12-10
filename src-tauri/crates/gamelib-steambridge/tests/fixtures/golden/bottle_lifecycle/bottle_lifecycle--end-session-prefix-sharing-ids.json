@@ -23,7 +23,13 @@
         "appId": "2060",
         "bottleName": "GameLibSteamBridge-2060",
         "runnerBinDir": null,
-        "timeoutMs": 10000
+        "timeoutMs": 10000,
+        "facts": {
+          "protectedNames": [],
+          "drmRunnerBinDir": null,
+          "registeredWineserverBin": null,
+          "hintWineBins": []
+        }
       },
       "result": {
         "answer": true,
@@ -121,7 +127,13 @@
         "appId": "206060",
         "bottleName": "GameLibSteamBridge-206060",
         "runnerBinDir": null,
-        "timeoutMs": 10000
+        "timeoutMs": 10000,
+        "facts": {
+          "protectedNames": [],
+          "drmRunnerBinDir": null,
+          "registeredWineserverBin": null,
+          "hintWineBins": []
+        }
       },
       "result": {
         "answer": true,

@@ -21,7 +21,15 @@
       "op": "killWineServer",
       "input": {
         "appId": "206060",
-        "timeoutMs": 10000
+        "timeoutMs": 10000,
+        "facts": {
+          "protectedNames": [
+            "GameLibSteamBridge-206060"
+          ],
+          "drmRunnerBinDir": null,
+          "registeredWineserverBin": null,
+          "hintWineBins": []
+        }
       },
       "result": {
         "answer": false,

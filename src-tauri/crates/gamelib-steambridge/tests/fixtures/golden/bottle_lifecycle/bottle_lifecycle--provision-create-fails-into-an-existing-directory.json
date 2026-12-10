@@ -19,7 +19,11 @@
       "op": "provision",
       "input": {
         "appId": "206060",
-        "bottleName": "GameLibSteamBridge-206060"
+        "bottleName": "GameLibSteamBridge-206060",
+        "facts": {
+          "hintWineBins": [],
+          "fallbackSettings": {}
+        }
       },
       "result": {
         "answer": {

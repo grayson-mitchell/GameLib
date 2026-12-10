@@ -23,7 +23,13 @@
         "appId": "206060",
         "bottleName": "GameLibSteamBridge-206060",
         "engineHint": null,
-        "timeoutMs": 10000
+        "timeoutMs": 10000,
+        "facts": {
+          "protectedNames": [],
+          "drmRunnerBinDir": "/fixed/drm-runner/bin",
+          "registeredWineserverBin": null,
+          "hintWineBins": []
+        }
       },
       "result": {
         "answer": true,

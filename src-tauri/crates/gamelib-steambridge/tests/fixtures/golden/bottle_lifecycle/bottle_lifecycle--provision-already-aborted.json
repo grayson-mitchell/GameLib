@@ -19,7 +19,11 @@
       "input": {
         "appId": "206060",
         "bottleName": "GameLibSteamBridge-206060",
-        "aborted": true
+        "aborted": true,
+        "facts": {
+          "hintWineBins": [],
+          "fallbackSettings": {}
+        }
       },
       "result": {
         "answer": {

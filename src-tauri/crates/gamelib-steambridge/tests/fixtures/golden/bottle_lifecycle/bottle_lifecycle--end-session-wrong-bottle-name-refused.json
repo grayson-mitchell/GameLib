@@ -23,7 +23,13 @@
         "appId": "206060",
         "bottleName": "GameLibSteamBridge-1284190",
         "runnerBinDir": null,
-        "timeoutMs": 10000
+        "timeoutMs": 10000,
+        "facts": {
+          "protectedNames": [],
+          "drmRunnerBinDir": null,
+          "registeredWineserverBin": null,
+          "hintWineBins": []
+        }
       },
       "result": {
         "answer": false,

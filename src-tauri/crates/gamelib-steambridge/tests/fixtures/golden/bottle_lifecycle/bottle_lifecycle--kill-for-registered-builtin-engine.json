@@ -21,7 +21,13 @@
       "op": "killWineServer",
       "input": {
         "appId": "206060",
-        "timeoutMs": 10000
+        "timeoutMs": 10000,
+        "facts": {
+          "protectedNames": [],
+          "drmRunnerBinDir": null,
+          "registeredWineserverBin": "/fixed/engines/wine/bin/wineserver",
+          "hintWineBins": []
+        }
       },
       "result": {
         "answer": true,

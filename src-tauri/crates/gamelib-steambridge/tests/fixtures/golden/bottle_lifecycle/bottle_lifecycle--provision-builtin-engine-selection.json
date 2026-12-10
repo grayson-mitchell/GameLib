@@ -26,7 +26,11 @@
           "version": "fixture-1",
           "dxvk": null
         },
-        "fallbackPinId": "wine-staging-fixture"
+        "fallbackPinId": "wine-staging-fixture",
+        "facts": {
+          "hintWineBins": [],
+          "fallbackSettings": {}
+        }
       },
       "result": {
         "answer": {

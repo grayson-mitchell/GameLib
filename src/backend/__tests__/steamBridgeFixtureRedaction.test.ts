@@ -128,7 +128,7 @@ function scanTree(root: string): { files: number; offenders: string[] } {
  * measured 716. 96-23 commits `session_monitor` (31 cases plus its MANIFEST.json) and brings the floor to the measured 748.
  * 96-25 adds the launch deadline and Stop cases to `session_monitor` (14 cases) and brings it to the measured 762.
  */
-const GOLDEN_FILE_FLOOR = 762
+const GOLDEN_FILE_FLOOR = 766
 
 /**
  * The dir holding the `install_root` vectors, which `steamBridgeInstallRoot.oracle.test.ts` records on a

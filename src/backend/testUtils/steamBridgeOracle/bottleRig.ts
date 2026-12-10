@@ -191,6 +191,12 @@ export interface EngineHostScript {
   others?: Record<string, (arg: unknown) => unknown>
   /** Where CrossOver is: a path, or `null` for "not installed". Default {@link CROSSOVER_BIN_DIR}. */
   crossoverBinDir?: string | null
+  /**
+   * Fires inside the `engine_bottle_create_fallback` reply, before it answers (a case aborts the step's controller
+   * here, so the cancel call is recorded mid-create). Answers `true` when it aborted: the creation then answers the
+   * cancelled outcome Rust answers (`provision-aborted`) and writes no bottle.
+   */
+  onCreateFallback?: () => boolean
 }
 
 /**
@@ -209,6 +215,13 @@ export function scriptEngineHost(
       : script.crossoverBinDir
   const others: Record<string, (arg: unknown) => unknown> = {
     [RUST_ENGINE_BOTTLE_CREATE_FALLBACK]: (arg) => {
+      if (script.onCreateFallback?.()) {
+        return {
+          status: 'error',
+          errorCode: 'provision-aborted',
+          error: 'bottle creation cancelled'
+        }
+      }
       writeCreatedBottle(
         profile.home,
         (arg as { bottleName?: unknown }).bottleName
@@ -249,6 +262,11 @@ export interface BottleSpawnScript {
   create?: 'creates' | 'no-conf' | 'times-out' | 'throws'
   /** `wineserver -k`: completes (default), is killed by its cap, or cannot start. */
   kill?: 'ok' | 'times-out' | 'throws'
+  /**
+   * Fires inside the `cxbottle --create` reply, after the bottle is written (a case aborts the step's controller here).
+   * Answers `true` when it aborted: the spawn then answers the code a killed spawn answers (`null`, no cap hit).
+   */
+  onCreate?: () => boolean
 }
 
 /**
@@ -276,6 +294,9 @@ export function createBottleSpawn(
           return { code: 1, stdout: '', stderr: 'cxbottle: scripted failure' }
         }
         writeCreatedBottle(cwdHome, argv[argv.indexOf('--bottle') + 1])
+        if (script.onCreate?.()) {
+          return { code: null, stdout: '', stderr: '' }
+        }
         return { code: 0, stdout: '', stderr: '' }
       }
       if (program === 'wineserver' && argv[argv.length - 1] === '-k') {

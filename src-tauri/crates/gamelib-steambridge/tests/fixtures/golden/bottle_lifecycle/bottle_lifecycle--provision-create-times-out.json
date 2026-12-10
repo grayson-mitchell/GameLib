@@ -19,7 +19,11 @@
       "input": {
         "appId": "206060",
         "bottleName": "GameLibSteamBridge-206060",
-        "createTimeoutMs": 120000
+        "createTimeoutMs": 120000,
+        "facts": {
+          "hintWineBins": [],
+          "fallbackSettings": {}
+        }
       },
       "result": {
         "answer": {
