@@ -86,6 +86,28 @@ export async function dropEngineSelection(
 }
 
 /**
+ * One bridge launch's engine-session end (quick 261211-9uv): the selection clear and the ledger stop, written once.
+ * The first call starts both (the view entry is emptied before any await); every later call returns the same promise
+ * and starts nothing. One per bridge launch, run by whichever end path comes first (Stop, the process monitor, the wine
+ * promise, the catch, the launch deadline), so a late end of an earlier launch can never clear a newer launch's
+ * selection for the same app id. Never rejects; no timer, no handle.
+ */
+export function createEngineSessionEnd(
+  rust: RustInvokeDeps,
+  bottleName: string,
+  key: string
+): () => Promise<void> {
+  let ended: Promise<void> | undefined
+  return () => {
+    ended ??= Promise.all([
+      dropEngineSelection(rust, key),
+      recordGameStopped(rust, bottleName, key)
+    ]).then(() => undefined)
+    return ended
+  }
+}
+
+/**
  * Registers the engine a Steam launch is about to use for its title, in the view the synchronous reads share (the
  * registry's own rules moved here, T-87-93): the key must be a Steam app id, and a non-CrossOver selection must name a
  * wine and a wineserver binary that exist. The selection is stored as a copy. Answers whether it was registered; Rust

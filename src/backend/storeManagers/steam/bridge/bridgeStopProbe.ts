@@ -2,7 +2,8 @@
  * The bridge half of `SteamGame.stop()` (D-04, 90.2-16), moved unchanged out of `games.ts`, which 90.2 replaces with the
  * router: the bridge-launched game's per-game bottle stop, its helper and its bottle process monitor, then a pending
  * bottle or bridge launch monitor. `stop()` calls it at the same place in its cascade (after the direct-launch kill,
- * before the launch watch). Phase 96 deletes this file when the bridge launch and bottle lifecycle port.
+ * before the launch watch). Phase 96 deletes this file when the bridge launch and bottle lifecycle port. A Stop that
+ * ends the game also ends the launch's engine session (selection clear, ledger stop; fix by quick 261211-9uv).
  */
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import { stopPerGameBridgeBottle } from '../bridgeBottleLifecycle'
@@ -30,6 +31,9 @@ export async function stopBridgeSession(
       steamGame.appId
     )
     syncBridgeRunning(steamGame.deps, steamGame.appId)
+    // The engine session ends where the game ends: a shared-bottle or refused stop leaves the game running on that
+    // engine, so its selection and ledger entry stay true (marking it stopped would let a bottle switch run under it).
+    let gameEnded = false
     if (
       bridgeRecord.bottle === bridgeBottle.bridgeBottleNameFor(steamGame.appId)
     ) {
@@ -41,6 +45,7 @@ export async function stopBridgeSession(
         steamGame.deps,
         steamGame.appId
       )
+      gameEnded = result.status !== 'refused'
       if (result.status !== 'stopped') {
         logWarning(
           `SteamGame.stop: per-game bridge bottle stop for appId ${steamGame.appId} returned ${result.status}${'error' in result ? ` (${result.error})` : ''}`,
@@ -57,6 +62,9 @@ export async function stopBridgeSession(
     steamGame.deps.steamLaunchRuntime.monitors.stopBottleProcessMonitor(
       steamGame.appId
     )
+    // The monitor cancel above suppresses its onStopped, the launch's only other Stop-time selection clear and ledger
+    // stop, so Stop runs the launch's once-only end itself (quick 261211-9uv).
+    if (gameEnded) await bridgeRecord.endSession?.()
     return true
   }
 

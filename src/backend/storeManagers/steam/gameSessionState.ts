@@ -31,6 +31,12 @@ interface NativeInstallEntry {
   aborted: boolean
 }
 
+/** One live bridge launch: the bottle it was fired into and its optional once-only engine-session end. */
+interface BridgeLaunchRecord {
+  bottle: string
+  endSession?: () => Promise<void>
+}
+
 export interface SteamGameSessionState {
   /**
    * appIds with an in-flight native depot download (SNI-07/D-02) -- the single
@@ -60,8 +66,12 @@ export interface SteamGameSessionState {
    * own record from a superseding relaunch's (identity compare). Cleared when
    * the game ends on its own, when the launch fails, and by stop(). Also feeds
    * the Steam restart guards (runningBridgedAppId, quick 261119-se9).
+   *
+   * quick 261211-9uv: `endSession` is the launch's once-only engine-session end (selection clear, ledger stop, DRM
+   * trace relog). `stop()` runs it because a Stop cancels the bottle process monitor, whose `onStopped` never fires on
+   * a cancel.
    */
-  bridgeLaunchBottles: Map<string, { bottle: string }>
+  bridgeLaunchBottles: Map<string, BridgeLaunchRecord>
   /**
    * The exit settles of bridged games' per-game bottles (debug orphan-winedevice-stale-claim): a self-exit schedules
    * one, the next launch of the same appId cancels it. See `bridgeBottleSettle.ts`.
@@ -338,7 +348,7 @@ export function createSteamGameSessionState(
   return {
     nativeInstallsInFlight,
     bridgeLaunchesInFlight: new Map<string, Promise<boolean>>(),
-    bridgeLaunchBottles: new Map<string, { bottle: string }>(),
+    bridgeLaunchBottles: new Map<string, BridgeLaunchRecord>(),
     bottleSettles: createBottleSettles(),
     bridgeRunningSync: Promise.resolve(),
     loggedEmptyGameInfoMisses: new Set<string>(),

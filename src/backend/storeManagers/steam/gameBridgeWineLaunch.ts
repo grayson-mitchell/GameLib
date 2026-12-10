@@ -16,6 +16,7 @@ import {
 } from './gameSessionState'
 import { getBridgeBottleSettings } from './bridgeBottle'
 import {
+  createEngineSessionEnd,
   dropEngineSelection,
   recordGameRunning,
   recordGameStopped
@@ -231,8 +232,30 @@ export async function fireBridgeWineLaunch(
     await readUserGameEnv(steamGame)
   )
 
+  // D-15: the trace is re-logged once, when the game is gone.
+  let relogged = false
+  const relogOnce = () => {
+    if (!drm || relogged) return
+    relogged = true
+    relogDrmTrace(steamGame.appId, drm.traceFile)
+  }
+  // quick 261211-9uv: the launch's once-only engine-session end. Stop runs it (a Stop cancels the bottle process
+  // monitor, whose onStopped never fires on a cancel); the launch's own end paths run it too.
+  const endEngineSession = createEngineSessionEnd(
+    steamGame.deps,
+    bridgeBottleSettings.wineCrossoverBottle,
+    steamGame.appId
+  )
+  const endSession = () => {
+    relogOnce()
+    return endEngineSession()
+  }
+
   // quick 261024-urq: this launch's own record (see bridgeLaunchBottles).
-  const launchRecord = { bottle: bridgeBottleSettings.wineCrossoverBottle }
+  const launchRecord = {
+    bottle: bridgeBottleSettings.wineCrossoverBottle,
+    endSession
+  }
   const clearLaunchRecord = () => {
     if (
       steamGame.deps.steamSession.gameSession.bridgeLaunchBottles.get(
@@ -245,14 +268,6 @@ export async function fireBridgeWineLaunch(
       syncBridgeRunning(steamGame.deps, steamGame.appId)
     }
   }
-  // D-15: the trace is re-logged once, when the game is gone.
-  let relogged = false
-  const relogOnce = () => {
-    if (!drm || relogged) return
-    relogged = true
-    relogDrmTrace(steamGame.appId, drm.traceFile)
-  }
-
   // Phase 59 (D-10/D-11): declared before the try so the catch can cancel it.
   let deadline: BridgeDeadline | undefined
   const deadlineFired = () => deadline?.state === 'fired'

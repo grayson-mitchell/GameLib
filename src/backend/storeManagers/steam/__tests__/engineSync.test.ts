@@ -19,6 +19,7 @@ import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import { engineSelectionView } from 'backend/enginewine/selectionView'
 import * as logger from 'backend/logger'
 import {
+  createEngineSessionEnd,
   dropEngineSelection,
   recordGameRunning,
   recordGameStopped,
@@ -182,5 +183,73 @@ describe('setSteamEngineSelection', () => {
     expect(setSteamEngineSelection('620', CX)).toBe(true)
     expect(engineSelectionView.get('620')).toEqual(CX)
     expect(engineSelectionView.get('620')).not.toBe(CX)
+  })
+})
+
+describe('createEngineSessionEnd (quick 261211-9uv)', () => {
+  beforeEach(() => {
+    engineSelectionView.reset()
+    jest.spyOn(logger, 'logWarning').mockImplementation(() => undefined)
+  })
+  afterEach(() => jest.restoreAllMocks())
+
+  it('the first call empties the view at once and sends one selection clear and one ledger stop; later calls send nothing', async () => {
+    const t = transport(true)
+    engineSelectionView.apply('206060', CX)
+    const end = createEngineSessionEnd(
+      t.rust,
+      'GameLibSteamBridge-206060',
+      '206060'
+    )
+    const first = end()
+    // Before any await: the view entry is already gone.
+    expect(engineSelectionView.get('206060')).toBeUndefined()
+    await first
+    await end()
+    await end()
+    expect(t.calls).toEqual([
+      [RUST_ENGINE_SELECTION_CLEAR, { key: '206060' }],
+      [
+        RUST_ENGINE_LEDGER_MARK_STOPPED,
+        { bottleName: 'GameLibSteamBridge-206060', key: '206060' }
+      ]
+    ])
+  })
+
+  it('two concurrent callers both resolve after the one pair of writes', async () => {
+    const t = transport(true)
+    const end = createEngineSessionEnd(
+      t.rust,
+      'GameLibSteamBridge-206060',
+      '206060'
+    )
+    await Promise.all([end(), end()])
+    expect(t.calls).toHaveLength(2)
+  })
+
+  it('a rejecting transport is logged and the end still resolves', async () => {
+    const t = transport(true, true)
+    const end = createEngineSessionEnd(
+      t.rust,
+      'GameLibSteamBridge-206060',
+      '206060'
+    )
+    await expect(end()).resolves.toBeUndefined()
+    expect(logger.logWarning).toHaveBeenCalled()
+  })
+
+  it("a selection a newer launch applied survives a late call of the earlier launch's end", async () => {
+    const t = transport(true)
+    engineSelectionView.apply('206060', CX)
+    const end = createEngineSessionEnd(
+      t.rust,
+      'GameLibSteamBridge-206060',
+      '206060'
+    )
+    await end()
+    engineSelectionView.apply('206060', CX)
+    await end()
+    expect(engineSelectionView.get('206060')).toEqual(CX)
+    expect(t.calls).toHaveLength(2)
   })
 })
