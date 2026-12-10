@@ -7,7 +7,7 @@
 //!
 //! It is built lazily on the first session task and never at boot (the Rust shutdown convention's bounded-boot
 //! rule). A session task never calls `BridgeEngine::op` on one of these workers (Pitfall 5: `dispatch_sync` answers
-//! `wrong-thread` there); it goes through `spawn_blocking`.
+//! `wrong-thread` there, and on a `spawn_blocking` pool thread too); it goes through a plain OS thread of its own.
 
 use std::sync::OnceLock;
 

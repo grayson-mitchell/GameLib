@@ -15,8 +15,9 @@
 //!
 //! **Session tasks** run on the dedicated, lazily built `steambridge-session` runtime ([`runtime`], 96.2 plan-time
 //! decision Q7), never at boot and never on the two-worker helper runtime. A session task never calls
-//! `BridgeEngine::op` on a runtime worker (Pitfall 5: `dispatch_sync` answers `wrong-thread` there): it goes
-//! through `spawn_blocking`.
+//! `BridgeEngine::op` on a thread with a runtime entered (Pitfall 5: `dispatch_sync` answers `wrong-thread` there, and
+//! that includes a `spawn_blocking` pool thread, 96.1 CR-01): it goes through a plain OS thread of its own, as
+//! [`server_watch::BridgeServerWatch`] does.
 
 use std::sync::{Arc, RwLock};
 
