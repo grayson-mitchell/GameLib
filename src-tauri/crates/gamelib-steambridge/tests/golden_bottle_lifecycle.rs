@@ -4,10 +4,10 @@
 //! The unit is the recorded STEP, not the case, and every step has exactly one treatment, counted so the total
 //! always balances and a step the TypeScript recorded is never skipped silently:
 //! - REPLAYED: the step's op is ported and the replay holds the Rust to the recording (the stop half, 96.1-03:
-//!   `stop`, `killWineServer`, `endSession`, `endSessionWith`);
-//! - PENDING against the plan that ports its op: `provision` and `discard` to 96.1-04; `reap`, `settleSchedule`,
-//!   `settleCancel`, `advance` and `redist` to 96.1-05. The counts are asserted, so a step that moves between
-//!   treatments fails the replay until the constants are changed on purpose.
+//!   `stop`, `killWineServer`, `endSession`, `endSessionWith`; the create half, 96.1-04: `provision`);
+//! - PENDING against the plan that ports its op: `discard` to 96.1-04 (this task's later work); `reap`,
+//!   `settleSchedule`, `settleCancel`, `advance` and `redist` to 96.1-05. The counts are asserted, so a step that
+//!   moves between treatments fails the replay until the constants are changed on purpose.
 //!
 //! A replayed step is held to the recording on:
 //! - the answer (`result.answer`);
@@ -27,6 +27,10 @@
 //! - The TypeScript's stock-CrossOver and DRM-runner kills spawned `<bin>/wineserver -k` itself, so the recording
 //!   holds a `spawns` entry; the Rust asks `engine_bottle_kill_wineserver { bottleName, wineserverBin, extraEnv,
 //!   timeoutMs }`. `common::Scripted` holds that call to the spawn (binary, `-k`, bound).
+//! - The TypeScript's CrossOver create spawned `cxbottle --create` and, after a good create, `wineserver -k`
+//!   itself, so the recording holds `spawns`; the Rust asks `engine_bottle_create_crossover`. `common::Scripted`
+//!   answers it from those spawns (argv and bound held), writes the step's recorded `files.created` under the
+//!   profile and answers the engine's `CreateBottleResult` the recorded outcome stands for.
 //! - A recorded `<HOME>` is the fake profile's own path.
 //!
 //! The deltas (`bottle_lifecycle/deltas.json`, [`DELTAS`]), each a TypeScript quirk fixed rather than copied:
@@ -34,7 +38,11 @@
 //!   leaves the bound out and the engine caps an unbounded `-k` at 15 s (T-96.1-07), so the replay holds an omitted
 //!   bound to the recorded `null` for exactly those steps;
 //! - a rejected kill engine op threw out of the TypeScript before its reap. The Rust session end always reaps, so
-//!   the replay holds the step to the recording plus that one reap call (`with_reap_after_rejected_kill`).
+//!   the replay holds the step to the recording plus that one reap call (`with_reap_after_rejected_kill`);
+//! - the TypeScript CrossOver create spawned `cxbottle --create` with no bound at all (a recorded `timeoutMs:
+//!   null`) and killed the wineserver after a good create with none either. The Rust create leaves the bound out
+//!   and the engine caps the create at 120 s and the kill at 15 s (T-96.1-10), so the replay holds an omitted bound
+//!   to the recorded `null` for exactly those steps.
 //!
 //! Unix only: a recorded path is `/`-separated.
 #![cfg(unix)]
@@ -47,6 +55,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use common::{build_bottle_ctx, load_family, report, tree_digest, Case, FakeHome, Scripted, Step};
+use gamelib_steambridge::bottle::provision::{self, Fallback, ProvisionRequest};
 use gamelib_steambridge::bottle::stop;
 use gamelib_steambridge::bottle::{BottleCtx, BottleFacts};
 use serde_json::{json, Value};
@@ -60,17 +69,20 @@ const BOTTLE_LIFECYCLE_FLOOR: usize = 64;
 
 /// Every recorded step of the family: 88 at the time of writing (96.1-01).
 const STEPS_TOTAL: usize = 88;
-/// The steps replayed through `bottle::stop`: stop 9, killWineServer 7, endSession 5, endSessionWith 8.
-const STEPS_REPLAYED: usize = 29;
-/// The steps `bottle::provision` and `bottle::discard` will replay: provision 14, discard 3.
-const STEPS_PENDING_96_1_04: usize = 17;
+/// The steps replayed through `bottle::stop` (stop 9, killWineServer 7, endSession 5, endSessionWith 8) and
+/// `bottle::provision` (7 so far of 14).
+const STEPS_REPLAYED: usize = 36;
+/// The steps `bottle::provision` (the 7 cases of [`PROVISION_LATER`]) and `bottle::discard` (3) will replay.
+const STEPS_PENDING_96_1_04: usize = 10;
 /// The steps the reap, the settle schedule and cancel, advance and the redist adapter will replay:
 /// reap 6, settleSchedule 10, settleCancel 3, advance 16, redist 7.
 const STEPS_PENDING_96_1_05: usize = 42;
 
 /// The cases replayed as a documented delta from the recording (`bottle_lifecycle/deltas.json`).
-const DELTAS: [&str; 4] = [
+const DELTAS: [&str; 6] = [
+    "bottle_lifecycle--discard-after-provision-removes-what-it-created",
     "bottle_lifecycle--end-session-kill-rejects-answers-false",
+    "bottle_lifecycle--provision-creates-the-per-game-bottle",
     "bottle_lifecycle--stop-own-bottle-stopped",
     "bottle_lifecycle--stop-prefix-sharing-ids",
     "bottle_lifecycle--stop-wineserver-kill-fails",
@@ -83,13 +95,25 @@ enum Treatment {
     Pending(&'static str),
 }
 
-/// The treatment of every op the family records, with the number of steps recorded for it.
+/// The provision cases not replayed yet (the failures, the built-in engine arm and the cancels).
+const PROVISION_LATER: [&str; 7] = [
+    "bottle_lifecycle--provision-builtin-engine-selection",
+    "bottle_lifecycle--provision-cancelled-during-create",
+    "bottle_lifecycle--provision-create-fails",
+    "bottle_lifecycle--provision-create-fails-into-an-existing-directory",
+    "bottle_lifecycle--provision-create-throws",
+    "bottle_lifecycle--provision-create-times-out",
+    "bottle_lifecycle--provision-fallback-cancelled-during-create",
+];
+
+/// The treatment of every op the family records, with the number of steps recorded for it. `provision` is
+/// replayed except for the cases of [`PROVISION_LATER`].
 const OPS: [(&str, Treatment, usize); 11] = [
     ("stop", Treatment::Replayed, 9),
     ("killWineServer", Treatment::Replayed, 7),
     ("endSession", Treatment::Replayed, 5),
     ("endSessionWith", Treatment::Replayed, 8),
-    ("provision", Treatment::Pending("96.1-04"), 14),
+    ("provision", Treatment::Replayed, 14),
     ("discard", Treatment::Pending("96.1-04"), 3),
     ("reap", Treatment::Pending("96.1-05"), 6),
     ("settleSchedule", Treatment::Pending("96.1-05"), 10),
@@ -98,7 +122,10 @@ const OPS: [(&str, Treatment, usize); 11] = [
     ("redist", Treatment::Pending("96.1-05"), 7),
 ];
 
-fn treatment(op: &str) -> Treatment {
+fn treatment(case_id: &str, op: &str) -> Treatment {
+    if op == "provision" && PROVISION_LATER.contains(&case_id) {
+        return Treatment::Pending("96.1-04");
+    }
     OPS.iter()
         .find(|(name, _, _)| *name == op)
         .map(|(_, t, _)| *t)
@@ -207,7 +234,11 @@ fn check_calls(step: &Step, calls: &[(String, Value)], siblings: &BTreeSet<Strin
             "the reap ran {reaps} time(s), the recording holds {want_reaps} (never more than one)"
         ));
     }
-    if reaps == 1 && calls.last().map(|(op, _)| op.as_str()) != Some("engine_bottle_reap_survivors")
+    // A stop kills first and reaps last. A provision reaps after the create and records the marker after it, as
+    // recorded, so the rule is the stop ops' own.
+    if step.op() != "provision"
+        && reaps == 1
+        && calls.last().map(|(op, _)| op.as_str()) != Some("engine_bottle_reap_survivors")
     {
         problems.push("the reap is not the last call: the kill must come first".to_string());
     }
@@ -220,9 +251,42 @@ fn facts_of(home: &FakeHome, step: &Step) -> BottleFacts {
         .unwrap_or_else(|e| panic!("the step's facts do not decode into BottleFacts: {e}"))
 }
 
+/// A `provision` step's request. Its recorded `facts` carry the settings and the hint wine binaries, which the
+/// request holds as its own members (the stop ops' `BottleFacts` denies `fallbackSettings`).
+fn provision_request(home: &FakeHome, step: &Step) -> ProvisionRequest {
+    let input = step.input();
+    let facts = home.expand(&input["facts"]);
+    ProvisionRequest {
+        bottle_name: input["bottleName"].as_str().unwrap_or_default().to_string(),
+        wine_version_type: input["wineVersion"]["type"].as_str().map(str::to_string),
+        fallback: input.get("fallbackEngine").map(|engine| Fallback {
+            engine: home.expand(engine),
+            pin_id: input["fallbackPinId"]
+                .as_str()
+                .unwrap_or_default()
+                .to_string(),
+        }),
+        fallback_settings: facts["fallbackSettings"].clone(),
+        create_timeout_ms: input["createTimeoutMs"].as_u64(),
+        hint_wine_bins: facts["hintWineBins"]
+            .as_array()
+            .map(|bins| {
+                bins.iter()
+                    .filter_map(|b| b.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default(),
+        cancel_id: None,
+        aborted: input["aborted"] == json!(true),
+    }
+}
+
 /// Makes the call the step records, through the Rust port, and answers what it answered as JSON.
 fn call(ctx: &BottleCtx, home: &FakeHome, step: &Step) -> Value {
     let input = step.input();
+    if step.op() == "provision" {
+        return provision::provision(ctx, &provision_request(home, step)).to_json();
+    }
     let app_id = input["appId"].as_str().unwrap_or_default();
     let facts = facts_of(home, step);
     let timeout_ms = input["timeoutMs"].as_u64().unwrap_or(0);
@@ -248,6 +312,64 @@ fn call(ctx: &BottleCtx, home: &FakeHome, step: &Step) -> Value {
         )),
         other => unreachable!("{other} is pending, never replayed"),
     }
+}
+
+/// A provision step whose recorded `cxbottle --create` carried no bound (`timeoutMs: null`): the create delta of
+/// [`DELTAS`]. The engine caps that create at 120 s, and the kill after a good create at 15 s.
+fn is_unbounded_create_step(step: &Step) -> bool {
+    step.op() == "provision"
+        && step.spawns().iter().any(|s| {
+            s["timeoutMs"].is_null()
+                && s["argv"]
+                    .as_array()
+                    .is_some_and(|a| a.contains(&json!("--create")))
+        })
+}
+
+/// The files under `dir`, as `<HOME>`-expanded absolute paths, sorted. A missing directory lists as nothing.
+fn files_under(dir: &Path) -> Vec<String> {
+    fn walk(current: &Path, out: &mut Vec<String>) {
+        let Ok(entries) = fs::read_dir(current) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                walk(&path, out);
+            } else {
+                out.push(path.to_string_lossy().into_owned());
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(dir, &mut out);
+    out.sort();
+    out
+}
+
+/// What a provision created: the files under its bottle are exactly the step's recorded `files.created`.
+fn check_created_files(home: &Path, step: &Step) -> Vec<String> {
+    let want: BTreeSet<String> = step
+        .files_created()
+        .iter()
+        .filter_map(|p| p.as_str())
+        .map(|p| p.replace("<HOME>", &home.to_string_lossy()))
+        .collect();
+    if want.is_empty() {
+        return Vec::new();
+    }
+    let name = step.input()["bottleName"].as_str().unwrap_or_default();
+    let got: BTreeSet<String> = files_under(&bottles_root(home).join(name))
+        .into_iter()
+        .collect();
+    if got == want {
+        return Vec::new();
+    }
+    vec![format!(
+        "the bottle holds {} file(s), the recording created {}",
+        got.len(),
+        want.len()
+    )]
 }
 
 /// A step whose recorded `wineserver -k` spawn carried no bound (`timeoutMs: null`): the delta of [`DELTAS`].
@@ -305,9 +427,11 @@ fn replay_step(
     // derived from it (never typed by hand).
     let reap_fix = with_reap_after_rejected_kill(step);
     let expected = reap_fix.as_ref().unwrap_or(step);
-    let unbounded = is_unbounded_kill_step(step);
-    let delta = unbounded || reap_fix.is_some();
+    let unbounded = step.op() != "provision" && is_unbounded_kill_step(step);
+    let unbounded_create = is_unbounded_create_step(step);
+    let delta = unbounded || unbounded_create || reap_fix.is_some();
     scripted.omitted_kill_bound_is_null(unbounded);
+    scripted.engine_caps_unbounded_spawns(unbounded_create);
     scripted.take_engine_calls();
     scripted.begin(expected);
     let answer = call(ctx, home, step);
@@ -315,6 +439,8 @@ fn replay_step(
         problems.extend(found.into_iter().map(&at));
     }
     scripted.omitted_kill_bound_is_null(false);
+    scripted.engine_caps_unbounded_spawns(false);
+    problems.extend(check_created_files(home.path(), step).into_iter().map(&at));
 
     if answer != step.result()["answer"] {
         problems.push(at(format!(
@@ -372,7 +498,7 @@ fn the_bottle_lifecycle_goldens_replay_through_the_rust_stop() {
         for (index, step) in case.steps().iter().enumerate() {
             total += 1;
             *per_op.entry(step.op().to_string()).or_default() += 1;
-            match treatment(step.op()) {
+            match treatment(&case.id, step.op()) {
                 Treatment::Pending(plan) => {
                     *pending.entry(plan).or_default() += 1;
                     pending_before = true;
@@ -461,6 +587,8 @@ fn the_documented_bottle_lifecycle_deltas_are_exactly_those_this_replay_treats_d
         assert!(reason.len() > 80, "{case}: a delta carries its reason");
         let needles: &[&str] = if case.contains("kill-rejects") {
             &["96.1-03", "reap", "standing rule"]
+        } else if case.contains("provision") || case.contains("discard") {
+            &["96.1-04", "T-96.1-10", "120 s"]
         } else {
             &["96.1-03", "T-96.1-07", "15 s"]
         };
@@ -513,6 +641,31 @@ fn a_missing_extra_or_wrong_engine_call_fails_the_step_naming_the_case() {
         s["result"]["answer"] = json!({ "status": "absent" })
     });
     assert!(answer.iter().any(|m| m.contains("answered")), "{answer:?}");
+}
+
+#[test]
+fn a_tampered_provision_recording_fails_the_step_naming_the_case() {
+    const CREATE: &str = "bottle_lifecycle--provision-creates-the-per-game-bottle";
+    let answer = tampered(CREATE, |s| {
+        s["result"]["answer"]["createdHere"] = json!(false)
+    });
+    assert!(answer.iter().all(|m| m.contains(CREATE)), "{answer:?}");
+    assert!(answer.iter().any(|m| m.contains("answered")), "{answer:?}");
+    // The marker the Rust records after the reap is a call the recording must hold.
+    let marker = tampered(CREATE, |s| {
+        s["rust"].as_array_mut().unwrap().pop();
+    });
+    assert!(
+        marker
+            .iter()
+            .any(|m| m.contains("engine_bottle_record_crossover")),
+        "{marker:?}"
+    );
+    // A bound the engine's cap does not stand for: the recorded spawn names a different one.
+    let bound = tampered(CREATE, |s| {
+        s["spawns"][0]["timeoutMs"] = json!(5000);
+    });
+    assert!(bound.iter().any(|m| m.contains("spawn")), "{bound:?}");
 }
 
 #[test]

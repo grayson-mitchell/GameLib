@@ -60,9 +60,16 @@ use gamelib_steambridge::ports::{
 };
 use gamelib_steambridge::redist::run::REDIST_PROCESS_TIMEOUT;
 use gamelib_steambridge::redist::{RedistCtx, RedistInstallArgs};
+use gamelib_steaminstall::bridge_facts::bottle_dir;
 use gamelib_steaminstall::plan::CancelToken;
 use gamelib_steaminstall::ports::{Acquired, Frontend, InstallCm};
 use serde_json::{json, Map, Value};
+
+/// The engine's cap on `cxbottle --create` when the request names none (`CX_CREATE_CAP_MS`, 96.1-04).
+pub const CX_CREATE_CAP_MS: u64 = 120_000;
+
+/// The engine's cap on the `wineserver -k` after a create (`KILL_TIMEOUT_MS`, 96.1-04).
+pub const ENGINE_KILL_CAP_MS: u64 = 15_000;
 
 /// `PINNED_NOW_MS` of the TypeScript harness. A recorded `atMs` is relative to it.
 pub const BASE_MS: u64 = 1_795_953_600_000;
@@ -540,6 +547,8 @@ struct StepState {
     /// The toasts the step recorded (`[{ title, body }]`), and the ones the Rust sent (95.2-05).
     want_notifies: Vec<Value>,
     notifies: Vec<Value>,
+    /// The step's recorded `files.created`, `<HOME>` expanded: what a good `cxbottle --create` leaves (96.1-04).
+    files_created: Vec<String>,
 }
 
 /// Every port the bridge crate fills against, answered from a recording. One queue of the current step's
@@ -574,6 +583,14 @@ pub struct Scripted {
     /// Every `engine_*` op the Rust made, in order, with its arguments as made (96.1-03): the bottle replay
     /// holds the kill/reap order and the bottle names to this, not to the recording.
     engine_log: Mutex<Vec<(String, Value)>>,
+    /// Whether the engine's own caps stand where the recording spawned with no bound (96.1-04, named deltas): a
+    /// `cxbottle --create` the request left unbounded runs under the engine's 120 s cap, and the kill after a good
+    /// create under its 15 s cap, where the TypeScript passed none. A replay turns this on only for a step whose
+    /// recorded spawn carries a `null` bound.
+    engine_caps_unbounded: AtomicBool,
+    /// What a replay runs from inside the engine's create (a recorded abort during it): see
+    /// [`Scripted::on_create`].
+    create_hook: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
 }
 
 impl Scripted {
@@ -608,6 +625,8 @@ impl Scripted {
                 .find_map(|n| n["title"].as_str().map(str::to_string)),
             omitted_kill_bound_is_null: AtomicBool::new(false),
             engine_log: Mutex::new(Vec::new()),
+            engine_caps_unbounded: AtomicBool::new(false),
+            create_hook: Mutex::new(None),
         })
     }
 
@@ -643,6 +662,17 @@ impl Scripted {
         st.want_bus = step.bus();
         st.want_opens = step.opens();
         st.want_notifies = step.notifies();
+        st.files_created = step
+            .files_created()
+            .iter()
+            .filter_map(Value::as_str)
+            .map(|p| {
+                self.expand(&json!(p))
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_string()
+            })
+            .collect();
         st.emits.clear();
         st.bus.clear();
         st.opens.clear();
@@ -731,6 +761,121 @@ impl Scripted {
     /// Every engine op the Rust made since the last call, in order, with its arguments as made. Clears the log.
     pub fn take_engine_calls(&self) -> Vec<(String, Value)> {
         std::mem::take(&mut *locked(&self.engine_log))
+    }
+
+    /// Lets the engine's own caps stand where the recording spawned with no bound (96.1-04): see
+    /// [`Scripted::engine_caps_unbounded`]. A named delta, so a replay turns it on only for a step it has named.
+    pub fn engine_caps_unbounded_spawns(&self, on: bool) {
+        self.engine_caps_unbounded.store(on, Ordering::SeqCst);
+    }
+
+    /// Sets (or clears) what runs from inside the engine's create, once the create has been called: a recorded
+    /// abort that lands during it (96.1-04). A built-in engine create runs it after taking its recorded answer; a
+    /// CrossOver create before its spawn, so the engine sees the cancel as `cxbottle` ran.
+    pub fn on_create(&self, hook: Option<Arc<dyn Fn() + Send + Sync>>) {
+        *locked(&self.create_hook) = hook;
+    }
+
+    fn fire_create_hook(&self) -> bool {
+        let hook = locked(&self.create_hook).clone();
+        hook.map(|h| h()).is_some()
+    }
+
+    /// Takes the first recorded call of `channel` out of the queue, wherever it stands, and answers its reply:
+    /// work the Rust no longer makes as a call of its own because the engine does it inside another op (96.1-04:
+    /// the CrossOver create removes what it created, where the TypeScript made a call after its reap).
+    pub fn take_internal(&self, channel: &str) -> Option<Value> {
+        let mut st = locked(&self.state);
+        let at = st
+            .rust
+            .iter()
+            .position(|e| e["channel"] == json!(channel))?;
+        st.rust.remove(at).map(|e| e["reply"].clone())
+    }
+
+    /// The engine's `engine_bottle_create_crossover`, answered from the recorded `cxbottle --create` spawn (a seam
+    /// translation: the TypeScript spawned it itself, the Rust asks the engine to). The spawn is held to its argv
+    /// and bound; what a good create leaves (`files.created`) is written under the profile; the answer is the
+    /// engine's `CreateBottleResult` the recorded outcome stands for, cleanup spawns included.
+    fn crossover_create(&self, args: &Value) -> Result<Value, String> {
+        let name = args["bottleName"].as_str().unwrap_or_default();
+        let bin_dir = args["binDir"].as_str().unwrap_or_default();
+        let dir = bottle_dir(&self.home, name);
+        let created_here = !dir.exists();
+        let unbounded = self.engine_caps_unbounded.load(Ordering::SeqCst);
+        let cancelled = self.fire_create_hook();
+
+        let argv = [
+            format!("{bin_dir}/cxbottle"),
+            "--create".to_string(),
+            "--bottle".to_string(),
+            name.to_string(),
+            "--template".to_string(),
+            "win10_64".to_string(),
+        ];
+        let create_bound = match args["createTimeoutMs"].as_u64() {
+            None if unbounded => None,
+            None => Some(CX_CREATE_CAP_MS),
+            some => some,
+        };
+        let reply = self.take_spawn_bound(&argv, create_bound)?;
+        let wineserver = [format!("{bin_dir}/wineserver"), "-k".to_string()];
+        let failed = |code: &str, message: String| {
+            // The engine kills the wineserver, then removes only what it created: the removal is its own, not a call.
+            let _ = self.take_spawn_bound(&wineserver, Some(ENGINE_KILL_CAP_MS));
+            if created_here {
+                self.take_internal("engine_bottle_remove_created");
+            }
+            Ok(json!({ "status": "error", "errorCode": code, "error": message }))
+        };
+
+        if let Some(thrown) = reply["reject"].as_str() {
+            return failed(
+                "crossover-create-failed",
+                format!("Failed to create CrossOver bottle \"{name}\": {thrown}"),
+            );
+        }
+        if reply["code"].is_null() {
+            return if reply["timedOut"] == json!(true) {
+                failed(
+                    "crossover-create-timeout",
+                    "CrossOver did not finish creating the bottle".to_string(),
+                )
+            } else if cancelled {
+                failed("provision-aborted", "bottle creation cancelled".to_string())
+            } else {
+                failed(
+                    "crossover-create-failed",
+                    format!("Failed to create CrossOver bottle \"{name}\": "),
+                )
+            };
+        }
+        let files = locked(&self.state).files_created.clone();
+        for file in files {
+            let path = Path::new(&file);
+            if let Some(parent) = path.parent() {
+                fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            }
+            let body = if file.ends_with("cxbottle.conf") {
+                "[Bottle]\n"
+            } else {
+                "fixture\n"
+            };
+            fs::write(path, body).map_err(|e| e.to_string())?;
+        }
+        if !dir.join("cxbottle.conf").exists() {
+            return failed(
+                "crossover-create-failed",
+                format!("Failed to create CrossOver bottle \"{name}\""),
+            );
+        }
+        let kill_bound = if unbounded {
+            None
+        } else {
+            Some(ENGINE_KILL_CAP_MS)
+        };
+        let _ = self.take_spawn_bound(&wineserver, kill_bound);
+        Ok(json!({ "status": "done", "createdHere": created_here }))
     }
 
     /// Makes the next opt-in read cancel the running op of the app it was asked about.
@@ -1150,6 +1295,15 @@ impl BridgeEngine for Scripted {
             if recorded_empty {
                 return self.take(op, vec![json!({ "hintWineBins": [] })]);
             }
+        }
+        if op == "engine_bottle_create_crossover" && self.next_channel().as_deref() != Some(op) {
+            return self.crossover_create(&args);
+        }
+        if op == "engine_bottle_create_fallback" {
+            let reply = self.take(op, vec![args]);
+            // A recorded abort during the built-in engine's creation lands after the create took its answer.
+            self.fire_create_hook();
+            return reply;
         }
         self.take(op, vec![args])
     }

@@ -28,6 +28,8 @@ use crate::ports::BridgeEngine;
 
 /// The per-game bottle guard chain (96.1-02): the Rust port of `guardPerGameBridgeBottleName`.
 pub mod guard;
+/// Bottle creation and reuse (96.1-04): the Rust port of `provisionBridgeBottle`.
+pub mod provision;
 /// The one session end: choose the bottle's wineserver, kill it, reap what it left (96.1-02, OD-1).
 pub mod session_end;
 /// Stop, the deadline kill and the two end-of-session kills (96.1-03), over the guard and the one session end.
