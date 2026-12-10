@@ -47,7 +47,6 @@ import {
   RUST_WINE_RELEASES_INFO_READY,
   RUST_WINE_RUN_COMMAND,
   RUST_WINE_DXVK_INSTALL_REMOVE,
-  RUST_ENGINE_BOTTLE_CREATE_FALLBACK,
   RUST_ENGINE_BOTTLE_PREPARE,
   RUST_ENGINE_DECIDE_LAUNCH,
   RUST_ENGINE_LAUNCH_SELECT,
@@ -216,9 +215,9 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  * `wine_tool_call` is the same for the Wine tool buttons (winecfg, Run EXE in prefix).
  *
  * Twelfth (Phase 87, 87-42): `engine_bottle_prepare` may download DXVK and run the restore through the engine's own
- * Wine, and `engine_bottle_create_fallback` runs `wineboot -i` (180 s) and `wineserver -w` (60 s) before it installs
- * DXVK: neither has a limit of its own beyond a cancel or the app shutdown. The wineserver stop (its own 15 s cap),
- * the marker, ledger, removal and selection ops are bounded.
+ * Wine: it has no limit of its own beyond the app shutdown. The wineserver stop (its own 15 s cap), the marker, ledger,
+ * removal and selection ops are bounded. (The fallback creation, which ran `wineboot -i` and `wineserver -w` before it
+ * installed DXVK, left this list in 96.1-09: the bridge provision is `steambridge_bottle_provision`, a long channel.)
  *
  * Thirteenth (Phase 87, 87-52): `engine_launch_select` is the whole launch-time engine step, which may download the
  * 228 MB pinned engine and run the bottle switch: no limit of its own beyond the app shutdown. The end
@@ -360,7 +359,6 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_WINE_RUN_COMMAND,
   RUST_WINE_DISCOVER_ALTERNATIVES,
   RUST_WINE_DXVK_INSTALL_REMOVE,
-  RUST_ENGINE_BOTTLE_CREATE_FALLBACK,
   RUST_ENGINE_BOTTLE_PREPARE,
   RUST_ENGINE_LAUNCH_SELECT,
   RUST_ENGINE_DECIDE_LAUNCH,

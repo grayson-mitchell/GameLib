@@ -84,7 +84,9 @@ const SKIP_PATHS = ['src/backend/testUtils']
 // 407 -> 402 at Phase 96 plan 96-24 (2026-12-10): the plan deleted exactly 5 non-test backend files this walk reads
 // (bridge/otherSessionPlaying.ts, bridge/steamOfflineMode.ts, bridge/steamApiPin.ts, bridgeWaitNotice.ts, playHere.ts),
 // leaving 402.
-const DEFAULT_MIN_BACKEND_FILES = 402
+// 402 -> 401 at Phase 96.1 plan 96.1-09 (2026-12-10): the plan deleted exactly 1 non-test backend file this walk reads
+// (steam/engine/fallbackBottleCall.ts, the cancellable fallback creation the TS bridge provision used), leaving 401.
+const DEFAULT_MIN_BACKEND_FILES = 401
 const DEFAULT_MIN_SRC_FILES = 1765
 
 const SECTIONS = ['childProcess', 'jestMock']

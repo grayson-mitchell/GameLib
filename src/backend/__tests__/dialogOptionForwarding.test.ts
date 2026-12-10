@@ -218,11 +218,9 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // runs the prefix's registry commands, so it has no limit of its own beyond the shutdown. Not a dialog
     // channel either.
     'RUST_WINE_DXVK_INSTALL_REMOVE',
-    // Phase 87 plan 42: engine_bottle_prepare may download DXVK and engine_bottle_create_fallback runs wineboot and
-    // wineserver -w before it installs DXVK, so neither has a limit of its own beyond a cancel or the shutdown.
-    // Not dialog channels either.
+    // Phase 87 plan 42: engine_bottle_prepare may download DXVK, so it has no limit of its own beyond the shutdown.
+    // Not a dialog channel either. (96.1-09: engine_bottle_create_fallback is no longer a TS-facing channel.)
     'RUST_ENGINE_BOTTLE_PREPARE',
-    'RUST_ENGINE_BOTTLE_CREATE_FALLBACK',
     // Phase 87 plan 52: engine_launch_select is the whole launch-time engine step, which may download the 228 MB
     // pinned engine and run the bottle switch: no limit of its own beyond the shutdown. Not a dialog channel either.
     'RUST_ENGINE_LAUNCH_SELECT',

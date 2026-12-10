@@ -434,10 +434,12 @@ describe('logSecretGate', () => {
     // loosened gate.
     // Down to 11 by Phase 90 Plan 17 (D-08): the stderr of the Steam installer launch in steam/clientSetup.ts was deleted
     // with that module (Rust's client setup launches the installer now). A deletion, not a loosened gate.
-    it('carries exactly 11 exemptions — adding a 12th must be a conscious act', () => {
+    // Down to 10 by Phase 96.1 Plan 09: the stderr of `cxbottle --create` in steam/bridgeBottleLifecycle.ts was deleted with
+    // the TS provision (Rust creates the bridge bottle now). A deletion, not a loosened gate.
+    it('carries exactly 10 exemptions — adding an 11th must be a conscious act', () => {
       const report = auditReport()
 
-      expect(report.exemptions).toHaveLength(11)
+      expect(report.exemptions).toHaveLength(10)
     })
 
     it('pins WHICH files hold them, so a silent swap at the same count still fails', () => {
@@ -448,7 +450,6 @@ describe('logSecretGate', () => {
         'src/backend/storeManagers/gog/games.ts',
         'src/backend/storeManagers/legendary/library.ts',
         'src/backend/storeManagers/steam/bridge/bottleDllOverrides.ts',
-        'src/backend/storeManagers/steam/bridgeBottleLifecycle.ts',
         'src/backend/storeManagers/steam/provisionBottle.ts',
         'src/backend/utils.ts'
       ])

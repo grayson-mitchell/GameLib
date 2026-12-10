@@ -212,16 +212,11 @@ pub(crate) enum RustInvokeChannel {
     WineToolCall,
     EngineSetOnline,
     EngineBottlePrepare,
-    EngineBottleCreateFallback,
-    EngineBottleCancelCreate,
     EngineBottleKillWineserver,
     EngineBottleReapSurvivors,
     EngineBottleRemoveBridge,
-    EngineBottleRemoveCreated,
     EngineBottleRemovePerGame,
     EngineBottleReconcileMarker,
-    EngineBottleRecordPinned,
-    EngineBottleRecordCrossover,
     EngineLedgerMarkRunning,
     EngineLedgerMarkStopped,
     EngineSelectionClear,
@@ -480,16 +475,11 @@ impl RustInvokeChannel {
         RustInvokeChannel::WineToolCall,
         RustInvokeChannel::EngineSetOnline,
         RustInvokeChannel::EngineBottlePrepare,
-        RustInvokeChannel::EngineBottleCreateFallback,
-        RustInvokeChannel::EngineBottleCancelCreate,
         RustInvokeChannel::EngineBottleKillWineserver,
         RustInvokeChannel::EngineBottleReapSurvivors,
         RustInvokeChannel::EngineBottleRemoveBridge,
-        RustInvokeChannel::EngineBottleRemoveCreated,
         RustInvokeChannel::EngineBottleRemovePerGame,
         RustInvokeChannel::EngineBottleReconcileMarker,
-        RustInvokeChannel::EngineBottleRecordPinned,
-        RustInvokeChannel::EngineBottleRecordCrossover,
         RustInvokeChannel::EngineLedgerMarkRunning,
         RustInvokeChannel::EngineLedgerMarkStopped,
         RustInvokeChannel::EngineSelectionClear,
@@ -748,16 +738,11 @@ impl RustInvokeChannel {
             "wine_tool_call" => Some(RustInvokeChannel::WineToolCall),
             "engine_set_online" => Some(RustInvokeChannel::EngineSetOnline),
             "engine_bottle_prepare" => Some(RustInvokeChannel::EngineBottlePrepare),
-            "engine_bottle_create_fallback" => Some(RustInvokeChannel::EngineBottleCreateFallback),
-            "engine_bottle_cancel_create" => Some(RustInvokeChannel::EngineBottleCancelCreate),
             "engine_bottle_kill_wineserver" => Some(RustInvokeChannel::EngineBottleKillWineserver),
             "engine_bottle_reap_survivors" => Some(RustInvokeChannel::EngineBottleReapSurvivors),
             "engine_bottle_remove_bridge" => Some(RustInvokeChannel::EngineBottleRemoveBridge),
-            "engine_bottle_remove_created" => Some(RustInvokeChannel::EngineBottleRemoveCreated),
             "engine_bottle_remove_per_game" => Some(RustInvokeChannel::EngineBottleRemovePerGame),
             "engine_bottle_reconcile_marker" => Some(RustInvokeChannel::EngineBottleReconcileMarker),
-            "engine_bottle_record_pinned" => Some(RustInvokeChannel::EngineBottleRecordPinned),
-            "engine_bottle_record_crossover" => Some(RustInvokeChannel::EngineBottleRecordCrossover),
             "engine_ledger_mark_running" => Some(RustInvokeChannel::EngineLedgerMarkRunning),
             "engine_ledger_mark_stopped" => Some(RustInvokeChannel::EngineLedgerMarkStopped),
             "engine_selection_clear" => Some(RustInvokeChannel::EngineSelectionClear),
@@ -1018,16 +1003,11 @@ impl RustInvokeChannel {
             RustInvokeChannel::WineToolCall => "wine_tool_call",
             RustInvokeChannel::EngineSetOnline => "engine_set_online",
             RustInvokeChannel::EngineBottlePrepare => "engine_bottle_prepare",
-            RustInvokeChannel::EngineBottleCreateFallback => "engine_bottle_create_fallback",
-            RustInvokeChannel::EngineBottleCancelCreate => "engine_bottle_cancel_create",
             RustInvokeChannel::EngineBottleKillWineserver => "engine_bottle_kill_wineserver",
             RustInvokeChannel::EngineBottleReapSurvivors => "engine_bottle_reap_survivors",
             RustInvokeChannel::EngineBottleRemoveBridge => "engine_bottle_remove_bridge",
-            RustInvokeChannel::EngineBottleRemoveCreated => "engine_bottle_remove_created",
             RustInvokeChannel::EngineBottleRemovePerGame => "engine_bottle_remove_per_game",
             RustInvokeChannel::EngineBottleReconcileMarker => "engine_bottle_reconcile_marker",
-            RustInvokeChannel::EngineBottleRecordPinned => "engine_bottle_record_pinned",
-            RustInvokeChannel::EngineBottleRecordCrossover => "engine_bottle_record_crossover",
             RustInvokeChannel::EngineLedgerMarkRunning => "engine_ledger_mark_running",
             RustInvokeChannel::EngineLedgerMarkStopped => "engine_ledger_mark_stopped",
             RustInvokeChannel::EngineSelectionClear => "engine_selection_clear",
@@ -5216,30 +5196,6 @@ impl EngineBottlePrepareArgs {
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct EngineBottleCreateFallbackArgs {
-    pub(crate) request: Value,
-}
-
-impl EngineBottleCreateFallbackArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let request = serde_json::from_value(args.first().ok_or_else(|| "engine_bottle_create_fallback:bad-args".to_string())?.clone()).map_err(|_| "engine_bottle_create_fallback:bad-args".to_string())?;
-        Ok(Self { request })
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct EngineBottleCancelCreateArgs {
-    pub(crate) request: Value,
-}
-
-impl EngineBottleCancelCreateArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let request = serde_json::from_value(args.first().ok_or_else(|| "engine_bottle_cancel_create:bad-args".to_string())?.clone()).map_err(|_| "engine_bottle_cancel_create:bad-args".to_string())?;
-        Ok(Self { request })
-    }
-}
-
-#[derive(Debug, Clone)]
 pub(crate) struct EngineBottleKillWineserverArgs {
     pub(crate) request: Value,
 }
@@ -5276,18 +5232,6 @@ impl EngineBottleRemoveBridgeArgs {
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct EngineBottleRemoveCreatedArgs {
-    pub(crate) request: Value,
-}
-
-impl EngineBottleRemoveCreatedArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let request = serde_json::from_value(args.first().ok_or_else(|| "engine_bottle_remove_created:bad-args".to_string())?.clone()).map_err(|_| "engine_bottle_remove_created:bad-args".to_string())?;
-        Ok(Self { request })
-    }
-}
-
-#[derive(Debug, Clone)]
 pub(crate) struct EngineBottleRemovePerGameArgs {
     pub(crate) request: Value,
 }
@@ -5307,30 +5251,6 @@ pub(crate) struct EngineBottleReconcileMarkerArgs {
 impl EngineBottleReconcileMarkerArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let request = serde_json::from_value(args.first().ok_or_else(|| "engine_bottle_reconcile_marker:bad-args".to_string())?.clone()).map_err(|_| "engine_bottle_reconcile_marker:bad-args".to_string())?;
-        Ok(Self { request })
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct EngineBottleRecordPinnedArgs {
-    pub(crate) request: Value,
-}
-
-impl EngineBottleRecordPinnedArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let request = serde_json::from_value(args.first().ok_or_else(|| "engine_bottle_record_pinned:bad-args".to_string())?.clone()).map_err(|_| "engine_bottle_record_pinned:bad-args".to_string())?;
-        Ok(Self { request })
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct EngineBottleRecordCrossoverArgs {
-    pub(crate) request: Value,
-}
-
-impl EngineBottleRecordCrossoverArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let request = serde_json::from_value(args.first().ok_or_else(|| "engine_bottle_record_crossover:bad-args".to_string())?.clone()).map_err(|_| "engine_bottle_record_crossover:bad-args".to_string())?;
         Ok(Self { request })
     }
 }

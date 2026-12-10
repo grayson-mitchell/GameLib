@@ -11,17 +11,12 @@
  * two programs the lifecycle spawns itself (`cxbottle --create` and `wineserver -k`) are answered by scripted replies
  * that, at most, write or delete a fixture directory (T-96-24).
  */
-import { mkdirSync, rmSync, writeFileSync } from 'fs'
+import { mkdirSync, writeFileSync } from 'fs'
 import { basename, join } from 'path'
 import {
-  RUST_ENGINE_BOTTLE_CANCEL_CREATE,
-  RUST_ENGINE_BOTTLE_CREATE_FALLBACK,
   RUST_ENGINE_BOTTLE_KILL_WINESERVER,
   RUST_ENGINE_BOTTLE_REAP_SURVIVORS,
   RUST_ENGINE_BOTTLE_RECONCILE_MARKER,
-  RUST_ENGINE_BOTTLE_RECORD_CROSSOVER,
-  RUST_ENGINE_BOTTLE_RECORD_PINNED,
-  RUST_ENGINE_BOTTLE_REMOVE_CREATED,
   RUST_ENGINE_CX_RESOLVE_BIN_DIR
 } from 'common/types/sidecarTransport'
 import type { SpawnAsync } from 'backend/spawnAsync'
@@ -60,14 +55,9 @@ function writeCreatedBottle(home: string, name: unknown): void {
 
 /** The engine channels the lifecycle can reach, each scripted so none rejects as unscripted. */
 const ENGINE_CHANNELS = [
-  RUST_ENGINE_BOTTLE_CANCEL_CREATE,
-  RUST_ENGINE_BOTTLE_CREATE_FALLBACK,
   RUST_ENGINE_BOTTLE_KILL_WINESERVER,
   RUST_ENGINE_BOTTLE_REAP_SURVIVORS,
   RUST_ENGINE_BOTTLE_RECONCILE_MARKER,
-  RUST_ENGINE_BOTTLE_RECORD_CROSSOVER,
-  RUST_ENGINE_BOTTLE_RECORD_PINNED,
-  RUST_ENGINE_BOTTLE_REMOVE_CREATED,
   RUST_ENGINE_CX_RESOLVE_BIN_DIR
 ] as const
 
@@ -76,19 +66,12 @@ interface EngineHostScript {
   others?: Record<string, (arg: unknown) => unknown>
   /** Where CrossOver is: a path, or `null` for "not installed". Default {@link CROSSOVER_BIN_DIR}. */
   crossoverBinDir?: string | null
-  /**
-   * Fires inside the `engine_bottle_create_fallback` reply, before it answers (a case aborts the step's controller
-   * here, so the cancel call is recorded mid-create). Answers `true` when it aborted: the creation then answers the
-   * cancelled outcome Rust answers (`provision-aborted`) and writes no bottle.
-   */
-  onCreateFallback?: () => boolean
 }
 
 /**
  * Scripts every engine channel on the profile's Rust seam over `fakeBottleRust.ts`: the harness records each request,
- * the fake answers it. The two channels whose real effect is on the bottle directory also touch the fixture: the
- * fallback creation writes the new bottle's files and the created-bottle discard removes its directory (inside the
- * Bottles root, one plain name), so a recorded step's `files` shows what Rust would have done.
+ * the fake answers it. The fallback creation and the created-bottle discard retired from this seam in 96.1-09 (the bridge
+ * provision is `steambridge_bottle_provision`, not an engine channel), so no channel here changes the fixture tree.
  */
 export function scriptEngineHost(
   profile: SteamBridgeOracleProfile,
@@ -98,38 +81,8 @@ export function scriptEngineHost(
     script.crossoverBinDir === undefined
       ? CROSSOVER_BIN_DIR
       : script.crossoverBinDir
-  const others: Record<string, (arg: unknown) => unknown> = {
-    [RUST_ENGINE_BOTTLE_CREATE_FALLBACK]: (arg) => {
-      if (script.onCreateFallback?.()) {
-        return {
-          status: 'error',
-          errorCode: 'provision-aborted',
-          error: 'bottle creation cancelled'
-        }
-      }
-      writeCreatedBottle(
-        profile.home,
-        (arg as { bottleName?: unknown }).bottleName
-      )
-      return { status: 'done', createdHere: true }
-    },
-    [RUST_ENGINE_BOTTLE_REMOVE_CREATED]: (arg) => {
-      const name = (arg as { bottleName?: unknown }).bottleName
-      // Rust's safety guard refuses a name that is not one plain segment and answers `false` (the contract of
-      // `removeCreatedBottleDir`); the fixture removes nothing for it.
-      if (typeof name !== 'string' || !PLAIN_BOTTLE_NAME.test(name)) {
-        return false
-      }
-      rmSync(plainBottleDir(profile.home, name), {
-        recursive: true,
-        force: true
-      })
-      return true
-    },
-    ...script.others
-  }
   const fake = createFakeBottleRust({
-    others,
+    others: script.others,
     crossoverBinDir: () => binDir ?? undefined
   })
   for (const channel of ENGINE_CHANNELS) {

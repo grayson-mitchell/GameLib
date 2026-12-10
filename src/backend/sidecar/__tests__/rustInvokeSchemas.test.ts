@@ -211,7 +211,8 @@ describe('rustInvokeArgs', () => {
     // 96-15 (2026-12-10): 256 -> 259, steambridge_helper_ensure, steambridge_other_session and steambridge_play_here.
     // 96.1-06 (2026-12-10): 259 -> 261, steambridge_bottle_stop and steambridge_bottle_settle.
     // 96.1-07 (2026-12-10): 261 -> 264, steambridge_bottle_provision, steambridge_bottle_provision_cancel and steambridge_bottle_discard.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(264)
+    // 96.1-09 (2026-12-10): 264 -> 259, the five bridge-only engine bottle channels retired (their engine ops stay for the in-process BridgeEngine).
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(259)
   })
 
   it('parses the store-embed wire fixtures', () => {

@@ -571,7 +571,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 96-15 (2026-12-10): 256 -> 259, steambridge_helper_ensure, steambridge_other_session and steambridge_play_here.
     // 96.1-06 (2026-12-10): 259 -> 261, steambridge_bottle_stop and steambridge_bottle_settle.
     // 96.1-07 (2026-12-10): 261 -> 264, steambridge_bottle_provision, steambridge_bottle_provision_cancel and steambridge_bottle_discard.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(264)
+    // 96.1-09 (2026-12-10): 264 -> 259, the five bridge-only engine bottle channels retired (their engine ops stay for the in-process BridgeEngine).
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(259)
     expect(router).not.toContain('_ =>')
   })
 
@@ -1153,17 +1154,13 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
 
       // Phase 87 plan 42 -- the bottle, ledger and selection ops. PROVEN: `engine_dispatch::tests` drives each arm's
       // one-object decode (a fixed bad-args literal, not-ready before install) and the registry's change frame;
-      // `gamelib-engine`'s own tests drive the ops (strict arguments, the ledger, the quiet selection clear, the
-      // cancel id). The callers are the shims in `enginewine/bottles.ts` and the bridge and engine files that use them.
+      // `gamelib-engine`'s own tests drive the ops (strict arguments, the ledger, the quiet selection clear).
+      // 96.1-09 retired the five bridge-only ones (the fallback creation and its cancel, the created-bottle removal and the two
+      // creation markers); their engine ops stay in `gamelib-engine` for the in-process bridge engine. The callers are the shims in `enginewine/bottles.ts` and the bridge and engine files that use them.
       'engine_bottle_prepare',
-      'engine_bottle_create_fallback',
-      'engine_bottle_cancel_create',
       'engine_bottle_kill_wineserver',
       'engine_bottle_reap_survivors',
-      'engine_bottle_remove_created',
       'engine_bottle_reconcile_marker',
-      'engine_bottle_record_pinned',
-      'engine_bottle_record_crossover',
       'engine_ledger_mark_running',
       'engine_ledger_mark_stopped',
       'engine_selection_clear',

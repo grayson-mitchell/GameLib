@@ -357,7 +357,30 @@ const FORBIDDEN: readonly Forbidden[] = [
     re: /\bguardPerGameBridgeBottleName\b/
   },
   { name: 'killForRegisteredEngine', re: /\bkillForRegisteredEngine\b/ },
-  { name: 'killWith', re: /\bkillWith\b/ }
+  { name: 'killWith', re: /\bkillWith\b/ },
+  // 96.1-09: the five retired TS-facing engine bottle channel constants (the bridge provision is `steambridge_bottle_provision`
+  // and its siblings; the engine ops behind the five stay in `gamelib-engine` for the in-process BridgeEngine). A constant that
+  // came back would reopen a sidecar to shell path nothing needs. No other local thing carries these names.
+  {
+    name: 'RUST_ENGINE_BOTTLE_CREATE_FALLBACK',
+    re: /\bRUST_ENGINE_BOTTLE_CREATE_FALLBACK\b/
+  },
+  {
+    name: 'RUST_ENGINE_BOTTLE_CANCEL_CREATE',
+    re: /\bRUST_ENGINE_BOTTLE_CANCEL_CREATE\b/
+  },
+  {
+    name: 'RUST_ENGINE_BOTTLE_REMOVE_CREATED',
+    re: /\bRUST_ENGINE_BOTTLE_REMOVE_CREATED\b/
+  },
+  {
+    name: 'RUST_ENGINE_BOTTLE_RECORD_PINNED',
+    re: /\bRUST_ENGINE_BOTTLE_RECORD_PINNED\b/
+  },
+  {
+    name: 'RUST_ENGINE_BOTTLE_RECORD_CROSSOVER',
+    re: /\bRUST_ENGINE_BOTTLE_RECORD_CROSSOVER\b/
+  }
 ]
 
 const KEPT = [
