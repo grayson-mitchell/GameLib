@@ -2,8 +2,8 @@
 //!
 //! The install of an Epic title runs `legendary install` under the app name's abort id, observed (so the progress
 //! parser sees every chunk and the run is never joined to an identical one, Pitfall 14), with the per-game `install`
-//! log writer. A run that printed `MemoryError:` and still exited 0 is run once more with `--max-shared-memory 5000`
-//! and no log message prefix. The result is `abort` for an aborted run, `error` (logged unless the text names a
+//! log writer. A run that printed `MemoryError:` on stderr, whatever its exit, is run once more with
+//! `--max-shared-memory 5000` and no log message prefix. The result is `abort` for an aborted run, `error` (logged unless the text names a
 //! signal) for a failed one, and `done` otherwise; a `done` install logs `Finished installing <app>` first.
 //!
 //! What the TS did after a `done` stays in the TS caller until 91.1 (`golden/flows/deltas.json`,
@@ -14,14 +14,19 @@
 //! it on Windows (exit code 3 is an abort) and on every OS record the title in `third-party-installed.json`.
 //!
 //! Quirks copied as the TypeScript has them (91-09 "D-20 candidates"; todos in `.planning/todos/pending`):
-//! - the MemoryError retry never runs for a failing exit, because the runner replaces stderr with the exit text;
 //! - the retry's run has no log message prefix;
 //! - a third-party install records the title whatever the installer did (any exit code but 3), and records it on a
 //!   host that runs no installer at all;
 //! - the installer is downloaded over a fixed HTTPS URL and run unchecked (no signature or hash, as the TS).
+//!
+//! Fixed under D-15 (a delta in `golden/flows/deltas.json` each): the MemoryError retry reads what the failed run
+//! printed on stderr, not the result's `stderr`, which the runner replaces with the exit text when the exit is not zero
+//! (`legendary-install-memory-error-retry-reads-the-run-output`); it runs once per install.
 
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
+use gamelib_core::process::Pipe;
 use gamelib_launch::runner::call_runner::RunnerHost;
 use gamelib_launch::runner::stream::OutputSink;
 use gamelib_log::{Level, Prefix};
@@ -51,6 +56,56 @@ pub struct InstallArgs {
 
 /// The fixed text of an install the TS would have thrown out of (the install rejects).
 const FAILED: &str = "legendary_install:failed";
+
+/// What legendary prints when the download manager cannot allocate its shared memory.
+const MEMORY_ERROR: &str = "MemoryError:";
+
+/// Watches the child's stderr for [`MEMORY_ERROR`] as it prints it, and passes every chunk on. The run's result cannot
+/// say: for a non-zero exit the runner answers the exit text in place of the captured stderr.
+struct MemoryErrorWatch {
+    inner: Arc<dyn OutputSink>,
+    seen: AtomicBool,
+    /// The last bytes of stderr, so the text is found across two chunks.
+    tail: Mutex<String>,
+}
+
+impl MemoryErrorWatch {
+    fn new(inner: Arc<dyn OutputSink>) -> MemoryErrorWatch {
+        MemoryErrorWatch {
+            inner,
+            seen: AtomicBool::new(false),
+            tail: Mutex::new(String::new()),
+        }
+    }
+
+    fn seen(&self) -> bool {
+        self.seen.load(Ordering::Acquire)
+    }
+}
+
+impl OutputSink for MemoryErrorWatch {
+    fn chunk(&self, pipe: Pipe, text: &str) {
+        if pipe == Pipe::Stderr && !self.seen() {
+            let mut tail = self.tail.lock().unwrap_or_else(|e| e.into_inner());
+            tail.push_str(text);
+            if tail.contains(MEMORY_ERROR) {
+                self.seen.store(true, Ordering::Release);
+                tail.clear();
+            } else {
+                let mut keep = tail.len().saturating_sub(MEMORY_ERROR.len() - 1);
+                while !tail.is_char_boundary(keep) {
+                    keep += 1;
+                }
+                tail.drain(..keep);
+            }
+        }
+        self.inner.chunk(pipe, text);
+    }
+
+    fn spawned(&self, pid: u32) {
+        self.inner.spawned(pid);
+    }
+}
 
 /// A third-party launcher whose installer GameLib fetches.
 struct Launcher {
@@ -108,6 +163,7 @@ pub async fn install(
         manifest_download_size(&info),
     ));
     let sink: Arc<dyn OutputSink> = progress.clone();
+    let watch = Arc::new(MemoryErrorWatch::new(sink.clone()));
 
     let mut command = install_command(args, &settings);
     let res = run_legendary(
@@ -122,14 +178,15 @@ pub async fn install(
             ..Default::default()
         },
         host,
-        sink.clone(),
+        watch.clone(),
     )
     .await;
     progress.finish();
     let mut res = res.map_err(|e| e.text().to_string())?;
 
-    // Try to run the install again with a higher memory limit.
-    if res.stderr.contains("MemoryError:") {
+    // Try to run the install again with a higher memory limit, once. The run's own stderr is what it printed (the
+    // result's is the exit text for a failing exit); an abort is the user's, never retried.
+    if res.abort != Some(true) && (watch.seen() || res.stderr.contains(MEMORY_ERROR)) {
         command = command.number("--max-shared-memory", 5000.0);
         let again = run_legendary(
             ctx,
@@ -236,4 +293,34 @@ async fn install_launcher(
         &format!("Finished installing {}", game.app_name),
     );
     Ok(Status::done())
+}
+
+#[cfg(test)]
+mod tests {
+    use gamelib_launch::runner::stream::NullSink;
+
+    use super::*;
+
+    fn watch() -> MemoryErrorWatch {
+        MemoryErrorWatch::new(Arc::new(NullSink))
+    }
+
+    #[test]
+    fn a_memory_error_split_across_chunks_is_seen() {
+        let watch = watch();
+        watch.chunk(Pipe::Stderr, "Traceback ...\nMemoryEr");
+        assert!(!watch.seen());
+        watch.chunk(Pipe::Stderr, "ror: Unable to allocate\n");
+        assert!(watch.seen());
+    }
+
+    #[test]
+    fn only_stderr_counts_and_multibyte_text_does_not_panic() {
+        let watch = watch();
+        watch.chunk(Pipe::Stdout, "MemoryError: not on stderr\n");
+        watch.chunk(Pipe::Stderr, "héllo wörld ✓ ✓ ✓ ✓ ✓ ✓ ✓\n");
+        assert!(!watch.seen());
+        watch.chunk(Pipe::Stderr, "MemoryError: x");
+        assert!(watch.seen());
+    }
 }

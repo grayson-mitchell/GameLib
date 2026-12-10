@@ -502,9 +502,37 @@ fn expand_runner_calls(rig: &Rig, golden: &Value) -> Value {
     calls
 }
 
+/// The case the TS recorded as a MemoryError that exits non-zero and so never retries.
+const MEMORY_ERROR_NON_ZERO: &str = "flows--install--memory-error-on-a-non-zero-exit-never-retries";
+
+/// The golden as the Rust op is held to it after the MemoryError delta (the goldens are not edited):
+/// `legendary-install-memory-error-retry-reads-the-run-output`: the run that died of a MemoryError and exited non-zero
+/// runs once more with `--max-shared-memory 5000`; the case's one scripted run is scripted twice (the retry dies of the
+/// same MemoryError and is not retried again) and the golden gains the retry's runner call.
+fn with_retry_deltas(id: &str, mut top: Value) -> Value {
+    if id == MEMORY_ERROR_NON_ZERO {
+        let step = top["input"]["runnerScript"][0].clone();
+        top["input"]["runnerScript"]
+            .as_array_mut()
+            .expect("runnerScript")
+            .push(step);
+        let mut retry = top["runnerCalls"][0].clone();
+        let parts = retry["commandParts"].as_array_mut().expect("commandParts");
+        parts.push(json!("--max-shared-memory"));
+        parts.push(json!("5000"));
+        // The retry of the TS carried no message prefix (the next delta gives it one).
+        retry["logMessagePrefix"] = Value::Null;
+        top["runnerCalls"]
+            .as_array_mut()
+            .expect("runnerCalls")
+            .push(retry);
+    }
+    top
+}
+
 /// One golden case against the Rust ops.
 fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
-    let top = golden.to_value();
+    let top = with_retry_deltas(id, golden.to_value());
     check(top["case"] == id, || {
         "the case field is not its id".to_string()
     })?;
@@ -1262,6 +1290,7 @@ fn deltas_names_the_post_steps_the_error_text_and_the_bus() {
         "legendary-bus-events-are-sidecar-frames",
         "legendary-error-fixed-text",
         "legendary-install-logs-its-end",
+        "legendary-install-memory-error-retry-reads-the-run-output",
         "legendary-repair-logs-its-end",
     ] {
         assert!(deltas.get(key).is_some(), "deltas.json lacks {key}");
@@ -1550,4 +1579,37 @@ fn the_progress_state_is_held_across_runs_per_title() {
     assert_eq!(state.current_download_size(), Some(10.0));
     assert_eq!(state.pending().eta, "00:00:05");
     assert!(!states.contains_key("another-title"));
+}
+
+/// The MemoryError retry runs once, whatever the first run's exit (91.2-19, D-48 B).
+#[test]
+fn the_memory_error_retry_runs_once_and_reads_the_run_output() {
+    // A run that dies of a MemoryError and exits non-zero runs again with `--max-shared-memory 5000`, and the retry
+    // dies of the same MemoryError: the second MemoryError does not retry again (a third call would be unscripted).
+    let golden = golden_of(MEMORY_ERROR_NON_ZERO);
+    let top = with_retry_deltas(MEMORY_ERROR_NON_ZERO, golden.to_value());
+    let rig = rig(&top, false);
+    let label = top["calls"][0]["call"].as_str().expect("the call's label");
+    let call = parse_label(&rig, label).expect("the call");
+    let Outcome::Result(answer) = run_call(&rig, &call) else {
+        panic!("the install threw")
+    };
+    assert_eq!(answer["status"], "error");
+    let calls = rig.runner.calls();
+    assert_eq!(calls.len(), 2, "one run and its one retry: {calls:?}");
+    assert!(rig.runner.misses().is_empty() && rig.runner.unconsumed().is_empty());
+    let second = calls[1]["commandParts"].as_array().unwrap();
+    assert!(second
+        .windows(2)
+        .any(|w| w[0] == "--max-shared-memory" && w[1] == "5000"));
+    // The recorded goldens still say what the TS did: one run, and a retry with no prefix.
+    assert_eq!(
+        golden.to_value()["runnerCalls"].as_array().unwrap().len(),
+        1
+    );
+    let exit_zero = golden_of("flows--install--memory-error-retries-with-max-shared-memory");
+    assert_eq!(
+        exit_zero.to_value()["runnerCalls"][1]["logMessagePrefix"],
+        Value::Null
+    );
 }
