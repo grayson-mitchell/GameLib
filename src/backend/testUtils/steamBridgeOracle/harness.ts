@@ -117,6 +117,9 @@ export const GATE_TAGS = [
   'bottle-reuse',
   'bottle-remove-sibling-untouched',
   'builtin-engine-selection',
+  'bottled-relaunch',
+  'bottled-setup-reuse',
+  'bottled-stop',
   'none'
 ] as const
 export type GateTag = (typeof GATE_TAGS)[number]
