@@ -1,0 +1,330 @@
+{
+  "family": "elevation",
+  "case": "elevatedStartProcessArgs",
+  "vectors": [
+    {
+      "id": "plain",
+      "from": "windowsElevation.test.ts:146",
+      "input": {
+        "step": {
+          "filePath": "C:\\a.exe",
+          "args": [
+            "/x"
+          ]
+        }
+      },
+      "output": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "Start-Process -FilePath 'C:\\a.exe' -ArgumentList '/x' -Verb RunAs -Wait"
+      ]
+    },
+    {
+      "id": "no-args",
+      "from": "windowsElevation.test.ts:138",
+      "input": {
+        "step": {
+          "filePath": "C:\\x.exe",
+          "args": []
+        }
+      },
+      "output": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "Start-Process -FilePath 'C:\\x.exe' -Verb RunAs -Wait"
+      ]
+    },
+    {
+      "id": "with-working-directory",
+      "from": "windowsElevation.test.ts:244",
+      "input": {
+        "step": {
+          "filePath": "C:\\a.exe",
+          "args": [
+            "/x"
+          ],
+          "workingDirectory": "C:\\w"
+        }
+      },
+      "output": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "Start-Process -FilePath 'C:\\a.exe' -ArgumentList '/x' -WorkingDirectory 'C:\\w' -Verb RunAs -Wait"
+      ]
+    },
+    {
+      "id": "spaced-uninstaller",
+      "from": "windowsElevation.test.ts:110",
+      "input": {
+        "step": {
+          "filePath": "C:\\Some Game\\unins000.exe",
+          "args": [
+            "/VERYSILENT",
+            "/ProductId=12",
+            "/galaxyclient",
+            "/KEEPSAVES",
+            "/dir=C:\\Some Game"
+          ]
+        }
+      },
+      "output": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "Start-Process -FilePath 'C:\\Some Game\\unins000.exe' -ArgumentList '/VERYSILENT','/ProductId=12','/galaxyclient','/KEEPSAVES','\"/dir=C:\\Some Game\"' -Verb RunAs -Wait"
+      ]
+    },
+    {
+      "id": "spaced-and-two-words",
+      "from": "windowsElevation.test.ts:284",
+      "input": {
+        "step": {
+          "filePath": "C:\\a b\\one.exe",
+          "args": [
+            "/x",
+            "y z"
+          ]
+        }
+      },
+      "output": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "Start-Process -FilePath 'C:\\a b\\one.exe' -ArgumentList '/x','\"y z\"' -Verb RunAs -Wait"
+      ]
+    },
+    {
+      "id": "working-directory-no-args",
+      "from": "windowsElevation.test.ts:285",
+      "input": {
+        "step": {
+          "filePath": "C:\\two.exe",
+          "args": [],
+          "workingDirectory": "C:\\w"
+        }
+      },
+      "output": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "Start-Process -FilePath 'C:\\two.exe' -WorkingDirectory 'C:\\w' -Verb RunAs -Wait"
+      ]
+    },
+    {
+      "id": "apostrophe-argument",
+      "from": "windowsElevation.test.ts:286",
+      "input": {
+        "step": {
+          "filePath": "C:\\three.exe",
+          "args": [
+            "it's"
+          ]
+        }
+      },
+      "output": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "Start-Process -FilePath 'C:\\three.exe' -ArgumentList 'it''s' -Verb RunAs -Wait"
+      ]
+    },
+    {
+      "id": "real-dir-argument-step",
+      "from": "generated",
+      "input": {
+        "step": {
+          "filePath": "C:\\Games\\Bal Gate\\unins000.exe",
+          "args": [
+            "/VERYSILENT",
+            "/dir=C:\\Games\\Bal's Gate [GOG] $env:USERNAME `tick",
+            "say \"hi\" there",
+            "C:\\trailing dir\\"
+          ]
+        }
+      },
+      "output": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "Start-Process -FilePath 'C:\\Games\\Bal Gate\\unins000.exe' -ArgumentList '/VERYSILENT','\"/dir=C:\\Games\\Bal''s Gate [GOG] $env:USERNAME `tick\"','\"say \\\"hi\\\" there\"','\"C:\\trailing dir\\\\\"' -Verb RunAs -Wait"
+      ]
+    },
+    {
+      "id": "bracketed-paths",
+      "from": "generated",
+      "input": {
+        "step": {
+          "filePath": "C:\\Program Files\\Game [1]\\setup`x.exe",
+          "args": [
+            "/q"
+          ],
+          "workingDirectory": "C:\\Program Files\\Game [1]"
+        }
+      },
+      "output": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "Start-Process -FilePath 'C:\\Program Files\\Game `[1`]\\setup``x.exe' -ArgumentList '/q' -WorkingDirectory 'C:\\Program Files\\Game `[1`]' -Verb RunAs -Wait"
+      ]
+    },
+    {
+      "id": "relative-file-path",
+      "from": "generated",
+      "input": {
+        "step": {
+          "filePath": "redist[x]\\tool.exe",
+          "args": []
+        }
+      },
+      "output": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "Start-Process -FilePath 'redist`[x`]\\tool.exe' -Verb RunAs -Wait"
+      ]
+    },
+    {
+      "id": "smart-quote-paths",
+      "from": "generated",
+      "input": {
+        "step": {
+          "filePath": "C:\\o’brien ‘x’ ‚y‛\\probe.exe",
+          "args": [
+            "a‘b",
+            "a’b",
+            "a‚b",
+            "a‛b",
+            "say “hi”"
+          ],
+          "workingDirectory": "C:\\o’brien"
+        }
+      },
+      "output": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "Start-Process -FilePath 'C:\\o’’brien ‘‘x’’ ‚‚y‛‛\\probe.exe' -ArgumentList 'a‘‘b','a’’b','a‚‚b','a‛‛b','\"say “hi”\"' -WorkingDirectory 'C:\\o’’brien' -Verb RunAs -Wait"
+      ]
+    },
+    {
+      "id": "empty-argument",
+      "from": "generated",
+      "input": {
+        "step": {
+          "filePath": "C:\\a.exe",
+          "args": [
+            ""
+          ]
+        }
+      },
+      "output": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "Start-Process -FilePath 'C:\\a.exe' -ArgumentList '\"\"' -Verb RunAs -Wait"
+      ]
+    },
+    {
+      "id": "newline-and-tab-arguments",
+      "from": "generated",
+      "input": {
+        "step": {
+          "filePath": "C:\\a.exe",
+          "args": [
+            "a\nb",
+            "a\tb",
+            "a b",
+            "a　b"
+          ]
+        }
+      },
+      "output": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "Start-Process -FilePath 'C:\\a.exe' -ArgumentList '\"a\nb\"','\"a\tb\"','\"a b\"','\"a　b\"' -Verb RunAs -Wait"
+      ]
+    },
+    {
+      "id": "astral-and-cjk",
+      "from": "generated",
+      "input": {
+        "step": {
+          "filePath": "C:\\あい\\😀.exe",
+          "args": [
+            "😀 x",
+            "あいう"
+          ],
+          "workingDirectory": "C:\\😀"
+        }
+      },
+      "output": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "Start-Process -FilePath 'C:\\あい\\😀.exe' -ArgumentList '\"😀 x\"','あいう' -WorkingDirectory 'C:\\😀' -Verb RunAs -Wait"
+      ]
+    },
+    {
+      "id": "injection-argument",
+      "from": "generated",
+      "input": {
+        "step": {
+          "filePath": "C:\\a.exe",
+          "args": [
+            "'; New-Item -ItemType File -Path 'C:\\marker.txt'; '"
+          ]
+        }
+      },
+      "output": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "Start-Process -FilePath 'C:\\a.exe' -ArgumentList '\"''; New-Item -ItemType File -Path ''C:\\marker.txt''; ''\"' -Verb RunAs -Wait"
+      ]
+    },
+    {
+      "id": "setup-first-redist",
+      "from": "setupElevation.win32.test.ts:106",
+      "input": {
+        "step": {
+          "filePath": "C:\\Games\\Setup Game\\redist\\__redist\\ISI\\scriptinterpreter.exe",
+          "args": [
+            "/VERYSILENT",
+            "/ProductId=1000000001"
+          ],
+          "workingDirectory": "C:\\Games\\Setup Game"
+        }
+      },
+      "output": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "Start-Process -FilePath 'C:\\Games\\Setup Game\\redist\\__redist\\ISI\\scriptinterpreter.exe' -ArgumentList '/VERYSILENT','/ProductId=1000000001' -WorkingDirectory 'C:\\Games\\Setup Game' -Verb RunAs -Wait"
+      ]
+    },
+    {
+      "id": "setup-msvc-redist",
+      "from": "setupElevation.win32.test.ts:225",
+      "input": {
+        "step": {
+          "filePath": "C:\\Games\\redist\\MSVC2017\\setup.exe",
+          "args": [
+            "/q"
+          ],
+          "workingDirectory": "C:\\Games\\redist"
+        }
+      },
+      "output": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "Start-Process -FilePath 'C:\\Games\\redist\\MSVC2017\\setup.exe' -ArgumentList '/q' -WorkingDirectory 'C:\\Games\\redist' -Verb RunAs -Wait"
+      ]
+    }
+  ]
+}

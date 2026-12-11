@@ -1,0 +1,39 @@
+{
+  "family": "parsers",
+  "case": "resume--rounding-edge-half-up",
+  "platform": "darwin",
+  "fn": "createGogResumeBaselines",
+  "variant": "rounding-edge-half-up",
+  "calls": [
+    {
+      "call": "resumeAdjustedPercent",
+      "app": "g",
+      "progress": {
+        "percent": 0,
+        "done": 0,
+        "total": 40000
+      },
+      "result": 0
+    },
+    {
+      "call": "resumeAdjustedPercent",
+      "app": "g",
+      "progress": {
+        "percent": 0,
+        "done": 0,
+        "total": 39998
+      },
+      "result": 0.01
+    },
+    {
+      "call": "resumeAdjustedPercent",
+      "app": "g",
+      "progress": {
+        "percent": 0,
+        "done": 0,
+        "total": 39998
+      },
+      "result": 0.01
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "family": "parsers",
+  "case": "progress--import-scratch-copy--recorded",
+  "platform": "darwin",
+  "fn": "onInstallOrUpdateOutput",
+  "app": "1313144493",
+  "variant": "recorded",
+  "runs": [
+    {
+      "transcript": "import-scratch-copy",
+      "source": "real",
+      "action": "installing",
+      "recipe": {
+        "fragment": "recorded",
+        "crlf": false
+      },
+      "steps": [
+        {
+          "pipe": "stdout",
+          "text": "{\"appName\": \"1769415595\", \"buildId\": \"56333733286993264\", \"title\": \"Balrum\", \"tasks\": [{\"category\": \"game\", \"isPrimary\": true, \"languages\": [\"*\"], \"name\": \"Play Balrum\", \"path\": \"Contents/MacOS/GOGLauncher\", \"type\": \"FileTask\", \"workingDir\": \"Contents/MacOS\"}, {\"category\": \"game\", \"isHidden\": true, \"languages\": [\"*\"], \"name\": \"Balrum\", \"path\": \"Contents/Resources/game/Balrum\", \"type\": \"FileTask\", \"workingDir\": \"Contents/Resources/game\"}, {\"category\": \"launcher\", \"isHidden\": true, \"languages\": [\"*\"], \"name\": \"Balrum Launch\", \"path\": \"Contents/Resources/script.sh\", \"type\": \"FileTask\", \"workingDir\": \"Contents/Resources\"}, {\"languages\": [\"*\"], \"link\": \"http://www.gog.com/support/balrum\", \"name\": \"Support\", \"type\": \"URLTask\"}], \"installedLanguage\": \"en-US\", \"dlcs\": [], \"platform\": \"osx\", \"versionName\": \"1.7\"}\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,72 @@
+{
+  "family": "parsers",
+  "case": "boundary--number-with-comma",
+  "platform": "darwin",
+  "fn": "onInstallOrUpdateOutput",
+  "app": "1313144493",
+  "variant": "number-with-comma",
+  "runs": [
+    {
+      "transcript": "number-with-comma",
+      "source": "synthetic",
+      "action": "installing",
+      "recipe": {
+        "inline": true
+      },
+      "steps": [
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Progress: 12.50 125/1000, Running for: 00:00:01, ETA: 00:00:07\n[PROGRESS] INFO: = Downloaded: 1.25 MiB, Written: 1.00 MiB\n[PROGRESS] INFO:  + Download\t- 1,234 MiB/s (raw) / 2.00 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 1.50 MiB/s (write) / 0.00 MiB/s (read)\n",
+          "parsed": {
+            "percent": 12.5,
+            "done": 125,
+            "total": 1000
+          },
+          "held": {
+            "bytes": "1.25MB",
+            "eta": "00:00:07",
+            "percent": 12.5,
+            "diskSpeed": 1.5
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO:  + Download\t- 4.50 MiB/s (raw)\n",
+          "parsed": null,
+          "progressUpdate": {
+            "appName": "1313144493",
+            "runner": "gog",
+            "status": "installing",
+            "progress": {
+              "bytes": "1.25MB",
+              "eta": "00:00:07",
+              "percent": 12.5,
+              "diskSpeed": 1.5,
+              "downSpeed": 4.5
+            }
+          },
+          "bus": {
+            "event": "progressUpdate-1313144493",
+            "payload": {
+              "appName": "1313144493",
+              "runner": "gog",
+              "status": "installing",
+              "progress": {
+                "bytes": "1.25MB",
+                "eta": "00:00:07",
+                "percent": 12.5,
+                "diskSpeed": 1.5,
+                "downSpeed": 4.5
+              }
+            }
+          },
+          "log": "Progress for Capture Title: 12.5%/1.25MB/00:00:07 Down: 4.5MB/s / Disk: 1.5MB/s",
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        }
+      ]
+    }
+  ]
+}

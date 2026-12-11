@@ -1,0 +1,191 @@
+{
+  "family": "parsers",
+  "case": "progress--repair-capture-title--line",
+  "platform": "darwin",
+  "fn": "onInstallOrUpdateOutput",
+  "app": "1313144493",
+  "variant": "line",
+  "runs": [
+    {
+      "transcript": "repair-capture-title",
+      "source": "real",
+      "action": "installing",
+      "recipe": {
+        "fragment": "line",
+        "crlf": false
+      },
+      "steps": [
+        {
+          "pipe": "stderr",
+          "text": "[GENERIC DOWNLOAD_MANAGER] INFO: Depot version: 2\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[V2] INFO: Initialized V2 Download Manager\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[V2] INFO: Creating Manifest instance from existing manifest\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[V2] WARNING: Verifying - ignoring obtained manifest in favor of existing one\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[V2] INFO: Deleted: 0 New: 32 Changed: 0\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[API] INFO: Getting Dependencies repository\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[V2] INFO: Found 1 broken files, repairing...\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stdout",
+          "text": "(20, 'B') 20\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stdout",
+          "text": "(8, 'B') 8\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Progress: 0.00 0/8, Running for: 00:00:00, ETA: 00:00:00\n",
+          "parsed": {
+            "percent": 0,
+            "done": 0,
+            "total": 8
+          },
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 0
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Downloaded: 0.00 MiB, Written: 0.00 MiB\n",
+          "parsed": null,
+          "held": {
+            "bytes": "0.00MB",
+            "eta": "00:00:00"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO:  + Download\t- 0.00 MiB/s (raw) / 0.00 MiB/s (decompressed)\n",
+          "parsed": null,
+          "held": {
+            "bytes": "0.00MB",
+            "eta": "00:00:00",
+            "downSpeed": 0
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO:  + Disk\t- 0.00 MiB/s (write) / 0.00 MiB/s (read)\n",
+          "parsed": null,
+          "held": {
+            "bytes": "0.00MB",
+            "eta": "00:00:00",
+            "diskSpeed": 0
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Progress: 100.00 8/8, Running for: 00:00:02, ETA: 00:00:00\n",
+          "parsed": {
+            "percent": 100,
+            "done": 8,
+            "total": 8
+          },
+          "held": {
+            "bytes": "0.00MB",
+            "eta": "00:00:00",
+            "percent": 100
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Downloaded: 0.00 MiB, Written: 0.00 MiB\n",
+          "parsed": null,
+          "held": {
+            "bytes": "0.00MB",
+            "eta": "00:00:00",
+            "percent": 100
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO:  + Download\t- 0.00 MiB/s (raw) / 0.00 MiB/s (decompressed)\n",
+          "parsed": null,
+          "held": {
+            "bytes": "0.00MB",
+            "eta": "00:00:00",
+            "percent": 100,
+            "downSpeed": 0
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO:  + Disk\t- 0.00 MiB/s (write) / 0.00 MiB/s (read)\n",
+          "parsed": null,
+          "held": {
+            "bytes": "0.00MB",
+            "eta": "00:00:00",
+            "percent": 100,
+            "diskSpeed": 0
+          }
+        }
+      ]
+    }
+  ]
+}

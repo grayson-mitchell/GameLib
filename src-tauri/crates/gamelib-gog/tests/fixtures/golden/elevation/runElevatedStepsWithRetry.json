@@ -1,0 +1,895 @@
+{
+  "family": "elevation",
+  "case": "runElevatedStepsWithRetry",
+  "vectors": [
+    {
+      "id": "no-steps",
+      "from": "windowsElevation.test.ts:219",
+      "input": {
+        "steps": [],
+        "codes": [],
+        "answers": []
+      },
+      "output": {
+        "result": {
+          "spawns": 0,
+          "failed": 0,
+          "attempts": 0
+        },
+        "asks": 0,
+        "spawns": [],
+        "codes": [],
+        "logs": []
+      }
+    },
+    {
+      "id": "ok-first-time",
+      "from": "windowsElevation.test.ts:166",
+      "input": {
+        "steps": [
+          {
+            "filePath": "C:\\a.exe",
+            "args": [
+              "/x"
+            ]
+          }
+        ],
+        "codes": [
+          {
+            "code": 0
+          }
+        ],
+        "answers": []
+      },
+      "output": {
+        "result": {
+          "spawns": 1,
+          "failed": 0,
+          "attempts": 1
+        },
+        "asks": 0,
+        "spawns": [
+          {
+            "command": "powershell",
+            "argv": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-Command",
+              "Start-Process -FilePath 'C:\\a.exe' -ArgumentList '/x' -Verb RunAs -Wait"
+            ],
+            "options": {
+              "windowsHide": true
+            }
+          }
+        ],
+        "codes": [
+          0
+        ],
+        "logs": [
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": "Running elevated C:\\a.exe /x"
+          }
+        ]
+      }
+    },
+    {
+      "id": "declined-answer-no",
+      "from": "windowsElevation.test.ts:176",
+      "input": {
+        "steps": [
+          {
+            "filePath": "C:\\a.exe",
+            "args": [
+              "/x"
+            ]
+          }
+        ],
+        "codes": [
+          {
+            "code": 1
+          }
+        ],
+        "answers": [
+          false
+        ]
+      },
+      "output": {
+        "result": {
+          "spawns": 1,
+          "failed": 1,
+          "attempts": 1
+        },
+        "asks": 1,
+        "spawns": [
+          {
+            "command": "powershell",
+            "argv": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-Command",
+              "Start-Process -FilePath 'C:\\a.exe' -ArgumentList '/x' -Verb RunAs -Wait"
+            ],
+            "options": {
+              "windowsHide": true
+            }
+          }
+        ],
+        "codes": [
+          1
+        ],
+        "logs": [
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": "Running elevated C:\\a.exe /x"
+          },
+          {
+            "level": "warning",
+            "prefix": "Gog",
+            "text": "Elevated step exited with code 1 stderrLength=0"
+          },
+          {
+            "level": "warning",
+            "prefix": "Gog",
+            "text": "Elevated steps failed, asking whether to retry"
+          }
+        ]
+      }
+    },
+    {
+      "id": "declined-answer-yes-then-ok",
+      "from": "windowsElevation.test.ts:186",
+      "input": {
+        "steps": [
+          {
+            "filePath": "C:\\a.exe",
+            "args": [
+              "/x"
+            ]
+          }
+        ],
+        "codes": [
+          {
+            "code": 1
+          },
+          {
+            "code": 0
+          }
+        ],
+        "answers": [
+          true
+        ]
+      },
+      "output": {
+        "result": {
+          "spawns": 2,
+          "failed": 0,
+          "attempts": 2
+        },
+        "asks": 1,
+        "spawns": [
+          {
+            "command": "powershell",
+            "argv": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-Command",
+              "Start-Process -FilePath 'C:\\a.exe' -ArgumentList '/x' -Verb RunAs -Wait"
+            ],
+            "options": {
+              "windowsHide": true
+            }
+          },
+          {
+            "command": "powershell",
+            "argv": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-Command",
+              "Start-Process -FilePath 'C:\\a.exe' -ArgumentList '/x' -Verb RunAs -Wait"
+            ],
+            "options": {
+              "windowsHide": true
+            }
+          }
+        ],
+        "codes": [
+          1,
+          0
+        ],
+        "logs": [
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": "Running elevated C:\\a.exe /x"
+          },
+          {
+            "level": "warning",
+            "prefix": "Gog",
+            "text": "Elevated step exited with code 1 stderrLength=0"
+          },
+          {
+            "level": "warning",
+            "prefix": "Gog",
+            "text": "Elevated steps failed, asking whether to retry"
+          },
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": "Running elevated C:\\a.exe /x"
+          }
+        ]
+      }
+    },
+    {
+      "id": "declined-twice-yes-then-no",
+      "from": "windowsElevation.test.ts:197",
+      "input": {
+        "steps": [
+          {
+            "filePath": "C:\\a.exe",
+            "args": [
+              "/x"
+            ]
+          }
+        ],
+        "codes": [
+          {
+            "code": 1
+          },
+          {
+            "code": 1
+          }
+        ],
+        "answers": [
+          true,
+          false
+        ]
+      },
+      "output": {
+        "result": {
+          "spawns": 2,
+          "failed": 1,
+          "attempts": 2
+        },
+        "asks": 2,
+        "spawns": [
+          {
+            "command": "powershell",
+            "argv": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-Command",
+              "Start-Process -FilePath 'C:\\a.exe' -ArgumentList '/x' -Verb RunAs -Wait"
+            ],
+            "options": {
+              "windowsHide": true
+            }
+          },
+          {
+            "command": "powershell",
+            "argv": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-Command",
+              "Start-Process -FilePath 'C:\\a.exe' -ArgumentList '/x' -Verb RunAs -Wait"
+            ],
+            "options": {
+              "windowsHide": true
+            }
+          }
+        ],
+        "codes": [
+          1,
+          1
+        ],
+        "logs": [
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": "Running elevated C:\\a.exe /x"
+          },
+          {
+            "level": "warning",
+            "prefix": "Gog",
+            "text": "Elevated step exited with code 1 stderrLength=0"
+          },
+          {
+            "level": "warning",
+            "prefix": "Gog",
+            "text": "Elevated steps failed, asking whether to retry"
+          },
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": "Running elevated C:\\a.exe /x"
+          },
+          {
+            "level": "warning",
+            "prefix": "Gog",
+            "text": "Elevated step exited with code 1 stderrLength=0"
+          },
+          {
+            "level": "warning",
+            "prefix": "Gog",
+            "text": "Elevated steps failed, asking whether to retry"
+          }
+        ]
+      }
+    },
+    {
+      "id": "rejecting-spawn-asks-nothing",
+      "from": "windowsElevation.test.ts:210",
+      "input": {
+        "steps": [
+          {
+            "filePath": "C:\\a.exe",
+            "args": [
+              "/x"
+            ]
+          }
+        ],
+        "codes": [
+          {
+            "code": 0,
+            "reject": true
+          }
+        ],
+        "answers": []
+      },
+      "output": {
+        "result": {
+          "threw": "spawn failed"
+        },
+        "asks": 0,
+        "spawns": [
+          {
+            "command": "powershell",
+            "argv": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-Command",
+              "Start-Process -FilePath 'C:\\a.exe' -ArgumentList '/x' -Verb RunAs -Wait"
+            ],
+            "options": {
+              "windowsHide": true
+            }
+          }
+        ],
+        "codes": [
+          "reject"
+        ],
+        "logs": [
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": "Running elevated C:\\a.exe /x"
+          }
+        ]
+      }
+    },
+    {
+      "id": "batch-retry-reruns-every-step",
+      "from": "generated",
+      "input": {
+        "steps": [
+          {
+            "filePath": "C:\\a b\\one.exe",
+            "args": [
+              "/x",
+              "y z"
+            ]
+          },
+          {
+            "filePath": "C:\\two.exe",
+            "args": [],
+            "workingDirectory": "C:\\w"
+          },
+          {
+            "filePath": "C:\\three.exe",
+            "args": [
+              "it's"
+            ]
+          }
+        ],
+        "codes": [
+          {
+            "code": 1
+          },
+          {
+            "code": 0
+          }
+        ],
+        "answers": [
+          true
+        ]
+      },
+      "output": {
+        "result": {
+          "spawns": 2,
+          "failed": 0,
+          "attempts": 2
+        },
+        "asks": 1,
+        "spawns": [
+          {
+            "command": "powershell",
+            "argv": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-Command",
+              "Start-Process -FilePath 'powershell.exe' -ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand','UwB0AGEAcgB0AC0AUAByAG8AYwBlAHMAcwAgAC0ARgBpAGwAZQBQAGEAdABoACAAJwBDADoAXABhACAAYgBcAG8AbgBlAC4AZQB4AGUAJwAgAC0AQQByAGcAdQBtAGUAbgB0AEwAaQBzAHQAIAAnAC8AeAAnACwAJwAiAHkAIAB6ACIAJwAgAC0AVwBhAGkAdAAKAFMAdABhAHIAdAAtAFAAcgBvAGMAZQBzAHMAIAAtAEYAaQBsAGUAUABhAHQAaAAgACcAQwA6AFwAdAB3AG8ALgBlAHgAZQAnACAALQBXAG8AcgBrAGkAbgBnAEQAaQByAGUAYwB0AG8AcgB5ACAAJwBDADoAXAB3ACcAIAAtAFcAYQBpAHQACgBTAHQAYQByAHQALQBQAHIAbwBjAGUAcwBzACAALQBGAGkAbABlAFAAYQB0AGgAIAAnAEMAOgBcAHQAaAByAGUAZQAuAGUAeABlACcAIAAtAEEAcgBnAHUAbQBlAG4AdABMAGkAcwB0ACAAJwBpAHQAJwAnAHMAJwAgAC0AVwBhAGkAdAA=' -WindowStyle Hidden -Verb RunAs -Wait"
+            ],
+            "options": {
+              "windowsHide": true
+            }
+          },
+          {
+            "command": "powershell",
+            "argv": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-Command",
+              "Start-Process -FilePath 'powershell.exe' -ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand','UwB0AGEAcgB0AC0AUAByAG8AYwBlAHMAcwAgAC0ARgBpAGwAZQBQAGEAdABoACAAJwBDADoAXABhACAAYgBcAG8AbgBlAC4AZQB4AGUAJwAgAC0AQQByAGcAdQBtAGUAbgB0AEwAaQBzAHQAIAAnAC8AeAAnACwAJwAiAHkAIAB6ACIAJwAgAC0AVwBhAGkAdAAKAFMAdABhAHIAdAAtAFAAcgBvAGMAZQBzAHMAIAAtAEYAaQBsAGUAUABhAHQAaAAgACcAQwA6AFwAdAB3AG8ALgBlAHgAZQAnACAALQBXAG8AcgBrAGkAbgBnAEQAaQByAGUAYwB0AG8AcgB5ACAAJwBDADoAXAB3ACcAIAAtAFcAYQBpAHQACgBTAHQAYQByAHQALQBQAHIAbwBjAGUAcwBzACAALQBGAGkAbABlAFAAYQB0AGgAIAAnAEMAOgBcAHQAaAByAGUAZQAuAGUAeABlACcAIAAtAEEAcgBnAHUAbQBlAG4AdABMAGkAcwB0ACAAJwBpAHQAJwAnAHMAJwAgAC0AVwBhAGkAdAA=' -WindowStyle Hidden -Verb RunAs -Wait"
+            ],
+            "options": {
+              "windowsHide": true
+            }
+          }
+        ],
+        "codes": [
+          1,
+          0
+        ],
+        "logs": [
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": "Running elevated C:\\a b\\one.exe /x y z"
+          },
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": "Running elevated C:\\two.exe "
+          },
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": "Running elevated C:\\three.exe it's"
+          },
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": "Running 3 elevated steps under one prompt"
+          },
+          {
+            "level": "warning",
+            "prefix": "Gog",
+            "text": "Elevated step exited with code 1 stderrLength=0"
+          },
+          {
+            "level": "warning",
+            "prefix": "Gog",
+            "text": "Elevated steps failed, asking whether to retry"
+          },
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": "Running elevated C:\\a b\\one.exe /x y z"
+          },
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": "Running elevated C:\\two.exe "
+          },
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": "Running elevated C:\\three.exe it's"
+          },
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": "Running 3 elevated steps under one prompt"
+          }
+        ]
+      }
+    },
+    {
+      "id": "three-declines-then-no",
+      "from": "generated",
+      "input": {
+        "steps": [
+          {
+            "filePath": "C:\\a.exe",
+            "args": [
+              "/x"
+            ]
+          }
+        ],
+        "codes": [
+          {
+            "code": 1
+          },
+          {
+            "code": 1
+          },
+          {
+            "code": 1
+          }
+        ],
+        "answers": [
+          true,
+          true,
+          false
+        ]
+      },
+      "output": {
+        "result": {
+          "spawns": 3,
+          "failed": 1,
+          "attempts": 3
+        },
+        "asks": 3,
+        "spawns": [
+          {
+            "command": "powershell",
+            "argv": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-Command",
+              "Start-Process -FilePath 'C:\\a.exe' -ArgumentList '/x' -Verb RunAs -Wait"
+            ],
+            "options": {
+              "windowsHide": true
+            }
+          },
+          {
+            "command": "powershell",
+            "argv": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-Command",
+              "Start-Process -FilePath 'C:\\a.exe' -ArgumentList '/x' -Verb RunAs -Wait"
+            ],
+            "options": {
+              "windowsHide": true
+            }
+          },
+          {
+            "command": "powershell",
+            "argv": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-Command",
+              "Start-Process -FilePath 'C:\\a.exe' -ArgumentList '/x' -Verb RunAs -Wait"
+            ],
+            "options": {
+              "windowsHide": true
+            }
+          }
+        ],
+        "codes": [
+          1,
+          1,
+          1
+        ],
+        "logs": [
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": "Running elevated C:\\a.exe /x"
+          },
+          {
+            "level": "warning",
+            "prefix": "Gog",
+            "text": "Elevated step exited with code 1 stderrLength=0"
+          },
+          {
+            "level": "warning",
+            "prefix": "Gog",
+            "text": "Elevated steps failed, asking whether to retry"
+          },
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": "Running elevated C:\\a.exe /x"
+          },
+          {
+            "level": "warning",
+            "prefix": "Gog",
+            "text": "Elevated step exited with code 1 stderrLength=0"
+          },
+          {
+            "level": "warning",
+            "prefix": "Gog",
+            "text": "Elevated steps failed, asking whether to retry"
+          },
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": "Running elevated C:\\a.exe /x"
+          },
+          {
+            "level": "warning",
+            "prefix": "Gog",
+            "text": "Elevated step exited with code 1 stderrLength=0"
+          },
+          {
+            "level": "warning",
+            "prefix": "Gog",
+            "text": "Elevated steps failed, asking whether to retry"
+          }
+        ]
+      }
+    },
+    {
+      "id": "null-exit-counts-as-failed",
+      "from": "generated",
+      "input": {
+        "steps": [
+          {
+            "filePath": "C:\\a.exe",
+            "args": [
+              "/x"
+            ]
+          }
+        ],
+        "codes": [
+          {
+            "code": null
+          },
+          {
+            "code": 0
+          }
+        ],
+        "answers": [
+          true
+        ]
+      },
+      "output": {
+        "result": {
+          "spawns": 2,
+          "failed": 0,
+          "attempts": 2
+        },
+        "asks": 1,
+        "spawns": [
+          {
+            "command": "powershell",
+            "argv": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-Command",
+              "Start-Process -FilePath 'C:\\a.exe' -ArgumentList '/x' -Verb RunAs -Wait"
+            ],
+            "options": {
+              "windowsHide": true
+            }
+          },
+          {
+            "command": "powershell",
+            "argv": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-Command",
+              "Start-Process -FilePath 'C:\\a.exe' -ArgumentList '/x' -Verb RunAs -Wait"
+            ],
+            "options": {
+              "windowsHide": true
+            }
+          }
+        ],
+        "codes": [
+          null,
+          0
+        ],
+        "logs": [
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": "Running elevated C:\\a.exe /x"
+          },
+          {
+            "level": "warning",
+            "prefix": "Gog",
+            "text": "Elevated step exited with code  stderrLength=0"
+          },
+          {
+            "level": "warning",
+            "prefix": "Gog",
+            "text": "Elevated steps failed, asking whether to retry"
+          },
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": "Running elevated C:\\a.exe /x"
+          }
+        ]
+      }
+    },
+    {
+      "id": "fall-back-retry",
+      "from": "generated",
+      "input": {
+        "steps": [
+          {
+            "filePath": "C:\\a.exe",
+            "args": [
+              {
+                "repeat": "a",
+                "count": 20000
+              }
+            ]
+          },
+          {
+            "filePath": "C:\\b.exe",
+            "args": [
+              {
+                "repeat": "b",
+                "count": 20000
+              }
+            ]
+          }
+        ],
+        "codes": [
+          {
+            "code": 0
+          },
+          {
+            "code": 1
+          },
+          {
+            "code": 0
+          },
+          {
+            "code": 0
+          }
+        ],
+        "answers": [
+          true
+        ]
+      },
+      "output": {
+        "result": {
+          "spawns": 4,
+          "failed": 0,
+          "attempts": 2
+        },
+        "asks": 1,
+        "spawns": [
+          {
+            "command": "powershell",
+            "argv": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-Command",
+              {
+                "length": 20069,
+                "utf8Bytes": 20069,
+                "sha256": "977ad58adb64cbe52e1d6a68364ef7e709a7504aefcf50bdc56a882caf8b2ea0"
+              }
+            ],
+            "options": {
+              "windowsHide": true
+            }
+          },
+          {
+            "command": "powershell",
+            "argv": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-Command",
+              {
+                "length": 20069,
+                "utf8Bytes": 20069,
+                "sha256": "87ea5be94bd62de39dc039c6071bb781cb1511c1489f58264d4fac207b72406c"
+              }
+            ],
+            "options": {
+              "windowsHide": true
+            }
+          },
+          {
+            "command": "powershell",
+            "argv": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-Command",
+              {
+                "length": 20069,
+                "utf8Bytes": 20069,
+                "sha256": "977ad58adb64cbe52e1d6a68364ef7e709a7504aefcf50bdc56a882caf8b2ea0"
+              }
+            ],
+            "options": {
+              "windowsHide": true
+            }
+          },
+          {
+            "command": "powershell",
+            "argv": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-Command",
+              {
+                "length": 20069,
+                "utf8Bytes": 20069,
+                "sha256": "87ea5be94bd62de39dc039c6071bb781cb1511c1489f58264d4fac207b72406c"
+              }
+            ],
+            "options": {
+              "windowsHide": true
+            }
+          }
+        ],
+        "codes": [
+          0,
+          1,
+          0,
+          0
+        ],
+        "logs": [
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": {
+              "length": 20026,
+              "utf8Bytes": 20026,
+              "sha256": "ca77d9a6a24fa1978e4f6720b5bc8bb1536563d39583f9b89bbc4da3901a8413"
+            }
+          },
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": {
+              "length": 20026,
+              "utf8Bytes": 20026,
+              "sha256": "bbe86669a98f3e98e338c45d477c17f9b6a944b0aeefc965514cb5d06dc87798"
+            }
+          },
+          {
+            "level": "warning",
+            "prefix": "Gog",
+            "text": "Elevated batch is too long, elevating one step at a time"
+          },
+          {
+            "level": "warning",
+            "prefix": "Gog",
+            "text": "Elevated step exited with code 1 stderrLength=0"
+          },
+          {
+            "level": "warning",
+            "prefix": "Gog",
+            "text": "Elevated steps failed, asking whether to retry"
+          },
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": {
+              "length": 20026,
+              "utf8Bytes": 20026,
+              "sha256": "ca77d9a6a24fa1978e4f6720b5bc8bb1536563d39583f9b89bbc4da3901a8413"
+            }
+          },
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": {
+              "length": 20026,
+              "utf8Bytes": 20026,
+              "sha256": "bbe86669a98f3e98e338c45d477c17f9b6a944b0aeefc965514cb5d06dc87798"
+            }
+          },
+          {
+            "level": "warning",
+            "prefix": "Gog",
+            "text": "Elevated batch is too long, elevating one step at a time"
+          }
+        ]
+      }
+    }
+  ]
+}

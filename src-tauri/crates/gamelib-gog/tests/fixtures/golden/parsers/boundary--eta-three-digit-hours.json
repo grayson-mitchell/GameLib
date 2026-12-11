@@ -1,0 +1,46 @@
+{
+  "family": "parsers",
+  "case": "boundary--eta-three-digit-hours",
+  "platform": "darwin",
+  "fn": "onInstallOrUpdateOutput",
+  "app": "1313144493",
+  "variant": "eta-three-digit-hours",
+  "runs": [
+    {
+      "transcript": "eta-three-digit-hours",
+      "source": "synthetic",
+      "action": "installing",
+      "recipe": {
+        "inline": true
+      },
+      "steps": [
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Progress: 0.50 1000/462782209, Running for: 00:00:01, ETA: 185:23:51\n",
+          "parsed": {
+            "percent": 0.5,
+            "done": 1000,
+            "total": 462782209
+          },
+          "held": {
+            "bytes": "",
+            "eta": "",
+            "percent": 0.5
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Downloaded: 1.25 MiB, Written: 1.00 MiB\n[PROGRESS] INFO:  + Download\t- 1.50 MiB/s (raw) / 2.00 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 1.50 MiB/s (write) / 0.00 MiB/s (read)\n",
+          "parsed": null,
+          "held": {
+            "bytes": "1.25MB",
+            "eta": "",
+            "percent": 0.5,
+            "diskSpeed": 1.5,
+            "downSpeed": 1.5
+          }
+        }
+      ]
+    }
+  ]
+}

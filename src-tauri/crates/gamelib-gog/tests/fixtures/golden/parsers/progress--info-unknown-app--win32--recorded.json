@@ -1,0 +1,30 @@
+{
+  "family": "parsers",
+  "case": "progress--info-unknown-app--win32--recorded",
+  "platform": "win32",
+  "fn": "onInstallOrUpdateOutput",
+  "app": "1313144493",
+  "variant": "recorded",
+  "runs": [
+    {
+      "transcript": "info-unknown-app--win32",
+      "source": "synthetic",
+      "action": "installing",
+      "recipe": {
+        "fragment": "recorded",
+        "crlf": false
+      },
+      "steps": [
+        {
+          "pipe": "stderr",
+          "text": "[GENERIC DOWNLOAD_MANAGER] ERROR: Game doesn't support content system api, unable to proceed using platform windows\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "family": "parsers",
+  "case": "progress--launch-capture-title--recorded",
+  "platform": "darwin",
+  "fn": "onInstallOrUpdateOutput",
+  "app": "1313144493",
+  "variant": "recorded",
+  "runs": [
+    {
+      "transcript": "launch-capture-title",
+      "source": "real",
+      "action": "installing",
+      "recipe": {
+        "fragment": "recorded",
+        "crlf": false
+      },
+      "steps": [
+        {
+          "pipe": "stderr",
+          "text": "sandbox_extension_issue_file_to_process failed for <SCRATCH>/installs/Hero_of_the_Kingdom_TLT3.app: 1 (Operation not permitted)\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stdout",
+          "text": "Launch command: ['<SCRATCH>/installs/Hero_of_the_Kingdom_TLT3.app/Contents/MacOS/Hero_of_the_Kingdom_TLT3']\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        }
+      ]
+    }
+  ]
+}

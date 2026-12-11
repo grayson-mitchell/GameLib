@@ -1,0 +1,46 @@
+{
+  "family": "parsers",
+  "case": "boundary--nbsp-vs-S",
+  "platform": "darwin",
+  "fn": "onInstallOrUpdateOutput",
+  "app": "1313144493",
+  "variant": "nbsp-vs-S",
+  "runs": [
+    {
+      "transcript": "nbsp-vs-S",
+      "source": "synthetic",
+      "action": "installing",
+      "recipe": {
+        "inline": true
+      },
+      "steps": [
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Progress: 12.50 125/1000, Running for: 00:00:01, ETA: 00:00:07\n[PROGRESS] INFO: = Downloaded: 1.25 MiB, Written: 1.00 MiB\n",
+          "parsed": {
+            "percent": 12.5,
+            "done": 125,
+            "total": 1000
+          },
+          "held": {
+            "bytes": "",
+            "eta": "00:00:07",
+            "percent": 12.5
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO:  + Download\t- 1.50 MiB/s (raw) / 2.00 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 1.50 MiB/s (write) / 0.00 MiB/s (read)\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:07",
+            "percent": 12.5,
+            "diskSpeed": 1.5,
+            "downSpeed": 1.5
+          }
+        }
+      ]
+    }
+  ]
+}

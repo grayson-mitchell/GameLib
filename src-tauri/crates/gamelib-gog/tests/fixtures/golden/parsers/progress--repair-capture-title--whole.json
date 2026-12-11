@@ -1,0 +1,71 @@
+{
+  "family": "parsers",
+  "case": "progress--repair-capture-title--whole",
+  "platform": "darwin",
+  "fn": "onInstallOrUpdateOutput",
+  "app": "1313144493",
+  "variant": "whole",
+  "runs": [
+    {
+      "transcript": "repair-capture-title",
+      "source": "real",
+      "action": "installing",
+      "recipe": {
+        "fragment": "whole",
+        "crlf": false
+      },
+      "steps": [
+        {
+          "pipe": "stderr",
+          "text": "[GENERIC DOWNLOAD_MANAGER] INFO: Depot version: 2\n[V2] INFO: Initialized V2 Download Manager\n[V2] INFO: Creating Manifest instance from existing manifest\n[V2] WARNING: Verifying - ignoring obtained manifest in favor of existing one\n[V2] INFO: Deleted: 0 New: 32 Changed: 0\n[API] INFO: Getting Dependencies repository\n[V2] INFO: Found 1 broken files, repairing...\n[PROGRESS] INFO: = Progress: 0.00 0/8, Running for: 00:00:00, ETA: 00:00:00\n[PROGRESS] INFO: = Downloaded: 0.00 MiB, Written: 0.00 MiB\n[PROGRESS] INFO:  + Download\t- 0.00 MiB/s (raw) / 0.00 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 0.00 MiB/s (write) / 0.00 MiB/s (read)\n[PROGRESS] INFO: = Progress: 100.00 8/8, Running for: 00:00:02, ETA: 00:00:00\n[PROGRESS] INFO: = Downloaded: 0.00 MiB, Written: 0.00 MiB\n[PROGRESS] INFO:  + Download\t- 0.00 MiB/s (raw) / 0.00 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 0.00 MiB/s (write) / 0.00 MiB/s (read)\n",
+          "parsed": {
+            "percent": 0,
+            "done": 0,
+            "total": 8
+          },
+          "progressUpdate": {
+            "appName": "1313144493",
+            "runner": "gog",
+            "status": "installing",
+            "progress": {
+              "bytes": "0.00MB",
+              "eta": "00:00:00",
+              "percent": 0,
+              "diskSpeed": 0,
+              "downSpeed": 0
+            }
+          },
+          "bus": {
+            "event": "progressUpdate-1313144493",
+            "payload": {
+              "appName": "1313144493",
+              "runner": "gog",
+              "status": "installing",
+              "progress": {
+                "bytes": "0.00MB",
+                "eta": "00:00:00",
+                "percent": 0,
+                "diskSpeed": 0,
+                "downSpeed": 0
+              }
+            }
+          },
+          "log": "Progress for Capture Title: 0%/0.00MB/00:00:00 Down: 0MB/s / Disk: 0MB/s",
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stdout",
+          "text": "(20, 'B') 20\n(8, 'B') 8\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        }
+      ]
+    }
+  ]
+}

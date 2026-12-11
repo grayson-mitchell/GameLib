@@ -1,0 +1,71 @@
+{
+  "family": "parsers",
+  "case": "boundary--speed-greedy-capture",
+  "platform": "darwin",
+  "fn": "onInstallOrUpdateOutput",
+  "app": "1313144493",
+  "variant": "speed-greedy-capture",
+  "runs": [
+    {
+      "transcript": "speed-greedy-capture",
+      "source": "synthetic",
+      "action": "installing",
+      "recipe": {
+        "inline": true
+      },
+      "steps": [
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Progress: 12.50 125/1000, Running for: 00:00:01, ETA: 00:00:07\n[PROGRESS] INFO: = Downloaded: 1.25 MiB, Written: 1.00 MiB\n",
+          "parsed": {
+            "percent": 12.5,
+            "done": 125,
+            "total": 1000
+          },
+          "held": {
+            "bytes": "1.25MB",
+            "eta": "00:00:07",
+            "percent": 12.5
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO:  + Download\t- 1.5 MiB/s (raw) / 2.5 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 9.75 MiB/s (write) / 3.5 MiB/s (read)\n",
+          "parsed": null,
+          "progressUpdate": {
+            "appName": "1313144493",
+            "runner": "gog",
+            "status": "installing",
+            "progress": {
+              "bytes": "1.25MB",
+              "eta": "00:00:07",
+              "percent": 12.5,
+              "diskSpeed": 9.75,
+              "downSpeed": 1.5
+            }
+          },
+          "bus": {
+            "event": "progressUpdate-1313144493",
+            "payload": {
+              "appName": "1313144493",
+              "runner": "gog",
+              "status": "installing",
+              "progress": {
+                "bytes": "1.25MB",
+                "eta": "00:00:07",
+                "percent": 12.5,
+                "diskSpeed": 9.75,
+                "downSpeed": 1.5
+              }
+            }
+          },
+          "log": "Progress for Capture Title: 12.5%/1.25MB/00:00:07 Down: 1.5MB/s / Disk: 9.75MB/s",
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        }
+      ]
+    }
+  ]
+}

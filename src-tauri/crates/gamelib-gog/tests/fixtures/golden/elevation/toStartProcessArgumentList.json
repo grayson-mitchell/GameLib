@@ -1,0 +1,147 @@
+{
+  "family": "elevation",
+  "case": "toStartProcessArgumentList",
+  "vectors": [
+    {
+      "id": "empty-list",
+      "from": "generated",
+      "input": {
+        "args": []
+      },
+      "output": ""
+    },
+    {
+      "id": "one-plain",
+      "from": "generated",
+      "input": {
+        "args": [
+          "/x"
+        ]
+      },
+      "output": "'/x'"
+    },
+    {
+      "id": "uninstall-switches",
+      "from": "windowsElevation.test.ts:127",
+      "input": {
+        "args": [
+          "/VERYSILENT",
+          "/ProductId=12",
+          "/galaxyclient",
+          "/KEEPSAVES",
+          "/dir=C:\\Some Game"
+        ]
+      },
+      "output": "'/VERYSILENT','/ProductId=12','/galaxyclient','/KEEPSAVES','\"/dir=C:\\Some Game\"'"
+    },
+    {
+      "id": "spaced-and-apostrophe",
+      "from": "windowsElevation.test.ts:284",
+      "input": {
+        "args": [
+          "/x",
+          "y z",
+          "it's"
+        ]
+      },
+      "output": "'/x','\"y z\"','it''s'"
+    },
+    {
+      "id": "empty-argument",
+      "from": "generated",
+      "input": {
+        "args": [
+          "",
+          "a"
+        ]
+      },
+      "output": "'\"\"','a'"
+    },
+    {
+      "id": "quote-and-backslash-edges",
+      "from": "windowsElevation.test.ts:84",
+      "input": {
+        "args": [
+          "say \"hi\"",
+          "a\\\"b",
+          "C:\\a b\\",
+          ""
+        ]
+      },
+      "output": "'\"say \\\"hi\\\"\"','\"a\\\\\\\"b\"','\"C:\\a b\\\\\"','\"\"'"
+    },
+    {
+      "id": "smart-quotes",
+      "from": "windowsElevation.test.ts:448",
+      "input": {
+        "args": [
+          "a‘b",
+          "a’b",
+          "a‚b",
+          "a‛b",
+          "say “hi”"
+        ]
+      },
+      "output": "'a‘‘b','a’’b','a‚‚b','a‛‛b','\"say “hi”\"'"
+    },
+    {
+      "id": "injection",
+      "from": "windowsElevation.test.ts:383",
+      "input": {
+        "args": [
+          "'; New-Item -ItemType File -Path 'C:\\marker.txt'; '",
+          "x"
+        ]
+      },
+      "output": "'\"''; New-Item -ItemType File -Path ''C:\\marker.txt''; ''\"','x'"
+    },
+    {
+      "id": "whitespace-kinds",
+      "from": "generated",
+      "input": {
+        "args": [
+          "a\tb",
+          "a\nb",
+          "a b",
+          "a b",
+          "a　b",
+          "a﻿b"
+        ]
+      },
+      "output": "'\"a\tb\"','\"a\nb\"','\"a b\"','\"a b\"','\"a　b\"','\"a﻿b\"'"
+    },
+    {
+      "id": "astral-and-cjk",
+      "from": "generated",
+      "input": {
+        "args": [
+          "😀 x",
+          "あい"
+        ]
+      },
+      "output": "'\"😀 x\"','あい'"
+    },
+    {
+      "id": "dollar-and-backtick",
+      "from": "generated",
+      "input": {
+        "args": [
+          "$(calc)",
+          "`x`",
+          "[x]"
+        ]
+      },
+      "output": "'$(calc)','`x`','[x]'"
+    },
+    {
+      "id": "real-dir-argument",
+      "from": "windowsElevation.test.ts:380",
+      "input": {
+        "args": [
+          "/dir=C:\\Games\\Bal's Gate [GOG] $env:USERNAME `tick"
+        ]
+      },
+      "output": "'\"/dir=C:\\Games\\Bal''s Gate [GOG] $env:USERNAME `tick\"'"
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "family": "parsers",
+  "case": "resume--rounding-fraction-down",
+  "platform": "darwin",
+  "fn": "createGogResumeBaselines",
+  "variant": "rounding-fraction-down",
+  "calls": [
+    {
+      "call": "resumeAdjustedPercent",
+      "app": "g",
+      "progress": {
+        "percent": 0,
+        "done": 0,
+        "total": 3200
+      },
+      "result": 0
+    },
+    {
+      "call": "resumeAdjustedPercent",
+      "app": "g",
+      "progress": {
+        "percent": 0,
+        "done": 0,
+        "total": 3199
+      },
+      "result": 0.03
+    }
+  ]
+}

@@ -1,0 +1,174 @@
+{
+  "family": "parsers",
+  "case": "progress--comet-session--win32--recorded",
+  "platform": "win32",
+  "fn": "onInstallOrUpdateOutput",
+  "app": "1313144493",
+  "variant": "recorded",
+  "runs": [
+    {
+      "transcript": "comet-session--win32",
+      "source": "synthetic",
+      "action": "installing",
+      "recipe": {
+        "fragment": "recorded",
+        "crlf": false
+      },
+      "steps": [
+        {
+          "pipe": "stderr",
+          "text": "[2026-12-11T20:15:10Z INFO  comet] Prefered language: en-NZ\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[2026-12-11T20:15:10Z INFO  comet] Listening on port 9977\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[2026-12-11T20:15:10Z INFO  comet::api::gog::components] Downloading desktop-galaxy-peer file 1 of 8\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[2026-12-11T20:15:11Z INFO  comet::api::notification_pusher] Connected to notifications-pusher\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[2026-12-11T20:15:11Z INFO  comet::api::notification_pusher] Sent authorization data\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[2026-12-11T20:15:11Z INFO  comet::api::notification_pusher] Subscribing to chat, friends, presence\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[2026-12-11T20:15:11Z INFO  comet::api::notification_pusher] Completed subscribe requests\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[2026-12-11T20:15:11Z INFO  comet::api::notification_pusher] Successfully subscribed to topic chat\n[2026-12-11T20:15:11Z INFO  comet::api::notification_pusher] Successfully subscribed to topic friends\n[2026-12-11T20:15:11Z INFO  comet::api::notification_pusher] Successfully subscribed to topic presence\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[2026-12-11T20:15:12Z INFO  comet::api::gog::components] Downloading desktop-galaxy-peer file 2 of 8\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[2026-12-11T20:15:13Z INFO  comet::api::gog::components] Downloading desktop-galaxy-peer file 3 of 8\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[2026-12-11T20:15:14Z INFO  comet::api::gog::components] Downloading desktop-galaxy-peer file 4 of 8\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[2026-12-11T20:15:15Z INFO  comet::api::gog::components] Downloading desktop-galaxy-peer file 5 of 8\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[2026-12-11T20:15:16Z INFO  comet::api::gog::components] Downloading desktop-galaxy-peer file 6 of 8\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[2026-12-11T20:15:17Z INFO  comet::api::gog::components] Downloading desktop-galaxy-peer file 7 of 8\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[2026-12-11T20:15:18Z INFO  comet::api::gog::components] Downloading desktop-galaxy-peer file 8 of 8\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[2026-12-11T20:15:19Z INFO  comet::api::gog::components] Downloading desktop-galaxy-peer file 1 of 2\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[2026-12-11T20:15:21Z INFO  comet::api::gog::components] Downloading desktop-galaxy-peer file 2 of 2\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        }
+      ]
+    }
+  ]
+}
