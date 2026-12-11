@@ -254,12 +254,11 @@ export async function launchBridgeGameBody(
     }
     const { preflightCrossover } = await import('backend/enginewine/decision')
     const { preflightFrom } = await import('./engine/engineDecisionReply')
-    const { steamEngineFacts } = await import('./engine/steamEngineDeps')
+    const { steamWineBinHints } = await import('./engine/steamEngineDeps')
     const pre = preflightFrom(
       await preflightCrossover(steamGame.deps, {
         bottleName: bridgeBottleSettings.wineCrossoverBottle,
-        hintWineBins: steamEngineFacts(steamGame.deps, steamGame.appId)
-          .hintWineBins
+        hintWineBins: steamWineBinHints(steamGame.deps)
       })
     )
     if (pre.kind !== 'healthy') {

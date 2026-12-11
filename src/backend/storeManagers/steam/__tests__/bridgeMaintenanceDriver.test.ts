@@ -47,6 +47,8 @@ interface HarnessOptions {
   prefetch?: (args: unknown) => Promise<void>
   /** A registered DRM runner's bin dir. */
   drmRunnerBinDir?: string
+  /** The phase the Rust bridged session answers (`steambridge_session_phase`); the default is no session. */
+  sessionPhase?: 'starting' | 'running'
 }
 
 interface Harness {
@@ -58,6 +60,8 @@ interface Harness {
   /** Every Rust channel called and every DRM tail run, in order. */
   events: string[]
   prefetches: unknown[]
+  /** The args of every `steambridge_session_phase` the drivers asked. */
+  phaseAsks: unknown[][]
 }
 
 function makeHarness(
@@ -70,7 +74,14 @@ function makeHarness(
   const sent: [string, unknown][] = []
   const events: string[] = []
   const prefetches: unknown[] = []
+  const phaseAsks: unknown[][] = []
   const requestRustInvoke = ((channel: string, args: unknown[]) => {
+    // 96.2-18: the running check asks Rust for the bridged session's phase (`liveLaunchPhase`). It is answered here and kept
+    // out of `calls` and `events`, which hold the op channels the cases pin; `phaseAsks` records it.
+    if (channel === 'steambridge_session_phase') {
+      phaseAsks.push(args)
+      return Promise.resolve({ phase: options.sessionPhase ?? null })
+    }
     calls.push({ channel, args })
     events.push(channel)
     if (!(channel in script)) {
@@ -142,7 +153,7 @@ function makeHarness(
     getGameInfo: () => deps.steamSession.libraryState.library.get(APP_ID),
     findGameInfo: () => undefined
   } as unknown as SteamGameHandle
-  return { root, deps, game, calls, sent, events, prefetches }
+  return { root, deps, game, calls, sent, events, prefetches, phaseAsks }
 }
 
 const of = (h: Harness, channel: string) =>
@@ -634,6 +645,37 @@ describe('bridgeMaintenanceDriver.driveBridgeUpdate', () => {
     }
   )
 
+  it.each(['starting', 'running'] as const)(
+    'a live Rust bridged session (%s) decides nothing: running with redistSkipped, and the op refuses first (96.2-18)',
+    async (sessionPhase) => {
+      const refusal = {
+        status: 'error',
+        error: 'Quit Avernum 4 before updating it.'
+      }
+      h = makeHarness(
+        {
+          steambridge_update: { result: refusal, drmPrefetch: null },
+          steambridge_install_finish: { sent: false }
+        },
+        { sessionPhase }
+      )
+      const engine = engineOf()
+
+      const result = await driveBridgeUpdate(h.game, USER, engine.collab)
+
+      expect(result).toEqual(refusal)
+      expect(h.phaseAsks).toEqual([[{ appId: APP_ID }]])
+      expect(engine.calls).toEqual([])
+      const args = of(h, 'steambridge_update')[0]?.args[0] as Record<
+        string,
+        unknown
+      >
+      expect(args.running).toBe(true)
+      expect(typeof args.redistSkipped).toBe('string')
+      expect('bottleSettings' in args).toBe(false)
+    }
+  )
+
   it('two concurrent updates make one op call and the joiner gets the same result', async () => {
     let release!: () => void
     const gate = new Promise<void>((resolve) => {
@@ -993,6 +1035,37 @@ describe('bridgeMaintenanceDriver.driveBridgeVerify', () => {
     expect(typeof args.redistSkipped).toBe('string')
     expect('bottleSettings' in args).toBe(false)
   })
+
+  it.each(['starting', 'running'] as const)(
+    'a live Rust bridged session (%s) is a running game: running with redistSkipped, no engine decision (96.2-18)',
+    async (sessionPhase) => {
+      h = makeHarness(
+        {
+          steambridge_verify: {
+            outcome: 'error',
+            error: 'Quit Avernum 4 before verifying it.',
+            drmPrefetch: null
+          }
+        },
+        { sessionPhase }
+      )
+      const engine = engineOf()
+
+      await expect(driveBridgeVerify(h.game, engine.collab)).rejects.toThrow(
+        'Quit Avernum 4 before verifying it.'
+      )
+
+      expect(h.phaseAsks).toEqual([[{ appId: APP_ID }]])
+      expect(engine.calls).toEqual([])
+      const args = of(h, 'steambridge_verify')[0]?.args[0] as Record<
+        string,
+        unknown
+      >
+      expect(args.running).toBe(true)
+      expect(typeof args.redistSkipped).toBe('string')
+      expect('bottleSettings' in args).toBe(false)
+    }
+  )
 
   it('a live install or update is sent as busy, keeps its own entry and its own signal', async () => {
     h = makeHarness({

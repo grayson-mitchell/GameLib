@@ -86,7 +86,7 @@ export async function drmOfflinePrecheck(
   if (!connectivity.offline) return { ok: true }
   const twin = await import('backend/enginewine/twin')
   const { isCrossoverMissing } = await import('backend/enginewine/decision')
-  const { steamEngineFacts } = await import('./engine/steamEngineDeps')
+  const { steamWineBinHints } = await import('./engine/steamEngineDeps')
   const fallback = pinnedEngineReader(steamGame.deps.paths)
   const { isPinnedEngineInstalled } = fallback
   const switchCtx = { paths: steamGame.deps.paths, fallback }
@@ -99,8 +99,7 @@ export async function drmOfflinePrecheck(
     // An error in the lookup is "unknown", which never refuses (G25), so only `true` counts.
     crossoverMissing:
       (await isCrossoverMissing(steamGame.deps, {
-        hintWineBins: steamEngineFacts(steamGame.deps, steamGame.appId)
-          .hintWineBins
+        hintWineBins: steamWineBinHints(steamGame.deps)
       })) === true,
     markerKind: twin.readBottleEngineMarkerKind(switchCtx, bottleName),
     currentPinInstalled: isPinnedEngineInstalled(ENGINE_PINS.current),
@@ -199,7 +198,7 @@ export async function prepareDrmBottleForCrossover(
       key: steamGame.appId,
       bottleName,
       next,
-      ...steamPrepareFacts(steamGame.deps, steamGame.appId, next),
+      ...(await steamPrepareFacts(steamGame.deps, steamGame.appId, next)),
       ensurePinEngine: steamGame.restorePinEngine,
       onSwitching: () =>
         sendGameStatusUpdate(steamGame.deps, {

@@ -149,13 +149,15 @@ const DELETED_ORACLE_RUNNERS: readonly string[] = [
   // the Rust launch op's now (the TS keeps the 97 head and one `steambridge_launch` call); the 56 `launch_flow` goldens stay
   // counted and KEPT (below) and `golden_launch_flow` replays them in `gamelib-steambridge`.
   'src/backend/__tests__/oracle/steamBridgeLaunchFlow.oracle.test.ts',
-  // 96.2-18: the session_monitor recorder and the rigs that drove it (`sessionRig.ts`, `launchRig.ts`, `bottleRig.ts`). The
+  // 96.2-18: the session_monitor recorder and the rigs that drove it (`sessionRig.ts`, `launchRig.ts`, `bottleRig.ts`, and
+  // `helperRig.ts`, which only the recorder imported). The
   // monitor and the Stop it recorded are the Rust session's; the 45 `session_monitor` goldens stay counted and KEPT (below)
   // and `golden_session_monitor` replays them in `gamelib-steambridge`.
   'src/backend/__tests__/oracle/steamBridgeSessionMonitor.oracle.test.ts',
   'src/backend/testUtils/steamBridgeOracle/sessionRig.ts',
   'src/backend/testUtils/steamBridgeOracle/launchRig.ts',
-  'src/backend/testUtils/steamBridgeOracle/bottleRig.ts'
+  'src/backend/testUtils/steamBridgeOracle/bottleRig.ts',
+  'src/backend/testUtils/steamBridgeOracle/helperRig.ts'
 ]
 
 const DELETED: readonly string[] = [

@@ -493,9 +493,8 @@ describe('bottle.ts', () => {
         const fnStart = source.indexOf(
           'export async function removePerGameBridgeBottle'
         )
-        const fnEnd = source.indexOf(
-          'Stop-button counterpart of removePerGameBridgeBottle'
-        )
+        // The next doc comment after it (the Stop-button counterpart left in 96.2-18).
+        const fnEnd = source.indexOf('Quick 261027-nd3')
         expect(fnStart).toBeGreaterThan(-1)
         expect(fnEnd).toBeGreaterThan(fnStart)
         const fnSource = source.slice(fnStart, fnEnd)

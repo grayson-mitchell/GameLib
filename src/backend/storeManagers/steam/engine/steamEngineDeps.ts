@@ -11,6 +11,7 @@ import type { PrepareBottleCall } from './prepareBottle'
 import type { GameSettings } from 'common/types'
 import type { EngineSelection, EngineState } from 'common/types/engine'
 import type { MonitorPhase } from 'backend/enginewine/decision'
+import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import type { SteamEngineBottle } from '../bottle'
 import {
   bridgeBottleNameFor,
@@ -20,6 +21,7 @@ import {
 import type { BridgeBottleDeps } from '../bridgeBottle'
 import { steamWineToolsBottle } from '../bridgeWineTools'
 import { readBridgeVerdict } from '../bridge/bridgeVerdict'
+import { liveLaunchPhase } from '../bridge/livePhase'
 import type { SteamStoresDeps } from '../library/installRoot'
 import { readStoredTitleConfig } from '../titleSettings'
 
@@ -41,8 +43,8 @@ export function readSteamEngineOverride(
 
 /**
  * The facts the Rust engine decision takes as values (87-54, D-03): what the TS decision's deps held as callbacks.
- * `override` is the title's stored override unvalidated (Rust parses the closed grammar), `monitorPhase` the bridge
- * monitor's answer for the title now, and `hintWineBins` the persisted wine binaries the CrossOver lookup starts from.
+ * `override` is the title's stored override unvalidated (Rust parses the closed grammar), `monitorPhase` the live launch
+ * phase for the title now (`liveLaunchPhase`: a bottled-Steam monitor's, else the Rust bridged session's), and `hintWineBins` the persisted wine binaries the CrossOver lookup starts from.
  * The field names are the request's, so a caller spreads them next to its own `key` and `bottleName`.
  */
 export interface SteamEngineFacts {
@@ -51,23 +53,25 @@ export interface SteamEngineFacts {
   hintWineBins: string[]
 }
 
-export function steamEngineFacts(
-  services: Parameters<typeof readStoredTitleConfig>[1] & SteamEngineBottle,
+export async function steamEngineFacts(
+  services: Parameters<typeof readStoredTitleConfig>[1] &
+    SteamEngineBottle &
+    RustInvokeDeps,
   key: string
-): SteamEngineFacts {
+): Promise<SteamEngineFacts> {
   return {
     override: readSteamEngineOverride(services, key),
-    monitorPhase:
-      services.steamLaunchRuntime.monitors.getBottleProcessMonitorPhase(key),
+    monitorPhase: await liveLaunchPhase(services, key),
     hintWineBins: steamWineBinHints(services)
   }
 }
 
 /**
  * The wine binaries the bottled Steam config persisted, which the CrossOver lookup starts from. The pre-flight and the
- * missing check of a title with no engine key of its own (the bottled Steam client) take only these.
+ * missing check of a title with no engine key of its own (the bottled Steam client) take only these, and so do the callers
+ * that want only the hints (the phase is a Rust question those never ask, 96.2-18).
  */
-function steamWineBinHints(services: {
+export function steamWineBinHints(services: {
   steamBottle: Pick<SteamEngineBottle['steamBottle'], 'persistedWineBins'>
 }): string[] {
   return services.steamBottle.persistedWineBins()
@@ -75,30 +79,30 @@ function steamWineBinHints(services: {
 
 /**
  * The facts the Rust engine switch takes as values (87-42): what the TS switch's deps held as callbacks.
- * `monitorPhase` and `ownBottle` are read now, `crossoverSettings` only when the switch is to CrossOver (the one
+ * `monitorPhase` (the live launch phase, `liveLaunchPhase`) and `ownBottle` are read now, `crossoverSettings` only when the switch is to CrossOver (the one
  * case that runs a restore through it; it reads the registered selection, which the caller has set for `appId`), and
  * `fallbackSettings` is the global game settings the DXVK step builds over.
  */
-export function steamPrepareFacts(
-  services: SteamEngineBottle & {
-    paths: BridgeBottleDeps['paths']
-    config: { getSettings(): GameSettings }
-  },
+export async function steamPrepareFacts(
+  services: SteamEngineBottle &
+    RustInvokeDeps & {
+      paths: BridgeBottleDeps['paths']
+      config: { getSettings(): GameSettings }
+    },
   appId: string,
   next: EngineSelection
-): Pick<
-  PrepareBottleCall,
-  | 'monitorPhase'
-  | 'ownBottle'
-  | 'crossoverSettings'
-  | 'fallbackSettings'
-  | 'ensurePinEngine'
+): Promise<
+  Pick<
+    PrepareBottleCall,
+    | 'monitorPhase'
+    | 'ownBottle'
+    | 'crossoverSettings'
+    | 'fallbackSettings'
+    | 'ensurePinEngine'
+  >
 > {
   return {
-    monitorPhase:
-      services.steamLaunchRuntime.monitors.getBottleProcessMonitorPhase(
-        appId
-      ) ?? null,
+    monitorPhase: await liveLaunchPhase(services, appId),
     ownBottle: { name: bridgeBottleNameFor(appId) },
     crossoverSettings:
       next.kind === 'crossover'

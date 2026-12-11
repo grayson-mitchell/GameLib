@@ -352,7 +352,7 @@ export async function resolveInstallEngineSettings(
     await decideLaunchEngine(steamGame.deps, {
       key: steamGame.appId,
       bottleName: bridgeBottleName,
-      ...steamEngineFacts(steamGame.deps, steamGame.appId)
+      ...(await steamEngineFacts(steamGame.deps, steamGame.appId))
     })
   )
   if (decision.kind === 'unavailable') {
@@ -373,7 +373,7 @@ export async function resolveInstallEngineSettings(
       bottleName: bridgeBottleName,
       next: sel,
       crossoverHealthy: decision.preflight?.kind === 'healthy',
-      ...steamPrepareFacts(steamGame.deps, steamGame.appId, sel),
+      ...(await steamPrepareFacts(steamGame.deps, steamGame.appId, sel)),
       ensurePinEngine: steamGame.restorePinEngine
     }
   )

@@ -809,6 +809,21 @@ const SCHEDULE: readonly ScheduleRow[] = [
     usedBy: [`${STEAM_DIR}/gameBridgeWineLaunch.ts`],
     deletedBy: 97
   },
+  // 96.2-18 (Pitfall 8): the one awaited answer to "which phase is this app's launch in", covering both monitors (the TS
+  // bottled-Steam one until 96.3, Rust's bridged session). New code; its callers are the engine facts of the 97 head, the
+  // maintenance driver's running check and the handed route's single-flight guard. The engine facts are its latest caller (97).
+  {
+    shape: 'residue',
+    name: 'liveLaunchPhase',
+    file: `${BRIDGE_DIR}/livePhase.ts`,
+    why: "answers a live bottled-Steam monitor's phase, else Rust's session phase, so no TS reader sees null for a live bridged session (Pitfall 8); the engine facts, the maintenance driver and the handed route's single-flight guard await it",
+    usedBy: [
+      `${STEAM_DIR}/bridgeMaintenanceDriver.ts`,
+      `${STEAM_DIR}/engine/steamEngineDeps.ts`,
+      `${BRIDGE_DIR}/bridgeLaunchRoute.ts`
+    ],
+    deletedBy: 97
+  },
   // 96.2-16 (D-06, Q1): the 97 head of a bridged Play. It keeps its name and signature for its callers; it prepares what
   // only the TypeScript still decides (known fixes, DLL overrides, DRM env and registry writes, overlay merges, command
   // parts, start folder, wine log), makes the one `steambridge_launch` call and answers its `started`. The whole file goes

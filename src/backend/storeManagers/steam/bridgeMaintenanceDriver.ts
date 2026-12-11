@@ -42,6 +42,7 @@ import {
   resolveInstallEngineSettings
 } from './bridgeInstallDriver'
 import { runJoinedInstallFlight } from './installFlight'
+import { liveLaunchPhase } from './bridge/livePhase'
 import { isBridgeAuthoritativeForInstallState } from './library/installRoot'
 import { pollRootsFor } from './pollRust/rustSteamPoll'
 import { refuseWithRemovalNotice } from './safeSteamRemove'
@@ -93,12 +94,15 @@ const defaultCollaborators: MaintenanceCollaborators = {
   resolveSettings: resolveInstallEngineSettings
 }
 
-/** True while the bridge game's bottle runs it or a bridge launch is in flight (`isBridgeGameRunning`). */
-function bridgeGameRunning(steamGame: SteamGameHandle): boolean {
+/**
+ * True while a launch of the bridge game is live (`liveLaunchPhase`: a bottled-Steam monitor's phase or the Rust bridged
+ * session's, 96.2-18) or a bridge launch is in flight (`isBridgeGameRunning`).
+ */
+async function bridgeGameRunning(steamGame: SteamGameHandle): Promise<boolean> {
   const { deps, appId } = steamGame
   return (
-    deps.steamLaunchRuntime.monitors.getBottleProcessMonitorPhase(appId) !==
-      null || deps.steamSession.gameSession.bridgeLaunchesInFlight.has(appId)
+    (await liveLaunchPhase(deps, appId)) !== null ||
+    deps.steamSession.gameSession.bridgeLaunchesInFlight.has(appId)
   )
 }
 
@@ -247,8 +251,8 @@ export async function driveBridgeUninstall(
 }
 
 /**
- * Verifies a bridge game over the Rust op. TS keeps the state it owns: it reads `running` (the bottle monitor phase or a
- * bridge launch in flight) and `busy` (a live `nativeInstallsInFlight` entry, an install or update) and sends both, so
+ * Verifies a bridge game over the Rust op. TS keeps the state it owns: it reads `running` (the live launch phase, either
+ * monitor's, or a bridge launch in flight) and `busy` (a live `nativeInstallsInFlight` entry, an install or update) and sends both, so
  * Rust refuses with its copy and no call; a run tearing down settles first (T-23-15); its own run is registered in the
  * in-flight table while it runs (so an auto-update or an install joins it instead of racing on the same tree) and
  * released after; a live abort signal is reused or one is created. The DRM tail runs when Rust answers `drmPrefetch`,
@@ -267,10 +271,11 @@ export async function driveBridgeVerify(
   if (tearingDown?.aborted) {
     await tearingDown.promise.catch(() => undefined)
   }
+  // The phase question awaits Rust (96.2-18), so it is asked before the check and the registration, which stay one step.
+  const running = await bridgeGameRunning(steamGame)
   // From here to the registration below there is no await: the check and the registration are one step.
   const live = nativeInstallsInFlight.get(appId)
   const busy = live !== undefined && !live.aborted
-  const running = bridgeGameRunning(steamGame)
 
   const run = runVerify(steamGame, collab, { running, busy })
   if (busy) {
@@ -411,7 +416,7 @@ export async function driveBridgeUpdate(
     // CR-02: recorded before the run so every early return or throw is covered.
     noteAutoUpdateAttempt(deps, appId)
   }
-  const running = bridgeGameRunning(steamGame)
+  const running = await bridgeGameRunning(steamGame)
 
   return runJoinedInstallFlight(
     steamGame,

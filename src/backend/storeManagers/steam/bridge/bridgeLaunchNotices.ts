@@ -250,8 +250,12 @@ export async function selectLaunchEngine(
   // selected and nothing is routed or launched, so D-07/D-09 hold, and every launch that can
   // start still probes below.
   const { isCrossoverMissing } = await import('backend/enginewine/decision')
-  const { steamPrepareFacts, steamEngineFacts, readSteamEngineOverride } =
-    await import('../engine/steamEngineDeps')
+  const {
+    steamPrepareFacts,
+    steamEngineFacts,
+    steamWineBinHints,
+    readSteamEngineOverride
+  } = await import('../engine/steamEngineDeps')
   const { parseEngineOverride } = await import('backend/enginewine/twin')
   const earlyOverride = parseEngineOverride(
     readSteamEngineOverride(steamGame.deps, steamGame.appId)
@@ -273,8 +277,7 @@ export async function selectLaunchEngine(
       // An error in the lookup is "unknown", which never refuses (G25), so only `true` counts.
       crossoverMissing:
         (await isCrossoverMissing(steamGame.deps, {
-          hintWineBins: steamEngineFacts(steamGame.deps, steamGame.appId)
-            .hintWineBins
+          hintWineBins: steamWineBinHints(steamGame.deps)
         })) === true,
       markerKind: twin.readBottleEngineMarkerKind(switchCtx, bottleName),
       currentPinInstalled: isPinnedEngineInstalled(ENGINE_PINS.current),
@@ -308,7 +311,7 @@ export async function selectLaunchEngine(
     await decideLaunchEngine(steamGame.deps, {
       key: steamGame.appId,
       bottleName,
-      ...steamEngineFacts(steamGame.deps, steamGame.appId)
+      ...(await steamEngineFacts(steamGame.deps, steamGame.appId))
     })
   )
   if (decision.kind === 'unavailable') {
@@ -378,7 +381,7 @@ export async function selectLaunchEngine(
       // 59-UAT G10: an override to CrossOver on an expired bottle must not run
       // the DXVK restore through CrossOver.
       crossoverHealthy: decision.preflight?.kind === 'healthy',
-      ...steamPrepareFacts(steamGame.deps, steamGame.appId, sel),
+      ...(await steamPrepareFacts(steamGame.deps, steamGame.appId, sel)),
       // WR-05: a restore's pin download reports the same progress as a launch download.
       ensurePinEngine: steamGame.restorePinEngine,
       // IN-05 (59-22): a real engine switch is "setting up", not a stale

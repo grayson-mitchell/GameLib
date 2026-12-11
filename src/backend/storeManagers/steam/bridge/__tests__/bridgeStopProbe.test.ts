@@ -13,7 +13,7 @@ const APP = '1297900'
 
 function handleAnswering(
   answer: (channel: string) => Promise<unknown>,
-  livePhase?: 'launching' | 'running'
+  livePhase?: 'starting' | 'running'
 ) {
   const calls: Array<{ channel: string; args: unknown[] }> = []
   const stopBottleProcessMonitor = jest.fn()
@@ -64,7 +64,7 @@ describe('stopBridgeSession (96.2-18)', () => {
   it('stopped false with a live bottled-Steam monitor stops that monitor and answers true', async () => {
     const t = handleAnswering(
       () => Promise.resolve({ stopped: false }),
-      'launching'
+      'starting'
     )
     await expect(stopBridgeSession(t.handle)).resolves.toBe(true)
     expect(t.calls).toHaveLength(1)

@@ -1048,16 +1048,16 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'steambridgeSessionPhase',
     file: `${SESSION_DIR}/bridgeShims.ts`,
     channel: 'RUST_STEAMBRIDGE_SESSION_PHASE',
-    why: "asks Rust which phase one app's bridged session is in (the registry is the one record, Pitfall 8); the TS sync readers of the bridge state await it from 96.2-18 on, and the engine facts of the 97 head (engine/steamEngineDeps.ts) are its latest caller",
-    wiredIn: '96.2-18',
+    why: "asks Rust which phase one app's bridged session is in (the registry is the one record, Pitfall 8); the TS readers of the launch phase await it through liveLaunchPhase (bridge/livePhase.ts) from 96.2-18 on, and the engine facts of the 97 head (engine/steamEngineDeps.ts) are its latest caller",
+    usedBy: [`${STEAM_DIR}/bridge/livePhase.ts`],
     deletedBy: 97
   },
   {
     shape: 'survivor',
     name: 'parseSessionPhaseReply',
     file: `${SESSION_DIR}/bridgeReplies.ts`,
-    why: 'narrows steambridge_session_phase to starting, running or null, failing closed to null with one word logged, so an unreadable answer is never a live session; the readers of the bridge state read it from 96.2-18 until 97',
-    wiredIn: '96.2-18',
+    why: 'narrows steambridge_session_phase to starting, running or null, failing closed to null with one word logged, so an unreadable answer is never a live session; liveLaunchPhase (bridge/livePhase.ts) reads it from 96.2-18 until 97',
+    usedBy: [`${STEAM_DIR}/bridge/livePhase.ts`],
     deletedBy: 97
   },
   {

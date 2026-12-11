@@ -15,6 +15,7 @@ import { launchBridgeGame } from '../gameBridgeLaunchGate'
 import { notifyCrossoverRequired, sendLaunchDone } from './bridgeLaunchNotices'
 import type { steamlaunchPlay } from '../session/launchShims'
 import { launchBridgeWithoutSteam } from './directLaunchBridge'
+import { liveLaunchPhase } from './livePhase'
 
 /** A Play (or one-shot) answer that handed its adopted flight to the TS bridge branch: `{ route, flightId }`. */
 export type PlayHandoff = Exclude<
@@ -72,8 +73,10 @@ async function recordRecentGame(steamGame: SteamGameHandle): Promise<void> {
 
 /**
  * One handed route, run inside the adopted flight it came with (no flight end here). The bridge, bottled-Steam and
- * CrossOver-required routes first check this sidecar's live bottle or bridge monitor: the monitors live here, so Rust's
- * launch route never sees one (90.2-20 `NoLiveBottleMonitors`), and a live one keeps owning the status (quick/261024-gvu).
+ * CrossOver-required routes first check for a live launch of the app (`liveLaunchPhase`: this sidecar's bottled-Steam
+ * monitor, else the Rust bridged session): Rust's launch route answers its monitor questions from the session registry
+ * only (90.2-20, 96.2-10 `SessionBottleMonitors`) and never sees the TS monitor, and a live one keeps owning the status
+ * (quick/261024-gvu).
  */
 async function runHandedRoute(
   steamGame: SteamGameHandle,
@@ -85,10 +88,7 @@ async function runHandedRoute(
       runHandedRoute(steamGame, next)
     )
   }
-  const livePhase =
-    steamGame.deps.steamLaunchRuntime.monitors.getBottleProcessMonitorPhase(
-      steamGame.appId
-    )
+  const livePhase = await liveLaunchPhase(steamGame.deps, steamGame.appId)
   if (livePhase) {
     logInfo(
       `SteamGame: appId ${steamGame.appId} launch already ${livePhase} — not dispatching another`,
