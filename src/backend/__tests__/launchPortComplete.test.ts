@@ -32,6 +32,10 @@ import {
 import type { StrippedFile } from 'backend/testUtils/infoPortGate'
 import type { SliceSpec } from 'backend/testUtils/portSliceGate'
 import {
+  roadmapText,
+  withDeclaredSubphases
+} from 'backend/testUtils/roadmapPhases'
+import {
   BACKEND_FILES_FLOOR,
   flagWalk,
   RUST_FILES_FLOOR,
@@ -186,7 +190,10 @@ const KNOWN_FIX_SURVIVOR_FILES = [
  * managers' own phase), 93 (the download manager) and 97 (the Steam bridge and its TS known-fix application). None is
  * 88, so nothing the sub-phase 88 ports leaves a survivor due inside it.
  */
-const KNOWN_FIX_DELETED_BY: readonly number[] = [88.1, 92, 93, 97]
+const KNOWN_FIX_DELETED_BY: ReadonlySet<number> = withDeclaredSubphases(
+  [88.1, 92, 93, 97],
+  roadmapText()
+)
 
 interface SurvivorRow {
   file: string
@@ -252,7 +259,7 @@ describe('knownFixSurvivors', () => {
   it('every known-fix row names a deletion phase of 88.1, 92, 93 or 97', () => {
     expect(
       rows
-        .filter((r) => !KNOWN_FIX_DELETED_BY.includes(r.deletedBy))
+        .filter((r) => !KNOWN_FIX_DELETED_BY.has(r.deletedBy))
         .map((r) => `${r.file}#${r.name}: ${String(r.deletedBy)}`)
     ).toEqual([])
   })
@@ -310,7 +317,7 @@ describe('knownFixSurvivors', () => {
       expect(rowsDueIn(due, 88).map((r) => r.name)).toEqual(['a'])
       expect(
         due
-          .filter((r) => !KNOWN_FIX_DELETED_BY.includes(r.deletedBy))
+          .filter((r) => !KNOWN_FIX_DELETED_BY.has(r.deletedBy))
           .map((r) => r.name)
       ).toEqual(['a', 'd'])
     })
@@ -498,7 +505,10 @@ const INTERIM_GLUE_FILES = [
 ] as const
 
 /** The phases that may delete an interim glue name: the launchers (92), the Steam bottle provisioning (96), the bridge (97). */
-const INTERIM_GLUE_DELETED_BY: readonly number[] = [92, 96, 97]
+const INTERIM_GLUE_DELETED_BY: ReadonlySet<number> = withDeclaredSubphases(
+  [92, 96, 97],
+  roadmapText()
+)
 
 /**
  * 88.1-19, D-25 and ROADMAP 88.1 SC3: with 88.1-17 and 88.1-18 the slice's TS is gone, so what is left is a named
@@ -539,9 +549,9 @@ describe('buildersSurvivors', () => {
 
   it('every interim glue row names a deletion phase of 92, 96 or 97, and none is also a schedule row', () => {
     expect(
-      INTERIM_GLUE.filter(
-        (r) => !INTERIM_GLUE_DELETED_BY.includes(r.deletedBy)
-      ).map((r) => `${r.file}#${r.name}: ${String(r.deletedBy)}`)
+      INTERIM_GLUE.filter((r) => !INTERIM_GLUE_DELETED_BY.has(r.deletedBy)).map(
+        (r) => `${r.file}#${r.name}: ${String(r.deletedBy)}`
+      )
     ).toEqual([])
     expect(
       SCHEDULE.filter((r) =>
@@ -600,7 +610,7 @@ describe('buildersSurvivors', () => {
       expect(rowsDueIn(due, 88.1).map((r) => r.name)).toEqual(['a'])
       expect(
         [glue(adapters, 'a', 93), glue(reply, 'b', 97)]
-          .filter((r) => !INTERIM_GLUE_DELETED_BY.includes(r.deletedBy))
+          .filter((r) => !INTERIM_GLUE_DELETED_BY.has(r.deletedBy))
           .map((r) => r.name)
       ).toEqual(['a'])
     })
@@ -1273,7 +1283,10 @@ const LAUNCH_GLUE_ONLY_FILES: readonly string[] = LAUNCH_GLUE_FILES.filter(
  * The phases that may delete launch glue: the managers (92), the bottle lifecycle (96), the bridge (97), the deep link and
  * `frontendReady` (98). 90.2-25: 90.2 left the set with its one glue row, the Steam dispatch's flights glue.
  */
-const LAUNCH_GLUE_DELETED_BY: readonly number[] = [92, 96, 97, 98]
+const LAUNCH_GLUE_DELETED_BY: ReadonlySet<number> = withDeclaredSubphases(
+  [92, 96, 97, 98],
+  roadmapText()
+)
 
 /** The TS Phase 88 deleted, one path per deleted module family; each slice's own describe holds its whole list. */
 const PHASE_88_DELETED_TS: readonly string[] = [
@@ -1317,8 +1330,8 @@ const glueWithoutReason = (glue: readonly GlueRow[]): GlueRow[] =>
 /** The glue rows whose deletion phase is outside the allowed set. */
 const glueOutsideAllowedPhases = (
   glue: readonly GlueRow[],
-  phases: readonly number[]
-): GlueRow[] => glue.filter((g) => !phases.includes(g.deletedBy))
+  phases: ReadonlySet<number>
+): GlueRow[] => glue.filter((g) => !phases.has(g.deletedBy))
 
 /**
  * Both directions over everything Phase 88 leaves in TypeScript: every value export of the shim files is a schedule row (or the
@@ -1677,4 +1690,27 @@ describe('noRollbackFlag', () => {
       }
     })
   })
+})
+
+describe('launchPortComplete deletion phases', () => {
+  const PLANTED = '### Phase 92.1: a\n### Phase 92.2: b\n'
+  const lists: readonly [string, readonly number[], ReadonlySet<number>][] = [
+    ['KNOWN_FIX_DELETED_BY', [88.1, 92, 93, 97], KNOWN_FIX_DELETED_BY],
+    ['INTERIM_GLUE_DELETED_BY', [92, 96, 97], INTERIM_GLUE_DELETED_BY],
+    ['LAUNCH_GLUE_DELETED_BY', [92, 96, 97, 98], LAUNCH_GLUE_DELETED_BY]
+  ]
+
+  it.each(lists)(
+    'self-test: %s accepts a roadmap-declared 92.1 and 92.2 and rejects an undeclared 92.5 (92-02, D-20)',
+    (_name, base, real) => {
+      const planted = withDeclaredSubphases(base, PLANTED)
+      expect(planted.has(92.1)).toBe(true)
+      expect(planted.has(92.2)).toBe(true)
+      expect(planted.has(92.5)).toBe(false)
+      // The real read: the roadmap declares both sub-phases, and no more.
+      expect(real.has(92.1)).toBe(true)
+      expect(real.has(92.2)).toBe(true)
+      expect(real.has(92.5)).toBe(false)
+    }
+  )
 })

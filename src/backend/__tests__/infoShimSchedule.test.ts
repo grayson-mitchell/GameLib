@@ -29,12 +29,25 @@ import {
   walkStripped
 } from 'backend/testUtils/infoPortGate'
 import type { ShimRow, StrippedFile } from 'backend/testUtils/infoPortGate'
+import {
+  roadmapText,
+  withDeclaredSubphases
+} from 'backend/testUtils/roadmapPhases'
 import { mkdtempSync, readFileSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
 const BACKEND_FILES_FLOOR = 400
 const INFO_DIR = 'src/backend/info'
+
+/** The integer phases a row may be deleted by (87..99). */
+const PHASES_87_TO_99: readonly number[] = Array.from(
+  { length: 13 },
+  (_, i) => 87 + i
+)
+
+/** Those integers plus every sub-phase of one that the ROADMAP declares (92-02, D-20). */
+const DELETED_BY = withDeclaredSubphases(PHASES_87_TO_99, roadmapText())
 
 interface ScheduleRow extends ShimRow {
   /** The exported function's name. */
@@ -303,12 +316,26 @@ describe('infoShimSchedule', () => {
     }
   })
 
-  it('every row is scheduled for deletion in an integer phase 87..99', () => {
+  it('every row is scheduled for deletion in a phase 87..99 or a roadmap-declared sub-phase of one', () => {
     for (const row of SCHEDULE) {
-      expect(Number.isInteger(row.deletedBy)).toBe(true)
-      expect(row.deletedBy).toBeGreaterThanOrEqual(87)
-      expect(row.deletedBy).toBeLessThanOrEqual(99)
+      expect({ row: row.name, legal: DELETED_BY.has(row.deletedBy) }).toEqual({
+        row: row.name,
+        legal: true
+      })
     }
+  })
+
+  it('self-test: a roadmap-declared sub-phase is legal and an undeclared one is not (92-02, D-20)', () => {
+    const planted = withDeclaredSubphases(
+      PHASES_87_TO_99,
+      '### Phase 92.1: a\n### Phase 92.2: b\n'
+    )
+    expect(planted.has(92.1)).toBe(true)
+    expect(planted.has(92.2)).toBe(true)
+    expect(planted.has(92.5)).toBe(false)
+    expect(DELETED_BY.has(92.1)).toBe(true)
+    expect(DELETED_BY.has(92.2)).toBe(true)
+    expect(DELETED_BY.has(92.5)).toBe(false)
   })
 
   it('every row is imported by exactly its listed callers', () => {

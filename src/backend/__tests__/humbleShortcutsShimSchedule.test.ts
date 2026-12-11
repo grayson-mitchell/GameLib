@@ -55,6 +55,10 @@ import {
 } from 'backend/testUtils/infoPortGate'
 import type { ShimRow, StrippedFile } from 'backend/testUtils/infoPortGate'
 import {
+  roadmapText,
+  withDeclaredSubphases
+} from 'backend/testUtils/roadmapPhases'
+import {
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -72,12 +76,18 @@ const RESOLVERS_FILE = 'src/backend/sidecar/shortcutsResolvers.ts'
 const CHANNEL_PREFIXES = ['RUST_HUMBLE_', 'RUST_SHORTCUTS_'] as const
 
 /**
- * The phases a row may be deleted by: 88 to 99, with the two inserted 90.x phases. 94 is this phase, so
+ * The phases a row may be deleted by: 88 to 99, with the two inserted 90.x phases, and (92-02, D-20) every
+ * sub-phase of one of those integers that the ROADMAP declares (92.1 and 92.2). 94 is this phase, so
  * a 94 row is intra-phase and `noIntraPhaseRowsLeft` fails while one exists.
  */
-export const ALLOWED_DELETED_BY: readonly number[] = [
-  88, 89, 90, 90.1, 90.2, 91, 92, 93, 94, 95, 96, 97, 98, 99
-]
+export const ALLOWED_DELETED_BY: ReadonlySet<number> = withDeclaredSubphases(
+  [88, 89, 90, 90.1, 90.2, 91, 92, 93, 94, 95, 96, 97, 98, 99],
+  roadmapText()
+)
+
+/** `ALLOWED_DELETED_BY` as the error text lists it: ascending. */
+const allowedList = (allowed: ReadonlySet<number>): string =>
+  [...allowed].sort((a, b) => a - b).join(', ')
 
 type Shape = 'shim' | 'resolver' | 'view' | 'twin' | 'relocated'
 const SHAPES: readonly Shape[] = [
@@ -592,12 +602,15 @@ function shapeProblems(schedule: readonly ScheduleRow[]): string[] {
 }
 
 /** Why a row's `deletedBy` is not one of `ALLOWED_DELETED_BY`. */
-function deletedByProblems(schedule: readonly ScheduleRow[]): string[] {
+function deletedByProblems(
+  schedule: readonly ScheduleRow[],
+  allowed: ReadonlySet<number> = ALLOWED_DELETED_BY
+): string[] {
   return schedule
-    .filter((r) => !ALLOWED_DELETED_BY.includes(r.deletedBy))
+    .filter((r) => !allowed.has(r.deletedBy))
     .map(
       (r) =>
-        `${key(r.file, r.name)}: deletedBy ${String(r.deletedBy)} is not one of ${ALLOWED_DELETED_BY.join(', ')}`
+        `${key(r.file, r.name)}: deletedBy ${String(r.deletedBy)} is not one of ${allowedList(allowed)}`
     )
 }
 
@@ -1193,11 +1206,11 @@ describe('humbleShortcutsShimSchedule detector (planted fixtures)', () => {
       ])
     })
 
-    it('a deletedBy outside the allowed set, or not an integer outside 90.1 and 90.2, fails', () => {
+    it('a deletedBy outside the allowed set, or a decimal the roadmap does not declare, fails', () => {
       expect(
         deletedByProblems([row(88), row(90.1), row(90.2), row(94), row(99)])
       ).toEqual([])
-      for (const bad of [87, 100, 0, 93.5, 90.3, Number.NaN]) {
+      for (const bad of [87, 100, 0, 93.5, 90.9, Number.NaN]) {
         expect(deletedByProblems([row(bad)])).toHaveLength(1)
       }
     })
@@ -1209,6 +1222,29 @@ describe('humbleShortcutsShimSchedule detector (planted fixtures)', () => {
       expect(() => noIntraPhaseRowsLeft([row(95), row(98)])).not.toThrow()
       expect(() => noIntraPhaseRowsLeft([])).not.toThrow()
     })
+  })
+
+  it('self-test: a roadmap-declared sub-phase is a legal deletedBy and an undeclared one is not (92-02, D-20)', () => {
+    const planted = withDeclaredSubphases(
+      [88, 92, 99],
+      '### Phase 92.1: a\n### Phase 92.2: b\n'
+    )
+    expect(planted.has(92.1)).toBe(true)
+    expect(planted.has(92.2)).toBe(true)
+    expect(planted.has(92.5)).toBe(false)
+    expect(ALLOWED_DELETED_BY.has(92.1)).toBe(true)
+    expect(ALLOWED_DELETED_BY.has(92.2)).toBe(true)
+    expect(ALLOWED_DELETED_BY.has(92.5)).toBe(false)
+    const rowAt = (deletedBy: number): ScheduleRow => ({
+      name: 'f',
+      file: `${HUMBLESHORTCUTS_DIR}/f.ts`,
+      shape: 'shim',
+      channel: 'RUST_HUMBLE_X',
+      callers: [],
+      deletedBy
+    })
+    expect(deletedByProblems([rowAt(92.2)])).toEqual([])
+    expect(deletedByProblems([rowAt(92.5)])).toHaveLength(1)
   })
 
   it('self-test: an empty directory walks no files and fails the schedule floor', () => {
