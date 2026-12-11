@@ -2357,7 +2357,7 @@ Plans:
   1. The bottled-Steam setup, install route, launch and uninstall run in Rust and match the TS goldens, with no widening of the route
   2. The bottled-Steam TypeScript scheduled for 96 is deleted or reduced to shims tagged with its last caller's phase
 
-**Plans:** 9/19 plans executed
+**Plans:** 10/19 plans executed
 
 Plans:
 **Wave 1**
@@ -2388,7 +2388,7 @@ Plans:
 - [x] 96.3-09-PLAN.md — `steamBottleProvision`, `steamBottleStatus`, `persistBottleWineVersion` native; `isSteamBottleProvisioned` retired; the dead funnel hook gone
 
 **Wave 10** *(blocked on Wave 9 completion)*
-- [ ] 96.3-10-PLAN.md — The `uninstall_bottle` and `remove_all_copies` recorders
+- [x] 96.3-10-PLAN.md — The `uninstall_bottle` and `remove_all_copies` recorders
 
 **Wave 11** *(blocked on Wave 10 completion)*
 - [ ] 96.3-11-PLAN.md — The bottled uninstall in Rust (`steaminstall_uninstall_native` mode `bottle`); the router's bottle arms gone
