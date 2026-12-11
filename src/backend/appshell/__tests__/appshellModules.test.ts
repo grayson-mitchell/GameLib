@@ -40,6 +40,7 @@ jest.mock('i18next', () => ({
 // logInfo() is a no-op rather than throwing on the unset writer ────────────
 jest.mock('../../logger', () => ({
   logInfo: jest.fn(),
+  logWarning: jest.fn(),
   LogPrefix: { Backend: 'Backend' }
 }))
 
@@ -59,6 +60,7 @@ import {
 import { changeLanguage } from '../language'
 import { RUST_LEGENDARY_CLEAR_CACHE } from 'common/types/sidecarTransport'
 import { defined } from 'backend/testUtils/indexed'
+import { logWarning } from 'backend/logger'
 
 const mockedI18nextChangeLanguage = i18next.changeLanguage as jest.Mock
 // language.ts takes its stores by parameter, and the Epic game info cache is Rust's (91.2-10): the clear is one rustInvoke call
@@ -158,6 +160,52 @@ describe('backend/appshell/language.ts (REQ-34.1-04)', () => {
     )
 
     expect(setSettingOrder).toBeLessThan(emitOrder)
+
+    emitSpy.mockRestore()
+  })
+
+  it('WR-31 changeLanguage persists at once and emits languageChanged only after the held Epic game info clear resolves', async () => {
+    let release: () => void = () => undefined
+    mockedRequestRustInvoke.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          release = resolve
+        })
+    )
+    const { setSetting, config } = mockAppSettings({})
+    const appRuntime = createTestAppRuntime()
+    const emitSpy = jest.spyOn(appRuntime.events, 'emit')
+
+    const done = changeLanguage({ ...languageDeps, config, appRuntime }, 'it')
+    await new Promise((resolve) => setImmediate(resolve))
+
+    expect(setSetting).toHaveBeenCalledWith('language', 'it', languageKvs)
+    expect(emitSpy).not.toHaveBeenCalledWith('languageChanged')
+
+    release()
+    await done
+    expect(emitSpy).toHaveBeenCalledTimes(1)
+    expect(emitSpy).toHaveBeenCalledWith('languageChanged')
+
+    emitSpy.mockRestore()
+  })
+
+  it('WR-31 changeLanguage still emits languageChanged when the Epic game info clear rejects', async () => {
+    mockedRequestRustInvoke.mockRejectedValueOnce(
+      new Error('legendary_clear_cache:store-unavailable')
+    )
+    const { setSetting, config } = mockAppSettings({})
+    const appRuntime = createTestAppRuntime()
+    const emitSpy = jest.spyOn(appRuntime.events, 'emit')
+
+    await changeLanguage({ ...languageDeps, config, appRuntime }, 'es')
+
+    expect(setSetting).toHaveBeenCalledWith('language', 'es', languageKvs)
+    expect(emitSpy).toHaveBeenCalledWith('languageChanged')
+    expect(logWarning).toHaveBeenCalledWith(
+      ['Could not clear the Epic game info cache:', expect.any(Error)],
+      'Backend'
+    )
 
     emitSpy.mockRestore()
   })
