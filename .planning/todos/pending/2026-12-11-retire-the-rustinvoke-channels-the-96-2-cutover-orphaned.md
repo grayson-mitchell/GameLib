@@ -50,3 +50,15 @@ two more. Do it as the 96-15 wire checklist in reverse:
    untouched; they name the channels as op names, not as rustInvoke routes.
 5. Add the three constants (`RUST_STEAMBRIDGE_HELPER_ENSURE`, `RUST_STEAMBRIDGE_REDIST_INSTALL`, `RUST_STEAMBRIDGE_HELPER_STOP`)
    to `steamBridgeInstallPortComplete.test.ts`'s FORBIDDEN list so no sidecar code sends them again.
+
+## Added by 96.3-15: `engine_bottle_reap_survivors`
+
+A fourth channel joins the list. `engine_bottle_reap_survivors` (`RUST_ENGINE_BOTTLE_REAP_SURVIVORS`) lost its last TypeScript
+caller in 96.3-15: its shim `requestBottleReap` (`enginewine/bottles.ts`) was deleted with `bridgeBottleReap.ts`
+(`reapBottleSurvivors`) and the bottled setup that served it (`provisionBottle.ts`). The Rust lifecycle calls the reap in process
+(`bottle::reap::reap`), so only the rustInvoke route is orphaned; keep the crate op.
+
+Retire it with the other three, by the same checklist: the constant in `sidecarTransport.ts`, the `rustInvoke.ts` channel lists
+and zod tuples, the generated contract and the dispatch arm, the channel-count pins, and the `fakeBottleRust.ts` scripted answer
+(`src/backend/testUtils/fakeBottleRust.ts`). Add `RUST_ENGINE_BOTTLE_REAP_SURVIVORS` to a FORBIDDEN list so no sidecar code
+sends it again.

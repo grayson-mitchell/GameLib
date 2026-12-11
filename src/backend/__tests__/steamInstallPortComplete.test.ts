@@ -79,7 +79,9 @@ const DELETED_MODULES = [
   'src/backend/sidecar/depotHostRegistration.ts',
   // 95.1-19: the shared-redist lock the install runtime held for the TS runner; it lives in
   // `gamelib-steaminstall::redist_locks` now.
-  `${STEAM}/bridge/sharedRedistLocks.ts`
+  `${STEAM}/bridge/sharedRedistLocks.ts`,
+  // 96.3-15: the bottled setup's installer download, kept as a scheduled straggler by 90.1-26; Rust's setup downloads it.
+  `${STEAM}/setupDownloads.ts`
 ]
 
 /** The oracle world files that drove the deleted TS (90.1-26); the runners are retired, the goldens kept. */
@@ -182,7 +184,6 @@ const KEPT = [
   `${STEAM}/bridge/bridgeLaunchUpdateGate.ts`,
   // The scheduled stragglers 90.1-26 kept for later phases.
   `${STEAM}/safeSteamRemove.ts`,
-  `${STEAM}/setupDownloads.ts`,
   // 90.2-25: installFormIpc.ts is deleted; its two bridge writes moved to bridge/bridgeInstallForm.ts.
   `${STEAM}/bridge/bridgeInstallForm.ts`,
   `${STEAM}/autoUpdateAttempts.ts`

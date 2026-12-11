@@ -24,7 +24,7 @@ import {
 } from 'common/types/sidecarTransport'
 
 /** A transport that answers the ledger and selection ops and the CrossOver lookup and refuses every other channel. */
-export const okBottleGateTransport: RustInvokeDeps['requestRustInvoke'] = (
+const okBottleGateTransport: RustInvokeDeps['requestRustInvoke'] = (
   channel
 ) => {
   // 87-42: Rust's ledger and selection clear answer as an empty Rust state would.

@@ -13,7 +13,7 @@
  * loginusers.vdf/sentry files; login state is only ever set by the
  * guided-setup flow (17-06) confirming the user completed login.
  */
-import { dirname, join } from 'path'
+import { join } from 'path'
 import { existsSync, readFileSync } from 'graceful-fs'
 import type { GameSettings, WineInstallation } from 'common/types'
 import type { ProcessRunner } from 'backend/process/types'
@@ -47,10 +47,7 @@ export const DEFAULT_BRIDGE_BOTTLE_NAME = 'GameLibSteamBridge'
 // the CrossOver root are derived from the resolved bin dir:
 //   wineserver binary = <bin dir>/wineserver
 //   CX_ROOT           = dirname(<bin dir>)  (.../SharedSupport/CrossOver)
-export const cxbottleIn = (binDir: string): string => join(binDir, 'cxbottle')
-export const wineserverIn = (binDir: string): string =>
-  join(binDir, 'wineserver')
-export const cxRootFrom = (binDir: string): string => dirname(binDir)
+const wineserverIn = (binDir: string): string => join(binDir, 'wineserver')
 
 export const CROSSOVER_MISSING = 'crossover-missing' as const
 /** D-12: `cxbottle --create` exceeded its cap (for example an expired trial dialog). */
@@ -67,8 +64,6 @@ export const CROSSOVER_CREATE_FAILED = 'crossover-create-failed' as const
  * must not fall back to another engine.
  */
 export const PROVISION_ABORTED = 'provision-aborted' as const
-export const CROSSOVER_REQUIRED_MESSAGE =
-  'CrossOver is required. Install CrossOver from https://www.codeweavers.com/crossover, then try again.'
 
 /**
  * GAP-17-PFX86-PATH: the CrossOver `win10` bottle template does not

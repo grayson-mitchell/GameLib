@@ -13,7 +13,7 @@ import type {
   SteamLibraryStateDeps
 } from 'backend/services/types'
 import type { RunsForMeDeps } from 'backend/runsForMe'
-import type { SpawnDeps } from './provisionBottle'
+import type { SpawnDeps } from './bridgeBottleLifecycle'
 import type { BottleProcessMonitors } from './bottleProcessMonitor'
 import type { WineWindowRaiser } from 'backend/launchrust/raise'
 

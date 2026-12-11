@@ -22,8 +22,6 @@ import { createDrmModeNoticeLatch } from './gameDrmLaunch'
 import type { DrmModeNoticeLatch } from './gameDrmLaunch'
 import { createPlatformCaptureQueue } from './platformCapture'
 import type { PlatformCaptureQueue } from './platformCapture'
-import { createSetupPayloadMemory } from './setupPayloadMemory'
-import type { SetupPayloadMemory } from './setupPayloadMemory'
 
 export interface SteamLaunchRuntime {
   monitors: BottleProcessMonitors
@@ -31,7 +29,6 @@ export interface SteamLaunchRuntime {
   drmRunners: DrmBridgeRunners
   drmNotice: DrmModeNoticeLatch
   platformCapture: PlatformCaptureQueue
-  setupPayload: SetupPayloadMemory
 }
 
 export interface SteamLaunchRuntimeDeps {
@@ -51,7 +48,6 @@ export function createSteamLaunchRuntime(
     }),
     drmRunners: createDrmBridgeRunners(),
     drmNotice: createDrmModeNoticeLatch(),
-    platformCapture: createPlatformCaptureQueue(),
-    setupPayload: createSetupPayloadMemory()
+    platformCapture: createPlatformCaptureQueue()
   }
 }

@@ -50,7 +50,7 @@ import {
   type WineWindowRaiser
 } from 'backend/launchrust/raise'
 import type { Clock, TimerHandle } from 'backend/process/types'
-import type { SpawnDeps } from './provisionBottle'
+import type { SpawnDeps } from './bridgeBottleLifecycle'
 import type { RunsForMeDeps } from 'backend/runsForMe'
 
 /** The monitor's spawn slice plus the runs-for-me store its session record writes (66.1). */

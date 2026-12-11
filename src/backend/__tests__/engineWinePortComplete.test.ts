@@ -673,7 +673,7 @@ describe('noRollbackFlag', () => {
  * shape, wiring); `deletedBy` is held to 88..98 for every row but is not part of the key, because a later plan may move a
  * deleting phase to the latest phase among a row's callers without changing what survives.
  *
- * 60 rows (78 until 88.1-15, 73 until 88.1-17, 69 until 88.1-19, 68 until 88.2-24, 63 from 96.1-09, 60 from 96.2-20) and two wiring helpers. The plan's table named 70; the 87-56a and 87-56b splits added five rows the plan was
+ * 59 rows (78 until 88.1-15, 73 until 88.1-17, 69 until 88.1-19, 68 until 88.2-24, 63 from 96.1-09, 60 from 96.2-20, 59 from 96.3-15) and two wiring helpers. The plan's table named 70; the 87-56a and 87-56b splits added five rows the plan was
  * written before (`resolveEngineToolSettings`, `resolveNonCrossoverEngine`, `ensureFallbackEngine`, `crossoverBinDirSync`,
  * `parseEngineOverride`), and two rows were created by plans 87-42 (`cancelFallbackBottle`, a bottles shim) and 87-54
  * (`bridgeDeadlines`, the D-24 view over the bridge deadline callbacks) that the plan's table did not list. Plan 87-70
@@ -686,7 +686,8 @@ describe('noRollbackFlag', () => {
  * orphan-winedevice-stale-claim (2026-12-06) added `requestBottleReap`, the one-call shim of the bottle reap op, 66 to 67. Plan 95.1-15 added
  * `removeBridgeBottle`, the one-call shim of the bridge bottle removal op (`deletedBy: 96`), 67 to 68. Plan 96.1-09 (OD-2)
  * deleted the five bottle shims that existed only for the TS bridge provision (the fallback creation and its cancel, the
- * created-bottle removal and the two creation markers), 68 to 63.
+ * created-bottle removal and the two creation markers), 68 to 63. Plan 96.3-15 deleted `requestBottleReap` with its last
+ * caller (`bridgeBottleReap.ts`), 60 to 59.
  */
 type ScheduleShape = (typeof SCHEDULE)[number]['shape']
 
@@ -757,9 +758,6 @@ const EXPECTED_SURVIVORS: readonly Survivor[] = [
   ...rowsOf(`${ENGINEWINE}/bottles.ts`, 'shim', [
     'prepareBottleForEngine',
     'killBottleWineServerWith',
-    // Debug orphan-winedevice-stale-claim (2026-12-06): the one-call shim of the bottle reap; its never-rejecting
-    // caller is `steam/bridgeBottleReap.ts`.
-    'requestBottleReap',
     // 87-70 (F5): the per-game bottle removal. The user's 2026-11-24 gap decision 5 is the authority that extends the
     // D-22/D-23/D-24 survivor list by this one row: `utils/uninstaller.ts` `removePrefix` is its only caller.
     'removeGameBottle',
@@ -926,13 +924,13 @@ describe('engineWineSurvivors', () => {
       !f.path.startsWith('src/backend/testUtils/')
   )
 
-  it('the table holds 60 rows, two of them naming a wiring helper (anti-vacuity)', () => {
+  it('the table holds 59 rows, two of them naming a wiring helper (anti-vacuity)', () => {
     assertAtOrAboveFloor(
       'EXPECTED_SURVIVORS rows',
       EXPECTED_SURVIVORS.length,
-      60
+      59
     )
-    expect(EXPECTED_SURVIVORS).toHaveLength(60)
+    expect(EXPECTED_SURVIVORS).toHaveLength(59)
     expect(
       EXPECTED_SURVIVORS.filter((r) => r.wiring).map((r) => r.name)
     ).toEqual(['toggleDXVK', 'engineSelectionView'])
@@ -1022,10 +1020,12 @@ describe('engineWineSurvivors', () => {
 
   it('every requestRustInvoke call on a RUST_ENGINE_ or RUST_WINE_ channel sits in a survivor file', () => {
     const calls = findRustCalls(productionBackend, CHANNEL_PREFIXES)
+    // 40 until 96.3-15 deleted `requestBottleReap`, whose one call this walk counted (39 measured then). A floor follows a
+    // deletion, never a gate that would pass without it.
     assertAtOrAboveFloor(
       'engineWineSurvivors engine and wine channel calls',
       calls.length,
-      40
+      39
     )
     expect(
       calls.filter((c) => !survivorFiles.includes(c.path)).map((c) => c.path)

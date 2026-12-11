@@ -6,7 +6,6 @@
 import {
   RUST_ENGINE_BOTTLE_KILL_WINESERVER,
   RUST_ENGINE_BOTTLE_PREPARE,
-  RUST_ENGINE_BOTTLE_REAP_SURVIVORS,
   RUST_ENGINE_BOTTLE_RECONCILE_MARKER,
   RUST_ENGINE_LEDGER_MARK_RUNNING,
   RUST_ENGINE_LEDGER_MARK_STOPPED,
@@ -20,8 +19,7 @@ import {
   markGameRunning,
   markGameStopped,
   prepareBottleForEngine,
-  reconcileBottleEngineMarker,
-  requestBottleReap
+  reconcileBottleEngineMarker
 } from '../bottles'
 
 function fakeTransport(answer: unknown): RustInvokeDeps & {
@@ -94,28 +92,6 @@ describe('the other bottle, ledger and selection shims', () => {
         wineserverBin: '/engines/wineserver',
         extraEnv: { USER: 'crossover' },
         timeoutMs: 15_000
-      }
-    ],
-    [
-      'requestBottleReap',
-      (d: RustInvokeDeps) =>
-        requestBottleReap(d, 'GameLibSteamBridge-1297900', 'idle-only', 1_500),
-      RUST_ENGINE_BOTTLE_REAP_SURVIVORS,
-      {
-        bottleName: 'GameLibSteamBridge-1297900',
-        scope: 'idle-only',
-        graceMs: 1_500
-      }
-    ],
-    [
-      'requestBottleReap (observe)',
-      (d: RustInvokeDeps) =>
-        requestBottleReap(d, 'GameLibSteamBridge-1297900', 'observe'),
-      RUST_ENGINE_BOTTLE_REAP_SURVIVORS,
-      {
-        bottleName: 'GameLibSteamBridge-1297900',
-        scope: 'observe',
-        graceMs: undefined
       }
     ],
     [

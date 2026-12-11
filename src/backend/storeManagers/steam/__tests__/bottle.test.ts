@@ -8,7 +8,6 @@
  *    re-established in each test
  *  - graceful-fs mocked (existsSync) — no real filesystem access
  */
-import { okBottleGateTransport } from 'backend/testUtils/testEngineTransport'
 import {
   existsSync,
   mkdirSync,
@@ -32,7 +31,6 @@ import {
 } from 'backend/enginewine/twin'
 import { createTestSteamLaunchRuntime } from 'backend/testUtils/testSteamLaunchRuntime'
 import { createGlobalTimerClock } from 'backend/testUtils/globalTimerClock'
-import { provisionBottle } from '../provisionBottle'
 import { createTestStores } from 'backend/testUtils/testServices'
 import { DEFAULT_STEAM_BOTTLE_NAME } from '../constants'
 import type { WineInstallation, GameSettings } from 'common/types'
@@ -608,38 +606,6 @@ describe('bottle.ts', () => {
       expect(DEFAULT_BRIDGE_BOTTLE_NAME).not.toBe(DEFAULT_STEAM_BOTTLE_NAME)
       expect(DEFAULT_BRIDGE_BOTTLE_NAME).toBe('GameLibSteamBridge')
     })
-  })
-})
-
-describe('quick 261024-cjq: CrossOver precondition', () => {
-  beforeEach(() => {
-    cxState.binDir = CX_BIN_DIR
-    mockedExistsSync.mockReset()
-    mockedSpawnAsync.mockReset()
-    mockedSet.mockReset()
-    mockedGlobalConfigGet.mockReturnValue({
-      getSettings: () => ({ wineCrossoverBottle: 'GameLib' })
-    })
-  })
-
-  test('provisionBottle returns crossover-missing before any store write or spawn', async () => {
-    cxState.binDir = undefined
-    mockedExistsSync.mockReturnValue(false)
-    const result = await provisionBottle({
-      config: { getSettings: () => mockedGlobalConfigGet().getSettings() },
-      stores: createTestStores(),
-      steamBottle,
-      paths,
-      requestRustInvoke: okBottleGateTransport,
-      steamLaunchRuntime,
-      spawnAsync: mockedSpawnAsync,
-      commandRunner: { runWineCommand: mockedRunWineCommand }
-    } as unknown as Parameters<typeof provisionBottle>[0])
-    expect(result.status).toBe('error')
-    expect(result.errorCode).toBe('crossover-missing')
-    expect(result.error).toMatch(/CrossOver is required/)
-    expect(mockedSet).not.toHaveBeenCalled()
-    expect(mockedSpawnAsync).not.toHaveBeenCalled()
   })
 })
 

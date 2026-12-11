@@ -21,13 +21,9 @@
  * it is replaced when the line is answered, so a case table is profile-independent and the goldens carry `<HOME>`
  * (T-95-05, T-96.3-02).
  */
-import { mkdirSync, rmSync, writeFileSync } from 'fs'
-import { basename, dirname, join } from 'path'
+import { mkdirSync, writeFileSync } from 'fs'
+import { dirname, join } from 'path'
 import { logError, logInfo, logWarning } from 'backend/logger'
-import {
-  RUST_ENGINE_BOTTLE_REAP_SURVIVORS,
-  RUST_ENGINE_CX_RESOLVE_BIN_DIR
-} from 'common/types/sidecarTransport'
 import { createScriptedRunner } from 'backend/testUtils/scriptedRunner'
 import { steamLibraryTestHandle } from 'backend/testUtils/steamLibrarySeed'
 import { createTestSteamSession } from 'backend/testUtils/testSteamSession'
@@ -42,8 +38,6 @@ import {
 } from 'backend/storeManagers/steam/bottleProcessMonitor'
 import { createSteamBottle } from 'backend/storeManagers/steam/bottle'
 import { DEFAULT_STEAM_BOTTLE_NAME } from 'backend/storeManagers/steam/constants'
-import { createSetupPayloadMemory } from 'backend/storeManagers/steam/setupPayloadMemory'
-import type { provisionBottle } from 'backend/storeManagers/steam/provisionBottle'
 import { getBottleDir } from 'backend/enginewine/twin'
 import { stopBridgeSession } from 'backend/storeManagers/steam/bridge/bridgeStopProbe'
 import {
@@ -68,10 +62,6 @@ export const BOTTLED_EXE = 'Game.exe'
  * cadence, so a change of either changes the goldens, which is the point.
  */
 export const BOTTLED_TICK_MS = 1500
-
-/** `<HOME>/Library/Application Support/CrossOver/Bottles`: where the bottles live. */
-export const bottlesRootOf = (home: string): string =>
-  join(home, 'Library', 'Application Support', 'CrossOver', 'Bottles')
 
 /** The Steam root inside a bottle, relative to the bottle's folder (a win64 prefix). */
 const STEAM_ROOT = ['drive_c', 'Program Files (x86)', 'Steam'] as const
@@ -111,77 +101,9 @@ export interface BottledRigOptions {
   library?: boolean
   /** `runWineCommand` rejects with this message (default it resolves). */
   wineRejects?: string
-  /** Files the wine command leaves behind when it resolves (paths relative to `<HOME>`): a setup that finished at once. */
-  wineLeaves?: Record<string, string>
   /** Contents of the bottled Steam client's three log files, seeded under the bottle (default none of them exists). */
   logs?: BottledLogFiles
-  /**
-   * A rig for the setup (`provisionBottle`, 96.3-07) instead of a launch: no bottle is seeded (no `cxbottle.conf`, no
-   * `steam.exe`, no game folder), the bottle row starts empty, there is no library entry, the global wine is the CrossOver
-   * one, and every write to the bottle row joins the timeline. What a case seeds on top is named here.
-   */
-  provision?: BottledProvisionSeed
 }
-
-/** What a setup case seeds: files under `<HOME>`, the bottle row, and settings over the setup's global settings. */
-export interface BottledProvisionSeed {
-  /** Files seeded in the fake HOME (paths relative to `<HOME>`, content with `<HOME>` standing for the profile root). */
-  files?: Record<string, string>
-  /** The bottle row's keys (values with `<HOME>` standing for the profile root). */
-  row?: Record<string, unknown>
-  /** Keys merged over the global settings `config.getSettings()` answers (e.g. `wineCrossoverBottle`, the shared bottle). */
-  globalSettings?: Record<string, unknown>
-}
-
-/**
- * One answer of a scripted spawn (`cxbottle` or `wineserver`): its result, the files it leaves behind (paths relative to
- * `<HOME>`), the paths it removes (recursively), or a rejection with that message.
- */
-export interface BottledSpawnAnswer {
-  code?: number | null
-  stdout?: string
-  stderr?: string
-  seed?: Record<string, string>
-  remove?: string[]
-  rejects?: string
-}
-
-/** One download's answer: the progress it reports, the file it leaves, and whether it rejects (a cut file may be left). */
-export interface BottledDownloadAnswer {
-  /** `[bytes, speed, percentage]` per progress callback, in order. */
-  progress?: Array<[number, number, number]>
-  /** The content written to `dest` on success (default a small installer stand-in). */
-  write?: string
-  /** Rejects with this message after the progress; `partial` is the cut file left at `dest`, when there is one. */
-  rejects?: string
-  partial?: string
-}
-
-/** One Wine check's answer: whether the launch goes on, the wine it corrects the settings to, or a throw. */
-export interface BottledWineCheckAnswer {
-  ok: boolean
-  /** The wine the check sets `gameSettings.wineVersion` to (`<HOME>` standing for the profile root). */
-  correctTo?: Record<string, unknown>
-  throws?: string
-}
-
-/** A Rust answer: any value (`<HOME>` allowed in a string), or `{ rejects }` for a rejection. */
-export type BottledRustAnswer = unknown
-
-/** The answers a setup step scripts, consumed in call order; a call with nothing queued rejects by name. */
-export interface BottledProvisionAnswers {
-  /** `engine_cx_resolve_bin_dir`: a path (`<HOME>` allowed), `null` for not installed, or `{ rejects }`. */
-  binDir?: Array<string | null | { rejects: string }>
-  /** `engine_bottle_reap_survivors`. */
-  reaps?: BottledRustAnswer[]
-  cxbottle?: BottledSpawnAnswer[]
-  wineserver?: BottledSpawnAnswer[]
-  downloads?: BottledDownloadAnswer[]
-  wineChecks?: BottledWineCheckAnswer[]
-}
-
-/** The deps `provisionBottle` takes. */
-export type BottledProvisionDeps = Parameters<typeof provisionBottle>[0]
 
 /** The three Steam client log files the waiting-for-Steam check reads, as whole-file contents. */
 export interface BottledLogFiles {
@@ -232,18 +154,7 @@ function logSeedFiles(
 /** One thing the code did, in order, with the virtual time. */
 interface BottledEvent {
   atMs: number
-  kind:
-    | 'frame'
-    | 'wine'
-    | 'ps'
-    | 'osascript'
-    | 'hide'
-    | 'raise'
-    | 'row'
-    | 'rust'
-    | 'spawn'
-    | 'download'
-    | 'winecheck'
+  kind: 'frame' | 'wine' | 'ps' | 'osascript' | 'hide' | 'raise'
   detail: unknown
 }
 
@@ -263,22 +174,6 @@ export interface BottledSeedView {
 
 export interface BottledRig {
   readonly deps: BottledSteamDeps
-  /**
-   * What `provisionBottle` runs over (96.3-07): the launch deps plus the settings, paths, aborts, config and bus the setup
-   * reads. Anything it reads that no case scripts rejects by name.
-   */
-  readonly provisionDeps: BottledProvisionDeps
-  /** The recording fake of `backend/utils` `downloadFile` (the recorder's `jest.mock` delegates to it). */
-  readonly downloadFile: (args: Record<string, unknown>) => Promise<void>
-  /** The recording fake of `backend/launchAdapters` `checkWineBeforeLaunch`. */
-  readonly checkWineBeforeLaunch: (
-    deps: unknown,
-    gameInfo: unknown,
-    gameSettings: { wineVersion?: unknown },
-    logWriter: unknown
-  ) => Promise<boolean>
-  /** Queues the answers of the next setup's Rust calls, spawns, downloads and Wine checks. */
-  pushProvision(answers: BottledProvisionAnswers): void
   readonly monitors: BottleProcessMonitors
   readonly raiser: BottledSteamRaiser
   /** What the case starts from, as the golden's seed (paths spelled `<HOME>`). */
@@ -362,7 +257,7 @@ const BOTTLE_WINE = {
 }
 
 /** The CrossOver `bin` directory the locator facade answers (nothing is read from it). */
-export const BOTTLED_CROSSOVER_BIN_DIR =
+const BOTTLED_CROSSOVER_BIN_DIR =
   '<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin'
 
 /** The global settings `config.getSettings()` answers. */
@@ -377,7 +272,7 @@ const GLOBAL_SETTINGS = {
  * The files of a bottle under the fake HOME: `cxbottle.conf` (a win64 prefix), the Steam client when `steamExe` and the
  * game's own folder with its exe. Returned in the shape `seedFiles` takes (paths relative to `<HOME>`).
  */
-export function bottleFiles(
+function bottleFiles(
   bottle: string,
   options: { steamExe?: boolean; installdir?: string; exe?: string } = {}
 ): Record<string, string> {
@@ -414,25 +309,17 @@ export function createBottledRig(
   const bottleName = options.bottleName ?? DEFAULT_STEAM_BOTTLE_NAME
 
   // ---- the seed: files in the fake HOME, the bottle row in the real store, the library entry ----
-  const setup = options.provision
-  const files = seedFiles(
-    profile,
-    setup
-      ? (setup.files ?? {})
-      : {
-          ...bottleFiles(bottleName, { steamExe: options.steamExe }),
-          ...logSeedFiles(bottleName, options.logs)
-        }
-  )
-  const row: Record<string, unknown> = setup
-    ? { ...(setup.row ?? {}) }
-    : {
-        ...(options.bottleName !== undefined
-          ? { bottleName: options.bottleName }
-          : {}),
-        wineCrossoverBottle: bottleName,
-        wineVersion: BOTTLE_WINE
-      }
+  const files = seedFiles(profile, {
+    ...bottleFiles(bottleName, { steamExe: options.steamExe }),
+    ...logSeedFiles(bottleName, options.logs)
+  })
+  const row: Record<string, unknown> = {
+    ...(options.bottleName !== undefined
+      ? { bottleName: options.bottleName }
+      : {}),
+    wineCrossoverBottle: bottleName,
+    wineVersion: BOTTLE_WINE
+  }
   const store = profile.stores.steam.steamBottleConfigStore as unknown as {
     set(key: string, value: unknown): void
     get_nodefault(key: string): unknown
@@ -445,7 +332,7 @@ export function createBottledRig(
   seedFiles(profile, {})
   const steamSession = createTestSteamSession()
   const entry =
-    options.library === false || setup
+    options.library === false
       ? null
       : {
           runner: 'steam',
@@ -471,91 +358,7 @@ export function createBottledRig(
     events.push({ atMs: profile.atMs(), kind, detail: plain(detail) })
   }
 
-  // The setup's queues (96.3-07), consumed in call order.
-  const binDirQueue: Array<string | null | { rejects: string }> = []
-  const reapQueue: BottledRustAnswer[] = []
-  const cxQueue: BottledSpawnAnswer[] = []
-  const wineserverQueue: BottledSpawnAnswer[] = []
-  const downloadQueue: BottledDownloadAnswer[] = []
-  const wineCheckQueue: BottledWineCheckAnswer[] = []
-
-  // Every write to the bottle row joins the timeline, wherever it is made from (the bottle helpers' own self-heal writes
-  // included): the store is the profile's real one, so only its `set` is wrapped.
-  if (setup) {
-    const realSet = store.set.bind(store)
-    store.set = (key: string, value: unknown): void => {
-      note('row', { key, value })
-      realSet(key, value)
-    }
-  }
-
-  /** Writes `seed` under the fake HOME and removes `remove` (paths relative to `<HOME>`, or absolute inside it). */
-  const applyFiles = (
-    seed: Record<string, string> | undefined,
-    remove: string[] | undefined
-  ): void => {
-    for (const rel of remove ?? []) {
-      const segments = spell(rel, home).replace(home, '').split('/')
-      if (segments.includes('..')) {
-        throw new Error(`applyFiles: ${rel} is not a path inside the profile`)
-      }
-      rmSync(join(home, ...segments), { recursive: true, force: true })
-    }
-    for (const [rel, content] of Object.entries(seed ?? {})) {
-      const file = join(home, ...rel.split('/'))
-      mkdirSync(dirname(file), { recursive: true })
-      writeFileSync(file, spell(content, home))
-    }
-  }
-
-  /** The setup's scripted spawn (`cxbottle`, `wineserver`): recorded with argv and the two env keys it sets. */
-  const scriptedSetupSpawn = (
-    command: string,
-    args: string[],
-    spawnOptions: { env?: NodeJS.ProcessEnv; timeout?: number } | undefined,
-    queue: BottledSpawnAnswer[]
-  ): Promise<{ code: number | null; stdout: string; stderr: string }> => {
-    const env = spawnOptions?.env
-    const detail = {
-      command,
-      args: [...args],
-      env: env
-        ? { WINEPREFIX: env.WINEPREFIX ?? null, CX_ROOT: env.CX_ROOT ?? null }
-        : null,
-      timeoutMs: spawnOptions?.timeout ?? null
-    }
-    const next = queue.shift()
-    if (next === undefined) {
-      violations.push(`unscripted ${basename(command)}: ${args.join(' ')}`)
-      note('spawn', {
-        ...detail,
-        outcome: `rejected: unscripted ${basename(command)}`
-      })
-      return Promise.reject(new Error(`unscripted ${basename(command)}`))
-    }
-    if (next.rejects !== undefined) {
-      note('spawn', { ...detail, outcome: `rejected: ${next.rejects}` })
-      return Promise.reject(new Error(next.rejects))
-    }
-    applyFiles(next.seed, next.remove)
-    note('spawn', {
-      ...detail,
-      outcome: `answered code ${next.code === undefined ? 0 : String(next.code)}`
-    })
-    return Promise.resolve({
-      code: next.code === undefined ? 0 : next.code,
-      stdout: next.stdout ?? '',
-      stderr: next.stderr ?? ''
-    })
-  }
-
-  const spawnAsync: SpawnAsync = (command, args, spawnOptions) => {
-    if (setup && basename(command) === 'cxbottle') {
-      return scriptedSetupSpawn(command, args, spawnOptions, cxQueue)
-    }
-    if (setup && basename(command) === 'wineserver') {
-      return scriptedSetupSpawn(command, args, spawnOptions, wineserverQueue)
-    }
+  const spawnAsync: SpawnAsync = (command, args) => {
     if (command === 'ps') {
       const next = psQueue.shift()
       if (!next) {
@@ -689,8 +492,6 @@ export function createBottledRig(
     if (options.wineRejects !== undefined) {
       return Promise.reject(new Error(options.wineRejects))
     }
-    // The installer finishing at once: the files it leaves are there when the command returns (96.3-07).
-    applyFiles(options.wineLeaves, undefined)
     return Promise.resolve({ stdout: '', stderr: '', code: 0 })
   }
 
@@ -701,18 +502,7 @@ export function createBottledRig(
       Promise.resolve(spell(BOTTLED_CROSSOVER_BIN_DIR, home))
   }
   const settings = JSON.parse(
-    spell(
-      JSON.stringify(
-        setup
-          ? {
-              ...GLOBAL_SETTINGS,
-              wineVersion: BOTTLE_WINE,
-              ...setup.globalSettings
-            }
-          : GLOBAL_SETTINGS
-      ),
-      home
-    )
+    spell(JSON.stringify(GLOBAL_SETTINGS), home)
   ) as unknown
   const paths = { userHome: home }
   const steamBottle = createSteamBottle({
@@ -745,135 +535,6 @@ export function createBottledRig(
     sendFrontendMessage,
     commandRunner: { runWineCommand }
   } as unknown as BottledSteamDeps
-
-  // ---- the setup (96.3-07): the Rust seam's scripted answers, the two recording fakes and the deps `provisionBottle` takes ----
-  profile.scriptRust(RUST_ENGINE_CX_RESOLVE_BIN_DIR, (args: unknown) => {
-    note('rust', { channel: RUST_ENGINE_CX_RESOLVE_BIN_DIR, args })
-    const next = binDirQueue.shift()
-    if (next === undefined) {
-      violations.push(`unscripted ${RUST_ENGINE_CX_RESOLVE_BIN_DIR}`)
-      throw new Error(`unscripted ${RUST_ENGINE_CX_RESOLVE_BIN_DIR} call`)
-    }
-    if (next !== null && typeof next === 'object') throw new Error(next.rejects)
-    return next === null ? null : spell(next, home)
-  })
-  profile.scriptRust(RUST_ENGINE_BOTTLE_REAP_SURVIVORS, (args: unknown) => {
-    note('rust', { channel: RUST_ENGINE_BOTTLE_REAP_SURVIVORS, args })
-    if (reapQueue.length === 0) {
-      violations.push(`unscripted ${RUST_ENGINE_BOTTLE_REAP_SURVIVORS}`)
-      throw new Error(`unscripted ${RUST_ENGINE_BOTTLE_REAP_SURVIVORS} call`)
-    }
-    const next = reapQueue.shift()
-    const rejects = (next as { rejects?: unknown } | null | undefined)?.rejects
-    if (typeof rejects === 'string') throw new Error(rejects)
-    return JSON.parse(spell(JSON.stringify(next ?? null), home)) as unknown
-  })
-
-  const downloadFile = (args: Record<string, unknown>): Promise<void> => {
-    const next = downloadQueue.shift()
-    const detail = {
-      url: args.url,
-      dest: args.dest,
-      options: Object.keys(args)
-        .filter((key) => key !== 'url' && key !== 'dest')
-        .sort()
-    }
-    if (next === undefined) {
-      violations.push(`unscripted download: ${String(args.url)}`)
-      note('download', { ...detail, outcome: 'rejected: unscripted download' })
-      return Promise.reject(new Error('unscripted download'))
-    }
-    note('download', {
-      ...detail,
-      outcome:
-        next.rejects !== undefined ? `rejected: ${next.rejects}` : 'wrote file'
-    })
-    const progress = args.progressCallback as
-      | ((
-          bytes: number,
-          speed: number,
-          percentage: number,
-          disk: number
-        ) => void)
-      | undefined
-    for (const [bytes, speed, percentage] of next.progress ?? []) {
-      progress?.(bytes, speed, percentage, 0)
-    }
-    const dest = String(args.dest)
-    mkdirSync(dirname(dest), { recursive: true })
-    if (next.rejects !== undefined) {
-      if (next.partial !== undefined) writeFileSync(dest, next.partial)
-      return Promise.reject(new Error(next.rejects))
-    }
-    writeFileSync(dest, next.write ?? 'MZ steam setup')
-    return Promise.resolve()
-  }
-
-  const checkWineBeforeLaunch = (
-    _deps: unknown,
-    gameInfo: unknown,
-    gameSettings: { wineVersion?: unknown },
-    _logWriter: unknown
-  ): Promise<boolean> => {
-    const next = wineCheckQueue.shift()
-    const detail = { gameInfo, gameSettings }
-    if (next === undefined) {
-      violations.push('unscripted wine check')
-      note('winecheck', {
-        ...detail,
-        outcome: 'rejected: unscripted wine check'
-      })
-      return Promise.reject(new Error('unscripted wine check'))
-    }
-    if (next.throws !== undefined) {
-      note('winecheck', { ...detail, outcome: `rejected: ${next.throws}` })
-      return Promise.reject(new Error(next.throws))
-    }
-    note('winecheck', {
-      ...detail,
-      outcome: `${next.ok ? 'ok' : 'not ok'}${next.correctTo ? ', corrected the wine' : ''}`
-    })
-    if (next.correctTo) {
-      gameSettings.wineVersion = JSON.parse(
-        spell(JSON.stringify(next.correctTo), home)
-      ) as unknown
-    }
-    return Promise.resolve(next.ok)
-  }
-
-  /** What the setup reads that no case scripts: it rejects by name (T-96.3-18). */
-  const unscripted = (name: string) => (): never => {
-    violations.push(`unscripted ${name}`)
-    throw new Error(`unscripted ${name}`)
-  }
-  const userDataDir = profile.userData
-  const provisionDeps = {
-    ...deps,
-    steamLaunchRuntime: {
-      raiser,
-      monitors,
-      setupPayload: createSetupPayloadMemory()
-    },
-    events: profile.events,
-    requestRustInvoke: profile.requestRustInvoke,
-    aborts: {
-      create: unscripted('aborts.create'),
-      delete: unscripted('aborts.delete')
-    },
-    config: {
-      getSettings: () => settings,
-      getAlternativeWine: unscripted('config.getAlternativeWine'),
-      setSetting: unscripted('config.setSetting')
-    },
-    gameConfigs: { get: unscripted('gameConfigs.get') },
-    dialogs: { showMessageBox: unscripted('dialogs.showMessageBox') },
-    paths: {
-      userHome: home,
-      steamSupportPath: join(userDataDir, 'steam_store'),
-      toolsPath: join(userDataDir, 'tools'),
-      configPath: join(userDataDir, 'config')
-    }
-  } as unknown as BottledProvisionDeps
 
   // ---- the log capture: the three `backend/logger` mocks the recorder installs ----
   const logMocks = {
@@ -915,17 +576,6 @@ export function createBottledRig(
 
   return {
     deps,
-    provisionDeps,
-    downloadFile,
-    checkWineBeforeLaunch,
-    pushProvision: (answers) => {
-      binDirQueue.push(...(answers.binDir ?? []))
-      reapQueue.push(...(answers.reaps ?? []))
-      cxQueue.push(...(answers.cxbottle ?? []))
-      wineserverQueue.push(...(answers.wineserver ?? []))
-      downloadQueue.push(...(answers.downloads ?? []))
-      wineCheckQueue.push(...(answers.wineChecks ?? []))
-    },
     monitors,
     raiser,
     bottleName,
@@ -938,11 +588,7 @@ export function createBottledRig(
     bottleStore: () => ({
       bottleName: store.get_nodefault('bottleName') ?? null,
       wineCrossoverBottle: store.get_nodefault('wineCrossoverBottle') ?? null,
-      provisioned: store.get_nodefault('provisioned') ?? null,
-      // The setup also stores the wine the bottle runs on (96.3-07); a launch's goldens never carried it.
-      ...(setup
-        ? { wineVersion: store.get_nodefault('wineVersion') ?? null }
-        : {})
+      provisioned: store.get_nodefault('provisioned') ?? null
     }),
     pushPs: (...entries) => {
       psQueue.push(...entries)
@@ -953,15 +599,7 @@ export function createBottledRig(
     pending: () =>
       [
         psQueue.length > 0 ? `ps ${psQueue.length}` : '',
-        osaQueue.length > 0 ? `osascript ${osaQueue.length}` : '',
-        binDirQueue.length > 0 ? `binDir ${binDirQueue.length}` : '',
-        reapQueue.length > 0 ? `reap ${reapQueue.length}` : '',
-        cxQueue.length > 0 ? `cxbottle ${cxQueue.length}` : '',
-        wineserverQueue.length > 0
-          ? `wineserver ${wineserverQueue.length}`
-          : '',
-        downloadQueue.length > 0 ? `download ${downloadQueue.length}` : '',
-        wineCheckQueue.length > 0 ? `wine check ${wineCheckQueue.length}` : ''
+        osaQueue.length > 0 ? `osascript ${osaQueue.length}` : ''
       ]
         .filter(Boolean)
         .join(', '),

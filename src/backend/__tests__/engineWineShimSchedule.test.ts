@@ -143,7 +143,6 @@ const ENGINE_TWIN_IMPORTERS: readonly string[] = [
   'src/backend/storeManagers/steam/gameBridgeLaunch.ts',
   'src/backend/storeManagers/steam/gameEngineDialogs.ts',
   'src/backend/storeManagers/steam/bridgeInstallDriver.ts',
-  'src/backend/storeManagers/steam/provisionBottle.ts',
   'src/backend/storeManagers/storeManagerCommon/games.ts',
   // 96.3-07: the bottled oracle rig (the recorder the bottled goldens are made with; 96.3-16/17 shrink it).
   'src/backend/testUtils/steamBridgeOracle/bottledRig.ts',
@@ -217,8 +216,6 @@ const KNOWN_FIX_TWIN_IMPORTERS: readonly string[] = [
 /** Every non-test importer of `enginewine/bottles.ts` (the check is per file, so every row of that file lists them all). */
 const BOTTLES_SHIM_IMPORTERS: readonly string[] = [
   'src/backend/storeManagers/steam/bridgeBottleLifecycle.ts',
-  // debug orphan-winedevice-stale-claim: the never-rejecting caller of the reap op.
-  'src/backend/storeManagers/steam/bridgeBottleReap.ts',
   'src/backend/storeManagers/steam/engine/engineSync.ts',
   'src/backend/storeManagers/steam/engine/prepareBottle.ts',
   'src/backend/storeManagers/steam/gameBridgeLaunch.ts',
@@ -415,16 +412,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     // `shutdownWine` in `utils.ts`, the non-Steam CrossOver overlay Stop, which ports with the 98 shell cutover.
     deletedBy: 98
   },
-  {
-    name: 'requestBottleReap',
-    file: 'src/backend/enginewine/bottles.ts',
-    shape: 'shim',
-    channel: 'RUST_ENGINE_BOTTLE_REAP_SURVIVORS',
-    callers: BOTTLES_SHIM_IMPORTERS,
-    // 96.1-09 (OD-2): the lifecycle's own reaps are Rust since 96.1-05, so its last caller is the one the reap helper
-    // still serves: `provisionBottle.ts` (96.3), through `bridgeBottleReap.ts` (`bridgeServerWatch.ts` went in 96.2-19).
-    deletedBy: 96.3
-  },
+  // 96.3-15: `requestBottleReap` (the one-call shim of the reap op) went with its last caller, `bridgeBottleReap.ts`, and the
+  // setup it served; the Rust lifecycle reaps in process. The op itself, `engine_bottle_reap_survivors`, has no TS caller left.
   // 87-70 (F5, the user's 2026-11-24 gap decision 5): the non-Steam uninstall removes a game's own per-game bottle
   // through the crate op. Its one caller is `utils/uninstaller.ts` `removePrefix`, which serves every non-Steam
   // runner; no ROADMAP section names that file (Phase 91 ports Epic and Phase 92 GOG, Amazon and sideload, each as

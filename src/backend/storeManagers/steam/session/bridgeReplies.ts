@@ -3,7 +3,7 @@ import type { InstallResult } from 'common/types/game_manager'
 import { REMOVAL_REASONS, type RemovalReason } from 'common/types/safety'
 import { logWarning, LogPrefix } from 'backend/logger'
 import type { SteamBridgeScanVerdict } from '../stores'
-import type { ProvisionBottleResult } from '../provisionBottle'
+import type { ProvisionBottleResult } from '../bridgeBottleLifecycle'
 import { parseInstallReply } from './installReplies'
 
 /**

@@ -2,12 +2,3 @@
 // D-01: Steam is NEVER installed into the shared 'GameLib' GOG/Epic bottle —
 // it gets its own, distinctly named bottle.
 export const DEFAULT_STEAM_BOTTLE_NAME = 'GameLibSteam'
-
-// Reserved synthetic appName for the Pitfall-6 checkWineBeforeLaunch
-// interaction (handled in 17-04) — cannot collide with a real numeric Steam
-// appId.
-export const STEAM_BOTTLE_RESERVED_APPNAME = '__gamelib_steam_bottle__'
-
-// Official Windows Steam installer (HTTPS only — T-17-02).
-export const STEAM_SETUP_EXE_URL =
-  'https://cdn.cloudflare.steamstatic.com/client/installer/SteamSetup.exe'

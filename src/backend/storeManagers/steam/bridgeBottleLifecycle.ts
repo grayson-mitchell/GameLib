@@ -9,8 +9,16 @@ import type { WineInstallation } from 'common/types'
 import type { GlobalConfigSlice } from 'backend/config'
 import { logError, logInfo, logWarning, LogPrefix } from 'backend/logger'
 import type { SteamLaunchRuntime } from './steamLaunchRuntime'
-import type { KillBottleDeps, ProvisionBottleResult } from './provisionBottle'
-import type { SteamBottle } from './bottle'
+import type {
+  CROSSOVER_CREATE_FAILED,
+  CROSSOVER_CREATE_TIMEOUT,
+  CROSSOVER_MISSING,
+  PROVISION_ABORTED,
+  SteamBottle
+} from './bottle'
+import type { AppPaths } from 'backend/process/context'
+import type { ProcessRunner } from 'backend/process/types'
+import type { SpawnAsync } from 'backend/spawnAsync'
 import type { NonCrossoverEngine } from 'common/types/engine'
 import { removeBridgeBottle } from 'backend/enginewine/bottles'
 import { isNonCrossover } from 'backend/enginewine/twin'
@@ -30,6 +38,38 @@ import {
   parseBottleKilledReply,
   parseBottleProvisionReply
 } from './session/bridgeReplies'
+
+/** What the Rust bottle create answers: the shape the install driver reads (see `parseBottleProvisionReply`). */
+export type ProvisionBottleResult = {
+  status: 'done' | 'error'
+  error?: string
+  errorCode?:
+    | typeof CROSSOVER_MISSING
+    | typeof CROSSOVER_CREATE_TIMEOUT
+    | typeof CROSSOVER_CREATE_FAILED
+    | typeof PROVISION_ABORTED
+  /**
+   * True only when this call created the bottle dir (absent at entry). False on the ready
+   * short-circuit or when the dir pre-existed.
+   */
+  createdHere?: boolean
+}
+
+/** The slice every spawning bottle helper receives (66.1 R5). */
+export type SpawnDeps = {
+  spawnAsync: SpawnAsync
+  /** The CrossOver Spotlight lookup (mdfind) runs through it (66.2-07). */
+  runner: Pick<ProcessRunner, 'run'>
+}
+
+/** SpawnDeps plus the persisted wine-bin hint the CrossOver lookup reads (66.3-15). */
+export type KillBottleDeps = SpawnDeps & {
+  /** The path roots the bottle kill reads (66.4-05). */
+  paths: Pick<AppPaths, 'userHome'>
+  steamBottle: Pick<SteamBottle, 'persistedWineBins'>
+  /** The boot's sidecar -> Rust transport: Rust finds CrossOver (87-55, D-04). */
+  requestRustInvoke: RustInvokeDeps['requestRustInvoke']
+}
 
 /** SpawnDeps plus the config slice the shared-bottle guard reads (66.3-08). */
 export type BottleLifecycleDeps = KillBottleDeps & {

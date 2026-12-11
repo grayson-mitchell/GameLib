@@ -123,7 +123,9 @@ describe('census floors cannot pass vacuously (D-05)', () => {
 describe('66.1 end state: removed collaborators', () => {
   it('scans a full backend tree', () => {
     // 400 -> 383 at the merge of main into phase/95 (2026-12-11): the Phase 95-96.2 and 91.2 deletions together, measured.
-    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 383)
+    // 383 -> 380 by 96.3-15, which deleted four non-test sources (provisionBottle, setupDownloads, setupPayloadMemory,
+    // bridgeBottleReap); the floor follows the deletion.
+    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 380)
   })
 
   const FORBIDDEN = [
@@ -375,7 +377,9 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
 
   it('scans a full backend tree', () => {
     // 400 -> 383 at the merge of main into phase/95 (2026-12-11): the Phase 95-96.2 and 91.2 deletions together, measured.
-    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 383)
+    // 383 -> 380 by 96.3-15, which deleted four non-test sources (provisionBottle, setupDownloads, setupPayloadMemory,
+    // bridgeBottleReap); the floor follows the deletion.
+    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 380)
   })
 
   it('importsPlatformShim fires on shim imports and not on comments or siblings', () => {
