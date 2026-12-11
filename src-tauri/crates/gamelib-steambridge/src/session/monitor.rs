@@ -6,7 +6,8 @@
 //! unavailable. It has no deadline on the first match (LD-4: a Steam block the user waits out still resolves); the
 //! launch deadline lives in the engine (96.2-05). The bottled-Steam arm is the same monitor (96.3-02) plus one thing a
 //! bridged monitor never does: with [`MonitorSpec::waiting`] set, a monitor that has matched no game after 20 s reads the
-//! bottle's Steam logs on a blocking thread and sends the waiting frame ([`crate::bottled::waiting`], 96.3-06).
+//! bottle's Steam logs on a blocking thread and sends the `steamBottleLaunchWaiting` frame ([`crate::bottled::waiting`],
+//! 96.3-06).
 //!
 //! **Matching is the TypeScript rule, not `gamelib_engine::launch::watch::matches`** (RESEARCH Pitfall 6): a
 //! lowercased command is the game's when it STARTS with the Windows `C:\<path under drive_c>\` form of the install
