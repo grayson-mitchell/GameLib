@@ -2357,7 +2357,7 @@ Plans:
   1. The bottled-Steam setup, install route, launch and uninstall run in Rust and match the TS goldens, with no widening of the route
   2. The bottled-Steam TypeScript scheduled for 96 is deleted or reduced to shims tagged with its last caller's phase
 
-**Plans:** 3/19 plans executed
+**Plans:** 4/19 plans executed
 
 Plans:
 **Wave 1**
@@ -2370,7 +2370,7 @@ Plans:
 - [x] 96.3-03-PLAN.md — Play runs the bottled and CrossOver-required routes in Rust; the boot-installed context; Game-class bottled wine (PD-02, provisional on 96.4's quit observation); the widening gate and the bottled launch's caller gate
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 96.3-04-PLAN.md — The raise loop and every launch arm; the full `bottled_launch` replay; the TS Play branch bridge-only
+- [x] 96.3-04-PLAN.md — The raise loop and every launch arm; the full `bottled_launch` replay; the TS Play branch bridge-only
 
 **Wave 5** *(blocked on Wave 4 completion)*
 - [ ] 96.3-05-PLAN.md — The `bottled_monitor` (waiting state, TS Stop) and `bottled_facts` recorders
