@@ -763,6 +763,14 @@ impl MaintenanceDepot for MaintFakes {
     }
 }
 
+/// The update and verify layout runs never reach the destructive-path guard (only the sweep does, 96.3-12): a call
+/// fails closed.
+impl gamelib_steaminstall::ports::SafetyOps for MaintFakes {
+    fn op(&self, _: &str, _: Value) -> Result<Value, String> {
+        Err("scripted:no-safety".to_string())
+    }
+}
+
 impl MaintenanceLibrary for MaintFakes {
     fn update_state(&self, _: &str) -> Option<Value> {
         None
@@ -886,6 +894,7 @@ fn run_maintenance(op: MaintOp, held: Held, rewrite: bool) -> MaintRun {
         library: maint.clone(),
         copies: maint.clone(),
         clock: maint.clone(),
+        safety: maint.clone(),
     };
     let bridge = place_ctx(scans.clone(), &scripted, &home);
     let owed_before = install::finish::owed_count_for(&app);

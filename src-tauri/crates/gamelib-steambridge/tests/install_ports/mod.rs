@@ -374,6 +374,7 @@ impl MaintRec {
             library: self.clone(),
             copies: self.clone(),
             clock: Arc::new(ZeroClock),
+            safety: self.clone(),
         }
     }
 
@@ -443,6 +444,14 @@ impl MaintenanceDepot for MaintRec {
     }
     fn default_steam_path(&self) -> String {
         format!("{HOME}/steam")
+    }
+}
+
+/// The update and verify replays never reach the destructive-path guard (only the sweep does, 96.3-12): a call
+/// fails closed.
+impl gamelib_steaminstall::ports::SafetyOps for MaintRec {
+    fn op(&self, _: &str, _: Value) -> Result<Value, String> {
+        Err("scripted:no-safety".to_string())
     }
 }
 

@@ -41,7 +41,7 @@ use gamelib_steambridge::session::ports::{
 };
 use gamelib_steambridge::session::SessionCtx;
 use gamelib_steaminstall::ports::{Frontend, HelperRun, Opener};
-use gamelib_steaminstall::prod::ServicesInstallCm;
+use gamelib_steaminstall::prod::{SafetyWire, ServicesInstallCm};
 use gamelib_steamlib::owner::{KnownFixOp, KnownFixReport};
 use gamelib_steampoll::host::{Notification, NotifyText};
 use gamelib_steampoll::profile::SidecarProfile;
@@ -244,7 +244,7 @@ pub(crate) fn maintenance_depot_port() -> SteaminstallMaintenance {
     )
 }
 
-/// The maintenance context for the update, verify and uninstall ops (95.3-05). Pure: every port is a handle that
+/// The maintenance context for the update, verify and uninstall ops (95.3-05) and the remove-all-copies sweep (96.3-12). Pure: every port is a handle that
 /// does nothing until an op uses it, no file is touched and nothing is read. The depot ports and the copies read
 /// the shell's per-call `op_ctx` (the profile-language catalog), never the boot context, so a classified depot
 /// failure and every rendered copy are in the user's language wherever the op was started.
@@ -256,6 +256,9 @@ fn maintenance_ctx() -> MaintenanceCtx {
             steaminstall_dispatch::op_ctx().map(|ctx| ctx.catalog)
         })),
         clock: Arc::new(gamelib_core::clock::SystemClock),
+        // 96.3-12: the remove-all-copies sweep asks gamelib-safety about each copy before removing it, in process
+        // (the install crate's wire, which refuses an `app-data` removal the shell's store wrap would have held).
+        safety: Arc::new(SafetyWire),
     }
 }
 

@@ -13,6 +13,8 @@
 pub(crate) mod followups;
 /// The seams the ops run over (95.3-05).
 pub mod ports;
+/// The remove-all-copies sweep (96.3-12).
+pub mod remove_all;
 #[cfg(test)]
 pub(crate) mod test_fakes;
 /// The bridge uninstall op (95.3-07).
@@ -25,6 +27,7 @@ pub mod verify;
 use std::sync::{Arc, RwLock};
 
 use gamelib_core::clock::Clock;
+use gamelib_steaminstall::ports::SafetyOps;
 use ports::{Copies, MaintenanceDepot, MaintenanceLibrary};
 
 /// Everything the update, verify and uninstall ops run against.
@@ -40,6 +43,9 @@ pub struct MaintenanceCtx {
     pub copies: Arc<dyn Copies>,
     /// The wall clock the ops read.
     pub clock: Arc<dyn Clock>,
+    /// The destructive-path guard (`safety_check_removal`): the remove-all-copies sweep asks it about each copy
+    /// before the copy is removed (96.3-12). The production fill is the install crate's `SafetyWire`.
+    pub safety: Arc<dyn SafetyOps>,
 }
 
 static SLOT: RwLock<Option<Arc<MaintenanceCtx>>> = RwLock::new(None);
@@ -127,6 +133,12 @@ mod tests {
         }
     }
 
+    impl SafetyOps for Nothing {
+        fn op(&self, _: &str, _: Value) -> Result<Value, String> {
+            Err("scripted".to_string())
+        }
+    }
+
     struct Zero;
 
     impl Clock for Zero {
@@ -141,6 +153,7 @@ mod tests {
             library: Arc::new(Nothing),
             copies: Arc::new(Nothing),
             clock: Arc::new(Zero),
+            safety: Arc::new(Nothing),
         })
     }
 

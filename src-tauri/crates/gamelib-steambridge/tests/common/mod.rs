@@ -62,7 +62,7 @@ use gamelib_steambridge::redist::run::REDIST_PROCESS_TIMEOUT;
 use gamelib_steambridge::redist::{RedistCtx, RedistInstallArgs};
 use gamelib_steaminstall::bridge_facts::bottle_dir;
 use gamelib_steaminstall::plan::CancelToken;
-use gamelib_steaminstall::ports::{Acquired, Frontend, InstallCm};
+use gamelib_steaminstall::ports::{Acquired, Frontend, InstallCm, SafetyOps};
 use serde_json::{json, Map, Value};
 
 /// The engine's cap on `cxbottle --create` when the request names none (`CX_CREATE_CAP_MS`, 96.1-04).
@@ -1792,6 +1792,13 @@ impl MaintenanceDepot for Scripted {
     }
 }
 
+impl SafetyOps for Scripted {
+    /// `safety_check_removal`, answered from the recording (the remove-all-copies sweep's pre-check, 96.3-12).
+    fn op(&self, op: &str, args: Value) -> Result<Value, String> {
+        self.take(op, vec![args])
+    }
+}
+
 impl MaintenanceLibrary for Scripted {
     /// The owner's cached state for the app: `seed.stores.steamUpdateOwner.<appId>.state` (the update_native
     /// convention), `None` when the seed holds none.
@@ -1865,6 +1872,7 @@ pub fn build_maintenance_ctx(scripted: &Arc<Scripted>, _home: &FakeHome) -> Main
         library: scripted.clone(),
         copies: scripted.clone(),
         clock: Arc::new(ScriptedClock(scripted.clone())),
+        safety: scripted.clone(),
     }
 }
 

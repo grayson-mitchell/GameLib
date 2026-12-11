@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use gamelib_core::clock::Clock;
 use gamelib_steaminstall::ops::cancel_tracked_app;
 use gamelib_steaminstall::plan::CancelToken;
+use gamelib_steaminstall::ports::SafetyOps;
 use serde_json::{json, Map, Value};
 
 use super::ports::{Copies, MaintenanceDepot, MaintenanceLibrary};
@@ -75,6 +76,8 @@ pub struct MFake {
     pub cancel_after: Mutex<Option<&'static str>>,
     /// Holds the job until released.
     pub job_gate: Mutex<Option<Gate>>,
+    /// Every `safety_check_removal` request, in order (the sweep, 96.3-12).
+    pub safety_calls: Mutex<Vec<Value>>,
 }
 
 impl MFake {
@@ -107,6 +110,7 @@ impl MFake {
             now_ms: AtomicU64::new(0),
             cancel_after: Mutex::new(None),
             job_gate: Mutex::new(None),
+            safety_calls: Mutex::new(Vec::new()),
         })
     }
 
@@ -117,6 +121,7 @@ impl MFake {
             library: self.clone(),
             copies: self.clone(),
             clock: Arc::new(FakeClock(self.clone())),
+            safety: self.clone(),
         }
     }
 
@@ -263,6 +268,28 @@ impl MFake {
         if let Some(app) = app {
             self.after(name, &app);
         }
+    }
+}
+
+/// The guard answers `yes` for every target of a request, and records it.
+impl SafetyOps for MFake {
+    fn op(&self, _: &str, args: Value) -> Result<Value, String> {
+        let items: Vec<Value> = args["targets"]
+            .as_array()
+            .map(|targets| {
+                targets
+                    .iter()
+                    .map(|t| {
+                        json!({
+                            "id": t["id"], "verdict": "yes", "reason": "ok",
+                            "isLink": false, "absent": false
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        locked(&self.safety_calls).push(args);
+        Ok(json!({ "overall": "yes", "items": items }))
     }
 }
 

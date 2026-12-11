@@ -550,6 +550,14 @@ impl MaintenanceDepot for World {
     }
 }
 
+/// The update and verify runs never reach the destructive-path guard (only the sweep does, 96.3-12): a call fails
+/// closed.
+impl gamelib_steaminstall::ports::SafetyOps for World {
+    fn op(&self, _: &str, _: Value) -> Result<Value, String> {
+        Err("scripted:no-safety".to_string())
+    }
+}
+
 impl MaintenanceLibrary for World {
     fn update_state(&self, _: &str) -> Option<Value> {
         self.s.state.clone()
@@ -663,8 +671,9 @@ fn setup(s: &Scenario) -> gamelib_steambridge::ports::BridgeCtx {
     maintenance::install_for_test(Arc::new(MaintenanceCtx {
         depot: world.clone(),
         library: world.clone(),
-        copies: world,
+        copies: world.clone(),
         clock: Arc::new(ZeroClock),
+        safety: world,
     }));
     bridge_ctx_with(
         global().clone(),

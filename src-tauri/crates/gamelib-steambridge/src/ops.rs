@@ -30,6 +30,7 @@ use crate::helper::ops::{
 };
 use crate::install::{self, FinishArgs, InstallArgs};
 use crate::launch_exe;
+use crate::maintenance::remove_all::{self, RemoveAllCopiesArgs};
 use crate::maintenance::uninstall::{self, UninstallArgs};
 use crate::maintenance::update::{self, UpdateArgs};
 use crate::maintenance::verify::{self, VerifyArgs};
@@ -56,6 +57,7 @@ pub const OPS: &[&str] = &[
     "steambridge_place_shim",
     "steambridge_play_here",
     "steambridge_redist_install",
+    "steambridge_remove_all_copies",
     "steambridge_resolve_launch_exe",
     "steambridge_session_phase",
     "steambridge_session_stop",
@@ -163,6 +165,13 @@ fn route(op: &str, ctx: &BridgeCtx, args: &[Value]) -> Result<Value, String> {
             }
             redist::install_op(&a)
         }
+        "steambridge_remove_all_copies" => {
+            let a: RemoveAllCopiesArgs = decode(op, args)?;
+            if !a.within_bounds() {
+                return Err(bad_args(op));
+            }
+            remove_all::remove_all_copies_op(ctx, &a)
+        }
         "steambridge_uninstall" => {
             let a: UninstallArgs = decode(op, args)?;
             if !a.within_bounds() {
@@ -244,12 +253,13 @@ mod tests {
 
     const INSTALL_OP: &str = "steambridge_install";
     const FINISH_OP: &str = "steambridge_install_finish";
+    const REMOVE_ALL_OP: &str = "steambridge_remove_all_copies";
     const UNINSTALL_OP: &str = "steambridge_uninstall";
     const UPDATE_OP: &str = "steambridge_update";
     const VERIFY_OP: &str = "steambridge_verify";
 
     #[test]
-    fn the_op_list_is_sorted_and_names_all_twenty_one_ops() {
+    fn the_op_list_is_sorted_and_names_all_twenty_two_ops() {
         assert_eq!(
             OPS,
             &[
@@ -268,6 +278,7 @@ mod tests {
                 PLACE_OP,
                 PLAY_HERE_OP,
                 REDIST_OP,
+                REMOVE_ALL_OP,
                 OP,
                 SESSION_PHASE_OP,
                 SESSION_STOP_OP,
@@ -779,6 +790,88 @@ mod tests {
         assert!(shutdown.drain(Duration::ZERO).is_empty());
         assert_eq!(
             dispatch(UNINSTALL_OP, Some(&c), &[uninstall_call("70")]),
+            Err(SHUTTING_DOWN.to_string())
+        );
+    }
+
+    fn remove_all_call(app_name: &str) -> Value {
+        json!({
+            "appName": app_name,
+            "removal": {
+                "knownInstalls": null,
+                "selfKey": format!("steam:{app_name}"),
+                "protectedRoots": ["/home/u"],
+                "protectedNames": []
+            },
+            "observe": { "roots": { "steamRoot": "/steam" }, "bridgeAuthoritative": false }
+        })
+    }
+
+    #[test]
+    fn a_malformed_remove_all_copies_payload_answers_bad_args() {
+        let home = tempfile::tempdir().unwrap();
+        let c = ctx(home.path(), Arc::new(One(None)));
+        let with = |k: &str, v: Value| {
+            let mut a = remove_all_call("70");
+            a[k] = v;
+            a
+        };
+        let bad: Vec<Vec<Value>> = vec![
+            vec![],
+            vec![json!(null)],
+            vec![json!([])],
+            vec![json!({})],
+            vec![json!({ "appName": "70" })],
+            // a planted bottle, the uninstall's own member, or any other unknown member
+            vec![with("bottle", json!("GameLibSteamBridge-71"))],
+            vec![with("appId", json!("70"))],
+            // wrong types and bounds
+            vec![with("appName", json!(70))],
+            vec![with("appName", json!("9".repeat(ID_MAX + 1)))],
+            vec![with(
+                "observe",
+                json!({ "roots": "/steam", "bridgeAuthoritative": false }),
+            )],
+            vec![with("removal", json!({ "selfKey": "k" }))],
+            vec![remove_all_call("70"), remove_all_call("70")],
+        ];
+        for args in bad {
+            assert_eq!(
+                dispatch(REMOVE_ALL_OP, Some(&c), &args),
+                Err(format!("{REMOVE_ALL_OP}:bad-args")),
+                "{args:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_remove_all_copies_op_answers_not_ready_before_its_contexts_and_after_shutdown_its_word()
+    {
+        use gamelib_core::shutdown::Shutdown;
+        use std::time::Duration;
+        let _i = crate::install::SLOT_TURN
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let _m = crate::maintenance::SLOT_TURN
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        crate::install::reset_for_test();
+        crate::maintenance::reset_for_test();
+        let home = tempfile::tempdir().unwrap();
+        let shutdown = Shutdown::new();
+        let mut c = ctx(home.path(), Arc::new(One(None)));
+        c.shutdown = shutdown.clone();
+        assert_eq!(
+            dispatch(REMOVE_ALL_OP, Some(&c), &[remove_all_call("70")]),
+            Err(NOT_READY.to_string())
+        );
+        assert_eq!(
+            dispatch(REMOVE_ALL_OP, None, &[remove_all_call("70")]),
+            Err(NOT_READY.to_string())
+        );
+        assert!(shutdown.drain(Duration::ZERO).is_empty());
+        assert_eq!(
+            dispatch(REMOVE_ALL_OP, Some(&c), &[remove_all_call("70")]),
             Err(SHUTTING_DOWN.to_string())
         );
     }
