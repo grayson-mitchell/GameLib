@@ -720,7 +720,7 @@ fn parse_no_args(args: &[Value]) -> Result<(), Rejection> {
 /// The body of `getAlternativeWine`: decode first (a bad call is rejected the same way before and after the
 /// install), then the crate's discovery over the shell's own host. `path` is the process `PATH`, passed in
 /// so a test drives this over a real context without reading the developer's.
-async fn get_alternative_wine_channel(
+pub(crate) async fn get_alternative_wine_channel(
     wine: Option<Arc<WineCtx>>,
     args: Vec<Value>,
     path: Option<String>,

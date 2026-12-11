@@ -460,7 +460,7 @@ async fn fetch_into(
 
 /// Downloads `url` to `dest` through a temporary name and one rename (D-19, T-90-44). Holds a
 /// `steam-client-download` registrant for as long as it really runs.
-async fn download_to(
+pub(crate) async fn download_to(
     url: &str,
     dest: &Path,
     progress: &(dyn Fn(u64, Option<u64>) + Send + Sync),

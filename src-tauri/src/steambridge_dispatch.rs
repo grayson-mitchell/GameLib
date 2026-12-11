@@ -1490,16 +1490,202 @@ impl std::future::Future for ThreadCount {
     }
 }
 
+/// The answer and the waker of the task that is waiting for it (a `None` answer: the work panicked).
+type ThreadSlot<T> = Mutex<(Option<Option<T>>, Option<std::task::Waker>)>;
+
+/// The one answer of a plain OS thread to an async caller (a generic [`ThreadAnswer`]): set once, read once, woken on set.
+/// `None` when the work panicked.
+struct ThreadResult<T> {
+    slot: Arc<ThreadSlot<T>>,
+}
+
+impl<T> std::future::Future for ThreadResult<T> {
+    type Output = Option<T>;
+
+    fn poll(
+        self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Self::Output> {
+        let mut slot = self.slot.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(answer) = slot.0.take() {
+            return std::task::Poll::Ready(answer);
+        }
+        slot.1 = Some(cx.waker().clone());
+        std::task::Poll::Pending
+    }
+}
+
+/// Runs `work` on a plain OS thread of its own and answers a future of its result (`None` when it panicked or the thread
+/// did not start). The setup's two blocking port calls (the Wine check and the engine listing) run through it: both reach
+/// ops that build or block on a runtime of their own, which is illegal on a runtime thread. The work is bounded by what
+/// bounds the op (the check's dialog and download hold their own registrants and end on the shutdown token).
+fn on_own_thread<T: Send + 'static>(
+    name: &str,
+    work: impl FnOnce() -> T + Send + 'static,
+) -> gamelib_core::process::BoxFuture<Option<T>> {
+    let slot: Arc<ThreadSlot<T>> = Arc::new(Mutex::new((None, None)));
+    let answer = Arc::clone(&slot);
+    let started = std::thread::Builder::new()
+        .name(name.to_string())
+        .spawn(move || {
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)).ok();
+            let mut slot = answer.lock().unwrap_or_else(|e| e.into_inner());
+            slot.0 = Some(result);
+            if let Some(waker) = slot.1.take() {
+                waker.wake();
+            }
+        });
+    if started.is_err() {
+        return Box::pin(std::future::ready(None));
+    }
+    Box::pin(ThreadResult { slot })
+}
+
+/// The download half of the services' spawn port, for the bottled setup's installer fetch (96.3-08): the same https-only,
+/// `.part`-then-rename download the guided client install uses ([`steamsvc_dispatch::download_to`]). It opens no URL and
+/// starts no helper: the setup's installer is started through the session's wine launch, never from here.
+struct ShellDownloadPort;
+
+impl gamelib_steamsvc::ports::SpawnPort for ShellDownloadPort {
+    fn open_url(&self, _url: &str) -> Result<(), String> {
+        Err("not-supported".to_string())
+    }
+
+    fn spawn_helper<'a>(
+        &'a self,
+        _program: &'a str,
+        _argv: &'a [String],
+    ) -> gamelib_steamsvc::ports::PortFuture<'a, Result<gamelib_steamsvc::ports::HelperExit, String>>
+    {
+        Box::pin(async { Err("not-supported".to_string()) })
+    }
+
+    fn download<'a>(
+        &'a self,
+        url: &'a str,
+        dest: &'a Path,
+        progress: &'a (dyn Fn(u64, Option<u64>) + Send + Sync),
+    ) -> gamelib_steamsvc::ports::PortFuture<'a, Result<(), String>> {
+        Box::pin(steamsvc_dispatch::download_to(url, dest, progress))
+    }
+}
+
+/// [`gamelib_steambridge::bottled::SetupPayload`] (96.3-08) over the one `gamelib-steamsvc` payload fetch, of kind
+/// `steam-bottle`: built once at boot, so its whole-download memory is the run's. Its progress frames go to the renderer as
+/// `steamSetupDownloadProgress`.
+struct ShellSetupPayload {
+    fetcher: Arc<gamelib_steamsvc::client_setup::PayloadFetcher>,
+}
+
+impl ShellSetupPayload {
+    fn production(app: &AppHandle) -> ShellSetupPayload {
+        ShellSetupPayload {
+            fetcher: Arc::new(gamelib_steamsvc::client_setup::PayloadFetcher::new(
+                gamelib_steamsvc::client_setup::STEAM_BOTTLE_KIND,
+                Arc::new(ShellDownloadPort),
+                Arc::new(steampoll_dispatch::TauriFrontendEmitter(app.clone())),
+            )),
+        }
+    }
+}
+
+impl gamelib_steambridge::bottled::SetupPayload for ShellSetupPayload {
+    fn fetch(
+        &self,
+        url: &str,
+        dest: &Path,
+    ) -> gamelib_core::process::BoxFuture<Result<(), String>> {
+        let fetcher = Arc::clone(&self.fetcher);
+        let (url, dest) = (url.to_string(), dest.to_path_buf());
+        Box::pin(async move { fetcher.fetch(&url, &dest).await })
+    }
+}
+
+/// [`gamelib_steambridge::bottled::BottleWineCheck`] (96.3-08) over `launch_check_wine_before_launch` (the crate's
+/// `checkWineBeforeLaunch`): the Wine self-heal for the reserved synthetic app, run on a plain thread (the op blocks on the
+/// launch runtime). It answers whether the setup goes on and the engine the check settled on. The crate's answer also holds
+/// writes for the TypeScript adapter to make (the synthetic app's game config and a freshly downloaded global default wine):
+/// the setup makes neither (nothing reads the synthetic app's config, and the Steam bottle never takes a global default's
+/// engine), so they are dropped here and the engine is stored only if it is a CrossOver one.
+struct ShellBottleWineCheck;
+
+impl gamelib_steambridge::bottled::BottleWineCheck for ShellBottleWineCheck {
+    fn check(
+        &self,
+        app_name: &str,
+        settings: Value,
+    ) -> gamelib_core::process::BoxFuture<
+        Result<gamelib_steambridge::bottled::WineCheckAnswer, String>,
+    > {
+        let flag = |key: &str| settings.get(key).and_then(Value::as_bool).unwrap_or(false);
+        let args = json!({
+            "appName": app_name,
+            "runner": "steam",
+            "wineVersion": settings.get("wineVersion").cloned().unwrap_or(Value::Null),
+            "verboseLogs": flag("verboseLogs"),
+            "disableLogs": flag("disableLogs"),
+        });
+        let given = settings.get("wineVersion").cloned();
+        let reply = on_own_thread("steambridge-wine-check", move || {
+            launch_dispatch::rpc_launch_check_wine_before_launch(&[args])
+        });
+        Box::pin(async move {
+            match reply.await {
+                Some(Ok(reply)) => Ok(gamelib_steambridge::bottled::WineCheckAnswer {
+                    ok: reply["ok"].as_bool().unwrap_or(false),
+                    wine_version: reply
+                        .get("wineVersion")
+                        .filter(|wine| !wine.is_null())
+                        .cloned()
+                        .or(given),
+                }),
+                Some(Err(word)) => Err(word),
+                None => Err("wine-check-unavailable".to_string()),
+            }
+        })
+    }
+}
+
+/// [`gamelib_steambridge::bottled::DetectedEngines`] (96.3-08, PD-10) over the `getAlternativeWine` discovery of
+/// `wine_dispatch`: the `bin` of every engine GameLib finds on this machine. Called by the setup on a plain thread; the
+/// discovery's own runtime is entered here. No engine context yet is no engine detected.
+struct ShellDetectedEngines;
+
+impl gamelib_steambridge::bottled::DetectedEngines for ShellDetectedEngines {
+    fn bins(&self) -> Vec<String> {
+        let found = tauri::async_runtime::block_on(wine_dispatch::get_alternative_wine_channel(
+            wine_dispatch::wine_ctx().cloned(),
+            Vec::new(),
+            std::env::var("PATH").ok(),
+        ));
+        match found {
+            Ok(Value::Array(engines)) => engines
+                .iter()
+                .filter_map(|engine| engine.get("bin").and_then(Value::as_str))
+                .map(str::to_string)
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+}
+
 /// The bottled context (96.3-03) over the production ports. Pure: the config document is opened on first use, no file
 /// is read, no task starts and no runtime is built (the engine op's runtime is the engine's own, on first use). `hide` is
-/// the shell's app hide, which the window raise loop falls back to (96.3-04).
+/// the shell's app hide, which the window raise loop falls back to (96.3-04). `payload` is the setup's installer fetch
+/// (96.3-08), built once at boot so its whole-download memory is the run's.
 fn bottled_ctx(
     home: &Path,
     user_data: &Path,
     hide: HideApp,
+    payload: Arc<dyn gamelib_steambridge::bottled::SetupPayload>,
 ) -> gamelib_steambridge::bottled::BottledCtx {
+    let steam_support_path = user_data.join("steam_store");
     let user_data = user_data.to_path_buf();
     gamelib_steambridge::bottled::BottledCtx::new(global().clone(), home.to_path_buf())
+        .with_steam_support_path(steam_support_path)
+        .with_payload(payload)
+        .with_wine_check(Arc::new(ShellBottleWineCheck))
+        .with_engines(Arc::new(ShellDetectedEngines))
         .with_config(Arc::new(ShellBottleConfig {
             store: Box::new(move || open_steam_store(&user_data, BOTTLE_CONFIG_ROW)),
         }))
@@ -1626,6 +1812,7 @@ pub(crate) fn install_steambridge(app: &AppHandle, user_data: &Path) -> bool {
             // The shell's own app hide (macOS only); a failure is the raise loop's best-effort miss.
             let _ = rpc_app_hide(&hide_app);
         }),
+        Arc::new(ShellSetupPayload::production(app)),
     )));
     shell_eprintln!(
         "[shell] steambridge bottled: {}",
@@ -4661,6 +4848,120 @@ mod session_tests {
         );
     }
 
+    /// A setup payload that fetches nothing (the boot's own needs an app handle).
+    struct RefusingPayload;
+
+    impl gamelib_steambridge::bottled::SetupPayload for RefusingPayload {
+        fn fetch(
+            &self,
+            _url: &str,
+            _dest: &Path,
+        ) -> gamelib_core::process::BoxFuture<Result<(), String>> {
+            Box::pin(async { Err("refused".to_string()) })
+        }
+    }
+
+    /// The setup's context carries the Steam support folder the installer lands under and the three ports of 96.3-08.
+    #[test]
+    fn steambridge_bottled_context_carries_the_setup_ports() {
+        let ctx = bottled_ctx(
+            Path::new("/nonexistent-home"),
+            Path::new("/nonexistent-user-data"),
+            Arc::new(|| {}),
+            Arc::new(RefusingPayload),
+        );
+        assert_eq!(
+            ctx.steam_support_path,
+            Path::new("/nonexistent-user-data/steam_store")
+        );
+        let refused = gamelib_steambridge::session::runtime::runtime()
+            .expect("the session runtime builds")
+            .block_on(
+                ctx.payload
+                    .fetch("https://x/y", Path::new("/nonexistent/y")),
+            );
+        assert_eq!(refused, Err("refused".to_string()));
+    }
+
+    /// The setup's installer URL is the one the guided client install downloads (one Valve CDN path, two crates).
+    #[test]
+    fn steambridge_bottled_setup_url_is_the_guided_install_url() {
+        assert_eq!(
+            gamelib_steambridge::bottled::provision::STEAM_SETUP_EXE_URL,
+            gamelib_steamsvc::client_setup::STEAM_SETUP_EXE_URL
+        );
+    }
+
+    /// The setup's download port downloads and nothing else: it opens no URL and starts no helper, and a URL that is not
+    /// https is refused before any request (T-96.3-21).
+    #[test]
+    fn steambridge_bottled_download_port_is_https_only_and_does_nothing_else() {
+        use gamelib_steamsvc::ports::SpawnPort;
+        let port = ShellDownloadPort;
+        assert!(port.open_url("https://x").is_err());
+        let runtime = gamelib_steambridge::session::runtime::runtime().expect("the runtime builds");
+        assert!(runtime
+            .block_on(port.spawn_helper("echo", &["hi".to_string()]))
+            .is_err());
+        let refused = runtime.block_on(port.download(
+            "http://example.invalid/SteamSetup.exe",
+            Path::new("/nonexistent/SteamSetup.exe"),
+            &|_, _| {},
+        ));
+        assert_eq!(
+            refused,
+            Err("refused: the installer URL is not https".to_string())
+        );
+    }
+
+    /// The Wine check hands a bad call (no engine in the settings) back as the op's fixed word, never a panic, and answers
+    /// on its own thread.
+    #[test]
+    fn steambridge_bottled_wine_check_answers_the_ops_fixed_word_for_a_bad_call() {
+        use gamelib_steambridge::bottled::BottleWineCheck;
+        let answer = gamelib_steambridge::session::runtime::runtime()
+            .expect("the session runtime builds")
+            .block_on(ShellBottleWineCheck.check("__gamelib_steam_bottle__", json!({})));
+        assert_eq!(
+            answer,
+            Err("launch_check_wine_before_launch:bad-args".to_string())
+        );
+    }
+
+    /// With no wine context nothing is detected, so a supplied engine is never one GameLib knows (PD-10).
+    #[test]
+    fn steambridge_bottled_detected_engines_are_empty_before_the_wine_context() {
+        use gamelib_steambridge::bottled::DetectedEngines;
+        if wine_dispatch::wine_ctx().is_none() {
+            assert!(ShellDetectedEngines.bins().is_empty());
+        }
+    }
+
+    /// The runtime-thread rule: the setup's own-thread helper answers from a thread of its own, named for its work, never
+    /// the runtime worker that awaits it.
+    #[test]
+    fn steambridge_bottled_own_thread_work_runs_on_a_thread_of_its_own() {
+        let caller = std::thread::current().id();
+        let ran_on = gamelib_steambridge::session::runtime::runtime()
+            .expect("the session runtime builds")
+            .block_on(async {
+                on_own_thread("steambridge-test-thread", || {
+                    let me = std::thread::current();
+                    (me.id(), me.name().map(str::to_string))
+                })
+                .await
+            })
+            .expect("the work ran");
+        assert_ne!(ran_on.0, caller);
+        assert_eq!(ran_on.1.as_deref(), Some("steambridge-test-thread"));
+        let panicked = gamelib_steambridge::session::runtime::runtime()
+            .expect("the session runtime builds")
+            .block_on(on_own_thread("steambridge-test-panic", || -> u32 {
+                panic!("work that fails")
+            }));
+        assert_eq!(panicked, None);
+    }
+
     #[test]
     fn steambridge_bottled_context_installs_once() {
         let _turn = super::tests::turn();
@@ -4670,6 +4971,7 @@ mod session_tests {
                 Path::new("/nonexistent-home"),
                 Path::new("/nonexistent-user-data"),
                 Arc::new(|| {}),
+                Arc::new(RefusingPayload),
             ))
         };
         assert!(gamelib_steambridge::bottled::install(ctx()));
