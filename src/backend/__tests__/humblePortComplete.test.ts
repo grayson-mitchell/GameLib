@@ -73,7 +73,7 @@ describe('humbleRegistrations', () => {
  * are listed here), and the literal scan the kept redaction test imports moved to `testUtils/humbleFixtureScan/`.
  * The gamelib-humble goldens and the redaction scan stay (their provenance is the TS that wrote them, so a golden is
  * never re-recorded from a deleted file), and so do the ten `store_cache/humble_*` rows of `storeTable.json`, which the
- * Rust host still opens (D-24, D-29 row 5). The `humbleConfigStore` mirror is a scheduled survivor (92).
+ * Rust host still opens (D-24, D-29 row 5). The `humbleConfigStore` mirror is a scheduled survivor (92.2).
  */
 const SERVICES: SliceSpec = {
   deleted: [

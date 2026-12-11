@@ -157,7 +157,7 @@ const EXTRA_ROWS: Omit<Row, 'family' | 'chain'>[] = [
   // 94-30 (D-24, D-29 row 5): the ten TS `store_cache/humble_*` mirrors are deleted with `src/backend/humble/`; the Rust
   // `gamelib-humble` owner still opens every file (the library, the sync state, the reveal, ownership override, gift,
   // audit, local-redeemed, notified-expiration and settle-declined records, and the public Steam app id cache), so the
-  // rows live here with the kinds unchanged. `humble_store/config` keeps its TS registration (`humbleConfigStore`, 92).
+  // rows live here with the kinds unchanged. `humble_store/config` keeps its TS registration (`humbleConfigStore`, 92.2).
   ...(
     [
       ['humble_audit', 'user-state'],
@@ -184,7 +184,7 @@ const EXTRA_ROWS: Omit<Row, 'family' | 'chain'>[] = [
   // 91.2-14 (D-42, D-29 row 5): the four TS `store_cache/legendary_*` stores are deleted with the Epic TypeScript; the Rust
   // `gamelib-legendary` owner still opens every file (the library, the install info, the games override and the extra-info
   // cache), so the rows live here with the kinds unchanged. `legendary_store/config` keeps its TS registration
-  // (`legendaryConfigStore`, 92).
+  // (`legendaryConfigStore`, 92.2).
   ...(
     [
       ['legendary_gameinfo', 'cache'],

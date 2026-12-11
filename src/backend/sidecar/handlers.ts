@@ -154,7 +154,7 @@ export function registerHandlers(deps: {
 
   // Phase 94 Plan 04 (D-03, T-94-07): install the rustInvoke-backed login-window seam FIRST, before
   // any registration that reads the slot (the dev Epic sweep, the Humble login, the OAuth capture
-  // and the runner auth flows below). A scheduled survivor, deleted by Phase 92: the GOG, Epic and
+  // and the runner auth flows below). A scheduled survivor, deleted by Phase 92.2 (moved 92 -> 92.2): the GOG, Epic and
   // Amazon sign-in flows still drive it, so it does not live with the Humble registration.
   registerLoginWindowSeam(
     deps.services.loginWindowSeam,
@@ -412,7 +412,7 @@ export function registerHandlers(deps: {
     managerDepsFromServices(deps.services)
   )
   // A Humble sign-in completed or a disconnect finished in Rust (94-28, 94-29, D-24): the signed-in view and the TS sign-in
-  // probe state (the fence and the outcome map) follow through one ordered frame until Phase 92 ports the probe pass.
+  // probe state (the fence and the outcome map) follow through one ordered frame until Phase 92.2 ports the probe pass.
   registerHumbleSignInView(ipc, deps.services.signInProbe.outcomes)
   // A Rust Steam install's progress (90.1-20, Pitfall 1): re-emitted on the sidecar bus so the download manager's stall
   // watchdog re-arms during a Rust install, until Phase 93 ports the watchdog. Synchronous; no timer or handle.
@@ -423,7 +423,7 @@ export function registerHandlers(deps: {
   registerEngineDeadlineFired(ipc)
   // The Rust launch crate's ManagerHooks (88.2-20, 88.3-08, D-26): it asks a manager for a game's title, to remove a game
   // whose folder is gone and, for the launch funnel, the eight funnel ops, over `launchManagerCall`. Leaves with the
-  // managers in 92.
+  // managers in 92.2 (D-16; moved 92 -> 92.2).
   registerLaunchManagerHooks(ipc, {
     libraryManagers: deps.services.managers.library,
     launchHooks: deps.services.managers.launchHooks,

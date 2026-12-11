@@ -44,7 +44,7 @@ const SANCTIONED: Readonly<Record<string, number>> = Object.freeze({
   // 94-29 (D-24): the Humble signed-in view, a write-through mirror of Rust's sign-in flag so the synchronous
   // `isLoggedIn` read of the sign-in probe pass stays synchronous (the `selectionView.ts` precedent above). It is one
   // process-lifetime boolean (a sidecar boot is a process) holding only what Rust sent (the boot seed, then the
-  // `humbleSignInChanged` frames); no timer, no handle. Deleted in Phase 92 with the sign-in probe pass.
+  // `humbleSignInChanged` frames); no timer, no handle. Deleted in Phase 92.2 with the sign-in probe pass.
   'src/backend/humbleshortcuts/humbleSignIn.ts': 1
 })
 

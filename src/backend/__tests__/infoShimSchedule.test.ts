@@ -8,7 +8,7 @@
  *
  * `deletedBy` is the phase that deletes the row: the largest owning phase among its callers by the
  * ROADMAP goals (88 launch and gamedetails, 89/90 Steam, 91 Epic, 92 GOG/Amazon/sideload, 94
- * shortcuts, 98 shell), an integer in 87..99.
+ * shortcuts, 98 shell), an integer in 87..99, or (92-02, D-20) a roadmap-declared sub-phase of one: 92.1 (GOG) or 92.2 (Amazon and sideload).
  *
  * The discovered set is every exported function in non-test src/backend/info/ plus the function
  * holding every `requestRustInvoke(RUST_INFO_<X>` call site outside src/backend/info/. It must equal
@@ -112,7 +112,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
       // 90.2-24: the bridge branch of the router's Play writes the recent game Rust does not (a handed-off launch).
       'src/backend/storeManagers/steam/bridge/bridgeLaunchRoute.ts'
     ],
-    deletedBy: 92
+    deletedBy: 92.2
   },
   // 86-11, per-game overrides: four one-call shims over `gamelib-info` `overrides`. Every function
   // answers a Promise now, so the two callers gained an `await` (Pitfall 9): `getGameInfo` awaits
@@ -185,8 +185,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
   // 86-18, GOG discounts: a RESOLVER (D-24), not a shim. The catalog fetch is Rust; the one input
   // Rust cannot gather is the GOG access token, which needs the `gogdl` child process, so the
   // resolver reads it (`const token`, only when a flag asks for the account filters) and makes the
-  // one call. `getGogDiscounts` stays TS-registered for that reason, and phase 92 ports GOG's
-  // `gogdl` auth, after which Rust reads the token itself and the registration goes native.
+  // one call. `getGogDiscounts` stays TS-registered for that reason, and phase 92.1 ports GOG's
+  // `gogdl` auth (moved 92 -> 92.1), after which Rust reads the token itself and the registration goes native.
   {
     name: 'getGogDiscounts',
     file: 'src/backend/info/discounts.ts',
@@ -194,13 +194,13 @@ const SCHEDULE: readonly ScheduleRow[] = [
     inputs: ['token'],
     channel: 'RUST_INFO_GOG_DISCOUNTS',
     callers: ['src/backend/sidecar/enrichmentFlowRegistration.ts'],
-    deletedBy: 92
+    deletedBy: 92.1
   },
   // 86-19, the CrossOver rating map: a RESOLVER (D-24), not a shim. The index fetch, its bounds, the
   // cache, the back-off and the lookups are Rust; the one input Rust cannot gather is the library's game
   // list, which lives in every library manager's memory, so the resolver reads it (`const games`) and
   // makes the one call. `getCrossoverIndex` stays TS-registered for that reason (and in main.rs's
-  // LONG_RUNNING_CHANNELS); phase 92 ports the last library manager (GOG/Amazon/sideload), after which
+  // LONG_RUNNING_CHANNELS); phase 92.2 ports the last library manager (Amazon/sideload; GOG is 92.1), after which
   // Rust holds the library itself and the registration goes native.
   {
     name: 'getCrossoverIndex',
@@ -209,13 +209,13 @@ const SCHEDULE: readonly ScheduleRow[] = [
     inputs: ['games'],
     channel: 'RUST_INFO_CROSSOVER_RATING_MAP',
     callers: ['src/backend/sidecar/enrichmentFlowRegistration.ts'],
-    deletedBy: 92
+    deletedBy: 92.2
   },
   // 86-23, wiki game info and umu. Both functions live in `info/wiki.ts`, and `callers` is per
   // FILE, so each row lists every importer: `resolveLaunchUmuId`, the best-effort helper the GOG, Epic and
   // Amazon store managers call for the Linux launch GAMEID (86-27, WR-41), and `utils.ts` (`clearCache`'s
   // wiki cache clear). `getUmuId` is a one-call shim; its callers are the last library managers to port,
-  // so phase 92 deletes it. `clearWikiGameInfoCache` is a one-call shim behind `clearCache`, a synchronous
+  // so phase 92.2 deletes it (moved 92 -> 92.2; `storeManagerCommon/umuGameId.ts` is its one caller). `clearWikiGameInfoCache` is a one-call shim behind `clearCache`, a synchronous
   // function in `utils.ts` that the shell-files, GOG, Nile and Legendary paths call; phase 98 (shell)
   // deletes it. Phase 94 plan 24 deleted the third row, the `getWikiGameInfo` resolver: the Rust
   // shortcuts crate reaches the wiki lookup in-process through the shell's `WikiLookup`.
@@ -225,7 +225,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_INFO_UMU_GET',
     callers: WIKI_CALLERS,
-    deletedBy: 92
+    deletedBy: 92.2
   },
   {
     name: 'clearWikiGameInfoCache',

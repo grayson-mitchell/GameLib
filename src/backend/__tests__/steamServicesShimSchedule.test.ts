@@ -130,8 +130,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'listener',
     name: 'registerSteamSignInChangedListener',
     file: `${SESSION_DIR}/signInFrames.ts`,
-    why: 'the sign-in-probe-state row flips at 94 (82 table, A7): the Rust sign-in changes reach the TS probe state through one ordered frame until its owner ports',
-    deletedBy: 94
+    why: 'the sign-in-probe-state row flips at 92.2 (82 table, amended 2026-12-11): the Rust sign-in changes reach the TS probe state through one ordered frame until its owner ports',
+    deletedBy: 92.2
   },
   // 90.1-20 (Headline 4, Pitfall 1): a Rust install's progress reaches the TS stall watchdog's bus.
   {

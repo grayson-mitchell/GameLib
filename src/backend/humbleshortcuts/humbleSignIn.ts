@@ -12,7 +12,7 @@ import type { IpcRegistry } from 'backend/sidecar/ipcRegistry'
 /**
  * The sidecar's seam to Rust's Humble sign-in owner (Phase 94, 94-29, D-24). Rust owns the signed-in flag, the
  * epoch fence and the verdict (`gamelib-humble`'s `user::sign_in`); the TypeScript sign-in probe pass, which
- * owns the five stores' shared outcome map, still needs three things from it until Phase 92 ports the pass:
+ * owns the five stores' shared outcome map, still needs three things from it until Phase 92.2 ports the pass (moved 92 -> 92.2):
  *
  * - {@link humbleSignInView}: a write-through mirror of Rust's signed-in flag, so the pass's synchronous
  *   `isLoggedIn` read (which decides whether a store is probed at all) stays synchronous. It holds only what
@@ -32,7 +32,7 @@ import type { IpcRegistry } from 'backend/sidecar/ipcRegistry'
  *
  * Sidecar exit contract: the view is one module boolean (a sidecar boot is a process), holding only what Rust
  * sent: no timer, watcher, socket or child, nothing to unref() and no in-flight work at load. The seed and the
- * probe are single `rustInvoke` calls on the transport's own (unref'd, bounded) timer. Deleted in Phase 92 with
+ * probe are single `rustInvoke` calls on the transport's own (unref'd, bounded) timer. Deleted in Phase 92.2 with
  * the sign-in probe pass.
  */
 

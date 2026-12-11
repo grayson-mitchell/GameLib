@@ -15,7 +15,7 @@
  * SCOPE -- exactly two directories plus one single file, and why:
  * `src/backend/storeManagers` and `src/backend/login` are swept in full.
  * Phase 94 Plan 04 (D-03) added `src/backend/login` as a root: the seam left the humble
- * root for it (a scheduled survivor, deleted by Phase 92), so the sweep follows it. Its own
+ * root for it (a scheduled survivor, deleted by Phase 92.2), so the sweep follows it. Its own
  * per-root vacuity control below finds `getLoginWindowSeamOrThrow` in the moved file. The humble
  * root was dropped by Phase 94 Plan 30 with the deletion of `src/backend/humble` (a grep over a missing directory
  * fails that root's vacuity control; the login and storeManagers roots keep the sweep). `src/backend/sidecar`

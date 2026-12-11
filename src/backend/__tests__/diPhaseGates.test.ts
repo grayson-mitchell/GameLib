@@ -421,7 +421,7 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     // Phase 90 Plan 18: 20 -> 19. storeManagers/steam/authTrigger.ts was deleted (the gate and the grant are Rust's;
     // the slot is session/authTriggerShim.ts, which holds no state).
     // Phase 94 Plan 30: 19 -> 14. humble/classify.ts, library.ts, secretStore.ts, syncFence.ts and user.ts were deleted
-    // with src/backend/humble/ (the Humble library, session and secret are Rust's); loginWindowSeam.ts stays (92).
+    // with src/backend/humble/ (the Humble library, session and secret are Rust's); loginWindowSeam.ts stays (92.2).
     expect(OWNED_66_3).toHaveLength(14)
     const root = join(BACKEND, '..', '..')
     const sanctioned = [

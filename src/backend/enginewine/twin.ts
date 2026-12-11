@@ -4,14 +4,14 @@
  * `gamelib-engine` owns these in Rust (`key::engine_key_for`, `config::is_writable_engine_override`,
  * `config::import_engine_settings`, `game_engine::per_game_bottle_name_for` and
  * `game_engine::per_game_bottle_name`). They stay here because TS callers still run them synchronously:
- * the launch paths (`launcher.ts` and the five `games.ts`, until Phase 92 moves them to Rust) and the
+ * the launch paths (`launcher.ts` and the five `games.ts`, until Phase 92.2 moves them to Rust; the GOG ones leave in 92.1) and the
  * settings and install flows' engine-override validation (until Phase 98 moves the config). A synchronous
  * call cannot become an async `requestRustInvoke` shim without rewriting those callers, so the helpers
  * live in this one file, once (never a second TS copy), and `twinVectors.test.ts` replays the shared
  * `engine_twin.json` vectors against it while `twin_vectors.rs` replays the same file against Rust.
  *
  * Deleting phases (the schedule in `engineWineShimSchedule.test.ts`): `engineKeyFor` goes with its launch
- * callers in Phase 92; `isWritableEngineOverride`, `importEngineSettings` and `getPerGameBottleNameFor` go
+ * callers in Phase 92.2 (gog's in 92.1); `isWritableEngineOverride`, `importEngineSettings` and `getPerGameBottleNameFor` go
  * with the settings and install flows in Phase 98. `perGameBottleName` is the naming rule the two bottle
  * functions share; it is private as of 87-56c, when the engine TS that called it was deleted.
  *

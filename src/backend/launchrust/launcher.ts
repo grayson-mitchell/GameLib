@@ -33,7 +33,7 @@ import { launchRun } from './funnel'
 import type { LaunchRunRequest } from './funnel'
 
 /**
- * The `Launcher` the TypeScript managers call until 91 and 92 (Phase 88.3, 88.3-16, D-01, D-25): every member is a scheduled
+ * The `Launcher` the TypeScript managers call until 91, 92.1 and 92.2 (Phase 88.3, 88.3-16, D-01, D-25): every member is a scheduled
  * Rust shim or the 88.1 prepare adapter over shims, so the module holds no launch logic. It was `createLauncher` in
  * `backend/launcher.ts`, which was the TS funnel body until the Rust funnel took every Play (88.3-10); what is left of that
  * file is test-facing and is deleted in 88.3-17.

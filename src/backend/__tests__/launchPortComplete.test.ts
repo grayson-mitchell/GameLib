@@ -187,7 +187,7 @@ const KNOWN_FIX_SURVIVOR_FILES = [
 
 /**
  * The phases that may delete a known-fix survivor (88-16, D-25): 88.1 (the launch step moves into Rust), 92 (the
- * managers' own phase), 93 (the download manager) and 97 (the Steam bridge and its TS known-fix application). None is
+ * managers' own phase, or its sub-phases 92.1 and 92.2), 93 (the download manager) and 97 (the Steam bridge and its TS known-fix application). None is
  * 88, so nothing the sub-phase 88 ports leaves a survivor due inside it.
  */
 const KNOWN_FIX_DELETED_BY: ReadonlySet<number> = withDeclaredSubphases(
@@ -456,7 +456,7 @@ const BUILDERS_SURVIVOR_FILES = [
  * The interim glue 88.1 leaves, a named table with the phase that deletes each name (88.1-19, ROADMAP 88.1 SC3, and
  * 88 verification warning W-5). These are not schedule rows: they are adapters and reply settlers around the shims, not
  * shims themselves. `launchAdapters.ts` gathers the TS-only facts, makes the one shim call and applies the writes the
- * reply carries (the launch log, the wine self-heal's settings); the three launchers' own `launch()` leave in 92, the
+ * reply carries (the launch log, the wine self-heal's settings); the three launchers' own `launch()` leave in 92.1 (gog) and 92.2 (nile and sideload), the
  * Steam bottle provisioning behind `checkWineBeforeLaunch` in 96. `knownFixLaunchReply.ts` turns a rejected known-fix
  * reply into the warning the TS used to log, for the Steam bridge, which leaves in 97.
  */
@@ -464,17 +464,17 @@ const INTERIM_GLUE: readonly SurvivorRow[] = [
   {
     file: 'src/backend/launchAdapters.ts',
     name: 'writeLaunchLog',
-    deletedBy: 92
+    deletedBy: 92.2
   },
   {
     file: 'src/backend/launchAdapters.ts',
     name: 'prepareLaunch',
-    deletedBy: 92
+    deletedBy: 92.2
   },
   {
     file: 'src/backend/launchAdapters.ts',
     name: 'prepareWineLaunch',
-    deletedBy: 92
+    deletedBy: 92.2
   },
   {
     file: 'src/backend/launchAdapters.ts',
@@ -504,7 +504,7 @@ const INTERIM_GLUE_FILES = [
   'src/backend/knownFixLaunchReply.ts'
 ] as const
 
-/** The phases that may delete an interim glue name: the launchers (92), the Steam bottle provisioning (96), the bridge (97). */
+/** The phases that may delete an interim glue name: the launchers (92, or its sub-phases 92.1 and 92.2), the Steam bottle provisioning (96), the bridge (97). */
 const INTERIM_GLUE_DELETED_BY: ReadonlySet<number> = withDeclaredSubphases(
   [92, 96, 97],
   roadmapText()
@@ -571,7 +571,11 @@ describe('buildersSurvivors', () => {
       code
     })
     const [adapters, reply] = INTERIM_GLUE_FILES
-    const glue = (file: string, name: string, deletedBy = 92): SurvivorRow => ({
+    const glue = (
+      file: string,
+      name: string,
+      deletedBy = 92.1
+    ): SurvivorRow => ({
       file,
       name,
       deletedBy
@@ -1194,7 +1198,7 @@ const LAUNCH_GLUE: readonly GlueRow[] = [
   {
     file: 'src/backend/launchrust/funnelHooks.ts',
     exports: ['answerFunnelHook'],
-    deletedBy: 92,
+    deletedBy: 92.2,
     reason:
       'Answers the eight ManagerHooks ops the Rust funnel sends back for the managers that are still TypeScript; it leaves when the three launchers move out of TypeScript.'
   },
@@ -1210,7 +1214,7 @@ const LAUNCH_GLUE: readonly GlueRow[] = [
   {
     file: 'src/backend/launchAdapters.ts',
     exports: ['writeLaunchLog', 'prepareLaunch', 'prepareWineLaunch'],
-    deletedBy: 92,
+    deletedBy: 92.2,
     reason:
       'Gathers the TS-only facts, makes the one prepare shim call and applies the writes the reply carries (the launch log, the wine self-heal settings); the three launchers own it until their launch() moves.'
   },
@@ -1229,9 +1233,9 @@ const LAUNCH_GLUE: readonly GlueRow[] = [
       'settleKnownFixEnv',
       'settleVerifyPrefixReply'
     ],
-    deletedBy: 92,
+    deletedBy: 92.2,
     reason:
-      'Narrows the builder shims answers (an env map, a word list, the prefix check) before a manager spreads them; the managers that spread them leave in 92.'
+      'Narrows the builder shims answers (an env map, a word list, the prefix check) before a manager spreads them; the managers that spread them leave in 92.2 (moved 92 -> 92.2).'
   },
   {
     file: 'src/backend/launchBuilderReply.ts',
@@ -1254,9 +1258,9 @@ const LAUNCH_GLUE: readonly GlueRow[] = [
   {
     file: 'src/backend/launchEngineStep.ts',
     exports: ['runLaunchEngineStep', 'launchSettingsFor'],
-    deletedBy: 92,
+    deletedBy: 92.2,
     reason:
-      'Narrows the engine step answer and overlays the running launch engine on the stored settings; the GOG and Amazon setup and the managers launch() call it until 92.'
+      'Narrows the engine step answer and overlays the running launch engine on the stored settings; the GOG and Amazon setup and the managers launch() call it until 92.2 (moved 92 -> 92.2). Flag F-L: `legendaryRouterGame.ts` (98) also calls `launchSettingsFor`, so the 92.2 planner owes a decision.'
   }
 ]
 
@@ -1280,7 +1284,7 @@ const LAUNCH_GLUE_ONLY_FILES: readonly string[] = LAUNCH_GLUE_FILES.filter(
 )
 
 /**
- * The phases that may delete launch glue: the managers (92), the bottle lifecycle (96), the bridge (97), the deep link and
+ * The phases that may delete launch glue: the managers (92, or its sub-phases 92.1 and 92.2), the bottle lifecycle (96), the bridge (97), the deep link and
  * `frontendReady` (98). 90.2-25: 90.2 left the set with its one glue row, the Steam dispatch's flights glue.
  */
 const LAUNCH_GLUE_DELETED_BY: ReadonlySet<number> = withDeclaredSubphases(
@@ -1472,7 +1476,7 @@ describe('launchSurvivors', () => {
     const glue = (file: string, exports: string[]): GlueRow => ({
       file,
       exports,
-      deletedBy: 92,
+      deletedBy: 92.1,
       reason: 'a planted reason that is long enough to count as one'
     })
 

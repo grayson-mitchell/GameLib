@@ -9,7 +9,7 @@ import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
  * its own try/catch: a failed recompute is a warning, never a failed refresh.
  *
  * Sidecar exit contract: a single `rustInvoke` call on the transport's own (unref'd, bounded) timer, no handle
- * of its own. Deleted in Phase 92, when Rust holds the Steam library and runs the recompute itself.
+ * of its own. Deleted in Phase 92.2 (moved 92 -> 92.2), when Rust holds the Steam library and runs the recompute itself.
  */
 export function recomputeHumbleOwnership(
   deps: RustInvokeDeps

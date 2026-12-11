@@ -3,8 +3,8 @@
  * `LoginWindowSeam` and the one call site of the slot's `install()` in the repo (T-34.4.1-10).
  *
  * Moved verbatim out of `humbleLoginFlowRegistration.ts` (Phase 34.4.1 Plan 02, D-01/D-02/D-04/
- * D-07/D-08, REQ-34.4.1-02/-13). A scheduled survivor, deleted by Phase 92: the GOG, Epic and
- * Amazon sign-in flows still drive the seam until the last OAuth flows port in 92, while the
+ * D-07/D-08, REQ-34.4.1-02/-13). A scheduled survivor, deleted by Phase 92.2 (moved 92 -> 92.2): the GOG, Epic and
+ * Amazon sign-in flows still drive the seam until the last OAuth flows port in 92.2, while the
  * Humble login registration beside it goes with the Humble TypeScript in 94. The install must not
  * die with the Humble registration, so it lives here, in a registration of its own that
  * `handlers.ts` calls before any registration that reads the slot (T-94-07).

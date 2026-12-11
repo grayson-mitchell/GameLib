@@ -30,7 +30,7 @@ import { settleEnvMap } from './launchBuilderReply'
  * rotator until 88.3), runs the TypeScript store-setup hook between the two wine halves, and maps the reply to the
  * return shape the managers read.
  *
- * Deleted when the managers' launch leaves TypeScript (91 and 92), or when 88.3's `ManagerHooks` takes the hook seam
+ * Deleted when the managers' launch leaves TypeScript (91, 92.1 and 92.2), or when 88.3's `ManagerHooks` takes the hook seam
  * (D-26). The schedule in `engineWineShimSchedule.test.ts` pins the shims these call.
  */
 

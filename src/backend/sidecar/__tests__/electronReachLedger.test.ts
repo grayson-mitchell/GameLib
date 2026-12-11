@@ -607,7 +607,7 @@ describe('electronReachLedger (Phase 34.2 Plan 11 — REQ-34.2-03, gap #3 / WR-0
       // Phase 94 Plan 30: the three `src/backend/humble/` edges (user.ts, adapter.ts, expirationAlerts.ts) died with the
       // directory (the Humble services are Rust's); the visited-files floor below is untouched (about 522 visited files).
       // Phase 94 Plan 04 (D-03): userAgent.ts moved from src/backend/humble to src/backend/login (a
-      // scheduled survivor, deleted by 92); the same edge, so the same anti-vacuity protection.
+      // scheduled survivor, deleted by 92.2); the same edge, so the same anti-vacuity protection.
       'src/backend/login/userAgent.ts',
       // Phase 34.4.1 Plan 06 (D-08): no new edge was added here -- the
       // measurement confirmed humbleLoginFlowRegistration.ts and

@@ -1158,7 +1158,7 @@ export const RUST_INFO_ANTICHEAT_DOWNLOAD = 'info_anticheat_download' as const
  * Phase 86 (SVC-01, 86-18): the GOG catalog discounts, served by `gamelib-info` `discounts`. Args
  * `{ locale: { countryCode, locale, currencyCode }, hideOwned, wishlistOnly, token }`, where `token`
  * is the GOG access token the caller collected (or `null`): it comes from the `gogdl` child process,
- * which stays TypeScript until phase 92 (D-24), and is used for the one call only, never logged.
+ * which stays TypeScript until phase 92.1 (D-24; moved 92 -> 92.1), and is used for the one call only, never logged.
  * Resolves the product list as the catalog sent it, pages 1 to 30 merged in page order and
  * deduplicated by id; rejects with the text of what failed (`Request failed with status code 500`).
  * A flag with a `null` token resets both flags in Rust, as the TS did.

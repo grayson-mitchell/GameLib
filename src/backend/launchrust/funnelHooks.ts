@@ -16,7 +16,7 @@ import type { StoreManagers, Stores } from 'backend/services/types'
  * (`runLaunchEventCallback`) made the same call. `registerLaunchManagerHooks` validates the frame at the sidecar boundary
  * and hands every op but 88.2's `game_title` and `force_uninstall` here, where the frame is validated once more.
  *
- * Interim glue: it is deleted with the managers' move out of TypeScript (91 and 92).
+ * Interim glue: it is deleted with the managers' move out of TypeScript (91, 92.1 and 92.2; the hooks answer itself goes in 92.2).
  *
  * What may cross back into Rust is a fixed shape: the facts, `{ launched, rotated }`, or a boolean. A manager error is never
  * answered as text. The TS-only error lines (an exception from `launch()`, a saves sync that threw) are written here, where

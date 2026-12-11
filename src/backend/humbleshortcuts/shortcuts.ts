@@ -20,14 +20,14 @@ import type { RustInvokeDeps } from '../host/rustInvokeDeps'
  * The scheduled resolvers of the desktop and Steam shortcut services (Phase 94, SVC-05, 86 D-24).
  *
  * A resolver is the one shape a caller of a Rust-owned service keeps in TypeScript while the game's data is
- * still TypeScript's (Phases 89 to 92 port the library managers): it gathers the inputs only TypeScript holds
+ * still TypeScript's (Phases 89 to 92.2 port the library managers): it gathers the inputs only TypeScript holds
  * (the game's title, app name, runner, art, install path and store executable, the GOG product-API icon, the
  * shortcut settings, and whether the store can add a Steam shortcut) as `const` declarations, then makes exactly
  * one typed `requestRustInvoke` call and returns it. `humbleShortcutsShimSchedule.test.ts` pins that shape, its
  * channel and the phase that deletes it, so none can grow a second call or a branch.
  *
  * Two families live here, both over `gamelib-shortcuts` and each deleted with the last store whose game data is
- * TypeScript (92):
+ * TypeScript (92.2):
  * - the renderer's channels, `resolveShortcutsExists`, `resolveAddShortcut`, `resolveRemoveShortcut`,
  *   `resolveAddToSteam`, `resolveRemoveFromSteam` and `resolveIsAddedToSteam`, registered by
  *   `sidecar/shortcutsResolvers.ts`. Add and remove ask Rust to raise the result notification (`notify: true`)
