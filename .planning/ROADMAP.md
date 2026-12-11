@@ -2357,7 +2357,7 @@ Plans:
   1. The bottled-Steam setup, install route, launch and uninstall run in Rust and match the TS goldens, with no widening of the route
   2. The bottled-Steam TypeScript scheduled for 96 is deleted or reduced to shims tagged with its last caller's phase
 
-**Plans:** 19/19 plans executed
+**Plans:** 19/19 plans executed, plus 1 gap-closure plan (2026-12-12, UAT gaps G-96.3-1 and G-96.3-2; UAT test 3's route narrowing is a deferred todo, not a gap)
 
 Plans:
 **Wave 1**
@@ -2416,6 +2416,9 @@ Plans:
 
 **Wave 19** *(blocked on Wave 18 completion)*
 - [x] 96.3-19-PLAN.md — The 96.3 row census, the bottled tag floors, the narrowing todo, the battery and the validation map
+
+**Gap closure, wave 1** *(2026-12-12)*
+- [ ] 96.3-20-PLAN.md — Gaps G-96.3-1 (WR-03) and G-96.3-2 (WR-01): `steamBottleStatus` derives `provisioned` from readiness and heals the row; the CR-01 shared-bottle refusal ignores case
 
 ### Phase 96.4: Bridge launch cutover, TS deletion and live gate (INSERTED)
 
