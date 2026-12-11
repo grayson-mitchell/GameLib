@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "96.2"
 current_phase_name: Bridge launch session in Rust
 status: executing
-stopped_at: Completed 96.2-19-PLAN.md
-last_updated: "2026-12-11T00:58:53.487Z"
+stopped_at: Completed 96.2-20-PLAN.md
+last_updated: "2026-12-11T01:10:16.282Z"
 last_activity: 2026-12-11
 last_activity_desc: Phase 96.2 execution started
-state_head: 666151f1c593df5b20c2b63d7d70c66f3b00664e
+state_head: 7168b7d49080736fba0f86d91810e22b2c3c82a7
 progress:
   total_phases: 37
   completed_phases: 26
   total_plans: 632
-  completed_plans: 621
+  completed_plans: 622
   percent: 70
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 96.2 (Bridge launch session in Rust) — EXECUTING
-Plan: 20 of 23
+Plan: 21 of 23
 Status: Ready to execute
 Last activity: 2026-12-11 — Phase 96.2 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 70%)
@@ -874,6 +874,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 96.2 P17 | 30min | 2 tasks | 16 files |
 | Phase 96.2 P18 | 35min | 2 tasks | 31 files |
 | Phase 96.2 P19 | 25min | 2 tasks | 8 files |
+| Phase 96.2 P20 | 25min | 2 tasks | 20 files |
 
 ## Accumulated Context
 
@@ -2088,6 +2089,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 96.2]: 96.2-17: the launch secret leaves the ensure reply at the serializer (EnsureAnswer::to_json), not in ensure_op; the redist shim and narrower were deleted with their only caller; containedWrite.ts and a slim bridgeConfig.ts (BRIDGE_CONFIG_FILENAME) survive for their importers
 - [Phase 96.2]: 96.2-18: a bad-args rejection of steambridge_session_phase reads as null like 'no session'; no reader needs to tell them apart (non-Steam ids are never asked, other rejections log their category word)
 - [Phase 96.2]: 96.2-18: readers that need only wine-bin hints use the sync steamWineBinHints, not the async steamEngineFacts, so no Rust phase call is wasted
+- [Phase 96.2]: 96.2-20: steambridgeHelperStop and parseHelperStopReply deleted with onBridgeLaunchDeadline (their last caller); the helper_stop channel keeps no TS caller until 96.4
 
 ### Pending Todos
 
@@ -2541,8 +2543,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-11T00:58:36.919Z
-Stopped at: Completed 96.2-19-PLAN.md
+Last session: 2026-12-11T01:10:00.069Z
+Stopped at: Completed 96.2-20-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
