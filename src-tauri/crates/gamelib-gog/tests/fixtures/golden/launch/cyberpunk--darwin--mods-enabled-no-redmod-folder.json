@@ -1,0 +1,295 @@
+{
+  "family": "launch",
+  "case": "cyberpunk--darwin--mods-enabled-no-redmod-folder",
+  "platform": "darwin",
+  "entry": "answerFunnelHook launch",
+  "input": {
+    "launch": {},
+    "game": {
+      "appName": "1423049311",
+      "title": "Cyberpunk 2077",
+      "platform": "windows",
+      "cyberpunk": {
+        "modsEnabled": true,
+        "modsToLoad": [
+          "modA"
+        ]
+      }
+    },
+    "gameSettings": {
+      "wineVersion": {
+        "bin": "/opt/oracle-wine/crossover/bin/wine",
+        "name": "CrossOver 24",
+        "type": "crossover"
+      }
+    },
+    "settings": {},
+    "user": false,
+    "launcher": {
+      "prepareWineLaunch": {
+        "success": true,
+        "envVars": {
+          "WINEPREFIX": "/opt/oracle-prefix"
+        }
+      }
+    }
+  },
+  "reply": [
+    {
+      "source": "synthetic",
+      "chunks": [],
+      "exit": {
+        "code": 0,
+        "signal": null
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "--auth-config-path",
+        "<HOME>/Library/Application Support/GameLib/gog_store/auth.json",
+        "launch",
+        "<HOME>/Games/Cyberpunk 2077",
+        "1597316373",
+        "--wine",
+        "/opt/oracle-wine/crossover/bin/wine",
+        "--platform",
+        "windows"
+      ],
+      "runner": {
+        "name": "gog",
+        "bin": "gogdl",
+        "dir": "<BIN>/<ARCH>/darwin/gogdl",
+        "logPrefix": "Gog"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "game",
+            "appName": "1423049311",
+            "runner": "gog",
+            "type": "launch"
+          },
+          "disabled": false,
+          "rotate": true
+        },
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "gog"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "env": [
+        [
+          "WINEPREFIX",
+          "/opt/oracle-prefix"
+        ],
+        [
+          "GOGDL_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "wrappers": [],
+      "logMessagePrefix": "Launching Cyberpunk 2077",
+      "abortId": "1423049311",
+      "spawnClass": "game"
+    }
+  ],
+  "delivered": [
+    []
+  ],
+  "result": {
+    "returned": {
+      "launched": true,
+      "rotated": true
+    },
+    "execResults": [
+      {
+        "stdout": "",
+        "stderr": "",
+        "fullCommand": "<REDACTED_BY_RUST>"
+      }
+    ]
+  },
+  "rust": [
+    [
+      "engine_launch_settings_get",
+      [
+        {
+          "key": "gog:1423049311",
+          "stored": {
+            "wineVersion": {
+              "bin": "/opt/oracle-wine/crossover/bin/wine",
+              "name": "CrossOver 24",
+              "type": "crossover"
+            }
+          }
+        }
+      ]
+    ],
+    [
+      "knownfix_launch_overrides",
+      [
+        {
+          "appName": "1423049311",
+          "runner": "gog",
+          "installPath": "<HOME>/Games/Cyberpunk 2077"
+        }
+      ]
+    ]
+  ],
+  "threw": null,
+  "replyNote": "synthetic gogdl launch answer (D-05): the game exits cleanly; 92-07 owns the real launch capture",
+  "launcherCalls": [
+    {
+      "step": "prepareLaunch",
+      "args": {
+        "gameSettings": {
+          "wineVersion": {
+            "bin": "/opt/oracle-wine/crossover/bin/wine",
+            "name": "CrossOver 24",
+            "type": "crossover"
+          }
+        },
+        "logWriter": {
+          "kind": "game",
+          "appName": "1423049311",
+          "runner": "gog",
+          "type": "launch"
+        },
+        "gameInfo": {
+          "runner": "gog",
+          "app_name": "1423049311",
+          "title": "Cyberpunk 2077",
+          "art_cover": "",
+          "art_square": "",
+          "folder_name": "Cyberpunk 2077",
+          "install": {
+            "platform": "windows",
+            "install_path": "<HOME>/Games/Cyberpunk 2077",
+            "appName": "1423049311",
+            "executable": "",
+            "install_size": "1 GB",
+            "is_dlc": false,
+            "version": "1.0",
+            "language": "en-US",
+            "buildId": "1000",
+            "installedDLCs": [],
+            "installedWithDLCs": false,
+            "cyberpunk": {
+              "modsEnabled": true,
+              "modsToLoad": [
+                "modA"
+              ]
+            }
+          },
+          "is_installed": true,
+          "canRunOffline": false
+        }
+      }
+    },
+    {
+      "step": "setupWrapperEnvVars",
+      "args": {
+        "wrapperEnv": {
+          "appName": "1423049311",
+          "appRunner": "gog"
+        }
+      }
+    },
+    {
+      "step": "setupEnvVars",
+      "args": {
+        "gameSettings": {
+          "wineVersion": {
+            "bin": "/opt/oracle-wine/crossover/bin/wine",
+            "name": "CrossOver 24",
+            "type": "crossover"
+          }
+        },
+        "installPath": "<HOME>/Games/Cyberpunk 2077"
+      }
+    },
+    {
+      "step": "getKnownFixesEnvVariables",
+      "args": {
+        "appName": "1423049311",
+        "runner": "gog"
+      }
+    },
+    {
+      "step": "setupWrappers",
+      "args": {
+        "gameSettings": {
+          "wineVersion": {
+            "bin": "/opt/oracle-wine/crossover/bin/wine",
+            "name": "CrossOver 24",
+            "type": "crossover"
+          }
+        }
+      }
+    },
+    {
+      "step": "prepareWineLaunch",
+      "args": {
+        "game": {
+          "appName": "1423049311",
+          "runner": "gog"
+        },
+        "logWriter": {
+          "kind": "game",
+          "appName": "1423049311",
+          "runner": "gog",
+          "type": "launch"
+        }
+      }
+    }
+  ],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "comet": {
+    "spawn": null,
+    "lines": [],
+    "unregister": false,
+    "kill": false,
+    "writer": {
+      "runner": "comet"
+    }
+  },
+  "statusUpdates": [
+    {
+      "appName": "1423049311",
+      "runner": "gog",
+      "status": "playing"
+    }
+  ],
+  "dialogs": [],
+  "bus": [],
+  "logs": [
+    {
+      "step": 8,
+      "level": "error",
+      "prefix": "Gog",
+      "text": "Unable to start modded game"
+    }
+  ],
+  "writerLines": [],
+  "storeWrites": [],
+  "timeline": [
+    "rust engine_launch_settings_get",
+    "launcher.prepareLaunch",
+    "rust knownfix_launch_overrides",
+    "launcher.setupWrapperEnvVars",
+    "launcher.setupEnvVars",
+    "launcher.getKnownFixesEnvVariables",
+    "launcher.setupWrappers",
+    "launcher.prepareWineLaunch",
+    "frontend gameStatusUpdate playing",
+    "runner launch",
+    "flushLogForwarder"
+  ]
+}

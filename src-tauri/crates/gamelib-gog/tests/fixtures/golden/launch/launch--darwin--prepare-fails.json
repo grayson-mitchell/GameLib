@@ -1,0 +1,123 @@
+{
+  "family": "launch",
+  "case": "launch--darwin--prepare-fails",
+  "platform": "darwin",
+  "entry": "answerFunnelHook launch",
+  "input": {
+    "launch": {},
+    "game": {
+      "platform": "osx"
+    },
+    "gameSettings": {},
+    "settings": {},
+    "user": false,
+    "launcher": {
+      "prepareLaunch": {
+        "success": false,
+        "failureReason": "synthetic: the prepare step refused"
+      }
+    }
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": {
+      "launched": false,
+      "rotated": true
+    },
+    "execResults": []
+  },
+  "rust": [
+    [
+      "engine_launch_settings_get",
+      [
+        {
+          "key": "gog:1000000001",
+          "stored": {}
+        }
+      ]
+    ]
+  ],
+  "threw": null,
+  "replyNote": "synthetic gogdl launch answer (D-05): the game exits cleanly; 92-07 owns the real launch capture",
+  "launcherCalls": [
+    {
+      "step": "prepareLaunch",
+      "args": {
+        "gameSettings": {},
+        "logWriter": {
+          "kind": "game",
+          "appName": "1000000001",
+          "runner": "gog",
+          "type": "launch"
+        },
+        "gameInfo": {
+          "runner": "gog",
+          "app_name": "1000000001",
+          "title": "Oracle Quest",
+          "art_cover": "",
+          "art_square": "",
+          "folder_name": "Oracle Quest",
+          "install": {
+            "platform": "osx",
+            "install_path": "<HOME>/Games/Oracle Quest",
+            "appName": "1000000001",
+            "executable": "",
+            "install_size": "1 GB",
+            "is_dlc": false,
+            "version": "1.0",
+            "language": "en-US",
+            "buildId": "1000",
+            "installedDLCs": [],
+            "installedWithDLCs": false
+          },
+          "is_installed": true,
+          "canRunOffline": false
+        }
+      }
+    }
+  ],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "comet": {
+    "spawn": null,
+    "lines": [],
+    "unregister": false,
+    "kill": false,
+    "writer": null
+  },
+  "statusUpdates": [],
+  "dialogs": [
+    {
+      "title": "Launch aborted",
+      "message": "synthetic: the prepare step refused",
+      "type": "ERROR"
+    }
+  ],
+  "bus": [],
+  "logs": [],
+  "writerLines": [
+    {
+      "target": {
+        "kind": "game",
+        "appName": "1000000001",
+        "runner": "gog",
+        "type": "launch"
+      },
+      "rotate": true,
+      "level": "ERROR",
+      "prefix": "",
+      "text": "Launch aborted: synthetic: the prepare step refused"
+    }
+  ],
+  "storeWrites": [],
+  "timeline": [
+    "rust engine_launch_settings_get",
+    "launcher.prepareLaunch",
+    "writer ERROR Launch aborted: synthetic: the prepare step refused",
+    "appState.raiseMainWindowForInAppDialog",
+    "frontend showDialog Launch aborted",
+    "flushLogForwarder"
+  ]
+}

@@ -1,0 +1,204 @@
+{
+  "family": "launch",
+  "case": "launch--darwin--wine-prepare-fails-without-reason",
+  "platform": "darwin",
+  "entry": "answerFunnelHook launch",
+  "input": {
+    "launch": {},
+    "game": {
+      "platform": "windows"
+    },
+    "gameSettings": {
+      "wineVersion": {
+        "bin": "/opt/oracle-wine/crossover/bin/wine",
+        "name": "CrossOver 24",
+        "type": "crossover"
+      }
+    },
+    "settings": {},
+    "user": false,
+    "launcher": {
+      "prepareWineLaunch": {
+        "success": false
+      }
+    }
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": {
+      "launched": false,
+      "rotated": true
+    },
+    "execResults": []
+  },
+  "rust": [
+    [
+      "engine_launch_settings_get",
+      [
+        {
+          "key": "gog:1000000001",
+          "stored": {
+            "wineVersion": {
+              "bin": "/opt/oracle-wine/crossover/bin/wine",
+              "name": "CrossOver 24",
+              "type": "crossover"
+            }
+          }
+        }
+      ]
+    ],
+    [
+      "knownfix_launch_overrides",
+      [
+        {
+          "appName": "1000000001",
+          "runner": "gog",
+          "installPath": "<HOME>/Games/Oracle Quest"
+        }
+      ]
+    ]
+  ],
+  "threw": null,
+  "replyNote": "synthetic gogdl launch answer (D-05): the game exits cleanly; 92-07 owns the real launch capture",
+  "launcherCalls": [
+    {
+      "step": "prepareLaunch",
+      "args": {
+        "gameSettings": {
+          "wineVersion": {
+            "bin": "/opt/oracle-wine/crossover/bin/wine",
+            "name": "CrossOver 24",
+            "type": "crossover"
+          }
+        },
+        "logWriter": {
+          "kind": "game",
+          "appName": "1000000001",
+          "runner": "gog",
+          "type": "launch"
+        },
+        "gameInfo": {
+          "runner": "gog",
+          "app_name": "1000000001",
+          "title": "Oracle Quest",
+          "art_cover": "",
+          "art_square": "",
+          "folder_name": "Oracle Quest",
+          "install": {
+            "platform": "windows",
+            "install_path": "<HOME>/Games/Oracle Quest",
+            "appName": "1000000001",
+            "executable": "",
+            "install_size": "1 GB",
+            "is_dlc": false,
+            "version": "1.0",
+            "language": "en-US",
+            "buildId": "1000",
+            "installedDLCs": [],
+            "installedWithDLCs": false
+          },
+          "is_installed": true,
+          "canRunOffline": false
+        }
+      }
+    },
+    {
+      "step": "setupWrapperEnvVars",
+      "args": {
+        "wrapperEnv": {
+          "appName": "1000000001",
+          "appRunner": "gog"
+        }
+      }
+    },
+    {
+      "step": "setupEnvVars",
+      "args": {
+        "gameSettings": {
+          "wineVersion": {
+            "bin": "/opt/oracle-wine/crossover/bin/wine",
+            "name": "CrossOver 24",
+            "type": "crossover"
+          }
+        },
+        "installPath": "<HOME>/Games/Oracle Quest"
+      }
+    },
+    {
+      "step": "getKnownFixesEnvVariables",
+      "args": {
+        "appName": "1000000001",
+        "runner": "gog"
+      }
+    },
+    {
+      "step": "setupWrappers",
+      "args": {
+        "gameSettings": {
+          "wineVersion": {
+            "bin": "/opt/oracle-wine/crossover/bin/wine",
+            "name": "CrossOver 24",
+            "type": "crossover"
+          }
+        }
+      }
+    },
+    {
+      "step": "prepareWineLaunch",
+      "args": {
+        "game": {
+          "appName": "1000000001",
+          "runner": "gog"
+        },
+        "logWriter": {
+          "kind": "game",
+          "appName": "1000000001",
+          "runner": "gog",
+          "type": "launch"
+        }
+      }
+    }
+  ],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "comet": {
+    "spawn": null,
+    "lines": [],
+    "unregister": false,
+    "kill": false,
+    "writer": null
+  },
+  "statusUpdates": [],
+  "dialogs": [],
+  "bus": [],
+  "logs": [],
+  "writerLines": [
+    {
+      "target": {
+        "kind": "game",
+        "appName": "1000000001",
+        "runner": "gog",
+        "type": "launch"
+      },
+      "rotate": true,
+      "level": "ERROR",
+      "prefix": "",
+      "text": "Launch aborted: undefined"
+    }
+  ],
+  "storeWrites": [],
+  "timeline": [
+    "rust engine_launch_settings_get",
+    "launcher.prepareLaunch",
+    "rust knownfix_launch_overrides",
+    "launcher.setupWrapperEnvVars",
+    "launcher.setupEnvVars",
+    "launcher.getKnownFixesEnvVariables",
+    "launcher.setupWrappers",
+    "launcher.prepareWineLaunch",
+    "writer ERROR Launch aborted: undefined",
+    "flushLogForwarder"
+  ]
+}

@@ -132,7 +132,7 @@ export interface LaunchRigOptions {
   /** The global settings (`config.getSettings()`). */
   settings?: Partial<AppSettings>
   /** Whether the GOG account is signed in with stored user data (default false). */
-  user?: boolean
+  user?: boolean | 'no-username'
   launcher?: LauncherScript
   /** What the known-fix launch-overrides channel answers: a value, or a rejection with this text. */
   knownFix?: { value: unknown } | { rejects: string }
@@ -269,6 +269,8 @@ export interface LaunchRig {
   launch(input?: LaunchInput): Promise<Outcome>
   /** One `launchManagerCall` through the real `registerLaunchManagerHooks` handler. */
   hook(op: string, payload: unknown): Promise<Outcome>
+  /** Runs `run` and answers what it returned or threw, as `launch` and `hook` do. */
+  call(run: () => unknown): Promise<Outcome>
   /** The funnel deps both of the above run over. */
   funnelDeps(): FunnelHookDeps
   /** Lets work a fire-and-forget call started settle. */
@@ -310,7 +312,7 @@ const USER_DATA = {
 function seedGame(
   profile: GogOracleProfile,
   seed: LaunchGameSeed,
-  user: boolean
+  user: LaunchRigOptions['user']
 ): string {
   const appName = seed.appName ?? LAUNCH_APP
   const title = seed.title ?? 'Oracle Quest'
@@ -353,7 +355,14 @@ function seedGame(
   profile.seedLibrary([entry])
   if (user) {
     gogStores.configStore.set('isLoggedIn', true)
-    gogStores.configStore.set('userData', USER_DATA)
+    if (user === 'no-username') {
+      gogStores.configStore.set('userData', {
+        userId: USER_DATA.userId,
+        galaxyUserId: USER_DATA.galaxyUserId
+      } as never)
+    } else {
+      gogStores.configStore.set('userData', USER_DATA)
+    }
   }
   return installPath
 }
@@ -414,7 +423,7 @@ async function buildRig(
   seedCometPlaceholders(profile)
   const seed = options.game ?? {}
   const appName = seed.appName ?? LAUNCH_APP
-  const installPath = seedGame(profile, seed, options.user === true)
+  const installPath = seedGame(profile, seed, options.user)
   const umuPath = deps.paths.defaultUmuPath
   const put = (path: string, text: string): void => {
     mkdirSync(dirname(path), { recursive: true })
@@ -877,6 +886,7 @@ async function buildRig(
         if (!managerCall) throw new Error('the hooks were not registered')
         return managerCall(undefined, op, payload)
       }),
+    call: (run) => outcome(() => Promise.resolve().then(run)),
     funnelDeps,
     settle: () => new Promise((resolve) => setImmediate(resolve)),
     step,
@@ -924,13 +934,11 @@ async function buildRig(
 // ---------------------------------------------------------------------------------------------
 
 /** The fields of a recorded case that may carry a sentinel in the places the guard rewrites. */
-const REWRITTEN_FIELDS = new Set([
-  'input',
-  'reply',
-  'delivered',
-  'execResults',
-  'comet'
-])
+const REWRITTEN_FIELDS = new Set(['input', 'reply', 'delivered', 'comet'])
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
 
 /** A cut of a token: `<TOKEN:0-10>` is its first ten characters, `<TOKEN:10->` the rest. */
 export interface TokenSplit {
@@ -986,9 +994,12 @@ export function guardTokens<T extends Record<string, unknown>>(
     ])
   ]
   for (const [field, value] of Object.entries(body)) {
+    // `result.execResults` is what each runner call settled with (the auth reply's stdout); the rest of `result` is not.
     const rewritten = REWRITTEN_FIELDS.has(field)
       ? tokenise(value, splits)
-      : value
+      : field === 'result' && isRecord(value) && 'execResults' in value
+        ? { ...value, execResults: tokenise(value.execResults, splits) }
+        : value
     const text = JSON.stringify(rewritten) ?? ''
     if (needles.some((needle) => text.includes(needle))) {
       throw new Error(`token leaked into ${field}`)

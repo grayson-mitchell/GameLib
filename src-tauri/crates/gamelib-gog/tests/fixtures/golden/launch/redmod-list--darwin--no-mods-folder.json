@@ -1,0 +1,49 @@
+{
+  "family": "launch",
+  "case": "redmod-list--darwin--no-mods-folder",
+  "platform": "darwin",
+  "entry": "GOGLibraryManager.getCyberpunkMods",
+  "input": {
+    "launch": {},
+    "game": {
+      "appName": "1423049311",
+      "title": "Cyberpunk 2077",
+      "platform": "windows",
+      "cyberpunk": {
+        "modsEnabled": false,
+        "modsToLoad": []
+      }
+    },
+    "gameSettings": {},
+    "settings": {},
+    "user": false,
+    "launcher": {}
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": [],
+    "execResults": []
+  },
+  "rust": [],
+  "threw": null,
+  "replyNote": "no gogdl call: the mods are read from the install folder",
+  "launcherCalls": [],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "comet": {
+    "spawn": null,
+    "lines": [],
+    "unregister": false,
+    "kill": false,
+    "writer": null
+  },
+  "statusUpdates": [],
+  "dialogs": [],
+  "bus": [],
+  "logs": [],
+  "writerLines": [],
+  "storeWrites": [],
+  "timeline": []
+}

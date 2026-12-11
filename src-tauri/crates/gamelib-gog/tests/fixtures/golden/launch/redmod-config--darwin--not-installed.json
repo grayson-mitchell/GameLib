@@ -1,0 +1,41 @@
+{
+  "family": "launch",
+  "case": "redmod-config--darwin--not-installed",
+  "platform": "darwin",
+  "entry": "GOGLibraryManager.setCyberpunkModConfig",
+  "input": {
+    "launch": {},
+    "game": {},
+    "gameSettings": {},
+    "settings": {},
+    "user": false,
+    "launcher": {}
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": null,
+    "execResults": []
+  },
+  "rust": [],
+  "threw": null,
+  "replyNote": "no gogdl call: the config is written to the installed store",
+  "launcherCalls": [],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "comet": {
+    "spawn": null,
+    "lines": [],
+    "unregister": false,
+    "kill": false,
+    "writer": null
+  },
+  "statusUpdates": [],
+  "dialogs": [],
+  "bus": [],
+  "logs": [],
+  "writerLines": [],
+  "storeWrites": [],
+  "timeline": []
+}

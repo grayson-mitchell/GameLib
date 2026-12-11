@@ -1,0 +1,57 @@
+{
+  "family": "launch",
+  "case": "launch--darwin--no-install-platform",
+  "platform": "darwin",
+  "entry": "answerFunnelHook launch",
+  "input": {
+    "launch": {},
+    "game": {},
+    "gameSettings": {},
+    "settings": {},
+    "user": false,
+    "launcher": {}
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": {
+      "launched": false,
+      "rotated": false
+    },
+    "execResults": []
+  },
+  "rust": [
+    [
+      "engine_launch_settings_get",
+      [
+        {
+          "key": "gog:1000000001",
+          "stored": {}
+        }
+      ]
+    ]
+  ],
+  "threw": null,
+  "replyNote": "synthetic gogdl launch answer (D-05): the game exits cleanly; 92-07 owns the real launch capture",
+  "launcherCalls": [],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "comet": {
+    "spawn": null,
+    "lines": [],
+    "unregister": false,
+    "kill": false,
+    "writer": null
+  },
+  "statusUpdates": [],
+  "dialogs": [],
+  "bus": [],
+  "logs": [],
+  "writerLines": [],
+  "storeWrites": [],
+  "timeline": [
+    "rust engine_launch_settings_get",
+    "flushLogForwarder"
+  ]
+}
