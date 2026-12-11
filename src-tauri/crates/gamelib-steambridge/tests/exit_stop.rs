@@ -148,6 +148,8 @@ fn monitor_for(ctx: &Arc<SessionCtx>, app_id: &str, generation: Generation) {
             install_path: format!("{root}/drive_c/Games/Fixture").into(),
             bottle_dir: root.into(),
             server_watch: None,
+            poll_interval_ms: None,
+            waiting: None,
         },
         Arc::new(Quiet),
     )

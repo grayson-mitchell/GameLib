@@ -4,8 +4,9 @@
 //! A monitor polls the process listing for the game's own processes and reports three things: the game started
 //! (`playing`, one window raise), the game is gone (`done`, [`MonitorEvents::on_stopped`]), or the listing is
 //! unavailable. It has no deadline on the first match (LD-4: a Steam block the user waits out still resolves); the
-//! launch deadline lives in the engine (96.2-05). The bottled-Steam arm of the TypeScript monitor stays TypeScript
-//! until 96.3; only the bridge behaviour is here.
+//! launch deadline lives in the engine (96.2-05). The bottled-Steam arm is the same monitor (96.3-02) plus one thing a
+//! bridged monitor never does: with [`MonitorSpec::waiting`] set, a monitor that has matched no game after 20 s reads the
+//! bottle's Steam logs on a blocking thread and sends the waiting frame ([`crate::bottled::waiting`], 96.3-06).
 //!
 //! **Matching is the TypeScript rule, not `gamelib_engine::launch::watch::matches`** (RESEARCH Pitfall 6): a
 //! lowercased command is the game's when it STARTS with the Windows `C:\<path under drive_c>\` form of the install
@@ -39,6 +40,7 @@
 use std::collections::{HashMap, HashSet};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Component, Path, PathBuf, MAIN_SEPARATOR};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -52,6 +54,7 @@ use super::ports::RaiseTarget;
 use super::registry::{Generation, Kind, Phase, PidKind, SessionPid};
 use super::server_watch::{listed_pids, ServerState, ServerStep, ServerWatch};
 use super::{runtime, SessionCtx};
+use crate::bottled::waiting::{self, WaitingSpec};
 
 /// How often the monitor polls (`DEFAULT_POLL_INTERVAL_MS`).
 pub const POLL_INTERVAL_MS: u64 = 1500;
@@ -132,6 +135,12 @@ pub struct MonitorSpec {
     /// The dead-wineserver watch, `None` for a session that has none (a bottle that is not the app's own per-game
     /// one). The monitor counts the ticks; the watch learns the server and ends the session.
     pub server_watch: Option<Arc<dyn ServerWatch>>,
+    /// The poll cadence in milliseconds, `None` for [`POLL_INTERVAL_MS`] (the TypeScript's `pollIntervalMs`). Only a
+    /// replay that pins a boundary sets it.
+    pub poll_interval_ms: Option<u64>,
+    /// The waiting-for-Steam check of a bottled session, `None` for every bridged one (96.3-06): the monitor then never
+    /// reads a log.
+    pub waiting: Option<WaitingSpec>,
 }
 
 /// Where a monitor is. The one state every claim is made on.
@@ -170,6 +179,14 @@ pub struct Shared {
     /// The two lowercased prefixes a command must start with.
     prefixes: Vec<String>,
     server_watch: Option<Arc<dyn ServerWatch>>,
+    /// The cadence of the poll before the no-match backoff.
+    poll_interval: Duration,
+    /// The bottle's directory, which the waiting check reads the Steam logs of.
+    bottle_dir: PathBuf,
+    /// The waiting-for-Steam check, for a bottled session.
+    waiting: Option<WaitingSpec>,
+    /// A waiting check is reading the logs or classifying them right now.
+    check_in_flight: AtomicBool,
     state: Mutex<State>,
 }
 
@@ -432,6 +449,12 @@ impl MonitorHandle {
         self.shared.server_watch.is_some()
     }
 
+    /// `true` while a waiting-for-Steam check is reading the logs or classifying them: a replay on a paused clock waits
+    /// for it to finish before it reads what the monitor sent.
+    pub fn waiting_check_in_flight(&self) -> bool {
+        self.shared.check_in_flight.load(Ordering::SeqCst)
+    }
+
     /// `Starting` while live with no game process matched, `Running` once one has, `None` once the monitor is over
     /// (ended, stopped, cancelled, superseded, or the app is quitting).
     pub fn phase(&self) -> Option<Phase> {
@@ -510,6 +533,10 @@ pub fn start_monitor(
         events,
         prefixes,
         server_watch: spec.server_watch,
+        poll_interval: Duration::from_millis(spec.poll_interval_ms.unwrap_or(POLL_INTERVAL_MS)),
+        bottle_dir: spec.bottle_dir,
+        waiting: spec.waiting,
+        check_in_flight: AtomicBool::new(false),
         state: Mutex::new(State {
             stage: Stage::Starting,
             ever_matched: false,
@@ -575,6 +602,9 @@ pub fn monitor_phase(ctx: &SessionCtx, app_id: &str) -> Option<Phase> {
 async fn poll_loop(ctx: Arc<SessionCtx>, shared: Arc<Shared>) {
     let started_at = Instant::now();
     let mut failures: u32 = 0;
+    // The waiting-for-Steam check's own bookkeeping (D-51-16): when it last ran, and what it last found. `None` for the
+    // cause means "never checked", which is not the same as "checked and found nothing": the FIRST check always sends.
+    let mut waiting = WaitingProgress::default();
     loop {
         if !shared.is_live() {
             return;
@@ -583,11 +613,11 @@ async fn poll_loop(ctx: Arc<SessionCtx>, shared: Arc<Shared>) {
         // that starts after ten idle minutes is still matched, on the slower cadence.
         let backed_off = !shared.ever_matched()
             && started_at.elapsed() > Duration::from_millis(NO_MATCH_BACKOFF_AFTER_MS);
-        let interval = Duration::from_millis(if backed_off {
-            NO_MATCH_BACKOFF_INTERVAL_MS
+        let interval = if backed_off {
+            Duration::from_millis(NO_MATCH_BACKOFF_INTERVAL_MS)
         } else {
-            POLL_INTERVAL_MS
-        });
+            shared.poll_interval
+        };
         // A cancel (Stop, supersede, the quit) ends the wait at once; the interval elapsing is the poll.
         if timeout(interval, shared.cancel.cancelled()).await.is_ok() {
             return;
@@ -634,11 +664,101 @@ async fn poll_loop(ctx: Arc<SessionCtx>, shared: Arc<Shared>) {
             game_gone(&ctx, &shared);
             return;
         }
+        // The waiting-for-Steam state: never once a game has matched (the first match above is the same tick's).
+        if shared.waiting.is_some() && !shared.ever_matched() {
+            let alive = check_waiting(&ctx, &shared, started_at, &mut waiting).await;
+            if !alive {
+                return;
+            }
+        }
         // Only while a game process is matched on this very tick, so a server that is missing because the game is
         // ending is never counted.
         if !matches.is_empty() && shared.server_watch.is_some() && shared.ever_matched() {
             watch_session_server(&ctx, &shared, &listed_pids(&text));
         }
+    }
+}
+
+/// What the waiting check remembers between ticks.
+#[derive(Default)]
+struct WaitingProgress {
+    /// When the logs were last read.
+    last_check: Option<Instant>,
+    /// The cause the last check found (`Some(None)`: it found none); `None` before the first check.
+    last_cause: Option<Option<waiting::WaitingCause>>,
+}
+
+/// One tick of the waiting-for-Steam check (`runPollLoop`, D-51-16): due once [`waiting::WAITING_FOR_STEAM_GRACE_MS`] has
+/// passed since the monitor started and at most every [`waiting::WAITING_RECHECK_MS`] after. The three logs are read on a
+/// blocking thread, a bounded tail each, and classified; a frame is sent once per CHANGE of cause, the first check
+/// included even when it finds none. `false` when the monitor ended while the logs were read: the loop stops, and nothing
+/// is sent for an ended monitor or while the app is quitting.
+async fn check_waiting(
+    ctx: &Arc<SessionCtx>,
+    shared: &Arc<Shared>,
+    started_at: Instant,
+    progress: &mut WaitingProgress,
+) -> bool {
+    let Some(spec) = shared.waiting.clone() else {
+        return true;
+    };
+    let due = started_at.elapsed() >= Duration::from_millis(waiting::WAITING_FOR_STEAM_GRACE_MS)
+        && progress
+            .last_check
+            .is_none_or(|at| at.elapsed() >= Duration::from_millis(waiting::WAITING_RECHECK_MS));
+    if !due {
+        return true;
+    }
+    progress.last_check = Some(Instant::now());
+    let _in_flight = InFlight::enter(&shared.check_in_flight);
+    let paths = waiting::log_paths(&shared.bottle_dir);
+    let read = tokio::task::spawn_blocking(move || waiting::LogTails {
+        bootstrap: waiting::read_tail(&paths.bootstrap, waiting::MAX_TAIL_BYTES),
+        console: waiting::read_tail(&paths.console, waiting::MAX_TAIL_BYTES),
+        login: waiting::read_tail(&paths.login, waiting::MAX_TAIL_BYTES),
+    })
+    .await;
+    // An end during the read (Stop, supersede, the quit): the late answer is never read.
+    let live = shared.is_live() && !quitting(ctx);
+    let tails = match read {
+        Ok(tails) if live => tails,
+        _ => return shared.is_live(),
+    };
+    let cause = waiting::classify(
+        &tails,
+        &shared.app_id,
+        spec.launch_started_ms,
+        spec.zone.as_ref(),
+    );
+    if progress.last_cause != Some(cause) {
+        progress.last_cause = Some(cause);
+        log::info!(
+            "session monitor [{}]: [bottle-waiting] cause={}",
+            shared.app_id,
+            cause.map_or("none", waiting::WaitingCause::as_str)
+        );
+        ctx.frontend.emit(
+            waiting::WAITING_CHANNEL,
+            json!([{ "appName": shared.app_id, "detectedCause": cause.map(waiting::WaitingCause::as_str) }]),
+        );
+    }
+    true
+}
+
+/// A flag held up for as long as the value lives, so a check that is dropped mid-read (its runtime ended) does not leave
+/// [`MonitorHandle::waiting_check_in_flight`] true for ever.
+struct InFlight<'a>(&'a AtomicBool);
+
+impl<'a> InFlight<'a> {
+    fn enter(flag: &'a AtomicBool) -> InFlight<'a> {
+        flag.store(true, Ordering::SeqCst);
+        InFlight(flag)
+    }
+}
+
+impl Drop for InFlight<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
     }
 }
 
@@ -855,6 +975,7 @@ mod tests {
 
     use super::*;
     use crate::bottle::BottleFacts;
+    use crate::bottled::waiting::WaitingSpec;
     use crate::session::ports::{PlaySessions, ProcessLister, WindowRaiser};
 
     const APP: &str = "206060";
@@ -966,7 +1087,12 @@ mod tests {
     struct Rec(Arc<Sent>);
 
     impl Frontend for Rec {
-        fn emit(&self, _channel: &str, payload: Value) {
+        fn emit(&self, channel: &str, payload: Value) {
+            if channel == waiting::WAITING_CHANNEL {
+                self.0
+                    .push(format!("waiting {}", payload[0]["detectedCause"]));
+                return;
+            }
             self.0.push(format!(
                 "frame {}",
                 payload[0]["status"].as_str().unwrap_or("?")
@@ -1056,6 +1182,8 @@ mod tests {
             install_path: install(),
             bottle_dir: bottle(),
             server_watch: None,
+            poll_interval_ms: None,
+            waiting: None,
         }
     }
 
@@ -1219,5 +1347,141 @@ mod tests {
         assert!(start_monitor(&ctx, outside, rec).is_none());
         assert!(sent.take().is_empty());
         assert!(lock(&ctx.monitors).is_empty());
+    }
+    // ---- the waiting-for-Steam state (96.3-06) ----
+
+    /// A bottle on disk with the Steam logs directory, and an install path inside it.
+    struct LogBottle {
+        _dir: tempfile::TempDir,
+        bottle: PathBuf,
+    }
+
+    impl LogBottle {
+        fn new() -> LogBottle {
+            let dir = tempfile::tempdir().expect("tempdir");
+            let bottle = dir.path().join("GameLibSteam");
+            std::fs::create_dir_all(bottle.join("drive_c/Program Files (x86)/Steam/logs"))
+                .expect("logs directory");
+            LogBottle { _dir: dir, bottle }
+        }
+
+        fn write(&self, file: &str, text: &str) {
+            let path = self
+                .bottle
+                .join("drive_c/Program Files (x86)/Steam/logs")
+                .join(file);
+            std::fs::write(path, text).expect("write a log");
+        }
+
+        fn install(&self) -> PathBuf {
+            self.bottle
+                .join("drive_c/Program Files (x86)/Steam/steamapps/common/Game")
+        }
+
+        fn spec(&self, generation: Generation, waiting: bool) -> MonitorSpec {
+            MonitorSpec {
+                app_id: APP.to_string(),
+                generation,
+                install_path: self.install(),
+                bottle_dir: self.bottle.clone(),
+                server_watch: None,
+                poll_interval_ms: None,
+                waiting: waiting.then(|| WaitingSpec {
+                    launch_started_ms: LAUNCH_MS,
+                    zone: Arc::new(crate::bottled::waiting::NoLocalZone),
+                }),
+            }
+        }
+    }
+
+    /// 2026-11-29 12:00:00 UTC.
+    const LAUNCH_MS: i64 = 1_795_953_600_000;
+
+    const KICKING: &str = "[2026-11-29 12:00:20] GameAction [AppID 206060, ActionID 1] : LaunchApp waiting for user response to KickingOtherSession \"Game\"\n";
+
+    /// Moves the clock one poll at a time, waiting (in real time) for a waiting check that reads the logs on its blocking
+    /// thread, so the clock never moves under it.
+    async fn tick_over_checks(handle: &MonitorHandle, polls: u32) {
+        for _ in 0..polls {
+            tokio::time::advance(Duration::from_millis(POLL_INTERVAL_MS)).await;
+            settle().await;
+            while handle.waiting_check_in_flight() {
+                std::thread::sleep(Duration::from_millis(1));
+                settle().await;
+            }
+        }
+    }
+
+    fn quiet_listings(count: usize) -> Arc<Script> {
+        Script::new((0..count).map(|_| Ok(String::new())).collect())
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_waiting_frame_comes_at_the_first_poll_past_twenty_seconds_once_per_change_and_never_for_a_bridged_monitor(
+    ) {
+        let logs = LogBottle::new();
+        logs.write("console_log.txt", KICKING);
+        let (ctx, sent, rec) = rig(quiet_listings(60));
+        let generation = begin(&ctx);
+        let handle = start_monitor(&ctx, logs.spec(generation, true), rec).expect("started");
+        settle().await;
+        assert_eq!(sent.take(), ["frame launching"]);
+
+        // 13 polls: 19,500 ms. Nothing yet.
+        tick_over_checks(&handle, 13).await;
+        assert!(sent.take().is_empty(), "no waiting frame before the grace");
+        // The 14th poll, at 21,000 ms, is the first at or after 20,000 ms.
+        tick_over_checks(&handle, 1).await;
+        assert_eq!(sent.take(), ["waiting \"other-session\""]);
+        // The same cause at the re-check (36,000 ms) sends nothing.
+        tick_over_checks(&handle, 10).await;
+        assert!(sent.take().is_empty(), "the same cause is not sent again");
+        // A changed cause is sent at the next re-check, 15 s later and no sooner.
+        logs.write("console_log.txt", "");
+        tick_over_checks(&handle, 9).await;
+        assert!(sent.take().is_empty(), "the re-check is at most every 15 s");
+        tick_over_checks(&handle, 1).await;
+        assert_eq!(sent.take(), ["waiting null"]);
+        handle.cancel();
+
+        // A bridged monitor over the same bottle (no waiting spec) never reads a log.
+        logs.write("console_log.txt", KICKING);
+        let (ctx, sent, rec) = rig(quiet_listings(30));
+        let generation = begin(&ctx);
+        let handle = start_monitor(&ctx, logs.spec(generation, false), rec).expect("started");
+        settle().await;
+        sent.take();
+        tick_over_checks(&handle, 30).await;
+        assert!(
+            sent.take().is_empty(),
+            "a bridged monitor sends no waiting frame"
+        );
+        assert!(!handle.waiting_check_in_flight());
+        handle.cancel();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_game_that_matches_in_the_tick_the_grace_ends_sends_no_waiting_frame() {
+        let logs = LogBottle::new();
+        logs.write("console_log.txt", KICKING);
+        let game = format!("  4242 {}/Game.exe", logs.install().display());
+        let mut answers: Vec<Result<String, &'static str>> =
+            (0..13).map(|_| Ok(String::new())).collect();
+        answers.push(Ok(game.clone()));
+        answers.push(Ok(game));
+        let (ctx, sent, rec) = rig(Script::new(answers));
+        let generation = begin(&ctx);
+        let handle = start_monitor(&ctx, logs.spec(generation, true), rec).expect("started");
+        settle().await;
+        sent.take();
+        // The 14th poll matches the game, in the same tick the grace is over: no waiting frame at all.
+        tick_over_checks(&handle, 14).await;
+        let seen = sent.take();
+        assert!(
+            seen.iter().all(|line| !line.starts_with("waiting")),
+            "{seen:?}"
+        );
+        assert_eq!(handle.phase(), Some(Phase::Running));
+        handle.cancel();
     }
 }

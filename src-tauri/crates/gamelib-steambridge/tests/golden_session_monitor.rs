@@ -495,6 +495,8 @@ async fn replay_step(case: &str, index: usize, step: &Step, rig: &mut Rig) -> Ve
                     .expand_text(input["bottleDir"].as_str().unwrap_or_default())
                     .into(),
                 server_watch,
+                poll_interval_ms: None,
+                waiting: None,
             };
             let handle = start_monitor(&rig.ctx, spec, events);
             started = Some(handle.is_some());

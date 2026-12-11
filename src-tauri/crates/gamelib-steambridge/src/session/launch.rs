@@ -618,6 +618,8 @@ pub async fn launch(ctx: &Arc<SessionCtx>, input: LaunchInput) -> LaunchAnswer {
                 install_path: PathBuf::from(root),
                 bottle_dir: bottle_dir(&ctx.user_home, &bottle),
                 server_watch,
+                poll_interval_ms: None,
+                waiting: None,
             };
             let started = start_monitor(
                 ctx,

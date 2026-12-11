@@ -49,12 +49,22 @@ use gamelib_steaminstall::bridge_facts::bottle_dir;
 use gamelib_wine::wine_cmd::env::GameSettingsView;
 use serde_json::Value;
 
+use super::waiting::WaitingSpec;
 use super::{facts, BottledCtx};
 use crate::ops::{NOT_READY, SHUTTING_DOWN};
 use crate::session::monitor::{start_monitor, MonitorEvents, MonitorSpec, StopReason};
 use crate::session::ports::{PidSink, WineLaunchSpec, WineSpawnClass};
 use crate::session::registry::{Generation, Registry};
 use crate::session::SessionCtx;
+
+/// Now as Unix milliseconds (the TypeScript's `Date.now()`). A clock before 1970 reads as 0.
+fn now_unix_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|d| i64::try_from(d.as_millis()).ok())
+        .unwrap_or(0)
+}
 
 /// What ends a bottled session: the monitor's own end (the TypeScript's `onStopped` cleared nothing but the monitor).
 struct BottledEvents {
@@ -196,6 +206,13 @@ pub fn dispatch_with(
                     install_path: PathBuf::from(install_path),
                     bottle_dir: bottle_dir(&bottled.user_home, &bottle_name),
                     server_watch: None,
+                    poll_interval_ms: None,
+                    // The waiting-for-Steam state is the bottled monitor's alone (96.3-06): the launch's own start is
+                    // the cutoff the Steam logs are read against, in the zone the Steam client wrote them in.
+                    waiting: Some(WaitingSpec {
+                        launch_started_ms: now_unix_ms(),
+                        zone: bottled.zone.clone(),
+                    }),
                 },
                 Arc::new(BottledEvents {
                     registry: session.registry.clone(),

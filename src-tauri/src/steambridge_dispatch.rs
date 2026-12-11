@@ -1374,6 +1374,33 @@ impl ScriptRaiser for ShellScriptRaiser {
     }
 }
 
+/// [`gamelib_steambridge::bottled::LocalZone`] (96.3-06): the host's local-time offset at a Unix time, `localtime_r`'s
+/// `tm_gmtoff`, as `steamcm_dispatch`'s `WrapHost::local_utc_offset_secs` answers it. The Steam client stamps its logs in
+/// local time, so the waiting check reads them in this zone. Windows answers UTC (bottled Steam is macOS only).
+struct ShellLocalZone;
+
+impl gamelib_steambridge::bottled::LocalZone for ShellLocalZone {
+    fn offset_secs(&self, unix_secs: i64) -> i64 {
+        #[cfg(unix)]
+        {
+            let t: libc::time_t = unix_secs as libc::time_t;
+            // SAFETY: `localtime_r` writes only into the zeroed `tm` we own.
+            let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+            let p = unsafe { libc::localtime_r(&t, &mut tm) };
+            if p.is_null() {
+                0
+            } else {
+                i64::from(tm.tm_gmtoff)
+            }
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = unix_secs;
+            0
+        }
+    }
+}
+
 /// The bottled context (96.3-03) over the production ports. Pure: the config document is opened on first use, no file
 /// is read, no task starts and no runtime is built (the engine op's runtime is the engine's own, on first use). `hide` is
 /// the shell's app hide, which the window raise loop falls back to (96.3-04).
@@ -1393,6 +1420,7 @@ fn bottled_ctx(
         }))
         .with_crossover(Arc::new(ShellCrossoverLocator::production()))
         .with_script_raiser(Arc::new(ShellScriptRaiser::production(hide)))
+        .with_zone(Arc::new(ShellLocalZone))
 }
 
 /// The session context (96.2-10) over `frontend` and the user's `home`. Pure: every port is a handle that does nothing

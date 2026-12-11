@@ -34,6 +34,11 @@ pub mod facts;
 pub mod launch;
 /// The window raise loop and its two AppleScript constants (96.3-04).
 pub mod raise;
+/// The waiting-for-Steam state of the bottled monitor: the log tails, their classifier and the zone the stamps are in
+/// (96.3-06).
+pub mod waiting;
+
+pub use waiting::LocalZone;
 
 /// The Steam bottle's config row (`steamBottleConfigStore`): `bottleName`, `wineCrossoverBottle`, `wineVersion`,
 /// `provisioned`. A missing key is `None`, as the TypeScript `get_nodefault` was.
@@ -140,6 +145,8 @@ pub struct BottledCtx {
     pub crossover: Arc<dyn CrossoverLocator>,
     /// The window raise loop's `osascript` and app hide (96.3-04).
     pub script_raiser: Arc<dyn ScriptRaiser>,
+    /// The zone the Steam client's log stamps are written in (96.3-06). UTC in a context nobody filled.
+    pub zone: Arc<dyn LocalZone>,
 }
 
 impl BottledCtx {
@@ -153,6 +160,7 @@ impl BottledCtx {
             global: Arc::new(NoGlobalSettings),
             crossover: Arc::new(NoCrossoverLocator),
             script_raiser: Arc::new(NoScriptRaiser),
+            zone: Arc::new(waiting::NoLocalZone),
         }
     }
 
@@ -183,6 +191,12 @@ impl BottledCtx {
     /// The window `script_raiser` of the raise loop.
     pub fn with_script_raiser(mut self, script_raiser: Arc<dyn ScriptRaiser>) -> BottledCtx {
         self.script_raiser = script_raiser;
+        self
+    }
+
+    /// The `zone` the Steam client's log stamps are in.
+    pub fn with_zone(mut self, zone: Arc<dyn LocalZone>) -> BottledCtx {
+        self.zone = zone;
         self
     }
 }
