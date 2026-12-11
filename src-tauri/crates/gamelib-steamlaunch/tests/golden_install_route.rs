@@ -7,7 +7,8 @@
 //!   scripted terminals that answer `{ result: { status: 'done' } }` (no manifest, so no adoption tail) and
 //!   record their arguments. Since 96.3-13 the bottled depot install and its forced-Windows mark are the
 //!   op's own terminals (the depot terminal records them); only the bridge half the op answers for the TS is
-//!   played the way the TS half plays it (the notice frame, the bridge install, its forced mark).
+//!   played the way the TS half plays it (the bridge install, its forced mark). The notice frame is the op's own
+//!   too (96.3-13): a recorded notice case is a Rust answer `{ status: done, deferredToSetup: true }` with the frame sent.
 //!   The step's `{ answer, metadata }` must equal the recording.
 //! - **`adoption`, the `install-tail` cases (90.2-04).** The native depot install is a scripted terminal
 //!   that answers the recorded depot reply (a done result with or without a manifest); everything around it
@@ -658,13 +659,22 @@ impl RouteReplay {
         }
         let done = json!({ "status": "done", "deferredToSetup": false });
         let (forced, own) = match answer {
-            InstallAnswer::Done { result, .. } => (false, result),
+            InstallAnswer::Done { result, .. } => {
+                // The recording's flag is the override the route accepted. A done answer does not carry it; a
+                // notice the op sent does (`forceWindowsViaBottle: true` in the payload, set only when forced).
+                let notice_forced = locked(&self.world.emits).iter().any(|e| {
+                    e["channel"] == route::NOTICE_CHANNEL
+                        && e["args"][0]["forceWindowsViaBottle"] == Value::Bool(true)
+                });
+                (notice_forced, result)
+            }
             InstallAnswer::Route { answer, .. } => {
                 let forced = answer.force_windows_via_bottle;
                 match (answer.notice, answer.route) {
-                    (Some(notice), _) => {
-                        ctx.frontend.emit(route::NOTICE_CHANNEL, notice);
-                        (forced, json!({ "status": "done", "deferredToSetup": true }))
+                    (Some(_), _) => {
+                        return Err(
+                            "a notice answer: the op sends the notice itself (96.3-13)".to_string()
+                        );
                     }
                     (None, "bridge") => {
                         if forced {

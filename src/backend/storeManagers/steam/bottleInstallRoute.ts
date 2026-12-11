@@ -84,11 +84,7 @@ export async function installBottleOrBridge(
     isMac &&
     !(await steamGame.deps.steamBottle.isCrossoverInstalled(steamGame.deps))
 
-  // quick-260821-le0: remove a leftover unrunnable native i386 install
-  // BEFORE anything else in this branch runs — HOARD proved a demoted
-  // title can be bridge-eligible AND hold a native orphan at the same
-  // time, so this must precede the isBridgeEligible() check below.
-  await removeDemotedNativeOrphan(steamGame)
+  // quick-260821-le0's orphan removal runs in the router's install(), before Rust is asked (96.3-13, PD-08).
 
   const answer = await routeAnswer()
   // Phase 54: a refused prescreen lease ends the install here.
@@ -211,8 +207,9 @@ async function installBottleNative(
 
 /**
  * quick-260821-le0: closes the 32-bit Mac Steam orphan defect at the
- * "stop creating new ones" end. `installBottleOrBridge()` calls this before
- * the route answer is read, after only the CrossOver probe — a demoted
+ * "stop creating new ones" end. The router's `install()` calls this before
+ * it asks Rust to route and install (96.3-13, PD-08: the bottle terminal runs
+ * in Rust now, so it can no longer follow the answer) — a demoted
  * title can be bridge-eligible AND already hold
  * a leftover native i386 install at the same time (the HOARD/63000 shape
  * that made this defect visible).
@@ -243,7 +240,7 @@ async function installBottleNative(
  * wrapped in try/catch and only `logWarning`s on failure, following the
  * same shape as the resume pre-step's own call site in `install()`.
  */
-async function removeDemotedNativeOrphan(
+export async function removeDemotedNativeOrphan(
   steamGame: SteamGameHandle
 ): Promise<void> {
   try {

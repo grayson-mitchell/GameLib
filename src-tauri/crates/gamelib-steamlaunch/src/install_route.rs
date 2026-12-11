@@ -14,12 +14,12 @@
 //! | CrossOver required | `{ status: 'error', error: <gamelib:steam.install.crossoverRequired> }` |
 //! | prescreen lease refused | `{ status: 'error', error: <gamelib:steam.download.error.notSignedIn> }` |
 //! | bottle | `steaminstall_install` for the Windows depot into the `GameLibSteam` bottle's own `steamapps` (`pollerSource: bottle`, no adoption tail), then, when the install was forced and finished, the forced-Windows mark on the existing metadata entry (96.3-13) |
-//! | bridge, bottle (with a notice) | nothing: [`InstallAnswer::Route`] (the notice is still the TS half's until 96.3-13 task 2) |
+//! | notice owed (bridge or bottle) | the `steamBridgeRouteNotice` frame with the route's payload, `{ status: 'done', deferredToSetup: true }` (PD-09) |
 //! | bridge (no notice) | nothing: [`InstallAnswer::Route`] |
 //!
 //! The bridge stays bridge TS until 95 (D-04): for it this op answers `{ route, forceWindowsViaBottle, notice }`
-//! and runs no install step. The notice frame and the bridge install with its forced mark are the TS half's
-//! (`installBottleOrBridge`, 90.2-19). The bottle's terminal runs here since 96.3-13.
+//! and runs no install step. The bridge install with its forced mark is the TS half's (`installBottleOrBridge`,
+//! 90.2-19). The bottle's terminal and the notice run here since 96.3-13.
 //!
 //! The demoted native copy (`removeDemotedNativeOrphan`). Its removal needs the removal facts only the TS
 //! holds (the known installs and protected roots that bound a delete), so the route only finds it and every
@@ -403,7 +403,8 @@ pub fn install(ctx: &LaunchCtx, host: &InstallHost, app_id: &str, args: &Value) 
                 "SteamGame: appId {app_id} {} route requires a user notice before any install -- deferring to the in-app dialog",
                 verdict_route()
             );
-            route_answer(verdict_route(), Some(notice), None)
+            ctx.frontend.emit(route::NOTICE_CHANNEL, notice);
+            done(json!({ "status": "done", "deferredToSetup": true }))
         }
         InstallRoute::Bridge => route_answer("bridge", None, None),
         InstallRoute::SetupRequired => {

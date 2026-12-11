@@ -52,6 +52,7 @@ import { bridgeDirectLaunchVerdict } from '../bridge/directLaunchBridge'
 import { stopBridgeSession } from '../bridge/bridgeStopProbe'
 import {
   installBottleOrBridge,
+  removeDemotedNativeOrphan,
   settleInstallAnswer
 } from '../bottleInstallRoute'
 import {
@@ -116,10 +117,14 @@ export class SteamRouterGame implements Game, SteamGameHandle {
   }
 
   /**
-   * The install route in Rust (`steamlaunch_install`, 90.2-18): an install Rust ran or refused (its demoted native
-   * orphan removed here when it flags one, 90.2-19), or the bridge or bottle install the TS half runs with Rust's answer.
+   * The install route in Rust (`steamlaunch_install`, 90.2-18): an install Rust ran or refused, or the bridge install
+   * the TS half runs with Rust's answer. A demoted native orphan is removed FIRST (quick-260821-le0's order, 96.3-13
+   * PD-08): the bottled terminal runs inside `steamlaunch_install` now, so the removal can no longer follow Rust's
+   * answer. It needs the removal facts only the TS holds (90.2-19) and its three gates make it a no-op for almost
+   * every install; `settleInstallAnswer` re-checks the same gates for a finished answer that still flags one.
    */
   async install(args: InstallArgs): Promise<InstallResult> {
+    await removeDemotedNativeOrphan(this)
     const answer = await steamlaunchInstall(this.deps, this.appId, args)
     return 'result' in answer
       ? settleInstallAnswer(this, answer)

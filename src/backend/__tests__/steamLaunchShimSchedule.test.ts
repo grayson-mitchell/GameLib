@@ -567,6 +567,17 @@ const SCHEDULE: readonly ScheduleRow[] = [
     usedBy: [ROUTER],
     deletedBy: 96.4
   },
+  // 96.3-13 (PD-08): the demoted native orphan's removal, exported so the router's install runs it before it asks Rust
+  // (the bottled terminal runs in Rust now). Its removal needs the TS-only removal reads (90.2-19), so it stays TS.
+  {
+    shape: 'relocated',
+    name: 'removeDemotedNativeOrphan',
+    file: `${STEAM_DIR}/bottleInstallRoute.ts`,
+    from: `${STEAM_DIR}/installRouteShell.ts`,
+    why: "quick-260821-le0's demoted native orphan removal (the Apple Silicon, mac_arch 32 and native-ACF-installed gates over removeSteamInstallCopy), run by the router install member before steamlaunch_install and by settleInstallAnswer",
+    usedBy: [ROUTER],
+    deletedBy: 96.4
+  },
   // 90.2-24: a finished install answer's TS half: the demoted native orphan Rust flags but cannot remove (90.2-19).
   {
     shape: 'relocated',
@@ -1229,6 +1240,12 @@ const ROUTER_BRANCHES: readonly RouterBranch[] = [
   },
   {
     name: 'settleInstallAnswer',
+    file: `${STEAM_DIR}/bottleInstallRoute.ts`,
+    deletedBy: 96.4
+  },
+  {
+    // 96.3-13 (PD-08): the router's install removes a demoted native orphan before it asks Rust.
+    name: 'removeDemotedNativeOrphan',
     file: `${STEAM_DIR}/bottleInstallRoute.ts`,
     deletedBy: 96.4
   },
