@@ -325,7 +325,9 @@ export default class GOGLibraryManager implements LibraryManager {
         }
       )
       .catch((e: AxiosError) => {
-        logDebug(['Failed to post session', e.toJSON()], {
+        // T-92-55: the status (the axios `code` when there was no response) only. The AxiosError snapshot
+        // (`toJSON()`) carries the request config, whose Authorization header is the access token.
+        logDebug(['Failed to post session', e.response?.status ?? e.code], {
           prefix: LogPrefix.Gog
         })
         return null

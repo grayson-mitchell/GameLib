@@ -1859,9 +1859,16 @@ export default class GOGGame implements Game {
         }
       )
       .catch((e: AxiosError) => {
-        logWarning(['Failed attempt to get playtime of', this.id, e.toJSON()], {
-          prefix: LogPrefix.Gog
-        })
+        // T-92-55: the status (the axios `code` when there was no response) only. The AxiosError snapshot
+        // (`toJSON()`) carries the request config, whose Authorization header is the access token.
+        logWarning(
+          [
+            'Failed attempt to get playtime of',
+            this.id,
+            e.response?.status ?? e.code
+          ],
+          { prefix: LogPrefix.Gog }
+        )
         return null
       })
 
