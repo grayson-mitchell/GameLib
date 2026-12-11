@@ -321,6 +321,11 @@ pub struct LegendaryCtx {
     mac_arch_probe: Arc<dyn MacArchProbe>,
     /// Whether a probe was installed: the sweep does not even list candidates when none was.
     mac_arch_probe_installed: bool,
+    /// The app names of the 32-bit verdict frames held until the sidecar's READY (91.2-36, WR-30), shared by every clone like
+    /// the library. `None` sends a frame at once (the default: tests, the CLI, the install-time check after READY);
+    /// `Some(list)` is the shell's boot-to-READY window, in which [`LegendaryCtx::with_sidecar_frames_held`] has the frames
+    /// wait for [`crate::library::release_held_sidecar_frames`].
+    held_sidecar_frames: Arc<Mutex<Option<Vec<String>>>>,
     /// The runtime's own user agent string (`appInfo.userAgentFallback`), from which the plain Chrome user agent a
     /// login window is given is derived.
     user_agent_fallback: String,
@@ -371,6 +376,7 @@ impl LegendaryCtx {
             login_window_installed: false,
             mac_arch_probe: Arc::new(NoMacArchProbe),
             mac_arch_probe_installed: false,
+            held_sidecar_frames: Arc::new(Mutex::new(None)),
             user_agent_fallback: default_user_agent_fallback(platform),
         }
     }
@@ -443,6 +449,22 @@ impl LegendaryCtx {
         self.mac_arch_probe = probe;
         self.mac_arch_probe_installed = true;
         self
+    }
+
+    /// Holds the one-way sidecar frames this context produces (today the 32-bit Mac arch verdict frame) until
+    /// [`crate::library::release_held_sidecar_frames`] runs at the sidecar's READY (91.2-36, WR-30): the shell starts the boot
+    /// sweep before it spawns the sidecar, so a frame sent in that gap goes nowhere. Build the context held only in the
+    /// shell, before it is cloned: a context built without this sends at once.
+    pub fn with_sidecar_frames_held(mut self) -> LegendaryCtx {
+        self.held_sidecar_frames = Arc::new(Mutex::new(Some(Vec::new())));
+        self
+    }
+
+    /// The held-frames list (see [`LegendaryCtx::with_sidecar_frames_held`]); a poisoned lock is read through.
+    pub(crate) fn held_sidecar_frames(&self) -> MutexGuard<'_, Option<Vec<String>>> {
+        self.held_sidecar_frames
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
     }
 
     /// The runtime's user agent string.

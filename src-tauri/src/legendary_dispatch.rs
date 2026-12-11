@@ -264,7 +264,9 @@ pub(crate) fn install(app: &AppHandle) {
             std::env::var_os("XDG_CONFIG_HOME"),
         ),
     )
-    .with_login_window(Arc::new(humble_login::ShellLoginWindow::new(app.clone())));
+    .with_login_window(Arc::new(humble_login::ShellLoginWindow::new(app.clone())))
+    // 91.2-36 (WR-30): the boot sweep runs before the sidecar exists, so its 32-bit verdict frames wait for READY.
+    .with_sidecar_frames_held();
     let ctx = Arc::new(ctx);
     if LEGENDARY_CTX.set(Arc::clone(&ctx)).is_err() {
         // A second call keeps the first context, and its boot task.
@@ -659,6 +661,9 @@ pub(crate) fn on_sidecar_ready_legendary() {
 pub(crate) fn on_sidecar_ready_legendary_over(ctx: Option<&Arc<LegendaryCtx>>) {
     if let Some(ctx) = ctx {
         gamelib_legendary::mirror::resend_full(ctx);
+        // 91.2-36 (WR-30): the frames the boot sweep held for the sidecar go out from their own thread (never this reader
+        // thread); nothing waits on it.
+        drop(gamelib_legendary::library::release_held_sidecar_frames(ctx));
     }
 }
 
@@ -1784,6 +1789,60 @@ pub(crate) mod tests {
         );
         // No context yet (a READY before `install`): nothing to resend and nothing to panic over.
         on_sidecar_ready_legendary_over(None);
+    }
+
+    /// The `legendaryMacArchVerdict` frames a recording sink kept.
+    fn verdict_frames(seen: &SeenFrames) -> Vec<Value> {
+        seen.lock()
+            .unwrap()
+            .iter()
+            .filter(|(channel, _)| channel == gamelib_legendary::library::MAC_ARCH_VERDICT_FRAME)
+            .map(|(_, args)| args[0].clone())
+            .collect()
+    }
+
+    /// WR-30 (91.2-36): the boot sweep runs before the sidecar exists, so the shell's context holds the 32-bit verdict frame
+    /// and READY sends it, once, from its own thread.
+    #[test]
+    fn legendary_dispatch_sidecar_ready_releases_a_verdict_frame_held_since_boot() {
+        let home = FakeHome::new("legendary-shell-held-");
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let ctx = Arc::new(
+            build_ctx(
+                launch_over_with(home.root(), Some(sidecar_recording_ui(&seen))),
+                Platform::Linux,
+                None,
+            )
+            .with_sidecar_frames_held(),
+        );
+        library::apply_mac_arch(&ctx, APP, MacArchVerdict::Bits32);
+        assert!(gamelib_legendary::mirror::wait_idle(
+            &ctx,
+            std::time::Duration::from_secs(5)
+        ));
+        assert!(
+            verdict_frames(&seen).is_empty(),
+            "no sidecar yet: the frame is held, not sent into nothing"
+        );
+
+        on_sidecar_ready_legendary_over(Some(&ctx));
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while verdict_frames(&seen).is_empty() && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert_eq!(
+            verdict_frames(&seen),
+            vec![json!({ "appName": APP, "verdict": "32" })]
+        );
+
+        // A second READY sends nothing again; give a stray sender time to show itself.
+        on_sidecar_ready_legendary_over(Some(&ctx));
+        assert!(gamelib_legendary::mirror::wait_idle(
+            &ctx,
+            std::time::Duration::from_secs(5)
+        ));
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        assert_eq!(verdict_frames(&seen).len(), 1);
     }
 
     /// A context over a fake home whose UI is the recording sidecar sink, with `installed.json` seeded with `apps` (so the first

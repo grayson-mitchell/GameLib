@@ -266,21 +266,63 @@ fn set_mac_arch_in_place(entry: &mut Json, verdict: MacArchVerdict) {
 /// with `verdict` always `"32"`. The sidecar's listener queues the "install the Windows version" offer the TS sweep queued
 /// (`offerWindowsReinstall`); the dialog, the uninstall and the queued install stay TS until the shell owns them. Like the
 /// Steam `steamMacArchVerdict` it has no ack, retry or outbox: a lost frame costs an offer, never a state (the verdict is
-/// already recorded and applied). Keep in lockstep with `sidecarInternal.ts` (`legendaryMacArchVerdict`).
+/// already recorded and applied). The one gap that must not lose it, the shell's boot sweep running before the sidecar
+/// exists, is closed by holding the frame until READY ([`release_held_sidecar_frames`], WR-30). Keep in lockstep with `sidecarInternal.ts` (`legendaryMacArchVerdict`).
 pub const MAC_ARCH_VERDICT_FRAME: &str = "legendaryMacArchVerdict";
 
 /// Sends the [`MAC_ARCH_VERDICT_FRAME`] for `app_name` when `verdict` is 32-bit. A 64-bit verdict sends nothing, and so does a
-/// context with no UI (a CLI run). Never called under the library lock: `send_to_sidecar` can block on a stalled pipe.
+/// context with no UI (a CLI run). A context built held ([`LegendaryCtx::with_sidecar_frames_held`]) that has not yet been
+/// released keeps the title (once) for [`release_held_sidecar_frames`] instead of sending (WR-30). Never called under the
+/// library lock: `send_to_sidecar` can block on a stalled pipe.
 fn send_mac_arch_verdict_frame(ctx: &LegendaryCtx, app_name: &str, verdict: MacArchVerdict) {
     if verdict != MacArchVerdict::Bits32 {
         return;
     }
-    if let Some(ui) = &ctx.launch.engine.ui {
-        ui.send_to_sidecar(
-            MAC_ARCH_VERDICT_FRAME,
-            vec![serde_json::json!({ "appName": app_name, "verdict": verdict.as_str() })],
-        );
+    let Some(ui) = &ctx.launch.engine.ui else {
+        return;
+    };
+    {
+        let mut held = ctx.held_sidecar_frames();
+        if let Some(list) = held.as_mut() {
+            if !list.iter().any(|held_app| held_app == app_name) {
+                list.push(app_name.to_string());
+            }
+            return;
+        }
     }
+    ui.send_to_sidecar(MAC_ARCH_VERDICT_FRAME, mac_arch_verdict_args(app_name));
+}
+
+/// The one argument of a [`MAC_ARCH_VERDICT_FRAME`]: `{ appName, verdict: "32" }`.
+fn mac_arch_verdict_args(app_name: &str) -> Vec<serde_json::Value> {
+    vec![serde_json::json!({ "appName": app_name, "verdict": MacArchVerdict::Bits32.as_str() })]
+}
+
+/// Sidecar READY (91.2-36, WR-30): stops holding and sends each held [`MAC_ARCH_VERDICT_FRAME`], in the order they were held,
+/// once. Under one lock it takes the list and stops holding, so a frame racing the release is either taken here or sent
+/// directly, never both and never neither. Answers the sending thread's handle, or `None` when nothing was held, the context
+/// was never built held, a second release finds it already released, or the context has no UI.
+///
+/// The frames go out from their own short-lived thread, never the caller's: READY arrives on the sidecar's stdout reader
+/// thread, and a blocking write to the sidecar's stdin there could deadlock against a sidecar blocked writing stdout.
+pub fn release_held_sidecar_frames(ctx: &LegendaryCtx) -> Option<std::thread::JoinHandle<()>> {
+    let held = ctx.held_sidecar_frames().take().unwrap_or_default();
+    if held.is_empty() {
+        return None;
+    }
+    let ui = ctx.launch.engine.ui.clone()?;
+    // No `Registrant` here, on purpose (Rust shutdown contract rule 2 asks for one only for in-flight work the exit must wait
+    // for): the thread sends at most MAC_ARCH_MAX_SWEEP_PROBES one-way frames and ends on its own, and a frame lost at exit
+    // costs one offer, never a state (the verdict is already recorded). It spawns no child process and waits on nothing
+    // unbounded beyond the sidecar pipe the mirror writer already shares.
+    std::thread::Builder::new()
+        .name("legendary-held-frames".to_string())
+        .spawn(move || {
+            for app_name in held {
+                ui.send_to_sidecar(MAC_ARCH_VERDICT_FRAME, mac_arch_verdict_args(&app_name));
+            }
+        })
+        .ok()
 }
 
 /// The verdict text a title carries before a patch: the in-memory entry's `mac_arch`, else the stored list's.
