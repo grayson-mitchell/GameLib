@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "91.2"
 current_phase_name: Epic stub cut-over, TS deletion and the live gate
 status: executing
-stopped_at: Completed 91.2-27-PLAN.md
-last_updated: "2026-12-11T08:50:28.922Z"
+stopped_at: Completed 91.2-33-PLAN.md
+last_updated: "2026-12-11T10:55:55.829Z"
 last_activity: 2026-12-11
 last_activity_desc: Plan 91.2-24 complete (a done native Mac Epic install refreshes the installed list and checks that one title's arch in Rust, a 32-bit verdict reaching the Windows-reinstall offer; the router's install keeps only shortcuts; one todo closed); Plan 91.2-22 complete (a cancelled Epic update answers abort and a finished one logs Finished updating, no update leaves the title at updating, an import's ERROR lines are newline-joined and a clean import answers no error key; five flows delta keys, four todos closed); Plan 91.2-30 complete (an install or update of an Epic app in flight is refused with the fixed already-running error under an atomic abort-id claim that outlives the retry run, and an EA or Ubisoft installer on Windows records the title only when it exited 0; two flows delta keys, two todos closed); plan 91.2-21 complete (an empty or dotted metadata file name adds no app, installed.json is read as an object only and the installed record wins, an empty releaseInfo keeps its title, a Mac title reads its cloud save folder before install and the store url drops ( ) and |; four library delta keys, four todos closed); plan 91.2-20 complete (the Windows move reads robocopy's exit code by its bits, copies with /E and never purges the destination, and sends bytes and an ETA in its progress; the live Windows check is Phase 99's); plan 91.2-19 complete (a finished install and repair log their end, the MemoryError retry reads the failed run's stderr and carries the Installing prefix); plan 91.2-18 complete (the extra-info slug encoded per segment, a non-text pageSlug refused, the GameLib User-Agent on the store-content GET)
-state_head: e0b55a9e1d8285fbf8924780874983f53f023260
+state_head: e0b38cebfdfffdab60db74caf1f084500a4ccbaf
 progress:
   total_phases: 31
   completed_phases: 24
-  total_plans: 578
-  completed_plans: 546
+  total_plans: 584
+  completed_plans: 547
   percent: 77
 ---
 
@@ -797,6 +797,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 91.2 P32 | 95min | 3 tasks | 11 files |
 | Phase 91.2 P26 | about 13 h | 3 tasks | 16 files |
 | Phase 91.2 P27 | 1h | 2 tasks | 3 files |
+| Phase 91.2 P33 | 40min | 3 tasks | 12 files |
 
 ## Accumulated Context
 
@@ -1901,6 +1902,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 91.2]: 91.2-26: rows D3/D5 (isLoggedIn, getEpicGamesStatus native-path lines) amended to IMPOSSIBLE at gate time by operator decision: no caller invokes either channel; item 1 re-scored pass, dead-channel cleanup is a todo
 - [Phase 91.2]: 91.2-26: item 3 'still launching' scored as GameLib's launch path reaching the game's own process from the current folder; Our Free World Demo crashes inside the game under CrossOver 26.3 (title-compatibility todo, not a GameLib defect)
 - [Phase 91.2]: 91.2-26: STO-01 live gate passed 6/6 on signed v0.15.5 after one D-39 rebuild; STO-01 Complete
+- [Phase 91.2]: 91.2-33: legendary cleanup stays fire-and-forget in the clearCache flow; only the cache clear gates the refreshLibrary push (WR-31)
+- [Phase 91.2]: 91.2-33: changeLanguage persists the setting before awaiting the Epic game-info clear, then emits languageChanged last (WR-31)
 
 ### Pending Todos
 
@@ -2356,8 +2359,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-11T08:50:16.143Z
-Stopped at: Completed 91.2-27-PLAN.md
+Last session: 2026-12-11T10:55:43.083Z
+Stopped at: Completed 91.2-33-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
