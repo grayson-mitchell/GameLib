@@ -496,6 +496,8 @@ const KEPT = [
   `${GOLDEN}/bottled_launch/MANIFEST.json`,
   `${GOLDEN}/bottled_monitor/MANIFEST.json`,
   `${GOLDEN}/bottled_provision/MANIFEST.json`,
+  // The remove_all_copies golden family (96.3-10): the remove-all-copies sweep recorded from the real removeAllSteamInstallCopies.
+  `${GOLDEN}/remove_all_copies/MANIFEST.json`,
   // The install_flow golden family (95.2-01): the bridge install recorded from the real installBridgeGame through the install-flow rig.
   `${GOLDEN}/install_flow/MANIFEST.json`,
   // The update_flow golden family (95.3-01): the bridge update recorded from the real updateBridgeGame (deleted in 95.3-17, with its recorder) through the maintenance rig.

@@ -1,0 +1,419 @@
+{
+  "family": "remove_all_copies",
+  "case": "remove_all_copies--sweep-one-root-refused-others-removed",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "defaultSteamPath": "<HOME>/Library/Application Support/Steam",
+      "defaultInstallPath": "<HOME>/Games/GameLib",
+      "wineCrossoverBottle": "GameLib"
+    },
+    "library": {
+      "runner": "steam",
+      "app_name": "4242001",
+      "title": "Hoard",
+      "art_cover": "",
+      "art_square": "",
+      "is_installed": true,
+      "install": {
+        "install_path": "<HOME>/Library/Application Support/Steam/steamapps/common/Hoard",
+        "platform": "Mac"
+      },
+      "extra": {
+        "reqs": []
+      },
+      "canRunOffline": true,
+      "installable": true
+    },
+    "stores": {
+      "other_installs": [
+        {
+          "runner": "gog",
+          "appName": "1207658",
+          "title": "Bonus Game",
+          "installPath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps/common/Hoard/Bonus Game"
+        }
+      ]
+    },
+    "files": {
+      "Library/Application Support/Steam/steamapps/appmanifest_4242001.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"4242001\"\n\t\"name\"\t\t\"Hoard\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"Hoard\"\n\t\"SizeOnDisk\"\t\t\"123456\"\n\t\"buildid\"\t\t\"100\"\n}\n",
+      "Library/Application Support/Steam/steamapps/common/Hoard/Game.exe": "MZ game",
+      "Library/Application Support/Steam/steamapps/common/Hoard/data/level1.pak": "PAK",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_4242001.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"4242001\"\n\t\"name\"\t\t\"Hoard\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"Hoard\"\n\t\"SizeOnDisk\"\t\t\"123456\"\n\t\"buildid\"\t\t\"100\"\n}\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps/common/Hoard/Game.exe": "MZ game",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps/common/Hoard/data/level1.pak": "PAK",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/cxbottle.conf": "[Bottle]\n\"WineArch\" = \"win64\"\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steam.exe": "MZ steam",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-4242001/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_4242001.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"4242001\"\n\t\"name\"\t\t\"Hoard\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"Hoard\"\n\t\"SizeOnDisk\"\t\t\"123456\"\n\t\"buildid\"\t\t\"100\"\n}\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-4242001/drive_c/Program Files (x86)/Steam/steamapps/common/Hoard/Game.exe": "MZ game",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-4242001/drive_c/Program Files (x86)/Steam/steamapps/common/Hoard/data/level1.pak": "PAK",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-4242001/cxbottle.conf": "[Bottle]\n\"WineArch\" = \"win64\"\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-4242001/drive_c/Program Files (x86)/Steam/steam.exe": "MZ steam"
+    }
+  },
+  "steps": [
+    {
+      "op": "sweep",
+      "input": {
+        "appName": "4242001"
+      },
+      "result": {
+        "result": {
+          "removed": 2,
+          "refused": 1
+        },
+        "entry": {
+          "app_name": "4242001",
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "install": {},
+          "is_installed": false,
+          "title": "Hoard",
+          "canRunOffline": true,
+          "runner": "steam",
+          "installable": true
+        }
+      },
+      "rust": [
+        {
+          "channel": "steampoll_acf_enumerate_copies",
+          "args": [
+            {
+              "roots": {
+                "steamRoot": "<HOME>/Library/Application Support/Steam",
+                "bottleSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps",
+                "bridgeSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-4242001/drive_c/Program Files (x86)/Steam/steamapps"
+              },
+              "appId": "4242001"
+            }
+          ],
+          "reply": [
+            {
+              "source": "native",
+              "installPath": "<HOME>/Library/Application Support/Steam/steamapps/common/Hoard",
+              "sizeOnDisk": "123456"
+            },
+            {
+              "source": "bottle",
+              "installPath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps/common/Hoard",
+              "sizeOnDisk": "123456"
+            },
+            {
+              "source": "bridge",
+              "installPath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-4242001/drive_c/Program Files (x86)/Steam/steamapps/common/Hoard",
+              "sizeOnDisk": "123456"
+            }
+          ]
+        },
+        {
+          "channel": "steampoll_acf_read_state",
+          "args": [
+            {
+              "roots": {
+                "steamRoot": "<HOME>/Library/Application Support/Steam",
+                "bottleSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps",
+                "bridgeSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-4242001/drive_c/Program Files (x86)/Steam/steamapps"
+              },
+              "appId": "4242001",
+              "source": "native"
+            }
+          ],
+          "reply": {
+            "state": "installed",
+            "stateFlags": 4,
+            "installPath": "<HOME>/Library/Application Support/Steam/steamapps/common/Hoard",
+            "sizeOnDisk": "123456",
+            "buildid": "100"
+          }
+        },
+        {
+          "channel": "safety_check_removal",
+          "args": [
+            {
+              "targets": [
+                {
+                  "id": "copy",
+                  "path": "<HOME>/Library/Application Support/Steam/steamapps/common/Hoard",
+                  "kind": "game-install",
+                  "trustRoot": "<HOME>/Library/Application Support/Steam/steamapps/common"
+                }
+              ],
+              "knownInstalls": [
+                {
+                  "key": "gog:1207658",
+                  "path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps/common/Hoard/Bonus Game"
+                }
+              ],
+              "selfKey": "steam:4242001",
+              "protectedRoots": [
+                "<HOME>",
+                "<HOME>/Library/Application Support/GameLib",
+                "<HOME>/Games/GameLib",
+                "<HOME>/Desktop",
+                "<HOME>/Documents",
+                "<HOME>/Downloads",
+                "<HOME>/Applications"
+              ]
+            }
+          ],
+          "reply": {
+            "overall": "yes",
+            "items": [
+              {
+                "id": "copy",
+                "verdict": "yes",
+                "reason": "ok",
+                "isLink": false,
+                "absent": false
+              }
+            ]
+          }
+        },
+        {
+          "channel": "steampoll_acf_remove_copy",
+          "args": [
+            {
+              "roots": {
+                "steamRoot": "<HOME>/Library/Application Support/Steam",
+                "bottleSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps",
+                "bridgeSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-4242001/drive_c/Program Files (x86)/Steam/steamapps"
+              },
+              "appId": "4242001",
+              "source": "native"
+            }
+          ],
+          "reply": {
+            "status": "removed",
+            "source": "native",
+            "manifestOnly": false,
+            "bridgeBottle": null
+          }
+        },
+        {
+          "channel": "steampoll_acf_read_state",
+          "args": [
+            {
+              "roots": {
+                "steamRoot": "<HOME>/Library/Application Support/Steam",
+                "bottleSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps",
+                "bridgeSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-4242001/drive_c/Program Files (x86)/Steam/steamapps"
+              },
+              "appId": "4242001",
+              "source": "bottle"
+            }
+          ],
+          "reply": {
+            "state": "installed",
+            "stateFlags": 4,
+            "installPath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps/common/Hoard",
+            "sizeOnDisk": "123456",
+            "buildid": "100"
+          }
+        },
+        {
+          "channel": "safety_check_removal",
+          "args": [
+            {
+              "targets": [
+                {
+                  "id": "copy",
+                  "path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps/common/Hoard",
+                  "kind": "game-install",
+                  "trustRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps/common"
+                }
+              ],
+              "knownInstalls": [
+                {
+                  "key": "gog:1207658",
+                  "path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps/common/Hoard/Bonus Game"
+                }
+              ],
+              "selfKey": "steam:4242001",
+              "protectedRoots": [
+                "<HOME>",
+                "<HOME>/Library/Application Support/GameLib",
+                "<HOME>/Games/GameLib",
+                "<HOME>/Desktop",
+                "<HOME>/Documents",
+                "<HOME>/Downloads",
+                "<HOME>/Applications"
+              ]
+            }
+          ],
+          "reply": {
+            "overall": "no",
+            "items": [
+              {
+                "id": "copy",
+                "verdict": "no",
+                "reason": "inside-known-install",
+                "otherKey": "gog:1207658",
+                "isLink": false,
+                "absent": false
+              }
+            ]
+          }
+        },
+        {
+          "channel": "steampoll_acf_read_state",
+          "args": [
+            {
+              "roots": {
+                "steamRoot": "<HOME>/Library/Application Support/Steam",
+                "bottleSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps",
+                "bridgeSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-4242001/drive_c/Program Files (x86)/Steam/steamapps"
+              },
+              "appId": "4242001",
+              "source": "bridge"
+            }
+          ],
+          "reply": {
+            "state": "installed",
+            "stateFlags": 4,
+            "installPath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-4242001/drive_c/Program Files (x86)/Steam/steamapps/common/Hoard",
+            "sizeOnDisk": "123456",
+            "buildid": "100"
+          }
+        },
+        {
+          "channel": "safety_check_removal",
+          "args": [
+            {
+              "targets": [
+                {
+                  "id": "copy",
+                  "path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-4242001/drive_c/Program Files (x86)/Steam/steamapps/common/Hoard",
+                  "kind": "game-install",
+                  "trustRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-4242001/drive_c/Program Files (x86)/Steam/steamapps/common"
+                }
+              ],
+              "knownInstalls": [
+                {
+                  "key": "gog:1207658",
+                  "path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps/common/Hoard/Bonus Game"
+                }
+              ],
+              "selfKey": "steam:4242001",
+              "protectedRoots": [
+                "<HOME>",
+                "<HOME>/Library/Application Support/GameLib",
+                "<HOME>/Games/GameLib",
+                "<HOME>/Desktop",
+                "<HOME>/Documents",
+                "<HOME>/Downloads",
+                "<HOME>/Applications"
+              ]
+            }
+          ],
+          "reply": {
+            "overall": "yes",
+            "items": [
+              {
+                "id": "copy",
+                "verdict": "yes",
+                "reason": "ok",
+                "isLink": false,
+                "absent": false
+              }
+            ]
+          }
+        },
+        {
+          "channel": "steampoll_acf_remove_copy",
+          "args": [
+            {
+              "roots": {
+                "steamRoot": "<HOME>/Library/Application Support/Steam",
+                "bottleSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps",
+                "bridgeSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-4242001/drive_c/Program Files (x86)/Steam/steamapps"
+              },
+              "appId": "4242001",
+              "source": "bridge"
+            }
+          ],
+          "reply": {
+            "status": "removed",
+            "source": "bridge",
+            "manifestOnly": false,
+            "bridgeBottle": "GameLibSteamBridge-4242001"
+          }
+        },
+        {
+          "channel": "engine_bottle_remove_bridge",
+          "args": [
+            {
+              "appId": "4242001",
+              "knownInstalls": [
+                {
+                  "key": "gog:1207658",
+                  "path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps/common/Hoard/Bonus Game"
+                }
+              ],
+              "selfKey": "steam:4242001",
+              "protectedRoots": [
+                "<HOME>",
+                "<HOME>/Library/Application Support/GameLib",
+                "<HOME>/Games/GameLib",
+                "<HOME>/Desktop",
+                "<HOME>/Documents",
+                "<HOME>/Downloads",
+                "<HOME>/Applications"
+              ],
+              "protectedNames": [
+                "GameLib"
+              ]
+            }
+          ],
+          "reply": {
+            "outcome": "removed"
+          }
+        },
+        {
+          "channel": "steamlib_uninstall_observe",
+          "args": [
+            {
+              "appId": "4242001",
+              "source": "native",
+              "roots": {
+                "steamRoot": "<HOME>/Library/Application Support/Steam",
+                "bottleSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps",
+                "bridgeSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-4242001/drive_c/Program Files (x86)/Steam/steamapps"
+              },
+              "bridgeAuthoritative": false
+            }
+          ],
+          "reply": {
+            "rev": 2001,
+            "entry": {
+              "runner": "steam",
+              "app_name": "4242001",
+              "title": "Hoard",
+              "art_cover": "",
+              "art_square": "",
+              "is_installed": false,
+              "install": {},
+              "extra": {
+                "reqs": []
+              },
+              "canRunOffline": true,
+              "installable": true
+            }
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

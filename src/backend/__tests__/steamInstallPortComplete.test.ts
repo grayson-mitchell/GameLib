@@ -160,6 +160,8 @@ const KEPT = [
     'redist',
     'resume_cancel',
     'uninstall',
+    // 96.3-10: the bottled uninstall recorded from the real uninstallBottleGameDirectly (replayed in 96.3-11).
+    'uninstall_bottle',
     'update_detect',
     'update_estimate',
     'update_native',
@@ -328,9 +330,9 @@ describe('steam install port complete (Phase 90.1 SC2, SC4)', () => {
     expect(existsSync(join(ROOT, p))).toBe(true)
   })
 
-  it('sixteen golden families carry a MANIFEST.json, and every family directory on disk is one of them', () => {
+  it('seventeen golden families carry a MANIFEST.json, and every family directory on disk is one of them', () => {
     const manifests = KEPT.filter((p) => p.endsWith('/MANIFEST.json'))
-    expect(manifests).toHaveLength(16)
+    expect(manifests).toHaveLength(17)
     const onDisk = readdirSync(join(ROOT, GOLDEN), { withFileTypes: true })
       .filter((e) => e.isDirectory())
       .map((e) => `${GOLDEN}/${e.name}/MANIFEST.json`)

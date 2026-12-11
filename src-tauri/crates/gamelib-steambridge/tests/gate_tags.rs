@@ -26,7 +26,7 @@ use common::{load_family_in, print_line, GOLDEN_ROOT};
 /// `verify_flow` and the bridge uninstall flow `uninstall_flow` (95.3-04), plus the native helper's wire codec
 /// `helper_protocol` (96-01), plus the helper spawn, line handling, relay and registry `helper_spawn` (96-03), plus the helper readiness machine `helper_ready` (96-05), plus the other-session guard and "Play here" kick `other_session` (96-09), plus the per-game bridge bottle lifecycle `bottle_lifecycle` (96-11), plus the bridged Play's launch body `launch_flow` (96-20), plus the bridged session's process monitor and headless watch `session_monitor` (96-23), plus the bottled-Steam launch `bottled_launch` (96.3-01), plus the bottled-Steam process monitor with its waiting-for-Steam state `bottled_monitor` (96.3-05), plus the bottle facts the TS twin keeps `bottled_facts` (96.3-05), plus the bottled-Steam setup `bottled_provision` (96.3-07).
 /// A family added later must be named here too.
-const FAMILIES: [&str; 24] = [
+const FAMILIES: [&str; 25] = [
     "bottle_lifecycle",
     "bottle_remove",
     "bottled_facts",
@@ -45,6 +45,7 @@ const FAMILIES: [&str; 24] = [
     "place",
     "redist_pure",
     "redist_run",
+    "remove_all_copies",
     "session_monitor",
     "uninstall_flow",
     "update_flow",
