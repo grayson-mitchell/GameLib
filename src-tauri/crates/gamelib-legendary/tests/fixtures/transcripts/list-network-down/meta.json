@@ -1,9 +1,9 @@
 {
   "legendaryVersion": "0.21.0",
   "capturedOn": "macos-arm64",
-  "capturedDate": "2026-11-28",
-  "source": "synthetic",
-  "owedLive": true,
+  "capturedDate": "2026-12-11",
+  "source": "real",
+  "owedLive": false,
   "argv": [
     "list",
     "--third-party"
@@ -13,7 +13,15 @@
   },
   "redaction": {
     "version": 1,
-    "replaced": {}
+    "replaced": {
+      "accountId": 0,
+      "displayName": 0,
+      "email": 0,
+      "token": 0,
+      "home": 0,
+      "scratch": 0,
+      "repo": 0
+    }
   },
   "parserMatchCounts": {
     "stdout.downloadSize": 0,
@@ -33,15 +41,14 @@
     "stderr.downSpeed": 0,
     "stderr.diskSpeed": 0,
     "stderr.overlayEnabled": 0,
-    "stderr.errorLine": 1,
+    "stderr.errorLine": 2,
     "stderr.memoryError": 0,
     "stderr.authFailure": 0,
     "stderr.networkFailure": 1,
-    "stderr.loginFailed": 0
+    "stderr.loginFailed": 1
   },
   "exit": {
     "code": 1,
     "signal": null
-  },
-  "note": "built from the real line shapes; replaced by `pnpm capture:legendary -- --case network-down` (91-HUMAN-UAT item 5)"
+  }
 }
