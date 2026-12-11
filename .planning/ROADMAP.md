@@ -1791,7 +1791,7 @@ Plans:
   2. Discord rich presence is absent by the recorded operator decision, not by accident: a gate test fails if a Discord client or toggle returns (D-08)
   3. `92.2-HUMAN-UAT.md` (the one operator gate, D-02) is written before any 92 code
 
-**Plans:** 2/26 plans executed (planned 2026-12-11, 14 waves into 15 after the 92-24/92-26 split; chunked, `92-PLAN-OUTLINE.md`; handoff to 92.1/92.2 is written by 92-25)
+**Plans:** 11/26 plans executed (planned 2026-12-11, 14 waves into 15 after the 92-24/92-26 split; chunked, `92-PLAN-OUTLINE.md`; handoff to 92.1/92.2 is written by 92-25)
 
 Plans:
 - [x] 92-01-PLAN.md (the 92.2 gate contract, written before any 92 code)
@@ -1804,6 +1804,7 @@ Plans:
 - [x] 92-08-PLAN.md (`golden/auth`: 49 cases of the TS sign-in, credentials, session probe, user details and sign-out over the real auth transcripts)
 - [x] 92-09-PLAN.md (`golden/library`: 93 cases of the TS library refresh, D-11 clear races, installed overlay with the D-09 BEFORE-case, boot init, install info, updates and reads)
 - [x] 92-10-PLAN.md (`golden/launch` and `golden/hooks`: 56 cases of the TS `GOGGame.launch` argv, wine flags, comet, REDmod and setup-required, and 29 cases of each GOG op on the `launchManagerCall` wire)
+- [x] 92-11-PLAN.md (`golden/parsers`, `golden/elevation` and `golden/install`: 105 progress, carry-over, boundary and resume cases over every transcript, 349 elevation vectors in 11 files, and 72 cases of the TS install family with its rig)
 - [ ] 92-02..92-26 (see `92-PLAN-OUTLINE.md`; 92-24 launch and 92-26 hooks are the split of the original 92-24; 92-25 closes the phase)
 
 ### Phase 92.1: GOG cut-over and TS deletion (INSERTED)
