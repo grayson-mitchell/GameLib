@@ -58,10 +58,6 @@ import {
   driveBridgeUninstall,
   driveBridgeUpdate
 } from '../bridgeMaintenanceDriver'
-import {
-  requestBottleSetupForUninstall,
-  uninstallBottleGameDirectly
-} from '../uninstallBottle'
 import { ensureBuiltInEngineForInstall } from '../engine/pinnedEngine'
 import { moveInstall, repair, syncSaves } from '../gameMaintenance'
 
@@ -208,7 +204,8 @@ export class SteamRouterGame implements Game, SteamGameHandle {
 
   /**
    * The uninstall route in Rust over the removal facts only the TS holds (`steamlaunch_uninstall`, 90.2-18/19): the
-   * uninstall Rust ran or refused, or the bridge, unprovisioned-bottle or bottle removal the TS half runs.
+   * uninstall Rust ran or refused (a native one, a title in the GameLibSteam bottle, and the guided-setup request of an
+   * unprovisioned bottle since 96.3-11), or the bridge removal the TS half runs.
    */
   async uninstall(_args: RemoveArgs): Promise<ExecResult> {
     const answer = await steamlaunchUninstall(
@@ -216,15 +213,7 @@ export class SteamRouterGame implements Game, SteamGameHandle {
       this.appId,
       gatherRemovalFacts(this.deps, this.appId)
     )
-    if ('result' in answer) return answer.result
-    switch (answer.route) {
-      case 'bridge':
-        return driveBridgeUninstall(this)
-      case 'bottle-unprovisioned':
-        return requestBottleSetupForUninstall(this)
-      case 'bottle':
-        return uninstallBottleGameDirectly(this)
-    }
+    return 'result' in answer ? answer.result : driveBridgeUninstall(this)
   }
 
   /**

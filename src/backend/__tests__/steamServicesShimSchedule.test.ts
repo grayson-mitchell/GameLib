@@ -446,9 +446,10 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'survivor',
     name: 'uninstallBottleGameDirectly',
     file: `${STEAM_DIR}/uninstallBottle.ts`,
-    why: 'the bottle half of the uninstall (the direct removal from the CrossOver GameLibSteam bottle), moved unchanged; the route shell calls it, and it goes with the bottle (96)',
-    // 90.2-24: the router's uninstall calls it on Rust's `bottle` answer; 90.2-25 deleted the shell.
-    usedBy: [`${STEAM_DIR}/router/steamRouter.ts`],
+    why: "the bottle half of the uninstall (the direct removal from the CrossOver GameLibSteam bottle), moved unchanged. Rust's `bottle` uninstall mode replaced it (96.3-11), so no production file calls it; its file goes with the bottle half in 96.3-17",
+    usedBy: [],
+    // 96.3-11: the router's `bottle` uninstall answer is gone (`steamlaunch_uninstall` answers `{ result }` or the bridge route).
+    lastCallerDeletedIn: '96.3-11',
     deletedBy: 96.4
   },
   // 90.2-24: the router's `bottle-unprovisioned` uninstall answer, lifted unchanged from the route shell's branch.
@@ -456,15 +457,16 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'survivor',
     name: 'requestBottleSetupForUninstall',
     file: `${STEAM_DIR}/uninstallBottle.ts`,
-    why: 'the guided bottle-setup request for an uninstall of a bottle-eligible title whose bottle was never provisioned; the router calls it on that Rust answer, and it goes with the bottle (96)',
-    usedBy: [`${STEAM_DIR}/router/steamRouter.ts`],
+    why: "the guided bottle-setup request for an uninstall of a bottle-eligible title whose bottle was never provisioned. Rust's uninstall route sends the frame and the refusal itself (96.3-11), so no production file calls it; its file goes with the bottle half in 96.3-17",
+    usedBy: [],
+    lastCallerDeletedIn: '96.3-11',
     deletedBy: 96.4
   },
   {
     shape: 'survivor',
     name: 'failUninstall',
     file: `${STEAM_DIR}/uninstallBottle.ts`,
-    why: "the in-app retry notice for a delete that errored, moved unchanged; the bridge maintenance driver (95.3-14, the bridge uninstall since 95.3-15) and the bottle half call it (Rust sends the native modes' own), and its last caller is the bottle half (96)",
+    why: "the in-app retry notice for a delete that errored, moved unchanged; the bridge maintenance driver (95.3-14, the bridge uninstall since 95.3-15) calls it (Rust sends the native and bottle modes' own since 96.3-11), and its last caller is the bridge driver (96)",
     usedBy: [`${STEAM_DIR}/bridgeMaintenanceDriver.ts`],
     deletedBy: 96.4
   },

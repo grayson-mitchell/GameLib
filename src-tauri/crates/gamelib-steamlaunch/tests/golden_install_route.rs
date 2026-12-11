@@ -725,8 +725,8 @@ fn check_removals(terminals: &Terminals, app_id: &str, facts: &RemovalFacts) -> 
 }
 
 impl RouteReplay {
-    /// `uninstall(game, args)`: the Rust op with the facts, then the TS half for a bridge or bottle
-    /// answer (the setup frame of an unprovisioned bottle, the stubbed bridge and bottle removals).
+    /// `uninstall(game, args)`: the Rust op with the facts, then the stubbed bridge removal for a bridge answer.
+    /// The bottle removal (the stub's `bottle` mode) and the unprovisioned bottle's setup frame are Rust's.
     fn uninstall(&self, input: &Value) -> Result<Value, String> {
         *locked(&self.world.op_start) = self.ctx.clock.now_ms();
         locked(&self.world.emits).clear();
@@ -753,15 +753,6 @@ impl RouteReplay {
             UninstallAnswer::Done(_) => json!({ "refused": false }),
             UninstallAnswer::Bridge { .. } => {
                 self.terminals.push("bridge-uninstall", Value::Null);
-                json!({ "refused": false })
-            }
-            UninstallAnswer::BottleUnprovisioned => {
-                ctx.frontend
-                    .emit(route::SETUP_CHANNEL, json!({ "appName": app_id }));
-                json!({ "refused": true })
-            }
-            UninstallAnswer::Bottle => {
-                self.terminals.push("bottle-uninstall", Value::Null);
                 json!({ "refused": false })
             }
         };

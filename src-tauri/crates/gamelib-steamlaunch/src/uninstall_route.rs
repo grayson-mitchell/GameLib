@@ -98,26 +98,19 @@ impl RemovalFacts {
 /// What [`uninstall`] answers.
 #[derive(Clone, Debug, PartialEq)]
 pub enum UninstallAnswer {
-    /// The uninstall ran (or was refused) here: the TS `ExecResult`.
+    /// The uninstall ran (or was refused) here: the TS `ExecResult`. Since 96.3-11 that includes a title in the
+    /// `GameLibSteam` bottle and the unprovisioned bottle's guided-setup request.
     Done(Value),
     /// `uninstallBridgeGame`: the copy sits in this bridge bottle.
     Bridge { bottle: String },
-    /// Bottle-eligible and the Steam bottle is not provisioned: the TS sends `steamBottleSetupRequired`
-    /// with `{ appName }` and answers `{ stdout: '', stderr: '', refused: true }`.
-    BottleUnprovisioned,
-    /// `uninstallBottleGameDirectly`: `install_path` is inside the Steam bottle's `steamapps/common`.
-    Bottle,
 }
 
 impl UninstallAnswer {
-    /// The wire answer: `{ result }`, or `{ route: 'bridge', bottle }`, `{ route: 'bottle-unprovisioned' }`,
-    /// `{ route: 'bottle' }`.
+    /// The wire answer: `{ result }`, or `{ route: 'bridge', bottle }`.
     pub fn to_json(&self) -> Value {
         match self {
             UninstallAnswer::Done(result) => json!({ "result": result }),
             UninstallAnswer::Bridge { bottle } => json!({ "route": "bridge", "bottle": bottle }),
-            UninstallAnswer::BottleUnprovisioned => json!({ "route": "bottle-unprovisioned" }),
-            UninstallAnswer::Bottle => json!({ "route": "bottle" }),
         }
     }
 }
@@ -206,6 +199,22 @@ mod tests {
             "knownInstalls": [{ "key": "gog:1", "path": "/g/one", "title": "One" }],
             "protectedRoots": ["/home/u"],
         })
+    }
+
+    #[test]
+    fn uninstall_route_answers_a_result_or_the_bridge_route_and_nothing_else() {
+        let exec = json!({ "stdout": "", "stderr": "delete-failed", "failed": true });
+        assert_eq!(
+            UninstallAnswer::Done(exec.clone()).to_json(),
+            json!({ "result": exec })
+        );
+        assert_eq!(
+            UninstallAnswer::Bridge {
+                bottle: "GameLibSteamBridge-70".to_string()
+            }
+            .to_json(),
+            json!({ "route": "bridge", "bottle": "GameLibSteamBridge-70" })
+        );
     }
 
     #[test]

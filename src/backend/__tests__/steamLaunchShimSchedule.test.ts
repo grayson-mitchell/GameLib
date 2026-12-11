@@ -1237,17 +1237,9 @@ const ROUTER_BRANCHES: readonly RouterBranch[] = [
     name: 'driveBridgeUninstall',
     file: `${STEAM_DIR}/bridgeMaintenanceDriver.ts`,
     deletedBy: 96.4
-  },
-  {
-    name: 'requestBottleSetupForUninstall',
-    file: `${STEAM_DIR}/uninstallBottle.ts`,
-    deletedBy: 96.4
-  },
-  {
-    name: 'uninstallBottleGameDirectly',
-    file: `${STEAM_DIR}/uninstallBottle.ts`,
-    deletedBy: 96.4
   }
+  // 96.3-11: `requestBottleSetupForUninstall` and `uninstallBottleGameDirectly` are no longer router branches: the
+  // uninstall route answers `{ result }` or the bridge route, and the bottled uninstall runs in Rust.
 ]
 
 interface RouterImport {

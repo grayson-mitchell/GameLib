@@ -228,14 +228,13 @@ export function parseInstallAnswer(
 }
 
 /**
- * What an uninstall answers (`uninstall_route.rs` `UninstallAnswer::to_json`): the uninstall ran (or was refused) here,
- * or the bridge bottle, the unprovisioned bottle or the bottle the TS half removes from.
+ * What an uninstall answers (`uninstall_route.rs` `UninstallAnswer::to_json`): the uninstall ran (or was refused) in
+ * Rust, which since 96.3-11 includes a title in the GameLibSteam bottle and the unprovisioned bottle's setup request,
+ * or the bridge bottle the TS half removes from.
  */
 const uninstallAnswer = z.union([
   z.strictObject({ result: execResult }),
-  z.strictObject({ route: z.literal('bridge'), bottle: z.string() }),
-  z.strictObject({ route: z.literal('bottle-unprovisioned') }),
-  z.strictObject({ route: z.literal('bottle') })
+  z.strictObject({ route: z.literal('bridge'), bottle: z.string() })
 ])
 
 /** Parses `steamlaunch_uninstall`. */

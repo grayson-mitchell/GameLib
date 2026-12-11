@@ -306,15 +306,16 @@ parserTable(
         failed: false
       }
     },
-    { route: 'bridge', bottle: 'GameLibBridge-400' },
-    { route: 'bottle-unprovisioned' },
-    { route: 'bottle' }
+    { route: 'bridge', bottle: 'GameLibBridge-400' }
   ],
   [
     { result: { stdout: '' } },
     { result: { stdout: '', stderr: '', clearPendingAdoption: true } },
     { route: 'bridge' },
-    { route: 'native' }
+    { route: 'native' },
+    // 96.3-11: a bottled uninstall and the unprovisioned setup request run in Rust and answer `{ result }`.
+    { route: 'bottle' },
+    { route: 'bottle-unprovisioned' }
   ]
 )
 
