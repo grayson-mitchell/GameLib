@@ -1125,6 +1125,9 @@ mod tests {
         ) -> Result<bool, String> {
             Ok(false)
         }
+        fn set_metadata_subkey(&self, _: &str, _: &str, _: Value) -> Result<bool, String> {
+            Ok(false)
+        }
     }
 
     /// A macOS arm64 ctx over `fake`, the production clock and a fresh [`Shutdown`].

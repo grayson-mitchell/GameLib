@@ -424,6 +424,9 @@ impl LaunchStore for World {
     fn replace_bridge_record(&self, _app_id: &str, _record: Option<Value>) -> Result<bool, String> {
         Ok(false)
     }
+    fn set_metadata_subkey(&self, _: &str, _: &str, _: Value) -> Result<bool, String> {
+        Ok(false)
+    }
 }
 
 impl Clock for World {

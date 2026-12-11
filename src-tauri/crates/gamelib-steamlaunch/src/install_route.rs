@@ -13,11 +13,13 @@
 //! | setup required | the `steamBottleSetupRequired` frame, `{ status: 'done', deferredToSetup: true }` |
 //! | CrossOver required | `{ status: 'error', error: <gamelib:steam.install.crossoverRequired> }` |
 //! | prescreen lease refused | `{ status: 'error', error: <gamelib:steam.download.error.notSignedIn> }` |
-//! | bridge, bottle (with or without a notice) | nothing: [`InstallAnswer::Route`] |
+//! | bottle | `steaminstall_install` for the Windows depot into the `GameLibSteam` bottle's own `steamapps` (`pollerSource: bottle`, no adoption tail), then, when the install was forced and finished, the forced-Windows mark on the existing metadata entry (96.3-13) |
+//! | bridge, bottle (with a notice) | nothing: [`InstallAnswer::Route`] (the notice is still the TS half's until 96.3-13 task 2) |
+//! | bridge (no notice) | nothing: [`InstallAnswer::Route`] |
 //!
-//! The bridge and the bottle stay bridge TS until 95/96 (D-04): for them this op answers `{ route,
-//! forceWindowsViaBottle, notice }` and runs no install step. The notice frame, the bridge install, the
-//! bottled depot install and the forced-Windows mark are the TS half's (`installBottleOrBridge`, 90.2-19).
+//! The bridge stays bridge TS until 95 (D-04): for it this op answers `{ route, forceWindowsViaBottle, notice }`
+//! and runs no install step. The notice frame and the bridge install with its forced mark are the TS half's
+//! (`installBottleOrBridge`, 90.2-19). The bottle's terminal runs here since 96.3-13.
 //!
 //! The demoted native copy (`removeDemotedNativeOrphan`). Its removal needs the removal facts only the TS
 //! holds (the known installs and protected roots that bound a delete), so the route only finds it and every
@@ -29,13 +31,14 @@
 //!
 //! Secret hygiene (T-28-04): log lines carry an appId or a reason word, never an argument or a path.
 
+use std::path::Path;
 use std::sync::Arc;
 
 use serde_json::{json, Map, Value};
 
 use crate::adoption::{self, AdoptionHost};
 use crate::enrich::Enricher;
-use crate::ports::LaunchCtx;
+use crate::ports::{LaunchCtx, LaunchStore};
 use crate::route::{self, InstallRoute, Route, RouteHost};
 
 /// The `steampoll_install_start` channel (`startInstallPolling`).
@@ -259,6 +262,54 @@ fn install_native(
     result
 }
 
+/// `markForcedWindowsViaBottle` after a bottled install (D-17, 34.13-14): the forced verdict is persisted only
+/// when THIS install was forced and the depot finished (`done`, not deferred). A refusal, an error, a deferral
+/// or an app with no metadata entry writes nothing; the missing entry is one warn line, never a made-up entry.
+fn mark_forced_after_install(store: &dyn LaunchStore, app_id: &str, force: bool, result: &Value) {
+    let finished = result["status"] == "done" && result["deferredToSetup"] != Value::Bool(true);
+    if !force || !finished {
+        return;
+    }
+    match store.mark_forced_windows_via_bottle(app_id) {
+        Ok(true) => log::info!(
+            "SteamGame: appId {app_id} -- persisted forced Windows-via-bottle verdict after a committed install"
+        ),
+        Ok(false) => log::warn!(
+            "SteamGame: appId {app_id} -- refusing to fabricate a metadata entry to record the forced Windows-via-bottle verdict (no entry exists)"
+        ),
+        Err(reason) => log::warn!(
+            "SteamGame: appId {app_id} -- could not record the forced Windows-via-bottle verdict: {reason}"
+        ),
+    }
+}
+
+/// The bottle terminal (D-15, quick 261030-o77): the WINDOWS depot into the `GameLibSteam` bottle's own
+/// `steamapps`, the same depot mechanism the native route uses with the target swapped and `os` fixed. No
+/// adoption tail and no delegated poll here: a `pollerSource` install runs its own poll and answers no
+/// hand-off. `target` is the route's own bottle steamapps, never the renderer's (T-96.3-34).
+fn install_bottle(
+    ctx: &LaunchCtx,
+    app_id: &str,
+    target: &Path,
+    args: &Value,
+    force: bool,
+) -> Value {
+    let install_args = match args {
+        Value::Object(_) => args.clone(),
+        _ => json!({}),
+    };
+    let reply = ctx.install.install(json!({
+        "appId": app_id,
+        "os": "windows",
+        "targetSteamappsDirOverride": target.to_string_lossy(),
+        "pollerSource": "bottle",
+        "installArgs": install_args,
+    }));
+    let (result, _no_handoff) = parse_install_reply(ctx, reply);
+    mark_forced_after_install(ctx.store.as_ref(), app_id, force, &result);
+    result
+}
+
 /// `startInstallPolling(appId, { isNativeHandoff, skippedDepots })`: once Steam has adopted the install its
 /// ACF is Steam's, so the flag is set only when it has not. A failure is logged; the install stays done.
 fn start_install_poll(
@@ -365,11 +416,13 @@ pub fn install(ctx: &LaunchCtx, host: &InstallHost, app_id: &str, args: &Value) 
         }
         InstallRoute::Bottle {
             target_steamapps_dir,
-        } => route_answer(
-            "bottle",
-            None,
-            Some(target_steamapps_dir.to_string_lossy().into_owned()),
-        ),
+        } => done(install_bottle(
+            ctx,
+            app_id,
+            &target_steamapps_dir,
+            args,
+            force,
+        )),
         InstallRoute::Native { os } => done(install_native(ctx, host, app_id, os, args)),
         InstallRoute::Handoff {
             experimental_install_app,
@@ -380,6 +433,123 @@ pub fn install(ctx: &LaunchCtx, host: &InstallHost, app_id: &str, args: &Value) 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ports::LaunchStoreName;
+    use std::sync::Mutex;
+
+    /// A `steam_metadata` that holds the entries a test gives it and records every sub-key write.
+    #[derive(Default)]
+    struct MetadataStore {
+        entries: Mutex<Map<String, Value>>,
+        writes: Mutex<Vec<(String, String, Value)>>,
+    }
+
+    impl MetadataStore {
+        fn with_entry(app_id: &str) -> MetadataStore {
+            let store = MetadataStore::default();
+            store.entries.lock().unwrap().insert(
+                app_id.to_string(),
+                json!({ "art_cover": "c", "platformsCaptured": true }),
+            );
+            store
+        }
+        fn writes(&self) -> usize {
+            self.writes.lock().unwrap().len()
+        }
+    }
+
+    impl LaunchStore for MetadataStore {
+        fn get(&self, _: LaunchStoreName, _: &str) -> Option<Value> {
+            None
+        }
+        fn set(&self, _: LaunchStoreName, _: &str, _: Value) -> Result<(), String> {
+            Ok(())
+        }
+        fn remove(&self, _: LaunchStoreName, _: &str) -> Result<bool, String> {
+            Ok(false)
+        }
+        fn keys(&self, _: LaunchStoreName) -> Vec<String> {
+            Vec::new()
+        }
+        fn global_settings(&self) -> Option<Value> {
+            None
+        }
+        fn game_settings(&self, _: &str) -> Option<Value> {
+            None
+        }
+        fn bridge_record(&self, _: &str) -> Option<Value> {
+            None
+        }
+        fn replace_bridge_record(&self, _: &str, _: Option<Value>) -> Result<bool, String> {
+            Ok(false)
+        }
+        fn set_metadata_subkey(
+            &self,
+            app_id: &str,
+            key: &str,
+            value: Value,
+        ) -> Result<bool, String> {
+            let mut entries = self.entries.lock().unwrap();
+            let Some(entry) = entries.get_mut(app_id).and_then(Value::as_object_mut) else {
+                return Ok(false);
+            };
+            entry.insert(key.to_string(), value.clone());
+            self.writes
+                .lock()
+                .unwrap()
+                .push((app_id.to_string(), key.to_string(), value));
+            Ok(true)
+        }
+    }
+
+    #[test]
+    fn install_route_forced_finished_bottle_install_marks_the_existing_entry() {
+        let store = MetadataStore::with_entry("7");
+        mark_forced_after_install(&store, "7", true, &json!({ "status": "done" }));
+        let entries = store.entries.lock().unwrap();
+        assert_eq!(
+            entries["7"],
+            json!({ "art_cover": "c", "platformsCaptured": true, "forcedWindowsViaBottle": true }),
+            "the mark is one key onto the entry; the rest of it is untouched"
+        );
+        assert_eq!(store.writes(), 1);
+    }
+
+    #[test]
+    fn install_route_no_mark_unless_forced_and_finished() {
+        for (force, result) in [
+            (true, json!({ "status": "error", "error": "x" })),
+            (true, json!({ "status": "abort" })),
+            (true, json!({ "status": "done", "deferredToSetup": true })),
+            (false, json!({ "status": "done" })),
+        ] {
+            let store = MetadataStore::with_entry("7");
+            mark_forced_after_install(&store, "7", force, &result);
+            assert_eq!(store.writes(), 0, "force={force} result={result}");
+        }
+    }
+
+    #[test]
+    fn install_route_no_entry_gets_no_mark_and_none_is_made_up() {
+        let store = MetadataStore::default();
+        mark_forced_after_install(&store, "7", true, &json!({ "status": "done" }));
+        assert_eq!(store.writes(), 0);
+        assert!(store.entries.lock().unwrap().is_empty());
+        assert_eq!(store.mark_forced_windows_via_bottle("7"), Ok(false));
+    }
+
+    #[test]
+    fn install_route_provided_mark_writes_the_one_key() {
+        let store = MetadataStore::with_entry("7");
+        assert_eq!(store.mark_forced_windows_via_bottle("7"), Ok(true));
+        assert_eq!(
+            *store.writes.lock().unwrap(),
+            vec![(
+                "7".to_string(),
+                "forcedWindowsViaBottle".to_string(),
+                json!(true)
+            )]
+        );
+    }
 
     #[test]
     fn install_route_narrows_an_install_result_as_the_ts_did() {

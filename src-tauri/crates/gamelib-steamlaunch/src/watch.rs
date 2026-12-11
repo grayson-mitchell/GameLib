@@ -1610,6 +1610,9 @@ mod tests {
         ) -> Result<bool, String> {
             Ok(false)
         }
+        fn set_metadata_subkey(&self, _: &str, _: &str, _: Value) -> Result<bool, String> {
+            Ok(false)
+        }
     }
     impl Files for Fake {
         fn stat(&self, path: &Path) -> Option<FileStat> {

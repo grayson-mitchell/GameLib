@@ -5,8 +5,9 @@
 //!   every terminal and recorded which one it reached. Here the install op runs for real against the
 //!   scripted ports; the install crate's two terminals (`steaminstall_install`, `steaminstall_handoff`) are
 //!   scripted terminals that answer `{ result: { status: 'done' } }` (no manifest, so no adoption tail) and
-//!   record their arguments, and the bridge or bottle half the op answers for the TS is played the way the
-//!   TS half plays it (the notice frame, the bridge install, the bottled depot, the forced-Windows mark).
+//!   record their arguments. Since 96.3-13 the bottled depot install and its forced-Windows mark are the
+//!   op's own terminals (the depot terminal records them); only the bridge half the op answers for the TS is
+//!   played the way the TS half plays it (the notice frame, the bridge install, its forced mark).
 //!   The step's `{ answer, metadata }` must equal the recording.
 //! - **`adoption`, the `install-tail` cases (90.2-04).** The native depot install is a scripted terminal
 //!   that answers the recorded depot reply (a done result with or without a manifest); everything around it
@@ -352,6 +353,15 @@ impl LaunchStore for WorldStore {
         };
         Ok(true)
     }
+
+    fn set_metadata_subkey(&self, app_id: &str, key: &str, value: Value) -> Result<bool, String> {
+        let mut metadata = locked(&self.0.metadata);
+        let Some(entry) = metadata.get_mut(app_id).and_then(Value::as_object_mut) else {
+            return Ok(false);
+        };
+        entry.insert(key.to_string(), value);
+        Ok(true)
+    }
 }
 
 struct WorldEnrich(Arc<World>);
@@ -634,8 +644,8 @@ impl RouteReplay {
         entry["forcedWindowsViaBottle"] = json!(true);
     }
 
-    /// `install(game, args)`: the Rust op, then the TS half for a bridge or bottle answer (every bridge
-    /// or bottled install the oracle stubbed answers done).
+    /// `install(game, args)`: the Rust op, then the TS half for a bridge or notice answer (every bridge
+    /// install the oracle stubbed answers done).
     fn install(&self, input: &Value) -> Result<Value, String> {
         *locked(&self.world.op_start) = self.ctx.clock.now_ms();
         locked(&self.world.emits).clear();
@@ -663,19 +673,10 @@ impl RouteReplay {
                         self.terminals.push("bridge-install", Value::Null);
                         (forced, done)
                     }
-                    (None, _) => {
-                        if forced {
-                            self.mark_forced(app_id);
-                        }
-                        self.terminals.push(
-                            "depot",
-                            json!({
-                                "os": "windows",
-                                "targetSteamappsDirOverride": answer.target_steamapps_dir,
-                                "pollerSource": "bottle",
-                            }),
-                        );
-                        (forced, done)
+                    (None, other) => {
+                        return Err(format!(
+                            "a {other} answer with no notice: the op runs the bottled install itself (96.3-13)"
+                        ));
                     }
                 }
             }

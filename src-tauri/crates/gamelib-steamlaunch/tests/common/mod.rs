@@ -1115,6 +1115,15 @@ impl LaunchStore for Scripted {
         };
         Ok(true)
     }
+
+    fn set_metadata_subkey(&self, app_id: &str, key: &str, value: Value) -> Result<bool, String> {
+        let mut metadata = locked(&self.metadata);
+        let Some(entry) = metadata.get_mut(app_id).and_then(Value::as_object_mut) else {
+            return Ok(false);
+        };
+        entry.insert(key.to_string(), value);
+        Ok(true)
+    }
 }
 
 impl Clock for Scripted {

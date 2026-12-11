@@ -779,6 +779,16 @@ impl LaunchStore for HostLaunchStore {
                 .map_err(|_| STORE_WRITE.to_string()),
         }
     }
+
+    fn set_metadata_subkey(&self, app_id: &str, key: &str, value: Value) -> Result<bool, String> {
+        let owner = owner().ok_or_else(|| NOT_READY.to_string())?;
+        if owner.metadata_entry(app_id).is_none() {
+            return Ok(false);
+        }
+        owner
+            .set_metadata_subkey(app_id, key, Json::from(value))
+            .map_err(|_| STORE_WRITE.to_string())
+    }
 }
 
 /// [`Clock`] over the wall clock. A sleep waits in [`SLEEP_SLICE`] slices and ends at the first one

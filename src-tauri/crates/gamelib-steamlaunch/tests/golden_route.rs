@@ -282,6 +282,15 @@ impl LaunchStore for WorldStore {
         };
         Ok(true)
     }
+
+    fn set_metadata_subkey(&self, app_id: &str, key: &str, value: Value) -> Result<bool, String> {
+        let mut metadata = locked(&self.0.metadata);
+        let Some(entry) = metadata.get_mut(app_id).and_then(Value::as_object_mut) else {
+            return Ok(false);
+        };
+        entry.insert(key.to_string(), value);
+        Ok(true)
+    }
 }
 
 /// [`StoreEnrich`]: only the oracle's in-flight fetch reaches it, and it is held until it lands.

@@ -453,6 +453,16 @@ pub trait LaunchStore: Send + Sync + 'static {
     /// Replaces the `.bridge` member of an existing `steam_metadata` entry, or drops it on `None`.
     /// `Ok(false)` when the app has no entry (nothing is written).
     fn replace_bridge_record(&self, app_id: &str, record: Option<Value>) -> Result<bool, String>;
+    /// Sets one plain key of an existing `steam_metadata` entry (the owner's one-sub-key write, never a
+    /// whole-entry replace). `Ok(false)` when the app has no entry: nothing is written, nothing is made up.
+    fn set_metadata_subkey(&self, app_id: &str, key: &str, value: Value) -> Result<bool, String>;
+
+    /// `markForcedWindowsViaBottle`: `forcedWindowsViaBottle: true` onto the app's existing metadata entry,
+    /// so launch and `isNative` follow the forced verdict. `Ok(false)` and no write when there is no entry
+    /// (the TS refused to fabricate one: the entry it would make carries no `platformsCaptured`).
+    fn mark_forced_windows_via_bottle(&self, app_id: &str) -> Result<bool, String> {
+        self.set_metadata_subkey(app_id, "forcedWindowsViaBottle", Value::Bool(true))
+    }
 
     /// The pending Mac Steam adoption record of `app_id`.
     fn pending_adoption(&self, app_id: &str) -> Option<Value> {
