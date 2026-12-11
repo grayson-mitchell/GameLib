@@ -285,6 +285,51 @@ describe('hydrateLegendaryLibraryMirror (the boot pull, D-23)', () => {
     jest.useRealTimers()
   })
 
+  // 91.2-32 (the live gate's item 1 on v0.15.4): legendary writes `"manifest_path": null` (no override manifest), and null
+  // `save_path` and `prereq_info`. A null there got the whole snapshot refused and the Library showed no Epic titles.
+  const legendaryNulls = {
+    app_name: 'A',
+    install_path: '/G/A',
+    manifest_path: null,
+    prereq_info: null,
+    save_path: null,
+    version: '3'
+  }
+
+  test('a snapshot whose installed entry carries the nulls legendary writes fills the mirror', async () => {
+    const mirror = new LegendaryLibraryMirror()
+    const requestRustInvoke = jest
+      .fn()
+      .mockResolvedValue(
+        snapshot({ installed: [{ appName: 'A', info: legendaryNulls }] })
+      )
+    await hydrateLegendaryLibraryMirror({ requestRustInvoke }, mirror)
+    expect(logInfoSpy).not.toHaveBeenCalledWith(
+      'legendary library mirror: snapshot malformed',
+      expect.anything()
+    )
+    expect(mirror.getGame('A')?.title).toBe('pulled')
+    expect(mirror.getInstalled('A')?.install_path).toBe('/G/A')
+    expect(mirror.rev).toBe(4)
+  })
+
+  test('a frame whose installed entry carries the nulls legendary writes is applied', () => {
+    const mirror = new LegendaryLibraryMirror()
+    const { ipc, listeners } = recordingIpc()
+    registerLegendaryLibraryMirror(ipc, () => mirror)
+    listeners.get('legendaryLibraryChanged')?.(undefined, {
+      rev: 2,
+      full: true,
+      games: [game('A')],
+      installed: [{ appName: 'A', info: legendaryNulls }],
+      removedGames: [],
+      removedInstalled: [],
+      allGames: ['A']
+    })
+    expect(mirror.getInstalled('A')?.install_path).toBe('/G/A')
+    expect(mirror.rev).toBe(2)
+  })
+
   test('fills the mirror from the snapshot the host answers, asking for it once on the snapshot channel', async () => {
     const mirror = new LegendaryLibraryMirror()
     const requestRustInvoke = jest.fn().mockResolvedValue(snapshot())

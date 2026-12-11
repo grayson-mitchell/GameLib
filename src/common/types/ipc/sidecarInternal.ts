@@ -172,7 +172,10 @@ const legendaryLibraryRev = z
   .max(Number.MAX_SAFE_INTEGER)
 const legendaryAppName = z.string().max(256)
 // The fields of `InstalledJsonMetadata` (legendary.ts); each optional because a third-party entry carries only `app_name` and
-// `platform`. `prereq_info` is legendary's own blob (null when the title has none), the one loose member, bounded.
+// `platform`. `prereq_info` is legendary's own blob (null when the title has none), the one loose member, bounded. Legendary
+// writes `null` for `manifest_path` (an install made without an override manifest), `save_path` and `prereq_info`, so those
+// three take null as the real file holds it (91.2-32: a null `manifest_path` got every snapshot refused on v0.15.4). Rust's
+// `project_installed` leaves a null out of the wire anyway; the schema matches the file so it can never refuse one again.
 const legendaryInstalledInfo = z.strictObject({
   app_name: z.string().max(256).optional(),
   base_urls: z.array(z.string().max(4096)).max(4096).optional(),
@@ -184,7 +187,7 @@ const legendaryInstalledInfo = z.strictObject({
   install_tags: z.array(z.string().max(4096)).max(4096).optional(),
   is_dlc: z.boolean().optional(),
   launch_parameters: z.string().max(65536).optional(),
-  manifest_path: z.string().max(4096).optional(),
+  manifest_path: z.string().max(4096).nullable().optional(),
   needs_verification: z.boolean().optional(),
   platform: z.string().max(256).optional(),
   prereq_info: z.looseObject({}).nullable().optional(),
