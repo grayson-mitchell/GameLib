@@ -126,7 +126,7 @@
       "step": 1,
       "level": "debug",
       "prefix": "Gog",
-      "text": "Failed to post session [object Object]"
+      "text": "Failed to post session 500"
     },
     {
       "step": 1,
