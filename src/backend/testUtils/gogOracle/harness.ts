@@ -75,6 +75,11 @@ import {
   type LoginWindowSeam
 } from 'backend/login/loginWindowSeam'
 import {
+  installScriptedHttp,
+  type HttpScriptStep,
+  type ScriptedHttp
+} from './scriptedHttp'
+import {
   createRecordingRunnerStreams,
   createScriptedRustInvoke,
   type RecordedInvocation,
@@ -216,6 +221,8 @@ export interface GogOracleProfile {
   readonly runnerCalls: readonly RecordedRunnerCall[]
   /** Every message sent to the renderer, `{ channel, payload }`, the payload taken at call time. */
   readonly emits: ReadonlyArray<{ channel: string; payload: unknown }>
+  /** The scripted HTTP seam: every request is matched against its script, and an unscripted one rejects. */
+  readonly http: ScriptedHttp
   /** Every call on the login window seam. */
   readonly loginWindow: readonly LoginWindowCall[]
   /** The game `id` as a `GOGGame`. */
@@ -224,6 +231,8 @@ export interface GogOracleProfile {
   seedLibrary(entries: readonly GogGameInfo[]): void
   /** Adds runner steps. */
   scriptRunner(steps: readonly RunnerScriptStep[]): void
+  /** Adds HTTP answers. */
+  scriptHttp(steps: readonly HttpScriptStep[]): void
   /** Answers the named channels other than `launch_runner_call`. */
   scriptRust(
     channels: Readonly<Record<string, (args: unknown[]) => unknown>>
@@ -247,6 +256,7 @@ interface RecordedCase {
   delivered: string[][]
   execResults: ExecResult[]
   rust: RecordedInvocation[]
+  http: Array<ScriptedHttp['exchanges'][number]>
   emits: Array<{ channel: string; payload: unknown }>
   loginWindow: LoginWindowCall[]
 }
@@ -322,6 +332,8 @@ async function runCase<T>(
   })
   const normaliseValue = <V>(value: V): V => normaliseDeep(value, normalise)
 
+  // Always installed, so a request nobody scripted rejects instead of reaching the network.
+  const http = installScriptedHttp([], { normalise })
   const clock = createFakeClock(PINNED_NOW_MS)
   const streams = createRecordingRunnerStreams({
     kill: (streamId) =>
@@ -387,6 +399,7 @@ async function runCase<T>(
     rust,
     runnerCalls: rust.runnerCalls,
     emits,
+    http,
     loginWindow: loginCalls,
     game: (id) => gog.getGame(id),
     seedLibrary(entries) {
@@ -395,6 +408,7 @@ async function runCase<T>(
       }
     },
     scriptRunner: (steps) => rust.script(steps),
+    scriptHttp: (steps) => http.script(steps),
     scriptRust: (channels) => rust.scriptChannels(channels),
     scriptLoginWindow: (script) => Object.assign(loginScript, script),
     advance: (ms) => clock.advance(ms),
@@ -404,6 +418,7 @@ async function runCase<T>(
       delivered: rust.delivered.map((chunks) => [...chunks]),
       execResults: [...rust.execResults],
       rust: [...rust.invocations],
+      http: [...http.exchanges],
       emits: [...emits],
       loginWindow: loginCalls.map((call) => ({
         method: call.method,
@@ -413,7 +428,11 @@ async function runCase<T>(
     normalise,
     normaliseValue
   }
-  return fn(profile)
+  try {
+    return await fn(profile)
+  } finally {
+    http.restore()
+  }
 }
 
 /**

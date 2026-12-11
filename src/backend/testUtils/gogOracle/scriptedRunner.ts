@@ -190,7 +190,7 @@ export interface ScriptedRustInvoke {
 }
 
 /** The subcommand of a gogdl argv: the first part after `--auth-config-path <file>`. */
-function subcommandOf(parts: readonly string[]): string {
+export function subcommandOf(parts: readonly string[]): string {
   let i = 0
   while (i < parts.length && parts[i] === '--auth-config-path') i += 2
   return parts[i] ?? ''
