@@ -624,6 +624,11 @@ async fn poll_loop(ctx: Arc<SessionCtx>, shared: Arc<Shared>) {
         if !matches.is_empty() {
             if !shared.ever_matched() {
                 first_match(&ctx, &shared, &matches);
+            } else {
+                // A pid that appeared after the first poll (a launcher handing off to the game, a child the game
+                // spawned) or whose stamp could not be read then is recorded now, so the quit stop reaches it. The
+                // `recorded_pids` set keeps a settled tick from stamping anything twice (96.2 WR-03).
+                record_pids(&ctx, &shared, &matches);
             }
         } else if shared.ever_matched() {
             game_gone(&ctx, &shared);
@@ -741,7 +746,8 @@ fn first_match(ctx: &Arc<SessionCtx>, shared: &Arc<Shared>, matches: &[Matched])
 }
 
 /// Records each newly matched pid on the session with its start-time stamp (T-96.2-05). A pid that is not a number or
-/// has no stamp (it is already gone) is skipped, and retried on a later tick.
+/// has no stamp (it is already gone) is skipped, and retried on a later tick: the poll loop calls this on every tick that
+/// has matches, after the first match as well (96.2 WR-03).
 fn record_pids(ctx: &SessionCtx, shared: &Shared, matches: &[Matched]) {
     for matched in matches {
         let Ok(pid) = matched.pid.parse::<u32>() else {
@@ -1093,6 +1099,49 @@ mod tests {
         assert_eq!(ctx.registry.exit_targets().len(), 1);
         assert!(sent.take().is_empty());
         handle.cancel();
+    }
+
+    /// 96.2 WR-03: a process that matches only on a later tick (a launcher handing off to the game, a child the game
+    /// spawned) is recorded too, so the quit stop can reach it; a pid already recorded is not recorded twice.
+    #[tokio::test(start_paused = true)]
+    async fn a_pid_that_matches_only_on_a_later_tick_is_recorded_too() {
+        let mut child = std::process::Command::new("sleep")
+            .arg("30")
+            .spawn()
+            .expect("a stand-in game child");
+        let later = format!("  {} {}/Child.exe", child.id(), install().display());
+        let both = format!("{}\n{later}", own_game_line());
+        let (ctx, _sent, rec) = rig(Script::new(vec![
+            Ok(own_game_line()),
+            Ok(both.clone()),
+            Ok(both),
+        ]));
+        let generation = begin(&ctx);
+        let handle = start_monitor(&ctx, spec(generation), rec).expect("started");
+        settle().await;
+        tick(POLL_INTERVAL_MS).await;
+        assert_eq!(
+            ctx.registry.exit_targets().len(),
+            1,
+            "the first poll saw one pid"
+        );
+
+        tick(POLL_INTERVAL_MS).await;
+        let mut pids: Vec<u32> = ctx.registry.exit_targets().iter().map(|t| t.pid).collect();
+        pids.sort_unstable();
+        let mut want = vec![std::process::id(), child.id()];
+        want.sort_unstable();
+        assert_eq!(pids, want, "the later pid is recorded");
+
+        tick(POLL_INTERVAL_MS).await;
+        assert_eq!(
+            ctx.registry.exit_targets().len(),
+            2,
+            "a settled tick records nothing twice"
+        );
+        handle.cancel();
+        let _ = child.kill();
+        let _ = child.wait();
     }
 
     /// Pitfall 3: a listing in flight when the quit begins finds the game, and the monitor says nothing.
