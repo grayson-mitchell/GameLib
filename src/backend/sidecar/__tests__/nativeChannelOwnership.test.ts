@@ -58,8 +58,14 @@ const RENDERER_CHANNELS_FLOOR = 231
  * `src/backend/humble`, `testUtils/humbleOracle/{harImport,harness,wireRecorder}.ts`, `testUtils/testHumble.ts` and
  * `sidecar/humbleSecretStore.ts`) and added one (`stores/humbleConfigStore.ts`; the literal scan only moved), a net 18,
  * leaving 496 (514 before). The floor tracks the tree that plan shrank; it is not lowered to turn a run green.
+ *
+ * 484 -> 480 at Phase 96.2 plan 96.2-23 (2026-12-11): the phase deleted 7 files this walk read (`enginewine/deadline.ts`,
+ * `steam/bridgeServerWatch.ts`, `steam/engine/bridgeDeadline.ts` and the four oracle rigs `testUtils/steamBridgeOracle/
+ * {bottle,helper,launch,session}Rig.ts`) and added 3 (`steam/bridge/{bridgeLaunchOp,bridgeSessionReactions,livePhase}.ts`),
+ * a net 4, leaving 481 (485 before). The floor tracks the tree the phase shrank, by exactly that net; it is not lowered
+ * to turn a run green.
  */
-const BACKEND_FILES_FLOOR = 484
+const BACKEND_FILES_FLOOR = 480
 
 /**
  * RENDERER_CHANNELS names that no static registration matches, each with the route that serves it.
