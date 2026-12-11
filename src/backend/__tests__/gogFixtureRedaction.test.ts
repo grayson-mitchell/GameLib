@@ -51,12 +51,12 @@ const FIXTURES_ROOT = join(
 )
 
 /**
- * The files committed so far: 27 transcript cases (9 real, each with a `--win32` and a `--linux` twin; chunks.json
- * and meta.json each: 54), the transcripts MANIFEST.json, leak-hashes.json, and the five files of the recorded
- * `library-refresh` case (exchanges.json, three bodies, meta.json): 61 in all. A half-scanned tree fails. Later
+ * The files committed so far: 30 transcript cases (10 real, each with a `--win32` and a `--linux` twin; chunks.json
+ * and meta.json each: 60), the transcripts MANIFEST.json, leak-hashes.json, the five files of the recorded
+ * `library-refresh` case (exchanges.json, three bodies, meta.json) and 92-06's 34 `golden/runner` files: 101 in all. A half-scanned tree fails. Later
  * plans raise it.
  */
-const FILES_FLOOR = 61
+const FILES_FLOOR = 101
 
 const PLACEHOLDER = /^<[A-Za-z_ ]+>$/
 const isPlaceholder = (value: string): boolean => PLACEHOLDER.test(value)

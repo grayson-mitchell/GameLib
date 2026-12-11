@@ -44,9 +44,9 @@ use gamelib_wine::ctx::WineCtx;
 use serde_json::Value;
 
 /// The count of transcript cases this file replays; the committed `MANIFEST.json` must equal it.
-const TRANSCRIPT_FLOOR: usize = 27;
+const TRANSCRIPT_FLOOR: usize = 30;
 /// The twin cases among them: every real case has a `--win32` and a `--linux` twin (D-15).
-const TWIN_FLOOR: usize = 18;
+const TWIN_FLOOR: usize = 20;
 /// The count of recorded exchange cases under `recorded/real` this file replays.
 const RECORDED_FLOOR: usize = 1;
 
