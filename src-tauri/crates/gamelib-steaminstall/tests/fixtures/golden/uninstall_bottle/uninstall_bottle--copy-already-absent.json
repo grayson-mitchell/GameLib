@@ -1,0 +1,126 @@
+{
+  "family": "uninstall_bottle",
+  "case": "uninstall_bottle--copy-already-absent",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "defaultSteamPath": "<HOME>/Library/Application Support/Steam",
+      "defaultInstallPath": "<HOME>/Games/GameLib"
+    },
+    "library": {
+      "runner": "steam",
+      "app_name": "4242001",
+      "title": "Hoard",
+      "art_cover": "",
+      "art_square": "",
+      "is_installed": true,
+      "install": {
+        "install_path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps/common/Hoard",
+        "platform": "Windows"
+      },
+      "extra": {
+        "reqs": []
+      },
+      "canRunOffline": true,
+      "installable": true
+    },
+    "stores": {
+      "other_installs": []
+    },
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/cxbottle.conf": "[Bottle]\n\"WineArch\" = \"win64\"\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steam.exe": "MZ steam",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps/common/Hoard/Game.exe": "MZ game",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps/common/Hoard/data/level1.pak": "PAK"
+    }
+  },
+  "steps": [
+    {
+      "op": "uninstall",
+      "input": {
+        "appId": "4242001"
+      },
+      "result": {
+        "result": {
+          "stdout": "",
+          "stderr": ""
+        },
+        "entry": {
+          "app_name": "4242001",
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "install": {},
+          "is_installed": false,
+          "title": "Hoard",
+          "canRunOffline": true,
+          "runner": "steam",
+          "installable": true
+        }
+      },
+      "rust": [
+        {
+          "channel": "steampoll_acf_read_state",
+          "args": [
+            {
+              "roots": {
+                "steamRoot": "<HOME>/Library/Application Support/Steam",
+                "bottleSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps",
+                "bridgeSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-4242001/drive_c/Program Files (x86)/Steam/steamapps"
+              },
+              "appId": "4242001",
+              "source": "bottle"
+            }
+          ],
+          "reply": {
+            "state": "absent"
+          }
+        },
+        {
+          "channel": "steamlib_uninstall_observe",
+          "args": [
+            {
+              "appId": "4242001",
+              "source": "bottle",
+              "roots": {
+                "steamRoot": "<HOME>/Library/Application Support/Steam",
+                "bottleSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps",
+                "bridgeSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-4242001/drive_c/Program Files (x86)/Steam/steamapps"
+              },
+              "bridgeAuthoritative": false
+            }
+          ],
+          "reply": {
+            "rev": 2001,
+            "entry": {
+              "runner": "steam",
+              "app_name": "4242001",
+              "title": "Hoard",
+              "art_cover": "",
+              "art_square": "",
+              "is_installed": false,
+              "install": {},
+              "extra": {
+                "reqs": []
+              },
+              "canRunOffline": true,
+              "installable": true
+            }
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

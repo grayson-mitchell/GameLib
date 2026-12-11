@@ -1,0 +1,80 @@
+{
+  "family": "uninstall_bottle",
+  "case": "uninstall_bottle--non-numeric-appid-refused",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "defaultSteamPath": "<HOME>/Library/Application Support/Steam",
+      "defaultInstallPath": "<HOME>/Games/GameLib"
+    },
+    "library": {
+      "runner": "steam",
+      "app_name": "../4242001",
+      "title": "Hoard",
+      "art_cover": "",
+      "art_square": "",
+      "is_installed": true,
+      "install": {
+        "install_path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps/common/Hoard",
+        "platform": "Windows"
+      },
+      "extra": {
+        "reqs": []
+      },
+      "canRunOffline": true,
+      "installable": true
+    },
+    "stores": {
+      "other_installs": []
+    },
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/cxbottle.conf": "[Bottle]\n\"WineArch\" = \"win64\"\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steam.exe": "MZ steam",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps/common/Hoard/Game.exe": "MZ game",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps/common/Hoard/data/level1.pak": "PAK"
+    }
+  },
+  "steps": [
+    {
+      "op": "uninstall",
+      "input": {
+        "appId": "../4242001"
+      },
+      "result": {
+        "result": {
+          "stdout": "",
+          "stderr": "Refused to uninstall: invalid appId",
+          "refused": true
+        },
+        "entry": {
+          "runner": "steam",
+          "app_name": "../4242001",
+          "title": "Hoard",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": true,
+          "install": {
+            "install_path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps/common/Hoard",
+            "platform": "Windows"
+          },
+          "extra": {
+            "reqs": []
+          },
+          "canRunOffline": true,
+          "installable": true
+        }
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

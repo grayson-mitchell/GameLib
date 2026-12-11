@@ -1,0 +1,115 @@
+{
+  "family": "uninstall_bottle",
+  "case": "uninstall_bottle--manifest-downloading-refused",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "defaultSteamPath": "<HOME>/Library/Application Support/Steam",
+      "defaultInstallPath": "<HOME>/Games/GameLib"
+    },
+    "library": {
+      "runner": "steam",
+      "app_name": "4242001",
+      "title": "Hoard",
+      "art_cover": "",
+      "art_square": "",
+      "is_installed": true,
+      "install": {
+        "install_path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps/common/Hoard",
+        "platform": "Windows"
+      },
+      "extra": {
+        "reqs": []
+      },
+      "canRunOffline": true,
+      "installable": true
+    },
+    "stores": {
+      "other_installs": []
+    },
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/cxbottle.conf": "[Bottle]\n\"WineArch\" = \"win64\"\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steam.exe": "MZ steam",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps/common/Hoard/Game.exe": "MZ game",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps/common/Hoard/data/level1.pak": "PAK",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_4242001.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"4242001\"\n\t\"name\"\t\t\"Hoard\"\n\t\"StateFlags\"\t\t\"1026\"\n\t\"installdir\"\t\t\"Hoard\"\n\t\"SizeOnDisk\"\t\t\"123456\"\n\t\"buildid\"\t\t\"100\"\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "uninstall",
+      "input": {
+        "appId": "4242001"
+      },
+      "result": {
+        "result": {
+          "stdout": "",
+          "stderr": "Refused to uninstall: the install for appId 4242001 is still in progress — cancel it before uninstalling",
+          "refused": true
+        },
+        "entry": {
+          "runner": "steam",
+          "app_name": "4242001",
+          "title": "Hoard",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": true,
+          "install": {
+            "install_path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps/common/Hoard",
+            "platform": "Windows"
+          },
+          "extra": {
+            "reqs": []
+          },
+          "canRunOffline": true,
+          "installable": true
+        }
+      },
+      "rust": [
+        {
+          "channel": "steampoll_acf_read_state",
+          "args": [
+            {
+              "roots": {
+                "steamRoot": "<HOME>/Library/Application Support/Steam",
+                "bottleSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps",
+                "bridgeSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-4242001/drive_c/Program Files (x86)/Steam/steamapps"
+              },
+              "appId": "4242001",
+              "source": "bottle"
+            }
+          ],
+          "reply": {
+            "state": "downloading",
+            "stateFlags": 1026,
+            "bytesDownloaded": 1048576,
+            "bytesToDownload": 4194304,
+            "bytesStaged": 0,
+            "bytesToStage": 4194304
+          }
+        }
+      ],
+      "emits": [
+        {
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "4242001",
+              "runner": "steam",
+              "status": "done"
+            }
+          ]
+        }
+      ],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

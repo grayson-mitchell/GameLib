@@ -66,7 +66,7 @@ const FAMILY = 'uninstall_bottle'
 const MODE = steamInstallGoldenMode()
 
 /** The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The recorded count is the floor. */
-const UNINSTALL_BOTTLE_FLOOR = 1
+const UNINSTALL_BOTTLE_FLOOR = 14
 
 const ID = (name: string): string => `uninstall_bottle--${name}`
 
@@ -105,6 +105,8 @@ interface UninstallCase {
   entryPath?: string | null
   /** The app's manifest on disk (default `file`). */
   manifest?: ManifestSeed
+  /** The manifest's `StateFlags` (default 4, fully installed). */
+  flags?: number
   /** Other stores' installs (the `knownInstalls` the request carries). */
   others?: OtherInstall[]
   /** The Rust replies over `defaultRust`: a value, or a function of the request args (it may throw). */
@@ -197,19 +199,152 @@ const CASES: UninstallCase[] = [
       }
     ],
     steps: [{ op: 'uninstall' }]
+  },
+  // ---- the arms that refuse before anything is asked of Rust to remove ----
+  {
+    // The appId is renderer-supplied: a non-numeric one is refused before either delete target is built.
+    id: ID('non-numeric-appid-refused'),
+    tag: 'none',
+    appId: '../4242001',
+    manifest: 'none',
+    steps: [{ op: 'uninstall' }]
+  },
+  {
+    // The library entry's own install_path is not inside the bottle: refused before the manifest is read.
+    id: ID('entry-not-in-bottle-refused'),
+    tag: 'none',
+    entryPath: '<HOME>/Games/Elsewhere/Hoard',
+    steps: [{ op: 'uninstall' }]
+  },
+  {
+    // The manifest read rejected: nothing was learned, so it is a refusal and a terminal `done`, never "nothing to remove".
+    id: ID('manifest-unreadable-refused'),
+    tag: 'none',
+    rust: () => ({
+      steampoll_acf_read_state: rejects('steampoll unreachable')
+    }),
+    steps: [{ op: 'uninstall' }]
+  },
+  {
+    // A manifest mid-download is never deleted under the writer: a refusal and a terminal `done`.
+    id: ID('manifest-downloading-refused'),
+    tag: 'none',
+    flags: 1026,
+    rust: () => ({
+      steampoll_acf_read_state: {
+        state: 'downloading',
+        stateFlags: 1026,
+        bytesDownloaded: 1048576,
+        bytesToDownload: 4194304,
+        bytesStaged: 0,
+        bytesToStage: 4194304
+      }
+    }),
+    steps: [{ op: 'uninstall' }]
+  },
+  {
+    // The manifest is already gone: nothing to remove, so the one observe tick runs and the answer is a plain success.
+    id: ID('copy-already-absent'),
+    tag: 'none',
+    manifest: 'none',
+    rust: () => ({ steampoll_acf_read_state: { state: 'absent' } }),
+    steps: [{ op: 'uninstall' }]
+  },
+  {
+    // A nested installdir (`Studio/GameB`): its top folder may be shared with other apps, so it is refused.
+    id: ID('nested-installdir-refused'),
+    tag: 'none',
+    installdir: 'Studio/GameB',
+    steps: [{ op: 'uninstall' }]
+  },
+  {
+    // The manifest says an install path outside the bottle's `common/`: refused as unsafe.
+    id: ID('acf-path-outside-common-refused'),
+    tag: 'none',
+    rust: (w) => ({
+      steampoll_acf_read_state: installedState(
+        w,
+        join(w.home, 'Elsewhere', 'Hoard')
+      )
+    }),
+    steps: [{ op: 'uninstall' }]
+  },
+  // ---- the arms that remove ----
+  {
+    // Another app's manifest names the same installdir: only this manifest goes, the shared folder stays, and no guard runs.
+    id: ID('shared-installdir-manifest-only'),
+    tag: 'none',
+    rust: () => ({ steampoll_acf_find_other_manifests: ['4242002'] }),
+    steps: [{ op: 'uninstall' }]
+  },
+  {
+    // Another store's install sits inside this one's folder: the guard says no, the notice names the other game, and
+    // nothing is deleted (neither the folder nor the manifest).
+    id: ID('guard-refuses-with-notice'),
+    tag: 'none',
+    others: [
+      {
+        runner: 'gog',
+        appName: '1207658',
+        title: 'Bonus Game',
+        installPath: `<HOME>/${STEAMAPPS}/common/${DEFAULT_INSTALLDIR}/Bonus Game`
+      }
+    ],
+    rust: () => ({
+      safety_check_removal: checkReply(
+        'no',
+        'nested-known-install',
+        'gog:1207658'
+      )
+    }),
+    steps: [{ op: 'uninstall' }]
+  },
+  {
+    // The guarded removal ran and its effect is unconfirmed: the notice says failed and the manifest is kept.
+    id: ID('removal-fails-after-start'),
+    tag: 'none',
+    rust: () => ({
+      safety_remove_tree: removeReply('failed', 'unknown', 'delete-failed')
+    }),
+    steps: [{ op: 'uninstall' }]
+  },
+  {
+    // The folder went but the manifest could not be removed (a directory stands where it is): the in-app retry notice
+    // with its counter, and no observe.
+    id: ID('manifest-remove-fails'),
+    tag: 'none',
+    manifest: 'directory',
+    steps: [{ op: 'uninstall' }]
+  },
+  {
+    // The completion tick rejects after the removal: the uninstall rejects with it (the manifest is already gone).
+    id: ID('observe-rejects'),
+    tag: 'none',
+    rust: () => ({
+      steamlib_uninstall_observe: rejects('steamlib unreachable')
+    }),
+    steps: [{ op: 'uninstall' }]
+  },
+  // ---- the unprovisioned bottle ----
+  {
+    // A bottle-eligible title whose bottle was never provisioned asks for the guided setup, and touches nothing.
+    id: ID('unprovisioned-requests-setup'),
+    tag: 'none',
+    manifest: 'none',
+    steps: [{ op: 'setupRequest' }]
   }
 ]
 
 const CASE_IDS = CASES.map((c) => c.id)
 
 /** The text of an appmanifest, `StateFlags` per `manifest` (4 is fully installed). */
-const acfText = (appId: string, installdir: string): string =>
+const acfText = (appId: string, installdir: string, flags = 4): string =>
   [
     '"AppState"',
     '{',
     `\t"appid"\t\t"${appId}"`,
     `\t"name"\t\t"${TITLE}"`,
-    '\t"StateFlags"\t\t"4"',
+    `\t"StateFlags"\t\t"${flags}"`,
     `\t"installdir"\t\t"${installdir}"`,
     '\t"SizeOnDisk"\t\t"123456"',
     '\t"buildid"\t\t"100"',
@@ -246,7 +381,11 @@ function buildWorld(p: SteamInstallOracleProfile, def: UninstallCase): Built {
     [`${STEAMAPPS}/common/${installdir}/data/level1.pak`]: 'PAK'
   }
   if (manifest === 'file') {
-    files[`${STEAMAPPS}/appmanifest_${appId}.acf`] = acfText(appId, installdir)
+    files[`${STEAMAPPS}/appmanifest_${appId}.acf`] = acfText(
+      appId,
+      installdir,
+      def.flags
+    )
   } else if (manifest === 'directory') {
     // A directory where the manifest should be: `rmSync(manifest, { force: true })` cannot remove it.
     files[`${STEAMAPPS}/appmanifest_${appId}.acf/keep`] = 'x'
