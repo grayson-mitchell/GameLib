@@ -12,9 +12,7 @@ import { RUST_STEAMBRIDGE_BOTTLE_SETTLE } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import { logWarning } from 'backend/logger'
 import { createBottleSettles, type BottleSettles } from '../bridgeBottleSettle'
-import { settleBottleAfterExit } from '../gameBridgeWineLaunch'
 import { createSteamGameSessionState } from '../gameSessionState'
-import type { SteamGameHandle } from '../router/steamGameHandle'
 
 jest.mock('backend/logger', () => ({
   getRunnerLogWriter: jest.fn().mockReturnValue({}),
@@ -244,84 +242,6 @@ describe('ordering (T-96.1-23)', () => {
     const a = createSteamGameSessionState()
     const b = createSteamGameSessionState()
     expect(a.bottleSettles).not.toBe(b.bottleSettles)
-  })
-})
-
-describe('settleBottleAfterExit (the bridged game exit hook)', () => {
-  function handle(
-    deps: RustInvokeDeps,
-    bottleSettles: BottleSettles
-  ): SteamGameHandle {
-    return {
-      appId: APP,
-      deps: { ...deps, steamSession: { gameSession: { bottleSettles } } }
-    } as unknown as SteamGameHandle
-  }
-
-  it('a self-exit of the game in its own bottle sends the schedule through the boot session and resolves its answer', async () => {
-    const deps = transport({ answer: () => ({ scheduled: true }) })
-
-    await expect(
-      settleBottleAfterExit(handle(deps, newOwner()), BOTTLE, true)
-    ).resolves.toBe(true)
-
-    expect(deps.calls).toEqual([
-      {
-        channel: RUST_STEAMBRIDGE_BOTTLE_SETTLE,
-        arg: { action: 'schedule', appId: APP, bottleName: BOTTLE }
-      }
-    ])
-  })
-
-  it('Stop, a superseding launch and the launch deadline (not a self-exit) resolve false with no call', async () => {
-    const deps = transport()
-    await expect(
-      settleBottleAfterExit(handle(deps, newOwner()), BOTTLE, false)
-    ).resolves.toBe(false)
-    expect(deps.calls).toEqual([])
-  })
-
-  it("Rust's refusal of a bottle that is not the app's own resolves false", async () => {
-    const deps = transport({ answer: () => ({ scheduled: false }) })
-    await expect(
-      settleBottleAfterExit(handle(deps, newOwner()), 'GameLib-shared', true)
-    ).resolves.toBe(false)
-  })
-})
-
-describe('the onStopped hook of the bridged game launch', () => {
-  // There is no harness that drives a whole bridged launch to the monitor's stop, so the hook's call site is pinned by
-  // shape: the helper runs inside `onStopped`, after `endedOnItsOwn` is known and the record is cleared, and is handed
-  // exactly the facts the tests above exercise it with.
-  const source = readFileSync(
-    join(__dirname, '..', 'gameBridgeWineLaunch.ts'),
-    'utf8'
-  )
-  const onStopped = source.indexOf('onStopped: (reason) => {')
-  const ownExit = source.indexOf('const endedOnItsOwn =', onStopped)
-  const cleared = source.indexOf('clearLaunchRecord()', ownExit)
-  const settle = source.indexOf(
-    'settleBottleAfterExit(steamGame, ledgerBottle, endedOnItsOwn)',
-    onStopped
-  )
-  const reported = source.indexOf(
-    'reportExitedBeforeStartIfDue(steamGame, {',
-    onStopped
-  )
-
-  it('calls settleBottleAfterExit once, in onStopped, between the cleared record and the exit notice', () => {
-    expect(onStopped).toBeGreaterThan(-1)
-    expect(ownExit).toBeGreaterThan(onStopped)
-    expect(cleared).toBeGreaterThan(ownExit)
-    expect(settle).toBeGreaterThan(cleared)
-    expect(reported).toBeGreaterThan(settle)
-    expect(source.match(/settleBottleAfterExit\(/g)).toHaveLength(2) // the declaration and this one call
-  })
-
-  it('does not wait on the answer: the hook stays synchronous (void)', () => {
-    expect(
-      source.slice(settle - 'void '.length, settle).endsWith('void ')
-    ).toBe(true)
   })
 })
 

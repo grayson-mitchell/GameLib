@@ -23,19 +23,15 @@ import {
   drmStepError
 } from './bridge/drm/steamclientLayerMode'
 import {
-  steambridgeHelperEnsure,
   steambridgeOtherSession,
   steambridgePlaceShim,
   steambridgeResolveLaunchExe
 } from './session/bridgeShims'
 import {
-  parseHelperEnsureReply,
   parseOtherSessionReply,
   parsePlaceShimReply,
-  parseResolveLaunchExeReply,
-  type HelperEnsureReply
+  parseResolveLaunchExeReply
 } from './session/bridgeReplies'
-import { writeBridgeConfig } from './bridge/bridgeConfig'
 import {
   readBridgeVerdict,
   writeBridgeScanVerdict,
@@ -48,7 +44,6 @@ import {
   resolveBridgeGameInstallRoot
 } from './bridgeInstallState'
 import {
-  maybeNotifyBridgeLimited,
   maybeNotifyDrmModeFailed,
   notifyCrossoverRequired,
   selectLaunchEngine,
@@ -95,28 +90,6 @@ export async function otherSessionBlocksDrmLaunch(
     fallbackAvailable: false
   })
   return true
-}
-
-/**
- * The one helper-readiness seam of a bridged Play: one `steambridge_helper_ensure` call. Rust makes the helper
- * ready (the bounded Steam wait and its in-app notice, the offline-by-choice read, the other-session guard, the
- * spawn and the probe) and sends the setup frames for a Steam-state cause itself (96-17). `offline` is the Play's
- * own connectivity reading (G25), sent as it is: a launch with no network goes ahead whatever Steam's own offline
- * setting says. The answer is narrowed fail closed (`parseHelperEnsureReply`): an unreadable reply is `unreachable`,
- * and a rejection (`not-macos`, `shutting-down`, a spawn's `helper:*` word) is `rejected`; neither goes ahead, but
- * only `unreachable` is a verdict on the bridge (the launch body marks it failed and offers the fallback), while a
- * rejection just ends the Play (WR-01). The reply carries the launch secret for the cfg write until 96.2; nothing here logs it (T-96-34).
- *
- * @public consumed by the helper_ready oracle
- */
-export async function ensureLaunchHelperReady(
-  steamGame: SteamGameHandle,
-  offline: boolean
-): Promise<HelperEnsureReply> {
-  return steambridgeHelperEnsure(steamGame.deps, {
-    appId: steamGame.appId,
-    offline
-  }).then(parseHelperEnsureReply, parseHelperEnsureReply)
 }
 
 export async function launchBridgeGameBody(
@@ -366,7 +339,7 @@ export async function launchBridgeGameBody(
         bridgeBottleSettings,
         undefined,
         undefined,
-        { withoutSteam: opts.withoutSteam }
+        { withoutSteam: opts.withoutSteam, offline: connectivity.offline }
       )
     }
   } else if (drm.status === 'error') {
@@ -380,8 +353,8 @@ export async function launchBridgeGameBody(
   } else {
     // WR-01 (quick 261029-m68): 'done' is sent on every non-launch (a false
     // return or a throw). Success is excluded so the launching/playing set
-    // by startBottleProcessMonitor is not clobbered. fireBridgeWineLaunch's
-    // known-fixes / shared-redist steps send winetricks/redist before
+    // by the Rust session's process monitor is not clobbered. fireBridgeWineLaunch's
+    // known-fixes step sends winetricks before
     // DRM-only exits, progressSent is usually false since quick 261029-e2t
     // prefetches at install, and dispatchSteamLaunch bypasses launcher.ts's
     // 'done'. 'done' is idempotent in GlobalState.handleGameStatus. No catch:
@@ -560,67 +533,10 @@ export async function launchBridgeGameBody(
       exePath,
       bridgeBottleSettings,
       undefined,
-      overlayLaunch
+      overlayLaunch,
+      { offline: connectivity.offline }
     )
   }
-
-  const helperReady = await ensureLaunchHelperReady(
-    steamGame,
-    connectivity.offline
-  )
-  if (helperReady.status === 'rejected') {
-    // WR-01: a rejected ensure (`shutting-down`, `not-ready`, a `helper:*` spawn word, a transport error) says nothing
-    // about this game's bridge, so it neither poisons the session nor offers the bottled-Steam fallback, and sends no
-    // dialog. The Play ends here with no launch, as a rejected spawn did before 96-17. The parser already warned with
-    // the rejection's word (and stays silent for a quit racing the Play).
-    logInfo(
-      `SteamGame: the bridge helper ensure was rejected for appId ${steamGame.appId} — not launching`,
-      LogPrefix.Steam
-    )
-    return false
-  }
-  if (
-    !helperReady.ready ||
-    helperReady.port === undefined ||
-    helperReady.secret === undefined
-  ) {
-    logWarning(
-      `SteamGame: bridge helper not ready for appId ${steamGame.appId} (status=${helperReady.status}) — not launching (no no-identity launch, D-05/D-06)`,
-      LogPrefix.Steam
-    )
-    // 261027-aue: a Steam-state cause is about Steam, not this game's bridge:
-    // do not poison the session (the next Play retries the bridge) and do
-    // not offer the bottled-Steam fallback. The setup message itself was
-    // already sent by Rust's helper ensure for these statuses.
-    // 'other-session-playing' is the same kind of cause (about the account, not
-    // the bridge); nothing was spawned, and the message below is its only dialog.
-    const steamStateCause =
-      helperReady.status === 'steam-not-running' ||
-      helperReady.status === 'steam-not-signed-in' ||
-      helperReady.status === 'other-session-playing'
-    if (!steamStateCause) {
-      await markBridgeFailedThisSession(steamGame.deps, steamGame.appId)
-    }
-    steamGame.deps.sendFrontendMessage('steamBridgeSetupRequired', {
-      appName: steamGame.appId,
-      reason: helperReady.status,
-      fallbackAvailable: !steamStateCause
-    })
-    return false
-  }
-
-  // D-51-02/D-51-04 (Phase 51 Plan 12): the helper is ready (status
-  // 'ready') or has fallen back to identity-only (status
-  // 'fallback-identity') -- either way the game IS about to launch, so
-  // this is the right point to log/notify about any limited
-  // functionality BEFORE runWineCommand fires. Re-reads the verdict
-  // fresh (not the `persistedScan` captured before placeShimForGame
-  // ran) so a 'placed'/'no-steam-api' write above is reflected.
-  maybeNotifyBridgeLimited(
-    steamGame,
-    readBridgeVerdict(steamGame.deps, steamGame.appId),
-    helperReady.status === 'fallback-identity'
-  )
 
   // D-51-09 (Task 2): hand the shim's required interface-version pool to
   // the cfg -- the FRESH verdict's own pool when this call just (re)placed
@@ -631,7 +547,7 @@ export async function launchBridgeGameBody(
   const interfaceVersionsForConfig =
     shimResult.verdict?.interfaceVersions ?? persistedInterfaceVersions
   // quick 261023-ue0: the shim reads the cfg beside ITS OWN module, so
-  // hand writeBridgeConfig every shim path (rewritten on every launch,
+  // the op writes the cfg beside every shim path (rewritten on every launch,
   // including 'already-placed').
   const shimPaths =
     shimResult.status === 'placed-miss'
@@ -639,36 +555,11 @@ export async function launchBridgeGameBody(
       : (shimResult.shimPaths ?? [shimResult.shimPath])
   // Spike 034: the tier-2 profile's shimFeatures ride in the same cfg.
   const { steamShimFeatureCfgLines } = await import('./bridgeKnownFixes')
-  const configResult = writeBridgeConfig({
-    paths: steamGame.deps.paths,
-    exePath,
-    bottleName: bridgeBottleSettings.wineCrossoverBottle,
-    appId: steamGame.appId,
-    port: helperReady.port,
-    // WR-03: the secret of the exact helper entry whose port this is.
-    secret: helperReady.secret,
-    shimPaths,
-    fixLines: steamShimFeatureCfgLines(steamGame.deps, steamGame.appId),
-    ...(interfaceVersionsForConfig
-      ? { interfaceVersions: interfaceVersionsForConfig }
-      : {})
-  })
-  if (configResult.status === 'error') {
-    logWarning(
-      `SteamGame: launchBridgeGame failed to write gamelib_bridge.cfg for appId ${steamGame.appId}: ${configResult.error}`,
-      LogPrefix.Steam
-    )
-    await markBridgeFailedThisSession(steamGame.deps, steamGame.appId)
-    steamGame.deps.sendFrontendMessage('steamBridgeSetupRequired', {
-      appName: steamGame.appId,
-      reason: 'bridge-config-write-failed',
-      fallbackAvailable: true
-    })
-    return false
-  }
 
+  // The helper wait, its refusals and their dialogs, the cfg write and the limited-functionality notice are one Rust op
+  // now (96.2-16, Q1): the head hands over the data the cfg is made of.
   logInfo(
-    `SteamGame: launching appId ${steamGame.appId} via the Steam bridge (${exePath}, helper port=${helperReady.port}, cfg copies=${1 + (configResult.extraPaths?.length ?? 0)})`,
+    `SteamGame: launching appId ${steamGame.appId} via the Steam bridge (${exePath})`,
     LogPrefix.Steam
   )
   return fireBridgeWineLaunch(
@@ -676,6 +567,14 @@ export async function launchBridgeGameBody(
     exePath,
     bridgeBottleSettings,
     undefined,
-    overlayLaunch
+    overlayLaunch,
+    {
+      offline: connectivity.offline,
+      helper: {
+        shimPaths,
+        fixLines: steamShimFeatureCfgLines(steamGame.deps, steamGame.appId),
+        interfaceVersions: interfaceVersionsForConfig ?? {}
+      }
+    }
   )
 }

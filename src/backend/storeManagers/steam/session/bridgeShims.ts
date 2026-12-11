@@ -225,7 +225,8 @@ export async function steambridgeVerify(
  * connectivity reading. Answers `{ status, ready, port?, secret?, error? }`, where `secret` is the per-spawn launch secret
  * the TypeScript cfg write needs until 96.2 moves that write into Rust (T-96-34: the reply is never logged);
  * `parseHelperEnsureReply` narrows it and fails closed to `unreachable`. The wait is bounded (it outlasts the short
- * ceiling). The launch body (`ensureLaunchHelperReady`) calls it until 96.4.
+ * ceiling). No TypeScript caller is left since 96.2-16: the launch op (`steambridge_launch`) runs the ensure in process,
+ * and 96.2-17 deletes this shim.
  */
 export async function steambridgeHelperEnsure(
   rust: RustInvokeDeps,

@@ -13,7 +13,7 @@ import type { BridgeBottleFacts } from '../bridgeBottleLifecycle'
  * `steambridgeLaunch`. Nothing here decides anything: it is no I/O, no clock, no module state and no step of the head,
  * and the parts it takes are copied, never mutated or kept.
  *
- * Its caller is `fireBridgeWineLaunch` (`gameBridgeWineLaunch.ts`), which arrives in 96.2-16; it goes with 97's head.
+ * Its caller is `fireBridgeWineLaunch` (`gameBridgeWineLaunch.ts`, 96.2-16); it goes with 97's head.
  */
 
 /** What the Rust op takes: the channel's own input type, so a member the wire gains or drops fails to compile here. */
