@@ -1,5 +1,5 @@
 ---
-created: 2026-12-11T09:30:00.000Z
+created: 2026-12-11T08:20:00.000Z
 title: "\"Could not get game info for <app>, returning empty object\" is logged for installed Epic titles at boot and later"
 area: legendary
 files:

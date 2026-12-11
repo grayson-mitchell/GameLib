@@ -1,5 +1,5 @@
 ---
-created: 2026-12-11T09:30:00.000Z
+created: 2026-12-11T08:20:00.000Z
 title: "Cancelling an Epic install with delete leaves legendary's tmp/<appName>.resume until a later cleanup"
 area: legendary
 files:

@@ -1,5 +1,5 @@
 ---
-created: 2026-12-11T09:30:00.000Z
+created: 2026-12-11T08:20:00.000Z
 title: "One game page runs `legendary info` for the same title two to four times at once"
 area: legendary
 files:

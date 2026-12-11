@@ -1,5 +1,5 @@
 ---
-created: 2026-12-11T09:30:00.000Z
+created: 2026-12-11T08:20:00.000Z
 title: "The Epic isLoggedIn and getEpicGamesStatus native channels have no caller, so their D-53 gate lines can never appear"
 area: legendary
 files:

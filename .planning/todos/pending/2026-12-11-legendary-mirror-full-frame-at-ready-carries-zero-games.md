@@ -1,5 +1,5 @@
 ---
-created: 2026-12-11T09:30:00.000Z
+created: 2026-12-11T08:20:00.000Z
 title: "The legendary library mirror's full frame at sidecar READY carries games=0, so the Epic library may depend on a live refresh"
 area: legendary
 files:

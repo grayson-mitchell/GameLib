@@ -1,5 +1,5 @@
 ---
-created: 2026-12-11T09:30:00.000Z
+created: 2026-12-11T08:20:00.000Z
 title: "The EOS overlay panel offers Update right after a fresh install, so Check for updates is not reachable"
 area: settings
 files:

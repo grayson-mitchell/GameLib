@@ -1,5 +1,5 @@
 ---
-created: 2026-12-11T09:30:00.000Z
+created: 2026-12-11T08:20:00.000Z
 title: "isGameAvailable and getPlaytimeFromRunner are invoked with an empty app name at boot, leaving unhandled rejections"
 area: frontend
 files:
