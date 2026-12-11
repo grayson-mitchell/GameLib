@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use gamelib_core::clock::SystemClock;
+use gamelib_core::clock::{Clock, SystemClock};
 use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform as EnginePlatform};
 use gamelib_engine::fetch::{
@@ -112,11 +112,30 @@ pub fn launch_ctx_at(
     log: Option<Arc<dyn LaunchLogSink>>,
     public_dir: Option<PathBuf>,
 ) -> Arc<LaunchCtx> {
+    launch_ctx_timed(
+        app_folder,
+        user_data,
+        shutdown,
+        log,
+        public_dir,
+        Arc::new(SystemClock),
+    )
+}
+
+/// [`launch_ctx_at`] over a given clock (a `FixedClock` the expiry tests move by hand).
+pub fn launch_ctx_timed(
+    app_folder: &Path,
+    user_data: &Path,
+    shutdown: Shutdown,
+    log: Option<Arc<dyn LaunchLogSink>>,
+    public_dir: Option<PathBuf>,
+    clock: Arc<dyn Clock>,
+) -> Arc<LaunchCtx> {
     let root = app_folder;
     let engine = Arc::new(
         EngineCtx::new(
             Arc::new(StoreHost::new()),
-            Arc::new(SystemClock),
+            clock,
             EnginePlatform::Linux,
             EnginePaths {
                 app_folder: root.to_path_buf(),
@@ -147,7 +166,7 @@ pub fn launch_ctx_at(
             temp: root.join("temp"),
             public_dir,
         },
-        "0.0.0".to_string(),
+        "0.11.0".to_string(),
         Shutdown::new(),
         Arc::new(ReqwestHttp::new()),
     ));
