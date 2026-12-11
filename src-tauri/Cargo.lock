@@ -1754,6 +1754,50 @@ dependencies = [
 ]
 
 [[package]]
+name = "gamelib-gog"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "gamelib-core",
+ "gamelib-engine",
+ "gamelib-gog",
+ "gamelib-info",
+ "gamelib-knownfix",
+ "gamelib-launch",
+ "gamelib-log",
+ "gamelib-proc",
+ "gamelib-safety",
+ "gamelib-store",
+ "gamelib-testutil",
+ "gamelib-wine",
+ "indexmap 2.14.0",
+ "libc",
+ "regex",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+]
+
+[[package]]
+name = "gamelib-gog-cli"
+version = "0.1.0"
+dependencies = [
+ "gamelib-core",
+ "gamelib-engine",
+ "gamelib-gog",
+ "gamelib-info",
+ "gamelib-knownfix",
+ "gamelib-launch",
+ "gamelib-log",
+ "gamelib-store",
+ "gamelib-testutil",
+ "gamelib-wine",
+ "serde_json",
+]
+
+[[package]]
 name = "gamelib-humble"
 version = "0.1.0"
 dependencies = [

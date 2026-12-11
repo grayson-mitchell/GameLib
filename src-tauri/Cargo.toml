@@ -554,5 +554,7 @@ members = [
   "crates/gamelib-shortcuts",
   "crates/gamelib-legendary",
   "crates/gamelib-legendary-cli",
+  "crates/gamelib-gog",
+  "crates/gamelib-gog-cli",
 ]
 resolver = "2"

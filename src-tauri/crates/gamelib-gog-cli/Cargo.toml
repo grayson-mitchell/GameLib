@@ -1,0 +1,36 @@
+[package]
+name = "gamelib-gog-cli"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.77.2"
+publish = false
+
+[[bin]]
+name = "gamelib-gog-cli"
+path = "src/main.rs"
+
+[dependencies]
+gamelib-core = { path = "../gamelib-core" }
+gamelib-engine = { path = "../gamelib-engine" }
+gamelib-gog = { path = "../gamelib-gog" }
+gamelib-info = { path = "../gamelib-info" }
+gamelib-knownfix = { path = "../gamelib-knownfix" }
+gamelib-launch = { path = "../gamelib-launch" }
+gamelib-log = { path = "../gamelib-log" }
+gamelib-store = { path = "../gamelib-store" }
+gamelib-wine = { path = "../gamelib-wine" }
+serde_json = "1"
+
+[features]
+# The dispatch-contract test ops (`gog_test_echo`, `gog_test_panic`). Off in `cargo build`, on in `cargo test`
+# through the dev-dependency below. By hand: `cargo run -p gamelib-gog-cli --features testing -- op gog_test_echo ...`.
+testing = ["gamelib-gog/testing"]
+
+[dev-dependencies]
+# The crate with `testing` on, so the binary tests/cli.rs spawns has the echo op (gamelib-info-cli's precedent).
+gamelib-gog = { path = "../gamelib-gog", features = ["testing"] }
+gamelib-testutil = { path = "../gamelib-testutil" }
+
+[lints.clippy]
+dbg_macro = "deny"
+todo = "deny"
