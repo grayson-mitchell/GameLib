@@ -6,10 +6,10 @@ current_phase: "96.3"
 current_phase_name: Bottled Steam fallback in Rust
 status: executing
 stopped_at: Phase 96.3 planned (19 plans, checker passed), ready to execute
-last_updated: "2026-12-11T08:16:05.882Z"
+last_updated: "2026-12-11T08:18:34.724Z"
 last_activity: 2026-12-11
-last_activity_desc: Phase 96.3 planned — 19 plans in 19 waves; operator decided OD-A (delete dead verbs), OD-B (bottled Stop kills game pids only), OD-C (bottled live items join 96.4)
-state_head: dbd87be4ff6b423a24894a6809e7669d8a281b3d
+last_activity_desc: Phase 96.3 execution started
+state_head: e24d99334c1abb0bc24c446b1c29e66852cac389
 progress:
   total_phases: 38
   completed_phases: 27
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 96.3 (Bottled Steam fallback in Rust) — READY TO EXECUTE
-Plan: 0 of 19 (96.3-01 next)
-Status: Ready to execute
-Last activity: 2026-12-11 — Phase 96.3 planned (19 plans, plan checker passed on iteration 2; OD-A/B/C decided, OD-C carried into ROADMAP 96.4 SC3). Earlier: Phase 96.2 complete (verified 11/11), transitioned to Phase 96.3; main merged in (dfc7b1f297, dd8a8ba2f3) and quick 261211-9uv ported to the Rust Stop and deadline (8addc76c96); the merge into main is on hold while 91.2-32 runs there
+Phase: 96.3 (Bottled Steam fallback in Rust) — EXECUTING
+Plan: 1 of 19
+Status: Executing Phase 96.3
+Last activity: 2026-12-11 — Phase 96.3 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 71%)
 
 ## Native-Install Arc Phase Map (21–25)

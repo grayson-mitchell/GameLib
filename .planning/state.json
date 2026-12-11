@@ -621,7 +621,7 @@
     {
       "number": "91.2",
       "name": "Epic stub cut-over, TS deletion and the live gate",
-      "status": "in_progress"
+      "status": "pending"
     },
     {
       "number": "92",
@@ -720,9 +720,9 @@
     }
   ],
   "next": {
-    "command": "/gsd-execute-phase 96.3",
-    "label": "Execute phase 96.3 (19 plans)",
-    "reason": "Phase 96.3 planned and verified; ready to execute"
+    "command": "/gsd-progress --next",
+    "label": "Advance to the next step",
+    "reason": "Phase 57 of 63 · 71% · executing"
   },
-  "updated_at": "2026-12-11T08:16:05.921Z"
+  "updated_at": "2026-12-11T08:18:34.755Z"
 }
