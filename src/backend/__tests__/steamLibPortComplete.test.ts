@@ -561,12 +561,7 @@ const CENSUS: Readonly<Record<string, CensusDisposition>> = {
   // D-26 join tables: which installs and launches are in flight in this process.
   [`${STEAM}/gameSessionState.ts`]: {
     disposition: 'survivor',
-    rows: [
-      'nativeInstallsInFlight',
-      'bridgeLaunchesInFlight',
-      'bridgeLaunchBottles',
-      'bottleSettles'
-    ]
+    rows: ['nativeInstallsInFlight', 'bridgeLaunchesInFlight', 'bottleSettles']
   },
   // Non-state helpers kept for Phase 90's Steam services. None holds a module-level collection.
   [`${LIB}/acfState.ts`]: {
@@ -920,8 +915,9 @@ describe('D-25 census (89-21): no TS state owner is left for a ported module', (
     // steamlibBridgeUninstalled left with its last caller (uninstallBridge.ts's retired shared-bottle branch, G-95-3).
     // 20 -> 19 at 95.2-16 (2026-12-09): steamlibBridgeInstalled left with its last caller (markBridgeGameInstalled, deleted
     // with the install cutover). 19 -> 18 at 95.3-18 (2026-12-10): steamlibUpdateInvalidate left with its last caller
-    // (updateBridge.ts, deleted in 95.3-17).
-    expect(facts.length).toBeGreaterThanOrEqual(18)
+    // (updateBridge.ts, deleted in 95.3-17). 18 -> 17 at 96.2-22 (2026-12-11): the `bridgeLaunchBottles` member left with its
+    // last reader and writer (the Rust session registry replaced it).
+    expect(facts.length).toBeGreaterThanOrEqual(17)
   })
 
   it('the state-owner detector can fail: a module-level Map or Set is caught, a closure one and a type are not', () => {

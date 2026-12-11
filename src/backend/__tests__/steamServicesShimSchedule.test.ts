@@ -1187,31 +1187,33 @@ const SCHEDULE: readonly ScheduleRow[] = [
     usedBy: [`${STEAM_DIR}/bridgeInstallDriver.ts`],
     deletedBy: 96.4
   },
-  // 96.1-08: the exit settle's one shim and its survivors (D-03). The registry keeps its interface for the launch session and
-  // the launch gate, both 96.2.
+  // 96.1-08: the exit settle's one shim and its survivors (D-03). 96.2-22: Rust schedules the exit settle in process
+  // (96.2-09), so the registry is cancel-only and stateless; the one TS caller is the launch gate's early cancel, which stays
+  // until the 97 head ports (Q1 moved the head's wine-spawning known fixes ahead of the op's own cancel, so the gate's cancel
+  // keeps a pending settle from reaping them). Phase 97 is "Steam bridge DRM mode, overlay and known fixes" in the ROADMAP.
   {
     shape: 'shim',
     name: 'steambridgeBottleSettle',
     file: `${SESSION_DIR}/bridgeShims.ts`,
     channel: 'RUST_STEAMBRIDGE_BOTTLE_SETTLE',
-    why: "schedules or cancels the exit settle of one app's own per-game bridge bottle in Rust (the delay, the idle-only reap and the quit refusal); the settle registry in bridgeBottleSettle.ts calls it for gameBridgeWineLaunch.ts (the exit hook) and gameBridgeLaunchGate.ts (the relaunch cancel), which 96.2 ports",
-    deletedBy: 96.2
+    why: "cancels (the op also schedules, in process since 96.2-09) the exit settle of one app's own per-game bridge bottle in Rust (the delay, the idle-only reap and the quit refusal); the settle registry in bridgeBottleSettle.ts calls it for gameBridgeLaunchGate.ts (the early cancel before the 97 head), which 97 ports",
+    deletedBy: 97
   },
   {
     shape: 'survivor',
     name: 'parseBottleSettleReply',
     file: `${SESSION_DIR}/bridgeReplies.ts`,
-    why: 'narrows steambridge_bottle_settle to a boolean, true only for exactly { scheduled: true } or { cancelled: true }, so an unreadable answer is never read as an armed settle; the settle registry reads it until 96.2',
+    why: 'narrows steambridge_bottle_settle to a boolean, true only for exactly { scheduled: true } or { cancelled: true }, so an unreadable answer is never read as an armed settle; the settle registry reads its cancel until 97',
     usedBy: [`${STEAM_DIR}/bridgeBottleSettle.ts`],
-    deletedBy: 96.2
+    deletedBy: 97
   },
   {
     shape: 'survivor',
     name: 'createBottleSettles',
     file: `${STEAM_DIR}/bridgeBottleSettle.ts`,
-    why: "the boot's settle registry, a thin ordered adapter over steambridge_bottle_settle (a per-instance tail, no timer); the game session state builds it until 96.2 moves the launch session into Rust",
+    why: "the boot's settle registry, cancel-only and stateless (one forward call to steambridge_bottle_settle, no timer, map, set or ordering tail); the game session state builds it for the launch gate's early cancel until 97 ports the head",
     usedBy: [`${STEAM_DIR}/gameSessionState.ts`],
-    deletedBy: 96.2
+    deletedBy: 97
   },
   // 95-13 (SC4): shimGenerate.ts and shimPlacement.ts are deleted (Rust's place op replaces them). shimDrmWrapper.ts
   // keeps the two detectors the launch routing still calls, and both go with those callers in 97.

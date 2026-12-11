@@ -428,6 +428,13 @@ const FORBIDDEN: readonly Forbidden[] = [
   // deadline's effects are only the session's `Effect`. A copy would run them a second time in the sidecar. Word-bounded;
   // `steamBridgeSessionEvent` (96.2-14) and every other frame never match.
   { name: 'engineDeadlineFired', re: /\bengineDeadlineFired\b/ },
+  // 96.2-22: the TS session table and the settle schedule's delay. A launched bridged session is Rust's alone (its registry,
+  // 96.2-10), so the table that mirrored it, the minimum-appId reader over it and the TS copy of the settle delay (Rust
+  // schedules the settle, 96.2-09) are deleted. A copy would be a second truth for the session or a second settle clock.
+  // Word-bounded; no other local thing carries these names.
+  { name: 'bridgeLaunchBottles', re: /\bbridgeLaunchBottles\b/ },
+  { name: 'runningBridgedAppId', re: /\brunningBridgedAppId\b/ },
+  { name: 'BOTTLE_SETTLE_DELAY_MS', re: /\bBOTTLE_SETTLE_DELAY_MS\b/ },
   // 96.1-08: the TS stop guard, the wineserver choice and its spawn helper (the stop family is Rust's `bottle::stop` behind
   // `steambridge_bottle_stop`; the four adapters in `bridgeBottleLifecycle.ts` send one request each). A copy would guard
   // and kill a bottle in TS beside the Rust op. Word-bounded, so the shim names and the adapters never match. No other

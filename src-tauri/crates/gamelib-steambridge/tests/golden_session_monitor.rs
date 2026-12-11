@@ -23,9 +23,12 @@
 //! session and set bridge-running), `select` (the launch holds an engine selection), `arm`, `startMonitor`, `cancel`,
 //! `bind` (a session with no monitor stands its deadline down) and `fire` (the timer's frame, delivered by hand). The
 //! Rust session runs through `session::effects` over [`DeadlineRig`], whose five ports are answered from the recording:
-//! every call across the TypeScript-to-Rust boundary (`engine_deadline_arm`, `engine_deadline_cancel`,
-//! `steambridge_bottle_stop`, `steambridge_helper_stop`, `engine_selection_clear`, `steamlib_bridge_running`) is
-//! asserted against the step's next recorded `rust` entry, channel and arguments, and answered with its recorded reply.
+//! every call across the TypeScript-to-Rust boundary (the recorded rig labels `engine_deadline_arm` and
+//! `engine_deadline_cancel`, which name the TypeScript rig's two engine ops, deleted in 96.2-21 and kept here only as
+//! the golden fixtures' labels; `steambridge_bottle_stop`, `steambridge_helper_stop`, `engine_selection_clear`,
+//! `steamlib_bridge_running`) is asserted against the step's next recorded `rust` entry, channel and arguments, and
+//! answered with its recorded reply. Production arms the deadline in process (`DeadlineKind::Effect`), not through a
+//! channel.
 //! A fire is held to the recorded `effects` order (what crossed a boundary, the frames the deadline sent itself, the
 //! toast and the dialog), the recorded `emits` and `notifies`, the deadline states, the record, the selection and the
 //! monitor's phase. The engine's own timer is not in the replay: the rig delivers the fire as the TypeScript's did, and
@@ -71,8 +74,9 @@
 //! - the TypeScript rig's `monitor stop <appId>` effect and the engine's virtual deadline clock are not in the `effects`
 //!   the replay compares: the monitor's stop is its terminal `done` in `callbacks`, and the timer is delivered by hand;
 //! - the stop, helper and library calls cross at the channel boundary (`steambridge_bottle_stop`,
-//!   `steambridge_helper_stop`, `steamlib_bridge_running`, `engine_selection_clear`, `engine_deadline_*`), each asserted
-//!   with its arguments and answered from the recording. The `showDialog` frame's ack id is the TypeScript dialog port's
+//!   `steambridge_helper_stop`, `steamlib_bridge_running`, `engine_selection_clear`, and the recorded rig labels
+//!   `engine_deadline_*` of the deleted engine ops, 96.2-21), each asserted with its arguments and answered from the
+//!   recording. The `showDialog` frame's ack id is the TypeScript dialog port's
 //!   and the Rust port has none.
 //!
 //! The deltas, each a plan wording or a TypeScript quirk the replay does not copy:

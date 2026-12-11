@@ -70,8 +70,7 @@ const CENSUS: CensusFile[] = [
       'gamelib:steam.engine.selectionRejected',
       'gamelib:steam.engine.restoreFailed',
       'gamelib:steam.engine.sharedBottle',
-      'gamelib:steam.engine.markerNewer',
-      'gamelib:steam.engine.didntStart.body'
+      'gamelib:steam.engine.markerNewer'
     ],
     escaped: [],
     inert: []
@@ -252,7 +251,7 @@ function walkSteam(dir: string, out: string[]): void {
 }
 
 describe('plain-text interpolation census (quick 261204-bjt)', () => {
-  it('the table holds 19 plain, 5 escaped and 4 inert calls', () => {
+  it('the table holds 18 plain, 5 escaped and 4 inert calls', () => {
     const count = (pick: (f: CensusFile) => string[]) =>
       CENSUS.reduce((sum, f) => sum + pick(f).length, 0)
     expect({
@@ -262,7 +261,8 @@ describe('plain-text interpolation census (quick 261204-bjt)', () => {
       inert: count((f) => f.inert)
       // 94-30: 12 files and 26 plain calls before expirationAlerts.ts (4 plain) was deleted with src/backend/humble/.
       // 95.3-17: 11 files and 22 plain calls before the bridge update module (3 plain) was deleted.
-    }).toEqual({ files: 10, plain: 19, escaped: 5, inert: 4 })
+      // 96.2-22: 19 plain calls before 96.2-20 deleted the didntStart.body call with the TS deadline callback.
+    }).toEqual({ files: 10, plain: 18, escaped: 5, inert: 4 })
   })
 
   it('every steam file with an options-carrying translate call is classified', () => {

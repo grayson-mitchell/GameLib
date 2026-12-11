@@ -244,10 +244,10 @@ const SCHEDULE: readonly ScheduleRow[] = [
     usedBy: [SESSION_FILE],
     deletedBy: 96.4
   },
-  // 90.2-07 (ruling 5, D-17): the owner's bridge-running set is the union of `bridgeLaunchesInFlight` and
-  // `bridgeLaunchBottles`, written by `syncBridgeRunning` (gameSessionState.ts) after each table change so the Rust Mac
-  // Steam restart check reads it without a Rust-to-TS call. Each push applies no reply (the mirror holds nothing of it).
-  // Both go with the bridge launch, which writes the tables: 96.
+  // 90.2-07 (ruling 5, D-17), 96.2-22: the owner's TS bridge-running set mirrors `bridgeLaunchesInFlight` alone, written by
+  // `syncBridgeRunning` (gameSessionState.ts) after each table change so the Rust Mac Steam restart check reads it without a
+  // Rust-to-TS call, beside Rust's own session set (96.2-10). Each push applies no reply (the mirror holds nothing of it).
+  // Both go with the bridge launch, which writes the table: 96.
   {
     name: 'steamlibBridgeRunningSet',
     file: SESSION_SHIMS,
@@ -328,20 +328,12 @@ const SCHEDULE: readonly ScheduleRow[] = [
     deletedBy: 96.4
   },
   {
-    name: 'bridgeLaunchBottles',
-    file: SESSION_FILE,
-    shape: 'survivor',
-    member: true,
-    why: 'a spawned bridge game not yet seen to end, keyed to its bottle; the launch is Phase 96 TS',
-    deletedBy: 96.4
-  },
-  {
     name: 'bottleSettles',
     file: SESSION_FILE,
     shape: 'survivor',
     member: true,
-    why: "the exit settles of bridged games' per-game bottles (debug orphan-winedevice-stale-claim), now an ordered adapter over the Rust registry (96.1-08); a settle is scheduled by the launch's stop hook and cancelled by the next launch's gate, both the 96.2 launch session",
-    deletedBy: 96.2
+    why: "the early cancel of a bridged game's exit settle (debug orphan-winedevice-stale-claim): a stateless forward call to the Rust registry. Rust schedules the settle (96.2-09); the launch gate cancels before the 97 head, whose wine-spawning known fixes (Q1) run ahead of the op's own cancel, so the cancel goes with the 97 head",
+    deletedBy: 97
   },
   // D-30/D-07: the poll controls. The polls run in Rust; these start, stop and read them for callers that are later-phase TS.
   // `startInstallPolling`: census of the export is 90.1 (`gameInstall`, `gameInstallDepot`, `updateNative`, `resume`), but
@@ -761,8 +753,9 @@ describe('steamLibShimSchedule', () => {
       SCHEDULE.filter((r) => r.shape === shape).length
     expect(count('view')).toBe(1)
     expect(count('listener')).toBe(1)
-    // Three join tables, and the exit settles of the bridged games' bottles (debug orphan-winedevice-stale-claim).
-    expect(SCHEDULE.filter((r) => r.file === SESSION_FILE)).toHaveLength(4)
+    // Two join tables, and the early cancel of the bridged games' exit settle (debug orphan-winedevice-stale-claim). 96.2-22
+    // deleted `bridgeLaunchBottles` with its last reader and writer, so four became three.
+    expect(SCHEDULE.filter((r) => r.file === SESSION_FILE)).toHaveLength(3)
     expect(
       SCHEDULE.filter((r) => r.shape === 'survivor' && r.why === D30)
     ).toHaveLength(3)
