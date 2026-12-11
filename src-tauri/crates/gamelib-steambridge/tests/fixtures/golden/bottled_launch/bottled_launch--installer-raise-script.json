@@ -1,0 +1,154 @@
+{
+  "family": "bottled_launch",
+  "case": "bottled_launch--installer-raise-script",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "wineVersion": {
+        "bin": "<HOME>/Games/Wine/bin/wine",
+        "name": "Global Wine",
+        "type": "wine"
+      },
+      "winePrefix": "<HOME>/Games/Prefixes/default",
+      "enableEsync": true,
+      "showFps": false
+    },
+    "library": null,
+    "stores": {
+      "steam_bottle_config": {
+        "wineCrossoverBottle": "GameLibSteam",
+        "wineVersion": {
+          "bin": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
+          "name": "CrossOver 25.0",
+          "type": "crossover",
+          "wineserver": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver"
+        }
+      }
+    },
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/cxbottle.conf": "[Bottle]\n\"WineArch\" = \"win64\"\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steam.exe": "MZ steam",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/Game.exe": "MZ game"
+    }
+  },
+  "steps": [
+    {
+      "op": "installer",
+      "input": {
+        "context": "provision-SteamSetup"
+      },
+      "result": {
+        "monitor": null,
+        "bottleStore": {
+          "bottleName": null,
+          "wineCrossoverBottle": "GameLibSteam",
+          "provisioned": null
+        },
+        "events": [],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "advance",
+      "input": {
+        "ms": 1500,
+        "times": 1,
+        "ps": [],
+        "osascript": [
+          "SteamSetup.exe pid=3100"
+        ]
+      },
+      "result": {
+        "monitor": null,
+        "bottleStore": {
+          "bottleName": null,
+          "wineCrossoverBottle": "GameLibSteam",
+          "provisioned": null
+        },
+        "events": [
+          {
+            "atMs": 1500,
+            "kind": "osascript",
+            "detail": {
+              "args": [
+                "-e"
+              ],
+              "script": "tell application \"System Events\"\nset procs to (every process whose visible is true and (name is \"SteamSetup.exe\" or name is \"steam.exe\"))\nif procs is {} then return \"none\"\nset p to item 1 of procs\nset frontmost of p to true\nreturn (name of p) & \" pid=\" & (unix id of p)\nend tell",
+              "outcome": "answered \"SteamSetup.exe pid=3100\""
+            }
+          }
+        ],
+        "logs": [
+          {
+            "level": "info",
+            "message": "raiseFrontmostBottledProcess [provision-SteamSetup]: raised to front (SteamSetup.exe pid=3100)"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 1500
+    },
+    {
+      "op": "advance",
+      "input": {
+        "ms": 2500,
+        "times": 1,
+        "ps": [],
+        "osascript": [
+          "SteamSetup.exe pid=3100"
+        ]
+      },
+      "result": {
+        "monitor": null,
+        "bottleStore": {
+          "bottleName": null,
+          "wineCrossoverBottle": "GameLibSteam",
+          "provisioned": null
+        },
+        "events": [
+          {
+            "atMs": 4000,
+            "kind": "osascript",
+            "detail": {
+              "args": [
+                "-e"
+              ],
+              "script": "tell application \"System Events\"\nset procs to (every process whose visible is true and (name is \"SteamSetup.exe\" or name is \"steam.exe\"))\nif procs is {} then return \"none\"\nset p to item 1 of procs\nset frontmost of p to true\nreturn (name of p) & \" pid=\" & (unix id of p)\nend tell",
+              "outcome": "answered \"SteamSetup.exe pid=3100\""
+            }
+          }
+        ],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 4000
+    }
+  ]
+}

@@ -45,7 +45,10 @@ import {
   type BottledRig,
   type BottledRigOptions
 } from 'backend/testUtils/steamBridgeOracle/bottledRig'
-import { tellBottledSteamToLaunch } from 'backend/storeManagers/steam/bottledSteam'
+import {
+  raiseInstallerWindow,
+  tellBottledSteamToLaunch
+} from 'backend/storeManagers/steam/bottledSteam'
 
 jest.mock('backend/logger', () => ({
   logError: jest.fn(),
@@ -63,12 +66,14 @@ const MODE = steamBridgeGoldenMode()
  * The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The recorded count is the
  * floor.
  */
-const BOTTLED_LAUNCH_FLOOR = 1
+const BOTTLED_LAUNCH_FLOOR = 9
 
-type Op = 'play' | 'tick' | 'advance'
+type Op = 'play' | 'tick' | 'advance' | 'installer'
 
 interface StepDef {
   op: Op
+  /** `installer`: the context the exported `raiseInstallerWindow` is called with. */
+  context?: string
   /** `play`: the appId (default the bottled app). */
   appId?: string
   /** `tick`, `advance`: one scripted `ps` poll per entry, consumed as the clock moves. */
@@ -100,6 +105,12 @@ const tick = (
   times = 1
 ): StepDef => ({ op: 'tick', ps, osascript, times })
 
+const advance = (
+  ms: number,
+  osascript: BottledOsascriptAnswer[] = [],
+  times = 1
+): StepDef => ({ op: 'advance', ms, osascript, times })
+
 const ps = (...lines: string[]): BottledListingEntry => ({ ps: lines })
 
 const GAME_UP = ps(BOTTLED_UNRELATED, bottledGameLine(4242))
@@ -120,6 +131,83 @@ const CASES: BottledCase[] = [
       tick([ps(BOTTLED_UNRELATED)], ['Game.exe pid=4242']),
       // Done: nothing polls and nothing raises any more (an unscripted spawn would fail the case).
       tick()
+    ]
+  },
+  // ---- the refusals: nothing is spawned, no frame is pushed ----
+  {
+    id: ID('non-numeric-appid-refused'),
+    tag: 'none',
+    steps: [play('abc')]
+  },
+  {
+    // `cxbottle.conf` is there but the Steam client never finished installing: not ready, so nothing is dispatched.
+    id: ID('bottle-not-ready-refused'),
+    tag: 'none',
+    options: { steamExe: false },
+    steps: [play()]
+  },
+  // ---- the arms of the dispatch ----
+  {
+    // No `install_path` for the app: a warning and no monitor (so no `launching` frame), but the command still runs and
+    // the game-window raise loop still polls.
+    id: ID('no-install-path-launches-without-monitor'),
+    tag: 'none',
+    options: { library: false },
+    steps: [play(), tick([], ['none'])]
+  },
+  {
+    // A rejected wine command stops the monitor (its `done` frame) and answers `error`; the raise loop, which is not tied
+    // to the command, keeps polling and no `ps` poll is made any more.
+    id: ID('wine-command-rejects-stops-monitor'),
+    tag: 'none',
+    options: { wineRejects: 'wine exploded' },
+    steps: [play(), tick([], ['none'])]
+  },
+  {
+    id: ID('custom-bottle-name'),
+    tag: 'none',
+    options: { bottleName: 'MySteam' },
+    steps: [play()]
+  },
+  // ---- the raise loop (no monitor, so the loop's own cadence is the only clock) ----
+  {
+    // The first attempt misses, the second hits, and one more call lands 2,500 ms after the hit; then it is over.
+    id: ID('raise-hits-then-reraises'),
+    tag: 'bottled-relaunch',
+    options: { library: false },
+    steps: [
+      play(),
+      advance(BOTTLED_TICK_MS, ['none']),
+      advance(BOTTLED_TICK_MS, ['Game.exe pid=4242']),
+      advance(2500, ['Game.exe pid=4242']),
+      advance(BOTTLED_TICK_MS)
+    ]
+  },
+  {
+    // Twelve misses 1,500 ms apart and then `hide`; nothing runs after it.
+    id: ID('raise-misses-and-hides'),
+    tag: 'none',
+    options: { library: false },
+    steps: [
+      play(),
+      advance(
+        BOTTLED_TICK_MS,
+        Array.from({ length: 12 }, () => 'none'),
+        12
+      ),
+      advance(BOTTLED_TICK_MS)
+    ]
+  },
+  {
+    // The installer window's script, through the exported function with the provision context (the provision recorder
+    // replays it): one hit, then the settle re-raise.
+    id: ID('installer-raise-script'),
+    tag: 'none',
+    options: { library: false },
+    steps: [
+      { op: 'installer', context: 'provision-SteamSetup' },
+      advance(BOTTLED_TICK_MS, ['SteamSetup.exe pid=3100']),
+      advance(2500, ['SteamSetup.exe pid=3100'])
     ]
   }
 ]
@@ -158,7 +246,12 @@ async function runCase(
       let input: Record<string, unknown> = {}
       let extra: Record<string, unknown> = {}
       const appId = stepDef.appId ?? BOTTLED_APP
-      if (stepDef.op === 'play') {
+      if (stepDef.op === 'installer') {
+        const context = stepDef.context ?? 'provision-SteamSetup'
+        input = { context }
+        void raiseInstallerWindow(rig.deps, context)
+        await rig.flush()
+      } else if (stepDef.op === 'play') {
         input = { appId }
         extra = { answer: await tellBottledSteamToLaunch(rig.deps, appId) }
         await rig.flush()

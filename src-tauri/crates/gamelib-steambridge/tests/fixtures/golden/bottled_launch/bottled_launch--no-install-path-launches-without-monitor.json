@@ -1,0 +1,143 @@
+{
+  "family": "bottled_launch",
+  "case": "bottled_launch--no-install-path-launches-without-monitor",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "wineVersion": {
+        "bin": "<HOME>/Games/Wine/bin/wine",
+        "name": "Global Wine",
+        "type": "wine"
+      },
+      "winePrefix": "<HOME>/Games/Prefixes/default",
+      "enableEsync": true,
+      "showFps": false
+    },
+    "library": null,
+    "stores": {
+      "steam_bottle_config": {
+        "wineCrossoverBottle": "GameLibSteam",
+        "wineVersion": {
+          "bin": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
+          "name": "CrossOver 25.0",
+          "type": "crossover",
+          "wineserver": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver"
+        }
+      }
+    },
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/cxbottle.conf": "[Bottle]\n\"WineArch\" = \"win64\"\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steam.exe": "MZ steam",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/Game.exe": "MZ game"
+    }
+  },
+  "steps": [
+    {
+      "op": "play",
+      "input": {
+        "appId": "200510"
+      },
+      "result": {
+        "answer": {
+          "status": "done"
+        },
+        "monitor": null,
+        "bottleStore": {
+          "bottleName": null,
+          "wineCrossoverBottle": "GameLibSteam",
+          "provisioned": true
+        },
+        "events": [
+          {
+            "atMs": 0,
+            "kind": "wine",
+            "detail": {
+              "commandParts": [
+                "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steam.exe",
+                "-silent",
+                "-applaunch",
+                "200510"
+              ],
+              "wait": false,
+              "protonVerb": "run",
+              "skipPrefixCheckIKnowWhatImDoing": true,
+              "startFolder": null,
+              "gameSettings": {
+                "wineVersion": {
+                  "bin": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
+                  "name": "CrossOver 25.0",
+                  "type": "crossover",
+                  "wineserver": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver"
+                },
+                "winePrefix": "<HOME>/Games/Prefixes/default",
+                "enableEsync": true,
+                "showFps": false,
+                "wineCrossoverBottle": "GameLibSteam"
+              }
+            }
+          }
+        ],
+        "logs": [
+          {
+            "level": "warn",
+            "message": "tellBottledSteamToLaunch: no install_path known for appId \"200510\" — no process monitor started"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "tick",
+      "input": {
+        "ms": 1500,
+        "times": 1,
+        "ps": [],
+        "osascript": [
+          "none"
+        ]
+      },
+      "result": {
+        "monitor": null,
+        "bottleStore": {
+          "bottleName": null,
+          "wineCrossoverBottle": "GameLibSteam",
+          "provisioned": true
+        },
+        "events": [
+          {
+            "atMs": 1500,
+            "kind": "osascript",
+            "detail": {
+              "args": [
+                "-e"
+              ],
+              "script": "tell application \"System Events\"\nset steamNames to {\"steam.exe\", \"steamwebhelper.exe\", \"SteamSetup.exe\", \"GameOverlayUI.exe\"}\nset procs to (every process whose visible is true and name ends with \".exe\")\nrepeat with p in procs\n  if (name of p) is not in steamNames then\n    set frontmost of p to true\n    return (name of p) & \" pid=\" & (unix id of p)\n  end if\nend repeat\nreturn \"none\"\nend tell",
+              "outcome": "answered \"none\""
+            }
+          }
+        ],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 1500
+    }
+  ]
+}
