@@ -573,7 +573,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 96.1-07 (2026-12-10): 261 -> 264, steambridge_bottle_provision, steambridge_bottle_provision_cancel and steambridge_bottle_discard.
     // 96.1-09 (2026-12-10): 264 -> 259, the five bridge-only engine bottle channels retired (their engine ops stay for the in-process BridgeEngine).
     // 96.2-11 (2026-12-11): 259 -> 262, steambridge_launch, steambridge_session_stop and steambridge_session_phase.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(262)
+    // 96.2-21 (2026-12-11): 262 -> 260, engine_deadline_arm and engine_deadline_cancel retired with the TS bridge deadline (SC2).
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(260)
     expect(router).not.toContain('_ =>')
   })
 
@@ -1200,8 +1201,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'engine_state_record_decision',
       'engine_state_publish_overlay_notice',
       'engine_state_publish_overlay_exit_notice',
-      'engine_deadline_arm',
-      'engine_deadline_cancel',
       // Phase 87 plan 55: the bridge's tool runs (`enginewine/runTool.ts` shims). PROVEN: `engine_dispatch::tests` drives each
       // arm's decode and not-ready.
       'engine_run_tool',

@@ -216,7 +216,8 @@ describe('rustInvokeArgs', () => {
     // 96.1-07 (2026-12-10): 261 -> 264, steambridge_bottle_provision, steambridge_bottle_provision_cancel and steambridge_bottle_discard.
     // 96.1-09 (2026-12-10): 264 -> 259, the five bridge-only engine bottle channels retired (their engine ops stay for the in-process BridgeEngine).
     // 96.2-11 (2026-12-11): 259 -> 262, steambridge_launch, steambridge_session_stop and steambridge_session_phase.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(262)
+    // 96.2-21 (2026-12-11): 262 -> 260, engine_deadline_arm and engine_deadline_cancel retired with the TS bridge deadline (SC2).
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(260)
   })
 
   it('parses the store-embed wire fixtures', () => {

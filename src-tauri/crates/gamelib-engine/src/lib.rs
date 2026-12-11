@@ -61,8 +61,6 @@ pub const OPS: &[&str] = &[
     "engine_cancel",
     "engine_cx_demo_status",
     "engine_cx_resolve_bin_dir",
-    "engine_deadline_arm",
-    "engine_deadline_cancel",
     "engine_decide_creation",
     "engine_decide_launch",
     "engine_default_engine",
@@ -670,27 +668,6 @@ async fn route(op: &str, args: &[Value], ctx: &EngineCtx) -> Result<Value, Strin
             launch::step::end_engine_launch(ctx, &request.key);
             Ok(Value::Null)
         }
-        // Arms the launch deadline of a Steam bridge launch: no process watch (the bridge's own monitor
-        // cancels it through `engine_deadline_cancel`), and when it fires the sidecar is sent
-        // `engineDeadlineFired {key, reason}` instead of a notice.
-        "engine_deadline_arm" => {
-            let request: SelectionClearRequest = decode(op, args)?;
-            launch::deadline::arm(ctx, &request.key, launch::deadline::DeadlineKind::Bridge)
-                .map_err(|e| format!("{op}:{}", e.as_str()))?;
-            Ok(Value::Null)
-        }
-        // Cancels the deadline of a key (`cancelLaunchDeadline`); `true` when one was armed.
-        "engine_deadline_cancel" => {
-            let request: DeadlineCancelRequest = decode(op, args)?;
-            let reason = launch::deadline::CancelReason::parse(&request.reason)
-                .filter(|_| key::is_engine_key(&request.key))
-                .ok_or_else(|| format!("{op}:bad-args"))?;
-            Ok(Value::Bool(launch::deadline::cancel(
-                ctx,
-                &request.key,
-                reason,
-            )))
-        }
         // `getLaunchSettings`: the stored settings with the running launch's engine overlaid (`null` key:
         // the input comes back unchanged). The input is never changed.
         "engine_launch_settings_get" => {
@@ -1179,14 +1156,6 @@ impl LaunchArmDeadlineRequest {
     }
 }
 
-/// The argument of `engine_deadline_cancel`.
-#[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-struct DeadlineCancelRequest {
-    key: String,
-    reason: String,
-}
-
 /// The argument of `engine_launch_settings_get`.
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1571,8 +1540,6 @@ mod tests {
             "engine_cancel",
             "engine_cx_demo_status",
             "engine_cx_resolve_bin_dir",
-            "engine_deadline_arm",
-            "engine_deadline_cancel",
             "engine_decide_creation",
             "engine_decide_launch",
             "engine_default_engine",
@@ -1644,52 +1611,18 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_deadline_ops_arm_a_bridge_deadline_cancel_it_by_a_closed_reason_and_need_a_shared_context(
-    ) {
+    async fn the_retired_bridge_deadline_ops_answer_unknown_op() {
+        // 96.2-21: the TS bridge shim was the only caller of the two ops; a bridge deadline is the session's own effect.
         let home = FakeHome::new("engine-lib-");
-        let unshared = ctx(&home);
-        assert_eq!(
-            dispatch("engine_deadline_arm", &[json!({"key": "620"})], &unshared).await,
-            Err("engine_deadline_arm:not-shared".to_string())
-        );
         let shared = ctx(&home).share();
-        let ctx = &*shared;
-        for bad in [
-            json!({}),
-            json!({"key": "not a key"}),
-            json!({"key": "620", "x": 1}),
-        ] {
-            assert!(
-                dispatch("engine_deadline_arm", &[bad], ctx).await.is_err(),
-                "arm"
-            );
-        }
-        assert_eq!(
-            dispatch("engine_deadline_arm", &[json!({"key": "620"})], ctx).await,
-            Ok(Value::Null)
-        );
-        assert!(ctx.launch_state.deadline_armed("620"));
-        for bad in [
-            json!({"key": "620"}),
-            json!({"key": "620", "reason": "because"}),
-            json!({"key": "not a key", "reason": "first-match"}),
-            json!({"key": "620", "reason": "first-match", "x": 1}),
-        ] {
+        for op in ["engine_deadline_arm", "engine_deadline_cancel"] {
+            assert!(!OPS.contains(&op), "{op}");
             assert_eq!(
-                dispatch("engine_deadline_cancel", &[bad], ctx).await,
-                Err("engine_deadline_cancel:bad-args".to_string())
+                dispatch(op, &[json!({"key": "620"})], &shared).await,
+                Err(format!("unknown op: {op}"))
             );
         }
-        let cancel = json!({"key": "620", "reason": "first-match"});
-        assert_eq!(
-            dispatch("engine_deadline_cancel", std::slice::from_ref(&cancel), ctx).await,
-            Ok(Value::Bool(true))
-        );
-        assert_eq!(
-            dispatch("engine_deadline_cancel", &[cancel], ctx).await,
-            Ok(Value::Bool(false))
-        );
-        assert!(!ctx.launch_state.deadline_armed("620"));
+        assert!(!shared.launch_state.deadline_armed("620"));
     }
 
     #[tokio::test]

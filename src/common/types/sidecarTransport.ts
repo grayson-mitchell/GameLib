@@ -1524,16 +1524,6 @@ export const RUST_WINDOWS_SHELL_FOLDER_READ =
  * in-memory and bounded.
  */
 /**
- * Phase 87 (87-54, D-17): a Steam bridge launch's deadline. The TS shims in `enginewine/deadline.ts` that reached it left in
- * 96.2-20 and nothing in TS arms or cancels it now; the Rust side of the frame is 96.2-21's.
- * `engine_deadline_arm` takes `{key}` and arms the 180 s deadline of a bridge launch (no process watch: the bridge's own
- * monitor cancels it); when it fires Rust sends the sidecar `engineDeadlineFired {key, reason: 'no-game-process'}`, which
- * only Rust can send. `engine_deadline_cancel` takes `{key, reason}` (the closed `DeadlineCancelReason` set) and answers
- * `true` when one was armed. Both are in-memory and bounded.
- */
-export const RUST_ENGINE_DEADLINE_ARM = 'engine_deadline_arm' as const
-export const RUST_ENGINE_DEADLINE_CANCEL = 'engine_deadline_cancel' as const
-/**
  * Phase 87 (87-55, D-03, Pitfall 10): the Steam bridge's tool runs, reached through the shims in
  * `enginewine/runTool.ts`. `engine_run_tool` takes `{tool, args, timeoutMs, cancelId?}` and answers the TS
  * `RunToolResult` `{code, stdout, stderr, timedOut, aborted}`: one of five allowlisted absolute-path programs, run with
@@ -2337,8 +2327,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_ENGINE_STATE_RECORD_DECISION,
   RUST_ENGINE_STATE_PUBLISH_OVERLAY_NOTICE,
   RUST_ENGINE_STATE_PUBLISH_OVERLAY_EXIT_NOTICE,
-  RUST_ENGINE_DEADLINE_ARM,
-  RUST_ENGINE_DEADLINE_CANCEL,
   RUST_ENGINE_RUN_TOOL,
   RUST_ENGINE_CANCEL,
   RUST_ENGINE_RESOLVE_TOOL_SETTINGS,

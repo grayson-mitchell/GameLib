@@ -11,13 +11,9 @@
 //!   nothing is stopped and the registry entry, overlay context and ledger entry stay until the launch
 //!   ends. The notice is a system notification plus an in-app toast; it never raises the main window or
 //!   opens a modal (61-27 WR-02), because the game is very likely running and fullscreen.
-//! - **a Steam bridge launch, TS-owned** ([`DeadlineKind::Bridge`]): the TS owner of the bridge decides (it stops
-//!   the bottle and shows its own dialog), so the deadline sends it the `engineDeadlineFired {key, reason}`
-//!   frame through `EngineUi::send_to_sidecar`. Rust sends it; the renderer has no way to. Stays only until 96.2-21
-//!   deletes it, once 96.2-20 has deleted its TS caller.
-//! - **a Steam bridge launch, Rust-owned** ([`DeadlineKind::Effect`], 96.2-05): the session that armed the
-//!   deadline supplied a callback and the timer runs it, once, when its generation claim wins. Nothing is sent to
-//!   the sidecar; what the effect does (stop the bottle, the helper, the monitor, then the dialog) is the bridge
+//! - **a Steam bridge launch** ([`DeadlineKind::Effect`], 96.2-05): the deadline is an effect the bridge session
+//!   supplies, a callback the timer runs once, when its generation claim wins. Nothing is sent to the sidecar
+//!   (the TS-owned `engineDeadlineFired` path was deleted in 96.2-21); what the effect does (stop the bottle, the helper, the monitor, then the dialog) is the bridge
 //!   session's, in `gamelib-steambridge`.
 //!
 //! The shutdown contract: a deadline is one tokio task holding an `engine-deadline` registrant for as long
@@ -41,11 +37,6 @@ use crate::state::publish::publish_launch_deadline_notice;
 /// 059), the shared-redist step and a cold Wine-Staging start. Running games are never subject to it
 /// because it is cancelled at the first process match.
 pub const LAUNCH_DEADLINE_MS: u64 = 180_000;
-
-/// The frame a fired bridge deadline sends the sidecar.
-pub const BRIDGE_DEADLINE_CHANNEL: &str = "engineDeadlineFired";
-/// The `reason` of that frame: the deadline passed with no game process seen.
-pub const BRIDGE_DEADLINE_REASON: &str = "no-game-process";
 
 /// The tag the notice carries in the log (`[engine-notice] key=... tag=...`).
 const NOTICE_TAG: &str = "launch-deadline-unconfirmed";
@@ -132,9 +123,6 @@ impl fmt::Debug for DeadlineEffect {
 pub enum DeadlineKind {
     /// A non-Steam launch: the no-kill notice.
     Notice(Box<NoticeTarget>),
-    /// A Steam bridge launch the TS side owns: the `engineDeadlineFired` frame for the sidecar. Stays only until
-    /// 96.2-21 deletes it (96.2-20 deletes its TS caller first).
-    Bridge,
     /// A Steam bridge launch Rust owns (96.2-05): runs the session's callback. Nothing goes to the sidecar.
     Effect(DeadlineEffect),
 }
@@ -268,14 +256,6 @@ fn fire(ctx: &EngineCtx, key: &str, kind: &DeadlineKind, started_ms: u64) {
     );
     match kind {
         DeadlineKind::Notice(target) => fire_notice(ctx, key, target),
-        DeadlineKind::Bridge => {
-            if let Some(ui) = ctx.ui.as_deref() {
-                ui.send_to_sidecar(
-                    BRIDGE_DEADLINE_CHANNEL,
-                    vec![json!({"key": key, "reason": BRIDGE_DEADLINE_REASON})],
-                );
-            }
-        }
         DeadlineKind::Effect(effect) => {
             if !effect.run() {
                 log_warn(
@@ -466,28 +446,6 @@ mod tests {
         );
     }
 
-    #[tokio::test(start_paused = true)]
-    async fn a_bridge_deadline_sends_the_sidecar_its_frame_instead_of_a_notice() {
-        let f = fixture();
-        arm_for(
-            &f.ctx,
-            "620",
-            DeadlineKind::Bridge,
-            Duration::from_millis(500),
-        )
-        .unwrap();
-        settle().await;
-        pass(501).await;
-        assert_eq!(
-            f.ui.events(),
-            vec![UiEvent::SendToSidecar {
-                channel: "engineDeadlineFired".to_string(),
-                args: vec![json!({"key": "620", "reason": "no-game-process"})],
-            }]
-        );
-        assert!(!f.ctx.launch_state.deadline_armed("620"));
-    }
-
     fn counting_effect() -> (DeadlineEffect, Arc<std::sync::atomic::AtomicU32>) {
         let runs = Arc::new(std::sync::atomic::AtomicU32::new(0));
         let seen = runs.clone();
@@ -658,10 +616,11 @@ mod tests {
             Duration::from_millis(500),
         )
         .unwrap();
+        let (effect, runs) = counting_effect();
         arm_for(
             &f.ctx,
             "620",
-            DeadlineKind::Bridge,
+            DeadlineKind::Effect(effect),
             Duration::from_millis(500),
         )
         .unwrap();
@@ -674,9 +633,10 @@ mod tests {
         settle().await;
         assert!(f.ctx.shutdown.drain(Duration::ZERO).is_empty());
         assert_eq!(f.ctx.launch_state.active_deadlines(), 0);
-        // The time passes after the quit: nothing fires, not even the frame.
+        // The time passes after the quit: nothing fires, not even the effect.
         pass(5_000).await;
         assert!(f.ui.events().is_empty());
+        assert_eq!(runs_of(&runs), 0);
         assert!(!f.log.lines().iter().any(|(_, l)| l.contains("fired")));
     }
 
@@ -713,7 +673,7 @@ mod tests {
     async fn a_deadline_is_refused_for_a_bad_key_and_for_a_context_that_was_never_shared() {
         let f = fixture();
         assert_eq!(
-            arm(&f.ctx, "not a key", DeadlineKind::Bridge),
+            arm(&f.ctx, "not a key", target()),
             Err(ArmError::InvalidKey)
         );
         assert_eq!(f.ctx.launch_state.active_deadlines(), 0);
@@ -732,10 +692,7 @@ mod tests {
             },
             Shutdown::new(),
         );
-        assert_eq!(
-            arm(&unshared, "620", DeadlineKind::Bridge),
-            Err(ArmError::NotShared)
-        );
+        assert_eq!(arm(&unshared, "620", target()), Err(ArmError::NotShared));
     }
 
     #[test]
