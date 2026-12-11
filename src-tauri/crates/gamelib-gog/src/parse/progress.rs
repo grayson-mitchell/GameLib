@@ -14,6 +14,12 @@
 //! `Progress: <n>.<n> ` of the chunk, folded through [`ResumeBaselines`] when the strict `Progress: <n>.<n> <done>/<total>`
 //! line is also present (a resumed download reports against the remaining bytes only).
 //!
+//! Quirks of the TypeScript, each fixed in its own commit with a key in `golden/parsers/deltas.json` (D-13, fix as you
+//! go; `tests/golden_parsers.rs` holds the cases each key names to its own expectation, every other case still equals
+//! the TS recording):
+//! - `gog-progress-whole-lines`: FIXED (92-13): [`ProgressState::on_pipe_chunk`] holds each pipe's unterminated tail
+//!   and [`ProgressState::finish_run`] reads the rest, so every fragmentation sends what the `--line` variant sends.
+//!
 //! Every pattern spells its JS semantics out as explicit classes: `.` is "not a line terminator" including `\r`,
 //! digits are `[0-9]`, and `\S` is the JS non-white-space set. A build's `regex` features are unified across every
 //! crate in it, so a class shorthand that compiles here may compile differently in the shell's build; a stray one is
@@ -23,6 +29,7 @@
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
+use gamelib_core::process::Pipe;
 use regex::Regex;
 use serde_json::{json, Map, Value};
 
@@ -231,11 +238,18 @@ fn number_or_none(text: Option<&str>) -> Option<f64> {
     (!n.is_nan()).then_some(n)
 }
 
-/// Per-game parser state: the pending fields, kept across chunks and across runs (nothing resets them but an emit).
+/// Per-game parser state: the pending fields, kept across chunks and across runs (nothing resets them but an emit),
+/// and the unterminated tail of each pipe.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ProgressState {
     pending: Pending,
+    /// The unterminated tail of each pipe (stdout, stderr), held until its line is finished.
+    tails: [String; 2],
 }
+
+/// The longest unterminated tail a pipe may hold (T-92-65): a stream with no newline cannot grow the buffer without
+/// bound; the tail past this is dropped.
+pub const MAX_TAIL_BYTES: usize = 64 * 1024;
 
 impl Default for ProgressState {
     fn default() -> Self {
@@ -288,7 +302,60 @@ impl ProgressState {
     pub fn new() -> ProgressState {
         ProgressState {
             pending: Pending::empty(),
+            tails: [String::new(), String::new()],
         }
+    }
+
+    /// One piece of a pipe's output, as the runner read it. The parser reads whole lines (`gog-progress-whole-lines`):
+    /// the unterminated tail is held for the next piece, so a value cut by a pipe-read boundary is read once the line
+    /// is whole. What is complete goes through [`ProgressState::on_chunk`] as one chunk, in the order the pipes
+    /// delivered it. The TS handed the parser whatever a pipe read returned, so a field cut in two was read as two
+    /// halves and lost.
+    pub fn on_pipe_chunk(
+        &mut self,
+        action: Action,
+        pipe: Pipe,
+        piece: &str,
+        baselines: &mut ResumeBaselines,
+        app: &str,
+    ) -> ChunkOutcome {
+        let at = match pipe {
+            Pipe::Stdout => 0,
+            Pipe::Stderr => 1,
+        };
+        self.tails[at].push_str(piece);
+        let Some(end) = self.tails[at].rfind('\n') else {
+            if self.tails[at].len() > MAX_TAIL_BYTES {
+                self.tails[at].clear();
+            }
+            return ChunkOutcome { action, emit: None };
+        };
+        let rest = self.tails[at].split_off(end + 1);
+        let complete = std::mem::replace(&mut self.tails[at], rest);
+        if self.tails[at].len() > MAX_TAIL_BYTES {
+            self.tails[at].clear();
+        }
+        self.on_chunk(action, &complete, baselines, app)
+    }
+
+    /// The run is over: what each pipe still holds without a newline is a last line, read as it is.
+    pub fn finish_run(
+        &mut self,
+        action: Action,
+        baselines: &mut ResumeBaselines,
+        app: &str,
+    ) -> Vec<ChunkOutcome> {
+        let tails = std::mem::take(&mut self.tails);
+        tails
+            .into_iter()
+            .filter(|tail| !tail.is_empty())
+            .map(|tail| self.on_chunk(action, &tail, baselines, app))
+            .collect()
+    }
+
+    /// The bytes each pipe's tail holds (stdout, stderr).
+    pub fn tail_lens(&self) -> [usize; 2] {
+        [self.tails[0].len(), self.tails[1].len()]
     }
 
     /// What the parser still holds after the last chunk (`tmpProgress`).
@@ -477,6 +544,103 @@ mod tests {
         baselines.clear_resume_baseline("g");
         assert_eq!(baselines.baseline("g"), None);
         assert_eq!(baselines.resume_adjusted_percent("g", &resumed), 50.0);
+    }
+
+    #[test]
+    fn a_value_cut_by_a_pipe_read_is_kept_and_read_once() {
+        let mut state = ProgressState::new();
+        let mut baselines = ResumeBaselines::new();
+        let line = "[PROGRESS] INFO: = Downloaded: 123.45 MiB, Written: 18.00 MiB\n";
+        let (left, right) = line.split_at(line.find("123").unwrap_or(0) + 2);
+        let held = state.on_pipe_chunk(Action::Installing, Pipe::Stderr, left, &mut baselines, "7");
+        assert!(held.emit.is_none());
+        assert_eq!(state.pending().bytes, "", "the unterminated tail is held");
+        state.on_pipe_chunk(Action::Installing, Pipe::Stderr, right, &mut baselines, "7");
+        assert_eq!(state.pending().bytes, "123.45MB");
+        assert_eq!(state.tail_lens(), [0, 0]);
+    }
+
+    #[test]
+    fn each_pipe_holds_its_own_tail() {
+        let mut state = ProgressState::new();
+        let mut baselines = ResumeBaselines::new();
+        state.on_pipe_chunk(
+            Action::Installing,
+            Pipe::Stderr,
+            "ETA: 00:00",
+            &mut baselines,
+            "7",
+        );
+        // A whole line on the other pipe does not complete the stderr tail.
+        state.on_pipe_chunk(
+            Action::Installing,
+            Pipe::Stdout,
+            "noise\n",
+            &mut baselines,
+            "7",
+        );
+        assert_eq!(state.pending().eta, "");
+        state.on_pipe_chunk(
+            Action::Installing,
+            Pipe::Stderr,
+            ":07\n",
+            &mut baselines,
+            "7",
+        );
+        assert_eq!(state.pending().eta, "00:00:07");
+    }
+
+    #[test]
+    fn the_tail_left_at_the_end_of_a_run_is_read_as_a_last_line() {
+        let mut state = ProgressState::new();
+        let mut baselines = ResumeBaselines::new();
+        for chunk in [
+            PROGRESS,
+            BYTES,
+            SPEEDS.split_inclusive('\n').next().unwrap_or(""),
+        ] {
+            state.on_pipe_chunk(Action::Installing, Pipe::Stderr, chunk, &mut baselines, "7");
+        }
+        // The Disk line never got its newline.
+        let disk = SPEEDS
+            .split_inclusive('\n')
+            .nth(1)
+            .unwrap_or("")
+            .trim_end_matches('\n');
+        let held = state.on_pipe_chunk(Action::Installing, Pipe::Stderr, disk, &mut baselines, "7");
+        assert!(held.emit.is_none());
+        let ended = state.finish_run(Action::Installing, &mut baselines, "7");
+        assert_eq!(ended.len(), 1);
+        assert_eq!(ended[0].emit.as_ref().map(|e| e.disk_speed), Some(1.5));
+        assert_eq!(state.tail_lens(), [0, 0]);
+    }
+
+    #[test]
+    fn a_pipe_with_no_newline_holds_a_bounded_tail() {
+        // T-92-65: an unterminated 1 MiB chunk is dropped, not kept.
+        let mut state = ProgressState::new();
+        let mut baselines = ResumeBaselines::new();
+        let big = "x".repeat(1024 * 1024);
+        state.on_pipe_chunk(Action::Installing, Pipe::Stdout, &big, &mut baselines, "7");
+        assert!(state.tail_lens()[0] <= MAX_TAIL_BYTES);
+        // The same after a newline: the tail past the last one is bounded too.
+        state.on_pipe_chunk(
+            Action::Installing,
+            Pipe::Stderr,
+            &format!("a\n{big}"),
+            &mut baselines,
+            "7",
+        );
+        assert!(state.tail_lens()[1] <= MAX_TAIL_BYTES);
+        // And the parser still reads the next whole line.
+        state.on_pipe_chunk(
+            Action::Installing,
+            Pipe::Stderr,
+            "\nETA: 00:00:09\n",
+            &mut baselines,
+            "7",
+        );
+        assert_eq!(state.pending().eta, "00:00:09");
     }
 
     #[test]

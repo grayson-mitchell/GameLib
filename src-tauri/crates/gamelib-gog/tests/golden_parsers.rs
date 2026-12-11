@@ -15,6 +15,7 @@
 //! so `RUN_APPS` and `CLEARS_BEFORE` repeat it here, and a payload or log line naming the wrong game fails the
 //! comparison.
 
+use gamelib_core::process::Pipe as CorePipe;
 use gamelib_gog::parse::js;
 use gamelib_gog::parse::progress::{
     parse_gogdl_progress, Action, Pending, ProgressState, ResumeBaselines,
@@ -25,6 +26,8 @@ use gamelib_gog::testing::{
 };
 use serde_json::{json, Value};
 use std::path::Path;
+
+mod parser_deltas;
 
 /// The count of cases this file replays; the committed `MANIFEST.json` floor must equal it.
 const PARSERS_FLOOR: usize = 105;
@@ -131,6 +134,8 @@ pub struct StepTrace {
 pub struct RunTrace {
     pub app: String,
     pub steps: Vec<StepTrace>,
+    /// The updates the end of the run sent: a last line the pipe never ended, read as it is.
+    pub at_the_end: Vec<Value>,
 }
 
 fn title_of(app: &str) -> String {
@@ -196,7 +201,12 @@ pub fn drive(name: &str, case: &Value) -> Result<Vec<RunTrace>, String> {
                 .as_str()
                 .ok_or_else(|| format!("run {run_at} step {step_at}: no text"))?;
             let parsed = parse_gogdl_progress(text).map(|p| (p.percent, p.done, p.total));
-            let outcome = state.on_chunk(action, text, &mut baselines, &app);
+            let pipe = match step["pipe"].as_str() {
+                Some("stdout") => CorePipe::Stdout,
+                Some("stderr") => CorePipe::Stderr,
+                other => return Err(format!("run {run_at} step {step_at}: pipe {other:?}")),
+            };
+            let outcome = state.on_pipe_chunk(action, pipe, text, &mut baselines, &app);
             steps.push(StepTrace {
                 parsed,
                 payload: outcome.payload(&app),
@@ -204,7 +214,16 @@ pub fn drive(name: &str, case: &Value) -> Result<Vec<RunTrace>, String> {
                 pending: state.pending().clone(),
             });
         }
-        runs.push(RunTrace { app, steps });
+        let at_the_end = state
+            .finish_run(action, &mut baselines, &app)
+            .iter()
+            .filter_map(|outcome| outcome.payload(&app))
+            .collect();
+        runs.push(RunTrace {
+            app,
+            steps,
+            at_the_end,
+        });
     }
     Ok(runs)
 }
@@ -236,6 +255,12 @@ pub fn compare(case: &Value, trace: &[RunTrace]) -> Result<usize, String> {
         .enumerate()
     {
         let steps = run["steps"].as_array().ok_or("run has no steps")?;
+        check(traced.at_the_end.is_empty(), || {
+            format!(
+                "run {run_at}: the end of the run sent {:?}",
+                traced.at_the_end
+            )
+        })?;
         check(steps.len() == traced.steps.len(), || {
             format!(
                 "run {run_at}: {} steps traced of {}",
@@ -412,6 +437,11 @@ fn replay_all(cases: &[(String, Value)]) -> Result<(usize, usize), String> {
     let (mut compared, mut steps) = (0, 0);
     for (name, case) in cases {
         steps += match case["fn"].as_str() {
+            // A case a delta names differs from the golden by design; `every_case_replays_the_golden_unless_a_delta_names_it`
+            // holds it to the delta's own expectation.
+            Some("onInstallOrUpdateOutput") if parser_deltas::any_names(name) => {
+                drive(name, case).map(|runs| runs.iter().map(|run| run.steps.len()).sum::<usize>())
+            }
             Some("onInstallOrUpdateOutput") => replay(name, case),
             Some("createGogResumeBaselines") => replay_resume(case),
             other => Err(format!("unknown fn {other:?}")),
@@ -597,6 +627,176 @@ fn a_tempdir_corpus_with_a_bad_manifest_or_one_edited_field_fails() {
     write("boundary--zero-percent-refill", &edited);
     let err = replay_all(&golden_cases_in(dir.path())).unwrap_err();
     assert!(err.contains("boundary--zero-percent-refill"), "{err}");
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The deltas (D-13 fix as you go): where Rust deliberately answers differently from the TS recording
+// ---------------------------------------------------------------------------------------------------------
+
+/// One delta: its key in `golden/parsers/deltas.json`, and what the fixed parser must do on each case it names. The
+/// expectation reads the golden for the TS premise (the recorded steps show the quirk) and the trace for the fix; the
+/// expected values are written here, not recorded, because the TS that recorded them is the thing being fixed.
+struct Delta {
+    key: &'static str,
+    expect: fn(&str, &Value, &[RunTrace]) -> Result<(), String>,
+}
+
+const DELTAS: &[Delta] = &[Delta {
+    key: "gog-progress-whole-lines",
+    expect: expect_whole_lines,
+}];
+
+impl RunTrace {
+    fn payloads(&self) -> Vec<&Value> {
+        self.steps
+            .iter()
+            .filter_map(|step| step.payload.as_ref())
+            .collect()
+    }
+}
+
+/// The same text of each run, re-cut at line ends: one step per line, in the order the lines were completed, and what a
+/// pipe still holds at the end of the run (stdout's, then stderr's) as a last step.
+fn recut_into_lines(case: &Value) -> Value {
+    let mut recut = case.clone();
+    for run in recut["runs"].as_array_mut().into_iter().flatten() {
+        let mut steps = Vec::new();
+        let mut held = [String::new(), String::new()];
+        for step in run["steps"].as_array().into_iter().flatten() {
+            let at = usize::from(step["pipe"] == "stderr");
+            held[at].push_str(step["text"].as_str().unwrap_or(""));
+            while let Some(newline) = held[at].find('\n') {
+                let rest = held[at].split_off(newline + 1);
+                let line = std::mem::replace(&mut held[at], rest);
+                steps.push(json!({ "pipe": step["pipe"], "text": line }));
+            }
+        }
+        for (at, pipe) in ["stdout", "stderr"].into_iter().enumerate() {
+            if !held[at].is_empty() {
+                steps.push(json!({ "pipe": pipe, "text": held[at] }));
+            }
+        }
+        run["steps"] = Value::Array(steps);
+    }
+    recut
+}
+
+/// Output cut in the middle of a line reads as the same output cut at line ends: the updates of a case are the updates
+/// its own text sends one line per piece, and there are some where the TS sent fewer (a field cut in two was read as
+/// two halves, and lost).
+fn expect_whole_lines(name: &str, case: &Value, trace: &[RunTrace]) -> Result<(), String> {
+    let lines = drive(name, &recut_into_lines(case))?;
+    let mut sent = 0;
+    for (run_at, (have, want)) in trace.iter().zip(&lines).enumerate() {
+        check(have.payloads() == want.payloads(), || {
+            format!(
+                "run {run_at}: {} updates, the line-by-line text sends {}",
+                have.payloads().len(),
+                want.payloads().len()
+            )
+        })?;
+        check(
+            have.at_the_end.is_empty() && want.at_the_end.is_empty(),
+            || format!("run {run_at}: the end of the run sent an update"),
+        )?;
+        sent += want.payloads().len();
+    }
+    // The premise: the TS was handed pieces that stop inside a line, and read each half on its own; the line-by-line
+    // text sends at least what the golden sent.
+    let mut golden_updates = 0;
+    let mut cut_pieces = 0;
+    for run in case["runs"].as_array().into_iter().flatten() {
+        let steps = run["steps"].as_array().map_or(&[][..], Vec::as_slice);
+        for (at, step) in steps.iter().enumerate() {
+            golden_updates += usize::from(step.get("progressUpdate").is_some());
+            let ends_line = step["text"].as_str().is_some_and(|t| t.ends_with('\n'));
+            // A piece that does not end its line is a cut one, unless nothing follows it on its pipe.
+            let more_on_pipe = steps[at + 1..]
+                .iter()
+                .any(|next| next["pipe"] == step["pipe"]);
+            cut_pieces += usize::from(!ends_line && more_on_pipe);
+        }
+    }
+    check(cut_pieces > 0, || {
+        "the golden has no piece cut inside a line".to_string()
+    })?;
+    check(golden_updates <= sent, || {
+        format!("the golden sent {golden_updates} updates, more than the line-by-line {sent}")
+    })
+}
+
+fn deltas_naming(name: &str) -> Vec<&'static Delta> {
+    DELTAS
+        .iter()
+        .filter(|d| parser_deltas::names(d.key, name))
+        .collect()
+}
+
+/// Every case replays against the golden, except a case a delta names: that one must differ from the golden (the
+/// delta names a real difference) and satisfy what each delta naming it expects.
+#[test]
+fn every_case_replays_the_golden_unless_a_delta_names_it() {
+    let mut unexplained = Vec::new();
+    let mut hit = vec![0usize; DELTAS.len()];
+    for (name, case) in &golden_cases("parsers") {
+        if case["fn"] != "onInstallOrUpdateOutput" {
+            continue;
+        }
+        let named = deltas_naming(name);
+        let golden = replay(name, case);
+        if named.is_empty() {
+            if let Err(e) = golden {
+                unexplained.push(format!("{name}: {e}"));
+            }
+            continue;
+        }
+        if golden.is_ok() {
+            unexplained.push(format!(
+                "{name}: replays the golden, but {:?} names it",
+                named.iter().map(|d| d.key).collect::<Vec<_>>()
+            ));
+            continue;
+        }
+        let trace = drive(name, case).unwrap_or_else(|e| panic!("{name}: {e}"));
+        for delta in named {
+            if let Err(e) = (delta.expect)(name, case, &trace) {
+                unexplained.push(format!("{name}: {}: {e}", delta.key));
+            }
+            if let Some(at) = DELTAS.iter().position(|d| d.key == delta.key) {
+                hit[at] += 1;
+            }
+        }
+    }
+    assert!(
+        unexplained.is_empty(),
+        "cases that differ from the golden with no delta, or against their delta:\n{}",
+        unexplained.join("\n")
+    );
+    for (delta, hits) in DELTAS.iter().zip(&hit) {
+        assert!(*hits > 0, "{} names no case", delta.key);
+    }
+}
+
+/// `deltas.json` and the replay name the same deltas, each with a reason.
+#[test]
+fn deltas_json_names_the_replay_differences() {
+    let bytes = std::fs::read(golden_dir("parsers").join("deltas.json")).expect("deltas.json");
+    let file: Value = serde_json::from_slice(&bytes).expect("deltas.json is JSON");
+    let file = file.as_object().expect("deltas.json is an object");
+    let mut in_file: Vec<&str> = file.keys().map(String::as_str).collect();
+    let mut in_test: Vec<&str> = DELTAS.iter().map(|d| d.key).collect();
+    in_file.sort_unstable();
+    in_test.sort_unstable();
+    assert_eq!(
+        in_file, in_test,
+        "deltas.json and the replay name the same deltas"
+    );
+    for (key, value) in file {
+        assert!(
+            value.as_str().is_some_and(|v| v.len() > 80),
+            "{key} has no reason"
+        );
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------
