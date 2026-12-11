@@ -165,12 +165,14 @@ async fn on_plain_thread<T: Send + 'static>(
 /// case-insensitive volume by default and `gamelibsteambridge-206060` is the same folder.
 fn is_bridge_bottle_name(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
-    let bare = DEFAULT_BRIDGE_BOTTLE_NAME.to_ascii_lowercase();
-    if lower == bare {
+    // The per-game prefix is the only form of the constant spelled here (G-95-3): the bare name is the prefix without
+    // its dash, so this refuses the retired shared bottle without looking it up.
+    let prefix = format!("{DEFAULT_BRIDGE_BOTTLE_NAME}-").to_ascii_lowercase();
+    if lower == prefix.trim_end_matches('-') {
         return true;
     }
     lower
-        .strip_prefix(&format!("{bare}-"))
+        .strip_prefix(&prefix)
         .is_some_and(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))
 }
 
