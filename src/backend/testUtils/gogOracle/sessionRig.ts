@@ -43,6 +43,7 @@ import type {
   GogInstallPlatform
 } from 'common/types/gog'
 import type { AppSettings, GameSettings } from 'common/types'
+import type { RunnerScriptStep } from './scriptedRunner'
 import {
   withGogOracleProfile,
   type GogOracleProfile,
@@ -129,6 +130,10 @@ export interface SessionRig {
   advance(ms: number): Promise<void>
   /** Flips the online monitor (which runs the callbacks queued for it). */
   setOnline(online: boolean): void
+  /** The next `isOnline()` answer is false, then the monitor answers as it was set (a connection that drops for one check). */
+  flickerOffline(): void
+  /** Empties the credential cache and makes every `gogdl auth` that follows fail, so the credentials are undefined. */
+  dropCredentials(): void
   /** Seeds an installed game and returns its install folder. */
   seedGame(seed?: SessionGameSeed): string
   /** Makes the stores' current content the `before` of the record (call it after seeding stores). */
@@ -151,6 +156,13 @@ export interface SessionRig {
     extra?: Json
   }): Json
 }
+
+/** Every `gogdl auth` fails (a synthetic answer, D-05): the credentials are undefined. */
+const failingAuth = (): RunnerScriptStep => ({
+  subcommand: 'auth',
+  repeat: true,
+  reply: { source: 'synthetic', chunks: [], exit: { code: 1, signal: null } }
+})
 
 /** A JSON-safe copy: a non-finite number is its name, `undefined` is dropped. */
 function plain<T>(value: T): T {
@@ -323,24 +335,14 @@ function buildRig(
   if ((options.creds ?? 'cached') === 'cached') {
     deps.gogRuntime.credentials.put(CREDENTIALS)
   } else {
-    profile.scriptRunner([
-      {
-        subcommand: 'auth',
-        repeat: true,
-        reply: {
-          source: 'synthetic',
-          chunks: [],
-          exit: { code: 1, signal: null }
-        }
-      }
-    ])
+    profile.scriptRunner([failingAuth()])
   }
 
   // --- the online monitor, so a registration is a recorded event ------------------------------
   const monitor = deps.onlineMonitor as TestOnlineMonitor
+  const originalRun = monitor.runOnceWhenOnline.bind(monitor)
   const registrations = jest.spyOn(monitor, 'runOnceWhenOnline')
   restores.push(() => registrations.mockRestore())
-  const originalRun = monitor.runOnceWhenOnline.bind(monitor)
   registrations.mockImplementation((callback) => {
     onlineRegistrations += 1
     syncHttp()
@@ -450,6 +452,16 @@ function buildRig(
     setOnline(online) {
       step(online ? 'online' : 'offline')
       monitor.setOnline(online)
+    },
+    flickerOffline() {
+      step('offline for one check')
+      const spy = jest.spyOn(monitor, 'isOnline').mockReturnValueOnce(false)
+      restores.push(() => spy.mockRestore())
+    },
+    dropCredentials() {
+      step('credentials dropped')
+      deps.gogRuntime.credentials.clear()
+      profile.scriptRunner([failingAuth()])
     },
     seedGame: (seed = {}) => seedGame(profile, seed),
     mark,

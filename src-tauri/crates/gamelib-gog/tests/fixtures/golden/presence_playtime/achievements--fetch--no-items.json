@@ -1,0 +1,63 @@
+{
+  "family": "presence_playtime",
+  "case": "achievements--fetch--no-items",
+  "platform": "darwin",
+  "entry": "GOGGame.getAchievements",
+  "input": {
+    "appName": "1000000001",
+    "seed": {
+      "signedIn": true,
+      "online": true,
+      "credentials": "cached",
+      "settings": {}
+    }
+  },
+  "result": [],
+  "threw": null,
+  "reply": [],
+  "replyNote": "synthetic GOG answers (D-05)",
+  "runnerCalls": [],
+  "delivered": [],
+  "rust": [],
+  "http": [
+    {
+      "id": "ex-1",
+      "request": {
+        "method": "GET",
+        "url": "https://gameplay.gog.com/clients/1000000001/users/%3CUSER_ID%3E/achievements",
+        "headers": {
+          "authorization": "REDACTED",
+          "user-agent": "GameLib/0.11.0 (+https://github.com/grayson-mitchell/GameLib)"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{}"
+      },
+      "synthetic": true
+    }
+  ],
+  "log": [],
+  "stores": {
+    "before": {},
+    "after": {}
+  },
+  "onlineRegistrations": 0,
+  "timeline": [
+    "http GET gameplay.gog.com/clients/1000000001/users/%3CUSER_ID%3E/achievements"
+  ],
+  "execResults": [],
+  "keepAlivePending": 0,
+  "axiosCalls": [
+    {
+      "url": "https://gameplay.gog.com/clients/1000000001/users/<USER_ID>/achievements",
+      "headers": {
+        "Authorization": "REDACTED",
+        "X-Gog-Lc": "en-US"
+      }
+    }
+  ]
+}

@@ -1,0 +1,61 @@
+{
+  "family": "presence_playtime",
+  "case": "achievements--fetch--cached",
+  "platform": "darwin",
+  "entry": "GOGGame.getAchievements",
+  "input": {
+    "appName": "1000000001",
+    "cached": true,
+    "seed": {
+      "signedIn": true,
+      "online": true,
+      "credentials": "cached",
+      "settings": {}
+    }
+  },
+  "result": [
+    {
+      "achievement_id": "1",
+      "achievement_key": "FIRST_STEP",
+      "visible": true,
+      "name": "First step",
+      "description": "Start the game",
+      "image_url_unlocked": "https://images.gog.invalid/a1.png",
+      "image_url_locked": "https://images.gog.invalid/a1_locked.png",
+      "rarity": 98.5,
+      "date_unlocked": "2026-12-01T10:00:00+0000",
+      "rarity_level_description": "Common",
+      "rarity_level_slug": "common"
+    },
+    {
+      "achievement_id": "2",
+      "achievement_key": "SECOND_STEP",
+      "visible": true,
+      "name": "Second step",
+      "description": "Keep playing",
+      "image_url_unlocked": "https://images.gog.invalid/a2.png",
+      "image_url_locked": "https://images.gog.invalid/a2_locked.png",
+      "rarity": 12.25,
+      "date_unlocked": null,
+      "rarity_level_description": "Rare",
+      "rarity_level_slug": "rare"
+    }
+  ],
+  "threw": null,
+  "reply": [],
+  "replyNote": "no GOG answer is scripted: the case makes no request",
+  "runnerCalls": [],
+  "delivered": [],
+  "rust": [],
+  "http": [],
+  "log": [],
+  "stores": {
+    "before": {},
+    "after": {}
+  },
+  "onlineRegistrations": 0,
+  "timeline": [],
+  "execResults": [],
+  "keepAlivePending": 0,
+  "axiosCalls": []
+}

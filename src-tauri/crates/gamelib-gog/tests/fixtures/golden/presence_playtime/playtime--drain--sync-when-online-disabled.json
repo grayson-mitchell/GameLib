@@ -1,0 +1,59 @@
+{
+  "family": "presence_playtime",
+  "case": "playtime--drain--sync-when-online-disabled",
+  "platform": "darwin",
+  "entry": "syncQueuedPlaytimeWhenOnline",
+  "input": {
+    "queue": [
+      {
+        "appName": "1000000001",
+        "session_date": 1797000000,
+        "time": 3
+      }
+    ],
+    "seed": {
+      "signedIn": true,
+      "online": true,
+      "credentials": "cached",
+      "settings": {
+        "disablePlaytimeSync": true
+      }
+    },
+    "via": "syncQueuedPlaytimeWhenOnline(deps), as the boot calls it"
+  },
+  "result": {
+    "queue": [
+      {
+        "appName": "1000000001",
+        "session_date": 1797000000,
+        "time": 3
+      }
+    ],
+    "lock": false
+  },
+  "threw": null,
+  "reply": [],
+  "replyNote": "no GOG answer is scripted: the case makes no request",
+  "runnerCalls": [],
+  "delivered": [],
+  "rust": [],
+  "http": [],
+  "log": [
+    [
+      "debug",
+      "Backend",
+      "Skipping playtime sync queue upload - playtime sync disabled"
+    ]
+  ],
+  "stores": {
+    "before": {},
+    "after": {}
+  },
+  "onlineRegistrations": 0,
+  "timeline": [
+    "log debug"
+  ],
+  "execResults": [],
+  "keepAlivePending": 0,
+  "axiosCalls": []
+}

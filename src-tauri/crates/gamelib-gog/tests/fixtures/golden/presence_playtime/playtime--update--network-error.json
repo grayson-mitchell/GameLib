@@ -1,0 +1,89 @@
+{
+  "family": "presence_playtime",
+  "case": "playtime--update--network-error",
+  "platform": "darwin",
+  "entry": "GOGGame.updateGOGPlaytime",
+  "input": {
+    "appName": "1000000001",
+    "start": "2026-12-11T11:50:00.000Z",
+    "end": "2026-12-11T11:52:30.000Z",
+    "seed": {
+      "signedIn": true,
+      "online": true,
+      "credentials": "cached",
+      "settings": {}
+    }
+  },
+  "result": null,
+  "threw": null,
+  "reply": [],
+  "replyNote": "synthetic GOG answers (D-05)",
+  "runnerCalls": [],
+  "delivered": [],
+  "rust": [],
+  "http": [
+    {
+      "id": "ex-1",
+      "request": {
+        "method": "POST",
+        "url": "https://gameplay.gog.com/games/1000000001/users/%3CGALAXY_USER_ID%3E/sessions",
+        "headers": {
+          "authorization": "REDACTED",
+          "content-type": "application/json"
+        },
+        "body": "{\"session_date\":1796989800,\"time\":2}"
+      },
+      "response": {
+        "status": 0,
+        "headers": {}
+      },
+      "synthetic": true,
+      "networkError": true
+    }
+  ],
+  "log": [
+    [
+      "debug",
+      "Gog",
+      "Failed to post session ERR_NETWORK"
+    ],
+    [
+      "error",
+      "Gog",
+      "Failed to post session"
+    ]
+  ],
+  "stores": {
+    "before": {
+      "store_cache/gog_playtime_sync_queue.json": null
+    },
+    "after": {
+      "store_cache/gog_playtime_sync_queue.json": {
+        "<GALAXY_USER_ID>": [
+          {
+            "session_date": 1796989800,
+            "time": 2,
+            "appName": "1000000001"
+          }
+        ],
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 1
+          }
+        },
+        "__timestamp": {
+          "<GALAXY_USER_ID>": "Fri Dec 11 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+        }
+      }
+    }
+  },
+  "onlineRegistrations": 0,
+  "timeline": [
+    "http POST gameplay.gog.com/games/1000000001/users/%3CGALAXY_USER_ID%3E/sessions",
+    "log debug",
+    "log error"
+  ],
+  "execResults": [],
+  "keepAlivePending": 0,
+  "axiosCalls": []
+}
