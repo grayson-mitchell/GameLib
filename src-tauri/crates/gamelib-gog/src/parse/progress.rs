@@ -80,15 +80,20 @@ fn first_capture<'t>(re: &Regex, chunk: &'t str) -> Option<&'t str> {
         .map(|m| m.as_str())
 }
 
-/// How many times each progress pattern matches `text` (a global match, as `matchAll` counts), keyed like the
-/// transcript `parserMatchCounts`: `progress`, `eta`, `downloaded`, `downSpeed`, `diskSpeed`.
-pub fn match_counts(text: &str) -> [(&'static str, usize); 5] {
+/// How many times each progress pattern matches `text` (a global match, as the transcript recorder counts), keyed
+/// like the transcript `parserMatchCounts` (`meta/gogRedact.ts`): `percent`, `eta`, `bytes`, `downSpeed`, `diskSpeed`
+/// and `progressTotals` (the strict `Progress:` line).
+pub fn match_counts(text: &str) -> [(&'static str, usize); 6] {
     [
-        ("progress", strict_progress_re().find_iter(text).count()),
+        ("percent", loose_progress_re().find_iter(text).count()),
         ("eta", eta_re().find_iter(text).count()),
-        ("downloaded", downloaded_re().find_iter(text).count()),
+        ("bytes", downloaded_re().find_iter(text).count()),
         ("downSpeed", down_speed_re().find_iter(text).count()),
         ("diskSpeed", disk_speed_re().find_iter(text).count()),
+        (
+            "progressTotals",
+            strict_progress_re().find_iter(text).count(),
+        ),
     ]
 }
 

@@ -19,8 +19,15 @@ use gamelib_gog::parse::js;
 use gamelib_gog::parse::progress::{
     parse_gogdl_progress, Action, Pending, ProgressState, ResumeBaselines,
 };
-use gamelib_gog::testing::golden_cases;
+use gamelib_gog::testing::{
+    assert_floor, fragment, golden_cases, golden_cases_in, golden_dir, list_transcript_ids,
+    load_transcript_named, manifest_of, Fragmentation, Pipe,
+};
 use serde_json::{json, Value};
+use std::path::Path;
+
+/// The count of cases this file replays; the committed `MANIFEST.json` floor must equal it.
+const PARSERS_FLOOR: usize = 105;
 
 const APP: &str = "1313144493";
 const SECOND_APP: &str = "1313144494";
@@ -363,6 +370,233 @@ fn a_planted_mismatch_in_a_copy_of_the_tracer_fails_the_replay() {
         .is_err(),
         "a dropped update"
     );
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The whole corpus at parity
+// ---------------------------------------------------------------------------------------------------------
+
+/// `createGogResumeBaselines` over a `resume--` case: the calls in order on one `ResumeBaselines`.
+fn replay_resume(case: &Value) -> Result<usize, String> {
+    let mut baselines = ResumeBaselines::new();
+    let calls = case["calls"].as_array().ok_or("case has no calls")?;
+    for (at, call) in calls.iter().enumerate() {
+        let app = call["app"].as_str().ok_or("call has no app")?;
+        match call["call"].as_str() {
+            Some("clearResumeBaseline") => baselines.clear_resume_baseline(app),
+            Some("resumeAdjustedPercent") => {
+                let progress = parse_progress(&call["progress"])?;
+                let got = baselines.resume_adjusted_percent(app, &progress);
+                let want = number(&call["result"])?;
+                check(same(got, want), || {
+                    format!("call {at}: resumeAdjustedPercent {got}, want {want}")
+                })?;
+            }
+            other => return Err(format!("call {at}: unknown call {other:?}")),
+        }
+    }
+    Ok(calls.len())
+}
+
+fn parse_progress(value: &Value) -> Result<gamelib_gog::parse::progress::GogdlProgress, String> {
+    Ok(gamelib_gog::parse::progress::GogdlProgress {
+        percent: number(&value["percent"])?,
+        done: number(&value["done"])?,
+        total: number(&value["total"])?,
+    })
+}
+
+/// Replays every case by what it holds: steps for a parser case, calls for a resume case. `Ok` carries
+/// `(cases compared, steps and calls compared)`.
+fn replay_all(cases: &[(String, Value)]) -> Result<(usize, usize), String> {
+    let (mut compared, mut steps) = (0, 0);
+    for (name, case) in cases {
+        steps += match case["fn"].as_str() {
+            Some("onInstallOrUpdateOutput") => replay(name, case),
+            Some("createGogResumeBaselines") => replay_resume(case),
+            other => Err(format!("unknown fn {other:?}")),
+        }
+        .map_err(|e| format!("{name}: {e}"))?;
+        compared += 1;
+    }
+    Ok((compared, steps))
+}
+
+/// The corpus of a directory is what its manifest says: the case count equals the cases on disk and the floor is
+/// positive and within the count. `Ok` carries the manifest `(count, floor)`.
+fn check_corpus(dir: &Path) -> Result<(usize, usize), String> {
+    let cases = golden_cases_in(dir);
+    let (count, floor) = manifest_of(dir);
+    check(cases.len() == count, || {
+        format!("{} cases on disk, the manifest counts {count}", cases.len())
+    })?;
+    check(floor > 0 && floor <= count, || {
+        format!("the manifest floor {floor} is not within 1..={count}")
+    })?;
+    Ok((count, floor))
+}
+
+#[test]
+fn golden_parsers_replays_every_recorded_case() {
+    let dir = golden_dir("parsers");
+    let (count, floor) = check_corpus(&dir).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(
+        floor, PARSERS_FLOOR,
+        "the manifest floor equals the floor this file carries"
+    );
+    assert_eq!(count, PARSERS_FLOOR, "the manifest count equals the floor");
+    let cases = golden_cases("parsers");
+    let (compared, steps) = replay_all(&cases).unwrap_or_else(|e| panic!("{e}"));
+    assert!(
+        steps > 1000,
+        "the cases carry real steps, not stubs: {steps}"
+    );
+    assert_floor("golden/parsers", compared, PARSERS_FLOOR);
+}
+
+/// Every transcript directory has its `progress--<dir>--recorded` case, and every run that names a transcript holds
+/// exactly the pieces its recorded recipe cuts that transcript into: the corpus replays the real captures, not a
+/// copy that drifted.
+#[test]
+fn every_transcript_has_its_case_and_its_pieces() {
+    let cases = golden_cases("parsers");
+    let names: Vec<&str> = cases.iter().map(|(name, _)| name.as_str()).collect();
+    let transcripts = list_transcript_ids();
+    assert!(transcripts.len() >= 57, "the transcripts were listed");
+    for id in &transcripts {
+        let want = format!("progress--{id}--recorded");
+        assert!(names.contains(&want.as_str()), "{id} has no case {want}");
+    }
+    let mut runs_read = 0;
+    for (name, case) in &cases {
+        for (run_at, run) in case["runs"].as_array().into_iter().flatten().enumerate() {
+            let recipe = &run["recipe"];
+            if recipe.get("inline").is_some() {
+                continue;
+            }
+            let transcript = load_transcript_named(run["transcript"].as_str().expect("transcript"));
+            let mode = match recipe["fragment"].as_str() {
+                Some("recorded") => Fragmentation::Recorded,
+                Some("line") => Fragmentation::Line,
+                Some("whole") => Fragmentation::Whole,
+                Some("split-mid-line") => Fragmentation::SplitMidLine,
+                other => panic!("{name} run {run_at}: fragment {other:?}"),
+            };
+            let pieces = fragment(&transcript.chunks, mode, recipe["crlf"] == true);
+            let steps = run["steps"].as_array().expect("steps");
+            assert_eq!(
+                pieces.len(),
+                steps.len(),
+                "{name} run {run_at}: piece count"
+            );
+            for (at, (piece, step)) in pieces.iter().zip(steps).enumerate() {
+                let pipe = if piece.pipe == Pipe::Stdout {
+                    "stdout"
+                } else {
+                    "stderr"
+                };
+                assert_eq!(step["pipe"], pipe, "{name} run {run_at} step {at}");
+                assert_eq!(
+                    step["text"].as_str(),
+                    Some(piece.text.as_str()),
+                    "{name} run {run_at} step {at}"
+                );
+            }
+            runs_read += 1;
+        }
+    }
+    assert!(
+        runs_read >= 87,
+        "the transcript runs were read: {runs_read}"
+    );
+}
+
+/// The pattern counts every transcript recorded (`parserMatchCounts`, `meta/gogRedact.ts`) equal what the Rust
+/// patterns count in each pipe's text.
+#[test]
+fn every_transcript_pattern_count_matches_the_recorded_one() {
+    let mut checked = 0;
+    for id in list_transcript_ids() {
+        let transcript = load_transcript_named(&id);
+        let recorded = transcript.meta["parserMatchCounts"]
+            .as_object()
+            .unwrap_or_else(|| panic!("{id}: no parserMatchCounts"));
+        for (pipe, label) in [(Pipe::Stdout, "stdout"), (Pipe::Stderr, "stderr")] {
+            let text = transcript.pipe_text(pipe);
+            for (key, count) in gamelib_gog::parse::progress::match_counts(&text) {
+                let name = format!("{label}.{key}");
+                let want = recorded
+                    .get(&name)
+                    .and_then(Value::as_u64)
+                    .unwrap_or_else(|| panic!("{id}: no count {name}"));
+                assert_eq!(count as u64, want, "{id}: {name}");
+                checked += 1;
+            }
+        }
+    }
+    assert!(checked >= 57 * 12, "the counts were read: {checked}");
+}
+
+/// The corpus guards are proved able to fail, on tempdir copies: a manifest that counts a case that is not there, a
+/// floor of zero, and one field edited in a case.
+#[test]
+fn a_tempdir_corpus_with_a_bad_manifest_or_one_edited_field_fails() {
+    let source = golden_cases("parsers");
+    let pick = |name: &str| {
+        source
+            .iter()
+            .find(|(n, _)| n == name)
+            .unwrap_or_else(|| panic!("no case {name}"))
+            .1
+            .clone()
+    };
+    let dir = tempfile::tempdir().expect("tempdir");
+    let write = |name: &str, case: &Value| {
+        std::fs::write(
+            dir.path().join(format!("{name}.json")),
+            serde_json::to_vec(case).expect("serialises"),
+        )
+        .expect("writes");
+    };
+    let manifest = |count: usize, floor: usize| {
+        std::fs::write(
+            dir.path().join("MANIFEST.json"),
+            json!({ "count": count, "floor": floor }).to_string(),
+        )
+        .expect("manifest writes");
+    };
+    write("resume--fold", &pick("resume--fold"));
+    write(
+        "boundary--zero-percent-refill",
+        &pick("boundary--zero-percent-refill"),
+    );
+    manifest(2, 2);
+    assert_eq!(check_corpus(dir.path()), Ok((2, 2)));
+    let cases = golden_cases_in(dir.path());
+    assert_eq!(replay_all(&cases).map(|(c, _)| c), Ok(2));
+
+    manifest(3, 2);
+    assert!(check_corpus(dir.path())
+        .unwrap_err()
+        .contains("2 cases on disk"));
+    manifest(2, 0);
+    assert!(check_corpus(dir.path()).is_err(), "a floor of zero");
+    manifest(2, 3);
+    assert!(check_corpus(dir.path()).is_err(), "a floor over the count");
+    manifest(2, 2);
+
+    // One field edited: a resume result, and a held field.
+    let mut edited = pick("resume--fold");
+    edited["calls"][2]["result"] = json!(50.80);
+    write("resume--fold", &edited);
+    let err = replay_all(&golden_cases_in(dir.path())).unwrap_err();
+    assert!(err.contains("resume--fold"), "{err}");
+    write("resume--fold", &pick("resume--fold"));
+    let mut edited = pick("boundary--zero-percent-refill");
+    edited["runs"][0]["steps"][0]["held"]["eta"] = json!("00:00:08");
+    write("boundary--zero-percent-refill", &edited);
+    let err = replay_all(&golden_cases_in(dir.path())).unwrap_err();
+    assert!(err.contains("boundary--zero-percent-refill"), "{err}");
 }
 
 // ---------------------------------------------------------------------------------------------------------
