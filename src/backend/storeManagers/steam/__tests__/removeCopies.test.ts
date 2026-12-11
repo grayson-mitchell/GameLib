@@ -180,11 +180,6 @@ jest.mock('../bridgeBottle', () => ({
   // The real per-game naming, which acfState's own-bottle consistency check calls.
   bridgeBottleNameFor: (appId: string) => `GameLibSteamBridge-${appId}`
 }))
-jest.mock('../bottledSteam', () => ({
-  createBottledSteamRaiser: () => ({}),
-  tellBottledSteamToLaunch: jest.fn(),
-  tellBottledSteamToUninstall: jest.fn()
-}))
 
 // ── backend/launcher mock ─────────────────────────────────────────────────────
 

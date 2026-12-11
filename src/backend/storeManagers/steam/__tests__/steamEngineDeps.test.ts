@@ -22,9 +22,6 @@ jest.mock('backend/storeManagers/steam/bridgeBottle', () => ({
   bridgeBottleNameFor: jest.fn(),
   getBridgeBottleSettings: jest.fn()
 }))
-jest.mock('backend/storeManagers/steam/bottleProcessMonitor', () => ({
-  getBottleProcessMonitorPhase: jest.fn()
-}))
 
 import {
   isDrmModeFromVerdict,
@@ -106,7 +103,7 @@ describe('the engine facts read the live launch phase (96.2-18, T-96.2-37)', () 
     dxvk: { dir: '/pins/dxvk', version: '2.4' }
   } as unknown as Parameters<typeof steamPrepareFacts>[2]
 
-  function servicesFor(rust: Promise<unknown>, tsPhase: string | null = null) {
+  function servicesFor(rust: Promise<unknown>) {
     const asked: unknown[][] = []
     const services = {
       paths: { gamesConfigPath: mockDir },
@@ -116,16 +113,13 @@ describe('the engine facts read the live launch phase (96.2-18, T-96.2-37)', () 
         return rust
       },
       steamBottle: { persistedWineBins: () => ['/cx/bin/wine'] },
-      steamLaunchRuntime: {
-        monitors: { getBottleProcessMonitorPhase: () => tsPhase },
-        drmRunners: {}
-      }
+      steamLaunchRuntime: { drmRunners: {} }
     }
     return { services, asked }
   }
 
   it.each(['starting', 'running'] as const)(
-    'a Rust session in phase %s is the monitorPhase of both fact sets, so an engine switch refuses as it did with the TS monitor',
+    'a Rust session in phase %s is the monitorPhase of both fact sets, so an engine switch refuses while a bottled game is live',
     async (phase) => {
       const a = servicesFor(Promise.resolve({ phase }))
       const facts = await steamEngineFacts(a.services as never, APP)
@@ -139,15 +133,7 @@ describe('the engine facts read the live launch phase (96.2-18, T-96.2-37)', () 
     }
   )
 
-  it('a live bottled-Steam monitor answers its own phase without asking Rust', async () => {
-    const a = servicesFor(Promise.resolve({ phase: null }), 'running')
-    expect(
-      (await steamEngineFacts(a.services as never, APP)).monitorPhase
-    ).toBe('running')
-    expect(a.asked).toEqual([])
-  })
-
-  it('edge (empty): no monitor and no session reads null for both fact sets', async () => {
+  it('edge (empty): no session reads null for both fact sets', async () => {
     const a = servicesFor(Promise.resolve({ phase: null }))
     expect(
       (await steamEngineFacts(a.services as never, APP)).monitorPhase

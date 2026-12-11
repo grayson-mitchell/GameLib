@@ -127,7 +127,6 @@ const ENGINE_TWIN_IMPORTERS: readonly string[] = [
   'src/backend/storeManagers/nile/games.ts',
   'src/backend/storeManagers/sideload/games.ts',
   'src/backend/storeManagers/steam/bottle.ts',
-  'src/backend/storeManagers/steam/bottledSteam.ts',
   'src/backend/storeManagers/steam/bridge/bridgeLaunchNotices.ts',
   'src/backend/storeManagers/steam/bridge/directLaunchBridge.ts',
   'src/backend/storeManagers/steam/bridge/drm/drmModeLaunch.ts',
@@ -144,8 +143,6 @@ const ENGINE_TWIN_IMPORTERS: readonly string[] = [
   'src/backend/storeManagers/steam/gameEngineDialogs.ts',
   'src/backend/storeManagers/steam/bridgeInstallDriver.ts',
   'src/backend/storeManagers/storeManagerCommon/games.ts',
-  // 96.3-07: the bottled oracle rig (the recorder the bottled goldens are made with; 96.3-16/17 shrink it).
-  'src/backend/testUtils/steamBridgeOracle/bottledRig.ts',
   'src/backend/testUtils/testEngineTransport.ts'
 ]
 /**
@@ -306,13 +303,11 @@ const LAUNCHER_IMPORTERS: readonly string[] = [
 ]
 
 // 88.3-13: the importers of `launchrust/raise.ts`, every one counted per file. The sidecar bootstrap builds the raiser, and the
-// service types name its interface. 88.3-20: the Steam bottle monitor imports the exe-name twin and the raiser's type, and the
-// bottled-Steam launch the type, now that `utils/wineWindowRaise.ts` is deleted, and the test services' recording fake names the type.
+// service types name its interface, and the test services' recording fake names the type. (88.3-20: the Steam bottle monitor and
+// the bottled-Steam launch imported it too; both were deleted in 96.3-16.)
 const RAISE_SHIM_IMPORTERS: readonly string[] = [
   'src/backend/services/types.ts',
   'src/backend/sidecar/bootstrap.ts',
-  'src/backend/storeManagers/steam/bottleProcessMonitor.ts',
-  'src/backend/storeManagers/steam/bottledSteam.ts',
   'src/backend/testUtils/testAbortRegistry.ts'
 ]
 

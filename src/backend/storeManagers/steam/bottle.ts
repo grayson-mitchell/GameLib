@@ -430,6 +430,6 @@ export type BottleSettingsDeps = {
 /** The bottle slice the Steam engine deps add to the generic engine services (66.3-15). */
 export type SteamEngineBottle = {
   steamBottle: Pick<SteamBottle, 'persistedWineBins' | 'resolveCrossoverWine'>
-  /** The boot's monitor phase and DRM runner registry the steam engine paths read (66.4-06). */
-  steamLaunchRuntime: Pick<SteamLaunchRuntime, 'monitors' | 'drmRunners'>
+  /** The boot's DRM runner registry the steam engine paths read (66.4-06). */
+  steamLaunchRuntime: Pick<SteamLaunchRuntime, 'drmRunners'>
 }

@@ -172,7 +172,7 @@ export interface ManagerDeps {
   requestRustInvoke: HostServices['requestRustInvoke']
   /** Typed backend -> frontend push over this boot's transport (66.4-15). */
   sendFrontendMessage: HostServices['sendFrontendMessage']
-  /** The boot-owned Steam launch-path runtime: monitors, raise loop, DRM runners, notice latch, capture chain (66.4-06). */
+  /** The boot-owned Steam launch-path runtime: DRM runners, notice latch, capture chain (66.4-06). */
   steamLaunchRuntime: SteamLaunchRuntime
   /** The boot-owned Steam bridge runtime: runner clone flights, entitlement signer, shared-redist installer (66.4-08). */
   bridgeRuntime: BridgeRuntime

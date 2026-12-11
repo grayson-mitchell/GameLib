@@ -60,9 +60,5 @@ Pre-existing at the plan's start (each names a file or row this plan did not tou
 
 ## 96.3-15
 
-Pre-existing at the plan's start (verified by running the same test on a clean checkout of HEAD `f4fd513073`); not fixed:
-
-- `steamBridgeBottledMonitor.oracle.test.ts`, the two `bottled_stop` cases (`stop-ends-the-monitor`, `stop-after-match-ends-the-monitor`)
-  fail with "tick made unscripted spawn(s)": since 96.3-14 `stopBridgeSession` asks Rust alone and no longer ends the TS
-  monitor, so the next tick polls. The monitor oracle test and its recorder are deleted by 96.3-16, which owns the fix.
-- `pnpm find-deadcode`: two `bottledRig.ts` type findings remain (`BottledMonitorStart`, `BottledSeedView`); they are 96.3-16's.
+RESOLVED by 96.3-16: the two failing `bottled_stop` monitor cases and the two `bottledRig.ts` find-deadcode findings went with the deletion of `steamBridgeBottledMonitor.oracle.test.ts` and `bottledRig.ts`
+(`pnpm find-deadcode` passes).

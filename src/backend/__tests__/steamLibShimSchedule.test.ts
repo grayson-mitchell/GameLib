@@ -135,9 +135,9 @@ const SCHEDULE: readonly ScheduleRow[] = [
   // 89-15 (D-01, D-02): the sidecar's read-only mirror of Rust's Steam library owner. The sync readers
   // (`SteamGame.getGameInfo()` and the rest) read it; `registerSteamLibraryMirror` installs the one
   // `steamLibraryChanged` listener and `hydrateSteamLibraryMirror` is the bounded boot pull. 90-03 (D-07, D-04): games.ts and
-  // state.ts (90.2) move to Rust, but the bridge module `bottledSteam.ts` reads the library through
-  // `SteamGameHandle` until the bridge slices end (the wait notice was deleted in 96-24 and is Rust's), so the
-  // view is deleted in 97, not 90.
+  // state.ts (90.2) move to Rust, but the bridge modules read the library through
+  // `SteamGameHandle` until the bridge slices end (the wait notice was deleted in 96-24 and is Rust's; `bottledSteam.ts`
+  // was deleted in 96.3-16), so the view is deleted in 97, not 90.
   {
     name: 'SteamLibraryMirror',
     file: `${MIRROR_DIR}/SteamLibraryMirror.ts`,

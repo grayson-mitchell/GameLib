@@ -1844,16 +1844,14 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
     },
     {
       name: 'steam-launch-runtime',
-      // Builds the one Steam launch-path runtime of this boot (D-05, 66.4-06): bottle process monitors,
-      // the bottled-Steam raise loop, the DRM / overlay runner registry, the DRM-mode notice latch and
-      // the platform-capture chain. Construction allocates empty collections only: no I/O and no timer;
-      // the monitor and raise-loop timers a launch arms later run on ctx.clock, whose timers are
-      // unref'd, so nothing here can hold the sidecar open at stdin EOF. After 'online-monitor-owner' and
-      // before 'store-managers' so ManagerDeps carries it.
-      run: (ctx, _io, state) => {
+      // Builds the one Steam launch-path runtime of this boot (D-05, 66.4-06): the DRM / overlay runner
+      // registry, the DRM-mode notice latch and the platform-capture chain (the bottle process monitors and
+      // the bottled-Steam raise loop are Rust's since 96.3). Construction allocates empty collections only:
+      // no I/O, no timer, no handle, so nothing here can hold the sidecar open at stdin EOF. After
+      // 'online-monitor-owner' and before 'store-managers' so ManagerDeps carries it.
+      run: (_ctx, _io, state) => {
         state.services.steamLaunchRuntime =
-          prebuilt.steamLaunchRuntime ??
-          createSteamLaunchRuntime({ clock: ctx.clock })
+          prebuilt.steamLaunchRuntime ?? createSteamLaunchRuntime()
       }
     },
     {

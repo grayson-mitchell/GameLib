@@ -613,14 +613,6 @@ describe('bridgeMaintenanceDriver.driveBridgeUpdate', () => {
           APP_ID,
           Promise.resolve(true)
         )
-    ],
-    [
-      'a bottle monitor phase',
-      (g: Harness) => {
-        Object.assign(g.deps.steamLaunchRuntime.monitors, {
-          getBottleProcessMonitorPhase: () => 'running'
-        })
-      }
     ]
   ])(
     'a running game (%s) decides nothing: running with redistSkipped, and the op refuses first',

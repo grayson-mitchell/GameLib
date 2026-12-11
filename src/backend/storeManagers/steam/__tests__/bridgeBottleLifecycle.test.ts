@@ -47,7 +47,6 @@ import {
 import { getBridgeBottleSettings } from '../bridgeBottle'
 import type { DrmBridgeRunner } from '../bridgeBottle'
 import { createTestSteamLaunchRuntime } from 'backend/testUtils/testSteamLaunchRuntime'
-import { createGlobalTimerClock } from 'backend/testUtils/globalTimerClock'
 const setEngineSelection = setSteamEngineSelection
 const clearEngineSelection = (key: string) => engineSelectionView.clear(key)
 import type { NonCrossoverSelection } from 'common/types/engine'
@@ -119,10 +118,8 @@ beforeEach(() => {
   bottleRust.calls.length = 0
   for (const key of Object.keys(bottleRustOthers)) delete bottleRustOthers[key]
 })
-// One per-boot Steam launch runtime for this suite, on the global-timer clock so jest fake timers drive it (66.4-06).
-const steamLaunchRuntime = createTestSteamLaunchRuntime({
-  clock: createGlobalTimerClock()
-})
+// One per-boot Steam launch runtime for this suite (66.4-06).
+const steamLaunchRuntime = createTestSteamLaunchRuntime()
 const { setDrmBridgeRunner, clearDrmBridgeRunner } =
   steamLaunchRuntime.drmRunners
 const { userHome } = createContainedHomeAppPaths()
@@ -225,14 +222,8 @@ describe('bottle.ts', () => {
     mockedReadFileSync.mockReturnValue('"WineArch" = "win64"')
   })
 
-  // GAP C (17-16): several tests fire `void raiseInstallerWindow(...)` /
-  // `void raiseBottledGameWindow(...)` indirectly (provisionBottle step 7,
-  // the install/launch dispatch). Cancel any in-flight raise loop after every
-  // test so its ~18s poll cannot survive teardown, keep the worker alive, or
-  // fire a dynamic import post-teardown. Restore real timers for the fake-timer
-  // leak test.
+  // Restore real timers for the fake-timer leak test.
   afterEach(() => {
-    steamLaunchRuntime.raiser.cancelRaiseLoops()
     jest.useRealTimers()
   })
 
