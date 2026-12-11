@@ -1615,7 +1615,9 @@ mod tests {
         // 96.2-21: the TS bridge shim was the only caller of the two ops; a bridge deadline is the session's own effect.
         let home = FakeHome::new("engine-lib-");
         let shared = ctx(&home).share();
-        for op in ["engine_deadline_arm", "engine_deadline_cancel"] {
+        for suffix in ["arm", "cancel"] {
+            let op = format!("engine_deadline_{suffix}");
+            let op = op.as_str();
             assert!(!OPS.contains(&op), "{op}");
             assert_eq!(
                 dispatch(op, &[json!({"key": "620"})], &shared).await,
