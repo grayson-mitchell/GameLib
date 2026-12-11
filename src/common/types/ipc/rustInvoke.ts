@@ -1091,7 +1091,9 @@ export const rustInvokeArgs = {
         appId: steaminstallAppId,
         os: z.enum(['macos', 'windows', 'linux']),
         targetSteamappsDirOverride: steaminstallOptPath,
-        pollerSource: z.enum(['bottle', 'bridge']).nullish(),
+        // 96.3-17 (D-04, D-17): the bridge word alone. The bottled install is Rust's own route (`install_bottle`, which
+        // reaches the install crate in process and never runs this decoder), and the last TS sender of `bottle` is gone.
+        pollerSource: z.enum(['bridge']).nullish(),
         installArgs: steaminstallInstallArgs.optional()
       })
       .strict()

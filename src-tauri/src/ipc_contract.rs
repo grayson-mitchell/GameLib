@@ -3657,8 +3657,6 @@ pub(crate) enum SteaminstallInstallArgsOs {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 pub(crate) enum SteaminstallInstallArgsPollerSource {
-    #[serde(rename = "bottle")]
-    Bottle,
     #[serde(rename = "bridge")]
     Bridge,
 }

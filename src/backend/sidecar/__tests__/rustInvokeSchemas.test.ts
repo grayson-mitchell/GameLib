@@ -912,11 +912,17 @@ describe('rustInvokeArgs', () => {
             appId: '70',
             os: 'windows',
             targetSteamappsDirOverride: '/b/steamapps',
-            pollerSource: 'bottle',
+            pollerSource: 'bridge',
             installArgs: { path: '/lib', steamOptInDlc: ['71'] }
           }
         ]).success
       ).toBe(true)
+      for (const ok of [null, undefined]) {
+        expect(
+          schema.safeParse([{ appId: '70', os: 'macos', pollerSource: ok }])
+            .success
+        ).toBe(true)
+      }
       for (const bad of [
         [],
         [{}],
@@ -925,6 +931,8 @@ describe('rustInvokeArgs', () => {
         [{ appId: '70', os: 'macos', extra: 1 }],
         [{ appId: '7'.repeat(65), os: 'macos' }],
         [{ appId: '70', os: 'macos', pollerSource: 'native' }],
+        // 96.3-17 (D-04, PD-05): no TS channel names the bottled install.
+        [{ appId: '70', os: 'macos', pollerSource: 'bottle' }],
         [
           {
             appId: '70',

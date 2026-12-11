@@ -1,5 +1,5 @@
 //! The widening gate (96.3-03, D-04, STM-04, T-96.3-06): bottled Steam is not entered by any route that was not
-//! already there, and its launch has one caller.
+//! already there, and its launch, uninstall and install each have one caller.
 //!
 //! **Why this exists.** Bottled Steam (the Windows Steam client in the shared `GameLibSteam` CrossOver bottle) is a
 //! narrow fallback whose goal is elimination: only Steam DRM (CEG) justifies it, and every other title should run
@@ -9,15 +9,26 @@
 //! pinned here. Narrowing the two non-DRM reasons is the human-ready todo 96.3-19 files, not this plan's work, so a
 //! change that removes a site is a deliberate edit of this gate, never a silent one.
 //!
-//! **Two checks.**
+//! **Four checks.**
 //! 1. [`check`]: `route.rs` (comments and its test module removed) holds exactly the five `Route::Bottle` sites above,
 //!    one `LaunchRoute::BottledSteam`, one `InstallRoute::Bottle {` and one `UninstallRoute::Bottle`; every other
 //!    source of this crate and of `gamelib-steambridge` holds none of them as an answer.
 //! 2. [`check_callers`]: the reasons above decide which answers are bottled, and this pins the one call site that turns
 //!    a `BottledSteam` answer into a bottled launch, over every non-test source of `src-tauri/src` and
 //!    `src-tauri/crates/*/src` ([`ENTRY_POINTS`]). A new Rust or shell caller (and through the shell, any TS channel)
-//!    cannot reach the bottled launch without failing here. 96.3-17 adds the bottled uninstall and install entries to
-//!    the same table once both exist (96.3-11, 96.3-13).
+//!    cannot reach the bottled launch without failing here. 96.3-17 adds the other two entries that turn a bottle
+//!    answer into bottled work, each to the one caller 96.3 gave it: the uninstall (`uninstall_bottle_directly`, from
+//!    the `UninstallMode::Bottle` arm of `uninstall_native` in steaminstall's `uninstall.rs`, which
+//!    `UninstallRoute::Bottle` in `uninstall_route.rs` reaches in process) and the install (`install_bottle`, the
+//!    `InstallRoute::Bottle` arm in `install_route.rs`, which sends `"pollerSource": "bottle"` to the install crate's
+//!    own decode, `PollerSource::Bottle` in steaminstall's `install.rs`).
+//! 3. [`check_bottle_mode`]: the literal `"bottle"` sits inside the argument list of an `uninstall_native(` call exactly
+//!    once, in `uninstall_route.rs`, so no other call site passes the bottle mode.
+//! 4. [`check_decoders`]: a TS channel reaches Rust only through the shell, which check 2 scans, and the two strict
+//!    decoders the TS-facing ops run first refuse the bottle words: neither generated enum in `ipc_contract.rs`
+//!    (`SteaminstallInstallArgsPollerSource`, `SteaminstallUninstallNativeArgsMode`) holds `"bottle"` (PD-05, D-17). The
+//!    in-process route path never runs those decoders (it decodes with the crate's own `UninstallMode` and
+//!    `PollerSource`), so narrowing them does not touch it. A new `bottle` word in either enum fails here.
 //!
 //! `route.rs` and every file under `tests/fixtures/golden/route` are also byte-identical to the plan-time HEAD, which
 //! the plan's verify block proves with `git diff`; this file proves the shape, that proves the bytes.
@@ -170,7 +181,9 @@ fn check_elsewhere(path: &str, source: &str) -> Result<(), String> {
 /// The bottled entry points and where each may be named: `(token, [(file relative to src-tauri, exact count)])`. A file
 /// absent from a row's counts must hold none; a counted file must hold exactly its count.
 ///
-/// 96.3-17 adds the bottled install and uninstall entries here once both exist (96.3-11, 96.3-13).
+/// The counts are what 96.3-11 and 96.3-13 built, measured over the non-test code of each file (comment lines removed,
+/// each file cut at its test module): a count includes the function's own definition and a `use` of it, so a second
+/// call, a second `use` or a second definition each fail.
 const ENTRY_POINTS: &[(&str, &[(&str, usize)])] = &[
     // The bottled launch, which a `BottledSteam` route answer turns into (`RustTerminals::bottled_steam`).
     (
@@ -179,6 +192,46 @@ const ENTRY_POINTS: &[(&str, &[(&str, usize)])] = &[
     ),
     // 96.3-04 splits the launch into `dispatch`; only `play` calls it, from inside `bottled/launch.rs`, by its bare name.
     ("launch::dispatch", &[]),
+    // The bottled uninstall (96.3-11): the definition in `bottle_delete.rs`, and in `uninstall.rs` the `use`, the early
+    // answer for a `Bottle` mode and the total-match arm. No other file names it.
+    (
+        "uninstall_bottle_directly",
+        &[
+            ("crates/gamelib-steaminstall/src/bottle_delete.rs", 1),
+            ("crates/gamelib-steaminstall/src/uninstall.rs", 3),
+        ],
+    ),
+    // The mode that selects it: the early `if` and the match arm, both in `uninstall.rs`. (`uninstall_route.rs` passes
+    // the word `bottle`, which `check_bottle_mode` pins, not this constructor.)
+    (
+        "UninstallMode::Bottle",
+        &[("crates/gamelib-steaminstall/src/uninstall.rs", 2)],
+    ),
+    // The bottled install (96.3-13): the `InstallRoute::Bottle` arm's function, its definition and its one call.
+    (
+        "install_bottle",
+        &[("crates/gamelib-steamlaunch/src/install_route.rs", 2)],
+    ),
+    // The word that arm sends to the install crate, and the crate's own decode of it.
+    (
+        "\"pollerSource\": \"bottle\"",
+        &[("crates/gamelib-steamlaunch/src/install_route.rs", 1)],
+    ),
+    (
+        "PollerSource::Bottle",
+        &[("crates/gamelib-steaminstall/src/install.rs", 1)],
+    ),
+];
+
+/// The mode word `uninstall_native(` takes for the bottled uninstall, and the one file that passes it.
+const BOTTLE_MODE_WORD: &str = "\"bottle\"";
+const BOTTLE_MODE_CALLER: &str = "crates/gamelib-steamlaunch/src/uninstall_route.rs";
+
+/// The two generated decoders a TS channel runs first, and the file that holds them.
+const GENERATED_CONTRACT: &str = "src/ipc_contract.rs";
+const STRICT_DECODER_ENUMS: [&str; 2] = [
+    "SteaminstallInstallArgsPollerSource",
+    "SteaminstallUninstallNativeArgsMode",
 ];
 
 /// A `use` group or glob from the bottled launch module that would hide an entry's path token: `bottled::launch::{...}`
@@ -269,6 +322,117 @@ fn check_callers(files: &[(&str, &str)]) -> Result<(), String> {
     Ok(())
 }
 
+/// The text of every `uninstall_native(` call's argument list in `text`, read through the matching `)` across lines:
+/// parentheses nest, and a string literal (with its escapes) and a char literal are skipped whole.
+fn uninstall_native_argument_lists(text: &str) -> Vec<String> {
+    let bytes = text.as_bytes();
+    let mut lists = Vec::new();
+    for at in word_hits(text, "uninstall_native") {
+        let mut i = at + "uninstall_native".len();
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if bytes.get(i) != Some(&b'(') {
+            continue;
+        }
+        let start = i + 1;
+        let mut depth = 1usize;
+        i = start;
+        while i < bytes.len() && depth > 0 {
+            match bytes[i] {
+                b'(' => depth += 1,
+                b')' => depth -= 1,
+                b'"' => {
+                    i += 1;
+                    while i < bytes.len() && bytes[i] != b'"' {
+                        if bytes[i] == b'\\' {
+                            i += 1;
+                        }
+                        i += 1;
+                    }
+                }
+                b'\'' => {
+                    // A char literal (`'('`, `'\\n'`), not a lifetime: skip to its closing quote when one is near.
+                    let close = if bytes.get(i + 1) == Some(&b'\\') {
+                        i + 3
+                    } else {
+                        i + 2
+                    };
+                    if bytes.get(close) == Some(&b'\'') {
+                        i = close;
+                    }
+                }
+                _ => {}
+            }
+            i += 1;
+        }
+        lists.push(text[start..i.saturating_sub(1).max(start)].to_string());
+    }
+    lists
+}
+
+/// How many `uninstall_native(` calls in `text` pass the literal `"bottle"` among their arguments.
+fn bottle_mode_calls(text: &str) -> usize {
+    uninstall_native_argument_lists(text)
+        .iter()
+        .filter(|args| !word_hits(args, BOTTLE_MODE_WORD).is_empty())
+        .count()
+}
+
+/// The bottle mode word is passed to `uninstall_native(` exactly once across `files` (`(path relative to src-tauri,
+/// source)`), by `uninstall_route.rs`: any other call that names it is a second way into the bottled uninstall.
+fn check_bottle_mode(files: &[(&str, &str)]) -> Result<(), String> {
+    let mut seen_caller = false;
+    for (path, source) in files {
+        let calls = bottle_mode_calls(&code_of(source, Cut::TestMod));
+        if *path == BOTTLE_MODE_CALLER {
+            seen_caller = true;
+            if calls != 1 {
+                return Err(format!(
+                    "{path} passes the bottle mode to `uninstall_native(` {calls} time(s), exactly 1 allowed (D-04)"
+                ));
+            }
+        } else if calls != 0 {
+            return Err(format!(
+                "{path} passes the bottle mode to `uninstall_native(`: only {BOTTLE_MODE_CALLER} may (D-04: the route is not widened)"
+            ));
+        }
+    }
+    if !seen_caller {
+        return Err(format!(
+            "{BOTTLE_MODE_CALLER} is not among the sources walked, but it is the one caller of the bottle mode"
+        ));
+    }
+    Ok(())
+}
+
+/// The body of `enum name { ... }` in the generated contract: from the enum line to the first line that is a bare `}`.
+fn enum_body<'a>(contract: &'a str, name: &str) -> Option<&'a str> {
+    let marker = format!("enum {name} ");
+    let start = contract.find(&marker)?;
+    let rest = &contract[start..];
+    let end = rest.find("\n}")?;
+    Some(&rest[..end])
+}
+
+/// Neither strict decoder a TS channel runs first holds `"bottle"` (PD-05, D-17). Both enums must be there: a contract
+/// that renamed or moved one is not a pass.
+fn check_decoders(contract: &str) -> Result<(), String> {
+    for name in STRICT_DECODER_ENUMS {
+        let Some(body) = enum_body(contract, name) else {
+            return Err(format!(
+                "`enum {name}` is not in the generated contract: the decoder check reads nothing"
+            ));
+        };
+        if body.contains(BOTTLE_MODE_WORD) {
+            return Err(format!(
+                "`enum {name}` holds the word \"bottle\": a TS channel could name the bottled install or uninstall (D-04, PD-05)"
+            ));
+        }
+    }
+    Ok(())
+}
+
 // ---------------------------------------------------------------------------------------------
 // The real tree
 // ---------------------------------------------------------------------------------------------
@@ -352,7 +516,7 @@ fn no_other_source_of_the_launch_or_bridge_crates_constructs_a_bottled_answer() 
 }
 
 #[test]
-fn the_bottled_launch_entry_has_the_one_caller_across_every_source() {
+fn the_bottled_entries_have_their_one_caller_across_every_source() {
     let sources = walked_sources();
     assert!(
         sources.len() > 100,
@@ -368,6 +532,27 @@ fn the_bottled_launch_entry_has_the_one_caller_across_every_source() {
         .map(|(path, text)| (path.as_str(), text.as_str()))
         .collect();
     check_callers(&files).unwrap_or_else(|problem| panic!("{problem}"));
+}
+
+#[test]
+fn the_bottle_mode_is_passed_to_uninstall_native_only_by_the_uninstall_route() {
+    let sources = walked_sources();
+    let files: Vec<(&str, &str)> = sources
+        .iter()
+        .map(|(path, text)| (path.as_str(), text.as_str()))
+        .collect();
+    check_bottle_mode(&files).unwrap_or_else(|problem| panic!("{problem}"));
+}
+
+#[test]
+fn neither_strict_decoder_a_ts_channel_runs_holds_the_bottle_word() {
+    let sources = walked_sources();
+    let contract = sources
+        .iter()
+        .find(|(path, _)| path == GENERATED_CONTRACT)
+        .map(|(_, text)| text.as_str())
+        .expect("the generated contract is among the shell's sources");
+    check_decoders(contract).unwrap_or_else(|problem| panic!("{problem}"));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -498,20 +683,40 @@ fn another_source_that_answers_bottled_steam_fails_the_elsewhere_check() {
     .expect("a test module is not counted");
 }
 
-/// The tree the caller self-tests plant into: the one allowed caller.
+/// The tree the caller self-tests plant into: each entry's allowed callers, with the counts `ENTRY_POINTS` pins.
 const PLAY_RS: &str = "fn bottled_steam(id: &str) -> Result<bool, String> {\n    gamelib_steambridge::bottled::launch::play(id)\n}\n";
+const BOTTLE_DELETE_RS: &str =
+    "pub fn uninstall_bottle_directly(ctx: &InstallCtx, app_id: &str) -> Value { Value::Null }\n";
+const UNINSTALL_RS: &str = "use crate::bottle_delete::uninstall_bottle_directly;\nfn a(args: Args) -> Value {\n    if args.mode == UninstallMode::Bottle {\n        return uninstall_bottle_directly(ctx, app_id);\n    }\n    match args.mode {\n        UninstallMode::Bottle => uninstall_bottle_directly(ctx, app_id),\n        _ => Value::Null,\n    }\n}\n";
+const INSTALL_ROUTE_RS: &str = "fn install_bottle(ctx: &Ctx) -> Value {\n    json!({\n        \"pollerSource\": \"bottle\",\n    })\n}\nfn go(ctx: &Ctx) -> Value {\n    install_bottle(ctx)\n}\n";
+const INSTALL_RS: &str = "fn word(p: PollerSource) -> &'static str {\n    match p {\n        PollerSource::Bottle => \"bottle\",\n        _ => \"bridge\",\n    }\n}\n";
+
+/// The allowed tree, each file under the path its row names.
+fn allowed_tree() -> Vec<(&'static str, &'static str)> {
+    vec![
+        ("crates/gamelib-steamlaunch/src/play.rs", PLAY_RS),
+        (
+            "crates/gamelib-steaminstall/src/bottle_delete.rs",
+            BOTTLE_DELETE_RS,
+        ),
+        ("crates/gamelib-steaminstall/src/uninstall.rs", UNINSTALL_RS),
+        (
+            "crates/gamelib-steamlaunch/src/install_route.rs",
+            INSTALL_ROUTE_RS,
+        ),
+        ("crates/gamelib-steaminstall/src/install.rs", INSTALL_RS),
+    ]
+}
 
 fn with_planted(path: &'static str, text: &'static str) -> Result<(), String> {
-    check_callers(&[
-        ("crates/gamelib-steamlaunch/src/play.rs", PLAY_RS),
-        (path, text),
-    ])
+    let mut files = allowed_tree();
+    files.push((path, text));
+    check_callers(&files)
 }
 
 #[test]
-fn the_caller_check_passes_the_one_allowed_caller() {
-    check_callers(&[("crates/gamelib-steamlaunch/src/play.rs", PLAY_RS)])
-        .expect("the one caller passes");
+fn the_caller_check_passes_the_allowed_callers() {
+    check_callers(&allowed_tree()).expect("the allowed callers pass");
 }
 
 #[test]
@@ -585,4 +790,132 @@ fn the_play_file_dropping_its_caller_fails_the_caller_check() {
     check_callers(&[("crates/gamelib-steamlaunch/src/play.rs", "fn nothing() {}")])
         .expect_err("the one caller must stay named");
     check_callers(&[]).expect_err("an empty walk is not a pass");
+}
+
+#[test]
+fn a_planted_second_install_bottle_call_fails_the_caller_check() {
+    let problem = with_planted(
+        "crates/gamelib-steamlaunch/src/planted.rs",
+        "fn go(ctx: &Ctx) { let _ = install_bottle(ctx); }",
+    )
+    .expect_err("a second caller of the bottled install");
+    assert!(problem.contains("install_bottle"), "{problem}");
+}
+
+#[test]
+fn a_planted_second_bottle_poller_source_fails_the_caller_check() {
+    with_planted(
+        "src/planted.rs",
+        "fn go() -> Value { json!({ \"pollerSource\": \"bottle\" }) }",
+    )
+    .expect_err("a second sender of the bottle poller source");
+    with_planted(
+        "crates/gamelib-steaminstall/src/planted.rs",
+        "fn go() -> PollerSource { PollerSource::Bottle }",
+    )
+    .expect_err("a second constructor of the bottle poller source");
+}
+
+#[test]
+fn a_planted_uninstall_bottle_caller_or_mode_fails_the_caller_check() {
+    with_planted(
+        "src/planted.rs",
+        "fn go() { gamelib_steaminstall::bottle_delete::uninstall_bottle_directly(ctx, id, inputs); }",
+    )
+    .expect_err("a second caller of the bottled uninstall");
+    with_planted(
+        "src/planted.rs",
+        "fn go() -> UninstallMode { gamelib_steaminstall::uninstall::UninstallMode::Bottle }",
+    )
+    .expect_err("a shell file naming the bottle mode");
+}
+
+#[test]
+fn the_uninstall_entry_never_counts_as_the_install_entry() {
+    // `uninstall_bottle_directly` holds the letters of `install_bottle`, but not as a word.
+    assert!(word_hits("uninstall_bottle_directly(ctx)", "install_bottle").is_empty());
+    assert_eq!(word_hits("install_bottle(ctx)", "install_bottle").len(), 1);
+}
+
+#[test]
+fn the_bottle_mode_check_passes_the_one_caller() {
+    check_bottle_mode(&[
+        (BOTTLE_MODE_CALLER, ROUTE_CALL_RS),
+        ("src/other.rs", "fn a() {}"),
+    ])
+    .expect("the one caller passes");
+}
+
+/// The shape `uninstall_route.rs` has: the call spans lines and the mode word is a string literal among its arguments.
+const ROUTE_CALL_RS: &str = "fn uninstall() -> Answer {\n    match r {\n        UninstallRoute::Bottle => Answer::Done(adoption::uninstall_native(\n            ctx,\n            &host.adoption,\n            app_id,\n            \"bottle\",\n            facts.to_inputs(),\n        )),\n        _ => Answer::Done(uninstall_native(ctx, host, app_id, gamelib_delete, facts)),\n    }\n}\n";
+
+#[test]
+fn a_planted_bottle_mode_call_outside_the_uninstall_route_fails_the_mode_check() {
+    let problem = check_bottle_mode(&[
+        (BOTTLE_MODE_CALLER, ROUTE_CALL_RS),
+        (
+            "src/planted.rs",
+            "fn go() { uninstall_native(ctx, &host.adoption, app_id, \"bottle\", inputs) }",
+        ),
+    ])
+    .expect_err("a second way to pass the bottle mode");
+    assert!(problem.contains("src/planted.rs"), "{problem}");
+    check_bottle_mode(&[
+        (BOTTLE_MODE_CALLER, ROUTE_CALL_RS),
+        (
+            "crates/gamelib-steaminstall/src/planted.rs",
+            "fn go() { uninstall_native(\n    ctx,\n    app_id,\n    \"bottle\",\n    inputs,\n) }",
+        ),
+    ])
+    .expect_err("a call spread over lines");
+}
+
+#[test]
+fn a_second_bottle_mode_call_in_the_uninstall_route_or_none_fails_the_mode_check() {
+    let twice =
+        format!("{ROUTE_CALL_RS}fn again() {{ uninstall_native(ctx, h, id, \"bottle\", f) }}\n");
+    check_bottle_mode(&[(BOTTLE_MODE_CALLER, &twice)]).expect_err("two calls in the one file");
+    check_bottle_mode(&[(BOTTLE_MODE_CALLER, "fn nothing() {}")])
+        .expect_err("the one caller must keep passing it");
+    check_bottle_mode(&[("src/other.rs", "fn a() {}")]).expect_err("the caller must be walked");
+}
+
+#[test]
+fn the_bottle_word_elsewhere_is_not_a_mode_call() {
+    check_bottle_mode(&[
+        (BOTTLE_MODE_CALLER, ROUTE_CALL_RS),
+        (
+            "src/planted.rs",
+            "fn go() { log(\"bottle\"); uninstall_native(ctx, h, id, mode, f); }",
+        ),
+    ])
+    .expect("a `bottle` literal outside an `uninstall_native(` call is not a mode call");
+}
+
+/// A generated contract of the pinned shape: both strict decoders, neither holding `bottle`.
+const GOOD_CONTRACT: &str = "#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]\npub(crate) enum SteaminstallInstallArgsPollerSource {\n    #[serde(rename = \"bridge\")]\n    Bridge,\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]\npub(crate) enum SteaminstallUninstallNativeArgsMode {\n    #[serde(rename = \"delegate\")]\n    Delegate,\n    #[serde(rename = \"direct\")]\n    Direct,\n    #[serde(rename = \"gamelib\")]\n    Gamelib,\n}\n\npub(crate) enum SomethingElse {\n    #[serde(rename = \"bottle\")]\n    Bottle,\n}\n";
+
+#[test]
+fn the_decoder_check_passes_the_pinned_shape() {
+    check_decoders(GOOD_CONTRACT).expect("neither strict decoder holds the bottle word");
+}
+
+#[test]
+fn a_planted_bottle_variant_in_either_strict_decoder_fails_the_decoder_check() {
+    for name in STRICT_DECODER_ENUMS {
+        let planted = GOOD_CONTRACT.replace(
+            &format!("pub(crate) enum {name} {{\n"),
+            &format!("pub(crate) enum {name} {{\n    #[serde(rename = \"bottle\")]\n    Bottle,\n"),
+        );
+        assert_ne!(planted, GOOD_CONTRACT);
+        let problem = check_decoders(&planted).expect_err("a bottle variant widens the channel");
+        assert!(problem.contains(name), "{problem}");
+    }
+}
+
+#[test]
+fn a_contract_without_a_strict_decoder_fails_the_decoder_check() {
+    check_decoders("pub(crate) enum Other {\n    A,\n}\n").expect_err("nothing to read");
+    check_decoders(&GOOD_CONTRACT.replace("SteaminstallUninstallNativeArgsMode", "Renamed"))
+        .expect_err("a moved decoder is not a pass");
 }
