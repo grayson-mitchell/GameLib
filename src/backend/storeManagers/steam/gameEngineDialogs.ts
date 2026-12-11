@@ -72,12 +72,6 @@ export function exitedBeforeStartText(title: string): {
   }
 }
 
-/** Shows the exited-before-start notice, copying the launch deadline's surface (`onBridgeLaunchDeadline`). */
-export function notifyExitedBeforeStart(steamGame: SteamGameHandle): void {
-  const text = exitedBeforeStartText(steamGame.getGameInfo().title)
-  showEngineDialog(steamGame, text.title, text.body, 'exited-before-start')
-}
-
 /**
  * Phase 76 (audit S9, D-02/D-04): the TCP path's offline up-front refusal for a
  * DRM-mode launch. DRM mode is CrossOver-only, so the override is hard-coded to

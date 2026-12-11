@@ -142,7 +142,6 @@ const ENGINE_TWIN_IMPORTERS: readonly string[] = [
   'src/backend/storeManagers/steam/engine/pinnedEngine.ts',
   'src/backend/storeManagers/steam/engine/prepareBottle.ts',
   'src/backend/storeManagers/steam/gameBridgeLaunch.ts',
-  'src/backend/storeManagers/steam/gameBridgeWineLaunch.ts',
   'src/backend/storeManagers/steam/gameEngineDialogs.ts',
   'src/backend/storeManagers/steam/bridgeInstallDriver.ts',
   'src/backend/storeManagers/steam/provisionBottle.ts',
@@ -286,8 +285,7 @@ const STATE_SHIM_IMPORTERS: readonly string[] = [
   'src/backend/storeManagers/steam/bridge/bridgeLaunchNotices.ts',
   // 96.2-14: the session reactions publish the overlay exit notice from Rust's session events (97 residue).
   'src/backend/storeManagers/steam/bridge/bridgeSessionReactions.ts',
-  'src/backend/storeManagers/steam/bridge/overlay/launchOverlay.ts',
-  'src/backend/storeManagers/steam/gameBridgeWineLaunch.ts'
+  'src/backend/storeManagers/steam/bridge/overlay/launchOverlay.ts'
 ]
 /**
  * Every non-test importer of `enginewine/deadline.ts` (the check is per file, so every row of that file lists them all).
@@ -296,7 +294,6 @@ const STATE_SHIM_IMPORTERS: readonly string[] = [
 const DEADLINE_SHIM_IMPORTERS: readonly string[] = [
   'src/backend/sidecar/handlers.ts',
   'src/backend/storeManagers/steam/engine/bridgeDeadline.ts',
-  'src/backend/storeManagers/steam/gameBridgeWineLaunch.ts',
   'src/backend/testUtils/steamBridgeOracle/sessionRig.ts'
 ]
 // 88.3-12: the importers of `launchrust/funnel.ts`, every one counted per file. The Launcher's `launchEventCallback` (in
@@ -690,7 +687,6 @@ export const SCHEDULE: readonly ScheduleRow[] = [
       'src/backend/storeManagers/steam/bridgeWineTools.ts',
       'src/backend/storeManagers/steam/engine/engineSync.ts',
       'src/backend/storeManagers/steam/engine/prepareBottle.ts',
-      'src/backend/storeManagers/steam/gameBridgeWineLaunch.ts',
       // 90.2-16: moved out of gameLaunch.ts and gameLaunchOverlay.ts.
       'src/backend/storeManagers/steam/bridge/bridgeLaunchNotices.ts',
       'src/backend/storeManagers/steam/bridge/overlay/launchOverlay.ts',

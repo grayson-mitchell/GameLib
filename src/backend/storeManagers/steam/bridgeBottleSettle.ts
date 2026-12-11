@@ -20,12 +20,6 @@ import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import { steambridgeBottleSettle } from './session/bridgeShims'
 import { parseBottleSettleReply } from './session/bridgeReplies'
 
-/**
- * Past Wine's own orderly shutdown (measured 3 to 4 s after the last user process, CrossOver 26.3). Rust's `SETTLE_DELAY_MS`
- * is the same 6 s and is the one that runs; this copy is what the launch oracle records a schedule with.
- */
-export const BOTTLE_SETTLE_DELAY_MS = 6_000
-
 /** The exit settles of one boot (the `bottleSettles` member of the boot's game session). */
 export interface BottleSettles {
   /**

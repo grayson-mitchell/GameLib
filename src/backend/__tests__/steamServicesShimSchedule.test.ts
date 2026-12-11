@@ -889,15 +889,15 @@ const SCHEDULE: readonly ScheduleRow[] = [
     usedBy: [`${STEAM_DIR}/gameBridgeLaunch.ts`],
     deletedBy: 96.4
   },
-  // 95.1-09: the shared-redist op's one shim. Its caller is the adapter in bridgeBottleLifecycle.ts (Play), and the last
-  // is gameBridgeWineLaunch.ts (96, D-06), which moves the launch into Rust where
-  // the pass is an in-process call. 95.2-15: the install's own pass is Rust's, in-process.
+  // 95.1-09: the shared-redist op's one shim. Its caller is the adapter in bridgeBottleLifecycle.ts, which has no caller since
+  // 96.2-16 moved the launch into Rust (the launch op runs the pass in process); 96.2-17 deletes the adapter.
+  // 95.2-15: the install's own pass is Rust's, in-process.
   {
     shape: 'shim',
     name: 'steambridgeRedistInstall',
     file: `${SESSION_DIR}/bridgeShims.ts`,
     channel: 'RUST_STEAMBRIDGE_REDIST_INSTALL',
-    why: "runs a game's shared redistributable pass in its own bridge bottle (the settled fast path, the shared depots, the installers); the install adapter in bridgeBottleLifecycle.ts calls it for Play, and gameBridgeWineLaunch.ts is its last caller until 96 (D-06); the bridge install runs the pass in-process in Rust (95.2-15)",
+    why: "runs a game's shared redistributable pass in its own bridge bottle (the settled fast path, the shared depots, the installers); the adapter in bridgeBottleLifecycle.ts calls it, and the adapter has no caller since the launch moved into Rust (96.2-16; 96.2-17 deletes it); the bridge install runs the pass in-process in Rust (95.2-15)",
     deletedBy: 96.4
   },
   // 95.1-17: the install adapter in bridgeBottleLifecycle.ts is its first and only importer.
@@ -1003,15 +1003,16 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'steambridgeHelperEnsure',
     file: `${SESSION_DIR}/bridgeShims.ts`,
     channel: 'RUST_STEAMBRIDGE_HELPER_ENSURE',
-    why: "makes a bridged Play's native helper ready in Rust (the Steam wait and its notice, the guard, the spawn and the probe); ensureLaunchHelperReady in gameBridgeLaunch.ts is its one caller, which the 96 family's cutover deletes (96.4), and the secret member leaves the reply when 96.2 moves the cfg write into Rust",
+    why: "makes a bridged Play's native helper ready in Rust (the Steam wait and its notice, the guard, the spawn and the probe); no TypeScript caller is left since 96.2-16 (the launch op runs the ensure and writes the cfg in process), and 96.2-17 deletes it",
     deletedBy: 96.4
   },
   {
     shape: 'survivor',
     name: 'parseHelperEnsureReply',
     file: `${SESSION_DIR}/bridgeReplies.ts`,
-    why: "narrows steambridge_helper_ensure to its readiness answer (port 1024..65535, secret exactly 64 lowercase hex, ready agreeing with the status), failing closed to unreachable so an unreadable answer never launches a game; the launch body's ensureLaunchHelperReady reads it until 96.4",
-    usedBy: [`${STEAM_DIR}/gameBridgeLaunch.ts`],
+    why: 'narrows steambridge_helper_ensure to its readiness answer (port 1024..65535, secret exactly 64 lowercase hex, ready agreeing with the status), failing closed to unreachable so an unreadable answer never launched a game; no TypeScript caller is left since 96.2-16 (the launch op ensures the helper in process), so only its own test names it until 96.2-17 deletes it',
+    usedBy: [],
+    lastCallerDeletedIn: '96.2-16',
     deletedBy: 96.4
   },
   {
@@ -1035,16 +1036,15 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'steambridgeHelperStop',
     file: `${SESSION_DIR}/bridgeShims.ts`,
     channel: 'RUST_STEAMBRIDGE_HELPER_STOP',
-    why: "stops one app's native helper in Rust; the session's onStopped hook (gameBridgeWineLaunch.ts), the fired launch deadline (bridge/bridgeLaunchNotices.ts) and stopBridgeSession (bridge/bridgeStopProbe.ts) call it until the TS stop, deadline and session-end callers leave at the 96 family's cutover (96.4)",
+    why: "stops one app's native helper in Rust; the fired launch deadline (bridge/bridgeLaunchNotices.ts) and stopBridgeSession (bridge/bridgeStopProbe.ts) call it until the TS stop and deadline callers leave at the 96 family's cutover (96.4); the game-exit stop is the Rust session's since 96.2-16",
     deletedBy: 96.4
   },
   {
     shape: 'survivor',
     name: 'parseHelperStopReply',
     file: `${SESSION_DIR}/bridgeReplies.ts`,
-    why: 'narrows steambridge_helper_stop to { stopped }, reading a rejection or any other shape as a no-op stop with one word logged, so a stop never fails its path; the three stop sites read it until 96.4',
+    why: 'narrows steambridge_helper_stop to { stopped }, reading a rejection or any other shape as a no-op stop with one word logged, so a stop never fails its path; the two stop sites read it until 96.4',
     usedBy: [
-      `${STEAM_DIR}/gameBridgeWineLaunch.ts`,
       `${STEAM_DIR}/bridge/bridgeLaunchNotices.ts`,
       `${STEAM_DIR}/bridge/bridgeStopProbe.ts`
     ],
@@ -1105,16 +1105,16 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'steambridgeLaunch',
     file: `${SESSION_DIR}/bridgeShims.ts`,
     channel: 'RUST_STEAMBRIDGE_LAUNCH',
-    why: "launches one bridged game's session in Rust (the cfg write, the helper wait, the wine spawn and the monitors), answered at the wine spawn; the launch body gameBridgeWineLaunch.ts is its one caller from 96.2-16, which is 97's residue (D-06)",
-    wiredIn: '96.2-16',
+    why: "launches one bridged game's session in Rust (the cfg write, the helper wait, the wine spawn and the monitors), answered at the wine spawn; the launch head gameBridgeWineLaunch.ts is its one caller (96.2-16), which is 97's residue (D-06)",
+    usedBy: [`${STEAM_DIR}/gameBridgeWineLaunch.ts`],
     deletedBy: 97
   },
   {
     shape: 'survivor',
     name: 'parseLaunchReply',
     file: `${SESSION_DIR}/bridgeReplies.ts`,
-    why: 'narrows steambridge_launch to { started: true, generation, helper } for exactly that shape and { started: false } for anything else, a rejection included, so an unreadable answer is never a started game; the launch body reads it from 96.2-16 until 97',
-    wiredIn: '96.2-16',
+    why: 'narrows steambridge_launch to { started: true, generation, helper } for exactly that shape and { started: false } for anything else, a rejection included, so an unreadable answer is never a started game; the launch head reads it (96.2-16) until 97',
+    usedBy: [`${STEAM_DIR}/gameBridgeWineLaunch.ts`],
     deletedBy: 97
   },
   {
@@ -1266,8 +1266,9 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'survivor',
     name: 'installBridgeSharedRedists',
     file: `${STEAM_DIR}/bridgeBottleLifecycle.ts`,
-    why: 'the shared-redist adapter over steambridge_redist_install (its Rust twin is bottle::redist_step); gameBridgeWineLaunch.ts is its one caller until 96.2 ports the launch body',
-    usedBy: [`${STEAM_DIR}/gameBridgeWineLaunch.ts`],
+    why: 'the shared-redist adapter over steambridge_redist_install (its Rust twin is bottle::redist_step); no TypeScript caller is left since 96.2-16 moved the launch into the Rust op, so only its own test names it until 96.2-17 deletes it',
+    usedBy: [],
+    lastCallerDeletedIn: '96.2-16',
     deletedBy: 96.2
   },
   {
@@ -1302,14 +1303,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${STEAM_DIR}/bridgeBottleSettle.ts`,
     why: "the boot's settle registry, a thin ordered adapter over steambridge_bottle_settle (a per-instance tail, no timer); the game session state builds it until 96.2 moves the launch session into Rust",
     usedBy: [`${STEAM_DIR}/gameSessionState.ts`],
-    deletedBy: 96.2
-  },
-  {
-    shape: 'survivor',
-    name: 'BOTTLE_SETTLE_DELAY_MS',
-    file: `${STEAM_DIR}/bridgeBottleSettle.ts`,
-    why: "the settle delay the launch oracle's recorded schedule carries (Rust's SETTLE_DELAY_MS is the one that runs); the oracle's launch rig imports it until 96.2 replays the launch goldens in Rust",
-    usedBy: ['src/backend/testUtils/steamBridgeOracle/launchRig.ts'],
     deletedBy: 96.2
   },
   // 95-13 (SC4): shimGenerate.ts and shimPlacement.ts are deleted (Rust's place op replaces them). shimDrmWrapper.ts

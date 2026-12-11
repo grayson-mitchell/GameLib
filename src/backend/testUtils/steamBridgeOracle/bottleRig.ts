@@ -1,10 +1,10 @@
 /**
- * The bottle rig the launch-flow and session-monitor oracle recorders share (Phase 96-11, trimmed in 96.1-08): fixture
+ * The bottle rig the launch rig and the session-monitor oracle recorder share (Phase 96-11, trimmed in 96.1-08): fixture
  * bottle trees under the fake HOME, a scripted engine host over `fakeBottleRust.ts` and a scripted `spawnAsync`.
  *
  * The bottle lifecycle recorder that drove the rest of this rig retired in 96.1-08 with the TS it recorded (the stop family
  * is a Rust op now; the `bottle_lifecycle` goldens stay committed and `golden_bottle_lifecycle.rs` replays them), so what
- * stays is what `launchRig.ts`, `sessionRig.ts` and `steamBridgeLaunchFlow.oracle.test.ts` import.
+ * stays is what `launchRig.ts` and `sessionRig.ts` import (the launch-flow recorder retired in 96.2-16).
  *
  * Nothing here touches CrossOver or a process. Every bottle is a directory inside the profile's fake HOME, every engine
  * op (`engine_bottle_*`, the CrossOver bin-dir lookup) is answered by a scripted function the harness records, and the
@@ -114,43 +114,4 @@ export function createBottleSpawn(
     )) as Awaited<ReturnType<SpawnAsync>>
   }
   return { spawnAsync, prefixes }
-}
-
-/**
- * The `{ level, message }` list of `logInfo`, `logWarning` and `logError` calls since the last take, in call order
- * across the three. All three must be the `jest.fn()`s of the test's `backend/logger` mock.
- */
-export function captureBottleLogs(mocks: {
-  info: unknown
-  warn: unknown
-  error: unknown
-}): { take(): Array<{ level: string; message: string }> } {
-  const levels = [
-    ['info', mocks.info as jest.Mock<unknown, [unknown]>],
-    ['warn', mocks.warn as jest.Mock<unknown, [unknown]>],
-    ['error', mocks.error as jest.Mock<unknown, [unknown]>]
-  ] as const
-  const seen = new Map<string, number>(
-    levels.map(([level, mock]) => [level, mock.mock.calls.length])
-  )
-  return {
-    take() {
-      const entries: Array<{ level: string; message: string; order: number }> =
-        []
-      for (const [level, mock] of levels) {
-        const from = seen.get(level) ?? 0
-        mock.mock.calls.slice(from).forEach((call, i) => {
-          entries.push({
-            level,
-            message: String(call[0]),
-            order: mock.mock.invocationCallOrder[from + i] ?? 0
-          })
-        })
-        seen.set(level, mock.mock.calls.length)
-      }
-      return entries
-        .sort((a, b) => a.order - b.order)
-        .map(({ level, message }) => ({ level, message }))
-    }
-  }
 }

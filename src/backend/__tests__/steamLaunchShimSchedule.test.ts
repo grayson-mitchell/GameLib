@@ -91,7 +91,8 @@ interface ScheduleRow {
 
 /** The non-test files naming each moved notice export, at 90.2-16. */
 const NOTICE_USERS = {
-  maybeNotifyBridgeLimited: [`${STEAM_DIR}/gameBridgeLaunch.ts`],
+  // 96.2-16: the head shows it after the op answers, from the op's helper word (the TS ran it just before the spawn).
+  maybeNotifyBridgeLimited: [`${STEAM_DIR}/gameBridgeWineLaunch.ts`],
   maybeNotifyDrmModeFailed: [
     `${BRIDGE_DIR}/bridgeSessionReactions.ts`,
     `${BRIDGE_DIR}/drm/drmModeLaunch.ts`,
@@ -108,11 +109,20 @@ const NOTICE_USERS = {
   ],
   selectLaunchEngine: [`${STEAM_DIR}/gameBridgeLaunch.ts`],
   // 96-25: the session_monitor oracle's deadline rig drives the real fired-deadline callback (`sessionRig.ts`).
+  // 96.2-16: the launch's own deadline arm is the op's now, so only that rig names it.
   onBridgeLaunchDeadline: [
-    `${STEAM_DIR}/gameBridgeWineLaunch.ts`,
     'src/backend/testUtils/steamBridgeOracle/sessionRig.ts'
   ]
 } satisfies Record<string, readonly string[]>
+/**
+ * The phase that deletes each H6 notice row (default 96.4). `maybeNotifyBridgeLimited` and `selectLaunchEngine` are 97:
+ * the head (`gameBridgeWineLaunch.ts`) shows the first after the op answers, and the second stays in the TypeScript head
+ * on purpose (96.2 plan-time decision Q3: engine selection is 97's, not an oversight of the cutover).
+ */
+const NOTICE_DELETED_BY: Partial<Record<keyof typeof NOTICE_USERS, number>> = {
+  maybeNotifyBridgeLimited: 97,
+  selectLaunchEngine: 97
+}
 /** The non-test files naming each moved DRM mode export, at 90.2-16. */
 const DRM_USERS = {
   readLaunchExeCegMarkers: [`${STEAM_DIR}/gameBridgeLaunch.ts`],
@@ -372,7 +382,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
       from: `${STEAM_DIR}/gameLaunch.ts`,
       why,
       usedBy: NOTICE_USERS[name],
-      deletedBy: 96.4
+      deletedBy: NOTICE_DELETED_BY[name] ?? 96.4
     })
   ),
   // H6 (90.2-16): the steamclient-layer DRM mode launch, moved unchanged out of gameLaunch.ts (97). (The DRM wrapper scan
@@ -746,14 +756,17 @@ const SCHEDULE: readonly ScheduleRow[] = [
       file: `${BRIDGE_DIR}/bridgeDirectLaunchOutcome.ts`,
       from: `${STEAM_DIR}/directLaunch/directLaunchOutcome.ts`,
       why,
-      // 96.2-14: the session reactions call the early-exit test and the two notices; the started line stays the tail's.
+      // 96.2-14, 96.2-16: the session reactions call the early-exit test and the early-exit report, the head still shows
+      // the started line, and both the head (a head step that threw) and the reactions push the failure notice.
       usedBy:
         name === 'formatDirectLaunchStartedLine'
           ? [`${STEAM_DIR}/gameBridgeWineLaunch.ts`]
-          : [
-              `${BRIDGE_DIR}/bridgeSessionReactions.ts`,
-              `${STEAM_DIR}/gameBridgeWineLaunch.ts`
-            ],
+          : name === 'pushDirectLaunchNotice'
+            ? [
+                `${BRIDGE_DIR}/bridgeSessionReactions.ts`,
+                `${STEAM_DIR}/gameBridgeWineLaunch.ts`
+              ]
+            : [`${BRIDGE_DIR}/bridgeSessionReactions.ts`],
       deletedBy: 97
     })
   ),
@@ -774,8 +787,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'expectBridgeSessionReactions',
     file: `${BRIDGE_DIR}/bridgeSessionReactions.ts`,
     why: "registers a launch's DRM, overlay and without-Steam reactions before it calls the Rust op (D-06); the per-boot table holds them, not module state",
-    usedBy: [],
-    wiredIn: '96.2-16',
+    usedBy: [`${STEAM_DIR}/gameBridgeWineLaunch.ts`],
     deletedBy: 97
   },
   {
@@ -783,21 +795,43 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'bindBridgeSessionGeneration',
     file: `${BRIDGE_DIR}/bridgeSessionReactions.ts`,
     why: "fixes a launch's reactions to the session generation the Rust op answered, so an older session's events are ignored (D-06)",
-    usedBy: [],
-    wiredIn: '96.2-16',
+    usedBy: [`${STEAM_DIR}/gameBridgeWineLaunch.ts`],
     deletedBy: 97
   },
   // 96.2-15 (D-06, Q1): the one pure builder of the `steambridge_launch` payload. The Rust op takes the launch's prepared
   // inputs as data, and the TS head that prepares them (known fixes, DLL overrides, DRM and overlay staging, engine
-  // selection) stays until 97 moves it, so the payload's builder is 97 residue like the reactions above. New code, and its
-  // caller, `fireBridgeWineLaunch`, arrives with the cutover (96.2-16). `BridgeLaunchOpParts` is a type, so it has no row.
+  // selection) stays until 97 moves it, so the payload's builder is 97 residue like the reactions above. New code; its caller,
+  // `fireBridgeWineLaunch`, is the head 96.2-16 cut over. `BridgeLaunchOpParts` is a type, so it has no row.
   {
     shape: 'residue',
     name: 'buildBridgeLaunchOpInput',
     file: `${BRIDGE_DIR}/bridgeLaunchOp.ts`,
     why: "builds the steambridge_launch payload of every arm (bridge, no-helper, without-Steam, DRM, overlay) from the head's prepared parts, one pure function proven against the wire's strict tuple (D-06, Q1)",
+    usedBy: [`${STEAM_DIR}/gameBridgeWineLaunch.ts`],
+    deletedBy: 97
+  },
+  // 96.2-16 (D-06, Q1): the 97 head of a bridged Play. It keeps its name and signature for its callers; it prepares what
+  // only the TypeScript still decides (known fixes, DLL overrides, DRM env and registry writes, overlay merges, command
+  // parts, start folder, wine log), makes the one `steambridge_launch` call and answers its `started`. The whole file goes
+  // with the DRM and overlay arms it prepares (97).
+  {
+    shape: 'residue',
+    name: 'fireBridgeWineLaunch',
+    file: `${STEAM_DIR}/gameBridgeWineLaunch.ts`,
+    why: "the 97 head of a bridged Play: prepares the launch's inputs and makes the one steambridge_launch call (D-06, Q1); the three launch arms of gameBridgeLaunch.ts and the DRM launch of drmModeLaunch.ts call it",
+    usedBy: [
+      `${BRIDGE_DIR}/drm/drmModeLaunch.ts`,
+      `${STEAM_DIR}/gameBridgeLaunch.ts`
+    ],
+    deletedBy: 97
+  },
+  {
+    shape: 'residue',
+    name: 'withUserGameEnv',
+    file: `${STEAM_DIR}/gameBridgeWineLaunch.ts`,
+    why: "folds the game's own per-game env into the bridge bottle settings before the known fixes and the overlay merge; only the head calls it, and it is exported for its own test (bridgeUserGameEnv.test.ts)",
     usedBy: [],
-    wiredIn: '96.2-16',
+    testSeam: true,
     deletedBy: 97
   },
   // 90.2-25 (D-08): the install form's two bridge-and-bottle writes, moved unchanged out of installFormIpc.ts (its read,
