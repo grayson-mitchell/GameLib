@@ -4,17 +4,17 @@ milestone: v0.11
 milestone_name: Node Sidecar Retirement
 current_phase: "96.2"
 current_phase_name: Bridge launch session in Rust
-status: executing
-stopped_at: Completed 96.2-22-PLAN.md
-last_updated: "2026-12-11T01:38:07.607Z"
+status: verifying
+stopped_at: Completed 96.2-23-PLAN.md
+last_updated: "2026-12-11T02:05:51.401Z"
 last_activity: 2026-12-11
 last_activity_desc: Phase 96.2 execution started
-state_head: 8f1b3b6872bdf4f8698f874bc583a14ecf190132
+state_head: 85d298bba58dc18bde1dd306e53f1e657d752c97
 progress:
   total_phases: 37
   completed_phases: 26
   total_plans: 632
-  completed_plans: 624
+  completed_plans: 625
   percent: 70
 ---
 
@@ -78,7 +78,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 Phase: 96.2 (Bridge launch session in Rust) — EXECUTING
 Plan: 23 of 23
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-11 — Phase 96.2 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 70%)
 
@@ -877,6 +877,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 96.2 P20 | 25min | 2 tasks | 20 files |
 | Phase 96.2 P21 | 35min | 2 tasks | 14 files |
 | Phase 96.2 P22 | 40min | 2 tasks | 16 files |
+| Phase 96.2 P23 | 40min | 2 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -2094,6 +2095,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 96.2]: 96.2-20: steambridgeHelperStop and parseHelperStopReply deleted with onBridgeLaunchDeadline (their last caller); the helper_stop channel keeps no TS caller until 96.4
 - [Phase 96.2]: 96.2-21: steambridge golden rigs keep engine_deadline_arm/_cancel as recorded labels; production ShellSessionDeadline calls arm_for with DeadlineKind::Effect directly, so the op deletion needs no golden change
 - [Phase 96.2]: 96.2-22: the TS bridge session table and settle schedule are deleted; bottleSettles is a stateless forward cancel owned by 97 (Q1: the head's known fixes run before the op's own cancel)
+- [Phase 96.2]: 96.2-23: the nativeChannelOwnership file-walk floor moves 484 -> 480, by exactly the net 4 files 96.2 removed (7 deleted, 3 added); not a golden, tag or census floor
 
 ### Pending Todos
 
@@ -2547,8 +2549,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-11T01:37:50.815Z
-Stopped at: Completed 96.2-22-PLAN.md
+Last session: 2026-12-11T02:05:34.533Z
+Stopped at: Completed 96.2-23-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
