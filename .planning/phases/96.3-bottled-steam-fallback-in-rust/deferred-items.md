@@ -62,3 +62,11 @@ Pre-existing at the plan's start (each names a file or row this plan did not tou
 
 RESOLVED by 96.3-16: the two failing `bottled_stop` monitor cases and the two `bottledRig.ts` find-deadcode findings went with the deletion of `steamBridgeBottledMonitor.oracle.test.ts` and `bottledRig.ts`
 (`pnpm find-deadcode` passes).
+
+## 96.3-18
+
+- `src/backend/storeManagers/steam/bridge/__tests__/bridgeLaunchRoute.test.ts` > "a live bottled-Steam monitor answers true
+  without asking Rust or dispatching" fails (it expects `launchBridgeRouteInFlight` to honour a bottled-Steam monitor phase).
+  `bridgeLaunchRoute.ts` has been bridge-only since 96.3-04 and the bottled monitor went in 96.3-16, so the case tests deleted
+  behaviour; it is not caused by 96.3-18 (no file this plan touched is read by it). The fix is to delete the case and its
+  `monitors` fixture. It is not in the plan's gate list, so it was left.
