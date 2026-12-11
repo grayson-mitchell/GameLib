@@ -136,3 +136,35 @@ Identity of the extracted `GameLib.app` from the aarch64 app tar (downloaded int
 Every row that must match does (Identifier, Authority chain, TeamIdentifier, designated requirement); the CDHash and version differ, as they must for a different build.
 
 The `.dmg` itself carries no stapled ticket (`stapler validate` exit 65, `spctl -t open` "Unnotarized Developer ID"), measured on `GameLib_0.15.4_aarch64.dmg` the same way as for v0.15.0 in 90.2. That is how the pipeline has always shipped the dmg, not a regression; the app inside is notarized and stapled.
+
+### v0.15.5 (D-39 gap-closure rebuild, plan 91.2-32)
+
+v0.15.4 failed gate item 1 at launch 1 (no Epic titles: a null `manifest_path` refused the library snapshot, Rust legendary ops
+found no runner binary, the boot refresh was skipped as Epic offline). Plan 91.2-32 fixed the causes (`8e72dc74a3`,
+`4d378abff4`, `2bb4a5a084`; test fixes `db0b192fdf`, and `7b3be33a17` after the dispatch). This is the second of the two
+pre-approved dispatches; no third build is approved.
+
+- Release branch `release/v0.15.5`, head `0f670e6eb31d27ae8f6a202f7c6e432a4cb3ce1d` (`0f670e6eb3`, main `db0b192fdf` plus one bump commit).
+- Dispatch: run 48733713075, success on all three legs. Draft `v0.15.5`, not published, no tag.
+- CI on `db0b192fdf`: Test and Code check green. Rust test red only on the steamlaunch delete-route carve-out (three OS), the
+  Paradox Windows carve-out, and `bundled_bin` on Windows (a test-only Debug-escaping bug, fixed in `7b3be33a17`, not yet
+  pushed). Supply-chain red only on RUSTSEC-2026-0649, -0650 and -0659. Lint red only on `backend-di-ceilings` for another
+  session's `src/backend/storeManagers/steam/bridge/__tests__/bridgeSessionEnd.test.ts` (quick-261211-9uv), not 91.2.
+
+| Check | v0.15.5 (installed at /Applications/GameLib.app, read 2026-12-11) | v0.15.4 | v0.15.3 (base) |
+|-------|------------------------------------------|---------|----------------|
+| CFBundleShortVersionString | 0.15.5 | 0.15.4 | 0.15.3 |
+| Identifier | com.gamelib.shell | same | same |
+| Authority | Developer ID Application: grayson mitchell (S7U223QWXJ), Developer ID Certification Authority, Apple Root CA | same | same |
+| TeamIdentifier | S7U223QWXJ | S7U223QWXJ | S7U223QWXJ |
+| CDHash | 8d8c645cd2894eb575d73060e686a78bb4781ff3 | 9c39550ee6ca814b239f5777c4c98bff75afec3d | c23abdf2ef471da4e497df899db8e77ed49498fe |
+| `designated =>` line sha256 | 68d712d0b6d7e715a10a8e79e81b6a50faf2098af411591169238f56d7888b91 | same | same |
+| `spctl -a -vv` | accepted, source=Notarized Developer ID | same | same |
+| `xcrun stapler validate` (app) | The validate action worked | same | same |
+| dmg sha256 | 936a10d7fe3c75ad0085cbf7c4b572365a1feec985894df32b93a3006e04cacd | 05c9447b84c5bdd83f054f84b5beb73ce37126b6de0d6a705b36a205c3c2fa54 | n/a |
+
+Gate (91.2-26, 2026-12-11): v0.15.4 ran item 1 once (launch 1) and failed it; v0.15.5 was installed over v0.15.4 by `ditto`
+and ran items 1 to 4 (launches 2 and 3). Score on v0.15.5: items 2 and 4 pass, items 1 and 3 are issues (item 1: the D-53
+`isLoggedIn` and `getEpicGamesStatus` native-path lines are absent because no caller invokes those channels; item 3: N1 was not
+launched after Verify or Move). Items 5 and 6 passed with no build. STO-01 stays Pending. Detail: `91-HUMAN-UAT.md` and
+`91.2-VALIDATION.md` "## Gate (91.2)".

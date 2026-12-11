@@ -1,0 +1,25 @@
+---
+created: 2026-12-11T09:30:00.000Z
+title: "The legendary library mirror's full frame at sidecar READY carries games=0, so the Epic library may depend on a live refresh"
+area: legendary
+files:
+  - src-tauri/crates/gamelib-legendary/src/mirror.rs:408 (the full-frame log), :478 (resend_full), the full_frame builder
+  - src-tauri/crates/gamelib-legendary/src/library.rs:516 (where state.library is filled)
+  - src-tauri/src/legendary_dispatch.rs:661 (resend_full on READY)
+severity: medium
+platform: any
+ready: code
+---
+
+## Problem
+
+Seen in the 91.2-26 live gate (2026-12-11). Every launch of v0.15.4 and v0.15.5 logs exactly one
+`legendary library mirror: full frame sent rev=2 games=0` at boot, before the library loads. D-53's row (exactly one full frame
+after READY) holds, and on v0.15.5 the Library did show Epic titles after the boot refresh (`Game list updated, got 20 games &
+DLCs`). But `games` is `state.library`, which only a refresh fills, while `store_cache/legendary_library.json` holds 20 entries
+on disk. On v0.15.4 the boot refresh was skipped (Epic offline) and the Library showed no Epic titles at all.
+
+## Check
+
+Whether an offline boot (or any boot where the refresh is skipped or fails) shows the cached Epic titles. If it does not, load
+the cached library into the mirror's state before the READY frame. Write a test either way.

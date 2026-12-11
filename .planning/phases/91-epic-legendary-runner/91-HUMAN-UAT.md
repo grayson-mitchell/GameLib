@@ -1,11 +1,11 @@
 ---
-status: pending
+status: complete
 phase: 91-epic-legendary-runner
 source: [91-CONTEXT.md D-02 D-04 D-06 D-07 D-08 D-19 D-21 D-29 D-32]
 authored_by: 91-01
 run_by: the last plan of 91.2
 started: 2026-12-11
-updated:
+updated: 2026-12-11
 ---
 
 This is the live macOS gate contract for STO-01. STO-01 asks that Epic sign-in and sign-out, the library, install, update,
@@ -40,6 +40,15 @@ install, move, update or uninstall. Items 5 and 6 are owed operator steps the ov
   91.2-25 in `.planning/phases/91-epic-legendary-runner/91-VALIDATION.md` under "## Signed builds (91.2)". Expected after the
   install: CFBundleShortVersionString `0.15.4`, CDHash `9c39550ee6ca814b239f5777c4c98bff75afec3d`. Check it with
   `codesign -dv --verbose=4 /Applications/GameLib.app` and `spctl -a -vv /Applications/GameLib.app` after the install.
+- **D-39 rebuild, the build items 1 to 4 were last run on:** v0.15.4 failed item 1 at launch 1 (no Epic titles), and plan
+  91.2-32 fixed the four causes in Rust and the schema (`8e72dc74a3`, `4d378abff4`, `2bb4a5a084`). The second pre-approved
+  dispatch built the signed and notarized **v0.15.5** draft from `release/v0.15.5` head `0f670e6eb3` (main `db0b192fdf` plus
+  one bump commit), run 48733713075, success on all three legs; dmg sha256 `936a10d7fe3c…`, installed over v0.15.4 by `ditto`.
+  Read after the install: CFBundleShortVersionString `0.15.5`, CDHash `8d8c645cd2894eb575d73060e686a78bb4781ff3`, TeamIdentifier
+  `S7U223QWXJ`, designated sha256 `68d712d0b6d7…` (equal to v0.15.3 and v0.15.4), `spctl` Notarized Developer ID, `stapler
+  validate` worked. Launch ordinals: launch 1 is v0.15.4; launches 2 and 3 are v0.15.5. Between `1a9c98e22e` and `db0b192fdf`
+  the only Required-literal emitter file a commit touched is `src-tauri/crates/gamelib-legendary/src/mirror.rs` (row D1,
+  re-checked there). Recorded in `91-VALIDATION.md` "## Signed builds (91.2)".
 - **The two identities must match** (same Authority chain, same TeamIdentifier, same designated requirement), so the Keychain
   ACLs the base build wrote for the app's other stores apply to the 91.2 build unchanged. Plan 91.2-25 recorded the equality
   against the installed v0.15.3: Identifier `com.gamelib.shell`; Authority `Developer ID Application: grayson mitchell
@@ -79,8 +88,9 @@ input the operator cannot name scores the half of the item that needs it `blocke
   appName: 54f7949350c949c6a2c47f12e7b15636  bottle: GameLib-legendary-54f7949350c949c6a2c47f12e7b15636` (D-34). Already
   installed, a Windows build that runs under CrossOver. The gate only launches it; it never installs, moves or uninstalls it.
 - **N4, the kill title (item 1's kill -9):** chosen by the operator at gate time (D-35) from the preflight shortlist of owned,
-  not-installed titles of roughly 2 to 5 GB (names and sizes only, recorded in `notes.log`); `title: ________  appName:
-  ________` is filled in at the gate. Claude never picks it. It is removed after the kill. If no title is slow enough the kill
+  not-installed titles of roughly 2 to 5 GB (names and sizes only, recorded in `notes.log`); `title: The Outer Worlds: Spacer's
+  Choice Edition  appName: cb3bf7ba89574a66ae3b795e039d4dbc` (operator's choice at the gate, 54 GB, outside the 2 to 5 GB
+  guidance; recorded in `notes.log` 2026-12-11T04:48Z). Claude never picks it. It is removed after the kill. If no title is slow enough the kill
   half of item 1 is `blocked` with that gap named (Structural Reachability Review, Test 2), and the rest of the item is still
   scored.
 - **N5, the pending update (item 3's update half):** `none` (D-36). The update half of item 3 is `blocked` with the gap named, and
@@ -145,27 +155,27 @@ Record each result in `"$S/notes.log"` before launch 1. Record process names, co
 
 ### 1. Upgrade survival on the signed build
 expected: On the signed 91.2 build installed over the latest signed build (v0.15.3 at gate time; latest signed -> 91.2 build; matching identities), the first launch shows Epic signed in with no Keychain prompt (zero SecurityAgent events in `keychain-1.log` and none in the screen recording), the library, the installed games and each named title's per-game settings equal the P3 and P4 records, and a `kill -9` of the GameLib app pid sent inside an install's download phase (progress above 0 percent and below 100) reopens with that game incomplete and resumable (its Install action continues from a non-zero percent); after the sidecar's READY line `gamelib.log` carries exactly one `legendary library mirror: full frame sent` line (a second is a finding, D-53), no `legendary library mirror: snapshot timeout` line, and the native-path lines for `isLoggedIn`, `getUserInfo` and `getEpicGamesStatus`; a dev or unsigned build scores this item blocked.
-result: pending
+result: issue — scored on the last run (run 2, launches 2 and 3, signed v0.15.5, 2026-12-11): two D-53 Required literals are absent, so the item fails (D-53, D-39). `isLoggedIn answered on the native path` (D3) and `getEpicGamesStatus answered on the native path` (D5) count 0 in `gamelib-launch-2.log` and in `gamelib-launch-3.log`, and neither channel name appears in either log at all: nothing in the shipped app calls the two channels (no renderer, preload consumer or sidecar caller at `db0b192fdf`; the preload's `isLoggedIn` invoker in `src/preload/api/helpers.ts:25` has no caller), so the emitters 91.2-31 found cannot be reached by any gesture (gap G-91-1-D3D5). Every other half of run 2 passes: signed in (`getUserInfo answered on the native path` 1 per launch, `[signInProbe] legendary outcome=healthy`, `Game list updated, got 20 games & DLCs`, operator: Epic titles shown, no `snapshot malformed`, `runner binary not found` or `Epic is Offline`); no Keychain prompt (`keychain-1.log`, launch 1 on v0.15.4 over v0.15.3, and `keychain-3.log`, launch 3, hold 0 SecurityAgent-process lines across 24,566 and 38,532 lines of securityd-subsystem traffic, `gamelib-shell`'s own 2 Security-init lines in each; launch 2, the first v0.15.5 boot, had no live capture and no recording (DEVIATION: the operator opened it before the capture started), and `/usr/bin/log show` over 17:40 to 21:12 local, run after the session, found 0 SecurityAgent events and 0 keychain-prompt messages while it did hold launch 2's own `gamelib-shell` Security-init lines (pid 29440); the operator saw no prompt at any point); state equal to P3/P4 (base3): `installed.json` sha256 `cb485cb0…`, GamesConfig `Emu` `95bbc89b…` and N3 `bb75e349…`, `legendary_store/config.json` `48300448…` equal base3 byte for byte, read at session end, entries 2, `legendary_library` 20; kill -9 (launch 2): N4 install, 19 progress lines, kill of pid 29440 at `0.46%/248.05MB`, `legendary/tmp` then held `cb3bf7ba89574a66ae3b795e039d4dbc.resume`, N4's folder present, no orphan process; launch 3 auto-resumed, first line `Progress for The Outer Worlds: Spacer's Choice Edition: 0.16%/6.54MB` (above 0; legendary counts completed files only, so below the pre-kill 0.46%), operator: progress bar with Pause and Cancel; D1 `legendary library mirror: full frame sent` exactly 1 per launch (`rev=2 games=0`, finding, todo), D2 snapshot lines 0, C14 0 and 0, `:idle-timeout` 0, `legendary_extra_info:timeout` 0; screen recording `~/Desktop/Screen Recording 2026-12-11 at 8.42.55 PM.mov` covers launch 2 from the N4 install onward only (DEVIATION). Run 1 (launch 1, signed v0.15.4 over v0.15.3, 2026-12-11): issue — no Epic titles (`legendary library mirror: snapshot malformed` on a null `manifest_path`, `runner binary not found` 2, `Epic is Offline` 1, D3/D5 also 0), sent to D-39 and fixed by 91.2-32; `keychain-1.log` clean.
 
 ### 2. Install, launch and uninstall through the download queue
 expected: On the signed 91.2 build, the small free title N1 installs through the download queue (progress reaches 100 percent and the title reads installed), the native macOS Epic title N2 and the Windows Epic title N3 on CrossOver each start from Play and run, each per-game log carries the launch header and the game's own output and `totalPlayed` and `lastPlayed` in `store/timestamp.json` move at exit (88 D-29), and N1 then uninstalls with its install folder gone and its entry back to not installed, the per-game logs archived before the uninstall.
-result: pending
+result: pass — launch 3, signed v0.15.5, 2026-12-11. N1 (`a65a0afe57db4cd1ae1d3f38e5c536a2`): `Installing a65a0afe57db4cd1ae1d3f38e5c536a2: legendary install …` 20:52:18, 11 progress lines to `100%/138.60MB` 20:52:31, `Finished installing a65a0afe57db4cd1ae1d3f38e5c536a2` 20:52:32, `installed.json` 2 to 3 entries (C1, C2). Verbose logs were already on for N2 and N3 (preflight). N2 SOMA (`Emu`) from Play 20:56:13 (`Launching SOMA (Emu)`), quit about 20:56:33; per-game log `game-Emu-launch-3.log` carries the header (`Launching "SOMA" (legendary)`, `Native? true`) and the game's own output (a `Soma[…]` process line), 0 ERROR lines. N3 Trash Goblin from Play 20:58:06 under CrossOver 26.3.0.39832 (`engine=crossover … reason=cx-healthy`), window raised, quit 20:58:35, no wineserver left; `game-54f7949350c949c6a2c47f12e7b15636-launch-3.log` carries the header (`Native? false`) and Unity's own output, 0 error lines. `store/timestamp.json`: N2 `lastPlayed` 2026-12-10T05:49:39Z to 2026-12-11T07:56:33Z, `totalPlayed` 13 to 13 (a 20-second session: the Rust session end writes round(13 + 0.33) = 13, so the write ran and the total is correct); N3 `lastPlayed` 2026-11-30T05:00:20Z to 2026-12-11T07:58:35Z, `totalPlayed` 49 to 50. Per-game logs archived before the uninstall; N1 was never launched (its install log archived). Uninstall 21:01:12 (`Uninstalling a65a0afe57db4cd1ae1d3f38e5c536a2: legendary uninstall … -y`, `Finished uninstalling`), N1's folder `DemoOurFreeWorld301a6` gone, `installed.json` back to 2 entries (C7).
 
 ### 3. Update, repair, move and import
 expected: With N1 installed again, an update (when N5 names a pending one) clears its "update available" text and the text stays cleared after a quit and relaunch, Verify (repair) finishes with the game still launching, Move to a new folder leaves the game launching from the new folder with the old folder gone, and after N1 is uninstalled with a `ditto` copy of its folder kept, Locate existing installation on the not-installed N1 adopts that copy as installed.
-result: pending
+result: issue — launch 3, signed v0.15.5, 2026-12-11: the expected text's two launch checks were not run, so "Verify finishes with the game still launching" and "Move leaves the game launching from the new folder" have no evidence (no `Launching` line for N1 anywhere in `gamelib-launch-3.log`; the run order's step 4 lists no launch of N1, and N1 was not launched; gap G-91-3-LAUNCH). No product defect was observed: the rest passes on its literals. Reinstall 21:02:36 to `Finished installing` 21:02:49. Verify: `Repairing a65a0afe57db4cd1ae1d3f38e5c536a2: legendary repair … -y --skip-sdl` 21:03:12, `Finished repairing a65a0afe57db4cd1ae1d3f38e5c536a2` 21:03:14 (C4). Move to `~/Games/GameLibMoveTest`: `Moving Our Free World Demo to <path>` 21:03:52, `Finished Moving Our Free World Demo` under `[Backend]` 21:03:57, then `legendary move … --skip-move` and `Finished moving … to ~/Games/GameLibMoveTest.` (C5); `installed.json` `install_path` is `~/Games/GameLibMoveTest/DemoOurFreeWorld301a6`, the old folder is gone from `~/Games/GameLib`, and `Left the old install folder in place` counts 0. Import: N1's folder `ditto`-copied to `$S/import-src`, uninstall 21:05:05 to `Finished uninstalling` 21:05:06 (count 2), Locate existing installation, `Importing a65a0afe57db4cd1ae1d3f38e5c536a2.` 21:06:00 (logged twice, finding, todo) and `imported Our Free World Demo` 21:06:02 (C6), `installed.json` 2 to 3 with `install_path` the `import-src` copy, operator: the page shows Play. Update half: blocked, N5 `none` (D-36, a named input gap that does not hold STO-01; C3 not scored).
 
 ### 4. Sign-out, sign-in and the EOS overlay lifecycle
 expected: Sign out from the Epic tile, then the Epic login shows Epic's credential form (it does not sign in by itself) and the archived `gamelib-launch-N.log` carries the cookie census with after-counts of zero and the post-clear verification line reporting 0 Epic-owned cookies remaining (that line is written only when every host's jar read was trustworthy; a `COULD NOT CONFIRM` Warning in its place, with a failed sign-out, scores as a failure and never as zero remaining), signing in again loads the library, and in Store Settings the EOS overlay installs, its update check reports a version and it removes (the update-info log line exists only while the overlay is installed, so the check follows the install), each leaving the panel reading installed or not installed as the step says.
-result: pending
+result: pass — launch 3, signed v0.15.5, 2026-12-11. Sign-out 21:06:38 (`Logging out: legendary auth --delete`): storage census `localStorage=4, sessionStorage=0, indexedDB=0, caches=0, serviceWorkers=0` (C8); cookie census epicgames.com before `matched=7` (the positive control, `SUPPORTED_NONEMPTY`) and after `matched=0`, the other four Epic hosts 0 before and 0 after; `Epic cookie clear removed 7 cookie(s) across 5 Epic-owned domain(s)` and `post-clear verification — 0 Epic-owned cookie(s) remain across 5 domain(s)` (C9), `COULD NOT CONFIRM` 0; `user.json` absent after. Operator: the Epic login showed Epic's empty sign-in form (`[oauthLoginCapture] … nav host=www.epicgames.com`), it did not sign in by itself. Sign-in: `status=captured` 21:07:49, `login completed, library refresh triggered` 21:07:51, `Game list updated, got 20 games & DLCs` 21:07:54, `user.json` present. EOS (P7: not installed): Install confirmed, `Getting EOS Overlay install size` then `Installing EOS Overlay: legendary eos-overlay install -y …` 21:08:16, progress to `100%/247.00MB` 21:08:30; the install's own update check followed, `Updating EOS Overlay information: legendary status` 21:08:31 (C10), and `overlay_version.json` (written 21:08) holds a `buildVersion` string, which is the version the latest-version answer reports (the panel's version text was not written to `notes.log`, F9 not followed). The panel then offered Update rather than Check for updates (finding, todo): the operator's check at 21:08:40 ran Update, a size probe with nothing to download. Remove: `legendary eos-overlay remove -y`, `EOS Overlay removed` 21:08:48 (C11), `EOS Overlay removal refused` 0 (C12). Operator: the panel read installed after the install and not installed after the remove.
 
 ### 5. Network-down capture (D-04)
 expected: With Epic signed in, the operator turns the network off, runs the one command `pnpm capture:legendary -- --case network-down` in a terminal, turns the network on again and replies "done", and the case `list-network-down` then reads `source: real` in its `meta.json` and is classified as the offline failure; the network is off for that one command only.
-result: [pending — owed, D-32a]
+result: pass — 2026-12-11T03:43Z, no build: the operator turned the network off, ran the one command, turned it on and replied done; `list-network-down` `meta.json` reads `source: real`, `owedLive: false`, `stderr.networkFailure` 1, exit `login failed` (the offline failure); transcripts test 3 of 3 ok; commit `81c7cd1281`; the classify goldens read the real capture from `db0b192fdf` with unchanged answers.
 
 ### 6. Capture title confirmed (D-02)
 expected: The operator confirms the default capture title recorded in `CAPTURE_TITLE.json` and 91-04's SUMMARY, or names another small free title; if another, the lifecycle captures are re-run for it with `pnpm capture:legendary -- --list` naming the case ids, then `pnpm exec jest --runTestsByPath src/backend/__tests__/legendaryFixtureRedaction.test.ts` and `cd src-tauri && cargo test -p gamelib-legendary --test transcripts` are re-run and pass.
-result: [pending — owed, D-32a]
+result: pass — 2026-12-11T03:14Z: the operator confirmed N1 Our Free World Demo (`a65a0afe57db4cd1ae1d3f38e5c536a2`) as the capture title (D-33), so no capture was re-run.
 
 ## Run order
 
@@ -197,11 +207,35 @@ decides whether to restore.
 ## Summary
 
 total: 6
-passed: 0
-issues: 0
-pending: 6
+passed: 4
+issues: 2
+pending: 0
 skipped: 0
 blocked: 0
+
+Scored by plan 91.2-26 Task 3 on 2026-12-11. Items 2, 4, 5 and 6 pass; items 1 and 3 are issues (see `## Gaps`). Item 3's
+update half is blocked for N5 `none` inside the item (D-36) and is not counted as an item. STO-01 stays Pending. The gate
+record, with the D-51 measurement, is `91.2-VALIDATION.md` "## Gate (91.2)".
+
+Carried, and not holding STO-01: 91-UAT test 5 (the Windows host check) goes to Phase 99 (D-44); 91.2-23's old-folder delete
+guard (`knownInstalls`, refusing to delete a folder that holds another store's install) is proven only by replay with a
+scripted mover, and a live move over a folder holding a GOG install is a named Phase 99 live check (this gate touches only named
+titles).
+
+## Gaps
+
+- gap_id: G-91-1-D3D5
+  truth: "Item 1: gamelib.log carries the native-path lines for isLoggedIn, getUserInfo and getEpicGamesStatus (D-53)"
+  status: open
+  reason: "D3 and D5 count 0 in launches 1, 2 and 3: nothing in the app calls the isLoggedIn or getEpicGamesStatus channel, so 91.2-31's REACHABLE covered the emitter and registration but not a caller; D4 (getUserInfo) is present once per launch"
+  severity: major
+  test: 1
+- gap_id: G-91-3-LAUNCH
+  truth: "Item 3: Verify finishes with the game still launching, and Move leaves the game launching from the new folder"
+  status: open
+  reason: "N1 was not launched after Verify or after Move (the run order's step 4 lists no launch); Verify, Move and import pass on their literals"
+  severity: medium
+  test: 3
 
 ## Structural Reachability Review
 
@@ -403,11 +437,11 @@ backticks", counts only, never a path or a name beyond the title and appName alr
 | C12 | `EOS Overlay removal refused` (must be ABSENT in item 4's remove; the presence case logs, so absence is evidence) | `src-tauri/crates/gamelib-legendary/src/eos.rs:368-372` (Warning, logged whenever `confirmed != Some(&Value::Bool(true))`); the renderer sends the literal `true` (`src/frontend/screens/Settings/sections/StoreSettings/EosOverlay.tsx:201`) and the native handler `eos_remove` reads it (`src-tauri/src/legendary_native.rs:401-402`, handler `:422`) | `gamelib.log` as `[Legendary]` | REACHABLE |
 | C13 | `keychain-N.log`: zero SecurityAgent prompt events for a GameLib process in launch 1 (absence is evidence: the predicate can fail) | the operating system, not GameLib; the capture command in `## Evidence capture` is byte-identical to the 94 gate's (`94-HUMAN-UAT.md:488`) and the 85 and 86 gates' (`86-HUMAN-UAT.md:99`); the 86 gate recorded a real `displaying keychain prompt` in the 85 baseline launch (`86-HUMAN-UAT.md:247`) and the 94 gate's capture on the signed v0.15.2 build is the later use (`94-HUMAN-UAT.md:441`, CONFIRMED) | `$S/keychain-1.log` (`/usr/bin/log stream`) | REACHABLE |
 | C14 | `store frame rejected` and `refused a store write:` (each must be ABSENT; both presence cases log) | `src-tauri/src/store_dispatch.rs:460` (`WARN: store frame rejected: <reason>`, through `shell_log` wired at `:772`) and `src-tauri/src/store_native.rs:423` (`WARN: native <channel> refused a store write: <kind>`, `shell_log_detail`) | `gamelib.log` as `[Shell]` | REACHABLE |
-| D1 | `legendary library mirror: full frame sent` (Info; exactly one after the sidecar READY line, item 1's first launch) | `src-tauri/crates/gamelib-legendary/src/mirror.rs:62` (`FULL_FRAME_LOG`) and `:399-409` (the writer); trigger: the shell on READY, `src-tauri/src/sidecar.rs:450`, then `src-tauri/src/legendary_dispatch.rs:654-663`, then `mirror::resend_full` (`mirror.rs:473-483`) | `gamelib.log` as `[Legendary]` | REACHABLE as amended (the line carries `rev=<n> games=<n>` after the words, counts only; "exactly one" holds for an idle library: a second full frame is logged only if the 64-frame queue overflows into a resend-full, `mirror.rs:320-323`, or the sidecar sends READY again, so the gate scans for lines after the READY line and reads a second as a finding, not a defect of the count) |
+| D1 | `legendary library mirror: full frame sent` (Info; exactly one after the sidecar READY line, item 1's first launch) | `src-tauri/crates/gamelib-legendary/src/mirror.rs:62` (`FULL_FRAME_LOG`) and `:399-409` (the writer); trigger: the shell on READY, `src-tauri/src/sidecar.rs:450`, then `src-tauri/src/legendary_dispatch.rs:654-663`, then `mirror::resend_full` (`mirror.rs:473-483`) | `gamelib.log` as `[Legendary]` | REACHABLE as amended (the line carries `rev=<n> games=<n>` after the words, counts only; "exactly one" holds for an idle library: a second full frame is logged only if the 64-frame queue overflows into a resend-full, `mirror.rs:320-323`, or the sidecar sends READY again, so the gate scans for lines after the READY line and reads a second as a finding, not a defect of the count). Re-checked at `db0b192fdf` (91.2-26 Task 3), because the D-39 rebuild's `8e72dc74a3` touched `mirror.rs`: `FULL_FRAME_LOG` now `:63`, the writer `:408`, `resend_full` `:478`, the trigger `legendary_dispatch.rs:661`; the row holds |
 | D2 | `legendary library mirror: snapshot timeout` (must be ABSENT in item 1's first launch; the sibling presence cases are the same line with `error` and `malformed`) | `src/backend/storeManagers/legendary/mirror/LegendaryLibraryMirror.ts:272` (`logInfo`, the answer word is appended; `LEGENDARY_LIBRARY_PULL_BOUND_MS` is 5000 at `:245`), run at boot by `src/backend/sidecar/bootstrap.ts:2447` (`hydrateLegendaryLibraryMirror`) and answered by the Rust op `legendary_library_snapshot` (`src-tauri/src/legendary_dispatch.rs:570-571`); surviving TypeScript, not Rust | the sidecar's `logInfo` as a `kind:"log"` frame (`src-tauri/src/sidecar.rs:379-391`) into `gamelib.log` as `[Legendary]` | REACHABLE (absence is evidence: the timeout case logs) |
-| D3 | `isLoggedIn answered on the native path` (Info, once per boot) | `src-tauri/src/legendary_native.rs:31` (`IS_LOGGED_IN_NOTE`), logged by `noting_first_answer` at `:45-60` (the call at `:56`); handler `is_logged_in` at `:86`, registered at `src-tauri/src/native_router.rs:741`; the sidecar registers no `isLoggedIn` handler (`src/backend/sidecar/runnerAuthFlowRegistration.ts:9-10`) | `gamelib.log` as `[Legendary]` | REACHABLE |
+| D3 | `isLoggedIn answered on the native path` (Info, once per boot) | `src-tauri/src/legendary_native.rs:31` (`IS_LOGGED_IN_NOTE`), logged by `noting_first_answer` at `:45-60` (the call at `:56`); handler `is_logged_in` at `:86`, registered at `src-tauri/src/native_router.rs:741`; the sidecar registers no `isLoggedIn` handler (`src/backend/sidecar/runnerAuthFlowRegistration.ts:9-10`) | `gamelib.log` as `[Legendary]` | REACHABLE (gate, 91.2-26 Task 3: absent in every launch, because no caller invokes the channel; gap G-91-1-D3D5) |
 | D4 | `getUserInfo answered on the native path` (Info, once per boot, after a successful answer; a signed-out account answers `null`, which still counts) | `src-tauri/src/legendary_native.rs:32` (`GET_USER_INFO_NOTE`), same helper; handler `get_user_info` at `:135`, registered at `native_router.rs:746`; the sidecar leaves it unregistered (`src/backend/sidecar/settingsFlowRegistration.ts:39` and `:252`) | `gamelib.log` as `[Legendary]` | REACHABLE |
-| D5 | `getEpicGamesStatus answered on the native path` (Info, once per boot, after a successful answer) | `src-tauri/src/legendary_native.rs:33` (`GET_EPIC_GAMES_STATUS_NOTE`), same helper; handler `get_epic_games_status` at `:177`, registered at `native_router.rs:749`; the sidecar leaves it unregistered (`runnerAuthFlowRegistration.ts:9-10`) | `gamelib.log` as `[Legendary]` | REACHABLE |
+| D5 | `getEpicGamesStatus answered on the native path` (Info, once per boot, after a successful answer) | `src-tauri/src/legendary_native.rs:33` (`GET_EPIC_GAMES_STATUS_NOTE`), same helper; handler `get_epic_games_status` at `:177`, registered at `native_router.rs:749`; the sidecar leaves it unregistered (`runnerAuthFlowRegistration.ts:9-10`) | `gamelib.log` as `[Legendary]` | REACHABLE (gate, 91.2-26 Task 3: absent in every launch, because no caller invokes the channel; gap G-91-1-D3D5) |
 
 The Required-literal rows an item scores: item 1 scores C13, C14, D1 to D5 and C1 (the resumed install's progress line); item 2 scores C1, C2
 and C7; item 3 scores C4, C5 and C6 (C3 is not scored while N5 is `none`); item 4 scores C8, C9, C10, C11 and C12.

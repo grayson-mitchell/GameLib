@@ -1,0 +1,26 @@
+---
+created: 2026-12-11T09:30:00.000Z
+title: "isGameAvailable and getPlaytimeFromRunner are invoked with an empty app name at boot, leaving unhandled rejections"
+area: frontend
+files:
+  - src/frontend/hooks/constants.ts:125-130 (handleNonAvailableGames calls isGameAvailable with the appName it is given)
+  - src/common/types/ipc/sidecarInternal.ts (the appName schema that rejects the empty string)
+severity: medium
+platform: any
+ready: code
+---
+
+## Problem
+
+Seen in the 91.2-26 live gate on the signed v0.15.5 build (2026-12-11). Every boot logs 4x
+`[sidecarRpc] IPC_INVALID_ARGS kind=invoke channel=isGameAvailable paths=0.appName codes=too_small` and 4 frontend
+`unhandled-rejection IpcValidationError` lines (launch 2 at 20:38:35, launch 3 at 20:44:54). Launch 3 also logged
+`channel=getPlaytimeFromRunner paths=1 codes=too_small` 2x at 20:45:13 and 2x at 20:46:13 (beside `legendary info Rosemallow`),
+and once `kind=send channel=storeMirrorEvent paths=0.key codes=too_small` at 20:45:13. The dev build of the same session
+showed the same 4 isGameAvailable lines; v0.15.3 and v0.15.4 (no Epic titles loaded) did not, so the caller is likely an Epic
+library entry whose app name reaches the renderer empty.
+
+## Fix
+
+Find which entries carry an empty app name (Epic library or third-party entries from the Rust mirror), stop the calls at the
+caller, and catch the rejection so a bad entry cannot leave an unhandled rejection.
