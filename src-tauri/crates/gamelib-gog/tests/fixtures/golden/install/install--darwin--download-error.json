@@ -1,0 +1,187 @@
+{
+  "family": "install",
+  "case": "install--darwin--download-error",
+  "platform": "darwin",
+  "entry": "GOGGame.install",
+  "input": {
+    "platformToInstall": "Mac",
+    "installLanguage": "en-US"
+  },
+  "reply": [
+    {
+      "source": "synthetic",
+      "chunks": [
+        {
+          "pipe": "stdout",
+          "text": "{\"access_token\":\"<TOKEN>\",\"expires_in\":3600,\"token_type\":\"bearer\",\"scope\":\"\",\"session_id\":\"<TOKEN>\",\"refresh_token\":\"<TOKEN>\",\"user_id\":\"<USER_ID>\",\"loginType\":0}\n"
+        }
+      ],
+      "exit": {
+        "code": 0,
+        "signal": null
+      }
+    },
+    {
+      "source": "synthetic",
+      "chunks": [
+        {
+          "pipe": "stderr",
+          "text": "disk full"
+        }
+      ],
+      "exit": {
+        "code": 1,
+        "signal": null
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "--auth-config-path",
+        "<HOME>/Library/Application Support/GameLib/gog_store/auth.json",
+        "auth"
+      ],
+      "runner": {
+        "name": "gog",
+        "bin": "gogdl",
+        "dir": "<BIN>/<ARCH>/darwin/gogdl",
+        "logPrefix": "Gog"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "gog"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "streamId": "<STREAM>",
+      "observe": true,
+      "env": [
+        [
+          "GOGDL_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "logSanitizer": "gogAuth",
+      "abortId": "gogdl-get-credentials",
+      "skipErrorHandler": true
+    },
+    {
+      "commandParts": [
+        "--auth-config-path",
+        "<HOME>/Library/Application Support/GameLib/gog_store/auth.json",
+        "download",
+        "1313144493",
+        "--platform",
+        "osx",
+        "--path",
+        "<HOME>/Games",
+        "--support",
+        "<CONFIG>/heroic_gogdl/gog-support/1313144493",
+        "--skip-dlcs",
+        "--lang",
+        "en-US"
+      ],
+      "runner": {
+        "name": "gog",
+        "bin": "gogdl",
+        "dir": "<BIN>/<ARCH>/darwin/gogdl",
+        "logPrefix": "Gog"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "game",
+            "appName": "1313144493",
+            "runner": "gog",
+            "type": "install"
+          },
+          "disabled": false,
+          "rotate": true
+        },
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "gog"
+          },
+          "disabled": false,
+          "rotate": false
+        }
+      ],
+      "streamId": "<STREAM>",
+      "observe": true,
+      "env": [
+        [
+          "GOGDL_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "logMessagePrefix": "Installing 1313144493",
+      "abortId": "1313144493"
+    }
+  ],
+  "delivered": [
+    [
+      "{\"access_token\":\"<TOKEN>\",\"expires_in\":3600,\"token_type\":\"bearer\",\"scope\":\"\",\"session_id\":\"<TOKEN>\",\"refresh_token\":\"<TOKEN>\",\"user_id\":\"<USER_ID>\",\"loginType\":0}\n"
+    ],
+    [
+      "disk full"
+    ]
+  ],
+  "result": {
+    "returned": {
+      "status": "error",
+      "error": "Process exited with code 1"
+    },
+    "execResults": [
+      {
+        "stdout": "{\"access_token\":\"<TOKEN>\",\"expires_in\":3600,\"token_type\":\"bearer\",\"scope\":\"\",\"session_id\":\"<TOKEN>\",\"refresh_token\":\"<TOKEN>\",\"user_id\":\"<USER_ID>\",\"loginType\":0}",
+        "stderr": "",
+        "fullCommand": "<REDACTED_BY_RUST>"
+      },
+      {
+        "stdout": "",
+        "stderr": "Process exited with code 1",
+        "fullCommand": "<REDACTED_BY_RUST>",
+        "error": "Process exited with code 1"
+      }
+    ]
+  },
+  "rust": [],
+  "http": [],
+  "threw": null,
+  "replyNote": "synthetic reply (D-05)",
+  "spawns": [],
+  "processRuns": [],
+  "wine": [],
+  "dialogs": [],
+  "notifications": [],
+  "queue": [],
+  "statusUpdates": [],
+  "bus": [],
+  "logs": [
+    {
+      "step": 2,
+      "level": "error",
+      "prefix": "Gog",
+      "text": "Failed to install GOG game  1313144493: Process exited with code 1"
+    }
+  ],
+  "storeWrites": [],
+  "installed": {
+    "before": [],
+    "after": []
+  },
+  "disk": {
+    "install": [],
+    "gogdlConfig": []
+  },
+  "timeline": [
+    "runner auth",
+    "runner download"
+  ]
+}

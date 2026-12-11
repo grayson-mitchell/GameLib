@@ -1,0 +1,111 @@
+{
+  "family": "install",
+  "case": "setup--darwin--engine-refused",
+  "platform": "darwin",
+  "entry": "setup",
+  "input": {
+    "engine": "refused"
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": {
+      "failedElevatedSteps": 0
+    },
+    "execResults": []
+  },
+  "rust": [
+    [
+      "engine_launch_select",
+      [
+        {
+          "runner": "gog",
+          "appName": "1313144493",
+          "title": "Capture Title",
+          "installPath": "<HOME>/Games/Some Game",
+          "platform": "windows",
+          "isNative": false,
+          "settings": {},
+          "offline": false,
+          "purpose": "setup"
+        }
+      ]
+    ]
+  ],
+  "http": [],
+  "threw": null,
+  "replyNote": "synthetic engine step answer (D-05)",
+  "spawns": [],
+  "processRuns": [],
+  "wine": [],
+  "dialogs": [],
+  "notifications": [],
+  "queue": [],
+  "statusUpdates": [],
+  "bus": [],
+  "logs": [
+    {
+      "step": 0,
+      "level": "info",
+      "prefix": "Backend",
+      "text": "Engine: engine-1 no usable engine"
+    },
+    {
+      "step": 0,
+      "level": "warning",
+      "prefix": "Gog",
+      "text": "Setup: no usable engine for Capture Title skipping setup"
+    }
+  ],
+  "storeWrites": [],
+  "installed": {
+    "before": [
+      {
+        "platform": "windows",
+        "executable": "",
+        "install_path": "<HOME>/Games/Some Game",
+        "install_size": "1 GB",
+        "is_dlc": false,
+        "version": "1.0",
+        "appName": "1313144493",
+        "installedDLCs": [],
+        "language": "en-US",
+        "buildId": "42",
+        "versionEtag": "",
+        "pinnedVersion": false
+      }
+    ],
+    "after": [
+      {
+        "platform": "windows",
+        "executable": "",
+        "install_path": "<HOME>/Games/Some Game",
+        "install_size": "1 GB",
+        "is_dlc": false,
+        "version": "1.0",
+        "appName": "1313144493",
+        "installedDLCs": [],
+        "language": "en-US",
+        "buildId": "42",
+        "versionEtag": "",
+        "pinnedVersion": false
+      }
+    ]
+  },
+  "disk": {
+    "install": [
+      {
+        "path": "Some Game/game.exe",
+        "bytes": 1
+      }
+    ],
+    "gogdlConfig": [
+      {
+        "path": "manifests/1313144493",
+        "bytes": 121
+      }
+    ]
+  },
+  "timeline": []
+}

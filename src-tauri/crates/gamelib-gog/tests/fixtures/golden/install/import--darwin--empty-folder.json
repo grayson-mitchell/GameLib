@@ -1,0 +1,106 @@
+{
+  "family": "install",
+  "case": "import--darwin--empty-folder",
+  "platform": "darwin",
+  "entry": "GOGGame.importGame",
+  "input": {
+    "folderPath": "<HOME>/imports/Capture Title"
+  },
+  "reply": [
+    {
+      "source": "real",
+      "transcript": "import-empty-folder",
+      "fragment": "recorded",
+      "crlf": false,
+      "exit": {
+        "code": 1,
+        "signal": null
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "--auth-config-path",
+        "<HOME>/Library/Application Support/GameLib/gog_store/auth.json",
+        "import",
+        "<HOME>/imports/Capture Title"
+      ],
+      "runner": {
+        "name": "gog",
+        "bin": "gogdl",
+        "dir": "<BIN>/<ARCH>/darwin/gogdl",
+        "logPrefix": "Gog"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "gog"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "env": [
+        [
+          "GOGDL_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "logMessagePrefix": "Importing 1769415595",
+      "abortId": "1769415595"
+    }
+  ],
+  "delivered": [
+    []
+  ],
+  "result": {
+    "returned": {
+      "stdout": "",
+      "stderr": "Process exited with code 1",
+      "fullCommand": "<REDACTED_BY_RUST>",
+      "error": "Process exited with code 1"
+    },
+    "execResults": [
+      {
+        "stdout": "",
+        "stderr": "Process exited with code 1",
+        "fullCommand": "<REDACTED_BY_RUST>",
+        "error": "Process exited with code 1"
+      }
+    ]
+  },
+  "rust": [],
+  "http": [],
+  "threw": null,
+  "replyNote": "real transcript of 92-05 / 92-07",
+  "spawns": [],
+  "processRuns": [],
+  "wine": [],
+  "dialogs": [],
+  "notifications": [],
+  "queue": [],
+  "statusUpdates": [],
+  "bus": [],
+  "logs": [
+    {
+      "step": 1,
+      "level": "error",
+      "prefix": "Gog",
+      "text": "Failed to import 1769415595: Process exited with code 1"
+    }
+  ],
+  "storeWrites": [],
+  "installed": {
+    "before": [],
+    "after": []
+  },
+  "disk": {
+    "install": [],
+    "gogdlConfig": []
+  },
+  "timeline": [
+    "runner import"
+  ]
+}

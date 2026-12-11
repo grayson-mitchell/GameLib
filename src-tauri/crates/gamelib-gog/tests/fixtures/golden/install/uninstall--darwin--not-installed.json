@@ -1,0 +1,39 @@
+{
+  "family": "install",
+  "case": "uninstall--darwin--not-installed",
+  "platform": "darwin",
+  "entry": "GOGGame.uninstall",
+  "input": {
+    "shouldRemovePrefix": false
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": null,
+    "execResults": []
+  },
+  "rust": [],
+  "http": [],
+  "threw": "Error: Game isn't installed",
+  "replyNote": "no installed record",
+  "spawns": [],
+  "processRuns": [],
+  "wine": [],
+  "dialogs": [],
+  "notifications": [],
+  "queue": [],
+  "statusUpdates": [],
+  "bus": [],
+  "logs": [],
+  "storeWrites": [],
+  "installed": {
+    "before": [],
+    "after": []
+  },
+  "disk": {
+    "install": [],
+    "gogdlConfig": []
+  },
+  "timeline": []
+}

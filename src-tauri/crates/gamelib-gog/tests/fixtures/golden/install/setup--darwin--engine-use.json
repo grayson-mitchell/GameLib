@@ -1,0 +1,236 @@
+{
+  "family": "install",
+  "case": "setup--darwin--engine-use",
+  "platform": "darwin",
+  "entry": "setup",
+  "input": {
+    "engine": "use"
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": {
+      "failedElevatedSteps": 0
+    },
+    "execResults": []
+  },
+  "rust": [
+    [
+      "engine_launch_select",
+      [
+        {
+          "runner": "gog",
+          "appName": "1313144493",
+          "title": "Capture Title",
+          "installPath": "<HOME>/Games/Some Game",
+          "platform": "windows",
+          "isNative": false,
+          "settings": {},
+          "offline": false,
+          "purpose": "setup"
+        }
+      ]
+    ],
+    [
+      "engine_launch_settings_get",
+      [
+        {
+          "key": "engine-1",
+          "stored": {}
+        }
+      ]
+    ],
+    [
+      "engine_launch_end",
+      [
+        {
+          "key": "engine-1"
+        }
+      ]
+    ]
+  ],
+  "http": [],
+  "threw": null,
+  "replyNote": "synthetic engine step answer (D-05)",
+  "spawns": [],
+  "processRuns": [],
+  "wine": [
+    {
+      "call": "verifyWinePrefix"
+    },
+    {
+      "call": "getWinePath",
+      "path": "<CONFIG>/heroic_gogdl/gog-support/1313144493",
+      "answer": "Z:<CONFIG>\\heroic_gogdl\\gog-support\\1313144493"
+    },
+    {
+      "call": "getWinePath",
+      "path": "<HOME>/Games/Some Game",
+      "answer": "Z:<HOME>\\Games\\Some Game"
+    },
+    {
+      "call": "runWineCommand",
+      "commandParts": [
+        "<TOOLS>/redist/gog/__redist/ISI/scriptinterpreter.exe",
+        "/VERYSILENT",
+        "/DIR=Z:<HOME>\\Games\\Some Game",
+        "/Language=English",
+        "/LANG=English",
+        "/ProductId=1313144493",
+        "/galaxyclient",
+        "/buildId=42",
+        "/versionName=1.0",
+        "/lang-code=en-US",
+        "/supportDir=Z:<CONFIG>\\heroic_gogdl\\gog-support\\1313144493",
+        "/nodesktopshorctut",
+        "/nodesktopshortcut"
+      ],
+      "wait": false,
+      "protonVerb": "run",
+      "gameInstallPath": "<HOME>/Games/Some Game",
+      "skipPrefixCheckIKnowWhatImDoing": true,
+      "startFolder": "<HOME>/Games/Some Game",
+      "gameSettingsWine": null
+    },
+    {
+      "call": "runWineCommand",
+      "commandParts": [
+        "<TOOLS>/redist/gog/MSVC2017\\setup.exe",
+        "/q"
+      ],
+      "startFolder": "<TOOLS>/redist/gog",
+      "wait": false,
+      "protonVerb": "run",
+      "skipPrefixCheckIKnowWhatImDoing": true,
+      "gameInstallPath": "<HOME>/Games/Some Game",
+      "gameSettingsWine": null
+    },
+    {
+      "call": "runWineCommand",
+      "commandParts": [
+        "<TOOLS>/redist/gog/MSVC2017_x64\\setup.exe",
+        "/q"
+      ],
+      "startFolder": "<TOOLS>/redist/gog",
+      "wait": false,
+      "protonVerb": "run",
+      "skipPrefixCheckIKnowWhatImDoing": true,
+      "gameInstallPath": "<HOME>/Games/Some Game",
+      "gameSettingsWine": null
+    }
+  ],
+  "dialogs": [],
+  "notifications": [],
+  "queue": [],
+  "statusUpdates": [
+    {
+      "channel": "gameStatusUpdate",
+      "appName": "1313144493",
+      "runner": "gog",
+      "status": "redist",
+      "context": "GOG"
+    },
+    {
+      "channel": "gameStatusUpdate",
+      "appName": "1313144493",
+      "runner": "gog",
+      "status": "redist",
+      "context": "MSVC2017"
+    },
+    {
+      "channel": "gameStatusUpdate",
+      "appName": "1313144493",
+      "runner": "gog",
+      "status": "redist",
+      "context": "MSVC2017_x64"
+    }
+  ],
+  "bus": [],
+  "logs": [
+    {
+      "step": 0,
+      "level": "info",
+      "prefix": "Backend",
+      "text": "Engine: engine-1 using the engine"
+    },
+    {
+      "step": 5,
+      "level": "info",
+      "prefix": "Gog",
+      "text": "SETUP: Installing redist MSVC2017"
+    },
+    {
+      "step": 7,
+      "level": "info",
+      "prefix": "Gog",
+      "text": "SETUP: Installing redist MSVC2017_x64"
+    },
+    {
+      "step": 9,
+      "level": "info",
+      "prefix": "Gog",
+      "text": "Setup: Finished"
+    }
+  ],
+  "storeWrites": [],
+  "installed": {
+    "before": [
+      {
+        "platform": "windows",
+        "executable": "",
+        "install_path": "<HOME>/Games/Some Game",
+        "install_size": "1 GB",
+        "is_dlc": false,
+        "version": "1.0",
+        "appName": "1313144493",
+        "installedDLCs": [],
+        "language": "en-US",
+        "buildId": "42",
+        "versionEtag": "",
+        "pinnedVersion": false
+      }
+    ],
+    "after": [
+      {
+        "platform": "windows",
+        "executable": "",
+        "install_path": "<HOME>/Games/Some Game",
+        "install_size": "1 GB",
+        "is_dlc": false,
+        "version": "1.0",
+        "appName": "1313144493",
+        "installedDLCs": [],
+        "language": "en-US",
+        "buildId": "42",
+        "versionEtag": "",
+        "pinnedVersion": false
+      }
+    ]
+  },
+  "disk": {
+    "install": [
+      {
+        "path": "Some Game/game.exe",
+        "bytes": 1
+      }
+    ],
+    "gogdlConfig": [
+      {
+        "path": "manifests/1313144493",
+        "bytes": 121
+      }
+    ]
+  },
+  "timeline": [
+    "launcher.verifyWinePrefix",
+    "wine getWinePath",
+    "wine getWinePath",
+    "frontend gameStatusUpdate redist",
+    "wine runWineCommand",
+    "frontend gameStatusUpdate redist",
+    "wine runWineCommand",
+    "frontend gameStatusUpdate redist",
+    "wine runWineCommand"
+  ]
+}

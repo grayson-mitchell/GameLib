@@ -1,0 +1,140 @@
+{
+  "family": "install",
+  "case": "setup--win32--redists-skipped-direct",
+  "platform": "win32",
+  "entry": "setup",
+  "input": {
+    "hostPath": "posix",
+    "installRedist": false,
+    "spawnCodes": [
+      0
+    ]
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": {
+      "failedElevatedSteps": 0
+    },
+    "execResults": []
+  },
+  "rust": [],
+  "http": [],
+  "threw": null,
+  "replyNote": "synthetic elevated launch and dialog answers (D-05)",
+  "spawns": [
+    {
+      "command": "powershell",
+      "args": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "Start-Process -FilePath '<TOOLS>/redist/gog/__redist/ISI/scriptinterpreter.exe' -ArgumentList '/VERYSILENT','\"/DIR=<HOME>/Games/Some Game\"','/Language=English','/LANG=English','/ProductId=1313144493','/galaxyclient','/buildId=42','/versionName=1.0','/lang-code=en-US','/supportDir=<CONFIG>/heroic_gogdl/gog-support/1313144493','/nodesktopshorctut','/nodesktopshortcut' -WorkingDirectory '<HOME>/Games/Some Game' -Verb RunAs -Wait"
+      ],
+      "options": {
+        "windowsHide": true,
+        "cwd": "<HOME>/Games/Some Game"
+      },
+      "code": 0
+    }
+  ],
+  "processRuns": [],
+  "wine": [],
+  "dialogs": [],
+  "notifications": [
+    {
+      "title": "gamelib:notify.gog.setupElevation.title",
+      "body": "gamelib:notify.gog.setupElevation.body",
+      "throws": false
+    }
+  ],
+  "queue": [],
+  "statusUpdates": [
+    {
+      "channel": "gameStatusUpdate",
+      "appName": "1313144493",
+      "runner": "gog",
+      "status": "redist",
+      "context": "GOG"
+    },
+    {
+      "channel": "gameStatusUpdate",
+      "appName": "1313144493",
+      "runner": "gog",
+      "status": "redist",
+      "context": "GOG"
+    }
+  ],
+  "bus": [],
+  "logs": [
+    {
+      "step": 1,
+      "level": "info",
+      "prefix": "Gog",
+      "text": "Setup: Finished"
+    },
+    {
+      "step": 4,
+      "level": "info",
+      "prefix": "Gog",
+      "text": "Running elevated <TOOLS>/redist/gog/__redist/ISI/scriptinterpreter.exe /VERYSILENT /DIR=<HOME>/Games/Some Game /Language=English /LANG=English /ProductId=1313144493 /galaxyclient /buildId=42 /versionName=1.0 /lang-code=en-US /supportDir=<CONFIG>/heroic_gogdl/gog-support/1313144493 /nodesktopshorctut /nodesktopshortcut"
+    }
+  ],
+  "storeWrites": [],
+  "installed": {
+    "before": [
+      {
+        "platform": "windows",
+        "executable": "",
+        "install_path": "<HOME>/Games/Some Game",
+        "install_size": "1 GB",
+        "is_dlc": false,
+        "version": "1.0",
+        "appName": "1313144493",
+        "installedDLCs": [],
+        "language": "en-US",
+        "buildId": "42",
+        "versionEtag": "",
+        "pinnedVersion": false
+      }
+    ],
+    "after": [
+      {
+        "platform": "windows",
+        "executable": "",
+        "install_path": "<HOME>/Games/Some Game",
+        "install_size": "1 GB",
+        "is_dlc": false,
+        "version": "1.0",
+        "appName": "1313144493",
+        "installedDLCs": [],
+        "language": "en-US",
+        "buildId": "42",
+        "versionEtag": "",
+        "pinnedVersion": false
+      }
+    ]
+  },
+  "disk": {
+    "install": [
+      {
+        "path": "Some Game/game.exe",
+        "bytes": 1
+      }
+    ],
+    "gogdlConfig": [
+      {
+        "path": "manifests/1313144493",
+        "bytes": 121
+      }
+    ]
+  },
+  "timeline": [
+    "frontend gameStatusUpdate redist",
+    "frontend gameStatusUpdate redist",
+    "notification gamelib:notify.gog.setupElevation.title",
+    "gap:3000",
+    "spawnAsync powershell"
+  ]
+}

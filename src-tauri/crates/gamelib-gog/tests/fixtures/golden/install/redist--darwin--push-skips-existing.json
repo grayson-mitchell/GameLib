@@ -1,0 +1,48 @@
+{
+  "family": "install",
+  "case": "redist--darwin--push-skips-existing",
+  "platform": "darwin",
+  "entry": "redist",
+  "input": {
+    "quirk": "c: the redist push is not awaited",
+    "queued": [
+      "gog-redist"
+    ]
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": null,
+    "execResults": []
+  },
+  "rust": [],
+  "http": [],
+  "threw": null,
+  "replyNote": "no gogdl answer: the element is GameLib's",
+  "spawns": [],
+  "processRuns": [],
+  "wine": [],
+  "dialogs": [],
+  "notifications": [],
+  "queue": [
+    {
+      "call": "getQueueInformation"
+    }
+  ],
+  "statusUpdates": [],
+  "bus": [],
+  "logs": [],
+  "storeWrites": [],
+  "installed": {
+    "before": [],
+    "after": []
+  },
+  "disk": {
+    "install": [],
+    "gogdlConfig": []
+  },
+  "timeline": [
+    "queue getQueueInformation"
+  ]
+}

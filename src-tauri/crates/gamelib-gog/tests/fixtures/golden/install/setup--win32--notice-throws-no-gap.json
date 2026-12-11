@@ -1,0 +1,192 @@
+{
+  "family": "install",
+  "case": "setup--win32--notice-throws-no-gap",
+  "platform": "win32",
+  "entry": "setup",
+  "input": {
+    "hostPath": "posix",
+    "noticeThrows": true
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": {
+      "failedElevatedSteps": 0
+    },
+    "execResults": []
+  },
+  "rust": [],
+  "http": [],
+  "threw": null,
+  "replyNote": "synthetic elevated launch and dialog answers (D-05)",
+  "spawns": [
+    {
+      "command": "powershell",
+      "args": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "Start-Process -FilePath 'powershell.exe' -ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand','<ENCODED>' -WindowStyle Hidden -Verb RunAs -Wait"
+      ],
+      "options": {
+        "windowsHide": true
+      },
+      "script": [
+        "Start-Process -FilePath '<TOOLS>/redist/gog/__redist/ISI/scriptinterpreter.exe' -ArgumentList '/VERYSILENT','\"/DIR=<HOME>/Games/Some Game\"','/Language=English','/LANG=English','/ProductId=1313144493','/galaxyclient','/buildId=42','/versionName=1.0','/lang-code=en-US','/supportDir=<CONFIG>/heroic_gogdl/gog-support/1313144493','/nodesktopshorctut','/nodesktopshortcut' -WorkingDirectory '<HOME>/Games/Some Game' -Wait",
+        "Start-Process -FilePath '<TOOLS>/redist/gog/MSVC2017\\setup.exe' -ArgumentList '/q' -WorkingDirectory '<TOOLS>/redist/gog' -Wait",
+        "Start-Process -FilePath '<TOOLS>/redist/gog/MSVC2017_x64\\setup.exe' -ArgumentList '/q' -WorkingDirectory '<TOOLS>/redist/gog' -Wait"
+      ],
+      "code": 0
+    }
+  ],
+  "processRuns": [],
+  "wine": [],
+  "dialogs": [],
+  "notifications": [
+    {
+      "title": "gamelib:notify.gog.setupElevation.title",
+      "body": "gamelib:notify.gog.setupElevation.body",
+      "throws": true
+    }
+  ],
+  "queue": [],
+  "statusUpdates": [
+    {
+      "channel": "gameStatusUpdate",
+      "appName": "1313144493",
+      "runner": "gog",
+      "status": "redist",
+      "context": "GOG"
+    },
+    {
+      "channel": "gameStatusUpdate",
+      "appName": "1313144493",
+      "runner": "gog",
+      "status": "redist",
+      "context": "MSVC2017"
+    },
+    {
+      "channel": "gameStatusUpdate",
+      "appName": "1313144493",
+      "runner": "gog",
+      "status": "redist",
+      "context": "MSVC2017_x64"
+    },
+    {
+      "channel": "gameStatusUpdate",
+      "appName": "1313144493",
+      "runner": "gog",
+      "status": "redist",
+      "context": "GOG"
+    }
+  ],
+  "bus": [],
+  "logs": [
+    {
+      "step": 1,
+      "level": "info",
+      "prefix": "Gog",
+      "text": "SETUP: Installing redist MSVC2017"
+    },
+    {
+      "step": 2,
+      "level": "info",
+      "prefix": "Gog",
+      "text": "SETUP: Installing redist MSVC2017_x64"
+    },
+    {
+      "step": 3,
+      "level": "info",
+      "prefix": "Gog",
+      "text": "Setup: Finished"
+    },
+    {
+      "step": 5,
+      "level": "warning",
+      "prefix": "Gog",
+      "text": "Setup permission notice was not shown: notification failed"
+    },
+    {
+      "step": 5,
+      "level": "info",
+      "prefix": "Gog",
+      "text": "Running elevated <TOOLS>/redist/gog/__redist/ISI/scriptinterpreter.exe /VERYSILENT /DIR=<HOME>/Games/Some Game /Language=English /LANG=English /ProductId=1313144493 /galaxyclient /buildId=42 /versionName=1.0 /lang-code=en-US /supportDir=<CONFIG>/heroic_gogdl/gog-support/1313144493 /nodesktopshorctut /nodesktopshortcut"
+    },
+    {
+      "step": 5,
+      "level": "info",
+      "prefix": "Gog",
+      "text": "Running elevated <TOOLS>/redist/gog/MSVC2017\\setup.exe /q"
+    },
+    {
+      "step": 5,
+      "level": "info",
+      "prefix": "Gog",
+      "text": "Running elevated <TOOLS>/redist/gog/MSVC2017_x64\\setup.exe /q"
+    },
+    {
+      "step": 5,
+      "level": "info",
+      "prefix": "Gog",
+      "text": "Running 3 elevated steps under one prompt"
+    }
+  ],
+  "storeWrites": [],
+  "installed": {
+    "before": [
+      {
+        "platform": "windows",
+        "executable": "",
+        "install_path": "<HOME>/Games/Some Game",
+        "install_size": "1 GB",
+        "is_dlc": false,
+        "version": "1.0",
+        "appName": "1313144493",
+        "installedDLCs": [],
+        "language": "en-US",
+        "buildId": "42",
+        "versionEtag": "",
+        "pinnedVersion": false
+      }
+    ],
+    "after": [
+      {
+        "platform": "windows",
+        "executable": "",
+        "install_path": "<HOME>/Games/Some Game",
+        "install_size": "1 GB",
+        "is_dlc": false,
+        "version": "1.0",
+        "appName": "1313144493",
+        "installedDLCs": [],
+        "language": "en-US",
+        "buildId": "42",
+        "versionEtag": "",
+        "pinnedVersion": false
+      }
+    ]
+  },
+  "disk": {
+    "install": [
+      {
+        "path": "Some Game/game.exe",
+        "bytes": 1
+      }
+    ],
+    "gogdlConfig": [
+      {
+        "path": "manifests/1313144493",
+        "bytes": 121
+      }
+    ]
+  },
+  "timeline": [
+    "frontend gameStatusUpdate redist",
+    "frontend gameStatusUpdate redist",
+    "frontend gameStatusUpdate redist",
+    "frontend gameStatusUpdate redist",
+    "notification gamelib:notify.gog.setupElevation.title",
+    "spawnAsync powershell"
+  ]
+}

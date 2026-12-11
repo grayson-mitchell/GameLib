@@ -57,9 +57,11 @@ const FIXTURES_ROOT = join(
  * 92-06 and 92-08 .. 92-10 then added their goldens (336 files at 92-07's start), and 92-07 adds `CAPTURE_TITLE.json` and
  * the three `install-capture-title` cases (6 files): 343 in all. The rest of 92-07's lifecycle adds nine more real or
  * synthetic cases with their twins (54 files), `recorded/real/builds-capture-title` (2 files) and
- * `layouts/uninstall-capture-title.json`: 401 in all. A half-scanned tree fails. Later plans raise it.
+ * `layouts/uninstall-capture-title.json`: 401 in all. 92-11 adds the `golden/parsers` (105 cases), `golden/elevation` (11) and
+ * `golden/install` (72) goldens with their manifests and `deltas.json`: 595 in all, the measured tree. A half-scanned tree
+ * fails. Later plans raise it.
  */
-const FILES_FLOOR = 401
+const FILES_FLOOR = 595
 
 const PLACEHOLDER = /^<[A-Za-z_ ]+>$/
 const isPlaceholder = (value: string): boolean => PLACEHOLDER.test(value)

@@ -1,0 +1,108 @@
+{
+  "family": "install",
+  "case": "import--darwin--unparsable",
+  "platform": "darwin",
+  "entry": "GOGGame.importGame",
+  "input": {
+    "folderPath": "<HOME>/imports/Capture Title"
+  },
+  "reply": [
+    {
+      "source": "synthetic",
+      "chunks": [
+        {
+          "pipe": "stdout",
+          "text": "not json"
+        }
+      ],
+      "exit": {
+        "code": 0,
+        "signal": null
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "--auth-config-path",
+        "<HOME>/Library/Application Support/GameLib/gog_store/auth.json",
+        "import",
+        "<HOME>/imports/Capture Title"
+      ],
+      "runner": {
+        "name": "gog",
+        "bin": "gogdl",
+        "dir": "<BIN>/<ARCH>/darwin/gogdl",
+        "logPrefix": "Gog"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "gog"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "env": [
+        [
+          "GOGDL_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "logMessagePrefix": "Importing 1313144493",
+      "abortId": "1313144493"
+    }
+  ],
+  "delivered": [
+    []
+  ],
+  "result": {
+    "returned": {
+      "stdout": "not json",
+      "stderr": "",
+      "fullCommand": "<REDACTED_BY_RUST>",
+      "error": "Failed to import 1313144493: could not parse gogdl import output: Unexpected token 'o', \"not json\" is not valid JSON"
+    },
+    "execResults": [
+      {
+        "stdout": "not json",
+        "stderr": "",
+        "fullCommand": "<REDACTED_BY_RUST>"
+      }
+    ]
+  },
+  "rust": [],
+  "http": [],
+  "threw": null,
+  "replyNote": "synthetic reply (D-05)",
+  "spawns": [],
+  "processRuns": [],
+  "wine": [],
+  "dialogs": [],
+  "notifications": [],
+  "queue": [],
+  "statusUpdates": [],
+  "bus": [],
+  "logs": [
+    {
+      "step": 1,
+      "level": "error",
+      "prefix": "Gog",
+      "text": "Failed to import 1313144493: could not parse gogdl import output: Unexpected token 'o', \"not json\" is not valid JSON"
+    }
+  ],
+  "storeWrites": [],
+  "installed": {
+    "before": [],
+    "after": []
+  },
+  "disk": {
+    "install": [],
+    "gogdlConfig": []
+  },
+  "timeline": [
+    "runner import"
+  ]
+}
