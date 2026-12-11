@@ -78,8 +78,11 @@ function violations(
  * 1 non-test backend file (`steam/engine/fallbackBottleCall.ts`), leaving 401. On main, 407 -> 406 at Phase 91.2 plan
  * 91.2-14 (2026-12-10), which deleted the Epic TypeScript. Both apply after the merge of main into phase/95
  * (2026-12-11), measured on the merged tree: the census walk reads 384 and the 66.1/66.3 walk 383, so 383.
+ * 383 -> 378 at Phase 96.3 (2026-12-12): plans 96.3-15/16/17 deleted the bottled-Steam TypeScript (bottleProcessMonitor,
+ * bottledSteam, bridgeBottleReap, provisionBottle, setupDownloads, setupPayloadMemory, uninstallBottle); measured, the
+ * census walk reads 378.
  */
-const BACKEND_FILES_FLOOR = 383
+const BACKEND_FILES_FLOOR = 378
 
 describe('module-state census is zero outside the sanctioned list (D-66.4-02)', () => {
   const current = ceilings.census()
@@ -90,7 +93,7 @@ describe('module-state census is zero outside the sanctioned list (D-66.4-02)', 
       current.backendFiles,
       BACKEND_FILES_FLOOR
     )
-    expect(current.backendFiles).toBeGreaterThanOrEqual(383)
+    expect(current.backendFiles).toBeGreaterThanOrEqual(378)
   })
 
   describe('cannot pass vacuously (D-05)', () => {

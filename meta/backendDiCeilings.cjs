@@ -90,7 +90,9 @@ const SKIP_PATHS = ['src/backend/testUtils']
 // -> 383 at the merge of main into phase/95 (2026-12-11): both sides' deletions apply. Measured on the merged tree: the
 // census walk reads 384 and the 66.1/66.3 nonTestSources walk 383 (91.2-14 deleted more than the 1 its note above
 // counts). The floor tracks the tree the deletions shrank; it is not lowered to turn a run green.
-const DEFAULT_MIN_BACKEND_FILES = 383
+// 383 -> 378 at Phase 96.3 (2026-12-12): plans 96.3-15/16/17 deleted 7 non-test backend files (the bottled-Steam
+// TypeScript Rust replaced); measured, the census walk reads 378.
+const DEFAULT_MIN_BACKEND_FILES = 378
 const DEFAULT_MIN_SRC_FILES = 1765
 
 const SECTIONS = ['childProcess', 'jestMock']
