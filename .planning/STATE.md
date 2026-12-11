@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "96.2"
 current_phase_name: Bridge launch session in Rust
 status: executing
-stopped_at: Completed 96.2-16-PLAN.md
-last_updated: "2026-12-11T00:17:22.685Z"
+stopped_at: Completed 96.2-17-PLAN.md
+last_updated: "2026-12-11T00:33:03.461Z"
 last_activity: 2026-12-11
 last_activity_desc: Phase 96.2 execution started
-state_head: 281592f79bdff35f2e5fa8ec99b4a0ef7044371d
+state_head: "0b25f0911c4fae53eb91af18ee884b0048040244"
 progress:
   total_phases: 37
   completed_phases: 26
   total_plans: 632
-  completed_plans: 618
+  completed_plans: 619
   percent: 70
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 96.2 (Bridge launch session in Rust) — EXECUTING
-Plan: 17 of 23
+Plan: 18 of 23
 Status: Ready to execute
 Last activity: 2026-12-11 — Phase 96.2 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 70%)
@@ -871,6 +871,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 96.2 P14 | 1h | 3 tasks | 9 files |
 | Phase 96.2 P15 | 25min | 3 tasks | 3 files |
 | Phase 96.2 P16 | 75min | 3 tasks | 19 files |
+| Phase 96.2 P17 | 30min | 2 tasks | 16 files |
 
 ## Accumulated Context
 
@@ -2082,6 +2083,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 96.2]: 96.2-14: the session event reactions live in a per-launch table on SteamGameSessionState; a replaced launch's generation is a floor so a superseded session's late events are ignored; a new residue schedule shape holds the 97 files
 - [Phase 96.2]: 96.2-15: the launch payload builder takes withoutSteam args and overlay shim lines as parts that set their own arm flags; an absent, null or empty installRoot all send installRoot: null
 - [Phase 96.2]: 96.2-16: fireBridgeWineLaunch is the 97 head over one steambridge_launch call; the limited notice runs after the op answers (Q1 delta); selectLaunchEngine (Q3) and maybeNotifyBridgeLimited are retagged 97; the launch_flow recorder retired with its goldens KEPT
+- [Phase 96.2]: 96.2-17: the launch secret leaves the ensure reply at the serializer (EnsureAnswer::to_json), not in ensure_op; the redist shim and narrower were deleted with their only caller; containedWrite.ts and a slim bridgeConfig.ts (BRIDGE_CONFIG_FILENAME) survive for their importers
 
 ### Pending Todos
 
@@ -2535,8 +2537,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-11T00:17:06.691Z
-Stopped at: Completed 96.2-16-PLAN.md
+Last session: 2026-12-11T00:32:46.776Z
+Stopped at: Completed 96.2-17-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
