@@ -999,18 +999,15 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'steambridgeHelperStop',
     file: `${SESSION_DIR}/bridgeShims.ts`,
     channel: 'RUST_STEAMBRIDGE_HELPER_STOP',
-    why: "stops one app's native helper in Rust; the fired launch deadline (bridge/bridgeLaunchNotices.ts) and stopBridgeSession (bridge/bridgeStopProbe.ts) call it until the TS stop and deadline callers leave at the 96 family's cutover (96.4); the game-exit stop is the Rust session's since 96.2-16",
+    why: "stops one app's native helper in Rust; the fired launch deadline (bridge/bridgeLaunchNotices.ts) calls it until the TS deadline caller leaves at the 96 family's cutover (96.4); the game-exit stop is the Rust session's since 96.2-16, and the user's Stop is the session's since 96.2-18",
     deletedBy: 96.4
   },
   {
     shape: 'survivor',
     name: 'parseHelperStopReply',
     file: `${SESSION_DIR}/bridgeReplies.ts`,
-    why: 'narrows steambridge_helper_stop to { stopped }, reading a rejection or any other shape as a no-op stop with one word logged, so a stop never fails its path; the two stop sites read it until 96.4',
-    usedBy: [
-      `${STEAM_DIR}/bridge/bridgeLaunchNotices.ts`,
-      `${STEAM_DIR}/bridge/bridgeStopProbe.ts`
-    ],
+    why: 'narrows steambridge_helper_stop to { stopped }, reading a rejection or any other shape as a no-op stop with one word logged, so a stop never fails its path; the fired launch deadline reads it until 96.4',
+    usedBy: [`${STEAM_DIR}/bridge/bridgeLaunchNotices.ts`],
     deletedBy: 96.4
   },
   {
@@ -1086,7 +1083,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${SESSION_DIR}/bridgeShims.ts`,
     channel: 'RUST_STEAMBRIDGE_SESSION_STOP',
     why: "the user's Stop of one app's bridged session in Rust (the own-bottle stop, the helper, the flag and the monitors); stopBridgeSession is its one caller from 96.2-18, the router's one-call adapter until 98 cuts the router over",
-    wiredIn: '96.2-18',
+    usedBy: [`${STEAM_DIR}/bridge/bridgeStopProbe.ts`],
     deletedBy: 98
   },
   {
@@ -1094,7 +1091,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'parseSessionStopReply',
     file: `${SESSION_DIR}/bridgeReplies.ts`,
     why: 'narrows steambridge_session_stop to true only for { stopped: true }, so a rejection or an unreadable answer is never a session that ended; stopBridgeSession reads it from 96.2-18 until 98',
-    wiredIn: '96.2-18',
+    usedBy: [`${STEAM_DIR}/bridge/bridgeStopProbe.ts`],
     deletedBy: 98
   },
   // 96.1-08: the stop family's one shim (D-03). The four TS shapes ride one channel; each survivor adapter below carries its
@@ -1104,16 +1101,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'steambridgeBottleStop',
     file: `${SESSION_DIR}/bridgeShims.ts`,
     channel: 'RUST_STEAMBRIDGE_BOTTLE_STOP',
-    why: "the stop family of one app's own per-game bridge bottle in Rust (the guard, the wineserver choice, the kill and the reap); the four adapters in bridgeBottleLifecycle.ts call it for bridge/bridgeStopProbe.ts (stop) and bridge/bridgeLaunchNotices.ts (the deadline kill), which 96.2 ports, and for bridge/drm/bottleProcesses.ts, bridge/drm/drmLaunchSetup.ts and bridge/overlay/launchOverlay.ts (the end-of-session kills), which 97 ports",
+    why: "the stop family of one app's own per-game bridge bottle in Rust (the guard, the wineserver choice, the kill and the reap); the kill adapters in bridgeBottleLifecycle.ts call it for bridge/bridgeLaunchNotices.ts (the deadline kill), which 96.2 ports, and for bridge/drm/bottleProcesses.ts, bridge/drm/drmLaunchSetup.ts and bridge/overlay/launchOverlay.ts (the end-of-session kills), which 97 ports",
     deletedBy: 97
-  },
-  {
-    shape: 'survivor',
-    name: 'parseBottleStopReply',
-    file: `${SESSION_DIR}/bridgeReplies.ts`,
-    why: 'narrows steambridge_bottle_stop in stop mode to stopped, absent or refused (with its text), failing closed to a fixed refusal so an unreadable answer is never a stopped bottle; stopPerGameBridgeBottle reads it until 96.2',
-    usedBy: [`${STEAM_DIR}/bridgeBottleLifecycle.ts`],
-    deletedBy: 96.2
   },
   {
     shape: 'survivor',
@@ -1224,14 +1213,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: 'the discard of a bottle an aborted install created, as a thin adapter over steambridge_bottle_discard (its Rust twin is bottle::provision::discard); bridgeInstallDriver.ts is its one caller until 96.4 ports the install driver',
     usedBy: [`${STEAM_DIR}/bridgeInstallDriver.ts`],
     deletedBy: 96.4
-  },
-  {
-    shape: 'survivor',
-    name: 'stopPerGameBridgeBottle',
-    file: `${STEAM_DIR}/bridgeBottleLifecycle.ts`,
-    why: "the user's Stop of a bridged game's per-game bottle, as a thin adapter over steambridge_bottle_stop (the guard and the kill are Rust's); bridge/bridgeStopProbe.ts is its one caller until 96.2 ports the Stop path",
-    usedBy: [`${STEAM_DIR}/bridge/bridgeStopProbe.ts`],
-    deletedBy: 96.2
   },
   // 96.1-08: the exit settle's one shim and its survivors (D-03). The registry keeps its interface for the launch session and
   // the launch gate, both 96.2.

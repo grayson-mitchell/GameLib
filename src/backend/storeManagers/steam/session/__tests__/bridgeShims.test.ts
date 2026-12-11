@@ -334,7 +334,6 @@ describe('parseResolveLaunchExeReply (95-01)', () => {
       'parseBottleKilledReply',
       'parseBottleProvisionReply',
       'parseBottleSettleReply',
-      'parseBottleStopReply',
       'parseBridgeInstallReply',
       'parseBridgeUninstallReply',
       'parseBridgeUpdateReply',
@@ -968,38 +967,7 @@ describe('parsePlayHereReply (96-17)', () => {
   })
 })
 
-describe('the bottle stop and settle narrowers (96.1-08)', () => {
-  it('parseBottleStopReply reads the three outcomes and keeps Rust refusal text', () => {
-    expect(replies.parseBottleStopReply({ status: 'stopped' })).toEqual({
-      status: 'stopped'
-    })
-    expect(replies.parseBottleStopReply({ status: 'absent' })).toEqual({
-      status: 'absent'
-    })
-    expect(
-      replies.parseBottleStopReply({
-        status: 'refused',
-        error: 'Invalid appId'
-      })
-    ).toEqual({ status: 'refused', error: 'Invalid appId' })
-  })
-
-  it.each([
-    ['null', null],
-    ['an array', [{ status: 'stopped' }]],
-    ['an unknown status', { status: 'killed' }],
-    ['a refusal with no text', { status: 'refused' }],
-    ['a rejection', new Error('steambridge:not-ready')]
-  ])(
-    'parseBottleStopReply fails closed to the fixed refusal on %s',
-    (_l, raw) => {
-      expect(replies.parseBottleStopReply(raw)).toEqual({
-        status: 'refused',
-        error: 'Bottle stop answered unexpectedly'
-      })
-    }
-  )
-
+describe('the bottle kill and settle narrowers (96.1-08)', () => {
   it('parseBottleKilledReply is true only for exactly { killed: true }', () => {
     expect(replies.parseBottleKilledReply({ killed: true })).toBe(true)
     for (const raw of [

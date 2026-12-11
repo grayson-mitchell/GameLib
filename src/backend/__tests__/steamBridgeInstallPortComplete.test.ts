@@ -148,7 +148,14 @@ const DELETED_ORACLE_RUNNERS: readonly string[] = [
   // 96.2-16: the launch_flow recorder, which drove the TS `launchBridgeGameBody` through its wine-launch tail. The tail is
   // the Rust launch op's now (the TS keeps the 97 head and one `steambridge_launch` call); the 56 `launch_flow` goldens stay
   // counted and KEPT (below) and `golden_launch_flow` replays them in `gamelib-steambridge`.
-  'src/backend/__tests__/oracle/steamBridgeLaunchFlow.oracle.test.ts'
+  'src/backend/__tests__/oracle/steamBridgeLaunchFlow.oracle.test.ts',
+  // 96.2-18: the session_monitor recorder and the rigs that drove it (`sessionRig.ts`, `launchRig.ts`, `bottleRig.ts`). The
+  // monitor and the Stop it recorded are the Rust session's; the 45 `session_monitor` goldens stay counted and KEPT (below)
+  // and `golden_session_monitor` replays them in `gamelib-steambridge`.
+  'src/backend/__tests__/oracle/steamBridgeSessionMonitor.oracle.test.ts',
+  'src/backend/testUtils/steamBridgeOracle/sessionRig.ts',
+  'src/backend/testUtils/steamBridgeOracle/launchRig.ts',
+  'src/backend/testUtils/steamBridgeOracle/bottleRig.ts'
 ]
 
 const DELETED: readonly string[] = [
@@ -379,6 +386,11 @@ const FORBIDDEN: readonly Forbidden[] = [
   },
   { name: 'steambridgeRedistInstall', re: /\bsteambridgeRedistInstall\b/ },
   { name: 'parseRedistInstallReply', re: /\bparseRedistInstallReply\b/ },
+  // 96.2-18: the TS per-game bottle stop adapter and its reply narrower. The user's Stop is the Rust session's
+  // (`steambridge_session_stop`), so `stopBridgeSession` sends one request and keeps no bottle stop of its own. A copy would be
+  // a second Stop path guarding and killing a bottle beside the session's. Word-bounded.
+  { name: 'stopPerGameBridgeBottle', re: /\bstopPerGameBridgeBottle\b/ },
+  { name: 'parseBottleStopReply', re: /\bparseBottleStopReply\b/ },
   // 96.1-08: the TS stop guard, the wineserver choice and its spawn helper (the stop family is Rust's `bottle::stop` behind
   // `steambridge_bottle_stop`; the four adapters in `bridgeBottleLifecycle.ts` send one request each). A copy would guard
   // and kill a bottle in TS beside the Rust op. Word-bounded, so the shim names and the adapters never match. No other
@@ -455,7 +467,7 @@ const KEPT = [
   `${GOLDEN}/bottle_lifecycle/MANIFEST.json`,
   // The launch_flow golden family (96-20, 96-21, 96-22): the bridged Play's launch body (`launchBridgeGameBody`) recorded from the TS after the helper cutover (its recorder, `steamBridgeLaunchFlow.oracle.test.ts`, retired in 96.2-16), replayed by the Rust launch op in `golden_launch_flow.rs`.
   `${GOLDEN}/launch_flow/MANIFEST.json`,
-  // The session_monitor golden family (96-23): the bridged session's process monitor and headless wineserver watch (`createBottleProcessMonitors`, kind `bridge`) recorded from the TS over a fake clock and a scripted `ps` listing, replayed by the 96.2 Rust monitor.
+  // The session_monitor golden family (96-23): the bridged session's process monitor and headless wineserver watch (`createBottleProcessMonitors`, kind `bridge`) recorded from the TS over a fake clock and a scripted `ps` listing (its recorder, `steamBridgeSessionMonitor.oracle.test.ts`, retired in 96.2-18), replayed by the Rust session monitor (`golden_session_monitor.rs`).
   `${GOLDEN}/session_monitor/MANIFEST.json`,
   // The install-root vectors (95.2-03): `resolveInstallRoot`'s cases, recorded from the TS and replayed by the crate's `install/root.rs`.
   `${CRATE}/tests/fixtures/install_root/vectors.json`,

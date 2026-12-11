@@ -1,6 +1,7 @@
 /**
- * The bridge's helper stops are Rust's (96-17): the fired launch deadline and `stopBridgeSession` each send one
- * `steambridge_helper_stop` `[{ appId }]`, and a rejection logs one word and lets the path go on. The DRM-mode launch's
+ * The bridge's helper stop is Rust's (96-17): the fired launch deadline sends one `steambridge_helper_stop` `[{ appId }]`,
+ * and a rejection logs one word and lets the path go on (the user's Stop is the session's since 96.2-18, tested in
+ * `bridge/__tests__/bridgeStopProbe.test.ts`). The DRM-mode launch's
  * other-session check is one `steambridge_other_session`: only a `playing` reading blocks, and it sends its own dialog.
  */
 import { readFileSync } from 'node:fs'
@@ -13,8 +14,7 @@ import * as logger from 'backend/logger'
 import type { SteamGameHandle } from '../router/steamGameHandle'
 
 jest.mock('../bridgeBottleLifecycle', () => ({
-  killBridgeBottleWineServer: () => Promise.resolve(),
-  stopPerGameBridgeBottle: () => Promise.resolve({ status: 'stopped' })
+  killBridgeBottleWineServer: () => Promise.resolve()
 }))
 jest.mock('../gameEngineDialogs', () => ({
   showEngineDialog: jest.fn()
@@ -29,7 +29,6 @@ jest.mock('backend/dialog/dialog', () => ({
 jest.mock('backend/utils', () => ({ sendGameStatusUpdate: jest.fn() }))
 
 import { onBridgeLaunchDeadline } from '../bridge/bridgeLaunchNotices'
-import { stopBridgeSession } from '../bridge/bridgeStopProbe'
 import { otherSessionBlocksDrmLaunch } from '../gameBridgeLaunch'
 
 const APP = '1297900'
@@ -37,7 +36,6 @@ const APP = '1297900'
 function handleAnswering(answer: (channel: string) => Promise<unknown>) {
   const calls: Array<{ channel: string; args: unknown[] }> = []
   const frames: Array<{ channel: string; payload: unknown }> = []
-  const record = { bottle: `GameLibSteamBridge-${APP}` }
   const handle = {
     appId: APP,
     getGameInfo: () => ({ title: 'Gothic 1 Remake' }),
@@ -48,11 +46,6 @@ function handleAnswering(answer: (channel: string) => Promise<unknown>) {
       },
       sendFrontendMessage: (channel: string, payload: unknown) => {
         frames.push({ channel, payload })
-      },
-      steamSession: {
-        gameSession: {
-          bridgeLaunchBottles: new Map([[APP, record]])
-        }
       },
       steamLaunchRuntime: {
         monitors: {
@@ -75,29 +68,6 @@ beforeEach(() => {
 })
 afterEach(() => {
   jest.restoreAllMocks()
-})
-
-describe('stopBridgeSession (96-17)', () => {
-  it('sends one steambridge_helper_stop for the app and ends the session', async () => {
-    const { handle, calls } = handleAnswering(() =>
-      Promise.resolve({ stopped: true })
-    )
-    await expect(stopBridgeSession(handle)).resolves.toBe(true)
-    expect(stops(calls)).toEqual([
-      { channel: RUST_STEAMBRIDGE_HELPER_STOP, args: [{ appId: APP }] }
-    ])
-  })
-
-  it('a rejected stop logs one word and the session still ends', async () => {
-    const { handle } = handleAnswering(() =>
-      Promise.reject(new Error('steambridge:not-ready'))
-    )
-    await expect(stopBridgeSession(handle)).resolves.toBe(true)
-    expect(JSON.stringify(warn.mock.calls)).toContain('steambridge:not-ready')
-    expect(
-      handle.deps.steamLaunchRuntime.monitors.stopBottleProcessMonitor
-    ).toHaveBeenCalledWith(APP)
-  })
 })
 
 describe('onBridgeLaunchDeadline (96-17)', () => {
@@ -172,11 +142,8 @@ describe('otherSessionBlocksDrmLaunch (96-17)', () => {
   })
 })
 
-describe('the two stop sites (96-17, Pitfall 6; 96.2-16 moved the game-exit stop into the Rust session)', () => {
-  const sites = [
-    '../bridge/bridgeLaunchNotices.ts',
-    '../bridge/bridgeStopProbe.ts'
-  ]
+describe('the stop site (96-17, Pitfall 6; 96.2-16 and 96.2-18 moved the game-exit and the user Stop into the Rust session)', () => {
+  const sites = ['../bridge/bridgeLaunchNotices.ts']
 
   it.each(sites)(
     '%s stops through Rust and never names the TS registry',

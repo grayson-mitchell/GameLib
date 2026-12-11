@@ -28,8 +28,7 @@ import {
 import {
   parseBottleDiscardReply,
   parseBottleKilledReply,
-  parseBottleProvisionReply,
-  parseBottleStopReply
+  parseBottleProvisionReply
 } from './session/bridgeReplies'
 
 /** SpawnDeps plus the config slice the shared-bottle guard reads (66.3-08). */
@@ -323,39 +322,9 @@ export async function killBridgeBottleWineServer(
 }
 
 /**
- * Stop-button counterpart of removePerGameBridgeBottle (quick 261024-urq): `wineserver -k` the game's OWN per-game bridge
- * bottle so a bridge-launched game actually ends. It stops; it never deletes. Per-game-only scope: the bottle is derived
- * from the numeric appId by Rust, never taken from TS. Its last caller is `bridge/bridgeStopProbe.ts` (96.2).
- */
-export async function stopPerGameBridgeBottle(
-  deps: BottleLifecycleDeps,
-  appId: string
-): Promise<
-  | { status: 'stopped' }
-  | { status: 'absent' }
-  | { status: 'refused'; error: string }
-> {
-  try {
-    return parseBottleStopReply(
-      await steambridgeBottleStop(deps, {
-        appId,
-        mode: 'stop',
-        facts: bridgeBottleFacts(deps, appId)
-      })
-    )
-  } catch (error) {
-    logWarning(
-      `stopPerGameBridgeBottle: the stop call rejected for appId "${appId}" (${rejectionWord(error)})`,
-      LogPrefix.Steam
-    )
-    return parseBottleStopReply(undefined)
-  }
-}
-
-/**
  * Quick 261027-nd3: ends the wineserver session of this appId's OWN per-game
  * bridge bottle so a Wine driver change takes effect (and so the game starts a
- * fresh session). Per-game-only for the same reason as stopPerGameBridgeBottle:
+ * fresh session). Per-game-only for the same reason as the per-game stop (Rust's, 96.2):
  * a shared-bottle game is never killed. Bounded by `timeoutMs`. Never throws;
  * resolves true only when a `wineserver -k` ran to completion. `engineHint` is
  * the CrossOver wineserver the caller knows (59-31 H2); Rust ignores an unusable

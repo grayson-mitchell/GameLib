@@ -412,37 +412,6 @@ export function parsePlayHereReply(raw: unknown): boolean {
   return isObj(raw) && raw.ok === true
 }
 
-/** What `steambridge_bottle_stop` answers in `stop` mode: the three outcomes the Stop path reads. */
-type BottleStopReply =
-  | { status: 'stopped' }
-  | { status: 'absent' }
-  | { status: 'refused'; error: string }
-
-/** What an unreadable stop reply, a rejection included, reads as: a fixed text, never a path. */
-const BOTTLE_STOP_BAD_REPLY = 'Bottle stop answered unexpectedly'
-
-/**
- * Narrows `steambridge_bottle_stop` in `stop` mode (96.1-08): `stopped`, `absent`, or `refused` with Rust's error text. Any
- * other shape, a rejection included, is `{ status: 'refused', error: 'Bottle stop answered unexpectedly' }`: an unreadable
- * answer is never read as a stopped bottle. A refusal with no text keeps the fixed text.
- */
-export function parseBottleStopReply(raw: unknown): BottleStopReply {
-  if (isObj(raw)) {
-    if (raw.status === 'stopped') return { status: 'stopped' }
-    if (raw.status === 'absent') return { status: 'absent' }
-    if (raw.status === 'refused') {
-      return {
-        status: 'refused',
-        error:
-          typeof raw.error === 'string' && raw.error.length > 0
-            ? raw.error
-            : BOTTLE_STOP_BAD_REPLY
-      }
-    }
-  }
-  return { status: 'refused', error: BOTTLE_STOP_BAD_REPLY }
-}
-
 /**
  * Narrows `steambridge_bottle_stop` in `kill`, `end` and `end-with` mode (96.1-08): `true` only for exactly `{ killed: true }`.
  * Everything else, a rejection included, is `false`: the three TS kills resolved `false` for "nothing ended", so an

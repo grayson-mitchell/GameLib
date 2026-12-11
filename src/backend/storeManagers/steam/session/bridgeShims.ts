@@ -42,13 +42,14 @@ import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 type OpArgs<C extends RustInvokeChannel> = RustInvokeArgsOf<C>[0]
 
 /**
- * The stop family of one app's own per-game bridge bottle in Rust (96.1-06; `steambridge_bottle_stop`): the four TS shapes
- * (`stopPerGameBridgeBottle`, `killBridgeBottleWineServer`, `endPerGameBridgeBottleSession` and
- * `endPerGameBridgeBottleSessionWith`) ride one channel, told apart by `mode`. `stop` answers `{ status, error? }`, the
- * other three `{ killed }`; `parseBottleStopReply` and `parseBottleKilledReply` narrow them. Callers until their phases
- * port: `bridge/bridgeStopProbe.ts` (stop) and `bridge/bridgeLaunchNotices.ts` (the deadline kill) in 96.2, and
- * `bridge/drm/bottleProcesses.ts`, `bridge/drm/drmLaunchSetup.ts` and `bridge/overlay/launchOverlay.ts` (the two
- * end-of-session kills) in 97, which is why the shim goes with 97.
+ * The stop family of one app's own per-game bridge bottle in Rust (96.1-06; `steambridge_bottle_stop`): the TS shapes
+ * (`killBridgeBottleWineServer`, `endPerGameBridgeBottleSession` and `endPerGameBridgeBottleSessionWith`) ride one
+ * channel, told apart by `mode`, and answer `{ killed }`; `parseBottleKilledReply` narrows it. The `stop` mode answers
+ * `{ status, error? }`; its one TS caller, `stopPerGameBridgeBottle`, left in 96.2-18 when the user's Stop became the
+ * session's (`steambridge_session_stop`), so only the crate's own session reads it. Callers until their phases port:
+ * `bridge/bridgeLaunchNotices.ts` (the deadline kill) in 96.2, and `bridge/drm/bottleProcesses.ts`,
+ * `bridge/drm/drmLaunchSetup.ts` and `bridge/overlay/launchOverlay.ts` (the two end-of-session kills) in 97, which is why
+ * the shim goes with 97.
  */
 export async function steambridgeBottleStop(
   rust: RustInvokeDeps,
@@ -205,8 +206,8 @@ export async function steambridgeVerify(
 
 /**
  * Stops one app's native helper in Rust (96-17; `steambridge_helper_stop`). Answers `{ stopped }`, false for an app with
- * no helper; `parseHelperStopReply` narrows it. The session's `onStopped`, the fired launch deadline and
- * `stopBridgeSession` call it until 96.4.
+ * no helper; `parseHelperStopReply` narrows it. The fired launch deadline calls it until 96.4; the game-exit stop and the
+ * user's Stop are the Rust session's.
  */
 export async function steambridgeHelperStop(
   rust: RustInvokeDeps,

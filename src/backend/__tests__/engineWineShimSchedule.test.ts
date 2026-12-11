@@ -288,12 +288,11 @@ const STATE_SHIM_IMPORTERS: readonly string[] = [
 ]
 /**
  * Every non-test importer of `enginewine/deadline.ts` (the check is per file, so every row of that file lists them all).
- * 96-26: `sessionRig.ts`, the 96-25 deadline and Stop recorder, imports the view to arm and read the deadline.
+ * 96.2-18: `sessionRig.ts`, the 96-25 deadline and Stop recorder (96-26 named it here), retired with the TS it recorded.
  */
 const DEADLINE_SHIM_IMPORTERS: readonly string[] = [
   'src/backend/sidecar/handlers.ts',
-  'src/backend/storeManagers/steam/engine/bridgeDeadline.ts',
-  'src/backend/testUtils/steamBridgeOracle/sessionRig.ts'
+  'src/backend/storeManagers/steam/engine/bridgeDeadline.ts'
 ]
 // 88.3-12: the importers of `launchrust/funnel.ts`, every one counted per file. The Launcher's `launchEventCallback` (in
 // `launchrust/launcher.ts` since 88.3-16) calls `launchRun`; the sidecar's `frontendReady` handler calls `announceReadoptedGames`.
@@ -690,8 +689,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
       'src/backend/storeManagers/steam/bridge/bridgeLaunchNotices.ts',
       'src/backend/storeManagers/steam/bridge/overlay/launchOverlay.ts',
       // 87-56c: the test transport empties the view per test.
-      // 96-26: the 96-25 deadline and Stop recorder arms the selection it records a deadline case with.
-      'src/backend/testUtils/steamBridgeOracle/sessionRig.ts',
+      // 96.2-18: the 96-25 deadline and Stop recorder (`sessionRig.ts`) retired with the TS it recorded.
       'src/backend/testUtils/testEngineTransport.ts'
     ],
     deletedBy: 96.4

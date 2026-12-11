@@ -108,11 +108,9 @@ const NOTICE_USERS = {
     `${STEAM_DIR}/gameBridgeLaunch.ts`
   ],
   selectLaunchEngine: [`${STEAM_DIR}/gameBridgeLaunch.ts`],
-  // 96-25: the session_monitor oracle's deadline rig drives the real fired-deadline callback (`sessionRig.ts`).
-  // 96.2-16: the launch's own deadline arm is the op's now, so only that rig names it.
-  onBridgeLaunchDeadline: [
-    'src/backend/testUtils/steamBridgeOracle/sessionRig.ts'
-  ]
+  // 96.2-16: the launch's own deadline arm is the op's now, and 96.2-18 retired the session_monitor oracle's rig
+  // (`sessionRig.ts`), the one other file that named it: no non-test file calls it until 96.2-20 deletes it.
+  onBridgeLaunchDeadline: []
 } satisfies Record<string, readonly string[]>
 /**
  * The phase that deletes each H6 notice row (default 96.4). `maybeNotifyBridgeLimited` and `selectLaunchEngine` are 97:
@@ -193,9 +191,7 @@ const HANDLE_USERS = [
   `${STEAM_DIR}/noticeSeq.ts`,
   // 90.2-24: the router class implements it.
   ROUTER,
-  `${STEAM_DIR}/uninstallBottle.ts`,
-  // 96-20: the launch_flow oracle's rig builds the scripted handle (type only).
-  'src/backend/testUtils/steamBridgeOracle/launchRig.ts'
+  `${STEAM_DIR}/uninstallBottle.ts`
 ] as const
 
 /**
@@ -382,6 +378,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
       from: `${STEAM_DIR}/gameLaunch.ts`,
       why,
       usedBy: NOTICE_USERS[name],
+      // 96.2-18: a row no non-test file calls any more is exported for its test until 96.2-20 deletes it.
+      ...(NOTICE_USERS[name].length === 0 ? { testSeam: true as const } : {}),
       deletedBy: NOTICE_DELETED_BY[name] ?? 96.4
     })
   ),
@@ -460,17 +458,18 @@ const SCHEDULE: readonly ScheduleRow[] = [
     })
   ),
   // D-04 (90.2-16): the bridge half of SteamGame.stop(); the router's stop calls it between Rust's before-bridge and
-  // after-bridge halves (90.2-24) until the bridge launch and bottle lifecycle port (96).
+  // after-bridge halves (90.2-24). 96.2-18 made it a one-call adapter over the Rust session's Stop (D-03) with the bottled
+  // monitor fallback (96.3's). Its last caller is the router, which phase 98 (`### Phase 98: Shell cutover`) cuts over, so
+  // the row is re-dated from 96.4 to 98.
   {
     shape: 'relocated',
     name: 'stopBridgeSession',
     file: `${BRIDGE_DIR}/bridgeStopProbe.ts`,
     from: `${STEAM_DIR}/games.ts`,
-    why: "the bridge-launched game's per-game bottle stop, helper and bottle process monitor, then a pending bottle or bridge launch monitor",
+    why: "the user's Stop of a bridged game as one steambridge_session_stop (the own-bottle stop, the helper, the flag and the monitors are Rust's), then a live bottled-Steam launch monitor",
     // 90.2-24: the router's stop, between Rust's before-bridge and after-bridge phases.
-    // 96-25: and the session_monitor oracle's Stop cases (`sessionRig.ts`).
-    usedBy: [ROUTER, 'src/backend/testUtils/steamBridgeOracle/sessionRig.ts'],
-    deletedBy: 96.4
+    usedBy: [ROUTER],
+    deletedBy: 98
   },
   // D-04 (90.2-19): the bottle-eligible branch of installRouteShell.ts's install(), lifted whole with its helpers. The
   // install shell calls it until the router's install member passes Rust's install_route answer (90.2-24); the bridge
@@ -1183,8 +1182,8 @@ interface RouterBranch {
   name: string
   /** Its repo-relative file. */
   file: string
-  /** The bridge phase that ports it away (95.1 to 95.3 shared-redist, install, update/verify/uninstall, 96 launch and bottle lifecycle, 97 DRM/overlay). */
-  deletedBy: 95.1 | 95.2 | 95.3 | 96 | 96.4 | 97
+  /** The bridge phase that ports it away (95.1 to 95.3 shared-redist, install, update/verify/uninstall, 96 launch and bottle lifecycle, 97 DRM/overlay, 98 the router's own cutover). */
+  deletedBy: 95.1 | 95.2 | 95.3 | 96 | 96.4 | 97 | 98
 }
 
 /**
@@ -1209,9 +1208,10 @@ const ROUTER_BRANCHES: readonly RouterBranch[] = [
     deletedBy: 97
   },
   {
+    // 96.2-18: re-dated 96.4 -> 98 with its schedule row (its last caller is the router, which 98 cuts over).
     name: 'stopBridgeSession',
     file: `${BRIDGE_DIR}/bridgeStopProbe.ts`,
-    deletedBy: 96.4
+    deletedBy: 98
   },
   {
     // 95.3-17: the update's bridge arm over the Rust op; it replaced `updateBridgeAnswer` (bridgeUpdateRoute.ts, deleted).
