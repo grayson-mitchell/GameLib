@@ -1,0 +1,89 @@
+{
+  "family": "library",
+  "case": "builds--darwin--token",
+  "platform": "darwin",
+  "entry": "GOGLibraryManager.getBuilds",
+  "input": {
+    "args": {
+      "appName": "1000000001",
+      "platform": "windows",
+      "accessToken": "<TOKEN>"
+    },
+    "seed": {}
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "total_count": 2,
+    "count": 2,
+    "items": [
+      {
+        "build_id": "1",
+        "os": "windows",
+        "branch": null,
+        "version_name": "1.0"
+      },
+      {
+        "build_id": "2",
+        "os": "windows",
+        "branch": "beta",
+        "version_name": "1.1"
+      }
+    ]
+  },
+  "rust": [],
+  "threw": null,
+  "replyNote": "synthetic answers (D-05)",
+  "timeline": [
+    "http GET content-system.gog.com/products/1000000001/os/windows/builds"
+  ],
+  "logs": [],
+  "http": [
+    {
+      "id": "ex-1",
+      "request": {
+        "method": "GET",
+        "url": "https://content-system.gog.com/products/1000000001/os/windows/builds?generation=2&_version=2",
+        "headers": {
+          "authorization": "REDACTED",
+          "user-agent": "GameLib/0.11.0 (+https://github.com/grayson-mitchell/GameLib)"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"total_count\":2,\"count\":2,\"items\":[{\"build_id\":\"1\",\"os\":\"windows\",\"branch\":null,\"version_name\":\"1.0\"},{\"build_id\":\"2\",\"os\":\"windows\",\"branch\":\"beta\",\"version_name\":\"1.1\"}]}"
+      },
+      "synthetic": true
+    }
+  ],
+  "sleeps": [],
+  "emits": [],
+  "runnerLog": [],
+  "store": {
+    "calls": [],
+    "before": {
+      "games": null,
+      "apiInfoCache": {},
+      "installInfo": {},
+      "installed": null,
+      "privateBranches": {}
+    },
+    "after": {
+      "games": null,
+      "apiInfoCache": {},
+      "installInfo": {},
+      "installed": null,
+      "privateBranches": {}
+    }
+  },
+  "memory": {
+    "library": [],
+    "installedGames": []
+  },
+  "disk": [],
+  "extra": {}
+}

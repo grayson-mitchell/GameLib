@@ -1,0 +1,57 @@
+{
+  "family": "library",
+  "case": "install-info--darwin--no-game-data",
+  "platform": "darwin",
+  "entry": "GOGLibraryManager.getInstallInfo",
+  "input": {
+    "args": {
+      "appName": "1000000001"
+    },
+    "seed": {
+      "library": []
+    }
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": null,
+  "rust": [],
+  "threw": null,
+  "replyNote": "no gogdl call is made: the library has no such game",
+  "timeline": [],
+  "logs": [
+    {
+      "step": 0,
+      "level": "error",
+      "prefix": "Gog",
+      "text": "Game data falsy in getInstallInfo"
+    }
+  ],
+  "http": [],
+  "sleeps": [],
+  "emits": [],
+  "runnerLog": [],
+  "store": {
+    "calls": [],
+    "before": {
+      "games": [],
+      "apiInfoCache": {},
+      "installInfo": {},
+      "installed": null,
+      "privateBranches": {}
+    },
+    "after": {
+      "games": [],
+      "apiInfoCache": {},
+      "installInfo": {},
+      "installed": null,
+      "privateBranches": {}
+    }
+  },
+  "memory": {
+    "library": [],
+    "installedGames": []
+  },
+  "disk": [],
+  "extra": {}
+}

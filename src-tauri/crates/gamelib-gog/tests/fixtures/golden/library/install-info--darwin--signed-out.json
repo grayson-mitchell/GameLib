@@ -1,0 +1,151 @@
+{
+  "family": "library",
+  "case": "install-info--darwin--signed-out",
+  "platform": "darwin",
+  "entry": "GOGLibraryManager.getInstallInfo",
+  "input": {
+    "args": {
+      "appName": "1000000001"
+    },
+    "seed": {
+      "library": [
+        {
+          "runner": "gog",
+          "developer": "Oracle Studio",
+          "app_name": "1000000001",
+          "art_cover": "https://images.gog.invalid/1000000001_logo.jpg",
+          "art_square": "https://images.gog.invalid/1000000001_square.jpg",
+          "art_background": "https://images.gog.invalid/1000000001_bg.webp",
+          "cloud_save_enabled": false,
+          "art_icon": "https://images.gog.invalid/1000000001_icon.jpg",
+          "extra": {
+            "about": {
+              "description": "Oracle Alpha summary",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "genres": [
+              "Indie"
+            ]
+          },
+          "folder_name": "",
+          "install": {
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "save_folder": "",
+          "title": "Oracle Alpha",
+          "canRunOffline": true,
+          "is_mac_native": false,
+          "is_linux_native": false
+        }
+      ],
+      "signedIn": false
+    }
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": null,
+  "rust": [],
+  "threw": null,
+  "replyNote": "no gogdl call is made: nobody is signed in",
+  "timeline": [],
+  "logs": [
+    {
+      "step": 0,
+      "level": "error",
+      "prefix": "Gog",
+      "text": "Not logged in, cannot get install info"
+    }
+  ],
+  "http": [],
+  "sleeps": [],
+  "emits": [],
+  "runnerLog": [],
+  "store": {
+    "calls": [],
+    "before": {
+      "games": [
+        {
+          "runner": "gog",
+          "developer": "Oracle Studio",
+          "app_name": "1000000001",
+          "art_cover": "https://images.gog.invalid/1000000001_logo.jpg",
+          "art_square": "https://images.gog.invalid/1000000001_square.jpg",
+          "art_background": "https://images.gog.invalid/1000000001_bg.webp",
+          "cloud_save_enabled": false,
+          "art_icon": "https://images.gog.invalid/1000000001_icon.jpg",
+          "extra": {
+            "about": {
+              "description": "Oracle Alpha summary",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "genres": [
+              "Indie"
+            ]
+          },
+          "folder_name": "",
+          "install": {
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "save_folder": "",
+          "title": "Oracle Alpha",
+          "canRunOffline": true,
+          "is_mac_native": false,
+          "is_linux_native": false
+        }
+      ],
+      "apiInfoCache": {},
+      "installInfo": {},
+      "installed": null,
+      "privateBranches": {}
+    },
+    "after": {
+      "games": [
+        {
+          "runner": "gog",
+          "developer": "Oracle Studio",
+          "app_name": "1000000001",
+          "art_cover": "https://images.gog.invalid/1000000001_logo.jpg",
+          "art_square": "https://images.gog.invalid/1000000001_square.jpg",
+          "art_background": "https://images.gog.invalid/1000000001_bg.webp",
+          "cloud_save_enabled": false,
+          "art_icon": "https://images.gog.invalid/1000000001_icon.jpg",
+          "extra": {
+            "about": {
+              "description": "Oracle Alpha summary",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "genres": [
+              "Indie"
+            ]
+          },
+          "folder_name": "",
+          "install": {
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "save_folder": "",
+          "title": "Oracle Alpha",
+          "canRunOffline": true,
+          "is_mac_native": false,
+          "is_linux_native": false
+        }
+      ],
+      "apiInfoCache": {},
+      "installInfo": {},
+      "installed": null,
+      "privateBranches": {}
+    }
+  },
+  "memory": {
+    "library": [],
+    "installedGames": []
+  },
+  "disk": [],
+  "extra": {}
+}

@@ -91,7 +91,7 @@ import type { GamesDBData, GogGameInfo } from 'common/types/gog'
 
 const FAMILY = 'library'
 /** The count of cases this file records; lowering the committed MANIFEST alone cannot weaken the guard. */
-const LIBRARY_FLOOR = 46
+const LIBRARY_FLOOR = 93
 
 /** The branch password every password case runs on; the golden holds `<TOKEN>` at its four sites. */
 const PASSWORD_SENTINEL = 'gamelib-oracle-branch-pw'
@@ -1839,11 +1839,1075 @@ const INIT_CASES: LibraryCase[] = [
   )
 ]
 
+// ---------------------------------------------------------------------------------------------
+// Install info
+// ---------------------------------------------------------------------------------------------
+
+/** A runner answer built in the test: the stdout (and optionally stderr) of one gogdl call. */
+const runnerAnswer = (
+  subcommand: string,
+  options: {
+    stdout?: string
+    stderr?: string
+    code?: number
+    argv?: string[]
+  } = {}
+): RunnerScriptStep => ({
+  subcommand,
+  ...(options.argv ? { argv: options.argv } : {}),
+  reply: {
+    source: 'synthetic',
+    chunks: [
+      ...(options.stdout === undefined
+        ? []
+        : [{ pipe: 'stdout' as const, text: options.stdout }]),
+      ...(options.stderr === undefined
+        ? []
+        : [{ pipe: 'stderr' as const, text: options.stderr }])
+    ],
+    exit: { code: options.code ?? 0, signal: null }
+  }
+})
+
+/** What `gogdl info` prints, with what a case changes. */
+const infoStdout = (overrides: Record<string, unknown> = {}): string =>
+  `${JSON.stringify({
+    size: {
+      '*': { download_size: 0, disk_size: 0 },
+      'en-US': { download_size: 1000, disk_size: 2000 }
+    },
+    dlcs: [],
+    buildId: '1',
+    languages: ['en-US'],
+    folder_name: 'Oracle Alpha',
+    dependencies: [],
+    versionEtag: '"etag-1"',
+    versionName: '1.0',
+    available_branches: [null],
+    builds: { total_count: 1, count: 1, items: [] },
+    ...overrides
+  })}\n`
+
+const LIBRARY_A: Seed = { library: [libraryOf(GAME_A)] }
+const INFO_NOTE = 'synthetic gogdl answer (D-05)'
+
+const installInfoCase = (
+  variant: string,
+  options: {
+    seed?: Seed
+    online?: boolean
+    appName?: string
+    platform?: string
+    options?: { branch?: string; build?: string }
+    note?: string
+    runner?: readonly RunnerScriptStep[]
+    http?: readonly HttpScriptStep[]
+    run?: LibraryCase['run']
+    entry?: string
+    /** The whole case id, for a case built from this one that belongs to another family of reads. */
+    id?: string
+  } = {}
+): LibraryCase => {
+  const appName = options.appName ?? GAME_A
+  return {
+    id: options.id ?? `install-info--darwin--${variant}`,
+    platform: 'darwin',
+    entry: options.entry ?? 'GOGLibraryManager.getInstallInfo',
+    args: {
+      appName,
+      ...(options.platform === undefined ? {} : { platform: options.platform }),
+      ...(options.options === undefined ? {} : { options: options.options })
+    },
+    seed: options.seed ?? LIBRARY_A,
+    online: options.online,
+    replyNote: options.note ?? INFO_NOTE,
+    runner: options.runner,
+    http: options.http,
+    run:
+      options.run ??
+      ((ctx) =>
+        ctx.gog.getInstallInfo(appName, options.platform, options.options))
+  }
+}
+
+const cachedInstallInfo = {
+  game: {
+    app_name: GAME_A,
+    title: 'Oracle Alpha',
+    launch_options: [],
+    owned_dlc: [],
+    version: '1.0',
+    branches: [null],
+    buildId: '1'
+  },
+  manifest: {
+    download_size: 1000,
+    disk_size: 2000,
+    perLangSize: { '*': { download_size: 0, disk_size: 0 } },
+    app_name: GAME_A,
+    languages: ['en-US'],
+    versionEtag: '"etag-1"',
+    dependencies: []
+  }
+}
+
+const realInfoStep = (
+  transcript: string,
+  appName: string,
+  os: string
+): RunnerScriptStep => ({
+  subcommand: 'info',
+  argv: [appName, os],
+  reply: { transcript }
+})
+
+const REAL_INFO_NOTE = (name: string): string =>
+  `the real 92-05 ${name} transcript of gogdl 1.3.0`
+
+const INSTALL_INFO_CASES: LibraryCase[] = [
+  installInfoCase('cache-hit', {
+    platform: 'windows',
+    seed: {
+      ...LIBRARY_A,
+      installInfo: { [`${GAME_A}_windows_null_undefined_`]: cachedInstallInfo }
+    },
+    note: 'no gogdl call is made: the answer is in the install-info cache'
+  }),
+  installInfoCase('offline-no-cache', {
+    online: false,
+    note: 'no gogdl call is made: the app is offline and nothing is cached'
+  }),
+  installInfoCase('offline-cached', {
+    online: false,
+    platform: 'windows',
+    seed: {
+      ...LIBRARY_A,
+      installInfo: { [`${GAME_A}_windows_null_undefined_`]: cachedInstallInfo }
+    },
+    note: 'no gogdl call is made: the cache is read before the online check'
+  }),
+  installInfoCase('signed-out', {
+    seed: { ...LIBRARY_A, signedIn: false },
+    note: 'no gogdl call is made: nobody is signed in'
+  }),
+  installInfoCase('no-game-data', {
+    seed: { library: [] },
+    note: 'no gogdl call is made: the library has no such game'
+  }),
+  installInfoCase('real-windows', {
+    appName: BLOODY_HELL,
+    platform: 'windows',
+    seed: {
+      library: [libraryEntry(BLOODY_HELL, 'Bloody Hell')]
+    },
+    note: REAL_INFO_NOTE('info-1542190742-windows'),
+    runner: [realInfoStep('info-1542190742-windows', BLOODY_HELL, 'windows')]
+  }),
+  installInfoCase('real-osx', {
+    appName: BALRUM,
+    platform: 'osx',
+    seed: { library: [libraryEntry(BALRUM, 'Balrum')] },
+    note: REAL_INFO_NOTE('info-1769415595-osx'),
+    runner: [realInfoStep('info-1769415595-osx', BALRUM, 'osx')]
+  }),
+  installInfoCase('unknown-app', {
+    appName: 'gamelibunknownapp',
+    platform: 'windows',
+    seed: { library: [libraryEntry('gamelibunknownapp', 'Unknown')] },
+    note: `${REAL_INFO_NOTE('info-unknown-app')}: it exits 1, so the call sees no stdout and no content-system message`,
+    runner: [realInfoStep('info-unknown-app', 'gamelibunknownapp', 'windows')]
+  }),
+  installInfoCase('no-content-system-api', {
+    platform: 'windows',
+    runner: [
+      runnerAnswer('info', {
+        stderr:
+          "[GENERIC DOWNLOAD_MANAGER] ERROR: Game doesn't support content system api, unable to proceed using platform windows\n"
+      })
+    ]
+  }),
+  installInfoCase('unparseable-stdout', {
+    platform: 'windows',
+    runner: [runnerAnswer('info', { stdout: 'not json\n' })]
+  }),
+  installInfoCase('not-in-library-refreshes', {
+    platform: 'windows',
+    seed: { library: [], memoryLibrary: [libraryOf(GAME_A)], installed: [] },
+    entry:
+      'GOGLibraryManager.getInstallInfo, then refresh() finds the game missing',
+    note: 'synthetic answers (D-05); the real auth-cached transcript. The game is only in the in-memory library, so the call refreshes, and the galaxy page is empty',
+    runner: [runnerAnswer('info', { stdout: infoStdout() }), AUTH_STEP],
+    http: [galaxyStep([])]
+  }),
+  installInfoCase('mac-alias-osx', {
+    platform: 'Mac',
+    runner: [runnerAnswer('info', { stdout: infoStdout(), argv: ['osx'] })]
+  }),
+  installInfoCase('branch-and-build', {
+    platform: 'windows',
+    options: { branch: 'beta', build: '4242' },
+    runner: [
+      runnerAnswer('info', {
+        stdout: infoStdout({ available_branches: [null, 'beta'] }),
+        argv: ['--branch', 'beta', '--build', '4242']
+      })
+    ]
+  }),
+  installInfoCase('private-branch-password', {
+    platform: 'windows',
+    seed: { ...LIBRARY_A, privateBranches: { [GAME_A]: '<TOKEN>' } },
+    note: `${INFO_NOTE}. Quirk (d): the password is in the argv and in the install-info key`,
+    runner: [
+      runnerAnswer('info', {
+        stdout: infoStdout(),
+        argv: ['--password', PASSWORD_SENTINEL]
+      })
+    ]
+  }),
+  installInfoCase('preferred-language', {
+    platform: 'windows',
+    seed: { ...LIBRARY_A, languages: ['de', 'en'] },
+    note: `${INFO_NOTE}. The renderer language is German, so the German depot sizes are used`,
+    runner: [
+      runnerAnswer('info', {
+        stdout: infoStdout({
+          size: {
+            '*': { download_size: 10, disk_size: 20 },
+            'en-US': { download_size: 100, disk_size: 200 },
+            'de-DE': { download_size: 300, disk_size: 400 }
+          },
+          languages: ['en-US', 'de-DE']
+        })
+      })
+    ]
+  })
+]
+
+// ---------------------------------------------------------------------------------------------
+// Updates, builds and branches
+// ---------------------------------------------------------------------------------------------
+
+const buildsUrlFor = (appName: string, os: string): string =>
+  `https://content-system.gog.com/products/${appName}/os/${os}/builds`
+const META_URL = 'https://cdn.gog.invalid/meta/current'
+const META_URL_TWO = 'https://cdn.gog.invalid/meta/mirror'
+
+const metaStep = (
+  url: string,
+  status: number,
+  etag?: string
+): HttpScriptStep => ({
+  method: 'GET',
+  url,
+  status,
+  headers: etag === undefined ? {} : { etag },
+  body: '{}',
+  synthetic: true
+})
+
+const metaItems = (...urls: string[]) => [
+  {
+    build_id: '1',
+    product_id: GAME_A,
+    os: 'windows',
+    branch: null,
+    generation: 2,
+    urls: urls.map((url) => ({ url, endpoint_name: 'cdn' }))
+  }
+]
+
+/** `listUpdateableGames` over one installed game. */
+const updateCase = (
+  variant: string,
+  options: {
+    installed?: Record<string, unknown>[]
+    online?: boolean
+    note?: string
+    runner?: readonly RunnerScriptStep[]
+    http?: readonly HttpScriptStep[]
+  }
+): LibraryCase => ({
+  id: `updates--darwin--${variant}`,
+  platform: 'darwin',
+  entry: 'GOGLibraryManager.listUpdateableGames',
+  args: {},
+  seed: { library: [libraryOf(GAME_A)], installed: options.installed ?? [] },
+  online: options.online,
+  replyNote: options.note ?? SYNTHETIC_NOTE,
+  runner: options.runner,
+  http: options.http,
+  run: (ctx) => {
+    ctx.gog.refreshInstalled()
+    return ctx.gog.listUpdateableGames()
+  }
+})
+
+const WINDOWS_A = installedEntry(GAME_A, FOLDER_A, 'windows', {
+  versionEtag: '"e1"'
+})
+
+const productsStep = (
+  appName: string,
+  body: unknown,
+  status = 200
+): HttpScriptStep =>
+  jsonStep('GET', `https://api.gog.com/products/${appName}`, body, { status })
+
+const installersBody = (
+  ...installers: Array<{ os: string; version: string; language: string }>
+) => ({ downloads: { installers } })
+
+/** The seeded state of a game whose pinned flag is flipped. */
+const pinnedProbe = (ctx: RunCtx) => ({
+  library:
+    ctx.profile.deps.gogRuntime.libraryState.library.get(GAME_A)?.install
+      .pinnedVersion,
+  installed:
+    ctx.profile.deps.gogRuntime.libraryState.installedGames.get(GAME_A)
+      ?.pinnedVersion,
+  pushed: ctx.profile.emits.length
+})
+
+const UPDATE_CASES: LibraryCase[] = [
+  updateCase('offline', { online: false, installed: [WINDOWS_A] }),
+  updateCase('pinned-skipped', {
+    installed: [{ ...WINDOWS_A, pinnedVersion: true }],
+    runner: [AUTH_STEP]
+  }),
+  updateCase('etag-200-new', {
+    installed: [WINDOWS_A],
+    runner: [AUTH_STEP],
+    http: [
+      jsonStep('GET', buildsUrlFor(GAME_A, 'windows'), {
+        total_count: 1,
+        count: 1,
+        items: metaItems(META_URL)
+      }),
+      metaStep(META_URL, 200, '"e2"')
+    ]
+  }),
+  updateCase('etag-304', {
+    installed: [WINDOWS_A],
+    runner: [AUTH_STEP],
+    http: [
+      jsonStep('GET', buildsUrlFor(GAME_A, 'windows'), {
+        total_count: 1,
+        count: 1,
+        items: metaItems(META_URL)
+      }),
+      metaStep(META_URL, 304, '"e1"')
+    ]
+  }),
+  updateCase('meta-url-fallback', {
+    installed: [WINDOWS_A],
+    runner: [AUTH_STEP],
+    http: [
+      jsonStep('GET', buildsUrlFor(GAME_A, 'windows'), {
+        total_count: 1,
+        count: 1,
+        items: metaItems(META_URL, META_URL_TWO)
+      }),
+      metaStep(META_URL, 500),
+      metaStep(META_URL_TWO, 200, '"e2"')
+    ]
+  }),
+  updateCase('cdn-error-is-304', {
+    installed: [WINDOWS_A],
+    runner: [AUTH_STEP],
+    http: [
+      jsonStep('GET', buildsUrlFor(GAME_A, 'windows'), {
+        total_count: 1,
+        count: 1,
+        items: metaItems(META_URL)
+      }),
+      { ...metaStep(META_URL, 0), networkError: true }
+    ],
+    note: 'synthetic answers (D-05). Every manifest url fails, and the call answers as if the manifest were unchanged'
+  }),
+  updateCase('linux-installer-current', {
+    installed: [installedEntry(GAME_A, FOLDER_A, 'linux', { version: '1.0' })],
+    runner: [AUTH_STEP],
+    http: [
+      productsStep(
+        GAME_A,
+        installersBody({ os: 'linux', version: '1.0', language: 'en-US' })
+      )
+    ]
+  }),
+  updateCase('linux-installer-new', {
+    installed: [installedEntry(GAME_A, FOLDER_A, 'linux', { version: '1.0' })],
+    runner: [AUTH_STEP],
+    http: [
+      productsStep(
+        GAME_A,
+        installersBody({ os: 'linux', version: '2.0', language: 'en-US' })
+      )
+    ]
+  }),
+  updateCase('linux-no-product-api', {
+    installed: [installedEntry(GAME_A, FOLDER_A, 'linux', { version: '1.0' })],
+    runner: [AUTH_STEP],
+    http: [productsStep(GAME_A, { error: 'oracle' }, 404)],
+    note: 'synthetic answers (D-05). Quirk (e): a linux install with no product-api answer is reported updateable'
+  })
+]
+
+const PINNED_CASE: LibraryCase = {
+  id: 'pinned-status--darwin',
+  platform: 'darwin',
+  entry: 'GOGLibraryManager.changeVersionPinnedStatus',
+  args: {
+    steps: [
+      { appName: 'unknown', status: true },
+      { appName: GAME_B, status: true },
+      { appName: GAME_A, status: true },
+      { appName: GAME_A, status: false }
+    ]
+  },
+  seed: {
+    library: [],
+    memoryLibrary: [
+      libraryOf(GAME_A, { install: INSTALLED_A, is_installed: true }),
+      libraryOf(GAME_B)
+    ],
+    installed: [INSTALLED_A]
+  },
+  replyNote:
+    'no gogdl call and no request is made: the flag is written to the library, the installed overlay and the installed store, and the game is pushed to the renderer',
+  run: async (ctx) => {
+    ctx.gog.refreshInstalled()
+    const out: unknown[] = []
+    for (const [appName, status] of [
+      ['unknown', true],
+      [GAME_B, true],
+      [GAME_A, true],
+      [GAME_A, false]
+    ] as const) {
+      ctx.step(`call changeVersionPinnedStatus ${appName} ${status}`)
+      ctx.gog.changeVersionPinnedStatus(appName, status)
+      out.push({ appName, status, after: pinnedProbe(ctx) })
+    }
+    return out
+  }
+}
+
+const BUILDS_BODY = {
+  total_count: 2,
+  count: 2,
+  items: [
+    { build_id: '1', os: 'windows', branch: null, version_name: '1.0' },
+    { build_id: '2', os: 'windows', branch: 'beta', version_name: '1.1' }
+  ]
+}
+
+const BUILD_CASES: LibraryCase[] = [
+  {
+    id: 'builds--darwin--token',
+    platform: 'darwin',
+    entry: 'GOGLibraryManager.getBuilds',
+    args: { appName: GAME_A, platform: 'windows', accessToken: '<TOKEN>' },
+    seed: {},
+    replyNote: SYNTHETIC_NOTE,
+    http: [jsonStep('GET', buildsUrlFor(GAME_A, 'windows'), BUILDS_BODY)],
+    run: async (ctx) =>
+      (await ctx.gog.getBuilds(GAME_A, 'windows', '<TOKEN>')).data
+  },
+  {
+    id: 'builds--darwin--password',
+    platform: 'darwin',
+    entry: 'GOGLibraryManager.getBuilds',
+    args: { appName: GAME_A, platform: 'windows' },
+    seed: { privateBranches: { [GAME_A]: '<TOKEN>' } },
+    replyNote: `${SYNTHETIC_NOTE}. Quirk (d): the branch password is in the builds url query, which the scripted HTTP records as REDACTED`,
+    http: [jsonStep('GET', buildsUrlFor(GAME_A, 'windows'), BUILDS_BODY)],
+    run: async (ctx) => (await ctx.gog.getBuilds(GAME_A, 'windows')).data
+  },
+  installInfoCase('from-info', {
+    id: 'branches--darwin--from-info',
+    platform: 'windows',
+    note: INFO_NOTE,
+    entry:
+      'GOGLibraryManager.getInstallInfo (the branches and builds it lists)',
+    runner: [
+      runnerAnswer('info', {
+        stdout: infoStdout({
+          available_branches: [null, 'beta', 'alpha'],
+          builds: {
+            total_count: 2,
+            count: 2,
+            items: BUILDS_BODY.items
+          }
+        })
+      })
+    ],
+    run: async (ctx) => {
+      const info = await ctx.gog.getInstallInfo(GAME_A, 'windows')
+      return {
+        branches: info?.game.branches ?? null,
+        builds: info?.manifest?.builds ?? null
+      }
+    }
+  })
+]
+
+/** What a password read shows: the password itself is never written to a golden. */
+const shownPassword = (value: string): string =>
+  value === PASSWORD_SENTINEL ? '<TOKEN>' : value
+
+const BRANCH_PASSWORD_CASE: LibraryCase = {
+  id: 'branch-password--darwin',
+  platform: 'darwin',
+  entry: 'GOGGame.getBranchPassword, GOGGame.setBranchPassword',
+  args: {
+    steps: [
+      { call: 'getBranchPassword' },
+      { call: 'setBranchPassword', password: '<TOKEN>' },
+      { call: 'getBranchPassword' },
+      { call: 'setBranchPassword', password: '' },
+      { call: 'getBranchPassword' }
+    ]
+  },
+  seed: {},
+  replyNote:
+    'no gogdl call and no request is made: the password store is read and written',
+  run: (ctx) => {
+    const game = ctx.profile.game(GAME_A)
+    const out: unknown[] = []
+    const get = (): void => {
+      ctx.step('call getBranchPassword')
+      out.push(shownPassword(game.getBranchPassword()))
+    }
+    const set = (password: string): void => {
+      ctx.step(
+        `call setBranchPassword ${password === '' ? '(empty)' : '<TOKEN>'}`
+      )
+      game.setBranchPassword(password)
+      out.push(null)
+    }
+    get()
+    set(PASSWORD_SENTINEL)
+    get()
+    set('')
+    get()
+    return Promise.resolve(out)
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Reads: native, launch options, executable, product api, linux installer languages
+// ---------------------------------------------------------------------------------------------
+
+/** A game installed under `<HOME>/Games/GameLib/<folder>` whose `goggame-<id>.info` holds `info`. */
+function gameWithInfo(
+  id: string,
+  folder: string,
+  platform: 'windows' | 'osx' | 'linux',
+  info: Record<string, unknown> | null
+): { entry: Record<string, unknown>; files: Record<string, unknown> } {
+  const install = installedEntry(id, folder, platform)
+  const dir =
+    platform === 'osx'
+      ? `<HOME>/Games/GameLib/${folder}/Contents/Resources`
+      : `<HOME>/Games/GameLib/${folder}`
+  return {
+    entry: libraryOf(id, { install, is_installed: true }),
+    files: info === null ? {} : { [`${dir}/goggame-${id}.info`]: info }
+  }
+}
+
+const readsCase = (
+  id: string,
+  platform: OraclePlatform,
+  options: {
+    entry: string
+    args: Record<string, unknown>
+    seed: Seed
+    note?: string
+    http?: readonly HttpScriptStep[]
+    run: LibraryCase['run']
+  }
+): LibraryCase => ({
+  id,
+  platform,
+  entry: options.entry,
+  args: options.args,
+  seed: options.seed,
+  replyNote:
+    options.note ??
+    'no gogdl call and no request is made: the answer is read from the library and the install folder',
+  http: options.http,
+  run: options.run
+})
+
+const GAME_C = '1000000003'
+const GAME_D = '1000000004'
+
+const isNativeCase = (platform: OraclePlatform): LibraryCase =>
+  readsCase(`is-native--${platform}`, platform, {
+    entry: 'GOGGame.isNative',
+    args: {
+      steps: [
+        { appName: GAME_A, installed: 'osx' },
+        { appName: GAME_B, installed: 'linux' },
+        { appName: GAME_C, installed: 'windows' },
+        { appName: GAME_D, installed: null }
+      ]
+    },
+    seed: {
+      memoryLibrary: [
+        libraryOf(GAME_A, { install: installedEntry(GAME_A, 'A', 'osx') }),
+        libraryOf(GAME_B, { install: installedEntry(GAME_B, 'B', 'linux') }),
+        libraryOf(GAME_C, { install: installedEntry(GAME_C, 'C', 'windows') }),
+        libraryOf(GAME_D, { install: {} })
+      ]
+    },
+    run: (ctx) => {
+      const out = [GAME_A, GAME_B, GAME_C, GAME_D].map((appName) => {
+        ctx.step(`call isNative ${appName}`)
+        return { appName, native: ctx.profile.game(appName).isNative() }
+      })
+      return Promise.resolve(out)
+    }
+  })
+
+const task = (
+  name: string,
+  extra: Record<string, unknown> = {}
+): Record<string, unknown> => ({
+  category: 'game',
+  isPrimary: false,
+  languages: ['*'],
+  name,
+  path: `${name}.exe`,
+  type: 'FileTask',
+  ...extra
+})
+
+const LAUNCH_ALPHA = gameWithInfo(GAME_A, 'Oracle Alpha.app', 'osx', {
+  name: 'Oracle Alpha',
+  playTasks: [
+    task('Play', { isPrimary: true }),
+    task('Safe Mode'),
+    task('Hidden', { isHidden: true }),
+    task('Manual', { category: 'document' }),
+    { type: 'URLTask', name: 'Support', link: 'https://example.invalid' }
+  ]
+})
+const LAUNCH_BETA = gameWithInfo(GAME_B, 'Oracle Beta.app', 'osx', {
+  name: 'Oracle Beta',
+  playTasks: [task('Play', { isPrimary: true })]
+})
+const LAUNCH_C = gameWithInfo(GAME_C, 'Oracle Gamma.app', 'osx', null)
+
+const LAUNCH_OPTIONS_CASE = readsCase('launch-options--darwin', 'darwin', {
+  entry: 'GOGLibraryManager.getLaunchOptions',
+  args: {
+    steps: [
+      { appName: GAME_A, note: 'two visible tasks' },
+      { appName: GAME_B, note: 'one visible task' },
+      { appName: GAME_C, note: 'no info file' }
+    ]
+  },
+  seed: {
+    memoryLibrary: [LAUNCH_ALPHA.entry, LAUNCH_BETA.entry, LAUNCH_C.entry],
+    files: { ...LAUNCH_ALPHA.files, ...LAUNCH_BETA.files, ...LAUNCH_C.files }
+  },
+  run: (ctx) =>
+    callEach(
+      ctx,
+      [GAME_A, GAME_B, GAME_C].map((appName) => [
+        `getLaunchOptions ${appName}`,
+        () => ctx.gog.getLaunchOptions(appName)
+      ])
+    )
+})
+
+/** One call of `getExecutable`, its answer or the error it threw (separators are `/` on every host). */
+const attempt = (fn: () => unknown): unknown => {
+  try {
+    const value = fn()
+    return {
+      value: typeof value === 'string' ? value.replace(/\\/g, '/') : value
+    }
+  } catch (error) {
+    return { threw: String(error) }
+  }
+}
+
+const executableCase = (platform: 'darwin' | 'win32'): LibraryCase => {
+  const os = platform === 'darwin' ? 'osx' : 'windows'
+  const games = [
+    gameWithInfo('1000000011', 'Primary', os, {
+      playTasks: [
+        task('First'),
+        task('Second', { isPrimary: true, workingDir: 'bin' })
+      ]
+    }),
+    gameWithInfo('1000000012', 'FirstTask', os, {
+      playTasks: [task('Only')]
+    }),
+    gameWithInfo('1000000013', 'WorkingDir', os, {
+      playTasks: [task('Run', { isPrimary: true, workingDir: 'game/bin' })]
+    }),
+    gameWithInfo('1000000014', 'UrlTask', os, {
+      playTasks: [
+        {
+          type: 'URLTask',
+          isPrimary: true,
+          name: 'Web',
+          link: 'https://example.invalid'
+        }
+      ]
+    }),
+    gameWithInfo('1000000015', 'NoInfo', os, null),
+    gameWithInfo('1000000016', 'NoTasks', os, { playTasks: [] })
+  ]
+  const ids = [
+    '1000000011',
+    '1000000012',
+    '1000000013',
+    '1000000014',
+    '1000000015',
+    '1000000016'
+  ]
+  return readsCase(`executable--${platform}`, platform, {
+    entry: 'GOGLibraryManager.getExecutable',
+    args: {
+      steps: ids.map((appName, index) => ({
+        appName,
+        folder: [
+          'Primary',
+          'FirstTask',
+          'WorkingDir',
+          'UrlTask',
+          'NoInfo',
+          'NoTasks'
+        ][index]
+      })),
+      installedPlatform: os
+    },
+    seed: {
+      memoryLibrary: games.map((game) => game.entry),
+      files: Object.assign({}, ...games.map((game) => game.files)) as Record<
+        string,
+        unknown
+      >
+    },
+    run: (ctx) =>
+      Promise.resolve(
+        ids.map((appName) => {
+          ctx.step(`call getExecutable ${appName}`)
+          return {
+            appName,
+            ...(attempt(() => ctx.gog.getExecutable(appName)) as object)
+          }
+        })
+      )
+  })
+}
+
+/** What a product-api reply gives the caller: the status and body, or null. */
+const productShown = (
+  response: { status: number; data: unknown } | null
+): unknown =>
+  response === null ? null : { status: response.status, data: response.data }
+
+const PRODUCT_API_CASE = readsCase('product-api--darwin', 'darwin', {
+  entry: 'GOGLibraryManager.getProductApi',
+  args: {
+    steps: [
+      { expand: [] },
+      { expand: ['downloads', 'changelog'] },
+      { expand: ['downloads'], accessToken: '<TOKEN>' },
+      { expand: [], note: 'the product api answers 500' }
+    ]
+  },
+  seed: {},
+  note: SYNTHETIC_NOTE,
+  http: [
+    productsStep(GAME_A, { id: 1, title: 'Oracle Alpha' }),
+    productsStep(GAME_A, {
+      id: 1,
+      downloads: { installers: [] },
+      changelog: '<p>Changes</p>'
+    }),
+    productsStep(GAME_A, { id: 1, downloads: { installers: [] } }),
+    productsStep(GAME_A, { error: 'oracle' }, 500)
+  ],
+  run: (ctx) =>
+    callEach(ctx, [
+      [
+        'getProductApi',
+        async () => productShown(await ctx.gog.getProductApi(GAME_A))
+      ],
+      [
+        'getProductApi expand',
+        async () =>
+          productShown(
+            await ctx.gog.getProductApi(GAME_A, ['downloads', 'changelog'])
+          )
+      ],
+      [
+        'getProductApi token',
+        async () =>
+          productShown(
+            await ctx.gog.getProductApi(GAME_A, ['downloads'], '<TOKEN>')
+          )
+      ],
+      [
+        'getProductApi error',
+        async () => productShown(await ctx.gog.getProductApi(GAME_A))
+      ]
+    ])
+})
+
+const LANGUAGES_CASE = readsCase(
+  'linux-installer-languages--darwin',
+  'darwin',
+  {
+    entry: 'GOGLibraryManager.getLinuxInstallersLanguages',
+    args: {
+      steps: [
+        { note: 'two linux installers and a windows one' },
+        { note: 'no linux installer' },
+        { note: 'the product api answers 500' }
+      ]
+    },
+    seed: {},
+    note: SYNTHETIC_NOTE,
+    http: [
+      productsStep(
+        GAME_A,
+        installersBody(
+          { os: 'linux', version: '1.0', language: 'en-US' },
+          { os: 'windows', version: '1.0', language: 'en-US' },
+          { os: 'linux', version: '1.0', language: 'de-DE' }
+        )
+      ),
+      productsStep(
+        GAME_A,
+        installersBody({ os: 'windows', version: '1.0', language: 'en-US' })
+      ),
+      productsStep(GAME_A, { error: 'oracle' }, 500)
+    ],
+    run: (ctx) =>
+      Promise.all([]).then(async () => [
+        await ctx.gog.getLinuxInstallersLanguages(GAME_A),
+        await ctx.gog.getLinuxInstallersLanguages(GAME_A),
+        await ctx.gog.getLinuxInstallersLanguages(GAME_A)
+      ])
+  }
+)
+
+const READ_CASES: LibraryCase[] = [
+  ...PLATFORMS.map(isNativeCase),
+  LAUNCH_OPTIONS_CASE,
+  executableCase('darwin'),
+  executableCase('win32'),
+  PRODUCT_API_CASE,
+  LANGUAGES_CASE
+]
+
+// ---------------------------------------------------------------------------------------------
+// The offline-installer check
+// ---------------------------------------------------------------------------------------------
+
+const OSX_ALPHA = installedEntry(GAME_A, 'Oracle Alpha.app', 'osx', {
+  buildId: '1',
+  installedDLCs: []
+})
+const OSX_DIR = '<HOME>/Games/GameLib/Oracle Alpha.app'
+const MANIFEST_A = `<CONFIG>/heroic_gogdl/manifests/${GAME_A}`
+const DLC_ID = '1000000005'
+const infoOf = (id: string, buildId = '1') => ({
+  gameId: id,
+  name: id,
+  buildId,
+  playTasks: []
+})
+
+const offlineInstallerCase = (
+  variant: string,
+  options: {
+    installed: Record<string, unknown>
+    files?: Record<string, unknown>
+    dirs?: string[]
+    appName?: string
+    premise?: 'D-09'
+    note?: string
+    runner?: readonly RunnerScriptStep[]
+    http?: readonly HttpScriptStep[]
+  }
+): LibraryCase => {
+  const appName = options.appName ?? GAME_A
+  return {
+    id: `offline-installer--darwin--${variant}`,
+    platform: 'darwin',
+    entry: 'GOGLibraryManager.checkForOfflineInstallerChanges',
+    args: { appName },
+    seed: {
+      library: [libraryOf(appName)],
+      installed: [options.installed],
+      files: options.files,
+      dirs: options.dirs
+    },
+    premise: options.premise,
+    replyNote:
+      options.note ??
+      'no gogdl call and no request is made: the install folder is compared with the installed record',
+    runner: options.runner,
+    http: options.http,
+    run: async (ctx) => {
+      ctx.gog.refreshInstalled()
+      await ctx.gog.checkForOfflineInstallerChanges(appName)
+      return null
+    }
+  }
+}
+
+const OFFLINE_INSTALLER_CASES: LibraryCase[] = [
+  offlineInstallerCase('dlc-changed-manifest-rewritten', {
+    installed: OSX_ALPHA,
+    files: {
+      [`${OSX_DIR}/Contents/Resources/goggame-${GAME_A}.info`]: infoOf(GAME_A),
+      [`${OSX_DIR}/Contents/Resources/goggame-${DLC_ID}.info`]: infoOf(DLC_ID),
+      [MANIFEST_A]: { version: 2, clientId: '1000000098', HGLdlcs: [] }
+    }
+  }),
+  offlineInstallerCase('build-changed-reimports', {
+    appName: BALRUM,
+    installed: installedEntry(BALRUM, BALRUM_FOLDER, 'osx', {
+      buildId: '1',
+      version: '1.7'
+    }),
+    files: {
+      [`<HOME>/Games/GameLib/${BALRUM_FOLDER}/Contents/Resources/goggame-${BALRUM}.info`]:
+        infoOf(BALRUM, '56333733286993264'),
+      [MANIFEST_BALRUM]: GEN1_MANIFEST
+    },
+    note: 'the real auth-cached and import-scratch-copy transcripts; the builds and meta answers are synthetic (D-05)',
+    runner: [AUTH_STEP, IMPORT_REAL],
+    http: [
+      buildsStep([buildItem('56333733286993264', 1, META_GEN1_URL)]),
+      jsonStep('GET', META_GEN1_URL, GEN1_MANIFEST)
+    ]
+  }),
+  offlineInstallerCase('unchanged', {
+    installed: OSX_ALPHA,
+    files: {
+      [`${OSX_DIR}/Contents/Resources/goggame-${GAME_A}.info`]: infoOf(GAME_A),
+      [MANIFEST_A]: { version: 2, clientId: '1000000098', HGLdlcs: [] }
+    }
+  }),
+  offlineInstallerCase('linux-skipped', {
+    installed: installedEntry(GAME_A, 'Oracle Alpha', 'linux'),
+    files: {
+      [`<HOME>/Games/GameLib/Oracle Alpha/goggame-${DLC_ID}.info`]:
+        infoOf(DLC_ID)
+    }
+  }),
+  offlineInstallerCase('resume-file-skipped', {
+    installed: OSX_ALPHA,
+    files: {
+      [`${OSX_DIR}/.gogdl-resume`]: '{}',
+      [`${OSX_DIR}/Contents/Resources/goggame-${DLC_ID}.info`]: infoOf(DLC_ID)
+    }
+  }),
+  offlineInstallerCase('missing-folder-skipped', {
+    installed: OSX_ALPHA,
+    premise: 'D-09',
+    dirs: ['<HOME>/Games/GameLib/Oracle Alpha.app x'],
+    note: 'no gogdl call and no request is made. Quirk (f): the install folder is missing and the check returns silently'
+  })
+]
+
+// ---------------------------------------------------------------------------------------------
+// Extra info
+// ---------------------------------------------------------------------------------------------
+
+const GAMES_V2_URL = `https://api.gog.com/v2/games/${GAME_A}`
+
+const requirements = (name: string) => ({
+  operatingSystem: { name },
+  systemRequirements: [
+    {
+      type: 'minimum',
+      requirements: [
+        { name: 'System:', description: `${name} minimum` },
+        { name: 'Memory:', description: '4 GB' },
+        { name: 'Empty:', description: '' }
+      ]
+    },
+    {
+      type: 'recommended',
+      requirements: [
+        { name: 'System:', description: `${name} recommended` },
+        { name: 'Memory:', description: '8 GB' }
+      ]
+    }
+  ]
+})
+
+const gamesV2Body = (withStore: boolean) => ({
+  _embedded: {
+    product: { globalReleaseDate: '2020-01-02T03:04:05+0100' },
+    supportedOperatingSystems: [
+      requirements('osx'),
+      requirements('linux'),
+      requirements('windows')
+    ]
+  },
+  ...(withStore
+    ? {
+        _links: { store: { href: 'https://www.gog.com/en/game/oracle_alpha' } }
+      }
+    : {})
+})
+
+const extraInfoCase = (
+  platform: OraclePlatform,
+  variant: string | null,
+  withStore: boolean
+): LibraryCase =>
+  readsCase(
+    `extra-info--${platform}${variant ? `--${variant}` : ''}`,
+    platform,
+    {
+      entry: 'GOGGame.getExtraInfo',
+      args: { appName: GAME_A },
+      seed: {
+        memoryLibrary: [
+          libraryOf(GAME_A, { is_mac_native: true, is_linux_native: true })
+        ]
+      },
+      note: SYNTHETIC_NOTE,
+      http: [
+        jsonStep('GET', GAMES_V2_URL, gamesV2Body(withStore)),
+        productsStep(GAME_A, { changelog: '<p>Oracle changelog</p>' }),
+        jsonStep('GET', GAMES_V2_URL, gamesV2Body(withStore))
+      ],
+      run: (ctx) => ctx.profile.game(GAME_A).getExtraInfo()
+    }
+  )
+
+const EXTRA_INFO_CASES: LibraryCase[] = [
+  ...PLATFORMS.map((platform) => extraInfoCase(platform, null, true)),
+  extraInfoCase('darwin', 'no-store-url', false)
+]
+
 const CASES: LibraryCase[] = [
   ...REFRESH_CASES,
   ...OVERLAY_CASES,
   ...MAC_ARCH_CASES,
-  ...INIT_CASES
+  ...INIT_CASES,
+  ...INSTALL_INFO_CASES,
+  ...UPDATE_CASES,
+  PINNED_CASE,
+  ...BUILD_CASES,
+  BRANCH_PASSWORD_CASE,
+  ...READ_CASES,
+  ...OFFLINE_INSTALLER_CASES,
+  ...EXTRA_INFO_CASES
 ]
 
 // ---------------------------------------------------------------------------------------------

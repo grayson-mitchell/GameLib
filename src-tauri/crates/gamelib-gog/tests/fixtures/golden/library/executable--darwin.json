@@ -1,0 +1,659 @@
+{
+  "family": "library",
+  "case": "executable--darwin",
+  "platform": "darwin",
+  "entry": "GOGLibraryManager.getExecutable",
+  "input": {
+    "args": {
+      "steps": [
+        {
+          "appName": "1000000011",
+          "folder": "Primary"
+        },
+        {
+          "appName": "1000000012",
+          "folder": "FirstTask"
+        },
+        {
+          "appName": "1000000013",
+          "folder": "WorkingDir"
+        },
+        {
+          "appName": "1000000014",
+          "folder": "UrlTask"
+        },
+        {
+          "appName": "1000000015",
+          "folder": "NoInfo"
+        },
+        {
+          "appName": "1000000016",
+          "folder": "NoTasks"
+        }
+      ],
+      "installedPlatform": "osx"
+    },
+    "seed": {
+      "memoryLibrary": [
+        {
+          "runner": "gog",
+          "developer": "Oracle Studio",
+          "app_name": "1000000011",
+          "art_cover": "https://images.gog.invalid/1000000011_logo.jpg",
+          "art_square": "https://images.gog.invalid/1000000011_square.jpg",
+          "art_background": "https://images.gog.invalid/1000000011_bg.webp",
+          "cloud_save_enabled": false,
+          "art_icon": "https://images.gog.invalid/1000000011_icon.jpg",
+          "extra": {
+            "about": {
+              "description": "Oracle 1000000011 summary",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "genres": [
+              "Indie"
+            ]
+          },
+          "folder_name": "",
+          "install": {
+            "appName": "1000000011",
+            "install_path": "<HOME>/Games/GameLib/Primary",
+            "executable": "<HOME>/Games/GameLib/Primary",
+            "install_size": "1.00 GB",
+            "is_dlc": false,
+            "version": "1.0",
+            "platform": "osx",
+            "buildId": "1",
+            "language": "en-US",
+            "installedDLCs": [],
+            "installedWithDLCs": false
+          },
+          "is_installed": true,
+          "save_folder": "",
+          "title": "Oracle 1000000011",
+          "canRunOffline": true,
+          "is_mac_native": false,
+          "is_linux_native": false
+        },
+        {
+          "runner": "gog",
+          "developer": "Oracle Studio",
+          "app_name": "1000000012",
+          "art_cover": "https://images.gog.invalid/1000000012_logo.jpg",
+          "art_square": "https://images.gog.invalid/1000000012_square.jpg",
+          "art_background": "https://images.gog.invalid/1000000012_bg.webp",
+          "cloud_save_enabled": false,
+          "art_icon": "https://images.gog.invalid/1000000012_icon.jpg",
+          "extra": {
+            "about": {
+              "description": "Oracle 1000000012 summary",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "genres": [
+              "Indie"
+            ]
+          },
+          "folder_name": "",
+          "install": {
+            "appName": "1000000012",
+            "install_path": "<HOME>/Games/GameLib/FirstTask",
+            "executable": "<HOME>/Games/GameLib/FirstTask",
+            "install_size": "1.00 GB",
+            "is_dlc": false,
+            "version": "1.0",
+            "platform": "osx",
+            "buildId": "1",
+            "language": "en-US",
+            "installedDLCs": [],
+            "installedWithDLCs": false
+          },
+          "is_installed": true,
+          "save_folder": "",
+          "title": "Oracle 1000000012",
+          "canRunOffline": true,
+          "is_mac_native": false,
+          "is_linux_native": false
+        },
+        {
+          "runner": "gog",
+          "developer": "Oracle Studio",
+          "app_name": "1000000013",
+          "art_cover": "https://images.gog.invalid/1000000013_logo.jpg",
+          "art_square": "https://images.gog.invalid/1000000013_square.jpg",
+          "art_background": "https://images.gog.invalid/1000000013_bg.webp",
+          "cloud_save_enabled": false,
+          "art_icon": "https://images.gog.invalid/1000000013_icon.jpg",
+          "extra": {
+            "about": {
+              "description": "Oracle 1000000013 summary",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "genres": [
+              "Indie"
+            ]
+          },
+          "folder_name": "",
+          "install": {
+            "appName": "1000000013",
+            "install_path": "<HOME>/Games/GameLib/WorkingDir",
+            "executable": "<HOME>/Games/GameLib/WorkingDir",
+            "install_size": "1.00 GB",
+            "is_dlc": false,
+            "version": "1.0",
+            "platform": "osx",
+            "buildId": "1",
+            "language": "en-US",
+            "installedDLCs": [],
+            "installedWithDLCs": false
+          },
+          "is_installed": true,
+          "save_folder": "",
+          "title": "Oracle 1000000013",
+          "canRunOffline": true,
+          "is_mac_native": false,
+          "is_linux_native": false
+        },
+        {
+          "runner": "gog",
+          "developer": "Oracle Studio",
+          "app_name": "1000000014",
+          "art_cover": "https://images.gog.invalid/1000000014_logo.jpg",
+          "art_square": "https://images.gog.invalid/1000000014_square.jpg",
+          "art_background": "https://images.gog.invalid/1000000014_bg.webp",
+          "cloud_save_enabled": false,
+          "art_icon": "https://images.gog.invalid/1000000014_icon.jpg",
+          "extra": {
+            "about": {
+              "description": "Oracle 1000000014 summary",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "genres": [
+              "Indie"
+            ]
+          },
+          "folder_name": "",
+          "install": {
+            "appName": "1000000014",
+            "install_path": "<HOME>/Games/GameLib/UrlTask",
+            "executable": "<HOME>/Games/GameLib/UrlTask",
+            "install_size": "1.00 GB",
+            "is_dlc": false,
+            "version": "1.0",
+            "platform": "osx",
+            "buildId": "1",
+            "language": "en-US",
+            "installedDLCs": [],
+            "installedWithDLCs": false
+          },
+          "is_installed": true,
+          "save_folder": "",
+          "title": "Oracle 1000000014",
+          "canRunOffline": true,
+          "is_mac_native": false,
+          "is_linux_native": false
+        },
+        {
+          "runner": "gog",
+          "developer": "Oracle Studio",
+          "app_name": "1000000015",
+          "art_cover": "https://images.gog.invalid/1000000015_logo.jpg",
+          "art_square": "https://images.gog.invalid/1000000015_square.jpg",
+          "art_background": "https://images.gog.invalid/1000000015_bg.webp",
+          "cloud_save_enabled": false,
+          "art_icon": "https://images.gog.invalid/1000000015_icon.jpg",
+          "extra": {
+            "about": {
+              "description": "Oracle 1000000015 summary",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "genres": [
+              "Indie"
+            ]
+          },
+          "folder_name": "",
+          "install": {
+            "appName": "1000000015",
+            "install_path": "<HOME>/Games/GameLib/NoInfo",
+            "executable": "<HOME>/Games/GameLib/NoInfo",
+            "install_size": "1.00 GB",
+            "is_dlc": false,
+            "version": "1.0",
+            "platform": "osx",
+            "buildId": "1",
+            "language": "en-US",
+            "installedDLCs": [],
+            "installedWithDLCs": false
+          },
+          "is_installed": true,
+          "save_folder": "",
+          "title": "Oracle 1000000015",
+          "canRunOffline": true,
+          "is_mac_native": false,
+          "is_linux_native": false
+        },
+        {
+          "runner": "gog",
+          "developer": "Oracle Studio",
+          "app_name": "1000000016",
+          "art_cover": "https://images.gog.invalid/1000000016_logo.jpg",
+          "art_square": "https://images.gog.invalid/1000000016_square.jpg",
+          "art_background": "https://images.gog.invalid/1000000016_bg.webp",
+          "cloud_save_enabled": false,
+          "art_icon": "https://images.gog.invalid/1000000016_icon.jpg",
+          "extra": {
+            "about": {
+              "description": "Oracle 1000000016 summary",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "genres": [
+              "Indie"
+            ]
+          },
+          "folder_name": "",
+          "install": {
+            "appName": "1000000016",
+            "install_path": "<HOME>/Games/GameLib/NoTasks",
+            "executable": "<HOME>/Games/GameLib/NoTasks",
+            "install_size": "1.00 GB",
+            "is_dlc": false,
+            "version": "1.0",
+            "platform": "osx",
+            "buildId": "1",
+            "language": "en-US",
+            "installedDLCs": [],
+            "installedWithDLCs": false
+          },
+          "is_installed": true,
+          "save_folder": "",
+          "title": "Oracle 1000000016",
+          "canRunOffline": true,
+          "is_mac_native": false,
+          "is_linux_native": false
+        }
+      ],
+      "files": {
+        "<HOME>/Games/GameLib/Primary/Contents/Resources/goggame-1000000011.info": {
+          "playTasks": [
+            {
+              "category": "game",
+              "isPrimary": false,
+              "languages": [
+                "*"
+              ],
+              "name": "First",
+              "path": "First.exe",
+              "type": "FileTask"
+            },
+            {
+              "category": "game",
+              "isPrimary": true,
+              "languages": [
+                "*"
+              ],
+              "name": "Second",
+              "path": "Second.exe",
+              "type": "FileTask",
+              "workingDir": "bin"
+            }
+          ]
+        },
+        "<HOME>/Games/GameLib/FirstTask/Contents/Resources/goggame-1000000012.info": {
+          "playTasks": [
+            {
+              "category": "game",
+              "isPrimary": false,
+              "languages": [
+                "*"
+              ],
+              "name": "Only",
+              "path": "Only.exe",
+              "type": "FileTask"
+            }
+          ]
+        },
+        "<HOME>/Games/GameLib/WorkingDir/Contents/Resources/goggame-1000000013.info": {
+          "playTasks": [
+            {
+              "category": "game",
+              "isPrimary": true,
+              "languages": [
+                "*"
+              ],
+              "name": "Run",
+              "path": "Run.exe",
+              "type": "FileTask",
+              "workingDir": "game/bin"
+            }
+          ]
+        },
+        "<HOME>/Games/GameLib/UrlTask/Contents/Resources/goggame-1000000014.info": {
+          "playTasks": [
+            {
+              "type": "URLTask",
+              "isPrimary": true,
+              "name": "Web",
+              "link": "https://example.invalid"
+            }
+          ]
+        },
+        "<HOME>/Games/GameLib/NoTasks/Contents/Resources/goggame-1000000016.info": {
+          "playTasks": []
+        }
+      }
+    }
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": [
+    {
+      "appName": "1000000011",
+      "value": "bin/Second.exe"
+    },
+    {
+      "appName": "1000000012",
+      "value": "Only.exe"
+    },
+    {
+      "appName": "1000000013",
+      "value": "game/bin/Run.exe"
+    },
+    {
+      "appName": "1000000014",
+      "threw": "Error: Primary play task is an URL task, not sure what to do here"
+    },
+    {
+      "appName": "1000000015",
+      "threw": "Error: No game metadata, cannot get executable"
+    },
+    {
+      "appName": "1000000016",
+      "threw": "Error: No play tasks in game metadata"
+    }
+  ],
+  "rust": [],
+  "threw": null,
+  "replyNote": "no gogdl call and no request is made: the answer is read from the library and the install folder",
+  "timeline": [
+    "call getExecutable 1000000011",
+    "call getExecutable 1000000012",
+    "call getExecutable 1000000013",
+    "call getExecutable 1000000014",
+    "call getExecutable 1000000015",
+    "call getExecutable 1000000016"
+  ],
+  "logs": [],
+  "http": [],
+  "sleeps": [],
+  "emits": [],
+  "runnerLog": [],
+  "store": {
+    "calls": [],
+    "before": {
+      "games": null,
+      "apiInfoCache": {},
+      "installInfo": {},
+      "installed": null,
+      "privateBranches": {}
+    },
+    "after": {
+      "games": null,
+      "apiInfoCache": {},
+      "installInfo": {},
+      "installed": null,
+      "privateBranches": {}
+    }
+  },
+  "memory": {
+    "library": [
+      {
+        "runner": "gog",
+        "developer": "Oracle Studio",
+        "app_name": "1000000011",
+        "art_cover": "https://images.gog.invalid/1000000011_logo.jpg",
+        "art_square": "https://images.gog.invalid/1000000011_square.jpg",
+        "art_background": "https://images.gog.invalid/1000000011_bg.webp",
+        "cloud_save_enabled": false,
+        "art_icon": "https://images.gog.invalid/1000000011_icon.jpg",
+        "extra": {
+          "about": {
+            "description": "Oracle 1000000011 summary",
+            "shortDescription": ""
+          },
+          "reqs": [],
+          "genres": [
+            "Indie"
+          ]
+        },
+        "folder_name": "",
+        "install": {
+          "appName": "1000000011",
+          "install_path": "<HOME>/Games/GameLib/Primary",
+          "executable": "<HOME>/Games/GameLib/Primary",
+          "install_size": "1.00 GB",
+          "is_dlc": false,
+          "version": "1.0",
+          "platform": "osx",
+          "buildId": "1",
+          "language": "en-US",
+          "installedDLCs": [],
+          "installedWithDLCs": false
+        },
+        "is_installed": true,
+        "save_folder": "",
+        "title": "Oracle 1000000011",
+        "canRunOffline": true,
+        "is_mac_native": false,
+        "is_linux_native": false
+      },
+      {
+        "runner": "gog",
+        "developer": "Oracle Studio",
+        "app_name": "1000000012",
+        "art_cover": "https://images.gog.invalid/1000000012_logo.jpg",
+        "art_square": "https://images.gog.invalid/1000000012_square.jpg",
+        "art_background": "https://images.gog.invalid/1000000012_bg.webp",
+        "cloud_save_enabled": false,
+        "art_icon": "https://images.gog.invalid/1000000012_icon.jpg",
+        "extra": {
+          "about": {
+            "description": "Oracle 1000000012 summary",
+            "shortDescription": ""
+          },
+          "reqs": [],
+          "genres": [
+            "Indie"
+          ]
+        },
+        "folder_name": "",
+        "install": {
+          "appName": "1000000012",
+          "install_path": "<HOME>/Games/GameLib/FirstTask",
+          "executable": "<HOME>/Games/GameLib/FirstTask",
+          "install_size": "1.00 GB",
+          "is_dlc": false,
+          "version": "1.0",
+          "platform": "osx",
+          "buildId": "1",
+          "language": "en-US",
+          "installedDLCs": [],
+          "installedWithDLCs": false
+        },
+        "is_installed": true,
+        "save_folder": "",
+        "title": "Oracle 1000000012",
+        "canRunOffline": true,
+        "is_mac_native": false,
+        "is_linux_native": false
+      },
+      {
+        "runner": "gog",
+        "developer": "Oracle Studio",
+        "app_name": "1000000013",
+        "art_cover": "https://images.gog.invalid/1000000013_logo.jpg",
+        "art_square": "https://images.gog.invalid/1000000013_square.jpg",
+        "art_background": "https://images.gog.invalid/1000000013_bg.webp",
+        "cloud_save_enabled": false,
+        "art_icon": "https://images.gog.invalid/1000000013_icon.jpg",
+        "extra": {
+          "about": {
+            "description": "Oracle 1000000013 summary",
+            "shortDescription": ""
+          },
+          "reqs": [],
+          "genres": [
+            "Indie"
+          ]
+        },
+        "folder_name": "",
+        "install": {
+          "appName": "1000000013",
+          "install_path": "<HOME>/Games/GameLib/WorkingDir",
+          "executable": "<HOME>/Games/GameLib/WorkingDir",
+          "install_size": "1.00 GB",
+          "is_dlc": false,
+          "version": "1.0",
+          "platform": "osx",
+          "buildId": "1",
+          "language": "en-US",
+          "installedDLCs": [],
+          "installedWithDLCs": false
+        },
+        "is_installed": true,
+        "save_folder": "",
+        "title": "Oracle 1000000013",
+        "canRunOffline": true,
+        "is_mac_native": false,
+        "is_linux_native": false
+      },
+      {
+        "runner": "gog",
+        "developer": "Oracle Studio",
+        "app_name": "1000000014",
+        "art_cover": "https://images.gog.invalid/1000000014_logo.jpg",
+        "art_square": "https://images.gog.invalid/1000000014_square.jpg",
+        "art_background": "https://images.gog.invalid/1000000014_bg.webp",
+        "cloud_save_enabled": false,
+        "art_icon": "https://images.gog.invalid/1000000014_icon.jpg",
+        "extra": {
+          "about": {
+            "description": "Oracle 1000000014 summary",
+            "shortDescription": ""
+          },
+          "reqs": [],
+          "genres": [
+            "Indie"
+          ]
+        },
+        "folder_name": "",
+        "install": {
+          "appName": "1000000014",
+          "install_path": "<HOME>/Games/GameLib/UrlTask",
+          "executable": "<HOME>/Games/GameLib/UrlTask",
+          "install_size": "1.00 GB",
+          "is_dlc": false,
+          "version": "1.0",
+          "platform": "osx",
+          "buildId": "1",
+          "language": "en-US",
+          "installedDLCs": [],
+          "installedWithDLCs": false
+        },
+        "is_installed": true,
+        "save_folder": "",
+        "title": "Oracle 1000000014",
+        "canRunOffline": true,
+        "is_mac_native": false,
+        "is_linux_native": false
+      },
+      {
+        "runner": "gog",
+        "developer": "Oracle Studio",
+        "app_name": "1000000015",
+        "art_cover": "https://images.gog.invalid/1000000015_logo.jpg",
+        "art_square": "https://images.gog.invalid/1000000015_square.jpg",
+        "art_background": "https://images.gog.invalid/1000000015_bg.webp",
+        "cloud_save_enabled": false,
+        "art_icon": "https://images.gog.invalid/1000000015_icon.jpg",
+        "extra": {
+          "about": {
+            "description": "Oracle 1000000015 summary",
+            "shortDescription": ""
+          },
+          "reqs": [],
+          "genres": [
+            "Indie"
+          ]
+        },
+        "folder_name": "",
+        "install": {
+          "appName": "1000000015",
+          "install_path": "<HOME>/Games/GameLib/NoInfo",
+          "executable": "<HOME>/Games/GameLib/NoInfo",
+          "install_size": "1.00 GB",
+          "is_dlc": false,
+          "version": "1.0",
+          "platform": "osx",
+          "buildId": "1",
+          "language": "en-US",
+          "installedDLCs": [],
+          "installedWithDLCs": false
+        },
+        "is_installed": true,
+        "save_folder": "",
+        "title": "Oracle 1000000015",
+        "canRunOffline": true,
+        "is_mac_native": false,
+        "is_linux_native": false
+      },
+      {
+        "runner": "gog",
+        "developer": "Oracle Studio",
+        "app_name": "1000000016",
+        "art_cover": "https://images.gog.invalid/1000000016_logo.jpg",
+        "art_square": "https://images.gog.invalid/1000000016_square.jpg",
+        "art_background": "https://images.gog.invalid/1000000016_bg.webp",
+        "cloud_save_enabled": false,
+        "art_icon": "https://images.gog.invalid/1000000016_icon.jpg",
+        "extra": {
+          "about": {
+            "description": "Oracle 1000000016 summary",
+            "shortDescription": ""
+          },
+          "reqs": [],
+          "genres": [
+            "Indie"
+          ]
+        },
+        "folder_name": "",
+        "install": {
+          "appName": "1000000016",
+          "install_path": "<HOME>/Games/GameLib/NoTasks",
+          "executable": "<HOME>/Games/GameLib/NoTasks",
+          "install_size": "1.00 GB",
+          "is_dlc": false,
+          "version": "1.0",
+          "platform": "osx",
+          "buildId": "1",
+          "language": "en-US",
+          "installedDLCs": [],
+          "installedWithDLCs": false
+        },
+        "is_installed": true,
+        "save_folder": "",
+        "title": "Oracle 1000000016",
+        "canRunOffline": true,
+        "is_mac_native": false,
+        "is_linux_native": false
+      }
+    ],
+    "installedGames": []
+  },
+  "disk": [],
+  "extra": {}
+}

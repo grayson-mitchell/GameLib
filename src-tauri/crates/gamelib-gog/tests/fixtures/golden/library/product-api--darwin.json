@@ -1,0 +1,191 @@
+{
+  "family": "library",
+  "case": "product-api--darwin",
+  "platform": "darwin",
+  "entry": "GOGLibraryManager.getProductApi",
+  "input": {
+    "args": {
+      "steps": [
+        {
+          "expand": []
+        },
+        {
+          "expand": [
+            "downloads",
+            "changelog"
+          ]
+        },
+        {
+          "expand": [
+            "downloads"
+          ],
+          "accessToken": "<TOKEN>"
+        },
+        {
+          "expand": [],
+          "note": "the product api answers 500"
+        }
+      ]
+    },
+    "seed": {}
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": [
+    {
+      "call": "getProductApi",
+      "result": {
+        "status": 200,
+        "data": {
+          "id": 1,
+          "title": "Oracle Alpha"
+        }
+      }
+    },
+    {
+      "call": "getProductApi expand",
+      "result": {
+        "status": 200,
+        "data": {
+          "id": 1,
+          "downloads": {
+            "installers": []
+          },
+          "changelog": "<p>Changes</p>"
+        }
+      }
+    },
+    {
+      "call": "getProductApi token",
+      "result": {
+        "status": 200,
+        "data": {
+          "id": 1,
+          "downloads": {
+            "installers": []
+          }
+        }
+      }
+    },
+    {
+      "call": "getProductApi error",
+      "result": null
+    }
+  ],
+  "rust": [],
+  "threw": null,
+  "replyNote": "synthetic answers (D-05)",
+  "timeline": [
+    "call getProductApi",
+    "http GET api.gog.com/products/1000000001",
+    "call getProductApi expand",
+    "http GET api.gog.com/products/1000000001",
+    "call getProductApi token",
+    "http GET api.gog.com/products/1000000001",
+    "call getProductApi error",
+    "http GET api.gog.com/products/1000000001"
+  ],
+  "logs": [],
+  "http": [
+    {
+      "id": "ex-1",
+      "request": {
+        "method": "GET",
+        "url": "https://api.gog.com/products/1000000001?locale=en",
+        "headers": {
+          "user-agent": "GameLib/0.11.0 (+https://github.com/grayson-mitchell/GameLib)"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"id\":1,\"title\":\"Oracle Alpha\"}"
+      },
+      "synthetic": true
+    },
+    {
+      "id": "ex-2",
+      "request": {
+        "method": "GET",
+        "url": "https://api.gog.com/products/1000000001?locale=en&expand=downloads%2Cchangelog",
+        "headers": {
+          "user-agent": "GameLib/0.11.0 (+https://github.com/grayson-mitchell/GameLib)"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"id\":1,\"downloads\":{\"installers\":[]},\"changelog\":\"<p>Changes</p>\"}"
+      },
+      "synthetic": true
+    },
+    {
+      "id": "ex-3",
+      "request": {
+        "method": "GET",
+        "url": "https://api.gog.com/products/1000000001?locale=en&expand=downloads",
+        "headers": {
+          "authorization": "REDACTED",
+          "user-agent": "GameLib/0.11.0 (+https://github.com/grayson-mitchell/GameLib)"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"id\":1,\"downloads\":{\"installers\":[]}}"
+      },
+      "synthetic": true
+    },
+    {
+      "id": "ex-4",
+      "request": {
+        "method": "GET",
+        "url": "https://api.gog.com/products/1000000001?locale=en",
+        "headers": {
+          "user-agent": "GameLib/0.11.0 (+https://github.com/grayson-mitchell/GameLib)"
+        }
+      },
+      "response": {
+        "status": 500,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"error\":\"oracle\"}"
+      },
+      "synthetic": true
+    }
+  ],
+  "sleeps": [],
+  "emits": [],
+  "runnerLog": [],
+  "store": {
+    "calls": [],
+    "before": {
+      "games": null,
+      "apiInfoCache": {},
+      "installInfo": {},
+      "installed": null,
+      "privateBranches": {}
+    },
+    "after": {
+      "games": null,
+      "apiInfoCache": {},
+      "installInfo": {},
+      "installed": null,
+      "privateBranches": {}
+    }
+  },
+  "memory": {
+    "library": [],
+    "installedGames": []
+  },
+  "disk": [],
+  "extra": {}
+}
