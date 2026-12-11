@@ -9,11 +9,11 @@ findings:
     title: "The two new todo references are worded differently, and one uses a `Todo:` marker token"
   - id: WR-01
     severity: warning
-    disposition: open
+    disposition: deferred
     title: "`join_path(true, ..)` lets `..` pop a drive root and answers a path on the current drive"
   - id: WR-02
     severity: warning
-    disposition: open
+    disposition: deferred
     title: "The derived Windows move progress figures follow one file, not the tree"
   - id: IN-02
     severity: info
@@ -34,8 +34,8 @@ findings:
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
 | IN-01 | info | open | 91-REVIEW.md (gap-closure scope, 91-21) |
-| WR-01 | warning | open | 91-REVIEW.md (round 3, 91-23/91-24 scope, 2026-12-12) |
-| WR-02 | warning | open | 91-REVIEW.md (round 3, 91-23/91-24 scope, 2026-12-12) |
+| WR-01 | warning | deferred | 91-REVIEW.md (round 3, 91-23/91-24 scope, 2026-12-12); todo 2026-12-12-join-path-win32-lets-dotdot-pop-a-drive-root |
+| WR-02 | warning | deferred | 91-REVIEW.md (round 3, 91-23/91-24 scope, 2026-12-12); todo 2026-12-12-windows-move-progress-bytes-and-eta-follow-one-file |
 | IN-02 | info | open | 91-REVIEW.md (round 3, 91-23/91-24 scope, 2026-12-12) |
 | IN-03 | info | open | 91-REVIEW.md (round 3, 91-23/91-24 scope, 2026-12-12) |
 | IN-04 | info | open | 91-REVIEW.md (round 3, 91-23/91-24 scope, 2026-12-12) |
