@@ -34,7 +34,17 @@ import { useBottleLaunchWaiting } from './BottleLaunchWaiting'
 
 // GAP CYCLE 4 (34.5-33): `origin` identifies which call site triggered a
 // refresh. Kept local rather than added to the shared RefreshOptions.
-export type RefreshLibraryOptions = RefreshOptions & { origin?: string }
+//
+// debug/store-login-no-library-refresh: `rerunIfBusy` marks a request that must not be lost to the
+// in-flight guard. A sign-in finishes after the running refresh began, so that refresh asked the
+// store's backend while it was still signed out and cannot have loaded the store; dropping the
+// sign-in's own request left the store empty until a manual Refresh. With the flag set the request
+// is remembered and runs once the running refresh ends. Every other caller keeps the drop: a
+// repeated click, a push or a store-exit refresh adds nothing the running one has not covered.
+export type RefreshLibraryOptions = RefreshOptions & {
+  origin?: string
+  rerunIfBusy?: boolean
+}
 
 type GameOverride = NonNullable<GameInfo['overrides']>
 
@@ -262,34 +272,42 @@ export function readInitialLibrary(): Pick<
 // the completion then removes the badge, and that earlier refresh's stale checkGameUpdates result
 // wrote it back. A checkForUpdates request that arrives while a refresh is in flight is therefore
 // remembered (single slot, scopes merged to 'all') and run once when the in-flight refresh ends.
+// debug/store-login-no-library-refresh: a `rerunIfBusy` request (a sign-in) is remembered the same
+// way, whether or not it asks for update checks; `checkForUpdates` is kept only if some request in
+// the slot asked for it, so a sign-in does not turn into an update check.
 // Module scope, not store state: it is transient and must never persist.
-let pendingUpdateCheckRerun: { library: Runner | 'all' | undefined } | null =
-  null
+let pendingRerun: {
+  library: Runner | 'all' | undefined
+  checkForUpdates: boolean
+} | null = null
 
-function recordUpdateCheckRerun(
-  checkForUpdates: boolean | undefined,
+function recordRerun(
+  { checkForUpdates, rerunIfBusy }: RefreshLibraryOptions,
   library: Runner | 'all' | undefined
 ): void {
-  if (!checkForUpdates) return
-  if (pendingUpdateCheckRerun === null) {
-    pendingUpdateCheckRerun = { library }
-  } else if (pendingUpdateCheckRerun.library !== library) {
-    pendingUpdateCheckRerun = { library: 'all' }
+  if (!checkForUpdates && !rerunIfBusy) return
+  if (pendingRerun === null) {
+    pendingRerun = { library, checkForUpdates: !!checkForUpdates }
+    return
   }
+  if (pendingRerun.library !== library) pendingRerun.library = 'all'
+  if (checkForUpdates) pendingRerun.checkForUpdates = true
 }
 
-function runPendingUpdateCheckRerun(
+function runPendingRerun(
   refreshLibrary: (options: RefreshLibraryOptions) => Promise<void>
 ): void {
-  if (pendingUpdateCheckRerun === null) return
-  const { library } = pendingUpdateCheckRerun
-  pendingUpdateCheckRerun = null
-  void refreshLibrary({
-    checkForUpdates: true,
-    runInBackground: true,
-    library,
-    origin: 'update-check-rerun'
-  })
+  if (pendingRerun === null) return
+  const { library, checkForUpdates } = pendingRerun
+  pendingRerun = null
+  // Two fixed literals, not a computed origin: a live log must tell a sign-in's rerun from an
+  // update check's, and GlobalStateRefreshLibraryOrigin pins every `origin:` to a string literal.
+  const rerun = { checkForUpdates, runInBackground: true, library }
+  void refreshLibrary(
+    checkForUpdates
+      ? { ...rerun, origin: 'update-check-rerun' }
+      : { ...rerun, origin: 'busy-rerun' }
+  )
 }
 
 const useLibraryStateRaw = create<LibraryState>()(
@@ -427,11 +445,12 @@ const useLibraryStateRaw = create<LibraryState>()(
         checkForUpdates,
         runInBackground = true,
         library = undefined,
-        origin = 'unknown'
+        origin = 'unknown',
+        rerunIfBusy = false
       }: RefreshLibraryOptions): Promise<void> => {
         const libraryAtStart = get()
         if (libraryAtStart.refreshing) {
-          recordUpdateCheckRerun(checkForUpdates, library)
+          recordRerun({ checkForUpdates, rerunIfBusy }, library)
           return
         }
 
@@ -460,7 +479,7 @@ const useLibraryStateRaw = create<LibraryState>()(
         // from starting concurrently — that's the whole point of this fix.
         const scopedRunner = library && library !== 'all' ? library : undefined
         if (scopedRunner && libraryAtStart.refreshingByRunner[scopedRunner]) {
-          recordUpdateCheckRerun(checkForUpdates, library)
+          recordRerun({ checkForUpdates, rerunIfBusy }, library)
           return
         }
 
@@ -484,7 +503,7 @@ const useLibraryStateRaw = create<LibraryState>()(
           // Quick 261029-quw item 2: every login triggers a refresh, so a login
           // that finished in the backend heals here at the latest.
           useAuthState.getState().resyncSignInIdentityFromStores()
-          runPendingUpdateCheckRerun(get().refreshLibrary)
+          runPendingRerun(get().refreshLibrary)
           return
         } catch (error) {
           window.api.logError(`Library refresh failed: ${String(error)}`)
@@ -510,7 +529,7 @@ const useLibraryStateRaw = create<LibraryState>()(
               }
             }))
           }
-          runPendingUpdateCheckRerun(get().refreshLibrary)
+          runPendingRerun(get().refreshLibrary)
         }
       },
 

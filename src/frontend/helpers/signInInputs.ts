@@ -1,4 +1,5 @@
 import {
+  configStore,
   gogConfigStore,
   legendaryConfigStore,
   nileConfigStore,
@@ -137,6 +138,54 @@ export function followSignInExpiryFlags(onFlagChange: () => void): () => void {
   }
   const disposers = [
     legendaryConfigStore.onChange(onChange),
+    gogConfigStore.onChange(onChange),
+    nileConfigStore.onChange(onChange),
+    steamConfigStore.onChange(onChange)
+  ]
+  return () => {
+    for (const dispose of disposers) dispose()
+  }
+}
+
+/**
+ * The five persisted identity values the sign-in identity resync reads
+ * (`resyncSignInIdentityFromStores`), in a fixed order: Epic's display name,
+ * GOG's username, Amazon's user id and name, Steam's username. All are plain
+ * strings or `undefined`, so two reads compare with `===`.
+ */
+function readStoreIdentity(): readonly (string | undefined)[] {
+  return [
+    configStore.get_nodefault('userInfo.displayName'),
+    gogConfigStore.get_nodefault('userData.username'),
+    nileConfigStore.get_nodefault('userData.user_id'),
+    nileConfigStore.get_nodefault('userData.name'),
+    steamConfigStore.get_nodefault('userData')?.username
+  ]
+}
+
+/**
+ * debug/store-login-no-library-refresh: calls `onIdentityChange` when one of
+ * the five persisted identity values changes in the renderer's store snapshot.
+ *
+ * The values are compared with the last ones seen (seeded at call time, so
+ * register after the snapshot is hydrated) and the callback runs once per real
+ * change, so the many other writes to `configStore` (settings) and the other
+ * stores (tokens, expiry flags) call nothing.
+ *
+ * Humble is not followed: its identity reaches the renderer in its own push.
+ *
+ * Returns a function that unsubscribes all four listeners.
+ */
+export function followSignInIdentity(onIdentityChange: () => void): () => void {
+  let seen = readStoreIdentity()
+  const onChange = () => {
+    const next = readStoreIdentity()
+    if (next.every((value, i) => value === seen[i])) return
+    seen = next
+    onIdentityChange()
+  }
+  const disposers = [
+    configStore.onChange(onChange),
     gogConfigStore.onChange(onChange),
     nileConfigStore.onChange(onChange),
     steamConfigStore.onChange(onChange)

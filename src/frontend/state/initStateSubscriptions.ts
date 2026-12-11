@@ -43,7 +43,8 @@ import useSettingsState, {
 } from './settingsState'
 import useAuthState, {
   readInitialAuth,
-  registerSignInFlagFollower
+  registerSignInFlagFollower,
+  registerSignInIdentityFollower
 } from './authState'
 import useLibraryState, {
   readInitialLibrary,
@@ -316,6 +317,9 @@ export function initStateSubscriptions(): void {
   // Seeds from the hydrated snapshot; redraws the sign-in surfaces when an expiry flag lands after its
   // outcome (quick 261203-qar).
   registerSignInFlagFollower()
+  // Seeds from the hydrated snapshot; re-reads the five account names when one lands after the sign-in
+  // reply that set it (debug/store-login-no-library-refresh).
+  registerSignInIdentityFollower()
   registerSleepAssertionSubscriber()
 }
 

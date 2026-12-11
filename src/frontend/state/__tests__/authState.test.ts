@@ -371,7 +371,8 @@ describe('authState login/logout actions', () => {
         {
           runInBackground: false,
           library: 'legendary',
-          origin: 'login-success'
+          origin: 'login-success',
+          rerunIfBusy: true
         }
       ]
     ])
@@ -454,7 +455,8 @@ describe('authState login/logout actions', () => {
           runInBackground: true,
           library: 'steam',
           origin: 'steam-login',
-          checkForUpdates: true
+          checkForUpdates: true,
+          rerunIfBusy: true
         }
       ]
     ])
@@ -543,7 +545,12 @@ describe('authState login/logout actions', () => {
       ['reset', 'nile'],
       [
         'refresh',
-        { runInBackground: false, library: 'nile', origin: 'login-success' }
+        {
+          runInBackground: false,
+          library: 'nile',
+          origin: 'login-success',
+          rerunIfBusy: true
+        }
       ]
     ])
   })

@@ -30,7 +30,8 @@ import {
 } from '../helpers/stores'
 import {
   collectSignInInputs,
-  followSignInExpiryFlags
+  followSignInExpiryFlags,
+  followSignInIdentity
 } from '../helpers/signInInputs'
 import { resyncSignInIdentity } from '../helpers/signInIdentityResync'
 import {
@@ -335,10 +336,14 @@ const useAuthStateRaw = create<AuthState>()(
       handleSuccessfulLogin: (runner) => {
         window.localStorage.setItem('category', 'all')
         get().resyncSignInIdentityFromStores()
+        // `rerunIfBusy`: a refresh already running began before this sign-in, so it cannot have
+        // loaded this store; the request waits for it instead of being dropped
+        // (debug/store-login-no-library-refresh).
         void useLibraryState.getState().refreshLibrary({
           runInBackground: false,
           library: runner,
-          origin: 'login-success'
+          origin: 'login-success',
+          rerunIfBusy: true
         })
       },
 
@@ -433,7 +438,8 @@ const useAuthStateRaw = create<AuthState>()(
             runInBackground: true,
             library: 'steam',
             origin: 'steam-login',
-            checkForUpdates: true
+            checkForUpdates: true,
+            rerunIfBusy: true
           })
         }
         return result.status
@@ -553,6 +559,26 @@ registerStoreForReset(useAuthStateRaw)
 export function registerSignInFlagFollower(): () => void {
   return followSignInExpiryFlags(() =>
     useAuthStateRaw.getState().applySignInFlagChange()
+  )
+}
+
+/**
+ * debug/store-login-no-library-refresh: keeps the five sign-in identity fields following the
+ * renderer's store snapshot. A sign-in sets the account name from the login reply and then
+ * `handleSuccessfulLogin` / `steamLogin` re-read the identity from the config stores, but the
+ * sidecar's identity write reaches the snapshot as a `storeChanged` push the shell emits only
+ * after persisting it, while the login reply is fulfilled at once (85-17, Pitfall 8). The reply
+ * routinely wins, so that re-read found the identity absent and wrote the name just set back to
+ * empty; nothing looked again when the push landed. The store's games, and its Store filter row,
+ * are shown only while its name is set, so a store signed in to stayed hidden until a refresh
+ * that completed after the push happened to re-read it. This re-reads the identity whenever one
+ * of its five snapshot values changes, the same follower pattern the library arrays use
+ * (`registerLibraryStoreFollowers`). The app registers it once at boot, after the snapshot is
+ * hydrated, and never disposes it (Phase 69 D-07); the returned disposer is for tests.
+ */
+export function registerSignInIdentityFollower(): () => void {
+  return followSignInIdentity(() =>
+    useAuthStateRaw.getState().resyncSignInIdentityFromStores()
   )
 }
 
