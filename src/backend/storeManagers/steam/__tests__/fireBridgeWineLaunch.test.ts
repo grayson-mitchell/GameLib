@@ -314,6 +314,26 @@ describe('fireBridgeWineLaunch (the 97 head over the Rust launch op)', () => {
     expect(maybeNotifyBridgeLimited).not.toHaveBeenCalled()
   })
 
+  it('a throw in the post-launch bookkeeping never reads as a failed launch: the game started, so it resolves true and drops no selection (96.2 WR-06)', async () => {
+    const { steamGame } = setup({
+      started: true,
+      generation: 2,
+      helper: 'fallback-identity'
+    })
+    ;(maybeNotifyBridgeLimited as jest.Mock).mockImplementationOnce(() => {
+      throw new Error('notice failed')
+    })
+
+    await expect(
+      fireBridgeWineLaunch(steamGame, EXE, SETTINGS, undefined, undefined, {
+        helper: HELPER
+      })
+    ).resolves.toBe(true)
+
+    expect(dropEngineSelection).not.toHaveBeenCalled()
+    expect(markBridgeFailedThisSession).not.toHaveBeenCalled()
+  })
+
   it.each([
     ['a refusal', { started: false }],
     ['an unreadable answer', { nope: true }],

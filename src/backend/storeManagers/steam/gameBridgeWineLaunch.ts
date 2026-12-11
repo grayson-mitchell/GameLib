@@ -448,29 +448,43 @@ export async function fireBridgeWineLaunch(
       parseLaunchReply
     )
     if (!reply.started) return false
-    bindBridgeSessionGeneration(steamGame, reply.generation)
 
-    // D-51-02/D-51-04: the helper is ready or has fallen back to identity-only, so the game IS running; this is where
-    // any limited functionality is logged and notified. It ran just before the spawn in the TS (the recorded delta of
-    // Q1). Re-reads the verdict fresh so the placement's own write is reflected.
-    if (reply.helper !== null) {
-      maybeNotifyBridgeLimited(
-        steamGame,
-        readBridgeVerdict(steamGame.deps, steamGame.appId),
-        reply.helper === 'fallback-identity'
-      )
-    }
+    // The game is started: Rust's session is live. What follows is bookkeeping (the generation binding, the limited-
+    // functionality notice, the log line), and a throw in it must never read as a failed launch: the catch below drops
+    // the engine selection and offers the bottled-Steam fallback over a running game (96.2 WR-06).
+    try {
+      bindBridgeSessionGeneration(steamGame, reply.generation)
 
-    if (opts?.withoutSteam) {
-      logInfo(
-        formatDirectLaunchStartedLine(steamGame.appId, 'bridge', exePath),
+      // D-51-02/D-51-04: the helper is ready or has fallen back to identity-only, so the game IS running; this is where
+      // any limited functionality is logged and notified. It ran just before the spawn in the TS (the recorded delta of
+      // Q1). Re-reads the verdict fresh so the placement's own write is reflected.
+      if (reply.helper !== null) {
+        maybeNotifyBridgeLimited(
+          steamGame,
+          readBridgeVerdict(steamGame.deps, steamGame.appId),
+          reply.helper === 'fallback-identity'
+        )
+      }
+
+      if (opts?.withoutSteam) {
+        logInfo(
+          formatDirectLaunchStartedLine(steamGame.appId, 'bridge', exePath),
+          LogPrefix.Steam
+        )
+      }
+    } catch (error) {
+      logWarning(
+        [
+          `SteamGame: appId ${steamGame.appId} started, but its post-launch bookkeeping failed`,
+          error
+        ],
         LogPrefix.Steam
       )
     }
     return true
   } catch (error) {
-    // A head step threw before the op began a session: only the engine selection the head's own `selectLaunchEngine`
-    // registered is left to drop.
+    // A head step threw before the op began a session (the post-op bookkeeping has its own catch above): only the engine
+    // selection the head's own `selectLaunchEngine` registered is left to drop.
     await dropEngineSelection(steamGame.deps, steamGame.appId)
     await reportLaunchFailure(error)
     return false
