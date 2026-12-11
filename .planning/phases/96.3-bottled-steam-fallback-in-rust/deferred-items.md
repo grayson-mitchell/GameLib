@@ -70,3 +70,17 @@ RESOLVED by 96.3-16: the two failing `bottled_stop` monitor cases and the two `b
   `bridgeLaunchRoute.ts` has been bridge-only since 96.3-04 and the bottled monitor went in 96.3-16, so the case tests deleted
   behaviour; it is not caused by 96.3-18 (no file this plan touched is read by it). The fix is to delete the case and its
   `monitors` fixture. It is not in the plan's gate list, so it was left.
+
+## 96.3-19
+
+RESOLVED by 96.3-19: the stale `bridgeLaunchRoute.test.ts` bottled-monitor case (deleted with its `monitors` fixture), the two
+history comments naming `uninstallBottleGameDirectly` (`acfState.ts`, `installRoot.ts`), and one `no-unused-vars` error in
+`bridgeBottleAdapters.test.ts` left by 96.2-20 (the unused `deps` destructure; it turned `pnpm lint`'s tests ceiling red).
+
+OPEN, needs the operator: `src/backend/__tests__/moduleStateCensus.test.ts` > "scans a rooted backend tree (floor)" fails
+(`scanned 378, below the floor of 383`). 96.3 deleted seven non-test backend files (`bottleProcessMonitor.ts`, `bottledSteam.ts`,
+`bridgeBottleReap.ts`, `provisionBottle.ts`, `setupDownloads.ts`, `setupPayloadMemory.ts`, `uninstallBottle.ts`) and no 96.3 plan
+lowered `BACKEND_FILES_FLOOR`. The floor's own doc allows lowering with a deletion that shrank the tree, kept equal to
+`DEFAULT_MIN_BACKEND_FILES` in `meta/backendDiCeilings.cjs:93`. 96.3-19's prohibition ("MUST NOT lower a census-file floor to
+make the battery pass") bars the executor from doing it, so it is left as a one-line decision: lower both to the measured 378
+(with the 96.3 deletion named in the doc comment), or find the files the floor expected.

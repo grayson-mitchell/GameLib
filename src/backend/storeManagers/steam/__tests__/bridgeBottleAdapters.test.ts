@@ -278,7 +278,7 @@ function pendingProvision(cancelAnswer: () => unknown) {
 
 describe('provisionBridgeBottle (adapter over steambridge_bottle_provision)', () => {
   test('sends one provision request with the facts as data, no abort flag and an engine-rule cancel id', async () => {
-    const { result, calls, deps } = await provisionWith({
+    const { result, calls } = await provisionWith({
       bottleName: PROVISION_NAME,
       createTimeoutMs: 120000
     })
