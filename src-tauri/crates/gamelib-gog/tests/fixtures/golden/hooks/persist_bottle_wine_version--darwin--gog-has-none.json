@@ -1,0 +1,58 @@
+{
+  "family": "hooks",
+  "case": "persist_bottle_wine_version--darwin--gog-has-none",
+  "platform": "darwin",
+  "entry": "launchManagerCall persist_bottle_wine_version",
+  "input": {
+    "op": "persist_bottle_wine_version",
+    "payload": {
+      "runner": "gog",
+      "appName": "1000000001",
+      "wine": {
+        "bin": "/opt/oracle-wine/crossover/bin/wine",
+        "name": "CrossOver 24",
+        "type": "crossover"
+      }
+    },
+    "game": {
+      "platform": "windows"
+    },
+    "gameSettings": {
+      "wineVersion": {
+        "bin": "/opt/oracle-wine/crossover/bin/wine",
+        "name": "CrossOver 24",
+        "type": "crossover"
+      }
+    },
+    "settings": {},
+    "user": false
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": false,
+    "execResults": []
+  },
+  "rust": [],
+  "http": [],
+  "threw": null,
+  "replyNote": "no gogdl or HTTP answer: the op answers from the library",
+  "launcherCalls": [],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "comet": {
+    "spawn": null,
+    "lines": [],
+    "unregister": false,
+    "kill": false,
+    "writer": null
+  },
+  "statusUpdates": [],
+  "dialogs": [],
+  "bus": [],
+  "logs": [],
+  "writerLines": [],
+  "storeWrites": [],
+  "timeline": []
+}

@@ -61,6 +61,7 @@ import {
   type OraclePlatform
 } from './harness'
 import { subcommandOf, type RunnerScriptStep } from './scriptedRunner'
+import type { HttpScriptStep } from './scriptedHttp'
 
 type Json = Record<string, unknown>
 
@@ -93,7 +94,7 @@ interface PrepareWineAnswer {
 }
 
 /** The answers of the launcher's steps; a step not given answers the quiet default. */
-export interface LauncherScript {
+interface LauncherScript {
   prepareLaunch?: PrepareAnswer
   /** An answer, or `real`: the real adapter over the case's scripted begin and finish replies. */
   prepareWineLaunch?: PrepareWineAnswer | 'real'
@@ -106,13 +107,13 @@ export interface LauncherScript {
 }
 
 /** One piece of comet's output. */
-export interface CometChunk {
+interface CometChunk {
   pipe: 'stdout' | 'stderr'
   text: string
 }
 
 /** What a game's install looks like in the seeded library. */
-export interface LaunchGameSeed {
+interface LaunchGameSeed {
   appName?: string
   title?: string
   /** The install's platform; `undefined` seeds an install record with no platform. */
@@ -162,6 +163,18 @@ export interface LaunchInput {
   skipVersionCheck?: boolean
   /** The log hand-off the funnel sends (default: enabled, rotation owed). */
   log?: { disabled: boolean; rotate: boolean }
+}
+
+/** What a golden's body starts with, and what the case was given. */
+interface GoldenMeta {
+  family: string
+  id: string
+  platform: OraclePlatform
+  entry: string
+  /** What the case was given; it is path-normalised into the body. */
+  input: Json
+  outcome: Outcome
+  replyNote: string
 }
 
 /** What one op answered, or what it threw. */
@@ -258,6 +271,8 @@ export interface LaunchRig {
   readonly umuPath: string
   /** Adds runner steps. */
   script(steps: readonly RunnerScriptStep[]): void
+  /** Adds HTTP answers. */
+  scriptHttp(steps: readonly HttpScriptStep[]): void
   /** Answers the named Rust channels. */
   scriptRust(
     channels: Readonly<Record<string, (args: unknown[]) => unknown>>
@@ -279,6 +294,8 @@ export interface LaunchRig {
   step(event: string): void
   /** Everything observed so far, normalised and ready to be part of a golden's body. */
   record(): Json
+  /** The whole golden body of a case: the shared base shape, then what the rig observed. */
+  golden(meta: GoldenMeta): Json
 }
 
 /** The child a scripted comet hands its output callbacks: it has no process behind it. */
@@ -849,6 +866,7 @@ async function buildRig(
     installPath,
     umuPath,
     script: (steps) => profile.scriptRunner(steps),
+    scriptHttp: (steps) => profile.scriptHttp(steps),
     scriptRust: (more) => profile.scriptRust(more),
     put,
     exists: (path) => existsSync(path),
@@ -908,6 +926,20 @@ async function buildRig(
           delivered: base.delivered,
           execResults: base.execResults,
           rust: base.rust,
+          http: base.http.map((exchange) => {
+            const { bodyFile, ...response } = exchange.response
+            return {
+              ...exchange,
+              response: {
+                ...response,
+                ...(bodyFile === undefined
+                  ? {}
+                  : {
+                      body: profile.http.bodies.get(bodyFile)?.toString('utf8')
+                    })
+              }
+            }
+          }),
           comet: {
             spawn: cometState.spawn ?? null,
             lines: cometState.lines,
@@ -924,6 +956,38 @@ async function buildRig(
           timeline
         })
       ) as Json
+    },
+    golden(meta) {
+      const { execResults, ...rest } = rig.record()
+      return {
+        family: meta.family,
+        case: meta.id,
+        platform: meta.platform,
+        entry: meta.entry,
+        input: profile.normaliseValue(meta.input),
+        reply: rest.reply,
+        runnerCalls: rest.runnerCalls,
+        delivered: rest.delivered,
+        result: {
+          returned: profile.normaliseValue(meta.outcome.answer ?? null),
+          execResults
+        },
+        rust: rest.rust,
+        http: rest.http,
+        threw: meta.outcome.threw ?? null,
+        replyNote: meta.replyNote,
+        launcherCalls: rest.launcherCalls,
+        wineCommands: rest.wineCommands,
+        spawnAsync: rest.spawnAsync,
+        comet: rest.comet,
+        statusUpdates: rest.statusUpdates,
+        dialogs: rest.dialogs,
+        bus: rest.bus,
+        logs: rest.logs,
+        writerLines: rest.writerLines,
+        storeWrites: rest.storeWrites,
+        timeline: rest.timeline
+      }
     }
   }
   return rig

@@ -778,47 +778,35 @@ async function recordCase(c: LaunchCase): Promise<void> {
       c.prepare?.(rig)
       const outcome = c.run ? await c.run(rig) : await rig.launch(c.launch)
       await rig.settle()
-      const recorded = rig.record()
       const { profile } = rig
       profile.rust.expectAllConsumed()
-      const input = profile.normaliseValue({
-        launch: c.launch ?? {},
-        game: c.rig.game ?? {},
-        gameSettings: c.rig.gameSettings ?? {},
-        settings: c.rig.settings ?? {},
-        user: c.rig.user === true,
-        launcher: c.rig.launcher ?? {},
-        ...(c.rig.knownFix ? { knownFix: c.rig.knownFix } : {}),
-        ...(c.rig.umuId ? { umuId: c.rig.umuId } : {}),
-        ...(c.rig.cometChunks ? { cometChunks: c.rig.cometChunks } : {}),
-        ...(c.quirk ? { quirk: c.quirk } : {})
-      })
-      const { execResults, ...rest } = recorded
-      const body = {
+      const body = rig.golden({
         family: FAMILY,
-        case: c.id,
+        id: c.id,
         platform: c.platform,
         entry: c.entry,
-        input,
-        reply: rest.reply,
-        runnerCalls: rest.runnerCalls,
-        delivered: rest.delivered,
-        result: { returned: outcome.answer ?? null, execResults },
-        rust: rest.rust,
-        threw: outcome.threw ?? null,
-        replyNote: c.replyNote,
-        launcherCalls: rest.launcherCalls,
-        wineCommands: rest.wineCommands,
-        spawnAsync: rest.spawnAsync,
-        comet: rest.comet,
-        statusUpdates: rest.statusUpdates,
-        dialogs: rest.dialogs,
-        bus: rest.bus,
-        logs: rest.logs,
-        writerLines: rest.writerLines,
-        storeWrites: rest.storeWrites,
-        timeline: rest.timeline
-      }
+        input: {
+          launch: c.launch ?? {},
+          game: c.rig.game ?? {},
+          gameSettings: c.rig.gameSettings ?? {},
+          settings: c.rig.settings ?? {},
+          user: c.rig.user ?? false,
+          launcher: c.rig.launcher ?? {},
+          ...(c.rig.knownFix ? { knownFix: c.rig.knownFix } : {}),
+          ...(c.rig.umuId ? { umuId: c.rig.umuId } : {}),
+          ...(c.rig.cometChunks ? { cometChunks: c.rig.cometChunks } : {}),
+          ...(c.rig.online === false ? { online: false } : {}),
+          ...(c.rig.umuInstalled ? { umuInstalled: true } : {}),
+          ...(c.rig.engineOverlay
+            ? { engineOverlay: c.rig.engineOverlay }
+            : {}),
+          ...(c.rig.winePath ? { winePath: c.rig.winePath } : {}),
+          ...(c.rig.deploy ? { deploy: c.rig.deploy } : {}),
+          ...(c.quirk ? { quirk: c.quirk } : {})
+        },
+        outcome,
+        replyNote: c.replyNote
+      })
       writeOrCompareGolden(FAMILY, c.id, guardTokens(body, c.splits))
     },
     { ...c.rig, platform: c.platform }

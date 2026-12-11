@@ -27,6 +27,7 @@
     "execResults": []
   },
   "rust": [],
+  "http": [],
   "threw": null,
   "replyNote": "no gogdl call: the mods are read from the install folder",
   "launcherCalls": [],

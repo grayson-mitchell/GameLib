@@ -1,0 +1,86 @@
+{
+  "family": "hooks",
+  "case": "force_uninstall--darwin--installed",
+  "platform": "darwin",
+  "entry": "launchManagerCall force_uninstall",
+  "input": {
+    "op": "force_uninstall",
+    "payload": {
+      "runner": "gog",
+      "appName": "1000000001"
+    },
+    "game": {
+      "platform": "osx"
+    },
+    "gameSettings": {},
+    "settings": {},
+    "user": false
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": true,
+    "execResults": []
+  },
+  "rust": [],
+  "http": [],
+  "threw": null,
+  "replyNote": "no gogdl or HTTP answer: the op answers from the library",
+  "launcherCalls": [],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "comet": {
+    "spawn": null,
+    "lines": [],
+    "unregister": false,
+    "kill": false,
+    "writer": null
+  },
+  "statusUpdates": [],
+  "dialogs": [],
+  "bus": [
+    {
+      "channel": "pushGameToLibrary",
+      "args": [
+        {
+          "runner": "gog",
+          "app_name": "1000000001",
+          "title": "Oracle Quest",
+          "art_cover": "",
+          "art_square": "",
+          "folder_name": "Oracle Quest",
+          "install": {
+            "platform": "osx",
+            "install_path": "<HOME>/Games/Oracle Quest",
+            "appName": "1000000001",
+            "executable": "",
+            "install_size": "1 GB",
+            "is_dlc": false,
+            "version": "1.0",
+            "language": "en-US",
+            "buildId": "1000",
+            "installedDLCs": [],
+            "installedWithDLCs": false
+          },
+          "is_installed": true,
+          "canRunOffline": false
+        }
+      ]
+    }
+  ],
+  "logs": [],
+  "writerLines": [],
+  "storeWrites": [
+    {
+      "store": "installedGamesStore",
+      "op": "set",
+      "key": "installed",
+      "value": []
+    }
+  ],
+  "timeline": [
+    "store.installedGamesStore.set installed",
+    "frontend pushGameToLibrary"
+  ]
+}

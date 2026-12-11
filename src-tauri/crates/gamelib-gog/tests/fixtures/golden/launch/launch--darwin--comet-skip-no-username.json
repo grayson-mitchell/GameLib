@@ -10,7 +10,7 @@
     },
     "gameSettings": {},
     "settings": {},
-    "user": false,
+    "user": "no-username",
     "launcher": {}
   },
   "reply": [
@@ -109,6 +109,7 @@
       ]
     ]
   ],
+  "http": [],
   "threw": null,
   "replyNote": "synthetic gogdl launch answer (D-05): the game exits cleanly; 92-07 owns the real launch capture",
   "launcherCalls": [

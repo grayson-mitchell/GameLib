@@ -105,6 +105,7 @@
       ]
     ]
   ],
+  "http": [],
   "threw": null,
   "replyNote": "synthetic gogdl abort (the run ended by its abort id, D-05)",
   "launcherCalls": [

@@ -1,0 +1,276 @@
+{
+  "family": "hooks",
+  "case": "sync_saves--darwin--upload",
+  "platform": "darwin",
+  "entry": "launchManagerCall sync_saves",
+  "input": {
+    "op": "sync_saves",
+    "payload": {
+      "runner": "gog",
+      "appName": "1000000001",
+      "direction": "--skip-download",
+      "savesPath": null,
+      "gogSaves": [
+        {
+          "name": "slot1",
+          "location": "/opt/oracle/saves/slot1"
+        },
+        {
+          "name": "slot2",
+          "location": "/opt/oracle/saves/slot2"
+        }
+      ]
+    },
+    "game": {
+      "platform": "osx"
+    },
+    "gameSettings": {},
+    "settings": {},
+    "user": true
+  },
+  "reply": [
+    {
+      "source": "synthetic",
+      "chunks": [
+        {
+          "pipe": "stdout",
+          "text": "{\"access_token\":\"<TOKEN>\",\"expires_in\":3600,\"token_type\":\"bearer\",\"scope\":\"\",\"session_id\":\"<TOKEN>\",\"refresh_token\":\"<TOKEN>\",\"user_id\":\"<USER_ID>\",\"loginType\":0}\n"
+        }
+      ],
+      "exit": {
+        "code": 0,
+        "signal": null
+      }
+    },
+    {
+      "source": "synthetic",
+      "chunks": [
+        {
+          "pipe": "stdout",
+          "text": "1700000002"
+        }
+      ],
+      "exit": {
+        "code": 0,
+        "signal": null
+      }
+    },
+    {
+      "source": "synthetic",
+      "chunks": [
+        {
+          "pipe": "stdout",
+          "text": "1700000003"
+        }
+      ],
+      "exit": {
+        "code": 0,
+        "signal": null
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "--auth-config-path",
+        "<HOME>/Library/Application Support/GameLib/gog_store/auth.json",
+        "auth"
+      ],
+      "runner": {
+        "name": "gog",
+        "bin": "gogdl",
+        "dir": "<BIN>/<ARCH>/darwin/gogdl",
+        "logPrefix": "Gog"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "gog"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "streamId": "<STREAM>",
+      "observe": true,
+      "env": [
+        [
+          "GOGDL_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "logSanitizer": "gogAuth",
+      "abortId": "gogdl-get-credentials",
+      "skipErrorHandler": true
+    },
+    {
+      "commandParts": [
+        "--auth-config-path",
+        "<HOME>/Library/Application Support/GameLib/gog_store/auth.json",
+        "save-sync",
+        "/opt/oracle/saves/slot1",
+        "1000000001",
+        "--os",
+        "osx",
+        "--ts",
+        "0",
+        "--name",
+        "slot1",
+        "--skip-download"
+      ],
+      "runner": {
+        "name": "gog",
+        "bin": "gogdl",
+        "dir": "<BIN>/<ARCH>/darwin/gogdl",
+        "logPrefix": "Gog"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "gog"
+          },
+          "disabled": false,
+          "rotate": false
+        }
+      ],
+      "streamId": "<STREAM>",
+      "observe": true,
+      "env": [
+        [
+          "GOGDL_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "logMessagePrefix": "Syncing saves for Oracle Quest",
+      "abortId": "1000000001"
+    },
+    {
+      "commandParts": [
+        "--auth-config-path",
+        "<HOME>/Library/Application Support/GameLib/gog_store/auth.json",
+        "save-sync",
+        "/opt/oracle/saves/slot2",
+        "1000000001",
+        "--os",
+        "osx",
+        "--ts",
+        "0",
+        "--name",
+        "slot2",
+        "--skip-download"
+      ],
+      "runner": {
+        "name": "gog",
+        "bin": "gogdl",
+        "dir": "<BIN>/<ARCH>/darwin/gogdl",
+        "logPrefix": "Gog"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "gog"
+          },
+          "disabled": false,
+          "rotate": false
+        }
+      ],
+      "streamId": "<STREAM>",
+      "observe": true,
+      "env": [
+        [
+          "GOGDL_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "logMessagePrefix": "Syncing saves for Oracle Quest",
+      "abortId": "1000000001"
+    }
+  ],
+  "delivered": [
+    [
+      "{\"access_token\":\"<TOKEN>\",\"expires_in\":3600,\"token_type\":\"bearer\",\"scope\":\"\",\"session_id\":\"<TOKEN>\",\"refresh_token\":\"<TOKEN>\",\"user_id\":\"<USER_ID>\",\"loginType\":0}\n"
+    ],
+    [
+      "1700000002"
+    ],
+    [
+      "1700000003"
+    ]
+  ],
+  "result": {
+    "returned": true,
+    "execResults": [
+      {
+        "stdout": "{\"access_token\":\"<TOKEN>\",\"expires_in\":3600,\"token_type\":\"bearer\",\"scope\":\"\",\"session_id\":\"<TOKEN>\",\"refresh_token\":\"<TOKEN>\",\"user_id\":\"<USER_ID>\",\"loginType\":0}",
+        "stderr": "",
+        "fullCommand": "<REDACTED_BY_RUST>"
+      },
+      {
+        "stdout": "1700000002",
+        "stderr": "",
+        "fullCommand": "<REDACTED_BY_RUST>"
+      },
+      {
+        "stdout": "1700000003",
+        "stderr": "",
+        "fullCommand": "<REDACTED_BY_RUST>"
+      }
+    ]
+  },
+  "rust": [],
+  "http": [],
+  "threw": null,
+  "replyNote": "synthetic gogdl auth answer (credentials with sentinel tokens, D-05); synthetic save-sync answers (the new timestamps)",
+  "launcherCalls": [],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "comet": {
+    "spawn": null,
+    "lines": [],
+    "unregister": false,
+    "kill": false,
+    "writer": null
+  },
+  "statusUpdates": [],
+  "dialogs": [],
+  "bus": [],
+  "logs": [
+    {
+      "step": 1,
+      "level": "info",
+      "prefix": "Gog",
+      "text": "Syncing saves for Oracle Quest"
+    },
+    {
+      "step": 3,
+      "level": "info",
+      "prefix": "Gog",
+      "text": "Syncing saves for Oracle Quest"
+    }
+  ],
+  "writerLines": [],
+  "storeWrites": [
+    {
+      "store": "syncStore",
+      "op": "set",
+      "key": "1000000001.slot1",
+      "value": "1700000002"
+    },
+    {
+      "store": "syncStore",
+      "op": "set",
+      "key": "1000000001.slot2",
+      "value": "1700000003"
+    }
+  ],
+  "timeline": [
+    "runner auth",
+    "runner save-sync",
+    "store.syncStore.set 1000000001.slot1",
+    "runner save-sync",
+    "store.syncStore.set 1000000001.slot2"
+  ]
+}

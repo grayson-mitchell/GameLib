@@ -1,0 +1,48 @@
+{
+  "family": "hooks",
+  "case": "update_gog_playtime--darwin--under-a-minute",
+  "platform": "darwin",
+  "entry": "launchManagerCall update_gog_playtime",
+  "input": {
+    "op": "update_gog_playtime",
+    "payload": {
+      "appName": "1000000001",
+      "start": "2026-12-11T11:50:00.000Z",
+      "end": "2026-12-11T11:50:30.000Z"
+    },
+    "game": {
+      "platform": "osx"
+    },
+    "gameSettings": {},
+    "settings": {},
+    "user": true
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": true,
+    "execResults": []
+  },
+  "rust": [],
+  "http": [],
+  "threw": null,
+  "replyNote": "no gogdl or HTTP answer: the op answers from the library",
+  "launcherCalls": [],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "comet": {
+    "spawn": null,
+    "lines": [],
+    "unregister": false,
+    "kill": false,
+    "writer": null
+  },
+  "statusUpdates": [],
+  "dialogs": [],
+  "bus": [],
+  "logs": [],
+  "writerLines": [],
+  "storeWrites": [],
+  "timeline": []
+}

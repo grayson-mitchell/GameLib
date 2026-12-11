@@ -1,0 +1,54 @@
+{
+  "family": "hooks",
+  "case": "game_title--darwin--unknown-app",
+  "platform": "darwin",
+  "entry": "launchManagerCall game_title",
+  "input": {
+    "op": "game_title",
+    "payload": {
+      "runner": "gog",
+      "appName": "9999999999"
+    },
+    "game": {
+      "platform": "osx"
+    },
+    "gameSettings": {},
+    "settings": {},
+    "user": false
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": "9999999999",
+    "execResults": []
+  },
+  "rust": [],
+  "http": [],
+  "threw": null,
+  "replyNote": "no gogdl or HTTP answer: the op answers from the library",
+  "launcherCalls": [],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "comet": {
+    "spawn": null,
+    "lines": [],
+    "unregister": false,
+    "kill": false,
+    "writer": null
+  },
+  "statusUpdates": [],
+  "dialogs": [],
+  "bus": [],
+  "logs": [
+    {
+      "step": 0,
+      "level": "error",
+      "prefix": "Gog",
+      "text": "Could not get game info for 9999999999, returning empty object. Something is probably gonna go wrong soon"
+    }
+  ],
+  "writerLines": [],
+  "storeWrites": [],
+  "timeline": []
+}

@@ -27,6 +27,7 @@
     "execResults": []
   },
   "rust": [],
+  "http": [],
   "threw": null,
   "replyNote": "no gogdl call: the config is written to the installed store",
   "launcherCalls": [],

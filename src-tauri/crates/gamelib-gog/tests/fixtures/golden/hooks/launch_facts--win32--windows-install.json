@@ -1,0 +1,80 @@
+{
+  "family": "hooks",
+  "case": "launch_facts--win32--windows-install",
+  "platform": "win32",
+  "entry": "launchManagerCall launch_facts",
+  "input": {
+    "op": "launch_facts",
+    "payload": {
+      "runner": "gog",
+      "appName": "1000000001"
+    },
+    "game": {
+      "platform": "windows"
+    },
+    "gameSettings": {},
+    "settings": {},
+    "user": false
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": {
+      "gameInfo": {
+        "runner": "gog",
+        "app_name": "1000000001",
+        "title": "Oracle Quest",
+        "art_cover": "",
+        "art_square": "",
+        "folder_name": "Oracle Quest",
+        "install": {
+          "platform": "windows",
+          "install_path": "<HOME>/Games/Oracle Quest",
+          "appName": "1000000001",
+          "executable": "",
+          "install_size": "1 GB",
+          "is_dlc": false,
+          "version": "1.0",
+          "language": "en-US",
+          "buildId": "1000",
+          "installedDLCs": [],
+          "installedWithDLCs": false
+        },
+        "is_installed": true,
+        "canRunOffline": false
+      },
+      "settings": {},
+      "isNative": true,
+      "global": {
+        "minimizeOnLaunch": false,
+        "noTrayIcon": false,
+        "disableLogs": false,
+        "disablePlaytimeSync": false
+      },
+      "cliNoGui": false
+    },
+    "execResults": []
+  },
+  "rust": [],
+  "http": [],
+  "threw": null,
+  "replyNote": "no gogdl or HTTP answer: the op answers from the library",
+  "launcherCalls": [],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "comet": {
+    "spawn": null,
+    "lines": [],
+    "unregister": false,
+    "kill": false,
+    "writer": null
+  },
+  "statusUpdates": [],
+  "dialogs": [],
+  "bus": [],
+  "logs": [],
+  "writerLines": [],
+  "storeWrites": [],
+  "timeline": []
+}

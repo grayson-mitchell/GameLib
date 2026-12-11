@@ -33,6 +33,11 @@
         }
       }
     },
+    "winePath": "Z:\\oracle\\Games\\Cyberpunk 2077",
+    "deploy": {
+      "stdout": "",
+      "stderr": "REDmod: deploy has succeeded\n"
+    },
     "quirk": "(a) stderr containing \"deploy has succeeded\" shows \"Mod deploy failed\" and answers launched true without a game call; 92-24 fixes the success check"
   },
   "reply": [],
@@ -72,6 +77,7 @@
       ]
     ]
   ],
+  "http": [],
   "threw": null,
   "replyNote": "synthetic gogdl launch answer (D-05): the game exits cleanly; 92-07 owns the real launch capture",
   "launcherCalls": [

@@ -213,6 +213,7 @@
       ]
     ]
   ],
+  "http": [],
   "threw": null,
   "replyNote": "synthetic Rust answers for the wine prepare (begin, finish), the engine step and the wine check, and a synthetic launch answer (D-05)",
   "launcherCalls": [
