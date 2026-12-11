@@ -58,6 +58,7 @@ import {
   writeOrCompareGolden,
   withGogOracleProfile,
   type GogOracleProfile,
+  type LoginWindowScript,
   type OraclePlatform
 } from 'backend/testUtils/gogOracle/harness'
 import {
@@ -70,13 +71,19 @@ import { deriveGogPaths } from 'backend/storeManagers/gog/constants'
 import { createSignInEpochs } from 'backend/signInProbe/sessionEpoch'
 import { createSignInProbeOutcomes } from 'backend/signInProbe/outcomes'
 import { createIpcRegistry } from 'backend/sidecar/ipcRegistry'
+import { probeGogSession } from 'backend/signInProbe/runnerProbes'
+import {
+  registerRunnerAuthFlows,
+  type RunnerAuthFlowDeps
+} from 'backend/sidecar/runnerAuthFlowRegistration'
 import type { RequestRustInvoke } from 'backend/host'
 import type { ManagerDeps } from 'backend/services/types'
 import type { SignInProbeOutcomeMap } from 'common/signInState'
+import type { GOGCredentials } from 'common/types/gog'
 
 const FAMILY = 'auth'
 /** The count of cases this file records; lowering the committed MANIFEST alone cannot weaken the guard. */
-const AUTH_FLOOR = 1
+const AUTH_FLOOR = 37
 
 /** The sign-in code every case runs on; the golden holds `<TOKEN>` in its place. */
 const CODE_SENTINEL = 'gamelib-oracle-auth-code'
@@ -193,6 +200,8 @@ interface RunCtx {
   step(event: string): void
   /** Lets the work a fire-and-forget call started settle. */
   settle(): Promise<void>
+  /** The verdicts of the calls that return one, when a case makes more than one such call. */
+  verdicts: string[]
 }
 
 interface Recording {
@@ -371,7 +380,8 @@ function record(profile: GogOracleProfile): Recording {
       profile,
       deps,
       step,
-      settle: () => new Promise((resolve) => realSetImmediate(resolve))
+      settle: () => new Promise((resolve) => realSetImmediate(resolve)),
+      verdicts: []
     },
     timeline,
     logs,
@@ -407,6 +417,9 @@ function record(profile: GogOracleProfile): Recording {
 const transcriptFor = (name: string, platform: OraclePlatform): string =>
   platform === 'darwin' ? name : `${name}--${platform}`
 
+const REAL_NOTE = (name: string): string =>
+  `the real 92-05 ${name} transcript of gogdl 1.3.0 (and its --linux and --win32 twins off macOS)`
+
 const SIGN_IN_NOTE =
   'the real 92-05 auth-refresh transcript is reused: a sign-in code is single-use, so there is no real sign-in capture (D-05). The users.gog.com reply is synthetic'
 
@@ -429,6 +442,26 @@ interface Seed {
   loggedIn?: boolean
   /** gogdl's auth.json, a placeholder file. */
   authJson?: boolean
+  /** The stored account: `drifted` has a galaxy id other than the user id. */
+  userData?: 'current' | 'drifted'
+  /** The stored expiry flag. */
+  expired?: boolean
+  /** One entry in each of the four gog caches. */
+  caches?: boolean
+  /** A fresh credential cache. */
+  credentialCache?: boolean
+}
+
+/** The credentials `gogdl auth` prints, every secret as `<TOKEN>` and the user id as `<USER_ID>`. */
+const CREDENTIALS: GOGCredentials = {
+  access_token: '<TOKEN>',
+  expires_in: 3600,
+  token_type: 'bearer',
+  scope: '',
+  session_id: '<TOKEN>',
+  refresh_token: '<TOKEN>',
+  user_id: '<USER_ID>',
+  loginType: 0
 }
 
 interface AuthCase {
@@ -445,31 +478,494 @@ interface AuthCase {
   replyNote: string
   runner?: readonly RunnerScriptStep[]
   http?: readonly HttpScriptStep[]
+  /** Rust channels other than the runner call (the wiki cache clear). */
+  rust?: Readonly<Record<string, (args: unknown[]) => unknown>>
+  /** What answers the login window seam's methods. */
+  seam?: LoginWindowScript
   run: (ctx: RunCtx) => Promise<unknown>
 }
 
 const PLATFORMS: readonly OraclePlatform[] = ['darwin', 'linux', 'win32']
 
-const CASES: AuthCase[] = [
-  // The tracer: sign-in over the real auth-refresh transcript.
+// ---------------------------------------------------------------------------------------------
+// The channels: the real `registerRunnerAuthFlows`, over a two-method recording ipc
+// ---------------------------------------------------------------------------------------------
+
+type ChannelHandler = (...args: unknown[]) => unknown
+
+/**
+ * Registers the real auth channels over an ipc that records `handle` and `on`. The deps hold only the slots
+ * the GOG arm reads (the others, `notifications` included, throw `unexpected <slot>` when read).
+ */
+function registerChannels(ctx: RunCtx): {
+  handler(channel: string): ChannelHandler
+  listener(channel: string): ChannelHandler
+} {
+  const handlers = new Map<string, ChannelHandler>()
+  const listeners = new Map<string, ChannelHandler>()
+  const d = ctx.deps
+  const base: Record<string, unknown> = {
+    ipc: {
+      handle: (channel: string, fn: ChannelHandler) =>
+        handlers.set(channel, fn),
+      on: (channel: string, fn: ChannelHandler) => listeners.set(channel, fn)
+    },
+    appInfo: d.appInfo,
+    dialogs: d.dialogs,
+    sendFrontendMessage: d.sendFrontendMessage,
+    appState: d.appState,
+    stores: d.stores,
+    managers: { library: d.libraryManagers },
+    onlineMonitor: d.onlineMonitor,
+    signIn: d.signIn,
+    loginWindowSeam: d.loginWindowSeam,
+    gogRuntime: d.gogRuntime,
+    nileRuntime: d.nileRuntime,
+    paths: d.paths,
+    requestRustInvoke: d.requestRustInvoke
+  }
+  const strict = new Proxy(base, {
+    get(target, slot) {
+      if (typeof slot === 'string' && slot in target) return target[slot]
+      throw new Error(`unexpected ${String(slot)}`)
+    }
+  })
+  registerRunnerAuthFlows(strict as unknown as RunnerAuthFlowDeps)
+  const pick =
+    (from: Map<string, ChannelHandler>) =>
+    (channel: string): ChannelHandler => {
+      const found = from.get(channel)
+      if (!found) throw new Error(`channel ${channel} was not registered`)
+      return found
+    }
+  return { handler: pick(handlers), listener: pick(listeners) }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Case builders
+// ---------------------------------------------------------------------------------------------
+
+const AUTH_URL_ID = 'https://users.gog.com/users/%3CUSER_ID%3E'
+
+/** A synthetic gogdl answer on stdout. */
+const synthetic = (text: string, code = 0): RunnerScriptStep['reply'] => ({
+  source: 'synthetic',
+  chunks: [{ pipe: 'stdout', text }],
+  exit: { code, signal: null }
+})
+
+const authStep = (
+  name: string,
+  platform: OraclePlatform,
+  argv?: string[]
+): RunnerScriptStep => ({
+  subcommand: 'auth',
+  ...(argv ? { argv } : {}),
+  reply: { transcript: transcriptFor(name, platform) }
+})
+
+const authSynthetic = (
+  reply: RunnerScriptStep['reply'],
+  argv?: string[]
+): RunnerScriptStep => ({
+  subcommand: 'auth',
+  ...(argv ? { argv } : {}),
+  reply
+})
+
+const NETWORK_ERROR_STEP: HttpScriptStep = {
+  method: 'GET',
+  url: AUTH_URL_ID,
+  networkError: true,
+  synthetic: true
+}
+
+const loginDone = (platform: OraclePlatform): AuthCase => ({
+  id: `login--${platform}--done`,
+  platform,
+  entry: 'GOGUser.login',
+  args: { code: '<TOKEN>' },
+  seed: { authJson: true },
+  replyNote: SIGN_IN_NOTE,
+  runner: [authStep('auth-refresh', platform, ['--code', CODE_SENTINEL])],
+  http: [userDetailsStep('{"username":"<USERNAME>"}')],
+  run: (ctx) => GOGUser.login(ctx.deps, CODE_SENTINEL)
+})
+
+/** A sign-in with a synthetic gogdl answer and the users.gog.com steps it reaches. */
+const loginWith = (
+  variant: string,
+  reply: RunnerScriptStep['reply'],
+  options: { http?: HttpScriptStep[]; seed?: Seed } = {}
+): AuthCase => ({
+  id: `login--darwin--${variant}`,
+  platform: 'darwin',
+  entry: 'GOGUser.login',
+  args: { code: '<TOKEN>' },
+  seed: options.seed ?? {},
+  replyNote: 'synthetic gogdl answer (D-05)',
+  runner: [authSynthetic(reply, ['--code', CODE_SENTINEL])],
+  http: options.http ?? [],
+  run: (ctx) => GOGUser.login(ctx.deps, CODE_SENTINEL)
+})
+
+const AUTH_REFRESH_STDOUT = JSON.stringify(CREDENTIALS)
+
+const SIGN_IN_CASES: AuthCase[] = [
+  ...PLATFORMS.map(loginDone),
+  loginWith('gogdl-error', synthetic('{"error": true}\n')),
+  loginWith('unparseable-stdout', synthetic('access_token=<TOKEN>\n')),
   {
-    id: 'login--darwin--done',
+    ...loginWith('user-details-network-error', {
+      source: 'synthetic',
+      chunks: [{ pipe: 'stdout', text: `${AUTH_REFRESH_STDOUT}\n` }],
+      exit: { code: 0, signal: null }
+    }),
+    http: [NETWORK_ERROR_STEP]
+  },
+  {
+    ...loginWith('user-details-no-username', {
+      source: 'synthetic',
+      chunks: [{ pipe: 'stdout', text: `${AUTH_REFRESH_STDOUT}\n` }],
+      exit: { code: 0, signal: null }
+    }),
+    http: [userDetailsStep('{}')]
+  },
+  {
+    ...loginWith('galaxy-id-drift', {
+      source: 'synthetic',
+      chunks: [{ pipe: 'stdout', text: `${AUTH_REFRESH_STDOUT}\n` }],
+      exit: { code: 0, signal: null }
+    }),
+    seed: { userData: 'drifted' },
+    http: [userDetailsStep('{"username":"<USERNAME>"}')]
+  },
+  ...(
+    [
+      ['auth-empty-code', ''],
+      ['auth-non-string-code', 42]
+    ] as const
+  ).map(
+    ([variant, code]): AuthCase => ({
+      id: `channel--darwin--${variant}`,
+      platform: 'darwin',
+      entry: 'registerRunnerAuthFlows authGOG',
+      args: { channel: 'authGOG', code },
+      seed: {},
+      replyNote: 'no gogdl call is made: the channel refuses the code first',
+      run: (ctx) =>
+        Promise.resolve(registerChannels(ctx).handler('authGOG')({}, code))
+    })
+  )
+]
+
+/** The steps of `credentials--darwin--ttl-boundary`: `expires_in` is 3600, so the cache is fresh for 3_540_000 ms. */
+const TTL_STEPS = [
+  { call: 'getCredentials', atMs: 0 },
+  { call: 'getCredentials', atMs: 3_539_999 },
+  { call: 'getCredentials', atMs: 3_540_000 }
+] as const
+
+const CREDENTIALS_CASES: AuthCase[] = [
+  {
+    id: 'credentials--darwin--cache-hit-after-login',
     platform: 'darwin',
-    entry: 'GOGUser.login',
-    args: { code: '<TOKEN>' },
-    seed: { authJson: true },
+    entry: 'GOGUser.login, then GOGUser.getCredentials',
+    args: {
+      steps: [
+        { call: 'login', code: '<TOKEN>' },
+        { call: 'getCredentials', atMs: 0 }
+      ]
+    },
+    seed: {},
     replyNote: SIGN_IN_NOTE,
-    runner: [
-      {
-        subcommand: 'auth',
-        argv: ['--code', CODE_SENTINEL],
-        reply: { transcript: transcriptFor('auth-refresh', 'darwin') }
-      }
-    ],
+    runner: [authStep('auth-refresh', 'darwin', ['--code', CODE_SENTINEL])],
     http: [userDetailsStep('{"username":"<USERNAME>"}')],
-    run: (ctx) => GOGUser.login(ctx.deps, CODE_SENTINEL)
+    run: async (ctx) => {
+      const login = await GOGUser.login(ctx.deps, CODE_SENTINEL)
+      ctx.step('call getCredentials +0')
+      return [login, await GOGUser.getCredentials(ctx.deps)]
+    }
+  },
+  {
+    id: 'credentials--darwin--ttl-boundary',
+    platform: 'darwin',
+    entry: 'GOGUser.getCredentials',
+    args: { steps: TTL_STEPS },
+    seed: { authJson: true },
+    replyNote: REAL_NOTE('auth-refresh'),
+    runner: [
+      authStep('auth-refresh', 'darwin'),
+      authStep('auth-refresh', 'darwin')
+    ],
+    run: async (ctx) => {
+      const answers: unknown[] = []
+      let at = 0
+      for (const step of TTL_STEPS) {
+        ctx.profile.advance(step.atMs - at)
+        at = step.atMs
+        ctx.step(`call ${step.call} +${step.atMs}`)
+        answers.push(await GOGUser.getCredentials(ctx.deps))
+      }
+      return answers
+    }
+  },
+  {
+    id: 'credentials--darwin--single-flight',
+    platform: 'darwin',
+    entry:
+      'GOGUser.getCredentialsWithVerdict x2 and GOGUser.getCredentials, started together',
+    args: {
+      steps: [
+        { call: 'getCredentialsWithVerdict', atMs: 0 },
+        { call: 'getCredentialsWithVerdict', atMs: 0 },
+        { call: 'getCredentials', atMs: 0 }
+      ]
+    },
+    seed: { authJson: true },
+    replyNote: REAL_NOTE('auth-refresh'),
+    runner: [authStep('auth-refresh', 'darwin')],
+    run: async (ctx) => {
+      ctx.step('call x3 together +0')
+      const [first, second, third] = await Promise.all([
+        GOGUser.getCredentialsWithVerdict(ctx.deps),
+        GOGUser.getCredentialsWithVerdict(ctx.deps),
+        GOGUser.getCredentials(ctx.deps)
+      ])
+      ctx.verdicts.push(first.verdict, second.verdict)
+      return [first.credentials, second.credentials, third]
+    }
+  },
+  {
+    id: 'credentials--darwin--in-flight-clears',
+    platform: 'darwin',
+    entry: 'GOGUser.getCredentialsWithVerdict, twice in turn',
+    args: {
+      steps: [
+        { call: 'getCredentialsWithVerdict', atMs: 0 },
+        { call: 'getCredentialsWithVerdict', atMs: 0 }
+      ]
+    },
+    seed: { authJson: true },
+    replyNote: REAL_NOTE('auth-expired'),
+    runner: [
+      authStep('auth-expired', 'darwin'),
+      authStep('auth-expired', 'darwin')
+    ],
+    run: async (ctx) => {
+      const first = await GOGUser.getCredentialsWithVerdict(ctx.deps)
+      const second = await GOGUser.getCredentialsWithVerdict(ctx.deps)
+      return [first, second]
+    }
+  },
+  {
+    id: 'credentials--darwin--offline',
+    platform: 'darwin',
+    entry: 'GOGUser.getCredentialsWithVerdict',
+    args: {},
+    seed: { authJson: true },
+    online: false,
+    replyNote: 'no gogdl call is made: the app is offline',
+    run: (ctx) => GOGUser.getCredentialsWithVerdict(ctx.deps)
+  },
+  {
+    id: 'credentials--darwin--unparseable-stdout',
+    platform: 'darwin',
+    entry: 'GOGUser.getCredentialsWithVerdict',
+    args: {},
+    seed: { authJson: true },
+    replyNote: 'synthetic gogdl answer (D-05)',
+    runner: [authSynthetic(synthetic('access_token=<TOKEN>\n'))],
+    run: (ctx) => GOGUser.getCredentialsWithVerdict(ctx.deps)
   }
 ]
+
+/** The session probe over one real transcript, on each platform that has a twin. */
+const probeOver = (
+  variant: string,
+  transcript: string,
+  seed: Seed,
+  platforms: readonly OraclePlatform[] = PLATFORMS
+): AuthCase[] =>
+  platforms.map((platform) => ({
+    id: `probe--${platform}--${variant}`,
+    platform,
+    entry: 'probeGogSession',
+    args: {},
+    seed,
+    replyNote: REAL_NOTE(transcript),
+    runner: [authStep(transcript, platform)],
+    run: (ctx: RunCtx) => probeGogSession(ctx.deps)
+  }))
+
+const probeSynthetic = (
+  variant: string,
+  reply: RunnerScriptStep['reply'],
+  seed: Seed
+): AuthCase => ({
+  id: `probe--darwin--${variant}`,
+  platform: 'darwin',
+  entry: 'probeGogSession',
+  args: {},
+  seed,
+  replyNote: 'synthetic gogdl answer (D-05)',
+  runner: [authSynthetic(reply)],
+  run: (ctx) => probeGogSession(ctx.deps)
+})
+
+const SIGN_OUT_SEAM: LoginWindowScript = {
+  cookiesForDomain: () => Promise.resolve({ total: 0, matched: [] }) as never,
+  clearCookies: () => Promise.resolve(0) as never
+}
+
+const PROBE_CASES: AuthCase[] = [
+  ...probeOver('healthy', 'auth-refresh', { authJson: true }),
+  ...probeOver('healthy-cached', 'auth-cached', { authJson: true }, ['darwin']),
+  ...probeOver('expired', 'auth-expired', { authJson: true }),
+  ...probeOver('network-down', 'auth-network-down', { authJson: true }),
+  probeSynthetic('expired-without-auth-config', synthetic('null\n'), {}),
+  probeSynthetic('aborted', { abort: true }, { authJson: true }),
+  probeSynthetic(
+    'runner-error',
+    {
+      source: 'synthetic',
+      chunks: [{ pipe: 'stderr', text: 'synthetic gogdl failure\n' }],
+      exit: { code: 1, signal: null }
+    },
+    { authJson: true }
+  ),
+  {
+    id: 'probe--darwin--sign-out-while-in-flight',
+    platform: 'darwin',
+    entry: 'probeGogSession, then GOGUser.logout while it is in flight',
+    args: {},
+    seed: {
+      loggedIn: true,
+      authJson: true,
+      userData: 'current',
+      caches: true
+    },
+    replyNote: REAL_NOTE('auth-refresh'),
+    runner: [authStep('auth-refresh', 'darwin')],
+    rust: { info_wiki_cache_clear: () => null },
+    seam: SIGN_OUT_SEAM,
+    run: async (ctx) => {
+      const probe = probeGogSession(ctx.deps)
+      // Wait until the probe's `gogdl auth` is under way (it loads the user module first), so it really is in
+      // flight when the sign-out starts. Each turn is one microtask; the bound only guards a hang.
+      for (let turns = 0; ctx.profile.runnerCalls.length === 0; turns += 1) {
+        if (turns > 1000) throw new Error('the probe never reached the runner')
+        await Promise.resolve()
+      }
+      ctx.step('logout() called')
+      const logout = GOGUser.logout(ctx.deps)
+      ctx.step('logout() returned')
+      const [verdict] = await Promise.all([probe, logout])
+      return verdict
+    }
+  }
+]
+
+const USER_DETAILS_CASES: AuthCase[] = [
+  {
+    id: 'user-details--darwin--refresh-path',
+    platform: 'darwin',
+    entry: 'GOGUser.getUserDetails',
+    args: {},
+    seed: { loggedIn: true, authJson: true },
+    replyNote: `${REAL_NOTE('auth-refresh')}; the users.gog.com reply is synthetic`,
+    runner: [authStep('auth-refresh', 'darwin')],
+    http: [userDetailsStep('{"username":"<USERNAME>"}')],
+    run: (ctx) => GOGUser.getUserDetails(ctx.deps)
+  },
+  {
+    id: 'user-details--darwin--offline',
+    platform: 'darwin',
+    entry: 'GOGUser.getUserDetails',
+    args: {},
+    seed: { loggedIn: true },
+    online: false,
+    replyNote: 'no gogdl call is made: the app is offline',
+    run: (ctx) => GOGUser.getUserDetails(ctx.deps)
+  },
+  {
+    id: 'user-details--darwin--not-logged-in',
+    platform: 'darwin',
+    entry: 'GOGUser.getUserDetails',
+    args: {},
+    seed: {},
+    replyNote: 'no gogdl call is made: nobody is signed in',
+    run: (ctx) => GOGUser.getUserDetails(ctx.deps)
+  },
+  {
+    id: 'user-details--darwin--no-user-id',
+    platform: 'darwin',
+    entry: 'GOGUser.getUserDetails',
+    args: { credentials: { access_token: '<TOKEN>', user_id: '' } },
+    seed: { loggedIn: true },
+    replyNote: 'no gogdl call is made: the credentials are passed in',
+    run: (ctx) =>
+      GOGUser.getUserDetails(ctx.deps, { access_token: '<TOKEN>', user_id: '' })
+  },
+  {
+    id: 'user-details--darwin--http-401',
+    platform: 'darwin',
+    entry: 'GOGUser.getUserDetails',
+    args: { credentials: { access_token: '<TOKEN>', user_id: '<USER_ID>' } },
+    seed: { loggedIn: true },
+    replyNote:
+      'no gogdl call is made: the credentials are passed in. The users.gog.com reply is synthetic',
+    http: [{ ...userDetailsStep('{}'), status: 401 }],
+    run: (ctx) =>
+      GOGUser.getUserDetails(ctx.deps, {
+        access_token: '<TOKEN>',
+        user_id: '<USER_ID>'
+      })
+  },
+  ...(['absent', 'present'] as const).map(
+    (variant): AuthCase => ({
+      id: `is-logged-in--darwin--${variant}`,
+      platform: 'darwin',
+      entry: 'GOGUser.isLoggedIn',
+      args: {},
+      seed: { loggedIn: variant === 'present' },
+      replyNote: 'no gogdl call is made: it reads the config store',
+      run: (ctx) => Promise.resolve(GOGUser.isLoggedIn(ctx.deps))
+    })
+  )
+]
+
+const CASES: AuthCase[] = [
+  ...SIGN_IN_CASES,
+  ...CREDENTIALS_CASES,
+  ...PROBE_CASES,
+  ...USER_DETAILS_CASES
+]
+
+function seedProfile(profile: GogOracleProfile, seed: Seed): void {
+  const { configStore, apiInfoCache, libraryStore, installInfoStore } =
+    profile.deps.stores.gog
+  const { achievementStore } = profile.deps.stores.gog
+  if (seed.loggedIn) configStore.set('isLoggedIn', true)
+  if (seed.expired) configStore.set('expired', true)
+  if (seed.userData) {
+    configStore.set('userData', {
+      userId: '<USER_ID>',
+      username: '<USERNAME>',
+      galaxyUserId:
+        seed.userData === 'drifted' ? '<GALAXY_USER_ID>' : '<USER_ID>'
+    })
+  }
+  if (seed.caches) {
+    apiInfoCache.set('seeded', {} as never)
+    libraryStore.set('games', [])
+    installInfoStore.set('seeded', {} as never)
+    achievementStore.set('seeded', [])
+  }
+  if (seed.credentialCache) {
+    profile.deps.gogRuntime.credentials.put(CREDENTIALS)
+  }
+}
 
 async function recordCase(c: AuthCase): Promise<void> {
   const authJsonSeed: Record<string, string> = c.seed.authJson
@@ -477,11 +973,11 @@ async function recordCase(c: AuthCase): Promise<void> {
     : {}
   await withGogOracleProfile(
     async (profile) => {
-      if (c.seed.loggedIn) {
-        profile.deps.stores.gog.configStore.set('isLoggedIn', true)
-      }
+      seedProfile(profile, c.seed)
       profile.scriptRunner(c.runner ?? [])
       profile.scriptHttp(c.http ?? [])
+      if (c.rust) profile.scriptRust(c.rust)
+      if (c.seam) profile.scriptLoginWindow(c.seam)
       const authJsonPath = deriveGogPaths(profile.paths).gogdlAuthConfig
       const authBefore = existsSync(authJsonPath)
 
@@ -538,7 +1034,10 @@ async function recordCase(c: AuthCase): Promise<void> {
           calls: recording.storeCalls,
           after: recording.snapshotStore()
         },
-        authJson: { before: authBefore, after: existsSync(authJsonPath) }
+        authJson: { before: authBefore, after: existsSync(authJsonPath) },
+        ...(recording.ctx.verdicts.length > 0
+          ? { verdicts: recording.ctx.verdicts }
+          : {})
       }
       writeOrCompareGolden(
         FAMILY,
