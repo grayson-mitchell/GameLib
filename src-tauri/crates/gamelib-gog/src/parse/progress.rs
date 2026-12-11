@@ -23,6 +23,9 @@
 //!   goes out. The TS tested `!progress.percent`, `!progress.downSpeed` and `!progress.diskSpeed`, so a zero was read
 //!   again by the next chunk and overwritten with nothing when that chunk lacked the line: the zero speeds every
 //!   download starts with kept the first update from ever going out when the four lines arrived one per chunk.
+//! - `gog-progress-last-match-wins`: FIXED (92-13): the last `ETA` and `Downloaded` match of a chunk wins, and a later
+//!   chunk's match replaces a pending one. The TS kept the first match of each until an update reset it, so a chunk
+//!   holding two reports (or a speed that arrived a report later) sent the older figures.
 //!
 //! Every pattern spells its JS semantics out as explicit classes: `.` is "not a line terminator" including `\r`,
 //! digits are `[0-9]`, and `\S` is the JS non-white-space set. A build's `regex` features are unified across every
@@ -89,6 +92,14 @@ fn first_capture<'t>(re: &Regex, chunk: &'t str) -> Option<&'t str> {
     re.captures(chunk)
         .and_then(|c| c.get(1))
         .map(|m| m.as_str())
+}
+
+/// The first capture group of the last match: the newest figure of a field a chunk reports more than once.
+fn last_capture<'t>(re: &Regex, chunk: &'t str) -> Option<&'t str> {
+    re.captures_iter(chunk)
+        .filter_map(|c| c.get(1))
+        .map(|m| m.as_str())
+        .last()
 }
 
 /// How many times each progress pattern matches `text` (a global match, as the transcript recorder counts), keyed
@@ -385,18 +396,15 @@ impl ProgressState {
             }
         }
 
-        // parse log for eta
-        if progress.eta.is_empty() {
-            progress.eta = first_capture(eta_re(), chunk)
-                .unwrap_or_default()
-                .to_string();
+        // parse log for eta and for game download progress: the last match of a chunk wins, and a later chunk's match
+        // replaces a pending one before the update goes out (`gog-progress-last-match-wins`; the TS kept the first
+        // match of each until an update reset it, so a chunk that held two reports, or a speed that arrived a report
+        // later than the ETA, sent the older figures).
+        if let Some(eta) = last_capture(eta_re(), chunk) {
+            progress.eta = eta.to_string();
         }
-
-        // parse log for game download progress
-        if progress.bytes.is_empty() {
-            progress.bytes = first_capture(downloaded_re(), chunk)
-                .map(|figure| format!("{figure}MB"))
-                .unwrap_or_default();
+        if let Some(downloaded) = last_capture(downloaded_re(), chunk) {
+            progress.bytes = format!("{downloaded}MB");
         }
 
         // parse log for download speed (a speed of 0 is a value, see the percent above)
@@ -464,19 +472,49 @@ mod tests {
     }
 
     #[test]
-    fn a_field_is_filled_by_the_first_match_while_unfilled() {
+    fn the_last_eta_and_bytes_of_a_chunk_win_and_a_later_chunk_replaces_a_pending_one() {
         let mut state = ProgressState::new();
         let mut baselines = ResumeBaselines::new();
-        let two = format!("{BYTES}[PROGRESS] INFO: = Downloaded: 9.00 MiB, Written: 1.00 MiB\n");
+        let two = format!(
+            "{BYTES}[PROGRESS] INFO: = Downloaded: 9.00 MiB, Written: 1.00 MiB\n\
+             [PROGRESS] INFO: = Progress: 1.00 1/9, ETA: 00:00:01\n\
+             [PROGRESS] INFO: = Progress: 2.00 2/9, ETA: 00:00:02\n"
+        );
         state.on_chunk(Action::Installing, &two, &mut baselines, "7");
-        assert_eq!(state.pending().bytes, "1.25MB", "the first match wins");
+        assert_eq!(state.pending().bytes, "9.00MB");
+        assert_eq!(state.pending().eta, "00:00:02");
+        assert_eq!(
+            state.pending().percent,
+            Some(1.0),
+            "the percent keeps its first value"
+        );
         state.on_chunk(
             Action::Installing,
-            "[PROGRESS] INFO: = Downloaded: 9.00 MiB\n",
+            "[PROGRESS] INFO: = Downloaded: 12.50 MiB\n[PROGRESS] ETA: 00:00:03\n",
             &mut baselines,
             "7",
         );
-        assert_eq!(state.pending().bytes, "1.25MB", "and is kept");
+        assert_eq!(state.pending().bytes, "12.50MB");
+        assert_eq!(state.pending().eta, "00:00:03");
+    }
+
+    #[test]
+    fn the_percent_and_the_speeds_keep_their_first_match_while_unfilled() {
+        let mut state = ProgressState::new();
+        let mut baselines = ResumeBaselines::new();
+        let two = "[PROGRESS] INFO: = Progress: 3.00 3/100\n[PROGRESS] INFO: = Progress: 4.00 4/100\n\
+                   [PROGRESS] INFO:  + Download\t- 1.50 MiB/s\n[PROGRESS] INFO:  + Download\t- 9.00 MiB/s\n";
+        state.on_chunk(Action::Installing, two, &mut baselines, "7");
+        assert_eq!(state.pending().percent, Some(3.0), "the first match wins");
+        assert_eq!(state.pending().down_speed, Some(1.5));
+        state.on_chunk(
+            Action::Installing,
+            "[PROGRESS] INFO: = Progress: 8.00 8/100\n[PROGRESS] INFO:  + Download\t- 7.00 MiB/s\n",
+            &mut baselines,
+            "7",
+        );
+        assert_eq!(state.pending().percent, Some(3.0), "and is kept");
+        assert_eq!(state.pending().down_speed, Some(1.5));
     }
 
     #[test]

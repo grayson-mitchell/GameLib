@@ -50,12 +50,46 @@ pub fn names(key: &str, case: &str) -> bool {
         ]
         .contains(&case),
         "gog-progress-zero-is-a-value" => ZERO_CASES.contains(&case),
+        "gog-progress-last-match-wins" => [
+            "boundary--zero-percent-refill",
+            "carry-over--cleared-between-runs",
+            "carry-over--interrupted-then-resumed",
+            "carry-over--two-apps",
+            "progress--install-capture-title--crlf",
+            "progress--install-capture-title--line",
+            "progress--install-capture-title--linux--recorded",
+            "progress--install-capture-title--recorded",
+            "progress--install-capture-title--split-mid-line",
+            "progress--install-capture-title--whole",
+            "progress--install-capture-title--win32--recorded",
+            "progress--install-interrupted--crlf",
+            "progress--install-interrupted--line",
+            "progress--install-interrupted--linux--recorded",
+            "progress--install-interrupted--recorded",
+            "progress--install-interrupted--split-mid-line",
+            "progress--install-interrupted--whole",
+            "progress--install-interrupted--win32--recorded",
+            "progress--install-resumed--crlf",
+            "progress--install-resumed--line",
+            "progress--install-resumed--linux--recorded",
+            "progress--install-resumed--recorded",
+            "progress--install-resumed--split-mid-line",
+            "progress--install-resumed--whole",
+            "progress--install-resumed--win32--recorded",
+            "progress--update-capture-title--line",
+            "progress--update-capture-title--whole",
+        ]
+        .contains(&case),
         other => panic!("no delta is called {other}"),
     }
 }
 
 /// Every delta key, for a caller that asks "does any delta name this case".
-const KEYS: &[&str] = &["gog-progress-whole-lines", "gog-progress-zero-is-a-value"];
+const KEYS: &[&str] = &[
+    "gog-progress-whole-lines",
+    "gog-progress-zero-is-a-value",
+    "gog-progress-last-match-wins",
+];
 
 /// Whether any delta names `case`.
 pub fn any_names(case: &str) -> bool {

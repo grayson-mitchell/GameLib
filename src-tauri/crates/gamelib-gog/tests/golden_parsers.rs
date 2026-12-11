@@ -714,6 +714,10 @@ const DELTAS: &[Delta] = &[
         key: "gog-progress-zero-is-a-value",
         expect: expect_zero_is_a_value,
     },
+    Delta {
+        key: "gog-progress-last-match-wins",
+        expect: expect_last_match_wins,
+    },
 ];
 
 impl RunTrace {
@@ -859,6 +863,175 @@ fn expect_zero_is_a_value(name: &str, case: &Value, trace: &[RunTrace]) -> Resul
     Ok(())
 }
 
+/// The last `ETA: hh:mm:ss` of a chunk, found by plain text search (not by the parser's pattern).
+fn last_eta(chunk: &str) -> Option<String> {
+    chunk.rmatch_indices("ETA: ").find_map(|(at, marker)| {
+        let rest = &chunk[at + marker.len()..];
+        let time = rest.get(..8)?;
+        let bytes = time.as_bytes();
+        let shaped = (0..8).all(|i| {
+            if i == 2 || i == 5 {
+                bytes[i] == b':'
+            } else {
+                bytes[i].is_ascii_digit()
+            }
+        });
+        shaped.then(|| time.to_string())
+    })
+}
+
+/// The last `Downloaded: <n> MiB` figure of a chunk as the parser keeps it (`<n>MB`), by plain text search.
+fn last_downloaded(chunk: &str) -> Option<String> {
+    chunk
+        .rmatch_indices("Downloaded: ")
+        .find_map(|(at, marker)| {
+            let rest = &chunk[at + marker.len()..];
+            let figure = rest.split(' ').next().filter(|f| !f.is_empty())?;
+            let ends_in_mib = rest[figure.len()..].starts_with(" MiB");
+            let plain = !figure.chars().any(char::is_whitespace);
+            (ends_in_mib && plain).then(|| format!("{figure}MB"))
+        })
+}
+
+/// One step as the last-match rule reads it: the pipe, the text, whether an update went out at it, and the ETA and
+/// bytes it held (or sent) once it was done.
+struct LastMatchStep<'a> {
+    stderr: bool,
+    text: &'a str,
+    sent: bool,
+    after: (String, String),
+}
+
+/// The first `(run, step)` at which `runs` hold a different ETA or bytes than the last-match rule gives, as the rule
+/// reads the text: `hold_tails` reads whole lines only (the whole-lines fix), otherwise every piece is a chunk of its
+/// own; `carry` keeps what a run left pending for the next one (the TS did).
+fn first_step_off_last_match(
+    runs: &[Vec<LastMatchStep<'_>>],
+    hold_tails: bool,
+    carry: bool,
+) -> Option<(usize, usize)> {
+    let (mut eta, mut bytes) = (String::new(), String::new());
+    for (run_at, steps) in runs.iter().enumerate() {
+        if !carry {
+            (eta, bytes) = (String::new(), String::new());
+        }
+        let mut tails = [String::new(), String::new()];
+        for (at, step) in steps.iter().enumerate() {
+            let whole = if hold_tails {
+                let tail = &mut tails[usize::from(step.stderr)];
+                tail.push_str(step.text);
+                match tail.rfind('\n') {
+                    Some(end) => {
+                        let complete = tail[..=end].to_string();
+                        tail.drain(..=end);
+                        complete
+                    }
+                    None => String::new(),
+                }
+            } else {
+                step.text.to_string()
+            };
+            eta = last_eta(&whole).unwrap_or(eta);
+            bytes = last_downloaded(&whole).unwrap_or(bytes);
+            if (eta.clone(), bytes.clone()) != step.after {
+                return Some((run_at, at));
+            }
+            if step.sent {
+                (eta, bytes) = (String::new(), String::new());
+            }
+        }
+    }
+    None
+}
+
+fn golden_last_match_steps(run: &Value) -> Vec<LastMatchStep<'_>> {
+    run["steps"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|step| {
+            let update = step.get("progressUpdate");
+            let from = match update {
+                Some(update) => &update["progress"],
+                None => &step["held"],
+            };
+            LastMatchStep {
+                stderr: step["pipe"] == "stderr",
+                text: step["text"].as_str().unwrap_or(""),
+                sent: update.is_some(),
+                after: (
+                    from["eta"].as_str().unwrap_or("").to_string(),
+                    from["bytes"].as_str().unwrap_or("").to_string(),
+                ),
+            }
+        })
+        .collect()
+}
+
+/// The premise of `gog-progress-last-match-wins`, read from the golden alone: the TS held an ETA or a byte count
+/// that is not the last one its text had read (a chunk with two reports kept the first, a pending value was not
+/// replaced by a later chunk's). The TS carried pending fields from one run to the next.
+fn golden_keeps_the_first_match(case: &Value) -> bool {
+    let runs: Vec<Vec<LastMatchStep<'_>>> = case["runs"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(golden_last_match_steps)
+        .collect();
+    first_step_off_last_match(&runs, false, true).is_some()
+}
+
+/// The last `ETA` and `Downloaded` of each whole line read, and a later chunk's match replaces a pending one; an
+/// update resets both. Derived from the text and the update flags only, not from the parser's patterns.
+fn expect_last_match_wins(name: &str, case: &Value, trace: &[RunTrace]) -> Result<(), String> {
+    check(golden_keeps_the_first_match(case), || {
+        format!(
+            "{name}: the golden never keeps a first match, so the delta names no real difference"
+        )
+    })?;
+    let texts: Vec<Vec<LastMatchStep<'_>>> = case["runs"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(golden_last_match_steps)
+        .collect();
+    let seen: Vec<Vec<LastMatchStep<'_>>> = texts
+        .iter()
+        .zip(trace)
+        .map(|(steps, traced)| {
+            steps
+                .iter()
+                .zip(&traced.steps)
+                .map(|(step, got)| LastMatchStep {
+                    stderr: step.stderr,
+                    text: step.text,
+                    sent: got.payload.is_some(),
+                    after: match &got.payload {
+                        Some(payload) => (
+                            payload["progress"]["eta"]
+                                .as_str()
+                                .unwrap_or("")
+                                .to_string(),
+                            payload["progress"]["bytes"]
+                                .as_str()
+                                .unwrap_or("")
+                                .to_string(),
+                        ),
+                        None => (got.pending.eta.clone(), got.pending.bytes.clone()),
+                    },
+                })
+                .collect()
+        })
+        .collect();
+    match first_step_off_last_match(&seen, true, true) {
+        Some((run_at, at)) => Err(format!(
+            "run {run_at} step {at}: holds {:?}, the last matches of the whole lines are different",
+            seen[run_at][at].after
+        )),
+        None => Ok(()),
+    }
+}
+
 fn deltas_naming(name: &str) -> Vec<&'static Delta> {
     DELTAS
         .iter()
@@ -945,6 +1118,29 @@ fn the_zero_delta_names_exactly_the_cases_whose_golden_shows_it() {
         }
         let shown = golden_loses_a_zero(case);
         if parser_deltas::names("gog-progress-zero-is-a-value", name) != shown {
+            wrong.push(format!("{name}: golden shows the premise: {shown}"));
+        }
+        named += usize::from(shown);
+    }
+    assert!(
+        wrong.is_empty(),
+        "named and shown disagree:\n{}",
+        wrong.join("\n")
+    );
+    assert!(named > 0);
+}
+
+/// The last-match delta names exactly the cases whose golden holds a first match.
+#[test]
+fn the_last_match_delta_names_exactly_the_cases_whose_golden_shows_it() {
+    let mut wrong = Vec::new();
+    let mut named = 0;
+    for (name, case) in &golden_cases("parsers") {
+        if case["fn"] != "onInstallOrUpdateOutput" {
+            continue;
+        }
+        let shown = golden_keeps_the_first_match(case);
+        if parser_deltas::names("gog-progress-last-match-wins", name) != shown {
             wrong.push(format!("{name}: golden shows the premise: {shown}"));
         }
         named += usize::from(shown);
