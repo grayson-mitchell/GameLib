@@ -1798,6 +1798,7 @@ Plans:
 - [x] 92-02-PLAN.md (every 92 survivor, mirror cell and ownership cell retargeted to 92.1 or 92.2)
 - [x] 92-03-PLAN.md (the gamelib-gog and gamelib-gog-cli scaffold: op slices, ports, stub harness, three-OS CI entry)
 - [x] 92-04-PLAN.md (the SC2 Discord-absent gate, `powershell_literal` made pub, D-10 confirmed at HEAD)
+- [x] 92-05-PLAN.md (the D-05 read-only gogdl capture arm: 10 real transcripts with OS twins, the library GETs and the leak gate)
 - [x] 92-06-PLAN.md (the GOG TS oracle harness and `golden/runner`: 33 cases over the gogdl subcommands and three host platforms)
 - [ ] 92-02..92-26 (see `92-PLAN-OUTLINE.md`; 92-24 launch and 92-26 hooks are the split of the original 92-24; 92-25 closes the phase)
 
