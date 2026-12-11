@@ -6,7 +6,8 @@
  * and the repo path become fixed placeholders. This test is the check that nothing slipped past it, and the check
  * on any fixture written some other way (the recorded library exchanges, 92-06's goldens, every later fixture).
  * It walks the WHOLE crate `tests/fixtures` tree and fails on:
- *   - a JWT-shaped run, or an `access_token`/`refresh_token`/`session_id` value that is not the placeholder;
+ *   - a JWT-shaped run, or an `access_token`/`refresh_token`/`session_id`/`certificate` value that is not the
+ *     placeholder;
  *   - a `Bearer` value that is not a placeholder, or an `authorization` value other than `REDACTED`;
  *   - a `cookie` or `set-cookie` key at all;
  *   - the value of `--code`, `--password`, `--access-token`, `--refresh-token` or `--token` that is not a
@@ -50,10 +51,12 @@ const FIXTURES_ROOT = join(
 )
 
 /**
- * The files committed so far: the `version` transcript (chunks.json and meta.json), the transcripts
- * MANIFEST.json and leak-hashes.json. A half-scanned tree fails. Later plans raise it.
+ * The files committed so far: 27 transcript cases (9 real, each with a `--win32` and a `--linux` twin; chunks.json
+ * and meta.json each: 54), the transcripts MANIFEST.json, leak-hashes.json, and the five files of the recorded
+ * `library-refresh` case (exchanges.json, three bodies, meta.json): 61 in all. A half-scanned tree fails. Later
+ * plans raise it.
  */
-const FILES_FLOOR = 4
+const FILES_FLOOR = 61
 
 const PLACEHOLDER = /^<[A-Za-z_ ]+>$/
 const isPlaceholder = (value: string): boolean => PLACEHOLDER.test(value)
@@ -89,7 +92,7 @@ const RULES: Rule[] = [
   },
   {
     name: 'token field',
-    pattern: field('access_token|refresh_token|session_id'),
+    pattern: field('access_token|refresh_token|session_id|certificate'),
     ok: isTokenPlaceholder
   },
   {
@@ -199,7 +202,11 @@ function findHashFileViolations(text: string | undefined): string[] {
 }
 
 /** The names of the rules a transcript `meta.json` body breaks. */
-function findMetaViolations(text: string): string[] {
+function findMetaViolations(
+  text: string,
+  options: { needsGogdlVersion?: boolean } = {}
+): string[] {
+  const needsGogdlVersion = options.needsGogdlVersion ?? true
   let meta: Record<string, unknown>
   try {
     meta = JSON.parse(text) as Record<string, unknown>
@@ -207,7 +214,10 @@ function findMetaViolations(text: string): string[] {
     return ['meta.json is not JSON']
   }
   const broken: string[] = []
-  if (typeof meta.gogdlVersion !== 'string' || meta.gogdlVersion === '')
+  if (
+    needsGogdlVersion &&
+    (typeof meta.gogdlVersion !== 'string' || meta.gogdlVersion === '')
+  )
     broken.push('meta.json missing gogdlVersion')
   if (meta.source !== 'real' && meta.source !== 'synthetic')
     broken.push('meta.json source is neither real nor synthetic')
@@ -243,6 +253,10 @@ const hashesOf = (root: string): LeakHashes | undefined => {
 const isTranscriptMeta = (rel: string): boolean =>
   /^transcripts\/[^/]+\/meta\.json$/.test(rel)
 
+/** A recorded exchange case's `meta.json`: `recorded/<kind>/<case>/meta.json`. */
+const isRecordedMeta = (rel: string): boolean =>
+  /^recorded\/[^/]+\/[^/]+\/meta\.json$/.test(rel)
+
 /** Every `rel/path: rule` under `root`; a root that does not exist yields no files. */
 function scanTree(
   root: string,
@@ -269,6 +283,13 @@ function scanTree(
     }
     if (isTranscriptMeta(rel)) {
       for (const rule of findMetaViolations(text)) {
+        offenders.push(`${rel}: ${rule}`)
+      }
+    }
+    if (isRecordedMeta(rel)) {
+      for (const rule of findMetaViolations(text, {
+        needsGogdlVersion: false
+      })) {
         offenders.push(`${rel}: ${rule}`)
       }
     }
@@ -411,8 +432,13 @@ describe('Phase 92 gog fixture redaction scan', () => {
       expect(out.leaked).toBe(false)
     })
 
-    it('self-test: a planted token or session field fails, the placeholder does not', () => {
-      for (const name of ['access_token', 'refresh_token', 'session_id']) {
+    it('self-test: a planted token, session or certificate field fails, the placeholder does not', () => {
+      for (const name of [
+        'access_token',
+        'refresh_token',
+        'session_id',
+        'certificate'
+      ]) {
         const out = plantedScan(
           name,
           `{"${name}": "abc"}`,
@@ -609,6 +635,21 @@ describe('Phase 92 gog fixture redaction scan', () => {
           '{"gogdlVersion":"1.3.0","source":"real"}'
         )
         expect(scanTree(root).offenders).toEqual([
+          'transcripts/c/meta.json: meta.json missing gogdlVersion'
+        ])
+        // A recorded exchange case needs a source, not a gogdl version.
+        mkdirSync(join(root, 'recorded', 'real', 'e'), { recursive: true })
+        mkdirSync(join(root, 'recorded', 'real', 'f'), { recursive: true })
+        writeFileSync(
+          join(root, 'recorded', 'real', 'e', 'meta.json'),
+          '{"source":"real"}'
+        )
+        writeFileSync(
+          join(root, 'recorded', 'real', 'f', 'meta.json'),
+          '{"source":"typed-by-hand"}'
+        )
+        expect(scanTree(root).offenders).toEqual([
+          'recorded/real/f/meta.json: meta.json source is neither real nor synthetic',
           'transcripts/c/meta.json: meta.json missing gogdlVersion'
         ])
       } finally {

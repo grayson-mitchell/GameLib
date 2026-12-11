@@ -6,6 +6,10 @@
 //! - the exit equals `meta.exit.code` (a recorded signal is an errored run);
 //! - `meta.gogdlVersion` and `meta.source` are carried.
 //!
+//! Every `<id>--win32` and `<id>--linux` twin is labelled `synthetic`, names the real case it was made from and is
+//! owed a live capture on its OS (D-15). Every case under `recorded/real` loads in `Replay::from_case`, is GET only,
+//! and replays: each recorded request is sent through the `Replay` and every exchange is consumed.
+//!
 //! The case count floor below equals the committed transcript `MANIFEST.json`, so editing the JSON alone cannot
 //! lower the bar, and the replay check is proved able to fail on a tempdir copy of `version` with one changed byte.
 //! Pipes may coalesce chunks on the reading side, so this asserts on a stream's text, never on chunk boundaries.
@@ -13,11 +17,13 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use gamelib_core::clock::SystemClock;
 use gamelib_core::process::Pipe;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform as EnginePlatform};
+use gamelib_gog::http::{Http, Replay, Request};
 use gamelib_gog::testing::{
     assert_floor, fixtures_root, list_transcript_ids, load_transcript, load_transcript_named,
     manifest_of, Pipe as TestPipe, Transcript,
@@ -35,9 +41,14 @@ use gamelib_proc::SpecProcRunner;
 use gamelib_store::host::StoreHost;
 use gamelib_testutil::FakeHome;
 use gamelib_wine::ctx::WineCtx;
+use serde_json::Value;
 
 /// The count of transcript cases this file replays; the committed `MANIFEST.json` must equal it.
-const TRANSCRIPT_FLOOR: usize = 1;
+const TRANSCRIPT_FLOOR: usize = 27;
+/// The twin cases among them: every real case has a `--win32` and a `--linux` twin (D-15).
+const TWIN_FLOOR: usize = 18;
+/// The count of recorded exchange cases under `recorded/real` this file replays.
+const RECORDED_FLOOR: usize = 1;
 
 const STUB: &str = env!("CARGO_BIN_EXE_gamelib-gog-stub");
 
@@ -270,4 +281,105 @@ async fn the_replay_check_rejects_a_case_with_one_changed_byte() {
         rejected,
         Err("version: the replayed stdout differs from the chunks".to_string())
     );
+}
+
+#[test]
+fn every_twin_is_labelled_synthetic_and_names_its_real_case() {
+    let ids = list_transcript_ids();
+    let mut twins = 0;
+    for id in &ids {
+        let transcript = load_transcript_named(id);
+        let Some((real, os)) = id.split_once("--") else {
+            assert_eq!(
+                transcript.meta["source"], "real",
+                "{id}: a case without a twin suffix is a real capture"
+            );
+            continue;
+        };
+        twins += 1;
+        assert!(["win32", "linux"].contains(&os), "{id}: unknown OS {os}");
+        assert!(
+            ids.iter().any(|other| other == real),
+            "{id}: no case {real}"
+        );
+        let meta = &transcript.meta;
+        assert_eq!(meta["source"], "synthetic", "{id}");
+        assert_eq!(meta["twinOf"], real, "{id}");
+        assert_eq!(meta["platform"], os, "{id}");
+        assert_eq!(meta["owedLive"], true, "{id}");
+        // A twin changes paths only: its parser counts are the real case's.
+        let original = load_transcript_named(real);
+        assert_eq!(
+            meta["parserMatchCounts"], original.meta["parserMatchCounts"],
+            "{id}: the twin's parser counts differ"
+        );
+    }
+    assert_floor("twins", twins, TWIN_FLOOR);
+}
+
+fn pairs(headers: &Value) -> Vec<(String, String)> {
+    headers
+        .as_object()
+        .map(|map| {
+            map.iter()
+                .map(|(k, v)| (k.clone(), v.as_str().unwrap_or_default().to_string()))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+#[tokio::test]
+async fn every_recorded_case_loads_is_get_only_and_replays() {
+    let root = fixtures_root().join("recorded").join("real");
+    let mut dirs: Vec<_> = std::fs::read_dir(&root)
+        .unwrap_or_else(|e| panic!("cannot list {}: {e}", root.display()))
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| path.is_dir())
+        .collect();
+    dirs.sort();
+
+    let mut compared = 0;
+    for dir in &dirs {
+        let name = dir.file_name().unwrap().to_string_lossy().into_owned();
+        let replay = Replay::from_case(dir).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let text = std::fs::read_to_string(dir.join("exchanges.json")).unwrap();
+        let list: Value = serde_json::from_str(&text).unwrap();
+        let exchanges = list.as_array().expect("exchanges.json is a list");
+        assert!(!exchanges.is_empty(), "{name}: no exchanges");
+        let meta: Value =
+            serde_json::from_str(&std::fs::read_to_string(dir.join("meta.json")).unwrap()).unwrap();
+        assert_eq!(meta["source"], "real", "{name}");
+
+        for exchange in exchanges {
+            let request = &exchange["request"];
+            assert_eq!(
+                request["method"], "GET",
+                "{name}: a recorded request is not a GET"
+            );
+            let mut send = Request::get(
+                request["url"].as_str().expect("a url"),
+                Duration::from_secs(5),
+            );
+            send.headers = pairs(&request["headers"]);
+            let response = replay
+                .send(send)
+                .await
+                .unwrap_or_else(|e| panic!("{name}: {e:?}"));
+            assert_eq!(
+                u64::from(response.status),
+                exchange["response"]["status"].as_u64().unwrap(),
+                "{name}"
+            );
+            let body_file = exchange["response"]["bodyFile"].as_str().unwrap();
+            assert_eq!(
+                response.body,
+                std::fs::read(dir.join(body_file)).unwrap(),
+                "{name}: the replayed body differs from {body_file}"
+            );
+        }
+        replay.finish().unwrap_or_else(|e| panic!("{name}: {e}"));
+        compared += 1;
+    }
+    assert_floor("recorded", compared, RECORDED_FLOOR);
 }

@@ -1,9 +1,16 @@
 /**
- * 92-05 (D-05, D-15, D-18): capture real transcripts of the bundled gogdl for the Rust port's replay tests,
- * redact them in memory, and write them as fixtures of the `gamelib-gog` crate.
+ * 92-05 (D-05, D-15, D-18): capture real transcripts of the bundled gogdl and the library GETs for the Rust
+ * port's replay tests, redact them in memory, give each an OS twin, and write them as fixtures of the
+ * `gamelib-gog` crate.
  *
- *   pnpm capture:gog -- --list                  the case ids
- *   pnpm capture:gog -- --case <id>             one case
+ *   pnpm capture:gog -- --list                       the case ids
+ *   pnpm capture:gog -- --case <id>                  one case (`auth-network-down` is run only by name, with
+ *                                                    the network off for that one command)
+ *   pnpm capture:gog -- --read-only                  `version`, then every read-only case and the library GETs
+ *   pnpm capture:gog -- --synthetic-network-down     builds `auth-network-down` from the real line shapes; only
+ *                                                    for an operator who declined the live capture
+ *   pnpm capture:gog -- --check-real-token           a forced refresh on a fresh copy of the real token; prints
+ *                                                    `real token: survived` or `real token: rotated`
  *
  * THE REAL-PROFILE ARM (D-05, D-18, the two-profile rule in CLAUDE.md). This tool is the one named, justified
  * place where a transcript can only come from a POPULATED profile: gogdl's output for a signed-in account is
@@ -16,18 +23,22 @@
  *   3. runs the bundled gogdl with `--auth-config-path <copy>`, `GOGDL_CONFIG_PATH` and `LANG` set, stdin ignored,
  *      so a token refresh lands in the copy, and
  *   4. disposes the profile (copy included) in a `finally`.
+ * The credentials a forced refresh leaves in a copy are carried forward IN MEMORY to the later cases of the run
+ * (a refresh may invalidate the token the real file still holds), and are never written.
  * Raw output exists only in memory: it passes `redactChunks` and the per-regex match-count check before a case is
  * written, and every byte about to be written is scanned for the in-memory literals, then the whole tree is
  * scanned again after the write (T-92-17). Output names labels only, never a value.
  *
  * Cases record the Node `data` events of stdout and stderr in arrival order (`chunks.json`
- * `{ pipe, text, delayMs }`), never a shell redirect: a parser accumulates across chunk boundaries.
+ * `{ pipe, text, delayMs }`), never a shell redirect: a parser accumulates across chunk boundaries. Every real
+ * case also gets `<id>--win32` and `<id>--linux` twins, labelled `synthetic` and owed a live capture (D-15).
  *
  * Guarded `require.main === module && !process.env.JEST_WORKER_ID`: importing this module never runs it.
  * macOS only (the operator's signed-in profile and the bundled darwin binary).
  */
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { lookup } from 'node:dns/promises'
 import {
   cpSync,
   existsSync,
@@ -38,20 +49,27 @@ import {
   statSync,
   writeFileSync
 } from 'node:fs'
+import { get as httpsGet } from 'node:https'
 import { homedir, userInfo } from 'node:os'
-import { join, relative } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 
 import { createFakeHomeProfile } from '../src/backend/testUtils/fakeHomeProfile'
 import {
+  MARKER_REFRESH_FAILURE,
   chunkMatchCounts,
+  emptyCounts,
   joinPipe,
   leftoverLiterals,
   matchCountDifferences,
   redactArgv,
   redactChunks,
+  redactExchange,
+  twinFor,
   type Chunk,
+  type RawExchange,
   type RedactLiterals,
-  type RedactRoots
+  type RedactRoots,
+  type TwinOs
 } from './gogRedact'
 
 // process.cwd(), NOT __dirname: this script is bundled by esbuild into a private tmpdir by meta/runTs.cjs,
@@ -66,6 +84,7 @@ const FIXTURES = join(
   'fixtures'
 )
 const TRANSCRIPTS = join(FIXTURES, 'transcripts')
+const RECORDED_REAL = join(FIXTURES, 'recorded', 'real')
 const REAL_STORE = join(
   homedir(),
   'Library',
@@ -74,6 +93,8 @@ const REAL_STORE = join(
   'gog_store'
 )
 const CASE_TIMEOUT_MS = 180_000
+const INVALID_TOKEN = 'gamelib-capture-invalid-token'
+const TWIN_OSES: readonly TwinOs[] = ['win32', 'linux']
 
 /**
  * The ONLY place the real store path is used. `gogRedact.test.ts` scans this file's source: every call of this
@@ -88,14 +109,40 @@ function readRealJson<T>(name: string): T {
   return JSON.parse(readFileSync(realStorePath(name), 'utf8')) as T
 }
 
+/** How a case's `auth.json` copy is made. */
+type AuthMode =
+  /** The real file as it is. */
+  | 'real'
+  /** The real file with `loginTime` 0, so gogdl refreshes. */
+  | 'forced-refresh'
+  /** The credentials a forced refresh left earlier in this run: no refresh is due. */
+  | 'carried'
+  /** The real file with `refresh_token` replaced and `loginTime` 0. */
+  | 'invalid-refresh'
+
 interface CaseDef {
   /** The id the operator types after `--case`, and the directory under `transcripts/`. */
   id: string
   /** The arguments after `--auth-config-path <copy>`. */
   argv: string[]
+  auth: AuthMode
+  /** Part of `--read-only`. `auth-network-down` is run only by name. */
+  inReadOnly: boolean
+  /** Keep the credentials this run leaves in its copy for the later cases (the forced refresh). */
+  carry?: boolean
+  /** The import folder to make in the scratch profile, appended to argv. */
+  importFolder?: { from?: string }
+  /** Refuse the run (return a label) when its output is not the shape the case exists to record. */
+  check?: (stdout: string, output: string) => string | undefined
+  /** The run is refused unless the network is really down and the output holds the marker. */
+  needsNetworkDown?: boolean
 }
 
-const CASES: CaseDef[] = [{ id: 'version', argv: ['--version'] }]
+interface InstalledPick {
+  appName: string
+  platform: string
+  installPath: string
+}
 
 const sha256 = (text: string): string =>
   createHash('sha256').update(text).digest('hex')
@@ -123,15 +170,33 @@ function gogdlVersion(): string {
 
 interface Session {
   literals: RedactLiterals
-  /** Token and session values of the real `auth.json`; in memory only, checked for as a last gate. */
+  /** Token and session values of the real and carried `auth.json`; in memory only, checked for as a last gate. */
   secrets: string[]
+  /** The first two installed games, from the real `installed.json` (read only). */
+  picks: InstalledPick[]
+  /** The `auth.json` text a forced refresh left in a copy; in memory only. */
+  carriedAuth?: string
+}
+
+type AuthFile = Record<string, Record<string, unknown>>
+
+/** The token and session values of an `auth.json` text, for the last-gate scan. */
+function secretsOf(auth: AuthFile): string[] {
+  const out: string[] = []
+  for (const entry of Object.values(auth)) {
+    for (const key of ['access_token', 'refresh_token', 'session_id']) {
+      const value = entry[key]
+      if (typeof value === 'string' && value.length >= 8) out.push(value)
+    }
+  }
+  return out
 }
 
 /** What identifies the operator's account, read from the real store; never printed or committed. */
 function readSession(): Session {
-  const secrets: string[] = []
-  const emails: string[] = []
-  const literals: RedactLiterals = { emails }
+  const literals: RedactLiterals = { emails: [] }
+  let secrets: string[] = []
+  const picks: InstalledPick[] = []
   if (existsSync(realStorePath('config.json'))) {
     const config = readRealJson<{
       userData?: {
@@ -145,19 +210,39 @@ function readSession(): Session {
     literals.username = config.userData?.username
   }
   if (existsSync(realStorePath('auth.json'))) {
-    const auth =
-      readRealJson<Record<string, Record<string, unknown>>>('auth.json')
+    const auth = readRealJson<AuthFile>('auth.json')
+    secrets = secretsOf(auth)
     for (const entry of Object.values(auth)) {
-      for (const key of ['access_token', 'refresh_token', 'session_id']) {
-        const value = entry[key]
-        if (typeof value === 'string' && value.length >= 8) secrets.push(value)
-      }
       const user = entry.user_id
       if (typeof user === 'string' && literals.userId === undefined)
         literals.userId = user
     }
   }
-  return { literals, secrets }
+  if (existsSync(realStorePath('installed.json'))) {
+    const installed = readRealJson<{
+      installed?: {
+        appName?: string
+        platform?: string
+        install_path?: string
+        is_dlc?: boolean
+      }[]
+    }>('installed.json')
+    for (const entry of installed.installed ?? []) {
+      if (
+        entry.appName !== undefined &&
+        entry.platform !== undefined &&
+        entry.install_path !== undefined &&
+        entry.is_dlc !== true
+      ) {
+        picks.push({
+          appName: entry.appName,
+          platform: entry.platform,
+          installPath: entry.install_path
+        })
+      }
+    }
+  }
+  return { literals, secrets, picks: picks.slice(0, 2) }
 }
 
 /** The real store's file mtimes, to print before and after: the tool never writes it. */
@@ -242,6 +327,7 @@ function writeCase(
 /** The hashes the leak test compares every 8+ digit run against; the ids themselves are never written. */
 function writeLeakHashes(literals: RedactLiterals): void {
   if (literals.userId === undefined) return
+  mkdirSync(FIXTURES, { recursive: true })
   writeFileSync(
     join(FIXTURES, 'leak-hashes.json'),
     `${JSON.stringify(
@@ -293,6 +379,16 @@ function rescanTree(session: Session, roots: RedactRoots): void {
   }
 }
 
+/** A run the tool refused; carries up to 20 redacted lines of what gogdl printed, for the operator's report. */
+class Refusal extends Error {
+  constructor(
+    message: string,
+    readonly lines: string[] = []
+  ) {
+    super(message)
+  }
+}
+
 interface FinishArgs {
   id: string
   argv: string[]
@@ -300,6 +396,8 @@ interface FinishArgs {
   session: Session
   /** The scratch profile the run lived in, replaced by `<SCRATCH>`. */
   profileRoot: string
+  /** A synthetic case (built from real line shapes, never run): labelled so and owed a live capture. */
+  synthetic?: boolean
   /** Extra `meta.json` keys (labels, sizes, parameter names; never a secret). */
   extraMeta?: Record<string, unknown>
 }
@@ -313,9 +411,30 @@ function rootsFor(profileRoot: string): RedactRoots {
   }
 }
 
+/** Up to 20 lines of a redacted run, each cut to 160 characters; withheld if any identity is left in them. */
+function refusalLines(
+  run: Recorded,
+  session: Session,
+  roots: RedactRoots
+): string[] {
+  const redacted = redactChunks(run.chunks, session.literals, roots)
+  const text = redacted.chunks.map((chunk) => chunk.text).join('')
+  if (
+    leftoverLiterals(text, session.literals, roots).length > 0 ||
+    leftoverSecrets(text, session.secrets).length > 0
+  ) {
+    return ['(withheld: the output still holds an identity)']
+  }
+  return text
+    .split(/\r?\n/)
+    .filter((line) => line.trim().length > 0)
+    .slice(0, 20)
+    .map((line) => line.slice(0, 160))
+}
+
 /**
- * Redact one recorded run, refuse it on a parser match-count change or a surviving literal, and write it.
- * Throws, naming labels only, when a check refuses it.
+ * Redact one recorded run, refuse it on a parser match-count change or a surviving literal, and write it with its
+ * two OS twins. Throws, naming labels only, when a check refuses it.
  */
 function finishCase(a: FinishArgs): void {
   const { run, session } = a
@@ -334,12 +453,13 @@ function finishCase(a: FinishArgs): void {
 
   const argvCounts = { ...redacted.replaced }
   const argv = redactArgv(a.argv, session.literals, roots, argvCounts)
+  const synthetic = a.synthetic === true
   const meta = {
     gogdlVersion: gogdlVersion(),
     capturedOn: `macos-${process.arch}`,
     capturedDate: nowDate(),
-    source: 'real',
-    owedLive: false,
+    source: synthetic ? 'synthetic' : 'real',
+    owedLive: synthetic,
     argv,
     env: { LANG: 'en_US.UTF-8', GOGDL_CONFIG_PATH: '<SCRATCH>/gogdlConfig' },
     redaction: { version: 1, replaced: argvCounts },
@@ -348,11 +468,46 @@ function finishCase(a: FinishArgs): void {
     ...a.extraMeta
   }
 
+  // The twins, built before anything is written so a refused twin leaves nothing behind.
+  const twins = TWIN_OSES.map((os) => {
+    const chunks = redacted.chunks.map((chunk) => ({
+      ...chunk,
+      text: twinFor(os, chunk.text)
+    }))
+    const twinDiff = matchCountDifferences(
+      chunkMatchCounts(redacted.chunks),
+      chunkMatchCounts(chunks)
+    )
+    if (twinDiff.length > 0) {
+      throw new Error(
+        `${a.id}: the ${os} twin changed the parser match counts for ${twinDiff.join(', ')}. Nothing was written.`
+      )
+    }
+    return {
+      os,
+      chunks,
+      meta: {
+        ...meta,
+        source: 'synthetic',
+        owedLive: true,
+        twinOf: a.id,
+        platform: os,
+        argv: meta.argv.map((arg) => twinFor(os, arg)),
+        env: {
+          ...meta.env,
+          GOGDL_CONFIG_PATH: twinFor(os, meta.env.GOGDL_CONFIG_PATH)
+        },
+        note: `the ${a.id} transcript with its paths rewritten for ${os}; owed a live capture on that OS (Phase 99)`
+      }
+    }
+  })
+
   // The final gate: every byte about to be written, scanned for the in-memory literals and secrets.
   const bytes = [
     joinPipe(redacted.chunks, 'stdout'),
     joinPipe(redacted.chunks, 'stderr'),
-    JSON.stringify(meta)
+    JSON.stringify(meta),
+    ...twins.map((twin) => JSON.stringify([twin.chunks, twin.meta]))
   ].join('\n')
   const left = [
     ...leftoverLiterals(bytes, session.literals, roots),
@@ -365,12 +520,52 @@ function finishCase(a: FinishArgs): void {
   }
 
   writeCase(a.id, redacted.chunks, meta)
+  for (const twin of twins)
+    writeCase(`${a.id}--${twin.os}`, twin.chunks, twin.meta)
   writeLeakHashes(session.literals)
   rescanTree(session, roots)
 }
 
+/** Make the `auth.json` copy a case runs against. The real file is only the source of a `cpSync`. */
+function writeAuthCopy(mode: AuthMode, session: Session, dest: string): void {
+  if (mode === 'carried') {
+    if (session.carriedAuth === undefined) {
+      throw new Error('no carried credentials: run auth-refresh first')
+    }
+    writeFileSync(dest, session.carriedAuth)
+    return
+  }
+  cpSync(realStorePath('auth.json'), dest)
+  if (mode === 'real') return
+  const auth = readJson<AuthFile>(dest)
+  for (const entry of Object.values(auth)) {
+    entry.loginTime = 0
+    if (mode === 'invalid-refresh') entry.refresh_token = INVALID_TOKEN
+  }
+  writeFileSync(dest, JSON.stringify(auth))
+}
+
+/** The `goggame-*.info` files under `root`, to four levels, as paths relative to it. Names only; never game data. */
+function infoFilesUnder(root: string, depth = 0): string[] {
+  if (depth > 4 || !existsSync(root)) return []
+  const out: string[] = []
+  for (const entry of readdirSync(root, { withFileTypes: true })) {
+    const full = join(root, entry.name)
+    if (entry.isDirectory()) {
+      out.push(...infoFilesUnder(full, depth + 1))
+    } else if (/^goggame-.*\.info$/.test(entry.name)) {
+      out.push(full)
+    }
+  }
+  return out
+}
+
 /** Run one case against a fresh profile and write it. Throws, naming labels only, when a check refuses it. */
-async function captureCase(def: CaseDef, session: Session): Promise<void> {
+async function captureCase(
+  def: CaseDef,
+  session: Session,
+  options: { write: boolean } = { write: true }
+): Promise<Recorded> {
   const profile = createFakeHomeProfile({ prefix: 'gamelib-gog-capture-' })
   try {
     const storeDir = join(
@@ -382,74 +577,536 @@ async function captureCase(def: CaseDef, session: Session): Promise<void> {
     )
     mkdirSync(storeDir, { recursive: true })
     const authCopy = join(storeDir, 'auth.json')
-    cpSync(realStorePath('auth.json'), authCopy)
+    writeAuthCopy(def.auth, session, authCopy)
     const gogdlConfig = join(profile.root, 'gogdlConfig')
     mkdirSync(gogdlConfig, { recursive: true })
 
-    const argv = ['--auth-config-path', authCopy, ...def.argv]
+    const tail = [...def.argv]
+    if (def.importFolder !== undefined) {
+      const folder = join(profile.root, def.id)
+      mkdirSync(folder, { recursive: true })
+      const from = def.importFolder.from
+      if (from !== undefined) {
+        for (const file of infoFilesUnder(from)) {
+          const target = join(folder, relative(from, file))
+          mkdirSync(dirname(target), { recursive: true })
+          cpSync(file, target)
+        }
+      }
+      tail.push(folder)
+    }
+    const argv = ['--auth-config-path', authCopy, ...tail]
     const env = {
       ...profile.childEnv({ PATH: process.env.PATH ?? '' }),
       GOGDL_CONFIG_PATH: gogdlConfig,
       LANG: 'en_US.UTF-8'
     }
     const run = await runRecorded(argv, env, profile.root)
+    const roots = rootsFor(profile.root)
 
-    if (def.id === 'version') {
-      const printed = joinPipe(run.chunks, 'stdout').trim()
-      if (printed !== gogdlVersion() || run.exit.code !== 0) {
-        throw new Error(
-          `${def.id}: the bundled gogdl does not print the version .release_tags names. Nothing was written.`
-        )
-      }
+    if (def.carry === true && existsSync(authCopy)) {
+      const after = readFileSync(authCopy, 'utf8')
+      const parsed = JSON.parse(after) as AuthFile
+      session.carriedAuth = after
+      session.secrets.push(...secretsOf(parsed))
     }
 
+    const stdout = joinPipe(run.chunks, 'stdout')
+    const output = run.chunks.map((chunk) => chunk.text).join('')
+    if (
+      def.needsNetworkDown === true &&
+      !output.includes(MARKER_REFRESH_FAILURE)
+    ) {
+      throw new Refusal(
+        `${def.id}: the run did not print the refresh-failure marker; the marker may differ. Nothing was written.`,
+        refusalLines(run, session, roots)
+      )
+    }
+    const refused = def.check?.(stdout, output)
+    if (refused !== undefined) {
+      throw new Refusal(
+        `${def.id}: ${refused}. Nothing was written.`,
+        refusalLines(run, session, roots)
+      )
+    }
+
+    if (options.write) {
+      finishCase({
+        id: def.id,
+        argv,
+        run,
+        session,
+        profileRoot: profile.root
+      })
+    }
+    return run
+  } finally {
+    profile.dispose()
+  }
+}
+
+const printsAccessToken = (stdout: string): boolean =>
+  stdout.includes('access_token')
+
+/** The cases, in the order `--read-only` runs them. */
+function buildCases(session: Session): CaseDef[] {
+  const cases: CaseDef[] = [
+    {
+      id: 'version',
+      argv: ['--version'],
+      auth: 'real',
+      inReadOnly: true,
+      check: (stdout, output) =>
+        stdout.trim() === gogdlVersion() && output.trim() === stdout.trim()
+          ? undefined
+          : 'the bundled gogdl does not print the version .release_tags names'
+    },
+    {
+      id: 'auth-refresh',
+      argv: ['auth'],
+      auth: 'forced-refresh',
+      inReadOnly: true,
+      carry: true,
+      check: (stdout) =>
+        printsAccessToken(stdout)
+          ? undefined
+          : 'the forced refresh printed no access_token'
+    },
+    {
+      id: 'auth-cached',
+      argv: ['auth'],
+      auth: 'carried',
+      inReadOnly: true,
+      check: (stdout) =>
+        printsAccessToken(stdout)
+          ? undefined
+          : 'the cached credentials printed no access_token'
+    }
+  ]
+  for (const pick of session.picks) {
+    cases.push({
+      id: `info-${pick.appName}-${pick.platform}`,
+      argv: ['info', pick.appName, '--os', pick.platform],
+      auth: 'carried',
+      inReadOnly: true
+    })
+  }
+  cases.push({
+    id: 'info-unknown-app',
+    argv: ['info', 'gamelibunknownapp', '--os', 'windows'],
+    auth: 'carried',
+    inReadOnly: true
+  })
+  const first = session.picks[0]
+  if (first !== undefined) {
+    cases.push({
+      id: 'import-scratch-copy',
+      argv: ['import'],
+      auth: 'carried',
+      inReadOnly: true,
+      importFolder: { from: first.installPath }
+    })
+  }
+  cases.push(
+    {
+      id: 'import-empty-folder',
+      argv: ['import'],
+      auth: 'carried',
+      inReadOnly: true,
+      importFolder: {}
+    },
+    {
+      id: 'auth-expired',
+      argv: ['auth'],
+      auth: 'invalid-refresh',
+      inReadOnly: true,
+      check: (stdout) =>
+        printsAccessToken(stdout)
+          ? 'the invalid token was accepted: the run printed an access_token'
+          : undefined
+    },
+    {
+      id: 'auth-network-down',
+      argv: ['auth'],
+      auth: 'forced-refresh',
+      inReadOnly: false,
+      needsNetworkDown: true
+    }
+  )
+  return cases
+}
+
+/** Whether auth.gog.com is really unreachable: the DNS lookup fails AND an HTTPS request fails within 3 s. */
+async function networkIsDown(): Promise<boolean> {
+  const dnsFails = await lookup('auth.gog.com').then(
+    () => false,
+    () => true
+  )
+  if (!dnsFails) return false
+  return new Promise<boolean>((resolve) => {
+    const request = httpsGet(
+      'https://auth.gog.com/',
+      { timeout: 3000 },
+      (response) => {
+        response.resume()
+        resolve(false)
+      }
+    )
+    request.on('timeout', () => {
+      request.destroy()
+      resolve(true)
+    })
+    request.on('error', () => resolve(true))
+  })
+}
+
+/** Carried credentials for a lone `--case`: a forced refresh run that writes nothing. */
+async function ensureCarried(session: Session): Promise<void> {
+  if (session.carriedAuth !== undefined) return
+  const refresh = buildCases(session).find((c) => c.id === 'auth-refresh')
+  if (refresh === undefined) throw new Error('no auth-refresh case')
+  await captureCase(refresh, session, { write: false })
+}
+
+/**
+ * `--synthetic-network-down` (the operator declined the live capture): `auth-network-down` built from the first
+ * stderr line of the real `auth-refresh` transcript, the refresh-failure marker and a `null` stdout, labelled
+ * synthetic and owed live.
+ */
+function writeSyntheticNetworkDown(session: Session): void {
+  const real = join(TRANSCRIPTS, 'auth-refresh', 'chunks.json')
+  if (!existsSync(real)) {
+    throw new Error('the real auth-refresh transcript is needed first')
+  }
+  const head =
+    readJson<Chunk[]>(real)
+      .find((chunk) => chunk.pipe === 'stderr')
+      ?.text.split('\n')[0] ?? '[gogdl] INFO: Refreshing credentials'
+  const chunks: Chunk[] = [
+    { pipe: 'stderr', text: `${head}\n`, delayMs: 0 },
+    { pipe: 'stderr', text: `${MARKER_REFRESH_FAILURE}\n`, delayMs: 0 },
+    { pipe: 'stdout', text: 'null\n', delayMs: 0 }
+  ]
+  const profile = createFakeHomeProfile({ prefix: 'gamelib-gog-capture-' })
+  try {
     finishCase({
-      id: def.id,
-      argv,
-      run,
+      id: 'auth-network-down',
+      argv: [
+        '--auth-config-path',
+        join(
+          profile.root,
+          'Library',
+          'Application Support',
+          'gamelib',
+          'gog_store',
+          'auth.json'
+        ),
+        'auth'
+      ],
+      run: { chunks, exit: { code: 0, signal: null } },
       session,
-      profileRoot: profile.root
+      profileRoot: profile.root,
+      synthetic: true,
+      extraMeta: {
+        note: 'built from the real auth-refresh line shapes, the refresh-failure marker and a null stdout; replaced by `pnpm capture:gog -- --case auth-network-down` (the operator declined the live capture)'
+      }
     })
   } finally {
     profile.dispose()
   }
 }
 
+/**
+ * `--check-real-token`: a forced refresh on a fresh copy of the real `auth.json`. It writes no fixture. A
+ * refresh that prints an `access_token` means the real token survived the earlier refresh; a refusal means the
+ * real file's refresh token no longer works (GameLib will ask for a GOG sign-in).
+ */
+async function checkRealToken(session: Session): Promise<string> {
+  if (await networkIsDown()) return 'network is down; nothing was checked'
+  const run = await captureCase(
+    {
+      id: 'check-real-token',
+      argv: ['auth'],
+      auth: 'forced-refresh',
+      inReadOnly: false
+    },
+    session,
+    { write: false }
+  )
+  return printsAccessToken(joinPipe(run.chunks, 'stdout'))
+    ? 'real token: survived'
+    : 'real token: rotated'
+}
+
+interface Fetched {
+  status: number
+  headers: Record<string, string>
+  body: string
+}
+
+async function fetchGet(
+  url: string,
+  headers: Record<string, string>
+): Promise<Fetched> {
+  const response = await fetch(url, { headers, redirect: 'follow' })
+  const out: Record<string, string> = {}
+  response.headers.forEach((value, name) => {
+    out[name] = value
+  })
+  return {
+    status: response.status,
+    headers: out,
+    body: await response.text()
+  }
+}
+
+interface GalaxyPage {
+  items?: { external_id?: string; platform_id?: string; certificate?: string }[]
+  next_page_token?: string
+  [key: string]: unknown
+}
+
+/**
+ * `library-refresh` (D-05): the GETs `refreshPass` makes for the two picked ids, never a POST, from the carried
+ * credentials: the galaxy library (every page, merged, trimmed to the picked ids, no `next_page_token`) and one
+ * gamesdb release per picked id. Written in `Replay` format through `redactExchange`.
+ */
+async function captureLibraryRefresh(session: Session): Promise<void> {
+  if (session.carriedAuth === undefined) {
+    throw new Error('no carried credentials: run auth-refresh first')
+  }
+  const credentials = Object.values(
+    JSON.parse(session.carriedAuth) as AuthFile
+  )[0]
+  const accessToken = credentials?.access_token
+  const userId = credentials?.user_id
+  if (typeof accessToken !== 'string' || typeof userId !== 'string') {
+    throw new Error('the carried credentials hold no access token or user id')
+  }
+  const bearer = { Authorization: `Bearer ${accessToken}` }
+  const base = `https://galaxy-library.gog.com/users/${userId}/releases`
+
+  let firstPage: Fetched | undefined
+  const items: NonNullable<GalaxyPage['items']> = []
+  let first: GalaxyPage = {}
+  let url = base
+  for (let page = 0; page < 20; page += 1) {
+    const fetched = await fetchGet(url, bearer)
+    if (fetched.status !== 200) {
+      throw new Error(
+        `library-refresh: the galaxy library answered ${fetched.status}. Nothing was written.`
+      )
+    }
+    const parsed = JSON.parse(fetched.body) as GalaxyPage
+    if (page === 0) {
+      firstPage = fetched
+      first = parsed
+    }
+    items.push(...(parsed.items ?? []))
+    if (parsed.next_page_token === undefined) break
+    url = `${base}?page_token=${encodeURIComponent(parsed.next_page_token)}`
+  }
+  if (firstPage === undefined) throw new Error('library-refresh: no page')
+
+  const ids = session.picks.map((pick) => pick.appName)
+  const kept = items.filter(
+    (item) => item.platform_id === 'gog' && ids.includes(item.external_id ?? '')
+  )
+  const trimmed: GalaxyPage = { ...first, items: kept }
+  delete trimmed.next_page_token
+
+  const raw: RawExchange[] = [
+    {
+      id: 'ex-1',
+      request: { method: 'GET', url: base, headers: bearer },
+      response: {
+        status: firstPage.status,
+        headers: firstPage.headers,
+        body: JSON.stringify(trimmed)
+      }
+    }
+  ]
+  for (const item of kept) {
+    const headers: Record<string, string> = {
+      ...bearer,
+      ...(item.certificate === undefined
+        ? {}
+        : { 'X-GOG-Library-Cert': item.certificate })
+    }
+    const gamesdb = `https://gamesdb.gog.com/platforms/gog/external_releases/${item.external_id}`
+    const fetched = await fetchGet(gamesdb, headers)
+    if (fetched.status !== 200) {
+      throw new Error(
+        `library-refresh: gamesdb answered ${fetched.status} for a picked id. Nothing was written.`
+      )
+    }
+    raw.push({
+      id: `ex-${raw.length + 1}`,
+      request: { method: 'GET', url: gamesdb, headers },
+      response: {
+        status: fetched.status,
+        headers: fetched.headers,
+        body: fetched.body
+      }
+    })
+  }
+
+  const profile = createFakeHomeProfile({ prefix: 'gamelib-gog-capture-' })
+  try {
+    const roots = rootsFor(profile.root)
+    const counts = emptyCounts()
+    const redacted = raw.map((exchange) =>
+      redactExchange(exchange, session.literals, roots, counts)
+    )
+    const files: Record<string, string> = {}
+    const exchanges = redacted.map((exchange, index) => {
+      JSON.parse(exchange.response.body)
+      const bodyFile = `body-${index + 1}.json`
+      files[bodyFile] = exchange.response.body
+      return {
+        id: exchange.id,
+        request: exchange.request,
+        response: {
+          status: exchange.response.status,
+          headers: exchange.response.headers,
+          bodyFile
+        }
+      }
+    })
+    const meta = {
+      source: 'real',
+      owedLive: false,
+      capturedOn: `macos-${process.arch}`,
+      capturedDate: nowDate(),
+      derived: { kept: kept.length, total: items.length },
+      redaction: { version: 1, replaced: counts }
+    }
+    const written = [
+      JSON.stringify(exchanges),
+      JSON.stringify(meta),
+      ...Object.values(files)
+    ].join('\n')
+    const left = [
+      ...leftoverLiterals(written, session.literals, roots),
+      ...leftoverSecrets(written, session.secrets)
+    ]
+    if (left.length > 0) {
+      throw new Error(
+        `library-refresh: the redacted text still holds ${left.join(', ')}. Nothing was written.`
+      )
+    }
+    const out = join(RECORDED_REAL, 'library-refresh')
+    mkdirSync(out, { recursive: true })
+    writeFileSync(
+      join(out, 'exchanges.json'),
+      `${JSON.stringify(exchanges, null, 2)}\n`
+    )
+    for (const [name, body] of Object.entries(files)) {
+      writeFileSync(join(out, name), body)
+    }
+    writeFileSync(join(out, 'meta.json'), `${JSON.stringify(meta, null, 2)}\n`)
+    writeLeakHashes(session.literals)
+    rescanTree(session, roots)
+  } finally {
+    profile.dispose()
+  }
+}
+
+const refusalText = (error: unknown): string =>
+  `refused: ${error instanceof Error ? error.message : 'unknown error'}`
+
 async function main(argv: string[]): Promise<number> {
   if (process.platform !== 'darwin') {
     console.error('capture:gog runs on macOS only.')
     return 2
   }
+  const session = readSession()
   if (argv.includes('--list')) {
-    for (const def of CASES) console.log(def.id)
+    for (const def of buildCases(session)) console.log(def.id)
+    console.log('library-refresh')
     return 0
   }
-  const caseFlag = argv.indexOf('--case')
-  const wanted =
-    caseFlag >= 0 && argv[caseFlag + 1] !== undefined
-      ? CASES.filter((def) => def.id === argv[caseFlag + 1])
-      : []
-  if (wanted.length === 0) {
-    console.error('Usage: pnpm capture:gog -- --list | --case <id>')
-    return 2
-  }
-  const before = storeMtimes()
-  const session = readSession()
+
+  // Result lines are printed after the real-store line, so the last line is the one the operator reports.
+  const results: string[] = []
+  const details: string[] = []
   let failed = false
-  for (const def of wanted) {
+  const before = storeMtimes()
+
+  const runCase = async (def: CaseDef): Promise<void> => {
     try {
-      await captureCase(def, session)
-      console.log(`captured ${def.id}`)
+      if (def.needsNetworkDown === true && !(await networkIsDown())) {
+        results.push('network is up; nothing was captured')
+        failed = true
+        return
+      }
+      if (def.auth === 'carried') await ensureCarried(session)
+      const run = await captureCase(def, session)
+      details.push(
+        `case ${def.id}: source real, exit ${run.exit.code ?? run.exit.signal ?? 'unknown'}`
+      )
+      results.push(`captured ${def.id}`)
     } catch (error) {
       failed = true
-      console.error(
-        `refused: ${error instanceof Error ? error.message : 'unknown error'}`
-      )
+      results.push(refusalText(error))
+      if (error instanceof Refusal) {
+        for (const line of error.lines) details.push(`  | ${line}`)
+      }
     }
   }
+  const runLibrary = async (): Promise<void> => {
+    try {
+      if (session.carriedAuth === undefined) await ensureCarried(session)
+      await captureLibraryRefresh(session)
+      results.push('captured library-refresh')
+    } catch (error) {
+      failed = true
+      results.push(refusalText(error))
+    }
+  }
+
+  const caseFlag = argv.indexOf('--case')
+  if (argv.includes('--read-only')) {
+    for (const def of buildCases(session).filter((c) => c.inReadOnly)) {
+      await runCase(def)
+    }
+    await runLibrary()
+  } else if (argv.includes('--synthetic-network-down')) {
+    try {
+      writeSyntheticNetworkDown(session)
+      results.push('captured auth-network-down (synthetic)')
+    } catch (error) {
+      failed = true
+      results.push(refusalText(error))
+    }
+  } else if (argv.includes('--check-real-token')) {
+    try {
+      results.push(await checkRealToken(session))
+    } catch (error) {
+      failed = true
+      results.push(refusalText(error))
+    }
+  } else if (caseFlag >= 0 && argv[caseFlag + 1] === 'library-refresh') {
+    await runLibrary()
+  } else if (caseFlag >= 0 && argv[caseFlag + 1] !== undefined) {
+    const def = buildCases(session).find((c) => c.id === argv[caseFlag + 1])
+    if (def === undefined) {
+      console.error('No such case; see --list.')
+      return 2
+    }
+    await runCase(def)
+  } else {
+    console.error(
+      'Usage: pnpm capture:gog -- --list | --case <id> | --read-only | --synthetic-network-down | --check-real-token'
+    )
+    return 2
+  }
+
   const after = storeMtimes()
   const unchanged = JSON.stringify(before) === JSON.stringify(after)
+  for (const line of details) console.log(line)
   console.log(`real store mtimes unchanged: ${unchanged ? 'yes' : 'NO'}`)
+  for (const line of results) console.log(line)
   return failed || !unchanged ? 1 : 0
 }
 

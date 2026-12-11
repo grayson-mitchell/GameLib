@@ -1,0 +1,12 @@
+[
+  {
+    "pipe": "stderr",
+    "delayMs": 113,
+    "text": "Traceback (most recent call last):\n  File \"cli.py\", line 75, in <module>\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "  File \"cli.py\", line 70, in main\n  File \"gogdl/imports.py\", line 83, in get_info\nUnboundLocalError: cannot access local variable 'game_id' where it is not associated with a value\n[PYI-94758:ERROR] Failed to execute script 'cli' due to unhandled exception!\n"
+  }
+]

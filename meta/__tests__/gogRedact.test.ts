@@ -15,6 +15,9 @@ import {
   parserMatchCounts,
   redactArgv,
   redactChunks,
+  redactExchange,
+  twinFor,
+  type RawExchange,
   type Chunk,
   type RedactLiterals,
   type RedactRoots
@@ -196,6 +199,118 @@ describe('redactArgv', () => {
       'auth'
     ])
     expect(counts.token).toBe(2)
+  })
+})
+
+describe('twinFor', () => {
+  const darwin =
+    '<SCRATCH>/Library/Application Support/gamelib/gog_store/auth.json'
+
+  it('swaps the userData segment and the path separators per OS', () => {
+    expect(twinFor('linux', darwin)).toBe(
+      '<SCRATCH>/.config/gamelib/gog_store/auth.json'
+    )
+    expect(twinFor('win32', darwin)).toBe(
+      '<SCRATCH>\\AppData\\Roaming\\gamelib\\gog_store\\auth.json'
+    )
+  })
+
+  it('swaps the bundled binary directory for the OS one', () => {
+    const bin = '<REPO>/public/bin/arm64/darwin/gogdl/gogdl'
+    expect(twinFor('linux', bin)).toBe(
+      '<REPO>/public/bin/x64/linux/gogdl/gogdl'
+    )
+    expect(twinFor('win32', bin)).toBe(
+      '<REPO>\\public\\bin\\x64\\win32\\gogdl\\gogdl'
+    )
+  })
+
+  it('uses a doubled backslash inside JSON, and the text still parses', () => {
+    const json = JSON.stringify({ path: `${darwin}`, n: 3 })
+    const out = twinFor('win32', json)
+    expect(JSON.parse(out)).toEqual({
+      path: '<SCRATCH>\\AppData\\Roaming\\gamelib\\gog_store\\auth.json',
+      n: 3
+    })
+    expect(out).toContain('<SCRATCH>\\\\AppData')
+  })
+
+  it('changes only paths rooted at a placeholder', () => {
+    const text = 'Progress: 12.34 123/456 at /var/x and a/b <HOME>/y z'
+    expect(twinFor('win32', text)).toBe(
+      'Progress: 12.34 123/456 at /var/x and a/b <HOME>\\y z'
+    )
+    expect(twinFor('linux', 'no paths here: 1/2')).toBe('no paths here: 1/2')
+  })
+
+  it('keeps every parser match count equal', () => {
+    const text =
+      '<HOME>/Library/Application Support/gamelib/x\nProgress: 12.34 123/456 \nnull\n'
+    for (const os of ['win32', 'linux'] as const) {
+      expect(parserMatchCounts(twinFor(os, text))).toEqual(
+        parserMatchCounts(text)
+      )
+    }
+  })
+})
+
+describe('redactExchange', () => {
+  const raw: RawExchange = {
+    id: 'ex-1',
+    request: {
+      method: 'GET',
+      url: `https://galaxy-library.gog.com/users/${USER_ID}/releases`,
+      headers: {
+        Authorization: 'Bearer abc.def',
+        'X-GOG-Library-Cert': 'cert-value',
+        Cookie: 'sid=1',
+        'Accept-Encoding': 'gzip'
+      }
+    },
+    response: {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/json',
+        ETag: '"abc"',
+        'Set-Cookie': 'sid=2',
+        Date: 'Mon'
+      },
+      body: `{"items":[{"external_id":"1","certificate":"c3VwZXI=","owner":"PlantGamer"}],"user":"${USER_ID}"}`
+    }
+  }
+
+  it('sets Authorization to REDACTED, drops cookies and unlisted headers', () => {
+    const out = redactExchange(raw, LITERALS, ROOTS, emptyCounts())
+    expect(out.request.headers).toEqual({
+      Authorization: 'REDACTED',
+      'X-GOG-Library-Cert': PLACEHOLDERS.token
+    })
+    expect(out.response.headers).toEqual({
+      'Content-Type': 'application/json',
+      ETag: '"abc"'
+    })
+  })
+
+  it('runs the redaction over the url and the bodies, and masks a certificate', () => {
+    const out = redactExchange(raw, LITERALS, ROOTS, emptyCounts())
+    expect(out.request.url).toBe(
+      `https://galaxy-library.gog.com/users/${PLACEHOLDERS.userId}/releases`
+    )
+    expect(out.response.body).toBe(
+      `{"items":[{"external_id":"1","certificate":"${PLACEHOLDERS.token}","owner":"${PLACEHOLDERS.username}"}],"user":"${PLACEHOLDERS.userId}"}`
+    )
+    expect(out.response.status).toBe(200)
+    expect(out.id).toBe('ex-1')
+  })
+
+  it('keeps a request body, redacted', () => {
+    const post: RawExchange = {
+      ...raw,
+      request: { ...raw.request, method: 'POST', body: `{"u":"${USER_ID}"}` }
+    }
+    expect(
+      redactExchange(post, LITERALS, ROOTS, emptyCounts()).request.body
+    ).toBe(`{"u":"${PLACEHOLDERS.userId}"}`)
   })
 })
 

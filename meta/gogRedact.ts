@@ -11,7 +11,7 @@
  *   `<GALAXY_USER_ID>`  the Galaxy user id, when it differs from the user id
  *   `<USERNAME>`        the GOG user name
  *   `<EMAIL>`           any email address
- *   `<TOKEN>`           `access_token`/`refresh_token`/`session_id` values, JWT-shaped runs, the value of
+ *   `<TOKEN>`           `access_token`/`refresh_token`/`session_id`/`certificate` values, JWT-shaped runs, the value of
  *                       `--code`, `--password`, `--access-token`, `--refresh-token` and `--token`, and a
  *                       `code`/`token` query parameter
  *   `<HOME>`            the operator's home directory and user name
@@ -152,7 +152,7 @@ const FLAG_VALUE = `(?:"[^"]*"|'[^']*'|[^\\s'",\\]]+)`
 
 const TOKEN_RULES: ReadonlyArray<RegExp> = [
   // `"access_token": "..."`, `"refresh_token": "..."`, `"session_id": "..."`: the key stays.
-  jsonField('access_token|refresh_token|session_id'),
+  jsonField('access_token|refresh_token|session_id|certificate'),
   // A sensitive flag, spaced or joined: the flag stays.
   new RegExp(`((?:${FLAG_NAMES})(?:=|\\s+))(?!<)${FLAG_VALUE}`, 'g'),
   // A `code`, `token`, `access_token` or `refresh_token` query parameter: the key stays.
@@ -402,4 +402,143 @@ export function leftoverLiterals(
       found.push(label)
   }
   return found
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// OS twins (D-15)
+// ---------------------------------------------------------------------------------------------------------
+
+export type TwinOs = 'win32' | 'linux'
+
+/**
+ * A path rooted at a placeholder: the placeholder, then characters up to a quote, a line end, a tab, a bracket
+ * or a pipe (spaces stay, a path holds `Application Support`).
+ */
+const ROOTED_PATH = /(<SCRATCH>|<HOME>|<REPO>)([^"'\n\r\t<>|?*]*)/g
+
+const USER_DATA_MAC = '/Library/Application Support/gamelib'
+const USER_DATA_BY_OS: Record<TwinOs, string> = {
+  linux: '/.config/gamelib',
+  win32: '/AppData/Roaming/gamelib'
+}
+
+const isJsonDocument = (text: string): boolean => {
+  const trimmed = text.trim()
+  if (!(trimmed.startsWith('{') || trimmed.startsWith('['))) return false
+  try {
+    JSON.parse(trimmed)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * The same redacted text as another OS would have produced it, for a synthetic twin (D-15). Only paths rooted at
+ * `<SCRATCH>`, `<HOME>` or `<REPO>` change: the macOS userData segment becomes the OS's own, the bundled binary
+ * directory `arm64/darwin` becomes `x64/<os>`, and on win32 the separators become `\` (`\\` inside a JSON
+ * document, which is detected, so the twin still parses). Nothing a parser matches is touched, and the capture
+ * tool refuses a twin whose match counts differ.
+ */
+export function twinFor(
+  os: TwinOs,
+  text: string,
+  options: { json?: boolean } = {}
+): string {
+  const json = options.json ?? isJsonDocument(text)
+  const separator = json ? '\\\\' : '\\'
+  return text.replace(
+    ROOTED_PATH,
+    (_whole: string, root: string, rest: string) => {
+      let path = rest
+        .split(USER_DATA_MAC)
+        .join(USER_DATA_BY_OS[os])
+        .split('/public/bin/arm64/darwin/')
+        .join(`/public/bin/x64/${os}/`)
+      if (os === 'win32') path = path.split('/').join(separator)
+      return `${root}${path}`
+    }
+  )
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Recorded exchanges (D-05)
+// ---------------------------------------------------------------------------------------------------------
+
+/** One real request/response pair, as captured; in memory only. */
+export interface RawExchange {
+  id: string
+  request: {
+    method: string
+    url: string
+    headers: Record<string, string>
+    body?: string
+  }
+  response: { status: number; headers: Record<string, string>; body: string }
+}
+
+/** The request headers a recorded exchange pins (the `Replay` set); a secret one is masked, the rest is dropped. */
+const REQUEST_HEADERS_KEPT = new Set([
+  'authorization',
+  'x-auth-token',
+  'x-hp-key',
+  'x-hp-val',
+  'x-gog-library-cert',
+  'content-type',
+  'user-agent',
+  'referer',
+  'accept-language'
+])
+/** Masked as the `Replay` recorder writes a secret header: the bare word. */
+const MASKED_AS_REDACTED = new Set([
+  'authorization',
+  'x-auth-token',
+  'x-hp-key',
+  'x-hp-val'
+])
+const RESPONSE_HEADERS_KEPT = new Set(['content-type', 'etag'])
+
+/**
+ * Redact one captured exchange into the `Replay` format: Authorization (and the other secret headers) become
+ * `REDACTED`, the library certificate becomes `<TOKEN>`, cookies are dropped, only the pinned request headers
+ * and `content-type`/`etag` of the response are kept, and the redaction runs over the URL and both bodies.
+ */
+export function redactExchange(
+  exchange: RawExchange,
+  literals: RedactLiterals,
+  roots: RedactRoots,
+  counts: ReplaceCounts
+): RawExchange {
+  const text = (value: string) => redactText(value, literals, roots, counts)
+  const requestHeaders: Record<string, string> = {}
+  for (const [name, value] of Object.entries(exchange.request.headers)) {
+    const key = name.toLowerCase()
+    if (!REQUEST_HEADERS_KEPT.has(key)) continue
+    if (MASKED_AS_REDACTED.has(key)) requestHeaders[name] = 'REDACTED'
+    else if (key === 'x-gog-library-cert') {
+      counts.token += 1
+      requestHeaders[name] = PLACEHOLDERS.token
+    } else requestHeaders[name] = text(value)
+  }
+  const responseHeaders: Record<string, string> = {}
+  for (const [name, value] of Object.entries(exchange.response.headers)) {
+    if (RESPONSE_HEADERS_KEPT.has(name.toLowerCase()))
+      responseHeaders[name] = text(value)
+  }
+  return {
+    id: exchange.id,
+    request: {
+      method: exchange.request.method,
+      url: text(exchange.request.url),
+      headers: requestHeaders,
+      ...(exchange.request.body === undefined
+        ? {}
+        : { body: text(exchange.request.body) })
+    },
+    response: {
+      status: exchange.response.status,
+      headers: responseHeaders,
+      body: text(exchange.response.body)
+    }
+  }
 }
