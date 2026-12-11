@@ -101,6 +101,18 @@ pub fn launch_ctx(
     shutdown: Shutdown,
     log: Option<Arc<dyn LaunchLogSink>>,
 ) -> Arc<LaunchCtx> {
+    launch_ctx_at(root, root, shutdown, log, None)
+}
+
+/// [`launch_ctx`] with the app folder and the user-data folder apart and a bundled-binaries root (`public_dir`).
+pub fn launch_ctx_at(
+    app_folder: &Path,
+    user_data: &Path,
+    shutdown: Shutdown,
+    log: Option<Arc<dyn LaunchLogSink>>,
+    public_dir: Option<PathBuf>,
+) -> Arc<LaunchCtx> {
+    let root = app_folder;
     let engine = Arc::new(
         EngineCtx::new(
             Arc::new(StoreHost::new()),
@@ -108,7 +120,7 @@ pub fn launch_ctx(
             EnginePlatform::Linux,
             EnginePaths {
                 app_folder: root.to_path_buf(),
-                user_data: root.to_path_buf(),
+                user_data: user_data.to_path_buf(),
                 tools_path: root.join("tools"),
                 user_home: root.join("home"),
                 temp: root.join("temp"),
@@ -131,9 +143,9 @@ pub fn launch_ctx(
         InfoPlatform::Linux,
         InfoPaths {
             app_folder: root.to_path_buf(),
-            user_data: root.to_path_buf(),
+            user_data: user_data.to_path_buf(),
             temp: root.join("temp"),
-            public_dir: None,
+            public_dir,
         },
         "0.0.0".to_string(),
         Shutdown::new(),
