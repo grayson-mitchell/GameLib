@@ -1286,9 +1286,100 @@ impl gamelib_steambridge::bottled::CrossoverLocator for ShellCrossoverLocator {
     }
 }
 
+/// What the shell does to hide GameLib (its app hide, macOS only).
+type HideApp = Arc<dyn Fn() + Send + Sync>;
+
+/// The one answer of a plain OS thread to an async caller: set once, read once, woken on set.
+struct ThreadAnswer {
+    slot: Arc<AnswerSlot>,
+}
+
+/// The answer and the waker of the task that is waiting for it.
+type AnswerSlot = Mutex<(Option<Result<String, String>>, Option<std::task::Waker>)>;
+
+impl std::future::Future for ThreadAnswer {
+    type Output = Result<String, String>;
+
+    fn poll(
+        self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Self::Output> {
+        let mut slot = self.slot.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(answer) = slot.0.take() {
+            return std::task::Poll::Ready(answer);
+        }
+        slot.1 = Some(cx.waker().clone());
+        std::task::Poll::Pending
+    }
+}
+
+/// [`gamelib_steambridge::bottled::ScriptRaiser`] (96.3-04): `osascript -e <script>` through `Command::output()` on a plain
+/// OS thread (a short probe, Rust shutdown contract rule 1; the raise loop races the shutdown token, so a run that is
+/// still waiting on the Automation consent prompt never holds the exit), stdout as the answer. The app hide is the
+/// shell's own, over a closure. Only a constant of the crate's `bottled::raise` reaches `run` (T-96.3-09). The error
+/// words are fixed and carry neither the script nor osascript's own text.
+struct ShellScriptRaiser {
+    program: String,
+    hide: HideApp,
+}
+
+impl ShellScriptRaiser {
+    fn production(hide: HideApp) -> ShellScriptRaiser {
+        ShellScriptRaiser {
+            program: "osascript".to_string(),
+            hide,
+        }
+    }
+}
+
+impl gamelib_steambridge::bottled::ScriptRaiser for ShellScriptRaiser {
+    fn run(&self, script: &str) -> gamelib_core::process::BoxFuture<Result<String, String>> {
+        let program = self.program.clone();
+        let script = script.to_string();
+        let slot: Arc<AnswerSlot> = Arc::new(Mutex::new((None, None)));
+        let answer = Arc::clone(&slot);
+        let started = std::thread::Builder::new()
+            .name("steambridge-osascript".to_string())
+            .spawn(move || {
+                let result = std::panic::catch_unwind(|| {
+                    match std::process::Command::new(&program)
+                        .arg("-e")
+                        .arg(&script)
+                        .output()
+                    {
+                        Ok(out) if out.status.success() => {
+                            Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+                        }
+                        Ok(_) => Err("osascript-failed".to_string()),
+                        Err(_) => Err("osascript-not-started".to_string()),
+                    }
+                })
+                .unwrap_or_else(|_| Err("osascript-panicked".to_string()));
+                let mut slot = answer.lock().unwrap_or_else(|e| e.into_inner());
+                slot.0 = Some(result);
+                if let Some(waker) = slot.1.take() {
+                    waker.wake();
+                }
+            });
+        if started.is_err() {
+            return Box::pin(async { Err("osascript-thread-not-started".to_string()) });
+        }
+        Box::pin(ThreadAnswer { slot })
+    }
+
+    fn hide_app(&self) {
+        (self.hide)();
+    }
+}
+
 /// The bottled context (96.3-03) over the production ports. Pure: the config document is opened on first use, no file
-/// is read, no task starts and no runtime is built (the engine op's runtime is the engine's own, on first use).
-fn bottled_ctx(home: &Path, user_data: &Path) -> gamelib_steambridge::bottled::BottledCtx {
+/// is read, no task starts and no runtime is built (the engine op's runtime is the engine's own, on first use). `hide` is
+/// the shell's app hide, which the window raise loop falls back to (96.3-04).
+fn bottled_ctx(
+    home: &Path,
+    user_data: &Path,
+    hide: HideApp,
+) -> gamelib_steambridge::bottled::BottledCtx {
     let user_data = user_data.to_path_buf();
     gamelib_steambridge::bottled::BottledCtx::new(global().clone(), home.to_path_buf())
         .with_config(Arc::new(ShellBottleConfig {
@@ -1299,6 +1390,7 @@ fn bottled_ctx(home: &Path, user_data: &Path) -> gamelib_steambridge::bottled::B
             engine: Box::new(|| engine_dispatch::engine_ctx().cloned()),
         }))
         .with_crossover(Arc::new(ShellCrossoverLocator::production()))
+        .with_script_raiser(Arc::new(ShellScriptRaiser::production(hide)))
 }
 
 /// The session context (96.2-10) over `frontend` and the user's `home`. Pure: every port is a handle that does nothing
@@ -1406,8 +1498,15 @@ pub(crate) fn install_steambridge(app: &AppHandle, user_data: &Path) -> bool {
         }
     );
     // 96.3-03: the bottled-Steam context over the production ports. Pure: nothing is read, started or built at install.
-    let bottled =
-        gamelib_steambridge::bottled::install(Arc::new(bottled_ctx(Path::new(&home), user_data)));
+    let hide_app = app.clone();
+    let bottled = gamelib_steambridge::bottled::install(Arc::new(bottled_ctx(
+        Path::new(&home),
+        user_data,
+        Arc::new(move || {
+            // The shell's own app hide (macOS only); a failure is the raise loop's best-effort miss.
+            let _ = rpc_app_hide(&hide_app);
+        }),
+    )));
     shell_eprintln!(
         "[shell] steambridge bottled: {}",
         if bottled {
@@ -4450,11 +4549,54 @@ mod session_tests {
             Arc::new(bottled_ctx(
                 Path::new("/nonexistent-home"),
                 Path::new("/nonexistent-user-data"),
+                Arc::new(|| {}),
             ))
         };
         assert!(gamelib_steambridge::bottled::install(ctx()));
         assert!(!gamelib_steambridge::bottled::install(ctx()));
         gamelib_steambridge::bottled::reset_for_test();
+    }
+
+    /// The raise loop's `osascript` port runs the program with `-e <script>` on a plain thread and answers its trimmed stdout;
+    /// a failing or missing program is a fixed word, never the script or the program's own text (96.3-04).
+    #[test]
+    fn steambridge_bottled_script_raiser_answers_stdout_and_fixed_words() {
+        use gamelib_steambridge::bottled::ScriptRaiser;
+        let hidden = Arc::new(Mutex::new(0_u32));
+        let hide: HideApp = {
+            let hidden = Arc::clone(&hidden);
+            Arc::new(move || *hidden.lock().unwrap() += 1)
+        };
+        let raiser = |program: &str| ShellScriptRaiser {
+            program: program.to_string(),
+            hide: Arc::clone(&hide),
+        };
+        let run = |program: &str, script: &str| {
+            let future = raiser(program).run(script);
+            gamelib_steambridge::session::runtime::runtime()
+                .expect("the session runtime builds")
+                .block_on(future)
+        };
+        assert_eq!(
+            run("/bin/echo", "return \"Game.exe pid=4242\""),
+            Ok("-e return \"Game.exe pid=4242\"".to_string()),
+            "the argv is -e then the script, stdout trimmed"
+        );
+        assert_eq!(
+            run("/usr/bin/false", "x"),
+            Err("osascript-failed".to_string())
+        );
+        assert_eq!(
+            run("/nonexistent-dir/osascript", "secret script text"),
+            Err("osascript-not-started".to_string()),
+            "no script text, no path in the word"
+        );
+        raiser("/bin/echo").hide_app();
+        assert_eq!(
+            *hidden.lock().unwrap(),
+            1,
+            "hide_app calls the shell's hide"
+        );
     }
 
     /// The Steam bottle row is read from, and written through, the `steam_store/config` document (96.3-03).

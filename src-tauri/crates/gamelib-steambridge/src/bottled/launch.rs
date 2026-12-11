@@ -21,9 +21,24 @@
 //! unavailable) ends it. With no monitor (no install path known, or the host is not macOS) nothing would ever end the
 //! record, so it ends right after the spawn.
 //!
-//! **What 96.3-02 leaves to 96.3-04.** This is the happy path: the typed refusals and failure texts, the window raise loop
-//! (the `osascript` raise and the `app.hide()` fallback) and the golden for every other recorded case. A Play that cannot
-//! start answers `Ok(false)` here (a typed answer, never a panic), with its fixed reason in the log.
+//! **The arms, in the TypeScript's order (96.3-04).** [`dispatch_with`] answers a [`BottledAnswer`] (the TypeScript
+//! `{ status: 'done' | 'error', error }`): the appId is checked first, then the bottle's readiness, then the bottle's
+//! `steam.exe`; only then does anything start. The raise loop ([`super::raise`], the launched game's `.exe` window) starts
+//! before the monitor and the spawn, as the TypeScript fired `raiseBottledGameWindow` before them. With no install path
+//! known the Play spawns with no monitor (logged, nothing tracked). A spawn the port refuses stops the monitor (one
+//! `done`), ends the record and answers the failure text with the port's word, never a path. [`play_with`] maps `Done` to
+//! `Ok(true)` and every other answer to `Ok(false)` with the reason in the log, which is what the route's `status ===
+//! 'done'` read.
+//!
+//! **The appId bound (a delta no recorded case exercises).** The TypeScript's `/^\d+$/` accepted any run of digits, so an
+//! appId of twenty digits reached the argv. Steam appIds are 32-bit unsigned numbers, so [`dispatch_with`] also refuses an
+//! all-digit appId above `u32::MAX` with the same text a non-numeric one gets (T-96.3-10); the unit test
+//! `an_all_digit_app_id_above_u32_max_is_refused_like_a_non_numeric_one` pins it. The appId reaches the argv as the
+//! caller's own digits (a leading zero is kept), never through a shell line.
+//!
+//! **Seam translation, not a delta.** The TypeScript's failure text carried the JavaScript stringification of the thrown
+//! error (`Error: wine exploded`); the Rust text carries the port's word (`wine exploded`). The replay reads the recorded
+//! text without that `Error: ` prefix.
 //!
 //! Secret hygiene (T-28-04): a log line names an appId and a word, never a path, a command or a setting.
 
@@ -61,9 +76,44 @@ impl MonitorEvents for BottledEvents {
     }
 }
 
-/// `true` for one or more ASCII digits (the TypeScript `NUMERIC_APP_ID`, `/^\d+$/`, T-17-04).
-fn is_numeric(app_id: &str) -> bool {
-    !app_id.is_empty() && app_id.bytes().all(|b| b.is_ascii_digit())
+/// What the bottled launch answers (the TypeScript `BottledSteamResult`): the wine launcher was spawned, or the reason
+/// it was not, in the TypeScript's words.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BottledAnswer {
+    /// `status: 'done'`: the launcher was spawned (the game's own start is the monitor's to report).
+    Done,
+    /// `status: 'error'`: the text the TypeScript gave.
+    Error(String),
+}
+
+/// `true` for one or more ASCII digits (the TypeScript `NUMERIC_APP_ID`, `/^\d+$/`, T-17-04) that also fit a `u32`: the
+/// bound the module doc names.
+fn is_app_id(app_id: &str) -> bool {
+    !app_id.is_empty()
+        && app_id.bytes().all(|b| b.is_ascii_digit())
+        && app_id.parse::<u32>().is_ok()
+}
+
+/// The refusal text of an appId that is not a Steam appId.
+fn invalid_app_id(app_id: &str) -> String {
+    format!("Invalid appId: \"{app_id}\"")
+}
+
+/// The refusal text of a bottle that is not ready.
+const BOTTLE_NOT_READY: &str = "Steam bottle is not ready yet";
+
+/// The failure text of a launch that could not be dispatched, with `word` the reason's fixed word.
+fn dispatch_failed(word: &str) -> String {
+    format!("Failed to dispatch launch to bottled Steam: {word}")
+}
+
+/// The bottled launch over the installed contexts: `Error(steambridge:not-ready)` before the shell installed either
+/// context, otherwise [`dispatch_with`]. Nothing outside this module calls it (`tests/bottled_no_widening.rs`).
+pub fn dispatch(app_id: &str) -> BottledAnswer {
+    let (Some(session), Some(bottled)) = (crate::session::current(), super::current()) else {
+        return BottledAnswer::Error(NOT_READY.to_string());
+    };
+    dispatch_with(&session, &bottled, app_id)
 }
 
 /// The bottled Play over the installed contexts: `Err` carries `steambridge:not-ready` before the shell installed
@@ -75,8 +125,8 @@ pub fn play(app_id: &str) -> Result<bool, String> {
     play_with(&session, &bottled, app_id)
 }
 
-/// The bottled Play over the contexts it is handed: `Ok(true)` when the wine launcher was spawned, `Ok(false)` when the
-/// Play did not start (the reason is in the log), `Err` only for the not-ready and shutting-down answers.
+/// The bottled Play over the contexts it is handed: `Ok(true)` when the wine launcher was spawned ([`BottledAnswer::Done`]),
+/// `Ok(false)` for every other answer (the reason is in the log), `Err` only for the shutting-down answer.
 pub fn play_with(
     session: &Arc<SessionCtx>,
     bottled: &BottledCtx,
@@ -85,20 +135,35 @@ pub fn play_with(
     if session.shutdown.token().is_cancelled() || bottled.shutdown.token().is_cancelled() {
         return Err(SHUTTING_DOWN.to_string());
     }
-    // 96.3-04 shapes the refusals and their texts; these are the guards a spawn must not be reached without.
-    if !is_numeric(app_id) {
-        log::warn!("Steam bottled: launch: rejected a non-numeric appId, nothing dispatched");
-        return Ok(false);
+    match dispatch_with(session, bottled, app_id) {
+        BottledAnswer::Done => Ok(true),
+        BottledAnswer::Error(text) => {
+            log::warn!("Steam bottled: launch: not started ({text})");
+            Ok(false)
+        }
+    }
+}
+
+/// The bottled launch over the contexts it is handed, in the TypeScript's order (see the module doc).
+pub fn dispatch_with(
+    session: &Arc<SessionCtx>,
+    bottled: &BottledCtx,
+    app_id: &str,
+) -> BottledAnswer {
+    if !is_app_id(app_id) {
+        log::warn!("Steam bottled: launch: rejected an appId that is not a Steam appId, nothing dispatched");
+        return BottledAnswer::Error(invalid_app_id(app_id));
     }
     let bottle_name = facts::steam_bottle_name(&*bottled.config);
     if !facts::is_ready(&bottled.user_home, &bottle_name) {
         log::info!(
             "Steam bottled: launch {app_id}: the Steam bottle is not ready, nothing dispatched"
         );
-        return Ok(false);
+        return BottledAnswer::Error(BOTTLE_NOT_READY.to_string());
     }
     let Some(steam_exe) = facts::steam_exe_path(&bottled.user_home, &bottle_name) else {
-        return Ok(false);
+        log::info!("Steam bottled: launch {app_id}: the Steam bottle has no usable steam.exe, nothing dispatched");
+        return BottledAnswer::Error(BOTTLE_NOT_READY.to_string());
     };
 
     let composed = facts::settings(&*bottled.global, &*bottled.config, &*bottled.crossover);
@@ -110,8 +175,11 @@ pub fn play_with(
     }
     let Ok(settings) = serde_json::from_value::<GameSettingsView>(composed.settings) else {
         log::warn!("Steam bottled: launch {app_id}: the Steam bottle's settings are not usable, nothing dispatched");
-        return Ok(false);
+        return BottledAnswer::Error(dispatch_failed("bottle-settings-unusable"));
     };
+
+    // The window raise starts before the monitor and the spawn, as the TypeScript fired it (fire and forget).
+    super::raise::raise_loop(session, bottled, "launch", super::raise::GAME_WINDOW_SCRIPT);
 
     // The session and its monitor come first: the monitor's `launching` frame and phase precede the spawn (Pitfall 6).
     let generation = session
@@ -158,7 +226,7 @@ pub fn play_with(
         if let Some(handle) = monitor {
             handle.cancel();
         }
-        return Ok(false);
+        return BottledAnswer::Error(dispatch_failed("session-ended"));
     }
 
     let record_nothing: PidSink = Arc::new(|_pid| {});
@@ -196,7 +264,7 @@ pub fn play_with(
                 session.registry.end_if_current(app_id, generation);
             }
             log::info!("Steam bottled: launch {app_id}: the Steam launcher is started");
-            Ok(true)
+            BottledAnswer::Done
         }
         Err(word) => {
             log::warn!(
@@ -207,7 +275,7 @@ pub fn play_with(
                 handle.stop();
             }
             session.registry.end_if_current(app_id, generation);
-            Ok(false)
+            BottledAnswer::Error(dispatch_failed(&word))
         }
     }
 }
@@ -508,6 +576,17 @@ mod tests {
         }
     }
 
+    /// The registrants still held, less the raise loop's own (it runs ~18 s on its own clock and ends on the cancel
+    /// this drain makes). A held `steambridge-session` is a leaked session record.
+    fn held_but_the_raise(w: &World) -> Vec<&'static str> {
+        w.session
+            .shutdown
+            .drain(Duration::ZERO)
+            .into_iter()
+            .filter(|name| *name != crate::bottled::raise::REGISTRANT_NAME)
+            .collect()
+    }
+
     #[tokio::test(start_paused = true)]
     async fn a_ready_bottle_begins_the_session_and_the_monitor_before_it_spawns_steam_exe() {
         let w = world(Some("Fixture Game"), true);
@@ -612,7 +691,7 @@ mod tests {
         settle().await;
 
         assert_eq!(w.session.registry.phase("200510"), None);
-        assert!(w.session.shutdown.drain(Duration::ZERO).is_empty());
+        assert!(held_but_the_raise(&w).is_empty());
         assert!(w.log.events().contains(&"frame done".to_string()));
     }
 
@@ -626,34 +705,71 @@ mod tests {
             "no monitor, so no launching frame"
         );
         assert_eq!(w.session.registry.phase("200510"), None);
-        assert!(w.session.shutdown.drain(Duration::ZERO).is_empty());
+        assert!(held_but_the_raise(&w).is_empty());
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_launcher_that_cannot_start_stops_the_monitor_and_leaves_nothing() {
+    async fn a_launcher_that_cannot_start_stops_the_monitor_answers_the_failure_and_leaves_nothing()
+    {
         let w = world(Some("Fixture Game"), true);
         *w.log.refuse.lock().unwrap() = true;
-        assert_eq!(play_with(&w.session, &w.bottled, "200510"), Ok(false));
+        assert_eq!(
+            dispatch_with(&w.session, &w.bottled, "200510"),
+            BottledAnswer::Error(
+                "Failed to dispatch launch to bottled Steam: scripted-refused".to_string()
+            )
+        );
         settle().await;
         assert_eq!(
             w.log.events(),
             vec!["frame launching", "spawn", "frame done"],
-            "a failed dispatch must not leave launching held"
+            "a failed dispatch must not leave launching held, and sends one done"
         );
         assert_eq!(w.session.registry.phase("200510"), None);
-        assert!(w.session.shutdown.drain(Duration::ZERO).is_empty());
+        assert!(held_but_the_raise(&w).is_empty());
+
+        let again = world(Some("Fixture Game"), true);
+        *again.log.refuse.lock().unwrap() = true;
+        assert_eq!(
+            play_with(&again.session, &again.bottled, "200510"),
+            Ok(false)
+        );
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_play_that_cannot_start_answers_false_and_spawns_nothing() {
+    async fn a_launcher_that_cannot_start_with_no_monitor_sends_no_done_and_leaves_no_record() {
+        let w = world(None, true);
+        *w.log.refuse.lock().unwrap() = true;
+        assert!(matches!(
+            dispatch_with(&w.session, &w.bottled, "200510"),
+            BottledAnswer::Error(_)
+        ));
+        settle().await;
+        assert_eq!(
+            w.log.events(),
+            vec!["spawn"],
+            "no monitor, so no frame at all"
+        );
+        assert_eq!(w.session.registry.phase("200510"), None);
+        assert!(held_but_the_raise(&w).is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_play_that_cannot_start_answers_the_typescript_words_and_spawns_nothing() {
         let w = world(Some("Fixture Game"), false);
         assert_eq!(
-            play_with(&w.session, &w.bottled, "200510"),
-            Ok(false),
+            dispatch_with(&w.session, &w.bottled, "200510"),
+            BottledAnswer::Error("Steam bottle is not ready yet".to_string()),
             "bottle not ready"
         );
+        assert_eq!(play_with(&w.session, &w.bottled, "200510"), Ok(false));
         let ready = world(Some("Fixture Game"), true);
-        for bad in ["", "abc", "20 0", "../1", "-1"] {
+        for bad in ["", "abc", "20 0", "../1", "-1", "+5", "\u{0665}"] {
+            assert_eq!(
+                dispatch_with(&ready.session, &ready.bottled, bad),
+                BottledAnswer::Error(format!("Invalid appId: \"{bad}\"")),
+                "{bad:?}"
+            );
             assert_eq!(
                 play_with(&ready.session, &ready.bottled, bad),
                 Ok(false),
@@ -663,7 +779,75 @@ mod tests {
         assert!(w.log.events().is_empty());
         assert!(ready.log.events().is_empty());
         assert!(ready.session.registry.live_app_ids().is_empty());
-        assert!(ready.session.shutdown.drain(Duration::ZERO).is_empty());
+        assert!(
+            ready.session.shutdown.drain(Duration::ZERO).is_empty(),
+            "nothing was started, not even the raise loop"
+        );
+        assert!(w.session.shutdown.drain(Duration::ZERO).is_empty());
+    }
+
+    #[test]
+    fn an_all_digit_app_id_above_u32_max_is_refused_like_a_non_numeric_one() {
+        // The delta of the module doc: the TypeScript's `/^\d+$/` let any run of digits through.
+        assert!(is_app_id("4294967295"), "u32::MAX is an appId");
+        assert!(is_app_id("200510"));
+        assert!(is_app_id("007"), "a leading zero is still digits that fit");
+        for too_big in [
+            "4294967296",
+            "99999999999",
+            "123456789012345678901234567890",
+        ] {
+            assert!(!is_app_id(too_big), "{too_big}");
+            assert_eq!(
+                invalid_app_id(too_big),
+                format!("Invalid appId: \"{too_big}\"")
+            );
+        }
+        assert!(!is_app_id("abc") && !is_app_id(""));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_app_id_above_u32_max_dispatches_nothing_and_sends_no_frame() {
+        let w = world(Some("Fixture Game"), true);
+        assert_eq!(
+            dispatch_with(&w.session, &w.bottled, "99999999999"),
+            BottledAnswer::Error("Invalid appId: \"99999999999\"".to_string())
+        );
+        settle().await;
+        assert!(w.log.events().is_empty(), "nothing spawned, no frame sent");
+        assert!(w.session.registry.live_app_ids().is_empty());
+        assert!(w.session.shutdown.drain(Duration::ZERO).is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn play_answers_true_only_for_done() {
+        let w = world(Some("Fixture Game"), true);
+        assert_eq!(
+            dispatch_with(&w.session, &w.bottled, "200510"),
+            BottledAnswer::Done
+        );
+        let w2 = world(Some("Fixture Game"), true);
+        assert_eq!(play_with(&w2.session, &w2.bottled, "200510"), Ok(true));
+        let refused = world(Some("Fixture Game"), true);
+        *refused.log.refuse.lock().unwrap() = true;
+        assert_eq!(
+            play_with(&refused.session, &refused.bottled, "200510"),
+            Ok(false)
+        );
+        let _ = held_but_the_raise(&w);
+        let _ = held_but_the_raise(&w2);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_play_starts_the_raise_loop_before_the_monitor_and_the_spawn() {
+        let w = world(Some("Fixture Game"), true);
+        assert_eq!(play_with(&w.session, &w.bottled, "200510"), Ok(true));
+        // The loop holds its registrant from the Play on: taken before the monitor and the spawn.
+        let held = w.session.shutdown.drain(Duration::ZERO);
+        assert!(
+            held.contains(&crate::bottled::raise::REGISTRANT_NAME),
+            "{held:?}"
+        );
     }
 
     #[tokio::test(start_paused = true)]

@@ -23,14 +23,17 @@
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 
+use gamelib_core::process::BoxFuture;
 use gamelib_core::shutdown::Shutdown;
 use serde_json::Value;
 
 /// The facts a bottled Play reads: the Steam bottle's name, its `steam.exe`, its readiness and the settings the wine
 /// launch runs with (96.3-02).
 pub mod facts;
-/// The bottled Play (96.3-02: the happy path; the refusals and the raise loop follow in 96.3-04).
+/// The bottled Play and its refusals (96.3-02, 96.3-04).
 pub mod launch;
+/// The window raise loop and its two AppleScript constants (96.3-04).
+pub mod raise;
 
 /// The Steam bottle's config row (`steamBottleConfigStore`): `bottleName`, `wineCrossoverBottle`, `wineVersion`,
 /// `provisioned`. A missing key is `None`, as the TypeScript `get_nodefault` was.
@@ -58,6 +61,26 @@ pub trait CrossoverLocator: Send + Sync + 'static {
     /// A `WineInstallation` JSON for the located CrossOver, `None` when none is found. `hints` are the wine binaries the
     /// Steam bottle row already names, which the locator may use to find CrossOver.
     fn wine(&self, hints: &[String]) -> Option<Value>;
+}
+
+/// The AppleScript run and the app hide of the bottled raise loop (the TypeScript's `spawnAsync('osascript', ['-e', script])`
+/// and `appState.hide()`). The shell fills it with `osascript` and its own app hide; a test fills it with a script.
+pub trait ScriptRaiser: Send + Sync + 'static {
+    /// Runs `script` and answers its trimmed-or-not stdout. `Err` carries a fixed word, never a path or the script.
+    /// Only a constant of [`raise`] ever reaches this port (T-96.3-09).
+    fn run(&self, script: &str) -> BoxFuture<Result<String, String>>;
+    /// Hides GameLib so a bottled window that never appeared is not left behind it (the TypeScript `app.hide()`).
+    fn hide_app(&self);
+}
+
+/// The raiser of a context nobody filled: runs no script, so a raise loop reads every round as a miss and hides nothing.
+pub(crate) struct NoScriptRaiser;
+
+impl ScriptRaiser for NoScriptRaiser {
+    fn run(&self, _script: &str) -> BoxFuture<Result<String, String>> {
+        Box::pin(async { Err("no-script-raiser-port".to_string()) })
+    }
+    fn hide_app(&self) {}
 }
 
 /// The config of a context nobody filled: holds nothing and refuses every write.
@@ -115,6 +138,8 @@ pub struct BottledCtx {
     pub global: Arc<dyn GlobalSettings>,
     /// The CrossOver locator.
     pub crossover: Arc<dyn CrossoverLocator>,
+    /// The window raise loop's `osascript` and app hide (96.3-04).
+    pub script_raiser: Arc<dyn ScriptRaiser>,
 }
 
 impl BottledCtx {
@@ -127,6 +152,7 @@ impl BottledCtx {
             library: Arc::new(NoBottledLibrary),
             global: Arc::new(NoGlobalSettings),
             crossover: Arc::new(NoCrossoverLocator),
+            script_raiser: Arc::new(NoScriptRaiser),
         }
     }
 
@@ -151,6 +177,12 @@ impl BottledCtx {
     /// The CrossOver `crossover` locator.
     pub fn with_crossover(mut self, crossover: Arc<dyn CrossoverLocator>) -> BottledCtx {
         self.crossover = crossover;
+        self
+    }
+
+    /// The window `script_raiser` of the raise loop.
+    pub fn with_script_raiser(mut self, script_raiser: Arc<dyn ScriptRaiser>) -> BottledCtx {
+        self.script_raiser = script_raiser;
         self
     }
 }
