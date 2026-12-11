@@ -2357,7 +2357,7 @@ Plans:
   1. The bottled-Steam setup, install route, launch and uninstall run in Rust and match the TS goldens, with no widening of the route
   2. The bottled-Steam TypeScript scheduled for 96 is deleted or reduced to shims tagged with its last caller's phase
 
-**Plans:** 18/19 plans executed
+**Plans:** 19/19 plans executed
 
 Plans:
 **Wave 1**
@@ -2415,7 +2415,7 @@ Plans:
 - [x] 96.3-18-PLAN.md — `bottle.ts` a pure-read twin with no facts delta; rows dated by last caller
 
 **Wave 19** *(blocked on Wave 18 completion)*
-- [ ] 96.3-19-PLAN.md — The 96.3 row census, the bottled tag floors, the narrowing todo, the battery and the validation map
+- [x] 96.3-19-PLAN.md — The 96.3 row census, the bottled tag floors, the narrowing todo, the battery and the validation map
 
 ### Phase 96.4: Bridge launch cutover, TS deletion and live gate (INSERTED)
 
