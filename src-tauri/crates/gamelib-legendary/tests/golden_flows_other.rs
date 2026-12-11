@@ -2249,6 +2249,7 @@ fn deltas_names_the_post_steps_and_the_replay_differences() {
             "legendary-install-refuses-an-app-in-flight",
             "legendary-install-retry-carries-the-prefix",
             "legendary-repair-logs-its-end",
+            "legendary-run-under-a-claimed-id-never-displaces-the-claim",
             "legendary-sync-saves-arg-can-name-any-legendary-flag",
             "legendary-third-party-install-reads-the-exit-code",
             "legendary-thrown-validation-is-bad-args",

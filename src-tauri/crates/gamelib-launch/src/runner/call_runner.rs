@@ -24,7 +24,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::future::Future;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use gamelib_core::process::{ChunkSink, Pipe, ProcSpec};
 use gamelib_engine::ctx::Platform;
@@ -1221,6 +1221,8 @@ pub async fn call_runner(
                     },
                 );
             }
+            // Tell the caller's idle watch which id its run was registered under (it ends the run by this id).
+            let _ = REGISTERED_AS.try_with(|slot| slot.set(registered_id.clone()));
             lock(&ctx.runner.tracked).insert(
                 (runner.as_str().to_string(), track_key.clone()),
                 Registered {
@@ -1345,6 +1347,18 @@ struct Holder {
 
 tokio::task_local! {
     static HOLDER: Holder;
+}
+
+tokio::task_local! {
+    static REGISTERED_AS: Arc<OnceLock<String>>;
+}
+
+/// Runs `future` (a runner call) with `slot` as the place the call reports the abort id it registered its run under: a
+/// call that becomes the run sets it (once; a call that joins another's run registers nothing and sets nothing). A
+/// caller that ends its run by id (the D-51 idle watch) reads it, because a run that did not hold its app's claim is
+/// registered under a derived id, not the id it asked for (WR-01). A runner that registers nothing leaves it unset.
+pub async fn with_registered_id<F: Future>(slot: Arc<OnceLock<String>>, future: F) -> F::Output {
+    REGISTERED_AS.scope(slot, future).await
 }
 
 /// The id a run that became the run registers under: `abort_id` itself when nobody claims it or the current task holds
