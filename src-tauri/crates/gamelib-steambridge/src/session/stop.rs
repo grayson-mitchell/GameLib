@@ -4,7 +4,7 @@
 //! [`stop_session`] ends what the bridge started for one appId and answers whether there was anything of the bridge's to
 //! end. There are three arms, as there were two levels in the TypeScript (the launch record and the monitor):
 //!
-//! 1. **The session holds the launch record** ([`Registry::take_launch_held`]): the record is taken (its facts come
+//! 1. **The session holds the launch record** ([`super::registry::Registry::take_launch_held`]): the record is taken (its facts come
 //!    from it and from nowhere else, 96.2 plan-time decision Q6, never a registry read), then
 //!    - the record's bottle **is the app's own per-game bottle** (`GameLibSteamBridge-<appId>`): the bottle is stopped
 //!      through the 96.1 stop family with the record's facts, a non-`stopped` answer is logged with its status word
@@ -17,7 +17,8 @@
 //!    Either way the monitor then ends with its one terminal `done` and never `on_stopped`, and the answer is `true`. A
 //!    bottle stop that failed does not stop what follows.
 //! 2. **No launch record, a live monitor** (the record already released, or a monitor started with none): the monitor
-//!    is ended and its record, if the session still has one, goes with it. Nothing is killed and no port is called.
+//!    is ended and its record, if the session still has one, goes with it (only the generation the Stop found: a newer
+//!    launch's record is never taken by it). Nothing is killed and no port is called.
 //!    The answer is `true`.
 //! 3. **Nothing**: the answer is `false` and nothing is called.
 //!
@@ -53,7 +54,6 @@ use gamelib_proc::kill_tree::{terminate_stamped_pids, StampedPid};
 use gamelib_steaminstall::bridge_facts::bridge_bottle_name_for;
 
 use super::monitor::{monitor_phase, stop_all_monitors, stop_monitor};
-use super::registry::Registry;
 use super::SessionCtx;
 use crate::bottle::stop::StopAnswer;
 
@@ -131,7 +131,10 @@ pub async fn stop_session(ctx: &SessionCtx, app_id: &str) -> StopOutcome {
     }
 
     // No launch record: a live monitor is the user's escape hatch (a pending monitor holds `launching` with no
-    // deadline). The game process is not killed: it only ends GameLib's wait and sends the terminal `done`.
+    // deadline). The game process is not killed: it only ends GameLib's wait and sends the terminal `done`. The session's
+    // generation is read before anything else, so the record dropped at the end is the one this Stop found: a newer
+    // launch that began meanwhile keeps its own (96.2 WR-05).
+    let found_generation = ctx.registry.generation_of(app_id);
     if let Some(phase) = monitor_phase(ctx, app_id) {
         log::info!(
             "Steam {app_id}: stop: ending the {} launch monitor (the game process itself is not killed)",
@@ -139,7 +142,9 @@ pub async fn stop_session(ctx: &SessionCtx, app_id: &str) -> StopOutcome {
         );
         ctx.deadline.cancel(app_id, CancelReason::Stopped);
         stop_monitor(ctx, app_id);
-        drop_record(&ctx.registry, app_id);
+        if let Some(generation) = found_generation {
+            ctx.registry.end_if_current(app_id, generation);
+        }
         return StopOutcome { stopped: true };
     }
     StopOutcome { stopped: false }
@@ -190,12 +195,6 @@ pub fn exit_stop(ctx: &SessionCtx, bound: Duration) -> bool {
         outcomes.len()
     );
     began.elapsed() >= bound
-}
-
-/// Lets go of the session record a stopped monitor leaves behind: the stop sends no `on_stopped`, which is what clears
-/// a record when a monitor ends by itself.
-fn drop_record(registry: &Registry, app_id: &str) {
-    registry.take(app_id);
 }
 
 #[cfg(test)]

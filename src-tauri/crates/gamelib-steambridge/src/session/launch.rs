@@ -66,6 +66,7 @@ use std::sync::Arc;
 
 use gamelib_core::process::BoxFuture;
 use gamelib_core::shutdown::Registrant;
+use gamelib_proc::kill_tree::{signal_stamped_pid, StampedPid, StampedSignal};
 use gamelib_steaminstall::bridge_facts::{bottle_dir, bridge_bottle_name_for};
 use gamelib_wine::wine_cmd::command::MAX_COMMAND_PARTS;
 use gamelib_wine::wine_cmd::env::GameSettingsView;
@@ -663,7 +664,15 @@ pub async fn launch(ctx: &Arc<SessionCtx>, input: LaunchInput) -> LaunchAnswer {
         monitor.is_some(),
     );
 
-    // 10. The wine launcher is spawned from data and never awaited.
+    // 10. The wine launcher is spawned from data and never awaited. A Stop on another thread may have taken the record
+    //     since step 9: the launch re-checks right before it spawns, so a stopped launch starts no child (96.2 WR-05).
+    if !ctx.registry.is_current(app_id, generation) {
+        log::info!("Steam {app_id}: launch: the session ended before the wine launcher was spawned; not spawning it");
+        if let Some(handle) = monitor {
+            handle.cancel();
+        }
+        return ends_here(ctx, app_id, generation);
+    }
     let spec = WineLaunchSpec {
         app_id: app_id.to_string(),
         generation,
@@ -680,7 +689,7 @@ pub async fn launch(ctx: &Arc<SessionCtx>, input: LaunchInput) -> LaunchAnswer {
     match ctx.wine.spawn(spec) {
         Ok(child) => {
             if let Some(pid) = child.pid {
-                ctx.registry.record_pid(
+                let recorded = ctx.registry.record_pid(
                     app_id,
                     generation,
                     SessionPid {
@@ -688,6 +697,9 @@ pub async fn launch(ctx: &Arc<SessionCtx>, input: LaunchInput) -> LaunchAnswer {
                         pid,
                     },
                 );
+                if !recorded {
+                    end_orphan(app_id, pid);
+                }
             }
             watch_exit(ctx, app_id, generation, child.exit);
             send_spawned(ctx, app_id, generation, monitor.is_some());
@@ -717,13 +729,14 @@ pub async fn launch(ctx: &Arc<SessionCtx>, input: LaunchInput) -> LaunchAnswer {
 
 /// Where the wine launcher's stamped pid goes the moment the child has started (96.2-13): on `generation`'s record, as
 /// [`PidKind::WineChild`], so the quit drain can end exactly that process. The record is generation-checked, so a pid of
-/// a superseded or ended session lands nowhere. Holds the registry only, never the context, so the sink the production
-/// port keeps for the child's life does not keep the session alive.
+/// a superseded or ended session lands nowhere, and such a child has no session left to end it (a Stop took the record
+/// between the launch's last check and the spawn, 96.2 WR-05): it is ended here ([`end_orphan`]). Holds the registry
+/// only, never the context, so the sink the production port keeps for the child's life does not keep the session alive.
 fn wine_pid_sink(ctx: &SessionCtx, app_id: &str, generation: Generation) -> PidSink {
     let registry = ctx.registry.clone();
     let app_id = app_id.to_string();
     Arc::new(move |pid| {
-        registry.record_pid(
+        let recorded = registry.record_pid(
             &app_id,
             generation,
             SessionPid {
@@ -731,7 +744,21 @@ fn wine_pid_sink(ctx: &SessionCtx, app_id: &str, generation: Generation) -> PidS
                 pid,
             },
         );
+        if !recorded {
+            end_orphan(&app_id, pid);
+        }
     })
+}
+
+/// Ends a wine launcher whose session is gone: one stamped, non-blocking signal to exactly that pid (never a group, never
+/// a tree, and only while the pid still carries the stamp it started with), through `gamelib-proc`'s one implementation.
+/// The bottle's wineserver and the game's own processes are the Stop that took the record's to end; this is only the
+/// launcher the Stop could not see because it was not yet spawned or not yet recorded.
+fn end_orphan(app_id: &str, pid: StampedPid) {
+    let outcome = signal_stamped_pid(pid, StampedSignal::Kill);
+    log::info!(
+        "Steam {app_id}: launch: the wine launcher started after its session ended; ended it ({outcome:?})"
+    );
 }
 
 #[cfg(test)]
@@ -1522,6 +1549,61 @@ mod tail_tests {
         sink(gamelib_proc::kill_tree::StampedPid { pid: 99, stamp: 1 });
         assert!(ctx.registry.exit_targets().is_empty());
         ctx.registry.end_if_current(APP, next);
+    }
+
+    /// 96.2 WR-05: a launcher that starts after a Stop took its record has no session left to end it, so the sink ends
+    /// exactly that pid (stamp-checked) instead of leaving a game running with no record, monitor or helper.
+    #[tokio::test]
+    async fn a_launcher_that_reports_its_pid_after_its_session_ended_is_ended() {
+        let (ctx, tail, _home, exe, root) = rig();
+        let answer = launch(&ctx, input_with(&exe, Some(&root), |_| {})).await;
+        assert!(answer.started);
+        let sink = tail.specs.lock().unwrap()[0].pid_sink.clone();
+        // The Stop took the record before the child reported in.
+        clean_up(&ctx, &answer);
+        assert!(ctx.registry.generation_of(APP).is_none());
+
+        let mut child = std::process::Command::new("sleep")
+            .arg("30")
+            .spawn()
+            .expect("a stand-in launcher");
+        let stamp = gamelib_proc::probe::start_time(child.id()).expect("the child has a stamp");
+        sink(gamelib_proc::kill_tree::StampedPid {
+            pid: child.id(),
+            stamp,
+        });
+        let began = std::time::Instant::now();
+        let ended = loop {
+            if let Some(status) = child.try_wait().expect("waitable") {
+                break Some(status);
+            }
+            if began.elapsed() > std::time::Duration::from_secs(5) {
+                break None;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        };
+        if ended.is_none() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        assert!(ended.is_some(), "the orphaned launcher was ended");
+
+        // A pid whose stamp is not the recorded one (a reused pid) is never signalled.
+        let mut bystander = std::process::Command::new("sleep")
+            .arg("30")
+            .spawn()
+            .expect("a bystander");
+        sink(gamelib_proc::kill_tree::StampedPid {
+            pid: bystander.id(),
+            stamp: 1,
+        });
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        assert!(
+            bystander.try_wait().expect("waitable").is_none(),
+            "a pid with another stamp is left alone"
+        );
+        let _ = bystander.kill();
+        let _ = bystander.wait();
     }
 
     #[tokio::test]
