@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "96.3"
 current_phase_name: Bottled Steam fallback in Rust
 status: executing
-stopped_at: Completed 96.3-02-PLAN.md
-last_updated: "2026-12-11T08:54:33.694Z"
+stopped_at: Completed 96.3-03-PLAN.md
+last_updated: "2026-12-11T09:37:04.070Z"
 last_activity: 2026-12-11
 last_activity_desc: Phase 96.3 execution started
-state_head: 71bd4b63d0e9313430ee78beacf5adb7a01d3de9
+state_head: 76326b0e23d20e72cde14ac81c47d142e06f71a8
 progress:
   total_phases: 38
   completed_phases: 27
   total_plans: 741
-  completed_plans: 689
+  completed_plans: 690
   percent: 71
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 96.3 (Bottled Steam fallback in Rust) — EXECUTING
-Plan: 3 of 19
+Plan: 4 of 19
 Status: Ready to execute
 Last activity: 2026-12-11 — Phase 96.3 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 71%)
@@ -940,6 +940,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 91.2 P31 | 55min | 2 tasks | 1 files |
 | Phase 96.3 P01 | 40min | 2 tasks | 15 files |
 | Phase 96.3 P02 | 75min | 3 tasks | 15 files |
+| Phase 96.3 P03 | 105min | 3 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -2231,6 +2232,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 96.3]: 96.3-01: bottledRig.ts is self-contained (the 96.2 rigs are not in HEAD); an unscripted spawn is a violation that fails the case
 - [Phase 96.3]: 96.3-02: a bottled Play that cannot start answers Ok(false) with a fixed log reason; 96.3-04 replaces it with BottledAnswer
 - [Phase 96.3]: 96.3-02: the registry keeps begin bridged and adds begin_bottled; has_live, live_app_ids and exit_targets answer for bridged sessions only; exit_stop takes every record and signals only bridged pids (OD-D)
+- [Phase 96.3]: 96.3-03 PD-02 (provisional, operator-reviewable): bottled -applaunch launcher is SpawnClass::Game, bridged stays Helper; flips to Helper at 96.4's OD-D quit observation (one value in bottled/launch.rs plus its test)
+- [Phase 96.3]: 96.3-03: SessionDialogs::show_titled (default no-op) carries the game title and a catalogue-rendered reason for the CrossOver-required dialog; show() is unchanged
 
 ### Pending Todos
 
@@ -2689,8 +2692,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-11T08:54:11.559Z
-Stopped at: Completed 96.3-02-PLAN.md
+Last session: 2026-12-11T09:36:42.527Z
+Stopped at: Completed 96.3-03-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.

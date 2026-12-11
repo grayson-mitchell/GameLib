@@ -10,3 +10,13 @@
   `cargo test -p gamelib-steambridge` run. Its settle loop leaves as soon as the registry is empty, but the fired deadline's last effect (the dialog) comes after
   the ledger stop mark, which runs on a plain OS thread (quick 261211-9uv port), so on this machine the test reads the
   calls before the dialog. Out of scope for 96.3-02 (nothing it changed touches the deadline effects); not fixed.
+
+## 96.3-03
+
+- `steamlaunch_dispatch::tests::steamlaunch_dispatch_delete_route_reads_the_root_the_setting_and_the_record` (a shell
+  unit test, `src-tauri/src/steamlaunch_dispatch.rs`) fails deterministically on this Mac: its first assertion reads
+  `gamelibDelete: false` where the test expects `true` for a `/usr/share/steam/steamapps/common/Dota` install path
+  (3 of 3 runs, alone and in the `steamlaunch_dispatch` filter). It reads `install_root_of` and the delete setting only,
+  nothing 96.3-03 changed (the plan's shell changes there are two doc comments and one new test, and `slot_turn` in
+  `steambridge_dispatch.rs`); it looks environment-dependent (the system Steam library on this host), not confirmed on a
+  clean HEAD build. Out of scope for 96.3-03; not fixed. The other 25 `steamlaunch_dispatch` tests pass.
