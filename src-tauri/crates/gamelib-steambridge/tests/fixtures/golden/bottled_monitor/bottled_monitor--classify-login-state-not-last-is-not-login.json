@@ -1,0 +1,46 @@
+{
+  "family": "bottled_monitor",
+  "case": "bottled_monitor--classify-login-state-not-last-is-not-login",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "classify",
+      "input": {
+        "bootstrapTail": "",
+        "consoleTail": "",
+        "loginTail": "SetLoginState: WaitingForCredentials\nSetLoginState: LoggedIn\n",
+        "appId": "200510",
+        "launchStartedAt": 1795953600000,
+        "launchStartedAtOffsetMs": 0
+      },
+      "result": {
+        "cause": null,
+        "monitor": null,
+        "runsForMe": {},
+        "polls": {
+          "thisStep": 0,
+          "total": 0
+        },
+        "events": [],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

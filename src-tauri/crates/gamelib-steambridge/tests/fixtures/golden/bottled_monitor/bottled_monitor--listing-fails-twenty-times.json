@@ -1,0 +1,252 @@
+{
+  "family": "bottled_monitor",
+  "case": "bottled_monitor--listing-fails-twenty-times",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "wineVersion": {
+        "bin": "<HOME>/Games/Wine/bin/wine",
+        "name": "Global Wine",
+        "type": "wine"
+      },
+      "winePrefix": "<HOME>/Games/Prefixes/default",
+      "enableEsync": true,
+      "showFps": false
+    },
+    "library": {
+      "runner": "steam",
+      "app_name": "200510",
+      "title": "Launch Fixture Game",
+      "install": {
+        "install_path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game"
+      }
+    },
+    "stores": {
+      "steam_bottle_config": {
+        "wineCrossoverBottle": "GameLibSteam",
+        "wineVersion": {
+          "bin": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
+          "name": "CrossOver 25.0",
+          "type": "crossover",
+          "wineserver": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver"
+        }
+      }
+    },
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/cxbottle.conf": "[Bottle]\n\"WineArch\" = \"win64\"\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steam.exe": "MZ steam",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/Game.exe": "MZ game"
+    }
+  },
+  "steps": [
+    {
+      "op": "start",
+      "input": {
+        "appId": "200510",
+        "installPath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game",
+        "bottleName": "GameLibSteam"
+      },
+      "result": {
+        "started": true,
+        "monitor": "starting",
+        "runsForMe": {},
+        "polls": {
+          "thisStep": 0,
+          "total": 0
+        },
+        "events": [
+          {
+            "atMs": 0,
+            "kind": "frame",
+            "detail": {
+              "channel": "gameStatusUpdate",
+              "args": [
+                {
+                  "appName": "200510",
+                  "runner": "steam",
+                  "status": "launching"
+                }
+              ]
+            }
+          }
+        ],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "tick",
+      "input": {
+        "ms": 1500,
+        "times": 20,
+        "psEach": {
+          "psFails": "ps exploded"
+        }
+      },
+      "result": {
+        "monitor": null,
+        "runsForMe": {},
+        "polls": {
+          "thisStep": 20,
+          "total": 20,
+          "gaps": [
+            {
+              "gapMs": 1500,
+              "count": 20
+            }
+          ],
+          "pgrepFallbacks": 20
+        },
+        "events": [
+          {
+            "atMs": 30000,
+            "kind": "frame",
+            "detail": {
+              "channel": "gameStatusUpdate",
+              "args": [
+                {
+                  "appName": "200510",
+                  "runner": "steam",
+                  "status": "done"
+                }
+              ]
+            }
+          }
+        ],
+        "logs": [
+          {
+            "level": "warn",
+            "message": "bottleProcessMonitor [200510]: ps spawn failed (1/20) | Error: ps exploded"
+          },
+          {
+            "level": "warn",
+            "message": "bottleProcessMonitor [200510]: ps spawn failed (2/20) | Error: ps exploded"
+          },
+          {
+            "level": "warn",
+            "message": "bottleProcessMonitor [200510]: ps spawn failed (3/20) | Error: ps exploded"
+          },
+          {
+            "level": "warn",
+            "message": "bottleProcessMonitor [200510]: ps spawn failed (4/20) | Error: ps exploded"
+          },
+          {
+            "level": "warn",
+            "message": "bottleProcessMonitor [200510]: ps spawn failed (5/20) | Error: ps exploded"
+          },
+          {
+            "level": "warn",
+            "message": "bottleProcessMonitor [200510]: ps spawn failed (6/20) | Error: ps exploded"
+          },
+          {
+            "level": "warn",
+            "message": "bottleProcessMonitor [200510]: ps spawn failed (7/20) | Error: ps exploded"
+          },
+          {
+            "level": "warn",
+            "message": "bottleProcessMonitor [200510]: ps spawn failed (8/20) | Error: ps exploded"
+          },
+          {
+            "level": "warn",
+            "message": "bottleProcessMonitor [200510]: ps spawn failed (9/20) | Error: ps exploded"
+          },
+          {
+            "level": "warn",
+            "message": "bottleProcessMonitor [200510]: ps spawn failed (10/20) | Error: ps exploded"
+          },
+          {
+            "level": "warn",
+            "message": "bottleProcessMonitor [200510]: ps spawn failed (11/20) | Error: ps exploded"
+          },
+          {
+            "level": "warn",
+            "message": "bottleProcessMonitor [200510]: ps spawn failed (12/20) | Error: ps exploded"
+          },
+          {
+            "level": "warn",
+            "message": "bottleProcessMonitor [200510]: ps spawn failed (13/20) | Error: ps exploded"
+          },
+          {
+            "level": "warn",
+            "message": "bottleProcessMonitor [200510]: ps spawn failed (14/20) | Error: ps exploded"
+          },
+          {
+            "level": "warn",
+            "message": "bottleProcessMonitor [200510]: ps spawn failed (15/20) | Error: ps exploded"
+          },
+          {
+            "level": "warn",
+            "message": "bottleProcessMonitor [200510]: ps spawn failed (16/20) | Error: ps exploded"
+          },
+          {
+            "level": "warn",
+            "message": "bottleProcessMonitor [200510]: ps spawn failed (17/20) | Error: ps exploded"
+          },
+          {
+            "level": "warn",
+            "message": "bottleProcessMonitor [200510]: ps spawn failed (18/20) | Error: ps exploded"
+          },
+          {
+            "level": "warn",
+            "message": "bottleProcessMonitor [200510]: ps spawn failed (19/20) | Error: ps exploded"
+          },
+          {
+            "level": "warn",
+            "message": "bottleProcessMonitor [200510]: ps spawn failed (20/20) | Error: ps exploded"
+          },
+          {
+            "level": "warn",
+            "message": "bottleProcessMonitor [200510]: giving up after 20 consecutive ps failures"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 30000
+    },
+    {
+      "op": "tick",
+      "input": {
+        "ms": 1500,
+        "times": 1
+      },
+      "result": {
+        "monitor": null,
+        "runsForMe": {},
+        "polls": {
+          "thisStep": 0,
+          "total": 20
+        },
+        "events": [],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 31500
+    }
+  ]
+}

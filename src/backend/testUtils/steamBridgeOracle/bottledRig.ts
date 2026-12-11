@@ -21,7 +21,8 @@
  * it is replaced when the line is answered, so a case table is profile-independent and the goldens carry `<HOME>`
  * (T-95-05, T-96.3-02).
  */
-import { join } from 'path'
+import { mkdirSync, writeFileSync } from 'fs'
+import { dirname, join } from 'path'
 import { logError, logInfo, logWarning } from 'backend/logger'
 import { createScriptedRunner } from 'backend/testUtils/scriptedRunner'
 import { steamLibraryTestHandle } from 'backend/testUtils/steamLibrarySeed'
@@ -37,7 +38,14 @@ import {
 } from 'backend/storeManagers/steam/bottleProcessMonitor'
 import { createSteamBottle } from 'backend/storeManagers/steam/bottle'
 import { DEFAULT_STEAM_BOTTLE_NAME } from 'backend/storeManagers/steam/constants'
-import { seedFiles, type SteamBridgeOracleProfile } from './harness'
+import { getBottleDir } from 'backend/enginewine/twin'
+import { stopBridgeSession } from 'backend/storeManagers/steam/bridge/bridgeStopProbe'
+import {
+  PINNED_NOW_MS,
+  seedFiles,
+  type SteamBridgeOracleProfile
+} from './harness'
+import type { SteamGameHandle } from 'backend/storeManagers/steam/router/steamGameHandle'
 import type { SpawnAsync } from 'backend/spawnAsync'
 import type { SendFrontendMessage } from 'backend/host/frontendMessage'
 import type { SteamGameInfo } from 'common/types/steam'
@@ -75,8 +83,14 @@ export const bottledGameLine = (
     options.installdir ?? BOTTLED_INSTALLDIR
   }\\${options.exe ?? BOTTLED_EXE}`
 
-/** One poll's answer: `ps` answers with those lines, or rejects with `psFails`. */
-export type BottledListingEntry = { ps: string[] } | { psFails: string }
+/**
+ * One poll's answer: `ps` answers with those lines, or rejects with `psFails`. A failed `ps` is followed by the monitor's
+ * `pgrep -lf .` fallback (the listing helper tries it before it rethrows the `ps` error): `pgrep` lines answer it, `pgrep`
+ * absent rejects it ("pgrep unavailable").
+ */
+export type BottledListingEntry =
+  | { ps: string[] }
+  | { psFails: string; pgrep?: string[] }
 
 /** One `osascript` attempt's answer: its stdout, or a rejection with that message. */
 export type BottledOsascriptAnswer = string | { rejects: string }
@@ -91,6 +105,54 @@ export interface BottledRigOptions {
   library?: boolean
   /** `runWineCommand` rejects with this message (default it resolves). */
   wineRejects?: string
+  /** Contents of the bottled Steam client's three log files, seeded under the bottle (default none of them exists). */
+  logs?: BottledLogFiles
+}
+
+/** The three Steam client log files the waiting-for-Steam check reads, as whole-file contents. */
+export interface BottledLogFiles {
+  bootstrap?: string
+  console?: string
+  login?: string
+}
+
+/** The log file names inside `Steam/logs`, by the key `BottledLogFiles` uses. */
+const LOG_FILE_NAMES = {
+  bootstrap: 'bootstrap_log.txt',
+  console: 'console_log.txt',
+  login: 'steamui_login.txt'
+} as const
+
+const two = (n: number): string => String(n).padStart(2, '0')
+
+/**
+ * One Steam client log line, `[YYYY-MM-DD HH:MM:SS] <text>`, stamped `offsetMs` from the pinned clock. The harness pins
+ * `TZ=UTC`, and the classifier parses the stamp as local time, so the stamp is the UTC time of the instant.
+ */
+export function bottledLogLine(offsetMs: number, text: string): string {
+  const d = new Date(PINNED_NOW_MS + offsetMs)
+  const stamp = `${d.getUTCFullYear()}-${two(d.getUTCMonth() + 1)}-${two(d.getUTCDate())} ${two(d.getUTCHours())}:${two(d.getUTCMinutes())}:${two(d.getUTCSeconds())}`
+  return `[${stamp}] ${text}`
+}
+
+/** `lines` as one log file's content (newline-terminated). */
+export const bottledLogFile = (...lines: string[]): string =>
+  lines.length === 0 ? '' : `${lines.join('\n')}\n`
+
+/** The seeded log files, as `seedFiles` takes them (paths relative to `<HOME>`). */
+function logSeedFiles(
+  bottle: string,
+  logs: BottledLogFiles | undefined
+): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const key of ['bootstrap', 'console', 'login'] as const) {
+    const content = logs?.[key]
+    if (content === undefined) continue
+    out[
+      `Library/Application Support/CrossOver/Bottles/${bottle}/${STEAM_ROOT.join('/')}/logs/${LOG_FILE_NAMES[key]}`
+    ] = content
+  }
+  return out
 }
 
 /** One thing the code did, in order, with the virtual time. */
@@ -140,8 +202,34 @@ export interface BottledRig {
   advance(ms: number): Promise<void>
   /** Lets every promise chain settle (no timer moves). */
   flush(): Promise<void>
+  /**
+   * Starts the real monitor for `appId` (default the bottled app) the way `tellBottledSteamToLaunch` does: the install path
+   * (default the game's folder in the case's bottle) and the bottle's folder. Answers whether a monitor started.
+   */
+  startMonitor(options?: BottledMonitorStart): boolean
+  /** Lets every promise chain of the started monitors settle, including their real log-file reads, without moving time. */
+  settleMonitors(): Promise<void>
+  /** One tick of the monitors: advances the clock `ms`, then settles them. */
+  advanceMonitors(ms: number): Promise<void>
+  /** Replaces the content of the seeded Steam log files named in `files` (writes them if absent). */
+  writeLogs(files: BottledLogFiles): void
+  /** The runs-for-me map the store holds (the real store inside the profile). */
+  runsForMe(): unknown
+  /** The real `stopBridgeSession` for `appId`, the Rust session stop answering `{ stopped: false }`. */
+  stopSession(appId?: string): Promise<boolean>
   /** Cancels the raise loops and every monitor, so nothing outlives the case. */
   dispose(): void
+}
+
+/** What `startMonitor` takes. */
+export interface BottledMonitorStart {
+  appId?: string
+  /** The install path, `<HOME>` standing for the profile root. Default the game's folder in the case's bottle. */
+  installPath?: string
+  /** The bottle the monitor watches. Default the case's bottle. */
+  bottleName?: string
+  /** The poll cadence (default the monitor's own 1,500 ms). */
+  pollIntervalMs?: number
 }
 
 /** `<HOME>` spelled out in `text` for the profile. */
@@ -225,10 +313,10 @@ export function createBottledRig(
   const bottleName = options.bottleName ?? DEFAULT_STEAM_BOTTLE_NAME
 
   // ---- the seed: files in the fake HOME, the bottle row in the real store, the library entry ----
-  const files = seedFiles(
-    profile,
-    bottleFiles(bottleName, { steamExe: options.steamExe })
-  )
+  const files = seedFiles(profile, {
+    ...bottleFiles(bottleName, { steamExe: options.steamExe }),
+    ...logSeedFiles(bottleName, options.logs)
+  })
   const row: Record<string, unknown> = {
     ...(options.bottleName !== undefined
       ? { bottleName: options.bottleName }
@@ -267,6 +355,8 @@ export function createBottledRig(
   const events: BottledEvent[] = []
   const violations: string[] = []
   const psQueue: BottledListingEntry[] = []
+  /** The answer of the `pgrep` fallback a failed `ps` is followed by (consumed by the next `pgrep` spawn). */
+  let pgrepNext: string[] | null | 'none' = 'none'
   const osaQueue: BottledOsascriptAnswer[] = []
   const note = (kind: BottledEvent['kind'], detail: unknown): void => {
     events.push({ atMs: profile.atMs(), kind, detail: plain(detail) })
@@ -290,6 +380,7 @@ export function createBottledRig(
           args: [...args],
           outcome: `rejected: ${next.psFails}`
         })
+        pgrepNext = next.pgrep ?? null
         return Promise.reject(new Error(next.psFails))
       }
       note('ps', {
@@ -300,6 +391,38 @@ export function createBottledRig(
       return Promise.resolve({
         code: 0,
         stdout: next.ps.map((line) => spell(line, home)).join('\n'),
+        stderr: ''
+      })
+    }
+    if (command === 'pgrep') {
+      // The listing helper's fallback, made right after a failed `ps` of the same poll; any other `pgrep` was not scripted.
+      if (pgrepNext === 'none') {
+        violations.push(`unscripted command: ${command}`)
+        note('ps', {
+          command,
+          args: [...args],
+          outcome: 'rejected: unscripted command pgrep'
+        })
+        return Promise.reject(new Error('unscripted command: pgrep'))
+      }
+      const lines = pgrepNext
+      pgrepNext = 'none'
+      if (lines === null) {
+        note('ps', {
+          command,
+          args: [...args],
+          outcome: 'rejected: pgrep unavailable'
+        })
+        return Promise.reject(new Error('pgrep unavailable'))
+      }
+      note('ps', {
+        command,
+        args: [...args],
+        outcome: `answered ${lines.length} lines`
+      })
+      return Promise.resolve({
+        code: 0,
+        stdout: lines.map((line) => spell(line, home)).join('\n'),
         stderr: ''
       })
     }
@@ -435,6 +558,25 @@ export function createBottledRig(
     }
   }
 
+  // The apps a monitor was started for, so the settle loop knows whose phase to watch.
+  const startedApps = new Set<string>()
+
+  // A monitor is idle when it is asleep on the clock (one pending timer) or over. A live monitor with no pending timer is
+  // between a wake and its next sleep: reading the Steam log files (real, asynchronous file I/O no `setImmediate` count
+  // bounds) or still chaining promises.
+  const settleMonitors = async (): Promise<void> => {
+    for (let i = 0; i < 2000; i++) {
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      const busy =
+        profile.clock.pendingCount() === 0 &&
+        [...startedApps].some(
+          (id) => monitors.getBottleProcessMonitorPhase(id) !== null
+        )
+      if (i >= 2 && !busy) return
+    }
+    throw new Error('a bottle monitor never went idle')
+  }
+
   return {
     deps,
     monitors,
@@ -488,6 +630,50 @@ export function createBottledRig(
       await flush()
     },
     flush,
+    startMonitor: (start = {}) => {
+      const appId = start.appId ?? BOTTLED_APP
+      startedApps.add(appId)
+      const installPath = spell(
+        start.installPath ?? bottledInstallPath(bottleName),
+        home
+      )
+      const handle = monitors.startBottleProcessMonitor(deps as never, {
+        appId,
+        installPath,
+        bottleDir: getBottleDir(paths, start.bottleName ?? bottleName),
+        ...(start.pollIntervalMs !== undefined
+          ? { pollIntervalMs: start.pollIntervalMs }
+          : {})
+      })
+      return handle !== null
+    },
+    settleMonitors,
+    async advanceMonitors(ms) {
+      profile.advance(ms)
+      await settleMonitors()
+    },
+    writeLogs: (logFiles) => {
+      for (const [rel, content] of Object.entries(
+        logSeedFiles(bottleName, logFiles)
+      )) {
+        const file = join(home, ...rel.split('/'))
+        mkdirSync(dirname(file), { recursive: true })
+        writeFileSync(file, content)
+      }
+    },
+    runsForMe: () =>
+      plain(profile.stores.runsForMe.runsForMeStore.get('games', {})),
+    stopSession: (appId = BOTTLED_APP) => {
+      profile.scriptRust('steambridge_session_stop', { stopped: false })
+      const handle = {
+        appId,
+        deps: {
+          requestRustInvoke: profile.requestRustInvoke,
+          steamLaunchRuntime: { monitors }
+        }
+      } as unknown as SteamGameHandle
+      return stopBridgeSession(handle)
+    },
     dispose: () => {
       raiser.cancelRaiseLoops()
       monitors.stopAllBottleProcessMonitors()

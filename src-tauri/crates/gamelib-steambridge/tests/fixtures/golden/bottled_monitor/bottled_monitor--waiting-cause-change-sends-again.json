@@ -1,0 +1,361 @@
+{
+  "family": "bottled_monitor",
+  "case": "bottled_monitor--waiting-cause-change-sends-again",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "wineVersion": {
+        "bin": "<HOME>/Games/Wine/bin/wine",
+        "name": "Global Wine",
+        "type": "wine"
+      },
+      "winePrefix": "<HOME>/Games/Prefixes/default",
+      "enableEsync": true,
+      "showFps": false
+    },
+    "library": {
+      "runner": "steam",
+      "app_name": "200510",
+      "title": "Launch Fixture Game",
+      "install": {
+        "install_path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game"
+      }
+    },
+    "stores": {
+      "steam_bottle_config": {
+        "wineCrossoverBottle": "GameLibSteam",
+        "wineVersion": {
+          "bin": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
+          "name": "CrossOver 25.0",
+          "type": "crossover",
+          "wineserver": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver"
+        }
+      }
+    },
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/cxbottle.conf": "[Bottle]\n\"WineArch\" = \"win64\"\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steam.exe": "MZ steam",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/Game.exe": "MZ game",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/logs/bootstrap_log.txt": "[2026-11-29 11:59:59] Installing update...\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "start",
+      "input": {
+        "appId": "200510",
+        "installPath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game",
+        "bottleName": "GameLibSteam"
+      },
+      "result": {
+        "started": true,
+        "monitor": "starting",
+        "runsForMe": {},
+        "polls": {
+          "thisStep": 0,
+          "total": 0
+        },
+        "events": [
+          {
+            "atMs": 0,
+            "kind": "frame",
+            "detail": {
+              "channel": "gameStatusUpdate",
+              "args": [
+                {
+                  "appName": "200510",
+                  "runner": "steam",
+                  "status": "launching"
+                }
+              ]
+            }
+          }
+        ],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "tick",
+      "input": {
+        "ms": 1500,
+        "times": 14,
+        "psEach": {
+          "ps": [
+            "   100 /Applications/Safari.app/Contents/MacOS/Safari"
+          ]
+        }
+      },
+      "result": {
+        "monitor": "starting",
+        "runsForMe": {},
+        "polls": {
+          "thisStep": 14,
+          "total": 14,
+          "gaps": [
+            {
+              "gapMs": 1500,
+              "count": 14
+            }
+          ],
+          "pgrepFallbacks": 0
+        },
+        "events": [
+          {
+            "atMs": 21000,
+            "kind": "frame",
+            "detail": {
+              "channel": "steamBottleLaunchWaiting",
+              "args": [
+                {
+                  "appName": "200510",
+                  "detectedCause": "self-update"
+                }
+              ]
+            }
+          }
+        ],
+        "logs": [
+          {
+            "level": "info",
+            "message": "[bottle-waiting] appId=200510 cause=self-update"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 21000
+    },
+    {
+      "op": "logs",
+      "input": {
+        "logs": {
+          "console": "[2026-11-29 12:00:20] GameAction [AppID 200510, ActionID 1] : LaunchApp waiting for user response to KickingOtherSession \"Launch Fixture Game\"\n"
+        }
+      },
+      "result": {
+        "monitor": "starting",
+        "runsForMe": {},
+        "polls": {
+          "thisStep": 0,
+          "total": 14
+        },
+        "events": [],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [
+          "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/logs/console_log.txt"
+        ],
+        "removed": []
+      },
+      "atMs": 21000
+    },
+    {
+      "op": "tick",
+      "input": {
+        "ms": 1500,
+        "times": 10,
+        "psEach": {
+          "ps": [
+            "   100 /Applications/Safari.app/Contents/MacOS/Safari"
+          ]
+        }
+      },
+      "result": {
+        "monitor": "starting",
+        "runsForMe": {},
+        "polls": {
+          "thisStep": 10,
+          "total": 24,
+          "gaps": [
+            {
+              "gapMs": 1500,
+              "count": 10
+            }
+          ],
+          "pgrepFallbacks": 0
+        },
+        "events": [
+          {
+            "atMs": 36000,
+            "kind": "frame",
+            "detail": {
+              "channel": "steamBottleLaunchWaiting",
+              "args": [
+                {
+                  "appName": "200510",
+                  "detectedCause": "other-session"
+                }
+              ]
+            }
+          }
+        ],
+        "logs": [
+          {
+            "level": "info",
+            "message": "[bottle-waiting] appId=200510 cause=other-session"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 36000
+    },
+    {
+      "op": "logs",
+      "input": {
+        "logs": {
+          "bootstrap": "",
+          "console": ""
+        }
+      },
+      "result": {
+        "monitor": "starting",
+        "runsForMe": {},
+        "polls": {
+          "thisStep": 0,
+          "total": 24
+        },
+        "events": [],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 36000
+    },
+    {
+      "op": "tick",
+      "input": {
+        "ms": 1500,
+        "times": 10,
+        "psEach": {
+          "ps": [
+            "   100 /Applications/Safari.app/Contents/MacOS/Safari"
+          ]
+        }
+      },
+      "result": {
+        "monitor": "starting",
+        "runsForMe": {},
+        "polls": {
+          "thisStep": 10,
+          "total": 34,
+          "gaps": [
+            {
+              "gapMs": 1500,
+              "count": 10
+            }
+          ],
+          "pgrepFallbacks": 0
+        },
+        "events": [
+          {
+            "atMs": 51000,
+            "kind": "frame",
+            "detail": {
+              "channel": "steamBottleLaunchWaiting",
+              "args": [
+                {
+                  "appName": "200510",
+                  "detectedCause": null
+                }
+              ]
+            }
+          }
+        ],
+        "logs": [
+          {
+            "level": "info",
+            "message": "[bottle-waiting] appId=200510 cause=none"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 51000
+    },
+    {
+      "op": "tick",
+      "input": {
+        "ms": 1500,
+        "times": 30,
+        "psEach": {
+          "ps": [
+            "   100 /Applications/Safari.app/Contents/MacOS/Safari"
+          ]
+        }
+      },
+      "result": {
+        "monitor": "starting",
+        "runsForMe": {},
+        "polls": {
+          "thisStep": 30,
+          "total": 64,
+          "gaps": [
+            {
+              "gapMs": 1500,
+              "count": 30
+            }
+          ],
+          "pgrepFallbacks": 0
+        },
+        "events": [],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 96000
+    }
+  ]
+}
