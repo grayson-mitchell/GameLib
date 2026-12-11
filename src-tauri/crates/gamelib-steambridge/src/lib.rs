@@ -24,6 +24,8 @@ extern crate self as gamelib_steambridge;
 
 /// The per-game bridge bottle's lifecycle: the guard chain and the one session end (Phase 96.1, STM-04).
 pub mod bottle;
+/// Bottled Steam in Rust: the narrow CEG-only fallback of D-04, over the 96.2 session machinery (Phase 96.3, STM-04).
+pub mod bottled;
 /// Shim coverage and interface-version resolution (95-07), over the generated tables.
 pub mod coverage;
 /// The DRM stamp on a placement result: SteamStub wrapper, CEG markers and the effective arch (95-10).

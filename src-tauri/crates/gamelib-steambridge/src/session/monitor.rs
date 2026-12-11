@@ -49,7 +49,7 @@ use tokio::time::{timeout, Instant};
 use tokio_util::sync::CancellationToken;
 
 use super::ports::RaiseTarget;
-use super::registry::{Generation, Phase, PidKind, SessionPid};
+use super::registry::{Generation, Kind, Phase, PidKind, SessionPid};
 use super::server_watch::{listed_pids, ServerState, ServerStep, ServerWatch};
 use super::{runtime, SessionCtx};
 
@@ -735,10 +735,15 @@ fn first_match(ctx: &Arc<SessionCtx>, shared: &Arc<Shared>, matches: &[Matched])
             process_names.push(name);
         }
     }
+    // The raiser's log context names the kind of session (96.3-02): the bottled recording's is `bottled-steam:<appId>`.
+    let label = match ctx.registry.kind_of(&shared.app_id) {
+        Some(Kind::Bottled) => "bottled-steam",
+        _ => "bridge",
+    };
     ctx.raiser.raise(
         &shared.app_id,
         &RaiseTarget {
-            context: format!("bridge:{}", shared.app_id),
+            context: format!("{label}:{}", shared.app_id),
             pids: matches.iter().map(|m| m.pid.clone()).collect(),
             process_names,
         },

@@ -1,4 +1,13 @@
-//! The per-appId registry of live bridged sessions (96.2-01, D-05: "the session registry").
+//! The per-appId registry of live sessions (96.2-01, D-05: "the session registry"; 96.3-02 adds the bottled kind).
+//!
+//! **Two kinds of session (96.3-02, PD-01, add-alongside).** A record is [`Kind::Bridged`] (a bridged Play, the 96.2
+//! session) or [`Kind::Bottled`] (a bottled Steam Play, the narrow CEG-only fallback of 96.3 D-04). [`Registry::begin`]
+//! keeps beginning a bridged session, so every 96.2 caller is unchanged; [`Registry::begin_bottled`] begins a bottled
+//! one. The bridge-only questions ([`Registry::has_live`] for the quit dialog, [`Registry::live_app_ids`],
+//! [`Registry::exit_targets`]) answer for [`Kind::Bridged`] only: the quit dialog and the quit's kill are about bridged
+//! games (D-07), and a bottled game and its Windows Steam client are not GameLib's to end at quit (OD-D, RESEARCH A1).
+//! [`Registry::phase`], [`Registry::monitor_phase`], [`Registry::take`] and [`Registry::take_all`] answer for both, so
+//! the double-launch guard sees a bottled monitor and the quit drain holds no `steambridge-session` registrant.
 //!
 //! One record per appId, two appIds at once, no lock between them (D-51-01, D-51-03). The map holds a
 //! [`SessionRecord`] per appId, each with a [`Generation`] and the one `steambridge-session` [`Registrant`] the
@@ -63,6 +72,15 @@ impl Phase {
             Phase::Running => "running",
         }
     }
+}
+
+/// Which kind of session a record is (96.3-02, PD-01).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// A bridged Play: the game runs in its own per-game bottle with GameLib's `steam_api` shim.
+    Bridged,
+    /// A bottled Steam Play: `steam.exe -applaunch` in the shared `GameLibSteam` bottle.
+    Bottled,
 }
 
 /// What a recorded pid is.
@@ -131,7 +149,10 @@ pub struct SessionRecord {
     pub app_id: String,
     /// The session's id.
     pub generation: Generation,
-    /// The `GameLibSteamBridge-<appId>` bottle the session runs in.
+    /// Which kind of session this is.
+    pub kind: Kind,
+    /// The bottle the session runs in: `GameLibSteamBridge-<appId>` for a bridged session, the shared Steam bottle for
+    /// a bottled one.
     pub bottle_name: String,
     /// How far the session has got.
     pub phase: Phase,
@@ -168,6 +189,8 @@ pub struct SessionRecord {
 pub struct Ended {
     pub app_id: String,
     pub generation: Generation,
+    /// Which kind of session the record was.
+    pub kind: Kind,
     pub bottle_name: String,
     pub facts: BottleFacts,
     pub pids: Vec<SessionPid>,
@@ -207,8 +230,8 @@ impl Registry {
         self.records.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Begins a session for `app_id` in `bottle_name`, in [`Phase::Launching`]. A record already held for the appId
-    /// is superseded: it is replaced in the same critical section, and its [`Registrant`] drops after the lock is
+    /// Begins a bridged session for `app_id` in `bottle_name`, in [`Phase::Launching`]. A record already held for the
+    /// appId is superseded: it is replaced in the same critical section, and its [`Registrant`] drops after the lock is
     /// released. The new session's registrant is taken before the lock.
     pub fn begin(
         &self,
@@ -217,11 +240,36 @@ impl Registry {
         bottle_name: &str,
         facts: BottleFacts,
     ) -> Begun {
+        self.begin_kind(shutdown, app_id, bottle_name, facts, Kind::Bridged)
+    }
+
+    /// Begins a bottled Steam session for `app_id` in the Steam bottle `bottle_name` (96.3-02, PD-01): the same
+    /// critical section as [`Registry::begin`], with no bottle facts (nothing here stops the shared bottle) and
+    /// [`Kind::Bottled`].
+    pub fn begin_bottled(&self, shutdown: &Shutdown, app_id: &str, bottle_name: &str) -> Begun {
+        self.begin_kind(
+            shutdown,
+            app_id,
+            bottle_name,
+            BottleFacts::default(),
+            Kind::Bottled,
+        )
+    }
+
+    fn begin_kind(
+        &self,
+        shutdown: &Shutdown,
+        app_id: &str,
+        bottle_name: &str,
+        facts: BottleFacts,
+        kind: Kind,
+    ) -> Begun {
         let registrant = shutdown.register(REGISTRANT_NAME);
         let generation = Generation(self.counter.fetch_add(1, Ordering::Relaxed) + 1);
         let record = SessionRecord {
             app_id: app_id.to_string(),
             generation,
+            kind,
             bottle_name: bottle_name.to_string(),
             phase: Phase::Launching,
             facts,
@@ -241,6 +289,11 @@ impl Registry {
             generation,
             superseded,
         }
+    }
+
+    /// The kind of the session `app_id` holds now, `None` with no session.
+    pub fn kind_of(&self, app_id: &str) -> Option<Kind> {
+        self.lock().get(app_id).map(|r| r.kind)
     }
 
     /// The monitor of the session `app_id` holds now, whatever its generation (a superseding launch cancels it).
@@ -366,6 +419,18 @@ impl Registry {
         removed.map(into_ended)
     }
 
+    /// Takes every session, bridged and bottled, in appId order (the quit drain: no `steambridge-session` registrant
+    /// may outlive it). The registrants are dropped after the lock is released. The caller decides which kinds to
+    /// signal: [`Ended::kind`] says.
+    pub fn take_all(&self) -> Vec<Ended> {
+        let mut removed: Vec<SessionRecord> = {
+            let mut records = self.lock();
+            records.drain().map(|(_, record)| record).collect()
+        };
+        removed.sort_by(|a, b| a.app_id.cmp(&b.app_id));
+        removed.into_iter().map(into_ended).collect()
+    }
+
     /// Takes `app_id`'s session only while it holds the launch record (Stop's bridge arm, 96.2-06). `None`, and
     /// nothing changed, for a session that holds none and for no session: that session is a monitor alone, whose Stop
     /// kills nothing.
@@ -426,14 +491,20 @@ impl Registry {
         }
     }
 
-    /// `true` while any session is live.
+    /// `true` while any bridged session is live. A bottled session never counts: the quit dialog asks about bridged
+    /// games only (D-07, Pitfall 1).
     pub fn has_live(&self) -> bool {
-        !self.lock().is_empty()
+        self.lock().values().any(|r| r.kind == Kind::Bridged)
     }
 
-    /// The appIds of the live sessions, sorted.
+    /// The appIds of the live bridged sessions, sorted. A bottled session is not listed (Pitfall 1).
     pub fn live_app_ids(&self) -> Vec<String> {
-        let mut ids: Vec<String> = self.lock().keys().cloned().collect();
+        let mut ids: Vec<String> = self
+            .lock()
+            .values()
+            .filter(|r| r.kind == Kind::Bridged)
+            .map(|r| r.app_id.clone())
+            .collect();
         ids.sort();
         ids
     }
@@ -530,12 +601,17 @@ impl Registry {
             .is_some_and(|r| r.generation == generation && r.deadline_fired)
     }
 
-    /// A snapshot of every pid every live session has recorded: sessions in appId order, each session's pids in
-    /// recorded order. Empty with no session. Read by tests only (unit and integration: hence not `cfg(test)`); the
-    /// quit drain takes the records themselves.
+    /// A snapshot of every pid every live bridged session has recorded: sessions in appId order, each session's pids
+    /// in recorded order. Empty with no bridged session; a bottled session's pids are never listed (the quit does not
+    /// signal a bottled game, OD-D). Read by tests only (unit and integration: hence not `cfg(test)`); the quit drain
+    /// takes the records themselves.
     pub fn exit_targets(&self) -> Vec<StampedPid> {
         let records = self.lock();
-        let mut ids: Vec<&String> = records.keys().collect();
+        let mut ids: Vec<&String> = records
+            .iter()
+            .filter(|(_, r)| r.kind == Kind::Bridged)
+            .map(|(id, _)| id)
+            .collect();
         ids.sort();
         ids.into_iter()
             .flat_map(|id| records[id].pids.iter().map(|p| p.pid))
@@ -554,6 +630,7 @@ fn into_ended(record: SessionRecord) -> Ended {
     let SessionRecord {
         app_id,
         generation,
+        kind,
         bottle_name,
         facts,
         pids,
@@ -567,6 +644,7 @@ fn into_ended(record: SessionRecord) -> Ended {
     Ended {
         app_id,
         generation,
+        kind,
         bottle_name,
         facts,
         pids,
@@ -872,5 +950,108 @@ mod tests {
         assert_eq!(ended.generation, g);
         assert_eq!(ended.pids, vec![pid(PidKind::WineChild, 9)]);
         assert!(held(&shutdown).is_empty());
+    }
+
+    fn begin_bottled(reg: &Registry, shutdown: &Shutdown, app_id: &str) -> Begun {
+        reg.begin_bottled(shutdown, app_id, "GameLibSteam")
+    }
+
+    #[test]
+    fn begin_keeps_beginning_a_bridged_session_and_begin_bottled_a_bottled_one() {
+        let shutdown = Shutdown::new();
+        let reg = Registry::new();
+        let bottled = begin_bottled(&reg, &shutdown, "200510");
+        assert_eq!(reg.kind_of("200510"), Some(Kind::Bottled));
+        assert_eq!(reg.phase("200510"), Some(Phase::Launching));
+        assert_eq!(held(&shutdown), vec!["steambridge-session"]);
+        begin(&reg, &shutdown, "206060");
+        assert_eq!(reg.kind_of("206060"), Some(Kind::Bridged));
+        assert_eq!(reg.kind_of("999"), None);
+
+        let ended = reg
+            .end_if_current("200510", bottled.generation)
+            .expect("the bottled session ends");
+        assert_eq!(ended.kind, Kind::Bottled);
+        assert_eq!(ended.bottle_name, "GameLibSteam");
+        assert_eq!(
+            held(&shutdown),
+            vec!["steambridge-session"],
+            "the bridged session still holds its own"
+        );
+    }
+
+    /// The invariant (Pitfall 1): every bridge-only query answers the same with a bottled session added. `phase` and
+    /// `monitor_phase` are the two that answer for both kinds.
+    #[test]
+    fn every_bridge_only_query_ignores_a_bottled_session() {
+        type Answer = (bool, Vec<String>, Vec<u32>);
+        fn bridge_only(reg: &Registry) -> Answer {
+            (
+                reg.has_live(),
+                reg.live_app_ids(),
+                reg.exit_targets().iter().map(|p| p.pid).collect(),
+            )
+        }
+        let shutdown = Shutdown::new();
+        let empty = Registry::new();
+        let bridged_only = Registry::new();
+        let g = begin(&bridged_only, &shutdown, "206060").generation;
+        assert!(bridged_only.record_pid("206060", g, pid(PidKind::WineServer, 5)));
+
+        for (label, reg) in [("empty", &empty), ("bridged", &bridged_only)] {
+            let before = bridge_only(reg);
+            let b = begin_bottled(reg, &shutdown, "200510").generation;
+            assert!(reg.record_pid("200510", b, pid(PidKind::Game, 77)));
+            assert_eq!(
+                bridge_only(reg),
+                before,
+                "{label}: a bottled session changed a bridge-only answer"
+            );
+            assert_eq!(reg.phase("200510"), Some(Phase::Launching), "{label}");
+            assert!(reg.set_phase("200510", b, Phase::Running));
+            assert_eq!(reg.monitor_phase("200510"), Some("running"), "{label}");
+            assert!(reg.take("200510").is_some());
+        }
+    }
+
+    #[test]
+    fn a_bottled_session_alone_is_not_live_and_has_no_exit_targets() {
+        let shutdown = Shutdown::new();
+        let reg = Registry::new();
+        let g = begin_bottled(&reg, &shutdown, "200510").generation;
+        assert!(reg.record_pid("200510", g, pid(PidKind::Game, 9)));
+        assert!(!reg.has_live());
+        assert!(reg.live_app_ids().is_empty());
+        assert!(reg.exit_targets().is_empty());
+        assert_eq!(reg.phase("200510"), Some(Phase::Launching));
+    }
+
+    #[test]
+    fn take_all_ends_both_kinds_in_app_id_order_and_leaves_nothing_held() {
+        let shutdown = Shutdown::new();
+        let reg = Registry::new();
+        let a = begin(&reg, &shutdown, "206060").generation;
+        let b = begin_bottled(&reg, &shutdown, "200510").generation;
+        assert!(reg.record_pid("206060", a, pid(PidKind::WineServer, 1)));
+        assert!(reg.record_pid("200510", b, pid(PidKind::Game, 2)));
+        assert_eq!(
+            held(&shutdown),
+            vec!["steambridge-session", "steambridge-session"]
+        );
+
+        let all = reg.take_all();
+        let kinds: Vec<(&str, Kind)> = all.iter().map(|e| (e.app_id.as_str(), e.kind)).collect();
+        assert_eq!(
+            kinds,
+            vec![("200510", Kind::Bottled), ("206060", Kind::Bridged)]
+        );
+        assert_eq!(all[0].pids, vec![pid(PidKind::Game, 2)]);
+        assert!(!reg.has_live());
+        assert!(reg.phase("200510").is_none());
+        assert!(
+            held(&shutdown).is_empty(),
+            "no registrant outlived the take"
+        );
+        assert!(reg.take_all().is_empty(), "a second take finds nothing");
     }
 }

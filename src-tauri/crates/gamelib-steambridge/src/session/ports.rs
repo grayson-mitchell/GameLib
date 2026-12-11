@@ -57,7 +57,7 @@ pub trait ProcessLister: Send + Sync + 'static {
 /// What the monitor hands the window raiser for a game it has just seen start.
 #[derive(Clone, PartialEq, Eq)]
 pub struct RaiseTarget {
-    /// `bridge:<appId>`: the raiser's log context.
+    /// `bridge:<appId>` (`bottled-steam:<appId>` for a bottled session): the raiser's log context.
     pub context: String,
     /// The matched pids, as `ps` printed them.
     pub pids: Vec<String>,
