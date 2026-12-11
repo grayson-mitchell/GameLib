@@ -1587,6 +1587,35 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_launch_with_no_monitor_ends_its_helper_when_the_launcher_dies_of_a_signal() {
+        // 96.2 IN-06: a launcher killed by a signal has no exit code (`code: None`) and no wait error; it is not a clean
+        // exit, so it takes the same end as a non-zero code, never the "stays until a Stop" arm of code 0.
+        let probe = Probe::new();
+        let ctx = ctx_over(&probe);
+        let generation = begin(&ctx, BottleFacts::default());
+        on_wine_exit(
+            &ctx,
+            "206060",
+            generation,
+            WineExit {
+                code: None,
+                error: None,
+            },
+        )
+        .await;
+        assert_eq!(
+            probe.calls(),
+            [
+                "selection-clear 206060",
+                "engine engine_ledger_mark_stopped",
+                "helper-stop 206060",
+                "running 206060 false",
+            ]
+        );
+        assert!(!ctx.registry.has_live(), "the session is ended");
+    }
+
+    #[tokio::test]
     async fn a_rejected_launcher_takes_the_reject_arm_by_arm() {
         // A plain bridge launch: the deadline, the selection, the ledger, the mark, the setup frame, the flag.
         let probe = Probe::new();
