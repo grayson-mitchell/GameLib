@@ -50,6 +50,9 @@ pub enum CancelReason {
     LaunchError,
     Superseded,
     MonitorUnavailable,
+    /// The user stopped the session before the deadline fired (96.2 WR-01): a cancelled launch must not later show
+    /// "didn't start" or kill the bottle.
+    Stopped,
 }
 
 impl CancelReason {
@@ -60,6 +63,7 @@ impl CancelReason {
             CancelReason::LaunchError => "launch-error",
             CancelReason::Superseded => "superseded",
             CancelReason::MonitorUnavailable => "monitor-unavailable",
+            CancelReason::Stopped => "stopped",
         }
     }
 
@@ -71,6 +75,7 @@ impl CancelReason {
             CancelReason::LaunchError,
             CancelReason::Superseded,
             CancelReason::MonitorUnavailable,
+            CancelReason::Stopped,
         ]
         .into_iter()
         .find(|reason| reason.as_str() == word)
@@ -703,6 +708,7 @@ mod tests {
             CancelReason::LaunchError,
             CancelReason::Superseded,
             CancelReason::MonitorUnavailable,
+            CancelReason::Stopped,
         ] {
             assert_eq!(CancelReason::parse(reason.as_str()), Some(reason));
         }

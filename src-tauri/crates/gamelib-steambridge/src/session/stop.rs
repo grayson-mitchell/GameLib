@@ -21,6 +21,10 @@
 //!    The answer is `true`.
 //! 3. **Nothing**: the answer is `false` and nothing is called.
 //!
+//! **The launch deadline** is cancelled (`CancelReason::Stopped`) by arms 1 and 2 before anything else: the engine's
+//! timer is keyed by appId and the taken record can no longer disarm it, so a Stop that left it armed would fire the
+//! "didn't start" dialog and a `wineserver -k` 180 s after the user cancelled the launch (96.2 WR-01).
+//!
 //! **Nothing here is wider than one appId.** The registry and the monitor map are keyed by the whole id, so stopping
 //! `206060` never touches a live `2060600`.
 //!
@@ -44,6 +48,7 @@
 use std::time::{Duration, Instant};
 
 use gamelib_core::shutdown::Registrant;
+use gamelib_engine::launch::deadline::CancelReason;
 use gamelib_proc::kill_tree::{terminate_stamped_pids, StampedPid};
 use gamelib_steaminstall::bridge_facts::bridge_bottle_name_for;
 
@@ -84,6 +89,10 @@ pub async fn stop_session(ctx: &SessionCtx, app_id: &str) -> StopOutcome {
     }
 
     if let Some(ended) = ctx.registry.take_launch_held(app_id) {
+        // The record is gone, so the record-keyed `cancel_deadline` can no longer reach the armed deadline: cancel it at
+        // the engine directly (WR-01). A Stop must not leave the 180 s timer to fire a "didn't start" dialog and a
+        // `wineserver -k` for a launch the user cancelled.
+        ctx.deadline.cancel(app_id, CancelReason::Stopped);
         let own = bridge_bottle_name_for(app_id).as_deref() == Some(ended.bottle_name.as_str());
         if own {
             log::info!(
@@ -128,6 +137,7 @@ pub async fn stop_session(ctx: &SessionCtx, app_id: &str) -> StopOutcome {
             "Steam {app_id}: stop: ending the {} launch monitor (the game process itself is not killed)",
             phase.as_str()
         );
+        ctx.deadline.cancel(app_id, CancelReason::Stopped);
         stop_monitor(ctx, app_id);
         drop_record(&ctx.registry, app_id);
         return StopOutcome { stopped: true };
@@ -203,7 +213,9 @@ mod tests {
     use super::*;
     use crate::bottle::BottleFacts;
     use crate::session::monitor::{start_monitor, MonitorEvents, MonitorSpec, StopReason};
-    use crate::session::ports::{BottleControl, EnsureAnswer, HelperControl, SessionLibrary};
+    use crate::session::ports::{
+        BottleControl, EnsureAnswer, HelperControl, SessionDeadline, SessionLibrary,
+    };
     use crate::session::registry::Generation;
 
     /// Every port a Stop reaches, in one fake: each call is one line of `calls`, in order.
@@ -233,6 +245,21 @@ mod tests {
             self.note(format!("frame {channel} {status}"));
         }
         fn bus(&self, _event: &str, _payload: Value) {}
+    }
+
+    impl SessionDeadline for Probe {
+        fn arm(&self, app_id: &str, _effect: Box<dyn Fn() + Send + Sync>) -> Result<(), String> {
+            self.note(format!("arm {app_id}"));
+            Ok(())
+        }
+        fn cancel(&self, app_id: &str, reason: CancelReason) -> bool {
+            self.note(format!("cancel {app_id} {}", reason.as_str()));
+            true
+        }
+        fn stand_down(&self, app_id: &str) -> bool {
+            self.note(format!("stand-down {app_id}"));
+            true
+        }
     }
 
     impl BottleControl for Probe {
@@ -302,6 +329,7 @@ mod tests {
             SessionCtx::new(Shutdown::new())
                 .with_platform("darwin")
                 .with_frontend(probe.clone())
+                .with_deadline(probe.clone())
                 .with_bottle(probe.clone())
                 .with_helper(probe.clone())
                 .with_library(probe.clone())
@@ -362,6 +390,7 @@ mod tests {
         assert_eq!(
             probe.calls(),
             vec![
+                "cancel 206060 stopped",
                 "bottle-stop 206060",
                 "running 206060 false",
                 "helper-stop 206060",
@@ -396,6 +425,7 @@ mod tests {
         assert_eq!(
             probe.calls(),
             vec![
+                "cancel 206060 stopped",
                 "bottle-stop 206060",
                 "running 206060 false",
                 "helper-stop 206060",
@@ -423,6 +453,7 @@ mod tests {
             assert_eq!(
                 probe.calls(),
                 vec![
+                    "cancel 206060 stopped",
                     "helper-stop 206060",
                     "running 206060 false",
                     "frame gameStatusUpdate \"done\"",
@@ -444,7 +475,11 @@ mod tests {
         probe.calls.lock().unwrap().clear();
 
         assert!(stop_session(&ctx, "206060").await.stopped);
-        assert_eq!(probe.calls(), vec!["frame gameStatusUpdate \"done\""]);
+        assert_eq!(
+            probe.calls(),
+            vec!["cancel 206060 stopped", "frame gameStatusUpdate \"done\""],
+            "a monitor-only Stop cancels the armed launch deadline too (WR-01)"
+        );
         assert_eq!(monitor_phase(&ctx, "206060"), None);
         assert!(!ctx.registry.has_live(), "the record goes with its monitor");
     }
