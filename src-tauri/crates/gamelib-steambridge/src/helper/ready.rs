@@ -126,16 +126,15 @@ impl EnsureAnswer {
         }
     }
 
-    /// The TS result object: `{ status, ready, port?, secret?, error? }`, absent keys omitted.
+    /// The wire result object: `{ status, ready, port?, error? }`, absent keys omitted. It never holds the
+    /// secret (T-96-34): the launch secret is read from [`EnsureAnswer::secret`] in process and goes into the
+    /// bridge cfg there, so no serializer here can put it on a channel.
     pub fn to_json(&self) -> Value {
         let mut out = Map::new();
         out.insert("status".to_string(), json!(self.status.as_str()));
         out.insert("ready".to_string(), json!(self.ready));
         if let Some(port) = self.port {
             out.insert("port".to_string(), json!(port));
-        }
-        if let Some(secret) = &self.secret {
-            out.insert("secret".to_string(), json!(secret));
         }
         if let Some(error) = &self.error {
             out.insert("error".to_string(), json!(error));

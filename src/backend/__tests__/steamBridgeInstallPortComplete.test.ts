@@ -362,6 +362,12 @@ const FORBIDDEN: readonly Forbidden[] = [
     re: /\breportExitedBeforeStartIfDue\b/
   },
   { name: 'ensureLaunchHelperReady', re: /\bensureLaunchHelperReady\b/ },
+  // 96.2-17: the ensure reply no longer carries the launch secret (T-96-34): the shim and its narrower (which accepted a
+  // 64-hex `secret`) and the reply type are deleted, and the `steambridge_helper_ensure` channel keeps no TypeScript caller
+  // until 96.4 retires it. A copy would put the per-spawn secret back on a wire. Word-bounded.
+  { name: 'steambridgeHelperEnsure', re: /\bsteambridgeHelperEnsure\b/ },
+  { name: 'parseHelperEnsureReply', re: /\bparseHelperEnsureReply\b/ },
+  { name: 'HelperEnsureReply', re: /\bHelperEnsureReply\b/ },
   // 96.1-08: the TS stop guard, the wineserver choice and its spawn helper (the stop family is Rust's `bottle::stop` behind
   // `steambridge_bottle_stop`; the four adapters in `bridgeBottleLifecycle.ts` send one request each). A copy would guard
   // and kill a bottle in TS beside the Rust op. Word-bounded, so the shim names and the adapters never match. No other

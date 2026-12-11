@@ -160,7 +160,11 @@ fn a_helper_that_listens_reports_ready_and_answers_ok_is_ready_after_one_spawn()
     assert_eq!(json["status"], "ready");
     assert_eq!(json["ready"], true);
     assert_eq!(json["port"], 40_000);
-    assert_eq!(json["secret"].as_str(), Some(secret_of(&r, 0).as_str()));
+    assert!(
+        json.get("secret").is_none(),
+        "the wire answer never holds the launch secret (T-96-34)"
+    );
+    assert!(!json.to_string().contains(secret_of(&r, 0).as_str()));
     assert!(json.get("error").is_none());
 }
 

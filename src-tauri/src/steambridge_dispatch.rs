@@ -1334,10 +1334,10 @@ pub(crate) fn rpc_steambridge_helper_stop(args: &[Value]) -> Result<Value, Strin
 
 /// `steambridge_helper_ensure`: a bridged Play's helper readiness (96-15, D-02, SC1). The generated decode runs first
 /// (a malformed payload is refused before the crate), the crate decodes strictly again and runs the readiness machine
-/// behind a fresh other-session guard. Answers `{ status, ready, port?, secret?, error? }`. Before the boot it answers
+/// behind a fresh other-session guard. Answers `{ status, ready, port?, error? }`. Before the boot it answers
 /// `steambridge:not-ready`; off macOS `steambridge_helper_ensure:not-macos`; once shutdown began
-/// `steambridge:shutting-down`. The answer carries the per-spawn launch secret (T-96-34), so only the channel and one
-/// outcome word are logged (`run_op`), never the answer.
+/// `steambridge:shutting-down`. The answer holds no launch secret (T-96-34: the session ensures in process and Rust writes
+/// the cfg), and only the channel and one outcome word are logged (`run_op`), never the answer.
 pub(crate) fn rpc_steambridge_helper_ensure(args: &[Value]) -> Result<Value, String> {
     SteambridgeHelperEnsureArgs::from_args(args)?;
     run_op("steambridge_helper_ensure", args)

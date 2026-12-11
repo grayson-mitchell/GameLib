@@ -363,7 +363,12 @@ fn replay_step(world: &mut World, op: &str, step: &Value) -> Result<(), String> 
             let answer = ensure_for_launch(ctx, app_id, offline, Some(&mut ask))
                 .map_err(|e| format!("ensure_for_launch ended with {e:?}"))?;
             let mut json = answer.to_json();
-            if let Some(secret) = json["secret"].as_str() {
+            // The wire answer holds no secret (T-96-34); the recorded TS answer did, so the in-process one is
+            // checked and put back as the recorded placeholder.
+            if json.get("secret").is_some() {
+                return Err("the wire answer holds the launch secret".to_string());
+            }
+            if let Some(secret) = answer.secret.as_deref() {
                 if secret.len() != 64 || !secret.bytes().all(|b| b.is_ascii_hexdigit()) {
                     return Err("the answer's secret is not 64 hex characters".to_string());
                 }

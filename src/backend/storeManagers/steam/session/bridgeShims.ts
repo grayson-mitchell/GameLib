@@ -5,7 +5,6 @@ import {
   RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL,
   RUST_STEAMBRIDGE_BOTTLE_SETTLE,
   RUST_STEAMBRIDGE_BOTTLE_STOP,
-  RUST_STEAMBRIDGE_HELPER_ENSURE,
   RUST_STEAMBRIDGE_HELPER_HOSTING,
   RUST_STEAMBRIDGE_HELPER_STOP,
   RUST_STEAMBRIDGE_INSTALL,
@@ -217,22 +216,6 @@ export async function steambridgeVerify(
   args: OpArgs<typeof RUST_STEAMBRIDGE_VERIFY>
 ): Promise<unknown> {
   return rust.requestRustInvoke(RUST_STEAMBRIDGE_VERIFY, [args])
-}
-
-/**
- * Makes a bridged Play's native helper ready in Rust (96-17: the Steam wait and its notice, the spawn behind the
- * other-session guard, the READY wait and the probe; `steambridge_helper_ensure`). `offline` is the Play's own
- * connectivity reading. Answers `{ status, ready, port?, secret?, error? }`, where `secret` is the per-spawn launch secret
- * the TypeScript cfg write needs until 96.2 moves that write into Rust (T-96-34: the reply is never logged);
- * `parseHelperEnsureReply` narrows it and fails closed to `unreachable`. The wait is bounded (it outlasts the short
- * ceiling). No TypeScript caller is left since 96.2-16: the launch op (`steambridge_launch`) runs the ensure in process,
- * and 96.2-17 deletes this shim.
- */
-export async function steambridgeHelperEnsure(
-  rust: RustInvokeDeps,
-  args: OpArgs<typeof RUST_STEAMBRIDGE_HELPER_ENSURE>
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMBRIDGE_HELPER_ENSURE, [args])
 }
 
 /**

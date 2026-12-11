@@ -1000,23 +1000,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
   // 96-17: the native helper's shims (D-02, D-03).
   {
     shape: 'shim',
-    name: 'steambridgeHelperEnsure',
-    file: `${SESSION_DIR}/bridgeShims.ts`,
-    channel: 'RUST_STEAMBRIDGE_HELPER_ENSURE',
-    why: "makes a bridged Play's native helper ready in Rust (the Steam wait and its notice, the guard, the spawn and the probe); no TypeScript caller is left since 96.2-16 (the launch op runs the ensure and writes the cfg in process), and 96.2-17 deletes it",
-    deletedBy: 96.4
-  },
-  {
-    shape: 'survivor',
-    name: 'parseHelperEnsureReply',
-    file: `${SESSION_DIR}/bridgeReplies.ts`,
-    why: 'narrows steambridge_helper_ensure to its readiness answer (port 1024..65535, secret exactly 64 lowercase hex, ready agreeing with the status), failing closed to unreachable so an unreadable answer never launched a game; no TypeScript caller is left since 96.2-16 (the launch op ensures the helper in process), so only its own test names it until 96.2-17 deletes it',
-    usedBy: [],
-    lastCallerDeletedIn: '96.2-16',
-    deletedBy: 96.4
-  },
-  {
-    shape: 'shim',
     name: 'steambridgeHelperHosting',
     file: `${SESSION_DIR}/bridgeShims.ts`,
     channel: 'RUST_STEAMBRIDGE_HELPER_HOSTING',

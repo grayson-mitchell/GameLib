@@ -6,7 +6,7 @@
 //! The ops read the helper context ([`super::current`]), so they answer `steambridge:not-ready` before the
 //! shell's boot installed it. They run behind [`crate::ops::dispatch`], which holds the `steambridge` registrant
 //! and answers `steambridge:shutting-down` once shutdown began, so nothing here registers again. Nothing here
-//! logs an argument, a path or an answer (T-28-04: the ensure answer carries the launch secret).
+//! logs an argument, a path or an answer (T-28-04).
 
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -141,8 +141,8 @@ pub struct HelperEnsureArgs {
 
 /// `steambridge_helper_ensure`: a bridged Play's helper readiness (D-02, SC1). Runs the readiness machine behind
 /// a fresh launch guard ([`ensure_guarded`]) and answers the TypeScript ensure shape
-/// `{ status, ready, port?, secret?, error? }`; `secret` is the per-spawn launch secret the TypeScript cfg write
-/// needs until 96.2 moves that write into Rust (T-96-34). A payload that is not one object holding a string
+/// `{ status, ready, port?, error? }`. The per-spawn launch secret is not in it (T-96-34): the session's in-process
+/// ensure takes it from `EnsureAnswer::secret` and Rust writes the cfg, so the secret never crosses a channel. A payload that is not one object holding a string
 /// `appId` of at most [`ID_MAX`] code units and a boolean `offline` answers `steambridge_helper_ensure:bad-args`.
 /// Before the helper context is installed it answers `steambridge:not-ready`; off macOS it answers
 /// `steambridge_helper_ensure:not-macos` with nothing spawned; once shutdown began, or if it begins during a
@@ -543,9 +543,10 @@ mod tests {
         assert_eq!(answer["status"], json!("ready"));
         assert_eq!(answer["ready"], json!(true));
         assert_eq!(answer["port"], json!(spawn_port(0)));
-        let secret = answer["secret"].as_str().expect("the launch secret");
-        assert_eq!(secret.len(), 64);
-        assert!(secret.bytes().all(|b| b.is_ascii_hexdigit()));
+        assert!(
+            answer.get("secret").is_none(),
+            "the ensure reply never holds the launch secret (T-96-34): {answer}"
+        );
         assert!(answer.get("error").is_none(), "{answer}");
         assert_eq!(spawner.requests().len(), 1);
     }
