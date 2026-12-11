@@ -48,7 +48,7 @@ const BRIDGE_ANSWER = {
   flightId: 'flight-1'
 } as PlayHandoff
 
-function handle(rust: Promise<unknown>, tsPhase: string | null = null) {
+function handle(rust: Promise<unknown>) {
   const asked: Array<{ channel: string; args: unknown[] }> = []
   const game = {
     appId: APP,
@@ -57,9 +57,6 @@ function handle(rust: Promise<unknown>, tsPhase: string | null = null) {
       requestRustInvoke: (channel: string, args: unknown[]) => {
         asked.push({ channel, args })
         return rust
-      },
-      steamLaunchRuntime: {
-        monitors: { getBottleProcessMonitorPhase: () => tsPhase }
       }
     }
   } as unknown as SteamGameHandle
@@ -94,15 +91,6 @@ describe('launchBridgeRouteInFlight single-flight guard (96.2-18)', () => {
       expect(mockLaunchBridgeGame).not.toHaveBeenCalled()
     }
   )
-
-  it('a live bottled-Steam monitor answers true without asking Rust or dispatching', async () => {
-    const { game, asked } = handle(Promise.resolve({ phase: null }), 'running')
-    await expect(launchBridgeRouteInFlight(game, BRIDGE_ANSWER)).resolves.toBe(
-      true
-    )
-    expect(asked).toEqual([])
-    expect(mockLaunchBridgeGame).not.toHaveBeenCalled()
-  })
 
   it('edge (empty): no monitor and no session dispatches the launch', async () => {
     const { game } = handle(Promise.resolve({ phase: null }))

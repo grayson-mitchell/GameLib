@@ -124,8 +124,8 @@ export function installPlatformForSource(source: AcfSource): InstallPlatform {
 }
 
 /** resolve()+relative() containment idiom shared by resolveInstallRoot(deps)
- *  below and uninstallBottleGameDirectly()'s own ACF-installdir guard
- *  (games.ts) — never string-prefix matching ("path.join is not
+ *  below (and, until its deletion in 96.3-17, the bottled uninstall's own
+ *  ACF-installdir guard) — never string-prefix matching ("path.join is not
  *  containment", Phase 18). `root` and `candidate` must already be resolve()'d
  *  by the caller. An EMPTY relative path (candidate === root exactly) does
  *  NOT count as contained — a title's install must occupy a real subpath,
