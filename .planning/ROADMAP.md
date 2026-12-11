@@ -1694,7 +1694,7 @@ Plans:
 **Requirements**: STO-01 (split 2026-11-28, `91-CONTEXT.md` D-09/D-21, which also governs 91.2; split from 91.1 on 2026-12-08)
 **Depends on:** Phase 91.1
 **Success Criteria**: 91's SC4 (deletions) is proven here, and the live gate stays at the end of this phase (D-09). STO-01's traceability row moves off `Pending` only when the gate passes.
-**Plans:** 31/32 plans executed
+**Plans:** 32/32 plans executed
 
 Plans:
 **Wave 1**
@@ -1765,7 +1765,7 @@ Plans:
 - [x] 91.2-32-PLAN.md — (W18, gap closure for 26's item 1, D-39) on signed v0.15.4: a null manifest_path no longer refuses the Epic snapshot, the shell's packaged public dir is build/ so Rust legendary ops find the binary, the boot Epic status check asks the page inside the monitor's first round
 
 **Wave 19** *(blocked on Wave 18 completion)*
-- [ ] 91.2-27-PLAN.md — (W19) EOS panel hidden on macOS after the gate (D-45)
+- [x] 91.2-27-PLAN.md — (W19) EOS panel hidden on macOS after the gate (D-45)
 
 ### Phase 92: GOG runner (Rust side)
 
