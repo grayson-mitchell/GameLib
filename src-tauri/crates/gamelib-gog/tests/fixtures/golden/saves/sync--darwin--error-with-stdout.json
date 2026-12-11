@@ -1,0 +1,129 @@
+{
+  "family": "saves",
+  "case": "sync--darwin--error-with-stdout",
+  "platform": "darwin",
+  "entry": "GOGGame.syncSaves",
+  "input": {
+    "args": {
+      "appName": "1313144493",
+      "arg": "--skip-download",
+      "path": "",
+      "gogSaves": [
+        {
+          "name": "saves",
+          "location": "<HOME>/saves"
+        }
+      ]
+    },
+    "seed": {
+      "installPlatform": "osx",
+      "credentials": "cached",
+      "stored": {}
+    },
+    "quirk": "a: the TypeScript stores res.stdout whenever it is non-empty, error or not; the shell's settle empties stdout of a failed run, so nothing is stored here"
+  },
+  "result": "[SAVES] ERROR: upload interrupted\n1767225700.000000\n",
+  "threw": null,
+  "reply": [
+    {
+      "source": "synthetic",
+      "chunks": [
+        {
+          "pipe": "stderr",
+          "text": "[SAVES] ERROR: upload interrupted\n"
+        },
+        {
+          "pipe": "stdout",
+          "text": "1767225700.000000\n"
+        }
+      ],
+      "exit": {
+        "code": 1,
+        "signal": null
+      }
+    }
+  ],
+  "replyNote": "synthetic gogdl answer written from gogdl saves.py (92-07 captured none of this; owed live, 92.2 gate item 4, D-03)",
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "--auth-config-path",
+        "<HOME>/Library/Application Support/GameLib/gog_store/auth.json",
+        "save-sync",
+        "<HOME>/saves",
+        "1313144493",
+        "--os",
+        "osx",
+        "--ts",
+        "0",
+        "--name",
+        "saves",
+        "--skip-download"
+      ],
+      "runner": {
+        "name": "gog",
+        "bin": "gogdl",
+        "dir": "<BIN>/<ARCH>/darwin/gogdl",
+        "logPrefix": "Gog"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "gog"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "streamId": "<STREAM>",
+      "observe": true,
+      "env": [
+        [
+          "GOGDL_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "logMessagePrefix": "Syncing saves for Capture Title",
+      "abortId": "1313144493"
+    }
+  ],
+  "delivered": [
+    [
+      "[SAVES] ERROR: upload interrupted\n",
+      "1767225700.000000\n"
+    ]
+  ],
+  "rust": [],
+  "http": [],
+  "log": [
+    [
+      "info",
+      "Gog",
+      "Syncing saves for Capture Title"
+    ],
+    [
+      "error",
+      "Gog",
+      "Failed to sync saves for 1313144493 Process exited with code 1"
+    ]
+  ],
+  "stores": {
+    "before": {},
+    "after": {}
+  },
+  "onlineRegistrations": 0,
+  "timeline": [
+    "log info",
+    "log error"
+  ],
+  "execResults": [
+    {
+      "stdout": "",
+      "stderr": "Process exited with code 1",
+      "fullCommand": "<REDACTED_BY_RUST>",
+      "error": "Process exited with code 1"
+    }
+  ],
+  "transcript": []
+}

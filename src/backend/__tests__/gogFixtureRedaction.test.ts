@@ -59,10 +59,10 @@ const FIXTURES_ROOT = join(
  * synthetic cases with their twins (54 files), `recorded/real/builds-capture-title` (2 files) and
  * `layouts/uninstall-capture-title.json`: 401 in all. 92-11 adds the `golden/parsers` (105 cases), `golden/elevation` (11) and
  * `golden/install` (72) goldens with their manifests and `deltas.json`: 595 in all. 92-12 adds `golden/saves` and
- * `golden/presence_playtime` with their manifests and `deltas.json`: 598 after its tracer, the measured tree. A half-scanned
+ * `golden/presence_playtime` with their manifests and `deltas.json`: 598 after its tracer and 658 with the whole of `golden/saves` (61 cases), the measured tree. A half-scanned
  * tree fails. Later plans raise it.
  */
-const FILES_FLOOR = 598
+const FILES_FLOOR = 658
 
 const PLACEHOLDER = /^<[A-Za-z_ ]+>$/
 const isPlaceholder = (value: string): boolean => PLACEHOLDER.test(value)

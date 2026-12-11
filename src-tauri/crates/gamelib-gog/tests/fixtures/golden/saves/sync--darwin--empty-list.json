@@ -1,0 +1,36 @@
+{
+  "family": "saves",
+  "case": "sync--darwin--empty-list",
+  "platform": "darwin",
+  "entry": "GOGGame.syncSaves",
+  "input": {
+    "args": {
+      "appName": "1313144493",
+      "arg": "--skip-upload",
+      "path": "",
+      "gogSaves": []
+    },
+    "seed": {
+      "installPlatform": "osx",
+      "credentials": "cached",
+      "stored": {}
+    }
+  },
+  "result": "",
+  "threw": null,
+  "reply": [],
+  "replyNote": "no gogdl call is made",
+  "runnerCalls": [],
+  "delivered": [],
+  "rust": [],
+  "http": [],
+  "log": [],
+  "stores": {
+    "before": {},
+    "after": {}
+  },
+  "onlineRegistrations": 0,
+  "timeline": [],
+  "execResults": [],
+  "transcript": []
+}

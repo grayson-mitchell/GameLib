@@ -1,0 +1,133 @@
+{
+  "family": "saves",
+  "case": "sync--darwin--force-upload",
+  "platform": "darwin",
+  "entry": "GOGGame.syncSaves",
+  "input": {
+    "args": {
+      "appName": "1313144493",
+      "arg": "--force-upload",
+      "path": "",
+      "gogSaves": [
+        {
+          "name": "saves",
+          "location": "<HOME>/saves"
+        }
+      ]
+    },
+    "seed": {
+      "installPlatform": "osx",
+      "credentials": "cached",
+      "stored": {}
+    }
+  },
+  "result": "[SAVES] INFO: Downloading saves for 1313144493\n1767225600.000000\n",
+  "threw": null,
+  "reply": [
+    {
+      "source": "synthetic",
+      "transcript": "save-sync-download",
+      "fragment": "recorded",
+      "crlf": false,
+      "exit": {
+        "code": 0,
+        "signal": null
+      }
+    }
+  ],
+  "replyNote": "92-07's save-sync-download transcript replayed for the force argument (synthetic, owed live)",
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "--auth-config-path",
+        "<HOME>/Library/Application Support/GameLib/gog_store/auth.json",
+        "save-sync",
+        "<HOME>/saves",
+        "1313144493",
+        "--os",
+        "osx",
+        "--ts",
+        "0",
+        "--name",
+        "saves",
+        "--force-upload"
+      ],
+      "runner": {
+        "name": "gog",
+        "bin": "gogdl",
+        "dir": "<BIN>/<ARCH>/darwin/gogdl",
+        "logPrefix": "Gog"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "gog"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "streamId": "<STREAM>",
+      "observe": true,
+      "env": [
+        [
+          "GOGDL_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "logMessagePrefix": "Syncing saves for Capture Title",
+      "abortId": "1313144493"
+    }
+  ],
+  "delivered": [
+    [
+      "[SAVES] INFO: Downloading saves for 1313144493\n",
+      "1767225600.000000\n"
+    ]
+  ],
+  "rust": [],
+  "http": [],
+  "log": [
+    [
+      "info",
+      "Gog",
+      "Syncing saves for Capture Title"
+    ]
+  ],
+  "stores": {
+    "before": {
+      "gog_store/saveTimestamps.json": null
+    },
+    "after": {
+      "gog_store/saveTimestamps.json": {
+        "1313144493": {
+          "saves": "1767225600.000000"
+        },
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 1
+          }
+        }
+      }
+    }
+  },
+  "onlineRegistrations": 0,
+  "timeline": [
+    "log info"
+  ],
+  "execResults": [
+    {
+      "stdout": "1767225600.000000",
+      "stderr": "[SAVES] INFO: Downloading saves for 1313144493",
+      "fullCommand": "<REDACTED_BY_RUST>"
+    }
+  ],
+  "transcript": [
+    {
+      "case": "save-sync-download",
+      "source": "synthetic",
+      "owedLive": true
+    }
+  ]
+}

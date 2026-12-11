@@ -1,0 +1,94 @@
+{
+  "family": "saves",
+  "case": "path--win32--documents-unreadable",
+  "platform": "win32",
+  "entry": "getDefaultSavePath",
+  "input": {
+    "args": {
+      "appName": "1313144493",
+      "runner": "gog",
+      "alreadyDefined": []
+    },
+    "seed": {
+      "game": {
+        "platform": "windows"
+      },
+      "documents": {
+        "native": null,
+        "regExe": null
+      },
+      "expect": "the documents location is left out with a warning; the local one resolves (D-04, T-92-57)"
+    },
+    "hostPath": "posix"
+  },
+  "result": [
+    {
+      "name": "local",
+      "location": "<HOME>/AppData/Local/Oracle Saves"
+    }
+  ],
+  "threw": null,
+  "reply": [],
+  "replyNote": "synthetic remote-config answer (no recorded/real/save-locations capture exists, D-05)",
+  "runnerCalls": [],
+  "delivered": [],
+  "rust": [
+    [
+      "windows_shell_folder_read",
+      [
+        {
+          "name": "Personal"
+        }
+      ]
+    ]
+  ],
+  "http": [
+    {
+      "id": "ex-1",
+      "request": {
+        "method": "GET",
+        "url": "https://remote-config.gog.com/components/galaxy_client/clients/10000000000000001?component_version=2.0.45",
+        "headers": {
+          "user-agent": "GameLib/0.11.0 (+https://github.com/grayson-mitchell/GameLib)"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"version\":\"2.0.45\",\"content\":{\"MacOS\":{\"cloudStorage\":{\"enabled\":false,\"locations\":[]},\"overlay\":{\"supported\":true}},\"Windows\":{\"cloudStorage\":{\"enabled\":true,\"locations\":[{\"name\":\"documents\",\"location\":\"<?DOCUMENTS?>/Oracle Saves\"},{\"name\":\"local\",\"location\":\"<?APPLICATION_DATA_LOCAL?>/Oracle Saves\"}]},\"overlay\":{\"supported\":true}},\"cloudStorage\":{\"quota\":104857600},\"bases\":[]}}"
+      },
+      "synthetic": true
+    }
+  ],
+  "log": [
+    [
+      "warning",
+      "Gog",
+      "Leaving out save location \"documents\": the Windows Documents folder (<?DOCUMENTS?>) could not be read from the registry (User Shell Folders \"Personal\"), so it was not guessed"
+    ]
+  ],
+  "stores": {
+    "before": {},
+    "after": {}
+  },
+  "onlineRegistrations": 0,
+  "timeline": [
+    "http GET remote-config.gog.com/components/galaxy_client/clients/10000000000000001",
+    "log warning"
+  ],
+  "execResults": [],
+  "winepath": [],
+  "regExe": [
+    {
+      "cmd": "reg.exe",
+      "argv": [
+        "query",
+        "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders",
+        "/v",
+        "Personal"
+      ]
+    }
+  ]
+}

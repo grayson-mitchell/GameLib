@@ -17,7 +17,7 @@
  *     `log <level>`, `online-callback`, `store <file>`, `step <label>`).
  *
  * Isolation (D-18): a fresh fake HOME per case (the harness's), nothing spawned, no network. `HOME`, `USERPROFILE`,
- * `APPDATA` and `LOCALAPPDATA` of `process.env` and `os.homedir()` point inside the case's profile for its length (the
+ * `APPDATA`, `LOCALAPPDATA` and `XDG_CONFIG_HOME` of `process.env` and `os.homedir()` point inside the case's profile for its length (the
  * jest containment root would otherwise be what `$HOME` and `%USERPROFILE%` expand to); all are put back afterwards.
  * `appInfo.version` is `0.0.0-oracle`.
  *
@@ -88,8 +88,8 @@ const SAVES_TITLE = 'Capture Title'
 export interface SessionGameSeed {
   appName?: string
   title?: string
-  /** The install's platform (default `osx`). */
-  platform?: GogInstallPlatform
+  /** The install's platform (default `osx`); `none` stores an install record with no platform. */
+  platform?: GogInstallPlatform | 'none'
   /** Whether the install record carries an install path (default true). */
   installPath?: boolean
   /** Whether the install folder exists on disk (default true). */
@@ -255,7 +255,15 @@ export async function withGogSessionRig<T>(
 function redirectHome(profile: GogOracleProfile): () => void {
   const touched = new Map<string, string | undefined>()
   for (const [key, value] of Object.entries(profile.fake.env)) {
-    if (!['HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA'].includes(key)) {
+    if (
+      ![
+        'HOME',
+        'USERPROFILE',
+        'APPDATA',
+        'LOCALAPPDATA',
+        'XDG_CONFIG_HOME'
+      ].includes(key)
+    ) {
       continue
     }
     touched.set(key, process.env[key])
@@ -473,7 +481,7 @@ function buildRig(
         replyNote: meta.replyNote,
         ...rest,
         execResults,
-        ...(meta.extra ?? {})
+        ...profile.normaliseValue(meta.extra ?? {})
       }
     }
   }
@@ -527,7 +535,7 @@ function seedGame(profile: GogOracleProfile, seed: SessionGameSeed): string {
     put(join(profile.gogdlConfigPath, 'manifests', appName), manifest)
   }
   const install = {
-    platform,
+    ...(platform === 'none' ? {} : { platform }),
     ...(withInstallPath ? { install_path: installPath } : {}),
     appName,
     executable: '',

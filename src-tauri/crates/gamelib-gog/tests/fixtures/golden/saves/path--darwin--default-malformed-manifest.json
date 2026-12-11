@@ -1,0 +1,72 @@
+{
+  "family": "saves",
+  "case": "path--darwin--default-malformed-manifest",
+  "platform": "darwin",
+  "entry": "getDefaultSavePath",
+  "input": {
+    "args": {
+      "appName": "1313144493",
+      "runner": "gog",
+      "alreadyDefined": []
+    },
+    "seed": {
+      "game": {
+        "platform": "osx",
+        "info": "client-id",
+        "manifest": "malformed"
+      },
+      "clientIdFrom": "the info file, after a manifest that does not parse"
+    }
+  },
+  "result": [
+    {
+      "name": "__default",
+      "location": "<HOME>/Library/Application Support/GOG.com/Galaxy/Applications/10000000000000001/Storage"
+    }
+  ],
+  "threw": null,
+  "reply": [],
+  "replyNote": "synthetic remote-config answer (no recorded/real/save-locations capture exists, D-05)",
+  "runnerCalls": [],
+  "delivered": [],
+  "rust": [],
+  "http": [
+    {
+      "id": "ex-1",
+      "request": {
+        "method": "GET",
+        "url": "https://remote-config.gog.com/components/galaxy_client/clients/10000000000000001?component_version=2.0.45",
+        "headers": {
+          "user-agent": "GameLib/0.11.0 (+https://github.com/grayson-mitchell/GameLib)"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"version\":\"2.0.45\",\"content\":{\"MacOS\":{\"cloudStorage\":{\"enabled\":true,\"locations\":[]},\"overlay\":{\"supported\":true}},\"Windows\":{\"cloudStorage\":{\"enabled\":false,\"locations\":[]},\"overlay\":{\"supported\":true}},\"cloudStorage\":{\"quota\":104857600},\"bases\":[]}}"
+      },
+      "synthetic": true
+    }
+  ],
+  "log": [
+    [
+      "warning",
+      "Gog",
+      "Was not able to read clientId from manifest, falling back to info file: Expected property name or '}' in JSON at position 2 (line 1 column 3)"
+    ]
+  ],
+  "stores": {
+    "before": {},
+    "after": {}
+  },
+  "onlineRegistrations": 0,
+  "timeline": [
+    "log warning",
+    "http GET remote-config.gog.com/components/galaxy_client/clients/10000000000000001"
+  ],
+  "execResults": [],
+  "winepath": [],
+  "regExe": []
+}

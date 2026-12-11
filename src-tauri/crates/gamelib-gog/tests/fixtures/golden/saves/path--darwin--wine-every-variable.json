@@ -1,0 +1,115 @@
+{
+  "family": "saves",
+  "case": "path--darwin--wine-every-variable",
+  "platform": "darwin",
+  "entry": "getDefaultSavePath",
+  "input": {
+    "args": {
+      "appName": "1313144493",
+      "runner": "gog",
+      "alreadyDefined": []
+    },
+    "seed": {
+      "game": {
+        "platform": "windows"
+      }
+    }
+  },
+  "result": [
+    {
+      "name": "install",
+      "location": "<HOME>/Games/Capture Title/saves"
+    },
+    {
+      "name": "saved-games",
+      "location": "<HOME>/wine-prefix/drive_c/users/oracle/Saved Games/Oracle"
+    },
+    {
+      "name": "local",
+      "location": "<HOME>/wine-prefix/drive_c/users/oracle/AppData/Local/Oracle"
+    },
+    {
+      "name": "local-low",
+      "location": "<HOME>/wine-prefix/drive_c/users/oracle/AppData/LocalLow/Oracle"
+    },
+    {
+      "name": "roaming",
+      "location": "<HOME>/wine-prefix/drive_c/users/oracle/AppData/Roaming/Oracle"
+    },
+    {
+      "name": "app-support",
+      "location": "<HOME>/wine-prefix/drive_c/users/oracle/$HOME/Library/Application Support/Oracle"
+    },
+    {
+      "name": "documents",
+      "location": "<HOME>/wine-prefix/drive_c/users/oracle/Documents/Oracle"
+    }
+  ],
+  "threw": null,
+  "reply": [],
+  "replyNote": "synthetic remote-config, winepath and registry answers (no capture of a wine prefix, D-05)",
+  "runnerCalls": [],
+  "delivered": [],
+  "rust": [],
+  "http": [
+    {
+      "id": "ex-1",
+      "request": {
+        "method": "GET",
+        "url": "https://remote-config.gog.com/components/galaxy_client/clients/10000000000000001?component_version=2.0.45",
+        "headers": {
+          "user-agent": "GameLib/0.11.0 (+https://github.com/grayson-mitchell/GameLib)"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"version\":\"2.0.45\",\"content\":{\"MacOS\":{\"cloudStorage\":{\"enabled\":false,\"locations\":[]},\"overlay\":{\"supported\":true}},\"Windows\":{\"cloudStorage\":{\"enabled\":true,\"locations\":[{\"name\":\"install\",\"location\":\"<?INSTALL?>/saves\"},{\"name\":\"saved-games\",\"location\":\"<?SAVED_GAMES?>/Oracle\"},{\"name\":\"local\",\"location\":\"<?APPLICATION_DATA_LOCAL?>/Oracle\"},{\"name\":\"local-low\",\"location\":\"<?APPLICATION_DATA_LOCAL_LOW?>/Oracle\"},{\"name\":\"roaming\",\"location\":\"<?APPLICATION_DATA_ROAMING?>/Oracle\"},{\"name\":\"app-support\",\"location\":\"<?APPLICATION_SUPPORT?>/Oracle\"},{\"name\":\"documents\",\"location\":\"<?DOCUMENTS?>/Oracle\"}]},\"overlay\":{\"supported\":true}},\"cloudStorage\":{\"quota\":104857600},\"bases\":[]}}"
+      },
+      "synthetic": true
+    }
+  ],
+  "log": [],
+  "stores": {
+    "before": {},
+    "after": {}
+  },
+  "onlineRegistrations": 0,
+  "timeline": [
+    "http GET remote-config.gog.com/components/galaxy_client/clients/10000000000000001"
+  ],
+  "execResults": [],
+  "winepath": [
+    {
+      "path": "<HOME>/Games/Capture Title/saves",
+      "gameSettings": {}
+    },
+    {
+      "path": "%USERPROFILE%/Saved Games/Oracle",
+      "gameSettings": {}
+    },
+    {
+      "path": "%LOCALAPPDATA%/Oracle",
+      "gameSettings": {}
+    },
+    {
+      "path": "%APPDATA%\\..\\LocalLow/Oracle",
+      "gameSettings": {}
+    },
+    {
+      "path": "%APPDATA%/Oracle",
+      "gameSettings": {}
+    },
+    {
+      "path": "$HOME/Library/Application Support/Oracle",
+      "gameSettings": {}
+    },
+    {
+      "path": "%USERPROFILE%\\Documents/Oracle",
+      "gameSettings": {}
+    }
+  ],
+  "regExe": []
+}

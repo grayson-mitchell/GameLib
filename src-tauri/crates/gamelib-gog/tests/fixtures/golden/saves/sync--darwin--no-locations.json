@@ -1,0 +1,36 @@
+{
+  "family": "saves",
+  "case": "sync--darwin--no-locations",
+  "platform": "darwin",
+  "entry": "GOGGame.syncSaves",
+  "input": {
+    "args": {
+      "appName": "1313144493",
+      "arg": "--skip-upload",
+      "path": "",
+      "gogSaves": null
+    },
+    "seed": {
+      "installPlatform": "osx",
+      "credentials": "cached",
+      "stored": {}
+    }
+  },
+  "result": "Unable to sync saves, gogSaves is undefined",
+  "threw": null,
+  "reply": [],
+  "replyNote": "no gogdl call is made",
+  "runnerCalls": [],
+  "delivered": [],
+  "rust": [],
+  "http": [],
+  "log": [],
+  "stores": {
+    "before": {},
+    "after": {}
+  },
+  "onlineRegistrations": 0,
+  "timeline": [],
+  "execResults": [],
+  "transcript": []
+}
