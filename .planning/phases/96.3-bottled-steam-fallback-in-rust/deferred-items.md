@@ -84,3 +84,14 @@ lowered `BACKEND_FILES_FLOOR`. The floor's own doc allows lowering with a deleti
 `DEFAULT_MIN_BACKEND_FILES` in `meta/backendDiCeilings.cjs:93`. 96.3-19's prohibition ("MUST NOT lower a census-file floor to
 make the battery pass") bars the executor from doing it, so it is left as a one-line decision: lower both to the measured 378
 (with the 96.3 deletion named in the doc comment), or find the files the floor expected.
+
+## 96.3-20
+
+OPEN, pre-existing, not from 96.3-20: the clippy ratchet (`node meta/clippyRatchet.cjs`) fails with "2 new warning(s) for
+clippy::type_complexity, which has no ceiling". Both sit in `src-tauri/src/steambridge_dispatch.rs` (line 1188, the
+`ShellBottledLibrary.entry` `Box<dyn Fn(&str) -> Option<Value> + Send + Sync>` field, and line 3502), unchanged since
+96.3-12 (`bd408f3320`). 96.3-20 adds no warning in `steamlaunch_dispatch.rs` or `gamelib-steambridge` (steambridge clippy with
+`-D warnings` is clean). Fix is a `type` alias for each, or a ceiling entry, in a later plan.
+
+OPEN, pre-existing: `cargo fmt -- src/steamlaunch_dispatch.rs` also walks the module tree and reports a diff in
+`src-tauri/src/ipc_contract.rs` (268 hunks); that file is not rustfmt-clean at HEAD. Not touched by 96.3-20.

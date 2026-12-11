@@ -248,10 +248,12 @@ async fn run(
     }
 
     // (1b) CR-01: never provision Steam into the shared GOG/Epic Wine bottle. Compared against the TRIMMED shared value,
-    // and an unset or empty one is inert.
+    // and an unset or empty one is inert. Compared without ASCII case, like PD-10's `is_bridge_bottle_name`, because the
+    // bottles folder is on a case-insensitive volume and `gamelib` is the shared `GameLib` folder (G-96.3-2).
     let shared = bottled.global.settings();
     if let Some(shared) = shared.get("wineCrossoverBottle").and_then(Value::as_str) {
-        if !shared.trim().is_empty() && bottle_name == shared.trim() {
+        let shared = shared.trim();
+        if !shared.is_empty() && bottle_name.eq_ignore_ascii_case(shared) {
             log::error!(
                 "Steam bottled: setup: refusing to provision Steam into the shared GOG/Epic Wine bottle (CR-01)"
             );
