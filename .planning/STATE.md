@@ -2,17 +2,17 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: "96.2"
-current_phase_name: Bridge launch session in Rust
-status: verifying
-stopped_at: Completed 96.2-23-PLAN.md
-last_updated: "2026-12-11T02:05:51.401Z"
+current_phase: "96.3"
+current_phase_name: Bottled Steam fallback in Rust
+status: planning
+stopped_at: Phase 96.2 complete, ready to plan Phase 96.3
+last_updated: "2026-12-11T02:41:58.591Z"
 last_activity: 2026-12-11
-last_activity_desc: Phase 96.2 execution started
-state_head: 85d298bba58dc18bde1dd306e53f1e657d752c97
+last_activity_desc: Phase 96.2 complete (verified 11/11), transitioned to Phase 96.3
+state_head: 0cc95ead24f3daa8ea6c9f8fbba3b4c87c981013
 progress:
   total_phases: 37
-  completed_phases: 26
+  completed_phases: 27
   total_plans: 632
   completed_plans: 625
   percent: 70
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 96.2 (Bridge launch session in Rust) — EXECUTING
-Plan: 23 of 23
-Status: Phase complete — ready for verification
-Last activity: 2026-12-11 — Phase 96.2 execution started
+Phase: 96.3 — Bottled Steam fallback in Rust
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-11 — Phase 96.2 complete (verified 11/11), transitioned to Phase 96.3
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 70%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -2550,7 +2550,7 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 ## Session Continuity
 
 Last session: 2026-12-11T02:05:34.533Z
-Stopped at: Completed 96.2-23-PLAN.md
+Stopped at: Phase 96.2 complete, ready to plan Phase 96.3
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.

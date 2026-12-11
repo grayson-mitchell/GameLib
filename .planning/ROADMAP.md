@@ -212,7 +212,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 95.3: Bridge update, verify and uninstall in Rust, final deletion and live gate** — complete 2026-12-10: 24 plans (21 in 15 waves, plus 3 live-gate gap-closure plans); live gate passed (Avernum 6 + The Planet Crafter), STM-03 complete, security threats_open 0
 - [x] **Phase 96: Steam bridge launch and bottle lifecycle** — completed 2026-12-10 (split 2026-12-10 into 96 / 96.1 / 96.2 / 96.3 / 96.4, `96-CONTEXT.md` D-01; the sub-phases share the CONTEXT, and 96.4 runs the live gate)
 - [x] **Phase 96.1: Bridge bottle lifecycle in Rust** — completed 2026-12-11
-- [ ] **Phase 96.2: Bridge launch session in Rust**
+- [x] **Phase 96.2: Bridge launch session in Rust** — completed 2026-12-11
 - [ ] **Phase 96.3: Bottled Steam fallback in Rust**
 - [ ] **Phase 96.4: Bridge launch cutover, TS deletion and live gate**
 - [ ] **Phase 97: Steam bridge DRM mode, overlay and known fixes** — not planned
@@ -2127,7 +2127,7 @@ Plans:
   2. The fired bridge deadline's effects (stop the bottle, the helper and the monitor, then the dialog) are Rust's; the TS `bridgeDeadlines` callback map and the `engineDeadlineFired` bridge path are gone
   3. Two bridged games run at once with no lock (D-51-01, D-51-03), and quitting GameLib stops a running bridged game, its helper and its wineserver inside `ExitBudget::DEFAULT` (D-07)
 
-**Plans:** 23/23 plans executed in 21 waves (planning decisions 2026-12-11: Q1 one non-blocking `steambridge_launch` op, the TS head passes its outputs as data and the known fixes leave the 180 s deadline, recorded as a delta; Q5 sidecar EOF stops helpers only; Q2/Q3 verdict persistence and `selectLaunchEngine` stay in the TS head; Q4 hosting = helpers OR live sessions; Q6 the registered wineserver is op input kept on the session record; Q7 a dedicated session runtime; Q8 the quit observation added to 96.4's gate item; the quit drain signals stamped pids and spawns nothing. Revised 2026-12-11 at plan check: the wire, cutover, Stop/monitor and SC2-deletion plans were each split in two for the per-plan context budget, 19 -> 23 plans)
+**Plans:** 23/23 plans complete in 21 waves (planning decisions 2026-12-11: Q1 one non-blocking `steambridge_launch` op, the TS head passes its outputs as data and the known fixes leave the 180 s deadline, recorded as a delta; Q5 sidecar EOF stops helpers only; Q2/Q3 verdict persistence and `selectLaunchEngine` stay in the TS head; Q4 hosting = helpers OR live sessions; Q6 the registered wineserver is op input kept on the session record; Q7 a dedicated session runtime; Q8 the quit observation added to 96.4's gate item; the quit drain signals stamped pids and spawns nothing. Revised 2026-12-11 at plan check: the wire, cutover, Stop/monitor and SC2-deletion plans were each split in two for the per-plan context budget, 19 -> 23 plans)
 
 Plans:
 **Wave 1**

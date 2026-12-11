@@ -676,7 +676,7 @@
     {
       "number": "96.2",
       "name": "Bridge launch session in Rust",
-      "status": "in_progress"
+      "status": "complete"
     },
     {
       "number": "96.3",
@@ -716,8 +716,8 @@
   ],
   "next": {
     "command": "/gsd-progress --next",
-    "label": "Advance to the next step (verify)",
-    "reason": "Phase 55 of 62 · 70% · ready to verify"
+    "label": "Advance to the next step (plan phase 96.3)",
+    "reason": "Phase 96.3 — needs a plan"
   },
-  "updated_at": "2026-12-11T02:04:38.967Z"
+  "updated_at": "2026-12-11T02:41:58.624Z"
 }
