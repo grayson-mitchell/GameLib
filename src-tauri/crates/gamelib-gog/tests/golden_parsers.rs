@@ -190,6 +190,8 @@ pub fn drive(name: &str, case: &Value) -> Result<Vec<RunTrace>, String> {
             }
         };
         let state = &mut states[slot].1;
+        // The sink starts every run this way: the app gets a fresh parser state.
+        state.begin_run(action);
         let mut steps = Vec::new();
         for (step_at, step) in run["steps"]
             .as_array()
@@ -718,6 +720,10 @@ const DELTAS: &[Delta] = &[
         key: "gog-progress-last-match-wins",
         expect: expect_last_match_wins,
     },
+    Delta {
+        key: "gog-progress-fresh-state-per-run",
+        expect: expect_fresh_state_per_run,
+    },
 ];
 
 impl RunTrace {
@@ -1023,13 +1029,95 @@ fn expect_last_match_wins(name: &str, case: &Value, trace: &[RunTrace]) -> Resul
                 .collect()
         })
         .collect();
-    match first_step_off_last_match(&seen, true, true) {
+    // A run starts with nothing pending (`begin_run`), so the rule starts over at each run.
+    match first_step_off_last_match(&seen, true, false) {
         Some((run_at, at)) => Err(format!(
             "run {run_at} step {at}: holds {:?}, the last matches of the whole lines are different",
             seen[run_at][at].after
         )),
         None => Ok(()),
     }
+}
+
+/// The first step of `steps` that holds an ETA or a byte count its own run's text (up to and including the step) has not
+/// printed: a figure a previous run left pending. `steps` are `(text, eta, bytes)` after each step, an update's values
+/// when one went out.
+fn first_carried_figure(steps: &[(&str, String, String)]) -> Option<usize> {
+    let mut text = String::new();
+    for (at, (piece, eta, bytes)) in steps.iter().enumerate() {
+        text.push_str(piece);
+        let eta_foreign = !eta.is_empty() && !text.contains(&format!("ETA: {eta}"));
+        let bytes_foreign = bytes
+            .strip_suffix("MB")
+            .is_some_and(|figure| !text.contains(&format!("Downloaded: {figure} MiB")));
+        if eta_foreign || bytes_foreign {
+            return Some(at);
+        }
+    }
+    None
+}
+
+fn golden_run_figures(run: &Value) -> Vec<(&str, String, String)> {
+    golden_last_match_steps(run)
+        .into_iter()
+        .map(|step| (step.text, step.after.0, step.after.1))
+        .collect()
+}
+
+/// The premise of `gog-progress-fresh-state-per-run`, read from the golden alone: a run after the first holds, or
+/// sends, an ETA or byte count the run itself never printed.
+fn golden_carries_a_figure_into_a_later_run(case: &Value) -> bool {
+    case["runs"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .skip(1)
+        .any(|run| first_carried_figure(&golden_run_figures(run)).is_some())
+}
+
+/// Nothing a stopped run left pending reaches the next run: in every run of the trace, each ETA and byte count held or
+/// sent was printed by that run.
+fn expect_fresh_state_per_run(name: &str, case: &Value, trace: &[RunTrace]) -> Result<(), String> {
+    check(golden_carries_a_figure_into_a_later_run(case), || {
+        format!("{name}: the golden never carries a figure into a later run, so the delta names no real difference")
+    })?;
+    for (run_at, (run, traced)) in case["runs"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .zip(trace)
+        .enumerate()
+    {
+        let figures: Vec<(&str, String, String)> = run["steps"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .zip(&traced.steps)
+            .map(|(step, got)| {
+                let (eta, bytes) = match &got.payload {
+                    Some(payload) => (
+                        payload["progress"]["eta"]
+                            .as_str()
+                            .unwrap_or("")
+                            .to_string(),
+                        payload["progress"]["bytes"]
+                            .as_str()
+                            .unwrap_or("")
+                            .to_string(),
+                    ),
+                    None => (got.pending.eta.clone(), got.pending.bytes.clone()),
+                };
+                (step["text"].as_str().unwrap_or(""), eta, bytes)
+            })
+            .collect();
+        if let Some(at) = first_carried_figure(&figures) {
+            return Err(format!(
+                "run {run_at} step {at}: holds a figure the run never printed: {:?}",
+                figures[at]
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn deltas_naming(name: &str) -> Vec<&'static Delta> {
@@ -1141,6 +1229,29 @@ fn the_last_match_delta_names_exactly_the_cases_whose_golden_shows_it() {
         }
         let shown = golden_keeps_the_first_match(case);
         if parser_deltas::names("gog-progress-last-match-wins", name) != shown {
+            wrong.push(format!("{name}: golden shows the premise: {shown}"));
+        }
+        named += usize::from(shown);
+    }
+    assert!(
+        wrong.is_empty(),
+        "named and shown disagree:\n{}",
+        wrong.join("\n")
+    );
+    assert!(named > 0);
+}
+
+/// The fresh-state delta names exactly the cases whose golden carries a figure into a later run.
+#[test]
+fn the_fresh_state_delta_names_exactly_the_cases_whose_golden_shows_it() {
+    let mut wrong = Vec::new();
+    let mut named = 0;
+    for (name, case) in &golden_cases("parsers") {
+        if case["fn"] != "onInstallOrUpdateOutput" {
+            continue;
+        }
+        let shown = golden_carries_a_figure_into_a_later_run(case);
+        if parser_deltas::names("gog-progress-fresh-state-per-run", name) != shown {
             wrong.push(format!("{name}: golden shows the premise: {shown}"));
         }
         named += usize::from(shown);

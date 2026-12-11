@@ -80,6 +80,7 @@ pub fn names(key: &str, case: &str) -> bool {
             "progress--update-capture-title--whole",
         ]
         .contains(&case),
+        "gog-progress-fresh-state-per-run" => case == "carry-over--held-fields-across-runs",
         other => panic!("no delta is called {other}"),
     }
 }
@@ -89,6 +90,7 @@ const KEYS: &[&str] = &[
     "gog-progress-whole-lines",
     "gog-progress-zero-is-a-value",
     "gog-progress-last-match-wins",
+    "gog-progress-fresh-state-per-run",
 ];
 
 /// Whether any delta names `case`.

@@ -26,6 +26,9 @@
 //! - `gog-progress-last-match-wins`: FIXED (92-13): the last `ETA` and `Downloaded` match of a chunk wins, and a later
 //!   chunk's match replaces a pending one. The TS kept the first match of each until an update reset it, so a chunk
 //!   holding two reports (or a speed that arrived a report later) sent the older figures.
+//! - `gog-progress-fresh-state-per-run`: FIXED (92-13): [`ProgressState::begin_run`] clears the pending fields and the
+//!   held tails when a run starts; the [`ResumeBaselines`] stay. The TS kept the five fields for the life of the game
+//!   object, so a stopped run's ETA or bytes rode into the next run's first update.
 //!
 //! Every pattern spells its JS semantics out as explicit classes: `.` is "not a line terminator" including `\r`,
 //! digits are `[0-9]`, and `\S` is the JS non-white-space set. A build's `regex` features are unified across every
@@ -314,6 +317,15 @@ impl ProgressState {
             pending: Pending::empty(),
             tails: [String::new(), String::new()],
         }
+    }
+
+    /// A run (install, update or repair) is starting: the app gets a fresh parser state (`gog-progress-fresh-state-per-run`).
+    /// The pending fields and the held line tails are cleared; the [`ResumeBaselines`], which belong to the runtime and
+    /// carry a paused download's total into its resume, stay. The TS kept the five fields for the life of the game
+    /// object, so a run stopped part way left its ETA, bytes or percent for the next run's first update.
+    pub fn begin_run(&mut self, _action: Action) {
+        self.pending = Pending::empty();
+        self.tails = [String::new(), String::new()];
     }
 
     /// One piece of a pipe's output, as the runner read it. The parser reads whole lines (`gog-progress-whole-lines`):
@@ -700,6 +712,47 @@ mod tests {
             "7",
         );
         assert_eq!(state.pending().eta, "00:00:09");
+    }
+
+    #[test]
+    fn a_run_start_gives_the_app_a_fresh_pending_state_and_keeps_the_baselines() {
+        let mut state = ProgressState::new();
+        let mut baselines = ResumeBaselines::new();
+        state.on_chunk(
+            Action::Installing,
+            &format!("{PROGRESS}{BYTES}"),
+            &mut baselines,
+            "7",
+        );
+        state.on_pipe_chunk(
+            Action::Installing,
+            Pipe::Stderr,
+            "ETA: 00:00",
+            &mut baselines,
+            "7",
+        );
+        assert_eq!(state.pending().eta, "00:00:07");
+        assert_ne!(state.tail_lens(), [0, 0]);
+        let baseline = baselines.baseline("7");
+        assert!(baseline.is_some());
+        // The run stopped part way; the next run starts clean.
+        state.begin_run(Action::Installing);
+        assert_eq!(state.pending(), &Pending::empty());
+        assert_eq!(state.tail_lens(), [0, 0]);
+        assert_eq!(
+            baselines.baseline("7"),
+            baseline,
+            "the resume baseline is the runtime's"
+        );
+        // The first update of the new run carries only the new run's figures.
+        let outcome = state.on_chunk(
+            Action::Installing,
+            &format!("{BYTES}{SPEEDS}[PROGRESS] INFO: = Progress: 40.00 400/1000, ETA: 00:00:01\n"),
+            &mut baselines,
+            "7",
+        );
+        let update = outcome.emit.expect("an update");
+        assert_eq!((update.eta.as_str(), update.percent), ("00:00:01", 40.0));
     }
 
     #[test]
