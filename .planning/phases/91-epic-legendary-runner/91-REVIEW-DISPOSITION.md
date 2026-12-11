@@ -7,6 +7,26 @@ findings:
     severity: info
     disposition: open
     title: "The two new todo references are worded differently, and one uses a `Todo:` marker token"
+  - id: WR-01
+    severity: warning
+    disposition: open
+    title: "`join_path(true, ..)` lets `..` pop a drive root and answers a path on the current drive"
+  - id: WR-02
+    severity: warning
+    disposition: open
+    title: "The derived Windows move progress figures follow one file, not the tree"
+  - id: IN-02
+    severity: info
+    disposition: open
+    title: "The regex-shorthand guard is described as crate-wide but scans one file"
+  - id: IN-03
+    severity: info
+    disposition: open
+    title: "`golden_move`'s win32 check computes its expectation with the function under test"
+  - id: IN-04
+    severity: info
+    disposition: open
+    title: "`gamelib-legendary/Cargo.toml` has a displaced comment and redundant dev-dependencies"
 ---
 
 # Phase 91: Code Review Disposition
@@ -14,6 +34,11 @@ findings:
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
 | IN-01 | info | open | 91-REVIEW.md (gap-closure scope, 91-21) |
+| WR-01 | warning | open | 91-REVIEW.md (round 3, 91-23/91-24 scope, 2026-12-12) |
+| WR-02 | warning | open | 91-REVIEW.md (round 3, 91-23/91-24 scope, 2026-12-12) |
+| IN-02 | info | open | 91-REVIEW.md (round 3, 91-23/91-24 scope, 2026-12-12) |
+| IN-03 | info | open | 91-REVIEW.md (round 3, 91-23/91-24 scope, 2026-12-12) |
+| IN-04 | info | open | 91-REVIEW.md (round 3, 91-23/91-24 scope, 2026-12-12) |
 
 Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`.
 Set `deferred` by hand and put the reason in the Source cell; both are preserved. A `|` in the reason is kept as prose and escaped on the next run.
