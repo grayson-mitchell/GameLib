@@ -128,7 +128,7 @@ export class SteamRouterGame implements Game, SteamGameHandle {
     const answer = await steamlaunchInstall(this.deps, this.appId, args)
     return 'result' in answer
       ? settleInstallAnswer(this, answer)
-      : installBottleOrBridge(this, args, () => Promise.resolve(answer))
+      : installBottleOrBridge(this, args, answer)
   }
 
   /** The engine switch's pin source: the pinned built-in engine, `null` when it could not be had. */

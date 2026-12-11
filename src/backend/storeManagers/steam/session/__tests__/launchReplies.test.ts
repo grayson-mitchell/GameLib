@@ -247,33 +247,19 @@ parserTable(
   [
     { result: RESULT_DONE, nativeOrphan: false },
     { result: RESULT_FULL, nativeOrphan: true },
-    {
-      route: 'bridge',
-      forceWindowsViaBottle: false,
-      notice: null,
-      nativeOrphan: false
-    },
-    {
-      route: 'bottle',
-      forceWindowsViaBottle: true,
-      notice: { ...NOTICE, forceWindowsViaBottle: true },
-      nativeOrphan: true
-    },
-    {
-      route: 'bottle',
-      forceWindowsViaBottle: false,
-      notice: null,
-      nativeOrphan: false,
-      targetSteamappsDir: '/bottle/steamapps'
-    }
+    { route: 'bridge', forceWindowsViaBottle: false, nativeOrphan: false },
+    { route: 'bridge', forceWindowsViaBottle: true, nativeOrphan: true }
   ],
   [
     { result: RESULT_DONE },
     { result: { status: 'ok' }, nativeOrphan: false },
     { result: { ...RESULT_DONE, extra: 1 }, nativeOrphan: false },
     { result: { status: 'error', errorAction: 'later' }, nativeOrphan: false },
+    { route: 'native', forceWindowsViaBottle: false, nativeOrphan: false },
+    // 96.3-13: the install wire has no bottle route, no notice and no bottle target (they are Rust's terminals now).
+    { route: 'bottle', forceWindowsViaBottle: false, nativeOrphan: false },
     {
-      route: 'native',
+      route: 'bridge',
       forceWindowsViaBottle: false,
       notice: null,
       nativeOrphan: false
@@ -281,10 +267,16 @@ parserTable(
     {
       route: 'bridge',
       forceWindowsViaBottle: false,
-      notice: { ...NOTICE, route: 'not-eligible' },
-      nativeOrphan: false
+      nativeOrphan: false,
+      notice: { ...NOTICE, forceWindowsViaBottle: true }
     },
-    { route: 'bridge', forceWindowsViaBottle: false, notice: null }
+    {
+      route: 'bridge',
+      forceWindowsViaBottle: false,
+      nativeOrphan: false,
+      targetSteamappsDir: '/bottle/steamapps'
+    },
+    { route: 'bridge', forceWindowsViaBottle: false }
   ]
 )
 

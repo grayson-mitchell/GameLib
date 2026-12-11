@@ -413,11 +413,10 @@ describe('SteamRouterGame.install', () => {
     expect(r.rust()).toHaveLength(1)
   })
 
-  it('a bridge route goes to installBottleOrBridge with the Rust answer as its route answer', async () => {
+  it('a bridge route goes to installBottleOrBridge with the Rust answer', async () => {
     const answer = {
       route: 'bridge' as const,
       forceWindowsViaBottle: false,
-      notice: null,
       nativeOrphan: false
     }
     installBottleOrBridge.mockResolvedValue(DONE)
@@ -429,7 +428,7 @@ describe('SteamRouterGame.install', () => {
       installBottleOrBridge.mock.calls[0] ?? []
     expect(handle).toBe(game)
     expect(passed).toBe(args)
-    await expect(routeAnswer?.()).resolves.toEqual(answer)
+    expect(routeAnswer).toEqual(answer)
     expect(r.rust()).toHaveLength(1)
   })
 })

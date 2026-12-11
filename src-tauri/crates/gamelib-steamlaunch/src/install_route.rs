@@ -17,7 +17,7 @@
 //! | notice owed (bridge or bottle) | the `steamBridgeRouteNotice` frame with the route's payload, `{ status: 'done', deferredToSetup: true }` (PD-09) |
 //! | bridge (no notice) | nothing: [`InstallAnswer::Route`] |
 //!
-//! The bridge stays bridge TS until 95 (D-04): for it this op answers `{ route, forceWindowsViaBottle, notice }`
+//! The bridge stays bridge TS until 95 (D-04): for it this op answers `{ route: 'bridge', forceWindowsViaBottle }`
 //! and runs no install step. The bridge install with its forced mark is the TS half's (`installBottleOrBridge`,
 //! 90.2-19). The bottle's terminal and the notice run here since 96.3-13.
 //!
@@ -63,19 +63,11 @@ pub struct InstallHost {
     pub adoption: AdoptionHost,
 }
 
-/// The bridge or bottle half the TS runs (D-04).
+/// The bridge half the TS runs (D-04): the bridge install, and for a forced install its mark.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RouteAnswer {
-    /// `bridge` or `bottle`: the verdict's route.
-    pub route: &'static str,
     /// The Windows-via-bottle override was requested and accepted.
     pub force_windows_via_bottle: bool,
-    /// The `steamBridgeRouteNotice` payload owed before any install, `None` when none is owed. With a
-    /// notice the TS sends it and answers `{ status: 'done', deferredToSetup: true }`.
-    pub notice: Option<Value>,
-    /// The bottled depot install's target (the Steam bottle's steamapps), set only for a bottle route
-    /// with no notice.
-    pub target_steamapps_dir: Option<String>,
 }
 
 /// What [`install`] answers.
@@ -83,7 +75,7 @@ pub struct RouteAnswer {
 pub enum InstallAnswer {
     /// The install ran (or was refused) here: the TS `InstallResult`.
     Done { result: Value, native_orphan: bool },
-    /// A bridge or bottle route: nothing ran; the TS half runs it.
+    /// A bridge route with no notice owed: nothing ran; the TS half runs the bridge install.
     Route {
         answer: RouteAnswer,
         native_orphan: bool,
@@ -99,8 +91,8 @@ impl InstallAnswer {
         }
     }
 
-    /// The wire answer: `{ result, nativeOrphan }`, or `{ route, forceWindowsViaBottle, notice,
-    /// nativeOrphan }` with `targetSteamappsDir` on a bottle install.
+    /// The wire answer: `{ result, nativeOrphan }`, or `{ route: 'bridge', forceWindowsViaBottle,
+    /// nativeOrphan }`.
     pub fn to_json(&self) -> Value {
         match self {
             InstallAnswer::Done {
@@ -110,18 +102,11 @@ impl InstallAnswer {
             InstallAnswer::Route {
                 answer,
                 native_orphan,
-            } => {
-                let mut out = json!({
-                    "route": answer.route,
-                    "forceWindowsViaBottle": answer.force_windows_via_bottle,
-                    "notice": answer.notice,
-                    "nativeOrphan": native_orphan,
-                });
-                if let Some(dir) = &answer.target_steamapps_dir {
-                    out["targetSteamappsDir"] = json!(dir);
-                }
-                out
-            }
+            } => json!({
+                "route": "bridge",
+                "forceWindowsViaBottle": answer.force_windows_via_bottle,
+                "nativeOrphan": native_orphan,
+            }),
         }
     }
 }
@@ -376,16 +361,12 @@ pub fn install(ctx: &LaunchCtx, host: &InstallHost, app_id: &str, args: &Value) 
         Some(Route::Bridge) => "bridge",
         _ => "bottle",
     };
-    let route_answer =
-        |route: &'static str, notice: Option<Value>, target: Option<String>| InstallAnswer::Route {
-            answer: RouteAnswer {
-                route,
-                force_windows_via_bottle: force,
-                notice,
-                target_steamapps_dir: target,
-            },
-            native_orphan,
-        };
+    let route_answer = || InstallAnswer::Route {
+        answer: RouteAnswer {
+            force_windows_via_bottle: force,
+        },
+        native_orphan,
+    };
 
     match answer.route.clone() {
         InstallRoute::SessionRefused { .. } => done(error_result(
@@ -406,7 +387,7 @@ pub fn install(ctx: &LaunchCtx, host: &InstallHost, app_id: &str, args: &Value) 
             ctx.frontend.emit(route::NOTICE_CHANNEL, notice);
             done(json!({ "status": "done", "deferredToSetup": true }))
         }
-        InstallRoute::Bridge => route_answer("bridge", None, None),
+        InstallRoute::Bridge => route_answer(),
         InstallRoute::SetupRequired => {
             log::info!(
                 "SteamGame: appId {app_id} is bottle-eligible but the bottle is not yet provisioned — requesting guided setup instead of installing"
@@ -579,19 +560,14 @@ mod tests {
     fn install_route_answer_wire_shape() {
         let route = InstallAnswer::Route {
             answer: RouteAnswer {
-                route: "bottle",
                 force_windows_via_bottle: true,
-                notice: None,
-                target_steamapps_dir: Some("/b/steamapps".to_string()),
             },
             native_orphan: false,
         };
         assert_eq!(
             route.to_json(),
-            json!({
-                "route": "bottle", "forceWindowsViaBottle": true, "notice": null,
-                "nativeOrphan": false, "targetSteamappsDir": "/b/steamapps"
-            })
+            json!({ "route": "bridge", "forceWindowsViaBottle": true, "nativeOrphan": false }),
+            "the bridge answer names no notice and no bottle target: both are the op's own"
         );
         let done = InstallAnswer::Done {
             result: json!({ "status": "done" }),

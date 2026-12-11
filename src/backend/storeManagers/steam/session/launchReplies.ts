@@ -205,19 +205,19 @@ const routeNotice = z.strictObject({
 }) satisfies z.ZodType<BridgeRouteNotice>
 
 /**
- * What an install answers (`install_route.rs` `InstallAnswer::to_json`): the install ran (or was refused) here, or a
- * bridge or bottle route the TS half runs (`installBottleOrBridge`, which takes the route answer as is). Either way
- * `nativeOrphan`: a demoted native copy for the TS to remove (`removeDemotedNativeOrphan`).
+ * What an install answers (`install_route.rs` `InstallAnswer::to_json`): the install ran (or was refused) here, which
+ * since 96.3-13 includes the bottled depot install, the route notice and the bottle setup request, or the bridge install
+ * the TS half runs (`installBottleOrBridge`, which takes the route answer as is). Either way `nativeOrphan`: a demoted
+ * native copy (`removeDemotedNativeOrphan`). The install wire has no `bottle` route, no `notice` and no
+ * `targetSteamappsDir`; the route READ union below still does (`route.rs` answers every kind).
  */
 const installAnswer = z.union([
   z.strictObject({ result: installResult, nativeOrphan: z.boolean() }),
   z.strictObject({
-    route: z.enum(['bridge', 'bottle']),
+    route: z.literal('bridge'),
     forceWindowsViaBottle: z.boolean(),
-    notice: routeNotice.nullable(),
-    nativeOrphan: z.boolean(),
-    targetSteamappsDir: z.string().optional()
-  }) satisfies z.ZodType<BottleOrBridgeRoute>
+    nativeOrphan: z.boolean()
+  }) satisfies z.ZodType<BottleOrBridgeRoute & { nativeOrphan: boolean }>
 ])
 
 /** Parses `steamlaunch_install`. */

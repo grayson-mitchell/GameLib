@@ -475,7 +475,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'installBottleOrBridge',
     file: `${STEAM_DIR}/bottleInstallRoute.ts`,
     from: `${STEAM_DIR}/installRouteShell.ts`,
-    why: 'the bridge and bottle install after the route answer (the CrossOver probe, removeDemotedNativeOrphan, the route notice, installBridgeGame (the bridge install driver, bridgeInstallDriver.ts), the bottle setup request, the bottled depot install and the forced mark), one function the router install member calls with the Rust answer',
+    why: "the bridge install after the route answer (installBridgeGame (the bridge install driver, bridgeInstallDriver.ts) and the forced mark), the one function the router install member calls with Rust's bridge answer; since 96.3-13 the CrossOver probe, the route notice, the bottle setup request and the bottled depot install are Rust's",
     // 90.2-24: the router's install, on Rust's bridge or bottle answer.
     usedBy: [ROUTER],
     deletedBy: 96.4

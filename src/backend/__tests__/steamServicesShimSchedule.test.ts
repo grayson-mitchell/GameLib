@@ -161,7 +161,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     channel: 'RUST_STEAMINSTALL_INSTALL',
     why: "one native depot install. installFlight.ts is the one caller (the queue's native and bottle-native installs, 90.1-22); the bridge install's depot run is in-process Rust since 95.2-15",
     usedBy: [`${STEAM_DIR}/installFlight.ts`],
-    // 95-04 (D-06): 95 -> 96. The raw importer pass finds installFlight.ts the one live importer, and installFlight.ts outlives the 95 family (its row installDepotDownload is 96: bottleInstallRoute.ts calls it), so the row waits for it.
+    // 95-04 (D-06): 95 -> 96. The raw importer pass finds installFlight.ts the one live importer, and installFlight.ts outlives the 95 family (its row installDepotDownload is 96: no production file calls it since 96.3-13, and 96.3-17 deletes it), so the row waits for it.
     deletedBy: 96.4
   },
   {
@@ -196,7 +196,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
       `${STEAM_DIR}/installFlight.ts`,
       `${SESSION_DIR}/bridgeReplies.ts`
     ],
-    // 95-04 (D-06): 95 -> 96. The raw importer pass finds installFlight.ts the one live importer, and installFlight.ts outlives the 95 family (its row installDepotDownload is 96: bottleInstallRoute.ts calls it), so the row waits for it.
+    // 95-04 (D-06): 95 -> 96. The raw importer pass finds installFlight.ts the one live importer, and installFlight.ts outlives the 95 family (its row installDepotDownload is 96: no production file calls it since 96.3-13, and 96.3-17 deletes it), so the row waits for it.
     deletedBy: 96.4
   },
   // 90.1-21 Task 2: the other 21 shims. 90.2 was the phase of the interim route shells (installRouteShell.ts,
@@ -399,11 +399,10 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'survivor',
     name: 'installDepotDownload',
     file: `${STEAM_DIR}/installFlight.ts`,
-    why: "the TS in-flight join (T-23-12) and abort registration in front of steaminstall_install; the bottled depot install in bottleInstallRoute.ts (96) is its one caller since the bridge install's depot run moved into Rust (95.2-15)",
-    // 90.2-25: the install route shell's native terminal is deleted (Rust's steamlaunch_install runs it).
-    usedBy: [`${STEAM_DIR}/bottleInstallRoute.ts`],
-    // 90.2-19 (D-07 per-last-caller): 95 -> 96. The bottle-native terminal moved out of installRouteShell.ts into
-    // bottleInstallRoute.ts (96), which outlives the bridge install (95).
+    why: "the TS in-flight join (T-23-12) and abort registration in front of steaminstall_install; its one caller was the bottled depot install in bottleInstallRoute.ts, which Rust's steamlaunch_install runs since 96.3-13 (the bridge install's depot run moved into Rust in 95.2-15), so no production file calls it; it goes with the bottled install in 96.3-17",
+    usedBy: [],
+    // 96.3-13: the bottle terminal is Rust's (install_route.rs `install_bottle`); `installBottleNative` is deleted.
+    lastCallerDeletedIn: '96.3-13',
     deletedBy: 96.4
   },
   {

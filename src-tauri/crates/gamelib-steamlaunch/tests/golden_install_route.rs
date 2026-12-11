@@ -669,26 +669,13 @@ impl RouteReplay {
                 (notice_forced, result)
             }
             InstallAnswer::Route { answer, .. } => {
+                // The only answer left for the TS half is the bridge install (and, forced, its mark).
                 let forced = answer.force_windows_via_bottle;
-                match (answer.notice, answer.route) {
-                    (Some(_), _) => {
-                        return Err(
-                            "a notice answer: the op sends the notice itself (96.3-13)".to_string()
-                        );
-                    }
-                    (None, "bridge") => {
-                        if forced {
-                            self.mark_forced(app_id);
-                        }
-                        self.terminals.push("bridge-install", Value::Null);
-                        (forced, done)
-                    }
-                    (None, other) => {
-                        return Err(format!(
-                            "a {other} answer with no notice: the op runs the bottled install itself (96.3-13)"
-                        ));
-                    }
+                if forced {
+                    self.mark_forced(app_id);
                 }
+                self.terminals.push("bridge-install", Value::Null);
+                (forced, done)
             }
         };
         let terminals = self.terminals.take();
