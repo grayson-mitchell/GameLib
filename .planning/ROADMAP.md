@@ -2357,7 +2357,7 @@ Plans:
   1. The bottled-Steam setup, install route, launch and uninstall run in Rust and match the TS goldens, with no widening of the route
   2. The bottled-Steam TypeScript scheduled for 96 is deleted or reduced to shims tagged with its last caller's phase
 
-**Plans:** 12/19 plans executed
+**Plans:** 13/19 plans executed
 
 Plans:
 **Wave 1**
@@ -2397,7 +2397,7 @@ Plans:
 - [x] 96.3-12-PLAN.md — The remove-all-copies sweep in Rust behind a thin facts-gathering handler (PD-06)
 
 **Wave 13** *(blocked on Wave 12 completion)*
-- [ ] 96.3-13-PLAN.md — The bottle install terminal and the notices in Rust; the orphan removed first; the TS install half bridge-only
+- [x] 96.3-13-PLAN.md — The bottle install terminal and the notices in Rust; the orphan removed first; the TS install half bridge-only
 
 **Wave 14** *(blocked on Wave 13 completion)*
 - [ ] 96.3-14-PLAN.md — Stop and the live phase ask Rust alone; no TS reader of a bottled game's state is left
