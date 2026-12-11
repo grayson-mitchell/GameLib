@@ -1791,10 +1791,11 @@ Plans:
   2. Discord rich presence is absent by the recorded operator decision, not by accident: a gate test fails if a Discord client or toggle returns (D-08)
   3. `92.2-HUMAN-UAT.md` (the one operator gate, D-02) is written before any 92 code
 
-**Plans:** 1/26 plans executed (planned 2026-12-11, 14 waves into 15 after the 92-24/92-26 split; chunked, `92-PLAN-OUTLINE.md`; handoff to 92.1/92.2 is written by 92-25)
+**Plans:** 2/26 plans executed (planned 2026-12-11, 14 waves into 15 after the 92-24/92-26 split; chunked, `92-PLAN-OUTLINE.md`; handoff to 92.1/92.2 is written by 92-25)
 
 Plans:
 - [x] 92-01-PLAN.md (the 92.2 gate contract, written before any 92 code)
+- [x] 92-02-PLAN.md (every 92 survivor, mirror cell and ownership cell retargeted to 92.1 or 92.2)
 - [ ] 92-02..92-26 (see `92-PLAN-OUTLINE.md`; 92-24 launch and 92-26 hooks are the split of the original 92-24; 92-25 closes the phase)
 
 ### Phase 92.1: GOG cut-over and TS deletion (INSERTED)
