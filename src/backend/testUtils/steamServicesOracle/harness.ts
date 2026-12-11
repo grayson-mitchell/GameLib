@@ -106,7 +106,7 @@ const realProcess = runInThisContext('process') as NodeJS.Process
 
 class OracleHostError extends Error {}
 
-async function withUtc<T>(fn: () => Promise<T>): Promise<T> {
+export async function withUtc<T>(fn: () => Promise<T>): Promise<T> {
   const before = realProcess.env.TZ
   realProcess.env.TZ = 'UTC'
   try {
@@ -124,7 +124,7 @@ async function withUtc<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 /** Fakes `Date` and nothing else: timers and sockets stay real. */
-function pinDate(nowMs: number): () => void {
+export function pinDate(nowMs: number): () => void {
   jest.useFakeTimers({
     now: nowMs,
     doNotFake: [
