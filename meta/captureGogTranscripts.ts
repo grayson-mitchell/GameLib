@@ -11,6 +11,8 @@
  *                                                    for an operator who declined the live capture
  *   pnpm capture:gog -- --check-real-token           a forced refresh on a fresh copy of the real token; prints
  *                                                    `real token: survived` or `real token: rotated`
+ *   pnpm capture:gog -- --lifecycle --title <id> [--backup-title <id>] [--saves-title <id>|none] [--launch]
+ *                       [--steps <a,b>]              92-07: the state-changing arm (see below)
  *
  * THE REAL-PROFILE ARM (D-05, D-18, the two-profile rule in CLAUDE.md). This tool is the one named, justified
  * place where a transcript can only come from a POPULATED profile: gogdl's output for a signed-in account is
@@ -36,22 +38,32 @@
  * Guarded `require.main === module && !process.env.JEST_WORKER_ID`: importing this module never runs it.
  * macOS only (the operator's signed-in profile and the bundled darwin binary).
  */
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { lookup } from 'node:dns/promises'
 import {
   cpSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
   readdirSync,
   realpathSync,
   statSync,
+  statfsSync,
   writeFileSync
 } from 'node:fs'
 import { get as httpsGet } from 'node:https'
 import { homedir, userInfo } from 'node:os'
-import { dirname, join, relative } from 'node:path'
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+  sep
+} from 'node:path'
 
 import { createFakeHomeProfile } from '../src/backend/testUtils/fakeHomeProfile'
 import {
@@ -259,36 +271,90 @@ interface Recorded {
   exit: { code: number | null; signal: string | null }
 }
 
-/** Run gogdl with stdin closed, recording each `data` event with the delay since the previous one. */
+/** How a recorded run is started, watched and stopped. */
+interface RunOptions {
+  /** The binary to run; gogdl when absent. */
+  bin?: string
+  timeoutMs?: number
+  /**
+   * Stop the run (the group is sent SIGTERM, then SIGKILL 10 s later) once this is true of everything printed so
+   * far, after `killAfterMs` (0 when absent).
+   */
+  killWhen?: (printed: string) => boolean
+  killAfterMs?: number
+  /** Filled in at spawn: lets the caller stop the run's whole process group (`stop`) before it ends by itself. */
+  control?: { pid?: number; stop?: () => void }
+}
+
+const HARD_KILL_MS = 10_000
+
+/** Signal a whole process group (the child is spawned `detached`, so its pid leads one); never throws. */
+function signalGroup(pid: number | undefined, signal: NodeJS.Signals): void {
+  if (pid === undefined) return
+  try {
+    process.kill(-pid, signal)
+  } catch {
+    // The group is already gone.
+  }
+}
+
+/**
+ * Run a binary with stdin closed, recording each `data` event with the delay since the previous one. The child
+ * leads its own process group (`detached: true`), so a kill or a timeout reaches whatever it started (a game, a
+ * helper): SIGTERM to the group, SIGKILL to it 10 s later.
+ */
 function runRecorded(
   argv: string[],
   env: NodeJS.ProcessEnv,
-  cwd: string
+  cwd: string,
+  options: RunOptions = {}
 ): Promise<Recorded> {
   return new Promise((resolve, reject) => {
     const chunks: Chunk[] = []
     let last = Date.now()
-    const child = spawn(gogdlBin(), argv, {
+    let printed = ''
+    let stopping = false
+    const timers: NodeJS.Timeout[] = []
+    const child = spawn(options.bin ?? gogdlBin(), argv, {
       env,
       cwd,
+      detached: true,
       stdio: ['ignore', 'pipe', 'pipe']
     })
-    const timer = setTimeout(() => child.kill('SIGKILL'), CASE_TIMEOUT_MS)
+    const stop = (): void => {
+      if (stopping) return
+      stopping = true
+      signalGroup(child.pid, 'SIGTERM')
+      timers.push(
+        setTimeout(() => signalGroup(child.pid, 'SIGKILL'), HARD_KILL_MS)
+      )
+    }
+    if (options.control !== undefined) {
+      options.control.pid = child.pid
+      options.control.stop = stop
+    }
+    timers.push(setTimeout(stop, options.timeoutMs ?? CASE_TIMEOUT_MS))
+    let scheduled = false
     const record = (pipe: Chunk['pipe']) => (text: string) => {
       const at = Date.now()
       chunks.push({ pipe, text, delayMs: at - last })
       last = at
+      printed += text
+      if (!scheduled && options.killWhen?.(printed) === true) {
+        scheduled = true
+        timers.push(setTimeout(stop, options.killAfterMs ?? 0))
+      }
     }
     child.stdout.setEncoding('utf8')
     child.stderr.setEncoding('utf8')
     child.stdout.on('data', record('stdout'))
     child.stderr.on('data', record('stderr'))
     child.on('error', (error) => {
-      clearTimeout(timer)
+      for (const timer of timers) clearTimeout(timer)
       reject(error)
     })
     child.on('close', (code, signal) => {
-      clearTimeout(timer)
+      for (const timer of timers) clearTimeout(timer)
       resolve({ chunks, exit: { code, signal } })
     })
   })
@@ -1012,6 +1078,452 @@ async function captureLibraryRefresh(session: Session): Promise<void> {
   }
 }
 
+// ---------------------------------------------------------------------------------------------------------
+// 92-07: the lifecycle arm
+// ---------------------------------------------------------------------------------------------------------
+
+/** The fixed label of every `assertInsideProfile` refusal: a path, a value or a title is never named. */
+const OUTSIDE_PROFILE = 'outside-profile'
+
+/**
+ * Throws `outside-profile` unless `path` resolves inside `root`: the root itself or something under it, compared
+ * on real paths (the nearest existing ancestor is resolved through symlinks), at a path boundary, so a prefix
+ * sibling (`<root>-x`), a `..` escape and a symlink that leads out are all refused. A dangling symlink is refused
+ * too. Returns `path` so a call can wrap an argument.
+ */
+export function assertInsideProfile(path: string, root: string): string {
+  const realRoot = realpathSync(root)
+  const rest: string[] = []
+  let probe = resolve(path)
+  for (;;) {
+    try {
+      lstatSync(probe)
+      break
+    } catch {
+      const parent = dirname(probe)
+      if (parent === probe) throw new Error(OUTSIDE_PROFILE)
+      rest.unshift(basename(probe))
+      probe = parent
+    }
+  }
+  let real: string
+  try {
+    real = realpathSync(probe)
+  } catch {
+    throw new Error(OUTSIDE_PROFILE)
+  }
+  const full = join(real, ...rest)
+  if (full !== realRoot && !full.startsWith(realRoot + sep)) {
+    throw new Error(OUTSIDE_PROFILE)
+  }
+  return path
+}
+
+/** The steps, in the order a full lifecycle runs them. */
+const LIFECYCLE_STEPS = ['install'] as const
+type LifecycleStep = (typeof LIFECYCLE_STEPS)[number]
+
+interface LifecycleOptions {
+  /** The capture title's GOG id. */
+  title: string
+  backupTitle?: string
+  /** The save-sync title's id; `none` (or absent) makes the save-sync cases synthetic. */
+  savesTitle?: string
+  launch: boolean
+  steps: LifecycleStep[]
+}
+
+const ID_PATTERN = /^[A-Za-z0-9_-]+$/
+
+/** `--lifecycle`'s flags, or the usage error. */
+export function parseLifecycleArgs(
+  argv: readonly string[]
+): LifecycleOptions | { error: string } {
+  const value = (flag: string): string | undefined => {
+    const at = argv.indexOf(flag)
+    return at >= 0 ? argv[at + 1] : undefined
+  }
+  const title = value('--title')
+  if (title === undefined || !ID_PATTERN.test(title)) {
+    return { error: '--lifecycle needs --title <id>' }
+  }
+  const backupTitle = value('--backup-title')
+  if (backupTitle !== undefined && !ID_PATTERN.test(backupTitle)) {
+    return { error: '--backup-title needs an id' }
+  }
+  const savesTitle = value('--saves-title')
+  if (savesTitle !== undefined && !ID_PATTERN.test(savesTitle)) {
+    return { error: '--saves-title needs an id or none' }
+  }
+  const stepsText = value('--steps')
+  let steps: LifecycleStep[] = [...LIFECYCLE_STEPS]
+  if (stepsText !== undefined) {
+    const wanted = stepsText.split(',').map((step) => step.trim())
+    const unknown = wanted.filter(
+      (step) => !(LIFECYCLE_STEPS as readonly string[]).includes(step)
+    )
+    if (unknown.length > 0) {
+      return {
+        error: `--steps names no such step; known: ${LIFECYCLE_STEPS.join(', ')}`
+      }
+    }
+    steps = LIFECYCLE_STEPS.filter((step) => wanted.includes(step))
+  }
+  return {
+    title,
+    backupTitle,
+    savesTitle,
+    launch: argv.includes('--launch'),
+    steps
+  }
+}
+
+const INSTALL_TIMEOUT_MS = 1_800_000
+const STEP_TIMEOUT_MS = 600_000
+const LANGUAGE = 'en-US'
+
+interface TitleInfo {
+  size?: Record<string, { download_size?: number; disk_size?: number }>
+  folder_name?: string
+  buildId?: string
+}
+
+type LifecyclePlatform = 'osx' | 'windows'
+
+interface Choice {
+  appName: string
+  platform: LifecyclePlatform
+  info: TitleInfo
+  /** The pre-check `info` run, kept for the `info-capture-title` case. */
+  argv: string[]
+  run: Recorded
+}
+
+interface LifecycleCtx {
+  profile: ReturnType<typeof createFakeHomeProfile>
+  session: Session
+  options: LifecycleOptions
+  authCopy: string
+  /** `GOGDL_CONFIG_PATH`, as `deriveGogPaths` makes it: `<appFolder>/gogdlConfig`. */
+  gogdlConfig: string
+  /** `<gogdlConfig>/heroic_gogdl/gog-support`. */
+  support: string
+  /** The install base, `<profile>/installs`. */
+  installs: string
+  env: NodeJS.ProcessEnv
+  /** What the steps hand to later steps. */
+  state: { installPath?: string }
+}
+
+/** The pids of every process whose command line names the profile root (either spelling of it). */
+function profilePids(root: string): number[] {
+  const pids = new Set<number>()
+  for (const spelling of new Set([root, realpathSync(root)])) {
+    try {
+      const out = execFileSync(
+        'pgrep',
+        ['-f', '--', spelling.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')],
+        { encoding: 'utf8' }
+      )
+      for (const line of out.split('\n')) {
+        const pid = Number(line.trim())
+        if (Number.isInteger(pid) && pid > 0 && pid !== process.pid) {
+          pids.add(pid)
+        }
+      }
+    } catch {
+      // pgrep exits 1 when nothing matches.
+    }
+  }
+  return [...pids]
+}
+
+const sleep = (ms: number): Promise<void> =>
+  new Promise((done) => setTimeout(done, ms))
+
+/**
+ * After a step and before `dispose()`: nothing of the scratch profile may still run. A short grace first (a group
+ * kill returns before the last grandchild is reaped); anything left is SIGKILLed and the step fails.
+ */
+async function assertNoProcessesLeft(
+  root: string,
+  label: string
+): Promise<void> {
+  for (let waited = 0; waited < 3000; waited += 250) {
+    if (profilePids(root).length === 0) return
+    await sleep(250)
+  }
+  for (const pid of profilePids(root)) {
+    signalGroup(pid, 'SIGKILL')
+    try {
+      process.kill(pid, 'SIGKILL')
+    } catch {
+      // Gone already.
+    }
+  }
+  throw new Refusal(
+    `${label}: a process of the scratch profile outlived the step`
+  )
+}
+
+/** Keep the credentials gogdl leaves in the profile's `auth.json` in memory, as secrets to scan for. */
+function absorbSecrets(ctx: LifecycleCtx): void {
+  if (!existsSync(ctx.authCopy)) return
+  const text = readFileSync(ctx.authCopy, 'utf8')
+  try {
+    ctx.session.secrets.push(...secretsOf(JSON.parse(text) as AuthFile))
+    ctx.session.carriedAuth = text
+  } catch {
+    // An unreadable file is not a credential.
+  }
+}
+
+/** One recorded gogdl run in the lifecycle profile; every absolute path argument must sit inside it. */
+async function lifecycleRun(
+  ctx: LifecycleCtx,
+  label: string,
+  tail: string[],
+  options: RunOptions = {}
+): Promise<{ argv: string[]; run: Recorded }> {
+  const argv = ['--auth-config-path', ctx.authCopy, ...tail]
+  for (const arg of argv) {
+    if (isAbsolute(arg)) assertInsideProfile(arg, ctx.profile.root)
+  }
+  const run = await runRecorded(argv, ctx.env, ctx.profile.root, {
+    timeoutMs: STEP_TIMEOUT_MS,
+    ...options
+  })
+  absorbSecrets(ctx)
+  await assertNoProcessesLeft(ctx.profile.root, label)
+  return { argv, run }
+}
+
+/** The pre-check: `info` for the title (and the backup), the first with a non-empty `folder_name`. */
+async function chooseTitle(ctx: LifecycleCtx): Promise<Choice> {
+  const candidates = [ctx.options.title, ctx.options.backupTitle].filter(
+    (id): id is string => id !== undefined
+  )
+  let reason = 'no usable info'
+  for (const appName of candidates) {
+    for (const platform of ['osx', 'windows'] as const) {
+      const { argv, run } = await lifecycleRun(
+        ctx,
+        'info-capture-title',
+        ['info', appName, '--os', platform],
+        { timeoutMs: 120_000 }
+      )
+      if (run.exit.code !== 0) continue
+      let info: TitleInfo
+      try {
+        info = JSON.parse(joinPipe(run.chunks, 'stdout')) as TitleInfo
+      } catch {
+        continue
+      }
+      if (info.folder_name === undefined || info.folder_name === '') {
+        // Pitfall 11: the TypeScript refuses a title with no folder name.
+        reason = 'empty folder_name'
+        continue
+      }
+      return { appName, platform, info, argv, run }
+    }
+  }
+  throw new Refusal(`capture title refused: ${reason}`)
+}
+
+/** `CAPTURE_TITLE.json`: which title the lifecycle cases are of; ids and flags only. */
+function writeCaptureTitle(choice: Choice, ctx: LifecycleCtx): void {
+  const savesTitle = ctx.options.savesTitle
+  mkdirSync(TRANSCRIPTS, { recursive: true })
+  writeFileSync(
+    join(TRANSCRIPTS, 'CAPTURE_TITLE.json'),
+    `${JSON.stringify(
+      {
+        appName: choice.appName,
+        platform: choice.platform,
+        savesAppName:
+          savesTitle === undefined || savesTitle === 'none' ? null : savesTitle,
+        launch: ctx.options.launch && choice.platform === 'osx'
+      },
+      null,
+      2
+    )}\n`
+  )
+}
+
+/** The `download` argv of `games.ts` `install` (:468-482), for a base folder. */
+function downloadArgv(
+  ctx: LifecycleCtx,
+  choice: Choice,
+  base: string
+): string[] {
+  return [
+    'download',
+    choice.appName,
+    '--platform',
+    choice.platform,
+    '--path',
+    base,
+    '--support',
+    join(ctx.support, choice.appName),
+    '--skip-dlcs',
+    '--lang',
+    LANGUAGE
+  ]
+}
+
+/** Redact and write one recorded lifecycle run; throws a `Refusal` (labels and redacted lines only). */
+function writeLifecycleCase(
+  ctx: LifecycleCtx,
+  id: string,
+  argv: string[],
+  run: Recorded,
+  extraMeta: Record<string, unknown> = {}
+): void {
+  finishCase({
+    id,
+    argv,
+    run,
+    session: ctx.session,
+    profileRoot: ctx.profile.root,
+    extraMeta
+  })
+}
+
+function refusal(ctx: LifecycleCtx, message: string, run: Recorded): Refusal {
+  return new Refusal(
+    `${message}. Nothing was written.`,
+    refusalLines(run, ctx.session, rootsFor(ctx.profile.root))
+  )
+}
+
+/** `install-capture-title`: a real `gogdl download` of the capture title into the profile's install base. */
+async function stepInstall(ctx: LifecycleCtx, choice: Choice): Promise<string> {
+  const { argv, run } = await lifecycleRun(
+    ctx,
+    'install-capture-title',
+    downloadArgv(ctx, choice, ctx.installs),
+    { timeoutMs: INSTALL_TIMEOUT_MS }
+  )
+  if (run.exit.code !== 0) {
+    throw refusal(
+      ctx,
+      'install-capture-title: the download did not succeed',
+      run
+    )
+  }
+  const installPath = join(ctx.installs, choice.info.folder_name ?? '')
+  if (!existsSync(installPath)) {
+    throw refusal(ctx, 'install-capture-title: no install folder appeared', run)
+  }
+  ctx.state.installPath = installPath
+  writeLifecycleCase(ctx, 'install-capture-title', argv, run, {
+    title: { appName: choice.appName, platform: choice.platform }
+  })
+  return 'install-capture-title'
+}
+
+interface LifecycleReport {
+  details: string[]
+  results: string[]
+  failed: boolean
+}
+
+/**
+ * `--lifecycle`: every step of `options.steps`, in one fresh profile. The profile is disposed in a `finally`, and
+ * nothing of it may still run when it is.
+ */
+async function runLifecycle(
+  session: Session,
+  options: LifecycleOptions
+): Promise<LifecycleReport> {
+  const report: LifecycleReport = { details: [], results: [], failed: false }
+  await ensureCarried(session)
+  const carried = session.carriedAuth
+  if (carried === undefined) throw new Error('no carried credentials')
+
+  const profile = createFakeHomeProfile({ prefix: 'gamelib-gog-capture-' })
+  const name = basename(profile.root)
+  try {
+    const storeDir = join(
+      profile.root,
+      'Library',
+      'Application Support',
+      'gamelib',
+      'gog_store'
+    )
+    mkdirSync(storeDir, { recursive: true })
+    const gogdlConfig = join(profile.root, 'gogdlConfig')
+    const installs = join(profile.root, 'installs')
+    const support = join(gogdlConfig, 'heroic_gogdl', 'gog-support')
+    for (const dir of [gogdlConfig, installs, support]) {
+      assertInsideProfile(dir, profile.root)
+      mkdirSync(dir, { recursive: true })
+    }
+    const authCopy = join(storeDir, 'auth.json')
+    writeFileSync(authCopy, carried)
+    const ctx: LifecycleCtx = {
+      profile,
+      session,
+      options,
+      authCopy,
+      gogdlConfig,
+      support,
+      installs,
+      env: {
+        ...profile.childEnv({ PATH: process.env.PATH ?? '' }),
+        GOGDL_CONFIG_PATH: gogdlConfig,
+        LANG: 'en_US.UTF-8'
+      },
+      state: {}
+    }
+
+    try {
+      const choice = await chooseTitle(ctx)
+      const info =
+        choice.info.size?.[LANGUAGE] ?? Object.values(choice.info.size ?? {})[0]
+      const free = statfsSync(profile.root)
+      if (free.bavail * free.bsize < 3 * (info?.disk_size ?? 0)) {
+        throw new Refusal(
+          'owed: disk (less than three times the title size is free)'
+        )
+      }
+      writeCaptureTitle(choice, ctx)
+      report.details.push(
+        `capture title: platform ${choice.platform}, disk ${info?.disk_size ?? 0} bytes, download ${info?.download_size ?? 0} bytes`
+      )
+
+      for (const step of options.steps) {
+        switch (step) {
+          case 'install': {
+            const id = await stepInstall(ctx, choice)
+            report.details.push(`case ${id}: source real`)
+            report.results.push(`captured ${id}`)
+            break
+          }
+        }
+      }
+    } catch (error) {
+      report.failed = true
+      report.results.push(refusalText(error))
+      if (error instanceof Refusal) {
+        for (const line of error.lines) report.details.push(`  | ${line}`)
+      }
+    }
+    await assertNoProcessesLeft(profile.root, 'lifecycle')
+  } catch (error) {
+    report.failed = true
+    report.results.push(refusalText(error))
+  } finally {
+    profile.dispose()
+    report.details.push(`disposed scratch profile ${name}`)
+    if (existsSync(profile.root)) {
+      report.failed = true
+      report.results.push(`scratch profile ${name} was not removed`)
+    }
+  }
+  return report
+}
+
 const refusalText = (error: unknown): string =>
   `refused: ${error instanceof Error ? error.message : 'unknown error'}`
 
@@ -1071,6 +1583,16 @@ async function main(argv: string[]): Promise<number> {
       await runCase(def)
     }
     await runLibrary()
+  } else if (argv.includes('--lifecycle')) {
+    const parsed = parseLifecycleArgs(argv)
+    if ('error' in parsed) {
+      console.error(parsed.error)
+      return 2
+    }
+    const report = await runLifecycle(session, parsed)
+    details.push(...report.details)
+    results.push(...report.results)
+    if (report.failed) failed = true
   } else if (argv.includes('--synthetic-network-down')) {
     try {
       writeSyntheticNetworkDown(session)
@@ -1097,7 +1619,7 @@ async function main(argv: string[]): Promise<number> {
     await runCase(def)
   } else {
     console.error(
-      'Usage: pnpm capture:gog -- --list | --case <id> | --read-only | --synthetic-network-down | --check-real-token'
+      'Usage: pnpm capture:gog -- --list | --case <id> | --read-only | --synthetic-network-down | --check-real-token | --lifecycle --title <id> [--backup-title <id>] [--saves-title <id>|none] [--launch] [--steps <a,b>]'
     )
     return 2
   }
