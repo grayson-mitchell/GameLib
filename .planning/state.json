@@ -686,12 +686,12 @@
     {
       "number": "96.3",
       "name": "Bottled Steam fallback in Rust",
-      "status": "in_progress"
+      "status": "complete"
     },
     {
       "number": "96.4",
       "name": "Bridge launch cutover, TS deletion and live gate",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "97",
@@ -724,5 +724,5 @@
     "label": "Advance to the next step",
     "reason": "Phase 57 of 63 · 71% · executing"
   },
-  "updated_at": "2026-12-11T18:03:03.876Z"
+  "updated_at": "2026-12-12T08:50:00.000Z"
 }

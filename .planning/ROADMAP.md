@@ -214,7 +214,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 96: Steam bridge launch and bottle lifecycle** — completed 2026-12-10 (split 2026-12-10 into 96 / 96.1 / 96.2 / 96.3 / 96.4, `96-CONTEXT.md` D-01; the sub-phases share the CONTEXT, and 96.4 runs the live gate)
 - [x] **Phase 96.1: Bridge bottle lifecycle in Rust** — completed 2026-12-11
 - [x] **Phase 96.2: Bridge launch session in Rust** — completed 2026-12-11
-- [ ] **Phase 96.3: Bottled Steam fallback in Rust**
+- [x] **Phase 96.3: Bottled Steam fallback in Rust** — completed 2026-12-12
 - [ ] **Phase 96.4: Bridge launch cutover, TS deletion and live gate**
 - [ ] **Phase 97: Steam bridge DRM mode, overlay and known fixes** — not planned
 - [ ] **Phase 98: Shell cutover** — not planned
@@ -2357,7 +2357,7 @@ Plans:
   1. The bottled-Steam setup, install route, launch and uninstall run in Rust and match the TS goldens, with no widening of the route
   2. The bottled-Steam TypeScript scheduled for 96 is deleted or reduced to shims tagged with its last caller's phase
 
-**Plans:** 21/21 plans executed, plus 2 gap-closure plans (2026-12-12: 96.3-20 for UAT gaps G-96.3-1 and G-96.3-2, executed; 96.3-21 for UAT gap G-96.3-4, planned; UAT test 3's route narrowing is a deferred todo, not a gap)
+**Plans:** 21/21 plans complete, plus 2 gap-closure plans (2026-12-12: 96.3-20 for UAT gaps G-96.3-1 and G-96.3-2, executed; 96.3-21 for UAT gap G-96.3-4, executed; UAT test 3's route narrowing is a deferred todo, not a gap)
 
 Plans:
 **Wave 1**

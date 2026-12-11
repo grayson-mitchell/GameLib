@@ -2,17 +2,17 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: "96.3"
-current_phase_name: Bottled Steam fallback in Rust
-status: executing
-stopped_at: Completed 96.3-21-PLAN.md
+current_phase: "96.4"
+current_phase_name: Bridge launch cutover, TS deletion and live gate
+status: planning
+stopped_at: Phase 96.3 complete (UAT + security verified)
 last_updated: "2026-12-11T18:07:19.172Z"
 last_activity: 2026-12-12
-last_activity_desc: Phase 96.3 execution started
+last_activity_desc: Phase 96.3 complete; 96.4 ready to plan
 state_head: "0b888eb25eef09ba9e0ecb051ba843ed861162d3"
 progress:
   total_phases: 38
-  completed_phases: 27
+  completed_phases: 28
   total_plans: 743
   completed_plans: 708
   percent: 71
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 96.3 (Bottled Steam fallback in Rust) — EXECUTING
-Plan: 21 of 21
-Status: Executing Phase 96.3
-Last activity: 2026-12-12 — Phase 96.3 execution started
+Phase: 96.4 (Bridge launch cutover, TS deletion and live gate) — READY TO PLAN
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-12 — Phase 96.3 complete (UAT passed, SECURITY threats_open: 0)
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 71%)
 
 ## Native-Install Arc Phase Map (21–25)
