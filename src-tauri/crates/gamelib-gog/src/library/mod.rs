@@ -5,16 +5,22 @@
 //! each list sorted and `gog_`-prefixed, and add its `"gog_..." => {` arm to [`route`]. Nothing outside this module
 //! changes: `lib.rs` already lists [`SLICE`], and `tests/scaffold.rs` checks the lists against the arms.
 
+use std::sync::Arc;
+
+use gamelib_launch::runner::call_runner::RunnerHost;
+use gamelib_launch::runner::stream::NullSink;
 use serde_json::Value;
 
+use crate::command::GogdlCommand;
 use crate::ctx::GogCtx;
-use crate::{OpSlice, RouteFuture};
+use crate::runner::{run_gogdl, RunOptions};
+use crate::{decode, OpSlice, RouteFuture};
 
 pub const SLICE: OpSlice = OpSlice {
     module: "library",
     ops: &[],
-    cli_only_ops: &[],
-    runner_host_ops: &[],
+    cli_only_ops: &["gog_version"],
+    runner_host_ops: &["gog_version"],
     route,
 };
 
@@ -22,7 +28,34 @@ pub const SLICE: OpSlice = OpSlice {
 #[derive(Debug, Default)]
 pub struct LibraryState {}
 
-/// Answers this slice's ops. No op is routed yet: every name answers the fixed `<op>:unrouted`.
-pub fn route<'a>(op: &'a str, _args: &'a [Value], _ctx: &'a GogCtx) -> RouteFuture<'a> {
-    Box::pin(async move { Err(format!("{op}:unrouted")) })
+/// Answers this slice's ops. A name no arm routes answers the fixed `<op>:unrouted`.
+pub fn route<'a>(op: &'a str, args: &'a [Value], ctx: &'a GogCtx) -> RouteFuture<'a> {
+    Box::pin(async move {
+        match op {
+            // `getGogdlVersion`: `gogdl --version`, under the abort id `gogdl-version`. Arguments `[host]`. Answers
+            // gogdl's trimmed stdout, or `"invalid"` when the run failed or could not start (no binary, a refusal).
+            // It logs nothing of its own and never the output.
+            "gog_version" => {
+                let (host,) = decode::<(RunnerHost,)>(op, args)?;
+                let options = RunOptions {
+                    abort_id: Some("gogdl-version".to_string()),
+                    ..RunOptions::default()
+                };
+                let answer = match run_gogdl(
+                    ctx,
+                    &GogdlCommand::Version,
+                    options,
+                    &host,
+                    Arc::new(NullSink),
+                )
+                .await
+                {
+                    Ok(result) if result.error.is_none() => result.stdout,
+                    _ => "invalid".to_string(),
+                };
+                Ok(Value::String(answer))
+            }
+            _ => Err(format!("{op}:unrouted")),
+        }
+    })
 }
