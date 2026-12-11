@@ -164,7 +164,9 @@ pre-approved dispatches; no third build is approved.
 | dmg sha256 | 936a10d7fe3c75ad0085cbf7c4b572365a1feec985894df32b93a3006e04cacd | 05c9447b84c5bdd83f054f84b5beb73ce37126b6de0d6a705b36a205c3c2fa54 | n/a |
 
 Gate (91.2-26, 2026-12-11): v0.15.4 ran item 1 once (launch 1) and failed it; v0.15.5 was installed over v0.15.4 by `ditto`
-and ran items 1 to 4 (launches 2 and 3). Score on v0.15.5: items 2 and 4 pass, items 1 and 3 are issues (item 1: the D-53
-`isLoggedIn` and `getEpicGamesStatus` native-path lines are absent because no caller invokes those channels; item 3: N1 was not
-launched after Verify or Move). Items 5 and 6 passed with no build. STO-01 stays Pending. Detail: `91-HUMAN-UAT.md` and
+and ran items 1 to 4 (launches 2 and 3), then item 3's launch re-run (launch 4) and N1's last uninstall (launch 5). First
+score on v0.15.5: items 2 and 4 pass, items 1 and 3 are issues (item 1: the D-53 `isLoggedIn` and `getEpicGamesStatus`
+native-path lines are absent because no caller invokes those channels; item 3: N1 was not launched after Verify or Move). The
+operator chose option A for both: rows D3 and D5 amended to IMPOSSIBLE and item 1 re-scored pass; item 3's launches re-run and
+scored pass. Items 5 and 6 passed with no build. All six pass; STO-01 is Complete. Detail: `91-HUMAN-UAT.md` and
 `91.2-VALIDATION.md` "## Gate (91.2)".

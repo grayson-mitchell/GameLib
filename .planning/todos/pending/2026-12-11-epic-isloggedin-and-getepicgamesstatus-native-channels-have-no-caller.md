@@ -8,9 +8,9 @@ files:
   - src/preload/api/helpers.ts:25 (the isLoggedIn invoker, with no caller)
   - src/common/types/ipc/native.ts:324-326 (the channel types)
   - .planning/phases/91-epic-legendary-runner/91-HUMAN-UAT.md (Required literals D3 and D5, gap G-91-1-D3D5)
-severity: major
+severity: minor
 platform: any
-ready: human
+ready: code
 ---
 
 ## Problem
@@ -24,8 +24,9 @@ a caller (the Test 7 lesson: backend reachable is not gesture reachable). Gate i
 ("a missing literal fails the gate item"), while D-53's intent, that these channels are not answered by the sidecar, holds: the
 sidecar registers neither.
 
-## Decision needed
+## Decided (operator, 2026-12-11)
 
-Either amend rows D3 and D5 to IMPOSSIBLE (no caller at the build head; never scored) and re-score item 1 from the existing
-evidence, or treat the dead channels as a defect: delete them (and the preload invoker), or give them the caller D-53 assumed.
-A code change does not alter what the shipped build logs, so it does not by itself need a new signed build to re-score.
+Option A: rows D3 and D5 were amended to IMPOSSIBLE (no caller; never scored) and item 1 was re-scored pass from the captured
+evidence, so this no longer holds the gate or STO-01. What is left is the cleanup: delete the two unused native channels (the
+Rust handlers, their router registrations, the `native.ts` types and the preload's `isLoggedIn` invoker) together with the two
+note constants, or give them a real caller if one is wanted. Keep `getUserInfo` and its note.
