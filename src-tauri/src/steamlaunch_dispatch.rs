@@ -939,11 +939,13 @@ fn decode_no_bottle_args(args: &[Value]) -> Result<(), ArgRejection> {
 
 /// The Steam bottle's status as the setup screen polls it: `{ provisioned, bottleName }`.
 ///
-/// `provisioned` is the bottle's readiness on disk (`facts::is_ready`: `cxbottle.conf` and the bottled `steam.exe`) or a
-/// stored `true`. When the bottle is ready and the row's flag is not yet `true`, this poll heals the row with
-/// `provisioned: true` (never `false`, the Pitfall 8 rule), because the provision answers while SteamSetup.exe still
-/// runs and this poll is the first thing to see it finish (G-96.3-1 / WR-03). The facts reads themselves stay pure
-/// (Pitfall 2): the heal lives here. `bottleName` is `facts::steam_bottle_name`. No `loggedIn` member (17-17/WR-02:
+/// `provisioned` is the bottle's readiness on disk alone (`facts::is_ready`: `cxbottle.conf` and the bottled
+/// `steam.exe`). The row's stored flag is only the heal marker: when the bottle is ready and the flag is not yet `true`,
+/// this poll heals the row with `provisioned: true` (never `false`, the Pitfall 8 rule), because the provision answers
+/// while SteamSetup.exe still runs and this poll is the first thing to see it finish (G-96.3-1 / WR-03). A stored
+/// `true` is never the answer: nothing clears it, so a re-setup after the bottle was removed or `bottleName`
+/// repointed would otherwise complete on the dialog's first poll (G-96.3-4 / WR-07). The facts reads themselves stay
+/// pure (Pitfall 2): the heal lives here. `bottleName` is `facts::steam_bottle_name`. No `loggedIn` member (17-17/WR-02:
 /// bottled-Steam auth stays opaque).
 fn bottle_status_reply(bottled: &gamelib_steambridge::bottled::BottledCtx) -> Value {
     let name = gamelib_steambridge::bottled::facts::steam_bottle_name(&*bottled.config);
@@ -959,7 +961,7 @@ fn bottle_status_reply(bottled: &gamelib_steambridge::bottled::BottledCtx) -> Va
         // A fixed line: no path, no bottle name, no error word (T-28-04).
         shell_log("Steam bottled: status: the provisioned heal was refused");
     }
-    json!({ "provisioned": ready || stored, "bottleName": name })
+    json!({ "provisioned": ready, "bottleName": name })
 }
 
 /// The native `steamBottleStatus` handler (the setup screen's progress poll): answers [`bottle_status_reply`]. Before the
