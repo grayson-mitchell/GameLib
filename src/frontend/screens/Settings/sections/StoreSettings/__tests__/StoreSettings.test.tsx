@@ -33,8 +33,6 @@ jest.mock('frontend/components/UI', () => ({
   }
 }))
 
-jest.mock('../index.scss', () => ({}))
-
 jest.mock('../../../components', () => {
   const stub = (name: string) => {
     const fn = () => null
