@@ -12,12 +12,15 @@
 //! | native, off, a GameLib install the running Steam never adopted | mode `direct` |
 //! | native, off, otherwise | mode `delegate` (`steam://uninstall` and the uninstall poll, in the install crate) |
 //! | refused (no known root, a non-numeric appId) | `{ stdout: '', stderr, refused: true }` |
-//! | bridge, bottle unprovisioned, bottle | nothing: [`UninstallAnswer`] names the route |
+//! | bottle (`install_path` inside the `GameLibSteam` bottle's `steamapps/common`) | mode `bottle` (96.3-11, `gamelib-steaminstall`'s `bottle_delete`) |
+//! | bottle unprovisioned | nothing: [`UninstallAnswer`] names the route |
+//! | bridge | nothing: [`UninstallAnswer`] names the route |
 //!
 //! Each native reply is narrowed as `parseExecReply` did; where it carries `clearPendingAdoption` the
 //! pending record is deleted, its signed-in note dropped and the page status pushed (the install crate
-//! already stopped the adoption watch). The bridge and the bottle stay bridge TS until 95/96 (D-04): the
-//! guided-setup frame of the unprovisioned bottle is the TS half's too.
+//! already stopped the adoption watch). The bottled uninstall runs here since 96.3-11, through the same
+//! in-process install op in mode `bottle` (no rustInvoke channel, D-17). The bridge stays bridge TS until
+//! 95; the guided-setup frame of the unprovisioned bottle is the TS half's until the next step of 96.3-11.
 //!
 //! The removal facts (H8). What bounds a delete is read in the TS alone: the native poll roots, whether
 //! the bridge copy decides `is_installed`, every other store's installs with their titles and the
@@ -131,7 +134,13 @@ pub fn uninstall(
     match route::uninstall_route(ctx, &host.route, &host.enricher, app_id) {
         UninstallRoute::Bridge { bottle } => UninstallAnswer::Bridge { bottle },
         UninstallRoute::BottleSetupRequired => UninstallAnswer::BottleUnprovisioned,
-        UninstallRoute::Bottle => UninstallAnswer::Bottle,
+        UninstallRoute::Bottle => UninstallAnswer::Done(adoption::uninstall_native(
+            ctx,
+            &host.adoption,
+            app_id,
+            "bottle",
+            facts.to_inputs(),
+        )),
         UninstallRoute::Refused { stderr } => UninstallAnswer::Done(json!({
             "stdout": "",
             "stderr": stderr,

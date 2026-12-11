@@ -4,10 +4,12 @@
 //! an install the running Steam never adopted: `removeNativeInstallDirectly`) and `delegate` (setting
 //! OFF: `steam://uninstall/<id>` and the uninstall poll start).
 //!
-//! The route shell (TS until 90.2) decides bridge, bottle or native and reads the pending-adoption
-//! record; it calls this op only for a native-root install. The op re-checks what makes it safe on its
-//! own: the library entry's `install_path` must resolve inside a registered native library (the TS
-//! `root === null` refusal) and the appId must be numeric before any URL or path is built from it.
+//! The uninstall route (`gamelib-steamlaunch`) decides bridge, bottle or native and reads the
+//! pending-adoption record; it calls this op in a native mode for a native-root install, and in mode
+//! `bottle` (96.3-11) for an install inside the `GameLibSteam` bottle, which runs [`crate::bottle_delete`]
+//! and words its own refusals. The native modes re-check what makes them safe on their own: the library
+//! entry's `install_path` must resolve inside a registered native library (the TS `root === null`
+//! refusal) and the appId must be numeric before any URL or path is built from it.
 //!
 //! The reply is the TS `ExecResult` (`{ stdout, stderr, refused?, failed? }`), plus
 //! `clearPendingAdoption: true` wherever the TS cleared the pending-adoption record (see `delete.rs`).
@@ -17,6 +19,7 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
+use crate::bottle_delete::uninstall_bottle_directly;
 use crate::delete::{
     decide_native_delete, exec_flagged, exec_ok_clearing_adoption, exec_refused, is_numeric_app_id,
     push_request_notice, remove_native_install_directly, send_done, title_of, unwatch_adoption,
@@ -35,6 +38,9 @@ pub enum UninstallMode {
     Direct,
     /// Setting OFF: hand the uninstall to Steam and poll for it.
     Delegate,
+    /// A title installed in the `GameLibSteam` bottle: the direct removal of its folder and manifest
+    /// (PD-05, 96.3-11; `uninstallBottleGameDirectly`, ported as [`crate::bottle_delete`]).
+    Bottle,
 }
 
 /// `steaminstall_uninstall_native`'s argument: the app, the mode and the shell's removal inputs.
@@ -62,7 +68,7 @@ fn is_path_contained_in(root: &Path, candidate: &Path) -> bool {
 }
 
 /// `path.resolve`: absolute and normalised.
-fn resolve(path: &Path) -> PathBuf {
+pub(crate) fn resolve(path: &Path) -> PathBuf {
     if path.is_absolute() {
         normalize_lexical(path)
     } else {
@@ -97,7 +103,7 @@ pub fn resolve_install_root(
 }
 
 /// The library entry's `install.install_path`.
-fn entry_install_path(ctx: &InstallCtx, app_id: &str) -> Option<String> {
+pub(crate) fn entry_install_path(ctx: &InstallCtx, app_id: &str) -> Option<String> {
     ctx.owner
         .entry(app_id)?
         .get("install")?
@@ -183,6 +189,11 @@ fn delegate_to_steam(ctx: &InstallCtx, app_id: &str, inputs: &RemovalInputs) -> 
 /// panics and never errors: every outcome is an `ExecResult` (see the module doc).
 pub fn uninstall_native(ctx: &InstallCtx, args: &UninstallArgs) -> Value {
     let app_id = args.app_id.as_str();
+    if args.mode == UninstallMode::Bottle {
+        // The bottle leg inverts the native root check and words its own refusals (the TS order: the
+        // numeric appId first, then "inside the bottle"), so it runs before either native check.
+        return uninstall_bottle_directly(ctx, app_id, &args.inputs);
+    }
     let install_path = entry_install_path(ctx, app_id);
     match resolve_install_root(ctx, &args.inputs, install_path.as_deref()) {
         Some(InstallRoot::Native) => {}
@@ -213,5 +224,36 @@ pub fn uninstall_native(ctx: &InstallCtx, args: &UninstallArgs) -> Value {
         }
         UninstallMode::Direct => remove_native_install_directly(ctx, app_id, &args.inputs),
         UninstallMode::Delegate => delegate_to_steam(ctx, app_id, &args.inputs),
+        // Answered before the native root checks above; kept total so a new check cannot panic here.
+        UninstallMode::Bottle => uninstall_bottle_directly(ctx, app_id, &args.inputs),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn uninstall_mode_bottle_is_the_fourth_wire_mode() {
+        for (word, mode) in [
+            ("gamelib", UninstallMode::Gamelib),
+            ("direct", UninstallMode::Direct),
+            ("delegate", UninstallMode::Delegate),
+            ("bottle", UninstallMode::Bottle),
+        ] {
+            let args: UninstallArgs = serde_json::from_value(json!({
+                "appId": "1",
+                "mode": word,
+                "roots": { "steamRoot": "/s" },
+            }))
+            .expect("a mode word decodes");
+            assert_eq!(args.mode, mode, "{word}");
+        }
+        let unknown = serde_json::from_value::<UninstallArgs>(json!({
+            "appId": "1",
+            "mode": "Bottle",
+            "roots": { "steamRoot": "/s" },
+        }));
+        assert!(unknown.is_err(), "the wire words are lowercase");
     }
 }

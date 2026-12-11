@@ -43,6 +43,8 @@
 
 // The beta branch read (90.1-09).
 pub mod beta;
+// The bottled uninstall (96.3-11).
+pub mod bottle_delete;
 // Bridge-bottle facts (90.1-09).
 pub mod bridge_facts;
 // Bridge follow-up ops (90.1-18).

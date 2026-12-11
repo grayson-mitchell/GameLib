@@ -173,6 +173,12 @@ impl InstallOps for TerminalInstall {
                 );
                 Ok(json!({ "result": { "status": "done" } }))
             }
+            "steaminstall_uninstall_native" if args["mode"] == json!("bottle") => {
+                // 96.3-11: the bottled uninstall is the install crate's `bottle` mode, no longer the TS half.
+                self.terminals.push("bottle-uninstall", Value::Null);
+                locked(&self.terminals.removals).push(args);
+                Ok(json!({ "stdout": "", "stderr": "" }))
+            }
             "steaminstall_uninstall_native" => {
                 self.terminals
                     .push("native-uninstall", json!({ "mode": args["mode"] }));
