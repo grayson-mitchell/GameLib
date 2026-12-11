@@ -2,7 +2,7 @@
 //! the shell (or the CLI) builds one `EngineCtx` and every op takes `&EngineCtx`.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock, Weak};
 
 use gamelib_core::clock::Clock;
@@ -194,6 +194,11 @@ pub struct EngineCtx {
     /// (`check-online`, not yet probed, behaves as not online). The DXMT fetch reads it; offline, a
     /// tool is not looked up.
     pub online: Arc<AtomicBool>,
+    /// When the online monitor first reported (`clock` ms; 0 until it has). Its first report is the
+    /// `check-online` it starts in, sent before its first probe round has answered, so for
+    /// [`MONITOR_FIRST_ROUND_MS`] after it "not online" means "not known yet", not "offline"
+    /// ([`EngineCtx::known_offline`], 91.2-32).
+    monitor_first_report_ms: Arc<AtomicU64>,
     /// The running games of every bottle (D-16). In memory only: empty at construction.
     pub ledger: Ledger,
     /// The engine each running title launched with (D-07). In memory only: empty at construction.
@@ -255,6 +260,7 @@ impl EngineCtx {
             default_wine: Arc::new(|| None),
             crossover_bin_dir: Arc::new(|| Box::pin(async { None })),
             online: Arc::new(AtomicBool::new(false)),
+            monitor_first_report_ms: Arc::new(AtomicU64::new(0)),
             ledger: Ledger::new(),
             registry: Registry::new(),
             flights: PerGameFlights::new(),
@@ -351,9 +357,10 @@ impl EngineCtx {
         self.me.get().cloned()
     }
 
-    /// Sets the online answer this context starts with.
+    /// Sets the online answer this context starts with (a CLI run, a test). It is a known answer, not a
+    /// monitor report: no first-round window opens ([`EngineCtx::known_offline`]).
     pub fn with_online(self, online: bool) -> EngineCtx {
-        self.set_online(online);
+        self.online.store(online, Ordering::Release);
         self
     }
 
@@ -362,11 +369,42 @@ impl EngineCtx {
         self.online.load(Ordering::Acquire)
     }
 
-    /// Records the online monitor's answer (op `engine_set_online`).
+    /// Records the online monitor's answer (op `engine_set_online`). The first one opens the monitor's
+    /// first-round window ([`MONITOR_FIRST_ROUND_MS`]).
     pub fn set_online(&self, online: bool) {
+        let now = self.clock.now_ms().max(1);
+        let _ = self.monitor_first_report_ms.compare_exchange(
+            0,
+            now,
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        );
         self.online.store(online, Ordering::Release);
     }
+
+    /// Whether the app is known to be offline: not online, and not inside the online monitor's first
+    /// round. The monitor starts in `check-online` and reports it before its first probe has answered
+    /// (the probe answered 225 ms later on the v0.15.4 gate), so a check made in that window (the
+    /// library refresh the renderer asks for as it mounts) would read "offline" on every boot of an
+    /// online machine. Inside the window the answer is unknown, and a check that can ask the network
+    /// itself (the Epic status page) should (91.2-32). A context the monitor never reported to (a CLI
+    /// run, a test, [`EngineCtx::with_online`]) has no window.
+    pub fn known_offline(&self) -> bool {
+        if self.is_online() {
+            return false;
+        }
+        let first = self.monitor_first_report_ms.load(Ordering::Acquire);
+        if first == 0 {
+            return true;
+        }
+        self.clock.now_ms().saturating_sub(first) >= MONITOR_FIRST_ROUND_MS
+    }
 }
+
+/// How long the online monitor's first probe round may take after its first report: the TS monitor's own
+/// per-request bound (`online_monitor.ts`, `timeout: 10000`). After it, a `check-online` that has not
+/// turned `online` means the round failed and the app is offline.
+pub const MONITOR_FIRST_ROUND_MS: u64 = 10_000;
 
 #[cfg(test)]
 mod tests {
@@ -407,6 +445,64 @@ mod tests {
         }
     }
 
+    /// 91.2-32: the monitor reports `check-online` before its first probe has answered, and a check made then
+    /// (the library refresh the renderer asks for as it mounts) read "offline" on every boot of an online machine.
+    #[test]
+    fn not_online_is_unknown_inside_the_monitors_first_round_and_offline_after_it() {
+        let home = FakeHome::new("engine-ctx-");
+        let clock = Arc::new(FixedClock::new(5_000));
+        let ctx = EngineCtx::new(
+            Arc::new(StoreHost::new()),
+            clock.clone(),
+            Platform::Linux,
+            paths(&home),
+            Shutdown::new(),
+        );
+        // Never reported to: not online is offline.
+        assert!(ctx.known_offline());
+        // The monitor's first report (`check-online`) opens its first round: not known yet.
+        ctx.set_online(false);
+        assert!(!ctx.is_online());
+        assert!(!ctx.known_offline());
+        clock.advance(MONITOR_FIRST_ROUND_MS - 1);
+        assert!(!ctx.known_offline());
+        // A second report does not move the window's start.
+        ctx.set_online(false);
+        clock.advance(1);
+        assert!(
+            ctx.known_offline(),
+            "the round is over and it never answered online"
+        );
+        // Online, then back to `check-online` long after the first round: offline at once.
+        ctx.set_online(true);
+        assert!(!ctx.known_offline());
+        ctx.set_online(false);
+        assert!(ctx.known_offline());
+
+        // The round answers online inside the window: online.
+        let fresh = EngineCtx::new(
+            Arc::new(StoreHost::new()),
+            Arc::new(FixedClock::new(5_000)),
+            Platform::Linux,
+            paths(&home),
+            Shutdown::new(),
+        );
+        fresh.set_online(false);
+        fresh.set_online(true);
+        assert!(fresh.is_online() && !fresh.known_offline());
+
+        // A starting answer is a known one, not a monitor report: no window.
+        let cli = EngineCtx::new(
+            Arc::new(StoreHost::new()),
+            Arc::new(FixedClock::new(5_000)),
+            Platform::Linux,
+            paths(&home),
+            Shutdown::new(),
+        )
+        .with_online(false);
+        assert!(cli.known_offline());
+    }
+
     #[tokio::test]
     async fn new_fills_neutral_defaults() {
         let home = FakeHome::new("engine-ctx-");
@@ -417,8 +513,11 @@ mod tests {
         assert!((ctx.crossover_bin_dir)().await.is_none());
         // The monitor's first reading is "not yet probed", which behaves as not online.
         assert!(!ctx.is_online());
+        // A context the monitor never reported to is offline when not online: no window.
+        assert!(ctx.known_offline());
         ctx.set_online(true);
         assert!(ctx.is_online());
+        assert!(!ctx.known_offline());
         // NoDxvk installs nothing; the null emitter swallows a push; the empty catalog answers the
         // inline default.
         assert!(!ctx.dxvk.install_remove(request()).await);

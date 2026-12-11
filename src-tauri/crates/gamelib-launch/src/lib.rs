@@ -1270,6 +1270,108 @@ mod tests {
         }
     }
 
+    /// The Epic status page, up, counting the requests made to it.
+    #[derive(Default)]
+    struct CountingStatusPage(std::sync::atomic::AtomicUsize);
+
+    impl gamelib_engine::fetch::Fetch for CountingStatusPage {
+        fn get(
+            &self,
+            _req: gamelib_engine::fetch::FetchRequest,
+        ) -> gamelib_engine::fetch::FetchFuture<
+            '_,
+            Result<gamelib_engine::fetch::FetchResponse, gamelib_engine::fetch::FetchError>,
+        > {
+            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Box::pin(async {
+                Ok(gamelib_engine::fetch::FetchResponse {
+                    status: 200,
+                    headers: Vec::new(),
+                    body: br#"{"components":[{"name":"Epic Games Store","status":"operational"}]}"#
+                        .to_vec(),
+                })
+            })
+        }
+
+        fn download<'a>(
+            &'a self,
+            _req: gamelib_engine::fetch::FetchRequest,
+            _dest: &'a std::path::Path,
+            _progress: &'a (dyn Fn(gamelib_engine::fetch::Progress) + Send + Sync),
+            _cancel: tokio_util::sync::CancellationToken,
+        ) -> gamelib_engine::fetch::FetchFuture<
+            'a,
+            Result<gamelib_engine::fetch::DownloadOutcome, gamelib_engine::fetch::FetchError>,
+        > {
+            Box::pin(async { Err(gamelib_engine::fetch::FetchError::Io) })
+        }
+    }
+
+    /// 91.2-32 (the live gate's item 1 on v0.15.4): the monitor reports `check-online` before its first probe has
+    /// answered, and the Epic library refresh asked for as the renderer mounts ran then, so every boot of an online
+    /// machine logged `Epic is Offline right now` and skipped `legendary list`. Inside the first round the page is
+    /// asked; after it, a monitor that never answered online is offline with no request.
+    #[tokio::test]
+    async fn the_epic_op_asks_the_page_inside_the_monitors_first_round_and_not_after_it() {
+        let home = FakeHome::new("launch-lib-");
+        let base = ctx(&home);
+        let clock = Arc::new(gamelib_engine::testing::FixedClock::new(5_000));
+        let page = Arc::new(CountingStatusPage::default());
+        let root = home.root().to_path_buf();
+        let engine = Arc::new(
+            EngineCtx::new(
+                Arc::new(StoreHost::new()),
+                clock.clone(),
+                Platform::Linux,
+                EnginePaths {
+                    app_folder: root.clone(),
+                    user_data: root.clone(),
+                    tools_path: root.join("tools"),
+                    user_home: root.join("home"),
+                    temp: root.join("temp"),
+                },
+                Shutdown::new(),
+            )
+            .with_fetch(page.clone()),
+        );
+        let ctx = LaunchCtx::new(
+            engine.clone(),
+            base.knownfix.clone(),
+            base.wine.clone(),
+            base.info.clone(),
+        );
+
+        // The monitor's first report, `check-online`: the page is asked, and it says the store is up.
+        engine.set_online(false);
+        assert_eq!(
+            dispatch("launch_epic_service_offline", &[Value::Null], &ctx)
+                .await
+                .unwrap(),
+            json!(false)
+        );
+        assert_eq!(page.0.load(std::sync::atomic::Ordering::SeqCst), 1);
+
+        // The first round is over and it never answered online: offline, with no request.
+        clock.advance(gamelib_engine::ctx::MONITOR_FIRST_ROUND_MS);
+        assert_eq!(
+            dispatch("launch_epic_service_offline", &[Value::Null], &ctx)
+                .await
+                .unwrap(),
+            json!(true)
+        );
+        assert_eq!(page.0.load(std::sync::atomic::Ordering::SeqCst), 1);
+
+        // Online: the page is asked again.
+        engine.set_online(true);
+        assert_eq!(
+            dispatch("launch_epic_service_offline", &[Value::Null], &ctx)
+                .await
+                .unwrap(),
+            json!(false)
+        );
+        assert_eq!(page.0.load(std::sync::atomic::Ordering::SeqCst), 2);
+    }
+
     #[tokio::test]
     async fn the_window_raise_op_answers_null_and_is_a_no_op_off_macos() {
         let home = FakeHome::new("launch-lib-");
