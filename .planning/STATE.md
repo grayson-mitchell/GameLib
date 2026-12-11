@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "96.2"
 current_phase_name: Bridge launch session in Rust
 status: executing
-stopped_at: Completed 96.2-15-PLAN.md
-last_updated: "2026-12-10T23:53:35.597Z"
+stopped_at: Completed 96.2-16-PLAN.md
+last_updated: "2026-12-11T00:17:22.685Z"
 last_activity: 2026-12-11
 last_activity_desc: Phase 96.2 execution started
-state_head: d68fa7c5d494f7b58fe650057c765581076990ce
+state_head: 281592f79bdff35f2e5fa8ec99b4a0ef7044371d
 progress:
   total_phases: 37
   completed_phases: 26
   total_plans: 632
-  completed_plans: 617
+  completed_plans: 618
   percent: 70
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 96.2 (Bridge launch session in Rust) — EXECUTING
-Plan: 16 of 23
+Plan: 17 of 23
 Status: Ready to execute
 Last activity: 2026-12-11 — Phase 96.2 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 70%)
@@ -870,6 +870,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 96.2 P13 | 52 min | 3 tasks | 15 files |
 | Phase 96.2 P14 | 1h | 3 tasks | 9 files |
 | Phase 96.2 P15 | 25min | 3 tasks | 3 files |
+| Phase 96.2 P16 | 75min | 3 tasks | 19 files |
 
 ## Accumulated Context
 
@@ -2080,6 +2081,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 96.2]: 96.2-13: sidecar EOF stops the bridge helpers only and never ends a running bridged session (Q5); the steambridge exit drain, not EOF, ends games with GameLib (D-07)
 - [Phase 96.2]: 96.2-14: the session event reactions live in a per-launch table on SteamGameSessionState; a replaced launch's generation is a floor so a superseded session's late events are ignored; a new residue schedule shape holds the 97 files
 - [Phase 96.2]: 96.2-15: the launch payload builder takes withoutSteam args and overlay shim lines as parts that set their own arm flags; an absent, null or empty installRoot all send installRoot: null
+- [Phase 96.2]: 96.2-16: fireBridgeWineLaunch is the 97 head over one steambridge_launch call; the limited notice runs after the op answers (Q1 delta); selectLaunchEngine (Q3) and maybeNotifyBridgeLimited are retagged 97; the launch_flow recorder retired with its goldens KEPT
 
 ### Pending Todos
 
@@ -2533,8 +2535,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-10T23:53:19.858Z
-Stopped at: Completed 96.2-15-PLAN.md
+Last session: 2026-12-11T00:17:06.691Z
+Stopped at: Completed 96.2-16-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
