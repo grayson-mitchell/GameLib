@@ -1800,6 +1800,7 @@ Plans:
 - [x] 92-04-PLAN.md (the SC2 Discord-absent gate, `powershell_literal` made pub, D-10 confirmed at HEAD)
 - [x] 92-05-PLAN.md (the D-05 read-only gogdl capture arm: 10 real transcripts with OS twins, the library GETs and the leak gate)
 - [x] 92-06-PLAN.md (the GOG TS oracle harness and `golden/runner`: 33 cases over the gogdl subcommands and three host platforms)
+- [x] 92-07-PLAN.md (the D-05/D-03 gogdl lifecycle capture arm: real install, update, repair, interrupted and resumed installs, launch and comet, the uninstall layout, and synthetic save-sync, 60 transcripts with twins)
 - [x] 92-08-PLAN.md (`golden/auth`: 49 cases of the TS sign-in, credentials, session probe, user details and sign-out over the real auth transcripts)
 - [x] 92-09-PLAN.md (`golden/library`: 93 cases of the TS library refresh, D-11 clear races, installed overlay with the D-09 BEFORE-case, boot init, install info, updates and reads)
 - [x] 92-10-PLAN.md (`golden/launch` and `golden/hooks`: 56 cases of the TS `GOGGame.launch` argv, wine flags, comet, REDmod and setup-required, and 29 cases of each GOG op on the `launchManagerCall` wire)
