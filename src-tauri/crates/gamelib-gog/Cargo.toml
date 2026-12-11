@@ -57,6 +57,11 @@ testing = ["gamelib-launch/testing", "gamelib-info/testing", "gamelib-engine/tes
 # enables it, and the binary has `required-features`.
 harness = ["testing"]
 
+[[bin]]
+name = "gamelib-gog-stub"
+path = "src/bin/gogdl_stub.rs"
+required-features = ["harness"]
+
 [dev-dependencies]
 gamelib-gog = { path = ".", features = ["testing", "harness"] }
 gamelib-testutil = { path = "../gamelib-testutil" }

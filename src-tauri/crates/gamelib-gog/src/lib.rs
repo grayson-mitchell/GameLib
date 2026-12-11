@@ -14,7 +14,28 @@
 //! `gamelib-info`, `gamelib-wine`, `gamelib-knownfix`, `gamelib-log` and `gamelib-safety`; none of them ever depends
 //! on it (`cargo tree -i gamelib-gog` lists only the CLI).
 
+pub mod achievements;
+pub mod auth;
+pub mod boot;
+pub mod command;
 pub mod ctx;
+pub mod elevation;
+pub mod game;
+pub mod http;
+pub mod launch;
+pub mod library;
+pub mod mirror;
+pub mod parse;
+pub mod playtime;
+pub mod presence;
+pub mod progress_sink;
+pub mod redist;
+pub mod runner;
+pub mod saves;
+pub mod setup;
+pub mod stores;
+#[cfg(feature = "testing")]
+pub mod testing;
 
 use ctx::GogCtx;
 use serde::de::DeserializeOwned;
@@ -46,7 +67,16 @@ pub struct OpSlice {
 }
 
 /// Every op slice, sorted by module name. A plan adds no entry here: the eight modules are listed once, in 92-03.
-pub const SLICES: &[OpSlice] = &[];
+pub const SLICES: &[OpSlice] = &[
+    auth::SLICE,
+    boot::SLICE,
+    game::SLICE,
+    launch::SLICE,
+    library::SLICE,
+    presence::SLICE,
+    saves::SLICE,
+    setup::SLICE,
+];
 
 fn union(pick: impl Fn(&OpSlice) -> &'static [&'static str]) -> Vec<&'static str> {
     let mut all: Vec<&'static str> = SLICES
