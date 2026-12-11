@@ -852,6 +852,39 @@ mod tests {
         assert!(run_setup(&rig_empty, args(Some("GameLib"), None)).done);
     }
 
+    /// G-96.3-2 / WR-01: the bottles folder is on a case-insensitive volume, so `gamelib` is the shared `GameLib` folder.
+    #[test]
+    fn the_shared_bottle_is_refused_whatever_the_case_of_its_name() {
+        let refused =
+            ProvisionAnswer::failed("Refusing to provision Steam into the shared Wine bottle.");
+        for (shared, requested) in [("GameLib", "gamelib"), (" gamelib ", "GAMELIB")] {
+            let rig_shared = rig(json!({ "wineCrossoverBottle": shared }), Vec::new(), false);
+            assert_eq!(
+                run_setup(&rig_shared, args(Some(requested), None)),
+                refused,
+                "{shared:?} vs {requested:?}"
+            );
+            assert!(
+                rig_shared.journal.lines().is_empty(),
+                "{requested:?}: nothing happened"
+            );
+            assert!(
+                locked(&rig_shared.wine.specs).is_empty(),
+                "{requested:?}: nothing spawned"
+            );
+        }
+        // A different bottle is not refused by this rule.
+        let rig_other = rig(
+            json!({ "wineCrossoverBottle": "GameLib" }),
+            Vec::new(),
+            false,
+        );
+        assert_ne!(
+            run_setup(&rig_other, args(Some("GameLibSteam"), None)),
+            refused
+        );
+    }
+
     #[test]
     fn a_wine_version_that_is_not_a_detected_engine_is_refused_and_stores_nothing() {
         let rig = rig(cx_global(), vec!["/other/wine".to_string()], false);
