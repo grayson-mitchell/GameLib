@@ -20,20 +20,7 @@ const asyncTable: FixtureTable<typeof steamAuthAsyncArgs> = {
     valid: [['570']],
     invalid: [['abc'], [570], [''], ['12345678901']]
   },
-  steamBottleProvision: {
-    valid: [
-      [],
-      [{}],
-      [{ bottleName: 'GameLibSteam', wineVersion: engine }],
-      [{ bottleName: 'GameLibSteam' }]
-    ],
-    invalid: [
-      [{ bottleName: '' }],
-      [{ wineVersion: { bin: '/x' } }],
-      [{ extra: 1 }],
-      ['bottle']
-    ]
-  },
+  // 96.3-09: steamBottleProvision went native (the `steamlaunch` slice); its vectors live in nativeChannels.json.
   isSteamBottleProvisioned: { valid: [[]], invalid: [['x']] },
   steamBottleStatus: { valid: [[]], invalid: [['x']] },
   // 90.2-22: isSteamBottleEligible and getSteamBridgeRoute went native (the `steamlaunch` slice); their vectors live

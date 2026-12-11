@@ -116,7 +116,6 @@ import {
   managerDepsFromServices,
   type ManagerDepsSource
 } from '../services/managerDeps'
-import { provisionBottle } from '../storeManagers/steam/provisionBottle'
 import { getSteamInstallSize } from '../storeManagers/steam/gameRequirements'
 import { DEFAULT_STEAM_BOTTLE_NAME } from '../storeManagers/steam/constants'
 import {
@@ -154,15 +153,8 @@ export function registerSteamAuthFlows(deps: SteamAuthFlowDeps): void {
   )
 
   // ── macOS CrossOver bottle trio (REQ-34.4-03, main.ts:946-953) ────────────
-  deps.ipc.handle(
-    'steamBottleProvision',
-    async (_event: unknown, ...args: unknown[]) => {
-      return provisionBottle(
-        managerDeps(),
-        args[0] as Parameters<typeof provisionBottle>[1]
-      )
-    }
-  )
+  // Phase 96.3 (96.3-09, STM-04): `steamBottleProvision` is a native invoke of the Rust `steamlaunch` slice
+  // (`nativeChannels.json`, `steamlaunch_dispatch.rs`), so the sidecar registers no handler for it.
 
   deps.ipc.handle('isSteamBottleProvisioned', async () => {
     return deps.steamBottle.isSteamBottleProvisioned()
@@ -185,47 +177,16 @@ export function registerSteamAuthFlows(deps: SteamAuthFlowDeps): void {
   // ── Phase 34.13 Plan 07 install-form channels (D-09/D-14/D-15,
   // main.ts's own mirrored addHandler pair) — both delegated to the shared
   // install-form seam imported below, the SAME import main.ts uses, so the
-  // two runtimes cannot drift. THESE TWO channels' payloads were passed
-  // through UNCAST — both seams take `unknown` by design, and casting here
-  // would defeat that guard at the type level. Phase 90.2 (90.2-22, D-06)
-  // moved the read, `isSteamBottleEligible`, to the Rust `steamlaunch` slice
-  // (its decode is strict and bounded), so `persistBottleWineVersion` is the
-  // one left here. (34.13 review WR-10: the read
-  // channel used to cast `args[0] as string` while this very comment
-  // claimed otherwise; the seam now carries the typeof guard so no cast is
-  // needed in either runtime.)
+  // two runtimes cannot drift. The payloads were passed through UNCAST —
+  // both seams take `unknown` by design, and casting here would defeat that
+  // guard at the type level. Phase 90.2 (90.2-22, D-06) moved the read,
+  // `isSteamBottleEligible`, to the Rust `steamlaunch` slice (its decode is
+  // strict and bounded), so `persistBottleWineVersion` is the one left here.
   //
-  // SCOPE OF THAT CLAIM — narrowed by 34.13 review A-05, which found this
-  // comment reading as though the whole FILE had adopted an uncast posture
-  // when only 2 of its 7 payload-carrying handlers have. The other five
-  // still cast, and each one's callee owns the guard that is missing. Phase
-  // 90 (90-15) moved three of them (`steamClientSetupRecheck`,
-  // `steamSubmitGuard`, `steamStartCredentials`) to Rust, whose decode is
-  // strict and bounded, so one is left:
-  //
-  //   steamBottleProvision     -> casts to `provisionBottle`'s parameter,
-  //                               which carries a `bottleName` and a
-  //                               `wineVersion` and is therefore the same
-  //                               category of untrusted payload as the
-  //                               install-form seam, with no validation
-  //
-  // The FIX for each is to push the guard down into its own seam (the shape
-  // WR-10 established), so the cast disappears from BOTH runtimes at once —
-  // `main.ts` carries the identical casts, and hardening only this file
-  // would create a real Electron/Tauri behaviour divergence, which is worse
-  // than the uniform gap.
-  //
-  // 34.13 review A-18: `getSteamInstallSize` HAS now been pushed down and is
-  // no longer in the list above — it takes `unknown` and carries its own
-  // `typeof` check (`steam/games.ts`), and it no longer interpolates the
-  // rejected value into its log line. The note that these seams "could not be
-  // edited in the pass that wrote this note" was already false at HEAD:
-  // `games.ts` was edited by the very next commit.
-  //
-  // The gate on this block (steamAuthFlows.test.ts) asserts the declared list
-  // and the actual casting handlers AGREE — it does NOT require any
-  // particular channel to keep casting, so closing one is a green change and
-  // only DRIFT between the comment and the code is red.
+  // Phase 96.3 (96.3-09) moved the last handler that cast its payload,
+  // `steamBottleProvision`, to Rust as well (and 90-15 moved three before
+  // it), so no handler in this file casts a payload any more. The gate on
+  // that (steamAuthFlows.test.ts) fails a handler that starts to.
   // ─────────────────────────────────────────────────────────────────────────
   deps.ipc.handle(
     'persistBottleWineVersion',

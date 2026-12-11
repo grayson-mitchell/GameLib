@@ -25,6 +25,7 @@
 
 use super::*;
 use gamelib_core::shutdown::global;
+use gamelib_steambridge::bottled::provision::{provision, ProvisionAnswer, ProvisionArgs};
 use gamelib_steamlaunch::ctx::{Installed, Production, ShellContexts, ShellPorts, ShellReaders};
 use gamelib_steamlaunch::ops::OpRegistry;
 use gamelib_steamlaunch::ports::{
@@ -32,7 +33,7 @@ use gamelib_steamlaunch::ports::{
     Opener as LaunchOpenerPort, SteamWindow, NOT_READY,
 };
 use gamelib_steamlaunch::route::{AuthLease, BottleMonitors, LeaseRelease};
-use serde_json::json;
+use serde_json::{json, Map};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -742,6 +743,173 @@ fn bridge_route_reply(
         choice,
     )
     .to_json()
+}
+
+// ---------------------------------------------------------------------------------------------
+// The bottled-Steam setup channels (96.3-09, STM-04): `steamBottleProvision`, `steamBottleStatus` and
+// `persistBottleWineVersion`, answered by the Rust bottled context alone (the sidecar registers none of them).
+// ---------------------------------------------------------------------------------------------
+
+/// The `WineInstallation` types (`WINE_INSTALLATION_TYPES`).
+const WINE_INSTALLATION_TYPES: [&str; 4] = ["wine", "proton", "crossover", "toolkit"];
+/// `nonEmptyString(256)`: a bottle name's cap, in UTF-16 units.
+const BOTTLE_NAME_MAX_UTF16: usize = 256;
+/// `z.string().max(1024)`: an engine's display name.
+const WINE_NAME_MAX_UTF16: usize = 1024;
+/// `nonEmptyString()` and `z.string().max(4096)`: an engine's `bin`, `lib`, `lib32` and `wineserver`.
+const WINE_PATH_MAX_UTF16: usize = 4096;
+
+/// Where a `WineInstallation` sits in a tuple, which names the path a refusal reports.
+#[derive(Clone, Copy)]
+enum WineAt {
+    /// The `wineVersion` member of the `steamBottleProvision` object.
+    ProvisionMember,
+}
+
+impl WineAt {
+    fn path(self, field: &str) -> &'static str {
+        match (self, field) {
+            (WineAt::ProvisionMember, "bin") => "0.wineVersion.bin",
+            (WineAt::ProvisionMember, "name") => "0.wineVersion.name",
+            (WineAt::ProvisionMember, "type") => "0.wineVersion.type",
+            (WineAt::ProvisionMember, "lib") => "0.wineVersion.lib",
+            (WineAt::ProvisionMember, "lib32") => "0.wineVersion.lib32",
+            (WineAt::ProvisionMember, "wineserver") => "0.wineVersion.wineserver",
+            (WineAt::ProvisionMember, _) => "0.wineVersion",
+        }
+    }
+}
+
+/// A fresh `WineInstallation` of the known members only, each only when it holds text (a `null` `lib` is dropped), so an
+/// unknown member of the renderer's object never rides along into the row or the engine hints. Called after validation.
+fn rebuilt_wine(map: &Map<String, Value>) -> Value {
+    let mut out = Map::new();
+    for key in ["bin", "name", "type", "lib", "lib32", "wineserver"] {
+        if let Some(Value::String(text)) = map.get(key) {
+            out.insert(key.to_string(), Value::String(text.clone()));
+        }
+    }
+    Value::Object(out)
+}
+
+/// `wineInstallationArg()` (the zod the sidecar ran on the provision's `wineVersion`): `bin` 1 to 4096 units, `name` up
+/// to 1024, `type` one of the four, and `lib`, `lib32` and `wineserver` text of up to 4096 units, `null` or absent. The
+/// zod was a loose object, so an unknown member passes the check; the rebuilt value drops it.
+fn decode_provision_wine(value: &Value) -> Result<Value, ArgRejection> {
+    let at = WineAt::ProvisionMember;
+    let Value::Object(map) = value else {
+        return Err((at.path(""), "invalid_type"));
+    };
+    match map.get("bin") {
+        Some(Value::String(text)) if text.is_empty() => return Err((at.path("bin"), "too_small")),
+        Some(Value::String(text)) if utf16_len(text) > WINE_PATH_MAX_UTF16 => {
+            return Err((at.path("bin"), "too_big"))
+        }
+        Some(Value::String(_)) => {}
+        _ => return Err((at.path("bin"), "invalid_type")),
+    }
+    match map.get("name") {
+        Some(Value::String(text)) if utf16_len(text) > WINE_NAME_MAX_UTF16 => {
+            return Err((at.path("name"), "too_big"))
+        }
+        Some(Value::String(_)) => {}
+        _ => return Err((at.path("name"), "invalid_type")),
+    }
+    match map.get("type") {
+        Some(Value::String(text)) if WINE_INSTALLATION_TYPES.contains(&text.as_str()) => {}
+        _ => return Err((at.path("type"), "invalid_value")),
+    }
+    for field in ["lib", "lib32", "wineserver"] {
+        match map.get(field) {
+            None | Some(Value::Null) => {}
+            Some(Value::String(text)) if utf16_len(text) > WINE_PATH_MAX_UTF16 => {
+                return Err((at.path(field), "too_big"))
+            }
+            Some(Value::String(_)) => {}
+            Some(_) => return Err((at.path(field), "invalid_type")),
+        }
+    }
+    Ok(rebuilt_wine(map))
+}
+
+/// The `steamBottleProvision` tuple, `[optionalArg(strictObject({ bottleName: nonEmptyString(256).optional(),
+/// wineVersion: wineInstallationArg().optional() }))]`: an absent or `null` argument is `{}`, an unknown member is
+/// refused, and the engine arrives rebuilt of its known members.
+fn decode_bottle_provision(args: &[Value]) -> Result<ProvisionArgs, ArgRejection> {
+    let first = match args {
+        [] | [Value::Null] => return Ok(ProvisionArgs::default()),
+        [first] => first,
+        _ => return Err(("(args)", "too_big")),
+    };
+    let Value::Object(map) = first else {
+        return Err(("0", "invalid_type"));
+    };
+    if map
+        .keys()
+        .any(|key| key != "bottleName" && key != "wineVersion")
+    {
+        return Err(("0", "unrecognized_keys"));
+    }
+    let bottle_name = match map.get("bottleName") {
+        None => None,
+        Some(Value::String(text)) if text.is_empty() => return Err(("0.bottleName", "too_small")),
+        Some(Value::String(text)) if utf16_len(text) > BOTTLE_NAME_MAX_UTF16 => {
+            return Err(("0.bottleName", "too_big"))
+        }
+        Some(Value::String(text)) => Some(text.clone()),
+        Some(_) => return Err(("0.bottleName", "invalid_type")),
+    };
+    let wine_version = match map.get("wineVersion") {
+        None => None,
+        Some(wine) => Some(decode_provision_wine(wine)?),
+    };
+    Ok(ProvisionArgs {
+        bottle_name,
+        wine_version,
+    })
+}
+
+/// A refusal word as the provision answers one: `{ status: 'error', error }`.
+fn bottled_error_answer(word: &str) -> ProvisionAnswer {
+    ProvisionAnswer {
+        done: false,
+        error: Some(word.to_string()),
+        error_code: None,
+    }
+}
+
+/// Runs the setup as a task of the session runtime (all drivers: the installer fetch uses reqwest) and awaits it. Not
+/// `block_on` and not `spawn_blocking`: the setup's engine ops go to plain threads of their own inside it. A runtime that
+/// would not build or a task that panicked is a fixed word.
+async fn provision_on_session_runtime(args: ProvisionArgs) -> ProvisionAnswer {
+    let runtime = match gamelib_steambridge::session::runtime::runtime() {
+        Ok(runtime) => runtime,
+        Err(_) => return bottled_error_answer("steambridge:runtime-unavailable"),
+    };
+    match runtime.spawn(provision(args)).await {
+        Ok(answer) => answer,
+        Err(_) => bottled_error_answer("steambridge:provision-failed"),
+    }
+}
+
+/// The native `steamBottleProvision` handler (the setup screen's "Fall back to bottled Steam" and the Setup dialog):
+/// `bottled::provision::provision` over the installed contexts, `{ status, error?, errorCode? }`, the TypeScript's
+/// `ProvisionBottleResult` less `createdHere`. It answers `steambridge:not-ready` before the boot installed the contexts
+/// and `steambridge:shutting-down` once the quit began. A setup can run for minutes (the installer fetch, the engine's
+/// create); this channel has no ceiling of its own, and the registrant the setup holds bounds it at exit.
+pub(crate) fn steam_bottle_provision(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        const CHANNEL: &str = "steamBottleProvision";
+        let provision_args = decode_bottle_provision(&args)
+            .map_err(|(path, code)| invalid_args(CHANNEL, &[path], &[code]))?;
+        drop(args);
+        let answer = provision_on_session_runtime(provision_args).await;
+        shell_eprintln!(
+            "[shell] {CHANNEL}: {}",
+            if answer.done { "done" } else { "error" }
+        );
+        Ok(answer.to_json())
+    })
 }
 
 /// The install form's and the delete route's tuple, `[optionalArg(z.string().max(64))]`: absent or `null` is
@@ -2466,5 +2634,189 @@ mod tests {
         assert_eq!(before_boot.phase("206060"), None);
         assert!(ctx.registry.end_if_current("206060", generation).is_some());
         assert_eq!(monitors.phase("206060"), None, "an ended session is gone");
+    }
+
+    // ---- 96.3-09: the bottled-Steam setup's renderer channels ----
+
+    /// `steamBottleProvision`'s tuple: an absent or `null` argument is `{}`, a valid object keeps its name and its engine
+    /// rebuilt of the known members only, and every member the zod refused is refused with its path and code.
+    #[test]
+    fn steam_bottle_provision_decodes_the_zod_tuple_strictly() {
+        for args in [vec![], vec![Value::Null], vec![json!({})]] {
+            let decoded = decode_bottle_provision(&args).expect("an empty setup request");
+            assert_eq!(decoded.bottle_name, None);
+            assert!(decoded.wine_version.is_none());
+        }
+
+        let decoded = decode_bottle_provision(&[json!({
+            "bottleName": "MySteam",
+            "wineVersion": {
+                "bin": "/opt/cx/bin/wine",
+                "name": "CrossOver 24",
+                "type": "crossover",
+                "lib": null,
+                "wineserver": "/opt/cx/bin/wineserver",
+                "polluted": "yes"
+            }
+        })])
+        .expect("a valid request");
+        assert_eq!(decoded.bottle_name.as_deref(), Some("MySteam"));
+        assert_eq!(
+            decoded.wine_version,
+            Some(json!({
+                "bin": "/opt/cx/bin/wine",
+                "name": "CrossOver 24",
+                "type": "crossover",
+                "wineserver": "/opt/cx/bin/wineserver"
+            })),
+            "an unknown member and a null one do not ride along"
+        );
+
+        let refused = |args: Vec<Value>| decode_bottle_provision(&args).err();
+        assert_eq!(refused(vec![json!("x")]), Some(("0", "invalid_type")));
+        assert_eq!(refused(vec![json!([])]), Some(("0", "invalid_type")));
+        assert_eq!(
+            refused(vec![json!({ "bottleName": "a", "extra": 1 })]),
+            Some(("0", "unrecognized_keys"))
+        );
+        assert_eq!(
+            refused(vec![json!({ "bottleName": "" })]),
+            Some(("0.bottleName", "too_small"))
+        );
+        assert_eq!(
+            refused(vec![json!({ "bottleName": "n".repeat(257) })]),
+            Some(("0.bottleName", "too_big"))
+        );
+        assert!(refused(vec![json!({ "bottleName": "n".repeat(256) })]).is_none());
+        assert_eq!(
+            refused(vec![json!({ "bottleName": 7 })]),
+            Some(("0.bottleName", "invalid_type"))
+        );
+        assert_eq!(
+            refused(vec![json!({ "bottleName": null })]),
+            Some(("0.bottleName", "invalid_type"))
+        );
+        assert_eq!(
+            refused(vec![json!({ "wineVersion": null })]),
+            Some(("0.wineVersion", "invalid_type"))
+        );
+        assert_eq!(
+            refused(vec![json!({ "wineVersion": "crossover" })]),
+            Some(("0.wineVersion", "invalid_type"))
+        );
+        let wine = |extra: Value| {
+            let mut engine = json!({ "bin": "/x", "name": "X", "type": "crossover" });
+            for (key, value) in extra.as_object().expect("an object") {
+                engine[key] = value.clone();
+            }
+            vec![json!({ "wineVersion": engine })]
+        };
+        assert_eq!(
+            refused(vec![
+                json!({ "wineVersion": { "name": "X", "type": "crossover" } })
+            ]),
+            Some(("0.wineVersion.bin", "invalid_type"))
+        );
+        assert_eq!(
+            refused(wine(json!({ "bin": "" }))),
+            Some(("0.wineVersion.bin", "too_small"))
+        );
+        assert_eq!(
+            refused(wine(json!({ "bin": "b".repeat(4097) }))),
+            Some(("0.wineVersion.bin", "too_big"))
+        );
+        assert_eq!(
+            refused(wine(json!({ "name": "n".repeat(1025) }))),
+            Some(("0.wineVersion.name", "too_big"))
+        );
+        assert_eq!(
+            refused(wine(json!({ "type": "evil" }))),
+            Some(("0.wineVersion.type", "invalid_value"))
+        );
+        assert_eq!(
+            refused(wine(json!({ "lib32": 7 }))),
+            Some(("0.wineVersion.lib32", "invalid_type"))
+        );
+        assert_eq!(
+            refused(wine(json!({ "wineserver": "w".repeat(4097) }))),
+            Some(("0.wineVersion.wineserver", "too_big"))
+        );
+        assert_eq!(
+            refused(vec![json!({}), json!({})]),
+            Some(("(args)", "too_big"))
+        );
+    }
+
+    /// A refused argument never reaches the setup: the router's refusal names the channel, the path and the code.
+    #[test]
+    fn steam_bottle_provision_refuses_a_bad_argument_with_the_invalid_args_marker() {
+        assert_refused(
+            native(
+                steam_bottle_provision,
+                vec![json!({ "bottleName": "a", "extra": 1 })],
+            ),
+            "steamBottleProvision",
+            "0",
+            "unrecognized_keys",
+        );
+        assert_refused(
+            native(steam_bottle_provision, vec![json!({ "bottleName": "" })]),
+            "steamBottleProvision",
+            "0.bottleName",
+            "too_small",
+        );
+    }
+
+    /// Before the boot installed the contexts the setup answers `steambridge:not-ready`; installed over scripted no-op ports
+    /// a valid call reaches the setup and answers its JSON (an unsafe name is refused by the setup's own guard; the default
+    /// name with no CrossOver anywhere answers the `crossover-missing` code); once the quit began it answers
+    /// `steambridge:shutting-down`.
+    #[test]
+    fn steam_bottle_provision_answers_the_setups_json_over_the_installed_contexts() {
+        use gamelib_steambridge::bottled::BottledCtx;
+        use gamelib_steambridge::session::SessionCtx;
+
+        let _turn = crate::steambridge_dispatch::slot_turn();
+        gamelib_steambridge::session::reset_for_test();
+        gamelib_steambridge::bottled::reset_for_test();
+
+        assert_eq!(
+            native(steam_bottle_provision, vec![]),
+            Ok(json!({ "status": "error", "error": "steambridge:not-ready" })),
+            "before the boot"
+        );
+
+        let shutdown = Shutdown::new();
+        gamelib_steambridge::session::install_for_test(Arc::new(SessionCtx::new(shutdown.clone())));
+        gamelib_steambridge::bottled::install_for_test(Arc::new(BottledCtx::new(
+            shutdown.clone(),
+            PathBuf::from("/nonexistent-home"),
+        )));
+
+        let unsafe_name = native(steam_bottle_provision, vec![json!({ "bottleName": "a/b" })])
+            .expect("the setup answers");
+        assert_eq!(unsafe_name["status"], "error", "{unsafe_name}");
+        assert_eq!(
+            unsafe_name["error"], "Invalid bottle name: \"a/b\"",
+            "{unsafe_name}"
+        );
+
+        let no_crossover =
+            native(steam_bottle_provision, vec![json!({})]).expect("the setup answers");
+        assert_eq!(no_crossover["status"], "error", "{no_crossover}");
+        assert_eq!(
+            no_crossover["errorCode"], "crossover-missing",
+            "{no_crossover}"
+        );
+
+        shutdown.token().cancel();
+        assert_eq!(
+            native(steam_bottle_provision, vec![json!({})]),
+            Ok(json!({ "status": "error", "error": "steambridge:shutting-down" })),
+            "after the quit began"
+        );
+
+        gamelib_steambridge::session::reset_for_test();
+        gamelib_steambridge::bottled::reset_for_test();
     }
 }

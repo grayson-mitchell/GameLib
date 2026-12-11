@@ -1507,6 +1507,7 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "steamAdoptionOpenSteam",
     "steamAdoptionRestartNow",
     "steamAdoptionStatus",
+    "steamBottleProvision",
     "steamClientSetupRecheck",
     "steamClientSetupStart",
     "steamPollCredential",

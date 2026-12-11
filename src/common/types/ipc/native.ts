@@ -468,6 +468,20 @@ export interface NativeAsync {
     appId: string,
     windowsBuildChosen?: boolean | null
   ) => Promise<SteamBridgeRouteVerdict>
+  // Phase 96.3 (96.3-09, STM-04): the bottled-Steam setup, answered by the Rust `steamlaunch` slice over the bottled
+  // context (the setup runs on the session runtime and can outlast a minute). `options` is absent, `null` or strictly
+  // `{ bottleName?, wineVersion? }` (the zod tuple it replaced); a failure is a `status: 'error'` answer, never a
+  // rejection, and `errorCode` is set only for the one failure the setup screen reacts to.
+  steamBottleProvision: (
+    options?: {
+      bottleName?: string
+      wineVersion?: WineInstallation
+    } | null
+  ) => Promise<{
+    status: 'done' | 'error'
+    error?: string
+    errorCode?: 'crossover-missing'
+  }>
   // The install form's Steam targets and the delete route, the same slice (replies byte-equal to the TypeScript's).
   // `appName` is absent, `null` or at most 64 UTF-16 units; one that is not all digits answers the closed reply
   // (`[]`, `{ installAppRoute: false, libraries: [] }`, `{ gamelibDelete: false, delegated: false }`), and so does

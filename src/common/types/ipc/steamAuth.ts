@@ -4,7 +4,6 @@ import type { SteamBottleConfig, SteamBridgeRouteReason } from '../steam'
 
 import {
   nonEmptyString,
-  optionalArg,
   wineInstallationArg,
   type InvokeFns
 } from './schemaTypes'
@@ -47,16 +46,9 @@ void reasonListMatchesUnion
 // handler here.
 export const steamAuthAsyncArgs = {
   getSteamInstallSize: z.tuple([steamAppIdArg()]),
-  // Phase 17 (17-04): provisions the dedicated Steam CrossOver bottle. Bottled-Steam auth
-  // stays opaque (D-04).
-  steamBottleProvision: z.tuple([
-    optionalArg(
-      z.strictObject({
-        bottleName: nonEmptyString(256).optional(),
-        wineVersion: wineInstallationArg().optional()
-      })
-    )
-  ]),
+  // Phase 96.3 (96.3-09): `steamBottleProvision` (Phase 17, the dedicated Steam CrossOver bottle's setup) is a native
+  // `steamlaunch` channel (nativeChannels.json, typed in native.ts); the Rust shell decodes the strict object this tuple
+  // held and runs the setup, so it has no zod schema or sidecar handler here.
   isSteamBottleProvisioned: noArgs,
   steamBottleStatus: noArgs,
   // Phase 34.13 (34.13-07) / Phase 51 Plan 03: the bottle-eligibility verdict and the bridge-vs-bottle route verdict
@@ -77,11 +69,6 @@ export const steamAuthAsyncArgs = {
 
 interface SteamAuthAsyncReturns {
   getSteamInstallSize: Promise<string>
-  steamBottleProvision: Promise<{
-    status: 'done' | 'error'
-    error?: string
-    errorCode?: 'crossover-missing'
-  }>
   isSteamBottleProvisioned: Promise<boolean>
   steamBottleStatus: Promise<
     Pick<SteamBottleConfig, 'provisioned' | 'bottleName'>
