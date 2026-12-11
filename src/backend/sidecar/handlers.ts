@@ -85,7 +85,6 @@ import { registerLoginWindowSeam } from './loginSeamRegistration'
 import { registerOAuthLoginFlows } from './oauthLoginFlowRegistration'
 import { registerRunnerAuthFlows } from './runnerAuthFlowRegistration'
 import { registerEngineWineResolvers } from './engineWineResolvers'
-import { registerEngineDeadlineFired } from 'backend/enginewine/deadline'
 import { registerEngineSelectionView } from 'backend/enginewine/selectionView'
 import { registerBridgeSessionEvents } from 'backend/storeManagers/steam/bridge/bridgeSessionReactions'
 import { registerSteamLibraryMirror } from 'backend/storeManagers/steam/mirror/SteamLibraryMirror'
@@ -419,8 +418,6 @@ export function registerHandlers(deps: {
   registerSteamInstallProgressListener(ipc, () => ({
     appRuntime: deps.services.appRuntime
   }))
-  // A Steam bridge launch's deadline fired in Rust (87-54, D-17): the callback the bridge stored when it armed runs.
-  registerEngineDeadlineFired(ipc)
   // A bridged launch's session events from Rust (96.2-14, D-06): the DRM, overlay and without-Steam arms' reactions stay
   // TS until Phase 97. Read per frame: the session state is built at boot, after the handlers.
   registerBridgeSessionEvents(ipc, () => deps.services.steamSession.gameSession)

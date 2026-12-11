@@ -11,7 +11,6 @@ import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import { notify, showDialogBoxModalAuto } from 'backend/dialog/dialog'
 import { sendGameStatusUpdate } from 'backend/utils'
 import type { SteamBridgeVerdict } from '../stores'
-import { killBridgeBottleWineServer } from '../bridgeBottleLifecycle'
 import { getBridgeBottleSettings } from '../bridgeBottle'
 import type { CrossoverPreflight } from 'backend/enginewine/decision'
 import type { EngineSelection } from 'common/types/engine'
@@ -19,7 +18,6 @@ import {
   dropEngineSelection,
   setSteamEngineSelection
 } from '../engine/engineSync'
-import { engineSelectionView } from 'backend/enginewine/selectionView'
 import { formatDrmNoticeLine, type DrmStep } from './drm/steamclientLayerMode'
 import {
   markBridgeLimitedNoticeShown,
@@ -27,8 +25,6 @@ import {
 } from './bridgeVerdict'
 import { engineLabelForLog, drmStepNoticeText } from '../gameDrmLaunch'
 import type { SteamGameHandle } from '../router/steamGameHandle'
-import { steambridgeHelperStop } from '../session/bridgeShims'
-import { parseHelperStopReply } from '../session/bridgeReplies'
 import { showEngineDialog } from '../gameEngineDialogs'
 import {
   ensureBuiltInEngineForInstall,
@@ -528,54 +524,4 @@ export async function selectLaunchEngine(
     ok: true,
     settings: getBridgeBottleSettings(steamGame.deps, steamGame.appId)
   }
-}
-
-/**
- * Phase 59 (D-10/D-11): the launch deadline fired with no game process
- * seen. Stops the bottle with the running engine's own wineserver (before
- * the registry entry that names it is cleared), stops the helper, and tells
- * the user. No fallback retry, no markBridgeFailedThisSession, no
- * steamBridgeSetupRequired: a game that never appeared on CrossOver is not
- * evidence that the bridge is broken, and retrying on the built-in engine
- * would hide the problem the user needs to see.
- */
-export async function onBridgeLaunchDeadline(
-  steamGame: SteamGameHandle,
-  clearLaunchRecord: () => void,
-  armedSelection: EngineSelection | undefined
-): Promise<void> {
-  const { engineLogLabel } = await import('backend/enginewine/twin')
-  const { LAUNCH_DEADLINE_MS } = await import('common/types/engine')
-  // Phase 59 UAT (G5): the monitor's onStopped can clear the registry entry
-  // before the deadline fires, so fall back to the selection seen at arm time.
-  const sel = engineSelectionView.get(steamGame.appId) ?? armedSelection
-  logWarning(
-    `SteamGame: appId ${steamGame.appId} launch deadline fired (${sel ? engineLogLabel(sel) : 'engine=crossover'}); stopping the bottle`,
-    LogPrefix.Steam
-  )
-  steamGame.deps.steamLaunchRuntime.monitors.stopBottleProcessMonitor(
-    steamGame.appId
-  )
-  await killBridgeBottleWineServer(steamGame.deps, steamGame.appId, 15_000)
-  // A rejection reads as a no-op stop with one word logged (96-17), so the deadline path goes on.
-  await steambridgeHelperStop(steamGame.deps, {
-    appId: steamGame.appId
-  }).then(parseHelperStopReply, parseHelperStopReply)
-  clearLaunchRecord()
-  await dropEngineSelection(steamGame.deps, steamGame.appId)
-  sendLaunchDone(steamGame)
-  showEngineDialog(
-    steamGame,
-    i18next.t('gamelib:steam.engine.didntStart.title', "Game didn't start"),
-    i18next.t(
-      'gamelib:steam.engine.didntStart.body',
-      "{{title}} did not start within {{seconds}} seconds, so GameLib stopped it. Check the launch log (Settings > Logs) and this game's known fixes.",
-      {
-        title: steamGame.getGameInfo().title,
-        seconds: LAUNCH_DEADLINE_MS / 1000,
-        interpolation: { escapeValue: false }
-      }
-    ),
-    'didnt-start'
-  )
 }

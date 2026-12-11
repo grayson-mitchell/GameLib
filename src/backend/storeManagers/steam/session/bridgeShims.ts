@@ -6,7 +6,6 @@ import {
   RUST_STEAMBRIDGE_BOTTLE_SETTLE,
   RUST_STEAMBRIDGE_BOTTLE_STOP,
   RUST_STEAMBRIDGE_HELPER_HOSTING,
-  RUST_STEAMBRIDGE_HELPER_STOP,
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_INSTALL_FINISH,
   RUST_STEAMBRIDGE_LAUNCH,
@@ -43,13 +42,12 @@ type OpArgs<C extends RustInvokeChannel> = RustInvokeArgsOf<C>[0]
 
 /**
  * The stop family of one app's own per-game bridge bottle in Rust (96.1-06; `steambridge_bottle_stop`): the TS shapes
- * (`killBridgeBottleWineServer`, `endPerGameBridgeBottleSession` and `endPerGameBridgeBottleSessionWith`) ride one
+ * (`endPerGameBridgeBottleSession` and `endPerGameBridgeBottleSessionWith`) ride one
  * channel, told apart by `mode`, and answer `{ killed }`; `parseBottleKilledReply` narrows it. The `stop` mode answers
  * `{ status, error? }`; its one TS caller, `stopPerGameBridgeBottle`, left in 96.2-18 when the user's Stop became the
- * session's (`steambridge_session_stop`), so only the crate's own session reads it. Callers until their phases port:
- * `bridge/bridgeLaunchNotices.ts` (the deadline kill) in 96.2, and `bridge/drm/bottleProcesses.ts`,
- * `bridge/drm/drmLaunchSetup.ts` and `bridge/overlay/launchOverlay.ts` (the two end-of-session kills) in 97, which is why
- * the shim goes with 97.
+ * session's (`steambridge_session_stop`), so only the crate's own session reads it. Callers until 97 ports them:
+ * `bridge/drm/bottleProcesses.ts`, `bridge/drm/drmLaunchSetup.ts` and `bridge/overlay/launchOverlay.ts` (the two
+ * end-of-session kills), which is why the shim goes with 97.
  */
 export async function steambridgeBottleStop(
   rust: RustInvokeDeps,
@@ -202,18 +200,6 @@ export async function steambridgeVerify(
   args: OpArgs<typeof RUST_STEAMBRIDGE_VERIFY>
 ): Promise<unknown> {
   return rust.requestRustInvoke(RUST_STEAMBRIDGE_VERIFY, [args])
-}
-
-/**
- * Stops one app's native helper in Rust (96-17; `steambridge_helper_stop`). Answers `{ stopped }`, false for an app with
- * no helper; `parseHelperStopReply` narrows it. The fired launch deadline calls it until 96.4; the game-exit stop and the
- * user's Stop are the Rust session's.
- */
-export async function steambridgeHelperStop(
-  rust: RustInvokeDeps,
-  args: OpArgs<typeof RUST_STEAMBRIDGE_HELPER_STOP>
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMBRIDGE_HELPER_STOP, [args])
 }
 
 /**

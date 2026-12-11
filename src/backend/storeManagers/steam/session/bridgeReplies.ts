@@ -350,25 +350,6 @@ export function parseBridgeVerifyReply(raw: unknown): BridgeVerifyReply {
 }
 
 /**
- * Narrows `steambridge_helper_stop` (96-17): `{ stopped }` with a boolean. Any other shape, a rejection included, is
- * `{ stopped: false }`: a stop is a safe no-op, so an unreadable answer never fails the stop path. A rejection logs one
- * warning holding its category word only.
- */
-export function parseHelperStopReply(raw: unknown): { stopped: boolean } {
-  if (raw instanceof Error) {
-    logWarning(
-      `steambridge_helper_stop: rejected (${rejectionWord(raw)})`,
-      LogPrefix.Steam
-    )
-    return { stopped: false }
-  }
-  if (isObj(raw) && typeof raw.stopped === 'boolean') {
-    return { stopped: raw.stopped }
-  }
-  return { stopped: false }
-}
-
-/**
  * Narrows `steambridge_helper_hosting` (96-17, T-96-41, fail closed): `false` only for exactly `{ hosting: false }`.
  * Everything else, a rejection included, reads as hosting, so the quit dialog asks whenever Rust cannot say no helper is
  * hosting a game.

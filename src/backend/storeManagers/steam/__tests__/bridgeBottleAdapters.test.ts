@@ -1,7 +1,8 @@
 /**
- * The stop family's adapter contract (96.1-08, D-03): `killBridgeBottleWineServer`, `endPerGameBridgeBottleSession` and
- * `endPerGameBridgeBottleSessionWith` keep their names and signatures for their callers (`stopPerGameBridgeBottle` left in
- * 96.2-18, when the user's Stop became the Rust session's) and are thin adapters over `steambridge_bottle_stop`: each builds `bridgeBottleFacts(deps, appId)`, sends exactly one
+ * The stop family's adapter contract (96.1-08, D-03): `endPerGameBridgeBottleSession` and
+ * `endPerGameBridgeBottleSessionWith` keep their names and signatures for their callers (`killBridgeBottleWineServer` left in
+ * 96.2-20 with the fired launch deadline, and `stopPerGameBridgeBottle` in 96.2-18, when the user's Stop became the Rust
+ * session's) and are thin adapters over `steambridge_bottle_stop`: each builds `bridgeBottleFacts(deps, appId)`, sends exactly one
  * request and maps the reply, failing soft. The behaviour behind the channel (the guard, the wineserver choice, the reap)
  * is Rust's and is held by the `bottle_lifecycle` goldens `golden_bottle_lifecycle.rs` replays, not asserted here.
  *
@@ -27,7 +28,6 @@ import {
   discardNewBridgeBottle,
   endPerGameBridgeBottleSession,
   endPerGameBridgeBottleSessionWith,
-  killBridgeBottleWineServer,
   provisionBridgeBottle,
   type BottleLifecycleDeps
 } from '../bridgeBottleLifecycle'
@@ -90,30 +90,10 @@ afterEach(() => {
   engineSelectionView.reset()
 })
 
-describe('the three kill adapters (steambridge_bottle_stop, modes kill, end and end-with)', () => {
+describe('the two kill adapters (steambridge_bottle_stop, modes end and end-with)', () => {
   const BOTTLE = `GameLibSteamBridge-${APP}`
 
   const killed = () => ({ answer: () => ({ killed: true }) })
-
-  test('killBridgeBottleWineServer sends mode kill with the deadline and the facts, and answers true for { killed: true }', async () => {
-    const { deps, calls } = adapterDeps(killed())
-
-    expect(await killBridgeBottleWineServer(deps, APP, 15000)).toBe(true)
-
-    expect(calls).toEqual([
-      {
-        channel: RUST_STEAMBRIDGE_BOTTLE_STOP,
-        args: [
-          {
-            appId: APP,
-            mode: 'kill',
-            timeoutMs: 15000,
-            facts: bridgeBottleFacts(deps, APP)
-          }
-        ]
-      }
-    ])
-  })
 
   test('endPerGameBridgeBottleSession sends mode end with the bottle, the bound and the engine hint', async () => {
     const { deps, calls } = adapterDeps(killed())
@@ -197,10 +177,6 @@ describe('the three kill adapters (steambridge_bottle_stop, modes kill, end and 
   const callKill: Array<
     readonly [string, (deps: BottleLifecycleDeps) => Promise<boolean>]
   > = [
-    [
-      'killBridgeBottleWineServer',
-      (d) => killBridgeBottleWineServer(d, APP, 1)
-    ],
     [
       'endPerGameBridgeBottleSession',
       (d) => endPerGameBridgeBottleSession(d, APP, BOTTLE, 1)

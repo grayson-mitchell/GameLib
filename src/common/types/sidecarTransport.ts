@@ -1524,7 +1524,8 @@ export const RUST_WINDOWS_SHELL_FOLDER_READ =
  * in-memory and bounded.
  */
 /**
- * Phase 87 (87-54, D-17): a Steam bridge launch's deadline, reached through the shims in `enginewine/deadline.ts`.
+ * Phase 87 (87-54, D-17): a Steam bridge launch's deadline. The TS shims in `enginewine/deadline.ts` that reached it left in
+ * 96.2-20 and nothing in TS arms or cancels it now; the Rust side of the frame is 96.2-21's.
  * `engine_deadline_arm` takes `{key}` and arms the 180 s deadline of a bridge launch (no process watch: the bridge's own
  * monitor cancels it); when it fires Rust sends the sidecar `engineDeadlineFired {key, reason: 'no-game-process'}`, which
  * only Rust can send. `engine_deadline_cancel` takes `{key, reason}` (the closed `DeadlineCancelReason` set) and answers

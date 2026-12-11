@@ -170,12 +170,6 @@ const CASES: ReadonlyArray<{
     ]
   },
   {
-    name: 'steambridgeHelperStop',
-    call: (rust) => shims.steambridgeHelperStop(rust, { appId: '200510' }),
-    channel: 'steambridge_helper_stop',
-    args: [{ appId: '200510' }]
-  },
-  {
     name: 'steambridgeHelperHosting',
     call: (rust) => shims.steambridgeHelperHosting(rust),
     channel: 'steambridge_helper_hosting',
@@ -339,7 +333,6 @@ describe('parseResolveLaunchExeReply (95-01)', () => {
       'parseBridgeUpdateReply',
       'parseBridgeVerifyReply',
       'parseHelperHostingReply',
-      'parseHelperStopReply',
       'parseInstallFinishReply',
       'parseLaunchReply',
       'parseOtherSessionReply',
@@ -854,45 +847,6 @@ describe('parseBridgeVerifyReply (95.3-14)', () => {
     expect(
       replies.parseBridgeVerifyReply(new Error('failed at /Users/someone/x'))
     ).toEqual({ outcome: 'error', error: 'unknown', drmPrefetch: null })
-  })
-})
-
-describe('parseHelperStopReply (96-17)', () => {
-  let warn: jest.SpyInstance
-  beforeEach(() => {
-    warn = jest.spyOn(logger, 'logWarning').mockImplementation(() => undefined)
-  })
-  afterEach(() => {
-    warn.mockRestore()
-  })
-
-  it('logs one word for a rejection and nothing for a readable reply', () => {
-    replies.parseHelperStopReply({ stopped: false })
-    expect(warn).not.toHaveBeenCalled()
-    replies.parseHelperStopReply(new Error('steambridge:not-ready'))
-    expect(warn).toHaveBeenCalledTimes(1)
-    expect(JSON.stringify(warn.mock.calls)).toContain('steambridge:not-ready')
-    replies.parseHelperStopReply(new Error('/Users/someone/secret path'))
-    expect(JSON.stringify(warn.mock.calls[1])).not.toContain('/Users')
-  })
-
-  it('reads { stopped }', () => {
-    expect(replies.parseHelperStopReply({ stopped: true })).toEqual({
-      stopped: true
-    })
-    expect(replies.parseHelperStopReply({ stopped: false })).toEqual({
-      stopped: false
-    })
-  })
-
-  it.each([
-    ['a non-boolean stopped', { stopped: 1 }],
-    ['no stopped member', {}],
-    ['null', null],
-    ['an array', [{ stopped: true }]],
-    ['a rejection', new Error('steambridge:not-ready')]
-  ])('answers { stopped: false } on %s', (_label, raw) => {
-    expect(replies.parseHelperStopReply(raw)).toEqual({ stopped: false })
   })
 })
 

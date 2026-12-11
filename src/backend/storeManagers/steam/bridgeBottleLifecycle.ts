@@ -305,23 +305,6 @@ export async function endPerGameBridgeBottleSessionWith(
 }
 
 /**
- * Phase 59: stops this appId's per-game bottle with the wineserver of the
- * engine actually running it (Rust picks it from the facts). Refuses (false, no
- * spawn) when the per-game guard refuses. Never throws. Its last caller is
- * `bridge/bridgeLaunchNotices.ts` (96.2).
- */
-export async function killBridgeBottleWineServer(
-  deps: BottleLifecycleDeps,
-  appId: string,
-  timeoutMs: number
-): Promise<boolean> {
-  return sendBottleKill(deps, 'killBridgeBottleWineServer', appId, {
-    mode: 'kill',
-    timeoutMs
-  })
-}
-
-/**
  * Quick 261027-nd3: ends the wineserver session of this appId's OWN per-game
  * bridge bottle so a Wine driver change takes effect (and so the game starts a
  * fresh session). Per-game-only for the same reason as the per-game stop (Rust's, 96.2):
