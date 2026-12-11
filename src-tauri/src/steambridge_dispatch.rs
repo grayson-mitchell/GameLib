@@ -1098,6 +1098,156 @@ impl ProcessLister for ShellProcessLister {
     }
 }
 
+/// The row of the Steam account document, which also holds the Steam bottle's config (`bottleName`,
+/// `wineCrossoverBottle`, `wineVersion`, `provisioned`).
+const BOTTLE_CONFIG_ROW: &str = "steam_store/config";
+
+/// Where the bottled ports find the Steam config document at every call (opened on first use, never at boot).
+type BottleStoreLookup = Box<dyn Fn() -> Option<Arc<gamelib_store::host::Store>> + Send + Sync>;
+
+/// [`gamelib_steambridge::bottled::BottleConfig`] over the `steam_store/config` row (96.3-03), the shape of the steamsvc
+/// `ShellConfigPort`: a change applies with origin Rust, so the sidecar's mirror and the renderer hear it. The error
+/// words carry the store's error kind and never a path.
+struct ShellBottleConfig {
+    store: BottleStoreLookup,
+}
+
+impl gamelib_steambridge::bottled::BottleConfig for ShellBottleConfig {
+    fn get(&self, key: &str) -> Option<Value> {
+        (self.store)()?.get(key).map(|value| value.to_value())
+    }
+
+    fn set(&self, key: &str, value: Value) -> Result<(), String> {
+        let store =
+            (self.store)().ok_or_else(|| "steambridge:bottle-config-unavailable".to_string())?;
+        store
+            .set(key, gamelib_store::json::Json::from(value))
+            .map_err(|e| format!("steambridge:bottle-config-set:{}", e.kind()))
+    }
+}
+
+/// [`gamelib_steambridge::bottled::BottledLibrary`] over the owner's library entry: `install.install_path`, the way
+/// [`gamelib_steambridge::prod::OwnerSessionLibrary`] reads the title. `entry` answers the entry as JSON.
+struct ShellBottledLibrary {
+    entry: Box<dyn Fn(&str) -> Option<Value> + Send + Sync>,
+}
+
+impl ShellBottledLibrary {
+    fn production() -> ShellBottledLibrary {
+        ShellBottledLibrary {
+            entry: Box::new(|app_id| {
+                gamelib_steamlib::dispatch::facade::current()?
+                    .get(app_id)
+                    .map(|entry| entry.to_value())
+            }),
+        }
+    }
+}
+
+impl gamelib_steambridge::bottled::BottledLibrary for ShellBottledLibrary {
+    fn install_path(&self, app_id: &str) -> Option<String> {
+        (self.entry)(app_id)?
+            .get("install")?
+            .get("install_path")?
+            .as_str()
+            .map(str::to_string)
+            .filter(|path| !path.is_empty())
+    }
+}
+
+/// What `getFactoryDefaults()` reads from process state the engine context does not carry (the same facts the Epic
+/// path reads). The Steam root is left unset: the bottle's wine launch reads `winePrefix`, `wineVersion` and the
+/// launch settings, none of which depends on it, and discovering it would be boot work for nothing.
+fn bottled_settings_facts() -> gamelib_engine::config::SettingsFacts {
+    gamelib_engine::config::SettingsFacts {
+        is_flatpak: std::env::var("FLATPAK_ID").is_ok_and(|value| !value.is_empty()),
+        steam_root_default: None,
+        program_files_x86: std::env::var("PROGRAMFILES(X86)").ok(),
+    }
+}
+
+/// [`gamelib_steambridge::bottled::GlobalSettings`] over the engine context's merged global settings
+/// (`GlobalConfig.getSettings()`). `Null` before the engine context exists.
+struct ShellGlobalSettings {
+    engine: EngineLookup,
+}
+
+impl gamelib_steambridge::bottled::GlobalSettings for ShellGlobalSettings {
+    fn settings(&self) -> Value {
+        match (self.engine)() {
+            Some(engine) => Value::Object(gamelib_engine::config::global_settings_merged(
+                &engine,
+                &bottled_settings_facts(),
+            )),
+            None => Value::Null,
+        }
+    }
+}
+
+/// [`gamelib_steambridge::bottled::CrossoverLocator`] over `engine_cx_resolve_bin_dir` with the hints (96.3-03), as the
+/// TypeScript `resolveCrossoverWine` built it: the `WineInstallation` of the located CrossOver, only when its `wine`
+/// exists. The engine op blocks on the engine's own runtime, so it runs on a plain OS thread (it answers
+/// `wrong-thread` inside a tokio runtime); the caller joins it, and the op is bounded by the engine.
+struct ShellCrossoverLocator {
+    resolve: Arc<dyn Fn(Vec<String>) -> Option<String> + Send + Sync>,
+}
+
+impl ShellCrossoverLocator {
+    fn production() -> ShellCrossoverLocator {
+        ShellCrossoverLocator {
+            resolve: Arc::new(|hints| {
+                let engine = engine_dispatch::engine_ctx().cloned()?;
+                match gamelib_engine::dispatch_sync(
+                    "engine_cx_resolve_bin_dir",
+                    &[json!({ "hintWineBins": hints })],
+                    &engine,
+                ) {
+                    Ok(Value::String(dir)) if !dir.is_empty() => Some(dir),
+                    _ => None,
+                }
+            }),
+        }
+    }
+}
+
+impl gamelib_steambridge::bottled::CrossoverLocator for ShellCrossoverLocator {
+    fn wine(&self, hints: &[String]) -> Option<Value> {
+        let resolve = Arc::clone(&self.resolve);
+        let hints = hints.to_vec();
+        let dir = std::thread::Builder::new()
+            .name("steambridge-cx-locate".to_string())
+            .spawn(move || resolve(hints))
+            .ok()?
+            .join()
+            .ok()??;
+        let bin = Path::new(&dir).join("wine");
+        if !bin.exists() {
+            return None;
+        }
+        Some(json!({
+            "bin": bin.to_string_lossy(),
+            "name": "CrossOver (Steam bottle runtime)",
+            "type": "crossover",
+            "wineserver": Path::new(&dir).join("wineserver").to_string_lossy(),
+        }))
+    }
+}
+
+/// The bottled context (96.3-03) over the production ports. Pure: the config document is opened on first use, no file
+/// is read, no task starts and no runtime is built (the engine op's runtime is the engine's own, on first use).
+fn bottled_ctx(home: &Path, user_data: &Path) -> gamelib_steambridge::bottled::BottledCtx {
+    let user_data = user_data.to_path_buf();
+    gamelib_steambridge::bottled::BottledCtx::new(global().clone(), home.to_path_buf())
+        .with_config(Arc::new(ShellBottleConfig {
+            store: Box::new(move || open_steam_store(&user_data, BOTTLE_CONFIG_ROW)),
+        }))
+        .with_library(Arc::new(ShellBottledLibrary::production()))
+        .with_global(Arc::new(ShellGlobalSettings {
+            engine: Box::new(|| engine_dispatch::engine_ctx().cloned()),
+        }))
+        .with_crossover(Arc::new(ShellCrossoverLocator::production()))
+}
+
 /// The session context (96.2-10) over `frontend` and the user's `home`. Pure: every port is a handle that does nothing
 /// until a launch uses it, no file is read, no task starts, no runtime is built (the session runtime is built on the
 /// first session task, never at boot) and nothing is spawned. The contexts the ports need (launch, engine, helper,
@@ -1197,6 +1347,17 @@ pub(crate) fn install_steambridge(app: &AppHandle, user_data: &Path) -> bool {
     shell_eprintln!(
         "[shell] steambridge session: {}",
         if session {
+            "context installed"
+        } else {
+            "context was already installed"
+        }
+    );
+    // 96.3-03: the bottled-Steam context over the production ports. Pure: nothing is read, started or built at install.
+    let bottled =
+        gamelib_steambridge::bottled::install(Arc::new(bottled_ctx(Path::new(&home), user_data)));
+    shell_eprintln!(
+        "[shell] steambridge bottled: {}",
+        if bottled {
             "context installed"
         } else {
             "context was already installed"
@@ -4168,6 +4329,133 @@ mod session_tests {
         assert!(gamelib_steambridge::session::install(ctx()));
         assert!(!gamelib_steambridge::session::install(ctx()));
         gamelib_steambridge::session::reset_for_test();
+    }
+
+    /// The boot installs the bottled context once (96.3-03); installing reads nothing, so a home that does not exist is fine,
+    /// and a second install keeps the first.
+    #[test]
+    fn steambridge_bottled_context_installs_once() {
+        let _turn = super::tests::turn();
+        gamelib_steambridge::bottled::reset_for_test();
+        let ctx = || {
+            Arc::new(bottled_ctx(
+                Path::new("/nonexistent-home"),
+                Path::new("/nonexistent-user-data"),
+            ))
+        };
+        assert!(gamelib_steambridge::bottled::install(ctx()));
+        assert!(!gamelib_steambridge::bottled::install(ctx()));
+        gamelib_steambridge::bottled::reset_for_test();
+    }
+
+    /// The Steam bottle row is read from, and written through, the `steam_store/config` document (96.3-03).
+    #[test]
+    fn steambridge_bottled_config_reads_and_writes_the_steam_store_row() {
+        use gamelib_steambridge::bottled::BottleConfig;
+        let home = FakeHome::new("gamelib-bottled-config-");
+        let user_data = home.root().join("userData");
+        std::fs::create_dir_all(user_data.join("steam_store")).expect("dir");
+        std::fs::write(
+            user_data.join("steam_store").join("config.json"),
+            br#"{"bottleName":"MyBottle","wineCrossoverBottle":"MyBottle"}"#,
+        )
+        .expect("config");
+        let host = Arc::new(StoreHost::new());
+        let lookup_host = Arc::clone(&host);
+        let lookup_dir = user_data.clone();
+        let port = ShellBottleConfig {
+            store: Box::new(move || {
+                let row = gamelib_store::table::row_for_key(BOTTLE_CONFIG_ROW)?;
+                let name = row.name.as_deref()?;
+                let path = lookup_dir.join(&row.dir).join(format!("{name}.json"));
+                lookup_host.open_row(row, path).ok()
+            }),
+        };
+        assert_eq!(port.get("bottleName"), Some(json!("MyBottle")));
+        assert_eq!(port.get("wineVersion"), None);
+        let wine = json!({ "bin": "/cx/wine", "name": "CX", "type": "crossover" });
+        port.set("wineVersion", wine.clone()).expect("set");
+        assert_eq!(port.get("wineVersion"), Some(wine));
+        // A row that cannot be opened reads as none and refuses a write with a fixed word.
+        let none = ShellBottleConfig {
+            store: Box::new(|| None),
+        };
+        assert_eq!(none.get("bottleName"), None);
+        assert_eq!(
+            none.set("wineVersion", json!(1)),
+            Err("steambridge:bottle-config-unavailable".to_string())
+        );
+    }
+
+    /// The install path comes from the owner's library entry (`install.install_path`), and an entry without one is none.
+    #[test]
+    fn steambridge_bottled_library_resolves_the_install_path_from_the_owner_entry() {
+        use gamelib_steambridge::bottled::BottledLibrary;
+        let library = ShellBottledLibrary {
+            entry: Box::new(|app_id| match app_id {
+                "200510" => Some(json!({ "install": { "install_path": "/steam/XCOM" } })),
+                "200511" => Some(json!({ "install": { "install_path": "" } })),
+                "200512" => Some(json!({ "install": {} })),
+                _ => None,
+            }),
+        };
+        assert_eq!(
+            library.install_path("200510").as_deref(),
+            Some("/steam/XCOM")
+        );
+        assert_eq!(library.install_path("200511"), None);
+        assert_eq!(library.install_path("200512"), None);
+        assert_eq!(library.install_path("999"), None);
+        // No owner installed in a unit test: the production library knows no game.
+        assert_eq!(
+            ShellBottledLibrary::production().install_path("200510"),
+            None
+        );
+    }
+
+    /// The located CrossOver is a `WineInstallation` only when its `wine` exists, and the hints reach the lookup.
+    #[test]
+    fn steambridge_bottled_crossover_locator_builds_the_installation_only_for_an_existing_wine() {
+        use gamelib_steambridge::bottled::CrossoverLocator;
+        let home = FakeHome::new("gamelib-bottled-cx-");
+        let bin_dir = home.root().join("cx").join("bin");
+        std::fs::create_dir_all(&bin_dir).expect("dir");
+        let dir = bin_dir.to_string_lossy().into_owned();
+        let seen: Arc<Mutex<Vec<String>>> = Arc::default();
+        let recorded = Arc::clone(&seen);
+        let locator = ShellCrossoverLocator {
+            resolve: Arc::new(move |hints| {
+                recorded.lock().unwrap().extend(hints);
+                Some(dir.clone())
+            }),
+        };
+        // `wine` is not there yet.
+        assert_eq!(locator.wine(&["/hint/wine".to_string()]), None);
+        assert_eq!(*seen.lock().unwrap(), vec!["/hint/wine".to_string()]);
+        std::fs::write(bin_dir.join("wine"), b"").expect("wine");
+        let found = locator.wine(&[]).expect("found");
+        assert_eq!(found["type"], "crossover");
+        assert_eq!(found["name"], "CrossOver (Steam bottle runtime)");
+        assert_eq!(found["bin"], json!(bin_dir.join("wine").to_string_lossy()));
+        assert_eq!(
+            found["wineserver"],
+            json!(bin_dir.join("wineserver").to_string_lossy())
+        );
+        // An op that answers nothing locates nothing.
+        let nothing = ShellCrossoverLocator {
+            resolve: Arc::new(|_| None),
+        };
+        assert_eq!(nothing.wine(&[]), None);
+    }
+
+    /// With no engine context the global settings are none (never a panic).
+    #[test]
+    fn steambridge_bottled_global_settings_are_null_before_the_engine() {
+        use gamelib_steambridge::bottled::GlobalSettings;
+        let port = ShellGlobalSettings {
+            engine: Box::new(|| None),
+        };
+        assert_eq!(port.settings(), Value::Null);
     }
 
     /// Records what the engine's UI is asked for, in order.

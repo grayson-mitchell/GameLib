@@ -183,6 +183,17 @@ impl PlayTerminals for Terminals {
             DirectLaunchOutcome::Started
         }
     }
+
+    fn bottled_steam(&self, _ctx: &LaunchCtx, app_id: &str) -> Result<bool, String> {
+        // The TS oracle handed a bottled-Steam route on; 96.3-03 runs it in Rust, so no recording scripts it. Only the
+        // tests below script `handOffs.bottled` (a boolean, or `"throw"`); anything else is not scripted.
+        self.record("bottled-steam", app_id);
+        match self.scripted("bottled") {
+            Some(Value::Bool(launched)) => Ok(*launched),
+            Some(Value::String(word)) if word == "throw" => Err("scripted: bottled failed".into()),
+            _ => Err("not-scripted".to_string()),
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -770,6 +781,86 @@ fn native_update_pending_asks_no_prompt() {
 fn bridge_route_hands_the_flight_on() {
     one("launch--bridge-route-stubbed");
     one("launch--bridge-update-gate-aborts");
+}
+
+/// 96.3-03 (D-04): a Play whose route answers `BottledSteam` runs the bottled launch inside its own flight and answers
+/// its boolean; nothing is handed to the TS. The case is the recorded "bottle not ready" one with the bottle ready: a
+/// Windows-native title on macOS, no bridge install, the CrossOver pre-flight healthy.
+fn bottled_play(hand_off: Value) -> (Result<PlayAnswer, String>, Vec<Value>) {
+    let (cases, _) = load_family_in(&golden_root(), "launch");
+    let mut case = cases
+        .iter()
+        .find(|c| c.case == "launch--bottle-not-ready-no-launch")
+        .expect("the not-ready case")
+        .clone();
+    case.seed.bridge["bottleReady"] = json!(true);
+    let world = Replay::new(&case);
+    let recorded = &case.steps[0].rust;
+    let call = |channel: &str, args: Value, reply: Value| RustCall {
+        channel: channel.to_string(),
+        args: vec![args],
+        reply,
+        reject: None,
+    };
+    let flight_end = |result: Value| {
+        call(
+            "launch_flight_end",
+            json!({ "flightId": "00000000000000000000000000000001", "result": result }),
+            json!(true),
+        )
+    };
+    let mut rust: Vec<RustCall> = recorded[..3].to_vec();
+    rust.push(call(
+        "engine_preflight_crossover",
+        json!({ "bottleName": "GameLibSteam", "hintWineBins": [] }),
+        json!({ "kind": "healthy" }),
+    ));
+    match hand_off {
+        Value::Bool(true) => {
+            rust.push(call(
+                "info_recent_add",
+                json!({ "appName": "900200", "title": "Oracle Game 900200", "runner": "steam" }),
+                Value::Null,
+            ));
+            rust.push(flight_end(json!(true)));
+        }
+        Value::Bool(false) => rust.push(flight_end(json!(false))),
+        _ => rust.push(flight_end(json!({ "rejected": true }))),
+    }
+    let mut step = case.steps[0].clone();
+    step.rust = rust;
+    // The recorded case ended in the setup request, which a ready bottle never sends.
+    step.emits.clear();
+    world.scripted.begin(&step);
+    let terminals = Terminals::new(&json!({ "bottled": hand_off }));
+    let host = world.host(&terminals);
+    let answer = play::play(&world.ctx, &host, "900200", None);
+    let seen = terminals.take();
+    if let Err(lines) = world.scripted.finish() {
+        panic!("{}", lines.join("\n"));
+    }
+    (answer, seen)
+}
+
+#[test]
+fn a_bottled_steam_route_runs_in_rust_and_answers_the_terminals_boolean() {
+    let called = vec![json!({ "name": "bottled-steam", "args": { "appId": "900200" } })];
+    let (answer, seen) = bottled_play(json!(true));
+    assert!(answer == Ok(PlayAnswer::Done(true)), "{answer:?}");
+    assert_eq!(seen, called);
+    let (answer, seen) = bottled_play(json!(false));
+    assert!(answer == Ok(PlayAnswer::Done(false)), "{answer:?}");
+    assert_eq!(seen, called);
+}
+
+#[test]
+fn a_failed_bottled_launch_fails_the_play_and_rejects_its_flight() {
+    let (answer, seen) = bottled_play(json!("throw"));
+    assert!(
+        answer == Err("scripted: bottled failed".to_string()),
+        "{answer:?}"
+    );
+    assert_eq!(seen.len(), 1);
 }
 
 /// The late-Steam-DRM fallback: a Play handed an adopted flight runs the Steam launch inside it, without
