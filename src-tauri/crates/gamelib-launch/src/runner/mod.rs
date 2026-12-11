@@ -14,7 +14,7 @@ pub mod stream;
 pub mod wine_command;
 pub mod wine_path;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
@@ -94,8 +94,9 @@ pub struct RunnerTables {
     pub(crate) aborts: Mutex<HashMap<String, Registered>>,
     pub(crate) tracked: Mutex<HashMap<(String, String), Registered>>,
     /// The abort ids an op holds for the whole of its work (`call_runner::claim_abort_id`), across the gap between
-    /// two of its runs. Only ever locked with `aborts` already held, or alone to give one back.
-    pub(crate) claims: Mutex<HashSet<String>>,
+    /// two of its runs, each with the ticket its claim took (a run of the holder's task registers under the id; any
+    /// other run under it does not, WR-01). Only ever locked with `aborts` already held, or alone to give one back.
+    pub(crate) claims: Mutex<HashMap<String, u64>>,
     /// Whether the PowerShell wrapper is used; probed once, on the first call.
     pub(crate) powershell: OnceLock<bool>,
     serial: AtomicU64,
@@ -114,7 +115,7 @@ impl RunnerTables {
             flights: Mutex::new(HashMap::new()),
             aborts: Mutex::new(HashMap::new()),
             tracked: Mutex::new(HashMap::new()),
-            claims: Mutex::new(HashSet::new()),
+            claims: Mutex::new(HashMap::new()),
             powershell: OnceLock::new(),
             serial: AtomicU64::new(0),
             events: None,

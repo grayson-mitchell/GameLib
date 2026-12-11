@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 use common::*;
 use gamelib_core::shutdown::{ExitBudget, Shutdown};
 use gamelib_engine::testing::UiEvent;
-use gamelib_launch::runner::call_runner::run_abort;
+use gamelib_launch::runner::call_runner::{run_abort, RunnerHost};
 use gamelib_legendary::testing::fixtures_root;
 use gamelib_legendary::{dispatch, library, stores};
 use serde_json::{json, Value};
@@ -308,6 +308,50 @@ async fn installs_of_two_apps_both_run() {
     for pid in pids {
         wait_for("a stub to end", Duration::from_secs(20), || !pid_alive(pid)).await;
     }
+}
+
+/// (c3) WR-01: a `legendary info` read for an app whose install is in flight (the game page asking for launch options
+/// after the six-hour cache expired) registers under a derived id, not the app name, so it never takes the install's
+/// abort entry. After the read has answered and given back what it registered, a cancel by the app name still ends the
+/// install.
+#[tokio::test]
+async fn an_info_read_during_an_install_leaves_the_install_cancellable_by_its_app_name() {
+    let (rig, _emitter, _ui) = Rig::wired(Shutdown::new());
+    prepared(&rig);
+    let case = held_install_case(rig.tmp.path());
+    let args = [install_args(&rig), rig.host(&case)];
+    let install = tokio::spawn({
+        let (ctx, args) = (rig.ctx.clone(), args.clone());
+        async move { dispatch("legendary_install", &args, &ctx).await }
+    });
+    wait_for("the install's stub", Duration::from_secs(30), || {
+        rig.spawn_count() >= 1
+    })
+    .await;
+    let install_pid = rig.spawned_pids()[0];
+
+    // The install has read its info already; the cache is empty again (it expired), so the game page's read spawns.
+    assert!(stores::clear(&rig.ctx, stores::INSTALL_INFO).is_ok());
+    assert!(library::cached_install_info(&rig.ctx, APP).is_none());
+    let read_host: RunnerHost =
+        serde_json::from_value(rig.host(&transcript("info-json-a65a0afe57db4cd1ae1d3f38e5c536a2")))
+            .unwrap();
+    let answer = library::get_install_info(&rig.ctx, &read_host, APP, "Windows").await;
+    assert!(answer.is_ok(), "the read failed: {answer:?}");
+    assert_eq!(rig.spawn_count(), 2, "the read did not spawn");
+
+    // The read is over and gave back only what it registered: the install is running and answers the app name.
+    assert!(pid_alive(install_pid), "the read ended the install");
+    assert!(!install.is_finished(), "the read ended the install");
+    assert!(
+        run_abort(&rig.ctx.launch, APP),
+        "the install has no abort entry left"
+    );
+    assert_eq!(install.await.unwrap(), Ok(json!({ "status": "abort" })));
+    wait_for("the install's stub to end", Duration::from_secs(20), || {
+        !pid_alive(install_pid)
+    })
+    .await;
 }
 
 /// (d) An install in flight when the shutdown begins holds its registrant, answers inside the drain bound of the one
