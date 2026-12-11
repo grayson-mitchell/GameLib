@@ -4,17 +4,17 @@ milestone: v0.11
 milestone_name: Node Sidecar Retirement
 current_phase: "96.3"
 current_phase_name: Bottled Steam fallback in Rust
-status: verifying
-stopped_at: Completed 96.3-20-PLAN.md
-last_updated: "2026-12-11T17:33:44.958Z"
+status: executing
+stopped_at: Completed 96.3-21-PLAN.md
+last_updated: "2026-12-11T18:07:19.172Z"
 last_activity: 2026-12-12
 last_activity_desc: Phase 96.3 execution started
-state_head: 5c5a12fd5669f497bd0eda6574a8eadfe009f945
+state_head: "0b888eb25eef09ba9e0ecb051ba843ed861162d3"
 progress:
   total_phases: 38
   completed_phases: 27
-  total_plans: 742
-  completed_plans: 707
+  total_plans: 743
+  completed_plans: 708
   percent: 71
 ---
 
@@ -77,8 +77,8 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 96.3 (Bottled Steam fallback in Rust) — EXECUTING
-Plan: 20 of 20
-Status: Phase complete — ready for verification
+Plan: 21 of 21
+Status: Executing Phase 96.3
 Last activity: 2026-12-12 — Phase 96.3 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 71%)
 
@@ -958,6 +958,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 96.3 P18 | ~55min | 2 tasks | 20 files |
 | Phase 96.3 P19 | ~75min | 3 tasks | 9 files |
 | Phase 96.3 P20 | 70 min | 2 tasks | 5 files |
+| Phase 96.3 P21 | 15min | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -2275,6 +2276,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 96.3]: 96.3-19: the backend-files floor (383) is left red at 378 after 96.3's seven deletions; the plan bars lowering a census floor, so it is the operator's call
 - [Phase 96.3]: 96.3-20: steamBottleStatus derives provisioned from facts::is_ready or a stored true and heals the row once (never false); the heal lives in the shell handler so bottled::facts stays pure
 - [Phase 96.3]: 96.3-20: CR-01 shared-bottle refusal compares with eq_ignore_ascii_case (ASCII only), matching PD-10; non-ASCII folding accepted as T-96.3-48
+- [Phase 96.3]: 96.3-21: steamBottleStatus answers provisioned from facts::is_ready alone; the stored flag stays only the heal marker (G-96.3-4 / WR-07)
 
 ### Pending Todos
 
@@ -2733,8 +2735,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-11T17:33:26.409Z
-Stopped at: Completed 96.3-20-PLAN.md
+Last session: 2026-12-11T18:07:01.213Z
+Stopped at: Completed 96.3-21-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
