@@ -2370,6 +2370,7 @@ Plans:
 **Success Criteria** (what must be TRUE):
   1. Every title the census reports as bridge-verified at gate time (HELLO plus clean game Steam-init log) is relaunched live and is still verified, plus a Stop, a quit during a run and two concurrent games (live gate, D-08); the quit during a run observes that no `wineserver`, `winedevice`, game process or helper of the bridged session survives GameLib's exit (96.2's quit stop signals stamped pids and spawns nothing; 96.2 plan-time decision Q8, 96.2-RESEARCH A2)
   2. The bridge launch and bottle TypeScript and their sidecar registrations and channels are deleted, and the port-complete gates' DELETED and FORBIDDEN lists are final; only the thin 97/98-tagged shims remain
+  3. The live gate also covers bottled Steam (96.3 OD-C, operator decision 2026-12-11). XCOM (200510, CEG) relaunches through bottled Steam to `playing` and `done`. The Setup dialog on the already-provisioned `GameLibSteam` bottle short-circuits with no reinstall. Stop terminates the bottled game's own pids while `steam.exe` and the wineserver keep running (OD-B). A GameLib quit with a bottled game running is observed and recorded (OD-D). Uninstalling a real install, or a fresh provision, is an owed item that needs the operator's consent.
 
 **Plans:** 0 plans
 
