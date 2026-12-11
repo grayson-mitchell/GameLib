@@ -27,10 +27,9 @@
   animation: noticeStackSlotOpen 200ms cubic-bezier(0.4, 0, 0.2, 1) both;
 
   // Stays correct because SteamEngineLaunchNotice returns a fragment (no DOM
-  // node) or null, so its slots and the Humble slot are all direct children of
-  // .noticeStack: when Steam renders nothing the Humble slot is the first
-  // child and gets no top margin; when Steam slots are present the Humble slot
-  // is not first and gets --space-sm.
+  // node) or null, so its slots and the other notices' slots are all direct
+  // children of .noticeStack: whichever slot is first gets no top margin, every
+  // later one gets --space-sm.
   &:not(:first-child) {
     margin-top: var(--space-sm);
   }

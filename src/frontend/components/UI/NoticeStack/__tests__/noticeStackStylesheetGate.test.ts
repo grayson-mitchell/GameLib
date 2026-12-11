@@ -58,12 +58,6 @@ const SLOTS: SlotEntry[] = [
     rootBase: 'steamEngineLaunchNotice'
   },
   {
-    name: 'HumbleExpiryToast',
-    tsx: `${UI}/HumbleExpiryToast/index.tsx`,
-    scss: `${UI}/HumbleExpiryToast/index.scss`,
-    rootBase: 'humbleExpiryToast'
-  },
-  {
     name: 'ReadOnlyStoresNotice',
     tsx: `${UI}/ReadOnlyStoresNotice/index.tsx`,
     scss: `${UI}/ReadOnlyStoresNotice/index.scss`,
@@ -282,7 +276,7 @@ describe('NoticeStack stylesheet gate (real sources)', () => {
     ).toBe(true)
 
     const selectors = new Set(parsed.flatMap((d) => d.selectors))
-    expect(selectors.has('.humbleExpiryToast')).toBe(true)
+    expect(selectors.has('.readOnlyStoresNotice')).toBe(true)
     expect(selectors.has('.noticeStackToast')).toBe(true)
     expect(selectors.has('.noticeStackSlot > div')).toBe(true)
   })
@@ -301,16 +295,16 @@ describe('NoticeStack stylesheet gate (real sources)', () => {
 })
 
 describe('NoticeStack stylesheet gate (derived specimens)', () => {
-  const humble = at(SLOTS, 1)
+  const readOnly = defined(SLOTS.find((s) => s.name === 'ReadOnlyStoresNotice'))
   const steam = at(SLOTS, 0)
 
-  it('flags position fixed + anchors reintroduced on the Humble toast root', () => {
+  it('flags position fixed + anchors reintroduced on a slot toast root (the read-only notice)', () => {
     const text = derive(
-      read(humble.scss),
-      '.humbleExpiryToast {',
+      read(readOnly.scss),
+      '.readOnlyStoresNotice {',
       '  position: fixed;\n  bottom: 0;\n  right: 0;'
     )
-    const v = violationsFor(humble.scss, 'slot', humble.rootBase, text)
+    const v = violationsFor(readOnly.scss, 'slot', readOnly.rootBase, text)
     const joined = v.join('\n')
     expect(joined).toContain('position: fixed')
     expect(joined).toContain('bottom: 0')
@@ -345,13 +339,13 @@ describe('NoticeStack stylesheet gate (derived specimens)', () => {
 
   it('ignores a trailing comment mentioning position: fixed', () => {
     const text = derive(
-      read(humble.scss),
-      '.humbleExpiryToast {',
+      read(readOnly.scss),
+      '.readOnlyStoresNotice {',
       '  align-items: center; // position: fixed'
     )
-    expect(violationsFor(humble.scss, 'slot', humble.rootBase, text)).toEqual(
-      []
-    )
+    expect(
+      violationsFor(readOnly.scss, 'slot', readOnly.rootBase, text)
+    ).toEqual([])
   })
 })
 
@@ -480,12 +474,14 @@ describe('NoticeStack stylesheet gate (shared icon, text and action)', () => {
     }
   )
 
-  it('self-test: a title rule nested in the real Humble root is flagged', () => {
-    const humble = defined(SLOTS.find((s) => s.name === 'HumbleExpiryToast'))
+  it('self-test: a title rule nested in the real read-only root is flagged', () => {
+    const readOnly = defined(
+      SLOTS.find((s) => s.name === 'ReadOnlyStoresNotice')
+    )
     const text = derive(
-      read(humble.scss),
-      '.humbleExpiryToast {',
-      '  .humbleExpiryToastTitle { color: var(--accent); }'
+      read(readOnly.scss),
+      '.readOnlyStoresNotice {',
+      '  .readOnlyStoresNoticeTitle { color: var(--accent); }'
     )
     expect(restylesSharedPart(text)).not.toEqual([])
   })

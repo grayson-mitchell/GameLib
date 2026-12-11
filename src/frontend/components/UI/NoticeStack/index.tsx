@@ -4,7 +4,6 @@ import SteamEngineLaunchNotice from 'frontend/components/UI/SteamEngineLaunchNot
 import ReadOnlyStoresNotice from 'frontend/components/UI/ReadOnlyStoresNotice'
 import ThemeSaveFailedNotice from 'frontend/components/UI/ThemeSaveFailedNotice'
 import RemovalRefusedNotice from 'frontend/components/UI/RemovalRefusedNotice'
-import HumbleExpiryToast from 'frontend/components/UI/HumbleExpiryToast'
 import './index.scss'
 
 // Sketch 006: every bottom-right notice lives in this ONE region; no notice
@@ -13,12 +12,13 @@ export default function NoticeStack({ children }: { children: ReactNode }) {
   return <div className="noticeStack">{children}</div>
 }
 
-// Steam first, Humble last: the Humble prompt sits nearest the corner and the
-// transient Steam notices appear and collapse above it without moving it. The
-// read-only stores notice (phase 68, data integrity) sits between them: above
-// the Humble prompt, below the transient Steam notices. The theme save-failure
-// notice (phase 64) follows it: also data that did not reach disk, also dismissed by hand. The
-// removal-refusal toasts (phase 82) come next: also something the user must acknowledge.
+// Steam first: the transient Steam notices appear and collapse above the rest.
+// The read-only stores notice (phase 68, data integrity) follows them, then the
+// theme save-failure notice (phase 64): also data that did not reach disk, also
+// dismissed by hand. The removal-refusal toasts (phase 82) come last: also
+// something the user must acknowledge. Quick 261212-9us removed the Humble
+// session-expired toast because the Library's signed-out banner already shows
+// an expired Humble sign-in.
 export function AppNoticeStack() {
   return (
     <NoticeStack>
@@ -26,7 +26,6 @@ export function AppNoticeStack() {
       <ReadOnlyStoresNotice />
       <ThemeSaveFailedNotice />
       <RemovalRefusedNotice />
-      <HumbleExpiryToast />
     </NoticeStack>
   )
 }
