@@ -7,7 +7,7 @@ files:
   - src-tauri/crates/gamelib-steamlaunch/tests/bottled_no_widening.rs
 severity: medium
 platform: any
-ready: human
+ready: code
 ---
 
 ## Problem
@@ -39,7 +39,16 @@ Whether to narrow `FailedThisSession` and `Win64NoShim`, and to what. Options to
 - narrow `Win64NoShim` to a bridge launch with its one-time notice (it already carries a notice reason);
 - narrow `FailedThisSession` to a retry through the bridge, or to a notice that offers the bottle.
 
-## Fix (after the decision)
+## Decision (2026-12-12, 96.3 UAT test 3)
+
+Narrow both, in a later phase (not a 96.3 gap):
+
+- `Win64NoShim` → launch through the bridge with its one-time notice.
+- `FailedThisSession` → a notice that offers the bottle (the user chooses), not an automatic reroute.
+
+Bottled Steam then remains only for `KnownBad` (CEG) and `UserForcedBottle`.
+
+## Fix
 
 Narrowing either reason changes route answers, so it re-records the route goldens
 (`crates/gamelib-steamlaunch/tests/fixtures/golden/route`, `golden_route`, `golden_install_route`) and changes
