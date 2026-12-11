@@ -37,7 +37,7 @@ import { isAbnormalOverlayExit } from './overlay/overlayPolicy'
  * helpers it calls (overlay, DRM, direct-launch) are the existing ones, unchanged; only their caller moves.
  *
  * What it is not: it handles no deadline, no stop and no 96.2 effect. Those are Rust's. The frame is not the retired
- * `engineDeadlineFired` path (SC2). A launch failure of a plain bridge launch is Rust's too (the session mark and the
+ * TS bridge deadline path (SC2). A launch failure of a plain bridge launch is Rust's too (the session mark and the
  * `steamBridgeSetupRequired` push); only the without-Steam and DRM notices are the residue's, and neither marks the app.
  *
  * Time: `atMs` on every event is milliseconds on the session's own clock, not wall time, so the windows here (the 15 s

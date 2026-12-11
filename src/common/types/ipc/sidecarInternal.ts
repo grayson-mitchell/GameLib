@@ -226,14 +226,6 @@ export const steamLibrarySnapshotReply = z.strictObject({
   updates: z.array(steamUpdateState).max(steamLibraryMax)
 })
 
-// Phase 87 (87-54, D-17): a Steam bridge launch's deadline passed in Rust with no game process seen; the sidecar's
-// bridge owner stops the bottle and shows its own dialog. `key` is the title's engine key (a Steam app id), `reason` the
-// one word Rust sends.
-const engineDeadlineFired = z.strictObject({
-  key: nonEmptyString(256),
-  reason: z.literal('no-game-process')
-})
-
 // Phase 96.2 (96.2-14, D-06): one session event of a Steam bridge launch whose arms (without-Steam, DRM, overlay) the TypeScript
 // residue still serves until Phase 97. Rust's session sends it one-way (95 D-03: Rust never calls TS); no deadline or stop
 // rides it. `generation` is the session's id (it grows per launch of the app) and `atMs` is milliseconds on the session's own
@@ -482,8 +474,6 @@ export const sidecarInternalSendArgs = {
   // Shell-originated, ack-less, ordered (90.1-20, Pitfall 1): a Rust Steam install's progress, re-emitted on the sidecar
   // bus for the stall watchdog. Never renderer-reachable.
   steamInstallProgress: z.tuple([steamInstallProgress]),
-  // Shell-originated: a Steam bridge launch's deadline fired in Rust (87-54). Never renderer-reachable.
-  engineDeadlineFired: z.tuple([engineDeadlineFired]),
   // Shell-originated, one-way (96.2-14, D-06): a bridge launch's session event, for the arms the residue serves until
   // Phase 97. Never renderer-reachable.
   steamBridgeSessionEvent: z.tuple([steamBridgeSessionEvent]),
@@ -509,7 +499,6 @@ export const sidecarInternalCallers = {
   steamSignInChanged: 'shell',
   humbleSignInChanged: 'shell',
   steamInstallProgress: 'shell',
-  engineDeadlineFired: 'shell',
   steamBridgeSessionEvent: 'shell',
   runnerOutput: 'shell',
   runnerSpawned: 'shell',

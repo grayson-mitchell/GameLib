@@ -465,17 +465,6 @@ const sendTable: FixtureTable<typeof sidecarInternalSendArgs> = {
       [installProgressFrame({}, { url: 'https://cdn/x' })]
     ]
   },
-  // 87-54: a Steam bridge launch's deadline fired in Rust with no game process seen
-  engineDeadlineFired: {
-    valid: [[{ key: '620', reason: 'no-game-process' }]],
-    invalid: [
-      [],
-      [{ key: '', reason: 'no-game-process' }],
-      [{ key: '620' }],
-      [{ key: '620', reason: 'other' }],
-      [{ key: '620', reason: 'no-game-process', extra: 1 }]
-    ]
-  },
   // 96.2-14: a bridge launch's session event, one-way from Rust's session (D-06, the arms 97 serves)
   steamBridgeSessionEvent: {
     valid: [
@@ -783,7 +772,7 @@ describe('sidecarInternal schemas', () => {
   runFixtureTable(sidecarInternalInvokeArgs, invokeTable)
   runFixtureTable(sidecarInternalSendArgs, sendTable)
 
-  it('registers the eighteen channels with the right kind and caller', () => {
+  it('registers the seventeen channels with the right kind and caller', () => {
     const shell = [
       'health',
       'trayResolveRunner',
@@ -797,7 +786,6 @@ describe('sidecarInternal schemas', () => {
       'steamSignInChanged',
       'humbleSignInChanged',
       'steamInstallProgress',
-      'engineDeadlineFired',
       'steamBridgeSessionEvent',
       'runnerOutput',
       'runnerSpawned',
@@ -821,9 +809,16 @@ describe('sidecarInternal schemas', () => {
     // 2026-12-08 (merge of phase 91 into main): 16 -> 17, legendaryProgress (91-19), the Rust Epic install
     // or update's progress frame.
     // 2026-12-11 (96.2-14): 17 -> 18, steamBridgeSessionEvent, the Rust bridge session's event for the arms 97 serves.
+    // 2026-12-11 (96.2-21): 18 -> 17, engineDeadlineFired, the fired bridge deadline's frame, is deleted (SC2).
     expect(
       Object.keys(sidecarInternalInvokeArgs).length +
         Object.keys(sidecarInternalSendArgs).length
-    ).toBe(18)
+    ).toBe(17)
+  })
+
+  it('has no channel for a fired bridge deadline (96.2-21, SC2): a send of it is refused, there is no schema to take it', () => {
+    expect('engineDeadlineFired' in sidecarInternalSendArgs).toBe(false)
+    expect('engineDeadlineFired' in sidecarInternalInvokeArgs).toBe(false)
+    expect(channelSchemas['engineDeadlineFired']).toBeUndefined()
   })
 })

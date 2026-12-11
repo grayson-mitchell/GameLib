@@ -423,6 +423,11 @@ const FORBIDDEN: readonly Forbidden[] = [
   },
   { name: 'steambridgeHelperStop', re: /\bsteambridgeHelperStop\b/ },
   { name: 'parseHelperStopReply', re: /\bparseHelperStopReply\b/ },
+  // 96.2-21 (SC2): the frame a fired bridge deadline used to send the sidecar, and its schema, tuple and origin in
+  // `sidecarInternal.ts`. Rust's `DeadlineKind::Bridge`, the two engine deadline ops and the frame are deleted; a fired
+  // deadline's effects are only the session's `Effect`. A copy would run them a second time in the sidecar. Word-bounded;
+  // `steamBridgeSessionEvent` (96.2-14) and every other frame never match.
+  { name: 'engineDeadlineFired', re: /\bengineDeadlineFired\b/ },
   // 96.1-08: the TS stop guard, the wineserver choice and its spawn helper (the stop family is Rust's `bottle::stop` behind
   // `steambridge_bottle_stop`; the four adapters in `bridgeBottleLifecycle.ts` send one request each). A copy would guard
   // and kill a bottle in TS beside the Rust op. Word-bounded, so the shim names and the adapters never match. No other

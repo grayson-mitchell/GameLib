@@ -127,8 +127,6 @@ describe('renderer channel allow-list', () => {
       'minimizeWindow',
       // 87-42 (T-87-41): Rust to sidecar only; the renderer cannot send it.
       'engineSelectionChanged',
-      // 87-54 (T-87-55): Rust to sidecar only; the renderer cannot fire a bridge deadline.
-      'engineDeadlineFired',
       // 96.2-14 (T-96.2-31): Rust to sidecar only; the renderer cannot forge a bridge session's event.
       'steamBridgeSessionEvent',
       // 88.2-15 (T-88.2-23): Rust to sidecar only; the renderer cannot pose as a runner's output.
@@ -147,14 +145,6 @@ describe('renderer channel allow-list', () => {
     expect(entry?.caller).toBe('shell')
     expect(allowed.has('engineSelectionChanged')).toBe(false)
     expect(preloadChannels().has('engineSelectionChanged')).toBe(false)
-  })
-
-  test('engineDeadlineFired is a shell-originated send channel the renderer cannot reach (T-87-55)', () => {
-    const entry = channelSchemas['engineDeadlineFired']
-    expect(entry?.kind).toBe('send')
-    expect(entry?.caller).toBe('shell')
-    expect(allowed.has('engineDeadlineFired')).toBe(false)
-    expect(preloadChannels().has('engineDeadlineFired')).toBe(false)
   })
 
   test('steamBridgeSessionEvent is a shell-originated send channel the renderer cannot reach (T-96.2-31)', () => {
