@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "96.3"
 current_phase_name: Bottled Steam fallback in Rust
 status: executing
-stopped_at: Completed 96.3-16-PLAN.md
-last_updated: "2026-12-11T15:08:44.995Z"
+stopped_at: Completed 96.3-17-PLAN.md
+last_updated: "2026-12-11T15:25:29.907Z"
 last_activity: 2026-12-11
 last_activity_desc: Phase 96.3 execution started
-state_head: 59c328a04fd58ffe68bc285e63ec6764373ebf25
+state_head: daf72c00040fce00fdad8aaddcbe4127a03224ea
 progress:
   total_phases: 38
   completed_phases: 27
   total_plans: 741
-  completed_plans: 703
+  completed_plans: 704
   percent: 71
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 96.3 (Bottled Steam fallback in Rust) — EXECUTING
-Plan: 17 of 19
+Plan: 18 of 19
 Status: Ready to execute
 Last activity: 2026-12-11 — Phase 96.3 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 71%)
@@ -954,6 +954,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 96.3 P14 | 15min | 1 tasks | 5 files |
 | Phase 96.3 P15 | 45min | 1 tasks | 33 files |
 | Phase 96.3 P16 | 35min | 1 tasks | 26 files |
+| Phase 96.3 P17 | 45min | 2 tasks | 18 files |
 
 ## Accumulated Context
 
@@ -2265,6 +2266,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 96.3]: 96.3-14: Stop and the live phase read Rust's session registry alone (LivePhaseDeps = RustInvokeDeps); the steamRouter test scripts a Rust phase reply instead of a TS monitor stub
 - [Phase 96.3]: 96.3-15: a gate floor or row count follows a deletion with a history line; bottledRig.ts lost its setup half with the provision recorder
 - [Phase 96.3]: 96.3-16: bottledRig.ts deleted whole, not shrunk: the facts and sweep recorders never imported it, so once the launch and monitor recorders went it had no importer; diPhaseGates census floors follow the deletions (380 to 378, 38 to 36)
+- [Phase 96.3]: 96.3-17: failUninstall is a module function of bridgeMaintenanceDriver.ts with no schedule row (the schedule checks exports); steaminstallInstall has no production caller left, its row says usedBy [] for 96.4
 
 ### Pending Todos
 
@@ -2723,8 +2725,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-11T15:08:05.793Z
-Stopped at: Completed 96.3-16-PLAN.md
+Last session: 2026-12-11T15:25:11.509Z
+Stopped at: Completed 96.3-17-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.

@@ -2357,7 +2357,7 @@ Plans:
   1. The bottled-Steam setup, install route, launch and uninstall run in Rust and match the TS goldens, with no widening of the route
   2. The bottled-Steam TypeScript scheduled for 96 is deleted or reduced to shims tagged with its last caller's phase
 
-**Plans:** 16/19 plans executed
+**Plans:** 17/19 plans executed
 
 Plans:
 **Wave 1**
@@ -2409,7 +2409,7 @@ Plans:
 - [x] 96.3-16-PLAN.md — The bottled launch and monitor TypeScript deleted; 97's two log helpers and the facts rig kept
 
 **Wave 17** *(blocked on Wave 16 completion)*
-- [ ] 96.3-17-PLAN.md — The bottled uninstall and install TypeScript deleted; the widening gate pins the bottled install and uninstall entry points; no TS channel can name either
+- [x] 96.3-17-PLAN.md — The bottled uninstall and install TypeScript deleted; the widening gate pins the bottled install and uninstall entry points; no TS channel can name either
 
 **Wave 18** *(blocked on Wave 17 completion)*
 - [ ] 96.3-18-PLAN.md — `bottle.ts` a pure-read twin with no facts delta; rows dated by last caller
