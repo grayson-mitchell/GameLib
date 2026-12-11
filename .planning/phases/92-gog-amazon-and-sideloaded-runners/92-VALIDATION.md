@@ -67,7 +67,7 @@ Filled in by the planner/executor per task. Requirement → test map from resear
 
 ## Wave 0 Requirements
 
-- [ ] `.planning/phases/92.1-amazon-and-sideloaded-runners/92.1-HUMAN-UAT.md` — eight items, written before any code (D-02)
+- [ ] `.planning/phases/92.2-amazon-and-sideloaded-runners/92.2-HUMAN-UAT.md` — eight items, written before any code (D-02, D-20)
 - [ ] Re-schedule table for the 51 `deletedBy: 92` rows + 92.1 support in three tests
 - [ ] `82-STATE-OWNERSHIP.md` amendment + `storeMirrorSchedule.test.ts`
 - [ ] `src/backend/testUtils/gogOracle/harness.ts` and the D-05 capture arm with redaction + identifier-leak test
@@ -81,7 +81,7 @@ Filled in by the planner/executor per task. Requirement → test map from resear
 
 | Behavior | Requirement | Why Manual | Test Instructions |
 |----------|-------------|------------|-------------------|
-| Operator round trip: sign in, library, install/update/repair/move/uninstall, launch, cloud saves | STO-02 | Live GOG account + signed build; the live proof is the 92.1 gate (D-02) | `92.1-HUMAN-UAT.md` items 1-5, 8 |
+| Operator round trip: sign in, library, install/update/repair/move/uninstall, launch, cloud saves | STO-02 | Live GOG account + signed build; the live proof is the 92.2 gate (D-02, D-20) | `92.2-HUMAN-UAT.md` items 1-5, 8 |
 
 ---
 
