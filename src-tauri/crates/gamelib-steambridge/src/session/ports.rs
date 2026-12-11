@@ -165,6 +165,23 @@ pub trait SessionDialogs: Send + Sync + 'static {
         body_key: &str,
         params: &Map<String, Value>,
     );
+
+    /// Shows the engine dialog `kind` whose title is `title` as plain text (the game's own title, the TypeScript's
+    /// `steamGame.getGameInfo().title`) and whose body is the catalogue copy `body_key`, rendered with `params` plus a
+    /// `reason` parameter that is the catalogue copy `reason_key` rendered first (96.3-03: the CrossOver-required
+    /// dialog, `gamelib:steam.engine.reason.*` inside `gamelib:steam.engine.crossoverRequired.bottled`). Best effort;
+    /// never blocks. A port that shows no titled dialog keeps the default, which shows nothing.
+    fn show_titled(
+        &self,
+        app_id: &str,
+        kind: &str,
+        title: &str,
+        body_key: &str,
+        reason_key: &str,
+        params: &Map<String, Value>,
+    ) {
+        let _ = (app_id, kind, title, body_key, reason_key, params);
+    }
 }
 
 /// The shared-redist pass as the launch runs it (96.1 carry-forward c, 96.2-08): the op's arguments in, its reply out. The
@@ -174,6 +191,22 @@ pub trait RedistRun: Send + Sync + 'static {
     /// Runs the pass for `args` (`{ appId, bottleSettings, allowLogon, wineserverBinDir? }`). `Err` carries the op's own
     /// fixed word; the launch goes on whatever it answers.
     fn run(&self, args: &Value) -> Result<Value, String>;
+}
+
+/// Which spawn class a wine launcher is started in (96.3-03, D-07, PD-02).
+///
+/// `Helper` (the bridged launcher) is a child GameLib runs for its own purposes: its own process group, a `ChildSet`
+/// entry and a reaper, so it stops with GameLib. `Game` is for what must outlive GameLib. The bottled launcher
+/// (`-applaunch`, which starts the bottle's `steam.exe` or hands the request to one already running, and through it the
+/// game) is `Game` on plan-time decision PD-02, which is PROVISIONAL: it rests on RESEARCH A1 (LOW confidence, never
+/// observed) that a GameLib quit does not end the TypeScript's bottled launch today. 96.4's OD-D quit observation
+/// (ROADMAP 96.4 SC3) confirms or flips it to `Helper`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WineSpawnClass {
+    /// Stops with GameLib (the bridged launcher, D-07).
+    Helper,
+    /// Outlives GameLib (the bottled launcher, PD-02).
+    Game,
 }
 
 /// What the wine launcher is started with: the game's `runWineCommand` call, as data (D-06). It derives no formatting
@@ -204,6 +237,9 @@ pub struct WineLaunchSpec {
     /// records it on the session as [`super::registry::PidKind::WineChild`], which is what lets a quit end exactly this
     /// process.
     pub pid_sink: PidSink,
+    /// The spawn class the launcher is started in: `Helper` for a bridged game, `Game` for the bottled launcher
+    /// (PD-02, provisional until 96.4's OD-D quit observation).
+    pub spawn_class: WineSpawnClass,
 }
 
 /// What a [`WineLaunchSpec`] hands the launcher's stamped pid to ([`WineLaunchSpec::pid_sink`]). Called from any thread;

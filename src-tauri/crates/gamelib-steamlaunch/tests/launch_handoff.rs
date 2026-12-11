@@ -1154,6 +1154,9 @@ impl PlayTerminals for Terminals {
         locked(&self.bottled).push(app_id.to_string());
         Err("not-scripted".to_string())
     }
+    fn crossover_required(&self, _ctx: &LaunchCtx, app_id: &str, _preflight: &Value) {
+        locked(&self.bottled).push(format!("crossover-required {app_id}"));
+    }
 }
 
 /// A Play host over the world with `answers` for the direct launch.

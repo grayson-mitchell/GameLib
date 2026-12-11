@@ -37,7 +37,7 @@ use gamelib_steambridge::prod::{
 use gamelib_steambridge::redist::RedistCtx;
 use gamelib_steambridge::session::ports::{
     PlaySessions, ProcessLister, RaiseTarget, SessionDeadline, SessionDialogs, SidecarFrames,
-    WindowRaiser, WineChild, WineExit, WineLaunch, WineLaunchSpec,
+    WindowRaiser, WineChild, WineExit, WineLaunch, WineLaunchSpec, WineSpawnClass,
 };
 use gamelib_steambridge::session::SessionCtx;
 use gamelib_steaminstall::ports::{Frontend, HelperRun, Opener};
@@ -832,9 +832,19 @@ impl ShellWineLaunch {
     }
 }
 
+/// The launch variant's spawn class of a session's [`WineSpawnClass`] (96.3-03, D-07, PD-02): the bridged launcher is
+/// a `Helper` (stops with GameLib), the bottled one a `Game` (outlives it; provisional until 96.4's OD-D quit
+/// observation).
+fn spawn_class_arg(class: WineSpawnClass) -> gamelib_launch::runner::call_runner::SpawnClassArg {
+    use gamelib_launch::runner::call_runner::SpawnClassArg;
+    match class {
+        WineSpawnClass::Helper => SpawnClassArg::Helper,
+        WineSpawnClass::Game => SpawnClassArg::Game,
+    }
+}
+
 impl WineLaunch for ShellWineLaunch {
     fn spawn(&self, spec: WineLaunchSpec) -> Result<WineChild, String> {
-        use gamelib_launch::runner::call_runner::SpawnClassArg;
         use gamelib_launch::runner::wine_command::{launch_wine_command, LaunchWineCommandArgs};
         use gamelib_wine::wine_cmd::command::WineCommandOptions;
 
@@ -844,6 +854,7 @@ impl WineLaunch for ShellWineLaunch {
         let wine_log = spec.wine_log.clone();
         let shim_lines = spec.forward_shim_trace;
         let pid_sink = spec.pid_sink.clone();
+        let spawn_class = spawn_class_arg(spec.spawn_class);
         let args = LaunchWineCommandArgs {
             stream_id: String::new(),
             game_settings: Some(spec.settings),
@@ -858,14 +869,15 @@ impl WineLaunch for ShellWineLaunch {
                 track_key: Some(format!("steambridge-{app_id}")),
                 ..WineCommandOptions::default()
             }),
-            start_folder: Some(spec.start_folder),
+            // The bottled launch has no start folder (the TypeScript passed none): an empty one is none, not "".
+            start_folder: Some(spec.start_folder).filter(|folder| !folder.is_empty()),
             skip_prefix_check: spec.skip_prefix_check,
             ignore_logging: false,
             resolve_on_exit: false,
             log_targets: Vec::new(),
             log_message_prefix: None,
             observe: false,
-            spawn_class: SpawnClassArg::Helper,
+            spawn_class,
         };
         let exit = gamelib_steambridge::session::runtime::spawn_joined(async move {
             let sink = Arc::new(WineOutput {
@@ -983,6 +995,11 @@ impl ShellSessionDialogs {
 
 /// The inline English default of a session copy key: what the catalogue answers when it lacks the key.
 fn session_copy_default(key: &str) -> &str {
+    use gamelib_steambridge::bottled::launch::{
+        CROSSOVER_REQUIRED_BODY_DEFAULT, CROSSOVER_REQUIRED_BODY_KEY, REASON_BROKEN_DEFAULT,
+        REASON_BROKEN_KEY, REASON_EXPIRED_DEFAULT, REASON_EXPIRED_KEY, REASON_MISSING_DEFAULT,
+        REASON_MISSING_KEY,
+    };
     use gamelib_steambridge::session::effects::{
         DIDNT_START_BODY_DEFAULT, DIDNT_START_BODY_KEY, DIDNT_START_TITLE_DEFAULT,
         DIDNT_START_TITLE_KEY, EXITED_BEFORE_START_BODY_DEFAULT, EXITED_BEFORE_START_BODY_KEY,
@@ -991,6 +1008,10 @@ fn session_copy_default(key: &str) -> &str {
         DIDNT_START_TITLE_KEY => DIDNT_START_TITLE_DEFAULT,
         DIDNT_START_BODY_KEY => DIDNT_START_BODY_DEFAULT,
         EXITED_BEFORE_START_BODY_KEY => EXITED_BEFORE_START_BODY_DEFAULT,
+        CROSSOVER_REQUIRED_BODY_KEY => CROSSOVER_REQUIRED_BODY_DEFAULT,
+        REASON_EXPIRED_KEY => REASON_EXPIRED_DEFAULT,
+        REASON_BROKEN_KEY => REASON_BROKEN_DEFAULT,
+        REASON_MISSING_KEY => REASON_MISSING_DEFAULT,
         other => other,
     }
 }
@@ -1017,6 +1038,38 @@ impl SessionDialogs for ShellSessionDialogs {
             &Notice {
                 key: app_id,
                 title: &title,
+                body: &body,
+                tag: kind,
+            },
+        );
+    }
+
+    /// The titled dialog of 96.3-03: `title` is the game's own title text, and the body is rendered with `reason` the
+    /// catalogue copy of `reason_key` (rendered first, plain text, params verbatim).
+    fn show_titled(
+        &self,
+        app_id: &str,
+        kind: &str,
+        title: &str,
+        body_key: &str,
+        reason_key: &str,
+        params: &serde_json::Map<String, Value>,
+    ) {
+        use gamelib_engine::launch::dialogs::{show_engine_dialog, Notice};
+        let Some(engine) = (self.engine)() else {
+            return;
+        };
+        let catalog = (self.catalog)().unwrap_or_default();
+        let none = serde_json::Map::new();
+        let reason = catalog.t_unescaped(reason_key, session_copy_default(reason_key), &none);
+        let mut with_reason = params.clone();
+        with_reason.insert("reason".to_string(), Value::String(reason));
+        let body = catalog.t_unescaped(body_key, session_copy_default(body_key), &with_reason);
+        show_engine_dialog(
+            &engine,
+            &Notice {
+                key: app_id,
+                title,
                 body: &body,
                 tag: kind,
             },
@@ -1622,6 +1675,13 @@ pub(crate) fn rpc_steambridge_update(args: &[Value]) -> Result<Value, String> {
 pub(crate) fn rpc_steambridge_verify(args: &[Value]) -> Result<Value, String> {
     SteambridgeVerifyArgs::from_args(args)?;
     run_op("steambridge_verify", args)
+}
+
+/// The turn every shell test that installs into a process-wide `gamelib-steambridge` slot (the bridge or the session
+/// context) takes first, so the tests of other modules (96.3-03: the route's monitors) never race the ones here.
+#[cfg(test)]
+pub(crate) fn slot_turn() -> std::sync::MutexGuard<'static, ()> {
+    tests::turn()
 }
 
 #[cfg(test)]
@@ -4135,6 +4195,7 @@ mod session_tests {
                     wine_log: Some(wine_log.to_string_lossy().into_owned()),
                     forward_shim_trace: true,
                     pid_sink: Arc::new(|_| {}),
+                    spawn_class: WineSpawnClass::Helper,
                 })
                 .unwrap_or_else(|word| panic!("the spawn is refused: {word}"));
 
@@ -4224,6 +4285,7 @@ mod session_tests {
                 wine_log: None,
                 forward_shim_trace: false,
                 pid_sink: sink,
+                spawn_class: WineSpawnClass::Helper,
             })
             .unwrap_or_else(|word| panic!("the spawn is refused: {word}"));
         let until = Instant::now() + Duration::from_secs(10);
@@ -4294,6 +4356,7 @@ mod session_tests {
             wine_log: None,
             forward_shim_trace: false,
             pid_sink: Arc::new(|_| {}),
+            spawn_class: WineSpawnClass::Helper,
         };
         let before = ShellWineLaunch::over(Box::new(|| None), Box::new(Default::default));
         assert_eq!(
@@ -4333,6 +4396,52 @@ mod session_tests {
 
     /// The boot installs the bottled context once (96.3-03); installing reads nothing, so a home that does not exist is fine,
     /// and a second install keeps the first.
+    /// PD-02 (96.3-03): the bridged launcher is a Helper spawn (D-07) and the bottled one a Game spawn.
+    #[test]
+    fn steambridge_the_spawn_class_maps_helper_and_game() {
+        use gamelib_launch::runner::call_runner::SpawnClassArg;
+        assert!(matches!(
+            spawn_class_arg(WineSpawnClass::Helper),
+            SpawnClassArg::Helper
+        ));
+        assert!(matches!(
+            spawn_class_arg(WineSpawnClass::Game),
+            SpawnClassArg::Game
+        ));
+    }
+
+    /// The copy defaults of the CrossOver-required dialog: the bottled body, which carries `{{reason}}`, and the three
+    /// reasons, each its TypeScript inline default.
+    #[test]
+    fn steambridge_the_crossover_required_copy_has_its_typescript_defaults() {
+        use gamelib_steambridge::bottled::launch::{
+            CROSSOVER_REQUIRED_BODY_KEY, REASON_BROKEN_KEY, REASON_EXPIRED_KEY, REASON_MISSING_KEY,
+        };
+        assert_eq!(
+            session_copy_default(REASON_EXPIRED_KEY),
+            "CrossOver trial expired"
+        );
+        assert_eq!(
+            session_copy_default(REASON_BROKEN_KEY),
+            "CrossOver isn't working"
+        );
+        assert_eq!(
+            session_copy_default(REASON_MISSING_KEY),
+            "CrossOver not found"
+        );
+        let catalog = gamelib_i18n::Catalog::default();
+        let mut params = serde_json::Map::new();
+        params.insert("reason".to_string(), json!("CrossOver trial expired"));
+        assert_eq!(
+            catalog.t_unescaped(
+                CROSSOVER_REQUIRED_BODY_KEY,
+                session_copy_default(CROSSOVER_REQUIRED_BODY_KEY),
+                &params
+            ),
+            "This game runs through Windows Steam, which needs CrossOver (CrossOver trial expired). Install or renew CrossOver, then try again."
+        );
+    }
+
     #[test]
     fn steambridge_bottled_context_installs_once() {
         let _turn = super::tests::turn();

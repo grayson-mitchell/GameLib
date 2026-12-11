@@ -32,11 +32,12 @@ use std::sync::Arc;
 
 use gamelib_steaminstall::bridge_facts::bottle_dir;
 use gamelib_wine::wine_cmd::env::GameSettingsView;
+use serde_json::Value;
 
 use super::{facts, BottledCtx};
 use crate::ops::{NOT_READY, SHUTTING_DOWN};
 use crate::session::monitor::{start_monitor, MonitorEvents, MonitorSpec, StopReason};
-use crate::session::ports::{PidSink, WineLaunchSpec};
+use crate::session::ports::{PidSink, WineLaunchSpec, WineSpawnClass};
 use crate::session::registry::{Generation, Registry};
 use crate::session::SessionCtx;
 
@@ -178,6 +179,13 @@ pub fn play_with(
         wine_log: None,
         forward_shim_trace: false,
         pid_sink: record_nothing,
+        // PD-02 (96.3-03), PROVISIONAL: the `-applaunch` launcher starts the bottle's `steam.exe` (or hands the request
+        // to one already running) and through it the game, so the Game class lets the bottle's Windows Steam client and
+        // the game outlive GameLib, as RESEARCH A1 (LOW confidence, never observed) says the TypeScript's did. It flips
+        // to `WineSpawnClass::Helper` (this value and `the_launcher_is_a_game_spawn` below, nothing else) if 96.4's OD-D
+        // quit observation (ROADMAP 96.4 SC3) shows the TS build ending the bottled game or `steam.exe` at quit, or the
+        // operator prefers that a quit ends them. The bridged launcher stays `Helper` (D-07).
+        spawn_class: WineSpawnClass::Game,
     };
     match session.wine.spawn(spec) {
         Ok(child) => {
@@ -204,6 +212,76 @@ pub fn play_with(
     }
 }
 
+/// The engine dialog's `[engine-notice]` tag of the CrossOver-required dialog (the TypeScript `crossover-required-${kind}`
+/// with kind `bottled`).
+pub const CROSSOVER_REQUIRED_KIND: &str = "crossover-required-bottled";
+/// The body copy: "This game runs through Windows Steam, which needs CrossOver ({{reason}}). ...".
+pub const CROSSOVER_REQUIRED_BODY_KEY: &str = "gamelib:steam.engine.crossoverRequired.bottled";
+/// Its inline English default (the TypeScript's).
+pub const CROSSOVER_REQUIRED_BODY_DEFAULT: &str = "This game runs through Windows Steam, which needs CrossOver ({{reason}}). Install or renew CrossOver, then try again.";
+/// The reason copy of an expired CrossOver trial and its default.
+pub const REASON_EXPIRED_KEY: &str = "gamelib:steam.engine.reason.cxExpired";
+pub const REASON_EXPIRED_DEFAULT: &str = "CrossOver trial expired";
+/// The reason copy of a CrossOver that is not working and its default.
+pub const REASON_BROKEN_KEY: &str = "gamelib:steam.engine.reason.cxBroken";
+pub const REASON_BROKEN_DEFAULT: &str = "CrossOver isn't working";
+/// The reason copy of a CrossOver that is not found (and of any other pre-flight kind) and its default.
+pub const REASON_MISSING_KEY: &str = "gamelib:steam.engine.reason.cxMissing";
+pub const REASON_MISSING_DEFAULT: &str = "CrossOver not found";
+
+/// The reason copy key of a pre-flight kind word: `expired` and `broken` have their own, any other kind is the
+/// missing-CrossOver one (the TypeScript's ternary).
+fn reason_key(kind: &str) -> &'static str {
+    match kind {
+        "expired" => REASON_EXPIRED_KEY,
+        "broken" => REASON_BROKEN_KEY,
+        _ => REASON_MISSING_KEY,
+    }
+}
+
+/// The pre-flight kind word a log line may carry: one of the closed set, else `unknown` (T-28-04: nothing from the
+/// pre-flight object beyond a word of the set reaches a log).
+fn kind_word(kind: Option<&str>) -> &'static str {
+    match kind {
+        Some("healthy") => "healthy",
+        Some("expired") => "expired",
+        Some("broken") => "broken",
+        Some("missing") => "missing",
+        _ => "unknown",
+    }
+}
+
+/// The CrossOver-required dialog of a bottled Play (96.3-03; the TypeScript `notifyCrossoverRequired(steamGame,
+/// 'bottled', pre)`), over the installed session context. Shown on every blocked attempt: the user pressed Play and
+/// nothing else would tell them why it did nothing. Nothing is shown before the shell installed the session context.
+pub fn notify_crossover_required(app_id: &str, preflight: &Value) {
+    match crate::session::current() {
+        Some(session) => notify_crossover_required_with(&session, app_id, preflight),
+        None => log::warn!(
+            "Steam bottled: launch {app_id}: CrossOver is required but the session context is not installed; no dialog"
+        ),
+    }
+}
+
+/// [`notify_crossover_required`] over a session context it is handed: one dialog of kind
+/// [`CROSSOVER_REQUIRED_KIND`] titled with the game's title, its body the bottled copy with `reason` the rendered reason
+/// of the pre-flight's kind. The log line names the appId and the kind word only.
+pub fn notify_crossover_required_with(session: &SessionCtx, app_id: &str, preflight: &Value) {
+    let kind = preflight.get("kind").and_then(Value::as_str);
+    log::warn!(
+        "Steam bottled: launch {app_id}: needs CrossOver but pre-flight is {}; not launching (no built-in engine, no fallback)",
+        kind_word(kind)
+    );
+    session.dialogs.show_titled(
+        app_id,
+        CROSSOVER_REQUIRED_KIND,
+        &session.library.title(app_id),
+        CROSSOVER_REQUIRED_BODY_KEY,
+        reason_key(kind.unwrap_or_default()),
+        &serde_json::Map::new(),
+    );
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Mutex;
@@ -216,8 +294,13 @@ mod tests {
 
     use super::*;
     use crate::bottled::{BottleConfig, BottledLibrary, CrossoverLocator, GlobalSettings};
-    use crate::session::ports::{ProcessLister, WineChild, WineExit, WineLaunch};
+    use crate::session::ports::{
+        ProcessLister, SessionDialogs, SessionLibrary, WineChild, WineExit, WineLaunch,
+    };
     use crate::session::registry::{Kind, Phase};
+
+    /// One titled dialog: the appId, the kind, the title, the body key and the reason key.
+    type Titled = (String, String, String, String, String);
 
     /// One ordered log of the frames and the spawns, so "the `launching` frame precedes the spawn" is one assertion.
     #[derive(Default)]
@@ -226,9 +309,12 @@ mod tests {
         spawn: Mutex<Option<WineSpec>>,
         refuse: Mutex<bool>,
         listing: Mutex<String>,
+        /// Every titled dialog: `(appId, kind, title, bodyKey, reasonKey)`.
+        titled: Mutex<Vec<Titled>>,
     }
 
     struct WineSpec {
+        class: WineSpawnClass,
         parts: Vec<String>,
         wait: bool,
         verb: &'static str,
@@ -254,6 +340,44 @@ mod tests {
         fn bus(&self, _event: &str, _payload: Value) {}
     }
 
+    impl SessionDialogs for Log {
+        fn show(&self, _: &str, _: &str, _: &str, _: &str, _: &serde_json::Map<String, Value>) {}
+
+        fn show_titled(
+            &self,
+            app_id: &str,
+            kind: &str,
+            title: &str,
+            body_key: &str,
+            reason_key: &str,
+            _params: &serde_json::Map<String, Value>,
+        ) {
+            self.titled.lock().unwrap().push((
+                app_id.to_string(),
+                kind.to_string(),
+                title.to_string(),
+                body_key.to_string(),
+                reason_key.to_string(),
+            ));
+        }
+    }
+
+    impl SessionLibrary for Log {
+        fn mark_failed(&self, _app_id: &str) -> BoxFuture<()> {
+            Box::pin(async {})
+        }
+        fn set_running(&self, _app_id: &str, _running: bool) {}
+        fn title(&self, _app_id: &str) -> String {
+            "Fixture Title".to_string()
+        }
+        fn selection_label(&self, _app_id: &str) -> Option<String> {
+            None
+        }
+        fn clear_selection(&self, _app_id: &str) -> BoxFuture<()> {
+            Box::pin(async {})
+        }
+    }
+
     impl ProcessLister for Log {
         fn list(&self) -> BoxFuture<Result<String, &'static str>> {
             let text = self.listing.lock().unwrap().clone();
@@ -272,6 +396,7 @@ mod tests {
                 stamp: 7,
             });
             *self.spawn.lock().unwrap() = Some(WineSpec {
+                class: spec.spawn_class,
                 parts: spec.command_parts.clone(),
                 wait: spec.wait,
                 verb: spec.proton_verb,
@@ -351,6 +476,8 @@ mod tests {
                 .with_frontend(log.clone())
                 .with_lister(log.clone())
                 .with_wine(log.clone())
+                .with_dialogs(log.clone())
+                .with_library(log.clone())
                 .with_user_home(home.path().to_path_buf())
                 .with_task_handle(tokio::runtime::Handle::current()),
         );
@@ -413,6 +540,56 @@ mod tests {
             registry.take("200510").expect("the record").pids.is_empty(),
             "the spawn reported a pid to its sink and none was recorded (PD-12)"
         );
+    }
+
+    /// PD-02 (provisional until 96.4's OD-D quit observation): the bottled launcher is a Game spawn. The flip to Helper
+    /// is the one value at the bottled call site and this assertion.
+    #[tokio::test(start_paused = true)]
+    async fn the_launcher_is_a_game_spawn() {
+        let w = world(Some("Fixture Game"), true);
+        assert_eq!(play_with(&w.session, &w.bottled, "200510"), Ok(true));
+        settle().await;
+        let spec = w.log.spawn.lock().unwrap().take().expect("one spawn");
+        assert_eq!(spec.class, WineSpawnClass::Game);
+    }
+
+    /// The CrossOver-required dialog: kind `crossover-required-bottled`, the game's title, the bottled body, and the
+    /// reason copy of the pre-flight's kind (`expired`, `broken`, anything else is the missing one).
+    #[tokio::test(start_paused = true)]
+    async fn crossover_required_shows_one_titled_dialog_with_the_reason_of_the_preflight_kind() {
+        for (kind, reason) in [
+            ("expired", REASON_EXPIRED_KEY),
+            ("broken", REASON_BROKEN_KEY),
+            ("missing", REASON_MISSING_KEY),
+            ("something-else", REASON_MISSING_KEY),
+        ] {
+            let w = world(Some("Fixture Game"), true);
+            notify_crossover_required_with(&w.session, "200510", &json!({ "kind": kind }));
+            assert_eq!(
+                *w.log.titled.lock().unwrap(),
+                vec![(
+                    "200510".to_string(),
+                    "crossover-required-bottled".to_string(),
+                    "Fixture Title".to_string(),
+                    "gamelib:steam.engine.crossoverRequired.bottled".to_string(),
+                    reason.to_string(),
+                )],
+                "{kind}"
+            );
+            assert!(
+                w.log.events().is_empty(),
+                "a blocked attempt spawns and sends nothing"
+            );
+        }
+    }
+
+    #[test]
+    fn the_preflight_kind_word_in_a_log_line_is_from_the_closed_set() {
+        for word in ["healthy", "expired", "broken", "missing"] {
+            assert_eq!(kind_word(Some(word)), word);
+        }
+        assert_eq!(kind_word(Some("/Users/x/secret")), "unknown");
+        assert_eq!(kind_word(None), "unknown");
     }
 
     #[tokio::test(start_paused = true)]

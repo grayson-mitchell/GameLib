@@ -79,7 +79,7 @@ use super::effects::{
     stand_down_without_monitor, SessionEvents, FAILURE_WINE_SPAWN,
 };
 use super::monitor::{start_monitor, MonitorSpec};
-use super::ports::{EnsureAnswer, PidSink, WineExit, WineLaunchSpec};
+use super::ports::{EnsureAnswer, PidSink, WineExit, WineLaunchSpec, WineSpawnClass};
 use super::registry::{Generation, PidKind, SessionArms, SessionPid};
 use super::server_watch::{off_runtime, BridgeServerWatch, ServerWatch};
 use super::SessionCtx;
@@ -687,6 +687,8 @@ pub async fn launch(ctx: &Arc<SessionCtx>, input: LaunchInput) -> LaunchAnswer {
         wine_log: input.wine_log.map(|log| log.path),
         forward_shim_trace: input.arms.overlay,
         pid_sink: wine_pid_sink(ctx, app_id, generation),
+        // D-07: a bridged game's launcher stops with GameLib.
+        spawn_class: WineSpawnClass::Helper,
     };
     match ctx.wine.spawn(spec) {
         Ok(child) => {
@@ -1490,6 +1492,8 @@ mod tail_tests {
         assert!(!spec.wait, "the op never waits for the game");
         assert_eq!(spec.proton_verb, "run");
         assert!(spec.skip_prefix_check);
+        // D-07: the bridged launcher stays a Helper (PD-02 changes only the bottled one).
+        assert_eq!(spec.spawn_class, WineSpawnClass::Helper);
         assert_eq!(
             spec.wine_log.as_deref(),
             Some(log.to_string_lossy().as_ref())

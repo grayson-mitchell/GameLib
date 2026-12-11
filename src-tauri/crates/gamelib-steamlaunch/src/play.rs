@@ -13,9 +13,10 @@
 //! flight with `adoption::restart_flight_value()`, never a boolean) enters the flight again, silently, for
 //! its own launch (quick 261128-dtg). The loop is bounded by the restarts the user starts.
 //!
-//! The bridge (D-16, ruling 8): a bridge or CrossOver-required route, and the bridge arm of
-//! "Launch without Steam", stay TypeScript (96). The bottled-Steam route ended its hand-off in 96.3 (D-04): a
-//! Play whose route is `BottledSteam` runs the Rust bottled launch inside its own flight and answers its boolean. The leader hands its flight to the TS bridge branch with
+//! The bridge (D-16, ruling 8): a bridge route, and the bridge arm of "Launch without Steam", stay TypeScript (96).
+//! The bottled-Steam and CrossOver-required routes ended their hand-off in 96.3 (D-04): a Play whose route is
+//! `BottledSteam` runs the Rust bottled launch inside its own flight and answers its boolean, and one whose route is
+//! `CrossoverRequired` shows the CrossOver dialog, sends the `done` frame and answers `false`, both in Rust. The leader hands its flight to the TS bridge branch with
 //! [`Flights::adopt_guard`] and answers [`PlayAnswer::Handoff`] (`{ route, flightId }`); the TS ends the
 //! flight through `launch_flight_end`. Neither answer carries an update prompt: the native route never
 //! asked one (D-18) and the bridge branch keeps its TS dialog. When the TS bridge arm falls back to a
@@ -84,6 +85,9 @@ pub trait PlayTerminals: Send + Sync + 'static {
     /// The bottled-Steam launch (96.3-03, `dispatchToBottledSteam` for the `launch` verb): answers whether the
     /// launcher started. An `Err` fails the Play as a failed terminal does.
     fn bottled_steam(&self, ctx: &LaunchCtx, app_id: &str) -> Result<bool, String>;
+    /// The CrossOver-required dialog of a bottled Play (96.3-03, `notifyCrossoverRequired(game, 'bottled', pre)`): one
+    /// dialog naming the game and the pre-flight's reason. The Play sends the launch-done frame after it.
+    fn crossover_required(&self, ctx: &LaunchCtx, app_id: &str, preflight: &Value);
 }
 
 /// [`PlayTerminals`] over `adoption::play_gate`, `watch::start_watch` and `direct`. Build one per boot
@@ -128,6 +132,10 @@ impl PlayTerminals for RustTerminals {
     fn bottled_steam(&self, _ctx: &LaunchCtx, app_id: &str) -> Result<bool, String> {
         gamelib_steambridge::bottled::launch::play(app_id)
     }
+
+    fn crossover_required(&self, _ctx: &LaunchCtx, app_id: &str, preflight: &Value) {
+        gamelib_steambridge::bottled::launch::notify_crossover_required(app_id, preflight);
+    }
 }
 
 /// Whether a flight id is one this crate adopted ([`Flights::adopt_guard`]) for (`runner`, `app_id`) and
@@ -155,9 +163,8 @@ pub struct PlayHost {
 /// What the TS bridge branch runs with a handed-on flight.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Handoff {
-    /// `launchBridgeRoute` for this route (only [`LaunchRoute::Bridge`] and [`LaunchRoute::CrossoverRequired`] are
-    /// handed on; the bottled-Steam hand-off ended in 96.3, D-04): the bridge update gate then `launchBridgeGame`,
-    /// or the CrossOver notice and the launch-done frame.
+    /// `launchBridgeRoute` for this route (only [`LaunchRoute::Bridge`] is handed on; the bottled-Steam and CrossOver-required
+    /// hand-offs ended in 96.3, D-04): the bridge update gate then `launchBridgeGame`.
     Route(LaunchRoute),
     /// The bridge arm of "Launch without Steam" (90.2-12's `DirectLaunchOutcome::Bridge`): the TS bridge
     /// verdict over `input`, then `launchBridgeGame({ withoutSteam })`. `once` is the refused-restart
@@ -578,10 +585,25 @@ fn launch(ctx: &LaunchCtx, host: &PlayHost, app_id: &str) -> Result<Ran, String>
         }
         // 96.3-03 (D-04): the bottled-Steam launch is Rust, inside this Play's own flight.
         LaunchRoute::BottledSteam => Ran::Done(host.terminals.bottled_steam(ctx, app_id)?),
-        handed @ (LaunchRoute::Bridge { .. } | LaunchRoute::CrossoverRequired { .. }) => {
-            Ran::Handoff(Handoff::Route(handed))
+        // `launchBridgeRoute`'s CrossOver notice, then the terminal `done` frame (`sendLaunchDone`): nothing launches.
+        LaunchRoute::CrossoverRequired { preflight } => {
+            host.terminals.crossover_required(ctx, app_id, &preflight);
+            send_launch_done(ctx, app_id);
+            Ran::Done(false)
         }
+        handed @ LaunchRoute::Bridge { .. } => Ran::Handoff(Handoff::Route(handed)),
     })
+}
+
+/// `sendLaunchDone`: the terminal `done` status frame and its app-runtime bus event, as the launch watch sends it
+/// (`sendGameStatusUpdate(..., runner: 'steam', status: 'done')`).
+fn send_launch_done(ctx: &LaunchCtx, app_id: &str) {
+    let payload = json!({ "appName": app_id, "runner": "steam", "status": "done" });
+    ctx.frontend.emit(
+        crate::stop::GAME_STATUS_UPDATE,
+        Value::Array(vec![payload.clone()]),
+    );
+    ctx.frontend.bus(crate::stop::GAME_STATUS_UPDATE, payload);
 }
 
 /// The native route: the per-OS URL, the adoption gate, the background open and the watch. No update

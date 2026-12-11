@@ -194,6 +194,11 @@ impl PlayTerminals for Terminals {
             _ => Err("not-scripted".to_string()),
         }
     }
+
+    fn crossover_required(&self, _ctx: &LaunchCtx, app_id: &str, preflight: &Value) {
+        self.record("crossover-required", app_id);
+        locked(&self.seen).push(json!({ "name": "crossover-preflight", "args": preflight }));
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -787,6 +792,12 @@ fn bridge_route_hands_the_flight_on() {
 /// its boolean; nothing is handed to the TS. The case is the recorded "bottle not ready" one with the bottle ready: a
 /// Windows-native title on macOS, no bridge install, the CrossOver pre-flight healthy.
 fn bottled_play(hand_off: Value) -> (Result<PlayAnswer, String>, Vec<Value>) {
+    routed_play(hand_off, json!({ "kind": "healthy" }))
+}
+
+/// [`bottled_play`] over the pre-flight the engine answers: `healthy` routes to bottled Steam, any other kind of the
+/// closed set to CrossOver-required.
+fn routed_play(hand_off: Value, preflight: Value) -> (Result<PlayAnswer, String>, Vec<Value>) {
     let (cases, _) = load_family_in(&golden_root(), "launch");
     let mut case = cases
         .iter()
@@ -813,9 +824,11 @@ fn bottled_play(hand_off: Value) -> (Result<PlayAnswer, String>, Vec<Value>) {
     rust.push(call(
         "engine_preflight_crossover",
         json!({ "bottleName": "GameLibSteam", "hintWineBins": [] }),
-        json!({ "kind": "healthy" }),
+        preflight.clone(),
     ));
+    let crossover = preflight["kind"] != json!("healthy");
     match hand_off {
+        _ if crossover => rust.push(flight_end(json!(false))),
         Value::Bool(true) => {
             rust.push(call(
                 "info_recent_add",
@@ -831,6 +844,18 @@ fn bottled_play(hand_off: Value) -> (Result<PlayAnswer, String>, Vec<Value>) {
     step.rust = rust;
     // The recorded case ended in the setup request, which a ready bottle never sends.
     step.emits.clear();
+    if crossover {
+        // The `done` frame of a launch that will not start (`sendLaunchDone`), on the frontend and the bus.
+        let done = json!({ "appName": "900200", "runner": "steam", "status": "done" });
+        step.emits.push(common::Emit {
+            channel: "gameStatusUpdate".to_string(),
+            args: json!([done.clone()]),
+        });
+        step.bus.push(common::BusEvent {
+            event: "gameStatusUpdate".to_string(),
+            payload: done,
+        });
+    }
     world.scripted.begin(&step);
     let terminals = Terminals::new(&json!({ "bottled": hand_off }));
     let host = world.host(&terminals);
@@ -851,6 +876,25 @@ fn a_bottled_steam_route_runs_in_rust_and_answers_the_terminals_boolean() {
     let (answer, seen) = bottled_play(json!(false));
     assert!(answer == Ok(PlayAnswer::Done(false)), "{answer:?}");
     assert_eq!(seen, called);
+}
+
+/// 96.3-03: a CrossOver-required route shows the dialog, sends `done` and answers `false`, in Rust: nothing is handed to
+/// the TS and nothing launches.
+#[test]
+fn a_crossover_required_route_notifies_sends_done_and_answers_false() {
+    for kind in ["expired", "broken", "missing"] {
+        let preflight = json!({ "kind": kind });
+        let (answer, seen) = routed_play(json!("unused"), preflight.clone());
+        assert!(answer == Ok(PlayAnswer::Done(false)), "{kind}: {answer:?}");
+        assert_eq!(
+            seen,
+            vec![
+                json!({ "name": "crossover-required", "args": { "appId": "900200" } }),
+                json!({ "name": "crossover-preflight", "args": preflight }),
+            ],
+            "{kind}"
+        );
+    }
 }
 
 #[test]
