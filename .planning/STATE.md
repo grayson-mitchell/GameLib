@@ -4,18 +4,18 @@ milestone: v0.11
 milestone_name: Node Sidecar Retirement
 current_phase: "96.3"
 current_phase_name: Bottled Steam fallback in Rust
-status: planning
-stopped_at: Phase 96.2 complete, ready to plan Phase 96.3
-last_updated: "2026-12-11T02:41:58.591Z"
+status: executing
+stopped_at: Phase 96.3 planned (19 plans, checker passed), ready to execute
+last_updated: "2026-12-11T08:16:05.882Z"
 last_activity: 2026-12-11
-last_activity_desc: Phase 96.2 complete (verified 11/11), transitioned to Phase 96.3
-state_head: 0cc95ead24f3daa8ea6c9f8fbba3b4c87c981013
+last_activity_desc: Phase 96.3 planned — 19 plans in 19 waves; operator decided OD-A (delete dead verbs), OD-B (bottled Stop kills game pids only), OD-C (bottled live items join 96.4)
+state_head: dbd87be4ff6b423a24894a6809e7669d8a281b3d
 progress:
-  total_phases: 37
+  total_phases: 38
   completed_phases: 27
-  total_plans: 632
-  completed_plans: 625
-  percent: 70
+  total_plans: 741
+  completed_plans: 687
+  percent: 71
 ---
 
 # Project State
@@ -76,11 +76,11 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 96.3 — Bottled Steam fallback in Rust
-Plan: Not started
-Status: Ready to plan
-Last activity: 2026-12-11 — Phase 96.2 complete (verified 11/11), transitioned to Phase 96.3; main merged in (dfc7b1f297, dd8a8ba2f3) and quick 261211-9uv ported to the Rust Stop and deadline (8addc76c96); the merge into main is on hold while 91.2-32 runs there
-Progress: [███████████████████░] 334/344 plans ([███████░░░] 70%)
+Phase: 96.3 (Bottled Steam fallback in Rust) — READY TO EXECUTE
+Plan: 0 of 19 (96.3-01 next)
+Status: Ready to execute
+Last activity: 2026-12-11 — Phase 96.3 planned (19 plans, plan checker passed on iteration 2; OD-A/B/C decided, OD-C carried into ROADMAP 96.4 SC3). Earlier: Phase 96.2 complete (verified 11/11), transitioned to Phase 96.3; main merged in (dfc7b1f297, dd8a8ba2f3) and quick 261211-9uv ported to the Rust Stop and deadline (8addc76c96); the merge into main is on hold while 91.2-32 runs there
+Progress: [███████████████████░] 334/344 plans ([███████░░░] 71%)
 
 ## Native-Install Arc Phase Map (21–25)
 

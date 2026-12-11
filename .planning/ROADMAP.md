@@ -2357,10 +2357,65 @@ Plans:
   1. The bottled-Steam setup, install route, launch and uninstall run in Rust and match the TS goldens, with no widening of the route
   2. The bottled-Steam TypeScript scheduled for 96 is deleted or reduced to shims tagged with its last caller's phase
 
-**Plans:** 0 plans
+**Plans:** 19 plans
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 96.3 to break down)
+**Wave 1**
+- [ ] 96.3-01-PLAN.md — The bottled rig and the `bottled_launch` recorder, led by one Play recorded end to end; the three bottled gate tags
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 96.3-02-PLAN.md — Rust tracer: the registry `Kind`, the `bottled` module, one bottled Play replayed; bridge-only hosting and quit; `shutdown_bottled.rs`
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 96.3-03-PLAN.md — Play runs the bottled and CrossOver-required routes in Rust; the boot-installed context; Game-class bottled wine (PD-02, provisional on 96.4's quit observation); the widening gate and the bottled launch's caller gate
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 96.3-04-PLAN.md — The raise loop and every launch arm; the full `bottled_launch` replay; the TS Play branch bridge-only
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 96.3-05-PLAN.md — The `bottled_monitor` (waiting state, TS Stop) and `bottled_facts` recorders
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 96.3-06-PLAN.md — The waiting-for-Steam state in Rust; Stop per OD-B; the facts replay; one `GameLibSteam` constant
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 96.3-07-PLAN.md — The `bottled_provision` recorder
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 96.3-08-PLAN.md — The bottled setup in Rust over the parameterized payload fetch; the full replay (PD-03, PD-10)
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [ ] 96.3-09-PLAN.md — `steamBottleProvision`, `steamBottleStatus`, `persistBottleWineVersion` native; `isSteamBottleProvisioned` retired; the dead funnel hook gone
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [ ] 96.3-10-PLAN.md — The `uninstall_bottle` and `remove_all_copies` recorders
+
+**Wave 11** *(blocked on Wave 10 completion)*
+- [ ] 96.3-11-PLAN.md — The bottled uninstall in Rust (`steaminstall_uninstall_native` mode `bottle`); the router's bottle arms gone
+
+**Wave 12** *(blocked on Wave 11 completion)*
+- [ ] 96.3-12-PLAN.md — The remove-all-copies sweep in Rust behind a thin facts-gathering handler (PD-06)
+
+**Wave 13** *(blocked on Wave 12 completion)*
+- [ ] 96.3-13-PLAN.md — The bottle install terminal and the notices in Rust; the orphan removed first; the TS install half bridge-only
+
+**Wave 14** *(blocked on Wave 13 completion)*
+- [ ] 96.3-14-PLAN.md — Stop and the live phase ask Rust alone; no TS reader of a bottled game's state is left
+
+**Wave 15** *(blocked on Wave 14 completion)*
+- [ ] 96.3-15-PLAN.md — The bottled setup TypeScript deleted; its three types moved to their last user; `engine_bottle_reap_survivors` handed to 96.4
+
+**Wave 16** *(blocked on Wave 15 completion)*
+- [ ] 96.3-16-PLAN.md — The bottled launch and monitor TypeScript deleted; 97's two log helpers and the facts rig kept
+
+**Wave 17** *(blocked on Wave 16 completion)*
+- [ ] 96.3-17-PLAN.md — The bottled uninstall and install TypeScript deleted; the widening gate pins the bottled install and uninstall entry points; no TS channel can name either
+
+**Wave 18** *(blocked on Wave 17 completion)*
+- [ ] 96.3-18-PLAN.md — `bottle.ts` a pure-read twin with no facts delta; rows dated by last caller
+
+**Wave 19** *(blocked on Wave 18 completion)*
+- [ ] 96.3-19-PLAN.md — The 96.3 row census, the bottled tag floors, the narrowing todo, the battery and the validation map
 
 ### Phase 96.4: Bridge launch cutover, TS deletion and live gate (INSERTED)
 
@@ -2370,7 +2425,7 @@ Plans:
 **Success Criteria** (what must be TRUE):
   1. Every title the census reports as bridge-verified at gate time (HELLO plus clean game Steam-init log) is relaunched live and is still verified, plus a Stop, a quit during a run and two concurrent games (live gate, D-08); the quit during a run observes that no `wineserver`, `winedevice`, game process or helper of the bridged session survives GameLib's exit (96.2's quit stop signals stamped pids and spawns nothing; 96.2 plan-time decision Q8, 96.2-RESEARCH A2)
   2. The bridge launch and bottle TypeScript and their sidecar registrations and channels are deleted, and the port-complete gates' DELETED and FORBIDDEN lists are final; only the thin 97/98-tagged shims remain
-  3. The live gate also covers bottled Steam (96.3 OD-C, operator decision 2026-12-11). XCOM (200510, CEG) relaunches through bottled Steam to `playing` and `done`. The Setup dialog on the already-provisioned `GameLibSteam` bottle short-circuits with no reinstall. Stop terminates the bottled game's own pids while `steam.exe` and the wineserver keep running (OD-B). A GameLib quit with a bottled game running is observed and recorded (OD-D). Uninstalling a real install, or a fresh provision, is an owed item that needs the operator's consent.
+  3. The live gate also covers bottled Steam (96.3 OD-C, operator decision 2026-12-11). XCOM (200510, CEG) relaunches through bottled Steam to `playing` and `done`. The Setup dialog on the already-provisioned `GameLibSteam` bottle short-circuits with no reinstall. Stop terminates the bottled game's own pids while `steam.exe` and the wineserver keep running (OD-B). A GameLib quit with a bottled game running is observed and recorded (OD-D), on a build that still has the TS bottled launch (any commit before 96.3-03, e.g. `dbd87be4ff`) and on the gate build; it decides 96.3's provisional PD-02 (bottled wine spawned as `SpawnClass::Game`, so the game and the bottle's `steam.exe` outlive GameLib): if the TS build's quit ended the bottled game or `steam.exe`, or the operator prefers that a quit end them, the bottled spawn flips to `SpawnClass::Helper` (one value in `bottled/launch.rs`) and the quit is re-observed. Uninstalling a real install, or a fresh provision, is an owed item that needs the operator's consent.
 
 **Plans:** 0 plans
 
