@@ -36,8 +36,10 @@
 //! when it is due ([`exited_before_start_due`]), and clear bridge-running last. [`on_wine_exit`] routes the wine child's
 //! end: a settled launcher cancels the deadline unless the game is running and tells the monitor; a rejected one
 //! cancels with `launch-error`, clears the selection, marks the ledger stopped, releases the record and reports the
-//! failure by arm ([`launch_failure`]). A launch with no monitor ends its helper when its wine child exits: the
-//! TypeScript left it to outlive the game until the app quit (Pitfall 9, fixed here, no recorded case shows it).
+//! failure by arm ([`launch_failure`]). A launch with no monitor ends its session when its wine child exits **and the
+//! launcher failed** (a non-zero code or a signal); a launcher that exited cleanly says nothing about the game (on
+//! CrossOver the wrapper can exit while the game keeps running), so a clean exit leaves the record and the helper to a
+//! Stop or the quit drain, as the TypeScript did (96.2 WR-04).
 //!
 //! **What the TypeScript residue is told** (D-06, 95 D-03): the DRM, overlay and without-Steam reactions stay
 //! TypeScript until 97 ports them, and Rust never calls TypeScript, so a launch whose arms has any flag set sends the
@@ -605,8 +607,10 @@ pub async fn on_launch_rejected(
     }
 }
 
-/// A session with no monitor whose wine child has exited: nothing else will ever end it, so its record, selection,
-/// ledger mark and helper end here (Pitfall 9: the TypeScript left the helper to outlive the game until the app quit).
+/// A session with no monitor whose launch failed (the wine child could not be started, or exited with a failure): nothing
+/// else will ever end it, so its record, selection, ledger mark and helper end here (Pitfall 9: the helper and record of a
+/// launch that never produced a game would outlive it until the app quit). A launcher that exited cleanly is not this: it
+/// says nothing about the game (96.2 WR-04).
 pub(super) async fn end_unmonitored(ctx: &SessionCtx, app_id: &str, generation: Generation) {
     let Some(ended) = ctx.registry.end_if_current(app_id, generation) else {
         return;
@@ -689,6 +693,12 @@ pub fn on_wine_exit<'a>(
                 }
                 handle.launcher_exited();
             }
+            // No monitor: only a launcher that failed ends the session here. A clean exit says nothing about the game
+            // (the CrossOver wrapper can exit while the game keeps running), so the record and the helper stay for a
+            // Stop or the quit drain (96.2 WR-04).
+            None if exit.code == Some(0) => log::info!(
+                "Steam {app_id}: the wine launcher exited cleanly and no process monitor watches the game; the session stays until a Stop or the app quits"
+            ),
             None => end_unmonitored(ctx, app_id, generation).await,
         }
     }
@@ -1528,8 +1538,9 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_launch_with_no_monitor_ends_its_helper_when_the_wine_child_exits() {
-        // Pitfall 9: the TypeScript left the helper to outlive the game until the app quit.
+    async fn a_launch_with_no_monitor_keeps_its_session_when_the_launcher_exits_cleanly() {
+        // 96.2 WR-04: a launcher that exits 0 says nothing about the game (the CrossOver wrapper exits while the game
+        // runs), so the helper and the record outlive it until a Stop or the quit.
         let probe = Probe::new();
         let ctx = ctx_over(&probe);
         let generation = begin(&ctx, BottleFacts::default());
@@ -1539,6 +1550,26 @@ mod tests {
             generation,
             WineExit {
                 code: Some(0),
+                error: None,
+            },
+        )
+        .await;
+        assert!(probe.calls().is_empty(), "{:?}", probe.calls());
+        assert!(ctx.registry.is_current("206060", generation));
+    }
+
+    #[tokio::test]
+    async fn a_launch_with_no_monitor_ends_its_helper_when_the_launcher_fails() {
+        // Pitfall 9: a launch that produced no game must not leave its helper to outlive it until the app quit.
+        let probe = Probe::new();
+        let ctx = ctx_over(&probe);
+        let generation = begin(&ctx, BottleFacts::default());
+        on_wine_exit(
+            &ctx,
+            "206060",
+            generation,
+            WineExit {
+                code: Some(1),
                 error: None,
             },
         )
