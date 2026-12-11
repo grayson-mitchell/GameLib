@@ -78,7 +78,10 @@ const DELETED_MODULES: readonly string[] = [
   `${STEAM}/bridge/bridgeUpdateFollowUps.ts`,
   // 96.2-19 (SC1, SC3): the bridged bottle's dead-wineserver watch is Rust's (the session monitor, 96.2-04); the TS watch and
   // its factory had one caller, the launch body 96.2-16 removed. A re-created file or an import fails here.
-  `${STEAM}/bridgeServerWatch.ts`
+  `${STEAM}/bridgeServerWatch.ts`,
+  // 96.2-20 (SC2): the TS arm of a bridge launch deadline and its handle. Rust's session owns the deadline and its effects
+  // (96.2-05), so nothing in TS arms, cancels or stores one. A re-created file or an import fails here.
+  `${STEAM}/engine/bridgeDeadline.ts`
 ]
 
 /** The unit tests that went with a deleted module: its behaviour lives in the goldens Rust replays. */
@@ -101,7 +104,9 @@ const DELETED_TESTS: readonly string[] = [
   // 95.3-19: the follow-ups' unit test; its cases live in the `update_flow` and `verify_flow` goldens Rust replays.
   `${STEAM}/bridge/__tests__/bridgeUpdateFollowUps.test.ts`,
   // 96.2-19: the server watch's unit test; its cases live in the `session_monitor` goldens Rust replays.
-  `${STEAM}/__tests__/bridgeServerWatch.test.ts`
+  `${STEAM}/__tests__/bridgeServerWatch.test.ts`,
+  // 96.2-20: the deadline arm's unit test; its cases live in the `session_monitor` goldens Rust replays.
+  `${STEAM}/__tests__/bridgeDeadline.test.ts`
 ]
 
 /**
@@ -404,6 +409,20 @@ const FORBIDDEN: readonly Forbidden[] = [
   // carries these names.
   { name: 'wineServerPidOf', re: /\bwineServerPidOf\b/ },
   { name: 'createBridgeServerWatch', re: /\bcreateBridgeServerWatch\b/ },
+  // 96.2-20 (SC2): the TS half of the bridge launch deadline: the arm and its monitor binding, the fired-deadline callback and
+  // the kill it made, and the helper stop only that callback called. A fired deadline's effects (the bottle stop, the helper
+  // stop, the record clear, the dialog) are the Rust session's `Effect` (96.2-05). A copy would stop the bottle or the helper
+  // a second time, or arm a deadline Rust does not own. Word-bounded; no other local thing carries these names (the
+  // `steambridge_helper_stop` channel keeps no TypeScript caller).
+  { name: 'onBridgeLaunchDeadline', re: /\bonBridgeLaunchDeadline\b/ },
+  { name: 'bindDeadlineToMonitor', re: /\bbindDeadlineToMonitor\b/ },
+  { name: 'armBridgeLaunchDeadline', re: /\barmBridgeLaunchDeadline\b/ },
+  {
+    name: 'killBridgeBottleWineServer',
+    re: /\bkillBridgeBottleWineServer\b/
+  },
+  { name: 'steambridgeHelperStop', re: /\bsteambridgeHelperStop\b/ },
+  { name: 'parseHelperStopReply', re: /\bparseHelperStopReply\b/ },
   // 96.1-08: the TS stop guard, the wineserver choice and its spawn helper (the stop family is Rust's `bottle::stop` behind
   // `steambridge_bottle_stop`; the four adapters in `bridgeBottleLifecycle.ts` send one request each). A copy would guard
   // and kill a bottle in TS beside the Rust op. Word-bounded, so the shim names and the adapters never match. No other

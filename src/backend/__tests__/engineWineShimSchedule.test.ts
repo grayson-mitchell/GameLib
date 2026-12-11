@@ -286,14 +286,6 @@ const STATE_SHIM_IMPORTERS: readonly string[] = [
   'src/backend/storeManagers/steam/bridge/bridgeSessionReactions.ts',
   'src/backend/storeManagers/steam/bridge/overlay/launchOverlay.ts'
 ]
-/**
- * Every non-test importer of `enginewine/deadline.ts` (the check is per file, so every row of that file lists them all).
- * 96.2-18: `sessionRig.ts`, the 96-25 deadline and Stop recorder (96-26 named it here), retired with the TS it recorded.
- */
-const DEADLINE_SHIM_IMPORTERS: readonly string[] = [
-  'src/backend/sidecar/handlers.ts',
-  'src/backend/storeManagers/steam/engine/bridgeDeadline.ts'
-]
 // 88.3-12: the importers of `launchrust/funnel.ts`, every one counted per file. The Launcher's `launchEventCallback` (in
 // `launchrust/launcher.ts` since 88.3-16) calls `launchRun`; the sidecar's `frontendReady` handler calls `announceReadoptedGames`.
 const FUNNEL_SHIM_IMPORTERS: readonly string[] = [
@@ -421,8 +413,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_ENGINE_BOTTLE_REAP_SURVIVORS',
     callers: BOTTLES_SHIM_IMPORTERS,
-    // 96.1-09 (OD-2): the lifecycle's own reaps are Rust since 96.1-05, so its last callers are the two the reap helper
-    // still serves: `bridgeServerWatch.ts` (96.2) and `provisionBottle.ts` (96.3), through `bridgeBottleReap.ts`.
+    // 96.1-09 (OD-2): the lifecycle's own reaps are Rust since 96.1-05, so its last caller is the one the reap helper
+    // still serves: `provisionBottle.ts` (96.3), through `bridgeBottleReap.ts` (`bridgeServerWatch.ts` went in 96.2-19).
     deletedBy: 96.3
   },
   // 87-70 (F5, the user's 2026-11-24 gap decision 5): the non-Steam uninstall removes a game's own per-game bottle
@@ -591,35 +583,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: STATE_SHIM_IMPORTERS,
     deletedBy: 97
   },
-  // 87-54 (D-17, D-24): a Steam bridge launch's deadline. Rust owns the timer and sends `engineDeadlineFired`; the bridge
-  // stores its callback when it arms (`steam/engine/bridgeDeadline.ts`) and `registerEngineDeadlineFired`, named here in
-  // `wiring`, dispatches the frame to it. The callbacks and the state the launch reads synchronously stay in the
-  // `bridgeDeadlines` view until Phase 96 moves the bridge into Rust.
-  {
-    name: 'armBridgeDeadline',
-    file: 'src/backend/enginewine/deadline.ts',
-    shape: 'shim',
-    channel: 'RUST_ENGINE_DEADLINE_ARM',
-    wiring: ['registerEngineDeadlineFired'],
-    callers: DEADLINE_SHIM_IMPORTERS,
-    deletedBy: 96.4
-  },
-  {
-    name: 'cancelBridgeDeadline',
-    file: 'src/backend/enginewine/deadline.ts',
-    shape: 'shim',
-    channel: 'RUST_ENGINE_DEADLINE_CANCEL',
-    callers: DEADLINE_SHIM_IMPORTERS,
-    deletedBy: 96.4
-  },
-  {
-    name: 'bridgeDeadlines',
-    file: 'src/backend/enginewine/deadline.ts',
-    shape: 'view',
-    vectors: 'src/backend/enginewine/__tests__/deadline.test.ts',
-    callers: DEADLINE_SHIM_IMPORTERS,
-    deletedBy: 96.4
-  },
+  // 87-54 (D-17, D-24): a Steam bridge launch's deadline rows (`armBridgeDeadline`, `cancelBridgeDeadline`, `bridgeDeadlines`) were
+  // deleted in 96.2-20 with `enginewine/deadline.ts`: Rust's session owns the deadline and its effects (96.2-05).
   // 87-55 (D-03, Pitfall 10): the Steam bridge's tool runs. The `RunTool` call signature `(tool, args, {timeoutMs, signal})`
   // is kept by `steam/engine/rustRunTool.ts`, which names each run with a cancel id and sends `engine_cancel` for it when
   // the signal aborts; Phase 97 moves the bridge's runner setup into Rust and deletes the shims.
@@ -685,8 +650,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
       'src/backend/storeManagers/steam/bridgeWineTools.ts',
       'src/backend/storeManagers/steam/engine/engineSync.ts',
       'src/backend/storeManagers/steam/engine/prepareBottle.ts',
-      // 90.2-16: moved out of gameLaunch.ts and gameLaunchOverlay.ts.
-      'src/backend/storeManagers/steam/bridge/bridgeLaunchNotices.ts',
+      // 90.2-16: moved out of gameLaunch.ts and gameLaunchOverlay.ts. 96.2-20: `bridgeLaunchNotices.ts` read the view only in
+      // the fired-deadline callback, deleted with it.
       'src/backend/storeManagers/steam/bridge/overlay/launchOverlay.ts',
       // 87-56c: the test transport empties the view per test.
       // 96.2-18: the 96-25 deadline and Stop recorder (`sessionRig.ts`) retired with the TS it recorded.

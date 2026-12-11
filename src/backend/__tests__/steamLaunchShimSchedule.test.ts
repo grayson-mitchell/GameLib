@@ -107,10 +107,9 @@ const NOTICE_USERS = {
     `${BRIDGE_DIR}/bridgeLaunchRoute.ts`,
     `${STEAM_DIR}/gameBridgeLaunch.ts`
   ],
-  selectLaunchEngine: [`${STEAM_DIR}/gameBridgeLaunch.ts`],
-  // 96.2-16: the launch's own deadline arm is the op's now, and 96.2-18 retired the session_monitor oracle's rig
-  // (`sessionRig.ts`), the one other file that named it: no non-test file calls it until 96.2-20 deletes it.
-  onBridgeLaunchDeadline: []
+  selectLaunchEngine: [`${STEAM_DIR}/gameBridgeLaunch.ts`]
+  // 96.2-20: the fired-deadline stop (`onBridgeLaunchDeadline`) is deleted: the launch deadline and its effects are the Rust
+  // session's (96.2-05).
 } satisfies Record<string, readonly string[]>
 /**
  * The phase that deletes each H6 notice row (default 96.4). `maybeNotifyBridgeLimited` and `selectLaunchEngine` are 97:
@@ -364,10 +363,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
       [
         'selectLaunchEngine',
         'the per-launch engine pre-flight, decision, bottle prepare and record for a TCP bridge launch'
-      ],
-      [
-        'onBridgeLaunchDeadline',
-        'the launch-deadline stop of the bottle, the helper and the engine selection'
       ]
     ] as const
   ).map(
@@ -378,8 +373,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
       from: `${STEAM_DIR}/gameLaunch.ts`,
       why,
       usedBy: NOTICE_USERS[name],
-      // 96.2-18: a row no non-test file calls any more is exported for its test until 96.2-20 deletes it.
-      ...(NOTICE_USERS[name].length === 0 ? { testSeam: true as const } : {}),
       deletedBy: NOTICE_DELETED_BY[name] ?? 96.4
     })
   ),

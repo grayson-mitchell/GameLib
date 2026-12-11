@@ -996,22 +996,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
   },
   {
     shape: 'shim',
-    name: 'steambridgeHelperStop',
-    file: `${SESSION_DIR}/bridgeShims.ts`,
-    channel: 'RUST_STEAMBRIDGE_HELPER_STOP',
-    why: "stops one app's native helper in Rust; the fired launch deadline (bridge/bridgeLaunchNotices.ts) calls it until the TS deadline caller leaves at the 96 family's cutover (96.4); the game-exit stop is the Rust session's since 96.2-16, and the user's Stop is the session's since 96.2-18",
-    deletedBy: 96.4
-  },
-  {
-    shape: 'survivor',
-    name: 'parseHelperStopReply',
-    file: `${SESSION_DIR}/bridgeReplies.ts`,
-    why: 'narrows steambridge_helper_stop to { stopped }, reading a rejection or any other shape as a no-op stop with one word logged, so a stop never fails its path; the fired launch deadline reads it until 96.4',
-    usedBy: [`${STEAM_DIR}/bridge/bridgeLaunchNotices.ts`],
-    deletedBy: 96.4
-  },
-  {
-    shape: 'shim',
     name: 'steambridgeOtherSession',
     file: `${SESSION_DIR}/bridgeShims.ts`,
     channel: 'RUST_STEAMBRIDGE_OTHER_SESSION',
@@ -1094,31 +1078,23 @@ const SCHEDULE: readonly ScheduleRow[] = [
     usedBy: [`${STEAM_DIR}/bridge/bridgeStopProbe.ts`],
     deletedBy: 98
   },
-  // 96.1-08: the stop family's one shim (D-03). The four TS shapes ride one channel; each survivor adapter below carries its
+  // 96.1-08: the stop family's one shim (D-03). The TS shapes ride one channel; each survivor adapter below carries its
   // own last caller's phase, and the shim takes the latest of them, 97.
   {
     shape: 'shim',
     name: 'steambridgeBottleStop',
     file: `${SESSION_DIR}/bridgeShims.ts`,
     channel: 'RUST_STEAMBRIDGE_BOTTLE_STOP',
-    why: "the stop family of one app's own per-game bridge bottle in Rust (the guard, the wineserver choice, the kill and the reap); the kill adapters in bridgeBottleLifecycle.ts call it for bridge/bridgeLaunchNotices.ts (the deadline kill), which 96.2 ports, and for bridge/drm/bottleProcesses.ts, bridge/drm/drmLaunchSetup.ts and bridge/overlay/launchOverlay.ts (the end-of-session kills), which 97 ports",
+    why: "the stop family of one app's own per-game bridge bottle in Rust (the guard, the wineserver choice, the kill and the reap); the kill adapters in bridgeBottleLifecycle.ts call it for bridge/drm/bottleProcesses.ts, bridge/drm/drmLaunchSetup.ts and bridge/overlay/launchOverlay.ts (the end-of-session kills), which 97 ports",
     deletedBy: 97
   },
   {
     shape: 'survivor',
     name: 'parseBottleKilledReply',
     file: `${SESSION_DIR}/bridgeReplies.ts`,
-    why: 'narrows steambridge_bottle_stop in kill, end and end-with mode to true only for exactly { killed: true }; the three kill adapters read it until 97',
+    why: 'narrows steambridge_bottle_stop in end and end-with mode to true only for exactly { killed: true }; the two kill adapters read it until 97',
     usedBy: [`${STEAM_DIR}/bridgeBottleLifecycle.ts`],
     deletedBy: 97
-  },
-  {
-    shape: 'survivor',
-    name: 'killBridgeBottleWineServer',
-    file: `${STEAM_DIR}/bridgeBottleLifecycle.ts`,
-    why: "the launch deadline's kill of a bridged game's per-game bottle, as a thin adapter over steambridge_bottle_stop (mode kill); bridge/bridgeLaunchNotices.ts is its one caller until 96.2 ports the deadline",
-    usedBy: [`${STEAM_DIR}/bridge/bridgeLaunchNotices.ts`],
-    deletedBy: 96.2
   },
   {
     shape: 'survivor',
