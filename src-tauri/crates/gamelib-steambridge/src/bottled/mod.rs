@@ -20,7 +20,7 @@
 //! The context is a slot like the session context's ([`crate::session::install`]): [`BottledCtx::new`] and [`install`] do
 //! no I/O, start no task and build no runtime. It derives no `Debug` (T-28-04): its ports reach settings and paths.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 
 use gamelib_core::process::BoxFuture;
@@ -32,6 +32,8 @@ use serde_json::Value;
 pub mod facts;
 /// The bottled Play and its refusals (96.3-02, 96.3-04).
 pub mod launch;
+/// The bottled-Steam setup: the bottle's creation, the installer's fetch and its start (96.3-08).
+pub mod provision;
 /// The window raise loop and its two AppleScript constants (96.3-04).
 pub mod raise;
 /// The waiting-for-Steam state of the bottled monitor: the log tails, their classifier and the zone the stamps are in
@@ -76,6 +78,72 @@ pub trait ScriptRaiser: Send + Sync + 'static {
     fn run(&self, script: &str) -> BoxFuture<Result<String, String>>;
     /// Hides GameLib so a bottled window that never appeared is not left behind it (the TypeScript `app.hide()`).
     fn hide_app(&self);
+}
+
+/// The installer fetch of the setup (the TypeScript `setupPayload.fetchWhole` over `downloadSetupPayload`, kind
+/// `steam-bottle`): makes sure `dest` holds an installer this run downloaded whole, sending the `steamSetupDownloadProgress`
+/// frames itself. The shell fills it with a `gamelib-steamsvc` `PayloadFetcher` of kind `steam-bottle`, so the whole-download
+/// memory is the one implementation's. `url` is the caller's (the setup's constant); the port refuses anything not `https`.
+pub trait SetupPayload: Send + Sync + 'static {
+    /// `Err` carries the failure's text, which the setup shows after `Failed to download SteamSetup.exe: `.
+    fn fetch(&self, url: &str, dest: &Path) -> BoxFuture<Result<(), String>>;
+}
+
+/// What the Wine check of the setup answered (the TypeScript `checkWineBeforeLaunch`'s boolean and the engine it left in the
+/// settings).
+#[derive(Debug, Clone, PartialEq)]
+pub struct WineCheckAnswer {
+    /// Whether the check let the launch go on.
+    pub ok: bool,
+    /// The settings' `wineVersion` after the check: the corrected engine, or the one the check was given. `None` when the
+    /// settings had none.
+    pub wine_version: Option<Value>,
+}
+
+/// The Wine check the setup runs before it starts the installer (`checkWineBeforeLaunch` for the reserved synthetic app
+/// `__gamelib_steam_bottle__`, Pitfall 6). It writes no game config of the synthetic app: the engine it settles on is
+/// handed back for the setup to store in the Steam bottle's row.
+pub trait BottleWineCheck: Send + Sync + 'static {
+    /// `settings` is the composed Steam bottle settings. `Err` carries a fixed word (never a path).
+    fn check(&self, app_name: &str, settings: Value) -> BoxFuture<Result<WineCheckAnswer, String>>;
+}
+
+/// The Wine engines GameLib detects (the TypeScript `config.getAlternativeWine()`): what a renderer-supplied `wineVersion`
+/// is checked against before it is stored or spawned (PD-10, the `persistBottleWineVersion` provenance rule).
+pub trait DetectedEngines: Send + Sync + 'static {
+    /// The `bin` of every detected engine. May block on discovery: the setup calls it off the runtime.
+    fn bins(&self) -> Vec<String>;
+}
+
+/// The payload fetch of a context nobody filled: fetches nothing and fails by name.
+pub(crate) struct NoSetupPayload;
+
+impl SetupPayload for NoSetupPayload {
+    fn fetch(&self, _url: &str, _dest: &Path) -> BoxFuture<Result<(), String>> {
+        Box::pin(async { Err("no-setup-payload-port".to_string()) })
+    }
+}
+
+/// The Wine check of a context nobody filled: fails by name.
+pub(crate) struct NoBottleWineCheck;
+
+impl BottleWineCheck for NoBottleWineCheck {
+    fn check(
+        &self,
+        _app_name: &str,
+        _settings: Value,
+    ) -> BoxFuture<Result<WineCheckAnswer, String>> {
+        Box::pin(async { Err("no-wine-check-port".to_string()) })
+    }
+}
+
+/// The detected engines of a context nobody filled: none.
+pub(crate) struct NoDetectedEngines;
+
+impl DetectedEngines for NoDetectedEngines {
+    fn bins(&self) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 /// The raiser of a context nobody filled: runs no script, so a raise loop reads every round as a miss and hides nothing.
@@ -147,6 +215,15 @@ pub struct BottledCtx {
     pub script_raiser: Arc<dyn ScriptRaiser>,
     /// The zone the Steam client's log stamps are written in (96.3-06). UTC in a context nobody filled.
     pub zone: Arc<dyn LocalZone>,
+    /// The Steam support directory (`steam_store`): the installer lands under `<it>/redist` (96.3-08). Empty in a context
+    /// nobody filled.
+    pub steam_support_path: PathBuf,
+    /// The setup's installer fetch (96.3-08).
+    pub payload: Arc<dyn SetupPayload>,
+    /// The setup's Wine check (96.3-08).
+    pub wine_check: Arc<dyn BottleWineCheck>,
+    /// The engines GameLib detects, which a supplied `wineVersion` must be one of (96.3-08, PD-10).
+    pub engines: Arc<dyn DetectedEngines>,
 }
 
 impl BottledCtx {
@@ -161,7 +238,35 @@ impl BottledCtx {
             crossover: Arc::new(NoCrossoverLocator),
             script_raiser: Arc::new(NoScriptRaiser),
             zone: Arc::new(waiting::NoLocalZone),
+            steam_support_path: PathBuf::new(),
+            payload: Arc::new(NoSetupPayload),
+            wine_check: Arc::new(NoBottleWineCheck),
+            engines: Arc::new(NoDetectedEngines),
         }
+    }
+
+    /// The Steam support directory the installer lands under.
+    pub fn with_steam_support_path(mut self, steam_support_path: PathBuf) -> BottledCtx {
+        self.steam_support_path = steam_support_path;
+        self
+    }
+
+    /// The setup's installer `payload` fetch.
+    pub fn with_payload(mut self, payload: Arc<dyn SetupPayload>) -> BottledCtx {
+        self.payload = payload;
+        self
+    }
+
+    /// The setup's Wine check.
+    pub fn with_wine_check(mut self, wine_check: Arc<dyn BottleWineCheck>) -> BottledCtx {
+        self.wine_check = wine_check;
+        self
+    }
+
+    /// The detected `engines`.
+    pub fn with_engines(mut self, engines: Arc<dyn DetectedEngines>) -> BottledCtx {
+        self.engines = engines;
+        self
     }
 
     /// The Steam bottle's `config` row.

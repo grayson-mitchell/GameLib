@@ -46,6 +46,10 @@ const REGISTRANT_NAME: &str = "steambridge-session";
 pub struct Generation(u64);
 
 impl Generation {
+    /// The generation of a spawn that belongs to no session (the bottled-Steam setup's installer, 96.3-08). The registry's
+    /// counter starts at 1, so no session ever holds it.
+    pub const UNTRACKED: Generation = Generation(0);
+
     /// The id as a number (for a log line or a wire answer).
     pub fn value(self) -> u64 {
         self.0
