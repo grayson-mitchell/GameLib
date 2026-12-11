@@ -1800,6 +1800,7 @@ Plans:
 - [x] 92-04-PLAN.md (the SC2 Discord-absent gate, `powershell_literal` made pub, D-10 confirmed at HEAD)
 - [x] 92-05-PLAN.md (the D-05 read-only gogdl capture arm: 10 real transcripts with OS twins, the library GETs and the leak gate)
 - [x] 92-06-PLAN.md (the GOG TS oracle harness and `golden/runner`: 33 cases over the gogdl subcommands and three host platforms)
+- [x] 92-08-PLAN.md (`golden/auth`: 49 cases of the TS sign-in, credentials, session probe, user details and sign-out over the real auth transcripts)
 - [ ] 92-02..92-26 (see `92-PLAN-OUTLINE.md`; 92-24 launch and 92-26 hooks are the split of the original 92-24; 92-25 closes the phase)
 
 ### Phase 92.1: GOG cut-over and TS deletion (INSERTED)
