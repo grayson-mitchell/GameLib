@@ -1,0 +1,96 @@
+{
+  "family": "bottled_facts",
+  "case": "bottled_facts--settings-no-stored-engine-global-crossover-is-written",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "wineVersion": {
+        "bin": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
+        "name": "CrossOver 24.0",
+        "type": "crossover",
+        "wineserver": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver"
+      },
+      "winePrefix": "<HOME>/Games/Prefixes/default",
+      "enableEsync": true,
+      "showFps": false
+    },
+    "library": null,
+    "stores": {
+      "steam_bottle_config": {},
+      "scripted_crossover_locator": {
+        "binDir": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin",
+        "wineBinaryExists": true
+      }
+    },
+    "files": {
+      "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine": "crossover wine"
+    }
+  },
+  "steps": [
+    {
+      "op": "read",
+      "input": {
+        "fn": "getSteamBottleSettings"
+      },
+      "result": {
+        "output": {
+          "settings": {
+            "wineVersion": {
+              "bin": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
+              "name": "CrossOver 24.0",
+              "type": "crossover",
+              "wineserver": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver"
+            },
+            "winePrefix": "<HOME>/Games/Prefixes/default",
+            "enableEsync": true,
+            "showFps": false,
+            "wineCrossoverBottle": "GameLibSteam"
+          },
+          "keys": [
+            "enableEsync",
+            "showFps",
+            "wineCrossoverBottle",
+            "winePrefix",
+            "wineVersion"
+          ]
+        },
+        "storeWrites": [
+          {
+            "key": "wineVersion",
+            "value": {
+              "bin": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
+              "name": "CrossOver 24.0",
+              "type": "crossover",
+              "wineserver": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver"
+            }
+          }
+        ],
+        "crossoverCalls": [],
+        "row": {
+          "bottleName": null,
+          "wineCrossoverBottle": null,
+          "wineVersion": {
+            "bin": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
+            "name": "CrossOver 24.0",
+            "type": "crossover",
+            "wineserver": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver"
+          },
+          "provisioned": null
+        }
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [
+          "<HOME>/Library/Application Support/GameLib/steam_store/config.json"
+        ],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

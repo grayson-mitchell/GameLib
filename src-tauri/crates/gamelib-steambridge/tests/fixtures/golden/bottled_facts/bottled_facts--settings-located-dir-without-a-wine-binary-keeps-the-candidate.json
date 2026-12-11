@@ -1,0 +1,91 @@
+{
+  "family": "bottled_facts",
+  "case": "bottled_facts--settings-located-dir-without-a-wine-binary-keeps-the-candidate",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "wineVersion": {
+        "bin": "<HOME>/Games/Wine/bin/wine",
+        "name": "Global Wine",
+        "type": "wine"
+      },
+      "winePrefix": "<HOME>/Games/Prefixes/default",
+      "enableEsync": true,
+      "showFps": false
+    },
+    "library": null,
+    "stores": {
+      "steam_bottle_config": {
+        "wineVersion": {
+          "bin": "<HOME>/Games/Toolkit/bin/wine",
+          "name": "Game Porting Toolkit",
+          "type": "toolkit"
+        }
+      },
+      "scripted_crossover_locator": {
+        "binDir": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin",
+        "wineBinaryExists": false
+      }
+    },
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "read",
+      "input": {
+        "fn": "getSteamBottleSettings"
+      },
+      "result": {
+        "output": {
+          "settings": {
+            "wineVersion": {
+              "bin": "<HOME>/Games/Toolkit/bin/wine",
+              "name": "Game Porting Toolkit",
+              "type": "toolkit"
+            },
+            "winePrefix": "<HOME>/Games/Prefixes/default",
+            "enableEsync": true,
+            "showFps": false,
+            "wineCrossoverBottle": "GameLibSteam"
+          },
+          "keys": [
+            "enableEsync",
+            "showFps",
+            "wineCrossoverBottle",
+            "winePrefix",
+            "wineVersion"
+          ]
+        },
+        "storeWrites": [],
+        "crossoverCalls": [
+          {
+            "hintWineBins": [
+              "<HOME>/Games/Toolkit/bin/wine"
+            ]
+          }
+        ],
+        "row": {
+          "bottleName": null,
+          "wineCrossoverBottle": null,
+          "wineVersion": {
+            "bin": "<HOME>/Games/Toolkit/bin/wine",
+            "name": "Game Porting Toolkit",
+            "type": "toolkit"
+          },
+          "provisioned": null
+        }
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}
