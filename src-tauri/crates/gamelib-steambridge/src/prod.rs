@@ -1091,26 +1091,39 @@ impl BoundedWineLog {
         })
     }
 
-    /// Appends `text`, or as much as the cap leaves and the marker after it.
+    /// Appends `text`, or as much as the cap leaves once the truncation marker's room is kept back, and then the marker.
+    /// The cut is moved back to a character boundary, so the log never holds half a character before the marker. When
+    /// the marker no longer fits under the cap (a cap smaller than it, or a file that already holds more than the cap
+    /// less the marker), nothing is written: the bound wins over the marker.
     pub fn append(&mut self, text: &str) {
         use std::io::Write;
         let Some(file) = self.file.as_mut() else {
             return;
         };
-        let bytes = text.as_bytes();
-        let len = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
-        let result = if self.written.saturating_add(len) > self.cap {
-            let room = usize::try_from(self.cap.saturating_sub(self.written)).unwrap_or(0);
-            let marker = WINE_LOG_TRUNCATED.replace("{}", &self.cap.to_string());
-            let r = file
-                .write_all(&bytes[..room])
-                .and_then(|()| file.write_all(marker.as_bytes()));
+        let marker = WINE_LOG_TRUNCATED.replace("{}", &self.cap.to_string());
+        let marker_len = u64::try_from(marker.len()).unwrap_or(u64::MAX);
+        // What `text` may take: the cap, less the marker that must still fit after it.
+        let usable = self.cap.saturating_sub(marker_len);
+        let len = u64::try_from(text.len()).unwrap_or(u64::MAX);
+        let result = if self.written.saturating_add(len) > usable {
+            let mut room = usize::try_from(usable.saturating_sub(self.written))
+                .unwrap_or(0)
+                .min(text.len());
+            while room > 0 && !text.is_char_boundary(room) {
+                room -= 1;
+            }
+            let r = if self.written > usable {
+                Ok(())
+            } else {
+                file.write_all(&text.as_bytes()[..room])
+                    .and_then(|()| file.write_all(marker.as_bytes()))
+            };
             self.written = self.cap;
             self.file = None;
             r
         } else {
             self.written += len;
-            file.write_all(bytes)
+            file.write_all(text.as_bytes())
         };
         if result.is_err() {
             self.file = None;
@@ -1525,22 +1538,39 @@ mod tests {
     ) {
         let dir = tempfile::tempdir().expect("temp dir");
         let path = dir.path().join("206060-1.overlay.wine.log");
-        let mut log = BoundedWineLog::open_capped(&path, 10).expect("opens");
+        // The marker ("\n[gamelib] wine log truncated at 60 bytes\n") is 42 bytes, so 18 bytes are left for the text.
+        let mut log = BoundedWineLog::open_capped(&path, 60).expect("opens");
         log.append("hello ");
-        log.append("world, and more");
+        log.append("world, and more text");
         log.append("never written");
         let text = std::fs::read_to_string(&path).expect("read");
         assert_eq!(
             text,
-            "hello worl\n[gamelib] wine log truncated at 10 bytes\n"
+            "hello world, and m\n[gamelib] wine log truncated at 60 bytes\n"
+        );
+        assert!(
+            text.len() <= 60,
+            "the cap holds the marker too: {}",
+            text.len()
         );
 
         // Bytes already there count against the cap.
-        let mut again = BoundedWineLog::open_capped(&path, 20).expect("opens");
-        again.append("x");
-        assert!(std::fs::read_to_string(&path)
-            .unwrap()
-            .contains("truncated at 20 bytes"));
+        // The file holds 60 bytes; at a cap of 110 the text may take 67 less the 60 already there, then the marker.
+        let mut again = BoundedWineLog::open_capped(&path, 110).expect("opens");
+        again.append("xxxxxxxxxx");
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("xxxxxxx\n[gamelib] wine log truncated at 110 bytes\n"));
+        assert!(text.len() <= 110, "{}", text.len());
+
+        // A multibyte character at the cut is dropped whole, never split.
+        let wide = dir.path().join("wide.wine.log");
+        let mut log = BoundedWineLog::open_capped(&wide, 60).expect("opens");
+        log.append("12345678901234567\u{e9}");
+        let text = std::fs::read_to_string(&wide).expect("valid UTF-8 up to the marker");
+        assert_eq!(
+            text,
+            "12345678901234567\n[gamelib] wine log truncated at 60 bytes\n"
+        );
 
         assert!(BoundedWineLog::open(Path::new("relative.log")).is_none());
         #[cfg(unix)]
