@@ -13,7 +13,6 @@ import {
   RUST_STEAMBRIDGE_OTHER_SESSION,
   RUST_STEAMBRIDGE_PLACE_SHIM,
   RUST_STEAMBRIDGE_PLAY_HERE,
-  RUST_STEAMBRIDGE_REDIST_INSTALL,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_STEAMBRIDGE_SESSION_PHASE,
   RUST_STEAMBRIDGE_SESSION_STOP,
@@ -133,20 +132,6 @@ export async function steambridgePlaceShim(
   args: OpArgs<typeof RUST_STEAMBRIDGE_PLACE_SHIM>
 ): Promise<unknown> {
   return rust.requestRustInvoke(RUST_STEAMBRIDGE_PLACE_SHIM, [args])
-}
-
-/**
- * Runs a game's shared redistributable pass in its own per-game bridge bottle (95.1-09; the op is 95.1-07 and 95.1-12:
- * the settled fast path, the shared depots' download, then the installers one after another). `bottleSettings`'s bottle
- * must be the one `bridge_bottle_name_for(appId)` names. Answers `{ status, installed, failed }`;
- * `parseRedistInstallReply` narrows it and fails closed to `unsettled`. The run is unbounded (it outlasts the long
- * ceiling), so a caller that wants it ended calls `steaminstall_cancel` by app id.
- */
-export async function steambridgeRedistInstall(
-  rust: RustInvokeDeps,
-  args: OpArgs<typeof RUST_STEAMBRIDGE_REDIST_INSTALL>
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMBRIDGE_REDIST_INSTALL, [args])
 }
 
 /**

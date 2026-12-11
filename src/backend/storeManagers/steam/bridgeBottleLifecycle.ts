@@ -5,7 +5,7 @@
  * accessors.
  */
 import { randomUUID } from 'node:crypto'
-import type { GameSettings, WineInstallation } from 'common/types'
+import type { WineInstallation } from 'common/types'
 import type { GlobalConfigSlice } from 'backend/config'
 import { logError, logInfo, logWarning, LogPrefix } from 'backend/logger'
 import type { SteamLaunchRuntime } from './steamLaunchRuntime'
@@ -23,15 +23,13 @@ import {
   steambridgeBottleDiscard,
   steambridgeBottleProvision,
   steambridgeBottleProvisionCancel,
-  steambridgeBottleStop,
-  steambridgeRedistInstall
+  steambridgeBottleStop
 } from './session/bridgeShims'
 import {
   parseBottleDiscardReply,
   parseBottleKilledReply,
   parseBottleProvisionReply,
-  parseBottleStopReply,
-  parseRedistInstallReply
+  parseBottleStopReply
 } from './session/bridgeReplies'
 
 /** SpawnDeps plus the config slice the shared-bottle guard reads (66.3-08). */
@@ -190,17 +188,6 @@ const UNEXPECTED_REMOVE_REPLY = 'Bottle removal answered unexpectedly'
 function rejectionWord(error: unknown): string {
   const text = error instanceof Error ? error.message : String(error)
   return /^[a-z0-9_:-]{1,64}$/i.test(text) ? text : 'unknown'
-}
-
-/**
- * The first word of a rejection's message, for a log line: `failed` when there is none, or when it is over 64 characters
- * or holds a path separator, so a path-first message never reaches a log (T-28-04, T-96.1-15; Rust's
- * `redist_step::rejection_word` keeps the same rule).
- */
-function rejectionFirstWord(error: unknown): string {
-  const message = error instanceof Error ? error.message : ''
-  const word = message.trim().split(/\s/)[0] ?? ''
-  return word === '' || word.length > 64 || /[\\/]/.test(word) ? 'failed' : word
 }
 
 /** Narrows Rust's `engine_bottle_remove_bridge` reply to the reply union the callers read. */
@@ -491,48 +478,5 @@ export async function provisionBridgeBottle(
     return parseBottleProvisionReply(undefined)
   } finally {
     signal?.removeEventListener('abort', onAbort)
-  }
-}
-
-/**
- * Runs a game's shared redistributable pass in Rust (95.1-17): the one adapter Play, the bridge install and the update
- * follow-ups call. `bottleSettings`'s bottle must be the game's own per-game bridge bottle (Rust refuses any other, the
- * shared bottle included). Q4: a registered DRM runner's bin dir rides along as `wineserverBinDir`, so the engine op
- * can end that runner's wineserver; the shim call itself is built from its parameters only.
- *
- * Never rejects: a rejection, or any reply but `settled` / `skipped`, is logged and the caller carries on, as the TS
- * runner let a launch or an install carry on.
- */
-export async function installBridgeSharedRedists(
-  deps: Pick<BottleLifecycleDeps, 'requestRustInvoke' | 'steamLaunchRuntime'>,
-  appId: string,
-  bottleSettings: GameSettings,
-  opts?: { allowLogon?: boolean }
-): Promise<void> {
-  try {
-    const { drmRunners } = deps.steamLaunchRuntime
-    const wineserverBinDir = drmRunners.getDrmBridgeRunner(appId)
-      ? drmRunners.drmRunnerBinDir(appId)
-      : undefined
-    const reply = parseRedistInstallReply(
-      await steambridgeRedistInstall(deps, {
-        appId,
-        bottleSettings,
-        allowLogon: opts?.allowLogon === true,
-        ...(wineserverBinDir ? { wineserverBinDir } : {})
-      })
-    )
-    const line = `Steam ${appId}: shared redist step ${reply.status} (${reply.installed.length} installed, ${reply.failed.length} failed)`
-    if (reply.status === 'settled' || reply.status === 'skipped') {
-      logInfo(line, LogPrefix.Steam)
-    } else {
-      logWarning(line, LogPrefix.Steam)
-    }
-  } catch (error) {
-    const word = rejectionFirstWord(error)
-    logWarning(
-      `Steam ${appId}: shared redist step failed, launching anyway: ${word}`,
-      LogPrefix.Steam
-    )
   }
 }

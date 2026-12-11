@@ -82,23 +82,6 @@ const CASES: ReadonlyArray<{
     ]
   },
   {
-    name: 'steambridgeRedistInstall',
-    call: (rust) =>
-      shims.steambridgeRedistInstall(rust, {
-        appId: '200510',
-        bottleSettings: { wineCrossoverBottle: 'GameLibSteamBridge-200510' },
-        allowLogon: false
-      }),
-    channel: 'steambridge_redist_install',
-    args: [
-      {
-        appId: '200510',
-        bottleSettings: { wineCrossoverBottle: 'GameLibSteamBridge-200510' },
-        allowLogon: false
-      }
-    ]
-  },
-  {
     name: 'steambridgeInstall',
     call: (rust) =>
       shims.steambridgeInstall(rust, {
@@ -363,7 +346,6 @@ describe('parseResolveLaunchExeReply (95-01)', () => {
       'parseOtherSessionReply',
       'parsePlaceShimReply',
       'parsePlayHereReply',
-      'parseRedistInstallReply',
       'parseResolveLaunchExeReply',
       'parseSessionPhaseReply',
       'parseSessionStopReply'
@@ -531,80 +513,6 @@ describe('parsePlaceShimReply (95-10)', () => {
       expect(warn).toHaveBeenCalledTimes(1)
     }
   )
-})
-
-describe('parseRedistInstallReply (95.1-09, Q7)', () => {
-  let warn: jest.SpyInstance
-  beforeEach(() => {
-    warn = jest.spyOn(logger, 'logWarning').mockImplementation(() => undefined)
-  })
-  afterEach(() => {
-    warn.mockRestore()
-  })
-
-  const unsettled = { status: 'unsettled', installed: [], failed: [] }
-
-  it.each(['settled', 'unsettled', 'offline', 'skipped', 'cancelled'])(
-    'passes a %s reply with its installed and failed lists through unchanged, with no warning',
-    (status) => {
-      const raw = { status, installed: ['vcredist2015'], failed: ['229570'] }
-      expect(replies.parseRedistInstallReply(raw)).toEqual(raw)
-      expect(warn).not.toHaveBeenCalled()
-    }
-  )
-
-  it('passes empty lists through, and drops members it does not know', () => {
-    expect(
-      replies.parseRedistInstallReply({
-        status: 'settled',
-        installed: [],
-        failed: [],
-        extra: 1
-      })
-    ).toEqual({ status: 'settled', installed: [], failed: [] })
-    expect(warn).not.toHaveBeenCalled()
-  })
-
-  it.each([
-    ['an unknown status word', { status: 'done', installed: [], failed: [] }],
-    [
-      'aborted, which is not one of the five',
-      { status: 'aborted', installed: [], failed: [] }
-    ],
-    ['no status', { installed: [], failed: [] }],
-    ['no installed list', { status: 'settled', failed: [] }],
-    ['no failed list', { status: 'settled', installed: [] }],
-    [
-      'a non-array installed',
-      { status: 'settled', installed: 'vcredist', failed: [] }
-    ],
-    [
-      'a non-array failed',
-      { status: 'settled', installed: [], failed: { a: 1 } }
-    ],
-    [
-      'a non-string installed element',
-      { status: 'settled', installed: ['a', 7], failed: [] }
-    ],
-    [
-      'a non-string failed element',
-      { status: 'settled', installed: [], failed: [null] }
-    ],
-    ['null', null],
-    ['undefined', undefined],
-    ['a bare string', 'settled'],
-    ['an array', [{ status: 'settled', installed: [], failed: [] }]],
-    ['a rejection', new Error('steambridge:not-ready')]
-  ])('fails closed to unsettled with one warning on %s', (_label, raw) => {
-    expect(replies.parseRedistInstallReply(raw)).toEqual(unsettled)
-    expect(warn).toHaveBeenCalledTimes(1)
-  })
-
-  it('returns a fresh object on each failure, so a caller cannot mutate the next one', () => {
-    const a = replies.parseRedistInstallReply(null)
-    a.installed.push('x')
-    expect(replies.parseRedistInstallReply(null)).toEqual(unsettled)
-  })
 })
 
 describe('parseBridgeInstallReply (95.2-11)', () => {

@@ -368,6 +368,17 @@ const FORBIDDEN: readonly Forbidden[] = [
   { name: 'steambridgeHelperEnsure', re: /\bsteambridgeHelperEnsure\b/ },
   { name: 'parseHelperEnsureReply', re: /\bparseHelperEnsureReply\b/ },
   { name: 'HelperEnsureReply', re: /\bHelperEnsureReply\b/ },
+  // 96.2-17: the TS cfg writer, its secret pattern and the redist adapter with its one shim and narrower. Rust's `session::cfg`
+  // is the only cfg writer (the secret never leaves Rust), and the launch op runs the redist pass in process. A copy would
+  // be a second writer drifting from the goldens, or a redist pass run beside the op's. Word-bounded.
+  { name: 'writeBridgeConfig', re: /\bwriteBridgeConfig\b/ },
+  { name: 'BRIDGE_SECRET_PATTERN', re: /\bBRIDGE_SECRET_PATTERN\b/ },
+  {
+    name: 'installBridgeSharedRedists',
+    re: /\binstallBridgeSharedRedists\b/
+  },
+  { name: 'steambridgeRedistInstall', re: /\bsteambridgeRedistInstall\b/ },
+  { name: 'parseRedistInstallReply', re: /\bparseRedistInstallReply\b/ },
   // 96.1-08: the TS stop guard, the wineserver choice and its spawn helper (the stop family is Rust's `bottle::stop` behind
   // `steambridge_bottle_stop`; the four adapters in `bridgeBottleLifecycle.ts` send one request each). A copy would guard
   // and kill a bottle in TS beside the Rust op. Word-bounded, so the shim names and the adapters never match. No other

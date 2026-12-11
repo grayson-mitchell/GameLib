@@ -889,26 +889,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
     usedBy: [`${STEAM_DIR}/gameBridgeLaunch.ts`],
     deletedBy: 96.4
   },
-  // 95.1-09: the shared-redist op's one shim. Its caller is the adapter in bridgeBottleLifecycle.ts, which has no caller since
-  // 96.2-16 moved the launch into Rust (the launch op runs the pass in process); 96.2-17 deletes the adapter.
-  // 95.2-15: the install's own pass is Rust's, in-process.
-  {
-    shape: 'shim',
-    name: 'steambridgeRedistInstall',
-    file: `${SESSION_DIR}/bridgeShims.ts`,
-    channel: 'RUST_STEAMBRIDGE_REDIST_INSTALL',
-    why: "runs a game's shared redistributable pass in its own bridge bottle (the settled fast path, the shared depots, the installers); the adapter in bridgeBottleLifecycle.ts calls it, and the adapter has no caller since the launch moved into Rust (96.2-16; 96.2-17 deletes it); the bridge install runs the pass in-process in Rust (95.2-15)",
-    deletedBy: 96.4
-  },
-  // 95.1-17: the install adapter in bridgeBottleLifecycle.ts is its first and only importer.
-  {
-    shape: 'survivor',
-    name: 'parseRedistInstallReply',
-    file: `${SESSION_DIR}/bridgeReplies.ts`,
-    why: 'narrows steambridge_redist_install to its five-word answer (settled, unsettled, offline, skipped, cancelled) with installed and failed lists, failing closed to unsettled on any other shape; the install and update callers read it until 96',
-    usedBy: [`${STEAM_DIR}/bridgeBottleLifecycle.ts`],
-    deletedBy: 96.4
-  },
   // 95.2-11: the bridge install op's two shims and their narrowers. Their one caller is the TS install driver (wired in
   // 95.2-15), which 96 deletes with the rest of the bridge install path (D-02).
   {
@@ -1247,15 +1227,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
   },
   {
     shape: 'survivor',
-    name: 'installBridgeSharedRedists',
-    file: `${STEAM_DIR}/bridgeBottleLifecycle.ts`,
-    why: 'the shared-redist adapter over steambridge_redist_install (its Rust twin is bottle::redist_step); no TypeScript caller is left since 96.2-16 moved the launch into the Rust op, so only its own test names it until 96.2-17 deletes it',
-    usedBy: [],
-    lastCallerDeletedIn: '96.2-16',
-    deletedBy: 96.2
-  },
-  {
-    shape: 'survivor',
     name: 'stopPerGameBridgeBottle',
     file: `${STEAM_DIR}/bridgeBottleLifecycle.ts`,
     why: "the user's Stop of a bridged game's per-game bottle, as a thin adapter over steambridge_bottle_stop (the guard and the kill are Rust's); bridge/bridgeStopProbe.ts is its one caller until 96.2 ports the Stop path",
@@ -1313,9 +1284,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'survivor',
     name: 'isContainedWithin',
     file: `${STEAM_DIR}/bridge/bridgeScan.ts`,
-    why: "the resolve-and-relative bottle containment check (never a string prefix); the DRM stage and restore, the original restore, the contained atomic writer (containedWrite.ts, 95 WR-07) and the move-install path guard call it, and moveNative.ts, the last of them, is Phase 101's; bridgeConfig.ts defines its own local function of the same name (a word match, not an import)",
+    why: "the resolve-and-relative bottle containment check (never a string prefix); the DRM stage and restore, the original restore, the contained atomic writer (containedWrite.ts, 95 WR-07) and the move-install path guard call it, and moveNative.ts, the last of them, is Phase 101's",
     usedBy: [
-      `${STEAM_DIR}/bridge/bridgeConfig.ts`,
       `${STEAM_DIR}/bridge/containedWrite.ts`,
       `${STEAM_DIR}/bridge/drm/drmRestore.ts`,
       `${STEAM_DIR}/bridge/drm/stageDrmBottle.ts`,

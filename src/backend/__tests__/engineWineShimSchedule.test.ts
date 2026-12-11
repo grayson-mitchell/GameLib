@@ -128,7 +128,6 @@ const ENGINE_TWIN_IMPORTERS: readonly string[] = [
   'src/backend/storeManagers/sideload/games.ts',
   'src/backend/storeManagers/steam/bottle.ts',
   'src/backend/storeManagers/steam/bottledSteam.ts',
-  'src/backend/storeManagers/steam/bridge/bridgeConfig.ts',
   'src/backend/storeManagers/steam/bridge/bridgeLaunchNotices.ts',
   'src/backend/storeManagers/steam/bridge/directLaunchBridge.ts',
   'src/backend/storeManagers/steam/bridge/drm/drmModeLaunch.ts',
