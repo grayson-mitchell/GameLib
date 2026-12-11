@@ -1802,6 +1802,7 @@ Plans:
 - [x] 92-06-PLAN.md (the GOG TS oracle harness and `golden/runner`: 33 cases over the gogdl subcommands and three host platforms)
 - [x] 92-08-PLAN.md (`golden/auth`: 49 cases of the TS sign-in, credentials, session probe, user details and sign-out over the real auth transcripts)
 - [x] 92-09-PLAN.md (`golden/library`: 93 cases of the TS library refresh, D-11 clear races, installed overlay with the D-09 BEFORE-case, boot init, install info, updates and reads)
+- [x] 92-10-PLAN.md (`golden/launch` and `golden/hooks`: 56 cases of the TS `GOGGame.launch` argv, wine flags, comet, REDmod and setup-required, and 29 cases of each GOG op on the `launchManagerCall` wire)
 - [ ] 92-02..92-26 (see `92-PLAN-OUTLINE.md`; 92-24 launch and 92-26 hooks are the split of the original 92-24; 92-25 closes the phase)
 
 ### Phase 92.1: GOG cut-over and TS deletion (INSERTED)
