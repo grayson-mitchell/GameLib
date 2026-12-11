@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "96.3"
 current_phase_name: Bottled Steam fallback in Rust
 status: executing
-stopped_at: Completed 96.3-04-PLAN.md
-last_updated: "2026-12-11T10:22:04.940Z"
+stopped_at: Completed 96.3-05-PLAN.md
+last_updated: "2026-12-11T10:33:57.267Z"
 last_activity: 2026-12-11
 last_activity_desc: Phase 96.3 execution started
-state_head: 9f28b6ebdd3c4b99887512ce6ae72140aea0d426
+state_head: 259f5b0a8c31f503658cd7f4701fa1d6b46febdb
 progress:
   total_phases: 38
   completed_phases: 27
   total_plans: 741
-  completed_plans: 691
+  completed_plans: 692
   percent: 71
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 96.3 (Bottled Steam fallback in Rust) — EXECUTING
-Plan: 5 of 19
+Plan: 6 of 19
 Status: Ready to execute
 Last activity: 2026-12-11 — Phase 96.3 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 71%)
@@ -942,6 +942,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 96.3 P02 | 75min | 3 tasks | 15 files |
 | Phase 96.3 P03 | 105min | 3 tasks | 9 files |
 | Phase 96.3 P04 | 70min | 3 tasks | 13 files |
+| Phase 96.3 P05 | 55min | 2 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -2236,6 +2237,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 96.3]: 96.3-03 PD-02 (provisional, operator-reviewable): bottled -applaunch launcher is SpawnClass::Game, bridged stays Helper; flips to Helper at 96.4's OD-D quit observation (one value in bottled/launch.rs plus its test)
 - [Phase 96.3]: 96.3-03: SessionDialogs::show_titled (default no-op) carries the game title and a catalogue-rendered reason for the CrossOver-required dialog; show() is unchanged
 - [Phase 96.3]: 96.3-04: the bottled raise loop's scripts are compile-time constants and every wait and script run races the shutdown token; Handoff::Route became Handoff::Bridge so the Play hand-off wire cannot name a route Play runs itself, while launch_route_json keeps every kind for the route read
+- [Phase 96.3]: 96.3-05: the monitor oracle settles on monitor state (asleep on the clock or over), because the waiting check reads real log files no fixed flush bounds
 
 ### Pending Todos
 
@@ -2694,8 +2696,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-11T10:21:48.673Z
-Stopped at: Completed 96.3-04-PLAN.md
+Last session: 2026-12-11T10:33:19.974Z
+Stopped at: Completed 96.3-05-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
