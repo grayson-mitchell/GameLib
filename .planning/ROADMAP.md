@@ -1791,7 +1791,7 @@ Plans:
   2. Discord rich presence is absent by the recorded operator decision, not by accident: a gate test fails if a Discord client or toggle returns (D-08)
   3. `92.2-HUMAN-UAT.md` (the one operator gate, D-02) is written before any 92 code
 
-**Plans:** 13/26 plans executed (planned 2026-12-11, 14 waves into 15 after the 92-24/92-26 split; chunked, `92-PLAN-OUTLINE.md`; handoff to 92.1/92.2 is written by 92-25)
+**Plans:** 14/26 plans executed (planned 2026-12-11, 14 waves into 15 after the 92-24/92-26 split; chunked, `92-PLAN-OUTLINE.md`; handoff to 92.1/92.2 is written by 92-25)
 
 Plans:
 - [x] 92-01-PLAN.md (the 92.2 gate contract, written before any 92 code)
@@ -1807,6 +1807,7 @@ Plans:
 - [x] 92-11-PLAN.md (`golden/parsers`, `golden/elevation` and `golden/install`: 105 progress, carry-over, boundary and resume cases over every transcript, 349 elevation vectors in 11 files, and 72 cases of the TS install family with its rig)
 - [x] 92-12-PLAN.md (`golden/saves` and `golden/presence_playtime`: 61 cases of the TS save paths and save-sync loop on three platforms, 65 cases of presence, playtime and achievements, and the T-92-55 token-in-log fix)
 - [x] 92-13-PLAN.md (Rust `command.rs` and `parse/`: typed gogdl argv builders and one-shot parsers, replayed against 33 runner cases, 216 other-family argv calls, 105 `golden/parsers` cases and every real transcript; four progress quirks fixed in their own commits)
+- [x] 92-14-PLAN.md (Rust `run_gogdl` over `call_runner` with the `gog_version` tracer, `golden/runner` and 16 real transcripts replayed through it, the idle bound, the 14 GOG request builders proved against 237 recorded requests, and the nine store accessors)
 - [ ] 92-02..92-26 (see `92-PLAN-OUTLINE.md`; 92-24 launch and 92-26 hooks are the split of the original 92-24; 92-25 closes the phase)
 
 ### Phase 92.1: GOG cut-over and TS deletion (INSERTED)
