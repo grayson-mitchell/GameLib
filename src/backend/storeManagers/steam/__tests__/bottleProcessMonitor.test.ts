@@ -166,8 +166,6 @@ const getBottleProcessMonitorPhase: BottleProcessMonitors['getBottleProcessMonit
   (...a) => monitors.getBottleProcessMonitorPhase(...a)
 const __stopAllBottleProcessMonitors = () =>
   monitors.stopAllBottleProcessMonitors()
-const __getActiveMonitorKindForTests: BottleProcessMonitors['getActiveMonitorKind'] =
-  (...a) => monitors.getActiveMonitorKind(...a)
 
 describe('bottleProcessMonitor.ts', () => {
   let envMock: EnvironmentDouble
@@ -523,8 +521,8 @@ describe('bottleProcessMonitor.ts', () => {
     expect(mockedSendFrontendMessage).not.toHaveBeenCalled()
   })
 
-  // Phase 51 Plan 01 (D-51-01): onStopped + kind.
-  describe('onStopped + kind (D-51-01)', () => {
+  // Phase 51 Plan 01 (D-51-01): onStopped.
+  describe('onStopped (D-51-01)', () => {
     test('onStopped is called exactly once when the matched set empties after a match', async () => {
       const onStopped = jest.fn()
       mockedSpawnAsync
@@ -536,7 +534,6 @@ describe('bottleProcessMonitor.ts', () => {
         appId: '38410',
         installPath,
         bottleDir,
-        kind: 'bridge',
         onStopped
       })
 
@@ -569,7 +566,6 @@ describe('bottleProcessMonitor.ts', () => {
         appId: '38410',
         installPath,
         bottleDir,
-        kind: 'bridge',
         onStopped
       })
 
@@ -602,7 +598,6 @@ describe('bottleProcessMonitor.ts', () => {
         appId: '38410',
         installPath,
         bottleDir,
-        kind: 'bridge',
         onStopped
       })
 
@@ -614,41 +609,6 @@ describe('bottleProcessMonitor.ts', () => {
       expect(onStopped).toHaveBeenCalledTimes(1)
       expect(jest.getTimerCount()).toBe(0)
 
-      jest.useRealTimers()
-    })
-
-    test('kind defaults to "bottled-steam" when omitted', async () => {
-      mockedSpawnAsync.mockResolvedValue({ code: 0, stdout: '', stderr: '' })
-
-      jest.useFakeTimers()
-      startBottleProcessMonitor(spawnDeps, {
-        appId: '38410',
-        installPath,
-        bottleDir
-      })
-      await flushMicrotasks()
-
-      expect(__getActiveMonitorKindForTests('38410')).toBe('bottled-steam')
-
-      __stopAllBottleProcessMonitors()
-      jest.useRealTimers()
-    })
-
-    test('kind is carried through as "bridge" when passed explicitly', async () => {
-      mockedSpawnAsync.mockResolvedValue({ code: 0, stdout: '', stderr: '' })
-
-      jest.useFakeTimers()
-      startBottleProcessMonitor(spawnDeps, {
-        appId: '38410',
-        installPath,
-        bottleDir,
-        kind: 'bridge'
-      })
-      await flushMicrotasks()
-
-      expect(__getActiveMonitorKindForTests('38410')).toBe('bridge')
-
-      __stopAllBottleProcessMonitors()
       jest.useRealTimers()
     })
   })
@@ -666,7 +626,6 @@ describe('bottleProcessMonitor.ts', () => {
         appId: '38410',
         installPath,
         bottleDir,
-        kind: 'bridge',
         onFirstMatch
       })
       await jest.advanceTimersByTimeAsync(1500)
@@ -691,7 +650,6 @@ describe('bottleProcessMonitor.ts', () => {
         appId: '38410',
         installPath,
         bottleDir,
-        kind: 'bridge',
         onFirstMatch
       })
       handle?.launcherExited()
@@ -751,7 +709,6 @@ describe('bottleProcessMonitor.ts', () => {
         appId: '38410',
         installPath,
         bottleDir,
-        kind: 'bridge',
         onFirstMatch,
         onStopped
       })
@@ -773,31 +730,29 @@ describe('bottleProcessMonitor.ts', () => {
   // Phase 51 Plan 23: launcherExited() handle + onStopped on every
   // non-supersede terminal path (51-UAT item 2, review WR-05).
   describe('launcherExited handle (51-23)', () => {
-    const startBridge = (onStopped?: () => void) =>
+    const startWatched = (onStopped?: () => void) =>
       startBottleProcessMonitor(spawnDeps, {
         appId: '38410',
         installPath,
         bottleDir,
-        kind: 'bridge',
         onStopped
       })
 
     test('returns a handle when started, null when not (non-mac, prefix outside drive_c)', () => {
       jest.useFakeTimers()
       mockedSpawnAsync.mockResolvedValue({ code: 0, stdout: '', stderr: '' })
-      expect(startBridge()).not.toBeNull()
+      expect(startWatched()).not.toBeNull()
       __stopAllBottleProcessMonitors()
 
       envMock.isMac = false
-      expect(startBridge()).toBeNull()
+      expect(startWatched()).toBeNull()
       envMock.isMac = true
 
       expect(
         startBottleProcessMonitor(spawnDeps, {
           appId: '1',
           installPath: '/elsewhere/game',
-          bottleDir,
-          kind: 'bridge'
+          bottleDir
         })
       ).toBeNull()
       jest.useRealTimers()
@@ -807,7 +762,7 @@ describe('bottleProcessMonitor.ts', () => {
       const onStopped = jest.fn()
       mockedSpawnAsync.mockResolvedValue({ code: 0, stdout: '', stderr: '' })
       jest.useFakeTimers()
-      const handle = startBridge(onStopped)
+      const handle = startWatched(onStopped)
 
       handle?.launcherExited()
       await flushMicrotasks()
@@ -837,7 +792,7 @@ describe('bottleProcessMonitor.ts', () => {
         stderr: ''
       })
       jest.useFakeTimers()
-      const handle = startBridge(onStopped)
+      const handle = startWatched(onStopped)
 
       handle?.launcherExited()
       await flushMicrotasks()
@@ -863,7 +818,7 @@ describe('bottleProcessMonitor.ts', () => {
         stderr: ''
       })
       jest.useFakeTimers()
-      const handle = startBridge(onStopped)
+      const handle = startWatched(onStopped)
       await jest.advanceTimersByTimeAsync(1500)
       await flushMicrotasks()
 
@@ -878,8 +833,8 @@ describe('bottleProcessMonitor.ts', () => {
       const secondStopped = jest.fn()
       mockedSpawnAsync.mockResolvedValue({ code: 0, stdout: '', stderr: '' })
       jest.useFakeTimers()
-      const first = startBridge(firstStopped)
-      startBridge(secondStopped)
+      const first = startWatched(firstStopped)
+      startWatched(secondStopped)
 
       first?.launcherExited()
       await flushMicrotasks()
@@ -892,7 +847,7 @@ describe('bottleProcessMonitor.ts', () => {
       const onStopped = jest.fn()
       mockedSpawnAsync.mockRejectedValue(new Error('ps wedged'))
       jest.useFakeTimers()
-      startBridge(onStopped)
+      startWatched(onStopped)
 
       for (let i = 0; i < 25; i++) {
         await jest.advanceTimersByTimeAsync(1500)
@@ -915,7 +870,6 @@ describe('bottleProcessMonitor.ts', () => {
         appId: '38410',
         installPath,
         bottleDir,
-        kind: 'bridge',
         onUnavailable: () => order.push('unavailable'),
         onStopped: () => order.push('stopped')
       })
@@ -940,7 +894,6 @@ describe('bottleProcessMonitor.ts', () => {
         appId: '38410',
         installPath,
         bottleDir,
-        kind: 'bridge',
         onFirstMatch,
         onUnavailable
       })
@@ -967,7 +920,6 @@ describe('bottleProcessMonitor.ts', () => {
         appId: '38410',
         installPath,
         bottleDir,
-        kind: 'bridge',
         onFirstMatch
       })
       await jest.advanceTimersByTimeAsync(1500)
@@ -992,7 +944,7 @@ describe('bottleProcessMonitor.ts', () => {
       })
       mockedSpawnAsync.mockResolvedValue({ code: 0, stdout: '', stderr: '' })
       jest.useFakeTimers()
-      const handle = startBridge(onStopped)
+      const handle = startWatched(onStopped)
 
       handle?.launcherExited()
       await flushMicrotasks()
@@ -1009,7 +961,7 @@ describe('bottleProcessMonitor.ts', () => {
       const onStopped = jest.fn()
       mockedSpawnAsync.mockRejectedValue(new Error('ps wedged'))
       jest.useFakeTimers()
-      const handle = startBridge(onStopped)
+      const handle = startWatched(onStopped)
 
       handle?.launcherExited()
       await flushMicrotasks()
@@ -1081,16 +1033,9 @@ describe('bottleProcessMonitor.ts', () => {
       jest.useRealTimers()
     })
 
-    test('launching is sent synchronously for both kinds', () => {
+    test('launching is sent synchronously', () => {
       mockedSpawnAsync.mockResolvedValue({ code: 0, stdout: '', stderr: '' })
       jest.useFakeTimers()
-      startBottleProcessMonitor(spawnDeps, {
-        appId: '1',
-        installPath,
-        bottleDir,
-        kind: 'bridge'
-      })
-      expect(statusesFor('1')).toEqual(['launching'])
       startBottleProcessMonitor(spawnDeps, {
         appId: '2',
         installPath,
@@ -1334,33 +1279,6 @@ describe('bottleProcessMonitor.ts', () => {
       jest.useRealTimers()
     })
 
-    test('kind "bridge" never emits steamBottleLaunchWaiting, even after the grace window', async () => {
-      mockedSpawnAsync.mockResolvedValue({ code: 0, stdout: '', stderr: '' })
-      mockedClassifyBottledSteamBlock.mockReturnValue('self-update')
-
-      jest.useFakeTimers()
-      startBottleProcessMonitor(spawnDeps, {
-        appId: '38410',
-        installPath,
-        bottleDir,
-        kind: 'bridge'
-      })
-
-      await advanceByGraceWindow()
-      await jest.advanceTimersByTimeAsync(15000 * 2)
-      await flushMicrotasks()
-
-      expect(
-        mockedSendFrontendMessage.mock.calls.filter(
-          (call) => call[0] === 'steamBottleLaunchWaiting'
-        ).length
-      ).toBe(0)
-      expect(mockedReadBoundedTail).not.toHaveBeenCalled()
-
-      __stopAllBottleProcessMonitors()
-      jest.useRealTimers()
-    })
-
     test('stopBottleProcessMonitor during a pending tail read leaves jest.getTimerCount() at 0 and emits nothing afterwards', async () => {
       mockedSpawnAsync.mockResolvedValue({ code: 0, stdout: '', stderr: '' })
       let resolveBootstrapTail: (value: string) => void = () => {}
@@ -1478,27 +1396,26 @@ describe('bottleProcessMonitor.ts', () => {
   })
 
   describe('first-match window raise (261024-g3m)', () => {
-    const start = (kind?: 'bridge' | 'bottled-steam') =>
+    const start = () =>
       startBottleProcessMonitor(spawnDeps, {
         appId: '38410',
         installPath,
-        bottleDir,
-        ...(kind ? { kind } : {})
+        bottleDir
       })
 
-    test('bridge kind: raises once with pid and exe name; later polls do not re-raise', async () => {
+    test('raises once with pid and exe name; later polls do not re-raise', async () => {
       mockedSpawnAsync.mockResolvedValue({
         code: 0,
         stdout: matchedPsLine,
         stderr: ''
       })
       jest.useFakeTimers()
-      start('bridge')
+      start()
       await jest.advanceTimersByTimeAsync(1500 * 4)
       await flushMicrotasks()
       expect(mockedRaise).toHaveBeenCalledTimes(1)
       expect(mockedRaise).toHaveBeenCalledWith(expect.anything(), {
-        context: 'bridge:38410',
+        context: 'bottled-steam:38410',
         pids: ['4242'],
         processNames: ['fallout2.exe']
       })
@@ -1512,30 +1429,15 @@ describe('bottleProcessMonitor.ts', () => {
         stderr: ''
       })
       jest.useFakeTimers()
-      start('bridge')
-      await jest.advanceTimersByTimeAsync(1500)
-      await flushMicrotasks()
-      expect(mockedRaise).toHaveBeenCalledTimes(1)
-      expect(mockedRaise).toHaveBeenCalledWith(expect.anything(), {
-        context: 'bridge:38410',
-        pids: ['79'],
-        processNames: ['fallout2.exe']
-      })
-      jest.useRealTimers()
-    })
-
-    test('default (bottled-steam) kind uses its own context', async () => {
-      mockedSpawnAsync.mockResolvedValue({
-        code: 0,
-        stdout: matchedPsLine,
-        stderr: ''
-      })
-      jest.useFakeTimers()
       start()
       await jest.advanceTimersByTimeAsync(1500)
       await flushMicrotasks()
       expect(mockedRaise).toHaveBeenCalledTimes(1)
-      expect(mockedRaise.mock.calls[0][1].context).toBe('bottled-steam:38410')
+      expect(mockedRaise).toHaveBeenCalledWith(expect.anything(), {
+        context: 'bottled-steam:38410',
+        pids: ['79'],
+        processNames: ['fallout2.exe']
+      })
       jest.useRealTimers()
     })
 
@@ -1546,7 +1448,7 @@ describe('bottleProcessMonitor.ts', () => {
         stderr: ''
       })
       jest.useFakeTimers()
-      const handle = start('bridge')
+      const handle = start()
       handle?.launcherExited()
       await flushMicrotasks()
       expect(mockedRaise).toHaveBeenCalledTimes(1)
@@ -1561,7 +1463,7 @@ describe('bottleProcessMonitor.ts', () => {
         .mockResolvedValueOnce({ code: 0, stdout: matchedPsLine, stderr: '' })
         .mockResolvedValue({ code: 0, stdout: '', stderr: '' })
       jest.useFakeTimers()
-      start('bridge')
+      start()
       await jest.advanceTimersByTimeAsync(1500)
       await flushMicrotasks()
       await jest.advanceTimersByTimeAsync(1500)
@@ -1574,15 +1476,14 @@ describe('bottleProcessMonitor.ts', () => {
     })
   })
 
-  // Quick 261206-cqj: onStopped carries why the monitor stopped, so the bridge
-  // launch can tell "never started" from "ran and quit".
+  // Quick 261206-cqj: onStopped carries why the monitor stopped, so the launch
+  // can tell "never started" from "ran and quit".
   describe('stop reason (261206-cqj)', () => {
-    const startBridge = (onStopped: (reason: string) => void) =>
+    const startWatched = (onStopped: (reason: string) => void) =>
       startBottleProcessMonitor(spawnDeps, {
         appId: '38410',
         installPath,
         bottleDir,
-        kind: 'bridge',
         onStopped
       })
     const empty = { code: 0, stdout: '', stderr: '' }
@@ -1591,7 +1492,7 @@ describe('bottleProcessMonitor.ts', () => {
       const onStopped = jest.fn()
       mockedSpawnAsync.mockResolvedValue(empty)
       jest.useFakeTimers()
-      const handle = startBridge(onStopped)
+      const handle = startWatched(onStopped)
       handle?.launcherExited()
       await flushMicrotasks()
       expect(onStopped).toHaveBeenCalledTimes(1)
@@ -1608,7 +1509,7 @@ describe('bottleProcessMonitor.ts', () => {
         stderr: ''
       })
       jest.useFakeTimers()
-      startBridge(onStopped)
+      startWatched(onStopped)
       await jest.advanceTimersByTimeAsync(1500)
       await flushMicrotasks()
       mockedSpawnAsync.mockResolvedValue(empty)
@@ -1628,7 +1529,6 @@ describe('bottleProcessMonitor.ts', () => {
         appId: '38410',
         installPath,
         bottleDir,
-        kind: 'bridge',
         onUnavailable: () => order.push('unavailable'),
         onStopped: (reason) => order.push(`stopped:${reason}`)
       })
@@ -1649,7 +1549,7 @@ describe('bottleProcessMonitor.ts', () => {
         stderr: ''
       })
       jest.useFakeTimers()
-      const handle = startBridge(onStopped)
+      const handle = startWatched(onStopped)
       handle?.launcherExited()
       await flushMicrotasks()
       expect(onStopped).not.toHaveBeenCalled()
@@ -1667,7 +1567,7 @@ describe('bottleProcessMonitor.ts', () => {
       const onStopped = jest.fn()
       mockedSpawnAsync.mockResolvedValue(empty)
       jest.useFakeTimers()
-      const handle = startBridge(onStopped)
+      const handle = startWatched(onStopped)
       stopBottleProcessMonitor('38410')
       handle?.launcherExited()
       await flushMicrotasks()
@@ -1680,8 +1580,8 @@ describe('bottleProcessMonitor.ts', () => {
       const firstStopped = jest.fn()
       mockedSpawnAsync.mockResolvedValue(empty)
       jest.useFakeTimers()
-      const first = startBridge(firstStopped)
-      startBridge(jest.fn())
+      const first = startWatched(firstStopped)
+      startWatched(jest.fn())
       first?.launcherExited()
       await flushMicrotasks()
       expect(firstStopped).not.toHaveBeenCalled()
