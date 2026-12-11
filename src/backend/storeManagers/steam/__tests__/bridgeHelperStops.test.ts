@@ -172,9 +172,8 @@ describe('otherSessionBlocksDrmLaunch (96-17)', () => {
   })
 })
 
-describe('the three stop sites (96-17, Pitfall 6)', () => {
+describe('the two stop sites (96-17, Pitfall 6; 96.2-16 moved the game-exit stop into the Rust session)', () => {
   const sites = [
-    '../gameBridgeWineLaunch.ts',
     '../bridge/bridgeLaunchNotices.ts',
     '../bridge/bridgeStopProbe.ts'
   ]

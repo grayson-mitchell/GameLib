@@ -8,6 +8,7 @@ import type { GameSettings } from 'common/types'
 import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
 import { RUST_STEAMBRIDGE_LAUNCH } from 'common/types/sidecarTransport'
 import type { SteamGameHandle } from '../router/steamGameHandle'
+import type { DrmWineLaunch } from '../gameDrmLaunch'
 import {
   fireBridgeWineLaunch,
   type BridgeLaunchHelperHead
@@ -26,7 +27,11 @@ import {
   markBridgeFailedThisSession
 } from '../gameSessionState'
 import { openOverlayWineLog } from '../bridge/overlay/overlayWineLog'
-import { maybeNotifyBridgeLimited } from '../bridge/bridgeLaunchNotices'
+import {
+  maybeNotifyBridgeLimited,
+  maybeNotifyDrmModeFailed
+} from '../bridge/bridgeLaunchNotices'
+import { pushDirectLaunchNotice } from '../bridge/bridgeDirectLaunchOutcome'
 import { dropEngineSelection } from '../engine/engineSync'
 import * as reactions from '../bridge/bridgeSessionReactions'
 
@@ -143,6 +148,29 @@ function launchArg(calls: Call[]): unknown {
   const [first] = launchCalls(calls)
   if (!first) throw new Error('the head sent no steambridge_launch call')
   return first.arg
+}
+
+function drmLaunch(over: Partial<DrmWineLaunch> = {}): DrmWineLaunch {
+  return {
+    ready: {
+      bottleSettings: SETTINGS,
+      bottle: { steamDirHost: '/steam', helperWinPath: 'C:\\helper.exe' },
+      runner: { windowsDllDir: '/w', unixDllDir: '/u' },
+      launchForm: 'direct',
+      anchor: { crossover: '26.0', client: '1' }
+    },
+    gameWinPath: 'C:\\Game\\Fixture.exe',
+    traceFile: '/trace/206060-9.log',
+    anchorLine: '[bridge-drm] anchor',
+    macSteamClientDir: '/mac-steam',
+    buildEnv: () => ({
+      status: 'ok',
+      enviromentOptions: [{ key: 'DRM', value: '1' }],
+      commandPrefix: ['prefix'],
+      registryCommands: []
+    }),
+    ...over
+  } as unknown as DrmWineLaunch
 }
 
 beforeEach(() => {
@@ -322,6 +350,23 @@ describe('fireBridgeWineLaunch (the 97 head over the Rust launch op)', () => {
     })
   })
 
+  it('a no-steam-api or withheld launch (no helper option, no arm) sends helper null and registers no reactions', async () => {
+    const expectSpy = jest.spyOn(reactions, 'expectBridgeSessionReactions')
+    const { steamGame, calls, session } = setup()
+
+    await expect(fireBridgeWineLaunch(steamGame, EXE, SETTINGS)).resolves.toBe(
+      true
+    )
+
+    expect(launchArg(calls)).toMatchObject({
+      helper: null,
+      arms: { withoutSteam: false, drm: false, overlay: false }
+    })
+    expect(expectSpy).not.toHaveBeenCalled()
+    expect(session.bridgeSessionReactions.size).toBe(0)
+    expectSpy.mockRestore()
+  })
+
   it('registers the arms reactions before the op and binds the generation after it', async () => {
     const order: string[] = []
     const expectSpy = jest
@@ -349,5 +394,145 @@ describe('fireBridgeWineLaunch (the 97 head over the Rust launch op)', () => {
     )
     expectSpy.mockRestore()
     bindSpy.mockRestore()
+  })
+
+  describe('the without-Steam arm', () => {
+    it('sends the arm with no helper, the extra args after the command parts, and registers the direct-launch reactions', async () => {
+      const { steamGame, calls, session } = setup({
+        started: true,
+        generation: 3
+      })
+
+      await expect(
+        fireBridgeWineLaunch(steamGame, EXE, SETTINGS, undefined, undefined, {
+          withoutSteam: { args: ['-direct', '-x'] }
+        })
+      ).resolves.toBe(true)
+
+      expect(launchArg(calls)).toMatchObject({
+        helper: null,
+        commandParts: [EXE, '-fixed', '-direct', '-x'],
+        arms: { withoutSteam: true, drm: false, overlay: false }
+      })
+      expect(session.bridgeSessionReactions.get(APP_ID)).toBeDefined()
+      expect(session.bridgeSessionReactions.get(APP_ID)?.generation).toBe(3)
+      expect(maybeNotifyBridgeLimited).not.toHaveBeenCalled()
+    })
+
+    it('a head failure reports the direct-launch notice, not a session mark', async () => {
+      const { steamGame } = setup()
+      ;(applySteamBridgeKnownFixes as jest.Mock).mockImplementationOnce(() => {
+        throw new Error('boom')
+      })
+
+      await expect(
+        fireBridgeWineLaunch(steamGame, EXE, SETTINGS, undefined, undefined, {
+          withoutSteam: { args: [] }
+        })
+      ).resolves.toBe(false)
+
+      expect(pushDirectLaunchNotice).toHaveBeenCalledWith(
+        steamGame,
+        'direct-launch-failed'
+      )
+      expect(dropEngineSelection).toHaveBeenCalledWith(steamGame.deps, APP_ID)
+    })
+  })
+
+  describe('the overlay arm', () => {
+    it('sends the overlay arm with the wine log the head made, and registers the overlay reactions', async () => {
+      const { steamGame, calls, session } = setup({
+        started: true,
+        generation: 5
+      })
+
+      await fireBridgeWineLaunch(
+        steamGame,
+        EXE,
+        SETTINGS,
+        undefined,
+        {
+          kind: 'env',
+          vars: [{ key: 'DYLD_INSERT_LIBRARIES', value: '/shim.dylib' }]
+        },
+        { helper: HELPER }
+      )
+
+      const arg = launchArg(calls)
+      expect(arg).toMatchObject({
+        arms: { withoutSteam: false, drm: false, overlay: true },
+        wineLog: { path: '/app/overlay/trace/206060-1.overlay.wine.log' }
+      })
+      expect(
+        (arg as { settings: { enviromentOptions: unknown[] } }).settings
+          .enviromentOptions
+      ).toContainEqual({ key: 'DYLD_INSERT_LIBRARIES', value: '/shim.dylib' })
+      expect(session.bridgeSessionReactions.get(APP_ID)).toBeDefined()
+    })
+  })
+
+  describe('the DRM arm', () => {
+    it('sends the DRM command parts, the wine log beside the trace, no helper, and registers the DRM reactions', async () => {
+      const expectSpy = jest.spyOn(reactions, 'expectBridgeSessionReactions')
+      const { steamGame, calls } = setup({ started: true, generation: 6 })
+
+      await expect(
+        fireBridgeWineLaunch(steamGame, EXE, SETTINGS, drmLaunch())
+      ).resolves.toBe(true)
+
+      expect(launchArg(calls)).toMatchObject({
+        helper: null,
+        commandParts: ['prefix', 'C:\\helper.exe', 'C:\\Game\\Fixture.exe'],
+        wineLog: { path: '/trace/206060-9.wine.log' },
+        arms: { withoutSteam: false, drm: true, overlay: false }
+      })
+      expect(expectSpy).toHaveBeenCalledWith(
+        steamGame,
+        expect.objectContaining({ drm: { traceFile: '/trace/206060-9.log' } })
+      )
+      expectSpy.mockRestore()
+    })
+
+    it('a failing registry write refuses before the op with the DRM notice', async () => {
+      const { steamGame, calls, runWineCommand } = setup()
+      runWineCommand.mockResolvedValueOnce({ code: 1, stderr: 'denied' })
+
+      await expect(
+        fireBridgeWineLaunch(
+          steamGame,
+          EXE,
+          SETTINGS,
+          drmLaunch({
+            buildEnv: () => ({
+              status: 'ok',
+              enviromentOptions: [],
+              commandPrefix: [],
+              registryCommands: [['reg', 'add', 'x']]
+            })
+          } as Partial<DrmWineLaunch>)
+        )
+      ).resolves.toBe(false)
+
+      expect(maybeNotifyDrmModeFailed).toHaveBeenCalledTimes(1)
+      expect(calls).toEqual([])
+    })
+
+    it('a DRM environment error refuses before the op with the DRM notice', async () => {
+      const { steamGame, calls } = setup()
+
+      await expect(
+        fireBridgeWineLaunch(
+          steamGame,
+          EXE,
+          SETTINGS,
+          drmLaunch({
+            buildEnv: () => ({ status: 'error', cause: 'bad dll dir' })
+          } as Partial<DrmWineLaunch>)
+        )
+      ).resolves.toBe(false)
+
+      expect(maybeNotifyDrmModeFailed).toHaveBeenCalledTimes(1)
+      expect(calls).toEqual([])
+    })
   })
 })

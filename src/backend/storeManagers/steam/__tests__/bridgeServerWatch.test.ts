@@ -4,8 +4,6 @@
  * `all`, one INFO line) and when it must not happen. The tick counting is `bottleProcessMonitor.serverWatch.test.ts`;
  * the reap itself is `gamelib-engine`'s `tests/bottle_reap.rs`.
  */
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { RUST_ENGINE_BOTTLE_REAP_SURVIVORS } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import * as logger from 'backend/logger'
@@ -186,41 +184,5 @@ describe('createBridgeServerWatch', () => {
     watchFor(deps, { inFlight: true })?.onServerGone('40000')
     expect(deps.calls).toEqual([])
     expect(mockedLogInfo).not.toHaveBeenCalled()
-  })
-})
-
-describe('the bridged game launch hands the monitor its watch', () => {
-  // There is no harness that drives a whole bridged launch to the monitor, so the call site is pinned by shape (as
-  // `bridgeBottleSettle.test.ts` pins `onStopped`): the watch is built inside the monitor's start args, for the
-  // launch's own ledger bottle, and its two guards read exactly the facts the tests above exercise: this launch's own
-  // record, and the in-flight launches of the boot. The behaviour on the real app is the operator's live gate.
-  const source = readFileSync(
-    join(__dirname, '..', 'gameBridgeWineLaunch.ts'),
-    'utf8'
-  )
-  const monitorStart = source.indexOf(
-    'startBottleProcessMonitor(steamGame.deps, {'
-  )
-  const watch = source.indexOf('serverWatch: createBridgeServerWatch({')
-  const stopped = source.indexOf('onStopped: (reason) => {')
-  const watchEnd = source.indexOf('}),', watch)
-  const block = source.slice(watch, watchEnd)
-
-  it('builds the watch once, inside the monitor start args and before onStopped', () => {
-    expect(monitorStart).toBeGreaterThan(-1)
-    expect(watch).toBeGreaterThan(monitorStart)
-    expect(stopped).toBeGreaterThan(watch)
-    expect(source.match(/createBridgeServerWatch\(/g)).toHaveLength(1)
-  })
-
-  it('watches the launch ledger bottle, and treats only this launch own record as the live session', () => {
-    expect(block).toContain('bottleName: ledgerBottle')
-    expect(block).toContain('appId: steamGame.appId')
-    expect(block).toMatch(
-      /bridgeLaunchBottles\.get\(\s*steamGame\.appId\s*\) === launchRecord/
-    )
-    expect(block).toMatch(
-      /bridgeLaunchesInFlight\.has\(\s*steamGame\.appId\s*\)/
-    )
   })
 })
