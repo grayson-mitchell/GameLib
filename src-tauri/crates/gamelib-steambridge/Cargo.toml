@@ -68,10 +68,11 @@ getrandom = "0.2"
 # The helper's three stderr line patterns (96-02), kept as close to the `helperSpawn.ts` regexes as Rust allows.
 # Already locked at 1.13.1 and built lean (no unicode tables), as gamelib-launch and gamelib-info build it.
 regex = { version = "1", default-features = false, features = ["std", "perf"] }
-# The session monitor (96.2-03) reads `ps` lines with the engine's own `launch::process_listing::parse_ps_line`, so the
-# parse is the one the non-Steam first-match watcher uses. That is the only item it calls. Production reaches the engine
-# through the shell (the launch ops, the listing's spawn seam); this is a normal dependency for one pure function.
-# Cycle-free: gamelib-engine depends on no steam crate, and gamelib-wine already pulls it in.
+# The session reaches into the engine for three things: the monitor (96.2-03) reads `ps` lines with
+# `launch::process_listing::parse_ps_line`, so the parse is the one the non-Steam first-match watcher uses; the launch
+# deadline and the stop path name `launch::deadline::{CancelReason, LAUNCH_DEADLINE_MS}` (effects, ports, stop); and
+# `prod.rs` holds a `ctx::EngineCtx` to read and clear the engine's selection registry in process. Cycle-free:
+# gamelib-engine depends on no steam crate, and gamelib-wine already pulls it in.
 gamelib-engine = { path = "../gamelib-engine" }
 
 [dev-dependencies]
