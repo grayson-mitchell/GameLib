@@ -188,8 +188,7 @@ const HANDLE_USERS = [
   `${STEAM_DIR}/moveNative.ts`,
   `${STEAM_DIR}/noticeSeq.ts`,
   // 90.2-24: the router class implements it.
-  ROUTER,
-  `${STEAM_DIR}/uninstallBottle.ts`
+  ROUTER
 ] as const
 
 /**
@@ -208,8 +207,7 @@ const BRIDGE_AND_BOTTLE_MODULES = [
   `${STEAM_DIR}/gameMaintenance.ts`,
   `${STEAM_DIR}/installFlight.ts`,
   `${STEAM_DIR}/moveNative.ts`,
-  `${STEAM_DIR}/noticeSeq.ts`,
-  `${STEAM_DIR}/uninstallBottle.ts`
+  `${STEAM_DIR}/noticeSeq.ts`
 ] as const
 
 /** Non-test files under `bridge/`, measured 67 at 90.2-21; the floor sits under that. Never lower it. */

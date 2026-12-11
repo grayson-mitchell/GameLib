@@ -46,7 +46,7 @@ import { liveLaunchPhase } from './bridge/livePhase'
 import { isBridgeAuthoritativeForInstallState } from './library/installRoot'
 import { pollRootsFor } from './pollRust/rustSteamPoll'
 import { refuseWithRemovalNotice } from './safeSteamRemove'
-import { failUninstall } from './uninstallBottle'
+import { noticeSeq } from './noticeSeq'
 import {
   steambridgeInstallFinish,
   steambridgeUninstall,
@@ -80,6 +80,30 @@ const REDIST_SKIPPED_MAX = 512
 function rejectionWord(error: unknown): string {
   const text = error instanceof Error ? error.message : String(error)
   return /^[a-z0-9_:-]{1,64}$/i.test(text) ? text : 'unknown'
+}
+
+/**
+ * quick 261108-anw: a delete errored (possibly partially). Push the in-app
+ * retry notice and return `failed` so the uninstall callback keeps the app
+ * state and sends the single done. The title comes from the raw library Map,
+ * not the game info read (its fire-and-forget side effect is forbidden on this
+ * path). Relocated here unchanged from `uninstallBottle.ts` (96.3-17), its one
+ * caller being the bridge uninstall below.
+ */
+async function failUninstall(
+  steamGame: SteamGameHandle,
+  stderr: string
+): Promise<ExecResult> {
+  const seq = await noticeSeq(steamGame)
+  steamGame.deps.sendFrontendMessage('steamRequestNotice', {
+    appId: steamGame.appId,
+    title:
+      steamGame.deps.steamSession.libraryState.library.get(steamGame.appId)
+        ?.title ?? '',
+    kind: 'uninstall-failed',
+    seq
+  })
+  return { stdout: '', stderr, failed: true }
 }
 
 /**

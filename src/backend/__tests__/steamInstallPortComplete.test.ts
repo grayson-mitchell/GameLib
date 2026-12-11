@@ -179,7 +179,7 @@ const KEPT = [
   // uninstallRouteShell.ts): the router's members call Rust's route (steamLaunchPortComplete.test.ts owns that gate).
   `${STEAM}/installFlight.ts`,
   // 95.3-15: uninstallBridge.ts is deleted (steamBridgeInstallPortComplete.test.ts owns that gate).
-  `${STEAM}/uninstallBottle.ts`,
+  // 96.3-17: uninstallBottle.ts is deleted (the bottled uninstall is Rust's `uninstall_bottle_directly`).
   // 90.2-16 (ruling 8): moved from launchUpdateGate.ts.
   `${STEAM}/bridge/bridgeLaunchUpdateGate.ts`,
   // The scheduled stragglers 90.1-26 kept for later phases.

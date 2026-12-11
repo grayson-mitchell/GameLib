@@ -1,11 +1,8 @@
 /**
- * Phase 82 (FND-02; D-09, D-12, D-13, D-16): the Steam direct removal routes ask the Rust guard
- * before anything is deleted. This suite drives the real bottle-direct uninstall (`uninstallBottleGameDirectly`, the
- * route the router's uninstall takes when Rust answers `bottle`; the TS route shell went in 90.2-25) over a real tmp
- * bottle tree, with `fakeSafetyRustInvoke`
- * answering the two safety channels. No module is mocked.
- *
- * Plan 82-09 task 2 extends it with the copy-removal pre-check (`removeCopyViaRust`).
+ * Phase 82 (FND-02; D-12, D-16, D-21): the copy removal asks the Rust guard before `remove_copy` deletes anything.
+ * This suite drives the real `removeSteamInstallCopy` over a real tmp bottle tree, with `fakeSafetyRustInvoke`
+ * answering the two safety channels. No module is mocked. The bottle-direct uninstall this suite once also drove is
+ * Rust's now (`uninstall_bottle_directly`, 96.3-11; its TS went in 96.3-17), replayed from the committed goldens.
  */
 import { steamLibraryTestHandle } from 'backend/testUtils/steamLibrarySeed'
 import {
@@ -19,7 +16,6 @@ import { tmpdir } from 'node:os'
 import { isAbsolute, join, relative } from 'node:path'
 import type { RequestRustInvoke } from 'backend/host'
 import { initHeadless } from 'backend/logger'
-import * as environment from 'backend/constants/environment'
 import {
   fakeSafetyRustInvoke,
   type FakeSafetyOptions
@@ -33,14 +29,9 @@ import {
 import type { ManagerDeps } from 'backend/services/types'
 import type { GameInfo } from 'common/types'
 import type { SteamGameInfo } from 'common/types/steam'
-import type { RemovalRefusalPayload } from 'common/types/removalRefusal'
 import type { SafetyItem, SafetyRequest } from 'common/types/safety'
 import { getBottleSteamappsDir } from '../bottle'
-import { uninstallBottleGameDirectly } from '../uninstallBottle'
-import { removeAllSteamInstallCopies } from '../uninstallBottle'
 import { removeSteamInstallCopy } from '../library/acfState'
-import * as acfState from '../library/acfState'
-import * as uninstallPollingModule from '../library/uninstallPolling'
 import type { SteamGameHandle } from '../router/steamGameHandle'
 
 // Not a curated known-fix id (Hoard's 63000 is seeded as 32-bit, which would route it to guided setup).
@@ -175,224 +166,7 @@ function makeHarness(options: HarnessOptions = {}): Harness {
   return { root, deps, steamGame, sent, safetyCalls: safety.calls, steamapps }
 }
 
-const messages = (h: Harness, name: string): unknown[] =>
-  h.sent.filter(([n]) => n === name).map(([, payload]) => payload)
-
-const statuses = (h: Harness): string[] =>
-  messages(h, 'gameStatusUpdate').map((p) => (p as { status: string }).status)
-
 beforeAll(() => initHeadless())
-
-describe('bottle-direct uninstall (D-09, D-12, D-13)', () => {
-  let h: Harness
-  let installDir: string
-  let manifestPath: string
-  let pollSpy: jest.SpyInstance
-  let readAcfSpy: jest.SpyInstance
-  let conflictSpy: jest.SpyInstance
-  let macSpy: jest.ReplaceProperty<boolean>
-
-  /** A real bottle tree: `common/<installdir>` with a binary, and the app's manifest. */
-  function seed(options?: HarnessOptions, installdir: string = TITLE): void {
-    h = makeHarness(options)
-    installDir = join(h.steamapps, 'common', installdir)
-    manifestPath = join(h.steamapps, `appmanifest_${APP_ID}.acf`)
-    mkdirSync(installDir, { recursive: true })
-    writeFileSync(join(installDir, 'Hoard.exe'), 'binary-stub')
-    writeFileSync(manifestPath, '"AppState"\n{\n}\n')
-    steamLibraryTestHandle(h.deps.steamSession.libraryState).set(APP_ID, {
-      ...h.deps.steamSession.libraryState.library.get(APP_ID),
-      install: { install_path: installDir }
-    } as SteamGameInfo)
-    readAcfSpy.mockResolvedValue({
-      state: 'installed',
-      installPath: installDir
-    })
-  }
-
-  beforeEach(() => {
-    macSpy = jest.replaceProperty(environment, 'isMac', true)
-    pollSpy = jest
-      .spyOn(uninstallPollingModule, 'pollUninstallOnce')
-      .mockResolvedValue(undefined)
-    readAcfSpy = jest.spyOn(acfState, 'readAcfState')
-    conflictSpy = jest
-      .spyOn(acfState, 'findOtherManifestsWithInstalldir')
-      .mockResolvedValue([])
-  })
-
-  afterEach(() => {
-    macSpy.restore()
-    pollSpy.mockRestore()
-    readAcfSpy.mockRestore()
-    conflictSpy.mockRestore()
-    rmSync(h.root, { recursive: true, force: true })
-  })
-
-  it('yes: removes the install root and the manifest, and completes through the poll', async () => {
-    seed()
-
-    const result = await uninstallBottleGameDirectly(h.steamGame)
-
-    expect(result).toEqual({ stdout: '', stderr: '' })
-    expect(existsSync(installDir)).toBe(false)
-    expect(existsSync(manifestPath)).toBe(false)
-    expect(pollSpy).toHaveBeenCalledWith(h.deps, APP_ID, 'bottle')
-    expect(messages(h, 'removalRefusedNotice')).toEqual([])
-  })
-
-  it('a single installdir that only begins with two dots uninstalls like any other, as Rust remove_copy reads it (quick 261204-9n7)', async () => {
-    seed(undefined, '..Hoard')
-
-    const result = await uninstallBottleGameDirectly(h.steamGame)
-
-    expect(result).toEqual({ stdout: '', stderr: '' })
-    expect(existsSync(installDir)).toBe(false)
-    expect(existsSync(manifestPath)).toBe(false)
-    expect(pollSpy).toHaveBeenCalledWith(h.deps, APP_ID, 'bottle')
-  })
-
-  it('hands the guard the install root with the bottle common dir as its trust root', async () => {
-    seed()
-
-    await uninstallBottleGameDirectly(h.steamGame)
-
-    const request = h.safetyCalls.find(
-      (c) => c.channel === 'safety_remove_tree'
-    )?.args[0] as SafetyRequest
-    expect(request.selfKey).toBe(`steam:${APP_ID}`)
-    expect(request.targets).toEqual([
-      {
-        id: 'install',
-        path: installDir,
-        kind: 'game-install',
-        trustRoot: join(h.steamapps, 'common')
-      }
-    ])
-  })
-
-  it('D-12 rejection: a failed safety check keeps the install root and manifest, notices once and settles the tile', async () => {
-    seed({ rejectCheck: true })
-
-    const result = await uninstallBottleGameDirectly(h.steamGame)
-
-    expect(result.refused).toBe(true)
-    expect(result.failed).toBeUndefined()
-    expect(existsSync(join(installDir, 'Hoard.exe'))).toBe(true)
-    expect(existsSync(manifestPath)).toBe(true)
-    expect(pollSpy).not.toHaveBeenCalled()
-    expect(messages(h, 'removalRefusedNotice')).toEqual([
-      {
-        kind: 'uninstall',
-        outcome: 'refused',
-        reason: 'rust-invoke-failed',
-        title: TITLE,
-        appName: APP_ID,
-        runner: 'steam'
-      } satisfies RemovalRefusalPayload
-    ])
-    // D-13: the generic notice replaces the steam request notice, and done is sent once.
-    expect(messages(h, 'steamRequestNotice')).toEqual([])
-    expect(statuses(h)).toEqual(['done'])
-  })
-
-  it('D-12 rejection: a remove that rejects after a yes check is reported as failed and keeps the manifest', async () => {
-    seed({ rejectRemove: true })
-
-    const result = await uninstallBottleGameDirectly(h.steamGame)
-
-    expect(result.failed).toBe(true)
-    expect(result.refused).toBeUndefined()
-    expect(existsSync(installDir)).toBe(true)
-    expect(existsSync(manifestPath)).toBe(true)
-    expect(pollSpy).not.toHaveBeenCalled()
-    const notices = messages(
-      h,
-      'removalRefusedNotice'
-    ) as RemovalRefusalPayload[]
-    expect(notices).toHaveLength(1)
-    expect(notices[0]).toMatchObject({
-      kind: 'uninstall',
-      outcome: 'failed',
-      reason: 'rust-invoke-failed'
-    })
-    expect(statuses(h)).toEqual(['done'])
-  })
-
-  describe('D-09 nested installdir row', () => {
-    /** A second known install nested inside the manifest's `Studio` installdir. */
-    function otherGameInside(dir: string): GameInfo[] {
-      return [
-        {
-          runner: 'gog',
-          app_name: 'gog-1',
-          title: 'Game B',
-          is_installed: true,
-          install: { install_path: join(dir, 'GameB') }
-        } as unknown as GameInfo
-      ]
-    }
-
-    it('another known install at common/Studio/GameB refuses naming it and deletes nothing', async () => {
-      const others: GameInfo[] = []
-      seed(
-        {
-          checkVerdict: 'no',
-          reason: 'nested-known-install',
-          otherGames: others
-        },
-        'Studio'
-      )
-      const gameB = join(installDir, 'GameB')
-      mkdirSync(gameB, { recursive: true })
-      writeFileSync(join(gameB, 'GameB.exe'), 'other-store-stub')
-      others.push(...otherGameInside(installDir))
-
-      const result = await uninstallBottleGameDirectly(h.steamGame)
-
-      expect(result.refused).toBe(true)
-      expect(existsSync(join(gameB, 'GameB.exe'))).toBe(true)
-      expect(existsSync(join(installDir, 'Hoard.exe'))).toBe(true)
-      expect(existsSync(manifestPath)).toBe(true)
-      expect(pollSpy).not.toHaveBeenCalled()
-      expect(
-        h.safetyCalls.filter((c) => c.channel === 'safety_remove_tree')
-      ).toEqual([])
-      expect(statuses(h)).toEqual(['done'])
-    })
-
-    it('end to end: the request carries the other game, and the nested verdict names it in the notice', async () => {
-      const others: GameInfo[] = []
-      seed({ decideFromRequest: true, otherGames: others }, 'Studio')
-      const gameB = join(installDir, 'GameB')
-      mkdirSync(gameB, { recursive: true })
-      writeFileSync(join(gameB, 'GameB.exe'), 'other-store-stub')
-      others.push(...otherGameInside(installDir))
-
-      const result = await uninstallBottleGameDirectly(h.steamGame)
-
-      const request = h.safetyCalls.find(
-        (c) => c.channel === 'safety_check_removal'
-      )?.args[0] as SafetyRequest
-      expect(request.knownInstalls).toEqual([
-        { key: 'gog:gog-1', path: join(installDir, 'GameB') }
-      ])
-      expect(result.refused).toBe(true)
-      expect(existsSync(join(gameB, 'GameB.exe'))).toBe(true)
-      expect(existsSync(manifestPath)).toBe(true)
-      const [notice] = messages(
-        h,
-        'removalRefusedNotice'
-      ) as RemovalRefusalPayload[]
-      expect(notice).toMatchObject({
-        kind: 'uninstall',
-        outcome: 'refused',
-        reason: 'nested-known-install',
-        otherTitle: 'Game B'
-      })
-    })
-  })
-})
 
 describe('copy removal pre-check before Rust remove_copy (D-12, D-16, D-21)', () => {
   let h: Harness
@@ -510,20 +284,6 @@ describe('copy removal pre-check before Rust remove_copy (D-12, D-16, D-21)', ()
     })
     expect(removeCalls()).toEqual([])
     expect(existsSync(gameB)).toBe(true)
-  })
-
-  it('remove-copies: a copy the guard refuses is counted refused, and remove_copy is not called', async () => {
-    seed({ rejectCheck: true })
-    const pollSpy = jest
-      .spyOn(uninstallPollingModule, 'pollUninstallOnce')
-      .mockResolvedValue(undefined)
-
-    const sweep = await removeAllSteamInstallCopies(h.deps, APP_ID)
-    pollSpy.mockRestore()
-
-    expect(sweep).toEqual({ removed: 0, refused: 1 })
-    expect(removeCalls()).toEqual([])
-    expect(existsSync(join(copyRoot, 'Hoard.exe'))).toBe(true)
   })
 
   it('an absent copy skips the check and lets remove_copy report absent', async () => {

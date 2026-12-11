@@ -1,7 +1,8 @@
 /**
- * The native depot install in flight (Phase 90.1, 90.1-22, D-08). Scheduled: `deletedBy: 95`. Its last caller is the
- * bridge install (`bridgeInstallDriver.ts`, renamed in 95.2-14); the install route shell (`installRouteShell.ts`, 90.2) calls it for the
- * queue's native and bottle-native installs.
+ * The install flight (Phase 90.1, 90.1-22, D-08). Scheduled: `deletedBy: 96`. Its one caller is the bridge install
+ * (`bridgeInstallDriver.ts`, renamed in 95.2-14). The native depot install function that used to sit beside it
+ * (`installDepotDownload`) is gone: its last caller was the bottled install route, which is Rust's (96.3-13, deleted
+ * here in 96.3-17).
  *
  * The depot work is Rust's (`steaminstall_install`, 90.1-15): the client-ready gate, the `user-install` lease, the
  * target, the crash breadcrumb, the plan, the job and the breadcrumb clear. What stays here is the TS join over
@@ -10,59 +11,19 @@
  * `steaminstall_cancel` fire-and-forget (never awaited: the sidecar exit contract, T-90.1-66); Rust checks it between
  * its steps.
  *
- * `afterRun` is the caller's tail (the route shell's Mac Steam adoption tail). It runs inside the joined promise, after
- * the Rust op has returned (so the lease is already released, as the TS ordered it), so a caller that joins a live run
- * never runs it a second time (T-90.1-67).
- *
  * No timer, no handle and nothing at load (the sidecar exit contract).
  */
-import { InstallArgs } from 'common/types'
 import { InstallResult } from 'common/types/game_manager'
 import { logWarning, LogPrefix } from 'backend/logger'
 import type { AuthSessionRefusal } from './session/sessionTypes'
-import { steaminstallCancel, steaminstallInstall } from './session/installShims'
-import { parseInstallReply } from './session/installReplies'
+import { steaminstallCancel } from './session/installShims'
 import i18next from 'i18next'
 import type { SteamGameHandle } from './router/steamGameHandle'
 
-/** What `steaminstall_install` answers once narrowed: the result, and on a finished native route the `handoff`. */
-export type InstallFlightReply = ReturnType<typeof parseInstallReply>
-
-export interface InstallDepotOpts {
-  targetSteamappsDirOverride?: string
-  os: 'macos' | 'windows' | 'linux'
-  pollerSource?: 'bottle' | 'bridge'
-  signal?: AbortSignal
-  /** The caller's tail, run once per run inside the joined promise, after the Rust op returned. */
-  afterRun?: (reply: InstallFlightReply) => Promise<void>
-}
-
-/**
- * One native depot install for `steamGame.appId`, joined to a live run for the same app: the one `steaminstall_install`
- * call and the caller's tail, run through `runJoinedInstallFlight`.
- */
-export async function installDepotDownload(
-  steamGame: SteamGameHandle,
-  args: InstallArgs,
-  opts: InstallDepotOpts
-): Promise<InstallResult> {
-  return runJoinedInstallFlight(steamGame, opts.signal, async () => {
-    const reply = await steaminstallInstall(steamGame.deps, {
-      appId: steamGame.appId,
-      os: opts.os,
-      targetSteamappsDirOverride: opts.targetSteamappsDirOverride ?? null,
-      pollerSource: opts.pollerSource ?? null,
-      installArgs: { ...args }
-    }).then(parseInstallReply, parseInstallReply)
-    if (opts.afterRun) await opts.afterRun(reply)
-    return reply.result
-  })
-}
-
 /**
  * The in-flight join and abort scaffold, once (95.2-13, D-95.2-D): the install `run` for `steamGame.appId`, joined to a
- * live run for the same app. `installDepotDownload` and the bridge install driver (95.2-15, whose `run` is the whole
- * Rust flight: the op, the DRM tail and the owed finish) are its callers, so the T-23 lessons live in one place. Scheduled
+ * live run for the same app. The bridge install driver (95.2-15, whose `run` is the whole
+ * Rust flight: the op, the DRM tail and the owed finish) is its caller, so the T-23 lessons live in one place. Scheduled
  * with the bridge driver: `deletedBy: 96`.
  *
  * T-23-12 single-flight guard: if a LIVE entry already exists for this appId, join it (return its stored promise)

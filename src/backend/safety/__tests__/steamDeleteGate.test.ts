@@ -26,13 +26,14 @@ const GUARDED_FILES = [
   // 95.3-15: uninstallBridge.ts is deleted; the bridge uninstall's driver holds the same scope (no raw recursive delete: the
   // removal is Rust's `steambridge_uninstall`).
   'src/backend/storeManagers/steam/bridgeMaintenanceDriver.ts',
-  'src/backend/storeManagers/steam/uninstallBottle.ts',
+  // 96.3-17: uninstallBottle.ts is deleted (the bottled uninstall is Rust's `uninstall_bottle_directly`, which the Rust
+  // replays hold), and `failUninstall`, the one notice the bridge uninstall still sends, sits in the driver above.
   'src/backend/storeManagers/steam/bridgeBottleLifecycle.ts',
   'src/backend/storeManagers/steam/library/acfState.ts'
 ]
 
-/** Five files are scanned (six until 90.1-26 deleted cancelDelete.ts); fewer means the list was emptied or a file moved. */
-const FLOOR = 5
+/** Four files are scanned (six until 90.1-26 deleted cancelDelete.ts, five until 96.3-17 deleted uninstallBottle.ts); fewer means the list was emptied or a file moved. */
+const FLOOR = 4
 
 interface Allowed {
   file: string

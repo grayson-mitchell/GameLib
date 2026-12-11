@@ -126,7 +126,7 @@ const CONVERTED_FILES = [
   // 95.3-15 (2026-12-10): uninstallBridge.ts is deleted; the bridge uninstall is bridgeMaintenanceDriver.ts over Rust's
   // `steambridge_uninstall` (which observes and settles the tile), and it writes no library either.
   'src/backend/storeManagers/steam/bridgeMaintenanceDriver.ts',
-  'src/backend/storeManagers/steam/uninstallBottle.ts',
+  // 96.3-17: uninstallBottle.ts is deleted (the bottled uninstall and the remove-all sweep are Rust's).
   'src/backend/storeManagers/steam/mirror/libraryShims.ts',
   // 89-17: the enrichment, the focus and boot reconcile, restore-local and the map fill (the Refresh apply left in 90-18).
   'src/backend/storeManagers/steam/library/installReconcile.ts',

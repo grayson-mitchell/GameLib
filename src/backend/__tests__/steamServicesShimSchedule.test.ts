@@ -159,9 +159,9 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'steaminstallInstall',
     file: `${SESSION_DIR}/installShims.ts`,
     channel: 'RUST_STEAMINSTALL_INSTALL',
-    why: "one native depot install. installFlight.ts is the one caller (the queue's native and bottle-native installs, 90.1-22); the bridge install's depot run is in-process Rust since 95.2-15",
-    usedBy: [`${STEAM_DIR}/installFlight.ts`],
-    // 95-04 (D-06): 95 -> 96. The raw importer pass finds installFlight.ts the one live importer, and installFlight.ts outlives the 95 family (its row installDepotDownload is 96: no production file calls it since 96.3-13, and 96.3-17 deletes it), so the row waits for it.
+    why: "one native depot install. Its one caller was installDepotDownload (installFlight.ts, the bottled install), deleted in 96.3-17 after 96.3-13 moved the bottled install to Rust; the bridge install's depot run is in-process Rust since 95.2-15, so no production file calls it",
+    usedBy: [],
+    // 96.3-17: the last caller (installDepotDownload) is deleted; the row goes with the install shim layer.
     deletedBy: 96.4
   },
   {
@@ -186,17 +186,16 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'survivor',
     name: 'parseInstallReply',
     file: `${SESSION_DIR}/installReplies.ts`,
-    why: 'narrows steaminstall_install and steaminstall_handoff to { result, handoff? }, failing closed to the generic install error; installFlight.ts reads it for the native install, and the bridge install driver (95.2-15) reads it for the install error a refused op answers',
-    // 90.1-22: wired (installFlight.ts narrows the install, the route shell the hand-off). 90.2-25: the route shell is
-    // deleted, so installFlight.ts is the one reader.
+    why: 'narrows steaminstall_install and steaminstall_handoff to { result, handoff? }, failing closed to the generic install error; the bridge install driver (95.2-15) reads it for the install error a refused op answers',
+    // 96.3-17: installFlight.ts no longer reads it (installDepotDownload is deleted); the two drivers and the bridge reply
+    // narrowing are its readers.
     usedBy: [
       `${STEAM_DIR}/bridgeInstallDriver.ts`,
       // 95.3-14: the maintenance driver reads it for the install error a refused update answers.
       `${STEAM_DIR}/bridgeMaintenanceDriver.ts`,
-      `${STEAM_DIR}/installFlight.ts`,
       `${SESSION_DIR}/bridgeReplies.ts`
     ],
-    // 95-04 (D-06): 95 -> 96. The raw importer pass finds installFlight.ts the one live importer, and installFlight.ts outlives the 95 family (its row installDepotDownload is 96: no production file calls it since 96.3-13, and 96.3-17 deletes it), so the row waits for it.
+    // 95-04 (D-06): 95 -> 96. The raw importer pass finds the bridge drivers the live importers (96).
     deletedBy: 96.4
   },
   // 90.1-21 Task 2: the other 21 shims. 90.2 was the phase of the interim route shells (installRouteShell.ts,
@@ -395,21 +394,13 @@ const SCHEDULE: readonly ScheduleRow[] = [
   // 90.1-22 (user ruling 1, D-08): the TS that survives the install cut, in two scheduled files outside the session
   // directory, and the engine helper relocated out of the deleted gameInstall.ts.
 
-  {
-    shape: 'survivor',
-    name: 'installDepotDownload',
-    file: `${STEAM_DIR}/installFlight.ts`,
-    why: "the TS in-flight join (T-23-12) and abort registration in front of steaminstall_install; its one caller was the bottled depot install in bottleInstallRoute.ts, which Rust's steamlaunch_install runs since 96.3-13 (the bridge install's depot run moved into Rust in 95.2-15), so no production file calls it; it goes with the bottled install in 96.3-17",
-    usedBy: [],
-    // 96.3-13: the bottle terminal is Rust's (install_route.rs `install_bottle`); `installBottleNative` is deleted.
-    lastCallerDeletedIn: '96.3-13',
-    deletedBy: 96.4
-  },
+  // 96.3-17: the `installDepotDownload` survivor row is gone with the function (no production file called it since
+  // 96.3-13, when the bottled install moved to Rust's `install_bottle`).
   {
     shape: 'survivor',
     name: 'runJoinedInstallFlight',
     file: `${STEAM_DIR}/installFlight.ts`,
-    why: 'the in-flight join (T-23-12, T-23-15, WR-03), the abort registration with its fire-and-forget steaminstall_cancel and the T-23-13 cleanup, once (D-95.2-D); installDepotDownload runs through it in the same file and the bridge install driver (95.2-15) and the bridge maintenance driver (95.3-14, the update, with reuseLiveSignal) are the other callers, until 96 deletes the drivers',
+    why: 'the in-flight join (T-23-12, T-23-15, WR-03), the abort registration with its fire-and-forget steaminstall_cancel and the T-23-13 cleanup, once (D-95.2-D); the bridge install driver (95.2-15) and the bridge maintenance driver (95.3-14, the update, with reuseLiveSignal) are its callers, until 96 deletes the drivers',
     usedBy: [
       `${STEAM_DIR}/bridgeInstallDriver.ts`,
       `${STEAM_DIR}/bridgeMaintenanceDriver.ts`
@@ -441,45 +432,11 @@ const SCHEDULE: readonly ScheduleRow[] = [
 
   // 95.3-15: the `uninstallBridgeGame` survivor row is gone with uninstallBridge.ts; the bridge uninstall is
   // `driveBridgeUninstall` (bridgeMaintenanceDriver.ts, a relocated row in steamLaunchShimSchedule.test.ts).
-  {
-    shape: 'survivor',
-    name: 'uninstallBottleGameDirectly',
-    file: `${STEAM_DIR}/uninstallBottle.ts`,
-    why: "the bottle half of the uninstall (the direct removal from the CrossOver GameLibSteam bottle), moved unchanged. Rust's `bottle` uninstall mode replaced it (96.3-11), so no production file calls it; its file goes with the bottle half in 96.3-17",
-    usedBy: [],
-    // 96.3-11: the router's `bottle` uninstall answer is gone (`steamlaunch_uninstall` answers `{ result }` or the bridge route).
-    lastCallerDeletedIn: '96.3-11',
-    deletedBy: 96.4
-  },
-  // 90.2-24: the router's `bottle-unprovisioned` uninstall answer, lifted unchanged from the route shell's branch.
-  {
-    shape: 'survivor',
-    name: 'requestBottleSetupForUninstall',
-    file: `${STEAM_DIR}/uninstallBottle.ts`,
-    why: "the guided bottle-setup request for an uninstall of a bottle-eligible title whose bottle was never provisioned. Rust's uninstall route sends the frame and the refusal itself (96.3-11), so no production file calls it; its file goes with the bottle half in 96.3-17",
-    usedBy: [],
-    lastCallerDeletedIn: '96.3-11',
-    deletedBy: 96.4
-  },
-  {
-    shape: 'survivor',
-    name: 'failUninstall',
-    file: `${STEAM_DIR}/uninstallBottle.ts`,
-    why: "the in-app retry notice for a delete that errored, moved unchanged; the bridge maintenance driver (95.3-14, the bridge uninstall since 95.3-15) calls it (Rust sends the native and bottle modes' own since 96.3-11), and its last caller is the bridge driver (96)",
-    usedBy: [`${STEAM_DIR}/bridgeMaintenanceDriver.ts`],
-    deletedBy: 96.4
-  },
-  // 96.3-12: the steamRemoveAllCopies sweep runs in Rust (steambridge_remove_all_copies); the sidecar handler is a thin
-  // facts-gathering call to it (sweepInstallCopies.ts), so the TS sweep has no caller left and its file goes in 96.3-17.
-  {
-    shape: 'survivor',
-    name: 'removeAllSteamInstallCopies',
-    file: `${STEAM_DIR}/uninstallBottle.ts`,
-    why: "the retired TS sweep, relocated unchanged out of removeAllCopies.ts. Rust's steambridge_remove_all_copies runs the sweep since 96.3-12 (the steamRemoveAllCopies handler gathers the facts and calls it), so no production file calls it; its file goes in 96.3-17",
-    usedBy: [],
-    lastCallerDeletedIn: '96.3-12',
-    deletedBy: 96.4
-  },
+  // 96.3-17: uninstallBottle.ts is deleted with its `uninstallBottleGameDirectly`, `requestBottleSetupForUninstall` and
+  // `removeAllSteamInstallCopies` rows (the bottled uninstall and the remove-all sweep are Rust's; no production file
+  // called them since 96.3-11 and 96.3-12). `failUninstall`, the notice the bridge uninstall still sends, is now a module
+  // function of bridgeMaintenanceDriver.ts (not an export, so it has no row; its one caller is `driveBridgeUninstall`,
+  // whose own row in steamLaunchShimSchedule.test.ts is dated 96.4).
   // 90-16 (P-01, D-07): the session shim layer. Each deletedBy is the phase of the row's LAST TS caller, read at HEAD.
   {
     shape: 'shim',

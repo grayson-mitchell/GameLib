@@ -125,8 +125,9 @@ describe('66.1 end state: removed collaborators', () => {
     // 400 -> 383 at the merge of main into phase/95 (2026-12-11): the Phase 95-96.2 and 91.2 deletions together, measured.
     // 383 -> 380 by 96.3-15, which deleted four non-test sources (provisionBottle, setupDownloads, setupPayloadMemory,
     // bridgeBottleReap); the floor follows the deletion.
-    // 380 -> 378 by 96.3-16, which deleted two non-test sources (bottledSteam, bottleProcessMonitor).
-    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 378)
+    // 380 -> 378 by 96.3-16, which deleted two non-test sources (bottledSteam, bottleProcessMonitor); 378 -> 377 by 96.3-17,
+    // which deleted uninstallBottle.ts.
+    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 377)
   })
 
   const FORBIDDEN = [
@@ -380,8 +381,9 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     // 400 -> 383 at the merge of main into phase/95 (2026-12-11): the Phase 95-96.2 and 91.2 deletions together, measured.
     // 383 -> 380 by 96.3-15, which deleted four non-test sources (provisionBottle, setupDownloads, setupPayloadMemory,
     // bridgeBottleReap); the floor follows the deletion.
-    // 380 -> 378 by 96.3-16, which deleted two non-test sources (bottledSteam, bottleProcessMonitor).
-    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 378)
+    // 380 -> 378 by 96.3-16, which deleted two non-test sources (bottledSteam, bottleProcessMonitor); 378 -> 377 by 96.3-17,
+    // which deleted uninstallBottle.ts.
+    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 377)
   })
 
   it('importsPlatformShim fires on shim imports and not on comments or siblings', () => {
