@@ -3,7 +3,9 @@
 //! `tests/output_transcripts.rs`).
 //!
 //! - [`progress`]: the chunk-stateful install and update progress parser and the resume fold;
+//! - [`output`]: the one-shot parsers (auth, login, import, install info, save-sync timestamp, launch line);
 //! - [`js`]: the JavaScript number and text semantics the parsers copy.
 
 pub mod js;
+pub mod output;
 pub mod progress;
