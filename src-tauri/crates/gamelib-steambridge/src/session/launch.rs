@@ -683,24 +683,11 @@ pub async fn launch(ctx: &Arc<SessionCtx>, input: LaunchInput) -> LaunchAnswer {
         proton_verb: "run",
         skip_prefix_check: true,
         wine_log: input.wine_log.map(|log| log.path),
-        overlay_shim_lines: input.arms.overlay,
+        forward_shim_trace: input.arms.overlay,
         pid_sink: wine_pid_sink(ctx, app_id, generation),
     };
     match ctx.wine.spawn(spec) {
         Ok(child) => {
-            if let Some(pid) = child.pid {
-                let recorded = ctx.registry.record_pid(
-                    app_id,
-                    generation,
-                    SessionPid {
-                        kind: PidKind::WineChild,
-                        pid,
-                    },
-                );
-                if !recorded {
-                    end_orphan(app_id, pid);
-                }
-            }
             watch_exit(ctx, app_id, generation, child.exit);
             send_spawned(ctx, app_id, generation, monitor.is_some());
             log::info!("Steam {app_id}: launch: the wine launcher is started");
@@ -1336,7 +1323,7 @@ mod tail_tests {
             }
             // The game is running: the launcher never exits within a test.
             let exit: BoxFuture<WineExit> = Box::pin(std::future::pending());
-            Ok(WineChild { pid: None, exit })
+            Ok(WineChild { exit })
         }
     }
 
@@ -1505,7 +1492,7 @@ mod tail_tests {
             spec.wine_log.as_deref(),
             Some(log.to_string_lossy().as_ref())
         );
-        assert!(spec.overlay_shim_lines);
+        assert!(spec.forward_shim_trace);
         assert_eq!(
             spec.settings.wine_crossover_bottle,
             "GameLibSteamBridge-206060"

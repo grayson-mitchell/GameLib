@@ -346,7 +346,6 @@ mod tests {
     impl WineLaunch for PendingWine {
         fn spawn(&self, _spec: WineLaunchSpec) -> Result<WineChild, String> {
             Ok(WineChild {
-                pid: None,
                 exit: Box::pin(std::future::pending::<WineExit>()),
             })
         }

@@ -857,7 +857,7 @@ impl WineLaunch for ReplayWine {
                 "protonVerb": spec.proton_verb,
                 "skipPrefixCheck": spec.skip_prefix_check,
                 "settings": reduced_settings(&spec.settings),
-                "hasOutputSink": spec.wine_log.is_some() || spec.overlay_shim_lines,
+                "hasOutputSink": spec.wine_log.is_some() || spec.forward_shim_trace,
             }),
             monitor_attached: self
                 .registry
@@ -878,7 +878,7 @@ impl WineLaunch for ReplayWine {
                 Err(_) => std::future::pending().await,
             }
         });
-        Ok(WineChild { pid: None, exit })
+        Ok(WineChild { exit })
     }
 }
 

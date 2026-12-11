@@ -354,7 +354,7 @@ impl WineLaunch for Rig {
         match self.launcher {
             Launcher::Pending => {
                 let exit: BoxFuture<WineExit> = Box::pin(std::future::pending());
-                Ok(WineChild { pid: None, exit })
+                Ok(WineChild { exit })
             }
             Launcher::RealSleep => {
                 // The production shape: a Helper-class run through `gamelib-proc` that tells the spec's sink its pid, which
@@ -377,7 +377,6 @@ impl WineLaunch for Rig {
                     }
                 })?;
                 Ok(WineChild {
-                    pid: None,
                     exit: Box::pin(async move {
                         exit.await.unwrap_or(WineExit {
                             code: None,

@@ -197,13 +197,12 @@ pub struct WineLaunchSpec {
     pub skip_prefix_check: bool,
     /// The wine log the child's output is appended to (the overlay arm), `None` for no sink.
     pub wine_log: Option<String>,
-    /// The child's output is forwarded to the launch log as shim lines (the overlay arm).
-    pub overlay_shim_lines: bool,
+    /// The child's output is forwarded to the launch log as cleaned shim-trace lines (the overlay arm).
+    pub forward_shim_trace: bool,
     /// Told the launcher's pid, stamped, as soon as the child has started (96.2-13). The spawn answers before the
-    /// child exists in production (it starts on a task), so a pid the answer cannot carry arrives here instead; the
-    /// launch's own sink records it on the session as [`super::registry::PidKind::WineChild`], which is what lets a quit
-    /// end exactly this process. A port that learns the pid at once may use this or [`WineChild::pid`]; either records
-    /// it once.
+    /// child exists in production (it starts on a task), so the pid arrives here and nowhere else; the launch's own sink
+    /// records it on the session as [`super::registry::PidKind::WineChild`], which is what lets a quit end exactly this
+    /// process.
     pub pid_sink: PidSink,
 }
 
@@ -222,9 +221,6 @@ pub struct WineExit {
 
 /// The spawned wine launcher.
 pub struct WineChild {
-    /// The child's pid with its start stamp, when the spawn learned one before it answered. A port that starts the
-    /// child later reports it through [`WineLaunchSpec::pid_sink`] instead.
-    pub pid: Option<StampedPid>,
     /// Resolves when the child has ended. `'static`, so the launch can hand it to a session-runtime task; it holds
     /// nothing of the spawn's arguments.
     pub exit: BoxFuture<WineExit>,

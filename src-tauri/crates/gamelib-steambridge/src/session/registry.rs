@@ -144,10 +144,6 @@ pub struct SessionRecord {
     /// handle holds the session context, which holds this registry: the cycle is broken when the record leaves the
     /// map (end, take or supersede), which every session does.
     pub monitor: Option<MonitorHandle>,
-    /// The engine selection's log label as it stood when the launch deadline was armed (96.2-05, 59 UAT G5): the
-    /// monitor's `onStopped` can clear the selection before the deadline fires, and the fired line still names the
-    /// engine the launch ran with.
-    pub armed_selection: Option<String>,
     /// The launch deadline is armed and not yet cancelled or stood down. A cancel claims this flag
     /// ([`Registry::disarm_deadline`]), so a second cancel of the same deadline makes no engine call.
     pub deadline_armed: bool,
@@ -231,7 +227,6 @@ impl Registry {
             facts,
             pids: Vec::new(),
             monitor: None,
-            armed_selection: None,
             deadline_armed: false,
             deadline_fired: false,
             launch_held: false,
@@ -490,18 +485,13 @@ impl Registry {
             .map(|r| r.facts.clone())
     }
 
-    /// Marks the launch deadline armed on `generation`'s record, keeping the selection label seen at arm time.
+    /// Marks the launch deadline armed on `generation`'s record. The selection label seen at arm time travels in the
+    /// deadline's own effect, not on the record.
     /// `false`, and nothing changed, when the generation is not current.
-    pub fn arm_deadline(
-        &self,
-        app_id: &str,
-        generation: Generation,
-        selection: Option<String>,
-    ) -> bool {
+    pub fn arm_deadline(&self, app_id: &str, generation: Generation) -> bool {
         match self.lock().get_mut(app_id) {
             Some(r) if r.generation == generation => {
                 r.deadline_armed = true;
-                r.armed_selection = selection;
                 true
             }
             _ => false,
@@ -540,16 +530,9 @@ impl Registry {
             .is_some_and(|r| r.generation == generation && r.deadline_fired)
     }
 
-    /// The selection label `generation`'s deadline was armed with.
-    pub fn armed_selection(&self, app_id: &str, generation: Generation) -> Option<String> {
-        self.lock()
-            .get(app_id)
-            .filter(|r| r.generation == generation)
-            .and_then(|r| r.armed_selection.clone())
-    }
-
-    /// A snapshot of every pid every live session has recorded, for the quit drain: sessions in appId order, each
-    /// session's pids in recorded order. Empty with no session.
+    /// A snapshot of every pid every live session has recorded: sessions in appId order, each session's pids in
+    /// recorded order. Empty with no session. Read by tests only (unit and integration: hence not `cfg(test)`); the
+    /// quit drain takes the records themselves.
     pub fn exit_targets(&self) -> Vec<StampedPid> {
         let records = self.lock();
         let mut ids: Vec<&String> = records.keys().collect();
@@ -634,7 +617,7 @@ mod tests {
             !reg.deadline_fired("206060", first),
             "not fired until marked"
         );
-        assert!(reg.arm_deadline("206060", first, None));
+        assert!(reg.arm_deadline("206060", first));
         assert!(reg.mark_deadline_fired("206060", first));
         assert!(reg.deadline_fired("206060", first));
         assert!(

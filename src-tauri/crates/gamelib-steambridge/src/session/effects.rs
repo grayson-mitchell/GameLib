@@ -132,7 +132,8 @@ pub fn fired_label(current: Option<String>, armed: Option<String>) -> String {
 }
 
 /// Ends `generation`'s session record: the record is cleared, then the engine selection, then the bridge-running flag
-/// (the `onStopped` reactions that are the same for every end). `false`, and nothing touched, when the generation is
+/// (the `onStopped` reactions that are the same for every end). Production ends go through [`on_game_stopped`] and
+/// [`end_unmonitored`]; this is the golden monitor replay's rig subset of them (`tests/golden_session_monitor.rs`). `false`, and nothing touched, when the generation is
 /// not the one `app_id` holds: a superseded session's late end must not clear its successor's selection or flag.
 pub async fn end_record(ctx: &SessionCtx, app_id: &str, generation: Generation) -> bool {
     if ctx.registry.end_if_current(app_id, generation).is_none() {
@@ -176,8 +177,8 @@ pub fn stand_down_without_monitor(ctx: &SessionCtx, app_id: &str, generation: Ge
     ctx.deadline.stand_down(app_id)
 }
 
-/// Arms `generation`'s launch deadline: the armed flag and the selection label seen now go on the record, and the
-/// engine's timer gets [`deadline_effect`]. A deadline already armed for the appId is superseded by the engine. `Err`
+/// Arms `generation`'s launch deadline: the armed flag goes on the record, and the engine's timer gets
+/// [`deadline_effect`], which carries the selection label seen now. A deadline already armed for the appId is superseded by the engine. `Err`
 /// carries a fixed word (a session that is not current, or the engine refused); the launch goes on without a deadline,
 /// as it did before the deadline existed.
 pub fn arm_deadline(
@@ -186,10 +187,7 @@ pub fn arm_deadline(
     generation: Generation,
 ) -> Result<(), String> {
     let selection = ctx.library.selection_label(app_id);
-    if !ctx
-        .registry
-        .arm_deadline(app_id, generation, selection.clone())
-    {
+    if !ctx.registry.arm_deadline(app_id, generation) {
         return Err("session-not-current".to_string());
     }
     let effect = deadline_effect(ctx, app_id, generation, selection);

@@ -842,7 +842,7 @@ impl WineLaunch for ShellWineLaunch {
         let host = (self.host)();
         let app_id = spec.app_id.clone();
         let wine_log = spec.wine_log.clone();
-        let shim_lines = spec.overlay_shim_lines;
+        let shim_lines = spec.forward_shim_trace;
         let pid_sink = spec.pid_sink.clone();
         let args = LaunchWineCommandArgs {
             stream_id: String::new(),
@@ -893,7 +893,6 @@ impl WineLaunch for ShellWineLaunch {
             }
         })?;
         Ok(WineChild {
-            pid: None,
             exit: Box::pin(async move {
                 exit.await.unwrap_or_else(|| WineExit {
                     code: None,
@@ -3973,7 +3972,7 @@ mod session_tests {
                     proton_verb: "run",
                     skip_prefix_check: true,
                     wine_log: Some(wine_log.to_string_lossy().into_owned()),
-                    overlay_shim_lines: true,
+                    forward_shim_trace: true,
                     pid_sink: Arc::new(|_| {}),
                 })
                 .unwrap_or_else(|word| panic!("the spawn is refused: {word}"));
@@ -4062,15 +4061,10 @@ mod session_tests {
                 proton_verb: "run",
                 skip_prefix_check: true,
                 wine_log: None,
-                overlay_shim_lines: false,
+                forward_shim_trace: false,
                 pid_sink: sink,
             })
             .unwrap_or_else(|word| panic!("the spawn is refused: {word}"));
-        assert!(
-            child.pid.is_none(),
-            "the answer carries no pid: the child starts on a task, the pid comes through the sink"
-        );
-
         let until = Instant::now() + Duration::from_secs(10);
         let target = loop {
             if let Some(pid) = reported.lock().unwrap().first().copied() {
@@ -4137,7 +4131,7 @@ mod session_tests {
             proton_verb: "run",
             skip_prefix_check: true,
             wine_log: None,
-            overlay_shim_lines: false,
+            forward_shim_trace: false,
             pid_sink: Arc::new(|_| {}),
         };
         let before = ShellWineLaunch::over(Box::new(|| None), Box::new(Default::default));
