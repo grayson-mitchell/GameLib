@@ -1,5 +1,4 @@
 import 'frontend/testUtils/tauriWindow'
-import useAuthState from 'frontend/state/authState'
 import { resetAllStores } from 'frontend/state/storeKit'
 import { useReadOnlyStoresNotice } from 'frontend/state/ReadOnlyStoresNotice'
 import { useRemovalRefusedNotice } from 'frontend/state/RemovalRefusedNotice'
@@ -36,7 +35,6 @@ describe('noticePreview', () => {
       'all',
       'both',
       'clear',
-      'humble',
       'readOnly',
       'removal',
       'steam'
@@ -74,28 +72,21 @@ describe('noticePreview', () => {
     expect(useSteamRequestNotice.getState().latest).toBe(before)
   })
 
-  it('humble() sets expired and leaves the rest of the slice alone', () => {
-    const api = register()
-    const before = useAuthState.getState().humble
-    api.humble()
-    const after = useAuthState.getState().humble
-    expect(after.expired).toBe(true)
-    expect({ ...after, expired: before.expired }).toEqual(before)
-  })
-
-  it('both() does steam() then humble()', () => {
+  it('both() does steam() then readOnly()', () => {
     const api = register()
     api.both()
     expect(useSteamRequestNotice.getState().latest).not.toBeNull()
-    expect(useAuthState.getState().humble.expired).toBe(true)
+    expect(useReadOnlyStoresNotice.getState().visible).toBe(true)
   })
 
-  it('clear() resets humble.expired and Steam latest', () => {
+  it('clear() resets Steam latest and the read-only store', () => {
     const api = register()
     api.both()
     api.clear()
-    expect(useAuthState.getState().humble.expired).toBe(false)
     expect(useSteamRequestNotice.getState().latest).toBeNull()
+    const st = useReadOnlyStoresNotice.getState()
+    expect(st.visible).toBe(false)
+    expect(st.entries).toEqual([])
   })
 
   it('readOnly() returns true and leaves two validated entries visible', () => {
@@ -115,12 +106,11 @@ describe('noticePreview', () => {
     expect(useReadOnlyStoresNotice.getState().visible).toBe(true)
   })
 
-  it('all() sets Steam latest, the read-only flag and humble.expired', () => {
+  it('all() sets Steam latest and the read-only flag', () => {
     const api = register()
     api.all()
     expect(useSteamRequestNotice.getState().latest).not.toBeNull()
     expect(useReadOnlyStoresNotice.getState().visible).toBe(true)
-    expect(useAuthState.getState().humble.expired).toBe(true)
   })
 
   it('clear() resets the read-only store', () => {

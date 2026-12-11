@@ -8,7 +8,6 @@
 // it from production bundles.
 import type { IpcRendererEvent } from 'common/types/hostTypes'
 import type { SteamRequestNoticePayload } from 'common/types/steam'
-import useAuthState from 'frontend/state/authState'
 import {
   handleReadOnlyStoresNoticeSignal,
   useReadOnlyStoresNotice
@@ -23,7 +22,6 @@ import {
 } from 'frontend/state/SteamRequestNotice'
 
 export interface NoticePreviewApi {
-  humble(): void
   steam(kind?: SteamRequestNoticePayload['kind']): boolean
   readOnly(): boolean
   removal(): boolean
@@ -50,14 +48,6 @@ export function registerNoticePreview(
   target: { __gamelibNotices?: NoticePreviewApi } = window
 ): void {
   const api: NoticePreviewApi = {
-    /**
-     * Same slice the real humbleAuthState push writes. The toast shows once
-     * per false -> true transition, so if it is already expired call clear()
-     * first.
-     */
-    humble() {
-      useAuthState.setState((s) => ({ humble: { ...s.humble, expired: true } }))
-    },
     steam(kind = 'install-not-started') {
       // Small integer, never Date.now(): real seqs are small Rust-counter
       // integers, and a timestamp would make the mounted notice's
@@ -112,18 +102,17 @@ export function registerNoticePreview(
     },
     both() {
       api.steam()
-      api.humble()
+      api.readOnly()
     },
     all() {
       api.steam()
       api.readOnly()
       api.removal()
-      api.humble()
     },
     /**
-     * The Humble toast leaves through its normal slot lifecycle. The Steam
-     * request stream has one retraction signal in production, `bridge-wait-end`
-     * (retracts the persistent bridge-wait notices; send it with `steam()`):
+     * The Steam request stream has one retraction signal in production,
+     * `bridge-wait-end` (retracts the persistent bridge-wait notices; send it
+     * with `steam()`):
      * this resets the store, but a Steam notice already on screen leaves the way
      * a real one does, via its X or its 8s auto-hide (frozen while DevTools,
      * not the GameLib window, has focus). The read-only store is reset too,
@@ -131,9 +120,6 @@ export function registerNoticePreview(
      * (D-15: no auto-hide), as a real one does.
      */
     clear() {
-      useAuthState.setState((s) => ({
-        humble: { ...s.humble, expired: false }
-      }))
       useSteamRequestNotice.setState({ latest: null })
       useReadOnlyStoresNotice.setState(READ_ONLY_INITIAL)
       // A removal toast already on screen leaves only through its X (no auto-hide), as a real one
