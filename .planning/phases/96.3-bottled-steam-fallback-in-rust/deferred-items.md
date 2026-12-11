@@ -48,14 +48,11 @@
 
 Pre-existing at the plan's start (each names a file or row this plan did not touch); not fixed:
 
-- `steamLaunchShimSchedule.test.ts` ("every row is named by exactly its usedBy files": `stopBridgeSession`, `SteamGameHandle`),
-  `engineWineShimSchedule.test.ts` / `engineWinePortComplete.test.ts` / `launchPortComplete.test.ts` ("every row is imported by
-  exactly its listed callers": `engineKeyFor`) all fail on one cause: 96.3-07's `src/backend/testUtils/steamBridgeOracle/bottledRig.ts`
-  imports exports whose schedule rows do not list it as a caller.
-- `sharedBridgeBottleRetired.test.ts` flags `src-tauri/crates/gamelib-steambridge/src/bottled/provision.rs` (96.3-08) for a
-  `DEFAULT_BRIDGE_BOTTLE_NAME` lookup (R1); `steamBridgeInstallPortComplete.test.ts` does not list the four `bottled_*`
-  golden `MANIFEST.json` files as KEPT.
-- `storeManagers/steam/session/__tests__/launchShims.test.ts` (`steamlaunchPlay`: "the reply does not have the documented shape").
+- FIXED (`d41b00fc4d`, `41d61b7c1a`, `93d002badd`): the four schedule and census gates (`steamLaunchShimSchedule`,
+  `engineWineShimSchedule`, `engineWinePortComplete`, `launchPortComplete`) now list `bottledRig.ts` as a caller; the
+  `provision.rs` bare-name lookup (`sharedBridgeBottleRetired` R1) is rewritten to the per-game prefix form;
+  `steamBridgeInstallPortComplete` KEPT holds the four `bottled_*` MANIFESTs; the `launchShims` Play test replies with the
+  bridge hand-off. Plans 96.3-16/17 shrink or delete `bottledRig.ts` and must drop it from those lists.
 - `pnpm find-deadcode` reports 11 new findings, all in `bottledRig.ts` (unused exports and types) and `bridge/livePhase.ts`
   (`LivePhase`); none is a symbol this plan touched.
 - Dead funnel op: `persist_bottle_wine_version` (Rust `launch_dispatch.rs` constant, trait method and test; the `funnelHooks.ts`
