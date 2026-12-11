@@ -1286,6 +1286,8 @@ impl gamelib_steambridge::bottled::CrossoverLocator for ShellCrossoverLocator {
     }
 }
 
+use gamelib_steambridge::bottled::ScriptRaiser;
+
 /// What the shell does to hide GameLib (its app hide, macOS only).
 type HideApp = Arc<dyn Fn() + Send + Sync>;
 
@@ -1332,7 +1334,7 @@ impl ShellScriptRaiser {
     }
 }
 
-impl gamelib_steambridge::bottled::ScriptRaiser for ShellScriptRaiser {
+impl ScriptRaiser for ShellScriptRaiser {
     fn run(&self, script: &str) -> gamelib_core::process::BoxFuture<Result<String, String>> {
         let program = self.program.clone();
         let script = script.to_string();
@@ -4561,7 +4563,6 @@ mod session_tests {
     /// a failing or missing program is a fixed word, never the script or the program's own text (96.3-04).
     #[test]
     fn steambridge_bottled_script_raiser_answers_stdout_and_fixed_words() {
-        use gamelib_steambridge::bottled::ScriptRaiser;
         let hidden = Arc::new(Mutex::new(0_u32));
         let hide: HideApp = {
             let hidden = Arc::clone(&hidden);
