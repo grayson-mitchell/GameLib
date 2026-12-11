@@ -25,7 +25,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-09)
 
 **Core value:** One launcher that manages your entire game library across Epic, GOG, Amazon, and Steam — without needing to open Steam, Epic, or GOG separately.
-**Current focus:** Phase 96.2 — Bridge launch session in Rust
+**Current focus:** Phase 96.3 — Bottled Steam fallback in Rust
 
 > **Version renumber (2026-07-20):** the whole project was renumbered from the
 > inflated `v1.x` planning labels to `0.x` to reflect pre-release status (map:
@@ -2122,6 +2122,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 
 ### Blockers/Concerns
 
+- [Phase 96.2] Before the 96.4 live gate: fix 96.2-REVIEW WR-01 (a user Stop leaves the 180 s deadline armed, so a spurious "didn't start" dialog and wineserver kill follow a Stop), WR-03 (the monitor records game pids only at first match, so the quit drain can miss a launcher-to-game handoff; 96.4's quit-during-a-run check should look for exactly that) and WR-05 (Stop vs spawn race); the verifier recommends one small gap-closure plan. WR-02, WR-04, WR-06 are open follow-ups (96.2-REVIEW-DISPOSITION.md). Wine-log path confinement is a pending todo (96.2-SECURITY.md AR-96.2-02).
 - [Phase 89] Before the Phase 90.2 live gate: decide the interrupted-update resume marker (todo `steam-interrupted-update-resume-marker-lost-by-the-diff`, `ready: human`), and consider fixing 89-REVIEW WR-02 (one bad persisted entry empties the mirror), WR-03 (lost frame undetected) and WR-06 (boot reconcile may run before the mirror hydrates; Mac per-game bridge bottles). The four deferred live checks are in 89-21-SUMMARY "Phase 90 handoff".
 - [Phase 88] Before the next tagged release: `release-tauri.yml` Windows checkout lacks `core.longpaths` for the 248-char golden fixture paths (88-REVIEW CR-02). Also open: CR-01 O(n²) duplicate-key parse on remote fix bodies, WR-08 gzip bytes never independently compared (the 88-17 SUMMARY claim is wrong); see 88-REVIEW-DISPOSITION.md
 - Pre-push hook (`prettier` + `i18n --fail-on-update`) fails on **pre-existing repo debt** unrelated to Phase 7: ~141 files fail `prettier --check .` (likely a Prettier version bump; `pnpm-lock.yaml` already modified) and the locale files have orphaned-key drift. Phase 7 was pushed with `--no-verify` after independently verifying tsc/lint/tests. A separate housekeeping pass (`pnpm prettier --write .` + `pnpm i18n`) would clear it.
@@ -2549,7 +2550,7 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-11T02:05:34.533Z
+Last session: 2026-12-11T03:00:00.000Z
 Stopped at: Phase 96.2 complete, ready to plan Phase 96.3
 Resume file: None
 

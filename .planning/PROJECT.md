@@ -290,4 +290,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-09 after Phase 95 (Steam bridge install): 22/22 plans incl. UAT gap closure 95-16..22 (CR-01, CR-02, WR-01, WR-03, WR-05, shared bottle retired) and round-2 review fixes (WR-02, WR-04, WR-06..08), re-verified passed 7/7*
+*Last updated: 2026-12-11 after Phase 96.2 (Bridge launch session in Rust): 23/23 plans, the bridged launch, session monitor, 180 s deadline effects, Stop and quit drain run in Rust; verified passed 11/11, threats_open 0, Nyquist-compliant; 6 review warnings open (96.2-REVIEW-DISPOSITION.md)*
