@@ -62,3 +62,17 @@ Retire it with the other three, by the same checklist: the constant in `sidecarT
 and zod tuples, the generated contract and the dispatch arm, the channel-count pins, and the `fakeBottleRust.ts` scripted answer
 (`src/backend/testUtils/fakeBottleRust.ts`). Add `RUST_ENGINE_BOTTLE_REAP_SURVIVORS` to a FORBIDDEN list so no sidecar code
 sends it again.
+
+## Added by 96.3-18: `steaminstall_install`
+
+A fifth channel joins the list. `steaminstall_install` (`RUST_STEAMINSTALL_INSTALL`) has no TypeScript sender left: its shim
+`steaminstallInstall` (`session/installShims.ts`) lost its last caller, `installDepotDownload` (`installFlight.ts`), in 96.3-17,
+after 96.3-13 moved the bottled install to Rust's `install_bottle`; the bridge install's depot run has been in-process Rust since
+95.2-15. The 96.3-18 importer pass finds the channel named only by the wire registry (`sidecarTransport.ts`, `rustInvoke.ts` and
+its zod tuple, `sidecarRpc.ts`'s allow-list and long-timeout membership) and by tests (`dialogOptionForwarding.test.ts`,
+`rustInvokeSchemas.test.ts`, `installShims.test.ts`).
+
+Retire it with the other four, by the same checklist: delete the shim and its `steamServicesShimSchedule.test.ts` row, the
+constant and its list memberships, the zod tuple, the generated contract variant and the dispatch arm, lower the
+channel-count pins, and add `RUST_STEAMINSTALL_INSTALL` to a FORBIDDEN list. Keep the crate op: Rust's install route runs it in
+process.

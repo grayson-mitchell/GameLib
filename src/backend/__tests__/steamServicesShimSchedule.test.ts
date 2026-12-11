@@ -162,6 +162,10 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: "one native depot install. Its one caller was installDepotDownload (installFlight.ts, the bottled install), deleted in 96.3-17 after 96.3-13 moved the bottled install to Rust; the bridge install's depot run is in-process Rust since 95.2-15, so no production file calls it",
     usedBy: [],
     // 96.3-17: the last caller (installDepotDownload) is deleted; the row goes with the install shim layer.
+    // 96.3-18 (D-03, D-06) importer pass: no non-test file outside installShims.ts names `steaminstallInstall` or calls the
+    // shim; the channel constant `RUST_STEAMINSTALL_INSTALL` is named only by the wire registry (sidecarRpc.ts,
+    // sidecarTransport.ts, rustInvoke.ts) and tests, so the channel is orphaned too (appended to the 96.4 orphaned-channel
+    // todo). With no caller left there is no later phase to wait for: 96.4, the family's final-deletion sub-phase, stays.
     deletedBy: 96.4
   },
   {
@@ -437,6 +441,9 @@ const SCHEDULE: readonly ScheduleRow[] = [
   // called them since 96.3-11 and 96.3-12). `failUninstall`, the notice the bridge uninstall still sends, is now a module
   // function of bridgeMaintenanceDriver.ts (not an export, so it has no row; its one caller is `driveBridgeUninstall`,
   // whose own row in steamLaunchShimSchedule.test.ts is dated 96.4).
+  // 96.3-18 (D-03, D-06) importer pass: `failUninstall` (bridgeMaintenanceDriver.ts:93) has one caller, `driveBridgeUninstall`
+  // (bridgeMaintenanceDriver.ts:266); nothing imports it, so it carries its caller's rows' phase (the maintenance driver's,
+  // 96.4) and needs no row of its own.
   // 90-16 (P-01, D-07): the session shim layer. Each deletedBy is the phase of the row's LAST TS caller, read at HEAD.
   {
     shape: 'shim',

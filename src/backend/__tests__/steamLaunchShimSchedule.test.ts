@@ -472,7 +472,10 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: "the bridge install after the route answer (installBridgeGame (the bridge install driver, bridgeInstallDriver.ts) and the forced mark), the one function the router install member calls with Rust's bridge answer; since 96.3-13 the CrossOver probe, the route notice, the bottle setup request and the bottled depot install are Rust's",
     // 90.2-24: the router's install, on Rust's bridge or bottle answer.
     usedBy: [ROUTER],
-    deletedBy: 96.4
+    // 96.3-18 (D-03, D-06): 96.4 -> 98. The importer pass finds one live caller outside the file, the router's install member
+    // (router/steamRouter.ts:131), and the router is cut over in 98, so the row waits for it (a row moves to its last
+    // caller's phase, never retires early).
+    deletedBy: 98
   },
   // 95.2-14 (D-02): the TS half of the bridge install, renamed with its file (gameInstallBridge.ts to bridgeInstallDriver.ts).
   // Bottle provisioning stays TS until 96, so the driver is scheduled with it; 95.2-15 replaced the lease-held body with
@@ -570,7 +573,10 @@ const SCHEDULE: readonly ScheduleRow[] = [
     from: `${STEAM_DIR}/installRouteShell.ts`,
     why: "quick-260821-le0's demoted native orphan removal (the Apple Silicon, mac_arch 32 and native-ACF-installed gates over removeSteamInstallCopy), run by the router install member before steamlaunch_install and by settleInstallAnswer",
     usedBy: [ROUTER],
-    deletedBy: 96.4
+    // 96.3-18 (D-03, D-06): 96.4 -> 98. The importer pass finds the router's install member (router/steamRouter.ts:127) and
+    // settleInstallAnswer in the same file (bottleInstallRoute.ts:89), whose own caller is the router: the router (98) is the
+    // last caller.
+    deletedBy: 98
   },
   // 90.2-24: a finished install answer's TS half: the demoted native orphan Rust flags but cannot remove (90.2-19).
   {
@@ -580,7 +586,9 @@ const SCHEDULE: readonly ScheduleRow[] = [
     from: `${STEAM_DIR}/installRouteShell.ts`,
     why: "the router install member's finished-answer arm: removeDemotedNativeOrphan when Rust flags nativeOrphan, then the result; the orphan removal is the bottle's (96)",
     usedBy: [ROUTER],
-    deletedBy: 96.4
+    // 96.3-18 (D-03, D-06): 96.4 -> 98. The importer pass finds one live caller, the router's install member
+    // (router/steamRouter.ts:130); the router is cut over in 98.
+    deletedBy: 98
   },
   // H8 (90.2-19): the native uninstall's TS-only facts (poll roots, the bridge-authoritative read, other stores' installs
   // with titles, protected roots), gathered by one call. The uninstall shell calls it until the router's uninstall
@@ -674,7 +682,9 @@ const SCHEDULE: readonly ScheduleRow[] = [
     from: `${STEAM_DIR}/games.ts`,
     why: "getSettings' bottle arm: the bottle's GameSettings with the title's engine and overlay overrides merged",
     usedBy: [ROUTER],
-    deletedBy: 96.4
+    // 96.3-18 (D-03, D-06): 96.4 -> 98. The importer pass finds one live caller, the router's getSettings member
+    // (router/steamRouter.ts:77); the router is cut over in 98.
+    deletedBy: 98
   },
   // 90.2-24 (D-16): the TS bridge branch of a Play or one-shot, inside the flight Rust adopted for it. It ends that flight
   // once for both arms, so it lives until the later of them: the without-Steam arm (97).
@@ -823,6 +833,26 @@ const SCHEDULE: readonly ScheduleRow[] = [
       `${STEAM_DIR}/engine/steamEngineDeps.ts`,
       `${BRIDGE_DIR}/bridgeLaunchRoute.ts`
     ],
+    deletedBy: 97
+  },
+  // 96.3-18 (D-03, D-06): the two log helpers `bottleLaunchSignals.ts` keeps after 96.3-16 deleted the bottled launch and monitor
+  // that were its other callers. Not moved: the file was shrunk in place, so they are new rows of no origin (`residue`). The
+  // importer pass finds one live caller, the 97 overlay attach watch (bridge/overlay/overlayAttachWatch.ts, the only non-test
+  // file that names either), so 97 deletes them with it.
+  {
+    shape: 'residue',
+    name: 'readBoundedTail',
+    file: `${STEAM_DIR}/bottleLaunchSignals.ts`,
+    why: "reads the bounded tail of a log file (T-51-18's cap) for the overlay attach watch's attach and failure signals; the one function of the file that does real I/O",
+    usedBy: [`${BRIDGE_DIR}/overlay/overlayAttachWatch.ts`],
+    deletedBy: 97
+  },
+  {
+    shape: 'residue',
+    name: 'parseTimestampedLine',
+    file: `${STEAM_DIR}/bottleLaunchSignals.ts`,
+    why: 'parses one timestamped log line into its time and text for the overlay attach watch, so a line older than the watch is ignored',
+    usedBy: [`${BRIDGE_DIR}/overlay/overlayAttachWatch.ts`],
     deletedBy: 97
   },
   // 96.2-16 (D-06, Q1): the 97 head of a bridged Play. It keeps its name and signature for its callers; it prepares what
@@ -1201,9 +1231,10 @@ interface RouterBranch {
  */
 const ROUTER_BRANCHES: readonly RouterBranch[] = [
   {
+    // 96.3-18: re-dated 96.4 -> 98 with its schedule row (its last caller is the router, which 98 cuts over).
     name: 'getBottleGameSettings',
     file: `${BRIDGE_DIR}/bottleGameSettings.ts`,
-    deletedBy: 96.4
+    deletedBy: 98
   },
   {
     name: 'launchBridgeRouteInFlight',
@@ -1228,20 +1259,23 @@ const ROUTER_BRANCHES: readonly RouterBranch[] = [
     deletedBy: 96.4
   },
   {
+    // 96.3-18: re-dated 96.4 -> 98 with its schedule row (its last caller is the router, which 98 cuts over).
     name: 'installBottleOrBridge',
     file: `${STEAM_DIR}/bottleInstallRoute.ts`,
-    deletedBy: 96.4
+    deletedBy: 98
   },
   {
+    // 96.3-18: re-dated 96.4 -> 98 with its schedule row.
     name: 'settleInstallAnswer',
     file: `${STEAM_DIR}/bottleInstallRoute.ts`,
-    deletedBy: 96.4
+    deletedBy: 98
   },
   {
     // 96.3-13 (PD-08): the router's install removes a demoted native orphan before it asks Rust.
+    // 96.3-18: re-dated 96.4 -> 98 with its schedule row.
     name: 'removeDemotedNativeOrphan',
     file: `${STEAM_DIR}/bottleInstallRoute.ts`,
-    deletedBy: 96.4
+    deletedBy: 98
   },
   {
     // 95.3-15: the uninstall's bridge arm over the Rust op; it replaced `uninstallBridgeGame` (uninstallBridge.ts, deleted).

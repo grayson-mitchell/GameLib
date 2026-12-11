@@ -166,7 +166,11 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${MIRROR_DIR}/oneWayFrames.ts`,
     shape: 'listener',
     callers: ['src/backend/sidecar/handlers.ts'],
-    deletedBy: 96.4
+    // 96.3-18 (D-03, D-06): 96.4 -> 98. The bottled install is Rust's since 96.3-13, so "lives with the bottle install" no
+    // longer holds. The importer pass finds the boot registration (handlers.ts:406) and its consumer `promptI386Recovery`
+    // (library/macArch.ts:110, called only from oneWayFrames.ts:41), which reinstalls through `new SteamRouterGame(..)`
+    // (forceUninstall then install): the router, cut over in 98, is the last caller.
+    deletedBy: 98
   },
   // 89-16 (D-01, D-02, D-10): the install and resume field groups' TS writers are typed async shims over the owner. Each
   // sends one call and applies the `{ rev, entry }` reply to the mirror before it resolves. 90-03 (D-07): each is deleted
@@ -194,7 +198,12 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // `gameInstall.ts`, `gameUninstall.ts` and `removeAllCopies.ts` go, it is called by the install route shell (90.2),
     // the bridge uninstall half (95) and the bottle uninstall half and relocated remove-all sweep (`uninstallBottle.ts`,
     // 96), which is last.
-    deletedBy: 96.4
+    //
+    // 96.3-18 (D-03, D-06): 96.4 -> 98. The importer pass finds one caller, `pollUninstallOnce` (uninstallPolling.ts:41), and
+    // its one non-test importer is bottleInstallRoute.ts:162 (`removeDemotedNativeOrphan`, the router's install member's
+    // pre-step): `uninstallBottle.ts` and the install route shell are gone (96.3-17, 90.2), so the router (98) is the last
+    // caller.
+    deletedBy: 98
   },
   // 89-17 (D-10, D-13): the last library writers outside the Mac arch group. The enrichment hands the owner what Rust
   // assembled and it merges by field group; the reconcile is the boot, focus, after-Refresh and restore-local
@@ -303,7 +312,10 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // 90.2-14 (H7, D-07): 90.2 -> 96, with registerSteamMacArchVerdictListener. library/macArch.ts is the listener's
     // consumer (96), and macArchKnownFix.ts is imported by the dying gameEligibility.ts and gameMetadata.ts and by
     // oneWayFrames.ts (the listener, 96).
-    deletedBy: 96.4
+    // 96.3-18 (D-03, D-06): 96.4 -> 98, with registerSteamMacArchVerdictListener. The importer pass finds macArch.ts (whose
+    // `promptI386Recovery` reinstalls through the router, and whose `verifyMacArchGroundTruth` installReconcile.ts calls) and
+    // macArchKnownFix.ts (router/memberReads.ts, a 98 row's file) as the callers: the router (98) is the last.
+    deletedBy: 98
   },
   // The per-session join tables (D-05): which installs and launches are in flight in this process. Rust holds the
   // owner's own flags; these join the TS install and launch flows to them until their TS moves. 90-03 (D-07): CENSUS
@@ -832,9 +844,11 @@ describe('steamLibShimSchedule', () => {
       // 90.2-14 (D-07): the router's forceUninstall (ruling 4, 98); the i386 listener's consumer (96); moveNative.ts's
       // reconcile collaborator (ruling 7, 101).
       steamlibInstallClear: 98,
-      steamlibMacArch: 96.4,
+      // 96.3-18: the i386 listener's consumer reinstalls through the router (98), so the listener, its mac arch shim and the
+      // uninstall observe (`pollUninstallOnce`, whose one caller is the router's install pre-step) are 98 rows.
+      steamlibMacArch: 98,
       steamlibReconcile: 101,
-      steamlibUninstallObserve: 96.4
+      steamlibUninstallObserve: 98
     })
   })
 
@@ -859,8 +873,8 @@ describe('steamLibShimSchedule', () => {
     // 90.1-26 (2026-12-04): observe, set-estimate and needs-PICS are deleted with updateDetection.ts.
     // 2026-12-10 (95.3-18): invalidate is deleted with its shim (95.3-17 removed its last caller).
     const expected: Record<string, number> = {
-      // 90.2-14 (H7): with the i386 recovery listener, 96.
-      steamlibMacArch: 96.4
+      // 90.2-14 (H7): with the i386 recovery listener, 96. 96.3-18: its consumer reinstalls through the router, 98.
+      steamlibMacArch: 98
     }
     for (const [name, deletedBy] of Object.entries(expected)) {
       const row = SCHEDULE.find((r) => r.name === name)
