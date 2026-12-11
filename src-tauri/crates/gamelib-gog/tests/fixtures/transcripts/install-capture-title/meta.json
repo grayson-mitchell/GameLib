@@ -17,7 +17,9 @@
     "<SCRATCH>/gogdlConfig/heroic_gogdl/gog-support/1313144493",
     "--skip-dlcs",
     "--lang",
-    "en-US"
+    "en-US",
+    "--build",
+    "58421598960420926"
   ],
   "env": {
     "LANG": "en_US.UTF-8",
@@ -45,12 +47,12 @@
     "stdout.progressTotals": 0,
     "stdout.refreshFailure": 0,
     "stdout.nullLine": 0,
-    "stderr.percent": 19,
-    "stderr.eta": 12,
-    "stderr.bytes": 19,
-    "stderr.downSpeed": 19,
-    "stderr.diskSpeed": 19,
-    "stderr.progressTotals": 19,
+    "stderr.percent": 15,
+    "stderr.eta": 9,
+    "stderr.bytes": 15,
+    "stderr.downSpeed": 15,
+    "stderr.diskSpeed": 15,
+    "stderr.progressTotals": 15,
     "stderr.refreshFailure": 0,
     "stderr.nullLine": 0
   },
@@ -61,5 +63,7 @@
   "title": {
     "appName": "1313144493",
     "platform": "osx"
-  }
+  },
+  "buildChoice": "older",
+  "macosBinariesWithoutExecBit": 0
 }

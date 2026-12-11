@@ -1,0 +1,173 @@
+{
+  "gogdlVersion": "1.3.0",
+  "source": "real",
+  "uninstallerPresent": false,
+  "before": [
+    {
+      "root": "install",
+      "path": "Contents/_CodeSignature/CodeResources",
+      "bytes": 10678
+    },
+    {
+      "root": "install",
+      "path": "Contents/Info.plist",
+      "bytes": 1010
+    },
+    {
+      "root": "install",
+      "path": "Contents/MacOS/Hero_of_the_Kingdom_TLT3",
+      "bytes": 13826976
+    },
+    {
+      "root": "install",
+      "path": "Contents/Resources/cs.lproj/InfoPlist.strings",
+      "bytes": 121
+    },
+    {
+      "root": "install",
+      "path": "Contents/Resources/da.lproj/InfoPlist.strings",
+      "bytes": 121
+    },
+    {
+      "root": "install",
+      "path": "Contents/Resources/de.lproj/InfoPlist.strings",
+      "bytes": 121
+    },
+    {
+      "root": "install",
+      "path": "Contents/Resources/en.lproj/InfoPlist.strings",
+      "bytes": 121
+    },
+    {
+      "root": "install",
+      "path": "Contents/Resources/es.lproj/InfoPlist.strings",
+      "bytes": 121
+    },
+    {
+      "root": "install",
+      "path": "Contents/Resources/fr.lproj/InfoPlist.strings",
+      "bytes": 121
+    },
+    {
+      "root": "install",
+      "path": "Contents/Resources/goggame-1313144493.hashdb",
+      "bytes": 958
+    },
+    {
+      "root": "install",
+      "path": "Contents/Resources/goggame-1313144493.info",
+      "bytes": 591
+    },
+    {
+      "root": "install",
+      "path": "Contents/Resources/Hero_of_the_Kingdom_TLT3.icns",
+      "bytes": 1662781
+    },
+    {
+      "root": "install",
+      "path": "Contents/Resources/hu.lproj/InfoPlist.strings",
+      "bytes": 121
+    },
+    {
+      "root": "install",
+      "path": "Contents/Resources/it.lproj/InfoPlist.strings",
+      "bytes": 121
+    },
+    {
+      "root": "install",
+      "path": "Contents/Resources/Languages.arc",
+      "bytes": 1858552
+    },
+    {
+      "root": "install",
+      "path": "Contents/Resources/Languages.idx",
+      "bytes": 4552
+    },
+    {
+      "root": "install",
+      "path": "Contents/Resources/nl.lproj/InfoPlist.strings",
+      "bytes": 121
+    },
+    {
+      "root": "install",
+      "path": "Contents/Resources/OrdinaryC.arc",
+      "bytes": 70456392
+    },
+    {
+      "root": "install",
+      "path": "Contents/Resources/OrdinaryC.idx",
+      "bytes": 5666
+    },
+    {
+      "root": "install",
+      "path": "Contents/Resources/OrdinaryD.arc",
+      "bytes": 159056456
+    },
+    {
+      "root": "install",
+      "path": "Contents/Resources/OrdinaryD.idx",
+      "bytes": 36122
+    },
+    {
+      "root": "install",
+      "path": "Contents/Resources/OrdinaryF.arc",
+      "bytes": 213415768
+    },
+    {
+      "root": "install",
+      "path": "Contents/Resources/OrdinaryF.idx",
+      "bytes": 52338
+    },
+    {
+      "root": "install",
+      "path": "Contents/Resources/pl.lproj/InfoPlist.strings",
+      "bytes": 121
+    },
+    {
+      "root": "install",
+      "path": "Contents/Resources/pt-BR.lproj/InfoPlist.strings",
+      "bytes": 121
+    },
+    {
+      "root": "install",
+      "path": "Contents/Resources/ru.lproj/InfoPlist.strings",
+      "bytes": 195
+    },
+    {
+      "root": "install",
+      "path": "Contents/Resources/sk.lproj/InfoPlist.strings",
+      "bytes": 121
+    },
+    {
+      "root": "install",
+      "path": "Contents/Resources/SplashLT.tpx",
+      "bytes": 2880032
+    },
+    {
+      "root": "install",
+      "path": "Contents/Resources/tr.lproj/InfoPlist.strings",
+      "bytes": 121
+    },
+    {
+      "root": "install",
+      "path": "Contents/Resources/uk.lproj/InfoPlist.strings",
+      "bytes": 183
+    },
+    {
+      "root": "install",
+      "path": "Contents/Resources/Version.str",
+      "bytes": 8
+    },
+    {
+      "root": "install",
+      "path": "Contents/Resources/zh-CN.lproj/InfoPlist.strings",
+      "bytes": 103
+    },
+    {
+      "root": "gogdlConfig",
+      "path": "manifests/1313144493",
+      "bytes": 980
+    }
+  ],
+  "after": []
+}

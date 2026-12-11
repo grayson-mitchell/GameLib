@@ -10,6 +10,9 @@
 //! owed a live capture on its OS (D-15). Every case under `recorded/real` loads in `Replay::from_case`, is GET only,
 //! and replays: each recorded request is sent through the `Replay` and every exchange is consumed.
 //!
+//! Every file under `tests/fixtures/layouts` (92-07) parses, holds relative paths with no `..`, and its `after` list has
+//! no `install` or `support` entry and no entry for the title's gogdl manifest.
+//!
 //! The case count floor below equals the committed transcript `MANIFEST.json`, so editing the JSON alone cannot
 //! lower the bar, and the replay check is proved able to fail on a tempdir copy of `version` with one changed byte.
 //! Pipes may coalesce chunks on the reading side, so this asserts on a stream's text, never on chunk boundaries.
@@ -44,11 +47,11 @@ use gamelib_wine::ctx::WineCtx;
 use serde_json::Value;
 
 /// The count of transcript cases this file replays; the committed `MANIFEST.json` must equal it.
-const TRANSCRIPT_FLOOR: usize = 33;
+const TRANSCRIPT_FLOOR: usize = 60;
 /// The twin cases among them: every real case has a `--win32` and a `--linux` twin (D-15).
-const TWIN_FLOOR: usize = 22;
+const TWIN_FLOOR: usize = 40;
 /// The count of recorded exchange cases under `recorded/real` this file replays.
-const RECORDED_FLOOR: usize = 1;
+const RECORDED_FLOOR: usize = 2;
 
 const STUB: &str = env!("CARGO_BIN_EXE_gamelib-gog-stub");
 
@@ -290,10 +293,21 @@ fn every_twin_is_labelled_synthetic_and_names_its_real_case() {
     for id in &ids {
         let transcript = load_transcript_named(id);
         let Some((real, os)) = id.split_once("--") else {
-            assert_eq!(
-                transcript.meta["source"], "real",
-                "{id}: a case without a twin suffix is a real capture"
-            );
+            // A case without a twin suffix is a real capture, or (92-07) a synthetic one that says why and is
+            // owed a live capture.
+            match transcript.meta["source"].as_str() {
+                Some("real") => {}
+                Some("synthetic") => {
+                    assert_eq!(transcript.meta["owedLive"], true, "{id}: not owed live");
+                    assert!(
+                        transcript.meta["basis"]
+                            .as_str()
+                            .is_some_and(|b| !b.is_empty()),
+                        "{id}: a synthetic case names no basis"
+                    );
+                }
+                other => panic!("{id}: source is {other:?}"),
+            }
             continue;
         };
         twins += 1;
@@ -382,4 +396,85 @@ async fn every_recorded_case_loads_is_get_only_and_replays() {
         compared += 1;
     }
     assert_floor("recorded", compared, RECORDED_FLOOR);
+}
+
+/// The count of layout files under `tests/fixtures/layouts` this file checks.
+const LAYOUT_FLOOR: usize = 1;
+
+fn layout_entries<'a>(layout: &'a Value, key: &str, file: &str) -> &'a Vec<Value> {
+    layout[key]
+        .as_array()
+        .unwrap_or_else(|| panic!("{file}: `{key}` is not a list"))
+}
+
+#[test]
+fn every_layout_parses_has_relative_paths_and_leaves_nothing_of_the_title() {
+    let root = fixtures_root().join("layouts");
+    let title: Value = serde_json::from_str(
+        &std::fs::read_to_string(fixtures_root().join("transcripts/CAPTURE_TITLE.json")).unwrap(),
+    )
+    .unwrap();
+    let app = title["appName"].as_str().expect("CAPTURE_TITLE appName");
+
+    let mut files: Vec<_> = std::fs::read_dir(&root)
+        .unwrap_or_else(|e| panic!("cannot list {}: {e}", root.display()))
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
+        .collect();
+    files.sort();
+
+    let mut compared = 0;
+    for path in &files {
+        let file = path.file_name().unwrap().to_string_lossy().into_owned();
+        let layout: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap())
+            .unwrap_or_else(|e| panic!("{file}: {e}"));
+        assert!(
+            layout["gogdlVersion"]
+                .as_str()
+                .is_some_and(|v| !v.is_empty()),
+            "{file}: no gogdlVersion"
+        );
+        assert!(layout["source"].is_string(), "{file}: no source");
+        assert!(
+            layout["uninstallerPresent"].is_boolean(),
+            "{file}: no uninstallerPresent"
+        );
+        for key in ["before", "after"] {
+            for entry in layout_entries(&layout, key, &file) {
+                let rel = entry["path"].as_str().expect("an entry path");
+                assert!(
+                    ["install", "support", "gogdlConfig"]
+                        .contains(&entry["root"].as_str().unwrap_or_default()),
+                    "{file}: an unknown root"
+                );
+                assert!(entry["bytes"].is_u64(), "{file}: an entry without bytes");
+                assert!(
+                    !rel.is_empty()
+                        && !rel.starts_with('/')
+                        && !rel.contains(':')
+                        && !rel.split('/').any(|part| part == ".."),
+                    "{file}: a path is not relative"
+                );
+            }
+        }
+        assert!(
+            !layout_entries(&layout, "before", &file).is_empty(),
+            "{file}: nothing was there before"
+        );
+        for entry in layout_entries(&layout, "after", &file) {
+            let root = entry["root"].as_str().unwrap_or_default();
+            let rel = entry["path"].as_str().unwrap_or_default();
+            assert!(
+                root != "install" && root != "support",
+                "{file}: `after` still has an {root} entry"
+            );
+            assert!(
+                !rel.split('/').any(|part| part == app),
+                "{file}: `after` still has the title's manifest"
+            );
+        }
+        compared += 1;
+    }
+    assert_floor("layouts", compared, LAYOUT_FLOOR);
 }

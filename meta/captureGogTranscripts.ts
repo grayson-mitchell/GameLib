@@ -39,6 +39,7 @@
  * macOS only (the operator's signed-in profile and the bundled darwin binary).
  */
 import { execFileSync, spawn } from 'node:child_process'
+import { inflateSync } from 'node:zlib'
 import { createHash } from 'node:crypto'
 import { lookup } from 'node:dns/promises'
 import {
@@ -49,8 +50,11 @@ import {
   readFileSync,
   readdirSync,
   realpathSync,
+  chmodSync,
+  rmSync,
   statSync,
   statfsSync,
+  utimesSync,
   writeFileSync
 } from 'node:fs'
 import { get as httpsGet } from 'node:https'
@@ -68,6 +72,7 @@ import {
 import { createFakeHomeProfile } from '../src/backend/testUtils/fakeHomeProfile'
 import {
   MARKER_REFRESH_FAILURE,
+  PLACEHOLDERS,
   chunkMatchCounts,
   emptyCounts,
   joinPipe,
@@ -278,10 +283,15 @@ interface RunOptions {
   timeoutMs?: number
   /**
    * Stop the run (the group is sent SIGTERM, then SIGKILL 10 s later) once this is true of everything printed so
-   * far, after `killAfterMs` (0 when absent).
+   * far.
    */
   killWhen?: (printed: string) => boolean
-  killAfterMs?: number
+  /**
+   * Stop only what the run started: after `afterMs`, SIGTERM every pid `pids()` returns except the run's own, so
+   * the run ends the way it does when a game is quit (gogdl then prints its buffered output and exits). The group
+   * stop follows 10 s later if the run is still going, and at once when there is nothing to stop.
+   */
+  gentleStop?: { afterMs: number; pids: () => number[] }
   /** Filled in at spawn: lets the caller stop the run's whole process group (`stop`) before it ends by itself. */
   control?: { pid?: number; stop?: () => void }
 }
@@ -334,6 +344,22 @@ function runRecorded(
       options.control.stop = stop
     }
     timers.push(setTimeout(stop, options.timeoutMs ?? CASE_TIMEOUT_MS))
+    if (options.gentleStop !== undefined) {
+      const { afterMs, pids } = options.gentleStop
+      timers.push(
+        setTimeout(() => {
+          const victims = pids().filter((pid) => pid !== child.pid)
+          for (const pid of victims) {
+            try {
+              process.kill(pid, 'SIGTERM')
+            } catch {
+              // Gone already.
+            }
+          }
+          timers.push(setTimeout(stop, victims.length === 0 ? 0 : HARD_KILL_MS))
+        }, afterMs)
+      )
+    }
     let scheduled = false
     const record = (pipe: Chunk['pipe']) => (text: string) => {
       const at = Date.now()
@@ -342,7 +368,7 @@ function runRecorded(
       printed += text
       if (!scheduled && options.killWhen?.(printed) === true) {
         scheduled = true
-        timers.push(setTimeout(stop, options.killAfterMs ?? 0))
+        timers.push(setTimeout(stop, 0))
       }
     }
     child.stdout.setEncoding('utf8')
@@ -1120,7 +1146,17 @@ export function assertInsideProfile(path: string, root: string): string {
 }
 
 /** The steps, in the order a full lifecycle runs them. */
-const LIFECYCLE_STEPS = ['install'] as const
+const LIFECYCLE_STEPS = [
+  'info',
+  'builds',
+  'install',
+  'update',
+  'repair',
+  'launch',
+  'uninstall',
+  'interrupted',
+  'save-sync'
+] as const
 type LifecycleStep = (typeof LIFECYCLE_STEPS)[number]
 
 interface LifecycleOptions {
@@ -1131,6 +1167,68 @@ interface LifecycleOptions {
   savesTitle?: string
   launch: boolean
   steps: LifecycleStep[]
+}
+
+interface BuildItem {
+  build_id?: string
+  os?: string
+  branch?: string | null
+  public?: boolean
+  date_published?: string
+}
+
+/**
+ * The build the capture title is first installed at, so `update` has something to do: the newest PUBLIC
+ * default-branch (`branch` null) build after the current one. `items` is the builds list of `library.ts` `getBuilds`.
+ * Private builds and other branches are skipped, and a single eligible build gives `undefined` (the update is then a
+ * recorded no-op).
+ */
+export function pickOlderBuild(
+  items: readonly BuildItem[],
+  platform: string
+): string | undefined {
+  const eligible = items
+    .filter(
+      (item) =>
+        item.build_id !== undefined &&
+        item.public === true &&
+        (item.branch === null || item.branch === undefined) &&
+        (item.os === undefined || item.os === platform)
+    )
+    .sort((a, b) =>
+      (b.date_published ?? '').localeCompare(a.date_published ?? '')
+    )
+  return eligible[1]?.build_id
+}
+
+interface RemoteConfig {
+  content?: Record<
+    string,
+    | {
+        cloudStorage?: {
+          enabled?: boolean
+          locations?: { name?: string; location?: string }[]
+        }
+      }
+    | undefined
+  >
+}
+
+/**
+ * The save location `library.ts` `getSaveSyncLocation` hands to save-sync: `osx` reads the `MacOS` block of the
+ * remote config and `windows` the `Windows` one. Cloud storage that is disabled, or has no location, gives
+ * `undefined`; otherwise the first location's `name`.
+ */
+export function pickSaveLocation(
+  config: RemoteConfig,
+  os: string
+): string | undefined {
+  const block =
+    os === 'osx' ? 'MacOS' : os === 'windows' ? 'Windows' : undefined
+  if (block === undefined) return undefined
+  const storage = config.content?.[block]?.cloudStorage
+  if (storage?.enabled !== true) return undefined
+  return storage.locations?.[0]?.name
 }
 
 const ID_PATTERN = /^[A-Za-z0-9_-]+$/
@@ -1212,7 +1310,7 @@ interface LifecycleCtx {
   installs: string
   env: NodeJS.ProcessEnv
   /** What the steps hand to later steps. */
-  state: { installPath?: string }
+  state: { installPath?: string; olderBuild?: string }
 }
 
 /** The pids of every process whose command line names the profile root (either spelling of it). */
@@ -1354,7 +1452,8 @@ function writeCaptureTitle(choice: Choice, ctx: LifecycleCtx): void {
 function downloadArgv(
   ctx: LifecycleCtx,
   choice: Choice,
-  base: string
+  base: string,
+  build?: string
 ): string[] {
   return [
     'download',
@@ -1367,7 +1466,8 @@ function downloadArgv(
     join(ctx.support, choice.appName),
     '--skip-dlcs',
     '--lang',
-    LANGUAGE
+    LANGUAGE,
+    ...(build === undefined ? [] : ['--build', build])
   ]
 }
 
@@ -1397,11 +1497,14 @@ function refusal(ctx: LifecycleCtx, message: string, run: Recorded): Refusal {
 }
 
 /** `install-capture-title`: a real `gogdl download` of the capture title into the profile's install base. */
-async function stepInstall(ctx: LifecycleCtx, choice: Choice): Promise<string> {
+async function stepInstall(
+  ctx: LifecycleCtx,
+  choice: Choice
+): Promise<string[]> {
   const { argv, run } = await lifecycleRun(
     ctx,
     'install-capture-title',
-    downloadArgv(ctx, choice, ctx.installs),
+    downloadArgv(ctx, choice, ctx.installs, ctx.state.olderBuild),
     { timeoutMs: INSTALL_TIMEOUT_MS }
   )
   if (run.exit.code !== 0) {
@@ -1417,15 +1520,900 @@ async function stepInstall(ctx: LifecycleCtx, choice: Choice): Promise<string> {
   }
   ctx.state.installPath = installPath
   writeLifecycleCase(ctx, 'install-capture-title', argv, run, {
-    title: { appName: choice.appName, platform: choice.platform }
+    title: { appName: choice.appName, platform: choice.platform },
+    buildChoice: ctx.state.olderBuild === undefined ? 'current' : 'older',
+    macosBinariesWithoutExecBit: binariesWithoutExecBit(installPath).length
   })
-  return 'install-capture-title'
+  return ['install-capture-title']
+}
+
+/** The install folder a later step works on; those steps need `install` in the same invocation. */
+function installedPath(ctx: LifecycleCtx, step: string): string {
+  if (ctx.state.installPath === undefined) {
+    throw new Refusal(`${step}: needs the install step in the same run`)
+  }
+  return ctx.state.installPath
+}
+
+/** `info-capture-title`: the pre-check `info` run, written as a case. */
+function stepInfo(ctx: LifecycleCtx, choice: Choice): string[] {
+  writeLifecycleCase(ctx, 'info-capture-title', choice.argv, choice.run)
+  return ['info-capture-title']
+}
+
+interface RecordedFile {
+  exchanges: unknown[]
+  files: Record<string, string>
+  meta: Record<string, unknown>
+}
+
+/**
+ * Write `recorded/real/<name>/` (`Replay` format) from raw GETs through `redactExchange`, after the same final gate
+ * as `captureLibraryRefresh`: every byte scanned for the in-memory literals and secrets, then the tree again.
+ */
+function writeRecordedReal(
+  ctx: LifecycleCtx,
+  name: string,
+  raw: RawExchange[],
+  derived: Record<string, unknown>
+): void {
+  const roots = rootsFor(ctx.profile.root)
+  const counts = emptyCounts()
+  const redacted = raw.map((exchange) =>
+    redactExchange(exchange, ctx.session.literals, roots, counts)
+  )
+  const out: RecordedFile = { exchanges: [], files: {}, meta: {} }
+  redacted.forEach((exchange, index) => {
+    JSON.parse(exchange.response.body)
+    const bodyFile = `body-${index + 1}.json`
+    out.files[bodyFile] = exchange.response.body
+    out.exchanges.push({
+      id: exchange.id,
+      request: exchange.request,
+      response: {
+        status: exchange.response.status,
+        headers: exchange.response.headers,
+        bodyFile
+      }
+    })
+  })
+  out.meta = {
+    source: 'real',
+    owedLive: false,
+    capturedOn: `macos-${process.arch}`,
+    capturedDate: nowDate(),
+    derived,
+    redaction: { version: 1, replaced: counts }
+  }
+  const written = [
+    JSON.stringify(out.exchanges),
+    JSON.stringify(out.meta),
+    ...Object.values(out.files)
+  ].join('\n')
+  const left = [
+    ...leftoverLiterals(written, ctx.session.literals, roots),
+    ...leftoverSecrets(written, ctx.session.secrets)
+  ]
+  if (left.length > 0) {
+    throw new Refusal(
+      `${name}: the redacted text still holds ${left.join(', ')}. Nothing was written.`
+    )
+  }
+  const dir = join(RECORDED_REAL, name)
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(
+    join(dir, 'exchanges.json'),
+    `${JSON.stringify(out.exchanges, null, 2)}\n`
+  )
+  for (const [file, body] of Object.entries(out.files)) {
+    writeFileSync(join(dir, file), body)
+  }
+  writeFileSync(
+    join(dir, 'meta.json'),
+    `${JSON.stringify(out.meta, null, 2)}\n`
+  )
+  writeLeakHashes(ctx.session.literals)
+  rescanTree(ctx.session, roots)
+}
+
+/** The bearer header from the credentials gogdl last left in the profile (in memory). */
+function bearerOf(ctx: LifecycleCtx): Record<string, string> {
+  const carried = ctx.session.carriedAuth
+  const entry =
+    carried === undefined
+      ? undefined
+      : Object.values(JSON.parse(carried) as AuthFile)[0]
+  const token = entry?.access_token
+  if (typeof token !== 'string') throw new Refusal('no access token to send')
+  return { Authorization: `Bearer ${token}` }
+}
+
+/** The builds URL of `library.ts` `getBuilds` (:1255). */
+const buildsUrl = (appName: string, platform: string): string =>
+  `https://content-system.gog.com/products/${appName}/os/${platform}/builds?generation=2&_version=2`
+
+/** `builds-capture-title`: the builds GET, and the older build `install` and `update` use. */
+async function stepBuilds(
+  ctx: LifecycleCtx,
+  choice: Choice
+): Promise<string[]> {
+  const bearer = bearerOf(ctx)
+  const url = buildsUrl(choice.appName, choice.platform)
+  const fetched = await fetchGet(url, bearer)
+  if (fetched.status !== 200) {
+    throw new Refusal(
+      `builds-capture-title: GOG answered ${fetched.status}. Nothing was written.`
+    )
+  }
+  const items =
+    (JSON.parse(fetched.body) as { items?: BuildItem[] }).items ?? []
+  ctx.state.olderBuild = pickOlderBuild(items, choice.platform)
+  writeRecordedReal(
+    ctx,
+    'builds-capture-title',
+    [
+      {
+        id: 'ex-1',
+        request: { method: 'GET', url, headers: bearer },
+        response: {
+          status: fetched.status,
+          headers: fetched.headers,
+          body: fetched.body
+        }
+      }
+    ],
+    {
+      builds: items.length,
+      olderBuildFound: ctx.state.olderBuild !== undefined
+    }
+  )
+  return ['builds-capture-title']
+}
+
+/** The `update`/`repair` argv tail shared with `games.ts` (:1545-1560, :1078-1091). */
+function maintenanceArgv(
+  ctx: LifecycleCtx,
+  choice: Choice,
+  verb: 'update' | 'repair',
+  installPath: string
+): string[] {
+  return [
+    verb,
+    choice.appName,
+    '--platform',
+    choice.platform,
+    '--path',
+    installPath,
+    '--support',
+    join(ctx.support, choice.appName),
+    '--skip-dlcs',
+    '--lang',
+    LANGUAGE
+  ]
+}
+
+/** `update-capture-title`: `older-to-current` when `builds` found an older build to install first, else a no-op. */
+async function stepUpdate(
+  ctx: LifecycleCtx,
+  choice: Choice
+): Promise<string[]> {
+  const installPath = installedPath(ctx, 'update-capture-title')
+  const { argv, run } = await lifecycleRun(
+    ctx,
+    'update-capture-title',
+    maintenanceArgv(ctx, choice, 'update', installPath),
+    { timeoutMs: INSTALL_TIMEOUT_MS }
+  )
+  if (run.exit.code !== 0) {
+    throw refusal(ctx, 'update-capture-title: the update did not succeed', run)
+  }
+  writeLifecycleCase(ctx, 'update-capture-title', argv, run, {
+    updateKind:
+      ctx.state.olderBuild === undefined ? 'no-op' : 'older-to-current',
+    macosBinariesWithoutExecBit: binariesWithoutExecBit(installPath).length
+  })
+  return ['update-capture-title']
+}
+
+/** Every file under `root` (symlinks counted, not followed), as `{ path, bytes }`, paths relative and `/`-separated. */
+function listFiles(
+  root: string,
+  skipTop?: string
+): { path: string; bytes: number }[] {
+  const out: { path: string; bytes: number }[] = []
+  const visit = (dir: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name)
+      const rel = relative(root, full).split(sep).join('/')
+      if (skipTop !== undefined && rel === skipTop) continue
+      if (entry.isDirectory()) visit(full)
+      else out.push({ path: rel, bytes: lstatSync(full).size })
+    }
+  }
+  if (existsSync(root)) visit(root)
+  return out.sort((a, b) => a.path.localeCompare(b.path))
+}
+
+/**
+ * The files directly in an `.app`'s `Contents/MacOS` that carry no execute bit (full paths; only the count is ever
+ * recorded). gogdl leaves some titles' binaries that way, and `gogdl launch` then fails with a `PermissionError`.
+ */
+function binariesWithoutExecBit(installPath: string): string[] {
+  const dir = join(installPath, 'Contents', 'MacOS')
+  if (!existsSync(dir)) return []
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(dir, entry.name))
+    .filter((file) => (statSync(file).mode & 0o111) === 0)
+}
+
+/** Remove a file or folder, only after `assertInsideProfile`: the one removal in this tool. */
+function removeInsideProfile(ctx: LifecycleCtx, path: string): void {
+  assertInsideProfile(path, ctx.profile.root)
+  rmSync(path, { recursive: true, force: true })
+}
+
+/** `repair-capture-title`: delete the smallest install file that is not a `goggame-*` file, then repair. */
+async function stepRepair(
+  ctx: LifecycleCtx,
+  choice: Choice
+): Promise<string[]> {
+  const installPath = installedPath(ctx, 'repair-capture-title')
+  const buildId = choice.info.buildId
+  if (buildId === undefined) {
+    throw new Refusal('repair-capture-title: info named no buildId')
+  }
+  const candidates = listFiles(installPath).filter(
+    (file) => !basename(file.path).startsWith('goggame-')
+  )
+  const victim =
+    [...candidates]
+      .filter((file) => file.bytes > 0)
+      .sort((a, b) => a.bytes - b.bytes)[0] ?? candidates[0]
+  if (victim === undefined) {
+    throw new Refusal(
+      'repair-capture-title: the install holds no file to remove'
+    )
+  }
+  removeInsideProfile(ctx, join(installPath, victim.path))
+  const { argv, run } = await lifecycleRun(
+    ctx,
+    'repair-capture-title',
+    [...maintenanceArgv(ctx, choice, 'repair', installPath), `-b=${buildId}`],
+    { timeoutMs: INSTALL_TIMEOUT_MS }
+  )
+  if (run.exit.code !== 0) {
+    throw refusal(ctx, 'repair-capture-title: the repair did not succeed', run)
+  }
+  if (!existsSync(join(installPath, victim.path))) {
+    throw refusal(
+      ctx,
+      'repair-capture-title: the removed file was not restored',
+      run
+    )
+  }
+  writeLifecycleCase(ctx, 'repair-capture-title', argv, run, {
+    repair: { removedBytes: victim.bytes },
+    macosBinariesWithoutExecBit: binariesWithoutExecBit(installPath).length
+  })
+  return ['repair-capture-title']
+}
+
+const cometBin = (): string =>
+  join(
+    REPO_ROOT,
+    'public',
+    'bin',
+    process.arch === 'arm64' ? 'arm64' : 'x64',
+    'darwin',
+    'comet'
+  )
+
+/** Replace each secret literal by `<TOKEN>` (the TypeScript's `redactSecrets` split/join). */
+const scrub = (text: string, secrets: readonly string[]): string =>
+  secrets.reduce(
+    (out, secret) =>
+      secret.length >= 8 ? out.split(secret).join(PLACEHOLDERS.token) : out,
+    text
+  )
+
+/** Whether a process group still has a member. */
+function groupAlive(pid: number | undefined): boolean {
+  if (pid === undefined) return false
+  try {
+    process.kill(-pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+
+const SYNTHETIC_LAUNCH_BASIS =
+  'built from the `Launch command:` line `games.ts` :833-844 reads; no real launch line was recorded (the operator declined the launch or the title is not native), so its exact shape is owed live (92.2 gate item 2)'
+const SYNTHETIC_COMET_BASIS =
+  'comet is started at games.ts :974-1013 with the carried tokens, `--user-id`, the config `username` and `--quit`; no real comet run was recorded, so its output is owed live (92.2 gate item 2; comet by goldens, D-07)'
+
+/** Synthetic `launch-capture-title` and `comet-session`, labelled and owed live. */
+function writeSyntheticLaunch(ctx: LifecycleCtx, choice: Choice): string[] {
+  const install = `<SCRATCH>/installs/${choice.info.folder_name ?? ''}`
+  const cometArgv = [
+    '--access-token',
+    PLACEHOLDERS.token,
+    '--refresh-token',
+    PLACEHOLDERS.token,
+    '--user-id',
+    PLACEHOLDERS.userId,
+    '--username',
+    PLACEHOLDERS.username,
+    '--quit'
+  ]
+  finishCase({
+    id: 'launch-capture-title',
+    argv: [
+      '--auth-config-path',
+      join(ctx.authCopy),
+      'launch',
+      join(ctx.installs, choice.info.folder_name ?? ''),
+      choice.appName,
+      '--platform',
+      choice.platform
+    ],
+    run: {
+      chunks: [
+        { pipe: 'stderr', text: `Launch command: ${install}\n`, delayMs: 0 }
+      ],
+      exit: { code: null, signal: 'SIGTERM' }
+    },
+    session: ctx.session,
+    profileRoot: ctx.profile.root,
+    synthetic: true,
+    extraMeta: { basis: SYNTHETIC_LAUNCH_BASIS }
+  })
+  finishCase({
+    id: 'comet-session',
+    argv: cometArgv,
+    run: {
+      chunks: [{ pipe: 'stderr', text: 'comet started\n', delayMs: 0 }],
+      exit: { code: null, signal: 'SIGTERM' }
+    },
+    session: ctx.session,
+    profileRoot: ctx.profile.root,
+    synthetic: true,
+    extraMeta: { basis: SYNTHETIC_COMET_BASIS, cometVersion: 'unknown' }
+  })
+  return ['launch-capture-title (synthetic)', 'comet-session (synthetic)']
+}
+
+/**
+ * `comet-session` and `launch-capture-title`: comet started as `games.ts` :974-1013 starts it, then the game for
+ * 15 s, then the game is terminated (gogdl prints its `Launch command:` line and exits), then comet's group. Real only when the operator allowed a
+ * launch and the title is the macOS build; otherwise both are synthetic and owed live.
+ */
+async function stepLaunch(
+  ctx: LifecycleCtx,
+  choice: Choice
+): Promise<string[]> {
+  if (!ctx.options.launch || choice.platform !== 'osx') {
+    return writeSyntheticLaunch(ctx, choice)
+  }
+  const installPath = installedPath(ctx, 'launch-capture-title')
+  // A finding of the first live run: gogdl left this title's macOS binary without its execute bit, and the launch
+  // then died with a PermissionError. The launch is recorded with the bit set, as the operator's own installs have
+  // it, and the count is kept in the meta.
+  const bitless = binariesWithoutExecBit(installPath)
+  for (const file of bitless) {
+    assertInsideProfile(file, ctx.profile.root)
+    chmodSync(file, 0o755)
+  }
+  const carried = ctx.session.carriedAuth
+  const credentials =
+    carried === undefined
+      ? undefined
+      : Object.values(JSON.parse(carried) as AuthFile)[0]
+  const accessToken = credentials?.access_token
+  const refreshToken = credentials?.refresh_token
+  const userId = credentials?.user_id
+  const username = ctx.session.literals.username
+  if (
+    typeof accessToken !== 'string' ||
+    typeof refreshToken !== 'string' ||
+    typeof userId !== 'string' ||
+    username === undefined
+  ) {
+    throw new Refusal('comet-session: the credentials hold no tokens or user')
+  }
+  const secrets = [accessToken, refreshToken]
+  ctx.session.secrets.push(...secrets)
+
+  const versionRun = await runRecorded(
+    ['--version'],
+    ctx.env,
+    ctx.profile.root,
+    {
+      bin: cometBin(),
+      timeoutMs: 15_000
+    }
+  )
+  const cometVersion =
+    /\d+\.\d+\.\d+\S*/.exec(
+      versionRun.chunks.map((chunk) => chunk.text).join('')
+    )?.[0] ?? 'unknown'
+
+  const cometArgv = [
+    '--access-token',
+    accessToken,
+    '--refresh-token',
+    refreshToken,
+    '--user-id',
+    userId,
+    '--username',
+    username,
+    '--quit'
+  ]
+  const control: NonNullable<RunOptions['control']> = {}
+  const cometDone = runRecorded(cometArgv, ctx.env, ctx.profile.root, {
+    bin: cometBin(),
+    timeoutMs: 180_000,
+    control
+  })
+  let launched: { argv: string[]; run: Recorded } | undefined
+  try {
+    await sleep(2000)
+    launched = await lifecycleRun(
+      ctx,
+      'launch-capture-title',
+      ['launch', installPath, choice.appName, '--platform', choice.platform],
+      {
+        timeoutMs: 120_000,
+        // gogdl buffers its stdout (the `Launch command:` line) until the game ends, so the stop cannot wait for
+        // that line: after 15 s the game itself is terminated, gogdl then prints it and exits.
+        gentleStop: {
+          afterMs: 15_000,
+          pids: () => profilePids(ctx.profile.root)
+        }
+      }
+    )
+  } finally {
+    control.stop?.()
+  }
+  const cometRun = await cometDone
+  for (
+    let waited = 0;
+    waited < 3000 && groupAlive(control.pid);
+    waited += 250
+  ) {
+    await sleep(250)
+  }
+  if (groupAlive(control.pid)) {
+    signalGroup(control.pid, 'SIGKILL')
+    throw new Refusal('comet-session: comet outlived the step')
+  }
+  const launchOutput = launched.run.chunks.map((chunk) => chunk.text).join('')
+  if (!launchOutput.includes('Launch command:')) {
+    throw refusal(
+      ctx,
+      'launch-capture-title: no Launch command line was printed',
+      launched.run
+    )
+  }
+
+  const scrubbed = (run: Recorded): Recorded => ({
+    ...run,
+    chunks: run.chunks.map((chunk) => ({
+      ...chunk,
+      text: scrub(chunk.text, ctx.session.secrets)
+    }))
+  })
+  writeLifecycleCase(
+    ctx,
+    'launch-capture-title',
+    launched.argv,
+    scrubbed(launched.run),
+    { macosBinariesMadeExecutable: bitless.length }
+  )
+  finishCase({
+    id: 'comet-session',
+    argv: cometArgv.map((arg) => scrub(arg, secrets)),
+    run: scrubbed(cometRun),
+    session: ctx.session,
+    profileRoot: ctx.profile.root,
+    extraMeta: { binary: 'comet', cometVersion }
+  })
+  return ['comet-session', 'launch-capture-title']
+}
+
+type LayoutRoot = 'install' | 'support' | 'gogdlConfig'
+interface LayoutEntry {
+  root: LayoutRoot
+  path: string
+  bytes: number
+}
+
+const LAYOUT_COLLAPSE_ABOVE = 500
+
+/** A root holding more than 500 files is recorded as its depth-2 folders with summed bytes. */
+function collapseEntries(
+  entries: LayoutEntry[],
+  collapsed: Partial<Record<LayoutRoot, number>>
+): LayoutEntry[] {
+  const byRoot = new Map<LayoutRoot, LayoutEntry[]>()
+  for (const entry of entries) {
+    byRoot.set(entry.root, [...(byRoot.get(entry.root) ?? []), entry])
+  }
+  const out: LayoutEntry[] = []
+  for (const [root, list] of byRoot) {
+    if (list.length <= LAYOUT_COLLAPSE_ABOVE) {
+      out.push(...list)
+      continue
+    }
+    collapsed[root] = list.length
+    const folders = new Map<string, number>()
+    for (const entry of list) {
+      const folder = entry.path.split('/').slice(0, 2).join('/')
+      folders.set(folder, (folders.get(folder) ?? 0) + entry.bytes)
+    }
+    for (const [path, bytes] of folders) out.push({ root, path, bytes })
+  }
+  return out
+}
+
+/** The files of the three roots a title occupies. */
+function layoutOf(
+  ctx: LifecycleCtx,
+  appName: string,
+  installPath: string
+): LayoutEntry[] {
+  const roots: [LayoutRoot, string, string?][] = [
+    ['install', installPath],
+    ['support', join(ctx.support, appName)],
+    ['gogdlConfig', join(ctx.gogdlConfig, 'heroic_gogdl'), 'gog-support']
+  ]
+  return roots.flatMap(([root, dir, skip]) =>
+    listFiles(dir, skip).map((file) => ({ root, ...file }))
+  )
+}
+
+/**
+ * `layouts/uninstall-capture-title.json`: what the `games.ts` :1373-1406 removals take away, for a title with no
+ * `unins000.exe`: the install folder, the support folder and the gogdl manifest. Paths relative, no contents. A
+ * present `unins000.exe` is recorded and never run.
+ */
+function stepUninstall(ctx: LifecycleCtx, choice: Choice): string[] {
+  const installPath = installedPath(ctx, 'uninstall-capture-title')
+  const collapsed: Partial<Record<LayoutRoot, number>> = {}
+  const uninstallerPresent = existsSync(join(installPath, 'unins000.exe'))
+  const before = collapseEntries(
+    layoutOf(ctx, choice.appName, installPath),
+    collapsed
+  )
+  removeInsideProfile(ctx, installPath)
+  removeInsideProfile(ctx, join(ctx.support, choice.appName))
+  removeInsideProfile(
+    ctx,
+    join(ctx.gogdlConfig, 'heroic_gogdl', 'manifests', choice.appName)
+  )
+  const after = collapseEntries(
+    layoutOf(ctx, choice.appName, installPath),
+    collapsed
+  )
+  const layout = {
+    gogdlVersion: gogdlVersion(),
+    source: 'real',
+    uninstallerPresent,
+    ...(Object.keys(collapsed).length > 0 ? { collapsed } : {}),
+    before,
+    after
+  }
+  const text = `${JSON.stringify(layout, null, 2)}\n`
+  const roots = rootsFor(ctx.profile.root)
+  const left = [
+    ...leftoverLiterals(text, ctx.session.literals, roots),
+    ...leftoverSecrets(text, ctx.session.secrets)
+  ]
+  if (left.length > 0) {
+    throw new Refusal(
+      `uninstall-capture-title: the layout still holds ${left.join(', ')}. Nothing was written.`
+    )
+  }
+  const dir = join(FIXTURES, 'layouts')
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'uninstall-capture-title.json'), text)
+  rescanTree(ctx.session, roots)
+  ctx.state.installPath = undefined
+  return ['uninstall-capture-title (layout)']
+}
+
+/** The last `Progress: NN.NN` percent in `printed`, or 0. */
+function lastPercent(printed: string): number {
+  const all = [...printed.matchAll(/Progress: (\d+\.\d+) /g)]
+  return Number(all[all.length - 1]?.[1] ?? 0)
+}
+
+/**
+ * `install-interrupted` and `install-resumed`: the Task 2 argv on a fresh base, killed at the first `Progress:` of
+ * 20 or more, then run again. The resume is refused unless it prints `Attempting to continue the download`.
+ */
+async function stepInterrupted(
+  ctx: LifecycleCtx,
+  choice: Choice
+): Promise<string[]> {
+  const base = join(ctx.profile.root, 'installs-interrupted')
+  assertInsideProfile(base, ctx.profile.root)
+  mkdirSync(base, { recursive: true })
+  const tail = downloadArgv(ctx, choice, base)
+  const first = await lifecycleRun(ctx, 'install-interrupted', tail, {
+    timeoutMs: INSTALL_TIMEOUT_MS,
+    killWhen: (printed) => lastPercent(printed) >= 20
+  })
+  if (first.run.exit.code === 0) {
+    throw refusal(
+      ctx,
+      'install-interrupted: the download finished before it could be stopped',
+      first.run
+    )
+  }
+  const second = await lifecycleRun(ctx, 'install-resumed', tail, {
+    timeoutMs: INSTALL_TIMEOUT_MS
+  })
+  const output = second.run.chunks.map((chunk) => chunk.text).join('')
+  if (second.run.exit.code !== 0) {
+    throw refusal(
+      ctx,
+      'install-resumed: the resumed download did not succeed',
+      second.run
+    )
+  }
+  if (!output.includes('Attempting to continue the download')) {
+    throw refusal(
+      ctx,
+      'install-resumed: gogdl did not report continuing the download',
+      second.run
+    )
+  }
+  writeLifecycleCase(ctx, 'install-interrupted', first.argv, first.run, {
+    stoppedAtPercent: lastPercent(
+      first.run.chunks.map((chunk) => chunk.text).join('')
+    )
+  })
+  writeLifecycleCase(ctx, 'install-resumed', second.argv, second.run, {
+    resumeOf: 'install-interrupted'
+  })
+  return ['install-interrupted', 'install-resumed']
+}
+
+async function fetchBuffer(url: string): Promise<Buffer> {
+  const response = await fetch(url, { redirect: 'follow' })
+  if (response.status !== 200)
+    throw new Refusal('save-sync: a build meta GET failed')
+  return Buffer.from(await response.arrayBuffer())
+}
+
+const SYNTHETIC_SAVES_BASIS =
+  'games.ts :1145-1190 passes `save-sync <path> <id> --os <os> --ts <ts> --name <name> --skip-upload|--skip-download` and stores the trimmed stdout as the next timestamp; no cloud-save game was named (`--saves-title none`), so the stderr lines are invented and owed live (92.2 gate item 4)'
+
+function writeSyntheticSaves(ctx: LifecycleCtx, choice: Choice): string[] {
+  const saves = join(ctx.profile.root, 'saves', 'saves')
+  const os = choice.platform
+  const make = (
+    id: string,
+    verb: string,
+    timestamp: string,
+    flag: string
+  ): void => {
+    finishCase({
+      id,
+      argv: [
+        '--auth-config-path',
+        ctx.authCopy,
+        'save-sync',
+        saves,
+        choice.appName,
+        '--os',
+        os,
+        '--ts',
+        timestamp,
+        '--name',
+        'saves',
+        flag
+      ],
+      run: {
+        chunks: [
+          {
+            pipe: 'stderr',
+            text: `[SAVES] INFO: ${verb} saves for ${choice.appName}\n`,
+            delayMs: 0
+          },
+          { pipe: 'stdout', text: '1767225600.000000\n', delayMs: 0 }
+        ],
+        exit: { code: 0, signal: null }
+      },
+      session: ctx.session,
+      profileRoot: ctx.profile.root,
+      synthetic: true,
+      extraMeta: { basis: SYNTHETIC_SAVES_BASIS }
+    })
+  }
+  make('save-sync-download', 'Downloading', '0', '--skip-upload')
+  make('save-sync-upload', 'Uploading', '1767225600.000000', '--skip-download')
+  return ['save-sync-download (synthetic)', 'save-sync-upload (synthetic)']
+}
+
+/**
+ * D-03: save-sync both ways on the throwaway title. The remote-config GET gives the save location; the download
+ * writes into `<profile>/saves/<name>`; the upload is the one write to GOG (a re-sent file, or a 16-byte marker).
+ * With `--saves-title none` both cases are synthetic and owed live.
+ */
+async function stepSaveSync(
+  ctx: LifecycleCtx,
+  choice: Choice
+): Promise<string[]> {
+  const saves = ctx.options.savesTitle
+  if (saves === undefined || saves === 'none')
+    return writeSyntheticSaves(ctx, choice)
+  const os = choice.platform
+
+  let clientId: string | undefined
+  const manifest = join(ctx.gogdlConfig, 'heroic_gogdl', 'manifests', saves)
+  if (saves === choice.appName && existsSync(manifest)) {
+    clientId = (
+      JSON.parse(readFileSync(manifest, 'utf8')) as { clientId?: string }
+    ).clientId
+  } else {
+    // The build meta the builds list links to: inflated in memory and never written; its client secret joins the
+    // token literals.
+    const builds = await fetchGet(buildsUrl(saves, os), bearerOf(ctx))
+    const link = (
+      JSON.parse(builds.body) as {
+        items?: { link?: string; public?: boolean }[]
+      }
+    ).items?.find(
+      (item) => item.public === true && item.link !== undefined
+    )?.link
+    if (link === undefined)
+      throw new Refusal('save-sync: the saves title has no build meta')
+    const meta = JSON.parse(
+      inflateSync(await fetchBuffer(link)).toString('utf8')
+    ) as {
+      clientId?: string
+      clientSecret?: string
+    }
+    if (typeof meta.clientSecret === 'string')
+      ctx.session.secrets.push(meta.clientSecret)
+    clientId = meta.clientId
+  }
+  if (clientId === undefined)
+    throw new Refusal('save-sync: no client id for the saves title')
+
+  const configUrl = `https://remote-config.gog.com/components/galaxy_client/clients/${clientId}?component_version=2.0.45`
+  const remote = await fetchGet(configUrl, {})
+  if (remote.status !== 200)
+    throw new Refusal('save-sync: the remote config answered an error')
+  const config = JSON.parse(remote.body) as RemoteConfig
+  const name = pickSaveLocation(config, os)
+  if (name === undefined)
+    throw new Refusal('save-sync: the saves title has no cloud storage here')
+  writeRecordedReal(
+    ctx,
+    'save-locations',
+    [
+      {
+        id: 'ex-1',
+        request: { method: 'GET', url: configUrl, headers: {} },
+        response: {
+          status: remote.status,
+          headers: remote.headers,
+          body: remote.body
+        }
+      }
+    ],
+    { name: 'picked' }
+  )
+
+  const folder = join(ctx.profile.root, 'saves', name)
+  assertInsideProfile(folder, ctx.profile.root)
+  mkdirSync(folder, { recursive: true })
+  const syncArgv = (timestamp: string, flag: string): string[] => [
+    'save-sync',
+    folder,
+    saves,
+    '--os',
+    os,
+    '--ts',
+    timestamp,
+    '--name',
+    name,
+    flag
+  ]
+  const download = await lifecycleRun(
+    ctx,
+    'save-sync-download',
+    syncArgv('0', '--skip-upload'),
+    {
+      timeoutMs: STEP_TIMEOUT_MS
+    }
+  )
+  const downloadOut = joinPipe(download.run.chunks, 'stdout').trim()
+  if (
+    download.run.exit.code !== 0 ||
+    !/^[0-9]+(\.[0-9]+)?$/.test(downloadOut)
+  ) {
+    throw refusal(
+      ctx,
+      'save-sync-download: no sync timestamp came back',
+      download.run
+    )
+  }
+  // The upload re-sends the newest downloaded file, or one 16-byte marker if the cloud was empty.
+  const files = listFiles(folder)
+  const newest = files
+    .map((file) => ({ file, at: statSync(join(folder, file.path)).mtimeMs }))
+    .sort((a, b) => b.at - a.at)[0]
+  if (newest === undefined) {
+    writeFileSync(
+      join(folder, 'gamelib-capture-marker.bin'),
+      Buffer.alloc(16, 7)
+    )
+  } else {
+    const now = new Date()
+    utimesSync(join(folder, newest.file.path), now, now)
+  }
+  const upload = await lifecycleRun(
+    ctx,
+    'save-sync-upload',
+    syncArgv(downloadOut, '--skip-download'),
+    {
+      timeoutMs: STEP_TIMEOUT_MS
+    }
+  )
+  if (upload.run.exit.code !== 0) {
+    throw refusal(
+      ctx,
+      'save-sync-upload: the upload did not succeed',
+      upload.run
+    )
+  }
+  writeLifecycleCase(ctx, 'save-sync-download', download.argv, download.run, {
+    savesTitle: saves
+  })
+  writeLifecycleCase(ctx, 'save-sync-upload', upload.argv, upload.run, {
+    savesTitle: saves,
+    uploadedMarker: newest === undefined
+  })
+  return ['save-sync-download', 'save-sync-upload']
 }
 
 interface LifecycleReport {
   details: string[]
   results: string[]
   failed: boolean
+}
+
+/** One lifecycle step; returns the cases it wrote. */
+async function runStep(
+  step: LifecycleStep,
+  ctx: LifecycleCtx,
+  choice: Choice
+): Promise<string[]> {
+  switch (step) {
+    case 'info':
+      return stepInfo(ctx, choice)
+    case 'builds':
+      return stepBuilds(ctx, choice)
+    case 'install':
+      return stepInstall(ctx, choice)
+    case 'update':
+      return stepUpdate(ctx, choice)
+    case 'repair':
+      return stepRepair(ctx, choice)
+    case 'launch':
+      return stepLaunch(ctx, choice)
+    case 'uninstall':
+      return stepUninstall(ctx, choice)
+    case 'interrupted':
+      return stepInterrupted(ctx, choice)
+    case 'save-sync':
+      return stepSaveSync(ctx, choice)
+  }
 }
 
 /**
@@ -1493,13 +2481,10 @@ async function runLifecycle(
       )
 
       for (const step of options.steps) {
-        switch (step) {
-          case 'install': {
-            const id = await stepInstall(ctx, choice)
-            report.details.push(`case ${id}: source real`)
-            report.results.push(`captured ${id}`)
-            break
-          }
+        const ids = await runStep(step, ctx, choice)
+        for (const id of ids) {
+          report.details.push(`case ${id}`)
+          report.results.push(`captured ${id}`)
         }
       }
     } catch (error) {

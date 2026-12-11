@@ -1,0 +1,12 @@
+[
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "[SAVES] INFO: Uploading saves for 1313144493\n"
+  },
+  {
+    "pipe": "stdout",
+    "delayMs": 0,
+    "text": "1767225600.000000\n"
+  }
+]

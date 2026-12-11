@@ -1,0 +1,87 @@
+[
+  {
+    "pipe": "stderr",
+    "delayMs": 12,
+    "text": "[2026-12-11T20:15:10Z INFO  comet] Prefered language: en-NZ\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 5,
+    "text": "[2026-12-11T20:15:10Z INFO  comet] Listening on port 9977\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 352,
+    "text": "[2026-12-11T20:15:10Z INFO  comet::api::gog::components] Downloading desktop-galaxy-peer file 1 of 8\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 882,
+    "text": "[2026-12-11T20:15:11Z INFO  comet::api::notification_pusher] Connected to notifications-pusher\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "[2026-12-11T20:15:11Z INFO  comet::api::notification_pusher] Sent authorization data\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 292,
+    "text": "[2026-12-11T20:15:11Z INFO  comet::api::notification_pusher] Subscribing to chat, friends, presence\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "[2026-12-11T20:15:11Z INFO  comet::api::notification_pusher] Completed subscribe requests\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 295,
+    "text": "[2026-12-11T20:15:11Z INFO  comet::api::notification_pusher] Successfully subscribed to topic chat\n[2026-12-11T20:15:11Z INFO  comet::api::notification_pusher] Successfully subscribed to topic friends\n[2026-12-11T20:15:11Z INFO  comet::api::notification_pusher] Successfully subscribed to topic presence\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 352,
+    "text": "[2026-12-11T20:15:12Z INFO  comet::api::gog::components] Downloading desktop-galaxy-peer file 2 of 8\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1167,
+    "text": "[2026-12-11T20:15:13Z INFO  comet::api::gog::components] Downloading desktop-galaxy-peer file 3 of 8\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 761,
+    "text": "[2026-12-11T20:15:14Z INFO  comet::api::gog::components] Downloading desktop-galaxy-peer file 4 of 8\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1198,
+    "text": "[2026-12-11T20:15:15Z INFO  comet::api::gog::components] Downloading desktop-galaxy-peer file 5 of 8\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 856,
+    "text": "[2026-12-11T20:15:16Z INFO  comet::api::gog::components] Downloading desktop-galaxy-peer file 6 of 8\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1011,
+    "text": "[2026-12-11T20:15:17Z INFO  comet::api::gog::components] Downloading desktop-galaxy-peer file 7 of 8\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 806,
+    "text": "[2026-12-11T20:15:18Z INFO  comet::api::gog::components] Downloading desktop-galaxy-peer file 8 of 8\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1306,
+    "text": "[2026-12-11T20:15:19Z INFO  comet::api::gog::components] Downloading desktop-galaxy-peer file 1 of 2\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1799,
+    "text": "[2026-12-11T20:15:21Z INFO  comet::api::gog::components] Downloading desktop-galaxy-peer file 2 of 2\n"
+  }
+]

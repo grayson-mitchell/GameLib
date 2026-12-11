@@ -4,9 +4,12 @@
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
+import { readFileSync } from 'fs'
 import {
   assertInsideProfile,
-  parseLifecycleArgs
+  parseLifecycleArgs,
+  pickOlderBuild,
+  pickSaveLocation
 } from '../captureGogTranscripts'
 
 describe('assertInsideProfile', () => {
@@ -86,7 +89,17 @@ describe('parseLifecycleArgs', () => {
       backupTitle: '222',
       savesTitle: 'none',
       launch: true,
-      steps: ['install']
+      steps: [
+        'info',
+        'builds',
+        'install',
+        'update',
+        'repair',
+        'launch',
+        'uninstall',
+        'interrupted',
+        'save-sync'
+      ]
     })
   })
 
@@ -95,5 +108,120 @@ describe('parseLifecycleArgs', () => {
     expect(
       parseLifecycleArgs(['--lifecycle', '--title', '1', '--steps', 'nope'])
     ).toHaveProperty('error')
+  })
+})
+
+describe('pickOlderBuild', () => {
+  const build = (
+    id: string,
+    published: string,
+    extra: Record<string, unknown> = {}
+  ) => ({
+    build_id: id,
+    os: 'osx',
+    branch: null,
+    public: true,
+    date_published: published,
+    ...extra
+  })
+
+  it('returns the newest public default-branch build after the current one', () => {
+    expect(
+      pickOlderBuild(
+        [
+          build('3', '2023-03-15T10:29:38+0000'),
+          build('2', '2018-12-10T13:53:43+0000'),
+          build('1', '2018-11-20T09:06:02+0000')
+        ],
+        'osx'
+      )
+    ).toBe('2')
+  })
+
+  it('skips private builds, other branches and other systems', () => {
+    expect(
+      pickOlderBuild(
+        [
+          build('5', '2023-03-15T00:00:00+0000'),
+          build('4', '2022-01-01T00:00:00+0000', { public: false }),
+          build('3', '2021-01-01T00:00:00+0000', { branch: 'beta' }),
+          build('2', '2020-01-01T00:00:00+0000', { os: 'windows' }),
+          build('1', '2019-01-01T00:00:00+0000')
+        ],
+        'osx'
+      )
+    ).toBe('1')
+  })
+
+  it('returns undefined when there is a single eligible build', () => {
+    expect(
+      pickOlderBuild([build('1', '2019-01-01T00:00:00+0000')], 'osx')
+    ).toBe(undefined)
+    expect(
+      pickOlderBuild(
+        [
+          build('2', '2020-01-01T00:00:00+0000'),
+          build('1', '2019-01-01T00:00:00+0000', { public: false })
+        ],
+        'osx'
+      )
+    ).toBe(undefined)
+    expect(pickOlderBuild([], 'osx')).toBe(undefined)
+  })
+})
+
+describe('pickSaveLocation', () => {
+  const config = (
+    mac: object,
+    windows: object
+  ): Parameters<typeof pickSaveLocation>[0] => ({
+    content: {
+      MacOS: { cloudStorage: mac },
+      Windows: { cloudStorage: windows }
+    }
+  })
+  const enabled = (name: string) => ({
+    enabled: true,
+    locations: [
+      { name, location: '<?DOCUMENTS?>/a' },
+      { name: 'second', location: 'b' }
+    ]
+  })
+
+  it('maps osx to MacOS and windows to Windows', () => {
+    const both = config(enabled('mac-saves'), enabled('win-saves'))
+    expect(pickSaveLocation(both, 'osx')).toBe('mac-saves')
+    expect(pickSaveLocation(both, 'windows')).toBe('win-saves')
+  })
+
+  it('gives undefined when cloud storage is disabled, empty or the system is unknown', () => {
+    expect(
+      pickSaveLocation(
+        config({ enabled: false, locations: [{ name: 'x' }] }, {}),
+        'osx'
+      )
+    ).toBe(undefined)
+    expect(
+      pickSaveLocation(config({ enabled: true, locations: [] }, {}), 'osx')
+    ).toBe(undefined)
+    expect(pickSaveLocation({}, 'osx')).toBe(undefined)
+    expect(pickSaveLocation(config(enabled('a'), enabled('b')), 'linux')).toBe(
+      undefined
+    )
+  })
+})
+
+describe('the lifecycle arm only removes inside the profile', () => {
+  it('has one rmSync, in a helper that asserts the path first', () => {
+    const source = readFileSync(
+      join(__dirname, '..', 'captureGogTranscripts.ts'),
+      'utf8'
+    )
+    expect(source.match(/\brmSync\(/g)).toHaveLength(1)
+    const helper = source.slice(source.indexOf('function removeInsideProfile'))
+    expect(helper.indexOf('assertInsideProfile(')).toBeGreaterThan(-1)
+    expect(helper.indexOf('assertInsideProfile(')).toBeLessThan(
+      helper.indexOf('rmSync(')
+    )
   })
 })

@@ -1,0 +1,42 @@
+[
+  {
+    "pipe": "stderr",
+    "delayMs": 205,
+    "text": "[GENERIC DOWNLOAD_MANAGER] INFO: Depot version: 2\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "[V2] INFO: Initialized V2 Download Manager\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "[V2] INFO: Creating Manifest instance from existing manifest\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1701,
+    "text": "[V2] INFO: Deleted: 0 New: 1 Changed: 8\n[API] INFO: Getting Dependencies repository\n"
+  },
+  {
+    "pipe": "stdout",
+    "delayMs": 1620,
+    "text": "(2.3949270248413086, 'MB') 2511263\n(17.648204803466797, 'MB') 18505484\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 134,
+    "text": "[PROGRESS] INFO: = Progress: 0.00 0/20461557, Running for: 00:00:00, ETA: 00:00:00\n[PROGRESS] INFO: = Downloaded: 0.00 MiB, Written: 0.00 MiB\n[PROGRESS] INFO:  + Download\t- 0.00 MiB/s (raw) / 0.00 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 0.00 MiB/s (write) / 0.00 MiB/s (read)\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1594,
+    "text": "[PROGRESS] INFO: = Progress: 100.00 20461557/20461557, Running for: 00:00:01, ETA: 00:00:00\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "[PROGRESS] INFO: = Downloaded: 2.39 MiB, Written: 19.51 MiB\n[PROGRESS] INFO:  + Download\t- 1.50 MiB/s (raw) / 2.86 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 12.24 MiB/s (write) / 2.85 MiB/s (read)\n"
+  }
+]

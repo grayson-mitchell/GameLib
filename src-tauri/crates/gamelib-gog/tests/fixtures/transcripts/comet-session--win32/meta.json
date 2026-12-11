@@ -1,0 +1,62 @@
+{
+  "gogdlVersion": "1.3.0",
+  "capturedOn": "macos-arm64",
+  "capturedDate": "2026-12-11",
+  "source": "synthetic",
+  "owedLive": true,
+  "argv": [
+    "--access-token",
+    "<TOKEN>",
+    "--refresh-token",
+    "<TOKEN>",
+    "--user-id",
+    "<USER_ID>",
+    "--username",
+    "<USERNAME>",
+    "--quit"
+  ],
+  "env": {
+    "LANG": "en_US.UTF-8",
+    "GOGDL_CONFIG_PATH": "<SCRATCH>\\gogdlConfig"
+  },
+  "redaction": {
+    "version": 1,
+    "replaced": {
+      "userId": 1,
+      "galaxyUserId": 0,
+      "username": 1,
+      "email": 0,
+      "token": 2,
+      "home": 0,
+      "scratch": 0,
+      "repo": 0
+    }
+  },
+  "parserMatchCounts": {
+    "stdout.percent": 0,
+    "stdout.eta": 0,
+    "stdout.bytes": 0,
+    "stdout.downSpeed": 0,
+    "stdout.diskSpeed": 0,
+    "stdout.progressTotals": 0,
+    "stdout.refreshFailure": 0,
+    "stdout.nullLine": 0,
+    "stderr.percent": 0,
+    "stderr.eta": 0,
+    "stderr.bytes": 0,
+    "stderr.downSpeed": 0,
+    "stderr.diskSpeed": 0,
+    "stderr.progressTotals": 0,
+    "stderr.refreshFailure": 0,
+    "stderr.nullLine": 0
+  },
+  "exit": {
+    "code": null,
+    "signal": "SIGTERM"
+  },
+  "binary": "comet",
+  "cometVersion": "0.2.0",
+  "twinOf": "comet-session",
+  "platform": "win32",
+  "note": "the comet-session transcript with its paths rewritten for win32; owed a live capture on that OS (Phase 99)"
+}

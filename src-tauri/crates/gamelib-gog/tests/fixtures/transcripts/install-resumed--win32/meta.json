@@ -1,0 +1,65 @@
+{
+  "gogdlVersion": "1.3.0",
+  "capturedOn": "macos-arm64",
+  "capturedDate": "2026-12-11",
+  "source": "synthetic",
+  "owedLive": true,
+  "argv": [
+    "--auth-config-path",
+    "<SCRATCH>\\AppData\\Roaming\\gamelib\\gog_store\\auth.json",
+    "download",
+    "1313144493",
+    "--platform",
+    "osx",
+    "--path",
+    "<SCRATCH>\\installs-interrupted",
+    "--support",
+    "<SCRATCH>\\gogdlConfig\\heroic_gogdl\\gog-support\\1313144493",
+    "--skip-dlcs",
+    "--lang",
+    "en-US"
+  ],
+  "env": {
+    "LANG": "en_US.UTF-8",
+    "GOGDL_CONFIG_PATH": "<SCRATCH>\\gogdlConfig"
+  },
+  "redaction": {
+    "version": 1,
+    "replaced": {
+      "userId": 0,
+      "galaxyUserId": 0,
+      "username": 0,
+      "email": 0,
+      "token": 0,
+      "home": 0,
+      "scratch": 3,
+      "repo": 0
+    }
+  },
+  "parserMatchCounts": {
+    "stdout.percent": 0,
+    "stdout.eta": 0,
+    "stdout.bytes": 0,
+    "stdout.downSpeed": 0,
+    "stdout.diskSpeed": 0,
+    "stdout.progressTotals": 0,
+    "stdout.refreshFailure": 0,
+    "stdout.nullLine": 0,
+    "stderr.percent": 12,
+    "stderr.eta": 12,
+    "stderr.bytes": 12,
+    "stderr.downSpeed": 12,
+    "stderr.diskSpeed": 12,
+    "stderr.progressTotals": 12,
+    "stderr.refreshFailure": 0,
+    "stderr.nullLine": 0
+  },
+  "exit": {
+    "code": 0,
+    "signal": null
+  },
+  "resumeOf": "install-interrupted",
+  "twinOf": "install-resumed",
+  "platform": "win32",
+  "note": "the install-resumed transcript with its paths rewritten for win32; owed a live capture on that OS (Phase 99)"
+}
