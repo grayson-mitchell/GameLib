@@ -327,8 +327,10 @@ fn powershell_on_path(path: &str) -> bool {
 const POWERSHELL_SINGLE_QUOTES: [char; 5] = ['\'', '\u{2018}', '\u{2019}', '\u{201a}', '\u{201b}'];
 
 /// `value` as a PowerShell single-quoted (verbatim) string: `$name`, `${..}`, `$(..)` and backtick escapes are
-/// not evaluated, and every character PowerShell reads as a single quote is doubled so no value can close it.
-fn powershell_literal(value: &str) -> String {
+/// not evaluated, and every character PowerShell reads as a single quote is doubled so no value can close it. This
+/// is the one PowerShell single-quote escaper: the runner's PowerShell form uses it, and so does `gamelib-gog`'s
+/// Windows elevation.
+pub fn powershell_literal(value: &str) -> String {
     let mut literal = String::with_capacity(value.len() + 2);
     literal.push('\'');
     for c in value.chars() {
