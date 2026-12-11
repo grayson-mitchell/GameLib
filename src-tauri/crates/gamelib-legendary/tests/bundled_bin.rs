@@ -107,10 +107,11 @@ fn the_legendary_ops_resolve_the_bundled_binary_under_the_packaged_layout() {
         LegendaryCommand::plain("status").flag("--json"),
     ] {
         let args = call_args(&ctx, &command, RunOptions::default()).unwrap();
-        let text = format!("{args:?}");
-        assert!(
-            text.contains(onedir.to_string_lossy().as_ref()),
-            "the run names the bundled binary: {text}"
+        // Compared as fields, not through `{:?}`, which doubles every Windows backslash.
+        assert_eq!(
+            (args.runner.dir.as_deref(), args.runner.bin.as_str()),
+            (Some(onedir.to_string_lossy().as_ref()), "legendary"),
+            "the run names the bundled binary"
         );
     }
 
