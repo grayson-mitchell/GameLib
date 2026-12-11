@@ -75,7 +75,10 @@ const DELETED_MODULES: readonly string[] = [
   // 95.3-19 (SC3): the update and verify follow-ups are Rust's (the shim place, the DRM detect and mode write, the redist
   // pass, the one redist logon grant in `install/flow.rs`); the TS module held the last `allowLogon: true`. A re-created file
   // or an import fails here.
-  `${STEAM}/bridge/bridgeUpdateFollowUps.ts`
+  `${STEAM}/bridge/bridgeUpdateFollowUps.ts`,
+  // 96.2-19 (SC1, SC3): the bridged bottle's dead-wineserver watch is Rust's (the session monitor, 96.2-04); the TS watch and
+  // its factory had one caller, the launch body 96.2-16 removed. A re-created file or an import fails here.
+  `${STEAM}/bridgeServerWatch.ts`
 ]
 
 /** The unit tests that went with a deleted module: its behaviour lives in the goldens Rust replays. */
@@ -96,7 +99,9 @@ const DELETED_TESTS: readonly string[] = [
   // 95.3-17: the update module's unit test; its cases live in the `update_flow` goldens Rust replays.
   `${STEAM}/__tests__/updateBridge.test.ts`,
   // 95.3-19: the follow-ups' unit test; its cases live in the `update_flow` and `verify_flow` goldens Rust replays.
-  `${STEAM}/bridge/__tests__/bridgeUpdateFollowUps.test.ts`
+  `${STEAM}/bridge/__tests__/bridgeUpdateFollowUps.test.ts`,
+  // 96.2-19: the server watch's unit test; its cases live in the `session_monitor` goldens Rust replays.
+  `${STEAM}/__tests__/bridgeServerWatch.test.ts`
 ]
 
 /**
@@ -393,6 +398,12 @@ const FORBIDDEN: readonly Forbidden[] = [
   // a second Stop path guarding and killing a bottle beside the session's. Word-bounded.
   { name: 'stopPerGameBridgeBottle', re: /\bstopPerGameBridgeBottle\b/ },
   { name: 'parseBottleStopReply', re: /\bparseBottleStopReply\b/ },
+  // 96.2-19: the TS dead-wineserver watch of a bridged session and its pid reader. The watch (the observe, the debounce and the
+  // reap of a bottle whose server is gone) is the Rust session monitor's (`golden_session_monitor` replays its cases). A copy
+  // would watch the bottle's server in TS beside the Rust session and reap it a second time. Word-bounded; no other local thing
+  // carries these names.
+  { name: 'wineServerPidOf', re: /\bwineServerPidOf\b/ },
+  { name: 'createBridgeServerWatch', re: /\bcreateBridgeServerWatch\b/ },
   // 96.1-08: the TS stop guard, the wineserver choice and its spawn helper (the stop family is Rust's `bottle::stop` behind
   // `steambridge_bottle_stop`; the four adapters in `bridgeBottleLifecycle.ts` send one request each). A copy would guard
   // and kill a bottle in TS beside the Rust op. Word-bounded, so the shim names and the adapters never match. No other
