@@ -59,6 +59,7 @@ import {
   writeFileSync
 } from 'fs'
 import { dirname, join, relative } from 'path'
+import { deflateSync } from 'zlib'
 import axios, { type AxiosAdapter } from 'axios'
 import i18next from 'i18next'
 import * as logger from 'backend/logger'
@@ -80,13 +81,17 @@ import {
   loadRecordedExchanges,
   type HttpScriptStep
 } from 'backend/testUtils/gogOracle/scriptedHttp'
+import { applyGogMacArch } from 'backend/storeManagers/gog/library'
 import type GOGLibraryManager from 'backend/storeManagers/gog/library'
+import { GOGUser } from 'backend/storeManagers/gog/user'
+import * as macArchRecovery from 'backend/macArch/recovery'
+import type { TestOnlineMonitor } from 'backend/testUtils/testOnlineMonitor'
 import { deriveGogPaths } from 'backend/storeManagers/gog/constants'
 import type { GamesDBData, GogGameInfo } from 'common/types/gog'
 
 const FAMILY = 'library'
 /** The count of cases this file records; lowering the committed MANIFEST alone cannot weaken the guard. */
-const LIBRARY_FLOOR = 1
+const LIBRARY_FLOOR = 46
 
 /** The branch password every password case runs on; the golden holds `<TOKEN>` at its four sites. */
 const PASSWORD_SENTINEL = 'gamelib-oracle-branch-pw'
@@ -800,35 +805,1046 @@ interface LibraryCase {
   replyNote: string
   runner?: readonly RunnerScriptStep[]
   http?: readonly HttpScriptStep[]
+  /** Scripts anything else the case needs (a rust channel, the login window), after the seed. */
+  prepare?: (profile: GogOracleProfile) => void
   run: (ctx: RunCtx) => Promise<unknown>
 }
 
 const PLATFORMS: readonly OraclePlatform[] = ['darwin', 'linux', 'win32']
 
+// ---------------------------------------------------------------------------------------------
+// Scripted answers
+// ---------------------------------------------------------------------------------------------
+
+/** The two games the synthetic cases run on. */
+const GAME_A = '1000000001'
+const GAME_B = '1000000002'
+const TITLES: Record<string, string> = {
+  [GAME_A]: 'Oracle Alpha',
+  [GAME_B]: 'Oracle Beta'
+}
+
+const GALAXY_URL = 'https://galaxy-library.gog.com/users/<USER_ID>/releases'
+const gamesdbUrl = (id: string): string =>
+  `https://gamesdb.gog.com/platforms/gog/external_releases/${id}`
+
+const SYNTHETIC_NOTE = 'synthetic answers (D-05)'
+
+/** A synthetic JSON answer, labelled as such. */
+const jsonStep = (
+  method: string,
+  url: string,
+  body: unknown,
+  extra: Partial<HttpScriptStep> = {}
+): HttpScriptStep => ({
+  method,
+  url,
+  status: 200,
+  headers: { 'content-type': 'application/json' },
+  body: typeof body === 'string' ? body : JSON.stringify(body),
+  synthetic: true,
+  ...extra
+})
+
+const galaxyItem = (id: string, platform = 'gog') => ({
+  platform_id: platform,
+  external_id: id,
+  origin: 'client',
+  certificate: '<TOKEN>',
+  owned: true,
+  hidden: false
+})
+
+/** A galaxy page; `next` is its `next_page_token`. */
+const galaxyStep = (
+  items: ReadonlyArray<ReturnType<typeof galaxyItem>>,
+  next?: string
+): HttpScriptStep =>
+  jsonStep('GET', GALAXY_URL, {
+    total_count: items.length,
+    limit: 500,
+    items,
+    ...(next === undefined ? {} : { next_page_token: next })
+  })
+
+/** The part of a gamesdb answer `gogToUnifiedInfo` reads. */
+function gamesdbData(
+  id: string,
+  title: string,
+  systems: readonly string[] = ['windows']
+): Record<string, unknown> {
+  const image = (name: string) => ({
+    url_format: `https://images.gog.invalid/${id}_${name}{formatter}.{ext}`
+  })
+  return {
+    id: `release-${id}`,
+    game_id: `game-${id}`,
+    platform_id: 'gog',
+    external_id: id,
+    type: 'game',
+    supported_operating_systems: systems.map((slug) => ({ slug, name: slug })),
+    title: { '*': title },
+    summary: { '*': `${title} summary` },
+    game: {
+      id: `game-${id}`,
+      type: 'game',
+      visible_in_library: true,
+      developers: [{ name: 'Oracle Studio' }],
+      genres: [{ name: { '*': 'Indie' } }],
+      title: { '*': title },
+      logo: image('logo'),
+      background: image('bg'),
+      vertical_cover: image('cover'),
+      square_icon: image('square')
+    }
+  }
+}
+
+const gamesdbStep = (
+  id: string,
+  options: { etag?: string; systems?: readonly string[] } = {}
+): HttpScriptStep =>
+  jsonStep(
+    'GET',
+    gamesdbUrl(id),
+    gamesdbData(id, TITLES[id] ?? `Oracle ${id}`, options.systems),
+    {
+      headers: {
+        'content-type': 'application/json',
+        ...(options.etag === undefined ? {} : { etag: options.etag })
+      }
+    }
+  )
+
+/** A gamesdb answer that is an error status. */
+const gamesdbFailure = (id: string, status: number): HttpScriptStep =>
+  jsonStep('GET', gamesdbUrl(id), { error: 'oracle' }, { status })
+
+/** A library entry as the stored list holds it. */
+const libraryOf = (id: string, overrides: Record<string, unknown> = {}) =>
+  libraryEntry(id, TITLES[id] ?? `Oracle ${id}`, overrides)
+
+/** A seeded gamesdb answer, as the api-info cache holds it. */
+const cachedGamesdb = (id: string, etag = 'W/"cached"') => ({
+  ...gamesdbData(id, TITLES[id] ?? `Oracle ${id}`),
+  etag
+})
+
+const AUTH_STEP: RunnerScriptStep = AUTH_CACHED
+
+/** Both library caches emptied, as the version change, Clear Cache and a sign-out do. */
+const clearBoth = (ctx: RunCtx): void => {
+  const { apiInfoCache, libraryStore } = ctx.profile.deps.stores.gog
+  apiInfoCache.clear()
+  libraryStore.clear()
+}
+
+// ---------------------------------------------------------------------------------------------
+// Refresh
+// ---------------------------------------------------------------------------------------------
+
+const refreshRun = (ctx: RunCtx): Promise<unknown> => ctx.gog.refresh()
+
+/** A refresh case: `refresh--<platform>--<variant>` over the scripted answers. */
+const refreshCase = (
+  platform: OraclePlatform,
+  variant: string,
+  options: {
+    seed?: Seed
+    online?: boolean
+    note?: string
+    runner?: readonly RunnerScriptStep[]
+    http?: readonly HttpScriptStep[]
+    prepare?: LibraryCase['prepare']
+    entry?: string
+    args?: Record<string, unknown>
+    premise?: 'D-09'
+    run?: LibraryCase['run']
+  } = {}
+): LibraryCase => ({
+  id: `refresh--${platform}--${variant}`,
+  platform,
+  entry: options.entry ?? 'GOGLibraryManager.refresh',
+  args: options.args ?? {},
+  seed: options.seed ?? {},
+  online: options.online,
+  premise: options.premise,
+  replyNote: options.note ?? SYNTHETIC_NOTE,
+  runner: options.runner,
+  http: options.http,
+  prepare: options.prepare,
+  run: options.run ?? refreshRun
+})
+
 /** The tracer: `refresh()` over the real recorded exchanges, with one game installed. */
 const refreshSinglePass = (
   platform: OraclePlatform,
   installed: Record<string, unknown>
-): LibraryCase => ({
-  id: `refresh--${platform}--single-pass`,
-  platform,
-  entry: 'GOGLibraryManager.refresh',
-  args: {},
-  seed: { installed: [installed] },
-  replyNote: REAL_REFRESH_NOTE,
-  runner: [AUTH_CACHED],
-  http: loadRecordedExchanges(REAL_REFRESH_DIR),
-  run: (ctx) => ctx.gog.refresh()
-})
+): LibraryCase =>
+  refreshCase(platform, 'single-pass', {
+    seed: { installed: [installed] },
+    note: REAL_REFRESH_NOTE,
+    runner: [AUTH_CACHED],
+    http: loadRecordedExchanges(REAL_REFRESH_DIR)
+  })
+
+/** Both games listed and fetched in order. */
+const bothGames = [
+  AUTH_STEP,
+  galaxyStep([galaxyItem(GAME_A), galaxyItem(GAME_B)])
+] as const
+
+const SEED_AB: Seed = { library: [libraryOf(GAME_A), libraryOf(GAME_B)] }
+
+const FOLDER_A = 'Oracle Alpha'
+const INSTALLED_A = installedEntry(GAME_A, FOLDER_A, 'windows')
+const INFO_A = `<HOME>/Games/GameLib/${FOLDER_A}/goggame-${GAME_A}.info`
+
+/** A seeded `goggame-<id>.info` with a clientId, so the cloud-save lookup has something to ask for. */
+const infoFileA = {
+  clientId: '1000000099',
+  gameId: GAME_A,
+  name: FOLDER_A,
+  buildId: '1',
+  playTasks: []
+}
+
+const REMOTE_CONFIG_URL =
+  'https://remote-config.gog.com/components/galaxy_client/clients/1000000099'
+
+const remoteConfig = (enabled: boolean, os = 'Windows'): HttpScriptStep =>
+  jsonStep('GET', REMOTE_CONFIG_URL, {
+    content: {
+      [os]: {
+        cloudStorage: {
+          enabled,
+          locations: enabled
+            ? [{ name: 'Saves', location: '<?INSTALL>/saves' }]
+            : []
+        }
+      }
+    }
+  })
+
+/** `refresh()` while a store call runs `fn` after the `nth` write of the api-info cache. */
+const clearingCase = (
+  variant: string,
+  options: {
+    nth: number | 'every'
+    http: readonly HttpScriptStep[]
+    entry?: string
+    run?: (ctx: RunCtx) => Promise<unknown>
+    prepare?: LibraryCase['prepare']
+    note?: string
+  }
+): LibraryCase =>
+  refreshCase('darwin', variant, {
+    seed: { library: [], installed: [] },
+    runner: [AUTH_STEP],
+    http: [...options.http],
+    entry:
+      options.entry ?? 'GOGLibraryManager.refresh, caches cleared mid-pass',
+    args: { clearAfter: `apiInfoCache.set #${options.nth}` },
+    note:
+      options.note ??
+      'synthetic answers (D-05); the real auth-cached transcript. The api-info and library caches are cleared by the test from inside the pass (D-11)',
+    prepare: options.prepare,
+    run: async (ctx) => {
+      ctx.after('apiInfoCache', 'set', options.nth, () => {
+        ctx.step('clear both library caches')
+        clearBoth(ctx)
+        if (options.nth !== 'every') ctx.extra.cleared = true
+      })
+      return (options.run ?? refreshRun)(ctx)
+    }
+  })
+
+const joinedRefresh = (): LibraryCase => {
+  let joined: Promise<unknown> | undefined
+  return clearingCase('joined-refresh', {
+    nth: 1,
+    entry:
+      'GOGLibraryManager.refresh, then refresh() again right after the clear',
+    http: [
+      galaxyStep([galaxyItem(GAME_A), galaxyItem(GAME_B)]),
+      gamesdbStep(GAME_A),
+      galaxyStep([galaxyItem(GAME_A), galaxyItem(GAME_B)]),
+      gamesdbStep(GAME_A),
+      gamesdbStep(GAME_B)
+    ],
+    run: async (ctx) => {
+      ctx.after('apiInfoCache', 'set', 1, () => {
+        joined = ctx.gog.refresh()
+      })
+      const outer = ctx.gog.refresh()
+      const first = await outer
+      const second = await joined
+      return { sameValue: joined === outer, first, second }
+    }
+  })
+}
+
+const concurrentCallers = (): LibraryCase =>
+  refreshCase('darwin', 'concurrent-callers', {
+    seed: { library: [], installed: [] },
+    runner: [AUTH_STEP],
+    http: [
+      galaxyStep([galaxyItem(GAME_A), galaxyItem(GAME_B)]),
+      gamesdbStep(GAME_A),
+      gamesdbStep(GAME_B)
+    ],
+    entry: 'GOGLibraryManager.refresh x3, started together',
+    args: { callers: 3 },
+    run: async (ctx) => {
+      const calls = [ctx.gog.refresh(), ctx.gog.refresh(), ctx.gog.refresh()]
+      const results = await Promise.all(calls)
+      return {
+        sameValue: calls[0] === calls[1] && calls[1] === calls[2],
+        results
+      }
+    }
+  })
+
+const signOutMidPass = (): LibraryCase =>
+  refreshCase('darwin', 'sign-out-mid-pass', {
+    seed: { library: [], installed: [] },
+    runner: [AUTH_STEP],
+    http: [
+      galaxyStep([galaxyItem(GAME_A), galaxyItem(GAME_B)]),
+      gamesdbStep(GAME_A)
+    ],
+    entry: 'GOGLibraryManager.refresh, GOGUser.logout from inside the pass',
+    args: { signOutAfter: 'apiInfoCache.set #1' },
+    note: 'synthetic answers (D-05); the real auth-cached transcript. The test signs the user out from inside the pass (D-11)',
+    prepare: (profile) => {
+      profile.scriptRust({ info_wiki_cache_clear: () => null })
+      profile.scriptLoginWindow({
+        cookiesForDomain: () => ({ total: 0, matched: [] }),
+        clearCookies: () => 0
+      })
+    },
+    run: async (ctx) => {
+      ctx.after('apiInfoCache', 'set', 1, () => {
+        ctx.step('GOGUser.logout')
+        void GOGUser.logout(ctx.profile.deps)
+      })
+      return ctx.gog.refresh()
+    }
+  })
 
 const REFRESH_CASES: LibraryCase[] = [
   refreshSinglePass(
     'darwin',
     installedEntry(BALRUM, 'Balrum.app', 'osx', { version: '1.7' })
+  ),
+  refreshSinglePass(
+    'linux',
+    installedEntry(BALRUM, 'Balrum', 'linux', { version: '1.7' })
+  ),
+  refreshSinglePass(
+    'win32',
+    installedEntry(BLOODY_HELL, 'Bloody Hell', 'windows', { version: '1.7' })
+  ),
+  refreshCase('darwin', 'offline', {
+    seed: {
+      library: [libraryOf(GAME_A)],
+      installed: [INSTALLED_A]
+    },
+    online: false,
+    note: 'no gogdl call and no request is made: the app is offline'
+  }),
+  refreshCase('darwin', 'signed-out', {
+    seed: { signedIn: false, library: [libraryOf(GAME_A)] },
+    note: 'no gogdl call and no request is made: nobody is signed in'
+  }),
+  refreshCase('darwin', 'galaxy-error', {
+    seed: { library: [libraryOf(GAME_A)] },
+    runner: [AUTH_STEP],
+    http: [jsonStep('GET', GALAXY_URL, { error: 'oracle' }, { status: 500 })]
+  }),
+  refreshCase('darwin', 'galaxy-paginated', {
+    seed: { library: [], installed: [] },
+    runner: [AUTH_STEP],
+    http: [
+      galaxyStep([galaxyItem(GAME_A)], 'page-two'),
+      galaxyStep([galaxyItem(GAME_B)]),
+      gamesdbStep(GAME_A),
+      gamesdbStep(GAME_B)
+    ]
+  }),
+  refreshCase('darwin', 'galaxy-page-two-empty', {
+    seed: { library: [libraryOf(GAME_A)], installed: [] },
+    runner: [AUTH_STEP],
+    http: [galaxyStep([galaxyItem(GAME_A)], 'page-two'), galaxyStep([])],
+    note: 'synthetic answers (D-05). Quirk (b): an empty page after a full one empties the whole list, so nothing is written'
+  }),
+  refreshCase('darwin', 'non-gog-platform-filtered', {
+    seed: { library: [], installed: [] },
+    runner: [AUTH_STEP],
+    http: [
+      galaxyStep([galaxyItem('2000000001', 'steam'), galaxyItem(GAME_A)]),
+      gamesdbStep(GAME_A)
+    ]
+  }),
+  refreshCase('darwin', 'gamesdb-404', {
+    seed: { library: [], installed: [] },
+    runner: [AUTH_STEP],
+    http: [
+      ...bothGames.slice(1),
+      jsonStep('GET', gamesdbUrl(GAME_A), { error: 'gone' }, { status: 404 }),
+      gamesdbStep(GAME_B)
+    ] as HttpScriptStep[],
+    note: 'synthetic answers (D-05). Quirk (a): a gamesdb 404 counts as fetched, so the game drops out of the written library'
+  }),
+  refreshCase('darwin', 'gamesdb-cached', {
+    seed: {
+      library: [],
+      installed: [],
+      apiInfo: { [`gog_${GAME_A}`]: cachedGamesdb(GAME_A) }
+    },
+    runner: [AUTH_STEP],
+    http: [
+      galaxyStep([galaxyItem(GAME_A), galaxyItem(GAME_A), galaxyItem(GAME_B)]),
+      gamesdbStep(GAME_A),
+      gamesdbStep(GAME_B)
+    ],
+    note: 'synthetic answers (D-05). Beta is listed once and Alpha twice: the second Alpha is served from the in-pass batch with no request (a cached entry with an id needs none). The entry seeded from an earlier run is not used: the in-memory batch is copied without its timestamps, so the first lookup of each game misses'
+  }),
+  refreshCase('darwin', 'gamesdb-etag', {
+    seed: {
+      library: [],
+      installed: [],
+      apiInfo: { [`gog_${GAME_A}`]: { etag: 'W/"old"' } }
+    },
+    runner: [AUTH_STEP],
+    http: [
+      galaxyStep([galaxyItem(GAME_A)]),
+      gamesdbStep(GAME_A, { etag: 'W/"new"' })
+    ],
+    note: 'synthetic answers (D-05). The cached entry has an etag but no id, so it is fetched again; the recorded request does not pin If-None-Match'
+  }),
+  refreshCase('darwin', 'partial-fetch-failure', {
+    seed: {
+      library: [libraryOf(GAME_B, { title: 'Cached Beta' })],
+      installed: []
+    },
+    runner: [AUTH_STEP],
+    http: [
+      ...bothGames.slice(1),
+      gamesdbStep(GAME_A),
+      ...Array.from({ length: 5 }, () => gamesdbFailure(GAME_B, 500))
+    ] as HttpScriptStep[],
+    note: 'synthetic answers (D-05). Beta fails every try, so its cached entry is kept in the written library'
+  }),
+  refreshCase('darwin', 'cloud-saves', {
+    seed: {
+      library: [libraryOf(GAME_A)],
+      installed: [INSTALLED_A],
+      files: { [INFO_A]: infoFileA }
+    },
+    runner: [AUTH_STEP],
+    http: [
+      galaxyStep([galaxyItem(GAME_A)]),
+      gamesdbStep(GAME_A),
+      remoteConfig(true)
+    ]
+  }),
+  refreshCase('linux', 'no-cloud-saves-on-linux', {
+    seed: {
+      library: [libraryOf(GAME_A)],
+      installed: [installedEntry(GAME_A, FOLDER_A, 'linux')],
+      files: { [INFO_A]: infoFileA }
+    },
+    runner: [AUTH_STEP],
+    http: [galaxyStep([galaxyItem(GAME_A)]), gamesdbStep(GAME_A)],
+    note: 'synthetic answers (D-05). A linux install is never asked for its cloud saves'
+  }),
+  refreshCase('darwin', 'all-fetches-fail', {
+    seed: {
+      library: [libraryOf(GAME_A), libraryOf(GAME_B)],
+      installed: [],
+      apiInfo: {
+        [`gog_${GAME_A}`]: { etag: 'W/"a"' },
+        [`gog_${GAME_B}`]: { etag: 'W/"b"' }
+      }
+    },
+    runner: [AUTH_STEP],
+    http: [
+      ...bothGames.slice(1),
+      ...Array.from({ length: 5 }, () => gamesdbFailure(GAME_A, 503)),
+      ...Array.from({ length: 5 }, () => gamesdbFailure(GAME_B, 503))
+    ] as HttpScriptStep[],
+    note: 'synthetic answers (D-05). Every try of both games fails: ten waits, the batch is discarded and both cache files stay as they were'
+  }),
+  // D-11: a clear landing in a pass is a parity case, no deltas.json entry.
+  clearingCase('race', {
+    nth: 2,
+    entry: 'GOGLibraryManager.refresh, caches cleared after the last write',
+    http: [
+      galaxyStep([galaxyItem(GAME_A), galaxyItem(GAME_B)]),
+      gamesdbStep(GAME_A),
+      gamesdbStep(GAME_B),
+      galaxyStep([galaxyItem(GAME_A), galaxyItem(GAME_B)]),
+      gamesdbStep(GAME_A),
+      gamesdbStep(GAME_B)
+    ]
+  }),
+  clearingCase('mid-batch-clear', {
+    nth: 1,
+    entry: 'GOGLibraryManager.refresh, caches cleared after the first game',
+    http: [
+      galaxyStep([galaxyItem(GAME_A), galaxyItem(GAME_B)]),
+      gamesdbStep(GAME_A),
+      galaxyStep([galaxyItem(GAME_A), galaxyItem(GAME_B)]),
+      gamesdbStep(GAME_A),
+      gamesdbStep(GAME_B)
+    ]
+  }),
+  joinedRefresh(),
+  concurrentCallers(),
+  clearingCase('clear-every-pass', {
+    nth: 'every',
+    entry: 'GOGLibraryManager.refresh, caches cleared in every pass',
+    http: [
+      galaxyStep([galaxyItem(GAME_A), galaxyItem(GAME_B)]),
+      gamesdbStep(GAME_A),
+      galaxyStep([galaxyItem(GAME_A), galaxyItem(GAME_B)]),
+      gamesdbStep(GAME_A),
+      galaxyStep([galaxyItem(GAME_A), galaxyItem(GAME_B)]),
+      gamesdbStep(GAME_A)
+    ]
+  }),
+  signOutMidPass()
+]
+
+// ---------------------------------------------------------------------------------------------
+// Overlay
+// ---------------------------------------------------------------------------------------------
+
+/** Racine, as the 87-59 live gate saw it: a numeric id, installed on windows, library `folder_name` empty. */
+const RACINE = '1192621307'
+
+/** Runs `fn` for each named call, recording `{ call, result }` and one timeline step apiece. */
+async function callEach(
+  ctx: RunCtx,
+  calls: ReadonlyArray<[string, () => unknown]>
+): Promise<unknown[]> {
+  const out: unknown[] = []
+  for (const [name, fn] of calls) {
+    ctx.step(`call ${name}`)
+    out.push({ call: name, result: (await fn()) ?? null })
+  }
+  return out
+}
+
+const overlayCase = (
+  variant: string,
+  options: {
+    seed: Seed
+    online?: boolean
+    note?: string
+    premise?: 'D-09'
+    runner?: readonly RunnerScriptStep[]
+    http?: readonly HttpScriptStep[]
+    entry?: string
+    args?: Record<string, unknown>
+    run: LibraryCase['run']
+  }
+): LibraryCase => ({
+  id: `overlay--darwin--${variant}`,
+  platform: 'darwin',
+  entry:
+    options.entry ??
+    'GOGLibraryManager.getListOfGames, getGameInfo, getInstallAndGameInfo',
+  args: options.args ?? {},
+  seed: options.seed,
+  online: options.online ?? false,
+  premise: options.premise,
+  replyNote:
+    options.note ??
+    'no gogdl call and no request is made: the overlay is read from the stores',
+  runner: options.runner,
+  http: options.http,
+  run: options.run
+})
+
+const RACINE_SEED: Seed = {
+  library: [libraryEntry(RACINE, 'Racine', { is_installed: false })],
+  installed: [installedEntry(RACINE, 'Racine', 'windows')]
+}
+
+/** The reads of one game on a profile whose overlay is not loaded yet, then loaded. */
+const overlayReads = (id: string) => (ctx: RunCtx) =>
+  callEach(ctx, [
+    ['getListOfGames (overlay not loaded)', () => ctx.gog.getListOfGames()],
+    ['refreshInstalled', () => ctx.gog.refreshInstalled()],
+    ['getListOfGames', () => ctx.gog.getListOfGames()],
+    ['getGameInfo', () => ctx.gog.getGameInfo(id)],
+    ['getInstallAndGameInfo', () => ctx.gog.getInstallAndGameInfo(id)],
+    ['refresh', () => ctx.gog.refresh()],
+    ['getGameInfo (after refresh)', () => ctx.gog.getGameInfo(id)]
+  ])
+
+const BLOODY_FOLDER = 'Bloody Hell'
+/** The D-09 BEFORE-case: installed.json names a folder that is not there; only `Bloody Hell x` exists. */
+const MISSING_FOLDER_SEED: Seed = {
+  library: [libraryEntry(BLOODY_HELL, 'Bloody Hell', { is_installed: false })],
+  installed: [installedEntry(BLOODY_HELL, BLOODY_FOLDER, 'windows')],
+  dirs: [`<HOME>/Games/GameLib/${BLOODY_FOLDER} x`]
+}
+
+const OVERLAY_CASES: LibraryCase[] = [
+  overlayCase('numeric-id-installed', {
+    seed: RACINE_SEED,
+    args: { appName: RACINE },
+    entry:
+      'GOGLibraryManager.getListOfGames, getGameInfo, getInstallAndGameInfo, refresh',
+    run: overlayReads(RACINE)
+  }),
+  overlayCase('folder-name-empty-survives-refresh', {
+    seed: {
+      library: [libraryOf(GAME_A, { folder_name: '' })],
+      installed: [INSTALLED_A]
+    },
+    online: true,
+    args: { appName: GAME_A },
+    entry: 'GOGLibraryManager.refresh',
+    note: 'synthetic answers (D-05); the real auth-cached transcript',
+    runner: [AUTH_STEP],
+    http: [galaxyStep([galaxyItem(GAME_A)]), gamesdbStep(GAME_A)],
+    run: async (ctx) => {
+      await ctx.gog.refresh()
+      return ctx.gog.getGameInfo(GAME_A)
+    }
+  }),
+  overlayCase('appname-missing-dropped', {
+    seed: {
+      library: [libraryOf(GAME_A)],
+      installed: [
+        { ...INSTALLED_A, appName: undefined },
+        installedEntry(GAME_B, 'Oracle Beta', 'windows')
+      ]
+    },
+    entry: 'GOGLibraryManager.refreshInstalled, getListOfGames',
+    run: (ctx) =>
+      callEach(ctx, [
+        ['refreshInstalled', () => ctx.gog.refreshInstalled()],
+        ['getListOfGames', () => ctx.gog.getListOfGames()]
+      ])
+  }),
+  overlayCase('getgameinfo-falls-back-to-store', {
+    seed: { library: [libraryOf(GAME_A)], installed: [INSTALLED_A] },
+    args: { appName: GAME_A },
+    entry: 'GOGLibraryManager.getGameInfo',
+    run: (ctx) =>
+      callEach(ctx, [
+        ['refreshInstalled', () => ctx.gog.refreshInstalled()],
+        ['getGameInfo', () => ctx.gog.getGameInfo(GAME_A)],
+        ['getGameInfo (unknown app)', () => ctx.gog.getGameInfo('unknown')]
+      ])
+  }),
+  overlayCase('install-and-game-info-mutates-cache', {
+    seed: { library: [libraryOf(GAME_A)], installed: [INSTALLED_A] },
+    args: { appName: GAME_A },
+    entry: 'GOGLibraryManager.getInstallAndGameInfo',
+    note: 'no gogdl call and no request is made. Quirk (c): the call sets is_installed and install on the object the store returned',
+    run: async (ctx) => {
+      const { libraryStore } = ctx.profile.deps.stores.gog
+      ctx.gog.refreshInstalled()
+      const first = ctx.gog.getInstallAndGameInfo(GAME_A)
+      const storeAfter = libraryStore.get('games', [])
+      const second = ctx.gog.getInstallAndGameInfo(GAME_A)
+      ctx.extra.storeAfterFirstCall = storeAfter
+      ctx.extra.libraryFile = readFileSync(
+        join(ctx.profile.userData, 'store_cache', 'gog_library.json'),
+        'utf8'
+      )
+      return { first, second }
+    }
+  }),
+  overlayCase('missing-install-folder', {
+    seed: MISSING_FOLDER_SEED,
+    premise: 'D-09',
+    args: { appName: BLOODY_HELL },
+    note: 'no gogdl call and no request is made. Quirk (f): an installed entry whose folder is missing reads as installed with no marker',
+    run: overlayReads(BLOODY_HELL)
+  }),
+  overlayCase('missing-install-folder-refresh', {
+    seed: MISSING_FOLDER_SEED,
+    premise: 'D-09',
+    online: true,
+    args: { appName: BLOODY_HELL },
+    entry: 'GOGLibraryManager.refresh',
+    note: `${REAL_REFRESH_NOTE}. Quirk (f): checkForOfflineInstallerChanges skips the entry silently`,
+    runner: [AUTH_CACHED],
+    http: loadRecordedExchanges(REAL_REFRESH_DIR),
+    run: async (ctx) => {
+      await ctx.gog.refresh()
+      return ctx.gog.getGameInfo(BLOODY_HELL)
+    }
+  })
+]
+
+const macArchCase = (
+  variant: string,
+  seed: Seed,
+  note: string
+): LibraryCase => ({
+  id: `mac-arch--darwin--${variant}`,
+  platform: 'darwin',
+  entry: 'applyGogMacArch',
+  args: { appName: GAME_A, verdict: '64' },
+  seed,
+  replyNote: `no gogdl call and no request is made: ${note}`,
+  online: false,
+  run: async (ctx) => {
+    ctx.gog.refreshInstalled()
+    applyGogMacArch(ctx.profile.deps, GAME_A, '64')
+    return null
+  }
+})
+
+const MAC_ARCH_CASES: LibraryCase[] = [
+  macArchCase(
+    'cached-and-stored',
+    {
+      library: [libraryOf(GAME_A)],
+      memoryLibrary: [libraryOf(GAME_A)],
+      installed: [installedEntry(GAME_A, FOLDER_A, 'osx')]
+    },
+    'the verdict lands on the in-memory entry and the stored list, and the installed overlay is pushed'
+  ),
+  macArchCase(
+    'stored-only',
+    { library: [libraryOf(GAME_A)], installed: [] },
+    'only the stored list has the game'
+  ),
+  macArchCase(
+    'not-in-library',
+    { library: [libraryOf(GAME_B)], installed: [] },
+    'neither the memory nor the stored list has the game, so nothing is pushed'
   )
 ]
 
-const CASES: LibraryCase[] = [...REFRESH_CASES]
+// ---------------------------------------------------------------------------------------------
+// Boot init
+// ---------------------------------------------------------------------------------------------
+
+/** What `init()` registered at boot, and the callbacks it asked to run once online. */
+interface BootInit {
+  callbacks: Array<() => unknown>
+}
+
+const BALRUM_FOLDER = 'Balrum.app'
+const BALRUM_INSTALLED = installedEntry(BALRUM, BALRUM_FOLDER, 'osx', {
+  version: '1.7',
+  buildId: '56333733286993264'
+})
+const MANIFEST_BALRUM = `<CONFIG>/heroic_gogdl/manifests/${BALRUM}`
+const REDIST_MANIFEST = '<TOOLS>/redist/gog/.gogdl-redist-manifest'
+const BUILDS_URL = `https://content-system.gog.com/products/${BALRUM}/os/osx/builds`
+const META_GEN1_URL = 'https://cdn.gog.invalid/meta/gen1/manifest.json'
+const META_GEN2_URL = 'https://cdn.gog.invalid/meta/gen2/manifest'
+const REDIST_REPOSITORY_URL =
+  'https://content-system.gog.com/dependencies/repository'
+
+/** A builds answer listing one build. */
+const buildsStep = (
+  items: ReadonlyArray<Record<string, unknown>>,
+  url = BUILDS_URL
+): HttpScriptStep =>
+  jsonStep('GET', url, {
+    total_count: items.length,
+    count: items.length,
+    items
+  })
+
+const buildItem = (
+  id: string,
+  generation: 1 | 2,
+  metaUrl: string,
+  extra: Record<string, unknown> = {}
+) => ({
+  build_id: id,
+  product_id: BALRUM,
+  os: 'osx',
+  branch: null,
+  version_name: '1.7',
+  generation,
+  urls: [{ url: metaUrl, endpoint_name: 'cdn' }],
+  ...extra
+})
+
+const GEN1_MANIFEST = {
+  version: 1,
+  product: { rootGameId: BALRUM, depots: [] }
+}
+const GEN2_MANIFEST = {
+  version: 2,
+  baseProductId: BALRUM,
+  clientId: '1000000098',
+  dependencies: []
+}
+
+const IMPORT_REAL: RunnerScriptStep = {
+  subcommand: 'import',
+  reply: { transcript: 'import-scratch-copy' }
+}
+
+/**
+ * Runs `init()` with the online callbacks held back, then flips the monitor online and runs each callback in
+ * order. The sweep registration and the download queue are recorders: nothing is scheduled and nothing is queued.
+ */
+async function bootInit(
+  ctx: RunCtx,
+  options: { runCallbacks: boolean } = { runCallbacks: true }
+): Promise<BootInit> {
+  const { profile, gog } = ctx
+  const monitor = profile.deps.onlineMonitor as TestOnlineMonitor
+  const restores: Array<() => void> = []
+  const callbacks: Array<() => unknown> = []
+  const manifestsDir = join(
+    deriveGogPaths(profile.paths).gogdlConfigPath,
+    'manifests'
+  )
+  let queueUsed = false
+  const deps = profile.deps as { getDownloadQueue: unknown }
+  const originalQueue = deps.getDownloadQueue
+  deps.getDownloadQueue = () => {
+    queueUsed = true
+    ctx.step('getDownloadQueue')
+    return {
+      getQueueInformation: () => ({ elements: [] }),
+      addToQueue: () => Promise.resolve()
+    }
+  }
+  restores.push(() => {
+    deps.getDownloadQueue = originalQueue
+  })
+  wrap(gog, 'refresh', restores, () => ctx.step('call refresh'))
+  const once = jest.spyOn(
+    monitor,
+    'runOnceWhenOnline'
+  ) as unknown as jest.SpyInstance
+  once.mockImplementation(((callback: () => unknown) => {
+    callbacks.push(callback)
+    ctx.step(
+      `runOnceWhenOnline #${callbacks.length} (manifests folder ${existsSync(manifestsDir) ? 'present' : 'absent'})`
+    )
+  }) as never)
+  restores.push(() => once.mockRestore())
+  const sweep = jest.spyOn(
+    macArchRecovery,
+    'scheduleMacArchSweep'
+  ) as unknown as jest.SpyInstance
+  sweep.mockImplementation(((
+    _deps: unknown,
+    runner: string,
+    getCandidates: () => unknown
+  ) => {
+    ctx.step(`scheduleMacArchSweep ${runner}`)
+    ctx.extra.macArchSweep = {
+      runner,
+      candidates: getCandidates()
+    }
+  }) as never)
+  restores.push(() => sweep.mockRestore())
+  try {
+    await gog.init()
+    ctx.extra.onlineCallbacks = callbacks.length
+    if (options.runCallbacks) {
+      monitor.setOnline(true)
+      let index = 0
+      for (const callback of callbacks) {
+        index += 1
+        ctx.step(`online callback #${index}`)
+        await callback()
+      }
+    }
+    ctx.extra.usedDownloadQueue = queueUsed
+    return { callbacks }
+  } finally {
+    for (const restore of restores.reverse()) restore()
+  }
+}
+
+const initCase = (
+  platform: OraclePlatform,
+  variant: string,
+  options: {
+    seed?: Seed
+    note?: string
+    runner?: readonly RunnerScriptStep[]
+    http?: readonly HttpScriptStep[]
+    runCallbacks?: boolean
+  } = {}
+): LibraryCase => ({
+  id: `init--${platform}--${variant}`,
+  platform,
+  entry: 'GOGLibraryManager.init, then each online callback',
+  args: { runCallbacks: options.runCallbacks ?? true },
+  seed: options.seed ?? {},
+  online: false,
+  replyNote: options.note ?? SYNTHETIC_NOTE,
+  runner: options.runner,
+  http: options.http,
+  run: async (ctx) => {
+    await bootInit(ctx, { runCallbacks: options.runCallbacks ?? true })
+    return null
+  }
+})
+
+/** The redist manifest the boot check reads. */
+const redistManifest = (
+  installed: string[],
+  buildId = 'redist-build-1'
+): Record<string, unknown> => ({
+  build_id: buildId,
+  depots: [
+    {
+      dependencyId: 'ISI',
+      executable: { path: '__redist/ISI/setup.exe' }
+    }
+  ],
+  HGLInstalled: installed
+})
+
+const repositoryStep = (buildId: string): HttpScriptStep =>
+  jsonStep('GET', REDIST_REPOSITORY_URL, { build_id: buildId })
+
+const REDIST_SEED_BASE: Seed = { library: [], installed: [] }
+
+const INIT_CASES: LibraryCase[] = [
+  initCase('darwin', 'order', {
+    seed: {
+      library: [libraryOf(BALRUM, { title: 'Balrum' })],
+      installed: [BALRUM_INSTALLED],
+      files: { [MANIFEST_BALRUM]: GEN1_MANIFEST }
+    },
+    runner: [AUTH_STEP],
+    note: 'the real auth-cached transcript; the manifest already exists, so no restore request is made'
+  }),
+  initCase('darwin', 'manifest-restore-gen1', {
+    seed: { library: [], installed: [BALRUM_INSTALLED] },
+    runner: [AUTH_STEP, IMPORT_REAL],
+    http: [
+      buildsStep([buildItem('56333733286993264', 1, META_GEN1_URL)]),
+      jsonStep('GET', META_GEN1_URL, GEN1_MANIFEST)
+    ],
+    note: 'the real auth-cached and import-scratch-copy transcripts; the builds and meta answers are synthetic (D-05)'
+  }),
+  initCase('darwin', 'manifest-restore-gen2', {
+    seed: { library: [], installed: [BALRUM_INSTALLED] },
+    runner: [AUTH_STEP, IMPORT_REAL],
+    http: [
+      buildsStep([buildItem('56333733286993264', 2, META_GEN2_URL)]),
+      {
+        method: 'GET',
+        url: META_GEN2_URL,
+        status: 200,
+        headers: { 'content-type': 'application/octet-stream' },
+        body: deflateSync(Buffer.from(JSON.stringify(GEN2_MANIFEST))),
+        synthetic: true
+      }
+    ],
+    note: 'the real auth-cached and import-scratch-copy transcripts; the builds answer is synthetic and the meta body is deflated in the test (D-05)'
+  }),
+  initCase('darwin', 'manifest-exists-skip', {
+    seed: {
+      library: [],
+      installed: [BALRUM_INSTALLED],
+      files: { [MANIFEST_BALRUM]: GEN1_MANIFEST }
+    },
+    runner: [AUTH_STEP]
+  }),
+  initCase('darwin', 'linux-install-skip', {
+    seed: {
+      library: [],
+      installed: [installedEntry(BALRUM, 'Balrum', 'linux')]
+    },
+    runner: [AUTH_STEP]
+  }),
+  initCase('darwin', 'import-unparseable', {
+    seed: { library: [], installed: [BALRUM_INSTALLED] },
+    runner: [
+      AUTH_STEP,
+      {
+        subcommand: 'import',
+        reply: {
+          source: 'synthetic',
+          chunks: [{ pipe: 'stdout', text: 'not json\n' }],
+          exit: { code: 0, signal: null }
+        }
+      }
+    ]
+  }),
+  initCase('darwin', 'no-current-build', {
+    seed: { library: [], installed: [BALRUM_INSTALLED] },
+    runner: [AUTH_STEP, IMPORT_REAL],
+    http: [buildsStep([buildItem('1', 1, META_GEN1_URL)])],
+    note: 'the real auth-cached and import-scratch-copy transcripts; the builds answer does not list the imported build (D-05)'
+  }),
+  // The redist check: only whether the download queue was used is recorded; the element is 92-11's.
+  initCase('darwin', 'redist-no-manifest', {
+    seed: REDIST_SEED_BASE,
+    runner: [AUTH_STEP]
+  }),
+  initCase('darwin', 'redist-count-differs', {
+    seed: {
+      ...REDIST_SEED_BASE,
+      files: { [REDIST_MANIFEST]: redistManifest([]) }
+    },
+    runner: [AUTH_STEP]
+  }),
+  initCase('darwin', 'redist-build-id-differs', {
+    seed: {
+      ...REDIST_SEED_BASE,
+      files: { [REDIST_MANIFEST]: redistManifest(['ISI']) }
+    },
+    runner: [AUTH_STEP],
+    http: [repositoryStep('redist-build-2')]
+  }),
+  initCase('darwin', 'redist-same', {
+    seed: {
+      ...REDIST_SEED_BASE,
+      files: { [REDIST_MANIFEST]: redistManifest(['ISI']) }
+    },
+    runner: [AUTH_STEP],
+    http: [repositoryStep('redist-build-1')]
+  }),
+  initCase('darwin', 'redist-manifest-unreadable', {
+    seed: {
+      ...REDIST_SEED_BASE,
+      files: { [REDIST_MANIFEST]: 'not json' }
+    },
+    runner: [AUTH_STEP]
+  }),
+  ...(['linux', 'win32'] as const).map((platform) =>
+    initCase(platform, 'mac-arch-candidates', {
+      seed: {
+        library: [
+          libraryOf(GAME_A),
+          libraryOf(GAME_B),
+          libraryOf(BALRUM, { title: 'Balrum' })
+        ],
+        installed: [
+          installedEntry(GAME_A, FOLDER_A, 'osx'),
+          installedEntry(GAME_B, 'Oracle Beta', 'windows'),
+          BALRUM_INSTALLED
+        ]
+      },
+      runCallbacks: false,
+      note: 'no gogdl call and no request is made: the online callbacks are registered and not run'
+    })
+  )
+]
+
+const CASES: LibraryCase[] = [
+  ...REFRESH_CASES,
+  ...OVERLAY_CASES,
+  ...MAC_ARCH_CASES,
+  ...INIT_CASES
+]
 
 // ---------------------------------------------------------------------------------------------
 // The recorder
@@ -849,6 +1865,7 @@ async function recordCase(c: LibraryCase): Promise<void> {
         seedProfile(profile, c.seed)
         profile.scriptRunner(c.runner ?? [])
         profile.scriptHttp(c.http ?? [])
+        c.prepare?.(profile)
         const before = snapshotStores(profile)
 
         const recording = record(profile)

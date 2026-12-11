@@ -1,0 +1,553 @@
+{
+  "family": "library",
+  "case": "refresh--linux--single-pass",
+  "platform": "linux",
+  "entry": "GOGLibraryManager.refresh",
+  "input": {
+    "args": {},
+    "seed": {
+      "installed": [
+        {
+          "appName": "1769415595",
+          "install_path": "<HOME>/Games/GameLib/Balrum",
+          "executable": "<HOME>/Games/GameLib/Balrum",
+          "install_size": "1.00 GB",
+          "is_dlc": false,
+          "version": "1.7",
+          "platform": "linux",
+          "buildId": "1",
+          "language": "en-US",
+          "installedDLCs": [],
+          "installedWithDLCs": false
+        }
+      ]
+    }
+  },
+  "reply": [
+    {
+      "source": "real",
+      "transcript": "auth-cached",
+      "fragment": "recorded",
+      "crlf": false,
+      "exit": {
+        "code": 0,
+        "signal": null
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "--auth-config-path",
+        "<HOME>/Library/Application Support/GameLib/gog_store/auth.json",
+        "auth"
+      ],
+      "runner": {
+        "name": "gog",
+        "bin": "gogdl",
+        "dir": "<BIN>/<ARCH>/linux",
+        "logPrefix": "Gog"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "gog"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "streamId": "<STREAM>",
+      "observe": true,
+      "env": [
+        [
+          "GOGDL_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "logSanitizer": "gogAuth",
+      "abortId": "gogdl-get-credentials",
+      "skipErrorHandler": true
+    }
+  ],
+  "delivered": [
+    [
+      "{\"access_token\": \"<TOKEN>\", \"expires_in\": 3600, \"token_type\": \"bearer\", \"scope\": \"\", \"session_id\": \"<TOKEN>\", \"refresh_token\": \"<TOKEN>\", \"user_id\": \"<USER_ID>\", \"loginTime\": 1797012057.725317}\n"
+    ]
+  ],
+  "result": {
+    "stderr": "",
+    "stdout": ""
+  },
+  "rust": [],
+  "threw": null,
+  "replyNote": "the real 92-05 library-refresh exchanges (the galaxy page and the gamesdb answers of Bloody Hell and Balrum) and the real 92-05 auth-cached transcript",
+  "timeline": [
+    "store.installedGamesStore.set installed",
+    "runner auth",
+    "http GET galaxy-library.gog.com/users/<USER_ID>/releases",
+    "store.apiInfoCache.use_in_memory",
+    "http GET gamesdb.gog.com/platforms/gog/external_releases/1542190742",
+    "store.apiInfoCache.set gog_1542190742",
+    "http GET gamesdb.gog.com/platforms/gog/external_releases/1769415595",
+    "store.apiInfoCache.set gog_1769415595",
+    "store.apiInfoCache.commit",
+    "store.libraryStore.set games"
+  ],
+  "logs": [
+    {
+      "step": 2,
+      "level": "info",
+      "prefix": "Gog",
+      "text": "Getting GOG library"
+    },
+    {
+      "step": 10,
+      "level": "info",
+      "prefix": "Gog",
+      "text": "Saved games data"
+    }
+  ],
+  "http": [
+    {
+      "id": "ex-1",
+      "request": {
+        "method": "GET",
+        "url": "https://galaxy-library.gog.com/users/<USER_ID>/releases",
+        "headers": {
+          "authorization": "REDACTED"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "etag": "W/\"60191825132362427\""
+        },
+        "body": "{\"total_count\":12,\"limit\":500,\"items\":[{\"platform_id\":\"gog\",\"external_id\":\"1542190742\",\"origin\":\"client\",\"title\":null,\"my_sorting_title\":null,\"generated_sorting_title\":null,\"summary\":null,\"genres\":null,\"themes\":null,\"tags\":null,\"my_rating\":null,\"date_created\":1793350332,\"owned_since\":null,\"hidden\":false,\"comment\":null,\"certificate\":\"<TOKEN>\",\"background\":null,\"vertical_cover\":null,\"square_icon\":null,\"logo\":null,\"release_dates\":null,\"developers\":null,\"publishers\":null,\"linked_game_id\":null,\"owned\":true,\"subscriptions\":null},{\"platform_id\":\"gog\",\"external_id\":\"1769415595\",\"origin\":\"client\",\"title\":null,\"my_sorting_title\":null,\"generated_sorting_title\":null,\"summary\":null,\"genres\":null,\"themes\":null,\"tags\":null,\"my_rating\":null,\"date_created\":1782626972,\"owned_since\":null,\"hidden\":false,\"comment\":null,\"certificate\":\"<TOKEN>\",\"background\":null,\"vertical_cover\":null,\"square_icon\":null,\"logo\":null,\"release_dates\":null,\"developers\":null,\"publishers\":null,\"linked_game_id\":null,\"owned\":true,\"subscriptions\":null}]}"
+      }
+    },
+    {
+      "id": "ex-2",
+      "request": {
+        "method": "GET",
+        "url": "https://gamesdb.gog.com/platforms/gog/external_releases/1542190742",
+        "headers": {
+          "authorization": "REDACTED",
+          "user-agent": "GameLib/0.11.0 (+https://github.com/grayson-mitchell/GameLib)",
+          "x-gog-library-cert": "<TOKEN>"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "etag": "W/\"e935b9802bcfaadf6c3c0126bcfcd4fe\""
+        },
+        "body": "{\"id\":\"56473012448242659\",\"game_id\":\"55721816086676195\",\"platform_id\":\"gog\",\"external_id\":\"1542190742\",\"dlcs_ids\":[],\"dlcs\":[],\"parent_id\":null,\"supported_operating_systems\":[{\"slug\":\"windows\",\"name\":\"Windows\"}],\"available_languages\":[{\"code\":\"en-US\"}],\"first_release_date\":\"2023-01-27T00:00:00+0000\",\"game\":{\"id\":\"55721816086676195\",\"parent_id\":null,\"dlcs_ids\":[],\"mods_ids\":[],\"first_release_date\":\"2023-01-27T00:00:00+0000\",\"releases\":[{\"id\":\"55721816090846356\",\"platform_id\":\"steam\",\"external_id\":\"2056220\",\"release_per_platform_id\":\"steam_2056220\",\"availability\":0},{\"id\":\"56473012448242659\",\"platform_id\":\"gog\",\"external_id\":\"1542190742\",\"release_per_platform_id\":\"gog_1542190742\",\"availability\":1},{\"id\":\"57349899829898746\",\"platform_id\":\"itch\",\"external_id\":\"1507433\",\"release_per_platform_id\":\"itch_1507433\",\"availability\":0},{\"id\":\"55721816086676195\",\"platform_id\":\"generic\",\"external_id\":\"55721816086676195\",\"release_per_platform_id\":\"generic_55721816086676195\",\"availability\":1}],\"title\":{\"*\":\"Bloody Hell\",\"en-US\":\"Bloody Hell\"},\"sorting_title\":{\"*\":\"Bloody Hell\",\"en-US\":\"Bloody Hell\"},\"type\":\"game\",\"developers_ids\":[\"56351259600560330\"],\"developers\":[{\"id\":\"56351259600560330\",\"name\":\"Pun Intended\",\"slug\":\"pun-intended\"}],\"publishers_ids\":[\"56351259600560330\"],\"publishers\":[{\"id\":\"56351259600560330\",\"name\":\"Pun Intended\",\"slug\":\"pun-intended\"}],\"genres_ids\":[\"51071842251704278\",\"51121492616405278\"],\"genres\":[{\"id\":\"51071842251704278\",\"name\":{\"*\":\"Adventure\",\"en-US\":\"Adventure\"},\"slug\":\"adventure\"},{\"id\":\"51121492616405278\",\"name\":{\"*\":\"Indie\",\"en-US\":\"Indie\"},\"slug\":\"indie\"}],\"themes_ids\":[\"51071842231533391\",\"51141224799400616\",\"51141225463821636\"],\"themes\":[{\"id\":\"51071842231533391\",\"name\":{\"*\":\"Action\",\"en-US\":\"Action\"},\"slug\":\"action\"},{\"id\":\"51141224799400616\",\"name\":{\"*\":\"Comedy\",\"en-US\":\"Comedy\"},\"slug\":\"comedy\"},{\"id\":\"51141225463821636\",\"name\":{\"*\":\"Science fiction\",\"en-US\":\"Science fiction\"},\"slug\":\"science-fiction\"}],\"screenshots\":[{\"url_format\":\"https:\\/\\/images.gog.com\\/92a22302d047968f917698b64007d11bf5032aac4d96c01466a4126b40e60e59{formatter}.{ext}?namespace=gamesdb\"},{\"url_format\":\"https:\\/\\/images.gog.com\\/0588044654a180f259679d2ad4554c35cb6b283fba653ca15f3d7cc1dbd6df0d{formatter}.{ext}?namespace=gamesdb\"},{\"url_format\":\"https:\\/\\/images.gog.com\\/411c46b0f338687828925693da08b17f523f3be3361141713445a8123543cc2c{formatter}.{ext}?namespace=gamesdb\"},{\"url_format\":\"https:\\/\\/images.gog.com\\/849f3f1ff8132aeff5c672e1c1b9d078938615ad5fda6269c312d64ead62feb4{formatter}.{ext}?namespace=gamesdb\"},{\"url_format\":\"https:\\/\\/images.gog.com\\/9c0101882caf936014454c05312525e01c077528b3b4c80b30e9ff59fe5fdaaf{formatter}.{ext}?namespace=gamesdb\"},{\"url_format\":\"https:\\/\\/images.gog.com\\/ea307cf69fbdf2b866d6925fa5197dbb09516b5266c226c1407ee5f37d0ab0b0{formatter}.{ext}?namespace=gamesdb\"},{\"url_format\":\"https:\\/\\/images.gog.com\\/e045b11e9af0cf99ed42e9d71df3b0ef73006df764cd97b52fd7f85c80d2bfbe{formatter}.{ext}?namespace=gamesdb\"},{\"url_format\":\"https:\\/\\/images.gog.com\\/ca315a252c063ee6c817e3b258141ef7cb06482be09b96e35a1b736ea4d485f6{formatter}.{ext}?namespace=gamesdb\"},{\"url_format\":\"https:\\/\\/images.gog.com\\/c0fb5f79fb0e01c6cf38aea2b4d910d3d616449f864068bcfbeb9a715a7c970d{formatter}.{ext}?namespace=gamesdb\"},{\"url_format\":\"https:\\/\\/images.gog.com\\/b820154d4e2039281d3f339c5368e0372881837f6633866a36008f33108b1135{formatter}.{ext}?namespace=gamesdb\"},{\"url_format\":\"https:\\/\\/images.gog.com\\/e44ab921630957f75fc9821a563945cb51c32b23285a4461a6dbd9163260e7f5{formatter}.{ext}?namespace=gamesdb\"},{\"url_format\":\"https:\\/\\/images.gog.com\\/ab5e07a2b9daa0be4b7c8092375fd62c5620585b7495c160e485cc9954480c7c{formatter}.{ext}?namespace=gamesdb\"},{\"url_format\":\"https:\\/\\/images.gog.com\\/648e04d510c0dbf89933f524ca49a4da7dcc3990b5d5cbb983eff970740bca30{formatter}.{ext}?namespace=gamesdb\"},{\"url_format\":\"https:\\/\\/images.gog.com\\/0635f9ba980b9b8b189a3f5af2f9dfa6ae727113911fcb84ecaba8bf323e5ca6{formatter}.{ext}?namespace=gamesdb\"},{\"url_format\":\"https:\\/\\/images.gog.com\\/437b9d3347c5d24869eb91e8b7ada3cc7c18857e7c709ba08c19a62cc4881c78{formatter}.{ext}?namespace=gamesdb\"},{\"url_format\":\"https:\\/\\/images.gog.com\\/882972369148ac1d7afc0e336b34f694c642034b22b049d420df81c594e2f741{formatter}.{ext}?namespace=gamesdb\"},{\"url_format\":\"https:\\/\\/images.gog.com\\/52c8e5e3450d3fe2c18661f53130b1814577e808f3787407494f87d60512326f{formatter}.{ext}?namespace=gamesdb\"},{\"url_format\":\"https:\\/\\/images.gog.com\\/74cb8842f29131b7776741d9d60dd12838a835aa7b16ef9c8e87cf6f1d26413d{formatter}.{ext}?namespace=gamesdb\"}],\"videos\":[{\"provider\":\"youtube\",\"video_id\":\"Fy2pKR805lI\",\"thumbnail_id\":\"Fy2pKR805lI\",\"name\":\"Launch Trailer\"}],\"artworks\":[{\"url_format\":\"https:\\/\\/images.gog.com\\/3213e65c234fbfb38dd5c17680961abc738e26d0041167ae8b8db238f9771612{formatter}.{ext}?namespace=gamesdb\"},{\"url_format\":\"https:\\/\\/images.gog.com\\/1d401a6785eb7842f451620a01817254f8c7f4ed2dc48636c7468157ccba5d73{formatter}.{ext}?namespace=gamesdb\"}],\"summary\":{\"*\":\"A short but sweet game about an Angel on a Bloody Bullet-hell mission to kill Satan! Dash, Double Dash, Grapple \\u0026 Blast your way through Hell to fulfill your Holy Mission. Will you be able to kill Satan? Or will you fail to master your abilities and DIE in this BLOODY HELL?\",\"en-US\":\"Bloody Hell is a Bullet-Hell Metroidvania about using the blood of demons to your advantage. Fight Epic Bosses, and take revenge on the terrorising demons.\"},\"visible_in_library\":true,\"aggregated_rating\":null,\"game_modes\":[{\"id\":\"53051895165351137\",\"name\":\"Single player\",\"slug\":\"single-player\"}],\"horizontal_artwork\":{\"url_format\":\"https:\\/\\/images.gog.com\\/b48f1485bd06d669cd1eb74dd7624f16dcb1f8c84f061cfd98b3a841c1982a61{formatter}.{ext}?namespace=gamesdb\"},\"background\":{\"url_format\":\"https:\\/\\/images.gog.com\\/b48f1485bd06d669cd1eb74dd7624f16dcb1f8c84f061cfd98b3a841c1982a61{formatter}.{ext}?namespace=gamesdb\"},\"vertical_cover\":{\"url_format\":\"https:\\/\\/images.gog.com\\/9496d5835ae607f78b44e6813a5aa12be2329e1bc1b1a70e9b4613fec0658bdf{formatter}.{ext}?namespace=gamesdb\"},\"cover\":{\"url_format\":\"https:\\/\\/images.gog.com\\/9496d5835ae607f78b44e6813a5aa12be2329e1bc1b1a70e9b4613fec0658bdf{formatter}.{ext}?namespace=gamesdb\"},\"logo\":{\"url_format\":\"https:\\/\\/images.gog.com\\/f2c7a7eaea9de56ca2b99494b33ccf1af55e40299f5921dd4feee00f00e832bd{formatter}.{ext}?namespace=gamesdb\"},\"square_icon\":{\"url_format\":\"https:\\/\\/images.gog.com\\/459e484079ab7cfe0ce39e06ec311564544735631493b3dc641343d0d2a46657{formatter}.{ext}?namespace=gamesdb\"},\"global_popularity_all_time\":0,\"global_popularity_current\":0,\"slug\":\"bloody-hell-2023\"},\"title\":{\"*\":\"Bloody Hell\",\"en-US\":\"Bloody Hell\"},\"sorting_title\":{\"*\":\"Bloody Hell\",\"en-US\":\"Bloody Hell\"},\"type\":\"game\",\"summary\":{\"*\":\"A short but sweet game about an Angel on a Bloody Bullet-hell mission to kill Satan! Dash, Double Dash, Grapple \\u0026 Blast your way through Hell to fulfill your Holy Mission. Will you be able to kill Satan? Or will you fail to master your abilities and DIE in this BLOODY HELL?\",\"en-US\":\"Bloody Hell is a Bullet-Hell Metroidvania about using the blood of demons to your advantage. Fight Epic Bosses, and take revenge on the terrorising demons.\"},\"videos\":[{\"provider\":\"youtube\",\"video_id\":\"NmqeB9OwMsA\",\"thumbnail_id\":\"NmqeB9OwMsA\",\"name\":null}],\"game_modes\":[{\"id\":\"53051895165351137\",\"name\":\"Single player\",\"slug\":\"single-player\"}],\"logo\":{\"url_format\":\"https:\\/\\/images.gog.com\\/f2c7a7eaea9de56ca2b99494b33ccf1af55e40299f5921dd4feee00f00e832bd{formatter}.{ext}?namespace=gamesdb\"}}"
+      }
+    },
+    {
+      "id": "ex-3",
+      "request": {
+        "method": "GET",
+        "url": "https://gamesdb.gog.com/platforms/gog/external_releases/1769415595",
+        "headers": {
+          "authorization": "REDACTED",
+          "user-agent": "GameLib/0.11.0 (+https://github.com/grayson-mitchell/GameLib)",
+          "x-gog-library-cert": "<TOKEN>"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "etag": "W/\"d1e17136523edfe620ab637b6d73d960\""
+        },
+        "body": "{\"id\":\"51428756836446363\",\"game_id\":\"51141467052261207\",\"platform_id\":\"gog\",\"external_id\":\"1769415595\",\"dlcs_ids\":[],\"dlcs\":[],\"parent_id\":null,\"supported_operating_systems\":[{\"slug\":\"linux\",\"name\":\"Linux\"},{\"slug\":\"osx\",\"name\":\"macOS\"},{\"slug\":\"windows\",\"name\":\"Windows\"}],\"available_languages\":[{\"code\":\"en-US\"}],\"first_release_date\":\"2016-03-01T00:00:00+0000\",\"game\":{\"id\":\"51141467052261207\",\"parent_id\":null,\"dlcs_ids\":[],\"mods_ids\":[],\"first_release_date\":\"2016-02-29T00:00:00+0000\",\"releases\":[{\"id\":\"51141467063066799\",\"platform_id\":\"steam\",\"external_id\":\"424250\",\"release_per_platform_id\":\"steam_424250\",\"availability\":0},{\"id\":\"51428756836446363\",\"platform_id\":\"gog\",\"external_id\":\"1769415595\",\"release_per_platform_id\":\"gog_1769415595\",\"availability\":1},{\"id\":\"54024452151020293\",\"platform_id\":\"test\",\"external_id\":\"balrum\",\"release_per_platform_id\":\"test_balrum\",\"availability\":0},{\"id\":\"55032344024876773\",\"platform_id\":\"nuuvem\",\"external_id\":\"4acfd9f02a1452fac1d50b3ea70b33685501c026\",\"release_per_platform_id\":\"nuuvem_4acfd9f02a1452fac1d50b3ea70b33685501c026\",\"availability\":0},{\"id\":\"56910906371090914\",\"platform_id\":\"nuuvem\",\"external_id\":\"21e8a2cb0d8e37651d4248ee7178aa7095c9cbc5\",\"release_per_platform_id\":\"nuuvem_21e8a2cb0d8e37651d4248ee7178aa7095c9cbc5\",\"availability\":0},{\"id\":\"60046027218915206\",\"platform_id\":\"humble\",\"external_id\":\"balrum_bundle_steam\",\"release_per_platform_id\":\"humble_balrum_bundle_steam\",\"availability\":0},{\"id\":\"51141467052261207\",\"platform_id\":\"generic\",\"external_id\":\"51141467052261207\",\"release_per_platform_id\":\"generic_51141467052261207\",\"availability\":1}],\"title\":{\"*\":\"Balrum\",\"en-US\":\"Balrum\"},\"sorting_title\":{\"*\":\"Balrum\",\"en-US\":\"Balrum\"},\"type\":\"game\",\"developers_ids\":[\"57942752642987951\"],\"developers\":[{\"id\":\"57942752642987951\",\"name\":\"Balcony Softworks\",\"slug\":\"balcony-softworks\"}],\"publishers_ids\":[\"57942752642987951\"],\"publishers\":[{\"id\":\"57942752642987951\",\"name\":\"Balcony Softworks\",\"slug\":\"balcony-softworks\"}],\"genres_ids\":[\"51071842242881003\",\"51071842251704278\",\"51071904337940794\",\"51121492616405278\"],\"genres\":[{\"id\":\"51071842242881003\",\"name\":{\"*\":\"Role-playing (RPG)\",\"en-US\":\"Role-playing (RPG)\"},\"slug\":\"role-playing-rpg\"},{\"id\":\"51071842251704278\",\"name\":{\"*\":\"Adventure\",\"en-US\":\"Adventure\"},\"slug\":\"adventure\"},{\"id\":\"51071904337940794\",\"name\":{\"*\":\"Strategy\",\"en-US\":\"Strategy\"},\"slug\":\"strategy\"},{\"id\":\"51121492616405278\",\"name\":{\"*\":\"Indie\",\"en-US\":\"Indie\"},\"slug\":\"indie\"}],\"themes_ids\":[\"51071842227872529\",\"51071842246739768\",\"51141225770763638\",\"51141226418224461\"],\"themes\":[{\"id\":\"51071842227872529\",\"name\":{\"*\":\"Open world\",\"en-US\":\"Open world\"},\"slug\":\"open-world\"},{\"id\":\"51071842246739768\",\"name\":{\"*\":\"Fantasy\",\"en-US\":\"Fantasy\"},\"slug\":\"fantasy\"},{\"id\":\"51141225770763638\",\"name\":{\"*\":\"Stealth\",\"en-US\":\"Stealth\"},\"slug\":\"stealth\"},{\"id\":\"51141226418224461\",\"name\":{\"*\":\"Survival\",\"en-US\":\"Survival\"},\"slug\":\"survival\"}],\"screenshots\":[{\"url_format\":\"https:\\/\\/images.gog.com\\/5130f635f4f2b777bf06922d4d0dcdf7e72181467a5b32f21ce37e0e20a1d1b0{formatter}.{ext}?namespace=gamesdb\"},{\"url_format\":\"https:\\/\\/images.gog.com\\/96f5ed1da40473774fdb2936253fd3461fbef2b8736b95207e6472236609d326{formatter}.{ext}?namespace=gamesdb\"},{\"url_format\":\"https:\\/\\/images.gog.com\\/e742263bc87b252f99af4a39731a078312c98684f28122358d695cfddc5abb74{formatter}.{ext}?namespace=gamesdb\"},{\"url_format\":\"https:\\/\\/images.gog.com\\/d3e5a92a97c40c60b00b339bff6009ce7bbdbcf960a6658d8803cdc13ed1b187{formatter}.{ext}?namespace=gamesdb\"},{\"url_format\":\"https:\\/\\/images.gog.com\\/f6ede76f82249e9717646aba2a6723a2395b95e4a8032b63c0ab0a82a04fcd15{formatter}.{ext}?namespace=gamesdb\"},{\"url_format\":\"https:\\/\\/images.gog.com\\/c92b111a59ed096bc656983459a3106d651025d8d3b3952b329cc66885a08469{formatter}.{ext}?namespace=gamesdb\"},{\"url_format\":\"https:\\/\\/images.gog.com\\/412c6dbaf3ce88608b217a3d46f7f8c36e193628009b0c8b2ed1da93bec67f6e{formatter}.{ext}?namespace=gamesdb\"},{\"url_format\":\"https:\\/\\/images.gog.com\\/e89cb55971836ad7b39352355b4d3431236be0eb3e77e90031f8148c67e4ee90{formatter}.{ext}?namespace=gamesdb\"},{\"url_format\":\"https:\\/\\/images.gog.com\\/4f682dff4f3c571ddee4439bd25208bc397f10ede8f9d758f2a2c6a461ea112d{formatter}.{ext}?namespace=gamesdb\"},{\"url_format\":\"https:\\/\\/images.gog.com\\/8b81b792233d414f6e75829850a6167b3ca8f4d5d74f2e0d6acb07f2dd6cfc8f{formatter}.{ext}?namespace=gamesdb\"},{\"url_format\":\"https:\\/\\/images.gog.com\\/580250111ee8f66fd1e28907fb52f89f36a0f1d565cb85e4f2d9d52bf54115c0{formatter}.{ext}?namespace=gamesdb\"},{\"url_format\":\"https:\\/\\/images.gog.com\\/e4d74fd62858b7363ff53283f51b3ae7f377333d7f1355ab3156cbdc4be43add{formatter}.{ext}?namespace=gamesdb\"},{\"url_format\":\"https:\\/\\/images.gog.com\\/5abfe3b8577f8618627908d30b05419238588a9d41d60e1458d451b80e47182e{formatter}.{ext}?namespace=gamesdb\"},{\"url_format\":\"https:\\/\\/images.gog.com\\/f4758d9891698cc461e5b15d4e80b6fe305d6f08c2d84a0b342ab83f2c1c73dd{formatter}.{ext}?namespace=gamesdb\"},{\"url_format\":\"https:\\/\\/images.gog.com\\/84d6d24168fff20c974e08bfc893b55ceaee4142fb37810e3fa09d15c0b8c79f{formatter}.{ext}?namespace=gamesdb\"},{\"url_format\":\"https:\\/\\/images.gog.com\\/876a772a3776b4e61b506cd08c506e37b5e4a8c2a5d17086bd7afc69c6156cba{formatter}.{ext}?namespace=gamesdb\"},{\"url_format\":\"https:\\/\\/images.gog.com\\/006fadf97f0cf015fc7cb3d2c20df8220549832dde0feb940386acc1821fb830{formatter}.{ext}?namespace=gamesdb\"},{\"url_format\":\"https:\\/\\/images.gog.com\\/7ea3b1eb170af93215eb431176941b6ed4d598f3b30248535f24d1acb55cc0fc{formatter}.{ext}?namespace=gamesdb\"},{\"url_format\":\"https:\\/\\/images.gog.com\\/6999bd17b3d8b6a82d765cd997f9bebfd706f0456d66dd6df848b1dca6309717{formatter}.{ext}?namespace=gamesdb\"},{\"url_format\":\"https:\\/\\/images.gog.com\\/b907874c7eb2c867dc7255cbd8595478a3a7dcfee972ee7a3ac236ed6ec71d65{formatter}.{ext}?namespace=gamesdb\"},{\"url_format\":\"https:\\/\\/images.gog.com\\/c05d4811ef5d7a1a743473ff8ee7b57bdec916a21ea5cfce039149ecf59412eb{formatter}.{ext}?namespace=gamesdb\"},{\"url_format\":\"https:\\/\\/images.gog.com\\/29a0a4b6fae8093a385bab26bf4b720eeef9deb1378dfa8c1cbe8ff881ace9dd{formatter}.{ext}?namespace=gamesdb\"},{\"url_format\":\"https:\\/\\/images.gog.com\\/4e4ed6faea8b5f9a8993e24f3ee986f4b9ff04b1615a464331f84cba57b2e645{formatter}.{ext}?namespace=gamesdb\"},{\"url_format\":\"https:\\/\\/images.gog.com\\/9e50b0a512a4969f3046957c3a2a65135e921cb2fc442c41c9ee1b842b034a39{formatter}.{ext}?namespace=gamesdb\"},{\"url_format\":\"https:\\/\\/images.gog.com\\/bef66183a2ba42afd3bcd762e15dec5d27e5fec47a25696c07dc59ad648dfaff{formatter}.{ext}?namespace=gamesdb\"},{\"url_format\":\"https:\\/\\/images.gog.com\\/64eb22d6a29617c2e13a943606565e1e1251f5b3f9f4d0e8a85dfd6d316ea49c{formatter}.{ext}?namespace=gamesdb\"}],\"videos\":[{\"provider\":\"youtube\",\"video_id\":\"ghfEYjaMWM4\",\"thumbnail_id\":\"ghfEYjaMWM4\",\"name\":\"Trailer\"}],\"artworks\":[{\"url_format\":\"https:\\/\\/images.gog.com\\/0a92e025b9f7feb34cf6ff7f66277b32323bf778bde73ada342ae439a9b131ce{formatter}.{ext}?namespace=gamesdb\"},{\"url_format\":\"https:\\/\\/images.gog.com\\/759fbe1abaf30d519b7e227c12fd725d5e7947b66a740b5928ab882ac3fea1b3{formatter}.{ext}?namespace=gamesdb\"}],\"summary\":{\"*\":\"Balrum is an old-school, hybrid turn-based, open world RPG with deep tactical combat. Explore a huge living fantasy world with dozens of side quests next to an epic main quest. Grow your own crops, build your home, and craft your own custom items.\",\"en-US\":\"Balrum is an old-school, hybrid turn-based, open world RPG with deep tactical combat. Explore a huge living fantasy world with dozens of side quests next to an epic main quest. Grow your own crops, build your home, and craft your own custom items.\"},\"visible_in_library\":true,\"aggregated_rating\":null,\"game_modes\":[{\"id\":\"53051895165351137\",\"name\":\"Single player\",\"slug\":\"single-player\"}],\"horizontal_artwork\":{\"url_format\":\"https:\\/\\/images.gog.com\\/b128642aaebaded1ae81b8bf22dabaaba85771ff671509988e1fef29c3dfc544{formatter}.{ext}?namespace=gamesdb\"},\"background\":{\"url_format\":\"https:\\/\\/images.gog.com\\/b128642aaebaded1ae81b8bf22dabaaba85771ff671509988e1fef29c3dfc544{formatter}.{ext}?namespace=gamesdb\"},\"vertical_cover\":{\"url_format\":\"https:\\/\\/images.gog.com\\/2bf6a392fb327ac4ffc3a7b8fda88f43629dcedec8e979c12639e75a2a7123ae{formatter}.{ext}?namespace=gamesdb\"},\"cover\":{\"url_format\":\"https:\\/\\/images.gog.com\\/2bf6a392fb327ac4ffc3a7b8fda88f43629dcedec8e979c12639e75a2a7123ae{formatter}.{ext}?namespace=gamesdb\"},\"logo\":{\"url_format\":\"https:\\/\\/images.gog.com\\/39eaba93eb37cc724cacd3e1e794856d2923fa898d4ac8917fc49ef3e819ab6c{formatter}.{ext}?namespace=gamesdb\"},\"square_icon\":{\"url_format\":\"https:\\/\\/images.gog.com\\/759fbe1abaf30d519b7e227c12fd725d5e7947b66a740b5928ab882ac3fea1b3{formatter}.{ext}?namespace=gamesdb\"},\"global_popularity_all_time\":0,\"global_popularity_current\":0,\"slug\":\"balrum-2016\"},\"title\":{\"*\":\"Balrum\",\"en-US\":\"Balrum\"},\"sorting_title\":{\"*\":\"Balrum\",\"en-US\":\"Balrum\"},\"type\":\"game\",\"summary\":{\"*\":\"Balrum is an old-school, hybrid turn-based, open world RPG with deep tactical combat. Explore a huge living fantasy world with dozens of side quests next to an epic main quest. Grow your own crops, build your home, and craft your own custom items.\",\"en-US\":\"Balrum is an old-school, hybrid turn-based, open world RPG with deep tactical combat. Explore a huge living fantasy world with dozens of side quests next to an epic main quest. Grow your own crops, build your home, and craft your own custom items.\"},\"videos\":[{\"provider\":\"youtube\",\"video_id\":\"rXnns5lBZnQ\",\"thumbnail_id\":\"rXnns5lBZnQ\",\"name\":null}],\"game_modes\":[{\"id\":\"53051895165351137\",\"name\":\"Single player\",\"slug\":\"single-player\"}],\"logo\":{\"url_format\":\"https:\\/\\/images.gog.com\\/39eaba93eb37cc724cacd3e1e794856d2923fa898d4ac8917fc49ef3e819ab6c{formatter}.{ext}?namespace=gamesdb\"}}"
+      }
+    }
+  ],
+  "sleeps": [],
+  "emits": [],
+  "runnerLog": [
+    "gog: Games List:\n* Balrum (App name: 1769415595)\n* Bloody Hell (App name: 1542190742)\n\nTotal: 2\n"
+  ],
+  "store": {
+    "calls": [
+      {
+        "store": "installedGamesStore",
+        "op": "set",
+        "key": "installed",
+        "value": [
+          {
+            "appName": "1769415595",
+            "install_path": "<HOME>/Games/GameLib/Balrum",
+            "executable": "<HOME>/Games/GameLib/Balrum",
+            "install_size": "1.00 GB",
+            "is_dlc": false,
+            "version": "1.7",
+            "platform": "linux",
+            "buildId": "1",
+            "language": "en-US",
+            "installedDLCs": [],
+            "installedWithDLCs": false
+          }
+        ]
+      },
+      {
+        "store": "apiInfoCache",
+        "op": "use_in_memory"
+      },
+      {
+        "store": "apiInfoCache",
+        "op": "set",
+        "key": "gog_1542190742",
+        "value": {
+          "id": "56473012448242659",
+          "etag": "W/\"e935b9802bcfaadf6c3c0126bcfcd4fe\"",
+          "external_id": "1542190742",
+          "type": "game"
+        }
+      },
+      {
+        "store": "apiInfoCache",
+        "op": "set",
+        "key": "gog_1769415595",
+        "value": {
+          "id": "51428756836446363",
+          "etag": "W/\"d1e17136523edfe620ab637b6d73d960\"",
+          "external_id": "1769415595",
+          "type": "game"
+        }
+      },
+      {
+        "store": "apiInfoCache",
+        "op": "commit"
+      },
+      {
+        "store": "libraryStore",
+        "op": "set",
+        "key": "games",
+        "value": [
+          {
+            "app_name": "gog-redist",
+            "runner": "gog",
+            "title": "Galaxy Common Redistributables",
+            "canRunOffline": true,
+            "install": {
+              "is_dlc": true
+            },
+            "is_installed": true,
+            "art_cover": "https://images.gog-statics.com/516af877f6a03199526d1ce5a76358b8f85f6b828764cf46c820f77ae8832fc5.jpg",
+            "art_square": "https://cdn2.steamgriddb.com/file/sgdb-cdn/grid/5fa80a0fb5ff0b2aaca6730ba213219b.png"
+          },
+          {
+            "runner": "gog",
+            "developer": "Pun Intended",
+            "app_name": "1542190742",
+            "art_cover": "https://images.gog.com/f2c7a7eaea9de56ca2b99494b33ccf1af55e40299f5921dd4feee00f00e832bd.jpg?namespace=gamesdb",
+            "art_square": "https://images.gog.com/9496d5835ae607f78b44e6813a5aa12be2329e1bc1b1a70e9b4613fec0658bdf.jpg?namespace=gamesdb",
+            "art_background": "https://images.gog.com/b48f1485bd06d669cd1eb74dd7624f16dcb1f8c84f061cfd98b3a841c1982a61.webp?namespace=gamesdb",
+            "cloud_save_enabled": false,
+            "art_icon": "https://images.gog.com/459e484079ab7cfe0ce39e06ec311564544735631493b3dc641343d0d2a46657.jpg?namespace=gamesdb",
+            "extra": {
+              "about": {
+                "description": "A short but sweet game about an Angel on a Bloody Bullet-hell mission to kill Satan! Dash, Double Dash, Grapple & Blast your way through Hell to fulfill your Holy Mission. Will you be able to kill Satan? Or will you fail to master your abilities and DIE in this BLOODY HELL?",
+                "shortDescription": ""
+              },
+              "reqs": [],
+              "genres": [
+                "Adventure",
+                "Indie"
+              ]
+            },
+            "folder_name": "",
+            "install": {
+              "is_dlc": false
+            },
+            "is_installed": false,
+            "save_folder": "",
+            "title": "Bloody Hell",
+            "canRunOffline": true,
+            "is_mac_native": false,
+            "is_linux_native": false
+          },
+          {
+            "runner": "gog",
+            "developer": "Balcony Softworks",
+            "app_name": "1769415595",
+            "art_cover": "https://images.gog.com/39eaba93eb37cc724cacd3e1e794856d2923fa898d4ac8917fc49ef3e819ab6c.jpg?namespace=gamesdb",
+            "art_square": "https://images.gog.com/2bf6a392fb327ac4ffc3a7b8fda88f43629dcedec8e979c12639e75a2a7123ae.jpg?namespace=gamesdb",
+            "art_background": "https://images.gog.com/b128642aaebaded1ae81b8bf22dabaaba85771ff671509988e1fef29c3dfc544.webp?namespace=gamesdb",
+            "cloud_save_enabled": false,
+            "art_icon": "https://images.gog.com/759fbe1abaf30d519b7e227c12fd725d5e7947b66a740b5928ab882ac3fea1b3.jpg?namespace=gamesdb",
+            "extra": {
+              "about": {
+                "description": "Balrum is an old-school, hybrid turn-based, open world RPG with deep tactical combat. Explore a huge living fantasy world with dozens of side quests next to an epic main quest. Grow your own crops, build your home, and craft your own custom items.",
+                "shortDescription": ""
+              },
+              "reqs": [],
+              "genres": [
+                "Role-playing (RPG)",
+                "Adventure",
+                "Strategy",
+                "Indie"
+              ]
+            },
+            "folder_name": "",
+            "install": {
+              "is_dlc": false
+            },
+            "is_installed": false,
+            "save_folder": "",
+            "title": "Balrum",
+            "canRunOffline": true,
+            "is_mac_native": true,
+            "is_linux_native": true
+          }
+        ]
+      }
+    ],
+    "before": {
+      "games": null,
+      "apiInfoCache": {},
+      "installInfo": {},
+      "installed": [
+        {
+          "appName": "1769415595",
+          "install_path": "<HOME>/Games/GameLib/Balrum",
+          "executable": "<HOME>/Games/GameLib/Balrum",
+          "install_size": "1.00 GB",
+          "is_dlc": false,
+          "version": "1.7",
+          "platform": "linux",
+          "buildId": "1",
+          "language": "en-US",
+          "installedDLCs": [],
+          "installedWithDLCs": false
+        }
+      ],
+      "privateBranches": {}
+    },
+    "after": {
+      "games": [
+        {
+          "app_name": "gog-redist",
+          "runner": "gog",
+          "title": "Galaxy Common Redistributables",
+          "canRunOffline": true,
+          "install": {
+            "is_dlc": true
+          },
+          "is_installed": true,
+          "art_cover": "https://images.gog-statics.com/516af877f6a03199526d1ce5a76358b8f85f6b828764cf46c820f77ae8832fc5.jpg",
+          "art_square": "https://cdn2.steamgriddb.com/file/sgdb-cdn/grid/5fa80a0fb5ff0b2aaca6730ba213219b.png"
+        },
+        {
+          "runner": "gog",
+          "developer": "Pun Intended",
+          "app_name": "1542190742",
+          "art_cover": "https://images.gog.com/f2c7a7eaea9de56ca2b99494b33ccf1af55e40299f5921dd4feee00f00e832bd.jpg?namespace=gamesdb",
+          "art_square": "https://images.gog.com/9496d5835ae607f78b44e6813a5aa12be2329e1bc1b1a70e9b4613fec0658bdf.jpg?namespace=gamesdb",
+          "art_background": "https://images.gog.com/b48f1485bd06d669cd1eb74dd7624f16dcb1f8c84f061cfd98b3a841c1982a61.webp?namespace=gamesdb",
+          "cloud_save_enabled": false,
+          "art_icon": "https://images.gog.com/459e484079ab7cfe0ce39e06ec311564544735631493b3dc641343d0d2a46657.jpg?namespace=gamesdb",
+          "extra": {
+            "about": {
+              "description": "A short but sweet game about an Angel on a Bloody Bullet-hell mission to kill Satan! Dash, Double Dash, Grapple & Blast your way through Hell to fulfill your Holy Mission. Will you be able to kill Satan? Or will you fail to master your abilities and DIE in this BLOODY HELL?",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "genres": [
+              "Adventure",
+              "Indie"
+            ]
+          },
+          "folder_name": "",
+          "install": {
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "save_folder": "",
+          "title": "Bloody Hell",
+          "canRunOffline": true,
+          "is_mac_native": false,
+          "is_linux_native": false
+        },
+        {
+          "runner": "gog",
+          "developer": "Balcony Softworks",
+          "app_name": "1769415595",
+          "art_cover": "https://images.gog.com/39eaba93eb37cc724cacd3e1e794856d2923fa898d4ac8917fc49ef3e819ab6c.jpg?namespace=gamesdb",
+          "art_square": "https://images.gog.com/2bf6a392fb327ac4ffc3a7b8fda88f43629dcedec8e979c12639e75a2a7123ae.jpg?namespace=gamesdb",
+          "art_background": "https://images.gog.com/b128642aaebaded1ae81b8bf22dabaaba85771ff671509988e1fef29c3dfc544.webp?namespace=gamesdb",
+          "cloud_save_enabled": false,
+          "art_icon": "https://images.gog.com/759fbe1abaf30d519b7e227c12fd725d5e7947b66a740b5928ab882ac3fea1b3.jpg?namespace=gamesdb",
+          "extra": {
+            "about": {
+              "description": "Balrum is an old-school, hybrid turn-based, open world RPG with deep tactical combat. Explore a huge living fantasy world with dozens of side quests next to an epic main quest. Grow your own crops, build your home, and craft your own custom items.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "genres": [
+              "Role-playing (RPG)",
+              "Adventure",
+              "Strategy",
+              "Indie"
+            ]
+          },
+          "folder_name": "",
+          "install": {
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "save_folder": "",
+          "title": "Balrum",
+          "canRunOffline": true,
+          "is_mac_native": true,
+          "is_linux_native": true
+        }
+      ],
+      "apiInfoCache": {
+        "gog_1542190742": {
+          "id": "56473012448242659",
+          "etag": "W/\"e935b9802bcfaadf6c3c0126bcfcd4fe\"",
+          "external_id": "1542190742",
+          "type": "game"
+        },
+        "gog_1769415595": {
+          "id": "51428756836446363",
+          "etag": "W/\"d1e17136523edfe620ab637b6d73d960\"",
+          "external_id": "1769415595",
+          "type": "game"
+        }
+      },
+      "installInfo": {},
+      "installed": [
+        {
+          "appName": "1769415595",
+          "install_path": "<HOME>/Games/GameLib/Balrum",
+          "executable": "<HOME>/Games/GameLib/Balrum",
+          "install_size": "1.00 GB",
+          "is_dlc": false,
+          "version": "1.7",
+          "platform": "linux",
+          "buildId": "1",
+          "language": "en-US",
+          "installedDLCs": [],
+          "installedWithDLCs": false
+        }
+      ],
+      "privateBranches": {}
+    }
+  },
+  "memory": {
+    "library": [
+      {
+        "runner": "gog",
+        "developer": "Pun Intended",
+        "app_name": "1542190742",
+        "art_cover": "https://images.gog.com/f2c7a7eaea9de56ca2b99494b33ccf1af55e40299f5921dd4feee00f00e832bd.jpg?namespace=gamesdb",
+        "art_square": "https://images.gog.com/9496d5835ae607f78b44e6813a5aa12be2329e1bc1b1a70e9b4613fec0658bdf.jpg?namespace=gamesdb",
+        "art_background": "https://images.gog.com/b48f1485bd06d669cd1eb74dd7624f16dcb1f8c84f061cfd98b3a841c1982a61.webp?namespace=gamesdb",
+        "cloud_save_enabled": false,
+        "art_icon": "https://images.gog.com/459e484079ab7cfe0ce39e06ec311564544735631493b3dc641343d0d2a46657.jpg?namespace=gamesdb",
+        "extra": {
+          "about": {
+            "description": "A short but sweet game about an Angel on a Bloody Bullet-hell mission to kill Satan! Dash, Double Dash, Grapple & Blast your way through Hell to fulfill your Holy Mission. Will you be able to kill Satan? Or will you fail to master your abilities and DIE in this BLOODY HELL?",
+            "shortDescription": ""
+          },
+          "reqs": [],
+          "genres": [
+            "Adventure",
+            "Indie"
+          ]
+        },
+        "folder_name": "",
+        "install": {
+          "is_dlc": false
+        },
+        "is_installed": false,
+        "save_folder": "",
+        "title": "Bloody Hell",
+        "canRunOffline": true,
+        "is_mac_native": false,
+        "is_linux_native": false
+      },
+      {
+        "runner": "gog",
+        "developer": "Balcony Softworks",
+        "app_name": "1769415595",
+        "art_cover": "https://images.gog.com/39eaba93eb37cc724cacd3e1e794856d2923fa898d4ac8917fc49ef3e819ab6c.jpg?namespace=gamesdb",
+        "art_square": "https://images.gog.com/2bf6a392fb327ac4ffc3a7b8fda88f43629dcedec8e979c12639e75a2a7123ae.jpg?namespace=gamesdb",
+        "art_background": "https://images.gog.com/b128642aaebaded1ae81b8bf22dabaaba85771ff671509988e1fef29c3dfc544.webp?namespace=gamesdb",
+        "cloud_save_enabled": false,
+        "art_icon": "https://images.gog.com/759fbe1abaf30d519b7e227c12fd725d5e7947b66a740b5928ab882ac3fea1b3.jpg?namespace=gamesdb",
+        "extra": {
+          "about": {
+            "description": "Balrum is an old-school, hybrid turn-based, open world RPG with deep tactical combat. Explore a huge living fantasy world with dozens of side quests next to an epic main quest. Grow your own crops, build your home, and craft your own custom items.",
+            "shortDescription": ""
+          },
+          "reqs": [],
+          "genres": [
+            "Role-playing (RPG)",
+            "Adventure",
+            "Strategy",
+            "Indie"
+          ]
+        },
+        "folder_name": "",
+        "install": {
+          "appName": "1769415595",
+          "install_path": "<HOME>/Games/GameLib/Balrum",
+          "executable": "<HOME>/Games/GameLib/Balrum",
+          "install_size": "1.00 GB",
+          "is_dlc": false,
+          "version": "1.7",
+          "platform": "linux",
+          "buildId": "1",
+          "language": "en-US",
+          "installedDLCs": [],
+          "installedWithDLCs": false
+        },
+        "is_installed": true,
+        "save_folder": "",
+        "title": "Balrum",
+        "canRunOffline": true,
+        "is_mac_native": true,
+        "is_linux_native": true
+      },
+      {
+        "app_name": "gog-redist",
+        "runner": "gog",
+        "title": "Galaxy Common Redistributables",
+        "canRunOffline": true,
+        "install": {
+          "is_dlc": true
+        },
+        "is_installed": true,
+        "art_cover": "https://images.gog-statics.com/516af877f6a03199526d1ce5a76358b8f85f6b828764cf46c820f77ae8832fc5.jpg",
+        "art_square": "https://cdn2.steamgriddb.com/file/sgdb-cdn/grid/5fa80a0fb5ff0b2aaca6730ba213219b.png"
+      }
+    ],
+    "installedGames": [
+      {
+        "appName": "1769415595",
+        "install_path": "<HOME>/Games/GameLib/Balrum",
+        "executable": "<HOME>/Games/GameLib/Balrum",
+        "install_size": "1.00 GB",
+        "is_dlc": false,
+        "version": "1.7",
+        "platform": "linux",
+        "buildId": "1",
+        "language": "en-US",
+        "installedDLCs": [],
+        "installedWithDLCs": false
+      }
+    ]
+  },
+  "disk": [],
+  "extra": {}
+}

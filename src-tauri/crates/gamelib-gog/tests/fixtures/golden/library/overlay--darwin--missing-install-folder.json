@@ -1,0 +1,508 @@
+{
+  "family": "library",
+  "case": "overlay--darwin--missing-install-folder",
+  "platform": "darwin",
+  "entry": "GOGLibraryManager.getListOfGames, getGameInfo, getInstallAndGameInfo",
+  "input": {
+    "args": {
+      "appName": "1542190742"
+    },
+    "seed": {
+      "library": [
+        {
+          "runner": "gog",
+          "developer": "Oracle Studio",
+          "app_name": "1542190742",
+          "art_cover": "https://images.gog.invalid/1542190742_logo.jpg",
+          "art_square": "https://images.gog.invalid/1542190742_square.jpg",
+          "art_background": "https://images.gog.invalid/1542190742_bg.webp",
+          "cloud_save_enabled": false,
+          "art_icon": "https://images.gog.invalid/1542190742_icon.jpg",
+          "extra": {
+            "about": {
+              "description": "Bloody Hell summary",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "genres": [
+              "Indie"
+            ]
+          },
+          "folder_name": "",
+          "install": {
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "save_folder": "",
+          "title": "Bloody Hell",
+          "canRunOffline": true,
+          "is_mac_native": false,
+          "is_linux_native": false
+        }
+      ],
+      "installed": [
+        {
+          "appName": "1542190742",
+          "install_path": "<HOME>/Games/GameLib/Bloody Hell",
+          "executable": "<HOME>/Games/GameLib/Bloody Hell",
+          "install_size": "1.00 GB",
+          "is_dlc": false,
+          "version": "1.0",
+          "platform": "windows",
+          "buildId": "1",
+          "language": "en-US",
+          "installedDLCs": [],
+          "installedWithDLCs": false
+        }
+      ],
+      "dirs": [
+        "<HOME>/Games/GameLib/Bloody Hell x"
+      ]
+    },
+    "premise": "D-09"
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": [
+    {
+      "call": "getListOfGames (overlay not loaded)",
+      "result": [
+        {
+          "runner": "gog",
+          "developer": "Oracle Studio",
+          "app_name": "1542190742",
+          "art_cover": "https://images.gog.invalid/1542190742_logo.jpg",
+          "art_square": "https://images.gog.invalid/1542190742_square.jpg",
+          "art_background": "https://images.gog.invalid/1542190742_bg.webp",
+          "cloud_save_enabled": false,
+          "art_icon": "https://images.gog.invalid/1542190742_icon.jpg",
+          "extra": {
+            "about": {
+              "description": "Bloody Hell summary",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "genres": [
+              "Indie"
+            ]
+          },
+          "folder_name": "",
+          "install": {
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "save_folder": "",
+          "title": "Bloody Hell",
+          "canRunOffline": true,
+          "is_mac_native": false,
+          "is_linux_native": false
+        }
+      ]
+    },
+    {
+      "call": "refreshInstalled",
+      "result": null
+    },
+    {
+      "call": "getListOfGames",
+      "result": [
+        {
+          "runner": "gog",
+          "developer": "Oracle Studio",
+          "app_name": "1542190742",
+          "art_cover": "https://images.gog.invalid/1542190742_logo.jpg",
+          "art_square": "https://images.gog.invalid/1542190742_square.jpg",
+          "art_background": "https://images.gog.invalid/1542190742_bg.webp",
+          "cloud_save_enabled": false,
+          "art_icon": "https://images.gog.invalid/1542190742_icon.jpg",
+          "extra": {
+            "about": {
+              "description": "Bloody Hell summary",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "genres": [
+              "Indie"
+            ]
+          },
+          "folder_name": "",
+          "install": {
+            "appName": "1542190742",
+            "install_path": "<HOME>/Games/GameLib/Bloody Hell",
+            "executable": "<HOME>/Games/GameLib/Bloody Hell",
+            "install_size": "1.00 GB",
+            "is_dlc": false,
+            "version": "1.0",
+            "platform": "windows",
+            "buildId": "1",
+            "language": "en-US",
+            "installedDLCs": [],
+            "installedWithDLCs": false
+          },
+          "is_installed": true,
+          "save_folder": "",
+          "title": "Bloody Hell",
+          "canRunOffline": true,
+          "is_mac_native": false,
+          "is_linux_native": false
+        }
+      ]
+    },
+    {
+      "call": "getGameInfo",
+      "result": {
+        "runner": "gog",
+        "developer": "Oracle Studio",
+        "app_name": "1542190742",
+        "art_cover": "https://images.gog.invalid/1542190742_logo.jpg",
+        "art_square": "https://images.gog.invalid/1542190742_square.jpg",
+        "art_background": "https://images.gog.invalid/1542190742_bg.webp",
+        "cloud_save_enabled": false,
+        "art_icon": "https://images.gog.invalid/1542190742_icon.jpg",
+        "extra": {
+          "about": {
+            "description": "Bloody Hell summary",
+            "shortDescription": ""
+          },
+          "reqs": [],
+          "genres": [
+            "Indie"
+          ]
+        },
+        "folder_name": "",
+        "install": {
+          "appName": "1542190742",
+          "install_path": "<HOME>/Games/GameLib/Bloody Hell",
+          "executable": "<HOME>/Games/GameLib/Bloody Hell",
+          "install_size": "1.00 GB",
+          "is_dlc": false,
+          "version": "1.0",
+          "platform": "windows",
+          "buildId": "1",
+          "language": "en-US",
+          "installedDLCs": [],
+          "installedWithDLCs": false
+        },
+        "is_installed": true,
+        "save_folder": "",
+        "title": "Bloody Hell",
+        "canRunOffline": true,
+        "is_mac_native": false,
+        "is_linux_native": false
+      }
+    },
+    {
+      "call": "getInstallAndGameInfo",
+      "result": {
+        "runner": "gog",
+        "developer": "Oracle Studio",
+        "app_name": "1542190742",
+        "art_cover": "https://images.gog.invalid/1542190742_logo.jpg",
+        "art_square": "https://images.gog.invalid/1542190742_square.jpg",
+        "art_background": "https://images.gog.invalid/1542190742_bg.webp",
+        "cloud_save_enabled": false,
+        "art_icon": "https://images.gog.invalid/1542190742_icon.jpg",
+        "extra": {
+          "about": {
+            "description": "Bloody Hell summary",
+            "shortDescription": ""
+          },
+          "reqs": [],
+          "genres": [
+            "Indie"
+          ]
+        },
+        "folder_name": "",
+        "install": {
+          "appName": "1542190742",
+          "install_path": "<HOME>/Games/GameLib/Bloody Hell",
+          "executable": "<HOME>/Games/GameLib/Bloody Hell",
+          "install_size": "1.00 GB",
+          "is_dlc": false,
+          "version": "1.0",
+          "platform": "windows",
+          "buildId": "1",
+          "language": "en-US",
+          "installedDLCs": [],
+          "installedWithDLCs": false
+        },
+        "is_installed": true,
+        "save_folder": "",
+        "title": "Bloody Hell",
+        "canRunOffline": true,
+        "is_mac_native": false,
+        "is_linux_native": false
+      }
+    },
+    {
+      "call": "refresh",
+      "result": {
+        "stderr": "",
+        "stdout": ""
+      }
+    },
+    {
+      "call": "getGameInfo (after refresh)",
+      "result": {
+        "runner": "gog",
+        "developer": "Oracle Studio",
+        "app_name": "1542190742",
+        "art_cover": "https://images.gog.invalid/1542190742_logo.jpg",
+        "art_square": "https://images.gog.invalid/1542190742_square.jpg",
+        "art_background": "https://images.gog.invalid/1542190742_bg.webp",
+        "cloud_save_enabled": false,
+        "art_icon": "https://images.gog.invalid/1542190742_icon.jpg",
+        "extra": {
+          "about": {
+            "description": "Bloody Hell summary",
+            "shortDescription": ""
+          },
+          "reqs": [],
+          "genres": [
+            "Indie"
+          ]
+        },
+        "folder_name": "",
+        "install": {
+          "appName": "1542190742",
+          "install_path": "<HOME>/Games/GameLib/Bloody Hell",
+          "executable": "<HOME>/Games/GameLib/Bloody Hell",
+          "install_size": "1.00 GB",
+          "is_dlc": false,
+          "version": "1.0",
+          "platform": "windows",
+          "buildId": "1",
+          "language": "en-US",
+          "installedDLCs": [],
+          "installedWithDLCs": false
+        },
+        "is_installed": true,
+        "save_folder": "",
+        "title": "Bloody Hell",
+        "canRunOffline": true,
+        "is_mac_native": false,
+        "is_linux_native": false
+      }
+    }
+  ],
+  "rust": [],
+  "threw": null,
+  "replyNote": "no gogdl call and no request is made. Quirk (f): an installed entry whose folder is missing reads as installed with no marker",
+  "timeline": [
+    "call getListOfGames (overlay not loaded)",
+    "call refreshInstalled",
+    "call getListOfGames",
+    "call getGameInfo",
+    "call getInstallAndGameInfo",
+    "call refresh",
+    "store.installedGamesStore.set installed",
+    "call getGameInfo (after refresh)"
+  ],
+  "logs": [],
+  "http": [],
+  "sleeps": [],
+  "emits": [],
+  "runnerLog": [],
+  "store": {
+    "calls": [
+      {
+        "store": "installedGamesStore",
+        "op": "set",
+        "key": "installed",
+        "value": [
+          {
+            "appName": "1542190742",
+            "install_path": "<HOME>/Games/GameLib/Bloody Hell",
+            "executable": "<HOME>/Games/GameLib/Bloody Hell",
+            "install_size": "1.00 GB",
+            "is_dlc": false,
+            "version": "1.0",
+            "platform": "windows",
+            "buildId": "1",
+            "language": "en-US",
+            "installedDLCs": [],
+            "installedWithDLCs": false
+          }
+        ]
+      }
+    ],
+    "before": {
+      "games": [
+        {
+          "runner": "gog",
+          "developer": "Oracle Studio",
+          "app_name": "1542190742",
+          "art_cover": "https://images.gog.invalid/1542190742_logo.jpg",
+          "art_square": "https://images.gog.invalid/1542190742_square.jpg",
+          "art_background": "https://images.gog.invalid/1542190742_bg.webp",
+          "cloud_save_enabled": false,
+          "art_icon": "https://images.gog.invalid/1542190742_icon.jpg",
+          "extra": {
+            "about": {
+              "description": "Bloody Hell summary",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "genres": [
+              "Indie"
+            ]
+          },
+          "folder_name": "",
+          "install": {
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "save_folder": "",
+          "title": "Bloody Hell",
+          "canRunOffline": true,
+          "is_mac_native": false,
+          "is_linux_native": false
+        }
+      ],
+      "apiInfoCache": {},
+      "installInfo": {},
+      "installed": [
+        {
+          "appName": "1542190742",
+          "install_path": "<HOME>/Games/GameLib/Bloody Hell",
+          "executable": "<HOME>/Games/GameLib/Bloody Hell",
+          "install_size": "1.00 GB",
+          "is_dlc": false,
+          "version": "1.0",
+          "platform": "windows",
+          "buildId": "1",
+          "language": "en-US",
+          "installedDLCs": [],
+          "installedWithDLCs": false
+        }
+      ],
+      "privateBranches": {}
+    },
+    "after": {
+      "games": [
+        {
+          "runner": "gog",
+          "developer": "Oracle Studio",
+          "app_name": "1542190742",
+          "art_cover": "https://images.gog.invalid/1542190742_logo.jpg",
+          "art_square": "https://images.gog.invalid/1542190742_square.jpg",
+          "art_background": "https://images.gog.invalid/1542190742_bg.webp",
+          "cloud_save_enabled": false,
+          "art_icon": "https://images.gog.invalid/1542190742_icon.jpg",
+          "extra": {
+            "about": {
+              "description": "Bloody Hell summary",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "genres": [
+              "Indie"
+            ]
+          },
+          "folder_name": "",
+          "install": {
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "save_folder": "",
+          "title": "Bloody Hell",
+          "canRunOffline": true,
+          "is_mac_native": false,
+          "is_linux_native": false
+        }
+      ],
+      "apiInfoCache": {},
+      "installInfo": {},
+      "installed": [
+        {
+          "appName": "1542190742",
+          "install_path": "<HOME>/Games/GameLib/Bloody Hell",
+          "executable": "<HOME>/Games/GameLib/Bloody Hell",
+          "install_size": "1.00 GB",
+          "is_dlc": false,
+          "version": "1.0",
+          "platform": "windows",
+          "buildId": "1",
+          "language": "en-US",
+          "installedDLCs": [],
+          "installedWithDLCs": false
+        }
+      ],
+      "privateBranches": {}
+    }
+  },
+  "memory": {
+    "library": [
+      {
+        "runner": "gog",
+        "developer": "Oracle Studio",
+        "app_name": "1542190742",
+        "art_cover": "https://images.gog.invalid/1542190742_logo.jpg",
+        "art_square": "https://images.gog.invalid/1542190742_square.jpg",
+        "art_background": "https://images.gog.invalid/1542190742_bg.webp",
+        "cloud_save_enabled": false,
+        "art_icon": "https://images.gog.invalid/1542190742_icon.jpg",
+        "extra": {
+          "about": {
+            "description": "Bloody Hell summary",
+            "shortDescription": ""
+          },
+          "reqs": [],
+          "genres": [
+            "Indie"
+          ]
+        },
+        "folder_name": "",
+        "install": {
+          "appName": "1542190742",
+          "install_path": "<HOME>/Games/GameLib/Bloody Hell",
+          "executable": "<HOME>/Games/GameLib/Bloody Hell",
+          "install_size": "1.00 GB",
+          "is_dlc": false,
+          "version": "1.0",
+          "platform": "windows",
+          "buildId": "1",
+          "language": "en-US",
+          "installedDLCs": [],
+          "installedWithDLCs": false
+        },
+        "is_installed": true,
+        "save_folder": "",
+        "title": "Bloody Hell",
+        "canRunOffline": true,
+        "is_mac_native": false,
+        "is_linux_native": false
+      },
+      {
+        "app_name": "gog-redist",
+        "runner": "gog",
+        "title": "Galaxy Common Redistributables",
+        "canRunOffline": true,
+        "install": {
+          "is_dlc": true
+        },
+        "is_installed": true,
+        "art_cover": "https://images.gog-statics.com/516af877f6a03199526d1ce5a76358b8f85f6b828764cf46c820f77ae8832fc5.jpg",
+        "art_square": "https://cdn2.steamgriddb.com/file/sgdb-cdn/grid/5fa80a0fb5ff0b2aaca6730ba213219b.png"
+      }
+    ],
+    "installedGames": [
+      {
+        "appName": "1542190742",
+        "install_path": "<HOME>/Games/GameLib/Bloody Hell",
+        "executable": "<HOME>/Games/GameLib/Bloody Hell",
+        "install_size": "1.00 GB",
+        "is_dlc": false,
+        "version": "1.0",
+        "platform": "windows",
+        "buildId": "1",
+        "language": "en-US",
+        "installedDLCs": [],
+        "installedWithDLCs": false
+      }
+    ]
+  },
+  "disk": [],
+  "extra": {}
+}

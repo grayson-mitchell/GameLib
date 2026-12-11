@@ -1,0 +1,187 @@
+{
+  "family": "library",
+  "case": "init--darwin--redist-same",
+  "platform": "darwin",
+  "entry": "GOGLibraryManager.init, then each online callback",
+  "input": {
+    "args": {
+      "runCallbacks": true
+    },
+    "seed": {
+      "library": [],
+      "installed": [],
+      "files": {
+        "<TOOLS>/redist/gog/.gogdl-redist-manifest": {
+          "build_id": "redist-build-1",
+          "depots": [
+            {
+              "dependencyId": "ISI",
+              "executable": {
+                "path": "__redist/ISI/setup.exe"
+              }
+            }
+          ],
+          "HGLInstalled": [
+            "ISI"
+          ]
+        }
+      }
+    }
+  },
+  "reply": [
+    {
+      "source": "real",
+      "transcript": "auth-cached",
+      "fragment": "recorded",
+      "crlf": false,
+      "exit": {
+        "code": 0,
+        "signal": null
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "--auth-config-path",
+        "<HOME>/Library/Application Support/GameLib/gog_store/auth.json",
+        "auth"
+      ],
+      "runner": {
+        "name": "gog",
+        "bin": "gogdl",
+        "dir": "<BIN>/<ARCH>/darwin/gogdl",
+        "logPrefix": "Gog"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "gog"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "streamId": "<STREAM>",
+      "observe": true,
+      "env": [
+        [
+          "GOGDL_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "logSanitizer": "gogAuth",
+      "abortId": "gogdl-get-credentials",
+      "skipErrorHandler": true
+    }
+  ],
+  "delivered": [
+    [
+      "{\"access_token\": \"<TOKEN>\", \"expires_in\": 3600, \"token_type\": \"bearer\", \"scope\": \"\", \"session_id\": \"<TOKEN>\", \"refresh_token\": \"<TOKEN>\", \"user_id\": \"<USER_ID>\", \"loginTime\": 1797012057.725317}\n"
+    ]
+  ],
+  "result": null,
+  "rust": [],
+  "threw": null,
+  "replyNote": "synthetic answers (D-05)",
+  "timeline": [
+    "call refresh",
+    "store.installedGamesStore.set installed",
+    "runOnceWhenOnline #1 (manifests folder present)",
+    "runOnceWhenOnline #2 (manifests folder present)",
+    "scheduleMacArchSweep gog",
+    "online callback #1",
+    "runner auth",
+    "online callback #2",
+    "http GET content-system.gog.com/dependencies/repository"
+  ],
+  "logs": [
+    {
+      "step": 2,
+      "level": "info",
+      "prefix": "Gog",
+      "text": "Checking for existing gog manifests"
+    }
+  ],
+  "http": [
+    {
+      "id": "ex-1",
+      "request": {
+        "method": "GET",
+        "url": "https://content-system.gog.com/dependencies/repository?generation=2",
+        "headers": {
+          "user-agent": "GameLib/0.11.0 (+https://github.com/grayson-mitchell/GameLib)"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"build_id\":\"redist-build-1\"}"
+      },
+      "synthetic": true
+    }
+  ],
+  "sleeps": [],
+  "emits": [],
+  "runnerLog": [],
+  "store": {
+    "calls": [
+      {
+        "store": "installedGamesStore",
+        "op": "set",
+        "key": "installed",
+        "value": []
+      }
+    ],
+    "before": {
+      "games": [],
+      "apiInfoCache": {},
+      "installInfo": {},
+      "installed": [],
+      "privateBranches": {}
+    },
+    "after": {
+      "games": [],
+      "apiInfoCache": {},
+      "installInfo": {},
+      "installed": [],
+      "privateBranches": {}
+    }
+  },
+  "memory": {
+    "library": [
+      {
+        "app_name": "gog-redist",
+        "runner": "gog",
+        "title": "Galaxy Common Redistributables",
+        "canRunOffline": true,
+        "install": {
+          "is_dlc": true
+        },
+        "is_installed": true,
+        "art_cover": "https://images.gog-statics.com/516af877f6a03199526d1ce5a76358b8f85f6b828764cf46c820f77ae8832fc5.jpg",
+        "art_square": "https://cdn2.steamgriddb.com/file/sgdb-cdn/grid/5fa80a0fb5ff0b2aaca6730ba213219b.png"
+      }
+    ],
+    "installedGames": []
+  },
+  "disk": [
+    {
+      "path": "<CONFIG>/heroic_gogdl"
+    },
+    {
+      "path": "<CONFIG>/heroic_gogdl/manifests"
+    }
+  ],
+  "extra": {
+    "macArchSweep": {
+      "runner": "gog",
+      "candidates": []
+    },
+    "onlineCallbacks": 2,
+    "usedDownloadQueue": false
+  }
+}

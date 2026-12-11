@@ -1,0 +1,484 @@
+{
+  "family": "library",
+  "case": "refresh--linux--no-cloud-saves-on-linux",
+  "platform": "linux",
+  "entry": "GOGLibraryManager.refresh",
+  "input": {
+    "args": {},
+    "seed": {
+      "library": [
+        {
+          "runner": "gog",
+          "developer": "Oracle Studio",
+          "app_name": "1000000001",
+          "art_cover": "https://images.gog.invalid/1000000001_logo.jpg",
+          "art_square": "https://images.gog.invalid/1000000001_square.jpg",
+          "art_background": "https://images.gog.invalid/1000000001_bg.webp",
+          "cloud_save_enabled": false,
+          "art_icon": "https://images.gog.invalid/1000000001_icon.jpg",
+          "extra": {
+            "about": {
+              "description": "Oracle Alpha summary",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "genres": [
+              "Indie"
+            ]
+          },
+          "folder_name": "",
+          "install": {
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "save_folder": "",
+          "title": "Oracle Alpha",
+          "canRunOffline": true,
+          "is_mac_native": false,
+          "is_linux_native": false
+        }
+      ],
+      "installed": [
+        {
+          "appName": "1000000001",
+          "install_path": "<HOME>/Games/GameLib/Oracle Alpha",
+          "executable": "<HOME>/Games/GameLib/Oracle Alpha",
+          "install_size": "1.00 GB",
+          "is_dlc": false,
+          "version": "1.0",
+          "platform": "linux",
+          "buildId": "1",
+          "language": "en-US",
+          "installedDLCs": [],
+          "installedWithDLCs": false
+        }
+      ],
+      "files": {
+        "<HOME>/Games/GameLib/Oracle Alpha/goggame-1000000001.info": {
+          "clientId": "1000000099",
+          "gameId": "1000000001",
+          "name": "Oracle Alpha",
+          "buildId": "1",
+          "playTasks": []
+        }
+      }
+    }
+  },
+  "reply": [
+    {
+      "source": "real",
+      "transcript": "auth-cached",
+      "fragment": "recorded",
+      "crlf": false,
+      "exit": {
+        "code": 0,
+        "signal": null
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "--auth-config-path",
+        "<HOME>/Library/Application Support/GameLib/gog_store/auth.json",
+        "auth"
+      ],
+      "runner": {
+        "name": "gog",
+        "bin": "gogdl",
+        "dir": "<BIN>/<ARCH>/linux",
+        "logPrefix": "Gog"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "gog"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "streamId": "<STREAM>",
+      "observe": true,
+      "env": [
+        [
+          "GOGDL_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "logSanitizer": "gogAuth",
+      "abortId": "gogdl-get-credentials",
+      "skipErrorHandler": true
+    }
+  ],
+  "delivered": [
+    [
+      "{\"access_token\": \"<TOKEN>\", \"expires_in\": 3600, \"token_type\": \"bearer\", \"scope\": \"\", \"session_id\": \"<TOKEN>\", \"refresh_token\": \"<TOKEN>\", \"user_id\": \"<USER_ID>\", \"loginTime\": 1797012057.725317}\n"
+    ]
+  ],
+  "result": {
+    "stderr": "",
+    "stdout": ""
+  },
+  "rust": [],
+  "threw": null,
+  "replyNote": "synthetic answers (D-05). A linux install is never asked for its cloud saves",
+  "timeline": [
+    "store.installedGamesStore.set installed",
+    "runner auth",
+    "http GET galaxy-library.gog.com/users/<USER_ID>/releases",
+    "store.apiInfoCache.use_in_memory",
+    "http GET gamesdb.gog.com/platforms/gog/external_releases/1000000001",
+    "store.apiInfoCache.set gog_1000000001",
+    "store.apiInfoCache.commit",
+    "store.libraryStore.set games"
+  ],
+  "logs": [
+    {
+      "step": 2,
+      "level": "info",
+      "prefix": "Gog",
+      "text": "Getting GOG library"
+    },
+    {
+      "step": 8,
+      "level": "info",
+      "prefix": "Gog",
+      "text": "Saved games data"
+    }
+  ],
+  "http": [
+    {
+      "id": "ex-1",
+      "request": {
+        "method": "GET",
+        "url": "https://galaxy-library.gog.com/users/<USER_ID>/releases",
+        "headers": {
+          "authorization": "REDACTED"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"total_count\":1,\"limit\":500,\"items\":[{\"platform_id\":\"gog\",\"external_id\":\"1000000001\",\"origin\":\"client\",\"certificate\":\"<TOKEN>\",\"owned\":true,\"hidden\":false}]}"
+      },
+      "synthetic": true
+    },
+    {
+      "id": "ex-2",
+      "request": {
+        "method": "GET",
+        "url": "https://gamesdb.gog.com/platforms/gog/external_releases/1000000001",
+        "headers": {
+          "authorization": "REDACTED",
+          "user-agent": "GameLib/0.11.0 (+https://github.com/grayson-mitchell/GameLib)",
+          "x-gog-library-cert": "<TOKEN>"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"id\":\"release-1000000001\",\"game_id\":\"game-1000000001\",\"platform_id\":\"gog\",\"external_id\":\"1000000001\",\"type\":\"game\",\"supported_operating_systems\":[{\"slug\":\"windows\",\"name\":\"windows\"}],\"title\":{\"*\":\"Oracle Alpha\"},\"summary\":{\"*\":\"Oracle Alpha summary\"},\"game\":{\"id\":\"game-1000000001\",\"type\":\"game\",\"visible_in_library\":true,\"developers\":[{\"name\":\"Oracle Studio\"}],\"genres\":[{\"name\":{\"*\":\"Indie\"}}],\"title\":{\"*\":\"Oracle Alpha\"},\"logo\":{\"url_format\":\"https://images.gog.invalid/1000000001_logo{formatter}.{ext}\"},\"background\":{\"url_format\":\"https://images.gog.invalid/1000000001_bg{formatter}.{ext}\"},\"vertical_cover\":{\"url_format\":\"https://images.gog.invalid/1000000001_cover{formatter}.{ext}\"},\"square_icon\":{\"url_format\":\"https://images.gog.invalid/1000000001_square{formatter}.{ext}\"}}}"
+      },
+      "synthetic": true
+    }
+  ],
+  "sleeps": [],
+  "emits": [],
+  "runnerLog": [
+    "gog: Games List:\n* Oracle Alpha (App name: 1000000001)\n\nTotal: 1\n"
+  ],
+  "store": {
+    "calls": [
+      {
+        "store": "installedGamesStore",
+        "op": "set",
+        "key": "installed",
+        "value": [
+          {
+            "appName": "1000000001",
+            "install_path": "<HOME>/Games/GameLib/Oracle Alpha",
+            "executable": "<HOME>/Games/GameLib/Oracle Alpha",
+            "install_size": "1.00 GB",
+            "is_dlc": false,
+            "version": "1.0",
+            "platform": "linux",
+            "buildId": "1",
+            "language": "en-US",
+            "installedDLCs": [],
+            "installedWithDLCs": false
+          }
+        ]
+      },
+      {
+        "store": "apiInfoCache",
+        "op": "use_in_memory"
+      },
+      {
+        "store": "apiInfoCache",
+        "op": "set",
+        "key": "gog_1000000001",
+        "value": {
+          "id": "release-1000000001",
+          "etag": null,
+          "external_id": "1000000001",
+          "type": "game"
+        }
+      },
+      {
+        "store": "apiInfoCache",
+        "op": "commit"
+      },
+      {
+        "store": "libraryStore",
+        "op": "set",
+        "key": "games",
+        "value": [
+          {
+            "app_name": "gog-redist",
+            "runner": "gog",
+            "title": "Galaxy Common Redistributables",
+            "canRunOffline": true,
+            "install": {
+              "is_dlc": true
+            },
+            "is_installed": true,
+            "art_cover": "https://images.gog-statics.com/516af877f6a03199526d1ce5a76358b8f85f6b828764cf46c820f77ae8832fc5.jpg",
+            "art_square": "https://cdn2.steamgriddb.com/file/sgdb-cdn/grid/5fa80a0fb5ff0b2aaca6730ba213219b.png"
+          },
+          {
+            "runner": "gog",
+            "developer": "Oracle Studio",
+            "app_name": "1000000001",
+            "art_cover": "https://images.gog.invalid/1000000001_logo.jpg",
+            "art_square": "https://images.gog.invalid/1000000001_cover.jpg",
+            "art_background": "https://images.gog.invalid/1000000001_bg.webp",
+            "cloud_save_enabled": false,
+            "art_icon": "https://images.gog.invalid/1000000001_square.jpg",
+            "extra": {
+              "about": {
+                "description": "Oracle Alpha summary",
+                "shortDescription": ""
+              },
+              "reqs": [],
+              "genres": [
+                "Indie"
+              ]
+            },
+            "folder_name": "",
+            "install": {
+              "is_dlc": false
+            },
+            "is_installed": false,
+            "save_folder": "",
+            "title": "Oracle Alpha",
+            "canRunOffline": true,
+            "is_mac_native": false,
+            "is_linux_native": false
+          }
+        ]
+      }
+    ],
+    "before": {
+      "games": [
+        {
+          "runner": "gog",
+          "developer": "Oracle Studio",
+          "app_name": "1000000001",
+          "art_cover": "https://images.gog.invalid/1000000001_logo.jpg",
+          "art_square": "https://images.gog.invalid/1000000001_square.jpg",
+          "art_background": "https://images.gog.invalid/1000000001_bg.webp",
+          "cloud_save_enabled": false,
+          "art_icon": "https://images.gog.invalid/1000000001_icon.jpg",
+          "extra": {
+            "about": {
+              "description": "Oracle Alpha summary",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "genres": [
+              "Indie"
+            ]
+          },
+          "folder_name": "",
+          "install": {
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "save_folder": "",
+          "title": "Oracle Alpha",
+          "canRunOffline": true,
+          "is_mac_native": false,
+          "is_linux_native": false
+        }
+      ],
+      "apiInfoCache": {},
+      "installInfo": {},
+      "installed": [
+        {
+          "appName": "1000000001",
+          "install_path": "<HOME>/Games/GameLib/Oracle Alpha",
+          "executable": "<HOME>/Games/GameLib/Oracle Alpha",
+          "install_size": "1.00 GB",
+          "is_dlc": false,
+          "version": "1.0",
+          "platform": "linux",
+          "buildId": "1",
+          "language": "en-US",
+          "installedDLCs": [],
+          "installedWithDLCs": false
+        }
+      ],
+      "privateBranches": {}
+    },
+    "after": {
+      "games": [
+        {
+          "app_name": "gog-redist",
+          "runner": "gog",
+          "title": "Galaxy Common Redistributables",
+          "canRunOffline": true,
+          "install": {
+            "is_dlc": true
+          },
+          "is_installed": true,
+          "art_cover": "https://images.gog-statics.com/516af877f6a03199526d1ce5a76358b8f85f6b828764cf46c820f77ae8832fc5.jpg",
+          "art_square": "https://cdn2.steamgriddb.com/file/sgdb-cdn/grid/5fa80a0fb5ff0b2aaca6730ba213219b.png"
+        },
+        {
+          "runner": "gog",
+          "developer": "Oracle Studio",
+          "app_name": "1000000001",
+          "art_cover": "https://images.gog.invalid/1000000001_logo.jpg",
+          "art_square": "https://images.gog.invalid/1000000001_cover.jpg",
+          "art_background": "https://images.gog.invalid/1000000001_bg.webp",
+          "cloud_save_enabled": false,
+          "art_icon": "https://images.gog.invalid/1000000001_square.jpg",
+          "extra": {
+            "about": {
+              "description": "Oracle Alpha summary",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "genres": [
+              "Indie"
+            ]
+          },
+          "folder_name": "",
+          "install": {
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "save_folder": "",
+          "title": "Oracle Alpha",
+          "canRunOffline": true,
+          "is_mac_native": false,
+          "is_linux_native": false
+        }
+      ],
+      "apiInfoCache": {
+        "gog_1000000001": {
+          "id": "release-1000000001",
+          "etag": null,
+          "external_id": "1000000001",
+          "type": "game"
+        }
+      },
+      "installInfo": {},
+      "installed": [
+        {
+          "appName": "1000000001",
+          "install_path": "<HOME>/Games/GameLib/Oracle Alpha",
+          "executable": "<HOME>/Games/GameLib/Oracle Alpha",
+          "install_size": "1.00 GB",
+          "is_dlc": false,
+          "version": "1.0",
+          "platform": "linux",
+          "buildId": "1",
+          "language": "en-US",
+          "installedDLCs": [],
+          "installedWithDLCs": false
+        }
+      ],
+      "privateBranches": {}
+    }
+  },
+  "memory": {
+    "library": [
+      {
+        "runner": "gog",
+        "developer": "Oracle Studio",
+        "app_name": "1000000001",
+        "art_cover": "https://images.gog.invalid/1000000001_logo.jpg",
+        "art_square": "https://images.gog.invalid/1000000001_cover.jpg",
+        "art_background": "https://images.gog.invalid/1000000001_bg.webp",
+        "cloud_save_enabled": false,
+        "art_icon": "https://images.gog.invalid/1000000001_square.jpg",
+        "extra": {
+          "about": {
+            "description": "Oracle Alpha summary",
+            "shortDescription": ""
+          },
+          "reqs": [],
+          "genres": [
+            "Indie"
+          ]
+        },
+        "folder_name": "",
+        "install": {
+          "appName": "1000000001",
+          "install_path": "<HOME>/Games/GameLib/Oracle Alpha",
+          "executable": "<HOME>/Games/GameLib/Oracle Alpha",
+          "install_size": "1.00 GB",
+          "is_dlc": false,
+          "version": "1.0",
+          "platform": "linux",
+          "buildId": "1",
+          "language": "en-US",
+          "installedDLCs": [],
+          "installedWithDLCs": false
+        },
+        "is_installed": true,
+        "save_folder": "",
+        "title": "Oracle Alpha",
+        "canRunOffline": true,
+        "is_mac_native": false,
+        "is_linux_native": false
+      },
+      {
+        "app_name": "gog-redist",
+        "runner": "gog",
+        "title": "Galaxy Common Redistributables",
+        "canRunOffline": true,
+        "install": {
+          "is_dlc": true
+        },
+        "is_installed": true,
+        "art_cover": "https://images.gog-statics.com/516af877f6a03199526d1ce5a76358b8f85f6b828764cf46c820f77ae8832fc5.jpg",
+        "art_square": "https://cdn2.steamgriddb.com/file/sgdb-cdn/grid/5fa80a0fb5ff0b2aaca6730ba213219b.png"
+      }
+    ],
+    "installedGames": [
+      {
+        "appName": "1000000001",
+        "install_path": "<HOME>/Games/GameLib/Oracle Alpha",
+        "executable": "<HOME>/Games/GameLib/Oracle Alpha",
+        "install_size": "1.00 GB",
+        "is_dlc": false,
+        "version": "1.0",
+        "platform": "linux",
+        "buildId": "1",
+        "language": "en-US",
+        "installedDLCs": [],
+        "installedWithDLCs": false
+      }
+    ]
+  },
+  "disk": [],
+  "extra": {}
+}
