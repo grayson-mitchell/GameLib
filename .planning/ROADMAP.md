@@ -2127,7 +2127,7 @@ Plans:
   2. The fired bridge deadline's effects (stop the bottle, the helper and the monitor, then the dialog) are Rust's; the TS `bridgeDeadlines` callback map and the `engineDeadlineFired` bridge path are gone
   3. Two bridged games run at once with no lock (D-51-01, D-51-03), and quitting GameLib stops a running bridged game, its helper and its wineserver inside `ExitBudget::DEFAULT` (D-07)
 
-**Plans:** 18/23 plans executed in 21 waves (planning decisions 2026-12-11: Q1 one non-blocking `steambridge_launch` op, the TS head passes its outputs as data and the known fixes leave the 180 s deadline, recorded as a delta; Q5 sidecar EOF stops helpers only; Q2/Q3 verdict persistence and `selectLaunchEngine` stay in the TS head; Q4 hosting = helpers OR live sessions; Q6 the registered wineserver is op input kept on the session record; Q7 a dedicated session runtime; Q8 the quit observation added to 96.4's gate item; the quit drain signals stamped pids and spawns nothing. Revised 2026-12-11 at plan check: the wire, cutover, Stop/monitor and SC2-deletion plans were each split in two for the per-plan context budget, 19 -> 23 plans)
+**Plans:** 19/23 plans executed in 21 waves (planning decisions 2026-12-11: Q1 one non-blocking `steambridge_launch` op, the TS head passes its outputs as data and the known fixes leave the 180 s deadline, recorded as a delta; Q5 sidecar EOF stops helpers only; Q2/Q3 verdict persistence and `selectLaunchEngine` stay in the TS head; Q4 hosting = helpers OR live sessions; Q6 the registered wineserver is op input kept on the session record; Q7 a dedicated session runtime; Q8 the quit observation added to 96.4's gate item; the quit drain signals stamped pids and spawns nothing. Revised 2026-12-11 at plan check: the wire, cutover, Stop/monitor and SC2-deletion plans were each split in two for the per-plan context budget, 19 -> 23 plans)
 
 Plans:
 **Wave 1**
@@ -2181,7 +2181,7 @@ Plans:
 - [x] 96.2-18-PLAN.md — TS Stop and every live-phase reader on Rust; the session recorder retired
 
 **Wave 17** *(blocked on Wave 16 completion)*
-- [ ] 96.2-19-PLAN.md — The TS monitor bottled-only; the TS server watch deleted
+- [x] 96.2-19-PLAN.md — The TS monitor bottled-only; the TS server watch deleted
 
 **Wave 18** *(blocked on Wave 17 completion)*
 - [ ] 96.2-20-PLAN.md — SC2 deletions, TS half: the deadline map, arm, listener and fired callback
