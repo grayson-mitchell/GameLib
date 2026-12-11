@@ -201,7 +201,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 90.4: Steam redundant-work and consistency tidy-up** — 14/14 plans; UAT gaps G-90.4-1, -2 and -5 closed by 90.4-09 to 90.4-14; verified 2026-12-10
 - [ ] **Phase 91: Epic (legendary) runner** — 24/24 plans executed; UAT gap G-91-1 closed on three-OS CI 2026-12-08; human UAT owed (test 1 on the signed 91.2 build, test 5 on a Windows host) (split 2026-11-28, `91-CONTEXT.md` D-09/D-21; 91.1 shares the CONTEXT)
 - [x] **Phase 91.1: Epic sign-in, launch hooks and native channels** — 26/26 plans executed; UAT gaps G-91.1-3 and G-91.1-4 closed by 91.1-25 and 91.1-26; verified 2026-12-09 (split 2026-12-08 at the Rust/TS boundary; 91.2 runs the 91 live gate)
-- [ ] **Phase 91.2: Epic stub cut-over, TS deletion and the live gate** — 31 plans (runs the 91 live gate)
+- [x] **Phase 91.2: Epic stub cut-over, TS deletion and the live gate** — 37/37 plans executed; live gate passed 6/6 on signed v0.15.5; gap round 33-37 closed CR-30; verified 2026-12-12 (runs the 91 live gate)
 - [ ] **Phase 92: GOG runner (Rust side)** — not planned (split 2026-11-27, `92-CONTEXT.md` D-01; re-split 2026-12-11, D-20; 92.1 and 92.2 share the CONTEXT)
 - [ ] **Phase 92.1: GOG cut-over and TS deletion** — not planned (D-20)
 - [ ] **Phase 92.2: Amazon and sideloaded runners** — not planned (was 92.1 before D-20)
@@ -1694,7 +1694,7 @@ Plans:
 **Requirements**: STO-01 (split 2026-11-28, `91-CONTEXT.md` D-09/D-21, which also governs 91.2; split from 91.1 on 2026-12-08)
 **Depends on:** Phase 91.1
 **Success Criteria**: 91's SC4 (deletions) is proven here, and the live gate stays at the end of this phase (D-09). STO-01's traceability row moves off `Pending` only when the gate passes.
-**Plans:** 37/37 plans executed (33-37: gap closure for verification gap CR-30 and review warnings WR-01, WR-02, WR-30, WR-31, WR-60)
+**Plans:** 37/37 plans complete (33-37: gap closure for verification gap CR-30 and review warnings WR-01, WR-02, WR-30, WR-31, WR-60)
 
 Plans:
 **Wave 1**
