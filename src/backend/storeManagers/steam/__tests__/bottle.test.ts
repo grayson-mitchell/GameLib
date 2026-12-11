@@ -413,7 +413,7 @@ describe('bottle.ts', () => {
     // ── debug/steam-bottle-uninstall-reverts root-cause regression ──────────
     // A non-CrossOver wineVersion (typically Game Porting Toolkit, 'toolkit')
     // can end up persisted in steamBottleConfigStore via an unguarded
-    // self-heal write (persistBottleWineVersion / provisionBottle step 6).
+    // self-heal write (the install-form engine write, now Rust's, / provisionBottle step 6).
     // setupWineEnvVars only wires CX_BOTTLE for type 'crossover' — any other
     // type routes dispatchToBottledSteam's wine command through the wrong
     // WINEPREFIX entirely, so every delegated install/launch/uninstall fails

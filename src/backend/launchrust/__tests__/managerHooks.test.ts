@@ -87,7 +87,6 @@ interface Rig {
     {
       setPresence?: jest.Mock
       clearPresence?: jest.Mock
-      persistBottleWineVersion?: jest.Mock
     }
   >
 }
@@ -106,7 +105,7 @@ function rigOver(game: FakeGame, isCLINoGui = false): Rig {
     legendary: {},
     nile: {},
     sideload: {},
-    steam: { persistBottleWineVersion: jest.fn(async () => undefined) }
+    steam: {}
   }
   const setSetting = jest.fn()
   const gameSetSetting = jest.fn()
@@ -569,41 +568,19 @@ describe('the funnel ops answer exactly what the TS funnel called (88.3-08, D-26
     )
   })
 
-  it('persist_bottle_wine_version hands the wine to the store hook and answers true, false for a store with none', async () => {
-    const { call, rig } = registered(fakeGame('T'))
-    await expect(
-      call('persist_bottle_wine_version', GOOD.persist_bottle_wine_version)
-    ).resolves.toBe(true)
-    expect(rig.hooks.steam.persistBottleWineVersion).toHaveBeenCalledWith(WINE)
-    await expect(
-      call('persist_bottle_wine_version', {
-        runner: 'gog',
-        appName: 'a',
-        wine: WINE
-      })
-    ).resolves.toBe(false)
-  })
-
-  it('persist_bottle_wine_version refuses a value that is not a wine installation and persists nothing', async () => {
-    const { call, rig } = registered(fakeGame('T'))
-    for (const wine of [
-      null,
-      'wine',
-      { bin: '/w' },
-      { bin: 1, name: 'n', type: 't' },
-      [WINE]
-    ]) {
+  // 96.3-09 (PD-11): every Steam Play is Rust's `steamlaunch_play`, never this funnel, so the one persist hook (the Steam
+  // bottle's) was unreachable and is gone. The op answers "unavailable" for every runner.
+  it('persist_bottle_wine_version answers false for every runner: no store has the hook', async () => {
+    const { call } = registered(fakeGame('T'))
+    for (const runner of RUNNERS) {
       await expect(
         call('persist_bottle_wine_version', {
-          runner: 'steam',
+          runner,
           appName: '480',
-          wine
+          wine: WINE
         })
-      ).rejects.toThrow(
-        'launchManagerCall: bad arguments for persist_bottle_wine_version'
-      )
+      ).resolves.toBe(false)
     }
-    expect(rig.hooks.steam.persistBottleWineVersion).not.toHaveBeenCalled()
   })
 
   it('update_gog_playtime posts the two instants through the GOG manager and answers true', async () => {

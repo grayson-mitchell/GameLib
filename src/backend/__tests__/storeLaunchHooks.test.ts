@@ -7,7 +7,6 @@ const nileSetupMock = jest.fn()
 const getNodefaultMock = jest.fn()
 const setCurrentGameMock = jest.fn()
 const setPresenceMock = jest.fn()
-const persistMock = jest.fn()
 const sendFrontendMessageMock = jest.fn()
 
 jest.mock('backend/storeManagers/gog/setup', () => ({
@@ -27,7 +26,6 @@ jest.mock('backend/storeManagers/gog/presence', () => ({
 }))
 
 import type LogWriter from 'backend/logger/targetWriter'
-import type { WineInstallation } from 'common/types'
 import { buildLaunchHooks } from 'backend/storeManagers'
 import {
   createTestManagerDeps,
@@ -44,10 +42,6 @@ const legendaryStores = {
 const storeLaunchHooks = buildLaunchHooks(
   createTestManagerDeps({
     sendFrontendMessage: (...a: unknown[]) => sendFrontendMessageMock(...a),
-    // 66.3-15: the steam hook persists through the boot-owned bottle instance on the deps.
-    steamBottle: {
-      persistBottleWineVersion: (...a: unknown[]) => persistMock(...a)
-    } as never,
     stores: createTestStores({ legendary: legendaryStores })
   })
 )
@@ -133,9 +127,20 @@ describe('storeLaunchHooks', () => {
     }
   })
 
-  test('steam persistBottleWineVersion persists through the deps bottle instance', async () => {
-    const v = { name: 'cx' } as WineInstallation
-    await storeLaunchHooks.steam.persistBottleWineVersion!(v)
-    expect(persistMock).toHaveBeenCalledWith(v)
+  // 96.3-09 (PD-11): every Steam Play goes through the Rust `steamlaunch_play`, never the funnel, so the steam hook was
+  // unreachable and is gone, and the Steam bottle's engine write is the native `persistBottleWineVersion` channel.
+  test('no runner has a persistBottleWineVersion hook (the Steam bottle engine write is Rust)', () => {
+    for (const r of [
+      'legendary',
+      'gog',
+      'nile',
+      'steam',
+      'sideload'
+    ] as const) {
+      expect(Object.keys(storeLaunchHooks[r])).not.toContain(
+        'persistBottleWineVersion'
+      )
+    }
+    expect(storeLaunchHooks.steam).toEqual({})
   })
 })

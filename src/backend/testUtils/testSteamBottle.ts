@@ -17,7 +17,6 @@ const METHODS = [
   'isSteamBottleProvisioned',
   'isBottleReady',
   'getSteamBottleSettings',
-  'persistBottleWineVersion',
   'resolveCrossoverWine'
 ] as const satisfies readonly (keyof SteamBottle)[]
 

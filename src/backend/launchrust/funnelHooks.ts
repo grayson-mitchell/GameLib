@@ -163,15 +163,11 @@ export async function answerFunnelHook(
       return true
     }
 
-    case 'persist_bottle_wine_version': {
-      const { runner, wine } = call[1]
-      const hook = deps.launchHooks[runner].persistBottleWineVersion
-      if (!hook) return false
-      const installation = narrowWine(wine)
-      if (!installation) throw new Error(hookRefusal(call[0]))
-      await hook(installation)
-      return true
-    }
+    // 96.3-09 (PD-11): no store carries a persist hook any more. Every Steam Play is Rust's `steamlaunch_play`, never this
+    // funnel, so the one hook (the Steam bottle's) was unreachable and is gone; the Steam bottle's engine write is the
+    // native `persistBottleWineVersion` channel. The op answers "unavailable" for every runner.
+    case 'persist_bottle_wine_version':
+      return false
 
     case 'update_gog_playtime': {
       const { appName, start, end } = call[1]

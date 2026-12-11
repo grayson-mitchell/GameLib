@@ -19,7 +19,6 @@ import type { GameSettings, WineInstallation } from 'common/types'
 import type { ProcessRunner } from 'backend/process/types'
 import type { GlobalConfigSlice } from 'backend/config'
 import type { Stores } from 'backend/services/types'
-import { logWarning, LogPrefix } from 'backend/logger'
 // NOTE: `runWineCommand` is imported LAZILY (dynamic import inside the two
 // async functions that use it) rather than statically. Importing it at module
 // load pulls in backend/launcher -> the full storeManagers barrel (sideload ->
@@ -309,8 +308,9 @@ export function createSteamBottle(deps: SteamBottleDeps) {
    * setupWineEnvVars (launcher.ts) sets `CX_BOTTLE` ONLY for
    * `wineVersion.type === 'crossover'`; any other type (e.g. Game Porting
    * Toolkit's `'toolkit'`, which can end up persisted here via an unguarded
-   * self-heal write — persistBottleWineVersion() / provisionBottle() step 6 —
-   * or simply inherited from globalSettings.wineVersion) instead routes
+   * self-heal write — the Rust install-form engine write or the Rust setup's
+   * wine check (96.3-08/09) — or simply inherited from
+   * globalSettings.wineVersion) instead routes
    * through `WINEPREFIX = gameSettings.winePrefix`, which this function never
    * overrides and which may not even point at a prefix that exists on disk.
    * The result: every dispatchToBottledSteam call (install/launch/uninstall)
@@ -373,41 +373,6 @@ export function createSteamBottle(deps: SteamBottleDeps) {
   }
 
   /**
-   * debug/steam-bottle-game-no-launch (Pitfall 6, real-game-launch case):
-   * checkWineBeforeLaunch's self-heal persists a corrected wineVersion via
-   * `gameConfigs.get(gameInfo.app_name).setSetting('wineVersion', ...)` — a
-   * store getSteamBottleSettings() never reads. provisionBottle() (step 6
-   * above) already works around this for its OWN synthetic-appName validation
-   * call by re-persisting the result into steamBottleConfigStore itself; the
-   * same gap exists at the REAL per-game launch checkpoint
-   * (launcher.ts's launchEventCallback), which checkWineBeforeLaunch's
-   * generic appName-keyed self-heal can never reach. Exported so launcher.ts
-   * can call this immediately after a successful checkWineBeforeLaunch for a
-   * Steam bottle-eligible game, mirroring provisionBottle's own pattern —
-   * without this, a self-healed wine correction is silently dropped and every
-   * subsequent dispatchToBottledSteam() call (install/launch/uninstall) keeps
-   * reading the SAME broken wineVersion via getSteamBottleSettings().
-   */
-  function persistBottleWineVersion(wineVersion: WineInstallation): void {
-    // 34.13 review A-21: this seam stays PERMISSIVE by an existing, recorded
-    // decision (review B-WR-08) — `launcher.ts`'s checkWineBeforeLaunch
-    // self-heal is a legitimate producer of a non-CrossOver value here, so
-    // rejecting outright would break the very recovery path this function
-    // exists to serve. The accumulation is instead made DIAGNOSABLE here and
-    // self-healing in getSteamBottleSettings() above, which now persists its
-    // own CrossOver correction once rather than leaving every other reader of
-    // this key (notably getSteamBottleEligibilityVerdict, which reads the store
-    // directly and deliberately) to re-derive it or not at all.
-    if (wineVersion.type !== 'crossover') {
-      logWarning(
-        `Steam: persisting a non-CrossOver engine (type "${wineVersion.type}") for the Steam bottle — D-08's lifecycle is CrossOver-only, so getSteamBottleSettings() will correct and re-persist this on the next read`,
-        LogPrefix.Steam
-      )
-    }
-    configStore().set('wineVersion', wineVersion)
-  }
-
-  /**
    * D-UAT-24-06 gap closure (24-15) — GENERALIZED (debug/steam-bottle-
    * uninstall-reverts): resolves CrossOver's OWN wine binary — derived from
    * the resolved CrossOver bin dir (sibling `wine` binary, exactly the
@@ -451,7 +416,6 @@ export function createSteamBottle(deps: SteamBottleDeps) {
     isSteamBottleProvisioned,
     isBottleReady,
     getSteamBottleSettings,
-    persistBottleWineVersion,
     resolveCrossoverWine
   }
 }
