@@ -70,8 +70,13 @@ const FAMILIES: [&str; 25] = [
 /// `bottle-remove-sibling-untouched` (7, a sibling bottle untouched) and `builtin-engine-selection` (10, the
 /// built-in engine's selection, 87 56b-1).
 ///
+/// Each of the three bottled tags is a 96.4 bottled live item (ROADMAP 96.4 SC3, 96.3 OD-C), floored at the count
+/// the bottled families hold when 96.3 closed: `bottled-relaunch` (2, the bottled launch cases a relaunch maps to),
+/// `bottled-setup-reuse` (2, the Setup short-circuit and the payload a second setup reuses) and `bottled-stop` (3,
+/// Stop per OD-B). A floor of 0 would mean a recorder lost its tag; that is a defect to fix, not a floor to lower.
+///
 /// Raising a number is deliberate: a count measured today is a floor only once it is written here.
-const TAG_FLOOR: [(&str, usize); 13] = [
+const TAG_FLOOR: [(&str, usize); 16] = [
     ("verify-clean-repaired", 2),
     ("verified-reinstall", 4),
     ("stop-mid-install", 1),
@@ -85,6 +90,9 @@ const TAG_FLOOR: [(&str, usize); 13] = [
     ("bottle-reuse", 1),
     ("bottle-remove-sibling-untouched", 7),
     ("builtin-engine-selection", 10),
+    ("bottled-relaunch", 2),
+    ("bottled-setup-reuse", 2),
+    ("bottled-stop", 3),
 ];
 
 /// One problem per floored tag the census holds too few cases of. A tag the census does not list counts as
