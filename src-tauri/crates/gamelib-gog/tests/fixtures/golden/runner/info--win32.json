@@ -1,0 +1,76 @@
+{
+  "family": "runner",
+  "case": "info--win32",
+  "platform": "win32",
+  "entry": "GOGLibraryManager.getInstallInfo",
+  "input": {
+    "args": {
+      "appName": "1000000001",
+      "installPlatform": "windows"
+    },
+    "seed": {
+      "loggedIn": true,
+      "library": "known"
+    }
+  },
+  "reply": [
+    {
+      "source": "synthetic",
+      "chunks": [],
+      "exit": {
+        "code": 0,
+        "signal": null
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "--auth-config-path",
+        "<HOME>/Library/Application Support/GameLib/gog_store/auth.json",
+        "info",
+        "1000000001",
+        "--os",
+        "windows"
+      ],
+      "runner": {
+        "name": "gog",
+        "bin": "gogdl.exe",
+        "dir": "<BIN>/<ARCH>/win32",
+        "logPrefix": "Gog"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "gog"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "env": [
+        [
+          "GOGDL_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "logMessagePrefix": "Getting game metadata",
+      "abortId": "1000000001"
+    }
+  ],
+  "delivered": [
+    []
+  ],
+  "result": {
+    "returned": null,
+    "execResults": [
+      {
+        "stdout": "",
+        "stderr": "",
+        "fullCommand": "<REDACTED_BY_RUST>"
+      }
+    ]
+  },
+  "rust": []
+}

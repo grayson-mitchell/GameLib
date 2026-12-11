@@ -4,13 +4,14 @@
   "platform": "darwin",
   "entry": "GOGLibraryManager.getInstallInfo",
   "input": {
-    "appName": "1000000001",
-    "installPlatform": "osx",
-    "loggedIn": true,
-    "online": true,
-    "library": [
-      "1000000001"
-    ]
+    "args": {
+      "appName": "1000000001",
+      "installPlatform": "osx"
+    },
+    "seed": {
+      "loggedIn": true,
+      "library": "known"
+    }
   },
   "reply": [
     {

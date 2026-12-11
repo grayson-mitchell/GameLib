@@ -1,0 +1,162 @@
+{
+  "family": "runner",
+  "case": "download--darwin",
+  "platform": "darwin",
+  "entry": "GOGGame.install",
+  "input": {
+    "args": {
+      "appName": "1000000001",
+      "path": "<HOME>/Games",
+      "platformToInstall": "Mac",
+      "installLanguage": "en-US"
+    },
+    "seed": {
+      "library": "known"
+    }
+  },
+  "reply": [
+    {
+      "source": "synthetic",
+      "chunks": [
+        {
+          "pipe": "stdout",
+          "text": "{\"access_token\":\"<TOKEN>\",\"expires_in\":3600,\"token_type\":\"bearer\",\"scope\":\"\",\"session_id\":\"<TOKEN>\",\"refresh_token\":\"<TOKEN>\",\"user_id\":\"<USER_ID>\",\"loginType\":0}\n"
+        }
+      ],
+      "exit": {
+        "code": 0,
+        "signal": null
+      }
+    },
+    {
+      "source": "synthetic",
+      "chunks": [
+        {
+          "pipe": "stderr",
+          "text": "synthetic gogdl line\n"
+        }
+      ],
+      "exit": {
+        "code": 1,
+        "signal": null
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "--auth-config-path",
+        "<HOME>/Library/Application Support/GameLib/gog_store/auth.json",
+        "auth"
+      ],
+      "runner": {
+        "name": "gog",
+        "bin": "gogdl",
+        "dir": "<BIN>/<ARCH>/darwin/gogdl",
+        "logPrefix": "Gog"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "gog"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "streamId": "<STREAM>",
+      "observe": true,
+      "env": [
+        [
+          "GOGDL_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "logSanitizer": "gogAuth",
+      "abortId": "gogdl-get-credentials",
+      "skipErrorHandler": true
+    },
+    {
+      "commandParts": [
+        "--auth-config-path",
+        "<HOME>/Library/Application Support/GameLib/gog_store/auth.json",
+        "download",
+        "1000000001",
+        "--platform",
+        "osx",
+        "--path",
+        "<HOME>/Games",
+        "--support",
+        "<CONFIG>/heroic_gogdl/gog-support/1000000001",
+        "--skip-dlcs",
+        "--lang",
+        "en-US"
+      ],
+      "runner": {
+        "name": "gog",
+        "bin": "gogdl",
+        "dir": "<BIN>/<ARCH>/darwin/gogdl",
+        "logPrefix": "Gog"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "game",
+            "appName": "1000000001",
+            "runner": "gog",
+            "type": "install"
+          },
+          "disabled": false,
+          "rotate": true
+        },
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "gog"
+          },
+          "disabled": false,
+          "rotate": false
+        }
+      ],
+      "streamId": "<STREAM>",
+      "observe": true,
+      "env": [
+        [
+          "GOGDL_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "logMessagePrefix": "Installing 1000000001",
+      "abortId": "1000000001"
+    }
+  ],
+  "delivered": [
+    [
+      "{\"access_token\":\"<TOKEN>\",\"expires_in\":3600,\"token_type\":\"bearer\",\"scope\":\"\",\"session_id\":\"<TOKEN>\",\"refresh_token\":\"<TOKEN>\",\"user_id\":\"<USER_ID>\",\"loginType\":0}\n"
+    ],
+    [
+      "synthetic gogdl line\n"
+    ]
+  ],
+  "result": {
+    "returned": {
+      "status": "error",
+      "error": "Process exited with code 1"
+    },
+    "execResults": [
+      {
+        "stdout": "{\"access_token\":\"<TOKEN>\",\"expires_in\":3600,\"token_type\":\"bearer\",\"scope\":\"\",\"session_id\":\"<TOKEN>\",\"refresh_token\":\"<TOKEN>\",\"user_id\":\"<USER_ID>\",\"loginType\":0}",
+        "stderr": "",
+        "fullCommand": "<REDACTED_BY_RUST>"
+      },
+      {
+        "stdout": "",
+        "stderr": "Process exited with code 1",
+        "fullCommand": "<REDACTED_BY_RUST>",
+        "error": "Process exited with code 1"
+      }
+    ]
+  },
+  "rust": []
+}
