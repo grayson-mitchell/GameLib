@@ -723,3 +723,63 @@ describe('steam launch port complete: the 96.2 row census (96.2-23, D-03)', () =
     expect(phase962Rows(planted)).not.toBe(0)
   })
 })
+
+/**
+ * 96.3-19 (D-03, the 96.2-23 shape): the 96.3 row census. Sub-phase 96.3 is complete: it deleted the bottled launch,
+ * monitor, setup, uninstall, install terminal and sweep TypeScript (the two `deletedBy: 96.3` rows went in 96.3-15), and
+ * `bottle.ts` is now a pure-read twin whose surviving rows are dated by their last caller. So no real schedule row is
+ * still `deletedBy: 96.3`; a row whose caller outlives 96.3 carries the sub-phase that deletes it (96.4, 97 or 98). No
+ * planted fixture is needed: no census file plants a `deletedBy: 96.3` literal for a detector self-test, so every file
+ * allows zero. A row literal is a line `deletedBy: 96.3` on its own (an inline `row({ deletedBy: 96.3 })` is not one,
+ * nor is `deletedBy: 96.30` or `deletedBy: 96.31`).
+ */
+const PHASE_963_ROW = /^\s+deletedBy: 96\.3,?\s*$/gm
+
+/** The 96.3 row literals in a schedule's text. */
+function phase963Rows(text: string): number {
+  return (text.match(PHASE_963_ROW) ?? []).length
+}
+
+describe('steam launch port complete: the 96.3 row census (96.3-19, D-03)', () => {
+  const texts = ROW_CENSUS_FILES.map((f) => ({
+    f,
+    text: readFileSync(join(ROOT, f), 'utf8')
+  }))
+
+  it('anti-vacuity: every census file is read and holds rows', () => {
+    assertAtOrAboveFloor('row census files', texts.length, 7)
+    for (const { f, text } of texts) {
+      expect({ f, rows: /^\s+deletedBy: \d/m.test(text) }).toEqual({
+        f,
+        rows: true
+      })
+    }
+  })
+
+  it('no real schedule row is deleted by 96.3: every census file holds none', () => {
+    expect(
+      texts.map(({ f, text }) => ({ f, rows: phase963Rows(text) }))
+    ).toEqual(texts.map(({ f }) => ({ f, rows: 0 })))
+  })
+
+  it('self-test: a planted 96.3 row literal is counted, 96.30, 96.31, 96 and an inline row are not, and a planted extra row is caught', () => {
+    expect(
+      phase963Rows("  {\n    name: 'x',\n    deletedBy: 96.3\n  },\n")
+    ).toBe(1)
+    expect(phase963Rows('    deletedBy: 96.3,\n')).toBe(1)
+    expect(phase963Rows('    deletedBy: 96.30,\n    deletedBy: 96.31\n')).toBe(
+      0
+    )
+    expect(phase963Rows('    deletedBy: 96,\n    deletedBy: 96\n')).toBe(0)
+    expect(
+      phase963Rows('[row({ deletedBy: 96.3 }), row({ deletedBy: 96.4 })]')
+    ).toBe(0)
+    const services = texts.find((t) =>
+      t.f.endsWith('steamServicesShimSchedule.test.ts')
+    )
+    const real = services?.text ?? ''
+    const planted = `${real}\n  {\n    name: 'late',\n    deletedBy: 96.3\n  },\n`
+    expect(phase963Rows(planted)).toBe(phase963Rows(real) + 1)
+    expect(phase963Rows(planted)).not.toBe(0)
+  })
+})
