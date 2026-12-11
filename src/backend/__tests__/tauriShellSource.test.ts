@@ -579,8 +579,9 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // Phase 91.1 plans 21-23 (2026-12-09): 261 -> 278, the seventeen thin-stub channels (the eight read ops, apply_mac_arch, force_uninstall and the six long ops of the thin stub, plus extra_info).
     // Phase 91.2 plan 09 (2026-12-10): 278 -> 279, legendary_default_save_path (the save-sync dialog's Epic default path).
     // Phase 91.2 plan 10 (2026-12-10): 279 -> 281, legendary_clear_cache and legendary_cleanup (the Epic cache clear and `legendary cleanup`).
+    // 96.3-12 (2026-12-12): 285 -> 286, steambridge_remove_all_copies.
     // Merge of main into phase/95 (2026-12-11): 256 + 4 (Phase 95-96.2) + 25 (Phase 91.1-91.2) = 285.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(285)
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(286)
     expect(router).not.toContain('_ =>')
   })
 
@@ -997,6 +998,15 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // not-ready answer and the not-macos answer, and `gamelib-steambridge`'s uninstall tests hold the entry rules, the single
       // flight, the reply mapping and the observe. NOT ATTEMPTED here: a live rustInvoke round trip (no TS caller until 95.3-15).
       'steambridge_uninstall',
+      // 96.3-12: the remove-all-copies sweep of one Steam title: the safety pre-check and the removal of each copy, the app's own
+      // per-game bridge bottle through the engine's guarded op, and the owner's one closing observe. PROVEN: `golden_remove_all_copies`
+      // replays all 13 recorded remove_all_copies cases through `ops::dispatch` (the ordered steampoll, safety, engine and observe
+      // calls and the `{ removed, refused, error? }` tally), `gamelib-steambridge`'s `maintenance::remove_all` tests hold the strict
+      // decode, the bounds, the unresolved-root refusal, the unplaceable-copy refusal, the own-bottle-only rule, the shared flight and
+      // the not-ready and shutting-down words, and `steambridge_dispatch::tests` drives the arm's generated and strict decodes and the
+      // answers over the shell's boot contexts. NOT ATTEMPTED here: a live rustInvoke round trip (the TS handler that gathers the
+      // facts is this plan's `steamRemoveAllCopies` registration; a live sweep is the operator's).
+      'steambridge_remove_all_copies',
       // 95.3-10: the bridge update and verify. PROVEN: `golden_update` replays every recorded update_flow case and `golden_verify`
       // every verify_flow case through `ops::dispatch` (the ordered depot, library and follow-up calls and the answer the TS driver
       // maps), `steambridge_dispatch::tests` drives each arm's generated and strict decodes (a planted bottle, both or neither of

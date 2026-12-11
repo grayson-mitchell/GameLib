@@ -59,9 +59,14 @@
  *   - `setSteamBridgeUserRoute` -> `handleSetSteamBridgeUserRoute(args[0])`
  *     (`bridge/bridgeInstallForm.ts`, moved out of `installFormIpc.ts` by 90.2-25), Phase 51 Plan 13, D-51-10/11: persists the
  *     user's own bridge/bottle override and/or notice acknowledgement.
- *   - `steamRemoveAllCopies` -> `removeAllSteamInstallCopies(appName)`,
- *     quick-260821-le0 Task 3 — sweeps every recorded install root for a
- *     Steam title in one action, same shared-seam pattern as the pair above.
+ *   - `steamRemoveAllCopies` -> `sweepSteamInstallCopies(deps, appName)`
+ *     (`steam/sweepInstallCopies.ts`), quick-260821-le0 Task 3 — sweeps every
+ *     recorded install root for a Steam title in one action. Phase 96.3
+ *     (96.3-12, PD-06): the sweep runs in Rust (`steambridge_remove_all_copies`);
+ *     this handler stays because a native channel cannot read the other
+ *     stores' known installs, the protected roots or the bottle settings. It
+ *     gathers those facts and makes the one Rust call; it moves native with
+ *     its facts gatherers in 98.
  *
  * Guided Steam-client install pair (Phase 34.4 Plan 02, REQ-34.4-04,
  * `deps.ipc.handle`, `main.ts:958-961`):
@@ -108,7 +113,7 @@ import {
 } from '../services/managerDeps'
 import { getSteamInstallSize } from '../storeManagers/steam/gameRequirements'
 import { handleSetSteamBridgeUserRoute } from '../storeManagers/steam/bridge/bridgeInstallForm'
-import { removeAllSteamInstallCopies } from '../storeManagers/steam/uninstallBottle'
+import { sweepSteamInstallCopies } from '../storeManagers/steam/sweepInstallCopies'
 
 /**
  * Registers the QR-login trio, the credential/SteamGuard/TOTP login trio,
@@ -157,11 +162,12 @@ export function registerSteamAuthFlows(deps: SteamAuthFlowDeps): void {
   )
 
   // quick-260821-le0 (Task 3): sweeps every recorded install root for a
-  // Steam title in one action. Mirrored on the Electron runtime (main.ts).
+  // Steam title in one action. Phase 96.3 (96.3-12, PD-06): Rust runs the sweep; this handler gathers the removal facts only
+  // the TS holds (other stores' known installs, protected roots, the poll roots) and makes the one call.
   deps.ipc.handle(
     'steamRemoveAllCopies',
     async (_event: unknown, ...args: unknown[]) => {
-      return removeAllSteamInstallCopies(managerDeps(), args[0])
+      return sweepSteamInstallCopies(managerDeps(), args[0])
     }
   )
 }

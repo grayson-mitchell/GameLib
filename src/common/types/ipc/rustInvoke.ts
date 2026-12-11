@@ -90,6 +90,7 @@ import {
   RUST_STEAMBRIDGE_PLACE_SHIM,
   RUST_STEAMBRIDGE_PLAY_HERE,
   RUST_STEAMBRIDGE_REDIST_INSTALL,
+  RUST_STEAMBRIDGE_REMOVE_ALL_COPIES,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_STEAMBRIDGE_SESSION_PHASE,
   RUST_STEAMBRIDGE_SESSION_STOP,
@@ -1596,6 +1597,24 @@ export const rustInvokeArgs = {
         allowLogon: z.boolean().optional(),
         wineserverBinDir: steamsvcText(4096)
           .optional()
+          .meta({ 'x-secret': true })
+      })
+      .strict()
+  ]),
+  // Phase 96.3 (96.3-12): the remove-all-copies sweep. `appName` is bounded text, not a digit pattern: a non-numeric one
+  // answers `{ removed: 0, refused: 0, error: 'invalid appId' }` from the crate and calls nothing. The bottle is never an
+  // argument (the engine derives `GameLibSteamBridge-<appId>`), so `.strict()` refuses one. `removal` is the bridge
+  // uninstall's own opaque guard facts (strict in the crate); `observe` holds the poll roots every copy's ops use (a
+  // `bottle` or `bridge` root of `null` refuses that copy) and `bridgeAuthoritative` for the closing observe. Both can hold
+  // paths, so both are `x-secret`.
+  [RUST_STEAMBRIDGE_REMOVE_ALL_COPIES]: z.tuple([
+    z
+      .object({
+        appName: steamsvcText(64),
+        removal: steaminstallOpaque('removal'),
+        observe: z
+          .object({ roots: pollRoots, bridgeAuthoritative: z.boolean() })
+          .strict()
           .meta({ 'x-secret': true })
       })
       .strict()

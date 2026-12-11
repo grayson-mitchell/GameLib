@@ -105,6 +105,7 @@ import {
   RUST_STEAMBRIDGE_LAUNCH,
   RUST_STEAMBRIDGE_PLACE_SHIM,
   RUST_STEAMBRIDGE_REDIST_INSTALL,
+  RUST_STEAMBRIDGE_REMOVE_ALL_COPIES,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_STEAMBRIDGE_UNINSTALL,
   RUST_STEAMBRIDGE_UPDATE,
@@ -390,6 +391,13 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  * op answers at the spawn, never when the game ends. Not a dialog channel. `steambridge_session_stop` and
  * `steambridge_session_phase` stay on the default ceiling: a stop is a capped bottle stop and a helper stop, the phase a
  * registry read.
+ *
+ * Forty-third (Phase 96.3, 96.3-12): `steambridge_remove_all_copies` sweeps every install copy a Steam title has, one after
+ * another: the native Steam folder, the shared bottle's copy and the title's own per-game bridge bottle, each a guarded
+ * recursive delete whose duration scales with the install tree, not a clock. The TS sweep it replaces had no timeout, and a
+ * finite ceiling would answer `sweep failed` to the renderer while Rust carried on deleting. The op holds a shutdown
+ * registrant and takes the app's uninstall flight (a second sweep or uninstall of the same app answers `:busy`), so a quit
+ * ends it and none outlives the sidecar. Not a dialog channel.
  */
 const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_DIALOG_OPEN,
@@ -440,6 +448,7 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_LAUNCH,
   RUST_STEAMBRIDGE_REDIST_INSTALL,
+  RUST_STEAMBRIDGE_REMOVE_ALL_COPIES,
   RUST_STEAMBRIDGE_UPDATE,
   RUST_STEAMBRIDGE_VERIFY,
   RUST_STEAMLAUNCH_PLAY,

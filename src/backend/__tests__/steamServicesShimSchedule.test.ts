@@ -470,12 +470,15 @@ const SCHEDULE: readonly ScheduleRow[] = [
     usedBy: [`${STEAM_DIR}/bridgeMaintenanceDriver.ts`],
     deletedBy: 96.4
   },
+  // 96.3-12: the steamRemoveAllCopies sweep runs in Rust (steambridge_remove_all_copies); the sidecar handler is a thin
+  // facts-gathering call to it (sweepInstallCopies.ts), so the TS sweep has no caller left and its file goes in 96.3-17.
   {
     shape: 'survivor',
     name: 'removeAllSteamInstallCopies',
     file: `${STEAM_DIR}/uninstallBottle.ts`,
-    why: 'the steamRemoveAllCopies sweep, relocated unchanged out of removeAllCopies.ts; its sweep removes the per-game bridge bottle through bridgeBottleLifecycle.ts (96), so it stays sidecar-registered until 96',
-    usedBy: ['src/backend/sidecar/steamAuthFlowRegistration.ts'],
+    why: "the retired TS sweep, relocated unchanged out of removeAllCopies.ts. Rust's steambridge_remove_all_copies runs the sweep since 96.3-12 (the steamRemoveAllCopies handler gathers the facts and calls it), so no production file calls it; its file goes in 96.3-17",
+    usedBy: [],
+    lastCallerDeletedIn: '96.3-12',
     deletedBy: 96.4
   },
   // 90-16 (P-01, D-07): the session shim layer. Each deletedBy is the phase of the row's LAST TS caller, read at HEAD.
@@ -927,6 +930,25 @@ const SCHEDULE: readonly ScheduleRow[] = [
       `${STEAM_DIR}/bridgeMaintenanceDriver.ts`
     ],
     deletedBy: 96.4
+  },
+  // 96.3-12: the remove-all-copies sweep's shim and narrower. Their one caller is the steamRemoveAllCopies handler's body
+  // (sweepInstallCopies.ts), a thin facts-gathering call: a native channel cannot read the other stores' known installs, the
+  // protected roots or the bottle settings, so it moves native with those gatherers in 98 (PD-06).
+  {
+    shape: 'shim',
+    name: 'steambridgeRemoveAllCopies',
+    file: `${SESSION_DIR}/bridgeShims.ts`,
+    channel: 'RUST_STEAMBRIDGE_REMOVE_ALL_COPIES',
+    why: "sweeps every install copy of one Steam title in Rust (the safety pre-check, the copy removal, the app's own per-game bottle and the owner's one observation), with the removal facts and the poll roots the TS gathered; the steamRemoveAllCopies handler body in sweepInstallCopies.ts calls it until 98 moves its facts gatherer (collectKnownInstalls, protectedRootsFor) into Rust",
+    deletedBy: 98
+  },
+  {
+    shape: 'survivor',
+    name: 'parseRemoveAllCopiesReply',
+    file: `${SESSION_DIR}/bridgeReplies.ts`,
+    why: "narrows steambridge_remove_all_copies to { removed, refused, error? } with the sweep's two error words, failing closed to a zero tally with sweep failed so an unreadable answer is never a clean sweep; the steamRemoveAllCopies handler body (sweepInstallCopies.ts) reads it until 98",
+    usedBy: [`${STEAM_DIR}/sweepInstallCopies.ts`],
+    deletedBy: 98
   },
   // 95.3-14: the bridge maintenance ops' shims and narrowers. Their one caller is the TS maintenance driver
   // (bridgeMaintenanceDriver.ts), wired by 95.3-15 (uninstall), 95.3-16 (verify) and 95.3-17 (update); 96 deletes the

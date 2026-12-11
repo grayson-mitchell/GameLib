@@ -1049,6 +1049,9 @@ export const RUST_STEAMBRIDGE_PLAY_HERE = 'steambridge_play_here' as const
 /** Rust-side channel name: `steambridge_redist_install`. Runs a game's shared redistributable pass in its own per-game bridge bottle (95.1-07 puts the op on the wire with its entry rules and the settled fast path; the download and the installers follow in 95.1-12). Args `{ appId, bottleSettings, allowLogon?, wineserverBinDir? }`; `bottleSettings.wineCrossoverBottle` must be the bottle `bridge_bottle_name_for(appId)` names, so the shared bottle can never be addressed. Answers `{ status: 'settled' | 'unsettled' | 'offline' | 'skipped' | 'cancelled', installed: string[], failed: string[] }`. Off macOS it answers `skipped` and touches nothing. Cancellable by app id through `steaminstall_cancel` and by quit. Unbounded ceiling: several 300 s installers plus a download outlast the long one. */
 export const RUST_STEAMBRIDGE_REDIST_INSTALL =
   'steambridge_redist_install' as const
+/** Rust-side channel name: `steambridge_remove_all_copies`. The remove-all-copies sweep of one Steam title (96.3-12): enumerates every install copy the app has (the native Steam folder, the shared GameLibSteam bottle and its own per-game bridge bottle), then for each, in order, the safety pre-check over the TS-gathered facts, the copy's removal and, for a bridge copy that names this app's own `GameLibSteamBridge-<appId>`, that bottle through the engine's guarded removal, and ends with the owner's one `uninstall_observe` on `native`. One copy refusing or failing never stops the others. Args `{ appName, removal, observe }`: `removal` is the guard facts (`knownInstalls`, `selfKey`, `protectedRoots`, `protectedNames`; `knownInstalls: null` stays unknown and the safety check refuses on it), `observe` is `{ roots, bridgeAuthoritative }` with the poll roots every copy's ops use (a `bottle` or `bridge` copy whose root is `null` is refused); the bottle is never an argument. Answers `{ removed, refused, error? }`: a non-numeric `appName` answers `error: 'invalid appId'` and calls nothing, a failed closing observe answers the counts so far with `error: 'sweep failed'`. A bridge bottle the engine refuses is left in place and the copy still counts removed. A sweep takes the app's uninstall flight: beside an uninstall or sweep of the same app it answers `steambridge_uninstall:busy`. Not macOS-only: a native copy is swept on every platform. Unbounded ceiling: a sweep deletes whole install folders in turn (Rust bounds each step). */
+export const RUST_STEAMBRIDGE_REMOVE_ALL_COPIES =
+  'steambridge_remove_all_copies' as const
 /** Rust-side channel name: `steambridge_resolve_launch_exe`. A bridge title's Windows launch executable from the stored `.bridge.launchTarget` under its bridge bottle. Args `{ appId, offline }`; answers `{ exe: string | null }`. A stored-target read, else an anonymous PICS read then an open-session PICS read (25 s each, never a new logon). Long ceiling. */
 export const RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE =
   'steambridge_resolve_launch_exe' as const
@@ -2401,6 +2404,7 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMBRIDGE_PLACE_SHIM,
   RUST_STEAMBRIDGE_PLAY_HERE,
   RUST_STEAMBRIDGE_REDIST_INSTALL,
+  RUST_STEAMBRIDGE_REMOVE_ALL_COPIES,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_STEAMBRIDGE_SESSION_PHASE,
   RUST_STEAMBRIDGE_SESSION_STOP,
@@ -2687,6 +2691,7 @@ export const RUST_STEAMBRIDGE_CHANNELS = [
   RUST_STEAMBRIDGE_PLACE_SHIM,
   RUST_STEAMBRIDGE_PLAY_HERE,
   RUST_STEAMBRIDGE_REDIST_INSTALL,
+  RUST_STEAMBRIDGE_REMOVE_ALL_COPIES,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_STEAMBRIDGE_SESSION_PHASE,
   RUST_STEAMBRIDGE_SESSION_STOP,

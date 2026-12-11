@@ -46,6 +46,7 @@ import {
   RUST_STEAMBRIDGE_PLACE_SHIM,
   RUST_STEAMBRIDGE_PLAY_HERE,
   RUST_STEAMBRIDGE_REDIST_INSTALL,
+  RUST_STEAMBRIDGE_REMOVE_ALL_COPIES,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_STEAMBRIDGE_SESSION_PHASE,
   RUST_STEAMBRIDGE_SESSION_STOP,
@@ -226,8 +227,9 @@ describe('rustInvokeArgs', () => {
     // Phase 91.1 plan 23, long ops: 272 -> 278, repair, uninstall, move_install, import, sync_saves and change_install_path.
     // Phase 91.2 plan 09 (2026-12-10): 278 -> 279, legendary_default_save_path (the save-sync dialog's Epic default path).
     // Phase 91.2 plan 10 (2026-12-10): 279 -> 281, legendary_clear_cache and legendary_cleanup (the Epic cache clear and `legendary cleanup`).
+    // 96.3-12 (2026-12-12): 285 -> 286, steambridge_remove_all_copies.
     // Merge of main into phase/95 (2026-12-11): 256 + 4 (Phase 95-96.2) + 25 (Phase 91.1-91.2) = 285.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(285)
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(286)
   })
 
   it('parses the store-embed wire fixtures', () => {
@@ -2160,6 +2162,160 @@ describe('rustInvokeArgs', () => {
           [{ appId: '9'.repeat(65) }],
           [{ appId: '206060', extra: 1 }],
           [{ appId: '206060' }, {}]
+        ]
+      ],
+      [
+        RUST_STEAMBRIDGE_REMOVE_ALL_COPIES,
+        [
+          [
+            {
+              appName: '1000000',
+              removal: {
+                knownInstalls: [{ key: 'gog:x', path: '/Games/X' }],
+                selfKey: 'steam:1000000',
+                protectedRoots: ['/home/u'],
+                protectedNames: []
+              },
+              observe: {
+                roots: { steamRoot: '/steam' },
+                bridgeAuthoritative: false
+              }
+            }
+          ],
+          // A root the TS could not resolve is `null`: the crate refuses that copy and sweeps the rest.
+          [
+            {
+              appName: '1000000',
+              removal: {},
+              observe: {
+                roots: {
+                  steamRoot: '/steam',
+                  bottleSteamappsRoot: null,
+                  bridgeSteamappsRoot: '/bridge/steamapps'
+                },
+                bridgeAuthoritative: true
+              }
+            }
+          ],
+          // Looser than the crate: a non-numeric name answers `invalid appId` from the crate and calls nothing.
+          [
+            {
+              appName: 'not-numeric',
+              removal: {},
+              observe: {
+                roots: { steamRoot: '/steam' },
+                bridgeAuthoritative: false
+              }
+            }
+          ]
+        ],
+        [
+          [],
+          [{}],
+          [{ appName: '1000000' }],
+          [{ appName: '1000000', removal: {} }],
+          [
+            {
+              appName: 1000000,
+              removal: {},
+              observe: {
+                roots: { steamRoot: '/steam' },
+                bridgeAuthoritative: false
+              }
+            }
+          ],
+          // The uninstall's own member name is not this channel's.
+          [
+            {
+              appId: '1000000',
+              removal: {},
+              observe: {
+                roots: { steamRoot: '/steam' },
+                bridgeAuthoritative: false
+              }
+            }
+          ],
+          [
+            {
+              appName: '9'.repeat(65),
+              removal: {},
+              observe: {
+                roots: { steamRoot: '/steam' },
+                bridgeAuthoritative: false
+              }
+            }
+          ],
+          // The observe object: roots need a steamRoot, the flag is required and the object is strict.
+          [
+            {
+              appName: '1000000',
+              removal: {},
+              observe: { roots: {}, bridgeAuthoritative: false }
+            }
+          ],
+          [
+            {
+              appName: '1000000',
+              removal: {},
+              observe: { roots: { steamRoot: '/steam' } }
+            }
+          ],
+          [
+            {
+              appName: '1000000',
+              removal: {},
+              observe: {
+                roots: { steamRoot: '/steam' },
+                bridgeAuthoritative: false,
+                source: 'native'
+              }
+            }
+          ],
+          [
+            {
+              appName: '1000000',
+              removal: 'steam:1000000',
+              observe: {
+                roots: { steamRoot: '/steam' },
+                bridgeAuthoritative: false
+              }
+            }
+          ],
+          // The strict object: a planted bottle, by any name, is refused (T-96.3-30).
+          [
+            {
+              appName: '1000000',
+              removal: {},
+              observe: {
+                roots: { steamRoot: '/steam' },
+                bridgeAuthoritative: false
+              },
+              bottle: 'GameLibSteamBridge'
+            }
+          ],
+          [
+            {
+              appName: '1000000',
+              removal: {},
+              observe: {
+                roots: { steamRoot: '/steam' },
+                bridgeAuthoritative: false
+              },
+              bottleName: '../x'
+            }
+          ],
+          // Two arguments: the channel takes exactly one object.
+          [
+            {
+              appName: '1000000',
+              removal: {},
+              observe: {
+                roots: { steamRoot: '/steam' },
+                bridgeAuthoritative: false
+              }
+            },
+            {}
+          ]
         ]
       ],
       [

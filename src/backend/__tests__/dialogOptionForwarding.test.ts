@@ -319,6 +319,10 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // registers with the cancel table, holds a shutdown registrant and runs one op per app id. Not dialog channels.
     'RUST_STEAMBRIDGE_UPDATE',
     'RUST_STEAMBRIDGE_VERIFY',
+    // 96.3-12: steambridge_remove_all_copies sweeps every install copy of a title in turn (a guarded recursive delete each, then
+    // the per-game bottle), so the sweep outlasts the 10-minute long ceiling like the uninstalls it joins; a finite one would
+    // answer 'sweep failed' while Rust carried on. It holds a shutdown registrant and the app's uninstall flight. Not a dialog channel.
+    'RUST_STEAMBRIDGE_REMOVE_ALL_COPIES',
     // Phase 90.2 plan 20 (2026-12-05): steamlaunch_play and steamlaunch_launch_without_steam_once lead or join the one Steam
     // flight; a joiner waits the leader's whole dispatch, as launch_flight_wait does. Each holds a registrant on a sidecar
     // session that EOF cancels. Not dialog channels.
@@ -557,6 +561,9 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     expect(members).toContain('RUST_STEAMBRIDGE_VERIFY')
     expect(longMembers).not.toContain('RUST_STEAMBRIDGE_UPDATE')
     expect(longMembers).not.toContain('RUST_STEAMBRIDGE_VERIFY')
+    // 96.3-12: the sweep deletes every install copy of a title in turn, so it is an unbounded member and not long.
+    expect(members).toContain('RUST_STEAMBRIDGE_REMOVE_ALL_COPIES')
+    expect(longMembers).not.toContain('RUST_STEAMBRIDGE_REMOVE_ALL_COPIES')
     // 96.2-11: the launch runs the helper's Steam wait and the redist installers, so it is an unbounded member and not long.
     expect(members).toContain('RUST_STEAMBRIDGE_LAUNCH')
     expect(longMembers).not.toContain('RUST_STEAMBRIDGE_LAUNCH')

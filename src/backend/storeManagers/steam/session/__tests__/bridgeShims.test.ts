@@ -130,6 +130,29 @@ const CASES: ReadonlyArray<{
     ]
   },
   {
+    name: 'steambridgeRemoveAllCopies',
+    call: (rust) =>
+      shims.steambridgeRemoveAllCopies(rust, {
+        appName: '200510',
+        removal: { knownInstalls: [], selfKey: 'steam:200510' },
+        observe: {
+          roots: { steamRoot: '/steam', bridgeSteamappsRoot: null },
+          bridgeAuthoritative: false
+        }
+      }),
+    channel: 'steambridge_remove_all_copies',
+    args: [
+      {
+        appName: '200510',
+        removal: { knownInstalls: [], selfKey: 'steam:200510' },
+        observe: {
+          roots: { steamRoot: '/steam', bridgeSteamappsRoot: null },
+          bridgeAuthoritative: false
+        }
+      }
+    ]
+  },
+  {
     name: 'steambridgeUpdate',
     call: (rust) =>
       shims.steambridgeUpdate(rust, {
@@ -338,6 +361,7 @@ describe('parseResolveLaunchExeReply (95-01)', () => {
       'parseOtherSessionReply',
       'parsePlaceShimReply',
       'parsePlayHereReply',
+      'parseRemoveAllCopiesReply',
       'parseResolveLaunchExeReply',
       'parseSessionPhaseReply',
       'parseSessionStopReply'
@@ -693,6 +717,75 @@ describe('parseBridgeUninstallReply (95.3-14)', () => {
     'fails closed to the generic removal error with one warning on %s',
     (_label, raw) => {
       expect(replies.parseBridgeUninstallReply(raw)).toEqual(failedClosed)
+      expect(warn).toHaveBeenCalledTimes(1)
+    }
+  )
+})
+
+describe('parseRemoveAllCopiesReply (96.3-12)', () => {
+  let warn: jest.SpyInstance
+  beforeEach(() => {
+    warn = jest.spyOn(logger, 'logWarning').mockImplementation(() => undefined)
+  })
+  afterEach(() => {
+    warn.mockRestore()
+  })
+
+  const failedClosed = { removed: 0, refused: 0, error: 'sweep failed' }
+
+  it.each([
+    ['a clean sweep', { removed: 3, refused: 0 }, { removed: 3, refused: 0 }],
+    ['a partial sweep', { removed: 2, refused: 1 }, { removed: 2, refused: 1 }],
+    [
+      'nothing installed',
+      { removed: 0, refused: 0 },
+      { removed: 0, refused: 0 }
+    ],
+    [
+      'a refused app name',
+      { removed: 0, refused: 0, error: 'invalid appId' },
+      { removed: 0, refused: 0, error: 'invalid appId' }
+    ],
+    [
+      'a failed observation with the counts so far',
+      { removed: 2, refused: 0, error: 'sweep failed' },
+      { removed: 2, refused: 0, error: 'sweep failed' }
+    ]
+  ])('passes %s with no warning', (_label, raw, expected) => {
+    expect(replies.parseRemoveAllCopiesReply(raw)).toEqual(expected)
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('drops members it does not know', () => {
+    expect(
+      replies.parseRemoveAllCopiesReply({ removed: 1, refused: 0, extra: 1 })
+    ).toEqual({ removed: 1, refused: 0 })
+  })
+
+  it.each([
+    ['no counts', {}],
+    ['a missing refused count', { removed: 1 }],
+    ['a missing removed count', { refused: 1 }],
+    ['a string count', { removed: '1', refused: 0 }],
+    ['a negative count', { removed: -1, refused: 0 }],
+    ['a fractional count', { removed: 1.5, refused: 0 }],
+    ['an unsafe count', { removed: 2 ** 60, refused: 0 }],
+    ['a NaN count', { removed: Number.NaN, refused: 0 }],
+    [
+      'an error word outside the two',
+      { removed: 1, refused: 0, error: 'nope' }
+    ],
+    ['a non-string error', { removed: 1, refused: 0, error: 7 }],
+    ['a null error', { removed: 1, refused: 0, error: null }],
+    ['an array', [{ removed: 1, refused: 0 }]],
+    ['a bare string', 'swept'],
+    ['null', null],
+    ['undefined', undefined],
+    ['a rejection', new Error('steambridge_uninstall:busy')]
+  ])(
+    'fails closed to a zero tally with sweep failed and one warning on %s',
+    (_label, raw) => {
+      expect(replies.parseRemoveAllCopiesReply(raw)).toEqual(failedClosed)
       expect(warn).toHaveBeenCalledTimes(1)
     }
   )

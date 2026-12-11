@@ -2056,6 +2056,17 @@ pub(crate) fn rpc_steambridge_session_phase(args: &[Value]) -> Result<Value, Str
     run_op("steambridge_session_phase", args)
 }
 
+/// `steambridge_remove_all_copies`: the remove-all-copies sweep of one Steam title (96.3-12). The generated decode runs
+/// first (the shape zod sent); the crate decodes strictly again, then sweeps every install copy in turn (the safety
+/// pre-check over the TS-gathered facts, the copy's removal, the app's own per-game bridge bottle through the engine's
+/// guarded op) and makes the owner's one closing observe. The bottle is never an argument. Answers `{ removed, refused,
+/// error? }`; not macOS-only (a native copy is swept on every platform); a second sweep or uninstall of the same app
+/// answers `steambridge_uninstall:busy`.
+pub(crate) fn rpc_steambridge_remove_all_copies(args: &[Value]) -> Result<Value, String> {
+    SteambridgeRemoveAllCopiesArgs::from_args(args)?;
+    run_op("steambridge_remove_all_copies", args)
+}
+
 /// `steambridge_uninstall`: uninstalls a bridge game (95.3-07). The generated decode runs first (the shape zod
 /// sent); the crate decodes strictly again, runs the app's own per-game bottle removal through the engine's guarded
 /// op (the bottle is never an argument), then, for a removed or absent bottle, the owner's observation. Answers
@@ -2887,6 +2898,101 @@ mod tests {
         assert_eq!(
             rpc_steambridge_uninstall(&[uninstall_call("70")]),
             Err("steambridge_uninstall:not-macos".to_string())
+        );
+        gamelib_steambridge::install::reset_for_test();
+        gamelib_steambridge::maintenance::reset_for_test();
+    }
+
+    fn remove_all_call(app_name: &str) -> Value {
+        json!({
+            "appName": app_name,
+            "removal": {
+                "knownInstalls": null,
+                "selfKey": format!("steam:{app_name}"),
+                "protectedRoots": ["/gamelib-steambridge-test-home"],
+                "protectedNames": []
+            },
+            "observe": {
+                "roots": { "steamRoot": "/gamelib-steambridge-test-home/Steam" },
+                "bridgeAuthoritative": false
+            }
+        })
+    }
+
+    /// 96.3-12: the rpc arm refuses a malformed payload with its refusal word, in both decodes.
+    #[test]
+    fn steambridge_remove_all_copies_decodes_twice_before_it_answers() {
+        let _turn = turn();
+        gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(
+            fictional_home().as_path(),
+            json!({}),
+        )));
+        let bad = "steambridge_remove_all_copies:bad-args".to_string();
+        let with = |key: &str, value: Value| {
+            let mut call = remove_all_call("70");
+            call[key] = value;
+            call
+        };
+        // The generated decode refuses a missing member, a wrong type and a roots object without its steamRoot...
+        assert_eq!(rpc_steambridge_remove_all_copies(&[]), Err(bad.clone()));
+        assert_eq!(
+            rpc_steambridge_remove_all_copies(&[json!({})]),
+            Err(bad.clone())
+        );
+        assert_eq!(
+            rpc_steambridge_remove_all_copies(&[json!({ "appName": "70" })]),
+            Err(bad.clone())
+        );
+        assert_eq!(
+            rpc_steambridge_remove_all_copies(&[with("appName", json!(70))]),
+            Err(bad.clone())
+        );
+        assert_eq!(
+            rpc_steambridge_remove_all_copies(&[with("observe", json!({ "roots": {} }))]),
+            Err(bad.clone())
+        );
+        // ...and the crate's own strict decode refuses a planted bottle, which the generated one tolerates.
+        assert_eq!(
+            rpc_steambridge_remove_all_copies(&[with("bottle", json!("GameLibSteamBridge"))]),
+            Err(bad.clone())
+        );
+        assert_eq!(
+            rpc_steambridge_remove_all_copies(&[with("bottleName", json!("../x"))]),
+            Err(bad)
+        );
+    }
+
+    /// 96.3-12: with the boot contexts installed, the sweep answers `not-ready` while either context is missing, and a
+    /// non-numeric `appName` answers `invalid appId` with nothing called. The sweep is not macOS-only, so the platform
+    /// plays no part: the test never reaches a steampoll op on any host.
+    #[test]
+    fn steambridge_remove_all_copies_answers_over_the_shell_with_the_boot_contexts() {
+        let _turn = turn();
+        gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(
+            fictional_home().as_path(),
+            json!({}),
+        )));
+        gamelib_steambridge::install::reset_for_test();
+        gamelib_steambridge::maintenance::reset_for_test();
+        assert_eq!(
+            rpc_steambridge_remove_all_copies(&[remove_all_call("70")]),
+            Err(gamelib_steambridge::ops::NOT_READY.to_string())
+        );
+        let mut ictx = install_ctx(
+            Arc::new(Silent),
+            Arc::new(Quiet),
+            fictional_home().as_path(),
+        );
+        ictx.platform = "linux";
+        gamelib_steambridge::install::install_for_test(Arc::new(ictx));
+        assert_eq!(
+            rpc_steambridge_remove_all_copies(&[remove_all_call("70")]),
+            Err(gamelib_steambridge::ops::NOT_READY.to_string())
+        );
+        gamelib_steambridge::maintenance::install_for_test(Arc::new(maintenance_ctx()));
+        assert_eq!(
+            rpc_steambridge_remove_all_copies(&[remove_all_call("../70")]),
+            Ok(json!({ "removed": 0, "refused": 0, "error": "invalid appId" }))
         );
         gamelib_steambridge::install::reset_for_test();
         gamelib_steambridge::maintenance::reset_for_test();

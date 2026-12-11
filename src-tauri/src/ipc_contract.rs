@@ -181,6 +181,7 @@ pub(crate) enum RustInvokeChannel {
     SteambridgePlaceShim,
     SteambridgePlayHere,
     SteambridgeRedistInstall,
+    SteambridgeRemoveAllCopies,
     SteambridgeResolveLaunchExe,
     SteambridgeSessionPhase,
     SteambridgeSessionStop,
@@ -470,6 +471,7 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteambridgePlaceShim,
         RustInvokeChannel::SteambridgePlayHere,
         RustInvokeChannel::SteambridgeRedistInstall,
+        RustInvokeChannel::SteambridgeRemoveAllCopies,
         RustInvokeChannel::SteambridgeResolveLaunchExe,
         RustInvokeChannel::SteambridgeSessionPhase,
         RustInvokeChannel::SteambridgeSessionStop,
@@ -759,6 +761,7 @@ impl RustInvokeChannel {
             "steambridge_place_shim" => Some(RustInvokeChannel::SteambridgePlaceShim),
             "steambridge_play_here" => Some(RustInvokeChannel::SteambridgePlayHere),
             "steambridge_redist_install" => Some(RustInvokeChannel::SteambridgeRedistInstall),
+            "steambridge_remove_all_copies" => Some(RustInvokeChannel::SteambridgeRemoveAllCopies),
             "steambridge_resolve_launch_exe" => Some(RustInvokeChannel::SteambridgeResolveLaunchExe),
             "steambridge_session_phase" => Some(RustInvokeChannel::SteambridgeSessionPhase),
             "steambridge_session_stop" => Some(RustInvokeChannel::SteambridgeSessionStop),
@@ -1050,6 +1053,7 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteambridgePlaceShim => "steambridge_place_shim",
             RustInvokeChannel::SteambridgePlayHere => "steambridge_play_here",
             RustInvokeChannel::SteambridgeRedistInstall => "steambridge_redist_install",
+            RustInvokeChannel::SteambridgeRemoveAllCopies => "steambridge_remove_all_copies",
             RustInvokeChannel::SteambridgeResolveLaunchExe => "steambridge_resolve_launch_exe",
             RustInvokeChannel::SteambridgeSessionPhase => "steambridge_session_phase",
             RustInvokeChannel::SteambridgeSessionStop => "steambridge_session_stop",
@@ -4892,6 +4896,50 @@ impl SteambridgeRedistInstallArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "steambridge_redist_install:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "steambridge_redist_install:bad-args".to_string())
+    }
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct SteambridgeRemoveAllCopiesArgs {
+    #[serde(rename = "appName")]
+    pub(crate) app_name: String,
+    pub(crate) removal: Value,
+    pub(crate) observe: SteambridgeRemoveAllCopiesArgsObserve,
+}
+
+impl std::fmt::Debug for SteambridgeRemoveAllCopiesArgs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SteambridgeRemoveAllCopiesArgs")
+            .field("app_name", &self.app_name)
+            .field("removal", &"<redacted>")
+            .field("observe", &"<redacted>")
+            .finish()
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteambridgeRemoveAllCopiesArgsObserveRoots {
+    #[serde(rename = "steamRoot")]
+    pub(crate) steam_root: String,
+    #[serde(rename = "bottleSteamappsRoot")]
+    #[serde(default)]
+    pub(crate) bottle_steamapps_root: Option<String>,
+    #[serde(rename = "bridgeSteamappsRoot")]
+    #[serde(default)]
+    pub(crate) bridge_steamapps_root: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteambridgeRemoveAllCopiesArgsObserve {
+    pub(crate) roots: SteambridgeRemoveAllCopiesArgsObserveRoots,
+    #[serde(rename = "bridgeAuthoritative")]
+    pub(crate) bridge_authoritative: bool,
+}
+
+impl SteambridgeRemoveAllCopiesArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steambridge_remove_all_copies:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steambridge_remove_all_copies:bad-args".to_string())
     }
 }
 

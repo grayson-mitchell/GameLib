@@ -214,6 +214,7 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::SteambridgePlayHere => rpc_steambridge_play_here(args),
         RustInvokeChannel::SteambridgePlaceShim => rpc_steambridge_place_shim(args),
         RustInvokeChannel::SteambridgeRedistInstall => rpc_steambridge_redist_install(args),
+        RustInvokeChannel::SteambridgeRemoveAllCopies => rpc_steambridge_remove_all_copies(args),
         RustInvokeChannel::SteambridgeResolveLaunchExe => rpc_steambridge_resolve_launch_exe(args),
         RustInvokeChannel::SteambridgeSessionPhase => rpc_steambridge_session_phase(args),
         RustInvokeChannel::SteambridgeSessionStop => rpc_steambridge_session_stop(args),

@@ -12,6 +12,7 @@ import {
   RUST_STEAMBRIDGE_OTHER_SESSION,
   RUST_STEAMBRIDGE_PLACE_SHIM,
   RUST_STEAMBRIDGE_PLAY_HERE,
+  RUST_STEAMBRIDGE_REMOVE_ALL_COPIES,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_STEAMBRIDGE_SESSION_PHASE,
   RUST_STEAMBRIDGE_SESSION_STOP,
@@ -171,6 +172,23 @@ export async function steambridgeUninstall(
   args: OpArgs<typeof RUST_STEAMBRIDGE_UNINSTALL>
 ): Promise<unknown> {
   return rust.requestRustInvoke(RUST_STEAMBRIDGE_UNINSTALL, [args])
+}
+
+/**
+ * Sweeps every install copy of one Steam title in Rust (96.3-12; `steambridge_remove_all_copies`): for each copy the safety
+ * pre-check over the facts the TS gathered, the copy's removal and, for a bridge copy, the app's own per-game bottle through
+ * the engine's guarded op, then the owner's one observation. `removal` is the guard facts (as `steambridgeUninstall` takes
+ * them) and `observe` the poll roots every copy's ops use with `bridgeAuthoritative`; the bottle is never an argument. Answers
+ * `{ removed, refused, error? }`; `parseRemoveAllCopiesReply` narrows it and fails closed to `sweep failed`. A rejection
+ * propagates (`steambridge_uninstall:busy` is a sweep or uninstall of the same app already running). The run is unbounded (it
+ * deletes whole install folders in turn). The `steamRemoveAllCopies` handler calls it until 98 moves the facts gatherer into
+ * Rust.
+ */
+export async function steambridgeRemoveAllCopies(
+  rust: RustInvokeDeps,
+  args: OpArgs<typeof RUST_STEAMBRIDGE_REMOVE_ALL_COPIES>
+): Promise<unknown> {
+  return rust.requestRustInvoke(RUST_STEAMBRIDGE_REMOVE_ALL_COPIES, [args])
 }
 
 /**
