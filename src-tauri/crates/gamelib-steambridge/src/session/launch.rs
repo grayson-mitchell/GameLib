@@ -1552,47 +1552,28 @@ mod tail_tests {
         clean_up(&ctx, &answer);
         assert!(ctx.registry.generation_of(APP).is_none());
 
-        let mut child = std::process::Command::new("sleep")
-            .arg("30")
-            .spawn()
-            .expect("a stand-in launcher");
-        let stamp = gamelib_proc::probe::start_time(child.id()).expect("the child has a stamp");
+        let mut child = crate::session::stand_in::StandIn::spawn("launch-test-launcher");
+        let stamp = gamelib_proc::probe::start_time(child.pid).expect("the child has a stamp");
         sink(gamelib_proc::kill_tree::StampedPid {
-            pid: child.id(),
+            pid: child.pid,
             stamp,
         });
-        let began = std::time::Instant::now();
-        let ended = loop {
-            if let Some(status) = child.try_wait().expect("waitable") {
-                break Some(status);
-            }
-            if began.elapsed() > std::time::Duration::from_secs(5) {
-                break None;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(20));
-        };
-        if ended.is_none() {
-            let _ = child.kill();
-            let _ = child.wait();
-        }
-        assert!(ended.is_some(), "the orphaned launcher was ended");
+        assert!(
+            child.wait_ended(std::time::Duration::from_secs(5)),
+            "the orphaned launcher was ended"
+        );
 
         // A pid whose stamp is not the recorded one (a reused pid) is never signalled.
-        let mut bystander = std::process::Command::new("sleep")
-            .arg("30")
-            .spawn()
-            .expect("a bystander");
+        let mut bystander = crate::session::stand_in::StandIn::spawn("launch-test-bystander");
         sink(gamelib_proc::kill_tree::StampedPid {
-            pid: bystander.id(),
+            pid: bystander.pid,
             stamp: 1,
         });
         std::thread::sleep(std::time::Duration::from_millis(200));
         assert!(
-            bystander.try_wait().expect("waitable").is_none(),
+            bystander.running(),
             "a pid with another stamp is left alone"
         );
-        let _ = bystander.kill();
-        let _ = bystander.wait();
     }
 
     #[tokio::test]
@@ -1714,7 +1695,13 @@ mod tail_tests {
             settle().await;
         }
         let calls = tail.calls();
-        assert!(!calls.iter().any(|c| c.starts_with("engine ")), "{calls:?}");
+        // The only engine call is the deadline's ledger stop mark (quick 261211-9uv, ported): the launch never marked it running.
+        let engine: Vec<&String> = calls.iter().filter(|c| c.starts_with("engine ")).collect();
+        assert_eq!(
+            engine,
+            ["engine engine_ledger_mark_stopped \"GameLibSteamBridge-206060\""],
+            "{calls:?}"
+        );
         assert!(!calls.iter().any(|c| c.starts_with("spawn")), "{calls:?}");
         assert!(!calls.contains(&"running true".to_string()), "{calls:?}");
         for effect in [

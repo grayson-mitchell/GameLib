@@ -8,7 +8,10 @@
 //!    from it and from nowhere else, 96.2 plan-time decision Q6, never a registry read), then
 //!    - the record's bottle **is the app's own per-game bottle** (`GameLibSteamBridge-<appId>`): the bottle is stopped
 //!      through the 96.1 stop family with the record's facts, a non-`stopped` answer is logged with its status word
-//!      only, the bridge-running flag is cleared and the helper is stopped;
+//!      only, the bridge-running flag is cleared and the helper is stopped; then, unless the bottle stop was refused,
+//!      the engine session ends as every other end of the game does: the engine selection is cleared and the
+//!      running-games ledger marked stopped (quick 261211-9uv, ported from the TypeScript fix). A refused stop leaves
+//!      the game running on that engine, so both stay true;
 //!    - the record's bottle **is not** (a shared bottle holds other games' processes, T-96.2-11): one warn line naming
 //!      the app, no bottle stop and no kill, then the helper is stopped and the flag cleared. The two orders are the
 //!      recorded ones: the TypeScript's flag clear is an asynchronous hop that lands after the stop's first await, so
@@ -33,9 +36,10 @@
 //! token before it takes the record and before every step after it, and stops where a cancelled token finds it: the quit
 //! drain owns what is left. A Stop begun once the app is quitting takes nothing and answers `false`.
 //!
-//! **No engine call is made here.** The bottle and helper stops are the ports' ([`super::ports::BottleControl`],
-//! [`super::ports::HelperControl`]), which answer futures and own their plain OS threads (never `spawn_blocking`, 96.1
-//! CR-01), so this future can run on any thread, runtime or none.
+//! **No engine call runs on this future's thread.** The bottle and helper stops are the ports'
+//! ([`super::ports::BottleControl`], [`super::ports::HelperControl`]), which answer futures and own their plain OS threads
+//! (never `spawn_blocking`, 96.1 CR-01), and the one engine op, the ledger's stop mark, goes through the launch's
+//! `ledger_mark`, which runs it off the runtime the same way, so this future can run on any thread, runtime or none.
 //!
 //! **The quit** ([`exit_stop`], 96.2-13, D-07): GameLib quitting stops every bridged game with it. The exit drain runs
 //! after the global shutdown token is already cancelled, so nothing may be spawned (`gamelib-proc` starts no run once the
@@ -53,6 +57,7 @@ use gamelib_engine::launch::deadline::CancelReason;
 use gamelib_proc::kill_tree::{terminate_stamped_pids, StampedPid};
 use gamelib_steaminstall::bridge_facts::bridge_bottle_name_for;
 
+use super::launch::{ledger_mark, LEDGER_STOPPED_OP};
 use super::monitor::{monitor_phase, stop_all_monitors, stop_monitor};
 use super::SessionCtx;
 use crate::bottle::stop::StopAnswer;
@@ -116,6 +121,20 @@ pub async fn stop_session(ctx: &SessionCtx, app_id: &str) -> StopOutcome {
                 return StopOutcome { stopped: true };
             }
             ctx.helper.stop(app_id).await;
+            // The engine session ends where the game ends (quick 261211-9uv, ported): a Stop cancels the monitor, whose
+            // stop reaction never runs on a cancel, so the selection clear and the ledger stop are this arm's. A refused
+            // bottle stop leaves the game running on that engine, so its selection and ledger entry stay true (marking it
+            // stopped would let a bottle switch run under it).
+            if !matches!(answer, StopAnswer::Refused(_)) {
+                if quitting(ctx) {
+                    return StopOutcome { stopped: true };
+                }
+                ctx.library.clear_selection(app_id).await;
+                if quitting(ctx) {
+                    return StopOutcome { stopped: true };
+                }
+                ledger_mark(ctx, LEDGER_STOPPED_OP, &ended.bottle_name, app_id).await;
+            }
         } else {
             log::warn!(
                 "Steam {app_id}: stop: the session runs in a bottle that is not its own per-game bridge bottle; refusing the bottle-wide wineserver -k (it could kill other games), the game process is not killed"
@@ -209,8 +228,10 @@ mod tests {
     use gamelib_core::process::BoxFuture;
     use gamelib_core::shutdown::Shutdown;
     use gamelib_steaminstall::ports::Frontend;
-    use serde_json::Value;
+    use serde_json::{json, Value};
     use tokio::runtime::Handle;
+
+    use crate::ports::BridgeEngine;
 
     use super::*;
     use crate::bottle::BottleFacts;
@@ -237,6 +258,16 @@ mod tests {
         }
         fn calls(&self) -> Vec<String> {
             self.calls.lock().unwrap().clone()
+        }
+    }
+
+    impl BridgeEngine for Probe {
+        fn op(&self, op: &str, args: Value) -> Result<Value, String> {
+            self.note(format!(
+                "engine {op} {}",
+                args["bottleName"].as_str().unwrap_or("")
+            ));
+            Ok(json!(true))
         }
     }
 
@@ -331,6 +362,7 @@ mod tests {
             SessionCtx::new(Shutdown::new())
                 .with_platform("darwin")
                 .with_frontend(probe.clone())
+                .with_engine(probe.clone())
                 .with_deadline(probe.clone())
                 .with_bottle(probe.clone())
                 .with_helper(probe.clone())
@@ -378,7 +410,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_own_bottle_is_stopped_with_the_records_facts_then_the_flag_the_helper_and_the_monitor(
+    async fn the_own_bottle_is_stopped_with_the_records_facts_then_the_flag_the_helper_the_engine_session_and_the_monitor(
     ) {
         let probe = Probe::new();
         let ctx = ctx_over(&probe);
@@ -389,6 +421,7 @@ mod tests {
 
         let outcome = stop_session(&ctx, "206060").await;
         assert!(outcome.stopped);
+        // quick 261211-9uv (ported): a Stop that ended the game ends its engine session too, once.
         assert_eq!(
             probe.calls(),
             vec![
@@ -396,6 +429,8 @@ mod tests {
                 "bottle-stop 206060",
                 "running 206060 false",
                 "helper-stop 206060",
+                "selection-clear 206060",
+                "engine engine_ledger_mark_stopped GameLibSteamBridge-206060",
                 "frame gameStatusUpdate \"done\"",
             ]
         );

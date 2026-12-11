@@ -244,6 +244,7 @@
           "rust steambridge_helper_stop",
           "launch record cleared",
           "rust engine_selection_clear",
+          "rust engine_ledger_mark_stopped",
           "rust steamlib_bridge_running",
           "frame gameStatusUpdate done",
           "toast",
@@ -335,6 +336,16 @@
           "channel": "engine_selection_clear",
           "args": [
             {
+              "key": "206060"
+            }
+          ],
+          "reply": null
+        },
+        {
+          "channel": "engine_ledger_mark_stopped",
+          "args": [
+            {
+              "bottleName": "GameLibSteamBridge-206060",
               "key": "206060"
             }
           ],

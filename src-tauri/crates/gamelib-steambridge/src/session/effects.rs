@@ -11,7 +11,7 @@
 //!    the session record kept (96.2 plan-time decision Q6; the registry is cleared after, never read before),
 //! 3. stop the helper,
 //! 4. clear the session record,
-//! 5. clear the engine selection,
+//! 5. clear the engine selection and mark the running-games ledger stopped (quick 261211-9uv, ported),
 //! 6. clear the bridge-running flag (only when this fire cleared the record),
 //! 7. send `gameStatusUpdate done`,
 //! 8. show the `didntStart` dialog with `{{title}}` and `{{seconds}}` = 180.
@@ -291,8 +291,20 @@ pub async fn on_deadline(
         return;
     }
 
-    // 5. The engine selection.
+    // 5. The engine selection, then the running-games ledger: the deadline ends the engine session as every other end
+    //    of the game does (quick 261211-9uv, ported; it only cleared the selection before). The record's bottle when
+    //    this fire took one, else the app's own per-game bottle, the only one a record is ever begun with.
     ctx.library.clear_selection(app_id).await;
+    if quitting(ctx) {
+        return;
+    }
+    let bottle = ended
+        .as_ref()
+        .map(|ended| ended.bottle_name.clone())
+        .or_else(|| bridge_bottle_name_for(app_id));
+    if let Some(bottle) = bottle {
+        ledger_mark(ctx, LEDGER_STOPPED_OP, &bottle, app_id).await;
+    }
     if quitting(ctx) {
         return;
     }
@@ -978,6 +990,7 @@ mod tests {
             "kill 206060",
             "helper-stop 206060",
             "selection-clear 206060",
+            "engine engine_ledger_mark_stopped",
             "running 206060 false",
             "frame gameStatusUpdate \"done\"",
             "dialog 206060 didnt-start {\"seconds\":180,\"title\":\"Launch Fixture\"}",
@@ -1138,7 +1151,7 @@ mod tests {
         )
         .await;
         let mut expected = the_recorded_effects();
-        expected.remove(3); // the flag was cleared with the record, once
+        expected.retain(|call| call != "running 206060 false"); // the flag was cleared with the record, once
         assert_eq!(probe.calls(), expected);
     }
 

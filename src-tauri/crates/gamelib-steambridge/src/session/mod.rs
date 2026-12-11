@@ -280,6 +280,9 @@ pub(crate) fn slot_turn() -> std::sync::MutexGuard<'static, ()> {
 }
 
 #[cfg(test)]
+pub(crate) mod stand_in;
+
+#[cfg(test)]
 mod tests {
     use std::time::Duration;
 

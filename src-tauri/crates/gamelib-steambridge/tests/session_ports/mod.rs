@@ -42,6 +42,7 @@ use gamelib_steambridge::bottle::stop::StopAnswer;
 use gamelib_steambridge::bottle::BottleFacts;
 use gamelib_steambridge::helper::ready::ReadyStatus;
 use gamelib_steambridge::helper::secret::new_secret;
+use gamelib_steambridge::ports::BridgeEngine;
 use gamelib_steambridge::session::monitor::{
     MonitorEvents, StopReason, RUNS_FOR_ME_AUTO_THRESHOLD_MS,
 };
@@ -113,6 +114,11 @@ impl Timeline {
     /// Notes one boundary crossing in the order it happened.
     pub fn note_order(&self, what: impl Into<String>) {
         locked(&self.order).push(what.into());
+    }
+
+    /// How many boundary crossings are noted and not yet taken: what a settle watches for quiet.
+    pub fn order_len(&self) -> usize {
+        locked(&self.order).len()
     }
 
     /// The boundary crossings since the last call, in order.
@@ -679,6 +685,14 @@ impl SessionLibrary for DeadlineRig {
         let _ = self.call("engine_selection_clear", json!({ "key": app_id }));
         *locked(&self.selection) = None;
         Box::pin(async {})
+    }
+}
+
+/// The engine ops a session effect makes itself (the running-games ledger's stop mark the fired deadline sends since quick
+/// 261211-9uv), asserted against the recording like every other call.
+impl BridgeEngine for DeadlineRig {
+    fn op(&self, op: &str, args: Value) -> Result<Value, String> {
+        self.call(op, args)
     }
 }
 

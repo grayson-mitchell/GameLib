@@ -453,6 +453,16 @@
           "reply": null
         },
         {
+          "channel": "engine_ledger_mark_stopped",
+          "args": [
+            {
+              "bottleName": "GameLibSteamBridge-206060",
+              "key": "206060"
+            }
+          ],
+          "reply": null
+        },
+        {
           "channel": "steamlib_bridge_running",
           "args": [
             {

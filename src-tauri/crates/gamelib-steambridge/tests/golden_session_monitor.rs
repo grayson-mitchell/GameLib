@@ -321,6 +321,7 @@ impl Rig {
             .with_plays(timeline.clone())
             .with_lister(lister.clone())
             .with_deadline(deadline.clone())
+            .with_engine(deadline.clone())
             .with_bottle(deadline.clone())
             .with_helper(deadline.clone())
             .with_library(deadline.clone())
@@ -349,6 +350,40 @@ async fn settle() {
     for _ in 0..8 {
         tokio::task::yield_now().await;
     }
+}
+
+/// Lets a session effect run past an engine op. The ledger's stop mark (quick 261211-9uv, ported) runs on a plain thread
+/// (`off_runtime`); a task awaiting it is not done after a few yields, and a test task that awaited it would leave the
+/// runtime idle, so the paused clock would jump and the monitor poll. Real time passes instead, a millisecond at a time
+/// with the tasks let run between, until nothing new has crossed a boundary for five rounds in a row.
+async fn settle_past_engine_ops(timeline: &Timeline) {
+    let (mut seen, mut quiet) = (timeline.order_len(), 0);
+    for _ in 0..2000 {
+        settle().await;
+        std::thread::sleep(std::time::Duration::from_millis(1));
+        let now = timeline.order_len();
+        if now == seen {
+            quiet += 1;
+            if quiet >= 5 {
+                break;
+            }
+        } else {
+            (seen, quiet) = (now, 0);
+        }
+    }
+    settle().await;
+}
+
+/// Runs the user's Stop to its end without the paused clock moving: the Stop is its own task, and this one only yields
+/// and passes real time while it runs (see [`settle_past_engine_ops`]).
+async fn stop_off_clock(ctx: &Arc<SessionCtx>, app_id: &str) -> bool {
+    let (ctx, app_id) = (ctx.clone(), app_id.to_string());
+    let stop = tokio::spawn(async move { stop_session(&ctx, &app_id).await.stopped });
+    while !stop.is_finished() {
+        settle().await;
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    stop.await.expect("the stop task ran to its end")
 }
 
 /// Moves the clock `ms` and lets the tasks run.
@@ -531,7 +566,7 @@ async fn replay_step(case: &str, index: usize, step: &Step, rig: &mut Rig) -> Ve
             // The timer's frame, delivered by hand as the TypeScript rig delivered it: the engine's own timer is held
             // by `gamelib-engine`'s tests. The effect hands its work to the session runtime.
             rig.deadline.fire(input["key"].as_str().unwrap_or_default());
-            settle().await;
+            settle_past_engine_ops(&rig.timeline).await;
             if step.result()["delivered"] != json!(true) {
                 found.push(format!("{at}: the recording did not deliver the fire"));
             }
@@ -564,13 +599,12 @@ async fn replay_step(case: &str, index: usize, step: &Step, rig: &mut Rig) -> Ve
         "stop" => {
             // The user's Stop, whole: the launch record's bottle, helper and flag when it holds one, then the monitor.
             let app_id = input["appId"].as_str().unwrap_or(SESSION_APP);
-            let outcome = stop_session(&rig.ctx, app_id).await;
+            let stopped = stop_off_clock(&rig.ctx, app_id).await;
             settle().await;
             if let Some(answer) = step.result().get("answer") {
-                if *answer != json!(outcome.stopped) {
+                if *answer != json!(stopped) {
                     found.push(format!(
-                        "{at}: the stop answered {}, the recording holds {answer}",
-                        outcome.stopped
+                        "{at}: the stop answered {stopped}, the recording holds {answer}"
                     ));
                 }
             }

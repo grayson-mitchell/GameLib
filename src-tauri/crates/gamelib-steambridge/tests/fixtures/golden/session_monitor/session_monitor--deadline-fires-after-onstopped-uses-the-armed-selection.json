@@ -294,6 +294,7 @@
           "rust steambridge_bottle_stop",
           "rust steambridge_helper_stop",
           "rust engine_selection_clear",
+          "rust engine_ledger_mark_stopped",
           "frame gameStatusUpdate done",
           "toast",
           "frame showDialog"
@@ -368,6 +369,16 @@
           "channel": "engine_selection_clear",
           "args": [
             {
+              "key": "206060"
+            }
+          ],
+          "reply": null
+        },
+        {
+          "channel": "engine_ledger_mark_stopped",
+          "args": [
+            {
+              "bottleName": "GameLibSteamBridge-206060",
               "key": "206060"
             }
           ],

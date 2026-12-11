@@ -1105,11 +1105,8 @@ mod tests {
     /// spawned) is recorded too, so the quit stop can reach it; a pid already recorded is not recorded twice.
     #[tokio::test(start_paused = true)]
     async fn a_pid_that_matches_only_on_a_later_tick_is_recorded_too() {
-        let mut child = std::process::Command::new("sleep")
-            .arg("30")
-            .spawn()
-            .expect("a stand-in game child");
-        let later = format!("  {} {}/Child.exe", child.id(), install().display());
+        let child = crate::session::stand_in::StandIn::spawn("monitor-test-child");
+        let later = format!("  {} {}/Child.exe", child.pid, install().display());
         let both = format!("{}\n{later}", own_game_line());
         let (ctx, _sent, rec) = rig(Script::new(vec![
             Ok(own_game_line()),
@@ -1129,7 +1126,7 @@ mod tests {
         tick(POLL_INTERVAL_MS).await;
         let mut pids: Vec<u32> = ctx.registry.exit_targets().iter().map(|t| t.pid).collect();
         pids.sort_unstable();
-        let mut want = vec![std::process::id(), child.id()];
+        let mut want = vec![std::process::id(), child.pid];
         want.sort_unstable();
         assert_eq!(pids, want, "the later pid is recorded");
 
@@ -1140,8 +1137,7 @@ mod tests {
             "a settled tick records nothing twice"
         );
         handle.cancel();
-        let _ = child.kill();
-        let _ = child.wait();
+        drop(child);
     }
 
     /// Pitfall 3: a listing in flight when the quit begins finds the game, and the monitor says nothing.

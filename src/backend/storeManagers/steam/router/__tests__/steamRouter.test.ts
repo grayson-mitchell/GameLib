@@ -12,6 +12,7 @@ import type LogWriter from 'backend/logger/targetWriter'
 import {
   RUST_INFO_RECENT_ADD,
   RUST_LAUNCH_FLIGHT_END,
+  RUST_STEAMBRIDGE_SESSION_PHASE,
   RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT,
   RUST_STEAMLAUNCH_ENRICH,
   RUST_STEAMLAUNCH_INSTALL,
@@ -67,7 +68,12 @@ function scripted(
           ? 'settled'
           : channel === RUST_INFO_RECENT_ADD
             ? null
-            : answers[channel]
+            : // 96.2 WR-02: an unreadable phase now refuses the dispatch, so an unscripted phase query answers
+              // "nothing live" (the reply Rust gives with no session) rather than reading as unreadable.
+              channel === RUST_STEAMBRIDGE_SESSION_PHASE &&
+                !(channel in answers)
+              ? { phase: null }
+              : answers[channel]
       if (answer instanceof Error) return Promise.reject(answer)
       return Promise.resolve(
         typeof answer === 'function'
