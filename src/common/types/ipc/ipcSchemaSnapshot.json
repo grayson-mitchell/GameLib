@@ -1,6 +1,6 @@
 {
   "generatedBy": "meta/genIpcContract.ts",
-  "channelCount": 238,
+  "channelCount": 237,
   "channels": [
     {
       "channel": "abort",
@@ -4335,17 +4335,6 @@
       "returns": "SteamBottleEligibilityVerdict"
     },
     {
-      "channel": "isSteamBottleProvisioned",
-      "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
-    },
-    {
       "channel": "itad.getKeyStatus",
       "kind": "invoke",
       "owner": "native",
@@ -4967,77 +4956,15 @@
     {
       "channel": "persistBottleWineVersion",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "bin": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 4096
-              },
-              "name": {
-                "type": "string",
-                "maxLength": 1024
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "wine",
-                  "proton",
-                  "crossover",
-                  "toolkit"
-                ]
-              },
-              "lib": {
-                "anyOf": [
-                  {
-                    "type": "string",
-                    "maxLength": 4096
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "lib32": {
-                "anyOf": [
-                  {
-                    "type": "string",
-                    "maxLength": 4096
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "wineserver": {
-                "anyOf": [
-                  {
-                    "type": "string",
-                    "maxLength": 4096
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              }
-            },
-            "required": [
-              "bin",
-              "name",
-              "type"
-            ],
-            "additionalProperties": {}
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "wineVersion",
+          "type": "WineInstallation",
+          "note": "bin 1 to 4096 UTF-16 units, name up to 1024, type wine | proton | crossover | toolkit, lib, lib32 and wineserver up to 4096 units or null; a malformed member answers its word (invalid-payload, invalid-bin, invalid-name, invalid-type, invalid-lib, invalid-lib32, invalid-wineserver), a bin that GameLib did not detect answers unknown-bin and writes nothing, and the row stores a fresh object of those members only"
+        }
+      ],
+      "returns": "{ status: 'done' | 'error', error?: string }"
     },
     {
       "channel": "processShortcut",
@@ -6531,13 +6458,9 @@
     {
       "channel": "steamBottleStatus",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "{ provisioned: boolean, bottleName: string }"
     },
     {
       "channel": "steamClientSetupRecheck",

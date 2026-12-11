@@ -378,7 +378,9 @@ describe('ipc per-domain declarations (D-09/D-10/D-11)', () => {
     // Phase 94 Plan 29 (2026-12-07): the 17 Humble renderer channels (humble.ts HumbleSync/HumbleAsync and humbleLogin.ts
     // HumbleLoginSync/HumbleLoginAsync, 18 declarations with the dev-only humbleRunValidation) moved to native.ts as 17
     // (NativeAsync 15, NativeSync 2) and humbleRunValidation was deleted (D-28), net -1.
-    expect(total).toBe(295)
+    // Phase 96.3 Plan 09 (2026-12-12): steamBottleProvision, steamBottleStatus and persistBottleWineVersion (steamAuth.ts)
+    // moved to native.ts (NativeAsync), net 0; isSteamBottleProvisioned (steamAuth.ts) was retired, net -1.
+    expect(total).toBe(294)
     // Floor (Phase 67): originally measured - 6. Re-measured at 290 after quick 261115-tk8's deliberate
     // six-channel deletion and quick 261117-p38's two added channels (288 + 2), so the floor moves
     // 290 -> 284 and the parse-miss margin stays the same 6.

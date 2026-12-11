@@ -20,7 +20,6 @@ export const logoutSteam = makeListenerCaller('logoutSteam')
 
 // Phase 17 (17-04): dedicated Steam CrossOver bottle provisioning + status.
 export const steamBottleProvision = makeHandlerInvoker('steamBottleProvision')
-export const isSteamBottleProvisioned = makeHandlerInvoker('isSteamBottleProvisioned')
 export const steamBottleStatus = makeHandlerInvoker('steamBottleStatus')
 // Phase 34.13 (34.13-07), D-09/D-14/D-15: the install-form's only new IPC
 // surface — registered on BOTH runtimes (main.ts + steamAuthFlowRegistration.ts).

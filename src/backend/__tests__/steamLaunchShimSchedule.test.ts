@@ -841,16 +841,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     deletedBy: 97
   },
   // 90.2-25 (D-08): the install form's two bridge-and-bottle writes, moved unchanged out of installFormIpc.ts (its read,
-  // isSteamBottleEligible, is Rust's since 90.2-22). They go with the bottle store they write (96).
-  {
-    shape: 'relocated',
-    name: 'persistInstallFormWineVersion',
-    file: `${BRIDGE_DIR}/bridgeInstallForm.ts`,
-    from: `${STEAM_DIR}/installFormIpc.ts`,
-    why: 'the persistBottleWineVersion channel: the bottle engine, validated and provenance-checked against the detected engines before bottle.ts persists it (D-14)',
-    usedBy: [`src/backend/sidecar/steamAuthFlowRegistration.ts`],
-    deletedBy: 96.4
-  },
+  // isSteamBottleEligible, is Rust's since 90.2-22). 96.3-09 moved the first (the bottle engine write) to Rust, so its
+  // row is gone; the second goes with the verdict store it writes.
   {
     shape: 'relocated',
     name: 'handleSetSteamBridgeUserRoute',

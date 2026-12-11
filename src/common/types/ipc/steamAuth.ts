@@ -1,14 +1,8 @@
 import { z } from 'zod'
 
-import type { SteamBottleConfig, SteamBridgeRouteReason } from '../steam'
+import type { SteamBridgeRouteReason } from '../steam'
 
-import {
-  nonEmptyString,
-  wineInstallationArg,
-  type InvokeFns
-} from './schemaTypes'
-
-const noArgs = z.tuple([])
+import { nonEmptyString, type InvokeFns } from './schemaTypes'
 
 /** A Steam appId in the string form callers send (digits only, bounded). */
 function steamAppIdArg() {
@@ -46,11 +40,10 @@ void reasonListMatchesUnion
 // handler here.
 export const steamAuthAsyncArgs = {
   getSteamInstallSize: z.tuple([steamAppIdArg()]),
-  // Phase 96.3 (96.3-09): `steamBottleProvision` (Phase 17, the dedicated Steam CrossOver bottle's setup) is a native
-  // `steamlaunch` channel (nativeChannels.json, typed in native.ts); the Rust shell decodes the strict object this tuple
-  // held and runs the setup, so it has no zod schema or sidecar handler here.
-  isSteamBottleProvisioned: noArgs,
-  steamBottleStatus: noArgs,
+  // Phase 96.3 (96.3-09): the dedicated Steam CrossOver bottle's setup (`steamBottleProvision`, Phase 17), its progress
+  // read (`steamBottleStatus`) and the install form's engine write (`persistBottleWineVersion`, Phase 34.13) are native
+  // `steamlaunch` channels (nativeChannels.json, typed in native.ts): the Rust shell decodes what these tuples held, so
+  // none has a zod schema or a sidecar handler here. The provisioned-read channel is retired (PD-04).
   // Phase 34.13 (34.13-07) / Phase 51 Plan 03: the bottle-eligibility verdict and the bridge-vs-bottle route verdict
   // are native invokes of the Rust `steamlaunch` slice since 90.2-22 (native.ts, `nativeChannels.json`).
   // Phase 51 Plan 03: persists the user's own bridge/bottle override.
@@ -62,25 +55,15 @@ export const steamAuthAsyncArgs = {
     })
   ]),
   // quick-260821-le0: sweeps every recorded install root for a Steam title.
-  steamRemoveAllCopies: z.tuple([nonEmptyString(64)]),
-  // Phase 34.13 (34.13-07), D-14: persists the install form's chosen wine engine.
-  persistBottleWineVersion: z.tuple([wineInstallationArg()])
+  steamRemoveAllCopies: z.tuple([nonEmptyString(64)])
 }
 
 interface SteamAuthAsyncReturns {
   getSteamInstallSize: Promise<string>
-  isSteamBottleProvisioned: Promise<boolean>
-  steamBottleStatus: Promise<
-    Pick<SteamBottleConfig, 'provisioned' | 'bottleName'>
-  >
   setSteamBridgeUserRoute: Promise<{ ok: boolean; error?: string }>
   steamRemoveAllCopies: Promise<{
     removed: number
     refused: number
-    error?: string
-  }>
-  persistBottleWineVersion: Promise<{
-    status: 'done' | 'error'
     error?: string
   }>
 }

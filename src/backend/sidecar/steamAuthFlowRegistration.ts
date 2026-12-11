@@ -44,24 +44,16 @@
  *     never lets the fire-and-forget `SteamUser.logout()` rejection escape
  *     unguarded.
  *
- * macOS CrossOver bottle trio (Phase 34.4 Plan 02, REQ-34.4-03,
+ * macOS CrossOver bottle channels (Phase 34.4 Plan 02, REQ-34.4-03,
  * `deps.ipc.handle`, `main.ts:946-953`):
- *   - `steamBottleProvision` -> `provisionBottle(args)` (`main.ts:946`).
- *   - `isSteamBottleProvisioned` -> `isBottleProvisioned()` (`main.ts:947`).
- *   - `steamBottleStatus` -> the ONE genuinely inline body among the 15
- *     Steam-labeled channels (`main.ts:948-953`): reads
- *     `steamBottleConfigStore.get_nodefault('provisioned') ?? false` and
- *     `steamBottleConfigStore.get_nodefault('bottleName') ??
- *     DEFAULT_STEAM_BOTTLE_NAME`, reproduced here rather than re-derived from
- *     `isBottleProvisioned()` — diverging from the store read would be a
- *     behavior change, not a port. Deliberately has NO `loggedIn` field
- *     (removed by 17-17/WR-02; D-04: bottled-Steam auth stays opaque).
+ *   - Phase 96.3 (96.3-09, STM-04): `steamBottleProvision`, `steamBottleStatus`
+ *     and `persistBottleWineVersion` are native Rust now (the `steamlaunch`
+ *     slice, `nativeChannels.json`, `steamlaunch_dispatch.rs`), and the
+ *     provisioned-read channel is retired (no renderer code called it). None
+ *     is registered here.
  *   - `isSteamBottleEligible` and `getSteamBridgeRoute`: native Rust since
  *     Phase 90.2 (90.2-22, D-06), the `steamlaunch` slice
  *     (`nativeChannels.json`); not registered here.
- *   - `persistBottleWineVersion` -> `persistInstallFormWineVersion(wineVersion)`
- *     (`bridge/bridgeInstallForm.ts`), Phase 34.13 Plan 07, D-14 — the shared
- *     install-form seam this file imports below.
  *   - The engine state/options/dismiss channels and their push moved to the
  *     store-agnostic engine domain (Phase 61 Plan 13; native `engine` channels and scheduled resolvers since Phase 87).
  *   - `setSteamBridgeUserRoute` -> `handleSetSteamBridgeUserRoute(args[0])`
@@ -90,12 +82,10 @@
  *   - `getSteamInstallSize` -> `getSteamInstallSize(deps, appId)` (`main.ts:923-925`,
  *     imported from `steam/games.ts`, not `steam/library.ts`).
  *
- * Never live-run (D-08): `steamBottleProvision` downloads a real CrossOver
- * bottle, and `redeemSteamKey` burns a key irreversibly — both stay
- * unit-proven and declared in `34.4-PORTED-CHANNELS.md` (plan 34.4-09).
+ * Never live-run (D-08): `redeemSteamKey` burns a key irreversibly, so it
+ * stays unit-proven and declared in `34.4-PORTED-CHANNELS.md` (plan 34.4-09).
  * Phase 26's 5 deferred live-key UAT items stay deferred and are NOT folded
- * in. The bottle/client-setup group is Node `child_process` work — zero new
- * Rust arms (34.2's standing rider).
+ * in.
  *
  * Deliberately does NOT register `isLoggedIn` (`LegendaryUser.isLoggedIn()`,
  * `main.ts:875` — Epic auth, reassigned to Phase 34.5 by 34.4 D-03, not a
@@ -117,11 +107,7 @@ import {
   type ManagerDepsSource
 } from '../services/managerDeps'
 import { getSteamInstallSize } from '../storeManagers/steam/gameRequirements'
-import { DEFAULT_STEAM_BOTTLE_NAME } from '../storeManagers/steam/constants'
-import {
-  persistInstallFormWineVersion,
-  handleSetSteamBridgeUserRoute
-} from '../storeManagers/steam/bridge/bridgeInstallForm'
+import { handleSetSteamBridgeUserRoute } from '../storeManagers/steam/bridge/bridgeInstallForm'
 import { removeAllSteamInstallCopies } from '../storeManagers/steam/uninstallBottle'
 
 /**
@@ -135,7 +121,6 @@ export type SteamAuthFlowDeps = ManagerDepsSource & {
 }
 
 export function registerSteamAuthFlows(deps: SteamAuthFlowDeps): void {
-  const { steamBottleConfigStore } = deps.stores.steam
   const managerDeps = () => managerDepsFromServices(deps)
   // Phase 90 (90-15, SC1, D-06): `checkSteamInstalled`, `steamStartQR`, `steamPollQR`, `steamPollCredential`,
   // `steamStartCredentials`, `steamSubmitGuard`, `getSteamUserInfo`, `getSteamSyncedAt`, `redeemSteamKey`,
@@ -152,48 +137,12 @@ export function registerSteamAuthFlows(deps: SteamAuthFlowDeps): void {
     }
   )
 
-  // ── macOS CrossOver bottle trio (REQ-34.4-03, main.ts:946-953) ────────────
-  // Phase 96.3 (96.3-09, STM-04): `steamBottleProvision` is a native invoke of the Rust `steamlaunch` slice
-  // (`nativeChannels.json`, `steamlaunch_dispatch.rs`), so the sidecar registers no handler for it.
-
-  deps.ipc.handle('isSteamBottleProvisioned', async () => {
-    return deps.steamBottle.isSteamBottleProvisioned()
-  })
-
-  // Source: main.ts:948-953 — the ONE genuinely inline body among the 15
-  // Steam-labeled channels. Reproduces the store read exactly; does NOT call
-  // isBottleProvisioned() as a "better" source, and does NOT re-add a
-  // `loggedIn` field (removed by 17-17/WR-02 — bottled-Steam auth stays
-  // opaque, D-04).
-  deps.ipc.handle('steamBottleStatus', async () => {
-    return {
-      provisioned: steamBottleConfigStore.get_nodefault('provisioned') ?? false,
-      bottleName:
-        steamBottleConfigStore.get_nodefault('bottleName') ??
-        DEFAULT_STEAM_BOTTLE_NAME
-    }
-  })
-
-  // ── Phase 34.13 Plan 07 install-form channels (D-09/D-14/D-15,
-  // main.ts's own mirrored addHandler pair) — both delegated to the shared
-  // install-form seam imported below, the SAME import main.ts uses, so the
-  // two runtimes cannot drift. The payloads were passed through UNCAST —
-  // both seams take `unknown` by design, and casting here would defeat that
-  // guard at the type level. Phase 90.2 (90.2-22, D-06) moved the read,
-  // `isSteamBottleEligible`, to the Rust `steamlaunch` slice (its decode is
-  // strict and bounded), so `persistBottleWineVersion` is the one left here.
-  //
-  // Phase 96.3 (96.3-09) moved the last handler that cast its payload,
-  // `steamBottleProvision`, to Rust as well (and 90-15 moved three before
-  // it), so no handler in this file casts a payload any more. The gate on
-  // that (steamAuthFlows.test.ts) fails a handler that starts to.
-  // ─────────────────────────────────────────────────────────────────────────
-  deps.ipc.handle(
-    'persistBottleWineVersion',
-    async (_event: unknown, ...args: unknown[]) => {
-      return persistInstallFormWineVersion(managerDeps(), args[0])
-    }
-  )
+  // Phase 96.3 (96.3-09, STM-04): `steamBottleProvision`, `steamBottleStatus` and `persistBottleWineVersion` are native
+  // invoke channels of the Rust `steamlaunch` slice (`nativeChannels.json`, `steamlaunch_dispatch.rs`), and the
+  // provisioned-read channel is retired (no renderer code called it; the TS bottle member stays as a pure read for its
+  // two synchronous readers). The sidecar registers none of them, so each has exactly one owner. No handler below casts its
+  // payload: `getSteamInstallSize`, `setSteamBridgeUserRoute` and `steamRemoveAllCopies` pass `args[0]` on as `unknown`
+  // to a seam that carries its own guard (34.13 review WR-10/A-18; the gate is steamAuthFlows.test.ts).
 
   // Phase 51 Plan 13 (D-51-09/10/11): the bridge-vs-bottle route pair's write
   // half -- setSteamBridgeUserRoute delegates to bridge/bridgeInstallForm.ts's

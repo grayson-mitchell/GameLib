@@ -25,7 +25,12 @@
 
 use super::*;
 use gamelib_core::shutdown::global;
-use gamelib_steambridge::bottled::provision::{provision, ProvisionAnswer, ProvisionArgs};
+use gamelib_steambridge::bottled::provision::{
+    provision, ProvisionAnswer, ProvisionArgs, UNKNOWN_BIN,
+};
+use gamelib_steambridge::ops::{
+    NOT_READY as BRIDGE_NOT_READY, SHUTTING_DOWN as BRIDGE_SHUTTING_DOWN,
+};
 use gamelib_steamlaunch::ctx::{Installed, Production, ShellContexts, ShellPorts, ShellReaders};
 use gamelib_steamlaunch::ops::OpRegistry;
 use gamelib_steamlaunch::ports::{
@@ -758,12 +763,16 @@ const BOTTLE_NAME_MAX_UTF16: usize = 256;
 const WINE_NAME_MAX_UTF16: usize = 1024;
 /// `nonEmptyString()` and `z.string().max(4096)`: an engine's `bin`, `lib`, `lib32` and `wineserver`.
 const WINE_PATH_MAX_UTF16: usize = 4096;
+/// The word of a persist the Steam bottle's row refused (the TypeScript's `set` never answered a failure).
+const PERSIST_FAILED: &str = "persist-failed";
 
 /// Where a `WineInstallation` sits in a tuple, which names the path a refusal reports.
 #[derive(Clone, Copy)]
 enum WineAt {
     /// The `wineVersion` member of the `steamBottleProvision` object.
     ProvisionMember,
+    /// The first argument of `persistBottleWineVersion`.
+    PersistArg,
 }
 
 impl WineAt {
@@ -776,6 +785,13 @@ impl WineAt {
             (WineAt::ProvisionMember, "lib32") => "0.wineVersion.lib32",
             (WineAt::ProvisionMember, "wineserver") => "0.wineVersion.wineserver",
             (WineAt::ProvisionMember, _) => "0.wineVersion",
+            (WineAt::PersistArg, "bin") => "0.bin",
+            (WineAt::PersistArg, "name") => "0.name",
+            (WineAt::PersistArg, "type") => "0.type",
+            (WineAt::PersistArg, "lib") => "0.lib",
+            (WineAt::PersistArg, "lib32") => "0.lib32",
+            (WineAt::PersistArg, "wineserver") => "0.wineserver",
+            (WineAt::PersistArg, _) => "0",
         }
     }
 }
@@ -909,6 +925,197 @@ pub(crate) fn steam_bottle_provision(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> 
             if answer.done { "done" } else { "error" }
         );
         Ok(answer.to_json())
+    })
+}
+
+/// `steamBottleStatus`'s tuple, `[]`: no arguments.
+fn decode_no_bottle_args(args: &[Value]) -> Result<(), ArgRejection> {
+    if args.is_empty() {
+        Ok(())
+    } else {
+        Err(("(args)", "too_big"))
+    }
+}
+
+/// The Steam bottle's row as the setup screen reads it: `{ provisioned: row.provisioned ?? false, bottleName:
+/// row.bottleName ?? "GameLibSteam" }`. No `loggedIn` member (17-17/WR-02: bottled-Steam auth stays opaque) and nothing
+/// is written (Pitfall 2).
+fn bottle_status_reply(bottled: &gamelib_steambridge::bottled::BottledCtx) -> Value {
+    let provisioned = bottled
+        .config
+        .get("provisioned")
+        .filter(|value| !value.is_null())
+        .unwrap_or(Value::Bool(false));
+    let bottle_name = bottled
+        .config
+        .get("bottleName")
+        .filter(|value| !value.is_null())
+        .unwrap_or_else(|| json!(gamelib_steambridge::bottle::guard::STEAM_BOTTLE_DEFAULT_NAME));
+    json!({ "provisioned": provisioned, "bottleName": bottle_name })
+}
+
+/// The native `steamBottleStatus` handler (the setup screen's progress poll): the Steam bottle's row, byte-equal to the
+/// sidecar's inline body. Before the boot installed the bottled context it answers `steambridge:not-ready`, which the
+/// screen's finite error budget treats as a failed poll.
+pub(crate) fn steam_bottle_status(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        const CHANNEL: &str = "steamBottleStatus";
+        decode_no_bottle_args(&args)
+            .map_err(|(path, code)| invalid_args(CHANNEL, &[path], &[code]))?;
+        drop(args);
+        let bottled =
+            gamelib_steambridge::bottled::current().ok_or_else(|| BRIDGE_NOT_READY.to_string())?;
+        // The row's store is opened on first use: a plain thread, as every native read of this slice.
+        crate::native_router::on_plain_thread("steambridge-bottle-status", move || {
+            bottle_status_reply(&bottled)
+        })
+        .await
+    })
+}
+
+/// What `persistBottleWineVersion`'s decode makes of the payload: a refusal word, or the engine rebuilt of its known
+/// members.
+#[derive(Debug, PartialEq)]
+enum PersistPayload {
+    Refused(&'static str),
+    Engine(Value),
+}
+
+/// The `persistBottleWineVersion` tuple, `[wineInstallationArg()]`, with the TypeScript seam's own checks and words
+/// (`persistInstallFormWineVersion`): a non-object is `invalid-payload`, then `invalid-bin`, `invalid-name`,
+/// `invalid-type`, `invalid-lib`, `invalid-lib32`, `invalid-wineserver` in that order. `lib`, `lib32` and `wineserver`
+/// are text, absent or `null` (the zod's `nullish`, whose own vectors call a `null` one valid: the TypeScript seam's
+/// `!== undefined` read it as `invalid-lib`, which contradicted that contract); a `null` one is dropped from the rebuilt
+/// engine. The zod caps (4096 units for the paths, 1024 for the name) are argument refusals. The provenance check is the
+/// handler's.
+fn decode_persist_wine(args: &[Value]) -> Result<PersistPayload, ArgRejection> {
+    let at = WineAt::PersistArg;
+    let first = match args {
+        [] => return Err(("(args)", "too_small")),
+        [first] => first,
+        _ => return Err(("(args)", "too_big")),
+    };
+    let map = match first {
+        Value::Object(map) => map,
+        // An array is an object to the TypeScript, whose members are all `undefined`.
+        Value::Array(_) => return Ok(PersistPayload::Refused("invalid-bin")),
+        _ => return Ok(PersistPayload::Refused("invalid-payload")),
+    };
+    if !matches!(map.get("bin"), Some(Value::String(text)) if !text.is_empty()) {
+        return Ok(PersistPayload::Refused("invalid-bin"));
+    }
+    if !matches!(map.get("name"), Some(Value::String(text)) if !text.is_empty()) {
+        return Ok(PersistPayload::Refused("invalid-name"));
+    }
+    if !matches!(map.get("type"), Some(Value::String(text)) if WINE_INSTALLATION_TYPES.contains(&text.as_str()))
+    {
+        return Ok(PersistPayload::Refused("invalid-type"));
+    }
+    for (field, word) in [
+        ("lib", "invalid-lib"),
+        ("lib32", "invalid-lib32"),
+        ("wineserver", "invalid-wineserver"),
+    ] {
+        if !matches!(
+            map.get(field),
+            None | Some(Value::Null) | Some(Value::String(_))
+        ) {
+            return Ok(PersistPayload::Refused(word));
+        }
+    }
+    for (field, cap) in [
+        ("bin", WINE_PATH_MAX_UTF16),
+        ("name", WINE_NAME_MAX_UTF16),
+        ("lib", WINE_PATH_MAX_UTF16),
+        ("lib32", WINE_PATH_MAX_UTF16),
+        ("wineserver", WINE_PATH_MAX_UTF16),
+    ] {
+        if matches!(map.get(field), Some(Value::String(text)) if utf16_len(text) > cap) {
+            return Err((at.path(field), "too_big"));
+        }
+    }
+    Ok(PersistPayload::Engine(rebuilt_wine(map)))
+}
+
+/// `persistInstallFormWineVersion`'s answer.
+fn persist_answer(error: Option<&str>) -> Value {
+    match error {
+        None => json!({ "status": "done" }),
+        Some(word) => json!({ "status": "error", "error": word }),
+    }
+}
+
+/// PROVENANCE (34.13 review A-04/A-15, T-96.3-23): the engine's `bin` must be one GameLib itself detected, or nothing is
+/// written. The detection may block on discovery, so it runs on a plain thread; a detection that could not run cannot vouch
+/// for anything and fails closed, as the TypeScript's rejecting detector did. The row stores the rebuilt engine as given
+/// (a non-CrossOver one is accepted and warned about, as the seam stayed permissive: the settings read corrects it).
+async fn persist_engine_with(
+    bottled: Arc<gamelib_steambridge::bottled::BottledCtx>,
+    engine: Value,
+) -> Value {
+    if bottled.shutdown.token().is_cancelled() {
+        return persist_answer(Some(BRIDGE_SHUTTING_DOWN));
+    }
+    let bin = engine
+        .get("bin")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
+    let engines = Arc::clone(&bottled.engines);
+    let detected =
+        crate::native_router::on_plain_thread("steambridge-detect-engines", move || engines.bins())
+            .await;
+    if !detected.is_ok_and(|bins| bins.contains(&bin)) {
+        shell_log(
+            "Steam bottled: persist: rejected an engine that was not detected (T-34.13-07-02 provenance half)",
+        );
+        return persist_answer(Some(UNKNOWN_BIN));
+    }
+    if engine.get("type").and_then(Value::as_str) != Some("crossover") {
+        shell_log(
+            "Steam bottled: persist: storing a non-CrossOver engine for the Steam bottle; the settings read corrects it",
+        );
+    }
+    let stored = crate::native_router::on_plain_thread("steambridge-persist-wine", move || {
+        bottled.config.set("wineVersion", engine)
+    })
+    .await;
+    match stored {
+        Ok(Ok(())) => persist_answer(None),
+        _ => persist_answer(Some(PERSIST_FAILED)),
+    }
+}
+
+/// The native `persistBottleWineVersion` handler (the install form's chosen engine, D-14): the TypeScript seam's shape
+/// checks and words, the provenance check against the detected engines, then a fresh object of the known members stored
+/// as the Steam bottle row's `wineVersion`; `{ status, error? }`.
+pub(crate) fn persist_bottle_wine_version(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        const CHANNEL: &str = "persistBottleWineVersion";
+        let payload = decode_persist_wine(&args)
+            .map_err(|(path, code)| invalid_args(CHANNEL, &[path], &[code]))?;
+        drop(args);
+        let answer = match payload {
+            PersistPayload::Refused(word) => {
+                shell_log(&format!(
+                    "Steam bottled: persist: rejected a malformed engine ({word}, T-34.13-07-02)"
+                ));
+                persist_answer(Some(word))
+            }
+            PersistPayload::Engine(engine) => match gamelib_steambridge::bottled::current() {
+                Some(bottled) => persist_engine_with(bottled, engine).await,
+                None => persist_answer(Some(BRIDGE_NOT_READY)),
+            },
+        };
+        shell_eprintln!(
+            "[shell] {CHANNEL}: {}",
+            if answer["status"] == "done" {
+                "done"
+            } else {
+                "error"
+            }
+        );
+        Ok(answer)
     })
 }
 
@@ -2817,6 +3024,309 @@ mod tests {
         );
 
         gamelib_steambridge::session::reset_for_test();
+        gamelib_steambridge::bottled::reset_for_test();
+    }
+
+    /// The Steam bottle's row held in memory, counting every write (Pitfall 2: a read writes nothing).
+    #[derive(Default)]
+    struct MapConfig {
+        row: std::sync::Mutex<std::collections::HashMap<String, Value>>,
+        writes: std::sync::atomic::AtomicUsize,
+        refuse_writes: bool,
+    }
+
+    impl MapConfig {
+        fn with(entries: &[(&str, Value)]) -> Arc<MapConfig> {
+            let config = MapConfig::default();
+            for (key, value) in entries {
+                config
+                    .row
+                    .lock()
+                    .unwrap()
+                    .insert((*key).to_string(), value.clone());
+            }
+            Arc::new(config)
+        }
+
+        fn writes(&self) -> usize {
+            self.writes.load(std::sync::atomic::Ordering::SeqCst)
+        }
+    }
+
+    impl gamelib_steambridge::bottled::BottleConfig for MapConfig {
+        fn get(&self, key: &str) -> Option<Value> {
+            self.row.lock().unwrap().get(key).cloned()
+        }
+
+        fn set(&self, key: &str, value: Value) -> Result<(), String> {
+            if self.refuse_writes {
+                return Err("refused".to_string());
+            }
+            self.writes
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            self.row.lock().unwrap().insert(key.to_string(), value);
+            Ok(())
+        }
+    }
+
+    /// The engines GameLib "detects", scripted.
+    struct ScriptedEngines(Vec<&'static str>);
+
+    impl gamelib_steambridge::bottled::DetectedEngines for ScriptedEngines {
+        fn bins(&self) -> Vec<String> {
+            self.0.iter().map(|bin| (*bin).to_string()).collect()
+        }
+    }
+
+    /// A detection that blows up: it cannot vouch for anything.
+    struct FailingEngines;
+
+    impl gamelib_steambridge::bottled::DetectedEngines for FailingEngines {
+        fn bins(&self) -> Vec<String> {
+            panic!("the detection failed")
+        }
+    }
+
+    /// Installs a bottled context over `config` and `engines` (the caller holds the slot turn and resets after).
+    fn install_bottled(
+        shutdown: &Shutdown,
+        config: &Arc<MapConfig>,
+        engines: Arc<dyn gamelib_steambridge::bottled::DetectedEngines>,
+    ) {
+        gamelib_steambridge::bottled::install_for_test(Arc::new(
+            gamelib_steambridge::bottled::BottledCtx::new(
+                shutdown.clone(),
+                PathBuf::from("/nonexistent-home"),
+            )
+            .with_config(config.clone())
+            .with_engines(engines),
+        ));
+    }
+
+    /// `steamBottleStatus` answers the row's `provisioned` and `bottleName`, the defaults for what is missing, and no
+    /// `loggedIn`; it writes nothing, takes no argument, and answers `steambridge:not-ready` before the boot.
+    #[test]
+    fn steam_bottle_status_answers_the_row_and_writes_nothing() {
+        let _turn = crate::steambridge_dispatch::slot_turn();
+        gamelib_steambridge::bottled::reset_for_test();
+        assert_eq!(
+            native(steam_bottle_status, vec![]),
+            Err("steambridge:not-ready".to_string())
+        );
+
+        let empty = MapConfig::with(&[]);
+        install_bottled(&Shutdown::new(), &empty, Arc::new(ScriptedEngines(vec![])));
+        let reply = native(steam_bottle_status, vec![]).expect("the row");
+        assert_eq!(
+            reply,
+            json!({ "provisioned": false, "bottleName": "GameLibSteam" })
+        );
+        assert!(reply.get("loggedIn").is_none(), "{reply}");
+        assert_eq!(empty.writes(), 0, "a read writes nothing");
+
+        let stored = MapConfig::with(&[
+            ("provisioned", json!(true)),
+            ("bottleName", json!("MySteam")),
+        ]);
+        install_bottled(&Shutdown::new(), &stored, Arc::new(ScriptedEngines(vec![])));
+        assert_eq!(
+            native(steam_bottle_status, vec![]),
+            Ok(json!({ "provisioned": true, "bottleName": "MySteam" }))
+        );
+        // A stored `null` reads as missing, as the TypeScript's `??` did.
+        let nulls = MapConfig::with(&[("provisioned", Value::Null), ("bottleName", Value::Null)]);
+        install_bottled(&Shutdown::new(), &nulls, Arc::new(ScriptedEngines(vec![])));
+        assert_eq!(
+            native(steam_bottle_status, vec![]),
+            Ok(json!({ "provisioned": false, "bottleName": "GameLibSteam" }))
+        );
+        assert_eq!(stored.writes() + nulls.writes(), 0);
+
+        assert_refused(
+            native(steam_bottle_status, vec![json!("x")]),
+            "steamBottleStatus",
+            "(args)",
+            "too_big",
+        );
+        gamelib_steambridge::bottled::reset_for_test();
+    }
+
+    /// The TypeScript seam's shape checks and their error words, one case per row of `bridgeInstallForm.test.ts`'s persist
+    /// block (a `null`, an absent argument aside, which the tuple refuses), then the zod's caps as argument refusals.
+    #[test]
+    fn persist_bottle_wine_version_decodes_with_the_typescript_words() {
+        let word = |args: Vec<Value>| match decode_persist_wine(&args) {
+            Ok(PersistPayload::Refused(word)) => word,
+            other => panic!("expected a refusal word, got {other:?}"),
+        };
+        for payload in [Value::Null, json!("crossover"), json!(42), json!(true)] {
+            assert_eq!(word(vec![payload]), "invalid-payload");
+        }
+        // An array is an object to the TypeScript, whose members are all `undefined`.
+        assert_eq!(word(vec![json!([])]), "invalid-bin");
+        assert_eq!(word(vec![json!({})]), "invalid-bin");
+        let base = || json!({ "bin": "/x", "name": "X", "type": "crossover" });
+        let with = |key: &str, value: Value| {
+            let mut engine = base();
+            engine[key] = value;
+            vec![engine]
+        };
+        assert_eq!(word(with("bin", json!(""))), "invalid-bin");
+        assert_eq!(word(with("bin", json!(7))), "invalid-bin");
+        assert_eq!(word(with("name", json!(""))), "invalid-name");
+        assert_eq!(word(with("name", Value::Null)), "invalid-name");
+        assert_eq!(word(with("type", json!("evil"))), "invalid-type");
+        assert_eq!(word(with("type", json!(1))), "invalid-type");
+        assert_eq!(word(with("lib", json!(7))), "invalid-lib");
+        assert_eq!(word(with("lib32", json!(7))), "invalid-lib32");
+        assert_eq!(word(with("wineserver", json!(7))), "invalid-wineserver");
+
+        // The order: bin before name before type before the paths.
+        assert_eq!(
+            word(vec![
+                json!({ "bin": "", "name": "", "type": "evil", "lib": 1 })
+            ]),
+            "invalid-bin"
+        );
+        assert_eq!(
+            word(vec![
+                json!({ "bin": "/x", "name": "", "type": "evil", "lib": 1 })
+            ]),
+            "invalid-name"
+        );
+
+        // Every type the TypeScript knew, a toolkit engine included, and the null paths of the zod's `nullish`.
+        for kind in ["wine", "proton", "crossover", "toolkit"] {
+            assert!(matches!(
+                decode_persist_wine(&with("type", json!(kind))),
+                Ok(PersistPayload::Engine(_))
+            ));
+        }
+        assert_eq!(
+            decode_persist_wine(&[json!({
+                "bin": "/x", "name": "X", "type": "crossover",
+                "lib": null, "lib32": "/l32", "wineserver": null, "polluted": 1
+            })]),
+            Ok(PersistPayload::Engine(
+                json!({ "bin": "/x", "name": "X", "type": "crossover", "lib32": "/l32" })
+            )),
+            "unknown and null members do not ride along"
+        );
+
+        assert_eq!(
+            decode_persist_wine(&[]),
+            Err(("(args)", "too_small")),
+            "the tuple needs its engine"
+        );
+        assert_eq!(
+            decode_persist_wine(&[base(), base()]),
+            Err(("(args)", "too_big"))
+        );
+        assert_eq!(
+            decode_persist_wine(&with("bin", json!("b".repeat(4097)))),
+            Err(("0.bin", "too_big"))
+        );
+        assert_eq!(
+            decode_persist_wine(&with("name", json!("n".repeat(1025)))),
+            Err(("0.name", "too_big"))
+        );
+        assert_eq!(
+            decode_persist_wine(&with("lib32", json!("l".repeat(4097)))),
+            Err(("0.lib32", "too_big"))
+        );
+        assert!(decode_persist_wine(&with("name", json!("n".repeat(1024)))).is_ok());
+    }
+
+    /// The handler: a malformed engine answers its word and writes nothing; a well-formed one whose `bin` is not detected
+    /// (an empty list, a detection that failed, the attacker's own literal) answers `unknown-bin` and writes nothing; a
+    /// detected one stores the rebuilt object alone and answers `done` (a toolkit engine included, the seam stays
+    /// permissive); a refused write is a word; and before the boot and after the quit it answers their words.
+    #[test]
+    fn persist_bottle_wine_version_stores_only_a_detected_engine_rebuilt() {
+        let _turn = crate::steambridge_dispatch::slot_turn();
+        gamelib_steambridge::bottled::reset_for_test();
+        let cx = json!({ "bin": "/opt/cx/bin/wine", "name": "CrossOver 24", "type": "crossover" });
+        let gptk = json!({ "bin": "/gptk/wine", "name": "GPTK", "type": "toolkit" });
+        let attacker =
+            json!({ "bin": "/Users/x/Downloads/anything", "name": "X", "type": "crossover" });
+        let persist = |engine: &Value| native(persist_bottle_wine_version, vec![engine.clone()]);
+        let done = Ok(json!({ "status": "done" }));
+        let error = |word: &str| Ok(json!({ "status": "error", "error": word }));
+
+        assert_eq!(
+            persist(&cx),
+            error("steambridge:not-ready"),
+            "before the boot"
+        );
+
+        let row = MapConfig::with(&[]);
+        let shutdown = Shutdown::new();
+        install_bottled(
+            &shutdown,
+            &row,
+            Arc::new(ScriptedEngines(vec!["/opt/cx/bin/wine", "/gptk/wine"])),
+        );
+
+        // Malformed: the word, and nothing written.
+        assert_eq!(persist(&json!({})), error("invalid-bin"));
+        assert_eq!(persist(&json!("crossover")), error("invalid-payload"));
+        assert_eq!(
+            persist(&json!({ "bin": "/x", "name": "", "type": "crossover" })),
+            error("invalid-name")
+        );
+        assert_eq!(row.writes(), 0);
+
+        // Well-shaped but not detected: provenance refuses it, declaring `crossover` buys no bypass.
+        assert_eq!(persist(&attacker), error("unknown-bin"));
+        assert_eq!(row.writes(), 0);
+
+        // Detected: stored rebuilt, nothing else rides along.
+        let polluted = json!({
+            "bin": "/opt/cx/bin/wine", "name": "CrossOver 24", "type": "crossover",
+            "lib": null, "polluted": "yes"
+        });
+        assert_eq!(persist(&polluted), done);
+        assert_eq!(row.writes(), 1);
+        assert_eq!(
+            gamelib_steambridge::bottled::BottleConfig::get(&*row, "wineVersion"),
+            Some(cx.clone())
+        );
+        assert_eq!(persist(&gptk), done, "a toolkit engine is accepted");
+        assert_eq!(
+            gamelib_steambridge::bottled::BottleConfig::get(&*row, "wineVersion"),
+            Some(gptk)
+        );
+
+        // An empty detection list and a failing one vouch for nothing.
+        let none = MapConfig::with(&[]);
+        install_bottled(&shutdown, &none, Arc::new(ScriptedEngines(vec![])));
+        assert_eq!(persist(&cx), error("unknown-bin"));
+        install_bottled(&shutdown, &none, Arc::new(FailingEngines));
+        assert_eq!(persist(&cx), error("unknown-bin"), "fails closed");
+        assert_eq!(none.writes(), 0);
+
+        // A row that refuses the write.
+        let refusing = Arc::new(MapConfig {
+            refuse_writes: true,
+            ..MapConfig::default()
+        });
+        install_bottled(
+            &shutdown,
+            &refusing,
+            Arc::new(ScriptedEngines(vec!["/opt/cx/bin/wine"])),
+        );
+        assert_eq!(persist(&cx), error("persist-failed"));
+
+        // The quit began.
+        shutdown.token().cancel();
+        assert_eq!(persist(&cx), error("steambridge:shutting-down"));
+
+        assert_refused(
+            native(persist_bottle_wine_version, vec![]),
+            "persistBottleWineVersion",
+            "(args)",
+            "too_small",
+        );
         gamelib_steambridge::bottled::reset_for_test();
     }
 }

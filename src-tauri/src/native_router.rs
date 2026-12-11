@@ -845,12 +845,20 @@ impl NativeRouter {
             "getSteamBridgeRoute",
             steamlaunch_dispatch::get_steam_bridge_route,
         );
-        // Phase 96.3 (96.3-09, STM-04): the bottled-Steam setup's `steamBottleProvision`, run over the bottled context. The
+        // Phase 96.3 (96.3-09, STM-04): the bottled-Steam setup's three renderer channels, run over the bottled context. The
         // setup runs as a task of the session runtime; the sidecar no longer registers any of them (one owner, no
         // fallback), and `isSteamBottleProvisioned` has no renderer caller and no channel.
         invoke.insert(
             "steamBottleProvision",
             steamlaunch_dispatch::steam_bottle_provision,
+        );
+        invoke.insert(
+            "steamBottleStatus",
+            steamlaunch_dispatch::steam_bottle_status,
+        );
+        invoke.insert(
+            "persistBottleWineVersion",
+            steamlaunch_dispatch::persist_bottle_wine_version,
         );
         // The install form's Steam targets (the native-install and experimental InstallApp settings, the Rust
         // eligibility verdict and `steaminstall`'s registered libraries) and the delete route (the install root and the
@@ -1621,6 +1629,8 @@ mod tests {
         "isSteamBottleEligible",
         "getSteamBridgeRoute",
         "steamBottleProvision",
+        "steamBottleStatus",
+        "persistBottleWineVersion",
         "listSteamLibraryTargets",
         "getSteamInstallAppTargets",
         "getSteamDeleteRoute",

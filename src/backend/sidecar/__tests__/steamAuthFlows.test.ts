@@ -142,10 +142,7 @@ let steamConfigStore: ReturnType<
 let steamBottleConfigStore: ReturnType<
   typeof import('../../storeManagers/steam/stores').createSteamStores
 >['steamBottleConfigStore']
-// 66.3-15: the bottle helpers are a boot-owned instance, handed to the boot as a recording fake.
-const isSteamBottleProvisioned = jest.fn()
 let getSteamInstallSize: typeof import('../../storeManagers/steam/gameRequirements').getSteamInstallSize
-let persistInstallFormWineVersion: typeof import('../../storeManagers/steam/bridge/bridgeInstallForm').persistInstallFormWineVersion
 
 function freshRegistry(): void {
   jest.resetModules()
@@ -161,9 +158,6 @@ function freshRegistry(): void {
   ;({
     getSteamInstallSize
   } = require('../../storeManagers/steam/gameRequirements'))
-  ;({
-    persistInstallFormWineVersion
-  } = require('../../storeManagers/steam/bridge/bridgeInstallForm'))
   /* eslint-enable @typescript-eslint/no-require-imports */
 }
 
@@ -171,8 +165,7 @@ const boot = () =>
   bootFresh({
     reuseRegistry: true,
     services: {
-      storeRoot: testRoot,
-      steamBottle: { isSteamBottleProvisioned } as never
+      storeRoot: testRoot
     }
   })
 
@@ -244,143 +237,12 @@ describe('sidecar Steam QR-login flows (Phase 30 Plan 01)', () => {
   // Phase 90 (90-15, SC1, D-06): native `steamsvc` channels now (`steamsvc_dispatch.rs`); the sidecar registers none
   // of them, which the describe at the end of this block proves for all twelve.
 
-  // ── macOS CrossOver bottle trio (Phase 34.4 Plan 02, REQ-34.4-03) ────────────
-  describe('bottle trio', () => {
-    it("REQ-34.4-03 isSteamBottleProvisioned invoke round-trips isBottleProvisioned()'s boolean", async () => {
-      jest.mocked(isSteamBottleProvisioned).mockReturnValue(true)
-
-      const { input, frames } = boot()
-      writeInvoke(input, 'is-provisioned-1', 'isSteamBottleProvisioned', [])
-      await flush()
-
-      const response = frames.find((frame) => frame.id === 'is-provisioned-1')
-      expect(response).toMatchObject({
-        id: 'is-provisioned-1',
-        ok: true,
-        result: true
-      })
-      expect(isSteamBottleProvisioned).toHaveBeenCalledTimes(1)
-    })
-
-    it('REQ-34.4-03 steamBottleStatus resolves the exact defaulted object when both store reads return undefined', async () => {
-      const { input, frames } = boot()
-      writeInvoke(input, 'bottle-status-default-1', 'steamBottleStatus', [])
-      await flush()
-
-      const response = frames.find(
-        (frame) => frame.id === 'bottle-status-default-1'
-      )
-      expect(response).toMatchObject({
-        id: 'bottle-status-default-1',
-        ok: true,
-        result: { provisioned: false, bottleName: 'GameLibSteam' }
-      })
-    })
-
-    it('REQ-34.4-03 steamBottleStatus resolves real stored values when present', async () => {
-      steamBottleConfigStore.set('provisioned', true)
-      steamBottleConfigStore.set('bottleName', 'CustomBottle')
-
-      const { input, frames } = boot()
-      writeInvoke(input, 'bottle-status-real-1', 'steamBottleStatus', [])
-      await flush()
-
-      const response = frames.find(
-        (frame) => frame.id === 'bottle-status-real-1'
-      )
-      expect(response).toMatchObject({
-        id: 'bottle-status-real-1',
-        ok: true,
-        result: { provisioned: true, bottleName: 'CustomBottle' }
-      })
-    })
-
-    it('REQ-34.4-03 steamBottleStatus resolved object has no loggedIn property (17-17/WR-02 — the always-false auth signal was deliberately removed)', async () => {
-      const { input, frames } = boot()
-      writeInvoke(input, 'bottle-status-no-loggedin-1', 'steamBottleStatus', [])
-      await flush()
-
-      const response = frames.find(
-        (frame) => frame.id === 'bottle-status-no-loggedin-1'
-      ) as { result?: Record<string, unknown> } | undefined
-      expect(response?.result).not.toHaveProperty('loggedIn')
-    })
-  })
-
-  // ── Phase 34.13 Plan 07 install-form channels (D-09/D-14/D-15) ──────────────
-  describe('Phase 34.13 install-form channels (D-09/D-14/D-15)', () => {
-    // 90.2-22: `isSteamBottleEligible` is a native invoke of the Rust `steamlaunch` slice; its round-trip case moved
-    // to `steamlaunch_dispatch.rs` (`steamlaunch_dispatch_is_steam_bottle_eligible_answers_the_verdict_object`).
-
-    it('persistBottleWineVersion invoke round-trips the status object and delegates the payload unchanged', async () => {
-      jest
-        .mocked(persistInstallFormWineVersion)
-        .mockResolvedValue({ status: 'done' })
-
-      const { input, frames } = boot()
-      const engine = {
-        bin: '/opt/crossover/bin/wine',
-        name: 'CrossOver 24',
-        type: 'crossover'
-      }
-      writeInvoke(input, 'install-form-persist-1', 'persistBottleWineVersion', [
-        engine
-      ])
-      await flush()
-
-      const response = frames.find(
-        (frame) => frame.id === 'install-form-persist-1'
-      )
-      expect(response).toMatchObject({
-        id: 'install-form-persist-1',
-        ok: true,
-        result: { status: 'done' }
-      })
-      expect(persistInstallFormWineVersion).toHaveBeenCalledTimes(1)
-      expect(persistInstallFormWineVersion).toHaveBeenCalledWith(
-        expect.anything(),
-        engine
-      )
-    })
-
-    it('Invariant B guard: persistBottleWineVersion does not resolve the UNPORTED_CHANNEL_MARKER', async () => {
-      jest
-        .mocked(persistInstallFormWineVersion)
-        .mockResolvedValue({ status: 'error', error: 'invalid-payload' })
-
-      const { input, frames } = boot()
-      writeInvoke(input, 'install-form-marker-2', 'persistBottleWineVersion', [
-        {}
-      ])
-      await flush()
-
-      const persistResponse = frames.find(
-        (frame) => frame.id === 'install-form-marker-2'
-      ) as { ok?: boolean; error?: string } | undefined
-      // The marker lands in the response's `error` field (sidecarRpc.ts's
-      // dispatchInvoke, unregistered-channel branch: `ok: false`, `error:
-      // '${UNPORTED_CHANNEL_MARKER} No handler registered...'`), never in
-      // `result` — asserting against `result` would pass vacuously for any
-      // unregistered channel, since `result` is simply absent on that path.
-      // Phase 67: the empty payload is rejected at the boundary (ok:false), not by the seam.
-      expect(persistResponse?.ok).toBe(false)
-      expect(persistResponse?.error ?? '').not.toContain(
-        UNPORTED_CHANNEL_MARKER
-      )
-    })
-
-    // The three `main.ts` source gates (isSteamBottleEligible / persistBottleWineVersion
-    // delegation, and the placement gate ordering isSteamBottleEligible between
-    // steamBottleStatus and steamClientSetupStart) were REMOVED by Phase 35 Plan 14, which
-    // deleted src/backend/main.ts. They read it from disk and would ENOENT.
-    //
-    // They are NOT replaced, and the loss is smaller than it looks: they were the ELECTRON
-    // mirror of the same registrations, and the sidecar side of every one of them is
-    // already covered BEHAVIOURALLY by the live round-trip tests just above, which assert
-    // the handlers actually respond rather than that a source file mentions them. What is
-    // gone is the registration-ORDER pin, which had no behavioural equivalent.
-    // See D-35-14-02.
-  })
+  // ── macOS CrossOver bottle channels (Phase 34.4 Plan 02, REQ-34.4-03) and the install-form engine write (34.13) ──
+  // Phase 96.3 (96.3-09, STM-04): `steamBottleProvision`, `steamBottleStatus` and `persistBottleWineVersion` are native
+  // `steamlaunch` channels (`steamlaunch_dispatch.rs`: `cargo test --bin gamelib-shell steam_bottle persist_bottle`) and
+  // the provisioned-read channel is retired, so the sidecar registers none of them; the describe at the end of this
+  // block proves each is an unported channel. Their round-trip cases moved to the Rust tests, which also hold what
+  // the sidecar's inline status body and the TS seam answered. `isSteamBottleEligible` moved there in 90.2-22.
 
   // ── getSteamInstallSize (Phase 34.4 Plan 02, REQ-34.4-05); redeemSteamKey is native since 90-15 ───
   describe('install size', () => {
@@ -456,7 +318,13 @@ describe('sidecar Steam QR-login flows (Phase 30 Plan 01)', () => {
 
   // ── Phase 96.3 (96.3-09, STM-04): the bottled-Steam setup's renderer channels have no sidecar owner ────────────────
   describe('the native bottled-Steam setup channels are not registered in the sidecar', () => {
-    it.each(['steamBottleProvision'])(
+    // `isSteamBottleProvisioned` is retired (PD-04), so it too is an unported channel.
+    it.each([
+      'steamBottleProvision',
+      'steamBottleStatus',
+      'persistBottleWineVersion',
+      'isSteamBottleProvisioned'
+    ])(
       '%s driven as an invoke is an unported channel, never a handler',
       async (channel) => {
         const { input, frames } = boot()
@@ -506,8 +374,16 @@ describe('A-05: no sidecar handler in steamAuthFlowRegistration casts its payloa
     expect(raw).not.toContain('SCOPE OF THAT CLAIM')
   })
 
-  it('96.3-09: the bottled setup left the sidecar (no handler, no import of its module)', () => {
-    expect(source).not.toMatch(/'steamBottleProvision'/)
+  it('96.3-09: the bottled setup left the sidecar (no handler, no import of its module or of the engine write)', () => {
+    for (const channel of [
+      'steamBottleProvision',
+      'steamBottleStatus',
+      'persistBottleWineVersion',
+      'isSteamBottleProvisioned'
+    ]) {
+      expect(source).not.toContain(`'${channel}'`)
+    }
     expect(source).not.toMatch(/provisionBottle/)
+    expect(source).not.toMatch(/persistInstallFormWineVersion/)
   })
 })
