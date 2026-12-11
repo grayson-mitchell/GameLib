@@ -305,10 +305,13 @@ impl LaunchAnswer {
 }
 
 /// A launch that got past the cfg write: what the steps from the deadline arm on continue from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Prepared {
     /// The session the launch began.
     pub generation: Generation,
+    /// The app's own per-game bottle, derived once in [`prepare`] (the only place a session begins), so the steps after
+    /// it neither re-derive it nor handle a `None` that cannot happen there.
+    pub bottle: String,
     /// The ready helper's status word, `None` for a launch with no helper.
     pub helper: Option<&'static str>,
 }
@@ -388,6 +391,7 @@ pub async fn prepare(ctx: &SessionCtx, input: &LaunchInput) -> Result<Prepared, 
     let Some(helper) = &input.helper else {
         return Ok(Prepared {
             generation,
+            bottle: bottle_name,
             helper: None,
         });
     };
@@ -446,6 +450,7 @@ pub async fn prepare(ctx: &SessionCtx, input: &LaunchInput) -> Result<Prepared, 
     }
     Ok(Prepared {
         generation,
+        bottle: bottle_name,
         helper: Some(status.as_str()),
     })
 }
@@ -559,10 +564,7 @@ pub async fn launch(ctx: &Arc<SessionCtx>, input: LaunchInput) -> LaunchAnswer {
     };
     let generation = prepared.generation;
     let app_id = input.app_id.as_str();
-    let Some(bottle) = bridge_bottle_name_for(app_id) else {
-        // `prepare` refused a non-numeric appId already; a caller that got here skipped it.
-        return LaunchAnswer::refused_early();
-    };
+    let bottle = prepared.bottle.clone();
     let install_root = input
         .install_root
         .as_deref()

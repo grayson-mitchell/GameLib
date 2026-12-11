@@ -93,6 +93,9 @@ pub async fn stop_session(ctx: &SessionCtx, app_id: &str) -> StopOutcome {
         // the engine directly (WR-01). A Stop must not leave the 180 s timer to fire a "didn't start" dialog and a
         // `wineserver -k` for a launch the user cancelled.
         ctx.deadline.cancel(app_id, CancelReason::Stopped);
+        // Today this is always true: the only way to a record is `launch::prepare`, which begins it with the app's own
+        // per-game bottle. The check stays on purpose (T-96.2-11): the arm below is a bottle-wide `wineserver -k`, and a
+        // future caller that records another bottle must reach the refusal, not that kill.
         let own = bridge_bottle_name_for(app_id).as_deref() == Some(ended.bottle_name.as_str());
         if own {
             log::info!(
