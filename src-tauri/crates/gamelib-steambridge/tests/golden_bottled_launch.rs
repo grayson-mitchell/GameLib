@@ -1,37 +1,43 @@
-//! The bottled_launch family (96.3-01) replayed through the Rust bottled Play (`bottled::launch::play_with`, 96.3-02), held
-//! to the TypeScript goldens `steamBridgeBottledLaunch.oracle.test.ts` recorded from `dispatchToBottledSteam` (the
-//! `launch` verb) over a seeded `GameLibSteam` bottle.
+//! The bottled_launch family (96.3-01) replayed through the Rust bottled launch (`bottled::launch::dispatch_with`, 96.3-02
+//! and 96.3-04), held to the TypeScript goldens `steamBridgeBottledLaunch.oracle.test.ts` recorded from
+//! `dispatchToBottledSteam` (the `launch` verb) and the raise loop over a seeded `GameLibSteam` bottle.
 //!
-//! **What is replayed (96.3-02: the tracer).** One case: `launch-plays-and-ends` ([`REPLAYED`]), a Play, the monitor's
-//! polls, the first match and the game's exit. Every other recorded case is named in [`NOT_YET`] with the plan that
-//! replays it (96.3-04: the raise loop, the refusals and the failure arms), so no case is skipped silently: the replay
-//! fails when a recorded case is in neither list, when a listed case is not recorded, when a case is in both, and when
-//! the steps replayed are not the steps recorded for [`REPLAYED`] ([`STEPS_TOTAL`], [`STEPS_REPLAYED`]).
-//! [`DELTAS`] names the cases whose replay differs from the recording and `bottled_launch/deltas.json` records why;
-//! none differs.
+//! **What is replayed (96.3-04: every case).** All nine recorded cases ([`REPLAYED`]): the launch that plays and ends, the
+//! custom bottle name, the launch with no install path, the two refusals (a non-numeric appId, a bottle that is not
+//! ready), the wine spawn that rejects, the raise that hits and re-raises, the raise that misses and hides, and the
+//! installer raise. There is no list of cases left for later: the replay fails when a recorded case is not in
+//! [`REPLAYED`], when a listed case is not recorded, and when the steps replayed are not the steps recorded
+//! ([`STEPS_TOTAL`], [`STEPS_REPLAYED`]). [`DELTAS`] names the cases whose replay differs from the recording and
+//! `bottled_launch/deltas.json` records why; none differs.
 //!
 //! **How a step is held.** The unit is the recorded STEP, on a current-thread tokio runtime with a paused clock. A `play`
-//! step calls the Rust Play; a `tick` pushes each scripted listing and moves the clock `input.ms`, `input.times` times,
-//! letting the monitor's tasks run, as the TypeScript rig moved the profile's fake clock. A step is held to:
-//! - the Play's answer (`done` is `Ok(true)`);
+//! step calls the Rust launch; an `installer` step starts the installer raise loop (the install flow's caller is a later
+//! plan, so the replay is its only caller here); a `tick` or `advance` step pushes each scripted listing and each
+//! scripted `osascript` answer and moves the clock `input.ms`, `input.times` times, letting the tasks run, as the
+//! TypeScript rig moved the profile's fake clock. A step is held to:
+//! - the launch's answer (`done`, or `error` with the TypeScript's text);
 //! - the ordered timeline of `frame` (`gameStatusUpdate`), `wine` (the spawn: command parts, `wait`, `protonVerb`,
-//!   `skipPrefixCheckIKnowWhatImDoing`, the start folder and the composed settings) and `raise` events, each with its
-//!   virtual time: the `launching` frame precedes the spawn (Pitfall 6), `playing` and the first-match raise land at the
-//!   second poll and `done` at the exit poll;
+//!   `skipPrefixCheckIKnowWhatImDoing`, the start folder and the composed settings), `osascript` (the script text and the
+//!   answer it was given), `hide` and `raise` events, each with its virtual time;
 //! - the monitor's phase after the step, and the step's own `atMs`;
 //! - the number of polls: the `ps` entries of the step's events, one per poll the monitor made, and no scripted listing
-//!   left unpolled and none polled that the case did not script.
+//!   or `osascript` answer left unused and none asked for that the case did not script.
 //!
 //! **Seam translations (not behaviour deltas).**
 //! - The TypeScript spawned `ps -axo pid=,command=` once per poll and recorded a `ps` event; the Rust monitor makes one
 //!   call to its `ProcessLister` port per poll. The `ps` events are held as a poll count.
-//! - `osascript` and `hide` events come from the TypeScript's own window raise loop (`raiseBottledGameWindow`), which is
-//!   96.3-04's: [`RAISE_LOOP_NOT_YET`] filters them out, and 96.3-04 deletes the filter and the [`NOT_YET`] list.
+//! - The TypeScript's failure text carries the JavaScript stringification of the thrown error (`Error: wine exploded`);
+//!   the Rust text carries the port's word. The recorded text is read without that `Error: ` prefix, and the word the
+//!   spawn port refuses with is the recorded one.
 //! - The recorded `bottleStore` carries `provisioned: true`, written by the TypeScript's lazy self-heal on its first
-//!   ready check. The Rust Play writes no flag on a read (Pitfall 2), so that key is not held; the row's `bottleName` and
+//!   ready check. The Rust launch writes no flag on a read (Pitfall 2), so that key is not held; the row's `bottleName` and
 //!   `wineCrossoverBottle` are, and they must not change.
 //! - Logs (`result.logs`) are not compared: every TypeScript line carries a TypeScript function name and a path; the Rust
 //!   names an appId and a word and never a path (T-28-04).
+//!
+//! **Not exercised by any recording.** The u32 bound on the appId (the TypeScript's `/^\d+$/` was unbounded) is a
+//! documented difference pinned by the unit test `an_all_digit_app_id_above_u32_max_is_refused_like_a_non_numeric_one` in
+//! `bottled/launch.rs`.
 //!
 //! Unix only: a recorded path is `/`-separated.
 #![cfg(unix)]
@@ -40,15 +46,18 @@ mod bottled_ports;
 mod common;
 mod session_ports;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use bottled_ports::{Global, Library, NoCrossover, Row};
 use common::{load_family, report, Case, FakeHome, Step};
+use gamelib_core::process::BoxFuture;
 use gamelib_core::shutdown::Shutdown;
-use gamelib_steambridge::bottled::launch::play_with;
+use gamelib_steambridge::bottled::launch::{dispatch_with, BottledAnswer};
+use gamelib_steambridge::bottled::raise::{raise_loop, INSTALLER_SCRIPT};
 use gamelib_steambridge::bottled::BottleConfig;
 use gamelib_steambridge::bottled::BottledCtx;
+use gamelib_steambridge::bottled::ScriptRaiser;
 use gamelib_steambridge::session::monitor::{monitor_phase, stop_all_monitors};
 use gamelib_steambridge::session::ports::{
     PlaySessions, RaiseTarget, WindowRaiser, WineChild, WineExit, WineLaunch, WineLaunchSpec,
@@ -64,35 +73,36 @@ const FAMILY: &str = "bottled_launch";
 /// The floor the test itself carries: the recorder's own case floor, so lowering `MANIFEST.json` alone cannot weaken it.
 const BOTTLED_LAUNCH_FLOOR: usize = 9;
 
-/// The cases this file replays.
-const REPLAYED: &[&str] = &["launch-plays-and-ends"];
-
-/// The recorded cases no replay holds yet, each with the plan that replays it. 96.3-04 deletes this list.
-const NOT_YET: &[(&str, &str)] = &[
-    ("bottle-not-ready-refused", "96.3-04"),
-    ("custom-bottle-name", "96.3-04"),
-    ("installer-raise-script", "96.3-04"),
-    ("no-install-path-launches-without-monitor", "96.3-04"),
-    ("non-numeric-appid-refused", "96.3-04"),
-    ("raise-hits-then-reraises", "96.3-04"),
-    ("raise-misses-and-hides", "96.3-04"),
-    ("wine-command-rejects-stops-monitor", "96.3-04"),
+/// The cases this file replays: every recorded case.
+const REPLAYED: &[&str] = &[
+    "bottle-not-ready-refused",
+    "custom-bottle-name",
+    "installer-raise-script",
+    "launch-plays-and-ends",
+    "no-install-path-launches-without-monitor",
+    "non-numeric-appid-refused",
+    "raise-hits-then-reraises",
+    "raise-misses-and-hides",
+    "wine-command-rejects-stops-monitor",
 ];
 
-/// The recorded event kinds that belong to the TypeScript's window raise loop (96.3-04's). 96.3-04 deletes this.
-const RAISE_LOOP_NOT_YET: [&str; 2] = ["osascript", "hide"];
-
-/// The steps the recording holds for [`REPLAYED`]: one `play` and five `tick`s.
-const STEPS_TOTAL: usize = 6;
+/// The steps the recording holds for [`REPLAYED`].
+const STEPS_TOTAL: usize = 24;
 
 /// The steps replayed: every one.
-const STEPS_REPLAYED: usize = 6;
+const STEPS_REPLAYED: usize = 24;
 
 /// The cases replayed as a documented delta from the recording (`bottled_launch/deltas.json`): none.
 const DELTAS: [&str; 0] = [];
 
 /// One cadence of the monitor.
 const TICK_MS: u64 = 1500;
+
+/// The JavaScript stringification of a thrown error, which the TypeScript's failure text carries.
+const JS_ERROR_PREFIX: &str = "Error: ";
+
+/// The start of the TypeScript's failure text of a rejected wine command.
+const FAILED_TO_DISPATCH: &str = "Failed to dispatch launch to bottled Steam: ";
 
 fn id_of(name: &str) -> String {
     format!("{FAMILY}--{name}")
@@ -102,11 +112,17 @@ fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// The one ordered record of what a Play did: the frames, the spawn and the raise, with virtual time.
+/// The one ordered record of what a launch did: the frames, the spawn, the raise and the script runs, with virtual time.
 struct Timeline {
     t0: Instant,
     events: Mutex<Vec<Value>>,
     bus: Mutex<Vec<Value>>,
+    /// The `osascript` answers the step scripted, in the order they are asked for.
+    answers: Mutex<VecDeque<String>>,
+    /// How many script runs asked for an answer nobody scripted.
+    unscripted: Mutex<usize>,
+    /// The word the wine spawn refuses with, when the recorded answer is a rejected wine command.
+    refuse: Mutex<Option<String>>,
 }
 
 impl Timeline {
@@ -115,6 +131,9 @@ impl Timeline {
             t0: Instant::now(),
             events: Mutex::new(Vec::new()),
             bus: Mutex::new(Vec::new()),
+            answers: Mutex::new(VecDeque::new()),
+            unscripted: Mutex::new(0),
+            refuse: Mutex::new(None),
         })
     }
 
@@ -168,6 +187,33 @@ impl PlaySessions for Timeline {
     }
 }
 
+impl ScriptRaiser for Timeline {
+    fn run(&self, script: &str) -> BoxFuture<Result<String, String>> {
+        let answer = locked(&self.answers).pop_front();
+        match answer {
+            Some(answer) => {
+                self.add(
+                    "osascript",
+                    json!({
+                        "args": ["-e"],
+                        "script": script,
+                        "outcome": format!("answered {}", Value::String(answer.clone())),
+                    }),
+                );
+                Box::pin(std::future::ready(Ok(answer)))
+            }
+            None => {
+                *locked(&self.unscripted) += 1;
+                Box::pin(std::future::ready(Err("unscripted".to_string())))
+            }
+        }
+    }
+
+    fn hide_app(&self) {
+        self.add("hide", Value::Null);
+    }
+}
+
 impl WineLaunch for Timeline {
     fn spawn(&self, spec: WineLaunchSpec) -> Result<WineChild, String> {
         let wine = &spec.settings.wine_version;
@@ -188,8 +234,11 @@ impl WineLaunch for Timeline {
                 },
             }),
         );
+        if let Some(word) = locked(&self.refuse).clone() {
+            return Err(word);
+        }
         // The launcher never ends by itself: the monitor owns the game's lifetime.
-        let exit: gamelib_core::process::BoxFuture<WineExit> = Box::pin(std::future::pending());
+        let exit: BoxFuture<WineExit> = Box::pin(std::future::pending());
         Ok(WineChild { exit })
     }
 }
@@ -242,7 +291,8 @@ impl Rig {
             .with_global(Arc::new(Global(
                 home.expand(case.seed_config().unwrap_or(&Value::Null)),
             )))
-            .with_crossover(Arc::new(NoCrossover));
+            .with_crossover(Arc::new(NoCrossover))
+            .with_script_raiser(timeline.clone());
         Rig {
             home,
             session,
@@ -254,7 +304,7 @@ impl Rig {
     }
 }
 
-/// Lets the monitor's tasks run: a few yields, no clock move.
+/// Lets the tasks run: a few yields, no clock move.
 async fn settle() {
     for _ in 0..8 {
         tokio::task::yield_now().await;
@@ -267,16 +317,13 @@ async fn tick(ms: u64) {
     settle().await;
 }
 
-/// The recorded events of a step, less the kinds this replay translates ([`RAISE_LOOP_NOT_YET`] and the `ps` polls).
+/// The recorded events of a step, less the `ps` polls this replay holds as a count.
 fn recorded_events(step: &Step) -> Vec<Value> {
     step.result()["events"]
         .as_array()
         .into_iter()
         .flatten()
-        .filter(|e| {
-            let kind = e["kind"].as_str().unwrap_or_default();
-            kind != "ps" && !RAISE_LOOP_NOT_YET.contains(&kind)
-        })
+        .filter(|e| e["kind"].as_str().unwrap_or_default() != "ps")
         .cloned()
         .collect()
 }
@@ -306,7 +353,40 @@ fn script_poll(rig: &Rig, entry: &Value) -> Result<(), String> {
     Ok(())
 }
 
-/// One step: drives the Rust Play and monitor as the recorded step drove the TypeScript, then answers every difference.
+/// The recorded answer's error text without the JavaScript `Error: ` the TypeScript's stringification added to a rejected
+/// wine command's text (the seam translation of the module doc).
+fn without_js_error_prefix(answer: &Value) -> Value {
+    let mut answer = answer.clone();
+    if let Some(text) = answer["error"].as_str() {
+        if let Some(tail) = text.strip_prefix(FAILED_TO_DISPATCH) {
+            let word = tail.strip_prefix(JS_ERROR_PREFIX).unwrap_or(tail);
+            answer["error"] = json!(format!("{FAILED_TO_DISPATCH}{word}"));
+        }
+    }
+    answer
+}
+
+/// The word a recorded rejected wine command carries, when the recorded answer is one.
+fn recorded_refusal(answer: &Value) -> Option<String> {
+    let text = answer["error"].as_str()?;
+    let tail = text.strip_prefix(FAILED_TO_DISPATCH)?;
+    Some(
+        tail.strip_prefix(JS_ERROR_PREFIX)
+            .unwrap_or(tail)
+            .to_string(),
+    )
+}
+
+/// The launch's answer in the recording's own shape: `{ status: 'done' }` or `{ status: 'error', error }`.
+fn answer_json(answer: &BottledAnswer) -> Value {
+    match answer {
+        BottledAnswer::Done => json!({ "status": "done" }),
+        BottledAnswer::Error(text) => json!({ "status": "error", "error": text }),
+    }
+}
+
+/// One step: drives the Rust launch, raise loop and monitor as the recorded step drove the TypeScript, then answers
+/// every difference.
 async fn replay_step(case: &str, index: usize, step: &Step, rig: &mut Rig) -> Vec<String> {
     let at = format!("{case} step {index} ({})", step.op());
     let mut found: Vec<String> = Vec::new();
@@ -315,21 +395,36 @@ async fn replay_step(case: &str, index: usize, step: &Step, rig: &mut Rig) -> Ve
     rig.timeline.take();
     rig.lister.take_calls();
     rig.lister.take_unscripted();
+    *locked(&rig.timeline.unscripted) = 0;
+
+    // The osascript answers this step scripts, in the order the raise loop asks for them.
+    for answer in input["osascript"].as_array().into_iter().flatten() {
+        match answer.as_str() {
+            Some(text) => locked(&rig.timeline.answers).push_back(text.to_string()),
+            None => found.push(format!("{at}: a recorded osascript answer that is no text")),
+        }
+    }
 
     match step.op() {
         "play" => {
             let app = input["appId"].as_str().unwrap_or_default();
-            let answered = play_with(&rig.session, &rig.bottled, app);
-            let recorded = step.result()["answer"]["status"].as_str();
-            match (answered, recorded) {
-                (Ok(true), Some("done")) => {}
-                (answered, recorded) => found.push(format!(
-                    "{at}: the Play answered {answered:?}, the recording holds {recorded:?}"
-                )),
+            let recorded = step.result()["answer"].clone();
+            *locked(&rig.timeline.refuse) = recorded_refusal(&recorded);
+            let answered = answer_json(&dispatch_with(&rig.session, &rig.bottled, app));
+            let want = without_js_error_prefix(&recorded);
+            if answered != want {
+                found.push(format!(
+                    "{at}: the launch answered {answered}, the recording holds {want}"
+                ));
             }
             settle().await;
         }
-        "tick" => {
+        "installer" => {
+            let context = input["context"].as_str().unwrap_or_default();
+            raise_loop(&rig.session, &rig.bottled, context, INSTALLER_SCRIPT);
+            settle().await;
+        }
+        "tick" | "advance" => {
             let ms = input["ms"].as_u64().unwrap_or(TICK_MS);
             let times = input["times"].as_u64().unwrap_or(1);
             for poll in input["ps"].as_array().into_iter().flatten() {
@@ -373,8 +468,14 @@ async fn replay_step(case: &str, index: usize, step: &Step, rig: &mut Rig) -> Ve
             "{at}: a scripted listing was left or an unscripted one polled"
         ));
     }
+    // The script runs: none asked for that was not scripted, none scripted that was not asked for.
+    if *locked(&rig.timeline.unscripted) != 0 || !locked(&rig.timeline.answers).is_empty() {
+        found.push(format!(
+            "{at}: an osascript answer was left, or a run was made that the case did not script"
+        ));
+    }
 
-    // The monitor's phase and the row the Play must not have changed.
+    // The monitor's phase and the row the launch must not have changed.
     let phase = monitor_phase(&rig.session, app_id).map(|p| p.as_str());
     if phase != step.result()["monitor"].as_str() {
         found.push(format!(
@@ -430,8 +531,25 @@ fn replay_case(case: &Case) -> Result<Vec<String>, Vec<String>> {
     })
 }
 
+/// What is wrong with the listing of the replayed cases against the recorded ones: a recorded case that is not listed, a
+/// listed case that is not recorded, a case listed twice.
+fn listing_problems(recorded: &BTreeSet<String>, listed: &[&str]) -> Vec<String> {
+    let listed_ids: BTreeSet<String> = listed.iter().map(|n| id_of(n)).collect();
+    let mut problems = Vec::new();
+    if listed_ids.len() != listed.len() {
+        problems.push("REPLAYED names a case twice".to_string());
+    }
+    for id in recorded.difference(&listed_ids) {
+        problems.push(format!("recorded case not in REPLAYED: {id}"));
+    }
+    for id in listed_ids.difference(recorded) {
+        problems.push(format!("listed case the family does not record: {id}"));
+    }
+    problems
+}
+
 #[test]
-fn every_recorded_case_is_replayed_or_named_as_not_yet_with_its_plan() {
+fn every_recorded_case_is_replayed() {
     let (cases, manifest) = load_family(FAMILY).expect("the bottled_launch family loads");
     assert!(
         cases.len() >= BOTTLED_LAUNCH_FLOOR && manifest.floor >= BOTTLED_LAUNCH_FLOOR,
@@ -440,54 +558,24 @@ fn every_recorded_case_is_replayed_or_named_as_not_yet_with_its_plan() {
         manifest.floor
     );
     let ids: BTreeSet<String> = cases.iter().map(|c| c.id.clone()).collect();
-    let replayed: BTreeSet<String> = REPLAYED.iter().map(|n| id_of(n)).collect();
-    let not_yet: BTreeSet<String> = NOT_YET.iter().map(|(n, _)| id_of(n)).collect();
+    let problems = listing_problems(&ids, REPLAYED);
+    assert!(problems.is_empty(), "{problems:?}");
 
-    assert_eq!(
-        replayed.len(),
-        REPLAYED.len(),
-        "REPLAYED names distinct cases"
-    );
-    assert_eq!(not_yet.len(), NOT_YET.len(), "NOT_YET names distinct cases");
-    assert!(
-        replayed.is_disjoint(&not_yet),
-        "a case is replayed or not yet, never both"
-    );
-    for (name, plan) in NOT_YET {
-        assert_eq!(*plan, "96.3-04", "{name}: the plan that replays it");
-    }
-    let listed: BTreeSet<String> = replayed.union(&not_yet).cloned().collect();
-    let unlisted: Vec<&String> = ids.difference(&listed).collect();
-    assert!(
-        unlisted.is_empty(),
-        "recorded case(s) in neither REPLAYED nor NOT_YET: {unlisted:?}"
-    );
-    let unrecorded: Vec<&String> = listed.difference(&ids).collect();
-    assert!(
-        unrecorded.is_empty(),
-        "listed case(s) the family does not record: {unrecorded:?}"
-    );
-
-    // The recording did not grow or shrink: the steps of the replayed cases.
-    let steps: usize = cases
-        .iter()
-        .filter(|c| replayed.contains(&c.id))
-        .map(|c| c.steps().len())
-        .sum();
-    assert_eq!(steps, STEPS_TOTAL, "the replayed cases' recorded steps");
+    // The recording did not grow or shrink: the steps of the cases.
+    let steps: usize = cases.iter().map(|c| c.steps().len()).sum();
+    assert_eq!(steps, STEPS_TOTAL, "the recorded steps");
 }
 
 #[test]
-fn the_bottled_launch_goldens_replay_through_the_rust_play() {
+fn the_bottled_launch_goldens_replay_through_the_rust_launch() {
     let (cases, manifest) = load_family(FAMILY).expect("the bottled_launch family loads");
-    let replayed: BTreeSet<String> = REPLAYED.iter().map(|n| id_of(n)).collect();
     // A case is replayed as a documented delta only when a step is treated differently from its recording: none is.
     let deltas: Vec<&str> = Vec::new();
 
     let mut failures: Vec<String> = Vec::new();
     let mut cases_replayed = 0;
     let mut steps = 0;
-    for case in cases.iter().filter(|c| replayed.contains(&c.id)) {
+    for case in &cases {
         cases_replayed += 1;
         match replay_case(case) {
             Ok(ops) => steps += ops.len(),
@@ -509,13 +597,12 @@ fn the_bottled_launch_goldens_replay_through_the_rust_play() {
     assert_eq!(steps, STEPS_REPLAYED, "replayed steps");
     assert_eq!(
         steps, STEPS_TOTAL,
-        "every recorded step of a replayed case replays: none is skipped"
+        "every recorded step of every case replays: none is skipped"
     );
     report(FAMILY, cases_replayed, manifest.floor);
     common::print_line(&format!(
-        "golden {FAMILY}: replayed {cases_replayed} of {} cases ({steps} steps); {} not yet (96.3-04)",
-        cases.len(),
-        NOT_YET.len()
+        "golden {FAMILY}: replayed {cases_replayed} of {} cases ({steps} steps)",
+        cases.len()
     ));
 }
 
@@ -585,30 +672,95 @@ fn a_tampered_frame_spawn_time_or_phase_fails_the_replay_naming_the_case() {
     assert!(polls.iter().any(|m| m.contains("polled")), "{polls:?}");
 }
 
-/// A recorded case in neither list fails the file's own completeness check: simulated against the lists.
 #[test]
-fn a_recorded_case_in_neither_list_is_not_silently_skipped() {
-    let (cases, _) = load_family(FAMILY).expect("the family loads");
-    let listed: BTreeSet<String> = REPLAYED
-        .iter()
-        .map(|n| id_of(n))
-        .chain(NOT_YET.iter().map(|(n, _)| id_of(n)))
-        .collect();
-    for case in &cases {
-        assert!(listed.contains(&case.id), "{} is in neither list", case.id);
-    }
-    // Dropping any one entry of either list would leave its case unlisted.
-    for (name, _) in NOT_YET {
-        let without: BTreeSet<String> = listed
+fn a_tampered_script_hide_answer_or_refusal_text_fails_the_replay_naming_the_case() {
+    // The game-window script text the raise loop never runs.
+    let script = tampered("raise-hits-then-reraises", |v| {
+        v["steps"][1]["result"]["events"][0]["detail"]["script"] = json!("tell nothing");
+    });
+    assert!(
+        script
             .iter()
-            .filter(|id| **id != id_of(name))
-            .cloned()
-            .collect();
+            .all(|m| m.contains("raise-hits-then-reraises")),
+        "{script:?}"
+    );
+    assert!(
+        script.iter().any(|m| m.contains("the Rust did")),
+        "{script:?}"
+    );
+    // The installer script text.
+    let installer = tampered("installer-raise-script", |v| {
+        v["steps"][1]["result"]["events"][0]["detail"]["script"] = json!("tell nothing");
+    });
+    assert!(
+        installer.iter().any(|m| m.contains("the Rust did")),
+        "{installer:?}"
+    );
+    // A hide that the recording holds one tick later than the twelfth miss.
+    let hide = tampered("raise-misses-and-hides", |v| {
+        let events = v["steps"][1]["result"]["events"]
+            .as_array_mut()
+            .expect("the events");
+        let last = events.len() - 1;
+        events[last]["atMs"] = json!(19_500);
+    });
+    assert!(hide.iter().any(|m| m.contains("the Rust did")), "{hide:?}");
+    // A hide the recording does not hold.
+    let no_hide = tampered("raise-misses-and-hides", |v| {
+        v["steps"][1]["result"]["events"]
+            .as_array_mut()
+            .expect("the events")
+            .pop();
+    });
+    assert!(
+        no_hide.iter().any(|m| m.contains("the Rust did")),
+        "{no_hide:?}"
+    );
+    // An answer the raise loop was not scripted with: a hit where the recording scripted a miss changes its re-raise.
+    let answer = tampered("raise-hits-then-reraises", |v| {
+        v["steps"][1]["input"]["osascript"] = json!(["Game.exe pid=4242"]);
+    });
+    assert!(!answer.is_empty(), "{answer:?}");
+    // A refusal text the TypeScript did not give, and an answer status the Rust does not give.
+    let text = tampered("non-numeric-appid-refused", |v| {
+        v["steps"][0]["result"]["answer"]["error"] = json!("Invalid appId");
+    });
+    assert!(
+        text.iter().any(|m| m.contains("the launch answered")),
+        "{text:?}"
+    );
+    let status = tampered("bottle-not-ready-refused", |v| {
+        v["steps"][0]["result"]["answer"] = json!({ "status": "done" });
+    });
+    assert!(
+        status.iter().any(|m| m.contains("the launch answered")),
+        "{status:?}"
+    );
+}
+
+/// A recorded case missing from [`REPLAYED`], or a listed one that is not recorded, fails the listing check.
+#[test]
+fn a_recorded_case_that_is_not_listed_is_not_silently_skipped() {
+    let (cases, _) = load_family(FAMILY).expect("the family loads");
+    let ids: BTreeSet<String> = cases.iter().map(|c| c.id.clone()).collect();
+    assert!(listing_problems(&ids, REPLAYED).is_empty());
+    // Dropping any one entry would leave its case unlisted.
+    for (index, name) in REPLAYED.iter().enumerate() {
+        let mut without: Vec<&str> = REPLAYED.to_vec();
+        without.remove(index);
+        let problems = listing_problems(&ids, &without);
         assert!(
-            cases.iter().any(|c| !without.contains(&c.id)),
-            "{name} is the only listing of its case"
+            problems.iter().any(|p| p.contains(&id_of(name))),
+            "{name} is the only listing of its case: {problems:?}"
         );
     }
+    // A listed case the family does not record, and a case listed twice.
+    let mut extra: Vec<&str> = REPLAYED.to_vec();
+    extra.push("a-case-nobody-recorded");
+    assert!(!listing_problems(&ids, &extra).is_empty());
+    let mut twice: Vec<&str> = REPLAYED.to_vec();
+    twice.push(REPLAYED[0]);
+    assert!(!listing_problems(&ids, &twice).is_empty());
 }
 
 /// `bottled_launch/deltas.json` names exactly the cases [`DELTAS`] replays differently, each with a reason (none).
