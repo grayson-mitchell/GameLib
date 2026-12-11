@@ -244,9 +244,50 @@ fn compare_parsed(have: Option<(f64, f64, f64)>, want: &Value) -> Result<(), Str
     }
 }
 
-/// Compares a trace to what the TS recorded; `Ok` carries the number of steps compared.
-pub fn compare(case: &Value, trace: &[RunTrace]) -> Result<usize, String> {
-    let mut steps_compared = 0;
+/// One step of a trace against what the TS recorded at it.
+fn compare_step(step: &Value, got: &StepTrace, app: &str) -> Result<(), String> {
+    compare_parsed(got.parsed, &step["parsed"])?;
+    match &got.payload {
+        None => {
+            check(
+                step.get("progressUpdate").is_none()
+                    && step.get("bus").is_none()
+                    && step.get("log").is_none(),
+                || "nothing to send, but the golden sent an update".to_string(),
+            )?;
+        }
+        Some(payload) => {
+            let want = wire_payload(
+                step.get("progressUpdate")
+                    .ok_or("an update was built, the golden has none")?,
+            )?;
+            check(*payload == want, || {
+                format!("payload {payload}, want {want}")
+            })?;
+            let bus = step.get("bus").ok_or("the golden has no bus emit")?;
+            check(
+                bus["event"] == json!(format!("progressUpdate-{app}")),
+                || format!("bus event {}", bus["event"]),
+            )?;
+            check(wire_payload(&bus["payload"])? == want, || {
+                "bus payload".to_string()
+            })?;
+            let log = got.log.as_deref().ok_or("an update has a log line")?;
+            check(step["log"].as_str() == Some(log), || {
+                format!("log {log:?}, want {}", step["log"])
+            })?;
+        }
+    }
+    compare_pending(&got.pending, &step["held"])
+}
+
+/// A step that differs from the recording: `(run, step, what)`.
+type StepError = (usize, usize, String);
+
+/// Every step of a trace that differs from the recording, as a [`StepError`], in order; and the number of steps
+/// looked at. A run whose end sent an update, or whose step count differs, is one entry at step 0.
+fn step_errors(case: &Value, trace: &[RunTrace]) -> Result<(Vec<StepError>, usize), String> {
+    let (mut errors, mut looked) = (Vec::new(), 0);
     for (run_at, (run, traced)) in case["runs"]
         .as_array()
         .ok_or("case has no runs")?
@@ -255,59 +296,38 @@ pub fn compare(case: &Value, trace: &[RunTrace]) -> Result<usize, String> {
         .enumerate()
     {
         let steps = run["steps"].as_array().ok_or("run has no steps")?;
-        check(traced.at_the_end.is_empty(), || {
-            format!(
-                "run {run_at}: the end of the run sent {:?}",
-                traced.at_the_end
-            )
-        })?;
-        check(steps.len() == traced.steps.len(), || {
-            format!(
-                "run {run_at}: {} steps traced of {}",
-                traced.steps.len(),
-                steps.len()
-            )
-        })?;
+        if !traced.at_the_end.is_empty() {
+            errors.push((
+                run_at,
+                steps.len(),
+                format!("the end of the run sent {:?}", traced.at_the_end),
+            ));
+        }
+        if steps.len() != traced.steps.len() {
+            errors.push((
+                run_at,
+                0,
+                format!("{} steps traced of {}", traced.steps.len(), steps.len()),
+            ));
+            continue;
+        }
         for (step_at, (step, got)) in steps.iter().zip(&traced.steps).enumerate() {
-            let at = format!("run {run_at} step {step_at}");
-            compare_parsed(got.parsed, &step["parsed"]).map_err(|e| format!("{at}: {e}"))?;
-            match &got.payload {
-                None => {
-                    check(
-                        step.get("progressUpdate").is_none()
-                            && step.get("bus").is_none()
-                            && step.get("log").is_none(),
-                        || format!("{at}: nothing to send, but the golden sent an update"),
-                    )?;
-                }
-                Some(payload) => {
-                    let want = wire_payload(step.get("progressUpdate").ok_or_else(|| {
-                        format!("{at}: an update was built, the golden has none")
-                    })?)?;
-                    check(*payload == want, || {
-                        format!("{at}: payload {payload}, want {want}")
-                    })?;
-                    let bus = step
-                        .get("bus")
-                        .ok_or_else(|| format!("{at}: the golden has no bus emit"))?;
-                    check(
-                        bus["event"] == json!(format!("progressUpdate-{}", traced.app)),
-                        || format!("{at}: bus event {}", bus["event"]),
-                    )?;
-                    check(wire_payload(&bus["payload"])? == want, || {
-                        format!("{at}: bus payload")
-                    })?;
-                    let log = got.log.as_deref().ok_or("an update has a log line")?;
-                    check(step["log"].as_str() == Some(log), || {
-                        format!("{at}: log {log:?}, want {}", step["log"])
-                    })?;
-                }
+            if let Err(what) = compare_step(step, got, &traced.app) {
+                errors.push((run_at, step_at, what));
             }
-            compare_pending(&got.pending, &step["held"]).map_err(|e| format!("{at}: {e}"))?;
-            steps_compared += 1;
+            looked += 1;
         }
     }
-    Ok(steps_compared)
+    Ok((errors, looked))
+}
+
+/// Compares a trace to what the TS recorded; `Ok` carries the number of steps compared, `Err` the first difference.
+pub fn compare(case: &Value, trace: &[RunTrace]) -> Result<usize, String> {
+    let (errors, looked) = step_errors(case, trace)?;
+    match errors.first() {
+        None => Ok(looked),
+        Some((run_at, step_at, what)) => Err(format!("run {run_at} step {step_at}: {what}")),
+    }
 }
 
 /// Replays one case against the golden; `Ok` carries the number of steps compared.
@@ -325,74 +345,118 @@ fn case_named(name: &str) -> Value {
 
 const TRACER: &str = "progress--install-capture-title--recorded";
 
+/// The step a golden first holds a zero that the TS then lost (`golden_loses_a_zero`'s pair, second step).
+fn first_lost_zero_step(case: &Value) -> Option<(usize, usize)> {
+    for (run_at, run) in case["runs"].as_array().into_iter().flatten().enumerate() {
+        let steps = run["steps"].as_array().map_or(&[][..], Vec::as_slice);
+        for (at, pair) in steps.windows(2).enumerate() {
+            if zero_lost_between(&pair[0], &pair[1]) {
+                return Some((run_at, at + 1));
+            }
+        }
+    }
+    None
+}
+
 /// The tracer (D-13): the real install transcript, through the Rust progress parser, equals the TS golden: every
-/// strict read, every held field, and the same updates, log lines and bus emits at the same chunks.
+/// strict read, the held fields, and the same updates, log lines and bus emits at the same chunks, up to the first step
+/// a delta changes. Each delta the tracer is named by is checked on its own (`every_case_replays_...`); here the first
+/// difference from the recording must be the step the zero delta's premise first shows (`first_lost_zero_step`), so
+/// nothing but a named delta moves it, and every update before it is equal.
 #[test]
 fn tracer_real_download_matches_the_ts_golden() {
     let case = case_named(TRACER);
     assert_eq!(case["runs"][0]["source"], "real");
-    let compared = replay(TRACER, &case).unwrap_or_else(|e| panic!("{TRACER}: {e}"));
-    assert!(compared > 20, "the case carries real steps: {compared}");
-    let updates = drive(TRACER, &case)
-        .expect("the tracer drives")
-        .iter()
-        .flat_map(|run| &run.steps)
-        .filter(|step| step.payload.is_some())
-        .count();
-    let golden_updates = case["runs"][0]["steps"]
-        .as_array()
-        .expect("steps")
+    let trace = drive(TRACER, &case).expect("the tracer drives");
+    let (errors, looked) = step_errors(&case, &trace).expect("the tracer compares");
+    let first = errors.first().map(|(run, step, _)| (*run, *step));
+    assert_eq!(
+        first,
+        first_lost_zero_step(&case),
+        "the first difference is where the zero delta first applies: {errors:?}"
+    );
+    let diverges_at = first.map_or(usize::MAX, |(_, step)| step);
+    // The strict reads equal everywhere; the updates before the divergence equal, and there is one.
+    assert!(
+        errors
+            .iter()
+            .all(|(_, _, what)| !what.starts_with("parsed")),
+        "{errors:?}"
+    );
+    let steps = case["runs"][0]["steps"].as_array().expect("steps");
+    let equal_updates = steps[..diverges_at.min(steps.len())]
         .iter()
         .filter(|step| step.get("progressUpdate").is_some())
         .count();
-    assert!(updates > 0, "the tracer compared an update");
-    assert_eq!(updates, golden_updates);
-    println!("tracer compared {compared} steps, {updates} updates");
+    assert!(
+        equal_updates > 0,
+        "an update equals the golden before the divergence"
+    );
+    println!(
+        "tracer compared {looked} steps, {equal_updates} update(s) equal, first delta at step {diverges_at}"
+    );
 }
 
-/// 82 D-05: each comparison is proved able to fail, by planting one mismatch in a copy of a case.
+/// 82 D-05: each comparison is proved able to fail, by planting one mismatch in a copy of a case: at the first
+/// emitting step, which is before the tracer's first difference, so the comparison must name that step.
 #[test]
 fn a_planted_mismatch_in_a_copy_of_the_tracer_fails_the_replay() {
     let case = case_named(TRACER);
-    replay(TRACER, &case).expect("the unedited case replays");
     let emitting = case["runs"][0]["steps"]
         .as_array()
         .and_then(|steps| steps.iter().position(|s| s.get("progressUpdate").is_some()))
         .expect("the case emits");
+    let trace = drive(TRACER, &case).expect("drives");
+    let unedited = step_errors(&case, &trace).expect("compares").0;
+    assert!(
+        unedited.iter().all(|(_, step, _)| *step > emitting),
+        "nothing differs up to the emitting step"
+    );
     let plant = |edit: &dyn Fn(&mut Value)| {
         let mut copy = case.clone();
         edit(&mut copy["runs"][0]["steps"][emitting]);
-        replay(TRACER, &copy)
+        step_errors(&copy, &trace)
+            .expect("compares")
+            .0
+            .first()
+            .map(|(run, step, _)| (*run, *step))
     };
-    assert!(
-        plant(&|s| s["progressUpdate"]["progress"]["percent"] = json!(99.99)).is_err(),
+    let caught = Some((0, emitting));
+    assert_eq!(
+        plant(&|s| s["progressUpdate"]["progress"]["percent"] = json!(99.99)),
+        caught,
         "percent"
     );
-    assert!(
-        plant(&|s| s["progressUpdate"]["progress"]["eta"] = json!("99:99:99")).is_err(),
+    assert_eq!(
+        plant(&|s| s["progressUpdate"]["progress"]["eta"] = json!("99:99:99")),
+        caught,
         "eta"
     );
-    assert!(
-        plant(&|s| s["bus"]["event"] = json!("progressUpdate-other")).is_err(),
+    assert_eq!(
+        plant(&|s| s["bus"]["event"] = json!("progressUpdate-other")),
+        caught,
         "bus event"
     );
-    assert!(
-        plant(&|s| s["log"] = json!("Progress for nobody")).is_err(),
+    assert_eq!(
+        plant(&|s| s["log"] = json!("Progress for nobody")),
+        caught,
         "log text"
     );
-    assert!(
-        plant(&|s| s["held"]["bytes"] = json!("1.00MB")).is_err(),
+    assert_eq!(
+        plant(&|s| s["held"]["bytes"] = json!("1.00MB")),
+        caught,
         "held bytes"
     );
-    assert!(
-        plant(&|s| s["parsed"] = json!(null)).is_err(),
+    assert_eq!(
+        plant(&|s| s["parsed"] = json!(null)),
+        caught,
         "the strict read"
     );
-    assert!(
+    assert_eq!(
         plant(&|s| {
             s.as_object_mut().map(|o| o.remove("progressUpdate"));
-        })
-        .is_err(),
+        }),
+        caught,
         "a dropped update"
     );
 }
@@ -622,11 +686,11 @@ fn a_tempdir_corpus_with_a_bad_manifest_or_one_edited_field_fails() {
     let err = replay_all(&golden_cases_in(dir.path())).unwrap_err();
     assert!(err.contains("resume--fold"), "{err}");
     write("resume--fold", &pick("resume--fold"));
-    let mut edited = pick("boundary--zero-percent-refill");
+    let mut edited = pick("boundary--five-field-emit-and-reset");
     edited["runs"][0]["steps"][0]["held"]["eta"] = json!("00:00:08");
-    write("boundary--zero-percent-refill", &edited);
+    write("boundary--five-field-emit-and-reset", &edited);
     let err = replay_all(&golden_cases_in(dir.path())).unwrap_err();
-    assert!(err.contains("boundary--zero-percent-refill"), "{err}");
+    assert!(err.contains("boundary--five-field-emit-and-reset"), "{err}");
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -641,10 +705,16 @@ struct Delta {
     expect: fn(&str, &Value, &[RunTrace]) -> Result<(), String>,
 }
 
-const DELTAS: &[Delta] = &[Delta {
-    key: "gog-progress-whole-lines",
-    expect: expect_whole_lines,
-}];
+const DELTAS: &[Delta] = &[
+    Delta {
+        key: "gog-progress-whole-lines",
+        expect: expect_whole_lines,
+    },
+    Delta {
+        key: "gog-progress-zero-is-a-value",
+        expect: expect_zero_is_a_value,
+    },
+];
 
 impl RunTrace {
     fn payloads(&self) -> Vec<&Value> {
@@ -725,6 +795,70 @@ fn expect_whole_lines(name: &str, case: &Value, trace: &[RunTrace]) -> Result<()
     })
 }
 
+/// The fields the TS refilled when they were 0.
+const ZERO_FIELDS: [&str; 3] = ["percent", "downSpeed", "diskSpeed"];
+
+/// What a golden step holds for `field` once the call is done: the value the update carried when one went out (the
+/// held fields are reset then), the held value otherwise.
+fn golden_value_after(step: &Value, field: &str) -> Option<f64> {
+    match step.get("progressUpdate") {
+        Some(update) => number(&update["progress"][field]).ok(),
+        None => step["held"].get(field).and_then(|v| number(v).ok()),
+    }
+}
+
+/// The premise of `gog-progress-zero-is-a-value`, read from the golden alone: some step held a zero in `field`, sent
+/// no update, and the next step of the run did not still hold that zero (it was read again and replaced, or lost).
+fn golden_loses_a_zero(case: &Value) -> bool {
+    first_lost_zero_step(case).is_some()
+}
+
+/// Whether `before` holds a zero (and sent no update) that `after` does not still hold.
+fn zero_lost_between(before: &Value, after: &Value) -> bool {
+    ZERO_FIELDS.iter().any(|field| {
+        before.get("progressUpdate").is_none()
+            && before["held"].get(*field).and_then(|v| number(v).ok()) == Some(0.0)
+            && golden_value_after(after, field) != Some(0.0)
+    })
+}
+
+/// `field` of a traced step, as above.
+fn traced_value_after(step: &StepTrace, field: &str) -> Option<f64> {
+    if let Some(payload) = &step.payload {
+        return payload["progress"][field].as_f64();
+    }
+    match field {
+        "percent" => step.pending.percent,
+        "downSpeed" => step.pending.down_speed,
+        _ => step.pending.disk_speed,
+    }
+}
+
+/// A percent of 0 and a speed of 0 are values: once a step holds one and sends no update, the next step of the run
+/// still holds that same 0 (or sends it).
+fn expect_zero_is_a_value(name: &str, case: &Value, trace: &[RunTrace]) -> Result<(), String> {
+    check(golden_loses_a_zero(case), || {
+        format!("{name}: the golden never loses a zero, so the delta names no real difference")
+    })?;
+    for (run_at, run) in trace.iter().enumerate() {
+        for (at, pair) in run.steps.windows(2).enumerate() {
+            for field in ZERO_FIELDS {
+                let held_zero =
+                    pair[0].payload.is_none() && traced_value_after(&pair[0], field) == Some(0.0);
+                if held_zero {
+                    check(traced_value_after(&pair[1], field) == Some(0.0), || {
+                        format!(
+                            "run {run_at} step {}: the held {field} of 0 was not kept",
+                            at + 1
+                        )
+                    })?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 fn deltas_naming(name: &str) -> Vec<&'static Delta> {
     DELTAS
         .iter()
@@ -797,6 +931,30 @@ fn deltas_json_names_the_replay_differences() {
             "{key} has no reason"
         );
     }
+}
+
+/// A delta cannot hide a difference it does not name, nor name a case it does not explain: the cases `names` gives are
+/// exactly the cases whose golden shows the premise.
+#[test]
+fn the_zero_delta_names_exactly_the_cases_whose_golden_shows_it() {
+    let mut named = 0;
+    let mut wrong = Vec::new();
+    for (name, case) in &golden_cases("parsers") {
+        if case["fn"] != "onInstallOrUpdateOutput" {
+            continue;
+        }
+        let shown = golden_loses_a_zero(case);
+        if parser_deltas::names("gog-progress-zero-is-a-value", name) != shown {
+            wrong.push(format!("{name}: golden shows the premise: {shown}"));
+        }
+        named += usize::from(shown);
+    }
+    assert!(
+        wrong.is_empty(),
+        "named and shown disagree:\n{}",
+        wrong.join("\n")
+    );
+    assert!(named > 0);
 }
 
 // ---------------------------------------------------------------------------------------------------------

@@ -7,10 +7,10 @@
 //! reset. [`ProgressState::on_chunk`] is that rule exactly, and `golden/parsers` replays it at every recorded
 //! fragmentation, with CRLF and with Windows and Linux path rewrites.
 //!
-//! "Unfilled" is the TypeScript's truthiness test (`!progress.percent`, `!progress.downSpeed`,
-//! `!progress.diskSpeed`): `None`, `0` and `NaN` are all unfilled, so a field holding 0 is read again by the next chunk
-//! and overwritten with whatever that chunk has (nothing, when it lacks the line). A pattern that matches nothing, or
-//! whose figure is not a number (`Number(...)` is `NaN`), leaves the field `None`. The percent is the first
+//! "Unfilled" is `None`: a pattern that matches nothing, or whose figure is not a number (`Number(...)` is `NaN`),
+//! leaves the field `None`, and the next chunk reads it again. The TypeScript's test was truthiness
+//! (`!progress.percent`, `!progress.downSpeed`, `!progress.diskSpeed`), so a held 0 counted as unfilled too; that is
+//! fixed (`gog-progress-zero-is-a-value`, below). The percent is the first
 //! `Progress: <n>.<n> ` of the chunk, folded through [`ResumeBaselines`] when the strict `Progress: <n>.<n> <done>/<total>`
 //! line is also present (a resumed download reports against the remaining bytes only).
 //!
@@ -19,6 +19,10 @@
 //! the TS recording):
 //! - `gog-progress-whole-lines`: FIXED (92-13): [`ProgressState::on_pipe_chunk`] holds each pipe's unterminated tail
 //!   and [`ProgressState::finish_run`] reads the rest, so every fragmentation sends what the `--line` variant sends.
+//! - `gog-progress-zero-is-a-value`: FIXED (92-13): a `0.00` percent and a speed of 0 are values, kept until the update
+//!   goes out. The TS tested `!progress.percent`, `!progress.downSpeed` and `!progress.diskSpeed`, so a zero was read
+//!   again by the next chunk and overwritten with nothing when that chunk lacked the line: the zero speeds every
+//!   download starts with kept the first update from ever going out when the four lines arrived one per chunk.
 //!
 //! Every pattern spells its JS semantics out as explicit classes: `.` is "not a line terminator" including `\r`,
 //! digits are `[0-9]`, and `\S` is the JS non-white-space set. A build's `regex` features are unified across every
@@ -227,11 +231,6 @@ impl Pending {
     }
 }
 
-/// JS truthiness of a held number: `None`, 0 and NaN are falsy.
-fn truthy(value: Option<f64>) -> bool {
-    value.is_some_and(|v| v != 0.0 && !v.is_nan())
-}
-
 /// `Number(text)` of an optional capture, `None` for NaN (`!Number.isNaN(n) ? n : undefined`).
 fn number_or_none(text: Option<&str>) -> Option<f64> {
     let n = js::to_number(text?);
@@ -374,8 +373,10 @@ impl ProgressState {
     ) -> ChunkOutcome {
         let progress = &mut self.pending;
 
-        // parse log for percent
-        if !truthy(progress.percent) {
+        // parse log for percent. A percent of 0 is a value (`gog-progress-zero-is-a-value`; the TS tested
+        // `!progress.percent`, so a 0 was read again by every chunk until a later one had a number, and a chunk
+        // without the line overwrote it with nothing).
+        if progress.percent.is_none() {
             progress.percent = number_or_none(first_capture(loose_progress_re(), chunk));
             // gogdl reports a resumed download's percent against the remaining bytes only; fold the bytes finished
             // before the pause back in.
@@ -398,13 +399,13 @@ impl ProgressState {
                 .unwrap_or_default();
         }
 
-        // parse log for download speed
-        if !truthy(progress.down_speed) {
+        // parse log for download speed (a speed of 0 is a value, see the percent above)
+        if progress.down_speed.is_none() {
             progress.down_speed = number_or_none(first_capture(down_speed_re(), chunk));
         }
 
         // parse disk write speed
-        if !truthy(progress.disk_speed) {
+        if progress.disk_speed.is_none() {
             progress.disk_speed = number_or_none(first_capture(disk_speed_re(), chunk));
         }
 
@@ -479,22 +480,42 @@ mod tests {
     }
 
     #[test]
-    fn a_zero_is_unfilled_and_is_overwritten_by_a_chunk_without_the_line() {
+    fn a_zero_is_a_value_kept_until_the_update_goes_out() {
         let mut state = ProgressState::new();
         let mut baselines = ResumeBaselines::new();
         state.on_chunk(
             Action::Installing,
-            "[PROGRESS] INFO:  + Download\t- 0.00 MiB/s (raw)\n",
+            "[PROGRESS] INFO: = Progress: 0.00 0/1000, Running for: 00:00:00, ETA: 00:00:07\n\
+             [PROGRESS] INFO:  + Download\t- 0.00 MiB/s (raw)\n",
             &mut baselines,
             "7",
         );
+        assert_eq!(state.pending().percent, Some(0.0));
         assert_eq!(state.pending().down_speed, Some(0.0));
+        // A chunk without the lines, and one with newer figures, leave the zeros where they are.
         state.on_chunk(Action::Installing, "noise\n", &mut baselines, "7");
-        assert_eq!(
-            state.pending().down_speed,
-            None,
-            "TS truthiness refilled it"
+        state.on_chunk(
+            Action::Installing,
+            "[PROGRESS] INFO: = Progress: 5.00 50/1000, ETA: 00:00:06\n\
+             [PROGRESS] INFO:  + Download\t- 2.00 MiB/s (raw)\n",
+            &mut baselines,
+            "7",
         );
+        assert_eq!(state.pending().percent, Some(0.0));
+        assert_eq!(state.pending().down_speed, Some(0.0));
+        let outcome = state.on_chunk(
+            Action::Installing,
+            "[PROGRESS] INFO: = Downloaded: 1.25 MiB, Written: 1.00 MiB\n\
+             [PROGRESS] INFO:  + Disk\t- 0.00 MiB/s (write)\n",
+            &mut baselines,
+            "7",
+        );
+        let update = outcome.emit.expect("all five are set, zeros included");
+        assert_eq!(
+            (update.percent, update.down_speed, update.disk_speed),
+            (0.0, 0.0, 0.0)
+        );
+        assert_eq!(state.pending(), &Pending::empty());
     }
 
     #[test]
