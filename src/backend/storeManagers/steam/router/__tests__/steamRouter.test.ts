@@ -53,7 +53,6 @@ interface Call {
 function scripted(
   answers: Record<string, Answer>,
   opts: {
-    monitorPhase?: 'starting' | 'running'
     meta?: Record<string, unknown>
   } = {}
 ) {
@@ -83,11 +82,6 @@ function scripted(
   const deps = {
     requestRustInvoke,
     sendFrontendMessage: jest.fn(),
-    steamLaunchRuntime: {
-      monitors: {
-        getBottleProcessMonitorPhase: jest.fn(() => opts.monitorPhase ?? null)
-      }
-    },
     steamSession: {
       libraryState: {
         library: {
@@ -293,18 +287,16 @@ describe('SteamRouterGame.launch (Play)', () => {
     expect(r.of(RUST_INFO_RECENT_ADD)).toEqual([])
   })
 
-  it("a live bottle or bridge monitor in this sidecar keeps the status: true, nothing dispatched (Rust's route cannot see it)", async () => {
-    const r = scripted(
-      {
-        [RUST_STEAMLAUNCH_PLAY]: handoff({
-          kind: 'bridge',
-          bottle: 'GameLibSteamBridge-70',
-          retryAfterFailure: false
-        }),
-        [RUST_LAUNCH_FLIGHT_END]: true
-      },
-      { monitorPhase: 'running' }
-    )
+  it("a live session in Rust's registry (bridged or bottled) keeps the status: true, nothing dispatched", async () => {
+    const r = scripted({
+      [RUST_STEAMLAUNCH_PLAY]: handoff({
+        kind: 'bridge',
+        bottle: 'GameLibSteamBridge-70',
+        retryAfterFailure: false
+      }),
+      [RUST_STEAMBRIDGE_SESSION_PHASE]: { phase: 'running' },
+      [RUST_LAUNCH_FLIGHT_END]: true
+    })
     await expect(new SteamRouterGame(APP, r.deps).launch(LOG)).resolves.toBe(
       true
     )

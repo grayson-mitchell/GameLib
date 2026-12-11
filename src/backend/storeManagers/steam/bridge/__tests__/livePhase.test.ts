@@ -1,8 +1,7 @@
 /**
- * `liveLaunchPhase` is the one awaited answer every TS reader of the launch phase takes (96.2-18, Pitfall 8): a live
- * bottled-Steam monitor's phase without asking Rust, else the Rust session's. A bridged session Rust holds is never read as
- * `null` by a TS reader, and an unreadable answer is `'unknown'`, never `null`: the readers are guards that fail closed
- * (96.2 WR-02).
+ * `liveLaunchPhase` is the one awaited answer every TS reader of the launch phase takes (96.2-18, Pitfall 8; 96.3-14): the
+ * Rust session registry's alone, bridged and bottled sessions alike. A session Rust holds is never read as `null` by a TS
+ * reader, and an unreadable answer is `'unknown'`, never `null`: the readers are guards that fail closed (96.2 WR-02).
  */
 import { RUST_STEAMBRIDGE_SESSION_PHASE } from 'common/types/sidecarTransport'
 import * as logger from 'backend/logger'
@@ -10,18 +9,12 @@ import { liveLaunchPhase, type LivePhaseDeps } from '../livePhase'
 
 const APP = '1297900'
 
-function depsAnswering(
-  answer: () => Promise<unknown>,
-  bottled: 'starting' | 'running' | null = null
-) {
+function depsAnswering(answer: () => Promise<unknown>) {
   const calls: Array<{ channel: string; args: unknown[] }> = []
   const deps = {
     requestRustInvoke: (channel: string, args: unknown[]) => {
       calls.push({ channel, args })
       return answer()
-    },
-    steamLaunchRuntime: {
-      monitors: { getBottleProcessMonitorPhase: jest.fn(() => bottled) }
     }
   } as unknown as LivePhaseDeps
   return { deps, calls }
@@ -35,21 +28,9 @@ afterEach(() => {
   jest.restoreAllMocks()
 })
 
-describe('liveLaunchPhase (96.2-18)', () => {
+describe('liveLaunchPhase (96.2-18, 96.3-14)', () => {
   it.each(['starting', 'running'] as const)(
-    'a live bottled-Steam monitor answers %s without asking Rust',
-    async (phase) => {
-      const { deps, calls } = depsAnswering(
-        () => Promise.resolve({ phase: null }),
-        phase
-      )
-      await expect(liveLaunchPhase(deps, APP)).resolves.toBe(phase)
-      expect(calls).toEqual([])
-    }
-  )
-
-  it.each(['starting', 'running'] as const)(
-    'with no TS monitor, a Rust session in phase %s answers it through one steambridge_session_phase',
+    'a Rust session in phase %s answers it through one steambridge_session_phase',
     async (phase) => {
       const { deps, calls } = depsAnswering(() => Promise.resolve({ phase }))
       await expect(liveLaunchPhase(deps, APP)).resolves.toBe(phase)
@@ -59,7 +40,7 @@ describe('liveLaunchPhase (96.2-18)', () => {
     }
   )
 
-  it('edge (empty): no bottled monitor and no Rust session answers null, silently', async () => {
+  it('edge (empty): no Rust session answers null, silently', async () => {
     const { deps, calls } = depsAnswering(() =>
       Promise.resolve({ phase: null })
     )
