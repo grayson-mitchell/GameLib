@@ -735,7 +735,20 @@ impl RouteReplay {
         let facts = removal_facts(ctx, &self.host, app_id);
         let own = match uninstall_route::uninstall(ctx, &self.host, app_id, &facts) {
             UninstallAnswer::Done(result) if result["refused"] == Value::Bool(true) => {
-                json!({ "refused": true, "stderr": result["stderr"] })
+                // 96.3-11: the unprovisioned bottle's setup frame goes out from Rust, with its own answer.
+                let setup = locked(&self.world.emits)
+                    .iter()
+                    .any(|e| e["channel"] == route::SETUP_CHANNEL);
+                if setup {
+                    assert_eq!(
+                        result,
+                        json!({ "stdout": "", "stderr": "", "refused": true }),
+                        "the setup request answers a bare refusal"
+                    );
+                    json!({ "refused": true })
+                } else {
+                    json!({ "refused": true, "stderr": result["stderr"] })
+                }
             }
             UninstallAnswer::Done(_) => json!({ "refused": false }),
             UninstallAnswer::Bridge { .. } => {
@@ -1189,4 +1202,67 @@ fn every_uninstall_route_case_does_what_the_typescript_did() {
         );
     }
     report("install_route uninstall", compared, floor);
+}
+
+/// 96.3-11: the unprovisioned bottle's setup request is Rust's. The `uninstall_bottle` family of
+/// `gamelib-steaminstall` recorded `requestBottleSetupForUninstall`; the Rust arm sends that frame (the app id
+/// the route case uninstalls) and answers that `ExecResult`.
+#[test]
+fn the_unprovisioned_bottle_setup_request_matches_the_bottle_uninstall_recording() {
+    let recorded_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../gamelib-steaminstall/tests/fixtures/golden/uninstall_bottle")
+        .join("uninstall_bottle--unprovisioned-requests-setup.json");
+    let text =
+        fs::read_to_string(&recorded_path).expect("the bottle family records the setup request");
+    let recorded: Value = serde_json::from_str(&text).expect("the recording is JSON");
+    let step = &recorded["steps"][0];
+    assert_eq!(step["op"], json!("setupRequest"));
+    let recorded_frames: Vec<&Value> = step["emits"]
+        .as_array()
+        .expect("emits")
+        .iter()
+        .filter(|e| e["channel"] == json!(route::SETUP_CHANNEL))
+        .collect();
+    assert_eq!(recorded_frames.len(), 1, "one setup frame is recorded");
+    assert_eq!(
+        recorded_frames[0]["args"].as_array().map(Vec::len),
+        Some(1),
+        "the recorded frame has the one argument"
+    );
+    assert_eq!(
+        recorded_frames[0]["args"][0].as_object().map(Map::len),
+        Some(1),
+        "and the one member, the appName"
+    );
+
+    let case = route_cases("uninstall-route")
+        .into_iter()
+        .find(|c| c.case == "route--uninstall-bottle-not-ready-setup")
+        .expect("the not-ready route case is recorded");
+    let replay = RouteReplay::new(&case);
+    let route_step = &case.steps[0];
+    let input = replay.home.expand(&route_step.input);
+    let app_id = input["appId"].as_str().unwrap_or_default();
+    replay.world.scripted.begin(route_step);
+    *locked(&replay.world.op_start) = replay.ctx.clock.now_ms();
+    locked(&replay.world.emits).clear();
+    let facts = removal_facts(&replay.ctx, &replay.host, app_id);
+    let answer = uninstall_route::uninstall(&replay.ctx, &replay.host, app_id, &facts);
+
+    assert_eq!(
+        answer,
+        UninstallAnswer::Done(step["result"]["result"].clone()),
+        "the Rust answers the recorded ExecResult"
+    );
+    let sent: Vec<Value> = locked(&replay.world.emits)
+        .iter()
+        .filter(|e| e["channel"] == route::SETUP_CHANNEL)
+        .cloned()
+        .collect();
+    assert_eq!(sent.len(), 1, "one setup frame is sent");
+    assert_eq!(
+        sent[0]["args"],
+        json!([{ "appName": app_id }]),
+        "the frame carries the appName only, as recorded"
+    );
 }
