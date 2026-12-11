@@ -2357,7 +2357,7 @@ Plans:
   1. The bottled-Steam setup, install route, launch and uninstall run in Rust and match the TS goldens, with no widening of the route
   2. The bottled-Steam TypeScript scheduled for 96 is deleted or reduced to shims tagged with its last caller's phase
 
-**Plans:** 6/19 plans executed
+**Plans:** 7/19 plans executed
 
 Plans:
 **Wave 1**
@@ -2379,7 +2379,7 @@ Plans:
 - [x] 96.3-06-PLAN.md — The waiting-for-Steam state in Rust; Stop per OD-B; the facts replay; one `GameLibSteam` constant
 
 **Wave 7** *(blocked on Wave 6 completion)*
-- [ ] 96.3-07-PLAN.md — The `bottled_provision` recorder
+- [x] 96.3-07-PLAN.md — The `bottled_provision` recorder
 
 **Wave 8** *(blocked on Wave 7 completion)*
 - [ ] 96.3-08-PLAN.md — The bottled setup in Rust over the parameterized payload fetch; the full replay (PD-03, PD-10)
