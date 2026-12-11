@@ -40,16 +40,15 @@ const OP: &str = "steambridge_remove_all_copies";
 /// lowering `MANIFEST.json` alone cannot weaken it.
 const REMOVE_ALL_FLOOR: usize = 13;
 
-/// The recorded cases this replay holds. Closed: a case on disk that is in neither list fails.
-const REPLAYED: &[&str] = &["remove_all_copies--sweep-native-only"];
-
-/// The recorded cases a later task of 96.3-12 replays. Named, never skipped silently.
-const NOT_YET: &[&str] = &[
+/// The recorded cases this replay holds: every one the family records. Closed: a case on disk that is not named
+/// here fails, and a name that is not on disk fails.
+const REPLAYED: &[&str] = &[
     "remove_all_copies--sweep-bridge-bottle-left-in-place",
     "remove_all_copies--sweep-bridge-bottle-removal-rejects",
     "remove_all_copies--sweep-copy-absent-counts-neither",
     "remove_all_copies--sweep-enumerate-fails",
     "remove_all_copies--sweep-native-bottle-and-bridge",
+    "remove_all_copies--sweep-native-only",
     "remove_all_copies--sweep-non-numeric-refused",
     "remove_all_copies--sweep-nothing-installed",
     "remove_all_copies--sweep-observe-rejects-sweep-failed",
@@ -157,7 +156,8 @@ fn replay(case: &Case) {
     }
 }
 
-/// The manifest count and floor, and the closed REPLAYED/NOT_YET partition of what is on disk.
+/// The manifest count and floor, and every recorded case replayed: none deferred, none left unnamed. An empty
+/// family, or a manifest that lowered its floor, fails here rather than passing vacuously.
 fn replay_all(cases: &[Case], manifest: Manifest) -> usize {
     assert!(
         manifest.count >= REMOVE_ALL_FLOOR && manifest.floor >= REMOVE_ALL_FLOOR,
@@ -168,23 +168,22 @@ fn replay_all(cases: &[Case], manifest: Manifest) -> usize {
     assert_eq!(cases.len(), manifest.count);
     let mut replayed = 0usize;
     for case in cases {
-        let held = REPLAYED.contains(&case.id.as_str());
-        let later = NOT_YET.contains(&case.id.as_str());
         assert!(
-            held != later,
-            "{}: a recorded case is in exactly one of REPLAYED and NOT_YET",
+            REPLAYED.contains(&case.id.as_str()),
+            "{}: a recorded case REPLAYED does not name",
             case.id
         );
-        if held {
-            replay(case);
-            replayed += 1;
-        }
+        replay(case);
+        replayed += 1;
     }
-    assert_eq!(replayed, REPLAYED.len(), "every REPLAYED case is on disk");
     assert_eq!(
-        replayed + NOT_YET.len(),
-        manifest.count,
-        "REPLAYED and NOT_YET name every recorded case"
+        replayed, manifest.count,
+        "every case is replayed, none deferred"
+    );
+    assert_eq!(replayed, REPLAYED.len(), "every REPLAYED case is on disk");
+    assert!(
+        replayed >= REMOVE_ALL_FLOOR,
+        "{replayed} replayed, below the floor"
     );
     replayed
 }
