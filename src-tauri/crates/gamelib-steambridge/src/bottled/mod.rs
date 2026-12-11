@@ -15,7 +15,9 @@
 //! **Pure reads, no write-through (Pitfall 2).** The TypeScript `isBottleReady` set `provisioned: true` on a first ready
 //! check, and `getSteamBottleSettings` persisted a corrected CrossOver `wineVersion` on read. Neither happens on a read
 //! here: [`facts::is_ready`] writes nothing, and [`facts::settings`] hands the correction back
-//! ([`facts::Composed::corrected_wine`]) for the one caller that persists it, the Play.
+//! ([`facts::Composed::corrected_wine`]) for the one caller that persists it, the Play. The `provisioned` flag is written
+//! by the setup ([`provision`]) and healed by the shell's `steamBottleStatus` poll once the bottle is ready (G-96.3-1),
+//! never by a facts read.
 //!
 //! The context is a slot like the session context's ([`crate::session::install`]): [`BottledCtx::new`] and [`install`] do
 //! no I/O, start no task and build no runtime. It derives no `Debug` (T-28-04): its ports reach settings and paths.

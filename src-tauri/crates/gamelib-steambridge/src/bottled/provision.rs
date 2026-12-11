@@ -316,7 +316,8 @@ async fn run(
     }
 
     // The TypeScript's `isBottleReady` set `provisioned: true` on the first ready check, before the identity rows. A
-    // setup is a write path, so it owes that write here (the read path writes nothing, Pitfall 2).
+    // setup is a write path, so it owes that write here (the facts reads stay pure, Pitfall 2, and the shell's
+    // `steamBottleStatus` poll heals the same flag once SteamSetup.exe has finished, G-96.3-1).
     if ready && bottled.config.get("provisioned") != Some(Value::Bool(true)) {
         store(bottled, "provisioned", Value::Bool(true));
     }
