@@ -6,7 +6,7 @@ from the TS and by three-OS CI, **with the GOG TypeScript still deployed**. Shel
 mirror, the DM shims and every deletion are 92.1. Amazon, sideload, `storeManagerCommon`, the `ManagerHooks` channel,
 the generic sign-in probe and the one operator gate are 92.2.
 **Requirement:** STO-02 (every plan). STO-02's traceability row stays `Pending` until the 92.2 gate passes.
-**Plan count:** 25 (as planned 2026-12-11; wave map and rows 92-20/21/23 amended after planning, see plan files) (D-20 estimated about 22. The extra three are auth, library and background work each split in two
+**Plan count:** 26 (as planned 2026-12-11; wave map and rows 92-20/21/23 amended after planning, see plan files; 92-24 split at plan check into 92-24, launch, and 92-26, hooks) (D-20 estimated about 22. The extra three are auth, library and background work each split in two
 to stay inside the ~17 KB / 2-3 task budget.)
 
 ## Plans
@@ -36,8 +36,9 @@ to stay inside the ~17 KB / 2-3 task budget.)
 | 92-21 | **Rust install and update.** Install: `folder_name: ''` error parity, DLC flags, language, build, branch, and the password redacted. Update. `progress_sink.rs` emits D-14 progress frames with resume baselines. The setup call after download; abort, cancel and shutdown (`shutdown_install_stub.rs`); no known-installs argument (the TS install/update never read it; 92-23 owns it with its first readers). The `golden/install` install and update cases. **Tracer:** `gog_install` of the replayed capture title → progress frames → an `installed.json` entry. | 11 | 92-19, 92-16 | STO-02 |
 | 92-22 | **Rust saves.** `saves/save_path.rs` (`getDefaultGogSavePaths`): native paths through realpath; Wine-prefix paths through `setup_wine_env_vars`/`verify_wine_prefix` and `wine_path`; a failed win32 Documents lookup leaves the location out; an unknown variable is inserted literally with a warning; no path in any log. `saves/sync_saves.rs`: the observed runner, timestamps under `${id}.${name}` through `dotpath`, stdout trimmed and stored even on error (parity), and a closed `SYNC_FLAGS`. The `golden/saves` replay. **Tracer:** one native location → save-sync replay → timestamp stored. | 11 | 92-19, 92-12 | STO-02 |
 | 92-23 | **Rust repair, move, import, uninstall and force-uninstall.** Repair: runner only (the TS repair passes no output handler, so no progress frames). Move: the shared `gamelib-launch` move-install, with the old-folder delete through `gamelib-safety` and the cross-store census input (`removal = {knownInstalls, protectedRoots, knownTitles}`). Import: the app-id check refusal. Uninstall: the keep-saves plan, guarded removal, DLCs (the `unins###.ini` `productID` reader landed in 92-21). Force-uninstall. This completes the `golden/install` replay. **Tracer:** `gog_uninstall` of the replayed install → guarded removal → `installed.json` entry gone → frame. | 12 | 92-21 | STO-02 |
-| 92-24 | **Rust launch.** `GogHooks` implements `ManagerHooks` for gog: game_title, launch_facts, launch, sync_saves, force_uninstall, set/clear presence, update_gog_playtime. `wine_settings_write` stays on the sidecar until 98 (the 91.1-16 precedent). The golden-pinned gogdl launch argv builder (`Game` class; `kill_game_tree`). Wine flags through `get_wine_flags`; prepare through `gamelib-launch` (the GalaxyCommunication dummy parity, D-12a). Comet as a `Helper`, started or skipped by the TS rules, killed when the game ends, with token-substring redaction. REDmod list, config and deploy. `golden/launch` and `golden/hooks` replays. **Tracer:** a native-mac launch through `GogHooks` over the stub → Game spawn → exit → `{launched}` answer. | 13 | 92-23, 92-22, 92-20, 92-17, 92-10 | STO-02 |
-| 92-25 | **Close 92.** Run the full local suite: `cargo test -p gamelib-gog -p gamelib-gog-cli -p gamelib-launch`, `cargo test --bin gamelib-shell`, `pnpm codecheck`, `npx jest src/backend src/common meta`, `pnpm planning-gates` and knip, all output filtered. Run `graphify update .`. Fill the `92-VALIDATION.md` per-task map and set `nyquist_compliant`. Then the **operator-authorised push**, with three-OS `rust-test.yml` and `test.yml` green, run URLs recorded. STO-02 stays `Pending`. **Tracer:** the local suite run and its record, before the push checkpoint. | 14 | 92-02 … 92-24 | STO-02 |
+| 92-24 | **Rust launch (launch half).** `launch::launch` and the golden-pinned gogdl launch argv builder (`Game` class). Wine flags through `get_wine_flags`; prepare through `gamelib-launch` (the GalaxyCommunication dummy parity, D-12a). Comet as a `Helper` (`gog-comet` registrant, `COMET_STOP_BOUND`), started or skipped by the TS rules, killed when the game ends, with token-substring redaction. REDmod list, config and deploy (two CLI-only ops). `golden/launch` replay and fixes (a)-(d). No `GogHooks`: `ManagerHooks` requires `game_title` and `force_uninstall`, so it moves whole to 92-26. **Tracer:** a native-mac `launch::launch` over the stub → Game spawn → exit → launched. | 13 | 92-23, 92-22, 92-20, 92-17, 92-10 | STO-02 |
+| 92-25 | **Close 92.** Run the full local suite: `cargo test -p gamelib-gog -p gamelib-gog-cli -p gamelib-launch`, `cargo test --bin gamelib-shell`, `pnpm codecheck`, `npx jest src/backend src/common meta`, `pnpm planning-gates` and knip, all output filtered. Run `graphify update .`. Fill the `92-VALIDATION.md` per-task map and set `nyquist_compliant`. Then the **operator-authorised push**, with three-OS `rust-test.yml` and `test.yml` green, run URLs recorded. STO-02 stays `Pending`. **Tracer:** the local suite run and its record, before the push checkpoint. | 15 | 92-02 … 92-24, 92-26 | STO-02 |
+| 92-26 | **Rust launch (hooks half).** `GogHooks` implements `ManagerHooks` for gog over 92-24's `launch::launch`: game_title, launch_facts, launch, sync_saves, force_uninstall, set/clear presence, update_gog_playtime, the wire refusals. `wine_settings_write` stays on the sidecar until 98 (the 91.1-16 precedent). `golden/hooks` replay (key `gog-hooks-wire-refusals-are-the-funnels`). Comet process proofs (pid gone on game exit and error; `run_abort` ends a held game via `kill_game_tree`) and `shutdown_comet_stub.rs` (comet gone, game alive at exit). The guard that no 92-24 or 92-26 commit touches a shared, shell, TS or MANIFEST path. **Tracer:** a native-mac launch through `GogHooks` over the stub → `launch::launch` → Game spawn → exit → `{launched}` answer. | 14 | 92-24, 92-23, 92-22, 92-20, 92-17, 92-10 | STO-02 |
 
 ### Wave map
 
@@ -56,7 +57,8 @@ to stay inside the ~17 KB / 2-3 task budget.)
 | 11 | 92-20, 92-21, 92-22 | `presence.rs`, `playtime.rs`, `achievements.rs`, `boot/` / `game/` install files / `saves/` |
 | 12 | 92-23 | |
 | 13 | 92-24 | |
-| 14 | 92-25 | |
+| 14 | 92-26 | `launch/mod.rs` and the launch tests follow 92-24, so the hooks half runs after it |
+| 15 | 92-25 | |
 
 **Why the operator's W1 list moved to W2.** The planning pass put the gate contract first in W1, next to the
 re-schedule, the scaffold, `powershell_literal`, D-10 and the Discord gate. Plans in one wave run in parallel, and
@@ -86,11 +88,11 @@ a file conflict: bump it to its own wave rather than sharing one.
 | D-11 (refresh races) | 92-09, 92-18 | Parity (closed at HEAD); no `deltas.json`. The boot ordering against the version-change clear is wired in 92.1 |
 | D-12 (DM reaches Rust install/update through shims until 93) | 92-21 (ops) | The TS shims (deletedBy 93) are **92.1**: the GOG TS stays deployed in 92 |
 | D-12a (runner and sideload quirks) | 92-24 (reuse) | The GOG winepath part is closed at HEAD (quick 261128-a20), so reuse the `prepare_wine` step. The nile and sideload parts are also closed at HEAD: parity checks in **92.2** |
-| D-13 (goldens from the TS first; fix-as-you-go) | 92-06, 92-08…92-12 (record); 92-13…92-24 (replay) | Each quirk is copied for parity, then fixed in its own commit with a `deltas.json` entry. A todo is filed only if the fix is large, risky or live. The TS deletion is **92.1** |
+| D-13 (goldens from the TS first; fix-as-you-go) | 92-06, 92-08…92-12 (record); 92-13…92-24, 92-26 (replay) | Each quirk is copied for parity, then fixed in its own commit with a `deltas.json` entry. A todo is filed only if the fix is large, risky or live. The TS deletion is **92.1** |
 | D-14 (event names and payloads unchanged) | 92-18, 92-21, 92-24 | Pinned by the emitter-port goldens |
 | D-15 (macOS live; Win/Linux by replay) | 92-05, 92-07, 92-13, 92-25 | Real Windows/Linux output and live UAC are **Phase 99** |
-| D-16 (Rust trait implementations) | 92-24 | The shell's `RoutedHooks` gog arm is **92.1**; the channel deletion is **92.2**; `wine_settings_write` stays on the sidecar until 98 |
-| D-17 (gamelib-proc, registrants, budget, bounded boot) | 92-03 (`guarded`), 92-14, 92-20, 92-21, 92-24 | The shell exit drain and boot task are **92.1** |
+| D-16 (Rust trait implementations) | 92-26 | The shell's `RoutedHooks` gog arm is **92.1**; the channel deletion is **92.2**; `wine_settings_write` stays on the sidecar until 98 |
+| D-17 (gamelib-proc, registrants, budget, bounded boot) | 92-03 (`guarded`), 92-14, 92-20, 92-21, 92-24, 92-26 | The shell exit drain and boot task are **92.1** |
 | D-18 (two-profile rule) | 92-05, 92-06, 92-07 | The captures are the named real-profile arm, justified in the tool header |
 | D-19 (gate before coding; no TS left) | 92-01 | "No TS left" applies at the end of 92.1 and 92.2 (D-20 keeps the GOG TS deployed through 92) |
 | D-20 (re-split) | this outline, 92-02, 92-25 | |
@@ -101,11 +103,11 @@ a file conflict: bump it to its own wave rather than sharing one.
 
 | SC | Plans |
 |---|---|
-| SC1: goldens recorded from the TS pass on three-OS CI for argv, parsers, sign-in, library, install family, setup/elevation, saves, launch, presence and playtime | Recording: 92-06, 92-08…92-12. Replay: argv/parsers 92-13; runner 92-14; sign-in 92-15/17; library 92-18/19; install family 92-21/23; setup/elevation 92-16; saves 92-22; launch 92-24; presence/playtime 92-20. CI: 92-25 |
+| SC1: goldens recorded from the TS pass on three-OS CI for argv, parsers, sign-in, library, install family, setup/elevation, saves, launch, presence and playtime | Recording: 92-06, 92-08…92-12. Replay: argv/parsers 92-13; runner 92-14; sign-in 92-15/17; library 92-18/19; install family 92-21/23; setup/elevation 92-16; saves 92-22; launch 92-24; hooks 92-26; presence/playtime 92-20. CI: 92-25 |
 | SC2: Discord gate test | 92-04 |
 | SC3: `92.2-HUMAN-UAT.md` before any 92 code | 92-01 (wave 1, alone; every code plan depends on it transitively) |
 
-**92-VALIDATION.md rows:** `golden_parsers` → 92-13. `golden_runner` → 92-14. `golden_auth` → 92-15/17. `golden_library` → 92-18/19. `golden_install` → 92-16/21/23. `elevation` → 92-16. `golden_launch` → 92-24. `golden_saves` → 92-22. `presence playtime` → 92-20. `golden_redaction` D-10 → 92-04 (verify). `gogFixtureRedaction` → 92-05. Schedule tests → 92-02. `discordPresenceAbsent` → 92-04. `rustTestWorkflow` → 92-03. **Deferred to 92.1:** `--bin gamelib-shell hooks`, `native_router` + `check:ipc-contract`, `gogPortComplete`, `gogShimSchedule`, `gogChannelParity`.
+**92-VALIDATION.md rows:** `golden_parsers` → 92-13. `golden_runner` → 92-14. `golden_auth` → 92-15/17. `golden_library` → 92-18/19. `golden_install` → 92-16/21/23. `elevation` → 92-16. `golden_launch` → 92-24. `golden_hooks` → 92-26. `golden_saves` → 92-22. `presence playtime` → 92-20. `golden_redaction` D-10 → 92-04 (verify). `gogFixtureRedaction` → 92-05. Schedule tests → 92-02. `discordPresenceAbsent` → 92-04. `rustTestWorkflow` → 92-03. **Deferred to 92.1:** `--bin gamelib-shell hooks`, `native_router` + `check:ipc-contract`, `gogPortComplete`, `gogShimSchedule`, `gogChannelParity`.
 
 **Research corrections the plans must carry.** RESEARCH Headline 1 and Open Questions 1 and 5 are moot: Phase 91
 landed, `get_wine_flags` exists (91.1-08), `RoutedHooks` exists, and the `save_sync.ts` legendary arm was cut over
@@ -215,14 +217,15 @@ Obligations to 92.1 and 92.2 are written into the 92-25 SUMMARY's `## Handoff to
 | 92-04 | — | **92-16:** reuses the `pub` `powershell_literal` and adds no second escaper |
 | 92-05 / 92-07 | 92-03 (crate fixtures dir) | **92-13 … 92-24:** replay every real transcript. **92-25:** keeps the leak-test floor. **92.2:** reuses `meta/gogRedact.ts` for nile, or forks it |
 | 92-06 | 92-03 | **92.1:** records the `facade` golden from the TS **before** deleting it, then deletes `gogOracle/` with the TS and keeps every golden |
-| 92-08 … 92-12 | 92-06, transcripts | **92-13 … 92-24:** each Rust plan replays its family with `compared N floor N` and leaves `MANIFEST.json` floors alone |
+| 92-08 … 92-12 | 92-06, transcripts | **92-13 … 92-24, 92-26:** each Rust plan replays its family with `compared N floor N` and leaves `MANIFEST.json` floors alone |
 | 92-14 | 92-13 | **92.1:** the shell builds `GogCtx` on the shared `Arc<LaunchCtx>`, and ops before install answer `<op>:not-ready` |
 | 92-15 / 92-17 | 92-14, 92-08 | **92.1:** wires `gog_probe_session` into the TS probe pass's GOG arm and the `gogSignInChanged` frame listener, and makes `authGOG` and `logoutGOG` native (D-21). **92.2:** ports the pass (D-22) |
 | 92-18 / 92-19 | 92-15, 92-09 | **92.1:** the shell emits mirror frames; adds the TS `GogLibraryMirror` for the synchronous readers (DM, `knownInstalls`); makes `getGOGLinuxInstallersLangs`, `get/setPrivateBranchPassword` and `getGogdlVersion` native; closes the D-09 todo once the Rust library serves the app |
 | 92-20 | 92-18, 92-16, 92-12 | **92.1:** adds the presence quit drain to `handle_exit` inside `ExitBudget::DEFAULT`; starts keep-alive from the boot task; runs the boot-init op under the shared `LIBRARY_INIT_TIMEOUT`, ordered after the version-change clear (D-11); wires the playtime queue drain at boot; makes `clearCache` (`gog_achievements`) a Rust op |
 | 92-21 / 92-23 | 92-19, 92-16 | **92.1:** adds the D-12 typed DM shims for install and update (`deletedBy: 93`), and has the facade pass `collectKnownInstalls` in until 92.2's Rust census |
 | 92-22 | 92-19, 92-12 | **92.1:** makes `syncGOGSaves` native and deletes `save_sync.ts`. **92.2:** makes `getDefaultSavePath` native once the nile and sideload `''` arms are gone |
-| 92-24 | 92-23, 92-22, 92-20, 92-17, 92-10 | **92.1:** adds the `RoutedHooks` gog arm and updates its static side-table test in the same commit; `wine_settings_write` stays on the sidecar until 98. **92.2:** deletes `SidecarManagerHooks` and the TS channel |
+| 92-24 | 92-23, 92-22, 92-20, 92-17, 92-10 | **92.1:** makes `getAvailableCyberpunkMods` and `setCyberpunkModConfig` native over the two CLI-only ops. **92.2:** a synthetic 92-07 launch or comet transcript stays owed live to gate item 2; comet stays goldens-only (D-07) |
+| 92-26 | 92-24, 92-23, 92-22, 92-20, 92-17, 92-10 | **92.1:** adds the `RoutedHooks` gog arm and updates its static side-table test in the same commit; `wine_settings_write` stays on the sidecar until 98. **92.2:** deletes `SidecarManagerHooks` and the TS channel |
 | 92-25 | all | Writes the handoff section above and records the CI run URLs |
 
 **Every plan:**
