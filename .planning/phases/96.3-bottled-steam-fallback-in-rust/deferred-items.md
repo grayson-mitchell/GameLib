@@ -31,3 +31,15 @@
   is in 96.3-04's lines. Not fixed; the plan's clippy gate is `-p gamelib-steambridge` and `-p gamelib-steamlaunch`, both clean.
 - `pnpm lint` reports one error in the tests scope, `src/backend/storeManagers/steam/__tests__/bridgeBottleAdapters.test.ts:281`
   (`'deps' is assigned a value but never used`), a file 96.3-04 does not touch. Not fixed.
+
+## 96.3-06
+
+- `golden_launch_flow::a_deadline_that_fires_between_steps_ends_the_launch_and_a_tampered_recording_of_it_fails`
+  (`gamelib-steambridge`, real-time deadline) failed once in one full-suite run of
+  `cargo test -p gamelib-steambridge -p gamelib-engine -p gamelib-steamlaunch --no-fail-fast` and passed 3 of 3 alone
+  (14 tests each). It starts only bridged monitors (`waiting: None`), which 96.3-06 did not change in behaviour; it is the
+  same load-sensitive deadline class as the known `session::launch::tail_tests::the_real_deadline_callback_...` flake
+  (which also failed once in the first full run and passed in the next). Not fixed.
+- The plan's `cargo fmt --check -- src/steambridge_dispatch.rs` form checks the whole shell crate, which still reports the
+  known `ipc_contract.rs` diffs; `steambridge_dispatch.rs` and `steaminstall_dispatch.rs` are clean under
+  `rustfmt --edition 2021`. The two `clippy::type_complexity` sites of 96.3-04 remain.
