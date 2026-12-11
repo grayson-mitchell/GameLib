@@ -491,6 +491,11 @@ const KEPT = [
   `${GOLDEN}/redist_pure/MANIFEST.json`,
   // The bottle_remove golden family (95.1-05): per-game bridge bottle removal recorded from the TS, with Bottles-root manifests.
   `${GOLDEN}/bottle_remove/MANIFEST.json`,
+  // 96.3-01, 96.3-05, 96.3-07 and 96.3-08: the bottled Steam fallback goldens.
+  `${GOLDEN}/bottled_facts/MANIFEST.json`,
+  `${GOLDEN}/bottled_launch/MANIFEST.json`,
+  `${GOLDEN}/bottled_monitor/MANIFEST.json`,
+  `${GOLDEN}/bottled_provision/MANIFEST.json`,
   // The install_flow golden family (95.2-01): the bridge install recorded from the real installBridgeGame through the install-flow rig.
   `${GOLDEN}/install_flow/MANIFEST.json`,
   // The update_flow golden family (95.3-01): the bridge update recorded from the real updateBridgeGame (deleted in 95.3-17, with its recorder) through the maintenance rig.

@@ -143,6 +143,7 @@ const OVERLAY_USERS = {
 const MEMBER_READS = `${STEAM_DIR}/router/memberReads.ts`
 /** The Steam `Game` (90.2-24, D-04): `LibraryManager.getGame` answers it. */
 const ROUTER = `${STEAM_DIR}/router/steamRouter.ts`
+const BOTTLED_RIG = 'src/backend/testUtils/steamBridgeOracle/bottledRig.ts'
 
 /** The files that name each member read (90.2-23). */
 const MEMBER_READ_USERS = {
@@ -189,7 +190,9 @@ const HANDLE_USERS = [
   `${STEAM_DIR}/noticeSeq.ts`,
   // 90.2-24: the router class implements it.
   ROUTER,
-  `${STEAM_DIR}/uninstallBottle.ts`
+  `${STEAM_DIR}/uninstallBottle.ts`,
+  // 96.3-07: the bottled oracle rig takes the handle (type only).
+  BOTTLED_RIG
 ] as const
 
 /**
@@ -460,7 +463,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     from: `${STEAM_DIR}/games.ts`,
     why: "the user's Stop of a bridged game as one steambridge_session_stop (the own-bottle stop, the helper, the flag and the monitors are Rust's), then a live bottled-Steam launch monitor",
     // 90.2-24: the router's stop, between Rust's before-bridge and after-bridge phases.
-    usedBy: [ROUTER],
+    // 96.3-07: the bottled oracle rig names it as a type (the recorder's stop of a recorded session).
+    usedBy: [ROUTER, BOTTLED_RIG],
     deletedBy: 98
   },
   // D-04 (90.2-19): the bottle-eligible branch of installRouteShell.ts's install(), lifted whole with its helpers. The

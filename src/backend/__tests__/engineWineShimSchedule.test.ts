@@ -145,6 +145,8 @@ const ENGINE_TWIN_IMPORTERS: readonly string[] = [
   'src/backend/storeManagers/steam/bridgeInstallDriver.ts',
   'src/backend/storeManagers/steam/provisionBottle.ts',
   'src/backend/storeManagers/storeManagerCommon/games.ts',
+  // 96.3-07: the bottled oracle rig (the recorder the bottled goldens are made with; 96.3-16/17 shrink it).
+  'src/backend/testUtils/steamBridgeOracle/bottledRig.ts',
   'src/backend/testUtils/testEngineTransport.ts'
 ]
 /**
