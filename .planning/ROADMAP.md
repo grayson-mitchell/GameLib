@@ -2127,7 +2127,7 @@ Plans:
   2. The fired bridge deadline's effects (stop the bottle, the helper and the monitor, then the dialog) are Rust's; the TS `bridgeDeadlines` callback map and the `engineDeadlineFired` bridge path are gone
   3. Two bridged games run at once with no lock (D-51-01, D-51-03), and quitting GameLib stops a running bridged game, its helper and its wineserver inside `ExitBudget::DEFAULT` (D-07)
 
-**Plans:** 21/23 plans executed in 21 waves (planning decisions 2026-12-11: Q1 one non-blocking `steambridge_launch` op, the TS head passes its outputs as data and the known fixes leave the 180 s deadline, recorded as a delta; Q5 sidecar EOF stops helpers only; Q2/Q3 verdict persistence and `selectLaunchEngine` stay in the TS head; Q4 hosting = helpers OR live sessions; Q6 the registered wineserver is op input kept on the session record; Q7 a dedicated session runtime; Q8 the quit observation added to 96.4's gate item; the quit drain signals stamped pids and spawns nothing. Revised 2026-12-11 at plan check: the wire, cutover, Stop/monitor and SC2-deletion plans were each split in two for the per-plan context budget, 19 -> 23 plans)
+**Plans:** 22/23 plans executed in 21 waves (planning decisions 2026-12-11: Q1 one non-blocking `steambridge_launch` op, the TS head passes its outputs as data and the known fixes leave the 180 s deadline, recorded as a delta; Q5 sidecar EOF stops helpers only; Q2/Q3 verdict persistence and `selectLaunchEngine` stay in the TS head; Q4 hosting = helpers OR live sessions; Q6 the registered wineserver is op input kept on the session record; Q7 a dedicated session runtime; Q8 the quit observation added to 96.4's gate item; the quit drain signals stamped pids and spawns nothing. Revised 2026-12-11 at plan check: the wire, cutover, Stop/monitor and SC2-deletion plans were each split in two for the per-plan context budget, 19 -> 23 plans)
 
 Plans:
 **Wave 1**
@@ -2190,7 +2190,7 @@ Plans:
 - [x] 96.2-21-PLAN.md — SC2 deletions, Rust half: the two engine deadline channels, `DeadlineKind::Bridge` and the `engineDeadlineFired` frame
 
 **Wave 20** *(blocked on Wave 19 completion)*
-- [ ] 96.2-22-PLAN.md — The TS session tables and settle scheduling deleted (the kept cancel stateless and forward-only); every 96.2 row settled; the orphaned channels to 96.4
+- [x] 96.2-22-PLAN.md — The TS session tables and settle scheduling deleted (the kept cancel stateless and forward-only); every 96.2 row settled; the orphaned channels to 96.4
 
 **Wave 21** *(blocked on Wave 20 completion)*
 - [ ] 96.2-23-PLAN.md — The 96.2 row census, the phase battery, the validation map
