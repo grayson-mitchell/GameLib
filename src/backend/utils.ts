@@ -198,19 +198,29 @@ export function startLegendaryCleanup(deps: RustInvokeDeps): void {
   })
 }
 
+/**
+ * Empties the cache families the library names (all of them when it is left out). The wiki and Epic clears are Rust's, so they
+ * are started here and the answer is a promise that settles once every one of them has settled. It never rejects: each clear
+ * keeps its own catch and warning. A caller that goes on to refresh the library awaits it (WR-31), so a clear that lands late
+ * cannot erase what the refresh just stored; the sign-outs, which refresh nothing, ignore it.
+ */
 function clearCache(
   deps: ClearCacheDeps,
   library?: 'gog' | 'legendary' | 'nile'
-) {
+): Promise<void> {
   const { gog, nile } = deps.stores
-  // The wiki cache is Rust's now. clearCache stays synchronous (its callers do not await), so the
-  // clear is started here and a rejection is logged rather than thrown.
-  void clearWikiGameInfoCache(deps).catch((error: unknown) => {
-    logWarning(
-      ['Could not clear the wiki game info cache:', error],
-      LogPrefix.Backend
+  const rustClears: Promise<void>[] = []
+  rustClears.push(
+    clearWikiGameInfoCache(deps).then(
+      () => undefined,
+      (error: unknown) => {
+        logWarning(
+          ['Could not clear the wiki game info cache:', error],
+          LogPrefix.Backend
+        )
+      }
     )
-  })
+  )
   if (isStore(library, 'gog') || !library) {
     gog.apiInfoCache.clear()
     gog.libraryStore.clear()
@@ -218,15 +228,24 @@ function clearCache(
     gog.achievementStore.clear()
   }
   if (isStore(library, 'legendary') || !library) {
-    // The Epic caches are Rust's (91.2-10, gap 2). Like the wiki clear, it is started here and a rejection is logged.
-    void legendaryClearCache(deps, 'all').catch((error: unknown) => {
-      logWarning(['Could not clear the Epic caches:', error], LogPrefix.Backend)
-    })
+    // The Epic caches are Rust's (91.2-10, gap 2). Like the wiki clear, a rejection is logged.
+    rustClears.push(
+      legendaryClearCache(deps, 'all').then(
+        () => undefined,
+        (error: unknown) => {
+          logWarning(
+            ['Could not clear the Epic caches:', error],
+            LogPrefix.Backend
+          )
+        }
+      )
+    )
   }
   if (isStore(library, 'nile') || !library) {
     nile.installStore.clear()
     nile.libraryStore.clear()
   }
+  return Promise.all(rustClears).then(() => undefined)
 }
 
 function clearAchievementCache(

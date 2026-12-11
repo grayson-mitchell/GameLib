@@ -409,7 +409,7 @@ export class GOGUser {
   public static async logout(
     deps: GOGUserDeps & ClearCacheDeps & SignInNoteDeps & GOGLoginSeamDeps
   ) {
-    clearCache(deps, 'gog')
+    void clearCache(deps, 'gog')
     deps.stores.gog.configStore.clear()
     const { gogdlAuthConfig } = deriveGogPaths(deps.paths)
     if (existsSync(gogdlAuthConfig)) {

@@ -716,6 +716,52 @@ describe('sidecar shell/files/diagnostics flows (Phase 34.3 Plan 01 — REQ-34.3
       expect(warned).toBe(true)
     })
 
+    it('WR-31 clearCache pushes refreshLibrary only after the Rust Epic clear has settled', async () => {
+      let release: () => void = () => undefined
+      mockRequestRustInvoke.mockImplementation((channel: string) =>
+        channel === RUST_LEGENDARY_CLEAR_CACHE
+          ? new Promise<void>((resolve) => {
+              release = resolve
+            })
+          : Promise.resolve(undefined)
+      )
+      const { input, frames } = boot()
+      const refreshFrames = () =>
+        frames.filter(
+          (f) => f.kind === 'frontendMessage' && f.channel === 'refreshLibrary'
+        )
+
+      writeSend(input, 'clear-cache-held-1', 'clearCache', [false])
+      await flush()
+      expect(mockRequestRustInvoke).toHaveBeenCalledWith(
+        RUST_LEGENDARY_CLEAR_CACHE,
+        ['all']
+      )
+      expect(refreshFrames()).toHaveLength(0)
+
+      release()
+      await flush()
+      expect(refreshFrames()).toHaveLength(1)
+    })
+
+    it('WR-31 a rejected Epic clear still pushes refreshLibrary once (the warning is asserted in clearCacheWiki.test.ts)', async () => {
+      mockRequestRustInvoke.mockImplementation((channel: string) =>
+        channel === RUST_LEGENDARY_CLEAR_CACHE
+          ? Promise.reject(new Error('synthetic epic clear failure'))
+          : Promise.resolve(undefined)
+      )
+      const { input, frames } = boot()
+
+      writeSend(input, 'clear-cache-rejected-1', 'clearCache', [false])
+      await flush()
+
+      expect(
+        frames.filter(
+          (f) => f.kind === 'frontendMessage' && f.channel === 'refreshLibrary'
+        )
+      ).toHaveLength(1)
+    })
+
     // debug/gog-offline-empties-cache.md: the renderer sends `clearCache(false, true)` on every
     // version change. Offline, the refresh that follows cannot repopulate, so clearing then left
     // the GOG library empty (gog_library.json 10 games -> 66 B). The version-change clear now

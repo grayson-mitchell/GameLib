@@ -1,7 +1,7 @@
 /**
- * 86-23 (D-05): `clearCache` empties the wiki cache through `clearWikiGameInfoCache`, one Rust call,
- * and stays synchronous: its callers (the renderer's `clearCache` send, the GOG, Nile and Legendary
- * sign-outs) do not await it, so a rejection is logged rather than thrown.
+ * 86-23 (D-05): `clearCache` empties the wiki cache through `clearWikiGameInfoCache`, one Rust call.
+ * It starts the clear at once and answers a promise that settles when the Rust clears have settled
+ * (91.2-33, WR-31); it never rejects, a rejection is logged. The sign-outs do not await it.
  */
 import * as logger from 'backend/logger'
 import { clearCache, startLegendaryCleanup } from 'backend/utils'
@@ -45,10 +45,9 @@ describe('clearCache and the wiki cache', () => {
   })
   afterEach(() => jest.restoreAllMocks())
 
-  it('starts one RUST_INFO_WIKI_CACHE_CLEAR call and returns synchronously', () => {
+  it('starts one RUST_INFO_WIKI_CACHE_CLEAR call at once and answers a promise', async () => {
     const { deps, requestRustInvoke } = fakeDeps(() => Promise.resolve(null))
-    const result: unknown = clearCache(deps)
-    expect(result).toBeUndefined()
+    const result = clearCache(deps)
     expect(requestRustInvoke).toHaveBeenCalledWith(RUST_INFO_WIKI_CACHE_CLEAR, [
       {}
     ])
@@ -57,6 +56,28 @@ describe('clearCache and the wiki cache', () => {
         ([channel]) => channel === RUST_INFO_WIKI_CACHE_CLEAR
       )
     ).toHaveLength(1)
+    await expect(result).resolves.toBeUndefined()
+  })
+
+  it('settles only after the held Epic clear has settled, and resolves when it rejects (WR-31)', async () => {
+    let release: () => void = () => undefined
+    const { deps } = fakeDeps((channel) =>
+      channel === RUST_LEGENDARY_CLEAR_CACHE
+        ? new Promise<void>((_resolve, reject) => {
+            release = () => reject(new Error('legendary_clear_cache:late'))
+          })
+        : Promise.resolve(null)
+    )
+    let settled = false
+    const result = clearCache(deps).then(() => {
+      settled = true
+    })
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(settled).toBe(false)
+    release()
+    await result
+    expect(settled).toBe(true)
+    expect(warn).toHaveBeenCalledTimes(1)
   })
 
   // 91.2-10 (gap 2): the Epic caches are Rust's. A whole clear sends the scope `all` once, and still empties the gog and nile

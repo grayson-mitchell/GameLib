@@ -266,10 +266,19 @@ export function registerShellFilesFlows(deps: {
     try {
       const showDialog = args[0]
       const fromVersionChange = args[1] === true
+      // The refresh waits for the Rust cache clear to settle (WR-31): a clear that landed after the refresh stored the library
+      // would erase it. `legendary cleanup` works on legendary's own files, not the stores the refresh writes, so it is not
+      // waited for. clearCache's promise never rejects, so the push is the one thing left to guard.
       const clearAndRefresh = () => {
-        clearCache(deps, undefined)
+        const cleared = clearCache(deps, undefined)
         startLegendaryCleanup(deps)
-        deps.pushFrontendMessage('refreshLibrary')
+        void cleared.then(() => {
+          try {
+            deps.pushFrontendMessage('refreshLibrary')
+          } catch (error) {
+            logSendFailure('clearCache', error)
+          }
+        })
       }
       if (fromVersionChange) {
         // Runs later than this handler's try block, so it needs a catch of its own.
