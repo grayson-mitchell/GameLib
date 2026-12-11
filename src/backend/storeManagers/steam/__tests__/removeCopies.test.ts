@@ -46,8 +46,6 @@ import { fakeSafetyRustInvoke } from 'backend/testUtils/fakeSafetyRust'
 // quick 261024-cjq: plain function (survives resetMocks) — CrossOver present.
 const getSteamBottleSettings = jest.fn()
 const steamBottle = {
-  isCrossoverInstalled: () => Promise.resolve(true),
-  isBottleReady: jest.fn(),
   getSteamBottleSettings,
   isSteamBottleProvisioned: jest.fn(),
   resolveCrossoverWine: jest.fn()
@@ -643,7 +641,6 @@ describe('route-time auto-cleanup (Task 2)', () => {
         bridgeAllowlist: { has: jest.Mock }
       }>('../bridge/allowlist')
       .bridgeAllowlist.has.mockReturnValue(false)
-    steamBottle.isBottleReady.mockReturnValue(false)
   })
 
   const nativeInstalledReplies = () =>

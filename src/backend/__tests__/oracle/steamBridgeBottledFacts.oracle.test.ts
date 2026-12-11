@@ -4,18 +4,19 @@
  * and the real `createSteamBottle(..)` readers `isSteamBottleProvisioned` and `getSteamBottleSettings` over a fake HOME
  * holding the bottle's files and the Steam bottle row.
  *
- * It records only what the TS twin keeps after the cutover. The functions the port deletes (`isBottleReady`,
- * `bottleWineArch`, `getBottleSteamExePath`) are not recorded here: the launch and provision families pin them. After 96.3-13
- * this file stays and runs in compare mode as the twin's shared-vector test; it is re-recorded once there, when the
- * read-time store write `getSteamBottleSettings` makes today (Pitfall 2) goes.
+ * It records only what the TS twin keeps after the cutover. The functions the port deleted (`isBottleReady`,
+ * `bottleWineArch`, `getBottleSteamExePath`) are not recorded here: the launch and provision families pin them. This
+ * file stays and runs in compare mode as the twin's shared-vector test. It was re-recorded once in 96.3-18, when the
+ * read-time store write `getSteamBottleSettings` made (Pitfall 2) went: the Steam bottle row is read-only to the twin, its
+ * `set` throws, and every recorded step holds `storeWrites: []`.
  *
  * The CrossOver locator is scripted: `resolveCrossoverBinDir` answers a directory inside the fake HOME (and the case seeds
  * `<dir>/wine` or not) or `undefined`, and its calls (the hints) are recorded. The Steam bottle row is the real store inside
- * the profile, behind a recorder, so every write the readers make is part of the step. Nothing real is spawned (T-96.3-13).
+ * the profile, behind a guard that throws on any write (T-96.3-43). Nothing real is spawned (T-96.3-13).
  *
  * A step is one `read`, naming one of the three functions. It records the function, its input, its output (settings with
- * `<HOME>` standing for the profile root), every Steam bottle row write, the locator's calls and the row's keys after the
- * read. `GAMELIB_WRITE_STEAMBRIDGE_GOLDEN=1` records from the TypeScript; the default run recomputes and compares byte for
+ * `<HOME>` standing for the profile root), the (always empty) Steam bottle row writes, the locator's calls and the row's keys
+ * after the read. `GAMELIB_WRITE_STEAMBRIDGE_GOLDEN=1` records from the TypeScript; the default run recomputes and compares byte for
  * byte.
  */
 import {
@@ -215,7 +216,7 @@ const CASES: FactsCase[] = [
     row: { bottleName: 'MySteam' },
     steps: [read('isSteamBottleProvisioned')]
   },
-  // ---- the settings: the stored engine, the CrossOver correction and the store write it makes ----
+  // ---- the settings: the stored engine and the CrossOver correction, composed and never written ----
   {
     id: ID('settings-stored-crossover-engine-is-kept'),
     tag: 'none',
@@ -224,32 +225,36 @@ const CASES: FactsCase[] = [
     steps: [read('getSteamBottleSettings')]
   },
   {
-    // A stored non-CrossOver engine and a locatable CrossOver: the CrossOver engine is used and written into the row
-    // (the read-time write Pitfall 2 removes). The locator is asked with the stored engine's bin as its hint.
-    id: ID('settings-stored-non-crossover-engine-is-corrected-and-written'),
+    // A stored non-CrossOver engine and a locatable CrossOver: the CrossOver engine is used for the read and the row is left
+    // as it was (Pitfall 2: the read-time write is gone). The locator is asked with the stored engine's bin as its hint.
+    id: ID('settings-stored-non-crossover-engine-is-corrected-without-a-write'),
     tag: 'none',
     row: { wineVersion: STORED_TOOLKIT },
     crossover: LOCATABLE,
     steps: [read('getSteamBottleSettings')]
   },
   {
-    // The correction is written once: the second read sees a stored CrossOver engine and writes nothing.
-    id: ID('settings-second-read-after-the-correction-writes-nothing'),
+    // Nothing stores the correction, so the second read finds the row as the first did and asks the locator again.
+    id: ID('settings-second-read-corrects-again-and-writes-nothing'),
     tag: 'none',
     row: { wineVersion: STORED_TOOLKIT },
     crossover: LOCATABLE,
     steps: [read('getSteamBottleSettings'), read('getSteamBottleSettings')]
   },
   {
-    // No stored engine and a CrossOver global one: it is the candidate and still a CrossOver engine, and it is written.
-    id: ID('settings-no-stored-engine-global-crossover-is-written'),
+    // No stored engine and a CrossOver global one: it is the candidate and still a CrossOver engine, and nothing is written.
+    id: ID(
+      'settings-no-stored-engine-global-crossover-is-kept-without-a-write'
+    ),
     tag: 'none',
     global: { ...GLOBAL_SETTINGS, wineVersion: GLOBAL_CROSSOVER },
     crossover: LOCATABLE,
     steps: [read('getSteamBottleSettings')]
   },
   {
-    id: ID('settings-no-stored-engine-global-wine-is-corrected-and-written'),
+    id: ID(
+      'settings-no-stored-engine-global-wine-is-corrected-without-a-write'
+    ),
     tag: 'none',
     crossover: LOCATABLE,
     steps: [read('getSteamBottleSettings')]
@@ -356,13 +361,11 @@ function runCase(
   // The row's own file is part of the seed: baseline again so a step's `files.created` shows only what a read wrote.
   seedFiles(p, {})
 
-  // ---- the recorders: the store's writes and the locator's calls ----
-  const writes: Array<{ key: string; value: unknown }> = []
+  // ---- the guard and the recorder: a read may not write the store (T-96.3-43), and the locator's calls ----
   const store = {
     get_nodefault: (key: string): unknown => realStore.get_nodefault(key),
-    set: (key: string, value: unknown): void => {
-      writes.push({ key, value: plain(value) })
-      realStore.set(key, value)
+    set: (key: string): void => {
+      throw new Error(`a read wrote the Steam bottle row (${key})`)
     }
   }
   const calls: Array<{ hintWineBins: string[] | null }> = []
@@ -375,8 +378,7 @@ function runCase(
       resolveCrossoverBinDir: (opts) => {
         calls.push({ hintWineBins: opts?.hintWineBins ?? null })
         return answer()
-      },
-      resolveCrossoverBinDirAsync: () => Promise.resolve(answer())
+      }
     },
     stores: { steam: { steamBottleConfigStore: store as never } },
     config: { getSettings: () => settings } as never,
@@ -403,7 +405,7 @@ function runCase(
     steps.push(
       recordStep(p, 'read', input, {
         output,
-        storeWrites: writes.splice(0),
+        storeWrites: [],
         crossoverCalls: calls.splice(0),
         row: {
           bottleName: realStore.get_nodefault('bottleName') ?? null,

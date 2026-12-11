@@ -1,6 +1,6 @@
 {
   "family": "bottled_facts",
-  "case": "bottled_facts--settings-second-read-after-the-correction-writes-nothing",
+  "case": "bottled_facts--settings-second-read-corrects-again-and-writes-nothing",
   "tag": "none",
   "platform": "darwin",
   "seed": {
@@ -60,17 +60,7 @@
             "wineVersion"
           ]
         },
-        "storeWrites": [
-          {
-            "key": "wineVersion",
-            "value": {
-              "bin": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
-              "name": "CrossOver (Steam bottle runtime)",
-              "type": "crossover",
-              "wineserver": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver"
-            }
-          }
-        ],
+        "storeWrites": [],
         "crossoverCalls": [
           {
             "hintWineBins": [
@@ -82,10 +72,9 @@
           "bottleName": null,
           "wineCrossoverBottle": null,
           "wineVersion": {
-            "bin": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
-            "name": "CrossOver (Steam bottle runtime)",
-            "type": "crossover",
-            "wineserver": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver"
+            "bin": "<HOME>/Games/Toolkit/bin/wine",
+            "name": "Game Porting Toolkit",
+            "type": "toolkit"
           },
           "provisioned": null
         }
@@ -129,15 +118,20 @@
           ]
         },
         "storeWrites": [],
-        "crossoverCalls": [],
+        "crossoverCalls": [
+          {
+            "hintWineBins": [
+              "<HOME>/Games/Toolkit/bin/wine"
+            ]
+          }
+        ],
         "row": {
           "bottleName": null,
           "wineCrossoverBottle": null,
           "wineVersion": {
-            "bin": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
-            "name": "CrossOver (Steam bottle runtime)",
-            "type": "crossover",
-            "wineserver": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver"
+            "bin": "<HOME>/Games/Toolkit/bin/wine",
+            "name": "Game Porting Toolkit",
+            "type": "toolkit"
           },
           "provisioned": null
         }

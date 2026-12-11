@@ -6,24 +6,25 @@
 //! replay holds every one ([`REPLAYED`], [`STEPS_TOTAL`], [`STEPS_REPLAYED`]): the eight `steamapps-dir-*` cases (both
 //! Windows Steam roots and their precedence), the four `provisioned-*` cases and the eleven `settings-*` cases. The replay
 //! fails when a recorded case is not in [`REPLAYED`], when a listed case is not recorded, when the family grew or shrank,
-//! and when the steps replayed are not the steps recorded. [`DELTAS`] names the cases whose replay differs from the
-//! recording and `bottled_facts/deltas.json` records why.
+//! and when the steps replayed are not the steps recorded. There is no delta: `bottled_facts/deltas.json` is `{}` and a test
+//! holds it so.
 //!
 //! **How a step is held.** The case's profile is a fresh fake HOME holding its seed files; the Steam bottle row, the global
 //! settings and the CrossOver locator are the case's own seed. A `read` step runs one of the three facts and is held to:
 //! - the output (`getBottleSteamappsDir`'s path, `isSteamBottleProvisioned`'s answer, `getSteamBottleSettings`'s settings
 //!   object and sorted keys), member for member;
 //! - the locator's calls (`crossoverCalls`): the `hintWineBins` it was asked with, in order;
-//! - the Steam bottle row after the step (`bottleName`, `wineCrossoverBottle`, `wineVersion`, `provisioned`);
-//! - no file written (`files.created` and `files.removed` are empty, and the profile's files are the files it started with).
+//! - the Steam bottle row after the step (`bottleName`, `wineCrossoverBottle`, `wineVersion`, `provisioned`), which no read
+//!   changes;
+//! - no write (`storeWrites` is empty and the Rust read writes nothing to the row) and no file written (`files.created` and
+//!   `files.removed` are empty, and the profile's files are the files it started with).
 //!
-//! **The one delta (Pitfall 2).** The TypeScript `getSteamBottleSettings` PERSISTED a corrected CrossOver `wineVersion` on
-//! READ (`storeWrites`, the open todo `2026-11-29-steam-uninstall-poll-tick-writes-wine-version-while-resolving-a-bottle-
-//! root.md`). The Rust composes the settings without any write ([`gamelib_steambridge::bottled::facts::settings`] answers
-//! the correction in `Composed::corrected_wine`), and the bottled Play writes it once, at launch. The replay holds that: the
-//! row is untouched by the read, `corrected_wine` is exactly the value the recording wrote, and a recording with no write has
-//! no correction. It then stores the correction as the Play does, so the row after the step, and a second read of the same
-//! row, are the recording's. The four cases whose recording wrote are the [`DELTAS`].
+//! **No delta (Pitfall 2, closed by 96.3-18).** The TypeScript `getSteamBottleSettings` used to PERSIST a corrected CrossOver
+//! `wineVersion` on READ (the 2026-11-29 poll-tick todo, now completed). It is a pure read now, so the recordings hold no
+//! write and the Rust meets them as they are. The Rust still hands the correction back in `Composed::corrected_wine` for the
+//! one caller that persists it, the bottled Play, once, at launch: the replay holds that a correction is exactly the engine
+//! the settings carry, and it does NOT store it (the row stays as the recording leaves it, so a second read asks the locator
+//! again, as the recording shows).
 //!
 //! **Seam translations (not behaviour deltas).**
 //! - JSON has no `undefined`: the TypeScript settings object of a bottle with no engine at all carries a `wineVersion` key
@@ -64,12 +65,12 @@ const REPLAYED: &[&str] = &[
     "settings-default-bottle-name-when-none-is-stored",
     "settings-global-has-no-wine-version-and-nothing-locatable",
     "settings-located-dir-without-a-wine-binary-keeps-the-candidate",
-    "settings-no-stored-engine-global-crossover-is-written",
-    "settings-no-stored-engine-global-wine-is-corrected-and-written",
+    "settings-no-stored-engine-global-crossover-is-kept-without-a-write",
+    "settings-no-stored-engine-global-wine-is-corrected-without-a-write",
     "settings-nothing-locatable-keeps-the-candidate",
-    "settings-second-read-after-the-correction-writes-nothing",
+    "settings-second-read-corrects-again-and-writes-nothing",
     "settings-stored-crossover-engine-is-kept",
-    "settings-stored-non-crossover-engine-is-corrected-and-written",
+    "settings-stored-non-crossover-engine-is-corrected-without-a-write",
     "settings-stored-wine-crossover-bottle-name-is-used",
     "steamapps-dir-default-when-nothing-exists",
     "steamapps-dir-for-a-named-bottle",
@@ -86,18 +87,6 @@ const STEPS_TOTAL: usize = 24;
 
 /// The steps replayed: every one.
 const STEPS_REPLAYED: usize = 24;
-
-/// The cases replayed as a documented delta from the recording (`bottled_facts/deltas.json`): the four whose TypeScript read
-/// persisted a corrected `wineVersion`.
-const DELTAS: [&str; 4] = [
-    "settings-no-stored-engine-global-crossover-is-written",
-    "settings-no-stored-engine-global-wine-is-corrected-and-written",
-    "settings-second-read-after-the-correction-writes-nothing",
-    "settings-stored-non-crossover-engine-is-corrected-and-written",
-];
-
-/// The Steam store document the recorded TypeScript write created when the row had none (`<HOME>`-relative spelling).
-const STORE_DOCUMENT: &str = "<HOME>/Library/Application Support/GameLib/steam_store/config.json";
 
 /// The label the TypeScript gave the engine it built from the located CrossOver.
 const CROSSOVER_LABEL: &str = "CrossOver (Steam bottle runtime)";
@@ -226,7 +215,6 @@ fn replay_step(case: &str, index: usize, step: &Step, rig: &Rig) -> Vec<String> 
     let mut found: Vec<String> = Vec::new();
     let input = step.input();
     let recorded = step.result();
-    let delta = DELTAS.iter().any(|name| id_of(name) == case);
     let mut correction: Option<Value> = None;
     let sets_before = rig.row.sets().len();
 
@@ -284,42 +272,30 @@ fn replay_step(case: &str, index: usize, step: &Step, rig: &Rig) -> Vec<String> 
         ));
     }
 
-    // The write (Pitfall 2): the read wrote nothing. The recording's write is the correction the Rust hands back, and the Play
-    // stores it (here, between the reads); a recording with no write has no correction.
+    // No write (Pitfall 2): neither the Rust read nor the recording wrote the row. A correction, when there is one, is what
+    // the bottled Play would store: exactly the engine the settings carry. It is not stored here.
     if rig.row.sets().len() != sets_before {
         found.push(format!(
             "{at}: the read wrote {:?} to the Steam bottle row",
             &rig.row.sets()[sets_before..]
         ));
     }
-    let writes = recorded["storeWrites"]
+    if recorded["storeWrites"]
         .as_array()
-        .cloned()
-        .unwrap_or_default();
-    let want = match writes.as_slice() {
-        [] => None,
-        [write] if write["key"] == "wineVersion" => Some(write["value"].clone()),
-        other => {
+        .is_none_or(|writes| !writes.is_empty())
+    {
+        found.push(format!(
+            "{at}: the recording holds a store write: {}",
+            recorded["storeWrites"]
+        ));
+    }
+    if let Some(wine) = &correction {
+        if recorded["output"]["settings"]["wineVersion"] != rig.home.normalise(wine) {
             found.push(format!(
-                "{at}: a recorded write this replay does not know: {other:?}"
+                "{at}: the correction is {wine}, the settings carry {}",
+                recorded["output"]["settings"]["wineVersion"]
             ));
-            None
         }
-    };
-    let held = correction.as_ref().map(|wine| rig.home.normalise(wine));
-    if held != want {
-        found.push(format!(
-            "{at}: the correction is {held:?}, the recording wrote {want:?}"
-        ));
-    }
-    if want.is_some() && !delta {
-        found.push(format!(
-            "{at}: a recorded write in a case that is not a documented delta"
-        ));
-    }
-    if let Some(wine) = correction {
-        // What the bottled Play does with it.
-        let _ = rig.row.set("wineVersion", wine);
     }
 
     // The row after the step.
@@ -337,16 +313,9 @@ fn replay_step(case: &str, index: usize, step: &Step, rig: &Rig) -> Vec<String> 
             ));
         }
     }
-    // The profile's files.
-    // The recorded write created the Steam store's own document when the row had none (the delta's persistence); nothing
-    // else was written or removed.
-    let created = step.files_created();
-    let store_file = json!(STORE_DOCUMENT);
-    let store_only = created.iter().all(|file| *file == store_file);
-    if !step.files_removed().is_empty() || !store_only || (!created.is_empty() && want.is_none()) {
-        found.push(format!(
-            "{at}: the recording wrote or removed a file beyond the store document its write created"
-        ));
+    // The profile's files: a read creates and removes none.
+    if !step.files_created().is_empty() || !step.files_removed().is_empty() {
+        found.push(format!("{at}: the recording wrote or removed a file"));
     }
     if files_under(rig.home.path()) != rig.files {
         found.push(format!("{at}: the read changed the profile's files"));
@@ -441,25 +410,22 @@ fn the_bottled_facts_goldens_replay_through_the_rust_facts() {
     ));
 }
 
-/// The documented deltas are exactly the cases whose recording wrote: no more, no fewer.
+/// No recording holds a store write: the twin's `getSteamBottleSettings` is a pure read.
 #[test]
-fn the_cases_whose_recording_wrote_are_exactly_the_documented_deltas() {
+fn no_recording_holds_a_store_write() {
     let (cases, _) = load_family(FAMILY).expect("the family loads");
-    let mut wrote: Vec<String> = cases
+    let wrote: Vec<String> = cases
         .iter()
         .filter(|case| {
             case.steps().iter().any(|step| {
                 step.result()["storeWrites"]
                     .as_array()
-                    .is_some_and(|w| !w.is_empty())
+                    .is_none_or(|w| !w.is_empty())
             })
         })
         .map(|case| case.id.clone())
         .collect();
-    wrote.sort_unstable();
-    let mut table: Vec<String> = DELTAS.iter().map(|n| id_of(n)).collect();
-    table.sort_unstable();
-    assert_eq!(wrote, table);
+    assert!(wrote.is_empty(), "{wrote:?}");
 }
 
 /// The replay can fail: one step of a case, with its recording tampered with, is reported naming the case.
@@ -476,7 +442,7 @@ fn tampered(name: &str, edit: impl FnOnce(&mut Value)) -> Vec<String> {
 
 #[test]
 fn a_tampered_output_correction_locator_call_or_row_fails_the_replay_naming_the_case() {
-    const CORRECTED: &str = "settings-stored-non-crossover-engine-is-corrected-and-written";
+    const CORRECTED: &str = "settings-stored-non-crossover-engine-is-corrected-without-a-write";
     // A bottle name the facts do not compose.
     let name = tampered("settings-stored-wine-crossover-bottle-name-is-used", |v| {
         v["steps"][0]["result"]["output"]["settings"]["wineCrossoverBottle"] = json!("Other");
@@ -486,18 +452,21 @@ fn a_tampered_output_correction_locator_call_or_row_fails_the_replay_naming_the_
         "{name:?}"
     );
     assert!(name.iter().any(|m| m.contains("the output is")), "{name:?}");
-    // A write the recording never made: the Rust has no correction to match it.
+    // A write the twin no longer makes: a recording that holds one is refused.
     let write = tampered("settings-stored-crossover-engine-is-kept", |v| {
         v["steps"][0]["result"]["storeWrites"] =
             json!([{ "key": "wineVersion", "value": { "type": "crossover" } }]);
     });
     assert!(
-        write.iter().any(|m| m.contains("the correction is")),
+        write
+            .iter()
+            .any(|m| m.contains("the recording holds a store write")),
         "{write:?}"
     );
-    // A correction that is not the engine the recording wrote.
+    // A correction that is not the engine the settings carry.
     let engine = tampered(CORRECTED, |v| {
-        v["steps"][0]["result"]["storeWrites"][0]["value"]["name"] = json!("Another engine");
+        v["steps"][0]["result"]["output"]["settings"]["wineVersion"]["name"] =
+            json!("Another engine");
     });
     assert!(
         engine.iter().any(|m| m.contains("the correction is")),
@@ -561,9 +530,9 @@ fn a_recorded_case_that_is_not_listed_is_not_silently_skipped() {
     assert!(!listing_problems(&ids, &twice).is_empty());
 }
 
-/// `bottled_facts/deltas.json` names exactly the cases [`DELTAS`] replays differently, each with a reason.
+/// `bottled_facts/deltas.json` is `{}`: the twin and the Rust facts meet the same vectors with no delta.
 #[test]
-fn the_documented_bottled_facts_deltas_are_exactly_those_this_replay_treats_differently() {
+fn the_bottled_facts_family_has_no_documented_delta() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join(common::GOLDEN_ROOT)
         .join(FAMILY)
@@ -571,15 +540,5 @@ fn the_documented_bottled_facts_deltas_are_exactly_those_this_replay_treats_diff
     let text = std::fs::read_to_string(&path).expect("bottled_facts/deltas.json exists");
     let deltas: Value = serde_json::from_str(&text).expect("deltas.json is JSON");
     let deltas = deltas.as_object().expect("deltas.json is an object");
-    let mut named: Vec<&str> = deltas.keys().map(String::as_str).collect();
-    named.sort_unstable();
-    let mut table: Vec<String> = DELTAS.iter().map(|n| id_of(n)).collect();
-    table.sort_unstable();
-    assert_eq!(named, table);
-    for (case, reason) in deltas {
-        assert!(
-            reason.as_str().is_some_and(|r| r.len() > 80),
-            "{case}: a delta carries its reason"
-        );
-    }
+    assert!(deltas.is_empty(), "a delta came back: {deltas:?}");
 }

@@ -93,8 +93,7 @@ const cxState: { binDir: string | undefined } = { binDir: CX_BIN_DIR }
 // 66.4-05: the locator is a plain fake over that state, handed to the code under test through
 // the engine-runtime slice (a fresh selection registry per suite).
 const crossover = {
-  resolveCrossoverBinDir: () => cxState.binDir,
-  resolveCrossoverBinDirAsync: () => Promise.resolve(cxState.binDir)
+  resolveCrossoverBinDir: () => cxState.binDir
 }
 // One per-boot Steam launch runtime for this suite (66.4-06).
 const steamLaunchRuntime = createTestSteamLaunchRuntime()

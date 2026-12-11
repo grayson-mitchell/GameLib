@@ -1,27 +1,20 @@
 /**
- * Unit tests for the dedicated Steam CrossOver bottle foundation module
- * (Phase 17 Plan 02) — path resolution, the provisioned-state signal, the
- * T-17-01 sanitizer chokepoint, and the GameSettings composition helper.
+ * Unit tests for the pure-read Steam bottle twin (96.3-18) — path resolution, the
+ * provisioned-state signal, the T-17-01 sanitizer chokepoint, and the GameSettings
+ * composition helper. The twin only reads: no test here lets a read reach the store's `set`
+ * (Pitfall 2, T-96.3-43). The shared `bottled_facts` vectors are in
+ * `__tests__/oracle/steamBridgeBottledFacts.oracle.test.ts`.
  *
  * Mock strategy follows steam/__tests__/games.test.ts:
  *  - resetMocks: true in jest.config means mock implementations must be
  *    re-established in each test
  *  - graceful-fs mocked (existsSync) — no real filesystem access
  */
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  rmSync
-} from 'graceful-fs'
+import { existsSync } from 'graceful-fs'
 import { createContainedHomeAppPaths } from 'backend/testUtils/testAppPaths'
-import { downloadFile } from 'backend/utils'
 import {
   createSteamBottle,
   getBottleSteamappsDir,
-  getBottleSteamExePath,
-  bottleWineArch,
   DEFAULT_BRIDGE_BOTTLE_NAME
 } from '../bottle'
 import {
@@ -38,11 +31,7 @@ const { steamBottleConfigStore } =
   jest.requireMock<Stores['steam']>('../stores')
 
 jest.mock('graceful-fs', () => ({
-  existsSync: jest.fn(),
-  mkdirSync: jest.fn(),
-  readdirSync: jest.fn(),
-  readFileSync: jest.fn(),
-  rmSync: jest.fn()
+  existsSync: jest.fn()
 }))
 
 jest.mock('../stores', () => ({
@@ -53,13 +42,7 @@ jest.mock('../stores', () => ({
   }
 }))
 
-jest.mock('backend/utils', () => ({
-  downloadFile: jest.fn()
-}))
-
-// GAP C (17-16): force isMac true so the macOS raise poll loop is exercised
-// deterministically on every host (the loop is dynamically imported by
-// bottle.ts). isSnap is provided because backend/constants/paths reads it.
+// isSnap is provided because backend/constants/paths reads it.
 jest.mock('backend/constants/environment', () => ({
   isMac: true,
   isWindows: false,
@@ -85,17 +68,12 @@ const cxState: { binDir: string | undefined } = { binDir: CX_BIN_DIR }
 // 66.4-05: the locator is a plain fake over that state, handed to the code under test through
 // the Steam bottle's deps.
 const crossover = {
-  resolveCrossoverBinDir: () => cxState.binDir,
-  resolveCrossoverBinDirAsync: () => Promise.resolve(cxState.binDir)
+  resolveCrossoverBinDir: () => cxState.binDir
 }
 const { userHome } = createContainedHomeAppPaths()
 const paths = { userHome }
 
 const mockedExistsSync = existsSync as jest.Mock
-const mockedMkdirSync = mkdirSync as jest.Mock
-const mockedReaddirSync = readdirSync as jest.Mock
-const mockedReadFileSync = readFileSync as jest.Mock
-const mockedRmSync = rmSync as jest.Mock
 const mockedGetNodefault = steamBottleConfigStore.get_nodefault as jest.Mock
 const mockedSet = steamBottleConfigStore.set as jest.Mock
 
@@ -108,10 +86,6 @@ const steamBottle = createSteamBottle({
   crossover,
   paths
 })
-// Recording fakes handed to the code under test through its deps slice (66.1 R5).
-const mockedSpawnAsync = jest.fn()
-const mockedDownloadFile = downloadFile as jest.Mock
-const mockedRunWineCommand = jest.fn()
 
 const defaultWine: WineInstallation = {
   bin: '/usr/bin/wine',
@@ -123,34 +97,15 @@ describe('bottle.ts', () => {
   beforeEach(() => {
     cxState.binDir = CX_BIN_DIR
     mockedExistsSync.mockReset()
-    mockedMkdirSync.mockReset()
-    mockedReaddirSync.mockReset()
-    mockedReadFileSync.mockReset()
-    mockedRmSync.mockReset()
     mockedGetNodefault.mockReset()
     mockedGlobalConfigGet.mockReset()
     mockedSet.mockReset()
-    mockedSpawnAsync.mockReset()
-    mockedDownloadFile.mockReset()
-    mockedRunWineCommand.mockReset()
 
-    // Sensible defaults so provisionBottle()/dispatch tests that don't care
-    // about GlobalConfig still have a valid GameSettings to compose from.
+    // A sensible default so tests that don't care about GlobalConfig still have a valid
+    // GameSettings to compose from.
     mockedGlobalConfigGet.mockReturnValue({
       getSettings: () => ({ wineVersion: defaultWine }) as GameSettings
     })
-    mockedSpawnAsync.mockResolvedValue({ code: 0, stdout: '', stderr: '' })
-    mockedDownloadFile.mockResolvedValue(undefined)
-    mockedRunWineCommand.mockResolvedValue({ stdout: '', stderr: '', code: 0 })
-    // Default cxbottle.conf contents to a win64 prefix so the new
-    // GAP-17-CEF-RENDER pre-guard in provisionBottle() (bottleWineArch check)
-    // never fires unless a test explicitly arranges a win32 conf string.
-    mockedReadFileSync.mockReturnValue('"WineArch" = "win64"')
-  })
-
-  // Restore real timers for the fake-timer leak test.
-  afterEach(() => {
-    jest.useRealTimers()
   })
 
   describe('getBottleDir / getBottleSteamappsDir', () => {
@@ -170,15 +125,12 @@ describe('bottle.ts', () => {
   })
 
   // ── GAP-17-PFX86-PATH: both-root resolver (win64 x86 layout vs win32 layout) ──
-  describe('getBottleSteamExePath / getBottleSteamappsDir — both prefix layouts', () => {
+  describe('getBottleSteamappsDir — both prefix layouts', () => {
     test('win64 layout: resolves under "Program Files (x86)/Steam" when steam.exe exists there', () => {
       mockedExistsSync.mockImplementation((path: string) =>
         path.includes('Program Files (x86)/Steam/steam.exe')
       )
 
-      expect(getBottleSteamExePath(paths, 'GameLibSteam')).toBe(
-        `${getBottleDir(paths, 'GameLibSteam')}/drive_c/Program Files (x86)/Steam/steam.exe`
-      )
       expect(getBottleSteamappsDir(paths, 'GameLibSteam')).toBe(
         `${getBottleDir(paths, 'GameLibSteam')}/drive_c/Program Files (x86)/Steam/steamapps`
       )
@@ -191,21 +143,8 @@ describe('bottle.ts', () => {
           path.includes('cxbottle.conf')
       )
 
-      expect(getBottleSteamExePath(paths, 'GameLibSteam')).toBe(
-        `${getBottleDir(paths, 'GameLibSteam')}/drive_c/Program Files/Steam/steam.exe`
-      )
       expect(getBottleSteamappsDir(paths, 'GameLibSteam')).toBe(
         `${getBottleDir(paths, 'GameLibSteam')}/drive_c/Program Files/Steam/steamapps`
-      )
-    })
-
-    test('neither root has steam.exe: getBottleSteamExePath falls back to the default x86 path', () => {
-      mockedExistsSync.mockImplementation((path: string) =>
-        path.includes('cxbottle.conf')
-      )
-
-      expect(getBottleSteamExePath(paths, 'GameLibSteam')).toBe(
-        `${getBottleDir(paths, 'GameLibSteam')}/drive_c/Program Files (x86)/Steam/steam.exe`
       )
     })
   })
@@ -240,90 +179,6 @@ describe('bottle.ts', () => {
       expect(mockedExistsSync).toHaveBeenCalledWith(
         expect.stringContaining(DEFAULT_STEAM_BOTTLE_NAME)
       )
-    })
-  })
-
-  describe('isBottleReady', () => {
-    test('is false when cxbottle.conf exists but steam.exe is missing (half-provisioned)', () => {
-      mockedExistsSync.mockImplementation((path: string) =>
-        path.includes('cxbottle.conf')
-      )
-      expect(steamBottle.isBottleReady('GameLibSteam')).toBe(false)
-    })
-
-    test('is true only when both cxbottle.conf and steam.exe exist', () => {
-      mockedExistsSync.mockReturnValue(true)
-      expect(steamBottle.isBottleReady('GameLibSteam')).toBe(true)
-    })
-
-    test('is false when neither cxbottle.conf nor steam.exe exist', () => {
-      mockedExistsSync.mockReturnValue(false)
-      expect(steamBottle.isBottleReady('GameLibSteam')).toBe(false)
-    })
-
-    test('GAP-17-PFX86-PATH self-heal: is true when steam.exe exists ONLY under "Program Files" (win32 prefix, no x86 dir)', () => {
-      mockedExistsSync.mockImplementation(
-        (path: string) =>
-          path.includes('cxbottle.conf') ||
-          path.endsWith('/Program Files/Steam/steam.exe')
-      )
-      expect(steamBottle.isBottleReady('GameLibSteam')).toBe(true)
-    })
-
-    // ── GAP-17-PROVISIONED-FLAG-STUCK: lazy readiness reconcile ──────────────
-    test('GAP-17-PROVISIONED-FLAG-STUCK: a ready bottle lazily reconciles the stored provisioned flag to true', () => {
-      mockedExistsSync.mockReturnValue(true) // conf + steam.exe both present
-      mockedGetNodefault.mockReturnValue(undefined) // provisioned not yet stored
-
-      expect(steamBottle.isBottleReady('GameLibSteam')).toBe(true)
-      expect(mockedSet).toHaveBeenCalledWith('provisioned', true)
-    })
-
-    test('GAP-17-PROVISIONED-FLAG-STUCK: a half-provisioned bottle (conf only) does NOT write the provisioned flag', () => {
-      mockedExistsSync.mockImplementation((path: string) =>
-        path.includes('cxbottle.conf')
-      )
-
-      expect(steamBottle.isBottleReady('GameLibSteam')).toBe(false)
-      expect(mockedSet).not.toHaveBeenCalledWith(
-        'provisioned',
-        expect.anything()
-      )
-    })
-
-    test('GAP-17-PROVISIONED-FLAG-STUCK: when provisioned is already true, a ready observation does not re-write it (get_nodefault guard)', () => {
-      mockedExistsSync.mockReturnValue(true)
-      mockedGetNodefault.mockReturnValue(true) // provisioned already persisted true
-
-      expect(steamBottle.isBottleReady('GameLibSteam')).toBe(true)
-      expect(mockedSet).not.toHaveBeenCalledWith('provisioned', true)
-      expect(mockedSet).not.toHaveBeenCalledWith('provisioned', false)
-    })
-  })
-
-  // ── GAP-17-CEF-RENDER: win32/win64 detector used by provisionBottle's ──────
-  // recreate pre-guard.
-  describe('bottleWineArch', () => {
-    test('returns "win32" when cxbottle.conf contains WineArch = win32', () => {
-      mockedReadFileSync.mockReturnValue('"WineArch" = "win32"')
-      expect(bottleWineArch(paths, 'GameLibSteam')).toBe('win32')
-    })
-
-    test('returns "win64" when cxbottle.conf contains WineArch = win64', () => {
-      mockedReadFileSync.mockReturnValue('"WineArch" = "win64"')
-      expect(bottleWineArch(paths, 'GameLibSteam')).toBe('win64')
-    })
-
-    test('returns null when cxbottle.conf is missing/unreadable', () => {
-      mockedReadFileSync.mockImplementation(() => {
-        throw new Error('ENOENT')
-      })
-      expect(bottleWineArch(paths, 'GameLibSteam')).toBeNull()
-    })
-
-    test('returns null when cxbottle.conf has no recognizable WineArch value', () => {
-      mockedReadFileSync.mockReturnValue('"SomeOtherKey" = "value"')
-      expect(bottleWineArch(paths, 'GameLibSteam')).toBeNull()
     })
   })
 
@@ -398,10 +253,9 @@ describe('bottle.ts', () => {
 
     // ── debug/steam-bottle-uninstall-reverts root-cause regression ──────────
     // A non-CrossOver wineVersion (typically Game Porting Toolkit, 'toolkit')
-    // can end up persisted in steamBottleConfigStore via an unguarded
-    // self-heal write (the install-form engine write, now Rust's, / provisionBottle step 6).
+    // can end up persisted in steamBottleConfigStore (the install-form engine write, now Rust's).
     // setupWineEnvVars only wires CX_BOTTLE for type 'crossover' — any other
-    // type routes dispatchToBottledSteam's wine command through the wrong
+    // type routes the bottled Steam wine command through the wrong
     // WINEPREFIX entirely, so every delegated install/launch/uninstall fails
     // near-instantly. Mirrors getBridgeBottleSettings()'s existing D-UAT-24-06
     // test trio.
@@ -511,15 +365,12 @@ describe('bottle.ts', () => {
       )
     })
 
-    // ── 34.13 review A-21 ────────────────────────────────────────────────
-    // 539bc979c named the defect as "a GPTK engine WAS PERSISTED for the
-    // Steam bottle" and then fixed it in the GETTER, so the store kept the
-    // broken value and every OTHER reader of that key still saw it —
-    // notably getSteamBottleEligibilityVerdict, which reads
-    // steamBottleConfigStore directly and deliberately (installFormIpc.ts
-    // documents why), i.e. the surface the user chooses from on this very
-    // phase. The getter now self-heals the store ONCE.
-    test('A-21: the getter PERSISTS its CrossOver correction, so the store self-heals for every other reader', () => {
+    // ── 34.13 review A-21, reversed by 96.3-18 (Pitfall 2, T-96.3-43) ──────
+    // The getter used to PERSIST its CrossOver correction on every read, so the poll ticks
+    // that resolve the bottle root wrote the store (the 2026-11-29 poll-tick todo). It is a
+    // pure read now: the corrected engine is composed for the call and the row is left alone;
+    // the Rust Play stores the correction once, at launch.
+    test('A-21 (96.3-18): the getter composes its CrossOver correction and writes nothing', () => {
       mockedGetNodefault.mockImplementation((key: string) =>
         key === 'wineVersion' ? gptkStoredWine : undefined
       )
@@ -529,62 +380,40 @@ describe('bottle.ts', () => {
       mockedExistsSync.mockImplementation((path: string) =>
         path.endsWith('/CrossOver/bin/wine')
       )
-      mockedSet.mockClear()
 
       const settings = steamBottle.getSteamBottleSettings()
+      // Read twice: a second read finds the row still uncorrected and answers the same.
+      const again = steamBottle.getSteamBottleSettings()
 
-      expect(mockedSet).toHaveBeenCalledWith(
-        'wineVersion',
-        settings.wineVersion
-      )
-      expect(
-        (
-          mockedSet.mock.calls.find(([k]) => k === 'wineVersion')?.[1] as
-            | WineInstallation
-            | undefined
-        )?.type
-      ).toBe('crossover')
+      expect(settings.wineVersion.type).toBe('crossover')
+      expect(again).toEqual(settings)
+      expect(mockedSet).not.toHaveBeenCalled()
     })
 
-    test('A-21 DISCRIMINATOR: an ALREADY-crossover stored engine is not needlessly re-written', () => {
+    test.each([
+      ['an already-crossover stored engine', 'stored-crossover', true],
+      ['CrossOver absent from disk', 'gptk', false],
+      ['no engine stored or global', 'none', false]
+    ])('never writes the store: %s', (_name, which, onDisk) => {
       const storedWine: WineInstallation = {
         bin: '/opt/crossover/bin/wine',
         name: 'CrossOver',
         type: 'crossover'
       }
-      mockedGetNodefault.mockImplementation((key: string) =>
-        key === 'wineVersion' ? storedWine : undefined
-      )
-      mockedGlobalConfigGet.mockReturnValue({
-        getSettings: () => ({ wineVersion: defaultWine }) as GameSettings
+      mockedGetNodefault.mockImplementation((key: string) => {
+        if (key !== 'wineVersion') return undefined
+        if (which === 'stored-crossover') return storedWine
+        return which === 'gptk' ? gptkStoredWine : undefined
       })
-      mockedExistsSync.mockReturnValue(true)
-      mockedSet.mockClear()
+      mockedGlobalConfigGet.mockReturnValue({
+        getSettings: () =>
+          (which === 'none' ? {} : { wineVersion: defaultWine }) as GameSettings
+      })
+      mockedExistsSync.mockReturnValue(onDisk)
 
       steamBottle.getSteamBottleSettings()
 
-      expect(mockedSet).not.toHaveBeenCalledWith(
-        'wineVersion',
-        expect.anything()
-      )
-    })
-
-    test('A-21 DISCRIMINATOR: when CrossOver is ABSENT the broken engine is NOT persisted back (no write of an uncorrected value)', () => {
-      mockedGetNodefault.mockImplementation((key: string) =>
-        key === 'wineVersion' ? gptkStoredWine : undefined
-      )
-      mockedGlobalConfigGet.mockReturnValue({
-        getSettings: () => ({ wineVersion: defaultWine }) as GameSettings
-      })
-      mockedExistsSync.mockReturnValue(false)
-      mockedSet.mockClear()
-
-      steamBottle.getSteamBottleSettings()
-
-      expect(mockedSet).not.toHaveBeenCalledWith(
-        'wineVersion',
-        expect.anything()
-      )
+      expect(mockedSet).not.toHaveBeenCalled()
     })
   })
 

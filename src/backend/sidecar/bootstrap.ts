@@ -76,10 +76,7 @@ import type { ProtocolDeps } from '../protocol'
 import type { ProcessGuards } from './processGuards'
 import { createSidecarRpc, type SidecarRpc } from './sidecarRpc'
 import { createSteamBottle } from '../storeManagers/steam/bottle'
-import {
-  crossoverBinDir,
-  crossoverHintWineBins
-} from '../storeManagers/steam/engine/crossoverBinDir'
+import { crossoverHintWineBins } from '../storeManagers/steam/engine/crossoverBinDir'
 import { createLoginWindowSeamSlot } from '../login/loginWindowSeam'
 // 34.5 gap cycle 4 plan 36 (developer-scoped Routing addition): the dev-only plaintext vault
 // that this branch installs INSTEAD OF the two keyring stores below, when opted into. Import
@@ -1604,10 +1601,7 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
                 crossoverBinDirSync(
                   ctx.paths.userHome,
                   crossoverHintWineBins(opts ?? {})
-                ) ?? undefined,
-              // Rust finds CrossOver (87-55, D-04): the host's transport carries the call.
-              resolveCrossoverBinDirAsync: (_d, opts) =>
-                crossoverBinDir(requireHost(state), opts)
+                ) ?? undefined
             }
           })
       }

@@ -1,6 +1,6 @@
 {
   "family": "bottled_facts",
-  "case": "bottled_facts--settings-no-stored-engine-global-wine-is-corrected-and-written",
+  "case": "bottled_facts--settings-stored-non-crossover-engine-is-corrected-without-a-write",
   "tag": "none",
   "platform": "darwin",
   "seed": {
@@ -16,7 +16,13 @@
     },
     "library": null,
     "stores": {
-      "steam_bottle_config": {},
+      "steam_bottle_config": {
+        "wineVersion": {
+          "bin": "<HOME>/Games/Toolkit/bin/wine",
+          "name": "Game Porting Toolkit",
+          "type": "toolkit"
+        }
+      },
       "scripted_crossover_locator": {
         "binDir": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin",
         "wineBinaryExists": true
@@ -54,30 +60,21 @@
             "wineVersion"
           ]
         },
-        "storeWrites": [
-          {
-            "key": "wineVersion",
-            "value": {
-              "bin": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
-              "name": "CrossOver (Steam bottle runtime)",
-              "type": "crossover",
-              "wineserver": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver"
-            }
-          }
-        ],
+        "storeWrites": [],
         "crossoverCalls": [
           {
-            "hintWineBins": []
+            "hintWineBins": [
+              "<HOME>/Games/Toolkit/bin/wine"
+            ]
           }
         ],
         "row": {
           "bottleName": null,
           "wineCrossoverBottle": null,
           "wineVersion": {
-            "bin": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
-            "name": "CrossOver (Steam bottle runtime)",
-            "type": "crossover",
-            "wineserver": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver"
+            "bin": "<HOME>/Games/Toolkit/bin/wine",
+            "name": "Game Porting Toolkit",
+            "type": "toolkit"
           },
           "provisioned": null
         }
@@ -88,9 +85,7 @@
       "opens": [],
       "spawns": [],
       "files": {
-        "created": [
-          "<HOME>/Library/Application Support/GameLib/steam_store/config.json"
-        ],
+        "created": [],
         "removed": []
       },
       "atMs": 0

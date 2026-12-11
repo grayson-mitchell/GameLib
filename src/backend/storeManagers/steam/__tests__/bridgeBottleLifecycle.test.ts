@@ -38,7 +38,7 @@ import {
 } from 'backend/testUtils/testServices'
 import { fakeSafetyRustInvoke } from 'backend/testUtils/fakeSafetyRust'
 import type { RequestRustInvoke } from 'backend/host'
-import { createSteamBottle, bottleWineArch } from '../bottle'
+import { createSteamBottle } from '../bottle'
 import {
   removePerGameBridgeBottle,
   bridgeRemovalFacts,
@@ -104,8 +104,7 @@ const cxState: { binDir: string | undefined } = { binDir: CX_BIN_DIR }
 // 66.4-05: the locator is a plain fake over that state, handed to the code under test through
 // the engine-runtime slice (a fresh selection registry per suite).
 const crossover = {
-  resolveCrossoverBinDir: () => cxState.binDir,
-  resolveCrossoverBinDirAsync: () => Promise.resolve(cxState.binDir)
+  resolveCrossoverBinDir: () => cxState.binDir
 }
 // 87-42: the selections the bridge reads are the process-wide view. The bottle kill, removal, creation and markers are
 // Rust's, answered here by `fakeBottleRust`, which records the calls (a case that needs another answer scripts it).
@@ -650,12 +649,5 @@ describe('Phase 59 engine registry', () => {
     expect(getBridgeBottleSettings(bridgeDeps, '620').wineVersion.bin).not.toBe(
       pinned.wineBin
     )
-  })
-
-  test('a minimal win64 conf reads back as win64 (Pitfall 7)', () => {
-    mockedReadFileSync.mockReturnValue(
-      '[Bottle]\n"BottleID" = "A"\n"WineArch" = "win64"\n'
-    )
-    expect(bottleWineArch(paths, 'GameLibSteamBridge-620')).toBe('win64')
   })
 })
