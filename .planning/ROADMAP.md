@@ -2357,11 +2357,11 @@ Plans:
   1. The bottled-Steam setup, install route, launch and uninstall run in Rust and match the TS goldens, with no widening of the route
   2. The bottled-Steam TypeScript scheduled for 96 is deleted or reduced to shims tagged with its last caller's phase
 
-**Plans:** 19 plans
+**Plans:** 1/19 plans executed
 
 Plans:
 **Wave 1**
-- [ ] 96.3-01-PLAN.md — The bottled rig and the `bottled_launch` recorder, led by one Play recorded end to end; the three bottled gate tags
+- [x] 96.3-01-PLAN.md — The bottled rig and the `bottled_launch` recorder, led by one Play recorded end to end; the three bottled gate tags
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 96.3-02-PLAN.md — Rust tracer: the registry `Kind`, the `bottled` module, one bottled Play replayed; bridge-only hosting and quit; `shutdown_bottled.rs`

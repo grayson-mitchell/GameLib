@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "96.3"
 current_phase_name: Bottled Steam fallback in Rust
 status: executing
-stopped_at: Phase 96.3 planned (19 plans, checker passed), ready to execute
-last_updated: "2026-12-11T08:18:34.724Z"
+stopped_at: Completed 96.3-01-PLAN.md
+last_updated: "2026-12-11T08:28:25.779Z"
 last_activity: 2026-12-11
 last_activity_desc: Phase 96.3 execution started
-state_head: e24d99334c1abb0bc24c446b1c29e66852cac389
+state_head: d88f8e00535b77e99df63b82e56d727218f64bcc
 progress:
   total_phases: 38
   completed_phases: 27
   total_plans: 741
-  completed_plans: 687
+  completed_plans: 688
   percent: 71
 ---
 
@@ -77,8 +77,8 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 96.3 (Bottled Steam fallback in Rust) — EXECUTING
-Plan: 1 of 19
-Status: Executing Phase 96.3
+Plan: 2 of 19
+Status: Ready to execute
 Last activity: 2026-12-11 — Phase 96.3 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 71%)
 
@@ -938,6 +938,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 91.2 P24 | 90min | 2 tasks | 10 files |
 | Phase 91.2 P25 | 3h45m | 3 tasks | 9 files |
 | Phase 91.2 P31 | 55min | 2 tasks | 1 files |
+| Phase 96.3 P01 | 40min | 2 tasks | 15 files |
 
 ## Accumulated Context
 
@@ -2226,6 +2227,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 91.2]: 91.2-23: the record is put back on the old path whether or not the move back worked (legendary's own record never moved); a missing knownInstalls reads as null so an old caller can only make the delete refuse; Rust's own legendary installs are joined to the caller's list by key and path
 - [Phase 91.2]: 91.2-24: a reinstall of a 32-bit Mac Epic title offers the Windows build again; the install's check ignores a recorded verdict while the sweep skips it
 - [Phase 91.2]: 91.2-25: release/v0.15.4 cut from the CI-proven 1a9c98e22e, not main's local tip; draft v0.15.4 dispatched once (run 48619101560) under the 2026-12-09 pre-approval, first of the two covered dispatches
+- [Phase 96.3]: 96.3-01: bottledRig.ts is self-contained (the 96.2 rigs are not in HEAD); an unscripted spawn is a violation that fails the case
 
 ### Pending Todos
 
@@ -2684,8 +2686,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-11T03:00:00.000Z
-Stopped at: Phase 96.2 complete, ready to plan Phase 96.3
+Last session: 2026-12-11T08:28:08.528Z
+Stopped at: Completed 96.3-01-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
