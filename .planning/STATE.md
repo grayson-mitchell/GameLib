@@ -4,18 +4,18 @@ milestone: v0.11
 milestone_name: Node Sidecar Retirement
 current_phase: "96.4"
 current_phase_name: Bridge launch cutover, TS deletion and live gate
-status: planning
+status: executing
 stopped_at: Phase 96.3 complete (UAT + security verified)
-last_updated: "2026-12-11T18:07:19.172Z"
+last_updated: "2026-12-11T20:27:55.204Z"
 last_activity: 2026-12-12
-last_activity_desc: Phase 96.3 complete; 96.4 ready to plan
-state_head: "0b888eb25eef09ba9e0ecb051ba843ed861162d3"
+last_activity_desc: Phase 96.4 planned (11 plans, 10 waves)
+state_head: a136d24191c42fe52dedc12f1b346b01d1bd6e6a
 progress:
   total_phases: 38
   completed_phases: 28
-  total_plans: 743
+  total_plans: 754
   completed_plans: 708
-  percent: 71
+  percent: 74
 ---
 
 # Project State
@@ -25,7 +25,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-09)
 
 **Core value:** One launcher that manages your entire game library across Epic, GOG, Amazon, and Steam — without needing to open Steam, Epic, or GOG separately.
-**Current focus:** Phase 96.3 — Bottled Steam fallback in Rust
+**Current focus:** Phase 96.4 — Bridge launch cutover, TS deletion and live gate
 
 > **Version renumber (2026-07-20):** the whole project was renumbered from the
 > inflated `v1.x` planning labels to `0.x` to reflect pre-release status (map:
@@ -76,11 +76,11 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 96.4 (Bridge launch cutover, TS deletion and live gate) — READY TO PLAN
+Phase: 96.4 (Bridge launch cutover, TS deletion and live gate) — READY TO EXECUTE
 Plan: Not started
-Status: Ready to plan
-Last activity: 2026-12-12 — Phase 96.3 complete (UAT passed, SECURITY threats_open: 0)
-Progress: [███████████████████░] 334/344 plans ([███████░░░] 71%)
+Status: Ready to execute
+Last activity: 2026-12-12 — Phase 96.4 planned (11 plans, 10 waves; checker passed after 1 revision)
+Progress: [███████████████████░] 334/344 plans ([███████░░░] 74%)
 
 ## Native-Install Arc Phase Map (21–25)
 
