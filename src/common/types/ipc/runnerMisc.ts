@@ -20,6 +20,17 @@ const pathString = z
 // The tool names the callTool handler dispatches on (its switch), nothing else.
 const toolName = z.enum(['winecfg', 'runExe'])
 
+// The sync directions the renderer sends (`SYNC_TYPES` in `GamePage/actions/cloudSync.ts`, the Settings > Sync saves
+// select). `arg` becomes a legendary option placed right after the app name, so any other word would name any flag
+// legendary has (91.1-16, todo `legendary-sync-saves-arg-can-name-any-legendary-flag`, T-91.1-39). A missing `arg`
+// stays allowed: the handler defaults it to the empty word, which the argument builder drops.
+const syncDirection = z.enum([
+  '--skip-upload',
+  '--skip-download',
+  '--force-download',
+  '--force-upload'
+])
+
 const gogSaveLocation = z.strictObject({
   name: z.string().max(4096),
   location: pathString
@@ -47,7 +58,6 @@ export const runnerMiscAsyncArgs = {
     optionalArg(nonEmptyString(64))
   ]),
   getGOGLinuxInstallersLangs: z.tuple([nonEmptyString()]),
-  egsSync: z.tuple([pathString]),
   syncGOGSaves: z.tuple([
     gogSaveLocations,
     nonEmptyString(),
@@ -55,7 +65,7 @@ export const runnerMiscAsyncArgs = {
   ]),
   syncSaves: z.tuple([
     z.strictObject({
-      arg: optionalArg(z.string().max(64)),
+      arg: optionalArg(syncDirection),
       path: pathString,
       appName: nonEmptyString(),
       runner: runnerArg()
@@ -79,7 +89,6 @@ interface RunnerMiscAsyncReturns {
   getNileVersion: Promise<string>
   getAchievements: Promise<GameAchievement[]>
   getGOGLinuxInstallersLangs: Promise<string[]>
-  egsSync: Promise<string>
   syncGOGSaves: Promise<string>
   syncSaves: Promise<string>
   getDefaultSavePath: Promise<string | GOGCloudSavesLocation[]>

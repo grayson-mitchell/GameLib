@@ -4,6 +4,13 @@
  * 49-04 classifier. The only `expired` verdict is an authentication failure;
  * `applySignInVerdict` (49-04) is the only writer, called by 49-08's pass.
  *
+ * 91.1-12: the Epic run, capture and classification are Rust's now (`legendary_probe`,
+ * `gamelib-legendary` `auth::probe`, abort id `signin-probe-legendary`, the same bounded
+ * capture and `skip_error_handler`), so `probeLegendarySession` only asks for the verdict and
+ * narrows it. The pass's 45 s bound-abort still ends that run by its id (the abort registry
+ * forwards an id it does not hold to Rust). Everything below about spawns, `onOutput` and
+ * `skipErrorHandler` is now the Amazon (nile) probe's.
+ *
  * Limits, recorded plainly (RESEARCH Probe Discretion 1a / 1c):
  *   - legendary `status --json` also checks for updates and refreshes the game
  *     list, so it is not cheap. It is still the only login-only entry that never
@@ -46,11 +53,9 @@
 import type { SignInProbeOutcome } from 'common/signInState'
 import type { ManagerDeps } from 'backend/services/types'
 import type { GOGUserDeps } from '../storeManagers/gog/user'
-import {
-  classifyLegendaryStatus,
-  classifyNileOutput,
-  createBoundedOutputCapture
-} from './classify'
+import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
+import { legendaryProbe } from 'backend/legendaryrust/auth'
+import { classifyNileOutput, createBoundedOutputCapture } from './classify'
 
 /** The library managers each probe drives (66.1, R3). */
 export interface RunnerProbeDeps<
@@ -65,27 +70,17 @@ export const SIGN_IN_PROBE_ABORT_IDS = {
   gog: 'gogdl-get-credentials'
 } as const
 
-/** `legendary status --json`: classify the captured output (RESEARCH 1a). */
+/**
+ * `legendary status --json`: Rust runs it under the abort id `signin-probe-legendary` and classifies the captured output
+ * (`legendary_probe`, 91.1-12, RESEARCH 1a). The TS keeps the outcome bookkeeping: the verdict is narrowed to the three outcomes, and
+ * a rejected call (the shell not ready, a lost reply, the bound-abort) is `unknown`, never a write.
+ */
 export async function probeLegendarySession(
-  deps: RunnerProbeDeps<'legendary'>
+  deps: RustInvokeDeps
 ): Promise<SignInProbeOutcome> {
   try {
-    const capture = createBoundedOutputCapture()
-    const res = await deps.libraryManagers.legendary.runRunnerCommand(
-      { subcommand: 'status', '--json': true },
-      {
-        abortId: SIGN_IN_PROBE_ABORT_IDS.legendary,
-        skipErrorHandler: true,
-        logMessagePrefix: 'Sign-in probe',
-        onOutput: (chunk) => capture.onOutput(chunk)
-      }
-    )
-    return classifyLegendaryStatus({
-      output: capture.text(),
-      observed: capture.observed(),
-      errored: Boolean(res.error),
-      aborted: Boolean(res.abort)
-    })
+    const verdict = await legendaryProbe(deps)
+    return verdict === 'healthy' || verdict === 'expired' ? verdict : 'unknown'
   } catch {
     return 'unknown'
   }

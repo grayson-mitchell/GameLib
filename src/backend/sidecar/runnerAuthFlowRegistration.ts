@@ -6,14 +6,12 @@
  * Amazon's 4 channels (`getAmazonLoginData`/`authAmazon`/`getAmazonUserInfo`/`logoutAmazon`),
  * completing the cluster at 11.
  *
- * Declared channel list (11 total — verified against `main.ts` by 34.5-RESEARCH.md and this
- * plan's own `<interfaces>` block):
+ * Declared channel list (11 total at Phase 34.5; `isLoggedIn`, `getUserInfo` and `getEpicGamesStatus` have been native Rust
+ * channels of the `legendary` slice since Phase 91.1 Plan 20, so the module registers three fewer — verified against `main.ts`
+ * by 34.5-RESEARCH.md and this plan's own `<interfaces>` block):
  *
- *   invoke (deps.ipc.handle, 10):
+ *   invoke (deps.ipc.handle, 7):
  *     - `login`                -> main.ts:877 -> `LegendaryUser.login(sid)`
- *     - `getUserInfo`          -> main.ts:868
- *     - `isLoggedIn`           -> main.ts:875 -> `LegendaryUser.isLoggedIn()`
- *     - `getEpicGamesStatus`   -> main.ts:772 -> `isEpicServiceOffline()`
  *     - `logoutLegendary`      -> main.ts:879 -> `LegendaryUser.logout()`
  *     - `authGOG`              -> main.ts:878 -> `GOGUser.login(code)`
  *     - `getAmazonLoginData`   -> main.ts:882 -> `NileUser.getLoginData()`
@@ -71,12 +69,12 @@ import type { Notifications } from '../host/notifications'
 import type { OnlineMonitor } from '../online_monitor'
 import type { AppInfo } from '../process/context'
 import type { IpcRegistry } from './ipcRegistry'
-import { LegendaryUser } from '../storeManagers/legendary/user'
 import { GOGUser } from '../storeManagers/gog/user'
 import { NileUser } from '../storeManagers/nile/user'
-import { isEpicServiceOffline } from '../launchrust/launchUtils'
+import { legendaryLogin, legendaryLogout } from '../legendaryrust/auth'
 import { logWarning, LogPrefix } from '../logger'
 import type { NileRegisterData } from '../../common/types/nile'
+import type { UserInfo } from '../../common/types'
 import type { ManagerDeps, StoreManagers, Stores } from '../services/types'
 import type { RustInvokeDeps } from '../host/rustInvokeDeps'
 
@@ -101,6 +99,34 @@ export interface RunnerAuthFlowDeps extends DialogBoxDeps {
   requestRustInvoke: RustInvokeDeps['requestRustInvoke']
 }
 
+/**
+ * Rust's `legendary_login` answer, narrowed to the TS shape: `{ status: 'done' | 'failed', data }` with `data` the account or
+ * `undefined` (Rust answers `null` where the TS answered `undefined`, so both mean none). Anything else is a failed sign-in.
+ */
+function readLoginAnswer(answer: unknown): {
+  status: 'done' | 'failed'
+  data: UserInfo | undefined
+} {
+  if (typeof answer !== 'object' || answer === null) {
+    return { status: 'failed', data: undefined }
+  }
+  const { status, data } = answer as Record<string, unknown>
+  if (status !== 'done') {
+    return { status: 'failed', data: undefined }
+  }
+  return {
+    status: 'done',
+    data:
+      typeof data === 'object' && data !== null ? (data as UserInfo) : undefined
+  }
+}
+
+/** Rust's fixed failure word (`<op>:<word>`) out of a rejection, or `unknown`: nothing else of a rejection reaches a log line. */
+function rustFailureWord(error: unknown, op: string): string {
+  const message = error instanceof Error ? error.message : ''
+  return new RegExp(`^${op}:[a-z-]+$`).test(message) ? message : 'unknown'
+}
+
 function logSendFailure(channel: string, error: unknown): void {
   logWarning(
     [
@@ -112,8 +138,7 @@ function logSendFailure(channel: string, error: unknown): void {
 }
 
 /**
- * Registers all 11 auth channels (10 invoke + 1 send): Epic's `getEpicGamesStatus`/`getUserInfo`/
- * `isLoggedIn`/`login`/`logoutLegendary`, GOG's `authGOG`/`logoutGOG`, and Amazon's
+ * Registers all 8 auth channels (7 invoke + 1 send): Epic's `login`/`logoutLegendary`, GOG's `authGOG`/`logoutGOG`, and Amazon's
  * `getAmazonLoginData`/`authAmazon`/`getAmazonUserInfo`/`logoutAmazon`. Called once from
  * `handlers.ts` — this module owns no side effects at import time beyond the imports above; the
  * caller decides when registration onto the handler registry happens.
@@ -139,22 +164,7 @@ export function registerRunnerAuthFlows(deps: RunnerAuthFlowDeps): void {
     requestRustInvoke: deps.requestRustInvoke
   })
 
-  // Source: main.ts:772 -> `isEpicServiceOffline()`.
-  deps.ipc.handle('getEpicGamesStatus', async () => {
-    return isEpicServiceOffline(deps)
-  })
-
-  // Source: main.ts:868 -> `LegendaryUser.getUserInfo()`.
-  deps.ipc.handle('getUserInfo', async () => {
-    return LegendaryUser.getUserInfo(userDeps())
-  })
-
-  // Source: main.ts:875 -> `LegendaryUser.isLoggedIn()`.
-  deps.ipc.handle('isLoggedIn', () => {
-    return LegendaryUser.isLoggedIn(deps)
-  })
-
-  // Source: main.ts:877 -> `LegendaryUser.login(sid)`. `sid` is an Epic authorization code — a
+  // Source: main.ts:877 -> `LegendaryUser.login(sid)`, which runs in Rust now (91.1-12, D-11). `sid` is an Epic authorization code — a
   // credential, untrusted at runtime despite its type contract (T-34.5-21/T-34.5-22). Rejects a
   // non-string/empty payload WITHOUT calling `LegendaryUser.login`, returning the same
   // `{ status: 'failed', data: undefined }` shape the runner's own `errorMessage()` helper
@@ -168,12 +178,39 @@ export function registerRunnerAuthFlows(deps: RunnerAuthFlowDeps): void {
       )
       return { status: 'failed', data: undefined }
     }
-    return LegendaryUser.login(userDeps(), sid)
+    // The TS `LegendaryUser.login` answered `failed` for any failure of its own (it logged and caught everything), so a rejected
+    // Rust call (not ready, a lost reply) is the same answer here. The log line carries only Rust's fixed word, never the code.
+    let answer: unknown
+    try {
+      answer = await legendaryLogin(deps, sid)
+    } catch (error) {
+      logWarning(
+        [
+          '[runnerAuthFlowRegistration] login: the Rust sign-in call failed:',
+          rustFailureWord(error, 'legendary_login')
+        ],
+        LogPrefix.Backend
+      )
+      return { status: 'failed', data: undefined }
+    }
+    const { status, data } = readLoginAnswer(answer)
+    // D-25: a completed sign-in proves the session, so the fence moves; only a `done` answer counts.
+    if (status === 'done') {
+      deps.signIn.outcomes.noteSignInSucceeded('legendary')
+    }
+    return { status, data }
   })
 
-  // Source: main.ts:879 -> `LegendaryUser.logout()`.
-  deps.ipc.handle('logoutLegendary', () => {
-    return LegendaryUser.logout(userDeps())
+  // Source: main.ts:879 -> `LegendaryUser.logout()`, which runs in Rust now (91.1-12, D-10): `legendary auth --delete`, the
+  // storage and cookie wipe through the shell's login window and the credential cleanup. `noteSignedOut` runs whether or not
+  // the Rust call failed (the TS ran it before its rethrow, D-25), and a failure rejects the handler: sign-out never reports
+  // success while Epic credentials or session cookies are known to remain (T-91.1-26).
+  deps.ipc.handle('logoutLegendary', async () => {
+    try {
+      await legendaryLogout(deps)
+    } finally {
+      deps.signIn.outcomes.noteSignedOut('legendary')
+    }
   })
 
   // Source: main.ts:878 -> `GOGUser.login(code)`. `code` is a GOG authorization code — same

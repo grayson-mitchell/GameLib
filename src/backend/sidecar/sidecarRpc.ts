@@ -72,7 +72,22 @@ import {
   RUST_LAUNCH_ASK_FORCE_UNINSTALL,
   RUST_LAUNCH_RUN,
   RUST_LAUNCH_FLIGHT_WAIT,
+  RUST_LEGENDARY_CHANGE_INSTALL_PATH,
+  RUST_LEGENDARY_CLEANUP,
+  RUST_LEGENDARY_DEFAULT_SAVE_PATH,
+  RUST_LEGENDARY_EXTRA_INFO,
+  RUST_LEGENDARY_GET_INSTALL_INFO,
+  RUST_LEGENDARY_IMPORT,
   RUST_LEGENDARY_INSTALL,
+  RUST_LEGENDARY_LAUNCH_OPTIONS,
+  RUST_LEGENDARY_LIST_UPDATEABLE,
+  RUST_LEGENDARY_LOGIN,
+  RUST_LEGENDARY_LOGOUT,
+  RUST_LEGENDARY_MOVE_INSTALL,
+  RUST_LEGENDARY_REFRESH,
+  RUST_LEGENDARY_REPAIR,
+  RUST_LEGENDARY_SYNC_SAVES,
+  RUST_LEGENDARY_UNINSTALL,
   RUST_LEGENDARY_UPDATE,
   RUST_LAUNCH_WINDOW_RAISE,
   RUST_LAUNCH_VERIFY_WINE_PREFIX,
@@ -328,25 +343,47 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  * the app name's abort id, which the TS abort registry forwards to `launch_runner_abort`; the crate's `guarded` registrant and the shutdown
  * token end it, so no entry can outlive the sidecar.
  *
- * Thirty-fourth (Phase 95.1, 95.1-07, A4): `steambridge_redist_install` runs a game's shared redistributable pass: a download of
+ * Thirty-fourth (Phase 91.1, 91.1-12): `legendary_logout` runs `legendary auth --delete`, then the storage and cookie wipe through the
+ * shell's login window (each step waits on a page load or the cookie store) and the credential cleanup. The TS `LegendaryUser.logout`
+ * it replaces had no timeout, and a 60 s cut-off would reject the sign-out while Rust still carried on, so the user would see a failed
+ * sign-out that then completes. The app shutdown ends it (the crate holds a `legendary-logout` registrant). `legendary_login`
+ * runs `legendary auth --code` and the account read; the TS `login` it replaces had no timeout either, and a 60 s cut-off would report
+ * a failed sign-in for an account that then signs in. The abort id `legendary-login` and the shutdown end it. `legendary_probe` (ended by
+ * the probe's 45 s bound-abort by its id) and `legendary_is_logged_in` (one file existence check) stay bounded.
+ *
+ * Thirty-fifth (Phase 91.1, 91.1-23): the six long generic legendary ops each run a legendary command (or a file copy) to its end, and the
+ * TS they replace had no timeout. `legendary_repair` verifies and re-downloads the files of an install; `legendary_uninstall` has legendary
+ * delete an install's files; `legendary_move_install` copies the whole install to its new folder; `legendary_import` verifies the files of
+ * the folder it is given; `legendary_sync_saves` uploads or downloads the save files of a cloud sync; `legendary_change_install_path` runs
+ * `legendary move --skip-move`, one legendary command to its end. A 60 s cut-off would reject the call while Rust carried on. Each holds
+ * the crate's `guarded` registrant and the shutdown token ends it, so no entry can outlive the sidecar (a legendary run is also observed
+ * under the app name's abort id, which the TS abort registry forwards to `launch_runner_abort`). The long reads (`get_install_info`, `launch_options`, `refresh`, `list_updateable`, `extra_info`) are in the thirty-sixth note; the single-file reads, `force_uninstall`, `apply_mac_arch` and `library_init` stay bounded.
+ *
+ * Thirty-sixth (Phase 91.1, 91.1-26, WR-04 of the 91.1 review, UAT gap G-91.1-4): five long read-style legendary ops. `legendary_get_install_info` and `legendary_launch_options` run `legendary info` up to four times (a manifest-less answer is asked for again three times), each a network call. `legendary_refresh` runs legendary's account list and then loads every title's metadata for the whole account; a fresh sign-in is the slow case. `legendary_list_updateable` runs a network update check. `legendary_extra_info` makes up to three sequential HTTP fetches: the product slug, the store-content API and the GraphQL sandbox. The TS they replace had no timeout, and a 60 s cut-off would reject the caller while Rust carried on, the failure-that-then-completes the thirty-fourth note describes. Each holds the crate's `guarded` registrant and the shutdown token ends it, so no entry can outlive the sidecar. The entry holds no timer, so the exit contract is unaffected. `legendary_library_init` stays bounded, because Rust bounds its init and sweep at `LIBRARY_INIT_TIMEOUT` (45 s), inside the generic cap.
+ *
+ * Thirty-seventh (Phase 91.2, 91.2-09): `legendary_default_save_path` is the save-sync dialog's default path for an Epic title. It runs `legendary sync-saves <app> --skip-upload --skip-download --accept-path`, a network call the TS `getDefaultLegendarySavePath` ran without a timeout, and a 60 s cut-off would answer the dialog an error while Rust carried on and wrote the path. Rust bounds the run's silence (the D-51 idle bound, `ReadBounds::DEFAULT.idle`), the run is observed under the abort id `<app>-savePath`, and the crate's `guarded` registrant and the shutdown token end it at exit, so no entry can outlive the sidecar. The entry holds no timer, so the exit contract is unaffected.
+ *
+ * Thirty-eighth (Phase 91.2, 91.2-10): `legendary_cleanup` runs `legendary cleanup`, a long runner call the TS `startLegendaryCleanup` ran fire-and-forget with no timeout (the call is not awaited, but its request still waits on the reply, and a 60 s cut-off would log a failure while Rust carried on). Rust bounds the run's silence (the D-51 idle bound, `ReadBounds::DEFAULT.idle`), the run is observed under the logout's abort id `legandary-cleanup`, and the crate's `guarded` registrant and the shutdown token end it at exit, so no entry can outlive the sidecar. The entry holds no timer, so the exit contract is unaffected. `legendary_clear_cache` stays on the generic bound: it clears three stores and runs no child.
+ *
+ * Thirty-ninth (Phase 95.1, 95.1-07, A4): `steambridge_redist_install` runs a game's shared redistributable pass: a download of
  * the shared depots, then several installers of up to 300 s each, one after another. Together they outlast the 10-minute LONG
  * ceiling, so a finite one would reject on the TS side while Rust carried on. The run registers with the cancel table
  * (`steaminstall_cancel` by app id reaches it) and holds a shutdown registrant, so a quit ends it. Not a dialog channel.
  *
- * Thirty-fifth (Phase 95.2, 95.2-06): `steambridge_install` runs the whole bridge install of one game: the depot download in
+ * Fortieth (Phase 95.2, 95.2-06): `steambridge_install` runs the whole bridge install of one game: the depot download in
  * process, then (95.2-07 onward) the shim placement and the shared redist pass, whose installers run up to 300 s each. Together
  * they outlast the 10-minute LONG ceiling, so a finite one would reject on the TS side while Rust carried on. The op registers
  * with the cancel table (`steaminstall_cancel` by app id reaches it) and holds a shutdown registrant, and one install per app id
  * runs at a time. Not a dialog channel. `steambridge_install_finish` stays on the default ceiling: a marker write, one frame
  * and one toast hand-off.
  *
- * Thirty-sixth (Phase 95.3, 95.3-10): `steambridge_update` and `steambridge_verify` run the unbounded depot jobs in process: an
+ * Forty-first (Phase 95.3, 95.3-10): `steambridge_update` and `steambridge_verify` run the unbounded depot jobs in process: an
  * update downloads the delta of a game (and adds or removes opt-in DLC depots), a verify re-reads and repairs the install, then
  * each runs the shim placement and the shared redist pass. Under the 10-minute LONG ceiling a big download would reject on the
  * TS side while Rust carried on. Each registers with the cancel table (`steaminstall_cancel` by app id reaches it) and holds a
  * shutdown registrant, and one op per app id runs at a time. Not dialog channels.
  *
- * Thirty-seventh (Phase 96.2, 96.2-11): `steambridge_launch` runs a bridged Play from its prepared inputs: the helper's Steam
+ * Forty-second (Phase 96.2, 96.2-11): `steambridge_launch` runs a bridged Play from its prepared inputs: the helper's Steam
  * wait (up to 60 s) and READY wait (20 s), then the shared redist pass, whose installers run up to 300 s each, before the wine
  * child is spawned and the op answers. Together they outlast the 10-minute LONG ceiling, so a finite one would reject on the TS
  * side while Rust carried on. Each wait is bounded in Rust and ends on shutdown (the op holds a shutdown registrant), and the
@@ -411,7 +448,22 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_STEAMLAUNCH_UNINSTALL,
   RUST_STEAMLAUNCH_UPDATE,
   RUST_LEGENDARY_INSTALL,
-  RUST_LEGENDARY_UPDATE
+  RUST_LEGENDARY_UPDATE,
+  RUST_LEGENDARY_LOGOUT,
+  RUST_LEGENDARY_LOGIN,
+  RUST_LEGENDARY_REPAIR,
+  RUST_LEGENDARY_UNINSTALL,
+  RUST_LEGENDARY_MOVE_INSTALL,
+  RUST_LEGENDARY_IMPORT,
+  RUST_LEGENDARY_SYNC_SAVES,
+  RUST_LEGENDARY_CHANGE_INSTALL_PATH,
+  RUST_LEGENDARY_GET_INSTALL_INFO,
+  RUST_LEGENDARY_LAUNCH_OPTIONS,
+  RUST_LEGENDARY_REFRESH,
+  RUST_LEGENDARY_LIST_UPDATEABLE,
+  RUST_LEGENDARY_EXTRA_INFO,
+  RUST_LEGENDARY_DEFAULT_SAVE_PATH,
+  RUST_LEGENDARY_CLEANUP
 ]
 
 /**

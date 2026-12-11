@@ -220,9 +220,18 @@ fn expected_frames(input: &Json) -> Vec<(String, Vec<Value>)> {
                 Some(Json::Bool(b)) => json!(b),
                 _ => Value::Null,
             };
+            let steam_running = match input.get("steamRunning") {
+                Some(Json::Bool(b)) => json!(b),
+                _ => Value::Null,
+            };
             vec![(
                 ADOPTION_STATE_FRAME.to_string(),
-                vec![json!({"appId": app_id, "adopted": adopted, "signedIn": signed_in})],
+                vec![json!({
+                    "appId": app_id,
+                    "adopted": adopted,
+                    "signedIn": signed_in,
+                    "steamRunning": steam_running,
+                })],
             )]
         }
         _ => Vec::new(),
@@ -853,23 +862,36 @@ async fn an_adoption_event_is_one_frame_and_touches_nothing_else() {
     let owner = fx.open(tokio::runtime::Handle::current());
     let before = fx.file_text("steam_library").expect("seeded file");
     let rev = owner.rev();
-    for (app_id, adopted, signed_in) in [
-        ("1000", true, "null"),
-        ("1000", false, "true"),
-        ("1000", false, "false"),
-        ("999", false, "null"),
+    // `steamRunning` as the event carries it: true, false, null, or no member at all (absent).
+    for (app_id, adopted, signed_in, steam_running) in [
+        ("1000", true, "null", Some("true")),
+        ("1000", false, "true", Some("true")),
+        ("1000", false, "false", Some("false")),
+        ("1000", false, "null", Some("false")),
+        ("999", false, "null", Some("null")),
+        ("999", false, "null", None),
     ] {
+        let running_member = steam_running
+            .map(|v| format!(r#","steamRunning":{v}"#))
+            .unwrap_or_default();
         let text = format!(
-            r#"{{"kind":"adoptionState","appId":"{app_id}","seq":1,"adopted":{adopted},"signedIn":{signed_in}}}"#
+            r#"{{"kind":"adoptionState","appId":"{app_id}","seq":1,"adopted":{adopted},"signedIn":{signed_in}{running_member}}}"#
         );
         let outcome = owner.apply(event_of(&parse_text(&text))).await;
         assert!(!outcome.mac_arch_check);
         let signed_in: Value = serde_json::from_str(signed_in).expect("json");
+        let steam_running: Value =
+            serde_json::from_str(steam_running.unwrap_or("null")).expect("json");
         assert_eq!(
             fx.recording.take_frames(),
             vec![(
                 "steamAdoptionState".to_string(),
-                vec![json!({"appId": app_id, "adopted": adopted, "signedIn": signed_in})]
+                vec![json!({
+                    "appId": app_id,
+                    "adopted": adopted,
+                    "signedIn": signed_in,
+                    "steamRunning": steam_running,
+                })]
             )]
         );
     }

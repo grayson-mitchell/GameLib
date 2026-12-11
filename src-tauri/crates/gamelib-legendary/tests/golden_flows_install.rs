@@ -11,11 +11,15 @@
 //! the in-memory library state, `third-party-installed.json`, the installer run and download, and the abort ids.
 //!
 //! `golden/flows/deltas.json` names the differences (Prohibition 1 and D-14):
-//! - `install-post-steps-run-in-ts`: the replay drops what the TS did after a `done` that stays in the TS caller until
-//!   91.1: the `shortcuts_add` rust call, every `processCalls` entry, the `pushGameToLibrary` message and, for a Mac
-//!   install on a Mac host, the library state the refresh changed;
+//! - `install-post-steps-run-in-ts`: the replay drops what the TS did after a `done`: the `shortcuts_add` rust call (the
+//!   one step that stays in the TS caller), and the Mac steps that are Rust's since 91.2-24 and covered by
+//!   `tests/mac_post_steps.rs` (the replay's context has no arch probe): every `processCalls` entry, the
+//!   `pushGameToLibrary` message and, for a Mac install on a Mac host, the library state the refresh changes;
 //! - `legendary-error-fixed-text`: a result's error and a log line the TS built from a JS error object are, here, the
 //!   fixed category of the failure (`failed-to-get-headers`), and the downloader's line names no URL;
+//! - `flows-progress-percent-is-held-by-golden-progress` (91.2-17, D-48 A): the percent of a progress message and of its
+//!   `Progress for` log line is built by the parser, which now divides by the exact total and clamps it, so it moves by
+//!   0.01 at some reports; `golden_progress` holds it, and this replay leaves it out of both sides;
 //! - `legendary-bus-events-are-sidecar-frames`: each backend bus `progressUpdate-<app>` is one `legendaryProgress`
 //!   frame to the sidecar, and the bus `gameStatusUpdate`, which only a test listens to, is not sent.
 //!
@@ -54,7 +58,7 @@ use tokio_util::sync::CancellationToken;
 const SLICE: &str = "flows";
 /// The cases the committed `MANIFEST.json` counts: the install and update ones replayed here, and the ones 91-15 and
 /// 91-16 replay.
-const MANIFEST_COUNT: usize = 69;
+const MANIFEST_COUNT: usize = 76;
 /// The install and update cases of the slice, all replayed here.
 const REPLAYED_FLOOR: usize = 33;
 const INSTALL_COUNT: usize = 27;
@@ -499,9 +503,84 @@ fn expand_runner_calls(rig: &Rig, golden: &Value) -> Value {
     calls
 }
 
+/// The case the TS recorded as a MemoryError that exits non-zero and so never retries.
+const MEMORY_ERROR_NON_ZERO: &str = "flows--install--memory-error-on-a-non-zero-exit-never-retries";
+
+/// The golden as the Rust op is held to it after the MemoryError deltas (the goldens are not edited):
+/// - `legendary-install-memory-error-retry-reads-the-run-output`: the run that died of a MemoryError and exited non-zero
+///   runs once more with `--max-shared-memory 5000`; the case's one scripted run is scripted twice (the retry dies of the
+///   same MemoryError and is not retried again) and the golden gains the retry's runner call;
+/// - `legendary-install-retry-carries-the-prefix`: a retry's runner call carries the first run's `Installing <app>`
+///   message prefix, where the TS recorded none.
+fn with_retry_deltas(id: &str, mut top: Value) -> Value {
+    if id == MEMORY_ERROR_NON_ZERO {
+        let step = top["input"]["runnerScript"][0].clone();
+        top["input"]["runnerScript"]
+            .as_array_mut()
+            .expect("runnerScript")
+            .push(step);
+        let mut retry = top["runnerCalls"][0].clone();
+        let parts = retry["commandParts"].as_array_mut().expect("commandParts");
+        parts.push(json!("--max-shared-memory"));
+        parts.push(json!("5000"));
+        top["runnerCalls"]
+            .as_array_mut()
+            .expect("runnerCalls")
+            .push(retry);
+    }
+    let prefix = top["runnerCalls"][0]["logMessagePrefix"].clone();
+    for call in top["runnerCalls"].as_array_mut().into_iter().flatten() {
+        let retries = call["commandParts"]
+            .as_array()
+            .is_some_and(|parts| parts.iter().any(|p| p == "--max-shared-memory"));
+        if retries {
+            call["logMessagePrefix"] = prefix.clone();
+        }
+    }
+    top
+}
+
+/// The two cases the TS recorded as an installer that exited 1 and still added the game.
+const FAILING_INSTALLERS: [&str; 2] = [
+    "flows--install--ea-windows-installer-failing-still-adds-the-game",
+    "flows--install--ubisoft-windows-installer-failing-still-adds-the-game",
+];
+
+/// The golden as the Rust op is held to it after `legendary-third-party-install-reads-the-exit-code` (the goldens are
+/// not edited): an installer that exited 1 answers an error naming the code, records nothing and logs it.
+fn with_installer_exit_deltas(id: &str, mut top: Value) -> Value {
+    if FAILING_INSTALLERS.contains(&id) {
+        let error = "Installer exited with code 1";
+        top["calls"][0]["result"] = json!({ "status": "error", "error": error });
+        top["files"]["third-party-installed.json"] = Value::Null;
+        top["logs"].as_array_mut().expect("logs").push(json!({
+            "level": "error",
+            "prefix": "Legendary",
+            "text": format!("Failed to install {APP}: {error}"),
+        }));
+    }
+    top
+}
+
+/// The one update case the TS recorded as a cancelled update that answered done.
+const UPDATE_ABORT: &str = "flows--update--abort-ends-as-done";
+
+/// The golden as the Rust op is held to it after `legendary-update-abort-answers-abort` (the goldens are not edited): an
+/// update cancelled mid-run answers `abort`, as an install does; the renderer is still told `done`.
+fn with_update_deltas(id: &str, mut top: Value) -> Value {
+    // Only the recorded `done` is moved: a golden edited to anything else is still compared as it stands.
+    if id == UPDATE_ABORT && top["calls"][0]["result"]["status"] == "done" {
+        top["calls"][0]["result"] = json!({ "status": "abort" });
+    }
+    top
+}
+
 /// One golden case against the Rust ops.
 fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
-    let top = golden.to_value();
+    let top = with_update_deltas(
+        id,
+        with_installer_exit_deltas(id, with_retry_deltas(id, golden.to_value())),
+    );
     check(top["case"] == id, || {
         "the case field is not its id".to_string()
     })?;
@@ -715,9 +794,18 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
             json!({ "channel": channel, "payload": args[0] })
         })
         .collect();
-    check(got_frontend == want_frontend, || {
-        format!("renderer messages differ.\nRust:   {got_frontend:?}\ngolden: {want_frontend:?}")
-    })?;
+    check(
+        got_frontend.iter().map(without_percent).collect::<Vec<_>>()
+            == want_frontend
+                .iter()
+                .map(without_percent)
+                .collect::<Vec<_>>(),
+        || {
+            format!(
+                "renderer messages differ.\nRust:   {got_frontend:?}\ngolden: {want_frontend:?}"
+            )
+        },
+    )?;
 
     // The bus emits `progressUpdate-<app>` are the `legendaryProgress` frames, one to one; the other bus events are
     // not sent (`legendary-bus-events-are-sidecar-frames`).
@@ -735,10 +823,38 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
             args: vec![m["payload"].clone()],
         })
         .collect();
-    let got_frames = rig.ui.events();
-    check(got_frames == want_frames, || {
-        format!("sidecar frames differ.\nRust:   {got_frames:?}\ngolden: {want_frames:?}")
-    })?;
+    // The library's own mirror frames (91.1-14) are Rust-only and have no TS golden: the recorded frames are the
+    // progress ones.
+    let got_frames: Vec<UiEvent> = rig
+        .ui
+        .events()
+        .into_iter()
+        .filter(|e| {
+            !matches!(e, UiEvent::SendToSidecar { channel, .. }
+                if channel == gamelib_legendary::mirror::LEGENDARY_MIRROR_FRAME_CHANNEL)
+        })
+        .collect();
+    let frames_without_percent = |frames: &[UiEvent]| -> Vec<UiEvent> {
+        frames
+            .iter()
+            .map(|event| match event {
+                UiEvent::SendToSidecar { channel, args } => UiEvent::SendToSidecar {
+                    channel: channel.clone(),
+                    args: args
+                        .iter()
+                        .map(|payload| {
+                            without_percent(&json!({ "payload": payload }))["payload"].clone()
+                        })
+                        .collect(),
+                },
+                other => other.clone(),
+            })
+            .collect()
+    };
+    check(
+        frames_without_percent(&got_frames) == frames_without_percent(&want_frames),
+        || format!("sidecar frames differ.\nRust:   {got_frames:?}\ngolden: {want_frames:?}"),
+    )?;
     let progress_updates = got_frontend
         .iter()
         .filter(|m| m["channel"] == "progressUpdate")
@@ -751,7 +867,7 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
     })?;
 
     // The log lines, in order, without the two the TS post-steps wrote (`install-post-steps-run-in-ts`).
-    let want_logs: Vec<&Value> = top["logs"]
+    let mut want_logs: Vec<Value> = top["logs"]
         .as_array()
         .ok_or("no logs")?
         .iter()
@@ -759,7 +875,24 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
             let text = line["text"].as_str().unwrap_or("");
             !text.starts_with("macArch: ") && !text.starts_with("Could not add shortcuts for ")
         })
+        .cloned()
         .collect();
+    // `legendary-install-logs-its-end` (91.2-19, D-40): an install that answers done ends with one Info line saying so.
+    if matches!(call, Call::Install { .. }) && want["status"] == "done" {
+        want_logs.push(json!({
+            "level": "info",
+            "prefix": "Legendary",
+            "text": format!("Finished installing {APP}"),
+        }));
+    }
+    // `legendary-update-logs-its-end` (91.2-22, D-40): the same for an update that answers done.
+    if matches!(call, Call::Update { .. }) && want["status"] == "done" {
+        want_logs.push(json!({
+            "level": "info",
+            "prefix": "Legendary",
+            "text": format!("Finished updating {APP}"),
+        }));
+    }
     let got_logs = rig.recorder.lines.lock().unwrap().clone();
     check(want_logs.len() == got_logs.len(), || {
         format!(
@@ -774,7 +907,7 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
         check(
             want["level"] == level_name(*level)
                 && want["prefix"].as_str().unwrap_or("") == prefix.as_str()
-                && *text == expected_log(want_text),
+                && log_without_percent(text) == log_without_percent(&expected_log(want_text)),
             || format!("log {text:?} at {level:?} ({prefix:?}), golden {want_text:?}"),
         )?;
         // Prohibition 1: no path and no URL in a line.
@@ -793,7 +926,7 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
     })?;
 
     // The state, ordered: keys and number text count. A Mac install on a Mac host is followed in the TS by the
-    // `installed.json` refresh, which acts on TS-owned state (`install-post-steps-run-in-ts`).
+    // `installed.json` refresh, which the Rust op now runs (`install-post-steps-run-in-ts`, 91.2-24).
     let post_steps = top["platform"] == "mac"
         && matches!(&call, Call::Install { args, .. } if args["platformToInstall"] == "Mac");
     if !post_steps {
@@ -996,9 +1129,9 @@ fn a_planted_mismatch_in_any_part_of_a_case_fails_the_replay() {
             text("update"),
         ),
         (
-            "a progress message's percent",
-            vec!["frontend", "0", "payload", "progress", "percent"],
-            Json::from(json!(1)),
+            "a progress message's ETA",
+            vec!["frontend", "0", "payload", "progress", "eta"],
+            text("99:99:99"),
         ),
         (
             "a progress message's channel",
@@ -1071,13 +1204,16 @@ fn a_planted_mismatch_in_the_other_branches_fails_the_replay() {
     assert!(second
         .windows(2)
         .any(|w| w[0] == "--max-shared-memory" && w[1] == "5000"));
+    // The golden records the TS retry with no prefix; the replay holds the Rust retry to the first run's
+    // (`legendary-install-retry-carries-the-prefix`, pinned in `the_memory_error_retry_runs_once_and_reads_the_run_output`),
+    // so a first run's prefix of another word fails the replay of both runs.
     assert_eq!(calls[1]["logMessagePrefix"], Value::Null);
     assert!(replay_case(
         retry,
         &planted(
             &golden,
-            &["runnerCalls", "1", "logMessagePrefix"],
-            text("Installing")
+            &["runnerCalls", "0", "logMessagePrefix"],
+            text("Retrying")
         )
     )
     .is_err());
@@ -1132,9 +1268,11 @@ fn a_planted_mismatch_in_the_other_branches_fails_the_replay() {
     )
     .is_err());
 
-    // An aborted run names the abort id and ends the update as done.
-    let update_abort = "flows--update--abort-ends-as-done";
+    // An aborted run names the abort id and ends the update as abort (`legendary-update-abort-answers-abort`; the
+    // recorded golden says done, so the replay holds the op to the delta's abort).
+    let update_abort = UPDATE_ABORT;
     let golden = golden_of(update_abort);
+    assert_eq!(golden.to_value()["calls"][0]["result"]["status"], "done");
     replay_case(update_abort, &golden).unwrap_or_else(|e| panic!("{e}"));
     assert!(replay_case(
         update_abort,
@@ -1208,9 +1346,19 @@ fn deltas_names_the_post_steps_the_error_text_and_the_bus() {
     };
     // The file holds the deltas of the whole slice; the other flows' own are named by `golden_flows_other.rs`.
     for key in [
+        "flows-progress-percent-is-held-by-golden-progress",
         "install-post-steps-run-in-ts",
         "legendary-bus-events-are-sidecar-frames",
         "legendary-error-fixed-text",
+        "legendary-install-logs-its-end",
+        "legendary-install-memory-error-retry-reads-the-run-output",
+        "legendary-install-refuses-an-app-in-flight",
+        "legendary-install-retry-carries-the-prefix",
+        "legendary-repair-logs-its-end",
+        "legendary-third-party-install-reads-the-exit-code",
+        "legendary-update-abort-answers-abort",
+        "legendary-update-always-clears-updating",
+        "legendary-update-logs-its-end",
     ] {
         assert!(deltas.get(key).is_some(), "deltas.json lacks {key}");
     }
@@ -1238,6 +1386,28 @@ fn deltas_names_the_post_steps_the_error_text_and_the_bus() {
         expected_log("Getting EA App installer"),
         "Getting EA App installer"
     );
+}
+
+/// A progress message without its `percent`. The percent is built by the parser, which `golden_progress` replays against
+/// the goldens with the 91.2-17 deltas (`legendary-progress-percent-is-exact-and-clamped`), so the flows replay, which
+/// holds the flow around it, leaves it out of both sides (`flows-progress-percent-is-held-by-golden-progress`).
+fn without_percent(message: &Value) -> Value {
+    let mut message = message.clone();
+    if let Some(progress) = message["payload"]["progress"].as_object_mut() {
+        progress.remove("percent");
+    }
+    message
+}
+
+/// A `Progress for <title>: <percent>%/<bytes>/<eta> ...` log line without its percent (see [`without_percent`]).
+fn log_without_percent(text: &str) -> String {
+    match (text.starts_with("Progress for "), text.find("%/")) {
+        (true, Some(end)) => match text[..end].rfind(": ") {
+            Some(start) => format!("{}{}", &text[..start + 2], &text[end + 1..]),
+            None => text.to_string(),
+        },
+        _ => text.to_string(),
+    }
 }
 
 /// The ops hold what reaches legendary's command line to what the TS schemas accept and a little more, and say so with
@@ -1316,6 +1486,91 @@ fn a_max_workers_that_is_not_a_positive_integer_fails_the_install() {
     };
     assert_eq!(error, "legendary_install:failed");
     assert!(rig.runner.calls().is_empty());
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The update clears `updating` on every exit (91.2-22, `legendary-update-always-clears-updating`)
+// ---------------------------------------------------------------------------------------------------------
+
+/// The statuses the renderer was sent for the title, in order.
+fn statuses(rig: &Rig) -> Vec<String> {
+    rig.emitter
+        .pushed()
+        .into_iter()
+        .filter(|(channel, _)| channel == "gameStatusUpdate")
+        .map(|(_, args)| args[0]["status"].as_str().unwrap_or("").to_string())
+        .collect()
+}
+
+/// A SYNTHETIC case (the TS rig had none: its oracle never made the install info unreadable): an update whose install
+/// info is not cached and whose `legendary info` prints text that is not JSON. The op answers the install-info error as
+/// the TS rejected, and the renderer, which was sent `updating`, is sent `done` and nothing else.
+#[test]
+fn an_update_whose_install_info_cannot_be_read_still_clears_updating() {
+    let mut golden = golden_of("flows--update--already-up-to-date").to_value();
+    golden["input"]["installInfoCached"] = json!(false);
+    golden["input"]["runnerScript"] = json!([{
+        "subcommand": "info",
+        "fragment": "whole",
+        "transcript": {
+            "caseId": "update-unreadable-install-info",
+            "source": "synthetic",
+            "exit": { "code": 0, "signal": null },
+            "chunks": [{ "pipe": "stdout", "text": "this is not json" }]
+        }
+    }]);
+    let rig = rig(&golden, false);
+    let Outcome::Threw(error) = run_call(&rig, &Call::Update { aborted: false }) else {
+        panic!("the update answered")
+    };
+    assert!(
+        error.starts_with("Failed to parse install info for"),
+        "{error}"
+    );
+    assert_eq!(statuses(&rig), ["updating", "done"]);
+    assert_eq!(rig.runner.calls().len(), 1, "only legendary info ran");
+}
+
+/// The other exits after `updating`: settings that cannot be read, and a failed run, each send `done` once.
+#[test]
+fn an_update_that_cannot_read_its_settings_or_fails_its_run_still_clears_updating() {
+    // `maxWorkers` the TS `PositiveInteger.parse` throws on: the settings are unreadable after `updating` was sent.
+    let mut golden = golden_of("flows--update--already-up-to-date").to_value();
+    golden["input"]["settings"] = json!({ "maxWorkers": 2.5 });
+    let first = rig(&golden, false);
+    let Outcome::Threw(error) = run_call(&first, &Call::Update { aborted: false }) else {
+        panic!("the update answered")
+    };
+    assert_eq!(error, "legendary_update:failed");
+    assert_eq!(statuses(&first), ["updating", "done"]);
+    assert!(first.runner.calls().is_empty());
+
+    // A run the scripted runner has no step for answers a failed run (an error result, not a rejection): one `done`.
+    let mut golden = golden_of("flows--update--already-up-to-date").to_value();
+    golden["input"]["runnerScript"] = json!([]);
+    let second = rig(&golden, false);
+    let Outcome::Result(answer) = run_call(&second, &Call::Update { aborted: false }) else {
+        panic!("the update threw")
+    };
+    assert_eq!(answer["status"], "error");
+    assert_eq!(statuses(&second), ["updating", "done"]);
+}
+
+/// A refused update (91.2-30's claim) sends no `updating` and no `done`: the title's status belongs to the run in
+/// flight, whose own exit clears it.
+#[test]
+fn a_refused_update_sends_no_status_at_all() {
+    let golden = golden_of("flows--update--already-up-to-date").to_value();
+    let rig = rig(&golden, false);
+    let claim = gamelib_launch::runner::call_runner::claim_abort_id(&rig.ctx.launch, APP)
+        .expect("the app is free");
+    let Outcome::Threw(error) = run_call(&rig, &Call::Update { aborted: false }) else {
+        panic!("the update answered")
+    };
+    assert_eq!(error, "legendary_update:already-running");
+    assert!(statuses(&rig).is_empty(), "{:?}", statuses(&rig));
+    assert!(rig.runner.calls().is_empty());
+    drop(claim);
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -1476,4 +1731,66 @@ fn the_progress_state_is_held_across_runs_per_title() {
     assert_eq!(state.current_download_size(), Some(10.0));
     assert_eq!(state.pending().eta, "00:00:05");
     assert!(!states.contains_key("another-title"));
+}
+
+/// The MemoryError retry runs once, whatever the first run's exit (91.2-19, D-48 B).
+#[test]
+fn the_memory_error_retry_runs_once_and_reads_the_run_output() {
+    // A run that dies of a MemoryError and exits non-zero runs again with `--max-shared-memory 5000`, and the retry
+    // dies of the same MemoryError: the second MemoryError does not retry again (a third call would be unscripted).
+    let golden = golden_of(MEMORY_ERROR_NON_ZERO);
+    let top = with_retry_deltas(MEMORY_ERROR_NON_ZERO, golden.to_value());
+    let rig = rig(&top, false);
+    let label = top["calls"][0]["call"].as_str().expect("the call's label");
+    let call = parse_label(&rig, label).expect("the call");
+    let Outcome::Result(answer) = run_call(&rig, &call) else {
+        panic!("the install threw")
+    };
+    assert_eq!(answer["status"], "error");
+    let calls = rig.runner.calls();
+    assert_eq!(calls.len(), 2, "one run and its one retry: {calls:?}");
+    assert!(rig.runner.misses().is_empty() && rig.runner.unconsumed().is_empty());
+    let second = calls[1]["commandParts"].as_array().unwrap();
+    assert!(second
+        .windows(2)
+        .any(|w| w[0] == "--max-shared-memory" && w[1] == "5000"));
+    assert_eq!(calls[1]["logMessagePrefix"], calls[0]["logMessagePrefix"]);
+    assert_eq!(calls[1]["logMessagePrefix"], format!("Installing {APP}"));
+    // The recorded goldens still say what the TS did: one run, and a retry with no prefix.
+    assert_eq!(
+        golden.to_value()["runnerCalls"].as_array().unwrap().len(),
+        1
+    );
+    let exit_zero = golden_of("flows--install--memory-error-retries-with-max-shared-memory");
+    assert_eq!(
+        exit_zero.to_value()["runnerCalls"][1]["logMessagePrefix"],
+        Value::Null
+    );
+}
+
+/// An EA or Ubisoft installer that exits with no code (a signal or a timeout ended it) records nothing and answers an
+/// error (`legendary-third-party-install-reads-the-exit-code`); the golden's code is cleared and one is scripted for 0.
+#[test]
+fn an_installer_with_no_exit_code_records_nothing_and_exit_0_records() {
+    for (code, records) in [(Value::Null, false), (json!(0), true)] {
+        let mut top = golden_of(FAILING_INSTALLERS[0]).to_value();
+        top["input"]["spawnScript"][0]["result"] = json!({ "code": code });
+        let rig = rig(&top, false);
+        let label = top["calls"][0]["call"].as_str().expect("the call's label");
+        let call = parse_label(&rig, label).expect("the call");
+        let Outcome::Result(answer) = run_call(&rig, &call) else {
+            panic!("the install threw")
+        };
+        let file = ctx_file(&rig, "third-party-installed.json");
+        if records {
+            assert_eq!(answer, json!({ "status": "done" }));
+            assert_ne!(file, Value::Null);
+        } else {
+            assert_eq!(
+                answer,
+                json!({ "status": "error", "error": "Installer ended without an exit code" })
+            );
+            assert_eq!(file, Value::Null, "a failed installer was recorded");
+        }
+    }
 }

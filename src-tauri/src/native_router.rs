@@ -22,6 +22,7 @@ use crate::humble_dispatch;
 use crate::info_dispatch;
 use crate::ipc_contract::{IPC_INVALID_ARGS, IPC_INVALID_ARGS_MARKER};
 use crate::knownfix_dispatch;
+use crate::legendary_native;
 use crate::log_dispatch;
 use crate::log_upload::{self, PasteClient};
 use crate::native_handlers;
@@ -469,6 +470,13 @@ pub(crate) const KNOWNFIX_SLICE: &str = "knownfix";
 /// wipe, which is the order the renderer fired them in.
 pub(crate) const HUMBLE_SLICE: &str = "humble";
 
+/// The slice that owns Epic's sign-in state reads in `nativeChannels.json` (Phase 91.1, 91.1-20, D-22): `isLoggedIn`,
+/// `getUserInfo` and `getEpicGamesStatus`, answered from Rust over the installed `LegendaryCtx`. Invoke channels only, so
+/// it has no send queue (a send added by a later plan adds the FIFO worker to the list below). Named here, with the
+/// other invoke-only slices, for the manifest-slice test.
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) const LEGENDARY_SLICE: &str = "legendary";
+
 /// The slice that owns the Steam sign-in, redeem, identity, client-setup and synced-at channels in
 /// `nativeChannels.json` (Phase 90, 90-15): the invoke handlers drive the installed `gamelib-steamsvc` services on
 /// the async runtime (never `block_on`, P-06). It has one send, `logoutSteam`, so it has a FIFO worker too (a sign-out
@@ -728,6 +736,47 @@ impl NativeRouter {
         invoke.insert("humbleStartLogin", humble_dispatch::start_login);
         invoke.insert("humbleReconnect", humble_dispatch::reconnect);
         invoke.insert("humbleRevealKey", humble_dispatch::reveal_key);
+        // Phase 91.1 (91.1-20, D-22): Epic's signed-in check, run by the `legendary` slice over the installed
+        // `LegendaryCtx` (`user.json` exists). The sidecar no longer registers `isLoggedIn` (one owner, D-12).
+        invoke.insert("isLoggedIn", legendary_native::is_logged_in);
+        // Phase 91.1 (91.1-20, D-22): the signed-in Epic account and the Epic service status, the same slice. The
+        // account is `LegendaryUser.getUserInfo` (it keeps the stored `userInfo` in step with `user.json`); the
+        // status is `isEpicServiceOffline` through the crate's status seam (only `major_outage` counts, D-27). The
+        // sidecar no longer registers either (one owner, D-12).
+        invoke.insert("getUserInfo", legendary_native::get_user_info);
+        invoke.insert(
+            "getEpicGamesStatus",
+            legendary_native::get_epic_games_status,
+        );
+        // Phase 91.1 (91.1-21, D-22): the Legendary game-overrides document the install dialog reads, the same slice, over the
+        // crate's `legendary_game_override` (the seven-day cache, else `heroic.legendary.gl`). The sidecar no longer registers it.
+        invoke.insert("getGameOverride", legendary_native::get_game_override);
+        // Phase 91.1 (91.1-21, D-22): a title's selective-download list (the crate's `legendary_game_sdl`) and the Epic Games Launcher
+        // sync toggle (`legendary egl-sync` through the crate's runner, a `Helper` spawn, never `block_on`), the same slice. The sidecar
+        // no longer registers either (one owner, D-12).
+        invoke.insert("getGameSdl", legendary_native::get_game_sdl);
+        invoke.insert("egsSync", legendary_native::egs_sync);
+        // Phase 91.1 (91.1-22, D-22): the EOS overlay's install record (the crate's `legendary_eos_status`), the same slice. The sidecar
+        // no longer registers it (one owner, D-12); the other seven EOS channels follow in this plan.
+        invoke.insert("getEosOverlayStatus", legendary_native::eos_status);
+        // Phase 91.1 (91.1-22, D-22): the other seven EOS overlay channels, the same slice, over the crate's `legendary_eos_*` ops. The runs
+        // (`eos-overlay install`, `enable`, `disable`, `info`, `remove` and legendary's `status`) are the crate's runner under the `Helper`
+        // spawn class on the async runtime, never `block_on`. The slice has no worker, so like the TS these invokes are not ordered: an
+        // install is user-initiated one at a time and an enable or disable is one game's own toggle. The sidecar registers none of them.
+        invoke.insert(
+            "getLatestEosOverlayVersion",
+            legendary_native::eos_latest_version,
+        );
+        invoke.insert("updateEosOverlayInfo", legendary_native::eos_update_info);
+        invoke.insert("installEosOverlay", legendary_native::eos_install);
+        invoke.insert("removeEosOverlay", legendary_native::eos_remove);
+        invoke.insert("enableEosOverlay", legendary_native::eos_enable);
+        invoke.insert("disableEosOverlay", legendary_native::eos_disable);
+        invoke.insert("isEosOverlayEnabled", legendary_native::eos_is_enabled);
+        // Phase 91.2 (91.2-06, gap 3): the renderer's library and user read, the same slice. `readConfig('library')` runs the crate's
+        // `legendary_refresh` (D-51 bounded) and answers `legendary_games_list`; `readConfig('user')` answers the signed-in account's
+        // display name or an empty text. The sidecar no longer registers it (one owner, D-12), so nothing there reaches `legendary/user`.
+        invoke.insert("readConfig", legendary_native::read_config);
         // Phase 90 (90-15, SC1, D-06): the QR sign-in the renderer's login window drives, run by the `steamsvc`
         // slice over the installed services. The sidecar no longer registers either (one owner, D-06).
         invoke.insert("steamStartQR", steamsvc_dispatch::steam_start_qr);
@@ -1418,6 +1467,63 @@ mod tests {
             assert!(router.send_validator(name).is_none(), "{name}");
         }
         assert!(router.queues.contains_key(HUMBLE_SLICE));
+    }
+
+    #[test]
+    fn native_manifest_legendary_channels_are_registered_in_the_legendary_slice() {
+        let m = manifest();
+        let channels = m["channels"].as_object().expect("channels object");
+        let router = router();
+        let legendary: Vec<&str> = channels
+            .iter()
+            .filter(|(_, spec)| spec["slice"] == LEGENDARY_SLICE)
+            .map(|(name, _)| name.as_str())
+            .collect();
+        // 91.1-20's three Epic sign-in state reads, 91.1-21's `getGameOverride`, `getGameSdl` and `egsSync`, 91.1-22's eight EOS overlay channels
+        // and 91.2-06's `readConfig`.
+        assert_eq!(legendary.len(), 15, "{legendary:?}");
+        for name in [
+            "isLoggedIn",
+            "getUserInfo",
+            "getEpicGamesStatus",
+            "getGameOverride",
+            "getGameSdl",
+            "egsSync",
+            "getEosOverlayStatus",
+            "getLatestEosOverlayVersion",
+            "updateEosOverlayInfo",
+            "installEosOverlay",
+            "removeEosOverlay",
+            "enableEosOverlay",
+            "disableEosOverlay",
+            "isEosOverlayEnabled",
+            "readConfig",
+        ] {
+            assert!(legendary.contains(&name), "{legendary:?}");
+        }
+        let ctx = router.ctx();
+        for name in legendary {
+            // The legendary slice is invoke-only: a channel in it has an invoke handler, no send route, and the slice has no queue.
+            assert_eq!(m["channels"][name]["kind"], "invoke", "{name}");
+            let handler = router
+                .invoke_handler(name)
+                .unwrap_or_else(|| panic!("{name} has no handler"));
+            assert!(router.send_validator(name).is_none(), "{name}");
+            // Every `invalid` vector is rejected with the fixed invalid-args marker, whether or not the context is installed.
+            for args in vectors(&m["channels"][name], "invalid") {
+                let err = run(handler, &ctx, &args).expect_err(name);
+                let payload = tail(&err);
+                assert_eq!(payload["channel"], name, "{err}");
+            }
+            // Every `valid` vector passes validation: the unit-test shell has no installed legendary context, so the
+            // answer is the op's fixed not-ready word and never the marker.
+            for args in vectors(&m["channels"][name], "valid") {
+                let err = run(handler, &ctx, &args).expect_err(name);
+                assert!(!err.starts_with(IPC_INVALID_ARGS_MARKER), "{name}: {err}");
+                assert!(err.ends_with(":not-ready"), "{name}: {err}");
+            }
+        }
+        assert!(!router.queues.contains_key(LEGENDARY_SLICE));
     }
 
     #[test]

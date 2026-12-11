@@ -1,0 +1,27 @@
+{
+  "case": "wine-flags--mac--proton-is-not-umu-supported",
+  "platform": "mac",
+  "input": {
+    "wineVersion": {
+      "bin": "/opt/oracle/proton/proton",
+      "name": "oracle proton",
+      "type": "proton"
+    },
+    "disableUMU": null,
+    "wrapper": "gamemoderun",
+    "umuOnPath": true,
+    "defaultUmuExists": true
+  },
+  "flags": {
+    "--no-wine": true,
+    "--wrapper": "gamemoderun \"/opt/oracle/proton/proton\" waitforexitandrun"
+  },
+  "flagsArray": [
+    "--no-wine",
+    "--wrapper",
+    "gamemoderun \"/opt/oracle/proton/proton\" waitforexitandrun"
+  ],
+  "umuPath": "<UMU_BIN>/umu-run",
+  "umuSupported": false,
+  "umuSupportedNoCheck": false
+}

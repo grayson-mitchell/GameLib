@@ -1853,6 +1853,95 @@ export const RUST_LAUNCH_READOPTED_ANNOUNCE =
  */
 export const RUST_LAUNCH_WINDOW_RAISE = 'launch_window_raise' as const
 /**
+ * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_library_init` op. It takes `[]` and answers `null`: `loadGamesInAccount`, then `refreshInstalled`, then the Mac arch sweep (`LegendaryLibraryManager.init` in Rust). No file is loaded until a game is asked for. The init and the Mac arch sweep run under the crate's `LIBRARY_INIT_TIMEOUT` (45 s, inside the generic 60 s cap) and the shutdown token, as the shell's boot init does (91.1-26); a cut sweep answers `null`, and an unprobed title is probed again at the next init. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
+ */
+export const RUST_LEGENDARY_LIBRARY_INIT = 'legendary_library_init' as const
+/**
+ * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_refresh` op. It takes `[]` and answers `{ stderr: "", stdout: "" }`: `refresh()`, legendary's account list and every title's metadata into the library, persisted to the `legendary_library` store. The shell appends the runner host. A signed-out account answers without running anything. Unbounded (`UNBOUNDED_RUST_CHANNELS`, 91.1-26): it runs legendary's account list and then loads every title's metadata for the whole account, and a fresh sign-in is the slow case. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
+ */
+export const RUST_LEGENDARY_REFRESH = 'legendary_refresh' as const
+/**
+ * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_refresh_installed` op. It takes `[]` and answers `null`: `installed.json` then the third-party list into the installed map. A read of two files. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
+ */
+export const RUST_LEGENDARY_REFRESH_INSTALLED =
+  'legendary_refresh_installed' as const
+/**
+ * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_game_info` op. It takes `[{ appName, forceReload? }]` and answers the `LegendaryGameInfo`, or `null` for a title that is not in the account or whose file is skipped or unreadable. A read of one metadata file. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
+ */
+export const RUST_LEGENDARY_GAME_INFO = 'legendary_game_info' as const
+/**
+ * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_get_install_info` op. It takes `[{ appName, installPlatform }]` (`installPlatform` one of `Win32`, `Windows` or `Mac`) and answers the install info: the cached entry with a manifest, else `legendary info <app> --json --platform <platform>` (retried up to three times). The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`, 91.1-26): it runs `legendary info` up to four times, each a network call. A failure rejects with the thrown message (`Failed to parse install info for <app> with: ...`). It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
+ */
+export const RUST_LEGENDARY_GET_INSTALL_INFO =
+  'legendary_get_install_info' as const
+/**
+ * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_list_updateable` op. It takes `[]` and answers an array of app names with a newer build than the installed one (empty when signed out, offline, aborted or failed). The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`, 91.1-26): it runs a network update check. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
+ */
+export const RUST_LEGENDARY_LIST_UPDATEABLE =
+  'legendary_list_updateable' as const
+/**
+ * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_launch_options` op. It takes `[{ appName }]` and answers the launch options array (empty for a title that is not installed or is managed by a third-party launcher), or the thrown message of `getInstallInfo`. The shell appends the runner host (the crate takes `[{ appName }, host]`, so a tuple for it never carries a host the sidecar sent). Unbounded (`UNBOUNDED_RUST_CHANNELS`, 91.1-26): it can run `legendary info` up to four times, each a network call. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
+ */
+export const RUST_LEGENDARY_LAUNCH_OPTIONS = 'legendary_launch_options' as const
+/**
+ * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_extra_info` op. It takes `[{ appName }]` and answers `{ about, reqs, releaseDate?, storeUrl }`: the game page's description, requirements and store link from the cache, else the store-content API, else the GraphQL sandbox (the empty info offline, or for a title with no namespace). No runner and no host. Unbounded (`UNBOUNDED_RUST_CHANNELS`, 91.1-26): it makes up to three sequential HTTP fetches (the product slug, the store-content API and the GraphQL sandbox). It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
+ */
+export const RUST_LEGENDARY_EXTRA_INFO = 'legendary_extra_info' as const
+/**
+ * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_apply_mac_arch` op. It takes `[{ appName, verdict }]` (`verdict` is `"32"` or `"64"`) and answers `null`: a native Mac build's arch verdict into the in-memory entry and the stored library list, pushed to the renderer. A title in neither the library nor the store changes nothing. No runner and no host. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
+ */
+export const RUST_LEGENDARY_APPLY_MAC_ARCH = 'legendary_apply_mac_arch' as const
+/**
+ * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_force_uninstall` op. It takes `[{ appName }]` and answers `null`: `legendary uninstall <app> -y --keep-files`, then the renderer refresh. The shell appends the runner host. Short: it keeps the files. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
+ */
+export const RUST_LEGENDARY_FORCE_UNINSTALL =
+  'legendary_force_uninstall' as const
+/**
+ * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_repair` op. It takes `[{ appName }]` and answers the run's `{ stdout, stderr, error?, abort? }`: `legendary repair <app> -y --skip-sdl` under the app name's abort id. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it verifies and re-downloads files for as long as the install is large. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
+ */
+export const RUST_LEGENDARY_REPAIR = 'legendary_repair' as const
+/**
+ * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_uninstall` op. It takes `[{ appName }]` and answers the run's `{ stdout, stderr, error?, abort? }`: `legendary uninstall <app> -y` under the app name's abort id, the title marked not installed and the renderer told to refresh. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): legendary deletes the install's files. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
+ */
+export const RUST_LEGENDARY_UNINSTALL = 'legendary_uninstall' as const
+/**
+ * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_move_install` op. It takes `[{ appName, newInstallPath }]` (an absolute parent folder) and answers `{ status: "done" | "error", error? }`: the install moves (rsync, `mv -f`, or robocopy on Windows) and the new path is recorded; `progressUpdate` messages report the move. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it copies the whole install. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
+ */
+export const RUST_LEGENDARY_MOVE_INSTALL = 'legendary_move_install' as const
+/**
+ * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_import` op. It takes `[{ appName, folderPath, platform }]` (`platform` one of `Win32`, `Windows` or `Mac`) and answers the run's `{ stdout, stderr, error, abort? }` with the `ERROR:` lines of stderr appended to `error`. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): `legendary import` verifies the files of the folder it is given. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
+ */
+export const RUST_LEGENDARY_IMPORT = 'legendary_import' as const
+/**
+ * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_sync_saves` op. It takes `[{ appName, arg, path }]` (`arg` one of legendary's five sync options, `path` empty or absolute) and answers everything legendary printed, or `No path provided.` for an empty path. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): a cloud-save sync uploads or downloads the save files. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
+ */
+export const RUST_LEGENDARY_SYNC_SAVES = 'legendary_sync_saves' as const
+/**
+ * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic `legendary_change_install_path` op. It takes `[{ appName, newPath }]` (`newPath` absolute) and answers `null`: the in-memory library takes the new path and `legendary move <app> <dirname(newPath)> --skip-move` tells legendary (nothing is moved). The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it runs a legendary command to its end. It has no TS shim function in 91.1: its caller is the 91.2 thin stub.
+ */
+export const RUST_LEGENDARY_CHANGE_INSTALL_PATH =
+  'legendary_change_install_path' as const
+/**
+ * Phase 91.2 (STO-01, 91.2-09, research gap 1): the Rust Epic `legendary_default_save_path` op, the save-sync dialog's default path for an Epic title. It takes `[{ appName }]` and answers the save path legendary computes as a string, or an empty text when legendary stored none: a stored path is discarded first (the one write the crate makes to `installed.json`), a title that is not native has its Wine prefix checked and runs with its Wine environment, and `legendary sync-saves <app> --skip-upload --skip-download --accept-path` runs under the abort id `<app>-savePath`. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): the run is a network call the TS made without a timeout; Rust bounds its silence (the D-51 idle bound). Its caller is `legendaryDefaultSavePath` (`legendaryrust/saveShims.ts`), which `save_sync.ts` calls.
+ */
+export const RUST_LEGENDARY_DEFAULT_SAVE_PATH =
+  'legendary_default_save_path' as const
+/**
+ * Phase 91.2 (STO-01, 91.2-10, research gap 2): the Rust Epic `legendary_clear_cache` op, the Epic half of `clearCache`. It takes `[scope]`: `'all'` empties the install info, library and game info caches (the version-change clear and the Settings "clear cache" button), `'gameinfo'` empties the game info cache alone (a language change). Any other scope is refused with the fixed text `legendary_clear_cache:bad-args` and nothing is touched; only those three cache stores are opened, never `user.json`, `installed.json` or a game folder. It answers `null`. Bounded (the generic cap): a few store clears, no runner. Its callers are `legendaryClearCache` (`legendaryrust/cacheShims.ts`), which `utils.ts` and `appshell/language.ts` call.
+ */
+export const RUST_LEGENDARY_CLEAR_CACHE = 'legendary_clear_cache' as const
+/**
+ * Phase 91.2 (STO-01, 91.2-10, research gap 2): the Rust Epic `legendary_cleanup` op, `startLegendaryCleanup`'s `legendary cleanup`. It takes `[]` (the shell appends the runner host) and runs the command under the logout's abort id `legandary-cleanup` (the one cleanup spelling the Rust logout uses too), so a second run ends the first. It answers `null` once the run ended, whatever legendary's exit code (the TS never read it), or the runner's fixed text when the run could not start or went silent for the D-51 idle bound. Unbounded (`UNBOUNDED_RUST_CHANNELS`): the TS ran it fire-and-forget with no timeout; Rust bounds its silence. Its caller is `legendaryCleanup` (`legendaryrust/cacheShims.ts`), which `startLegendaryCleanup` in `utils.ts` calls without awaiting.
+ */
+export const RUST_LEGENDARY_CLEANUP = 'legendary_cleanup' as const
+/**
+ * Phase 91.1 (STO-01, 91.1-23, RESEARCH Pattern 5): the Rust Epic library list. `legendary_games_list` takes `[]` and answers an array of
+ * `LegendaryGameInfo`: `Array.from(library.values())`, the list `refresh` persists and `getListOfGames` answers. A read of the Rust
+ * library state in memory (no runner, no network), so the channel is bounded. It has no TS shim function in 91.1: its caller is the
+ * 91.2 thin stub.
+ */
+export const RUST_LEGENDARY_GAMES_LIST = 'legendary_games_list' as const
+/**
  * Phase 91 (STO-01, 91-19, D-12): the Rust Epic install. `legendary_install` takes `[{ appName, path, sdlList?, platformToInstall }]`
  * (the TS `InstallArgs` and the app name; `sdlList` is the SDL tags to install, `platformToInstall` one of `Win32`, `Windows` or
  * `Mac`) and answers `{ status: 'done' | 'error' | 'abort', error? }`; the shell appends the runner host (the environment and `PATH`) itself.
@@ -1868,6 +1957,46 @@ export const RUST_LEGENDARY_INSTALL = 'legendary_install' as const
  * (`UNBOUNDED_RUST_CHANNELS`); the abort id and the app shutdown end it.
  */
 export const RUST_LEGENDARY_UPDATE = 'legendary_update' as const
+/**
+ * Phase 91.1 (STO-01, 91.1-12, D-10): the Rust Epic sign-out. `legendary_logout` takes `[]` and answers `null`: `legendary auth
+ * --delete`, the storage and cookie wipe through the shell's login window, then the stored account, the caches and the expiry flag
+ * cleared (`LegendaryUser.logout()` in Rust). A failure that may leave credentials or session cookies behind rejects with the
+ * crate's fixed text (`legendary_logout:credentials-remain`, a cookie step's word, `legendary_logout:cancelled`), never a path or
+ * a cookie value; the shell appends the runner host. The wipe waits on the login window and the network, so the channel is
+ * unbounded (`UNBOUNDED_RUST_CHANNELS`); the app shutdown ends it. `noteSignedOut('legendary')` stays with the TS handler (D-25).
+ */
+export const RUST_LEGENDARY_LOGOUT = 'legendary_logout' as const
+/**
+ * Phase 91.1 (STO-01, 91.1-12, D-11): the Rust Epic sign-in. `legendary_login` takes `[code]` (the Epic authorization code, a
+ * non-empty string) and answers `{ status: 'done' | 'failed', data }`: `legendary auth --code <code>`, then the expiry flag cleared and
+ * the account read and stored (`LegendaryUser.login()` in Rust); `data` is the account, or `null` where the TS answered `undefined`.
+ * The shell appends the OS user name and the runner host. A failed run answers `failed`, never an error, and the code never reaches
+ * a log line, an answer or an error. `noteSignInSucceeded('legendary')` stays with the TS handler (D-25). The TS `login` had no timeout,
+ * and a 60 s cut-off would report a failed sign-in for an account that then signs in, so the channel is unbounded
+ * (`UNBOUNDED_RUST_CHANNELS`); the abort id `legendary-login` and the app shutdown end it.
+ */
+export const RUST_LEGENDARY_LOGIN = 'legendary_login' as const
+/**
+ * Phase 91.1 (STO-01, 91.1-12): the Rust Epic session probe. `legendary_probe` takes `[]` and answers `'healthy' | 'expired' |
+ * 'unknown'`: `legendary status --json` under the abort id `signin-probe-legendary`, its output captured and classified in Rust (a
+ * run that could not start is `'unknown'`, never an error). The shell appends the runner host. The TS keeps the outcome bookkeeping
+ * and the 45 s bound that aborts the run by its id, so the channel stays inside the generic 60 s cap.
+ */
+export const RUST_LEGENDARY_PROBE = 'legendary_probe' as const
+/**
+ * Phase 91.1 (STO-01, 91.1-12): whether Epic is signed in. `legendary_is_logged_in` takes `[]` and answers a boolean: the existence of
+ * legendary's `user.json` (`LegendaryUser.isLoggedIn()` in Rust). No runner is spawned and the shell appends no host. The boot user
+ * reconcile asks it instead of reading the file itself.
+ */
+export const RUST_LEGENDARY_IS_LOGGED_IN = 'legendary_is_logged_in' as const
+/**
+ * Phase 91.1 (STO-01, 91.1-17, D-23): the boot pull of the Epic library mirror. `legendary_library_snapshot` takes `[]` and answers
+ * `{ rev, allGames, games, installed }`: the whole Rust library state at one `rev`, in the state's order, `installed` as
+ * `{ appName, info }` pairs. A read of memory (no runner, no network), so the channel is bounded; the sidecar's boot pull also races it
+ * against its own 5 s bound (`LEGENDARY_LIBRARY_PULL_BOUND_MS`) and never awaits it past that.
+ */
+export const RUST_LEGENDARY_LIBRARY_SNAPSHOT =
+  'legendary_library_snapshot' as const
 export const RUST_ENGINE_STATE_RECORD_DECISION =
   'engine_state_record_decision' as const
 export const RUST_ENGINE_STATE_PUBLISH_OVERLAY_NOTICE =
@@ -2365,7 +2494,32 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_LAUNCH_FLIGHT_END,
   RUST_LAUNCH_READOPTED_ANNOUNCE,
   RUST_LAUNCH_WINDOW_RAISE,
+  RUST_LEGENDARY_LIBRARY_INIT,
+  RUST_LEGENDARY_REFRESH,
+  RUST_LEGENDARY_REFRESH_INSTALLED,
+  RUST_LEGENDARY_GAME_INFO,
+  RUST_LEGENDARY_GET_INSTALL_INFO,
+  RUST_LEGENDARY_LIST_UPDATEABLE,
+  RUST_LEGENDARY_LAUNCH_OPTIONS,
+  RUST_LEGENDARY_EXTRA_INFO,
+  RUST_LEGENDARY_APPLY_MAC_ARCH,
+  RUST_LEGENDARY_FORCE_UNINSTALL,
+  RUST_LEGENDARY_REPAIR,
+  RUST_LEGENDARY_UNINSTALL,
+  RUST_LEGENDARY_MOVE_INSTALL,
+  RUST_LEGENDARY_IMPORT,
+  RUST_LEGENDARY_SYNC_SAVES,
+  RUST_LEGENDARY_CHANGE_INSTALL_PATH,
+  RUST_LEGENDARY_DEFAULT_SAVE_PATH,
+  RUST_LEGENDARY_CLEAR_CACHE,
+  RUST_LEGENDARY_CLEANUP,
+  RUST_LEGENDARY_GAMES_LIST,
   RUST_LEGENDARY_INSTALL,
+  RUST_LEGENDARY_IS_LOGGED_IN,
+  RUST_LEGENDARY_LIBRARY_SNAPSHOT,
+  RUST_LEGENDARY_LOGIN,
+  RUST_LEGENDARY_LOGOUT,
+  RUST_LEGENDARY_PROBE,
   RUST_LEGENDARY_UPDATE,
   RUST_SHORTCUTS_EXIST,
   RUST_SHORTCUTS_ADD,

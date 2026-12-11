@@ -32,7 +32,7 @@ const MODULES: ModuleSpec[] = [
   {
     name: 'runnerAuth',
     path: join(__dirname, '../runnerAuthFlowRegistration.ts'),
-    expectedCount: 10
+    expectedCount: 7
   },
   // Phase 87 Plan 36 (D-23): the `wineTools` module (`wineToolsFlowRegistration.ts`) is deleted: its last channel,
   // `runWineCommand`, is a scheduled resolver (`engineWineResolvers.ts`), like every channel of the wine tools cluster.
@@ -48,8 +48,9 @@ const MODULES: ModuleSpec[] = [
     // Phase 87 Plan 17 (D-14): 14 -> 13. `isRuntimeInstalled` is a native `wine` channel.
     // Phase 87 Plan 18 (D-14): 13 -> 12. `downloadRuntime` is a native `wine` channel too.
     // Phase 87 Plan 36 (D-23): 12 -> 11. `callTool` is a scheduled resolver.
+    // Phase 91.1 Plan 21 (D-22): 11 -> 10. `egsSync` is a native `legendary` channel.
     path: join(__dirname, '../runnerMiscFlowRegistration.ts'),
-    expectedCount: 11
+    expectedCount: 10
   }
 ]
 
@@ -176,8 +177,11 @@ describe('invoke-return-value sweep anti-rot gate (F-34.5-G6-08 / U-34.5-15)', (
   // scheduled resolver).
   // Phase 94 Plan 22: 26 -> 21, the `shortcuts` module spec above is gone (its five remaining channels are
   // scheduled resolvers).
-  it('extracts exactly 21 channels total', () => {
-    expect(allChannels).toHaveLength(21)
+  // Phase 91.1 Plan 20 (D-22): 21 -> 18, `isLoggedIn`, `getUserInfo` and `getEpicGamesStatus` are native `legendary` channels
+  // (the `runnerAuth` spec above, 10 -> 7).
+  // Phase 91.1 Plan 21 (D-22): 18 -> 17, `egsSync` is a native `legendary` channel (the `runnerMisc` spec above, 11 -> 10).
+  it('extracts exactly 17 channels total', () => {
+    expect(allChannels).toHaveLength(17)
   })
 
   it.each(MODULES)('$name has exactly $expectedCount channels', (spec) => {

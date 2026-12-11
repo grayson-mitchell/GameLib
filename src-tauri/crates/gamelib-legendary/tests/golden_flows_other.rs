@@ -16,10 +16,22 @@
 //!   the TS caller makes (`shortcuts_remove`, `shortcuts_steam_remove`, `shortcuts_add`); the import's
 //!   `addShortcuts` also loads the game's info into the library, so the replay loads it after the call, as the caller
 //!   will;
-//! - `legendary-run-failure-is-a-start-failure`: the Rust runner never rejects after it ran, so the one case the TS
-//!   rejected after the run (`forceUninstall`) is replayed as a run that cannot start;
+//! - `legendary-force-uninstall-logs-a-runner-failure-as-an-installed-json-read-error`: the Rust runner never rejects
+//!   after it ran, so the one case the TS rejected after the run (`forceUninstall`) is replayed as a run that exited 1,
+//!   whose line is `Failed to remove <app> from installed.json: Process exited with code 1` (and no refresh, as
+//!   recorded); a run that cannot start keeps its own line, pinned by a test of its own;
+//! - `legendary-sync-saves-arg-can-name-any-legendary-flag`: the op accepts only legendary's five sync options, so the
+//!   three cases that sent another word replay as the op's fixed `<op>:bad-args`, with nothing run;
+//! - `third-party-remove-of-an-absent-app-drops-the-last-entry`: removing an app the list does not hold leaves the file
+//!   as it was (the TS dropped the last entry), so the one case that did it replays with the file expected as the seed
+//!   had it;
+//! - `legendary-egl-sync-treats-the-word-error-in-stderr-as-a-failure`: a stderr that merely holds the word `error` is
+//!   no failure, and unlinking on Windows no longer makes the manifests folder, so the two cases that recorded those
+//!   replay as a sync that worked and as an unlink that touched no folder;
 //! - `legendary-thrown-validation-is-bad-args`: where the TS threw a zod error for a path that is not absolute, the op
-//!   answers its fixed `<op>:bad-args`, before anything runs.
+//!   answers its fixed `<op>:bad-args`, before anything runs;
+//! - `legendary-default-save-path-logs-no-path`: the default save path op (91.2-07) logs its three lines that carried a
+//!   save path, or a JS error, without it.
 //!
 //! Each comparison is proved able to fail by editing a copy of a case (82 D-05).
 
@@ -35,9 +47,16 @@ use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
 use gamelib_info::http::ReqwestHttp;
 use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_launch::ctx::LaunchCtx;
-use gamelib_launch::runner::stream::LaunchLogSink;
+use gamelib_launch::hooks::{HookError, ManagerHooks, SyncDirection, SyncSavesArgs};
+use gamelib_launch::runner::call_runner::{ExecResult, RunnerCallArgs, RunnerHost};
+use gamelib_launch::runner::stream::{LaunchLogSink, OutputSink};
+use gamelib_launch::runner::RunnerName;
 use gamelib_legendary::ctx::{LegendaryCtx, LegendaryPaths, Platform};
 use gamelib_legendary::dispatch_sync;
+use gamelib_legendary::game::save_path::SavePathWine;
+use gamelib_legendary::launch::{LaunchHosts, LaunchSource, LegendaryHooks};
+use gamelib_legendary::parse::output::import_error_lines;
+use gamelib_legendary::runner::{LegendaryRunner, SeamFuture};
 use gamelib_legendary::testing::{
     golden_dir, manifest_of, state_snapshot, Chunk, Fragmentation, Pipe, RunnerScriptStep,
     ScriptedRunner, Transcript,
@@ -52,19 +71,69 @@ use serde_json::{json, Value};
 const SLICE: &str = "flows";
 /// The cases the committed `MANIFEST.json` counts: the install and update ones `golden_flows_install.rs` replays, and
 /// the ones replayed here.
-const MANIFEST_COUNT: usize = 69;
+const MANIFEST_COUNT: usize = 76;
 /// The install and update cases `golden_flows_install.rs` replays (its own `REPLAYED_FLOOR`, which a test below reads).
 const INSTALL_FILE_FLOOR: usize = 33;
 /// The cases this file replays: every other flow.
-const REPLAYED_FLOOR: usize = 36;
+const REPLAYED_FLOOR: usize = 43;
 /// The `changeGameInstallPath` cases of `golden/library_runner`, which replay with the flows (91-13 left them here).
 const CHANGE_PATH_PREFIX: &str = "library_runner--changegameinstallpath--";
 const CHANGE_PATH_FLOOR: usize = 4;
 const APP: &str = "a65a0afe57db4cd1ae1d3f38e5c536a2";
+/// The default save path lines the TS wrote with a save path or a JS error, and what the Rust op logs in their place
+/// (`legendary-default-save-path-logs-no-path`).
+const DEFAULT_SAVE_PATH_LINES: [(&str, &str); 3] = [
+    (
+        "Legendary has a save path stored, discarding it:",
+        "Legendary has a save path stored, discarding it",
+    ),
+    (
+        "Failed to discard save path:",
+        "Failed to discard save path",
+    ),
+    ("Computed save path:", "Computed save path"),
+];
+/// The default save path cases whose recorded log lines carry a path or a JS error (the cases the delta names).
+const DEFAULT_SAVE_PATH_CASES_WITH_A_PATH_LINE: [&str; 5] = [
+    "a-stored-path-is-discarded-first",
+    "native-title-computes-the-path",
+    "a-windows-title-runs-in-its-prefix",
+    "a-failing-run-answers-the-stored-state",
+    "run-twice-answers-the-same-path",
+];
+/// The flow of the default save path cases.
+const DEFAULT_SAVE_PATH_FLOW: &str = "defaultSavePath";
 /// The one case the TS rejected after the run ended (a runner that failed after it ran).
 const FAILING_RUN_CASE: &str =
     "flows--forceuninstall--a-failing-run-is-logged-and-sends-no-refresh";
+/// The cases whose `arg` is not one of legendary's five sync options: the TS ran them, the op refuses them
+/// (`legendary-sync-saves-arg-can-name-any-legendary-flag`).
+const REFUSED_ARG_CASES: [&str; 3] = [
+    "flows--syncsaves--an-arg-can-name-the-save-path-option",
+    "flows--syncsaves--an-arg-with-a-space-is-one-argument",
+    "flows--syncsaves--an-arg-without-a-dash-is-dropped",
+];
+/// The case whose uninstall named an app the third-party list does not hold: the TS dropped the last entry, the
+/// list is left as it was (`third-party-remove-of-an-absent-app-drops-the-last-entry`).
+const UNLISTED_REMOVAL_CASE: &str =
+    "flows--uninstall--third-party-app-not-listed-drops-the-last-entry";
+/// The uninstall of a title the library never loaded (its metadata file is not there): the TS ran legendary, which
+/// removed the install, and then rejected before it sent the refresh (recorded by 91.1-18 before the fix). The Rust
+/// resolves it like a clean uninstall, `CLEAN_UNINSTALL_CASE`, with the title dropped from the installed set
+/// (`legendary-uninstall-of-a-title-never-loaded-rejects-after-legendary-removed-it`).
+const NEVER_LOADED_CASE: &str = "flows--uninstall--title-never-loaded";
+/// The same run, over a title the library had loaded: its answer and its refresh are the ones the fixed case expects.
+const CLEAN_UNINSTALL_CASE: &str = "flows--uninstall--capture-title";
 const TRACER: &str = "flows--repair--capture-title";
+/// The sync whose stderr only held the word `error` (an `an error was printed by a helper` line): the TS took it for a
+/// failure, the op takes it for a sync that worked (`legendary-egl-sync-treats-the-word-error-in-stderr-as-a-failure`).
+const EGL_LOWERCASE_CASE: &str = "flows--togglegamessync--stderr-with-lowercase-error-is-an-error";
+/// The answer of that case now: `<stdout> - <stderr>`, an empty stdout and the one stderr line.
+const EGL_LOWERCASE_ANSWER: &str = " - an error was printed by a helper";
+/// The Windows unlink that the TS made the manifests folder for; the op makes none
+/// (`legendary-egl-sync-treats-the-word-error-in-stderr-as-a-failure`).
+const EGL_WINDOWS_UNLINK_CASE: &str =
+    "flows--togglegamessync--windows-unlink-still-creates-the-manifests-folder";
 
 // ---------------------------------------------------------------------------------------------------------
 // The rig
@@ -169,6 +238,13 @@ impl Rig {
     /// A golden placeholder as a real path text.
     fn expand(&self, text: &str) -> String {
         text.replace("<HOME>", &self.home_text())
+    }
+
+    /// [`Self::expand`] for a text that is itself JSON (an `installed.json` the golden records as text): the home is put in as
+    /// a JSON string's content, so a Windows home's backslashes stay valid escapes instead of ending the file's JSON.
+    fn expand_json_text(&self, text: &str) -> String {
+        let quoted = serde_json::to_string(&self.home_text()).expect("a path is a JSON string");
+        text.replace("<HOME>", &quoted[1..quoted.len() - 1])
     }
 }
 
@@ -276,9 +352,181 @@ fn build_rig(
     }
 }
 
+// ---------------------------------------------------------------------------------------------------------
+// The default save path's stand-ins (91.2-07)
+// ---------------------------------------------------------------------------------------------------------
+
+/// What the TS rig's launcher stand-in answered for a title that is not native: the prefix check and the Wine
+/// environment the golden's `input.wineEnv` names. The calls are the golden's `wineCalls`.
+struct ScriptedWine {
+    env: Vec<(String, String)>,
+    calls: Mutex<Vec<Value>>,
+}
+
+impl SavePathWine for ScriptedWine {
+    fn verify_prefix<'a>(
+        &'a self,
+        _app_name: &'a str,
+        _host: &'a RunnerHost,
+    ) -> SeamFuture<'a, Result<(), String>> {
+        Box::pin(async move {
+            self.calls
+                .lock()
+                .unwrap()
+                .push(json!({ "call": "verifyWinePrefix" }));
+            Ok(())
+        })
+    }
+
+    fn env<'a>(
+        &'a self,
+        _app_name: &'a str,
+        _host: &'a RunnerHost,
+    ) -> SeamFuture<'a, Result<Vec<(String, String)>, String>> {
+        Box::pin(async move {
+            self.calls
+                .lock()
+                .unwrap()
+                .push(json!({ "call": "setupWineEnvVars" }));
+            Ok(self.env.clone())
+        })
+    }
+}
+
+/// Legendary's side of a `sync-saves --accept-path` run: the scripted run, and then the `installed.json` the golden
+/// says legendary left behind. It notes the file as the run found it (after the op's discard of a stored path).
+struct WritingRunner {
+    inner: Arc<ScriptedRunner>,
+    installed: PathBuf,
+    writes: Mutex<std::collections::VecDeque<Option<String>>>,
+    runs: Mutex<Vec<Value>>,
+}
+
+impl LegendaryRunner for WritingRunner {
+    fn abort_run(&self, launch: &LaunchCtx, abort_id: &str) -> bool {
+        self.inner.abort_run(launch, abort_id)
+    }
+
+    fn run<'a>(
+        &'a self,
+        args: RunnerCallArgs,
+        host: &'a RunnerHost,
+        sink: Arc<dyn OutputSink>,
+    ) -> SeamFuture<'a, ExecResult> {
+        Box::pin(async move {
+            let at_run = std::fs::read_to_string(&self.installed).ok();
+            let result = self.inner.run(args, host, sink).await;
+            let written = self.writes.lock().unwrap().pop_front().flatten();
+            if let Some(text) = &written {
+                std::fs::write(&self.installed, text).unwrap();
+            }
+            self.runs
+                .lock()
+                .unwrap()
+                .push(json!({ "installedJsonAtRun": at_run, "installedJsonWritten": written }));
+            result
+        })
+    }
+}
+
+/// What a default save path case observed besides the runner: the Wine calls and the runs' `installed.json`.
+struct DefaultSavePathProbes {
+    wine: Arc<ScriptedWine>,
+    runner: Arc<WritingRunner>,
+}
+
+/// Puts the stand-ins in the rig: the Wine seam answering the golden's environment, and a runner that leaves the
+/// `installed.json` of each recorded run. The file the TS case wrote after boot is written first.
+fn install_default_save_path_stand_ins(rig: &mut Rig, top: &Value) -> DefaultSavePathProbes {
+    let input = &top["input"];
+    let env = input["wineEnv"]
+        .as_object()
+        .expect("wineEnv")
+        .iter()
+        .map(|(k, v)| (k.clone(), v.as_str().expect("an env value").to_string()))
+        .collect();
+    let wine = Arc::new(ScriptedWine {
+        env,
+        calls: Mutex::new(Vec::new()),
+    });
+    let writes = top["legendaryRuns"]
+        .as_array()
+        .expect("legendaryRuns")
+        .iter()
+        .map(|run| {
+            run["installedJsonWritten"]
+                .as_str()
+                .map(|text| rig.expand_json_text(text))
+        })
+        .collect();
+    let runner = Arc::new(WritingRunner {
+        inner: rig.runner.clone(),
+        installed: rig.ctx.paths.installed_json.clone(),
+        writes: Mutex::new(writes),
+        runs: Mutex::new(Vec::new()),
+    });
+    if let Some(text) = input["installedJsonBeforeCall"].as_str() {
+        std::fs::write(&rig.ctx.paths.installed_json, rig.expand_json_text(text)).unwrap();
+    }
+    rig.ctx = rig
+        .ctx
+        .clone()
+        .with_runner(runner.clone())
+        .with_save_path_wine(wine.clone());
+    DefaultSavePathProbes { wine, runner }
+}
+
+/// The default save path cases' own comparisons: the Wine calls, the `installed.json` each run found and was left, and
+/// the file afterwards.
+fn compare_default_save_path(
+    rig: &Rig,
+    top: &Value,
+    probes: &DefaultSavePathProbes,
+) -> Result<(), String> {
+    let got_wine = Value::Array(probes.wine.calls.lock().unwrap().clone());
+    check(got_wine == top["wineCalls"], || {
+        format!("Wine calls {got_wine}, golden {}", top["wineCalls"])
+    })?;
+    let mut want_runs = top["legendaryRuns"].clone();
+    for run in want_runs.as_array_mut().into_iter().flatten() {
+        for key in ["installedJsonAtRun", "installedJsonWritten"] {
+            if let Some(text) = run[key].as_str() {
+                run[key] = json!(rig.expand_json_text(text));
+            }
+        }
+    }
+    let got_runs = Value::Array(probes.runner.runs.lock().unwrap().clone());
+    check(got_runs == want_runs, || {
+        format!("installed.json around the runs differs.\nRust:   {got_runs}\ngolden: {want_runs}")
+    })?;
+    let after = ctx_file(rig, "installed.json");
+    let want_after = json!(rig.expand_json_text(
+        top["installedJsonAfter"]
+            .as_str()
+            .ok_or("installedJsonAfter")?
+    ));
+    check(after == want_after, || {
+        format!("installed.json afterwards holds {after}, golden {want_after}")
+    })
+}
+
+/// A legendary run that exits 1 with nothing printed.
+fn failing_run_step() -> RunnerScriptStep {
+    RunnerScriptStep::for_subcommand("uninstall", "inline").with_inline(Transcript {
+        case_id: "force-uninstall-exits-1".to_string(),
+        chunks: Vec::new(),
+        meta: json!({ "source": "synthetic", "exit": { "code": 1 } }),
+    })
+}
+
 /// A `golden/flows` case's rig. An abort lands while the run is delivering: the first piece is out, then the run
 /// waits to be ended (`hold_first_piece`).
 fn rig(top: &Value, hold_first_piece: bool) -> Rig {
+    rig_over(top, hold_first_piece, true)
+}
+
+/// [`rig`], with or without the alternative legendary binary the crate resolves: without it a run cannot start.
+fn rig_over(top: &Value, hold_first_piece: bool, with_binary: bool) -> Rig {
     let input = &top["input"];
     let mut script: Vec<RunnerScriptStep> = input["runnerScript"]
         .as_array()
@@ -292,8 +540,11 @@ fn rig(top: &Value, hold_first_piece: bool) -> Rig {
             .map(RunnerScriptStep::held_after_first_piece)
             .collect();
     }
-    // The failing-run case has no binary to run, so the run cannot start (`legendary-run-failure-is-a-start-failure`).
-    let with_binary = top["case"] != FAILING_RUN_CASE;
+    // The failing-run case is a run that ran and exited 1 (`legendary-force-uninstall-logs-a-runner-failure-as-an-
+    // installed-json-read-error`): the TS rejected the runner after it ran.
+    if top["case"] == FAILING_RUN_CASE {
+        script = vec![failing_run_step()];
+    }
     let rig = build_rig(
         SLICE,
         top["seed"].as_str().expect("seed"),
@@ -350,6 +601,7 @@ enum Call {
     Import { folder: String, platform: String },
     SyncSaves { arg: String, path: String },
     Toggle { path_or_action: String },
+    DefaultSavePath,
 }
 
 /// What a case's call label says to run: `repair()`, `uninstall() aborted mid-run`, `forceUninstall()`,
@@ -362,6 +614,7 @@ fn parse_label(rig: &Rig, label: &str) -> Result<Call, String> {
         "uninstall()" => return Ok(Call::Uninstall { aborted: false }),
         "uninstall() aborted mid-run" => return Ok(Call::Uninstall { aborted: true }),
         "forceUninstall()" => return Ok(Call::ForceUninstall),
+        "getDefaultSavePath()" => return Ok(Call::DefaultSavePath),
         _ => {}
     }
     let inside = |prefix: &str| {
@@ -420,13 +673,17 @@ impl Call {
             Call::Import { .. } => "legendary_import",
             Call::SyncSaves { .. } => "legendary_sync_saves",
             Call::Toggle { .. } => "legendary_egl_sync",
+            Call::DefaultSavePath => "legendary_default_save_path",
         }
     }
 
     /// The op's first argument.
     fn argument(&self) -> Value {
         match self {
-            Call::Repair { .. } | Call::Uninstall { .. } | Call::ForceUninstall => {
+            Call::Repair { .. }
+            | Call::Uninstall { .. }
+            | Call::ForceUninstall
+            | Call::DefaultSavePath => {
                 json!({ "appName": APP })
             }
             Call::Import { folder, platform } => {
@@ -508,21 +765,73 @@ fn expand_runner_calls(rig: &Rig, golden: &Value) -> Value {
 }
 
 /// The text Rust logs for a golden log line: the golden's, except the force-uninstall `catch`'s, which the TS wrote
-/// with the config path and the JS error it caught (`legendary-run-failure-is-a-start-failure`).
+/// with the config path and the JS error it caught for a run that failed after it ran; Rust reads the run's result and
+/// words that failure as a failed removal (`legendary-force-uninstall-logs-a-runner-failure-as-an-installed-json-read-error`).
 fn expected_log(golden: &str) -> String {
+    // `legendary-force-uninstall-logs-a-runner-failure-as-an-installed-json-read-error`: the run exited 1.
     if golden.starts_with("Error reading <CONFIG>/installed.json, could not complete operation: ") {
-        return "Error reading installed.json, could not complete operation: runner binary not found".to_string();
+        return format!("Failed to remove {APP} from installed.json: Process exited with code 1");
+    }
+    // `legendary-default-save-path-logs-no-path`: the default save path op names no path and no JS error.
+    for (prefix, fixed) in DEFAULT_SAVE_PATH_LINES {
+        if golden.starts_with(prefix) {
+            return fixed.to_string();
+        }
     }
     golden.to_string()
 }
 
+/// The golden of an import as the Rust op is held to it after `legendary-import-error-lines-are-newline-joined`
+/// (91.2-22; the goldens are not edited): the TS appended the `ERROR:` lines of stderr to the run's error with nothing
+/// between them, the op puts a newline between the run's error and each line, and the `Failed to import` log line
+/// carries the same text. The run's own part is what the recorded error holds before the lines it ended with; an
+/// error that does not end with them is kept whole, so a golden edited to anything else still fails. A clean import
+/// answers no `error` key (`legendary-import-answers-no-empty-error`), where the golden holds an empty text.
+fn with_import_deltas(mut top: Value) -> Value {
+    let is_import = top["calls"][0]["call"]
+        .as_str()
+        .is_some_and(|label| label.starts_with("importGame("));
+    if is_import && top["calls"][0]["result"]["error"] == "" {
+        if let Some(result) = top["calls"][0]["result"].as_object_mut() {
+            result.remove("error");
+        }
+    }
+    let recorded = top["calls"][0]["result"]["error"]
+        .as_str()
+        .filter(|error| !error.is_empty())
+        .map(str::to_string);
+    if let (true, Some(recorded)) = (is_import, recorded) {
+        let stderr = top["calls"][0]["result"]["stderr"]
+            .as_str()
+            .unwrap_or("")
+            .to_string();
+        let lines = import_error_lines(&stderr);
+        let run_error = recorded.strip_suffix(&lines.concat()).unwrap_or(&recorded);
+        let mut parts: Vec<&str> = vec![run_error];
+        parts.extend(lines);
+        let now = parts
+            .into_iter()
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n");
+        top["calls"][0]["result"]["error"] = json!(now);
+        let was = format!("Failed to import {APP}: {recorded}");
+        for line in top["logs"].as_array_mut().into_iter().flatten() {
+            if line["text"] == was {
+                line["text"] = json!(format!("Failed to import {APP}: {now}"));
+            }
+        }
+    }
+    top
+}
+
 /// One golden case against the Rust ops.
 fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
-    let top = golden.to_value();
+    let top = with_import_deltas(golden.to_value());
     check(top["case"] == id, || {
         "the case field is not its id".to_string()
     })?;
-    const KNOWN_KEYS: [&str; 20] = [
+    const KNOWN_KEYS: [&str; 23] = [
         "case",
         "flow",
         "seed",
@@ -543,6 +852,9 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
         "fsProbes",
         "legendaryWrites",
         "requests",
+        "wineCalls",
+        "legendaryRuns",
+        "installedJsonAfter",
     ];
     for key in top.as_object().ok_or("the case is not an object")?.keys() {
         check(KNOWN_KEYS.contains(&key.as_str()), || {
@@ -551,9 +863,13 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
     }
 
     let aborted = top.get("abortCalls").is_some();
-    let rig = rig(&top, aborted);
+    let default_flow = top["flow"] == DEFAULT_SAVE_PATH_FLOW;
+    let mut rig = rig(&top, aborted);
+    let probes = default_flow.then(|| install_default_save_path_stand_ins(&mut rig, &top));
+    let third_party_before = ctx_file(&rig, "third-party-installed.json");
     let calls = top["calls"].as_array().ok_or("no calls")?;
-    check(calls.len() == 1, || {
+    // The default save path cases may ask twice (the run-twice case); every other case is one call.
+    check(calls.len() == 1 || default_flow, || {
         format!("{} calls, the replay runs one", calls.len())
     })?;
     let label = calls[0]["call"].as_str().ok_or("a call's label")?;
@@ -564,28 +880,87 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
 
     // The result. Where the TS threw a validation error the op answers its fixed `<op>:bad-args`
     // (`legendary-thrown-validation-is-bad-args`); `forceUninstall` answers nothing, which is `null`.
-    match (
-        run_call(&rig, &call),
-        calls[0].get("threw"),
-        calls[0].get("result"),
-    ) {
-        (Outcome::Threw(error), Some(_), _) => {
-            check(error == format!("{}:bad-args", call.op()), || {
-                format!("{label}: the TS threw, Rust answered {error:?}")
-            })?
+    let refused_arg = REFUSED_ARG_CASES.contains(&id);
+    let never_loaded = id == NEVER_LOADED_CASE;
+    // The state before the call: a refused sync leaves it as it was (the TS loaded the game's entry while it ran).
+    let state_before = state_snapshot(&rig.ctx);
+    let rev_before = rig.ctx.library().rev;
+    if default_flow {
+        // Each call answers the golden's path (the profile's real home in place of `<HOME>`).
+        for golden_call in calls {
+            let want = rig.expand(golden_call["result"].as_str().ok_or("a call's result")?);
+            check(golden_call.get("threw").is_none(), || {
+                format!("{label}: the TS threw, the replay does not compare it")
+            })?;
+            match run_call(&rig, &call) {
+                Outcome::Result(got) => check(got == json!(want), || {
+                    format!("{label}: result {got}, golden {want:?}")
+                })?,
+                Outcome::Threw(error) => {
+                    return Err(format!("{label}: the TS answered, Rust threw {error:?}"))
+                }
+            }
         }
-        (Outcome::Threw(error), None, _) => {
-            return Err(format!("{label}: the TS answered, Rust threw {error:?}"))
+    } else {
+        match (
+            run_call(&rig, &call),
+            calls[0].get("threw"),
+            calls[0].get("result"),
+        ) {
+            // `legendary-sync-saves-arg-can-name-any-legendary-flag`: the TS ran, the op refuses.
+            (Outcome::Threw(error), None, Some(_)) if refused_arg => {
+                check(error == format!("{}:bad-args", call.op()), || {
+                    format!("{label}: the op answered {error:?}, not its refusal")
+                })?
+            }
+            (Outcome::Result(got), _, _) if refused_arg => {
+                return Err(format!(
+                    "{label}: the op ran with a word outside the sync options: {got}"
+                ))
+            }
+            // `legendary-uninstall-of-a-title-never-loaded-rejects-after-legendary-removed-it`: the TS rejected after the
+            // run, the op answers the run's own result, the one a clean uninstall of the same run answers.
+            (Outcome::Result(got), Some(_), _) if never_loaded => {
+                let want = golden_of(CLEAN_UNINSTALL_CASE).to_value()["calls"][0]["result"].clone();
+                check(got == want, || {
+                    format!("{label}: result {got}, a clean uninstall answers {want}")
+                })?
+            }
+            (Outcome::Threw(error), Some(_), _) if never_loaded => {
+                return Err(format!(
+                    "{label}: the TS threw after the run, the op still answers {error:?}"
+                ))
+            }
+            (Outcome::Threw(error), Some(_), _) => {
+                check(error == format!("{}:bad-args", call.op()), || {
+                    format!("{label}: the TS threw, Rust answered {error:?}")
+                })?
+            }
+            (Outcome::Threw(error), None, _) => {
+                return Err(format!("{label}: the TS answered, Rust threw {error:?}"))
+            }
+            (Outcome::Result(_), Some(_), _) => {
+                return Err(format!("{label}: the TS threw, Rust answered"))
+            }
+            (Outcome::Result(got), None, want) => {
+                // `legendary-egl-sync-treats-the-word-error-in-stderr-as-a-failure`: the word alone is no failure.
+                let want = if id == EGL_LOWERCASE_CASE {
+                    json!(EGL_LOWERCASE_ANSWER)
+                } else {
+                    want.cloned().unwrap_or(Value::Null)
+                };
+                check(got == want, || {
+                    format!("{label}: result {got}, golden {want}")
+                })?
+            }
         }
-        (Outcome::Result(_), Some(_), _) => {
-            return Err(format!("{label}: the TS threw, Rust answered"))
-        }
-        (Outcome::Result(got), None, want) => {
-            let want = want.cloned().unwrap_or(Value::Null);
-            check(got == want, || {
-                format!("{label}: result {got}, golden {want}")
-            })?
-        }
+    }
+    // Dropping the never-loaded title from the installed set is a write the mirror feed hears of (`mirror::commit`).
+    if never_loaded {
+        let rev_after = rig.ctx.library().rev;
+        check(rev_after > rev_before, || {
+            format!("the installed set changed without a mirror commit (rev {rev_before} -> {rev_after})")
+        })?;
     }
     // The caller's `addShortcuts` of an import loads the game's info into the library (`import-post-steps-run-in-ts`).
     if matches!(call, Call::Import { .. }) {
@@ -593,13 +968,17 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
     }
 
     // Every call the runner saw, in order, in the shape the TS recorded; and every scripted step used. The run the TS
-    // rejected after it ran never starts here (`legendary-run-failure-is-a-start-failure`).
+    // rejected after it ran is a run that exited 1 here.
     check(rig.runner.misses().is_empty(), || {
         format!("unscripted runner calls: {:?}", rig.runner.misses())
     })?;
-    if id == FAILING_RUN_CASE {
+    if refused_arg {
+        // Nothing ran: the op refused the word before it built a command.
         check(rig.runner.calls().is_empty(), || {
-            "a run that cannot start reached the runner".to_string()
+            format!(
+                "a refused sync reached the runner: {:?}",
+                rig.runner.calls()
+            )
         })?;
     } else {
         check(rig.runner.unconsumed().is_empty(), || {
@@ -633,7 +1012,13 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
     }
 
     // What the renderer was sent.
-    let want_frontend: Vec<Value> = top["frontend"].as_array().ok_or("no frontend")?.to_vec();
+    // The never-loaded title's refresh is the one a clean uninstall of the same run sends (the TS never sent it).
+    let clean = golden_of(CLEAN_UNINSTALL_CASE).to_value();
+    let frontend_of = if never_loaded { &clean } else { &top };
+    let want_frontend: Vec<Value> = frontend_of["frontend"]
+        .as_array()
+        .ok_or("no frontend")?
+        .to_vec();
     let got_frontend: Vec<Value> = rig
         .emitter
         .pushed()
@@ -647,8 +1032,28 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
         format!("renderer messages differ.\nRust:   {got_frontend:?}\ngolden: {want_frontend:?}")
     })?;
 
-    // The log lines, in order.
-    let want_logs = top["logs"].as_array().ok_or("no logs")?;
+    // The log lines, in order. The lowercase-`error` sync logs no error line any more: its stderr was not a failure
+    // (`legendary-egl-sync-treats-the-word-error-in-stderr-as-a-failure`).
+    let mut want_logs = top["logs"].as_array().ok_or("no logs")?.clone();
+    if id == EGL_LOWERCASE_CASE {
+        let last = want_logs.pop();
+        check(last.is_some_and(|l| l["level"] == "error"), || {
+            "the golden's last line is not the error line the op no longer logs".to_string()
+        })?;
+    }
+    // `legendary-repair-logs-its-end` (91.2-19, D-40): a repair that ends with no error and no abort logs one Info line
+    // saying so, after the lines the run itself caused.
+    if matches!(call, Call::Repair { .. })
+        && calls[0]["result"].get("error").is_none()
+        && calls[0]["result"].get("abort").is_none()
+    {
+        want_logs.push(json!({
+            "level": "info",
+            "prefix": "Legendary",
+            "text": format!("Finished repairing {APP}"),
+        }));
+    }
+    let want_logs = &want_logs;
     let got_logs = rig.recorder.lines.lock().unwrap().clone();
     check(want_logs.len() == got_logs.len(), || {
         format!(
@@ -673,12 +1078,15 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
     }
 
     // `third-party-installed.json` afterwards.
+    // The one case that removed an app the list does not hold expects the list as the seed had it.
     let file = ctx_file(&rig, "third-party-installed.json");
-    check(file == top["files"]["third-party-installed.json"], || {
-        format!(
-            "third-party-installed.json holds {file}, golden {}",
-            top["files"]["third-party-installed.json"]
-        )
+    let want_file = if id == UNLISTED_REMOVAL_CASE {
+        &third_party_before
+    } else {
+        &top["files"]["third-party-installed.json"]
+    };
+    check(&file == want_file, || {
+        format!("third-party-installed.json holds {file}, expected {want_file}")
     })?;
 
     // The Epic Games Launcher's manifests folder: what the TS probed (`existsSync`, then `mkdirSync` when it was
@@ -686,13 +1094,16 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
     let created = rig.ctx.paths.egl_manifests_dir.exists() && top["fsProbes"][0]["answer"] != true;
     match top.get("fsProbes").and_then(Value::as_array) {
         Some(probes) => {
-            let want_created = probes.iter().any(|p| p["call"] == "mkdirSync");
+            // `legendary-egl-sync-treats-the-word-error-in-stderr-as-a-failure`: an unlink makes no folder.
+            let unlink_case = id == EGL_WINDOWS_UNLINK_CASE;
+            let want_created = probes.iter().any(|p| p["call"] == "mkdirSync") && !unlink_case;
             check(created == want_created, || {
                 format!("the manifests folder was created: {created}, golden probes {probes:?}")
             })?;
-            check(rig.ctx.paths.egl_manifests_dir.exists(), || {
-                "the manifests folder is missing after the call".to_string()
-            })?;
+            check(
+                rig.ctx.paths.egl_manifests_dir.exists() != unlink_case,
+                || "the manifests folder is not there exactly when the call needed it".to_string(),
+            )?;
         }
         None => check(!rig.ctx.paths.egl_manifests_dir.exists(), || {
             "a case with no probes touched the manifests folder".to_string()
@@ -700,7 +1111,18 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
     }
 
     // The state, ordered: keys and number text count.
-    let want_state = expand_json(&rig, golden.get("state").ok_or("no state")?);
+    let want_state = if refused_arg {
+        state_before
+    } else if never_loaded {
+        // The recorded state holds the title in the installed set (the TS threw before it dropped it); the op drops it.
+        let mut state = expand_json(&rig, golden.get("state").ok_or("no state")?);
+        if let Json::Obj(fields) = &mut state {
+            fields.insert_js("installedGames", Json::Arr(Vec::new()));
+        }
+        state
+    } else {
+        expand_json(&rig, golden.get("state").ok_or("no state")?)
+    };
     let got_state = state_snapshot(&rig.ctx);
     check(got_state == want_state, || {
         format!(
@@ -714,6 +1136,9 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
     if let Some(want) = top.get("abortCalls") {
         let got = json!(rig.runner.aborted_ids());
         check(*want == got, || format!("abort calls {got}, golden {want}"))?;
+    }
+    if let Some(probes) = &probes {
+        compare_default_save_path(&rig, &top, probes)?;
     }
     Ok(())
 }
@@ -1005,7 +1430,8 @@ fn the_two_replays_cover_the_manifest_once() {
                 "importGame",
                 "syncSaves",
                 "forceUninstall",
-                "toggleGamesSync"
+                "toggleGamesSync",
+                DEFAULT_SAVE_PATH_FLOW
             ]
             .iter()
             .any(|f| flow == *f
@@ -1196,19 +1622,46 @@ fn a_planted_mismatch_in_the_uninstall_cases_fails_the_replay() {
         Json::from(json!(["other"])),
         "the abort id",
     );
-    // A third-party title runs nothing and rewrites the list; the app not in the list drops the last entry.
+    // The never-loaded title resolves like a clean uninstall: its refresh and the installed set it leaves are compared,
+    // and a run that was never made would not be.
+    let never = golden_of(NEVER_LOADED_CASE);
+    replay_case(NEVER_LOADED_CASE, &never).unwrap_or_else(|e| panic!("{e}"));
+    refused(
+        NEVER_LOADED_CASE,
+        &never,
+        &["runnerCalls", "0", "commandParts", "2"],
+        text("--keep-files"),
+        "the argv",
+    );
+    refused(
+        NEVER_LOADED_CASE,
+        &never,
+        &["state", "library"],
+        Json::from(json!([["x", {}]])),
+        "the library entries",
+    );
+    refused(
+        NEVER_LOADED_CASE,
+        &never,
+        &["logs"],
+        Json::from(json!([])),
+        "the log lines",
+    );
+    // A third-party title runs nothing and rewrites the list; an app the list does not hold leaves it as it was.
     for id in [
         "flows--uninstall--third-party-app-removes-its-entry",
-        "flows--uninstall--third-party-app-not-listed-drops-the-last-entry",
+        UNLISTED_REMOVAL_CASE,
     ] {
         let golden = replay_ok(id);
-        refused(
-            id,
-            &golden,
-            &["files", "third-party-installed.json"],
-            text("[[\"x\",\"Windows\"]]"),
-            "the third-party file",
-        );
+        if id != UNLISTED_REMOVAL_CASE {
+            refused(
+                id,
+                &golden,
+                &["files", "third-party-installed.json"],
+                text("[[\"x\",\"Windows\"]]"),
+                "the third-party file",
+            );
+        }
         refused(
             id,
             &golden,
@@ -1217,6 +1670,20 @@ fn a_planted_mismatch_in_the_uninstall_cases_fails_the_replay() {
             "a refresh a third-party uninstall does not send",
         );
     }
+}
+
+/// `third-party-remove-of-an-absent-app-drops-the-last-entry`: the TS recorded the list emptied, the replay expects
+/// the seed's list untouched, and the delta is real only while those two differ.
+#[test]
+fn an_uninstall_of_an_unlisted_app_leaves_the_list_as_the_seed_had_it() {
+    let golden = golden_of(UNLISTED_REMOVAL_CASE).to_value();
+    assert_eq!(golden["files"]["third-party-installed.json"], "[]");
+    let rig = rig_over(&golden, false, false);
+    assert_eq!(
+        ctx_file(&rig, "third-party-installed.json"),
+        json!(r#"[["OtherThirdPartyApp","Windows"]]"#)
+    );
+    replay_ok(UNLISTED_REMOVAL_CASE);
 }
 
 #[test]
@@ -1262,15 +1729,25 @@ fn a_planted_mismatch_in_the_force_uninstall_and_import_cases_fails_the_replay()
         Json::from(json!([])),
         "the log line",
     );
+    // The run started, so its call is compared now (it was a run that could not start before 91.1-16).
+    refused(
+        failing,
+        &golden,
+        &["runnerCalls", "0", "commandParts", "3"],
+        text("--force"),
+        "the argv",
+    );
 
-    // The import's `error` is every `ERROR:` line joined with no separator, and is set even when it is empty.
+    // The import's `error` is every `ERROR:` line joined with a newline (`legendary-import-error-lines-are-newline-joined`; the
+    // recorded golden joins them with nothing), and is set only when there is one (`legendary-import-answers-no-empty-error`;
+    // the recorded golden answers an empty text for a clean import).
     let joined = "flows--import--error-lines-are-joined-without-a-separator";
     let golden = replay_ok(joined);
     refused(
         joined,
         &golden,
         &["calls", "0", "result", "error"],
-        text("[cli] ERROR: first problem\n[cli] ERROR: second problem"),
+        text("[cli] ERROR: first problem"),
         "the joined error",
     );
     let clean = "flows--import--capture-title";
@@ -1281,7 +1758,7 @@ fn a_planted_mismatch_in_the_force_uninstall_and_import_cases_fails_the_replay()
         &golden,
         &["calls", "0", "result", "error"],
         text("x"),
-        "the empty error",
+        "an error on a clean import",
     );
     refused(
         clean,
@@ -1310,40 +1787,56 @@ fn a_planted_mismatch_in_the_force_uninstall_and_import_cases_fails_the_replay()
 fn a_planted_mismatch_in_the_sync_saves_cases_fails_the_replay() {
     // The `arg` is a parameter right after the app name; a word with a space is one argument, a word with no dash is
     // dropped, and a repeated key keeps its first place and takes the path.
-    for id in [
-        "flows--syncsaves--accept-path-collects-the-output",
-        "flows--syncsaves--an-arg-with-a-space-is-one-argument",
-        "flows--syncsaves--an-arg-without-a-dash-is-dropped",
-        "flows--syncsaves--an-arg-can-name-the-save-path-option",
-    ] {
+    let accept = "flows--syncsaves--accept-path-collects-the-output";
+    let golden = replay_ok(accept);
+    refused(
+        accept,
+        &golden,
+        &["runnerCalls", "0", "commandParts", "2"],
+        text("--other"),
+        "the argv",
+    );
+    refused(
+        accept,
+        &golden,
+        &["runnerCalls", "0", "observes"],
+        Json::Bool(false),
+        "whether the run is observed",
+    );
+    refused(
+        accept,
+        &golden,
+        &["calls", "0", "result"],
+        text("x"),
+        "the collected output",
+    );
+    refused(
+        accept,
+        &golden,
+        &["runnerCalls", "0", "logMessagePrefix"],
+        text("Syncing saves for x"),
+        "the message prefix",
+    );
+    // A word outside the sync options is refused and runs nothing (`legendary-sync-saves-arg-can-name-any-legendary-
+    // flag`): the replay compares what the case still holds, the renderer messages and the log lines, and a run that
+    // reached the runner fails it.
+    for id in REFUSED_ARG_CASES {
         let golden = replay_ok(id);
         refused(
             id,
             &golden,
-            &["runnerCalls", "0", "commandParts", "2"],
-            text("--other"),
-            "the argv",
+            &["logs"],
+            Json::from(
+                json!([{ "level": "error", "prefix": "Legendary", "text": "Failed to sync saves for x: y" }]),
+            ),
+            "a log line a refused sync never writes",
         );
         refused(
             id,
             &golden,
-            &["runnerCalls", "0", "observes"],
-            Json::Bool(false),
-            "whether the run is observed",
-        );
-        refused(
-            id,
-            &golden,
-            &["calls", "0", "result"],
-            text("x"),
-            "the collected output",
-        );
-        refused(
-            id,
-            &golden,
-            &["runnerCalls", "0", "logMessagePrefix"],
-            text("Syncing saves for x"),
-            "the message prefix",
+            &["frontend"],
+            Json::from(json!([{ "channel": "refreshLibrary", "payload": "legendary" }])),
+            "a renderer message a refused sync never sends",
         );
     }
     // No path answers its text and a log line, and runs nothing.
@@ -1632,6 +2125,23 @@ fn the_ops_refuse_arguments_legendary_would_misread() {
             "legendary_sync_saves",
             json!({ "appName": APP, "arg": "subcommand", "path": saves }),
         ),
+        // T-91.1-39: only legendary's five sync options are an `arg`.
+        (
+            "legendary_sync_saves",
+            json!({ "appName": APP, "arg": "--force", "path": saves }),
+        ),
+        (
+            "legendary_sync_saves",
+            json!({ "appName": APP, "arg": "--save-path", "path": saves }),
+        ),
+        (
+            "legendary_sync_saves",
+            json!({ "appName": APP, "arg": "-y", "path": saves }),
+        ),
+        (
+            "legendary_sync_saves",
+            json!({ "appName": APP, "arg": "", "path": saves }),
+        ),
         (
             "legendary_sync_saves",
             json!({ "appName": APP, "arg": "appName", "path": saves }),
@@ -1724,12 +2234,31 @@ fn deltas_names_the_post_steps_and_the_replay_differences() {
     assert_eq!(
         keys,
         [
+            "flows-progress-percent-is-held-by-golden-progress",
             "import-post-steps-run-in-ts",
             "install-post-steps-run-in-ts",
             "legendary-bus-events-are-sidecar-frames",
+            "legendary-default-save-path-logs-no-path",
+            "legendary-egl-sync-treats-the-word-error-in-stderr-as-a-failure",
             "legendary-error-fixed-text",
-            "legendary-run-failure-is-a-start-failure",
+            "legendary-force-uninstall-logs-a-runner-failure-as-an-installed-json-read-error",
+            "legendary-import-answers-no-empty-error",
+            "legendary-import-error-lines-are-newline-joined",
+            "legendary-install-logs-its-end",
+            "legendary-install-memory-error-retry-reads-the-run-output",
+            "legendary-install-refuses-an-app-in-flight",
+            "legendary-install-retry-carries-the-prefix",
+            "legendary-repair-logs-its-end",
+            "legendary-sync-saves-arg-can-name-any-legendary-flag",
+            "legendary-third-party-install-reads-the-exit-code",
             "legendary-thrown-validation-is-bad-args",
+            "legendary-uninstall-of-a-title-never-loaded-rejects-after-legendary-removed-it",
+            "legendary-update-abort-answers-abort",
+            "legendary-update-always-clears-updating",
+            "legendary-update-logs-its-end",
+            "third-party-add-duplicates-and-overwrites-a-corrupt-list",
+            "third-party-remove-of-an-absent-app-drops-the-last-entry",
+            "third-party-write-is-not-atomic",
             "uninstall-post-steps-run-in-ts"
         ]
     );
@@ -1740,12 +2269,417 @@ fn deltas_names_the_post_steps_and_the_replay_differences() {
         let text = deltas.get(key).and_then(Json::as_str).unwrap();
         assert!(text.contains("91.1"), "{key} does not say who removes it");
     }
-    // The rule the replay applies to the force-uninstall catch's line.
+    // The rule the replay applies to the force-uninstall catch's line: the run exited 1, and the line says the removal failed.
     assert_eq!(
         expected_log(
             "Error reading <CONFIG>/installed.json, could not complete operation: Error: x"
         ),
-        "Error reading installed.json, could not complete operation: runner binary not found"
+        format!("Failed to remove {APP} from installed.json: Process exited with code 1")
+    );
+    // The fixed line names the todo, and the two cases the rules reach are named exactly.
+    for key in [
+        "legendary-force-uninstall-logs-a-runner-failure-as-an-installed-json-read-error",
+        "legendary-sync-saves-arg-can-name-any-legendary-flag",
+    ] {
+        assert!(deltas.get(key).and_then(Json::as_str).is_some(), "{key}");
+    }
+    let sync = deltas
+        .get("legendary-sync-saves-arg-can-name-any-legendary-flag")
+        .and_then(Json::as_str)
+        .unwrap();
+    for case in REFUSED_ARG_CASES {
+        let name = case.strip_prefix("flows--syncsaves--").unwrap();
+        assert!(sync.contains(name), "the delta does not name {name}");
+    }
+    let removal = deltas
+        .get("third-party-remove-of-an-absent-app-drops-the-last-entry")
+        .and_then(Json::as_str)
+        .unwrap();
+    assert!(
+        removal.contains("uninstall--third-party-app-not-listed-drops-the-last-entry"),
+        "the delta does not name the flows case"
+    );
+    let egl = deltas
+        .get("legendary-egl-sync-treats-the-word-error-in-stderr-as-a-failure")
+        .and_then(Json::as_str)
+        .unwrap();
+    for case in [EGL_LOWERCASE_CASE, EGL_WINDOWS_UNLINK_CASE] {
+        let name = case.strip_prefix("flows--togglegamessync--").unwrap();
+        assert!(egl.contains(name), "the delta does not name {name}");
+    }
+    let never = deltas
+        .get("legendary-uninstall-of-a-title-never-loaded-rejects-after-legendary-removed-it")
+        .and_then(Json::as_str)
+        .unwrap();
+    assert!(
+        never.contains(NEVER_LOADED_CASE) && never.contains(CLEAN_UNINSTALL_CASE),
+        "the delta does not name the cases"
     );
     assert_eq!(expected_log("Importing x."), "Importing x.");
+    // The default save path's delta names the three lines and the cases that reach them; the replay maps exactly those.
+    let save_path = deltas
+        .get("legendary-default-save-path-logs-no-path")
+        .and_then(Json::as_str)
+        .unwrap();
+    for (golden_line, fixed) in DEFAULT_SAVE_PATH_LINES {
+        assert!(
+            save_path.contains(fixed),
+            "the delta does not name {fixed:?}"
+        );
+        assert_eq!(expected_log(&format!("{golden_line} /x/y")), fixed);
+    }
+    for case in DEFAULT_SAVE_PATH_CASES_WITH_A_PATH_LINE {
+        assert!(save_path.contains(case), "the delta does not name {case}");
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The default save path (91.2-07)
+// ---------------------------------------------------------------------------------------------------------
+
+const SAVE_PATH_PREFIX: &str = "flows--defaultsavepath--";
+
+#[test]
+fn the_default_save_path_cases_are_the_six_recorded_ones() {
+    let ids: Vec<String> = all_ids()
+        .into_iter()
+        .filter(|id| id.starts_with(SAVE_PATH_PREFIX))
+        .collect();
+    assert_eq!(ids.len(), 6, "{ids:?}");
+    for id in &ids {
+        assert_eq!(golden_of(id).to_value()["flow"], DEFAULT_SAVE_PATH_FLOW);
+    }
+}
+
+#[test]
+fn a_planted_mismatch_in_the_default_save_path_cases_fails_the_replay() {
+    let stored = "flows--defaultsavepath--a-stored-path-is-discarded-first";
+    let golden = replay_ok(stored);
+    refused(
+        stored,
+        &golden,
+        &["runnerCalls", "0", "abortId"],
+        text("x"),
+        "the abort id",
+    );
+    refused(
+        stored,
+        &golden,
+        &["runnerCalls", "0", "logMessagePrefix"],
+        text("x"),
+        "the message prefix",
+    );
+    refused(
+        stored,
+        &golden,
+        &["runnerCalls", "0", "commandParts", "4"],
+        text("--other"),
+        "the argv",
+    );
+    refused(
+        stored,
+        &golden,
+        &["calls", "0", "result"],
+        text("x"),
+        "the answer",
+    );
+    // The discard rewrites `installed.json` with a null save path before the run.
+    let at_run = golden.to_value()["legendaryRuns"][0]["installedJsonAtRun"]
+        .as_str()
+        .unwrap()
+        .replace("\"save_path\": null", "\"save_path\": \"/kept\"");
+    refused(
+        stored,
+        &golden,
+        &["legendaryRuns", "0", "installedJsonAtRun"],
+        text(&at_run),
+        "the file the discard leaves",
+    );
+    refused(
+        stored,
+        &golden,
+        &["logs"],
+        Json::from(json!([])),
+        "the log lines",
+    );
+    // A title that is not native has its prefix checked and runs with the environment.
+    let windows = "flows--defaultsavepath--a-windows-title-runs-in-its-prefix";
+    let golden = replay_ok(windows);
+    refused(
+        windows,
+        &golden,
+        &["wineCalls"],
+        Json::from(json!([])),
+        "the prefix check",
+    );
+    refused(
+        windows,
+        &golden,
+        &["runnerCalls", "0", "env", "WINEPREFIX"],
+        text("/elsewhere"),
+        "the Wine environment",
+    );
+    // A discard that cannot be done answers the stored path and runs nothing.
+    let lost = "flows--defaultsavepath--a-failing-run-answers-the-stored-state";
+    let golden = replay_ok(lost);
+    refused(
+        lost,
+        &golden,
+        &["calls", "0", "result"],
+        text(""),
+        "the stored path the answer keeps",
+    );
+}
+
+/// The probe edge (idempotency): asked twice for the same title, the op answers the same path, and the second run's
+/// `installed.json` shows the first run's stored path discarded before it ran.
+#[test]
+fn asked_twice_for_the_same_title_the_op_answers_the_same_path() {
+    let id = "flows--defaultsavepath--run-twice-answers-the-same-path";
+    let golden = replay_ok(id);
+    let top = golden.to_value();
+    let calls = top["calls"].as_array().unwrap();
+    assert_eq!(calls.len(), 2);
+    assert_eq!(calls[0]["result"], calls[1]["result"]);
+    let runs = top["legendaryRuns"].as_array().unwrap();
+    assert_eq!(runs.len(), 2);
+    // The first run found the stored path discarded (null); the second found the first run's path discarded too.
+    for run in runs {
+        let at_run = run["installedJsonAtRun"].as_str().unwrap();
+        assert!(at_run.contains("\"save_path\": null"), "{at_run}");
+    }
+}
+
+#[test]
+fn the_default_save_path_op_refuses_an_app_name_legendary_would_misread() {
+    let rig = rig(
+        &golden_of("flows--defaultsavepath--native-title-computes-the-path").to_value(),
+        false,
+    );
+    for bad in ["--flag", "", "a/b"] {
+        let args = vec![json!({ "appName": bad }), host()];
+        assert_eq!(
+            dispatch_sync("legendary_default_save_path", &args, &rig.ctx),
+            Err("legendary_default_save_path:bad-args".to_string()),
+            "{bad:?}"
+        );
+    }
+    assert!(
+        rig.runner.calls().is_empty(),
+        "a refused name reached the runner"
+    );
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The force-uninstall fix (91.1-16) and the legendary hooks over the flows ops
+// ---------------------------------------------------------------------------------------------------------
+
+const KEEP_CASE: &str = "flows--forceuninstall--keeps-the-files-and-refreshes-the-library";
+
+/// The log lines and renderer messages a rig recorded so far.
+fn recorded(rig: &Rig) -> (Vec<(Level, Prefix, String)>, Vec<Value>) {
+    let lines = rig.recorder.lines.lock().unwrap().clone();
+    let pushed = rig
+        .emitter
+        .pushed()
+        .into_iter()
+        .map(|(channel, args)| json!({ "channel": channel, "payload": args[0] }))
+        .collect();
+    (lines, pushed)
+}
+
+/// A force-uninstall whose legendary could not be started keeps its own line and sends no refresh
+/// (`legendary-force-uninstall-logs-a-runner-failure-as-an-installed-json-read-error`: the start failure's line is the
+/// one the fix leaves as it was).
+#[test]
+fn a_force_uninstall_that_cannot_start_keeps_its_own_line() {
+    let top = golden_of(KEEP_CASE).to_value();
+    let rig = rig_over(&top, false, false);
+    assert!(matches!(
+        run_call(&rig, &Call::ForceUninstall),
+        Outcome::Result(Value::Null)
+    ));
+    let (lines, pushed) = recorded(&rig);
+    assert_eq!(
+        lines,
+        [(
+            Level::Error,
+            Prefix::Legendary,
+            "Error reading installed.json, could not complete operation: runner binary not found"
+                .to_string()
+        )]
+    );
+    assert!(pushed.is_empty(), "no refresh: {pushed:?}");
+    assert!(rig.runner.calls().is_empty(), "nothing ran");
+}
+
+/// A force-uninstall whose run exited non-zero is a failed removal: the run's own error in the line, and no refresh.
+#[test]
+fn a_force_uninstall_whose_run_failed_is_logged_as_a_failed_removal_and_does_not_refresh() {
+    // The failing case's rig scripts a run that exits 1 (see `rig_over`).
+    let failing = golden_of(FAILING_RUN_CASE).to_value();
+    let rig = rig_over(&failing, false, true);
+    assert!(matches!(
+        run_call(&rig, &Call::ForceUninstall),
+        Outcome::Result(Value::Null)
+    ));
+    let (lines, pushed) = recorded(&rig);
+    assert_eq!(
+        lines,
+        [(
+            Level::Error,
+            Prefix::Legendary,
+            format!("Failed to remove {APP} from installed.json: Process exited with code 1")
+        )]
+    );
+    assert!(
+        pushed.is_empty(),
+        "no refresh after a failed run: {pushed:?}"
+    );
+    assert_eq!(rig.runner.calls().len(), 1, "the run started");
+}
+
+/// An aborted run changed nothing and failed at nothing: no line and no refresh.
+#[test]
+fn a_force_uninstall_that_is_aborted_logs_nothing_and_does_not_refresh() {
+    let top = golden_of(KEEP_CASE).to_value();
+    let rig = rig_over(&top, true, true);
+    let args = vec![Call::ForceUninstall.argument(), host()];
+    let answered = std::thread::scope(|scope| {
+        let running = scope.spawn(|| dispatch_sync("legendary_force_uninstall", &args, &rig.ctx));
+        let started = Instant::now();
+        while rig.runner.held_runs() == 0 {
+            assert!(
+                started.elapsed() < Duration::from_secs(30),
+                "the run never started"
+            );
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        rig.runner.abort(APP);
+        running.join().expect("the op panicked")
+    });
+    assert_eq!(answered, Ok(Value::Null));
+    let (lines, pushed) = recorded(&rig);
+    assert!(lines.is_empty(), "an aborted run logs nothing: {lines:?}");
+    assert!(
+        pushed.is_empty(),
+        "an aborted run sends no refresh: {pushed:?}"
+    );
+}
+
+/// What the shell supplies the legendary hooks, over a flows rig: its context and the process facts the op reads.
+struct FlowsSource {
+    ctx: Arc<LegendaryCtx>,
+}
+
+impl LaunchSource for FlowsSource {
+    fn ctx(&self) -> Option<Arc<LegendaryCtx>> {
+        Some(Arc::clone(&self.ctx))
+    }
+
+    fn hosts(&self) -> LaunchHosts {
+        LaunchHosts {
+            runner: serde_json::from_value::<RunnerHost>(host()).unwrap(),
+            ..LaunchHosts::default()
+        }
+    }
+
+    fn cli_no_gui(&self) -> bool {
+        false
+    }
+}
+
+fn hooks_over(rig: &Rig) -> LegendaryHooks {
+    LegendaryHooks::new(Arc::new(FlowsSource {
+        ctx: Arc::new(rig.ctx.clone()),
+    }))
+}
+
+/// The funnel's force-uninstall hook runs the op: the same run, the same refresh.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_force_uninstall_hook_runs_the_op() {
+    let top = golden_of(KEEP_CASE).to_value();
+    let rig = rig(&top, false);
+    let answer = hooks_over(&rig)
+        .force_uninstall(RunnerName::Legendary, APP)
+        .await;
+    assert_eq!(answer, Ok(()));
+    let (lines, pushed) = recorded(&rig);
+    assert!(lines.is_empty(), "{lines:?}");
+    assert_eq!(
+        pushed,
+        [json!({ "channel": "refreshLibrary", "payload": "legendary" })]
+    );
+    assert_eq!(rig.runner.calls().len(), 1);
+    // A name legendary would read as an option never reaches it: the hook is the op's `bad-args`, answered as `failed`.
+    assert_eq!(
+        hooks_over(&rig)
+            .force_uninstall(RunnerName::Legendary, "--help")
+            .await,
+        Err(HookError("failed"))
+    );
+    assert_eq!(rig.runner.calls().len(), 1, "the refused name ran nothing");
+}
+
+/// The funnel's save-sync hook runs the op in the direction asked, and a refusal is the TS handler's line and `failed`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_sync_saves_hook_runs_the_op_in_the_direction_asked() {
+    let id = "flows--syncsaves--skip-upload-collects-the-output";
+    let top = golden_of(id).to_value();
+    let rig = rig(&top, false);
+    let saves = rig.expand("<HOME>/Saves");
+    let hooks = hooks_over(&rig);
+    let args = |direction, path: &str| SyncSavesArgs {
+        direction,
+        saves_path: json!(path),
+        gog_saves: Value::Null,
+    };
+    assert_eq!(
+        hooks
+            .sync_saves(
+                RunnerName::Legendary,
+                APP,
+                args(SyncDirection::SkipUpload, &saves)
+            )
+            .await,
+        Ok(())
+    );
+    let calls = rig.runner.calls();
+    assert_eq!(calls.len(), 1, "{calls:?}");
+    let parts: Vec<&str> = calls[0]["commandParts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    assert_eq!(&parts[..3], ["sync-saves", APP, "--skip-upload"]);
+    assert!(
+        recorded(&rig).0.is_empty(),
+        "a sync that worked logs no failure"
+    );
+
+    // A save path that is not absolute is refused before anything runs, and the TS handler's line is written.
+    assert_eq!(
+        hooks
+            .sync_saves(
+                RunnerName::Legendary,
+                APP,
+                args(SyncDirection::SkipDownload, "relative/saves")
+            )
+            .await,
+        Err(HookError("failed"))
+    );
+    assert_eq!(rig.runner.calls().len(), 1, "the refused sync ran nothing");
+    let (lines, _) = recorded(&rig);
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert_eq!(lines[0].0, Level::Error);
+    assert_eq!(lines[0].1, Prefix::Backend);
+    assert!(
+        lines[0].2.starts_with("Error uploading saves for ")
+            && lines[0]
+                .2
+                .ends_with(". Error: legendary_sync_saves:bad-args"),
+        "{}",
+        lines[0].2
+    );
 }

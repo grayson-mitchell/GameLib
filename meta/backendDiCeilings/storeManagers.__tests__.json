@@ -1,5 +1,3 @@
 {
-  "jestMock": {
-    "src/backend/storeManagers/__tests__/runnerLaunchArgv.test.ts": 6
-  }
+  "jestMock": {}
 }

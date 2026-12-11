@@ -60,8 +60,24 @@ const FILES_FLOOR = 91
 
 const PLACEHOLDER = /^<[A-Za-z_ ]+>$/
 const isPlaceholder = (value: string): boolean => PLACEHOLDER.test(value)
+/**
+ * The made-up account of the oracle rigs (`user.oracle.test.ts` seeds it into a synthetic `user.json`; there is no
+ * such person), which the recorded `golden/user` and `golden/logout` cases carry verbatim. Exactly this text and no
+ * other: any other name still fails. A real display name is never on this list.
+ */
+const SYNTHETIC_ORACLE_DISPLAY_NAME = 'Oracle Player'
 const isDisplayNamePlaceholder = (value: string): boolean =>
-  value === '<DISPLAY_NAME>' || value === '<not logged in>'
+  value === '<DISPLAY_NAME>' ||
+  value === '<not logged in>' ||
+  value === SYNTHETIC_ORACLE_DISPLAY_NAME
+
+/**
+ * What a token field may hold: the placeholders the capture writes, `<EXCHANGE_CODE>` where the oracle rig
+ * replaced its made-up exchange code, and nothing at all (an empty value carries no secret: the `empty-code`
+ * login case sends an empty authorization code).
+ */
+const isTokenPlaceholder = (value: string): boolean =>
+  value === '<TOKEN>' || value === '<EXCHANGE_CODE>' || value === ''
 
 interface Rule {
   name: string
@@ -100,7 +116,7 @@ const RULES: Rule[] = [
     pattern: field(
       'access_token|refresh_token|exchange_code|exchangeCode|authorization_code|authorizationCode'
     ),
-    ok: (value) => value === '<TOKEN>'
+    ok: isTokenPlaceholder
   },
   {
     name: 'email address',
@@ -346,6 +362,14 @@ describe('Phase 91 legendary fixture redaction scan', () => {
         'token field'
       ])
       expect(findViolations('{"access_token": "<TOKEN>"}')).toEqual([])
+      // The oracle rig's own placeholder and an empty value are not secrets; a lookalike still fails.
+      expect(
+        findViolations('{"authorizationCode": "<EXCHANGE_CODE>"}')
+      ).toEqual([])
+      expect(findViolations('{"authorizationCode": ""}')).toEqual([])
+      expect(
+        findViolations('{"authorizationCode": "<EXCHANGE_CODE>x"}')
+      ).toEqual(['token field'])
     })
 
     it('a planted email fails, the placeholder does not', () => {
@@ -383,6 +407,11 @@ describe('Phase 91 legendary fixture redaction scan', () => {
       ])
       expect(findViolations('{"account": "<DISPLAY_NAME>"}')).toEqual([])
       expect(findViolations('{"account": "<not logged in>"}')).toEqual([])
+      // The oracle rigs' made-up account is exactly one text; any other name, or a longer one, still fails.
+      expect(findViolations('{"displayName": "Oracle Player"}')).toEqual([])
+      expect(findViolations('{"displayName": "Oracle Player 2"}')).toEqual([
+        'display name or account field'
+      ])
     })
 
     it('a planted launch auth parameter fails, the placeholders do not', () => {

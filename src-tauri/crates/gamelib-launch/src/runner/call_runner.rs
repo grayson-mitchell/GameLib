@@ -282,6 +282,26 @@ pub fn join_path(windows: bool, dir: &str, bin: &str) -> String {
     }
 }
 
+/// The program a runner call spawns. With PowerShell it is `powershell`, which runs the runner. On Windows
+/// without it (D-47, option a) it is the absolute runner path the funnel resolved, the text the PowerShell form
+/// wraps: CreateProcessW does not look for a bare name in `current_dir` (Node's libuv did), and a search by name
+/// would let a planted binary win, so the name is never searched for. Elsewhere it is `bin`, with the `./` the
+/// caller already put on a name in the runner's folder.
+fn program_to_spawn(
+    windows: bool,
+    use_powershell: bool,
+    bin: &str,
+    full_runner_path: &str,
+) -> String {
+    if use_powershell {
+        "powershell".to_string()
+    } else if windows {
+        full_runner_path.to_string()
+    } else {
+        bin.to_string()
+    }
+}
+
 /// Whether `powershell` is on `path` (searched with the platform's separator). Only asked on Windows.
 fn powershell_on_path(path: &str) -> bool {
     path.split(';').filter(|dir| !dir.is_empty()).any(|dir| {
@@ -1025,9 +1045,9 @@ pub async fn call_runner(
         .powershell
         .get_or_init(|| windows && powershell_on_path(&host.path));
     let general_runner_path = full_runner_path.clone();
+    let program = program_to_spawn(windows, use_powershell, &bin, &full_runner_path);
     if use_powershell {
         parts = powershell_command(&full_runner_path, &parts);
-        bin = "powershell".to_string();
         full_runner_path = "powershell".to_string();
     }
 
@@ -1119,7 +1139,7 @@ pub async fn call_runner(
 
     let run = Run {
         ctx: ctx.clone(),
-        program: bin,
+        program,
         argv: parts,
         cwd: args
             .cwd
@@ -1267,6 +1287,42 @@ pub fn run_abort(ctx: &LaunchCtx, abort_id: &str) -> bool {
     }
 }
 
+/// An abort id an op holds for the whole of its work (an Epic install or update), so one cancel by that id ends the one
+/// run the op has, and a second op under the same id is refused rather than registered over the first. Given back when
+/// dropped, however the op ended.
+pub struct AbortClaim {
+    tables: Arc<RunnerTables>,
+    id: String,
+}
+
+impl Drop for AbortClaim {
+    fn drop(&mut self) {
+        lock(&self.tables.claims).remove(&self.id);
+    }
+}
+
+/// Claims `abort_id` for an op, or `None` when a run is registered under it or another op holds it. The check and the
+/// claim are one step under the abort table's lock (no check-then-insert gap), and the claim outlives each run the op
+/// makes under the id, so a retry run keeps it and a second op cannot slip in between two runs.
+pub fn claim_abort_id(ctx: &LaunchCtx, abort_id: &str) -> Option<AbortClaim> {
+    claim_in(&ctx.runner, abort_id)
+}
+
+fn claim_in(tables: &Arc<RunnerTables>, abort_id: &str) -> Option<AbortClaim> {
+    let aborts = lock(&tables.aborts);
+    if aborts.contains_key(abort_id) {
+        return None;
+    }
+    if !lock(&tables.claims).insert(abort_id.to_string()) {
+        return None;
+    }
+    drop(aborts);
+    Some(AbortClaim {
+        tables: Arc::clone(tables),
+        id: abort_id.to_string(),
+    })
+}
+
 /// `run_abort` for a run of either class: a helper through its abort table, a game through the tracked
 /// registry (it ends the game's tree through its own handle and the run answers `{ abort: true }`).
 /// `false` when nothing answers to `abort_id`.
@@ -1304,6 +1360,34 @@ mod tests {
     const RUNNER: &str = "/home/u/.config/GameLib/tools/legendary/legendary";
 
     #[test]
+    fn a_claimed_abort_id_is_refused_until_the_claim_drops() {
+        let tables = Arc::new(RunnerTables::new());
+        let a = claim_in(&tables, "a").expect("a free id is claimed");
+        assert!(
+            claim_in(&tables, "a").is_none(),
+            "a held id was claimed twice"
+        );
+        assert!(claim_in(&tables, "b").is_some(), "another id was refused");
+        drop(a);
+        assert!(
+            claim_in(&tables, "a").is_some(),
+            "a released id was refused"
+        );
+        // A run registered under the id refuses a claim too (the table is the one place the id is held).
+        lock(&tables.aborts).insert(
+            "c".to_string(),
+            Registered {
+                serial: 0,
+                token: CancellationToken::new(),
+            },
+        );
+        assert!(
+            claim_in(&tables, "c").is_none(),
+            "an id in the table was claimed"
+        );
+    }
+
+    #[test]
     fn the_general_log_command_names_the_runner_reduces_paths_and_lists_env_names() {
         let got = general_log_command(
             &parts(&["launch", "/home/u/Games/app-gog", "--token", "s3cret", "/S"]),
@@ -1315,6 +1399,27 @@ mod tests {
         assert_eq!(
             got,
             "legendary launch app-gog --token <redacted> /S (env: LANG)"
+        );
+    }
+
+    #[test]
+    fn without_powershell_windows_spawns_the_absolute_runner_path_never_a_bare_name() {
+        let full = join_path(true, "C:\\Tools\\legendary", "legendary.exe");
+        assert_eq!(full, "C:\\Tools\\legendary\\legendary.exe");
+        assert_eq!(
+            program_to_spawn(true, false, "legendary.exe", &full),
+            "C:\\Tools\\legendary\\legendary.exe"
+        );
+        // A runner with no folder is the name its caller gave, as before.
+        assert_eq!(program_to_spawn(true, false, "gogdl", "gogdl"), "gogdl");
+        // PowerShell and the POSIX `./` form are unchanged.
+        assert_eq!(
+            program_to_spawn(true, true, "legendary.exe", &full),
+            "powershell"
+        );
+        assert_eq!(
+            program_to_spawn(false, false, "./legendary", "/t/legendary/legendary"),
+            "./legendary"
         );
     }
 

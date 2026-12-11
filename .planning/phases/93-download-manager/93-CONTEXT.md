@@ -13,7 +13,7 @@ The download queue runs in Rust and keeps every behaviour users rely on (STO-04)
 (`src/backend/sidecar/downloadQueueFlowRegistration.ts`, the queue arm of
 `installFlowRegistration.ts`, the boot-time `initQueue` call in `appShellFlowRegistration.ts`'s
 `frontendReady` handler, the queue pause in `stdinEofRelease.ts`), the install and update shims
-that 90/90.1, 91, 92 and 92.1 left with deleting phase 93, `downloadFile` in `src/backend/utils.ts`
+that 90/90.1, 91, 92, 92.1 and 92.2 left with deleting phase 93, `downloadFile` in `src/backend/utils.ts`
 and the `easydl` dependency. The `downloadManager` store (`store/download-manager`) flips to Rust
 here (`82-STATE-OWNERSHIP.md` row: TS mirror deleted in 93).
 
@@ -23,7 +23,7 @@ scenarios); the finished list and persisted queue survive restart; the TS downlo
 `easydl` and their sidecar registrations are deleted in this phase.
 
 Depends on 90.1 (Steam install code the queue calls: `cancelDelete`, `queueHeadRevalidation`,
-`gameRequirements`) and 92.1 (the last runner shims).
+`gameRequirements`) and 92.2 (the last runner shims).
 
 Out of scope: no new queue capability (parallel downloads, reordering, bandwidth limits). The
 renderer is untouched (D-10). No live operator gate in 93 (D-08); the live checks are owed to the
@@ -152,7 +152,7 @@ Phase 98 gate (D-09).
 **Downstream agents MUST read these before planning or implementing.**
 
 ### Milestone scope and requirements
-- `.planning/ROADMAP.md` § "Phase 93: Download manager" (goal, SC1..SC4, depends on 90.1 and 92.1) and § "v0.11 Phase Details" (lanes, v0.11 rules)
+- `.planning/ROADMAP.md` § "Phase 93: Download manager" (goal, SC1..SC4, depends on 90.1 and 92.2) and § "v0.11 Phase Details" (lanes, v0.11 rules)
 - `.planning/REQUIREMENTS-v0.11.md`: STO-04, FND-04, FND-06
 - `.planning/research/v0.11/SUMMARY.md`: item "93. Download manager" (reqwest Range in place of `easydl`; needs deeper research), "State actors", and the downloadmanager test-oracle line (2.7k test lines ported as Rust tests or fixtures)
 - `.planning/research/v0.11/PITFALLS.md`: stale-snapshot write-back and the concurrency model
@@ -197,7 +197,7 @@ Phase 98 gate (D-09).
 - Cancels go through the boot-owned abort registry keyed by `appName`
 
 ### Integration points
-- The Rust runner install and update entry points from 90.1 (Steam), 91 (legendary), 92 (gogdl), 92.1 (nile, sideload)
+- The Rust runner install and update entry points from 90.1 (Steam), 91 (legendary), 92/92.1 (gogdl), 92.2 (nile, sideload)
 - The online monitor's connectivity feed (offline auto-pause, D-02)
 - The Rust shutdown path (quit pause, D-15) and the boot sequence (the 5 s startup resume, D-04)
 

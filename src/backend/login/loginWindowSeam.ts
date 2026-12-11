@@ -228,6 +228,9 @@ export function createLoginWindowSeamSlot(): LoginWindowSeamSlot {
  * The four possible verdicts a cookie-jar read can produce. Mirrors the truth table in
  * `.claude/skills/spike-findings-gamelib/references/tauri-login-webview-cookies.md` §
  * "Liveness proof before any poll".
+ *
+ * @public a scheduled survivor (`humbleShortcutsShimSchedule.test.ts`, `deletedBy: 92`): its one caller was the deleted
+ * Epic `user.ts` (91.2-14), and the Rust login window's own classifier replaces it with Phase 92.
  */
 export type CookieReadVerdict =
   | 'SUPPORTED_NONEMPTY'
@@ -257,6 +260,9 @@ export type CookieReadVerdict =
  * no platform branch, no I/O, no seam access. This is the cheap Linux/Windows safe-degradation
  * proof D-09's rejected option asked for: the classifier's correctness can be proven once, on any
  * platform, independent of whatever Rust cookie API each platform's wry backend actually has.
+ *
+ * @public a scheduled survivor (`humbleShortcutsShimSchedule.test.ts`, `deletedBy: 92`): its one caller was the deleted
+ * Epic `user.ts` (91.2-14), and the Rust login window's own classifier replaces it with Phase 92.
  */
 export function classifyCookieRead(input: {
   total: number | null

@@ -11,6 +11,7 @@ const make = (
   appName: '112100',
   pending: true,
   steamSignedIn: null,
+  steamRunning: null,
   seq: 1,
   ...over
 })
@@ -31,6 +32,37 @@ describe('SteamAdoptionStatus store (D-07, D-03, T-81-30)', () => {
   it.each([true, false, null])('accepts steamSignedIn %p', (steamSignedIn) => {
     send(make({ steamSignedIn }))
     expect(stored()?.steamSignedIn).toBe(steamSignedIn)
+  })
+
+  it.each([true, false, null])(
+    'accepts steamRunning %p (G-90.4-2)',
+    (steamRunning) => {
+      send(make({ steamRunning }))
+      expect(stored()?.steamRunning).toBe(steamRunning)
+    }
+  )
+
+  it.each([
+    [
+      'missing steamRunning (G-90.4-2)',
+      (() => {
+        const { steamRunning: _omit, ...rest } = make({ seq: 4 })
+        void _omit
+        return rest
+      })()
+    ],
+    [
+      'undefined steamRunning (G-90.4-2)',
+      { ...make({ seq: 4 }), steamRunning: undefined }
+    ],
+    [
+      'string steamRunning (G-90.4-2)',
+      { ...make({ seq: 4 }), steamRunning: 'no' }
+    ]
+  ])('drops %s and leaves the store unchanged', (_n, payload) => {
+    send(make({ seq: 3, steamRunning: true }))
+    send(payload)
+    expect(stored()).toEqual(make({ seq: 3, steamRunning: true }))
   })
 
   it.each([

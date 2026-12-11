@@ -111,10 +111,13 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   'enrichmentFlowRegistration.ts': { invoke: 4, send: 0 },
   // Phase 34.6 Plan 08 (2026-08-24): new module — the 8 EOS overlay channels ported
   // byte-equivalently from eos_overlay/ipc_handler.ts (all invoke-kind, D-09).
-  'eosOverlayFlowRegistration.ts': { invoke: 8, send: 0 },
+  // Phase 91.1 Plan 22 (D-22): `eosOverlayFlowRegistration.ts` (invoke 8) is deleted -- all eight EOS overlay channels are native
+  // `legendary` channels.
   // Phase 86 Plan 10 (D-17): invoke 16 -> 14 -- `getAllGameOverrides` and
   // `getGameMetadataOverride` are native `info` channels.
-  'gameDetailsFlowRegistration.ts': { invoke: 14, send: 3 },
+  // Phase 91.1 Plan 21 (D-22): invoke 14 -> 12 -- `getGameOverride` and `getGameSdl` are native `legendary` channels.
+  // Phase 91.2 Plan 06 (gap 3): invoke 12 -> 11 -- `readConfig` is a native `legendary` channel.
+  'gameDetailsFlowRegistration.ts': { invoke: 11, send: 3 },
   // Phase 94 Plan 29 (D-16): the `humbleFlowRegistration.ts` row (invoke 13, send 1, after 94-13 made
   // `humbleGetGiftedAt` and `humbleGetOwnershipOverrides` native) and the `humbleLoginFlowRegistration.ts` row
   // (invoke 3, send 1) are gone -- every Humble renderer channel is a native `humble` channel, so both modules
@@ -133,13 +136,16 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // (`nativeChannels.json`, slice `logger`) and the module registered nothing, so it was deleted
   // (84-05 had already moved its other five channels: send 3 -> 0, invoke 3 -> 2).
   'oauthLoginFlowRegistration.ts': { invoke: 1, send: 0 },
-  'runnerAuthFlowRegistration.ts': { invoke: 10, send: 1 },
+  // Phase 91.1 Plan 20 (D-22): invoke 10 -> 7 -- `isLoggedIn`, `getUserInfo` and `getEpicGamesStatus` are native `legendary`
+  // channels.
+  'runnerAuthFlowRegistration.ts': { invoke: 7, send: 1 },
   // Phase 34.6 Plan 10 (2026-08-24): invoke 11 -> 14 -- getAchievements/getDefaultSavePath/
   // getPlaytimeFromRunner ported byte-equivalently from main.ts (D-14); send count unchanged.
   // Phase 87 Plan 17 (D-14): invoke 14 -> 13 -- `isRuntimeInstalled` is a native `wine` channel.
   // Phase 87 Plan 18 (D-14): invoke 13 -> 12 -- `downloadRuntime` is a native `wine` channel too.
   // Phase 87 Plan 36 (D-23): invoke 12 -> 11 -- `callTool` is a scheduled resolver.
-  'runnerMiscFlowRegistration.ts': { invoke: 11, send: 0 },
+  // Phase 91.1 Plan 21 (D-22): invoke 11 -> 10 -- `egsSync` is a native `legendary` channel.
+  'runnerMiscFlowRegistration.ts': { invoke: 10, send: 0 },
   // Phase 84 Plan 05 / 84-05 (2026-11-21): invoke 11 -> 10 -- `getLogContent` is served by the Rust
   // native router (`nativeChannels.json`, slice `logger`); its registration is deleted here.
   // Phase 88.1 Plan 10 (D-19): invoke 10 -> 9 -- `getSystemInfo` is a native `info` channel.
@@ -356,8 +362,11 @@ function callSiteComments(): { call: string; comment: string }[] {
  *
  * Lowered 140 -> 122 by 94-29 (2026-12-07): the two Humble registrations (13 + 1 and 3 + 1 registrations, 18) are deleted
  * with every Humble renderer channel native, so the family counts 132 and the floor keeps the same 10-wide margin.
+ *
+ * Lowered 122 -> 108 by 91.1-22 (2026-12-09): the family counts 118 after 91.1-20 to 91.1-22 made the Epic sign-in reads, the game
+ * overrides, SDL and sync toggle, and all eight EOS overlay channels native `legendary` channels; the floor keeps the 10-wide margin.
  */
-const REGISTRATIONS_FLOOR = 122
+const REGISTRATIONS_FLOOR = 108
 
 /** Total registrations across every *FlowRegistration.ts file in `dir`. */
 function totalRegistrations(dir: string): number {
@@ -429,7 +438,7 @@ describe('sidecar flow-registration census (IN-01)', () => {
   // so each parser is exercised against a known-good and a known-bad input
   // here rather than trusted.
   describe('self-test', () => {
-    it('the registration counter finds the family (>=122 registrations, >=15 modules with at least one)', () => {
+    it('the registration counter finds the family (>=108 registrations, >=15 modules with at least one)', () => {
       const totals = registrationFiles().map((f) => {
         const { invoke, send } = countRegistrations(read(f))
         return invoke + send

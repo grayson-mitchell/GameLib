@@ -1,0 +1,145 @@
+{
+  "case": "launch--windows--prepare-throws",
+  "op": "launch",
+  "seed": "windows",
+  "platform": "windows",
+  "input": {
+    "call": {
+      "appName": "OracleLaunch"
+    },
+    "gameSettings": {},
+    "globalSettings": null,
+    "globalLanguage": null,
+    "launcher": {
+      "throws": {
+        "prepareLaunch": "prepareLaunch: the reply was not a prepare result"
+      }
+    },
+    "fakeEpicExe": false,
+    "umuInstalled": false,
+    "knownFix": null,
+    "umuId": null,
+    "engineOverlay": null,
+    "cliNoGui": false,
+    "processEnv": {},
+    "runnerThrows": null,
+    "runnerScript": []
+  },
+  "meta": {
+    "notes": [
+      "A throw out of launch(): the funnel logs `An exception occurred when launching the game:` and answers false."
+    ]
+  },
+  "answer": {
+    "launched": false,
+    "rotated": true
+  },
+  "launcherCalls": [
+    {
+      "step": "prepareLaunch",
+      "args": {
+        "gameSettings": {},
+        "logWriter": {
+          "kind": "game",
+          "appName": "OracleLaunch",
+          "runner": "legendary",
+          "type": "launch"
+        },
+        "gameInfo": {
+          "app_name": "OracleLaunch",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Oracle Launch is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/oracle-launch"
+          },
+          "folder_name": "OracleLaunch",
+          "install": {
+            "executable": "Game.exe",
+            "install_path": "/Games/Oracle/OracleLaunch",
+            "install_size": "117.74 MiB",
+            "is_dlc": false,
+            "version": "1.0.0",
+            "platform": "Windows"
+          },
+          "is_installed": true,
+          "namespace": "oracle-namespace",
+          "is_mac_native": false,
+          "save_folder": "",
+          "save_path": null,
+          "title": "Oracle Launch",
+          "canRunOffline": false,
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/oracle-launch"
+        }
+      }
+    }
+  ],
+  "wineCommands": [],
+  "runnerCalls": [],
+  "statusUpdates": [],
+  "dialogs": [],
+  "logs": [
+    {
+      "level": "error",
+      "prefix": "Backend",
+      "text": "Error: prepareLaunch: the reply was not a prepare result"
+    }
+  ],
+  "writerLines": [
+    {
+      "target": {
+        "kind": "game",
+        "appName": "OracleLaunch",
+        "runner": "legendary",
+        "type": "launch"
+      },
+      "rotate": true,
+      "level": "ERROR",
+      "prefix": "",
+      "text": "An exception occurred when launching the game:"
+    },
+    {
+      "target": {
+        "kind": "game",
+        "appName": "OracleLaunch",
+        "runner": "legendary",
+        "type": "launch"
+      },
+      "rotate": false,
+      "level": "ERROR",
+      "prefix": "",
+      "text": "Error: prepareLaunch: the reply was not a prepare result"
+    }
+  ],
+  "rustInvocations": [
+    [
+      "engine_launch_settings_get",
+      [
+        {
+          "key": "legendary:OracleLaunch",
+          "stored": {}
+        }
+      ]
+    ]
+  ],
+  "storeWrites": [],
+  "bus": [],
+  "timeline": [
+    "rust engine_launch_settings_get",
+    "launcher.prepareLaunch",
+    "writer ERROR An exception occurred when launching the game:",
+    "writer ERROR Error: prepareLaunch: the reply was not a prepare result",
+    "flushLogForwarder"
+  ],
+  "abortCalls": []
+}

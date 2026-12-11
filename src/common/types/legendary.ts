@@ -11,48 +11,6 @@ export type LegendaryInstallPlatform =
   | 'Android'
   | 'iOS'
 
-// Metadata in `~/.config/legendary/installed.json`
-export interface InstalledJsonMetadata {
-  app_name: string
-  base_urls: string[]
-  can_run_offline: boolean
-  egl_guid: string
-  executable: string
-  install_path: string
-  install_size: number
-  install_tags: string[]
-  is_dlc: boolean
-  launch_parameters: string
-  manifest_path?: string
-  needs_verification: boolean
-  platform: LegendaryInstallPlatform
-  prereq_info: Prerequisite[]
-  requires_ot: boolean
-  save_path?: string
-  title: string
-  version: string
-}
-
-// Metadata in `~/.config/legendary/metadata/AppName.json`
-export interface GameMetadata {
-  app_name: string
-  app_title: string
-  asset_infos: Record<LegendaryInstallPlatform, AssetInfo>
-  base_urls: string[]
-  metadata: GameMetadataInner
-}
-
-interface AssetInfo {
-  app_name: string
-  asset_id: string
-  build_version: string
-  catalog_item_id: string
-  label_name: string
-  // TODO: Find out what this does, so far I've only seen it as {} in the JSON
-  metadata: Record<string, unknown>
-  namespace: string
-}
-
 export interface GameMetadataInner {
   // TODO: So far every age gating has been {}
   ageGatings: Record<string, unknown>
@@ -218,10 +176,6 @@ export type GameOverride = {
   sdl_config: Record<string, number>
 }
 
-type LegendaryConfig = {
-  webview_killswitch: boolean
-}
-
 /* export type ReleaseInfoLegendaryAPI = {
   critical: boolean
   download_hashes: Record<string, string>
@@ -231,16 +185,6 @@ type LegendaryConfig = {
   summary: string
   version: string
 } */
-
-export type ResponseDataLegendaryAPI = {
-  // cx_bottles: CxBottle[]
-  egl_config: Record<string, unknown>
-  game_overrides: GameOverride
-  // game_wiki: GameWiki
-  legendary_config: LegendaryConfig
-  // release_info: ReleaseInfoLegendaryAPI
-  runtimes: unknown[]
-}
 
 export interface SelectiveDownload {
   tags: Array<string>

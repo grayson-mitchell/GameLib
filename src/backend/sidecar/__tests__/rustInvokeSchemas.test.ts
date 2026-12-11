@@ -217,7 +217,17 @@ describe('rustInvokeArgs', () => {
     // 96.1-09 (2026-12-10): 264 -> 259, the five bridge-only engine bottle channels retired (their engine ops stay for the in-process BridgeEngine).
     // 96.2-11 (2026-12-11): 259 -> 262, steambridge_launch, steambridge_session_stop and steambridge_session_phase.
     // 96.2-21 (2026-12-11): 262 -> 260, engine_deadline_arm and engine_deadline_cancel retired with the TS bridge deadline (SC2).
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(260)
+    // Phase 91.1 plan 12 (2026-12-08): 256 -> 260, legendary_logout, legendary_login, legendary_probe and legendary_is_logged_in.
+    // Phase 91.1 plan 17 (2026-12-09): 260 -> 261, legendary_library_snapshot (the Epic mirror's boot pull).
+    // Phase 91.1 plan 23 (2026-12-09): 261 -> 262, legendary_games_list (the tracer of the generic legendary ops).
+    // Phase 91.1 plan 23, read ops: 262 -> 270, library_init, refresh, refresh_installed, game_info, get_install_info, list_updateable,
+    // launch_options and extra_info.
+    // Phase 91.1 plan 23, write ops: 270 -> 272, apply_mac_arch and force_uninstall.
+    // Phase 91.1 plan 23, long ops: 272 -> 278, repair, uninstall, move_install, import, sync_saves and change_install_path.
+    // Phase 91.2 plan 09 (2026-12-10): 278 -> 279, legendary_default_save_path (the save-sync dialog's Epic default path).
+    // Phase 91.2 plan 10 (2026-12-10): 279 -> 281, legendary_clear_cache and legendary_cleanup (the Epic cache clear and `legendary cleanup`).
+    // Merge of main into phase/95 (2026-12-11): 256 + 4 (Phase 95-96.2) + 25 (Phase 91.1-91.2) = 285.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(285)
   })
 
   it('parses the store-embed wire fixtures', () => {

@@ -1,0 +1,113 @@
+{
+  "case": "setup--mac--no-overlay-branch",
+  "op": "setup",
+  "seed": "windows",
+  "platform": "mac",
+  "input": {
+    "call": {
+      "appName": "OracleLaunch"
+    },
+    "gameSettings": {
+      "wineVersion": {
+        "type": "crossover",
+        "name": "CrossOver-Oracle",
+        "bin": "/opt/oracle/crossover/bin/wine"
+      },
+      "winePrefix": "<HOME>/prefixes/oracle"
+    },
+    "globalSettings": null,
+    "globalLanguage": null,
+    "launcher": {},
+    "fakeEpicExe": false,
+    "umuInstalled": false,
+    "knownFix": null,
+    "umuId": null,
+    "engineOverlay": null,
+    "cliNoGui": false,
+    "processEnv": {},
+    "runnerThrows": null,
+    "runnerScript": []
+  },
+  "meta": {
+    "notes": [
+      "Only Linux enables the overlay: no EOS probe on macOS."
+    ]
+  },
+  "answer": null,
+  "launcherCalls": [],
+  "wineCommands": [
+    {
+      "gameSettings": {
+        "wineVersion": {
+          "type": "crossover",
+          "name": "CrossOver-Oracle",
+          "bin": "/opt/oracle/crossover/bin/wine"
+        },
+        "winePrefix": "<HOME>/prefixes/oracle"
+      },
+      "commandParts": [
+        "reg",
+        "add",
+        "HKEY_CLASSES_ROOT\\com.epicgames.launcher",
+        "/f"
+      ],
+      "wait": true,
+      "protonVerb": "run"
+    },
+    {
+      "gameSettings": {
+        "wineVersion": {
+          "type": "crossover",
+          "name": "CrossOver-Oracle",
+          "bin": "/opt/oracle/crossover/bin/wine"
+        },
+        "winePrefix": "<HOME>/prefixes/oracle"
+      },
+      "gameInstallPath": "/Games/Oracle/OracleLaunch",
+      "commandParts": [
+        "/Games/Oracle/OracleLaunch/Engine/Extras/Redist/en-us/UEPrereqSetup_x64.exe",
+        "/quiet",
+        "/norestart"
+      ],
+      "wait": true,
+      "protonVerb": "run"
+    }
+  ],
+  "runnerCalls": [],
+  "statusUpdates": [
+    {
+      "appName": "OracleLaunch",
+      "runner": "legendary",
+      "status": "redist",
+      "context": "EPIC"
+    }
+  ],
+  "dialogs": [],
+  "logs": [
+    {
+      "level": "debug",
+      "prefix": "Legendary",
+      "text": "Using cached install info"
+    }
+  ],
+  "writerLines": [],
+  "rustInvocations": [],
+  "storeWrites": [],
+  "bus": [
+    {
+      "channel": "gameStatusUpdate",
+      "payload": {
+        "appName": "OracleLaunch",
+        "runner": "legendary",
+        "status": "redist",
+        "context": "EPIC"
+      }
+    }
+  ],
+  "timeline": [
+    "frontend gameStatusUpdate redist",
+    "wine reg add HKEY_CLASSES_ROOT\\com.epicgames.launcher /f",
+    "wine /Games/Oracle/OracleLaunch/Engine/Extras/Redist/en-us/UEPrereqSetup_x64.exe /quiet /norestart"
+  ],
+  "abortCalls": []
+}

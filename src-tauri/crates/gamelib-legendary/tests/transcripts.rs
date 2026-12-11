@@ -36,6 +36,8 @@ use gamelib_legendary::testing::{
 };
 use serde_json::{json, Value};
 
+mod progress_deltas;
+
 /// The count of transcript cases this file replays; the committed `MANIFEST.json` must equal it.
 const TRANSCRIPT_FLOOR: usize = 44;
 /// How many transcripts have a `golden/classify` status answer and a launch-failure answer.
@@ -238,7 +240,12 @@ fn check_transcript(
                     .iter()
                     .filter_map(|s| s["frontend"].get(0).map(|f| wire(&f["payload"])))
                     .collect();
-                if payloads != want {
+                // A case a `golden/progress/deltas.json` key names answers differently from the TS by design; the
+                // `golden_progress` replay holds it to that delta's own expectation, and the pieces above still match.
+                let named_by_a_delta = variant_name(mode, crlf).is_some_and(|variant| {
+                    progress_deltas::any_names(&format!("progress--{id}--{variant}"))
+                });
+                if !named_by_a_delta && payloads != want {
                     return Err(format!(
                         "{id} {mode:?} crlf={crlf}: emitted {} updates, the TS emitted {}",
                         payloads.len(),

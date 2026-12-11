@@ -372,7 +372,7 @@ mod tests {
     }
 
     #[test]
-    fn wake_lock_kind_maps_the_two_kinds_to_DIFFERENT_assertions() {
+    fn wake_lock_kind_maps_the_two_kinds_to_different_assertions() {
         // THREAT T-35-32, and the reason this assertion exists separately from the one above:
         // an implementation that returned `WakeLockKind::Display` for BOTH strings would pass
         // `wake_lock_kind_accepts_both_electron_kind_strings`'s Ok-ness but fail here. Collapsing

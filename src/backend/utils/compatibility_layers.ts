@@ -1,8 +1,7 @@
 import { GameSettings, WineInstallation } from 'common/types'
 import { existsSync } from 'graceful-fs'
 import { basename, dirname, join } from 'path'
-import LaunchCommand from '../storeManagers/legendary/commands/launch'
-import { NonEmptyString } from '../storeManagers/legendary/commands/base'
+import { z } from 'zod'
 import { Path } from 'backend/schemas'
 import { findExecutableOnPath, searchForExecutableOnPath } from './os/path'
 import type { AppPaths } from 'backend/process/context'
@@ -53,10 +52,16 @@ export function getWineExecs(wineBin: string): { wineserver: string } {
   return ret
 }
 
-export type AllowedWineFlags = Pick<
-  LaunchCommand,
-  '--wine' | '--wrapper' | '--no-wine'
->
+/** A non-empty string, branded so a wrapper command cannot be an empty one. Moved here from the deleted Epic `commands/base` (91.2-14). */
+const NonEmptyString = z.string().min(1).brand('NonEmptyString')
+type NonEmptyString = z.infer<typeof NonEmptyString>
+
+/** The wine flags a runner's launch argv can carry (the `--wine`, `--wrapper` and `--no-wine` of the old Epic launch command). */
+export interface AllowedWineFlags {
+  '--wine'?: Path
+  '--wrapper'?: NonEmptyString
+  '--no-wine'?: true
+}
 
 /**
  * Returns a LegendaryCommand with the required flags to use a specified Wine version

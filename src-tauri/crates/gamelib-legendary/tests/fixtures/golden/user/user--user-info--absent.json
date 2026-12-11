@@ -1,0 +1,30 @@
+{
+  "case": "user--user-info--absent",
+  "flow": "user-info",
+  "platform": "mac",
+  "input": {
+    "exchangeCode": null,
+    "userJson": null,
+    "abortId": null,
+    "runnerScript": []
+  },
+  "threw": null,
+  "timeline": [
+    "store.configStore.delete userInfo"
+  ],
+  "runnerCalls": [],
+  "logs": [],
+  "storeCalls": [
+    {
+      "store": "configStore",
+      "op": "delete",
+      "key": "userInfo"
+    }
+  ],
+  "signIn": [],
+  "after": {
+    "userInfo": null,
+    "expiredPresent": true,
+    "userJsonPresent": false
+  }
+}

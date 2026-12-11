@@ -481,7 +481,7 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     expect(matches.length).toBe(1)
   })
 
-  test('71-07 rust_dispatch.rs is a flat router: 256 one-line arms and no catch-all arm', () => {
+  test('71-07 rust_dispatch.rs is a flat router: 260 one-line arms and no catch-all arm', () => {
     const router = readTauriShellProductionFile('rust_dispatch.rs')
     // Phase 85 plan 16: 122 -> 123, store_read_only_notice.
     // Phase 86 plan 08: 123 -> 125, info_recent_add and info_recent_remove.
@@ -574,7 +574,13 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 96.1-09 (2026-12-10): 264 -> 259, the five bridge-only engine bottle channels retired (their engine ops stay for the in-process BridgeEngine).
     // 96.2-11 (2026-12-11): 259 -> 262, steambridge_launch, steambridge_session_stop and steambridge_session_phase.
     // 96.2-21 (2026-12-11): 262 -> 260, engine_deadline_arm and engine_deadline_cancel retired with the TS bridge deadline (SC2).
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(260)
+    // Phase 91.1 plan 12 (2026-12-08): 256 -> 260, legendary_logout, legendary_login, legendary_probe and legendary_is_logged_in.
+    // Phase 91.1 plan 17 (2026-12-09): 260 -> 261, legendary_library_snapshot (the Epic mirror's boot pull).
+    // Phase 91.1 plans 21-23 (2026-12-09): 261 -> 278, the seventeen thin-stub channels (the eight read ops, apply_mac_arch, force_uninstall and the six long ops of the thin stub, plus extra_info).
+    // Phase 91.2 plan 09 (2026-12-10): 278 -> 279, legendary_default_save_path (the save-sync dialog's Epic default path).
+    // Phase 91.2 plan 10 (2026-12-10): 279 -> 281, legendary_clear_cache and legendary_cleanup (the Epic cache clear and `legendary cleanup`).
+    // Merge of main into phase/95 (2026-12-11): 256 + 4 (Phase 95-96.2) + 25 (Phase 91.1-91.2) = 285.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(285)
     expect(router).not.toContain('_ =>')
   })
 
@@ -1309,6 +1315,39 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // `golden_flows_install.rs` replays every recorded TS install and update.
       'legendary_install',
       'legendary_update',
+      // Phase 91.1 plan 12: the Rust Epic sign-out (the `logoutLegendary` handler's shim). PROVEN: `legendary_dispatch::tests` drives its not-ready, the fixed bad-args (no echo) and a
+      // sign-out over a context with no login window answering the window's fixed word with the shell's runner host appended; `gamelib-legendary`'s `golden_logout.rs` replays every recorded TS sign-out.
+      'legendary_logout',
+      // Phase 91.1 plan 12: sign-in, the session probe and the signed-in check. PROVEN: `legendary_dispatch::tests` drives each arm's decode, not-ready and fixed bad-args (the code never echoed),
+      // the OS user and host taken only once the context is there, and the passwd lookup; `gamelib-legendary`'s `golden_login.rs` replays every recorded TS sign-in, user-info and probe case.
+      'legendary_login',
+      'legendary_probe',
+      'legendary_is_logged_in',
+      // Phase 91.1 plan 17: the Epic mirror's boot pull. PROVEN: `legendary_dispatch::tests` drives the arm's decode, not-ready and fixed bad-args (no echo), and the snapshot over a seeded context equals the crate's own `mirror::snapshot`.
+      'legendary_library_snapshot',
+      // Phase 91.1 plans 21-23: the thin legendary stub's rustInvoke channels. PROVEN: `legendary_dispatch::tests` and the crate's own op tests; this gate only pins that no OTHER, undeclared arm has crept in.
+      'legendary_games_list',
+      'legendary_repair',
+      'legendary_uninstall',
+      'legendary_move_install',
+      'legendary_import',
+      'legendary_sync_saves',
+      'legendary_change_install_path',
+      'legendary_apply_mac_arch',
+      'legendary_force_uninstall',
+      'legendary_library_init',
+      'legendary_refresh',
+      'legendary_refresh_installed',
+      'legendary_game_info',
+      'legendary_get_install_info',
+      'legendary_list_updateable',
+      'legendary_launch_options',
+      'legendary_extra_info',
+      // Phase 91.2 plan 09: the save-sync dialog's Epic default save path (`legendaryrust/saveShims.ts`, called by `save_sync.ts`). PROVEN: `legendary_dispatch::tests` drives the arm over a seeded Mac context (the host appended, the path the stub run wrote answered, two requests at once) and the crate's `golden_flows_other.rs` replays the six recorded TS cases.
+      'legendary_default_save_path',
+      // Phase 91.2 plan 10: the Epic cache clear and `legendary cleanup` (`legendaryrust/cacheShims.ts`, called by `utils.ts` and `appshell/language.ts`). PROVEN: `legendary_dispatch::tests` drives the clear arm (the closed scope, the stores emptied, no host) and the cleanup arm (the host appended, the logout's abort id, the fixed bad-args), and the crate's `cache_ops.rs` drives both ops over the stand-in binary.
+      'legendary_clear_cache',
+      'legendary_cleanup',
       // Phase 94 plan 11: the shortcut exists check (`shortcutsResolvers.ts` resolver). PROVEN: `shortcuts_dispatch::tests`
       // drives the arm's decode, not-ready and a real exists answer on a FakeHome; `golden_paths.rs` replays the TS goldens.
       'shortcuts_exist',

@@ -13,10 +13,28 @@
 //! `golden/eos/deltas.json` names the differences:
 //! - `eos-bus-events-are-sidecar-frames`: as in `golden/flows`, each backend bus `progressUpdate-<app>` is one
 //!   `legendaryProgress` frame to the sidecar, and the bus `gameStatusUpdate` is not sent;
-//! - `eos-thrown-is-failed`: where the TS threw a `TypeError` (a game with no `wineVersion`) the op answers
+//! - `eos-thrown-is-failed`: where the TS threw a `TypeError` (a proton game with no `winePrefix`; no recorded case throws now) the op answers
 //!   `<op>:failed`;
 //! - `eos-prefix-from-the-settings-seam`: the Linux prefix lookup reads the settings through the context's
-//!   `GameSettingsSource` (D-07), not `getGame(app).getSettings()`.
+//!   `GameSettingsSource` (D-07), not `getGame(app).getSettings()`;
+//! - `eos-install-keeps-the-size-in-mib` (91.1-22): the install sets the probe's size in MiB, the field's unit, where the TS
+//!   set bytes (`with_deltas` applies it to the cases it affects);
+//! - `eos-latest-version-is-empty-when-not-installed` (91.1-22): a stale `overlay_version.json` is not answered for an overlay that
+//!   is not installed;
+//! - `eos-overlay-progress-has-a-fixed-title` (91.1-22): the overlay's progress lines are titled `EOS Overlay` and the library lookup
+//!   that logged two false alarms before each is not made;
+//! - `eos-install-ends-with-the-status-it-had` (91.1-22): a cancelled install ends `canceled`, a failed one `error`, and a probe
+//!   that printed no size line stops the install, where the TS ended every one of them `done`;
+//! - `legendary-eos-latest-version-missing-file-is-not-signed-in` (91.2-04, D-52b): an installed overlay whose version file is still
+//!   missing after the refresh answers `legendary_eos_latest_version:not-signed-in`, where the TS answered an empty version;
+//! - `legendary-eos-declined-prefix-is-reported` (91.2-04, D-54): a prefix folder without `user.reg` is logged (one fixed warning) and shown
+//!   (one WARNING dialog), where the TS declined it without a word;
+//! - `legendary-eos-missing-wine-version-uses-the-default` (91.2-04, D-54): a Linux game with no `wineVersion` is looked up under the
+//!   default Wine (`default_wine_is_proton` of the settings seam) instead of answering `<op>:failed`;
+//! - `legendary-eos-remove-logs-its-end` (91.2-04, D-54, 91-HUMAN-UAT's required literal): a remove that ran to its end logs
+//!   `EOS Overlay removed`, where the TS logged nothing;
+//! - `legendary-eos-enabled-probe-reads-its-line` (91.2-04, D-54): the enabled probe decides on the `Overlay enabled: (Yes|No)` line,
+//!   so a `Yes` on another line of the same chunk no longer answers true.
 //!
 //! Each comparison is proved able to fail by editing a copy of a case (82 D-05).
 
@@ -37,6 +55,8 @@ use gamelib_legendary::ctx::{
     GameWineSettings, LegendaryCtx, LegendaryPaths, Platform, ProgressStates,
 };
 use gamelib_legendary::dispatch_sync;
+use gamelib_legendary::eos::NO_INSTALL_SIZE_TEXT;
+use gamelib_legendary::progress_sink::EOS_OVERLAY_TITLE;
 use gamelib_legendary::runner::{LegendaryRunner, SeamFuture};
 use gamelib_legendary::testing::{
     golden_cases, golden_dir, manifest_of, state_snapshot, Chunk, Fragmentation,
@@ -524,8 +544,209 @@ fn parse_label(label: &str) -> Result<(&'static str, Vec<Value>), String> {
     }
 }
 
+/// The install cases whose `-y` run printed no `Download size:` line, so the size the install set is also the size it left.
+const SIZE_LEFT_BY_THE_INSTALL: [&str; 1] = ["eos--install--macos-install-error-is-returned"];
+
+/// The install cases whose `-y` run was ended from outside: the renderer is told `canceled`, where the TS said `done`.
+const INSTALL_CANCELED: [&str; 1] = ["eos--install--macos-aborted-during-the-install-run"];
+/// The install cases whose `-y` run failed: the renderer is told `error`, where the TS said `done`.
+const INSTALL_FAILED: [&str; 1] = ["eos--install--macos-install-error-is-returned"];
+/// The install case whose size probe printed no `Download size:` line: the install stops there.
+const PROBE_WITHOUT_A_SIZE: &str = "eos--install--macos-probe-without-a-size-line";
+
+/// The case whose overlay is installed but whose `overlay_version.json` is still missing after the refresh: the TS answered an empty version.
+const MISSING_VERSION_FILE: &str =
+    "eos--getLatestVersion--macos-installed-file-still-missing-logs-an-error";
+
+/// The cases that decline a prefix folder with no `user.reg`: the TS said nothing, the Rust op logs one warning and raises one dialog.
+const DECLINED_PREFIX: [&str; 4] = [
+    "eos--enable--linux-invalid-prefix-answers-not-enabled",
+    "eos--disable--linux-invalid-prefix-runs-nothing",
+    "eos--isEnabled--linux-invalid-prefix-is-false-with-no-run",
+    // The game has no `wineVersion` and no `winePrefix` either: it uses the default Wine (below), and its prefix is declined.
+    NO_WINE_VERSION,
+];
+
+/// The case whose game settings have no `wineVersion`: the TS threw on its `.type`, the Rust op uses the default Wine.
+const NO_WINE_VERSION: &str = "eos--enable--linux-game-without-settings-throws";
+
+/// The log line of a declined prefix (fixed, no path), and the dialog the UI is sent with it: the window is raised, then one WARNING.
+const DECLINED_PREFIX_LOG: &str = "EOS overlay: the game's Wine prefix is not set up yet";
+const DECLINED_PREFIX_TITLE: &str = "Warning";
+const DECLINED_PREFIX_BODY: &str =
+    "The game's Wine prefix is not set up yet. Run the game once, then try again.";
+
+/// The remove cases whose run ended cleanly: the Rust op logs `EOS Overlay removed` after them, the TS logged nothing.
+const REMOVE_RAN: [&str; 2] = [
+    "eos--remove--macos-confirmed-true-runs-remove",
+    "eos--remove--windows-confirmed-true-runs-remove",
+];
+
+/// The case whose output arrives as one chunk: `Overlay enabled: No` shares it with a `present: Yes` line, and the TS read true.
+const ENABLED_YES_ON_ANOTHER_LINE: &str =
+    "eos--isEnabled--windows-registry-lines-in-one-chunk-read-a-yes-from-another-line";
+
+/// The case whose overlay is not installed but whose `overlay_version.json` is still there: the TS answered the file's version.
+const STALE_VERSION_FILE: &str = "eos--getLatestVersion--macos-version-file-present-not-installed";
+
+/// The install cases that send progress: their log lines hold the title lookup's two false alarms and an empty title.
+const INSTALL_WITH_PROGRESS: [&str; 4] = [
+    "eos--install--linux-fresh",
+    "eos--install--macos-fresh",
+    "eos--install--macos-update-when-installed",
+    "eos--install--windows-fresh",
+];
+
+/// Sets the status of the last `gameStatusUpdate` the renderer was sent, in the golden's `frontend` and in its `bus` (which repeats it).
+fn end_status(golden: &mut Value, status: &str) {
+    for facet in ["frontend", "bus"] {
+        let last = golden[facet]
+            .as_array_mut()
+            .and_then(|messages| {
+                messages
+                    .iter_mut()
+                    .rev()
+                    .find(|m| m["channel"] == "gameStatusUpdate")
+            })
+            .expect("a status message");
+        last["payload"]["status"] = json!(status);
+    }
+}
+
+/// The golden as the fixed Rust behaviour answers it (91.1-22): each fix is named in `deltas.json` and applied here, to exactly the
+/// cases it affects and nowhere else, so every other facet of every case is still compared as the TS recorded it.
+///
+/// - `eos-install-keeps-the-size-in-mib`: the size the install sets on the overlay is the probe's size in MiB, the unit of the
+///   `Download size:` line and of the parser's field, where the TS set bytes. The golden's byte figures are divided by 1024 twice.
+/// - `eos-install-ends-with-the-status-it-had`: the install's last status is `canceled` for a run ended from outside and `error` for a
+///   run that failed, where the TS said `done` for both; and a probe that printed no size line stops the install (the `-y` run is not
+///   made, no size is set, the answer is the fixed text and the status `error`).
+/// - `eos-latest-version-is-empty-when-not-installed`: an overlay that is not installed answers an empty version, where the TS answered the
+///   version a stale `overlay_version.json` still held.
+/// - `legendary-eos-latest-version-missing-file-is-not-signed-in`: an installed overlay whose version file is still missing after the
+///   refresh answers the error text `legendary_eos_latest_version:not-signed-in` (the golden's `error`), where the TS answered an empty version.
+/// - `legendary-eos-declined-prefix-is-reported`: each declined-prefix case logs the fixed warning (the golden's logs gain it) and the
+///   replay expects the dialog (see `declined_prefix_dialogs`), where the TS logged and showed nothing.
+/// - `legendary-eos-missing-wine-version-uses-the-default`: the case whose game has no `wineVersion` answers `{ wasEnabled: false }` (the
+///   golden's `threw` is removed), its prefix being declined like any other with no `user.reg` (see the delta above for its log and dialog).
+/// - `legendary-eos-remove-logs-its-end`: each remove that ran logs `EOS Overlay removed` (Info, Legendary) as its last line.
+/// - `legendary-eos-enabled-probe-reads-its-line`: the probe answers what its `Overlay enabled` line says, so the one-chunk case whose
+///   `Yes` is on another line answers false, where the TS answered true.
+/// - `eos-overlay-progress-has-a-fixed-title`: the overlay's progress lines are titled `EOS Overlay` and the title lookup that logged a
+///   warning and an error before every one of them is not made, where the TS wrote `Progress for : ...` after both.
+fn with_deltas(id: &str, golden: &Value) -> Value {
+    let mut out = golden.clone();
+    if INSTALL_WITH_PROGRESS.contains(&id) {
+        let lookup = [
+            format!("Requested game {OVERLAY} was not found in library"),
+            format!(
+                "Could not get game info for {OVERLAY}, returning empty object. Something is probably gonna go wrong soon"
+            ),
+        ];
+        let logs = out["logs"].as_array_mut().expect("logs");
+        logs.retain(|line| {
+            !line["text"]
+                .as_str()
+                .is_some_and(|text| lookup.iter().any(|l| l == text))
+        });
+        for line in logs.iter_mut() {
+            if let Some(rest) = line["text"]
+                .as_str()
+                .and_then(|text| text.strip_prefix("Progress for : "))
+            {
+                line["text"] = json!(format!("Progress for {EOS_OVERLAY_TITLE}: {rest}"));
+            }
+        }
+    }
+    if id == STALE_VERSION_FILE {
+        out["calls"][0]["result"] = json!("");
+    }
+    if id == NO_WINE_VERSION {
+        out["calls"][0] =
+            json!({ "call": out["calls"][0]["call"].clone(), "result": { "wasEnabled": false } });
+    }
+    if DECLINED_PREFIX.contains(&id) {
+        out["logs"].as_array_mut().expect("logs").push(
+            json!({ "level": "warning", "prefix": "Legendary", "text": DECLINED_PREFIX_LOG }),
+        );
+    }
+    if REMOVE_RAN.contains(&id) {
+        out["logs"]
+            .as_array_mut()
+            .expect("logs")
+            .push(json!({ "level": "info", "prefix": "Legendary", "text": "EOS Overlay removed" }));
+    }
+    if id == ENABLED_YES_ON_ANOTHER_LINE {
+        out["calls"][0]["result"] = json!(false);
+    }
+    if id == MISSING_VERSION_FILE {
+        out["calls"][0]
+            .as_object_mut()
+            .expect("a call")
+            .remove("result");
+        out["calls"][0]["error"] = json!("legendary_eos_latest_version:not-signed-in");
+    }
+    if INSTALL_CANCELED.contains(&id) {
+        end_status(&mut out, "canceled");
+    }
+    if INSTALL_FAILED.contains(&id) {
+        end_status(&mut out, "error");
+    }
+    if id == PROBE_WITHOUT_A_SIZE {
+        for (facet, keep) in [("runnerCalls", 1), ("runnerResults", 1)] {
+            out[facet].as_array_mut().expect(facet).truncate(keep);
+        }
+        out["input"]["runnerScript"]
+            .as_array_mut()
+            .expect("a runner script")
+            .truncate(1);
+        out.as_object_mut().expect("a case").remove("overlayGame");
+        out["calls"][0]["result"] = json!(NO_INSTALL_SIZE_TEXT);
+        end_status(&mut out, "error");
+    }
+    if let Some(game) = out.get_mut("overlayGame") {
+        let mib = |value: &mut Value| {
+            if let Some(bytes) = value.as_f64() {
+                *value = json!(bytes / 1024f64.powi(2));
+            }
+        };
+        for call in game
+            .get_mut("setCurrentDownloadSizeCalls")
+            .and_then(Value::as_array_mut)
+            .into_iter()
+            .flatten()
+        {
+            mib(call);
+        }
+        if SIZE_LEFT_BY_THE_INSTALL.contains(&id) {
+            if let Some(left) = game.get_mut("currentDownloadSize") {
+                mib(left);
+            }
+        }
+    }
+    out
+}
+
+/// The UI events that are dialogs, in the order the op sent them: the window raised, then the notice, for a declined prefix and nothing
+/// for any other case (the TS showed no dialog from an EOS op).
+fn declined_prefix_dialogs(id: &str) -> Vec<UiEvent> {
+    if !DECLINED_PREFIX.contains(&id) {
+        return Vec::new();
+    }
+    vec![
+        UiEvent::RaiseMainWindow,
+        UiEvent::ShowDialog {
+            title: DECLINED_PREFIX_TITLE.to_string(),
+            body: DECLINED_PREFIX_BODY.to_string(),
+            kind: "WARNING".to_string(),
+            ack_id: String::new(),
+        },
+    ]
+}
+
 /// One golden case against the Rust ops.
-fn replay_case(id: &str, golden: &Value) -> Result<(), String> {
+fn replay_case(id: &str, recorded: &Value) -> Result<(), String> {
+    let golden = &with_deltas(id, recorded);
     check(golden["case"] == id, || {
         "the case field is not its id".to_string()
     })?;
@@ -601,9 +822,11 @@ fn replay_case(id: &str, golden: &Value) -> Result<(), String> {
     };
 
     // The result. A TS exception is `<op>:failed` (`eos-thrown-is-failed`).
-    let want = match calls[0].get("threw") {
-        Some(_) => Err(format!("{op}:failed")),
-        None => Ok(rig.expand_value(calls[0].get("result").unwrap_or(&Value::Null))),
+    let want = match (calls[0].get("threw"), calls[0].get("error")) {
+        (Some(_), _) => Err(format!("{op}:failed")),
+        // A distinct answer a delta names (`legendary-eos-latest-version-missing-file-is-not-signed-in`).
+        (None, Some(error)) => Err(error.as_str().ok_or("a call's error text")?.to_string()),
+        (None, None) => Ok(rig.expand_value(calls[0].get("result").unwrap_or(&Value::Null))),
     };
     check(outcome == want, || {
         format!("{label}: Rust answered {outcome:?}, golden {want:?}")
@@ -691,7 +914,21 @@ fn replay_case(id: &str, golden: &Value) -> Result<(), String> {
             args: vec![m["payload"].clone()],
         })
         .collect();
-    let got_frames = rig.ui.events();
+    // The library's own mirror frames (91.1-14) are Rust-only and have no TS golden: the recorded frames are the
+    // progress ones.
+    let (got_dialogs, got_frames): (Vec<UiEvent>, Vec<UiEvent>) = rig
+        .ui
+        .events()
+        .into_iter()
+        .filter(|e| {
+            !matches!(e, UiEvent::SendToSidecar { channel, .. }
+                if channel == gamelib_legendary::mirror::LEGENDARY_MIRROR_FRAME_CHANNEL)
+        })
+        .partition(|e| matches!(e, UiEvent::RaiseMainWindow | UiEvent::ShowDialog { .. }));
+    let want_dialogs = declined_prefix_dialogs(id);
+    check(got_dialogs == want_dialogs, || {
+        format!("dialogs differ.\nRust:   {got_dialogs:?}\ngolden: {want_dialogs:?}")
+    })?;
     check(got_frames == want_frames, || {
         format!("sidecar frames differ.\nRust:   {got_frames:?}\ngolden: {want_frames:?}")
     })?;
@@ -814,6 +1051,158 @@ fn the_tracer_install_runs_the_probe_aborted_from_its_sink_then_the_install() {
     // The probe is the only run that was ended from a sink; the install ran to its end.
     let results = rig.observing.results.lock().unwrap().clone();
     assert_eq!(results, vec![(true, None), (false, None)]);
+}
+
+/// The size the install sets on the overlay is the probe's size in MiB, one unit in the one field (91.1-22): 247.00 MiB is 247, never
+/// 258998272, and a run that printed no size line of its own leaves exactly that figure.
+#[test]
+fn the_install_sets_the_probes_size_in_mib_and_a_run_with_no_size_line_leaves_it() {
+    for (id, want_set, want_left) in [
+        (TRACER, 247.0, 247.0),
+        (
+            "eos--install--macos-install-error-is-returned",
+            247.0,
+            247.0,
+        ),
+    ] {
+        let golden = golden_named(id);
+        // The recorded golden holds the TS's bytes; the delta turns them into what the fixed op sets.
+        assert_eq!(
+            golden["overlayGame"]["setCurrentDownloadSizeCalls"][0].as_f64(),
+            Some(258_998_272.0),
+            "{id}: the golden records bytes"
+        );
+        let rig = build_rig(&with_deltas(id, &golden), false);
+        let (op, args) = parse_label("install()").unwrap();
+        let _ = dispatch_sync(op, &args, &rig.ctx);
+        let sizes = rig.observing.sizes_at_run.lock().unwrap().clone();
+        assert_eq!(
+            sizes[1],
+            Some(want_set),
+            "{id}: the size set before the run"
+        );
+        let left = rig
+            .ctx
+            .progress()
+            .lock()
+            .unwrap()
+            .get(OVERLAY)
+            .and_then(|state| state.current_download_size());
+        assert_eq!(left, Some(want_left), "{id}: the size after the run");
+    }
+}
+
+/// A probe that prints no size line stops the install (91.1-22): the `-y` run is never made, no size is set, the renderer is told `installing`
+/// and then `error`, and the answer is the fixed text. A cancel and a failure end with their own status, and nothing else ends `done` but a
+/// finished install.
+#[test]
+fn a_probe_with_no_size_line_stops_the_install_and_each_ending_has_its_own_status() {
+    let golden = golden_named(PROBE_WITHOUT_A_SIZE);
+    let rig = build_rig(&with_deltas(PROBE_WITHOUT_A_SIZE, &golden), false);
+    let (op, args) = parse_label("install()").unwrap();
+    assert_eq!(
+        dispatch_sync(op, &args, &rig.ctx),
+        Ok(json!(NO_INSTALL_SIZE_TEXT))
+    );
+    let calls = rig.scripted.calls();
+    assert_eq!(calls.len(), 1, "only the probe ran: {calls:?}");
+    assert!(!calls[0]["commandParts"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("-y")));
+    assert!(
+        rig.ctx.progress().lock().unwrap().get(OVERLAY).is_none(),
+        "no size was set"
+    );
+    let statuses: Vec<String> = rig
+        .emitter
+        .pushed()
+        .into_iter()
+        .filter(|(channel, _)| channel == "gameStatusUpdate")
+        .map(|(_, args)| args[0]["status"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(statuses, ["installing", "error"]);
+
+    // The last status of every other install case is the one its ending names.
+    for (id, golden) in install_cases() {
+        if id == PROBE_WITHOUT_A_SIZE {
+            continue;
+        }
+        let want = if INSTALL_CANCELED.contains(&id.as_str()) {
+            "canceled"
+        } else if INSTALL_FAILED.contains(&id.as_str()) {
+            "error"
+        } else {
+            "done"
+        };
+        let last = with_deltas(&id, &golden)["frontend"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .rev()
+            .find(|m| m["channel"] == "gameStatusUpdate")
+            .map(|m| m["payload"]["status"].as_str().unwrap().to_string());
+        assert_eq!(last.as_deref(), Some(want), "{id}");
+    }
+}
+
+/// An overlay that is not installed answers an empty version whatever `overlay_version.json` holds (91.1-22), and runs nothing; an installed one
+/// still answers the file's `buildVersion`.
+#[test]
+fn the_latest_version_of_an_overlay_that_is_not_installed_is_empty_whatever_the_file_holds() {
+    let golden = golden_named(STALE_VERSION_FILE);
+    assert_eq!(
+        golden["calls"][0]["result"],
+        json!("3.4.5-oracle"),
+        "the golden records the stale file's version"
+    );
+    assert_eq!(replay_case(STALE_VERSION_FILE, &golden), Ok(()));
+    let rig = build_rig(&with_deltas(STALE_VERSION_FILE, &golden), false);
+    let (op, args) = parse_label("getLatestVersion()").unwrap();
+    assert_eq!(dispatch_sync(op, &args, &rig.ctx), Ok(json!("")));
+    assert!(rig.scripted.calls().is_empty(), "nothing was run");
+    // Installed with the file there: the version, as recorded.
+    let installed = golden_named("eos--getLatestVersion--macos-installed-with-version-file");
+    assert_eq!(installed["calls"][0]["result"], json!("3.4.5-oracle"));
+    assert_eq!(
+        replay_case(
+            "eos--getLatestVersion--macos-installed-with-version-file",
+            &installed
+        ),
+        Ok(())
+    );
+}
+
+/// The overlay's progress lines are titled `EOS Overlay` and make no library lookup (91.1-22): the install writes no warning and no error, and
+/// every `Progress for` line names the overlay. The four cases that send progress are the ones the delta rewrites, and no other install case
+/// logs anything.
+#[test]
+fn the_overlays_progress_lines_have_a_fixed_title_and_log_no_false_alarm() {
+    let cases = install_cases();
+    let with_progress: Vec<&str> = cases
+        .iter()
+        .filter(|(_, golden)| {
+            golden["logs"]
+                .as_array()
+                .is_some_and(|logs| !logs.is_empty())
+        })
+        .map(|(id, _)| id.as_str())
+        .collect();
+    assert_eq!(
+        with_progress.to_vec(),
+        INSTALL_WITH_PROGRESS,
+        "the delta is applied to exactly the cases that log progress"
+    );
+    let golden = golden_named(TRACER);
+    let rig = build_rig(&with_deltas(TRACER, &golden), false);
+    let (op, args) = parse_label("install()").unwrap();
+    dispatch_sync(op, &args, &rig.ctx).unwrap();
+    let lines = rig.recorder.lines.lock().unwrap().clone();
+    assert!(!lines.is_empty(), "the install logged its progress");
+    for (level, _, text) in &lines {
+        assert_eq!(*level, Level::Info, "{text}");
+        assert!(text.starts_with("Progress for EOS Overlay: "), "{text}");
+    }
 }
 
 #[test]
@@ -1088,15 +1477,17 @@ fn a_planted_mismatch_in_the_other_branches_fails_the_replay() {
         ),
         (
             "eos--isEnabled--windows-registry-lines-in-one-chunk-read-a-yes-from-another-line",
-            "the Pitfall 13 answer",
-            vec!["calls", "0", "result"],
-            json!(false),
+            // The answer is the delta's (`with_deltas` sets it), so the planted mismatch is the probe's end: it still aborts.
+            "the abort the probe makes on its line",
+            vec!["abortCalls"],
+            json!([]),
         ),
         (
             "eos--enable--linux-game-without-settings-throws",
-            "the thrown answer (the TS answered instead)",
-            vec!["calls", "0"],
-            json!({ "call": format!("enable({APP})"), "result": { "wasEnabled": true } }),
+            // The answer and the warning are the delta's (`with_deltas` sets them); the planted mismatch is a run the declined prefix never makes.
+            "a run for a game with no wineVersion and no prefix",
+            vec!["runnerResults"],
+            json!([{ "abort": false, "error": null }]),
         ),
     ];
     for (id, what, path, with) in edits {
@@ -1111,7 +1502,7 @@ fn a_planted_mismatch_in_the_other_branches_fails_the_replay() {
 }
 
 #[test]
-fn deltas_names_the_three_differences() {
+fn deltas_names_the_differences() {
     let text = std::fs::read_to_string(golden_dir(SLICE).join("deltas.json")).unwrap();
     let deltas: Value = serde_json::from_str(&text).unwrap();
     let keys: Vec<&String> = deltas.as_object().unwrap().keys().collect();
@@ -1119,8 +1510,17 @@ fn deltas_names_the_three_differences() {
         keys,
         [
             "eos-bus-events-are-sidecar-frames",
+            "eos-install-ends-with-the-status-it-had",
+            "eos-install-keeps-the-size-in-mib",
+            "eos-latest-version-is-empty-when-not-installed",
+            "eos-overlay-progress-has-a-fixed-title",
             "eos-prefix-from-the-settings-seam",
-            "eos-thrown-is-failed"
+            "eos-thrown-is-failed",
+            "legendary-eos-declined-prefix-is-reported",
+            "legendary-eos-enabled-probe-reads-its-line",
+            "legendary-eos-latest-version-missing-file-is-not-signed-in",
+            "legendary-eos-missing-wine-version-uses-the-default",
+            "legendary-eos-remove-logs-its-end"
         ]
     );
     assert!(deltas

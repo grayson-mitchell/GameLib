@@ -1,6 +1,6 @@
-//! The Rust replay of `golden/library_runner` (91-08 recorded 34 cases from the real `LegendaryLibraryManager` over
+//! The Rust replay of `golden/library_runner` (91-08 recorded 34 cases (91.1-06 added a 35th) from the real `LegendaryLibraryManager` over
 //! a scripted runner and seeded legendary config trees, D-13): the reads that run legendary, `refresh`,
-//! `getInstallInfo` and `listUpdateableGames`.
+//! `getInstallInfo`, `listUpdateableGames` and (91.1-13) the uncached `getLaunchOptions`.
 //!
 //! A case names a seed, `golden/library_runner/seed/<seed>/`, a synthetic config tree. The replay copies it under a
 //! disposable profile and builds a context over it with a `ScriptedRunner` (91-13's port of the TS scripted runner:
@@ -10,6 +10,9 @@
 //! error, every runner call (argv, runner, env, abort id, log message prefix, log writers, observes), how often the
 //! Epic status was asked, the writes to the two stores, the log lines, the in-memory state (as the store crate's
 //! ordered JSON, so key order and number text count), how many `info` runs one call made and the abort ids.
+//!
+//! 91.1-19 / 91.1-20 (`info-runs-four-times-for-a-manifest-less-answer`): a manifest-less answer is asked for up to four times, as the TS did,
+//! and the error that ends the call is worded once (`RETRIES_CASE` replays with that one wrapper in place of the TS's four).
 //!
 //! The four `changeGameInstallPath` cases of the slice belong to 91-15 (they replay with the flows) and are not
 //! replayed here; the count constants below say so, and the manifest's count is the sum.
@@ -35,8 +38,8 @@ use gamelib_legendary::ctx::{LegendaryCtx, LegendaryPaths, Platform};
 use gamelib_legendary::dispatch_sync;
 use gamelib_legendary::stores;
 use gamelib_legendary::testing::{
-    golden_dir, load_transcript_named, manifest_of, state_snapshot, Fragmentation,
-    RunnerScriptStep, ScriptedEpicStatus, ScriptedRunner,
+    golden_dir, load_transcript_named, manifest_of, state_snapshot, Chunk, Fragmentation, Pipe,
+    RunnerScriptStep, ScriptedEpicStatus, ScriptedRunner, Transcript,
 };
 use gamelib_log::{Level, Prefix, TargetBatch};
 use gamelib_store::host::StoreHost;
@@ -47,9 +50,47 @@ use serde_json::{json, Value};
 
 const SLICE: &str = "library_runner";
 /// The cases the committed `MANIFEST.json` counts: the ones replayed here and the ones 91-15 replays.
-const MANIFEST_COUNT: usize = 34;
+const MANIFEST_COUNT: usize = 35;
 /// The cases this file replays.
-const REPLAYED_FLOOR: usize = 30;
+const REPLAYED_FLOOR: usize = 31;
+/// The title of the `account-broken-metadata` seed whose metadata has no `metadata` key (the one `loadAll` threw at).
+const LOAD_ALL_BROKEN_APP: &str = "OracleNoMetadataKey";
+/// The case that recorded the TS's retries of a manifest-less answer: four `info` runs and the error wrapped at every level. Rust runs
+/// the same four and words the error once (`info-runs-four-times-for-a-manifest-less-answer`).
+const RETRIES_CASE: &str =
+    "library_runner--getinstallinfo--manifest-less-answer-retries-then-throws";
+/// How many times the TS wrapped the thrown error of the retries case (`Failed to parse install info for <app> with: Error: ` each).
+const RECORDED_WRAPPERS: usize = 4;
+
+/// The golden the retries case replays against: the recorded one with the error worded once. Only the thrown text differs; every run, ask,
+/// log line and write is as recorded. A golden that is not as the TS recorded it (a planted edit) is returned as it is, so the edit is
+/// still seen as a mismatch.
+fn error_worded_once(id: &str, golden: &Json) -> Json {
+    if id != RETRIES_CASE {
+        return golden.clone();
+    }
+    let Some(call) = golden
+        .get("calls")
+        .and_then(Json::as_array)
+        .and_then(|calls| calls.first())
+    else {
+        return golden.clone();
+    };
+    let label = call.get("call").and_then(Json::as_str).unwrap_or_default();
+    let app = label.split('"').nth(1).unwrap_or_default();
+    let wrapper = format!("Failed to parse install info for {app} with: Error: ");
+    let leaf = format!("Install info for {app} does not include manifest data after 3 retries.");
+    let recorded = format!("Error: {}{leaf}", wrapper.repeat(RECORDED_WRAPPERS));
+    if call.get("threw").and_then(Json::as_str) != Some(recorded.as_str()) {
+        return golden.clone();
+    }
+    let answer = Json::from(json!({
+        "call": label,
+        "threw": format!("Error: {wrapper}{leaf}"),
+    }));
+    planted(golden, &["calls", "0"], answer)
+}
+
 /// The cases of `changeGameInstallPath`, replayed with the flows (91-15).
 const DEFERRED_PREFIX: &str = "library_runner--changegameinstallpath--";
 const DEFERRED_COUNT: usize = 4;
@@ -220,6 +261,35 @@ fn plan(seed: &'static str, script: Vec<RunnerScriptStep>, epic_offline: Option<
     }
 }
 
+/// `infoWithLaunchOptions` of `libraryRunner.oracle.test.ts`: the Iris `info --json` answer with the ARK answer's
+/// `game.launch_options` in its place.
+fn info_with_launch_options(case_id: &str) -> Transcript {
+    let mut answer = stdout_json("info-json-Iris");
+    let ark = stdout_json("info-json-aafc587fbf654758802c8e41e4fb3255");
+    let options = ark
+        .get("game")
+        .and_then(|game| game.get("launch_options"))
+        .expect("the ARK answer has launch options")
+        .clone();
+    let Json::Obj(top) = &mut answer else {
+        panic!("the Iris answer is not an object")
+    };
+    let Some(Json::Obj(game)) = top.get_mut("game") else {
+        panic!("the Iris answer has no game")
+    };
+    game.insert_js("launch_options", options);
+    let mut text = String::from_utf8(json::to_compact_bytes(&answer)).unwrap();
+    text.push('\n');
+    Transcript {
+        case_id: case_id.to_string(),
+        chunks: vec![Chunk {
+            pipe: Pipe::Stdout,
+            text,
+        }],
+        meta: json!({ "source": "synthetic", "exit": { "code": 0, "signal": null } }),
+    }
+}
+
 /// `libraryRunner.oracle.test.ts`'s CASES, the options each was given.
 fn plan_of(id: &str) -> Plan {
     let Some(rest) = id.strip_prefix("library_runner--") else {
@@ -363,6 +433,14 @@ fn plan_of(id: &str) -> Plan {
                 .held_after_first_piece()],
             Some(false),
         ),
+        // A synthetic answer (the oracle labels it so): the real Iris `info` answer with the real ARK
+        // `launch_options` laid into it, delivered as the answer for `OracleNormal`.
+        ("getlaunchoptions", "uncached-runs-info") => plan(
+            "account",
+            vec![info("OracleNormal", "Mac", "info-json-Iris")
+                .with_inline(info_with_launch_options("info-with-launch-options"))],
+            Some(false),
+        ),
         other => panic!("no plan for {other:?}"),
     }
 }
@@ -385,6 +463,9 @@ enum Action {
         app: String,
         platform: String,
     },
+    LaunchOptions {
+        app: String,
+    },
 }
 
 fn parse_label(label: &str) -> Result<Action, String> {
@@ -396,6 +477,13 @@ fn parse_label(label: &str) -> Result<Action, String> {
     }
     if label == "listUpdateableGames() aborted while legendary runs" {
         return Ok(Action::ListUpdateableAborted);
+    }
+    if let Some(app) = label
+        .strip_prefix("getLaunchOptions(")
+        .and_then(|rest| rest.strip_suffix(')'))
+    {
+        let app: String = serde_json::from_str(app).map_err(|e| format!("{label:?}: {e}"))?;
+        return Ok(Action::LaunchOptions { app });
     }
     let inner = label
         .strip_prefix("getInstallInfo(")
@@ -437,6 +525,15 @@ fn run_action(rig: &Rig, action: &Action) -> Outcome {
             rig.runner.abort("legendary-check-updates");
             call.join().expect("the op panicked")
         }),
+        Action::LaunchOptions { app } => {
+            // `rig.boot()` of the TS case: the library is loaded before the call.
+            dispatch_sync("legendary_library_init", &[], &rig.ctx).expect("the library boots");
+            dispatch_sync(
+                "legendary_launch_options",
+                &[json!({ "appName": app }), host()],
+                &rig.ctx,
+            )
+        }
         Action::InstallInfo { app, platform } => dispatch_sync(
             "legendary_get_install_info",
             &[
@@ -495,9 +592,10 @@ fn js_error_split(golden: &str) -> Option<(&str, &'static str)> {
 
 /// The text Rust logs for a golden log line: the golden's with the delta applied.
 fn expected_log(golden: &str) -> String {
-    // The refresh's `loadAll` failure: the TS logged the bare error object.
+    // The refresh's `loadAll` failure: the TS logged the bare error object and stopped; Rust skips the title with the line a
+    // file it cannot parse gets (`load-file-throws-on-metadata-missing-keys`, 91.1-19).
     if golden.starts_with("TypeError: ") {
-        return "unexpected-shape".to_string();
+        return format!("Failed to parse metadata for {LOAD_ALL_BROKEN_APP}: unexpected-shape");
     }
     // A line names the file, never its path.
     let named = golden.replace("<CONFIG>/", "");
@@ -548,7 +646,7 @@ fn stdout_json(transcript: &str) -> Json {
     let text: String = load_transcript_named(transcript)
         .chunks
         .iter()
-        .filter(|c| c.pipe == gamelib_legendary::testing::Pipe::Stdout)
+        .filter(|c| c.pipe == Pipe::Stdout)
         .map(|c| c.text.as_str())
         .collect();
     json::parse(text.as_bytes()).unwrap()
@@ -556,11 +654,12 @@ fn stdout_json(transcript: &str) -> Json {
 
 /// One golden case against the Rust ops.
 fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
+    let golden = &error_worded_once(id, golden);
     let top = golden.as_object().ok_or("the case is not an object")?;
     check(text_of(top.get("case"), "case")? == id, || {
         "the case field is not its id".to_string()
     })?;
-    const KNOWN_KEYS: [&str; 11] = [
+    const KNOWN_KEYS: [&str; 13] = [
         "case",
         "fn",
         "seed",
@@ -572,6 +671,8 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
         "logs",
         "state",
         "infoRunnerCalls",
+        "synthetic",
+        "installPlatform",
     ];
     for (key, _) in top.iter() {
         check(
@@ -752,6 +853,24 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
         check(want.to_value() == json!(got), || {
             format!("{got} `info` runs, golden {want:?}")
         })?;
+    }
+    // The facets of the synthetic `getLaunchOptions` case: the answer is the oracle's own labelled one, and the
+    // platform `getInstallInfo` was asked about is the one the call carried to `legendary info`.
+    if let Some(want) = top.get("synthetic") {
+        check(want.to_value() == json!(true), || {
+            format!("synthetic is {want:?}")
+        })?;
+    }
+    if let Some(want) = top.get("installPlatform") {
+        let want = text_of(Some(want), "installPlatform")?;
+        let calls = rig.runner.calls();
+        check(
+            calls.len() == 1
+                && calls[0]["commandParts"]
+                    .as_array()
+                    .is_some_and(|parts| parts.iter().any(|p| p == want)),
+            || format!("`info` was not asked about {want}: {calls:?}"),
+        )?;
     }
     if let Some(want) = top.get("abortCalls") {
         let got = json!(rig.runner.aborted_ids());
@@ -944,6 +1063,58 @@ fn a_planted_mismatch_in_any_part_of_a_case_fails_the_replay() {
     assert!(replay_case(TRACER, &no_ask).is_err(), "a missing Epic ask");
 }
 
+/// The retries case differs from the TS only in the error's wording: the golden holds four wrappers, the replay expects one, and a
+/// manifest-less answer is asked for four times (T-91.1-60: legendary info is local and cheap).
+#[test]
+fn the_retries_case_differs_from_what_the_ts_recorded_only_in_the_error_wording() {
+    let golden = golden_of(RETRIES_CASE);
+    assert_eq!(
+        golden.get("infoRunnerCalls").map(Json::to_value),
+        Some(json!(4)),
+        "the TS ran `info` four times"
+    );
+    let replayed = error_worded_once(RETRIES_CASE, &golden);
+    assert_ne!(replayed, golden, "the golden was not reworded");
+    replay_case(RETRIES_CASE, &golden).unwrap_or_else(|e| panic!("{e}"));
+    // Four runs, then the error, with one wrapper, whatever the first answer is: the count is the runner's, not the golden's.
+    let plan = plan(
+        "account",
+        vec![info("gamelibunknownapp", "Windows", "info-json-unknown-app").repeating()],
+        Some(false),
+    );
+    let rig = rig(&plan);
+    let Outcome::Threw(error) = run_action(
+        &rig,
+        &parse_label("getInstallInfo(\"gamelibunknownapp\", Windows)").unwrap(),
+    ) else {
+        panic!("a manifest-less answer did not throw")
+    };
+    assert_eq!(
+        rig.runner.calls().len(),
+        4,
+        "`legendary info` did not run four times"
+    );
+    assert_eq!(
+        error,
+        "Failed to parse install info for gamelibunknownapp with: Error: Install info for gamelibunknownapp does not include manifest data after 3 retries."
+    );
+    assert_eq!(
+        error.matches("Failed to parse install info").count(),
+        1,
+        "the error is wrapped once"
+    );
+    // A retry that succeeds is as recorded, with no rewording.
+    let succeeds =
+        golden_of("library_runner--getinstallinfo--manifest-less-answer-then-a-manifest-succeeds");
+    assert_eq!(
+        error_worded_once(
+            "library_runner--getinstallinfo--manifest-less-answer-then-a-manifest-succeeds",
+            &succeeds
+        ),
+        succeeds
+    );
+}
+
 #[test]
 fn a_planted_mismatch_in_the_other_facets_fails_the_replay() {
     // A thrown chain, with the retry count, and its engine leaf.
@@ -1062,7 +1233,10 @@ fn deltas_names_the_log_and_the_thrown_leaf_differences() {
         keys,
         [
             "legendary-log-fixed-text",
-            "legendary-install-info-thrown-leaf"
+            "legendary-install-info-thrown-leaf",
+            "load-file-throws-on-metadata-missing-keys",
+            "info-runs-four-times-for-a-manifest-less-answer",
+            "legendary-long-reads-end-after-an-idle-bound"
         ]
     );
     assert!(deltas
@@ -1086,7 +1260,7 @@ fn deltas_names_the_log_and_the_thrown_leaf_differences() {
         expected_log(
             "TypeError: Cannot destructure property 'namespace' of 'metadata' as it is undefined."
         ),
-        "unexpected-shape"
+        "Failed to parse metadata for OracleNoMetadataKey: unexpected-shape"
     );
     assert_eq!(
         expected_log("Failed to get more details: Process exited with code 1"),
@@ -1100,4 +1274,44 @@ fn deltas_names_the_log_and_the_thrown_leaf_differences() {
         Some("Failed to parse install info for A with: invalid-json")
     );
     assert_eq!(expected_thrown("TypeError: x"), None);
+}
+
+/// T-91.1-29: launch options that do not split into words are refused before any run, with a fixed text that
+/// is answered as the run error and logged as a fixed line, and that echoes nothing the user typed.
+#[test]
+fn launch_options_that_do_not_split_are_refused_and_logged_before_a_run() {
+    use gamelib_legendary::command::LegendaryCommand;
+    use gamelib_legendary::runner::{call_args, RunError, RunOptions};
+
+    let rig = rig(&plan("account", vec![], None));
+    for (extra, text, line) in [
+        (
+            "-a \"my secret",
+            "The launch options have an unterminated quote",
+            "Not running legendary: the launch options have an unterminated quote",
+        ),
+        (
+            "-a my secret\\",
+            "The launch options end in a lone backslash",
+            "Not running legendary: the launch options end in a lone backslash",
+        ),
+    ] {
+        let command = LegendaryCommand::launch("OracleNormal").with_extra_arguments(extra);
+        let Err(refusal) = call_args(&rig.ctx, &command, RunOptions::default()) else {
+            panic!("{extra:?} was not refused")
+        };
+        assert!(
+            matches!(&refusal, RunError::Argv(got) if got == text),
+            "{refusal:?}"
+        );
+        let logs = rig.recorder.lines.lock().unwrap().clone();
+        assert!(
+            logs.iter()
+                .any(|(level, _, got)| *level == Level::Error && got == line),
+            "{logs:?}"
+        );
+        assert!(logs.iter().all(|(_, _, got)| !got.contains("secret")));
+        rig.recorder.lines.lock().unwrap().clear();
+    }
+    assert!(rig.runner.calls().is_empty(), "nothing was run");
 }

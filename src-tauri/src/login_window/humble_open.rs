@@ -249,6 +249,7 @@ fn arm_visible_login_latch_macos(label: String, visible: bool) -> Result<(), Str
     // it compiles but trips rustc's own `unused_parens` warning, violating this file's
     // zero-warnings bar.
     #[cfg(target_os = "macos")]
+    #[allow(clippy::bool_comparison)] // pinned by the source tests; see the comment above
     if visible == true {
         let now = std::time::Instant::now();
         let mut pending_guard = PENDING_VISIBLE_LOGIN_WINDOW
@@ -474,7 +475,7 @@ fn build_login_window(
         // `#[cfg(target_os = "macos")]`: this substitutes for nothing platform-specific --
         // Humble's marketing footer is visual noise on Windows and Linux too, so it runs
         // unconditionally inside this `if visible` block on every platform.
-        builder = builder.initialization_script(&login_chrome_css_script());
+        builder = builder.initialization_script(login_chrome_css_script());
         shell_eprintln!("[shell] humble_login_open: login chrome CSS injected for '{label}'");
         // F-4 machine record (Phase 34.4.1 Plan 24): `.focused(true)` above is
         // a ONE-SHOT raise-on-creation with no persistent state to inspect

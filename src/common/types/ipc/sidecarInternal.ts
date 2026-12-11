@@ -14,7 +14,7 @@
  */
 import { z } from 'zod'
 
-import { steamGameInfoSchema } from './gameInfoSchema'
+import { legendaryGameInfoSchema, steamGameInfoSchema } from './gameInfoSchema'
 import { nonEmptyString } from './schemaTypes'
 
 // Phase 85 (FND-06): what the shell tells the sidecar's mirror about a Rust-owned store, in the
@@ -157,6 +157,58 @@ const steamLibraryChanged = z.strictObject({
     .max(steamLibraryMax)
     .optional()
 })
+// Phase 91.1 (91.1-14, D-23): what Rust's Epic library state tells the sidecar's read-only mirror. Keep in lockstep with
+// `gamelib-legendary` `mirror.rs` (`LegendaryMirrorFrame::to_value`, `LegendarySnapshot::to_value`, `INSTALLED_INFO_KEYS`). A
+// `legendaryLibraryChanged` frame is one library `rev`: `games` are whole entries (the strict legendary GameInfo schema),
+// `installed` are `{ appName, info }` pairs (the installed map's key and its `installed.json` entry, cut to the keys legendary
+// writes), `removedGames` and `removedInstalled` are app names, and `allGames`, when present, is the whole account set
+// (always on a full frame, and whenever the set moved). `full: true` means the frame is the whole picture: the mirror replaces
+// what it holds. Every array is bounded so one frame cannot be oversized. Shell-only (T-91.1-31).
+const legendaryLibraryMax = 20000
+const legendaryLibraryRev = z
+  .number()
+  .int()
+  .nonnegative()
+  .max(Number.MAX_SAFE_INTEGER)
+const legendaryAppName = z.string().max(256)
+// The fields of `InstalledJsonMetadata` (legendary.ts); each optional because a third-party entry carries only `app_name` and
+// `platform`. `prereq_info` is legendary's own blob (null when the title has none), the one loose member, bounded.
+const legendaryInstalledInfo = z.strictObject({
+  app_name: z.string().max(256).optional(),
+  base_urls: z.array(z.string().max(4096)).max(4096).optional(),
+  can_run_offline: z.boolean().optional(),
+  egl_guid: z.string().max(4096).optional(),
+  executable: z.string().max(4096).optional(),
+  install_path: z.string().max(4096).optional(),
+  install_size: z.number().optional(),
+  install_tags: z.array(z.string().max(4096)).max(4096).optional(),
+  is_dlc: z.boolean().optional(),
+  launch_parameters: z.string().max(65536).optional(),
+  manifest_path: z.string().max(4096).optional(),
+  needs_verification: z.boolean().optional(),
+  platform: z.string().max(256).optional(),
+  prereq_info: z.looseObject({}).nullable().optional(),
+  requires_ot: z.boolean().optional(),
+  save_path: z.string().max(4096).nullable().optional(),
+  title: z.string().max(4096).optional(),
+  version: z.string().max(4096).optional()
+})
+export const legendaryLibraryChanged = z.strictObject({
+  rev: legendaryLibraryRev,
+  full: z.boolean(),
+  games: z.array(legendaryGameInfoSchema).max(legendaryLibraryMax),
+  installed: z
+    .array(
+      z.strictObject({
+        appName: z.string().max(256),
+        info: legendaryInstalledInfo
+      })
+    )
+    .max(legendaryLibraryMax),
+  removedGames: z.array(legendaryAppName).max(legendaryLibraryMax),
+  removedInstalled: z.array(z.string().max(256)).max(legendaryLibraryMax),
+  allGames: z.array(z.string().max(256)).max(legendaryLibraryMax).optional()
+})
 // Phase 89 (89-15, D-27): the one-way frame the Rust steam poll sink sends the sidecar for the state that stays TS-side
 // (the i386 recovery prompt). No ack and no reply: the owner has already applied the state, so a frame lost or dropped
 // here costs a prompt, never a state. Keep in lockstep with `gamelib-steamlib` `mac_arch.rs` (`MAC_ARCH_VERDICT_FRAME`).
@@ -164,6 +216,14 @@ const steamLibraryChanged = z.strictObject({
 const steamMacArchVerdict = z.strictObject({
   appId: steamLibraryAppId,
   verdict: z.enum(['32', '64'])
+})
+// Phase 91.2 (91.2-08, D-48 bits32): the one-way frame the Rust Epic library sends when a native Mac title settles on a 32-bit
+// verdict, so the sidecar queues the "install the Windows version" offer the TS sweep used to queue. No ack and no reply: the
+// verdict is already recorded and applied, so a frame lost here costs an offer, never a state. Only `'32'` is ever sent (a
+// 64-bit verdict needs nothing from TS). Keep in lockstep with `gamelib-legendary` `library.rs` (`MAC_ARCH_VERDICT_FRAME`).
+const legendaryMacArchVerdict = z.strictObject({
+  appName: z.string().min(1).max(256),
+  verdict: z.literal('32')
 })
 // Phase 90 (90-14, P-10): a Steam sign-in change, sent by the Rust Steam services (`gamelib-steamsvc`'s `SignInSink`, through
 // the shell's `ShellSignInSink`), ack-less, labels only: no token, account name or SteamID. The sign-in probe owner is TS
@@ -287,8 +347,9 @@ const runnerSpawnedFrame = z.strictObject({
 // Phase 91 (D-14): the Rust Epic install and update's progress, one frame per parser update, carrying the TS `GameStatus` the
 // renderer's `progressUpdate` message carries (`{ appName, runner: 'legendary', status, progress }`). 91-14 (`progress_sink.rs`)
 // is the sender, 91-20 adds the listener that turns it back into the backend bus `progressUpdate-<app>` event the install-stall
-// watchdog re-arms on, and Phase 93 deletes both with the watchdog. A number the parser could not read is `null`, as
-// `JSON.stringify` writes a non-finite one (`js::json_number`). Never renderer-reachable (T-91-44).
+// watchdog re-arms on, and Phase 93 deletes both with the watchdog. A speed the parser could not read is `null`, as
+// `JSON.stringify` writes a non-finite one (`js::json_number`); a manifest with no total (zero or unknown) has no percent, so
+// the key is absent (91.2-17, `legendary-progress-no-total-is-indeterminate`). Never renderer-reachable (T-91-44).
 const legendaryProgressFrame = z.strictObject({
   appName: nonEmptyString(256),
   runner: z.literal('legendary'),
@@ -296,7 +357,7 @@ const legendaryProgressFrame = z.strictObject({
   progress: z.strictObject({
     bytes: z.string().max(256),
     eta: z.string().max(256),
-    percent: z.number().finite().nullable(),
+    percent: z.number().finite().optional(),
     diskSpeed: z.number().finite().nullable(),
     downSpeed: z.number().finite().nullable()
   })
@@ -467,6 +528,8 @@ export const sidecarInternalSendArgs = {
   steamLibraryChanged: z.tuple([steamLibraryChanged]),
   // Shell-originated, ack-less (89-15, D-27): the Mach-O arch verdict. Never renderer-reachable.
   steamMacArchVerdict: z.tuple([steamMacArchVerdict]),
+  // Shell-originated, ack-less (91.2-08, D-48): a 32-bit native Mac Epic title. Never renderer-reachable.
+  legendaryMacArchVerdict: z.tuple([legendaryMacArchVerdict]),
   // Shell-originated, ack-less (90-14, P-10): a Steam sign-in change from the Rust services. Never renderer-reachable.
   steamSignInChanged: z.tuple([steamSignInChanged]),
   // Shell-originated, ack-less (94-28, D-24): the Humble sign-in state changed in Rust. Never renderer-reachable.
@@ -482,7 +545,10 @@ export const sidecarInternalSendArgs = {
   runnerSpawned: z.tuple([runnerSpawnedFrame]),
   // Shell-originated: the Rust Epic install or update's progress (91-14 sends it, 91-20 listens, Phase 93 deletes it). Never
   // renderer-reachable.
-  legendaryProgress: z.tuple([legendaryProgressFrame])
+  legendaryProgress: z.tuple([legendaryProgressFrame]),
+  // Shell-originated (91.1-14, D-23): one rev of Rust's Epic library state, for the sidecar's read-only mirror (91.1-17 builds
+  // it, 91.2 reads it). Never renderer-reachable.
+  legendaryLibraryChanged: z.tuple([legendaryLibraryChanged])
 }
 
 /** Channels only the Rust shell invokes; the 67-19 relay allow-list excludes them. */
@@ -496,13 +562,15 @@ export const sidecarInternalCallers = {
   engineSelectionChanged: 'shell',
   steamLibraryChanged: 'shell',
   steamMacArchVerdict: 'shell',
+  legendaryMacArchVerdict: 'shell',
   steamSignInChanged: 'shell',
   humbleSignInChanged: 'shell',
   steamInstallProgress: 'shell',
   steamBridgeSessionEvent: 'shell',
   runnerOutput: 'shell',
   runnerSpawned: 'shell',
-  legendaryProgress: 'shell'
+  legendaryProgress: 'shell',
+  legendaryLibraryChanged: 'shell'
 } as const
 
 /** One `steamBridgeSessionEvent` frame, as validated off the wire. */

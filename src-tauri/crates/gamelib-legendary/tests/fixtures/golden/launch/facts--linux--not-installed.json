@@ -1,0 +1,81 @@
+{
+  "case": "facts--linux--not-installed",
+  "op": "facts",
+  "seed": "not-installed",
+  "platform": "linux",
+  "input": {
+    "call": {
+      "appName": "OracleLaunch"
+    },
+    "gameSettings": {},
+    "globalSettings": null,
+    "globalLanguage": null,
+    "launcher": {},
+    "fakeEpicExe": false,
+    "umuInstalled": false,
+    "knownFix": null,
+    "umuId": null,
+    "engineOverlay": null,
+    "cliNoGui": false,
+    "processEnv": {},
+    "runnerThrows": null,
+    "runnerScript": []
+  },
+  "meta": {
+    "notes": []
+  },
+  "answer": {
+    "gameInfo": {
+      "app_name": "OracleLaunch",
+      "art_cover": "fallback",
+      "art_square": "fallback",
+      "cloud_save_enabled": false,
+      "developer": "Oracle Studio",
+      "extra": {
+        "about": {
+          "description": "Oracle Launch is a made-up catalog entry.",
+          "shortDescription": ""
+        },
+        "reqs": [],
+        "storeUrl": "https://www.epicgames.com/store/product/oracle-launch"
+      },
+      "folder_name": "OracleLaunch",
+      "install": {
+        "install_size": "0",
+        "is_dlc": false
+      },
+      "is_installed": false,
+      "namespace": "oracle-namespace",
+      "is_mac_native": true,
+      "save_folder": "",
+      "title": "Oracle Launch",
+      "canRunOffline": false,
+      "isEAManaged": false,
+      "isUbisoftManaged": false,
+      "is_linux_native": false,
+      "runner": "legendary",
+      "store_url": "https://www.epicgames.com/store/product/oracle-launch"
+    },
+    "settings": {},
+    "isNative": false,
+    "global": {
+      "minimizeOnLaunch": false,
+      "noTrayIcon": false,
+      "disableLogs": false,
+      "disablePlaytimeSync": false
+    },
+    "cliNoGui": false
+  },
+  "launcherCalls": [],
+  "wineCommands": [],
+  "runnerCalls": [],
+  "statusUpdates": [],
+  "dialogs": [],
+  "logs": [],
+  "writerLines": [],
+  "rustInvocations": [],
+  "storeWrites": [],
+  "bus": [],
+  "timeline": [],
+  "abortCalls": []
+}

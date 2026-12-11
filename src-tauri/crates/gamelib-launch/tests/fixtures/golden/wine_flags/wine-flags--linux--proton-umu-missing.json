@@ -1,0 +1,27 @@
+{
+  "case": "wine-flags--linux--proton-umu-missing",
+  "platform": "linux",
+  "input": {
+    "wineVersion": {
+      "bin": "/opt/oracle/proton/proton",
+      "name": "oracle proton",
+      "type": "proton"
+    },
+    "disableUMU": null,
+    "wrapper": "",
+    "umuOnPath": false,
+    "defaultUmuExists": false
+  },
+  "flags": {
+    "--no-wine": true,
+    "--wrapper": " \"/opt/oracle/proton/proton\" waitforexitandrun"
+  },
+  "flagsArray": [
+    "--no-wine",
+    "--wrapper",
+    " \"/opt/oracle/proton/proton\" waitforexitandrun"
+  ],
+  "umuPath": "<TOOLS>/runtimes/umu/umu_run.py",
+  "umuSupported": false,
+  "umuSupportedNoCheck": true
+}

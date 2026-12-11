@@ -1,28 +1,22 @@
 import { InstalledInfo, Runner } from 'common/types'
 
 import { GOGCloudSavesLocation, SaveFolderVariable } from 'common/types/gog'
-import { logDebug, LogPrefix, logInfo, logError, logWarning } from './logger'
+import { LogPrefix, logError, logWarning } from './logger'
 import { getShellPath } from './utils'
-import {
-  existsSync,
-  readFileSync,
-  realpathSync,
-  writeFileSync
-} from 'graceful-fs'
+import { existsSync, realpathSync } from 'graceful-fs'
 import type { AppPaths } from 'backend/process/context'
 import type { CommandRunner, Launcher, StoreManagers } from './services/types'
 import type { ProcessRunner } from './process/types'
 import type { RustInvokeDeps } from './host/rustInvokeDeps'
 import { readWindowsShellFolder } from './sidecar/knownFolders'
-import { LegendaryAppName } from './storeManagers/legendary/commands/base'
-import { deriveLegendaryPaths } from './storeManagers/legendary/constants'
+import { legendaryDefaultSavePath } from './legendaryrust/saveShims'
 
 /** What the save-path resolvers read: the managers, `getWinePath` and the wine prefix helpers (66.1, R3). */
 export interface SaveSyncDeps {
   /** reg.exe for the redirected Documents folder on win32: the fallback when the native read has no answer. */
   runner: Pick<ProcessRunner, 'run'>
-  /** The native, UTF-16 Documents read on win32; when it is absent, reg.exe alone answers. */
-  requestRustInvoke?: RustInvokeDeps['requestRustInvoke']
+  /** The native, UTF-16 Documents read on win32 (reg.exe answers when it has none), and the Epic default save path (`legendaryDefaultSavePath`). */
+  requestRustInvoke: RustInvokeDeps['requestRustInvoke']
   managers: Pick<StoreManagers, 'library'>
   commandRunner: Pick<CommandRunner, 'getWinePath'>
   launcher: Pick<Launcher, 'setupWineEnvVars' | 'verifyWinePrefix'>
@@ -39,93 +33,19 @@ async function getDefaultSavePath(
     Runner,
     () => Promise<string | GOGCloudSavesLocation[]>
   > = {
-    legendary: () => getDefaultLegendarySavePath(deps, appName),
+    legendary: async () => {
+      const path = await legendaryDefaultSavePath(deps, appName)
+      if (typeof path !== 'string') {
+        throw new Error('legendary_default_save_path:bad-reply')
+      }
+      return path
+    },
     gog: () => getDefaultGogSavePaths(deps, appName, alreadyDefinedGogSaves),
     nile: () => Promise.resolve(''),
     sideload: () => Promise.resolve(''),
     steam: () => Promise.resolve('')
   }
   return defaultSavePath[runner]()
-}
-
-async function getDefaultLegendarySavePath(
-  deps: SaveSyncDeps,
-  appName: string
-): Promise<string> {
-  const game = deps.managers.library['legendary'].getGame(appName)
-  const { save_folder, save_path } = game.getGameInfo()
-  logInfo(
-    ['Computing save path for save folder', save_folder],
-    LogPrefix.Legendary
-  )
-  if (save_path) {
-    logDebug(
-      ['Legendary has a save path stored, discarding it:', save_path],
-      LogPrefix.Legendary
-    )
-    // FIXME: This isn't really that safe
-    try {
-      const installedJsonLoc = deriveLegendaryPaths(
-        deps.paths
-      ).legendaryInstalled
-      const installedJsonData = JSON.parse(
-        readFileSync(installedJsonLoc, 'utf-8')
-      )
-      installedJsonData[appName].save_path = null
-      writeFileSync(
-        installedJsonLoc,
-        JSON.stringify(installedJsonData, undefined, '  ')
-      )
-    } catch (e) {
-      logError(['Failed to discard save path:', e], LogPrefix.Legendary)
-      return save_path
-    }
-  }
-
-  if (!game.isNative()) {
-    await deps.launcher.verifyWinePrefix(await game.getSettings())
-  }
-
-  logInfo(['Computing default save path for', appName], LogPrefix.Legendary)
-  await deps.managers.library['legendary'].runRunnerCommand(
-    {
-      subcommand: 'sync-saves',
-      appName: LegendaryAppName.parse(appName),
-      '--skip-upload': true,
-      '--skip-download': true,
-      '--accept-path': true
-    },
-    {
-      abortId: appName + '-savePath',
-      logMessagePrefix: 'Getting default save path',
-      env: game.isNative()
-        ? {}
-        : await deps.launcher.setupWineEnvVars(await game.getSettings())
-    }
-  )
-
-  // `sync-saves --accept-path` above rewrites `save_path` into `installed.json` on DISK, but
-  // `getGameInfo` merges install fields from the module-scope `installedGames` map, which is
-  // only rebuilt by `refreshInstalled()` -- so without an explicit refresh here, the readback
-  // below can return a stale (or absent) value even though the fresh one is already on disk
-  // (measured desk + live by quick task 260912-qop). `sidecar/installedJsonWatcher.ts`'s
-  // 500ms debounce cannot substitute for this call: live evidence shows its `refreshLibrary`
-  // push landing AFTER the "Unable to compute default save path" error, so it loses the race
-  // for this, the very first read. Do not remove or weaken the watcher -- it still correctly
-  // heals the map for subsequent reads; it simply cannot win this particular one.
-  deps.managers.library['legendary'].refreshInstalled()
-  const { save_path: new_save_path } = deps.managers.library[
-    'legendary'
-  ].getGameInfo(appName, true)!
-  if (!new_save_path) {
-    logError(
-      ['Unable to compute default save path for', appName],
-      LogPrefix.Legendary
-    )
-    return ''
-  }
-  logInfo(['Computed save path:', new_save_path], LogPrefix.Legendary)
-  return new_save_path
 }
 
 async function getDefaultGogSavePaths(

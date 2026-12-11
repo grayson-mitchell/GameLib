@@ -197,6 +197,7 @@ jobs:
       # of silently stubbing a stale name -- and the step fails loudly if the entry disappears
       # altogether, rather than becoming a quiet no-op.
       - name: Placeholder for externalBin (existence precondition only)
+        if: always()
         shell: bash
         working-directory: src-tauri
         run: |
@@ -223,11 +224,12 @@ jobs:
           ' "$triple"
       # Phase 72 D-14: hard compile check of every target, so a Linux-only cfg break is reported apart from a test failure.
       - name: cargo check (Tauri shell crate, Linux leg only)
-        if: runner.os == 'Linux'
+        if: always() && runner.os == 'Linux'
         shell: bash
         working-directory: src-tauri
         run: cargo check --all-targets
       - name: cargo test (Tauri shell crate)
+        if: always()
         shell: bash
         working-directory: src-tauri
         run: cargo test --bin gamelib-shell
@@ -249,13 +251,13 @@ jobs:
       #
       # The ratchet fails on a rise AND on a fall (lower the ceiling in the same commit).
       - name: Install pinned clippy toolchain
-        if: runner.os != 'Linux'
+        if: always() && runner.os != 'Linux'
         uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.99.1
           components: clippy
       - name: cargo clippy ratchet (shrink-only, per-platform baseline)
-        if: runner.os != 'Linux'
+        if: always() && runner.os != 'Linux'
         shell: bash
         working-directory: src-tauri
         run: |

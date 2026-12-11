@@ -180,6 +180,26 @@ its own commit. Each todo is closed when its change lands.
   leaves no TS or registration for the modules it ported, except the D-12 shims (and, at the end of
   92, the `ManagerHooks` channel that 92.1 deletes).
 
+### Re-split at plan time (2026-12-11)
+*Added by the 92 planner's PHASE SPLIT RECOMMENDED and the operator's answers. Supersedes the
+phase numbering in D-01..D-19: wherever those say "92.1" for Amazon, sideload,
+`storeManagerCommon` or the `ManagerHooks` deletion, read **92.2**.*
+- **D-20:** **92 = GOG Rust side (about 22 plans, GOG TS stays deployed, ends green on three-OS
+  CI); 92.1 = GOG cut-over and TS deletion (about 13 plans); 92.2 = Amazon, sideload,
+  `storeManagerCommon`, `ManagerHooks` deletion and the one operator gate.** The GOG TS is 6,171
+  lines, about 36 plans in one set. The gate file is `92.2-HUMAN-UAT.md`, still written in 92's first
+  wave (D-02). STO-03 traceability and Phase 93's dependency move to 92.2. 92 is planned in chunks.
+- **D-21:** Only the GOG-only channels go native in 92.1 (`authGOG`, `logoutGOG`, `syncGOGSaves`,
+  `getGOGLinuxInstallersLangs`, `getGogdlVersion`, `get/setPrivateBranchPassword`,
+  `getGogDiscounts`). Cross-runner channels stay sidecar-owned behind a thin scheduled GOG router
+  until 92.2 (91 D-22 precedent).
+- **D-22:** The generic sign-in probe (`signInProbe/pass.ts`, `verdict.ts`, `outcomes.ts`,
+  `sessionEpoch.ts`) ports in 92.2 with the last runner. GOG sign-in state becomes Rust-owned with a
+  one-way frame and a resolver op.
+- **D-08 note:** quick 261206-ta1 already dropped the `discordRPC` key from the type and schemas; 92
+  owes only the gate test and the recorded decision. D-11 and the GOG winepath todo are already
+  closed at HEAD, so they are parity cases; only D-09 and D-10 are deliberate deltas.
+
 ### Claude's Discretion
 - The crate layout: `gamelib-gog` and `gamelib-nile` (+cli) crates, or one runner crate per store
   as the `82-STATE-OWNERSHIP.md` rows name them, following the `gamelib-legendary` shape from 91;

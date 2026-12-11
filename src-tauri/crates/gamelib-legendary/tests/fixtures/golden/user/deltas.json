@@ -1,0 +1,3 @@
+{
+  "legendary-login-empty-code-answers-failed": "The TS parsed the exchange code with NonEmptyString before its try block, so an empty code rejected login with the zod issue list as JSON text (golden user--login--empty-code has threw set and no log line) and the TS handler turned that rejection into an error. Rust refuses the empty code before any runner call and answers { status: failed, data: null } after one log line, `Failed to login with Legendary: empty authorization code`, so the sign-in handler never sees a rejection it cannot word. The runner is not called either way."
+}

@@ -11,10 +11,21 @@
 //! User-Agent's version put where the golden has `<VERSION>`), the log lines, the cache stores' writes and the library
 //! state, and the other facets (runner calls, Rust invocations, store writes and renderer messages) are empty.
 //!
-//! `golden/extra/deltas.json` names the one difference (Prohibition 1): where the TS logged, or threw, an axios or
+//! `golden/extra/deltas.json` names the differences. Two cases replay under the rules of
+//! `legendary-sdl-content-type-is-compared-exactly-and-an-empty-language-leaves-a-blank-url-segment` (91.1-21): the SDL
+//! document served as `application/json; charset=utf-8` answers its list (the TS answered `[]` and logged an info line),
+//! and a profile with no stored language asks for `en-US` where the TS put an empty segment in the URL (the recorded
+//! exchange is served for the `en-US` request, and the request compared is the golden's with the segment put in).
+//!
+//! The first delta (Prohibition 1): where the TS logged, or threw, an axios or
 //! JavaScript error object, Rust logs the same prefix and a fixed failure CATEGORY in place of the error text and the op
 //! answers `<op>:failed`. The replay maps each golden error text to its category, so the delta is proved sound and the
 //! category is compared rather than skipped.
+//!
+//! The GraphQL requests replay under the rules of `legendary-extra-info-graphql-query-interpolates-the-namespace-as-text`
+//! (91.1-23): the TS pasted the namespace into the query text, the op sends it as the variable `$ns`. The golden's body is
+//! put into that shape before it is compared ([`variable_form`]), and the recorded exchange is served for the op's request by
+//! putting the TS body back ([`ts_form`]), so the namespace is still compared and a request that differs in anything else fails.
 //!
 //! The count constant below equals the cases on disk and the committed manifest, so editing the JSON alone cannot lower
 //! the bar, and each comparison is proved able to fail by editing a copy of a case (82 D-05).
@@ -27,7 +38,8 @@ use gamelib_core::clock::SystemClock;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform as EnginePlatform};
 use gamelib_engine::fetch::{
-    DownloadOutcome, Fetch, FetchError, FetchFuture, FetchRequest, FetchResponse, Progress, Replay,
+    user_agent, DownloadOutcome, Fetch, FetchError, FetchFuture, FetchRequest, FetchResponse,
+    Progress, Replay,
 };
 use gamelib_info::cache_view::{js_date_string, CacheView};
 use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
@@ -50,6 +62,54 @@ use serde_json::{json, Value};
 use tokio_util::sync::CancellationToken;
 
 const SLICE: &str = "extra";
+/// Where the store-content requests go (`legendary-extra-store-content-sends-the-gamelib-agent`).
+const STORE_CONTENT_HOST: &str = "https://store-content.ak.epicgames.com/";
+/// The SDL document served as `application/json; charset=utf-8`: the TS answered `[]` (it compared the whole header), the op
+/// answers the list its body holds (`legendary-sdl-content-type-is-compared-exactly-and-an-empty-language-leaves-a-blank-url-segment`).
+const CHARSET_CASE: &str = "extra--getGameSdl--json-with-a-charset-is-not-application-json";
+/// The entry of that body, `{"a":{"name":"A","description":"a","tags":[]}}`.
+fn charset_answer() -> Value {
+    json!([{ "name": "A", "description": "a", "tags": [] }])
+}
+/// The profile with no stored language: the TS asked `.../api//content/...`, the op asks for `en-US` (the same todo).
+const NO_LANGUAGE_CASE: &str =
+    "extra--getExtraInfo--no-language-configured-leaves-an-empty-path-segment";
+const EMPTY_SEGMENT: &str = "/api//content/";
+const EN_US_SEGMENT: &str = "/api/en-US/content/";
+/// The delta of the namespace (`legendary-extra-info-graphql-query-interpolates-the-namespace-as-text`): the operation line the
+/// op's queries open with, where the TS text opened with a bare `{`.
+const VARIABLE_HEAD: &str = "query ($ns: String!) {";
+const GRAPHQL_URL: &str = "https://launcher.store.epicgames.com/graphql";
+
+/// The TS body of a GraphQL request (`{"query": "<text with "<ns>" pasted in>"}`) in the op's shape: the namespace put back as
+/// the variable `$ns` and sent in `variables`. `None` for a body that is not one of the two TS queries.
+fn variable_form(ts_body: &str) -> Option<String> {
+    let body: Value = serde_json::from_str(ts_body).ok()?;
+    let query = body["query"].as_str()?;
+    let rest = query.strip_prefix('{')?;
+    let namespace = ["namespace: \"", "sandboxId: \""]
+        .iter()
+        .find_map(|marker| {
+            let from = query.find(marker)? + marker.len();
+            Some(query[from..].split('"').next()?.to_string())
+        })?;
+    let rest = rest.replacen(&format!("\"{namespace}\""), "$ns", 1);
+    Some(
+        json!({ "query": format!("{VARIABLE_HEAD}{rest}"), "variables": { "ns": namespace } })
+            .to_string(),
+    )
+}
+
+/// The op's GraphQL body in the TS shape, the inverse of [`variable_form`]: the recorded exchange is pinned to the TS body byte
+/// for byte, so the replay serves it for the op's request through this.
+fn ts_form(op_body: &str) -> Option<String> {
+    let body: Value = serde_json::from_str(op_body).ok()?;
+    let namespace = body["variables"]["ns"].as_str()?;
+    let rest = body["query"].as_str()?.strip_prefix(VARIABLE_HEAD)?;
+    let query = format!("{{{}", rest.replacen("$ns", &format!("\"{namespace}\""), 1));
+    Some(json!({ "query": query }).to_string())
+}
+
 /// The cases the committed `MANIFEST.json` counts (the TS oracle holds the same constant).
 const EXTRA_FLOOR: usize = 27;
 /// The app version the capture recorded in the GameLib User-Agent (`GameLib/0.11.0 (+...)`), put where the golden has
@@ -84,6 +144,9 @@ impl LaunchLogSink for Recorder {
 struct Recording {
     inner: Replay,
     seen: Mutex<Vec<Value>>,
+    /// `(asked, recorded)`: a request whose URL holds `asked` is served the exchange recorded under `recorded` in its
+    /// place (the `en-US` rule: the TS recorded the empty language segment).
+    serves_as: Option<(&'static str, &'static str)>,
 }
 
 impl Fetch for Recording {
@@ -102,6 +165,25 @@ impl Fetch for Recording {
             entry["body"] = json!(String::from_utf8_lossy(body));
         }
         self.seen.lock().unwrap().push(entry);
+        let mut req = req;
+        if let Some((asked, recorded)) = self.serves_as {
+            req.url = req.url.replace(asked, recorded);
+        }
+        if req.url.starts_with(STORE_CONTENT_HOST) {
+            // The User-Agent delta: the recorded exchange pins the TS request, which carried none.
+            req.headers
+                .retain(|(name, _)| !name.eq_ignore_ascii_case("user-agent"));
+        }
+        if req.url == GRAPHQL_URL {
+            // The namespace delta: the recorded exchange holds the TS body.
+            if let Some(ts) = req
+                .body
+                .as_deref()
+                .and_then(|b| ts_form(&String::from_utf8_lossy(b)))
+            {
+                req.body = Some(ts.into_bytes());
+            }
+        }
         self.inner.get(req)
     }
 
@@ -225,6 +307,7 @@ fn build_rig(id: &str, golden: &Value) -> Rig {
     let fetch = Arc::new(Recording {
         inner: Replay::from_case(&recorded).unwrap_or_else(|e| panic!("{id}: {e}")),
         seen: Mutex::new(Vec::new()),
+        serves_as: (id == NO_LANGUAGE_CASE).then_some((EN_US_SEGMENT, EMPTY_SEGMENT)),
     });
     let (home, root, ctx, recorder) = assemble(
         golden["seed"].as_str(),
@@ -428,7 +511,11 @@ fn replay_case(id: &str, golden: &Value) -> Result<(), String> {
         })?;
     } else {
         // A call with no result is the TS's `undefined`.
-        let want = call.get("result").cloned().unwrap_or(Value::Null);
+        let want = if id == CHARSET_CASE {
+            charset_answer()
+        } else {
+            call.get("result").cloned().unwrap_or(Value::Null)
+        };
         check(answer == Ok(want.clone()), || {
             format!("the call answered {answer:?}, golden {want}")
         })?;
@@ -439,7 +526,31 @@ fn replay_case(id: &str, golden: &Value) -> Result<(), String> {
         .as_array()
         .ok_or("no requests")?
         .iter()
-        .map(normal_request)
+        .map(|request| {
+            let mut request = normal_request(request);
+            if request["url"] == GRAPHQL_URL {
+                // The namespace delta: the op sends the namespace as a variable.
+                // A body that is not one of the two TS queries stays as it is, and so fails the comparison.
+                if let Some(op) = request["body"].as_str().and_then(variable_form) {
+                    request["body"] = json!(op);
+                }
+            }
+            if request["url"]
+                .as_str()
+                .is_some_and(|url| url.starts_with(STORE_CONTENT_HOST))
+            {
+                // The User-Agent delta: the golden's store-content request carries none, the op's carries the GameLib one.
+                request["headers"]["user-agent"] = json!(user_agent(VERSION));
+            }
+            if id == NO_LANGUAGE_CASE {
+                let url = request["url"]
+                    .as_str()
+                    .unwrap_or("")
+                    .replace(EMPTY_SEGMENT, EN_US_SEGMENT);
+                request["url"] = json!(url);
+            }
+            request
+        })
         .collect();
     let got_requests: Vec<Value> = rig
         .fetch
@@ -456,7 +567,20 @@ fn replay_case(id: &str, golden: &Value) -> Result<(), String> {
     rig.fetch.inner.finish()?;
 
     // The log lines, in order, with the delta applied; none names a path or a URL (Prohibition 1).
-    let want_logs = golden["logs"].as_array().ok_or("no logs")?;
+    let mut want_logs = golden["logs"].as_array().ok_or("no logs")?.clone();
+    if id == CHARSET_CASE {
+        // The op found the data, so it logs no "No Selective Download data found" line.
+        let dropped = want_logs.pop();
+        check(
+            dropped.is_some_and(|l| {
+                l["text"]
+                    .as_str()
+                    .is_some_and(|t| t.starts_with("No Selective Download data found"))
+            }),
+            || "the golden's last line is not the one the op no longer logs".to_string(),
+        )?;
+    }
+    let want_logs = &want_logs;
     let got_logs = rig.recorder.lines.lock().unwrap().clone();
     check(want_logs.len() == got_logs.len(), || {
         format!(
@@ -770,9 +894,9 @@ fn a_planted_mismatch_in_the_other_branches_fails_the_replay() {
         ),
         (
             "extra--getGameSdl--json-with-a-charset-is-not-application-json",
-            "the info line",
-            vec!["logs", "0", "text"],
-            json!("No SDL"),
+            "the request",
+            vec!["requests", "0", "url"],
+            json!("https://heroic.legendary.gl/v1/sdl/other.json"),
         ),
         (
             "extra--getGameSdl--failure-answers-empty-after-a-warning",
@@ -833,12 +957,78 @@ fn deltas_names_the_one_difference() {
     let text = std::fs::read_to_string(golden_dir(SLICE).join("deltas.json")).unwrap();
     let deltas: Value = serde_json::from_str(&text).unwrap();
     let keys: Vec<&String> = deltas.as_object().unwrap().keys().collect();
-    assert_eq!(keys, ["legendary-log-fixed-text"]);
+    assert_eq!(
+        keys,
+        [
+            "legendary-extra-info-graphql-query-interpolates-the-namespace-as-text",
+            "legendary-extra-info-requests-time-out",
+            "legendary-extra-non-string-slug-is-no-slug",
+            "legendary-extra-slug-is-encoded-per-segment",
+            "legendary-extra-store-content-sends-the-gamelib-agent",
+            "legendary-log-fixed-text",
+            "legendary-sdl-content-type-is-compared-exactly-and-an-empty-language-leaves-a-blank-url-segment"
+        ]
+    );
+    let graphql = deltas
+        .get("legendary-extra-info-graphql-query-interpolates-the-namespace-as-text")
+        .and_then(Value::as_str)
+        .unwrap();
+    assert!(graphql.contains("$ns") && graphql.contains("variables"));
+    let sdl = deltas
+        .get("legendary-sdl-content-type-is-compared-exactly-and-an-empty-language-leaves-a-blank-url-segment")
+        .and_then(Value::as_str)
+        .unwrap();
+    for case in [CHARSET_CASE, NO_LANGUAGE_CASE] {
+        let name = case.strip_prefix("extra--").unwrap();
+        assert!(sdl.contains(name), "the delta does not name {name}");
+    }
     assert!(deltas
         .as_object()
         .unwrap()
         .values()
         .all(|v| v.as_str().is_some_and(|t| t.len() > 80)));
+}
+
+/// The namespace delta is sound: each recorded GraphQL body goes to the op's shape and back to the recorded bytes, the op's
+/// shape holds the namespace only as the variable, and a golden whose namespace is changed fails the replay (the namespace is
+/// compared, not skipped).
+#[test]
+fn the_namespace_delta_round_trips_and_a_changed_namespace_fails_the_replay() {
+    let mut seen = 0;
+    for (id, golden) in golden_cases(SLICE) {
+        for request in golden["requests"].as_array().into_iter().flatten() {
+            if request["url"] != GRAPHQL_URL {
+                continue;
+            }
+            let ts = request["body"].as_str().unwrap();
+            let op =
+                variable_form(ts).expect("a recorded GraphQL body is one of the two TS queries");
+            assert_eq!(
+                ts_form(&op).as_deref(),
+                Some(ts),
+                "{id}: the body does not round trip"
+            );
+            let op: Value = serde_json::from_str(&op).unwrap();
+            let namespace = op["variables"]["ns"].as_str().unwrap();
+            assert!(
+                !namespace.is_empty() && !op["query"].as_str().unwrap().contains(namespace),
+                "{id}"
+            );
+            seen += 1;
+        }
+    }
+    assert!(seen >= 14, "{seen} recorded GraphQL requests");
+    // A hand-made body: the inverse puts a namespace holding a quote back as the TS pasted it, and a body of another shape is none.
+    assert_eq!(variable_form("{\"query\":\"nothing\"}"), None);
+    assert_eq!(ts_form("{\"query\":\"{ }\"}"), None);
+    // The namespace of the tracer's slug request, changed in the golden: the replay sees the difference.
+    let golden = golden_named(TRACER);
+    assert_eq!(replay_case(TRACER, &golden), Ok(()));
+    let mut edited = golden.clone();
+    let body = edited["requests"][0]["body"].as_str().unwrap().to_string();
+    assert!(body.contains("\\\"fn\\\""), "{body}");
+    edited["requests"][0]["body"] = json!(body.replacen("\\\"fn\\\"", "\\\"other\\\"", 1));
+    assert!(replay_case(TRACER, &edited).is_err());
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -887,10 +1077,15 @@ impl StubFetch {
 
 impl Fetch for StubFetch {
     fn get(&self, req: FetchRequest) -> FetchFuture<'_, Result<FetchResponse, FetchError>> {
-        self.seen
-            .lock()
-            .unwrap()
-            .push(json!({ "url": req.url, "method": req.method.as_str() }));
+        self.seen.lock().unwrap().push(json!({
+            "url": req.url,
+            "method": req.method.as_str(),
+            "headers": req
+                .headers
+                .iter()
+                .map(|(k, v)| (k.to_ascii_lowercase(), json!(v)))
+                .collect::<serde_json::Map<String, Value>>(),
+        }));
         let next = self.answers.lock().unwrap().pop_front();
         Box::pin(async move {
             match next {
@@ -1054,9 +1249,9 @@ fn an_override_answer_is_returned_as_it_is_and_stored_only_when_truthy() {
 }
 
 #[test]
-fn extra_info_reads_a_number_slug_a_non_array_page_list_and_the_sandbox() {
+fn extra_info_reads_a_non_array_page_list_and_the_sandbox() {
     let slug_answer = r#"{"data":{"Catalog":{"catalogNs":{"mappings":[
-        {"pageType":"other","pageSlug":"no"},{"pageType":"productHome","pageSlug":7}]}}}}"#;
+        {"pageType":"other","pageSlug":"no"},{"pageType":"productHome","pageSlug":"oracle-slug"}]}}}}"#;
     // `pages` is an object: it has no `find`, so the API page is a `TypeError`.
     let page_answer = r#"{"pages":{}}"#;
     let sandbox_answer = r#"{"data":{"Product":{"sandbox":{"configuration":[{"configs":{
@@ -1076,13 +1271,13 @@ fn extra_info_reads_a_number_slug_a_non_array_page_list_and_the_sandbox() {
         Ok(json!({
             "about": { "description": "short", "shortDescription": "" },
             "reqs": [{ "title": "OS" }],
-            "storeUrl": "https://www.epicgames.com/store/product/7"
+            "storeUrl": "https://www.epicgames.com/store/product/oracle-slug"
         }))
     );
-    // The slug `7` is the JavaScript text of the number; the language is empty (none stored).
+    // None stored is `en-US`, not an empty segment.
     assert_eq!(
         fetch.urls()[1],
-        "https://store-content.ak.epicgames.com/api//content/products/7"
+        "https://store-content.ak.epicgames.com/api/en-US/content/products/oracle-slug"
     );
     assert_eq!(
         lines(&recorder),
@@ -1102,6 +1297,150 @@ fn extra_info_reads_a_number_slug_a_non_array_page_list_and_the_sandbox() {
     );
     assert_eq!(again, answer);
     assert_eq!(fetch.urls().len(), 3);
+}
+
+/// An answer that is an empty product page for the store-content request and an empty sandbox for the GraphQL one.
+const BOTH_EMPTY: &str = r#"{"pages":[],"data":{"Product":{"sandbox":{"configuration":[]}}}}"#;
+
+/// Runs `legendary_extra_info` where the slug query answers `slug_json` as the `pageSlug`, the product page has no
+/// `productHome` page and the sandbox has no configuration; the URLs asked and the log lines.
+fn extra_info_for_slug(slug_json: &str) -> (Vec<String>, Vec<(Level, String)>) {
+    let slug_answer = format!(
+        r#"{{"data":{{"Catalog":{{"catalogNs":{{"mappings":[{{"pageType":"productHome","pageSlug":{slug_json}}}]}}}}}}}}"#
+    );
+    let (_home, ctx, fetch, recorder) = stub_rig(vec![
+        (200, "application/json", &slug_answer),
+        (200, "application/json", BOTH_EMPTY),
+        (200, "application/json", BOTH_EMPTY),
+    ]);
+    let _ = dispatch_sync(
+        "legendary_extra_info",
+        &[json!({ "appName": APP_NAME })],
+        &ctx,
+    );
+    (fetch.urls(), lines(&recorder))
+}
+
+const STORE_CONTENT: &str = "https://store-content.ak.epicgames.com/api/en-US/content/products/";
+
+/// D-52a (`legendary-extra-slug-is-encoded-per-segment`): the slug reaches the store-content URL percent-encoded per
+/// path segment, an edition slug keeps its slash, and an already-encoded slug is encoded again.
+#[test]
+fn the_store_content_url_carries_the_slug_encoded_per_path_segment() {
+    for (slug, path) in [
+        ("my game", "my%20game"),
+        ("game/edition", "game/edition"),
+        ("a?b#c", "a%3Fb%23c"),
+        ("a%20b", "a%2520b"),
+        ("caf\u{e9}", "caf%C3%A9"),
+    ] {
+        let (urls, _) = extra_info_for_slug(&serde_json::to_string(slug).unwrap());
+        assert_eq!(urls[1], format!("{STORE_CONTENT}{path}"), "{slug:?}");
+    }
+}
+
+/// D-52a: a slug with an empty, `.` or `..` segment makes no store-content request, logs once, and the op carries on
+/// to the sandbox query as it does for a product page that has no page.
+#[test]
+fn a_slug_that_would_change_the_url_shape_makes_no_store_content_request() {
+    for slug in ["../x", "a//b", ".", "..", "a/./b", "/a", "a/", ""] {
+        let (urls, log) = extra_info_for_slug(&serde_json::to_string(slug).unwrap());
+        assert!(
+            urls.iter().all(|url| !url.contains("store-content")),
+            "{slug:?}: {urls:?}"
+        );
+        assert_eq!(
+            urls.len(),
+            2,
+            "{slug:?}: the slug query and the sandbox query: {urls:?}"
+        );
+        let refused = log
+            .iter()
+            .filter(|(level, text)| {
+                *level == Level::Error
+                    && text == "Failed to get info from Epic API: unexpected-shape"
+            })
+            .count();
+        assert_eq!(refused, 1, "{slug:?}: {log:?}");
+    }
+}
+
+/// D-52a (`legendary-extra-non-string-slug-is-no-slug`): a `pageSlug` that is not a JSON string (a number, object,
+/// array, bool or null) is not printed as its JavaScript text. It counts as no slug: no store-content request, one
+/// fixed log line, and the sandbox query answers with the title's own slug in `storeUrl`.
+#[test]
+fn a_page_slug_that_is_not_text_is_no_slug_and_makes_no_store_content_request() {
+    for slug_json in ["42", "{}", "[1]", "[]", "true", "null"] {
+        let (urls, log) = extra_info_for_slug(slug_json);
+        assert!(
+            urls.iter().all(|url| !url.contains("store-content")),
+            "{slug_json}: {urls:?}"
+        );
+        assert_eq!(
+            urls.len(),
+            2,
+            "{slug_json}: the slug query and the sandbox query: {urls:?}"
+        );
+        let logged = log
+            .iter()
+            .filter(|(level, text)| *level == Level::Error && text == "unexpected-shape")
+            .count();
+        assert_eq!(logged, 1, "{slug_json}: {log:?}");
+        assert!(
+            log.iter()
+                .all(|(_, text)| !text.contains(slug_json) || text == "unexpected-shape"),
+            "{slug_json}: {log:?}"
+        );
+    }
+    // A mapping with no `pageSlug` at all is the same.
+    let (urls, _) = {
+        let answer =
+            r#"{"data":{"Catalog":{"catalogNs":{"mappings":[{"pageType":"productHome"}]}}}}"#;
+        let (_home, ctx, fetch, recorder) = stub_rig(vec![
+            (200, "application/json", answer),
+            (200, "application/json", BOTH_EMPTY),
+        ]);
+        let _ = dispatch_sync(
+            "legendary_extra_info",
+            &[json!({ "appName": APP_NAME })],
+            &ctx,
+        );
+        (fetch.urls(), lines(&recorder))
+    };
+    assert!(
+        urls.iter().all(|url| !url.contains("store-content")),
+        "{urls:?}"
+    );
+}
+
+/// D-54 (`legendary-extra-store-content-sends-the-gamelib-agent`): the store-content GET carries the GameLib User-Agent,
+/// the same value the other Epic GETs send.
+#[test]
+fn the_store_content_request_carries_the_gamelib_user_agent() {
+    let (_home, ctx, fetch, _recorder) = stub_rig(vec![
+        (
+            200,
+            "application/json",
+            r#"{"data":{"Catalog":{"catalogNs":{"mappings":[{"pageType":"productHome","pageSlug":"oracle-slug"}]}}}}"#,
+        ),
+        (200, "application/json", BOTH_EMPTY),
+        (200, "application/json", BOTH_EMPTY),
+    ]);
+    let _ = dispatch_sync(
+        "legendary_extra_info",
+        &[json!({ "appName": APP_NAME })],
+        &ctx,
+    );
+    let seen = fetch.seen.lock().unwrap().clone();
+    let store_content = seen
+        .iter()
+        .find(|r| r["url"].as_str().unwrap().starts_with(STORE_CONTENT_HOST))
+        .expect("a store-content request");
+    assert_eq!(
+        store_content["headers"]["user-agent"],
+        json!(user_agent(VERSION))
+    );
+    assert!(user_agent(VERSION).starts_with("GameLib/"));
 }
 
 #[test]
@@ -1244,7 +1583,7 @@ fn a_falsy_cached_value_is_not_served() {
     // The title's own slug ("Oracle Quest" without a mapping), and the release date cut at 19 UTF-16 units.
     assert_eq!(
         fetch.urls()[1],
-        "https://store-content.ak.epicgames.com/api//content/products/oracle-quest"
+        "https://store-content.ak.epicgames.com/api/en-US/content/products/oracle-quest"
     );
     assert_eq!(answer["releaseDate"], "2020-01-02T03:04:05");
     assert_eq!(answer["about"], json!({ "description": "fresh" }));

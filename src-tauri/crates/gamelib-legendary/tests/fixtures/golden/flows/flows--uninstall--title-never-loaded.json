@@ -1,0 +1,97 @@
+{
+  "case": "flows--uninstall--title-never-loaded",
+  "flow": "uninstall",
+  "seed": "game-installed-no-metadata",
+  "platform": "mac",
+  "input": {
+    "settings": {},
+    "installInfoCached": false,
+    "setupFiles": {},
+    "runnerScript": [
+      {
+        "subcommand": "uninstall",
+        "fragment": "recorded",
+        "transcript": "uninstall-capture-title"
+      }
+    ],
+    "spawnScript": [],
+    "processScript": []
+  },
+  "files": {
+    "third-party-installed.json": null
+  },
+  "calls": [
+    {
+      "call": "uninstall()",
+      "threw": "TypeError: Cannot set properties of undefined (setting 'is_installed')"
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "uninstall",
+        "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        "-y"
+      ],
+      "runner": {
+        "name": "legendary",
+        "logPrefix": "Legendary",
+        "bin": "<RUNNER_BIN>",
+        "dir": "<RUNNER_DIR>"
+      },
+      "env": {
+        "LEGENDARY_CONFIG_PATH": "<CONFIG>"
+      },
+      "abortId": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+      "logMessagePrefix": "Uninstalling a65a0afe57db4cd1ae1d3f38e5c536a2",
+      "logWriters": [],
+      "observes": false
+    }
+  ],
+  "rustInvocations": [],
+  "spawnCalls": [],
+  "processCalls": [],
+  "storeWrites": [],
+  "frontend": [],
+  "bus": [],
+  "logs": [
+    {
+      "level": "warning",
+      "prefix": "Legendary",
+      "text": "Requested game a65a0afe57db4cd1ae1d3f38e5c536a2 was not found in library"
+    },
+    {
+      "level": "error",
+      "prefix": "Legendary",
+      "text": "Could not get game info for a65a0afe57db4cd1ae1d3f38e5c536a2, returning empty object. Something is probably gonna go wrong soon"
+    }
+  ],
+  "state": {
+    "library": [],
+    "installedGames": [
+      [
+        "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        {
+          "app_name": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "base_urls": [],
+          "can_run_offline": true,
+          "egl_guid": "a65a0afe57db4cd1ae1d3f38e5c536a2-egl-guid",
+          "executable": "Game.exe",
+          "install_path": "/Games/Oracle/a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "install_size": 123456789,
+          "install_tags": [],
+          "is_dlc": false,
+          "launch_parameters": "",
+          "needs_verification": false,
+          "platform": "Windows",
+          "prereq_info": null,
+          "requires_ot": false,
+          "save_path": null,
+          "title": "Our Free World Demo",
+          "version": "1.0.0"
+        }
+      ]
+    ],
+    "allGames": []
+  }
+}

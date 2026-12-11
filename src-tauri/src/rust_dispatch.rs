@@ -390,6 +390,75 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::LaunchRunnerCall => launch_dispatch::rpc_launch_runner_call(args),
         RustInvokeChannel::LegendaryInstall => legendary_dispatch::rpc_legendary_install(args),
         RustInvokeChannel::LegendaryUpdate => legendary_dispatch::rpc_legendary_update(args),
+        RustInvokeChannel::LegendaryLogout => legendary_dispatch::rpc_legendary_logout(args),
+        RustInvokeChannel::LegendaryLogin => legendary_dispatch::rpc_legendary_login(args),
+        RustInvokeChannel::LegendaryProbe => legendary_dispatch::rpc_legendary_probe(args),
+        RustInvokeChannel::LegendaryIsLoggedIn => {
+            legendary_dispatch::rpc_legendary_is_logged_in(args)
+        }
+        RustInvokeChannel::LegendaryLibrarySnapshot => {
+            legendary_dispatch::rpc_legendary_library_snapshot(args)
+        }
+        RustInvokeChannel::LegendaryGamesList => {
+            legendary_dispatch::rpc_legendary_op("legendary_games_list", args)
+        }
+        RustInvokeChannel::LegendaryRepair => {
+            legendary_dispatch::rpc_legendary_op("legendary_repair", args)
+        }
+        RustInvokeChannel::LegendaryUninstall => {
+            legendary_dispatch::rpc_legendary_op("legendary_uninstall", args)
+        }
+        RustInvokeChannel::LegendaryMoveInstall => {
+            legendary_dispatch::rpc_legendary_op("legendary_move_install", args)
+        }
+        RustInvokeChannel::LegendaryImport => {
+            legendary_dispatch::rpc_legendary_op("legendary_import", args)
+        }
+        RustInvokeChannel::LegendarySyncSaves => {
+            legendary_dispatch::rpc_legendary_op("legendary_sync_saves", args)
+        }
+        RustInvokeChannel::LegendaryChangeInstallPath => {
+            legendary_dispatch::rpc_legendary_op("legendary_change_install_path", args)
+        }
+        RustInvokeChannel::LegendaryDefaultSavePath => {
+            legendary_dispatch::rpc_legendary_op("legendary_default_save_path", args)
+        }
+        RustInvokeChannel::LegendaryClearCache => {
+            legendary_dispatch::rpc_legendary_op("legendary_clear_cache", args)
+        }
+        RustInvokeChannel::LegendaryCleanup => {
+            legendary_dispatch::rpc_legendary_op("legendary_cleanup", args)
+        }
+        RustInvokeChannel::LegendaryApplyMacArch => {
+            legendary_dispatch::rpc_legendary_op("legendary_apply_mac_arch", args)
+        }
+        RustInvokeChannel::LegendaryForceUninstall => {
+            legendary_dispatch::rpc_legendary_op("legendary_force_uninstall", args)
+        }
+        RustInvokeChannel::LegendaryLibraryInit => {
+            legendary_dispatch::rpc_legendary_op("legendary_library_init", args)
+        }
+        RustInvokeChannel::LegendaryRefresh => {
+            legendary_dispatch::rpc_legendary_op("legendary_refresh", args)
+        }
+        RustInvokeChannel::LegendaryRefreshInstalled => {
+            legendary_dispatch::rpc_legendary_op("legendary_refresh_installed", args)
+        }
+        RustInvokeChannel::LegendaryGameInfo => {
+            legendary_dispatch::rpc_legendary_op("legendary_game_info", args)
+        }
+        RustInvokeChannel::LegendaryGetInstallInfo => {
+            legendary_dispatch::rpc_legendary_op("legendary_get_install_info", args)
+        }
+        RustInvokeChannel::LegendaryListUpdateable => {
+            legendary_dispatch::rpc_legendary_op("legendary_list_updateable", args)
+        }
+        RustInvokeChannel::LegendaryLaunchOptions => {
+            legendary_dispatch::rpc_legendary_op("legendary_launch_options", args)
+        }
+        RustInvokeChannel::LegendaryExtraInfo => {
+            legendary_dispatch::rpc_legendary_op("legendary_extra_info", args)
+        }
         RustInvokeChannel::LaunchRunnerKill => launch_dispatch::rpc_launch_runner_kill(args),
         RustInvokeChannel::LaunchRunnerAbort => launch_dispatch::rpc_launch_runner_abort(args),
         RustInvokeChannel::LaunchWineCommand => launch_dispatch::rpc_launch_wine_command(args),

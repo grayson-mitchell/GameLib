@@ -8,6 +8,10 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
+use gamelib_core::login_window::{
+    CookieRead, LoginCookie, LoginFuture, LoginWindow, LoginWindowError, NavEvent,
+    StorageClearReport, StorageCount,
+};
 use gamelib_core::process::Pipe as CorePipe;
 use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::runner::call_runner::{ExecResult, RunnerCallArgs, RunnerHost};
@@ -15,7 +19,10 @@ use gamelib_launch::runner::stream::OutputSink;
 use gamelib_store::json::{Json, Obj};
 use serde_json::{json, Value};
 
-use crate::ctx::{GameSettingsSource, GameWineSettings, LegendaryCtx, ThirdPartyInstaller};
+use crate::ctx::{
+    GameSettingsSource, GameWineSettings, LegendaryCtx, MacArchProbe, MacArchVerdict,
+    ThirdPartyInstaller,
+};
 use crate::runner::{EpicStatus, LegendaryRunner, SeamFuture};
 
 /// The committed fixtures: `tests/fixtures` of this crate.
@@ -142,14 +149,14 @@ pub fn golden_dir(slice: &str) -> PathBuf {
     fixtures_root().join("golden").join(slice)
 }
 
-/// Every case file of a golden slice, sorted by name (the `MANIFEST.json` is not a case).
+/// Every case file of a golden slice, sorted by name (the `MANIFEST.json` and a slice's `deltas.json` are not cases).
 pub fn golden_cases(slice: &str) -> Vec<(String, Value)> {
     let dir = golden_dir(slice);
     let mut names: Vec<String> = std::fs::read_dir(&dir)
         .unwrap_or_else(|e| panic!("cannot list {}: {e}", dir.display()))
         .filter_map(Result::ok)
         .map(|entry| entry.file_name().to_string_lossy().into_owned())
-        .filter(|name| name.ends_with(".json") && name != "MANIFEST.json")
+        .filter(|name| name.ends_with(".json") && name != "MANIFEST.json" && name != "deltas.json")
         .collect();
     names.sort();
     names
@@ -528,9 +535,14 @@ impl ScriptedRunner {
             ),
         );
         call.insert("observes".into(), json!(args.observe));
-        // Only what the caller set, as the TS records it.
-        if !args.wrappers.is_empty() {
+        // Only what the caller set, as the TS records it. A game launch always passes its wrapper list (an empty
+        // array is still "set"); the store CLIs pass none.
+        let is_game = args.spawn_class == gamelib_launch::runner::call_runner::SpawnClassArg::Game;
+        if is_game || !args.wrappers.is_empty() {
             call.insert("wrappers".into(), json!(args.wrappers));
+        }
+        if is_game {
+            call.insert("spawnClass".into(), json!("game"));
         }
         if args.skip_error_handler {
             call.insert("skipErrorHandler".into(), json!(true));
@@ -850,6 +862,305 @@ impl GameSettingsSource for ScriptedGameSettings {
     }
 }
 
+/// The Mac arch probe seam answered by a script: `app name -> verdict`. An app with no entry is inconclusive (`None`).
+/// Every ask is recorded `(app, install path, executable)`, in order.
+#[derive(Default)]
+pub struct ScriptedMacArchProbe {
+    verdicts: Mutex<HashMap<String, MacArchVerdict>>,
+    asked: Mutex<Vec<(String, String, Option<String>)>>,
+}
+
+impl ScriptedMacArchProbe {
+    pub fn new() -> ScriptedMacArchProbe {
+        ScriptedMacArchProbe::default()
+    }
+
+    /// Answers `verdict` for `app_name`.
+    pub fn with(self, app_name: &str, verdict: MacArchVerdict) -> ScriptedMacArchProbe {
+        locked(&self.verdicts).insert(app_name.to_string(), verdict);
+        self
+    }
+
+    /// What the sweep asked, in order.
+    pub fn asked(&self) -> Vec<(String, String, Option<String>)> {
+        locked(&self.asked).clone()
+    }
+}
+
+impl MacArchProbe for ScriptedMacArchProbe {
+    fn verdict<'a>(
+        &'a self,
+        app_name: &'a str,
+        install_path: &'a str,
+        executable: Option<&'a str>,
+    ) -> SeamFuture<'a, Option<MacArchVerdict>> {
+        locked(&self.asked).push((
+            app_name.to_string(),
+            install_path.to_string(),
+            executable.map(str::to_string),
+        ));
+        let verdict = locked(&self.verdicts).get(app_name).copied();
+        Box::pin(async move { verdict })
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The recording login window (91.1-09): the Rust twin of the oracle's `createRecordingLoginWindowSeam`
+// ---------------------------------------------------------------------------------------------------------
+
+/// A scripted, call-recording [`LoginWindow`], answering from the `input.seam` of a `golden/logout` case:
+/// `{ open?, reads?, clears?, storage?, close? }` (see `loginWindowRig.ts`). Each call is recorded when it is MADE, in the
+/// shape the TS rig recorded (`{ op, label, domain, nth, answer, ... }`), with names and domains only: a cookie value never
+/// leaves the fake. A scripted rejection answers `Err(LoginWindowError("failed"))`, the seam's fixed word (the JS message
+/// is only recorded). A call the script has no answer for answers `failed` too, as the rig rejected it.
+pub struct RecordingLoginWindow {
+    script: Value,
+    calls: Mutex<Vec<Value>>,
+    reads: Mutex<HashMap<String, usize>>,
+    clears: Mutex<HashMap<String, usize>>,
+    timeline: Mutex<Option<Arc<Mutex<Vec<String>>>>>,
+    hang: Mutex<Option<Arc<tokio::sync::Notify>>>,
+}
+
+fn rejection_of(scripted: &Value) -> Option<String> {
+    scripted
+        .get("rejects")
+        .and_then(Value::as_str)
+        .map(str::to_string)
+}
+
+/// The n-th answer of a sequence (a list, or one value), the last one repeating.
+fn nth_of(scripted: Option<&Value>, nth: usize) -> Option<Value> {
+    match scripted? {
+        Value::Array(list) if list.is_empty() => None,
+        Value::Array(list) => Some(list[nth.min(list.len()) - 1].clone()),
+        one => Some(one.clone()),
+    }
+}
+
+impl RecordingLoginWindow {
+    pub fn from_script(script: &Value) -> RecordingLoginWindow {
+        RecordingLoginWindow {
+            script: script.clone(),
+            calls: Mutex::new(Vec::new()),
+            reads: Mutex::new(HashMap::new()),
+            clears: Mutex::new(HashMap::new()),
+            timeline: Mutex::new(None),
+            hang: Mutex::new(None),
+        }
+    }
+
+    /// Also notes each call (`seam.<op>` and the host of a cookie op) on a timeline shared with another recorder, so the order
+    /// of window and runner calls can be compared.
+    pub fn with_timeline(self, timeline: Arc<Mutex<Vec<String>>>) -> RecordingLoginWindow {
+        *locked(&self.timeline) = Some(timeline);
+        self
+    }
+
+    /// Makes every `cookies_for_domain` call record itself, tell `reached` and then never answer.
+    pub fn hanging_on_reads(self, reached: Arc<tokio::sync::Notify>) -> RecordingLoginWindow {
+        *locked(&self.hang) = Some(reached);
+        self
+    }
+
+    /// Every call so far, in order.
+    pub fn calls(&self) -> Vec<Value> {
+        locked(&self.calls).clone()
+    }
+
+    fn note(&self, call: Value, trace: String) {
+        locked(&self.calls).push(call);
+        if let Some(timeline) = locked(&self.timeline).as_ref() {
+            locked(timeline).push(trace);
+        }
+    }
+
+    /// Records `call` with `answer` and settles with `ok`, or with the fixed word when the script rejects or is silent.
+    fn settle<T: Send + 'static>(
+        &self,
+        mut call: Value,
+        trace: String,
+        scripted: Option<Value>,
+        what: &str,
+        present: impl FnOnce(&Value) -> Option<(Value, T)>,
+    ) -> LoginFuture<T> {
+        let outcome: Result<T, LoginWindowError> = match scripted {
+            None => {
+                call["answer"] = json!({ "rejects": format!("unscripted seam call: {what}") });
+                Err(LoginWindowError("failed"))
+            }
+            Some(value) => match rejection_of(&value) {
+                Some(message) => {
+                    call["answer"] = json!({ "rejects": message });
+                    Err(LoginWindowError("failed"))
+                }
+                None => match present(&value) {
+                    Some((answer, ok)) => {
+                        call["answer"] = answer;
+                        Ok(ok)
+                    }
+                    None => {
+                        call["answer"] = json!({ "rejects": format!("malformed script: {what}") });
+                        Err(LoginWindowError("failed"))
+                    }
+                },
+            },
+        };
+        self.note(call, trace);
+        Box::pin(async move { outcome })
+    }
+}
+
+fn storage_count(value: &Value) -> Option<StorageCount> {
+    match value {
+        Value::String(text) if text == "unsupported" => Some(StorageCount::Unsupported),
+        other => other.as_u64().map(StorageCount::Count),
+    }
+}
+
+impl LoginWindow for RecordingLoginWindow {
+    fn open(&self, url: String, visible: bool, user_agent: String) -> LoginFuture<String> {
+        self.settle(
+            json!({ "op": "open", "url": url, "visible": visible, "userAgent": user_agent }),
+            "seam.open".to_string(),
+            self.script.get("open").cloned(),
+            "open",
+            |value| {
+                value
+                    .as_str()
+                    .map(|label| (json!(label), label.to_string()))
+            },
+        )
+    }
+
+    fn cookies(
+        &self,
+        label: String,
+        _host: String,
+        _names: Vec<String>,
+    ) -> LoginFuture<CookieRead> {
+        self.settle(
+            json!({ "op": "cookies", "label": label }),
+            "seam.cookies".to_string(),
+            None,
+            "cookies",
+            |_| None,
+        )
+    }
+
+    fn cookies_for_domain(
+        &self,
+        label: String,
+        domain: String,
+        names: Vec<String>,
+    ) -> LoginFuture<CookieRead> {
+        let nth = {
+            let mut reads = locked(&self.reads);
+            let count = reads.entry(domain.clone()).or_insert(0);
+            *count += 1;
+            *count
+        };
+        let scripted = nth_of(self.script["reads"].get(&domain), nth);
+        let call = json!({
+            "op": "cookiesForDomain", "label": label, "domain": domain, "names": names, "nth": nth
+        });
+        let host = domain.clone();
+        let future = self.settle(
+            call,
+            format!("seam.cookiesForDomain {domain}"),
+            scripted,
+            &format!("cookiesForDomain {domain} #{nth}"),
+            move |value| {
+                let total = value["total"].as_u64()?;
+                let matched = value["matched"].as_u64()?;
+                let cookies: Vec<LoginCookie> = (1..=matched)
+                    .map(|index| LoginCookie {
+                        name: format!("oracle-cookie-{index}"),
+                        domain: Some(format!(".{host}")),
+                        value: "oracle-fake-cookie-value".to_string(),
+                    })
+                    .collect();
+                let listed: Vec<Value> = cookies
+                    .iter()
+                    .map(|c| json!({ "name": c.name, "domain": c.domain }))
+                    .collect();
+                Some((
+                    json!({ "total": total, "matched": listed }),
+                    CookieRead {
+                        total,
+                        matched: cookies,
+                    },
+                ))
+            },
+        );
+        match locked(&self.hang).clone() {
+            Some(reached) => {
+                reached.notify_one();
+                Box::pin(std::future::pending())
+            }
+            None => future,
+        }
+    }
+
+    fn take_events(&self, label: String) -> LoginFuture<Vec<NavEvent>> {
+        self.settle(
+            json!({ "op": "takeEvents", "label": label }),
+            "seam.takeEvents".to_string(),
+            None,
+            "takeEvents",
+            |_| None,
+        )
+    }
+
+    fn close(&self, label: String) -> LoginFuture<bool> {
+        self.settle(
+            json!({ "op": "close", "label": label }),
+            "seam.close".to_string(),
+            self.script.get("close").cloned(),
+            "close",
+            |value| value.as_bool().map(|b| (json!(b), b)),
+        )
+    }
+
+    fn clear_cookies(&self, label: String, domain: String) -> LoginFuture<u64> {
+        let nth = {
+            let mut clears = locked(&self.clears);
+            let count = clears.entry(domain.clone()).or_insert(0);
+            *count += 1;
+            *count
+        };
+        let scripted = nth_of(self.script["clears"].get(&domain), nth);
+        self.settle(
+            json!({ "op": "clearCookies", "label": label, "domain": domain, "nth": nth }),
+            format!("seam.clearCookies {domain}"),
+            scripted,
+            &format!("clearCookies {domain} #{nth}"),
+            |value| value.as_u64().map(|n| (json!(n), n)),
+        )
+    }
+
+    fn clear_storage(&self, origin: String, user_agent: String) -> LoginFuture<StorageClearReport> {
+        self.settle(
+            json!({ "op": "clearStorage", "originUrl": origin, "userAgent": user_agent }),
+            "seam.clearStorage".to_string(),
+            self.script.get("storage").cloned(),
+            "clearStorage",
+            |value| {
+                Some((
+                    value.clone(),
+                    StorageClearReport {
+                        local_storage: storage_count(&value["localStorage"])?,
+                        session_storage: storage_count(&value["sessionStorage"])?,
+                        indexed_db: storage_count(&value["indexedDB"])?,
+                        caches: storage_count(&value["caches"])?,
+                        service_workers: storage_count(&value["serviceWorkers"])?,
+                    },
+                ))
+            },
+        )
+    }
+}
+
 /// The in-memory library as the golden `state` records it: the library entries and `allGames` sorted by app name
 /// (their order follows `readdir`), `installedGames` in insertion order. The ordered JSON makes the key order of
 /// every `LegendaryGameInfo` and each number's text part of a comparison.
@@ -880,6 +1191,366 @@ pub fn state_snapshot(ctx: &LegendaryCtx) -> Json {
         Json::Arr(all.into_iter().map(|a| Json::Str(a.clone())).collect()),
     );
     Json::Obj(out)
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The scripted launcher steps (91.1-11): `LaunchSteps` answering what the TS launch oracle scripted
+// ---------------------------------------------------------------------------------------------------------
+
+/// What the rig derives for a case that the golden does not carry (the TS rig's functions): the path `getWinePath`
+/// answers, and the wine commands that reject.
+#[derive(Debug, Clone, Default)]
+pub struct ScriptedLaunchExtras {
+    /// What `commandRunner.getWinePath` answers; `None` rejects (`unscripted getWinePath call`).
+    pub wine_path: Option<String>,
+    /// A wine command whose first word ends with the first text rejects with the second.
+    pub wine_throws: Vec<(String, String)>,
+}
+
+/// The launcher steps of one golden case. The steps the TS rig scripted (the prepare step, the env sources, the wrappers,
+/// the wine prepare, `getWinePath`, the known-fix and umu channels, the engine's launch settings and the wine commands)
+/// answer from the case and are recorded in the shape the TS recorded; the pure ones (the wine flags, `isUmuSupported`) run
+/// for real over the context, as they did in the TS.
+///
+/// Every value it hands out and records is the case's, with real paths: the replay maps a placeholder to a real path on
+/// the way in and back on the way out.
+pub struct ScriptedLaunchSteps {
+    inner: crate::launch::GamelibLaunchSteps,
+    launcher: Value,
+    stored_settings: Value,
+    engine_overlay: Value,
+    known_fix: Value,
+    umu_id: Value,
+    extras: ScriptedLaunchExtras,
+    launcher_calls: Mutex<Vec<Value>>,
+    wine_commands: Mutex<Vec<Value>>,
+    rust_invocations: Mutex<Vec<Value>>,
+    timeline: Arc<Mutex<Vec<String>>>,
+}
+
+fn pairs_of(value: Option<&Value>) -> Vec<(String, String)> {
+    value
+        .and_then(Value::as_object)
+        .map(|map| {
+            map.iter()
+                .map(|(k, v)| (k.clone(), v.as_str().unwrap_or_default().to_string()))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn words_of(value: Option<&Value>) -> Option<Vec<String>> {
+    value.and_then(Value::as_array).map(|items| {
+        items
+            .iter()
+            .filter_map(|item| item.as_str().map(str::to_string))
+            .collect()
+    })
+}
+
+impl ScriptedLaunchSteps {
+    /// `case` is a golden case with its paths made real (`input.launcher`, `gameSettings`, `engineOverlay`, `knownFix` and
+    /// `umuId`). `timeline` is the one the replay's other recorders write to, so the order across all of them is kept.
+    pub fn from_case(
+        case: &Value,
+        ctx: LegendaryCtx,
+        hosts: crate::launch::LaunchHosts,
+        timeline: Arc<Mutex<Vec<String>>>,
+        extras: ScriptedLaunchExtras,
+    ) -> ScriptedLaunchSteps {
+        let input = &case["input"];
+        ScriptedLaunchSteps {
+            inner: crate::launch::GamelibLaunchSteps::new(ctx, hosts),
+            launcher: input["launcher"].clone(),
+            stored_settings: input["gameSettings"].clone(),
+            engine_overlay: input["engineOverlay"].clone(),
+            known_fix: input["knownFix"].clone(),
+            umu_id: input["umuId"].clone(),
+            extras,
+            launcher_calls: Mutex::new(Vec::new()),
+            wine_commands: Mutex::new(Vec::new()),
+            rust_invocations: Mutex::new(Vec::new()),
+            timeline,
+        }
+    }
+
+    /// The recorded `launcherCalls`.
+    pub fn launcher_calls(&self) -> Vec<Value> {
+        locked(&self.launcher_calls).clone()
+    }
+
+    /// The recorded `wineCommands`.
+    pub fn wine_commands(&self) -> Vec<Value> {
+        locked(&self.wine_commands).clone()
+    }
+
+    /// The recorded `rustInvocations`.
+    pub fn rust_invocations(&self) -> Vec<Value> {
+        locked(&self.rust_invocations).clone()
+    }
+
+    fn note(&self, entry: String) {
+        locked(&self.timeline).push(entry);
+    }
+
+    /// One scripted launcher step: its call is recorded, then it answers or throws.
+    fn step(&self, name: &str, args: Value) -> Result<(), crate::launch::LaunchError> {
+        locked(&self.launcher_calls).push(json!({ "step": name, "args": args }));
+        self.note(format!("launcher.{name}"));
+        match self.launcher["throws"][name].as_str() {
+            Some(text) => Err(crate::launch::LaunchError::new(format!("Error: {text}"))),
+            None => Ok(()),
+        }
+    }
+
+    fn rust(&self, channel: &str, args: Value) {
+        self.note(format!("rust {channel}"));
+        locked(&self.rust_invocations).push(json!([channel, [args]]));
+    }
+}
+
+impl crate::launch::LaunchSteps for ScriptedLaunchSteps {
+    fn game_settings(&self, _app_name: &str) -> Value {
+        self.stored_settings.clone()
+    }
+
+    fn launch_settings(&self, key: Option<&str>, stored: &Value) -> Value {
+        self.rust(
+            "engine_launch_settings_get",
+            json!({ "key": key, "stored": stored }),
+        );
+        let mut merged = stored.clone();
+        if let (Some(into), Some(over)) = (merged.as_object_mut(), self.engine_overlay.as_object())
+        {
+            for (k, v) in over {
+                into.insert(k.clone(), v.clone());
+            }
+        }
+        merged
+    }
+
+    fn prepare_launch<'a>(
+        &'a self,
+        settings: &'a Value,
+        log: &'a crate::launch::GameLogWriter,
+        game_info: &'a Value,
+    ) -> SeamFuture<'a, Result<crate::launch::PrepareResult, crate::launch::LaunchError>> {
+        Box::pin(async move {
+            self.step(
+                "prepareLaunch",
+                json!({ "gameSettings": settings, "logWriter": log.target_value(), "gameInfo": game_info }),
+            )?;
+            let answer = self
+                .launcher
+                .get("prepareLaunch")
+                .cloned()
+                .unwrap_or(json!({ "success": true }));
+            Ok(crate::launch::PrepareResult {
+                success: answer["success"].as_bool().unwrap_or(false),
+                failure_reason: answer["failureReason"].as_str().map(str::to_string),
+                mango_hud_command: words_of(answer.get("mangoHudCommand")),
+                game_mode_bin: answer["gameModeBin"].as_str().map(str::to_string),
+                game_scope_command: words_of(answer.get("gameScopeCommand")),
+                offline_mode: answer["offlineMode"].as_bool().unwrap_or(false),
+            })
+        })
+    }
+
+    fn wrapper_env<'a>(
+        &'a self,
+        app_name: &'a str,
+    ) -> SeamFuture<'a, Result<Vec<(String, String)>, crate::launch::LaunchError>> {
+        Box::pin(async move {
+            self.step(
+                "setupWrapperEnvVars",
+                json!({ "wrapperEnv": { "appName": app_name, "appRunner": "legendary" } }),
+            )?;
+            Ok(pairs_of(self.launcher.get("setupWrapperEnvVars")))
+        })
+    }
+
+    fn env<'a>(
+        &'a self,
+        settings: &'a Value,
+        install_path: Option<&'a str>,
+    ) -> SeamFuture<'a, Result<Vec<(String, String)>, crate::launch::LaunchError>> {
+        Box::pin(async move {
+            let mut args = json!({ "gameSettings": settings });
+            if let Some(path) = install_path {
+                args["installPath"] = json!(path);
+            }
+            self.step("setupEnvVars", args)?;
+            Ok(pairs_of(self.launcher.get("setupEnvVars")))
+        })
+    }
+
+    fn known_fix_env<'a>(
+        &'a self,
+        app_name: &'a str,
+    ) -> SeamFuture<'a, Result<Vec<(String, String)>, crate::launch::LaunchError>> {
+        Box::pin(async move {
+            self.step(
+                "getKnownFixesEnvVariables",
+                json!({ "appName": app_name, "runner": "legendary" }),
+            )?;
+            Ok(pairs_of(self.launcher.get("getKnownFixesEnvVariables")))
+        })
+    }
+
+    fn wrappers<'a>(
+        &'a self,
+        settings: &'a Value,
+        mango_hud_command: Option<&'a [String]>,
+        game_mode_bin: Option<&'a str>,
+        game_scope_command: Option<&'a [String]>,
+    ) -> SeamFuture<'a, Result<Vec<String>, crate::launch::LaunchError>> {
+        Box::pin(async move {
+            let mut args = json!({ "gameSettings": settings });
+            if let Some(words) = mango_hud_command {
+                args["mangoHudCommand"] = json!(words);
+            }
+            if let Some(bin) = game_mode_bin {
+                args["gameModeBin"] = json!(bin);
+            }
+            if let Some(words) = game_scope_command {
+                args["gameScopeCommand"] = json!(words);
+            }
+            self.step("setupWrappers", args)?;
+            Ok(words_of(self.launcher.get("setupWrappers")).unwrap_or_default())
+        })
+    }
+
+    fn prepare_wine_launch<'a>(
+        &'a self,
+        app_name: &'a str,
+        log: &'a crate::launch::GameLogWriter,
+    ) -> SeamFuture<'a, Result<crate::launch::WinePrepareResult, crate::launch::LaunchError>> {
+        Box::pin(async move {
+            self.step(
+                "prepareWineLaunch",
+                json!({
+                    "game": { "appName": app_name, "runner": "legendary" },
+                    "logWriter": log.target_value(),
+                }),
+            )?;
+            let answer = self
+                .launcher
+                .get("prepareWineLaunch")
+                .cloned()
+                .unwrap_or(json!({ "success": true, "envVars": {} }));
+            Ok(crate::launch::WinePrepareResult {
+                success: answer["success"].as_bool().unwrap_or(false),
+                failure_reason: answer["failureReason"].as_str().map(str::to_string),
+                env_vars: pairs_of(answer.get("envVars")),
+            })
+        })
+    }
+
+    fn wine_path<'a>(
+        &'a self,
+        win_path: &'a str,
+        settings: &'a Value,
+    ) -> SeamFuture<'a, Result<String, crate::launch::LaunchError>> {
+        Box::pin(async move {
+            locked(&self.launcher_calls).push(json!({
+                "step": "commandRunner.getWinePath",
+                "args": { "path": win_path, "gameSettings": settings, "variant": "unix" },
+            }));
+            self.note("commandRunner.getWinePath".to_string());
+            self.extras.wine_path.clone().ok_or_else(|| {
+                crate::launch::LaunchError::new("Error: unscripted getWinePath call")
+            })
+        })
+    }
+
+    fn known_fix_launch_overrides<'a>(
+        &'a self,
+        app_name: &'a str,
+        install_path: Option<&'a str>,
+    ) -> SeamFuture<'a, Result<Value, crate::launch::LaunchError>> {
+        Box::pin(async move {
+            let mut args = json!({ "appName": app_name, "runner": "legendary" });
+            if let Some(path) = install_path {
+                args["installPath"] = json!(path);
+            }
+            self.rust("knownfix_launch_overrides", args);
+            if let Some(text) = self.known_fix["rejects"].as_str() {
+                return Err(crate::launch::LaunchError::new(format!("Error: {text}")));
+            }
+            Ok(self
+                .known_fix
+                .get("value")
+                .cloned()
+                .unwrap_or(json!({ "launchArgs": [], "exeOverride": null })))
+        })
+    }
+
+    fn umu_supported(&self, settings: &Value) -> bool {
+        self.inner.umu_supported(settings)
+    }
+
+    fn umu_id<'a>(
+        &'a self,
+        app_name: &'a str,
+    ) -> SeamFuture<'a, Result<Option<String>, crate::launch::LaunchError>> {
+        Box::pin(async move {
+            self.rust(
+                "info_umu_get",
+                json!({ "appName": app_name, "runner": "legendary" }),
+            );
+            if let Some(text) = self.umu_id["rejects"].as_str() {
+                return Err(crate::launch::LaunchError::new(format!("Error: {text}")));
+            }
+            Ok(self.umu_id["id"].as_str().map(str::to_string))
+        })
+    }
+
+    fn wine_flags(
+        &self,
+        settings: &Value,
+        wrapper: &str,
+    ) -> Result<gamelib_launch::builders::wine_flags::WineFlags, crate::launch::LaunchError> {
+        self.inner.wine_flags(settings, wrapper)
+    }
+
+    fn is_overlay_enabled<'a>(&'a self, app_name: &'a str) -> SeamFuture<'a, bool> {
+        self.inner.is_overlay_enabled(app_name)
+    }
+
+    fn run_wine_command<'a>(
+        &'a self,
+        request: crate::launch::WineCommandRequest,
+    ) -> SeamFuture<'a, Result<(), crate::launch::LaunchError>> {
+        Box::pin(async move {
+            let mut call = json!({
+                "gameSettings": request.game_settings,
+                "commandParts": request.command_parts,
+                "wait": request.wait,
+            });
+            if let Some(path) = &request.game_install_path {
+                call["gameInstallPath"] = json!(path);
+            }
+            if let Some(verb) = &request.proton_verb {
+                call["protonVerb"] = json!(verb);
+            }
+            locked(&self.wine_commands).push(call);
+            self.note(format!("wine {}", request.command_parts.join(" ")));
+            let first = request
+                .command_parts
+                .first()
+                .map(String::as_str)
+                .unwrap_or_default();
+            if let Some((_, text)) = self
+                .extras
+                .wine_throws
+                .iter()
+                .find(|(suffix, _)| first.ends_with(suffix.as_str()))
+            {
+                return Err(crate::launch::LaunchError::new(format!("Error: {text}")));
+            }
+            Ok(())
+        })
+    }
 }
 
 #[cfg(test)]

@@ -12,7 +12,6 @@ import type {
 } from './downloadQueue'
 import type { EngineAsync, EngineFrontendMessages } from './engine'
 import type { EnrichmentAsync } from './enrichment'
-import type { EosOverlayAsync } from './eosOverlay'
 import type { GameDetailsSync, GameDetailsAsync } from './gameDetails'
 import type { GogFrontendMessages } from './gog'
 import type { HumbleFrontendMessages } from './humble'
@@ -55,7 +54,6 @@ export type AsyncIPCFunctions = AppShellAsync &
   DownloadQueueAsync &
   EngineAsync &
   EnrichmentAsync &
-  EosOverlayAsync &
   GameDetailsAsync &
   InstallAsync &
   MainProcessAsync &

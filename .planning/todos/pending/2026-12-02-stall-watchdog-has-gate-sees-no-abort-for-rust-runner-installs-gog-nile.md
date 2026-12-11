@@ -5,7 +5,8 @@ area: downloadmanager
 files:
   - src/backend/downloadmanager/installStallWatchdog.ts:101 (aborts.has(appName) gates the abort)
   - src/backend/downloadmanager/utils.ts:388 (the terminal-error branch has the same gate)
-  - src/backend/storeManagers/legendary/games.ts (withAbortRegistered, the 91-20 fix for Epic only)
+  - src-tauri/crates/gamelib-legendary/src/game/install.rs (the Epic install runs under the app name's abort id)
+  - src/backend/storeManagers/legendary/router/legendaryRouterGame.ts (withAbortRegistered, the 91-20 fix for Epic only)
   - src/backend/storeManagers/gog/games.ts
   - src/backend/storeManagers/nile/games.ts
 severity: medium
@@ -21,7 +22,7 @@ Found during 91-20. `withStallTimeout` and the queue's terminal-error branch cal
 goes through the command runner registers nothing in the TS registry. A stalled GOG or Nile install therefore logs
 "no abort controller is registered" and is never signalled: the Rust run keeps going while the queue reports the stall.
 
-91-20 fixed this for Epic only: `LegendaryGame.install` and `update` hold the app name in the registry
+91-20 fixed this for Epic only (the Epic half moved to Rust in 91.2, D-42: the TypeScript `games.ts` was deleted in `292424bafc`, and the registration now lives in the thin router while the abort id is held by the Rust runner): `LegendaryGame.install` and `update` hold the app name in the registry
 (`withAbortRegistered`) while the Rust call runs, so `has()` is true and `call()` also forwards to Rust.
 
 ## Solution

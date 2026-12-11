@@ -24,7 +24,6 @@ import { existsSync, renameSync } from 'graceful-fs'
 import { join } from 'node:path'
 import Backend from 'i18next-fs-backend'
 import i18next from 'i18next'
-import { createInstalledJsonWatcher } from './installedJsonWatcher'
 import { createAppShellState } from './appShellFlowRegistration'
 import { createStoreEmbedSeam } from '../store/storeEmbedSeam'
 import { removeLegacyZoomData } from './legacyZoomDataCleanup'
@@ -60,9 +59,7 @@ import type {
 // `sidecar/createStores` already imports `playtimeSyncQueue` from this exact
 // module, so this is a second binding onto an already-resident singleton, not a new edge.
 // Block G (todo 2026-09-06, quick-260908-wk0). Adds NO new module to the sidecar bundle:
-// `bootstrap.ts` already imports `./installedJsonWatcher` at its own line 39, and
-// `installedJsonWatcher.ts` already reaches the manager table through its injected deps --
-// so this is a second binding onto an already-resident singleton, strictly stronger than the
+// this is a second binding onto an already-resident singleton, strictly stronger than the
 // `./handlers`-transitive route (`runnerMiscFlowRegistration.ts:92`,
 // `installFlowRegistration.ts:125`, `appShellFlowRegistration.ts:164` all also import it), not a
 // new edge.
@@ -113,9 +110,12 @@ import type { OnlineMonitor } from '../online_monitor'
 // `./handlers` (Step 2, above) already pulls both classes in transitively:
 // `handlers.ts` imports `registerRunnerAuthFlows` from `./runnerAuthFlowRegistration`, which
 // itself imports `LegendaryUser` from `../storeManagers/legendary/user` and `GOGUser` from
-// `../storeManagers/gog/user`. So these three imports add NO new module to the sidecar
+// `../storeManagers/gog/user`. (91.1-12: the Epic half of Block E asks Rust through the
+// `legendaryIsLoggedIn` shim instead, so this file no longer imports `LegendaryUser`; the
+// shim module is a one-call file the same handlers already import.) So these imports add NO new module to the sidecar
 // bundle — each is a second binding onto an already-resident module, not a new edge.
-import { LegendaryUser } from '../storeManagers/legendary/user'
+import { legendaryIsLoggedIn } from '../legendaryrust/auth'
+import type { RustInvokeDeps } from '../host/rustInvokeDeps'
 import { GOGUser, type GOGUserDeps } from '../storeManagers/gog/user'
 import type { GOGPresenceDeps } from '../storeManagers/gog/presence'
 // Block H (todo 2026-09-06, quick-260909-k5x). `grep -rn "gog/presence" src/backend
@@ -146,6 +146,7 @@ import { createAnonymousPicsSource } from '../storeManagers/steam/session/anonPi
 import { createAuthTriggerShim } from '../storeManagers/steam/session/authTriggerShim'
 import { createSteamLibraryState } from '../storeManagers/steam/state'
 import { hydrateSteamLibraryMirror } from '../storeManagers/steam/mirror/SteamLibraryMirror'
+import { hydrateLegendaryLibraryMirror } from '../storeManagers/legendary/mirror/LegendaryLibraryMirror'
 import { createSteamGameSessionState } from '../storeManagers/steam/gameSessionState'
 // Deviation (Rule 3 — blocking, Phase 27 Plan 04): `backend/logger`'s
 // `logInfo`/`logWarning`/`logError` (called throughout the REAL Steam
@@ -299,11 +300,11 @@ export const BOOT_STEP_NAMES = [
   'rpc-server',
   'protocol-url-handler',
   'steam-library-mirror',
+  'legendary-library-mirror',
   'secret-stores',
   'online-monitor',
   'anticheat-listener',
   'releases-fetch',
-  'installed-json-watcher',
   'playtime-lock-clear',
   'legacy-zoom-cleanup',
   'store-user-reconcile',
@@ -350,6 +351,11 @@ interface BootState {
    * synchronous and the next `steamLibraryChanged` frame fills an empty mirror), so a test can.
    */
   steamLibraryPulled: Promise<void>
+  /**
+   * Settles (never rejects) once the boot pull of Rust's Epic library (`legendary_library_snapshot`, 91.1-17, D-23) has applied, or
+   * has been given up on at its 5 s bound with the mirror left empty. Nothing awaits it at boot, so a test can.
+   */
+  legendaryLibraryPulled: Promise<void>
   /** The per-boot services, filled by the 'stores', 'command-runner' and 'store-managers' steps. */
   services: Partial<BootServices>
   /**
@@ -364,8 +370,8 @@ interface BootState {
    */
   outboundHttp: OutboundHttpTracker | null
   /**
-   * This boot's shell instances ('app-shell-state' step), read by 'register-handlers' and
-   * 'installed-json-watcher'. Held here, not on `BootServices`: no handler reads it after boot.
+   * This boot's shell instances ('app-shell-state' step), read by 'register-handlers'. Held here, not on
+   * `BootServices`: no handler reads it after boot.
    */
   shellState: ShellState | null
   /**
@@ -793,7 +799,7 @@ export function clearStrandedPlaytimeSyncLock(deps: {
  * quick-260908-fre). The deleted source, `main.ts:442-457`, ran inside `app.whenReady()`:
  *
  *     runOnceWhenOnline(async () => {
- *       if (!LegendaryUser.isLoggedIn(deps.gogUser)) {
+ *       if (!<LegendaryUser's isLoggedIn>(deps.gogUser)) {
  *         logInfo('User Not Found, removing it from Store', { prefix: ..., forceLog: true })
  *         configStore.delete('userInfo')
  *       }
@@ -805,21 +811,22 @@ export function clearStrandedPlaytimeSyncLock(deps: {
  * logged out. This function restores the EAGER boot-time leg only — it is a second, earlier
  * trigger for the same delete, not the sole reconciliation mechanism.
  *
- * The callback passed to `runOnceWhenOnline` is deliberately SYNCHRONOUS (`() => {...}`), unlike
- * the deleted `main.ts` version's `async` callback, which was never `await`ed for anything and
- * gained nothing from being `async`. A sync callback makes the floated `getUserDetails()`
- * promise and its `.catch` below syntactically obvious, instead of hiding a floated call behind
- * an unawaited `async` function body.
+ * 91.1-12 (D-24, RESEARCH wave C): the Epic half asks Rust (`legendary_is_logged_in` through the `legendaryIsLoggedIn` shim: the
+ * existence of legendary's `user.json`) instead of the TS `LegendaryUser` one, so nothing in the bootstrap reads that file or imports the
+ * TS `LegendaryUser` for it. The callback is `async` for that one `await`, and each store's leg has its own try/catch (below), so the
+ * discarded promise can never reject, and the floated `getUserDetails()` promise keeps its explicit `.catch` below. Only an answer of
+ * exactly `false` deletes `userInfo`: a rejected call, a malformed answer or a not-ready shell is logged and leaves the stored account
+ * alone (the TS read of the file could not fail that way, and deleting a signed-in user's account on a transport hiccup would be worse
+ * than the stale value the lazy `getUserInfo` delete corrects later).
  *
- * TWO try/catch layers, not one — this is the subtle part. `runOnceWhenOnline` either invokes
- * the callback immediately (if already online) or defers it to
- * `connectivityEmitter.once('online', ...)` (if offline), so when offline the callback body runs
- * on a LATER turn, outside the stack frame of any `try` wrapping the `runOnceWhenOnline(...)`
- * call itself. An outer `try { runOnceWhenOnline(cb) } catch {}` therefore protects only the
- * registration, never the deferred work. Both `LegendaryUser.isLoggedIn()` (an `existsSync`) and
- * `configStore.delete()` can throw, so the callback body gets its OWN inner try/catch too. This
- * repo's standing rule is that a boot-time block must never fail boot — here that costs two
- * guards, not one. Do not "simplify" this back down to one.
+ * The guards. `runOnceWhenOnline` either invokes the callback immediately (if already online) or defers it to
+ * `connectivityEmitter.once('online', ...)` (if offline), so when offline the callback body runs on a LATER turn, outside the stack
+ * frame of any `try` wrapping the `runOnceWhenOnline(...)` call itself. The outer `try { runOnceWhenOnline(cb) } catch {}` therefore
+ * protects only the registration, never the deferred work. Inside the callback each store's leg has its own guard (G-91.1-3, WR-02 of
+ * the 91.1 review). A rejected Epic question (not-ready at cold start, a lost reply, a malformed call) is logged and leaves the stored
+ * account alone, and the GOG leg runs whatever the Epic leg did. Neither leg can let the discarded promise reject. This repo's standing
+ * rule is that a boot-time block must never fail boot. Do not merge the legs' guards back into one: that is the G-91.1-3 regression,
+ * where an Epic rejection skipped GOG for the whole boot.
  *
  * `GOGUser.getUserDetails()`'s promise gets an explicit `.catch`: `runOnceWhenOnline`'s callback
  * return value is discarded, so an unhandled rejection would otherwise surface only via
@@ -838,17 +845,20 @@ export function clearStrandedPlaytimeSyncLock(deps: {
  * @public Consumed by sidecar tests through require() in a fresh module registry (D-08),
  * which knip cannot see.
  */
-export function reconcileStoreUsersWhenOnline(deps: {
-  kvs: Pick<Stores['kvs'], 'configStore'>
-  gogUser: GOGUserDeps
-  onlineMonitor: Pick<OnlineMonitor, 'runOnceWhenOnline'>
-}): void {
+export function reconcileStoreUsersWhenOnline(
+  deps: {
+    kvs: Pick<Stores['kvs'], 'configStore'>
+    gogUser: GOGUserDeps
+    onlineMonitor: Pick<OnlineMonitor, 'runOnceWhenOnline'>
+  } & RustInvokeDeps
+): void {
   const { runOnceWhenOnline } = deps.onlineMonitor
   const { configStore } = deps.kvs
   try {
-    runOnceWhenOnline(() => {
+    runOnceWhenOnline(async () => {
+      // Epic leg. Its own guard: a rejected question must not skip the GOG leg (G-91.1-3).
       try {
-        if (!LegendaryUser.isLoggedIn(deps.gogUser)) {
+        if ((await legendaryIsLoggedIn(deps)) === false) {
           // Verbatim, unprefixed — see the doc comment above (D5).
           logInfo('User Not Found, removing it from Store', {
             prefix: LogPrefix.Backend,
@@ -856,6 +866,14 @@ export function reconcileStoreUsersWhenOnline(deps: {
           })
           configStore.delete('userInfo')
         }
+      } catch (error) {
+        logWarning(
+          `[bootstrap] reconcileStoreUsersWhenOnline: Epic signed-in check failed: ${String(error)}`,
+          LogPrefix.Backend
+        )
+      }
+      // GOG leg. Runs whatever the Epic leg did.
+      try {
         if (GOGUser.isLoggedIn(deps.gogUser)) {
           GOGUser.getUserDetails(deps.gogUser).catch((error: unknown) => {
             logWarning(
@@ -866,7 +884,7 @@ export function reconcileStoreUsersWhenOnline(deps: {
         }
       } catch (error) {
         logWarning(
-          `[bootstrap] reconcileStoreUsersWhenOnline: callback failed: ${String(error)}`,
+          `[bootstrap] reconcileStoreUsersWhenOnline: GOG check failed: ${String(error)}`,
           LogPrefix.Backend
         )
       }
@@ -1082,7 +1100,7 @@ export function checkRosettaWhenMac(
  *     Block H has no analogue.
  *   - *Not* dependent on Block E (`reconcileStoreUsersWhenOnline`). Block E's
  *     `configStore.delete('userInfo')` arm is Epic-scoped and gated on
- *     `!LegendaryUser.isLoggedIn()`; its GOG arm only calls `GOGUser.getUserDetails()` when
+ *     the Epic signed-in check; its GOG arm only calls `GOGUser.getUserDetails()` when
  *     ALREADY logged in, which cannot change what `GOGUser.isLoggedIn()` returns. `setPresence`
  *     calls `GOGUser.getCredentials()` itself and refreshes on its own.
  *   - *Not* dependent on Block F (`i18nReady`). Block H paints no dialog and reads no catalog.
@@ -1217,6 +1235,7 @@ export function bootSidecar(
   const state: BootState = {
     i18nReady: Promise.resolve(),
     steamLibraryPulled: Promise.resolve(),
+    legendaryLibraryPulled: Promise.resolve(),
     services: {},
     secretVault: null,
     outboundHttp: null,
@@ -2320,18 +2339,10 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
     },
     {
       name: 'app-shell-state',
-      // No I/O, no timer, no watcher at construction: the tray timer and the debounce arm lazily
-      // on the boot clock (unref'd), the watcher opens only when 'installed-json-watcher' starts it.
+      // No I/O, no timer, no watcher at construction: the tray timer arms lazily on the boot clock (unref'd).
       run: (ctx, _io, state) => {
-        const services = requireServices(state)
         state.shellState = {
           appShell: createAppShellState({ clock: ctx.clock }),
-          installedJson: createInstalledJsonWatcher({
-            clock: ctx.clock,
-            managers: services.managers,
-            paths: services.paths,
-            sendFrontendMessage: requireHost(state).sendFrontendMessage
-          }),
           storeEmbed: createStoreEmbedSeam()
         }
       }
@@ -2387,6 +2398,22 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
         state.steamLibraryPulled = hydrateSteamLibraryMirror(
           services.host,
           services.steamSession.libraryState.library
+        )
+      }
+    },
+    {
+      name: 'legendary-library-mirror',
+      // Phase 91.1 (91.1-17, D-23): the sidecar's Epic library is a read-only mirror of Rust's owner. Frames fill it as the owner
+      // changes; this one pull catches it up on what changed before the listener existed. After 'rpc-server' (the answer comes back
+      // over the stream that step starts) and 'legendary-runtime', which builds the mirror. One rustInvoke raced against a 5 s
+      // bound (timer cleared and unref'd); on a timeout or an error the mirror starts empty and one line is logged. Started, not
+      // awaited, as the Steam pull is: a boot step is synchronous and the shell sends a full frame when the sidecar says READY, so
+      // a late or lost pull costs nothing (sidecar exit contract half 2: no unbounded in-flight work at boot).
+      run: (_ctx, _io, state) => {
+        const services = requireServices(state)
+        state.legendaryLibraryPulled = hydrateLegendaryLibraryMirror(
+          services.host,
+          services.legendaryRuntime.mirror
         )
       }
     },
@@ -2539,43 +2566,7 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
         }
       }
     },
-    {
-      name: 'installed-json-watcher',
-      run: (_ctx, _io, state) => {
-        // Block C — the `installed.json` watcher (Phase 35 plan 35-10, REQ-35-16). Ports
-        // `main.ts:1036-1048`, an Electron-only module-scope side effect that the sidecar never
-        // inherited: plan 35-01's D-17 census found ZERO import edges from the sidecar into
-        // `main.ts`, so under Tauri nothing refreshed the in-memory `installedGames` map and
-        // `legendary sync-saves` computed save paths against a stale view. See
-        // `installedJsonWatcher.ts` for the full mechanism, the debounce rationale and teardown.
-        //
-        // Placement: after Block B and immediately before READY_SENTINEL, so the existence check runs
-        // once the app-data path shim is fully resolved rather than at module load — a fresh profile
-        // has no `installed.json` until legendary first writes one, which is exactly what `main.ts`'s
-        // own `existsSync` guard is for. Idempotence is owned by the watcher module itself (a second
-        // start returns `false`), so this call site deliberately carries no extra flag of its own.
-        //
-        // JEST GUARD, and it is load-bearing rather than cosmetic. `legendaryInstalled` resolves to
-        // the developer's REAL `~/Library/Application Support/gamelib/legendaryConfig/installed.json`
-        // in any suite that calls `init()` without a homedir override — and most do not. Opening a
-        // real `fs.watch` there leaks a libuv handle into the Jest worker, which then parks in
-        // `uv__io_poll` and never exits: measured directly during this plan's mutation testing, where
-        // an orphaned watch handle hung the run outright instead of failing it. `JEST_WORKER_ID` is
-        // Jest's own zero-config signal (always set in a worker, never set for the real Tauri sidecar
-        // process), mirroring `handlers.ts:145`'s existing use of it for the same class of problem —
-        // under real Tauri this is unconditionally false and the watcher always arms.
-        if (process.env.JEST_WORKER_ID === undefined) {
-          try {
-            requireShellState(state).installedJson.start()
-          } catch (error) {
-            logWarning(
-              `[bootstrap] installedJson.start() failed: ${error}`,
-              LogPrefix.Backend
-            )
-          }
-        }
-      }
-    },
+    // 91.2-28: the Rust watcher (legendary_watch) is the only installed.json watcher; the TS file goes in 91.2-14.
     {
       name: 'playtime-lock-clear',
       run: (_ctx, _io, state) => {
@@ -2618,6 +2609,7 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
         reconcileStoreUsersWhenOnline({
           kvs: requireServices(state).stores.kvs,
           onlineMonitor: requireServices(state).onlineMonitor,
+          requestRustInvoke: requireHost(state).requestRustInvoke,
           gogUser: {
             appInfo: requireServices(state).appInfo,
             onlineMonitor: requireServices(state).onlineMonitor,

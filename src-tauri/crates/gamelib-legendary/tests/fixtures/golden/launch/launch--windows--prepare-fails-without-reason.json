@@ -1,0 +1,133 @@
+{
+  "case": "launch--windows--prepare-fails-without-reason",
+  "op": "launch",
+  "seed": "windows",
+  "platform": "windows",
+  "input": {
+    "call": {
+      "appName": "OracleLaunch"
+    },
+    "gameSettings": {},
+    "globalSettings": null,
+    "globalLanguage": null,
+    "launcher": {
+      "prepareLaunch": {
+        "success": false
+      }
+    },
+    "fakeEpicExe": false,
+    "umuInstalled": false,
+    "knownFix": null,
+    "umuId": null,
+    "engineOverlay": null,
+    "cliNoGui": false,
+    "processEnv": {},
+    "runnerThrows": null,
+    "runnerScript": []
+  },
+  "meta": {
+    "notes": [
+      "A failed prepare with no reason still shows a dialog (its message absent)."
+    ]
+  },
+  "answer": {
+    "launched": false,
+    "rotated": true
+  },
+  "launcherCalls": [
+    {
+      "step": "prepareLaunch",
+      "args": {
+        "gameSettings": {},
+        "logWriter": {
+          "kind": "game",
+          "appName": "OracleLaunch",
+          "runner": "legendary",
+          "type": "launch"
+        },
+        "gameInfo": {
+          "app_name": "OracleLaunch",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Oracle Launch is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/oracle-launch"
+          },
+          "folder_name": "OracleLaunch",
+          "install": {
+            "executable": "Game.exe",
+            "install_path": "/Games/Oracle/OracleLaunch",
+            "install_size": "117.74 MiB",
+            "is_dlc": false,
+            "version": "1.0.0",
+            "platform": "Windows"
+          },
+          "is_installed": true,
+          "namespace": "oracle-namespace",
+          "is_mac_native": false,
+          "save_folder": "",
+          "save_path": null,
+          "title": "Oracle Launch",
+          "canRunOffline": false,
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/oracle-launch"
+        }
+      }
+    }
+  ],
+  "wineCommands": [],
+  "runnerCalls": [],
+  "statusUpdates": [],
+  "dialogs": [
+    {
+      "title": "Launch aborted",
+      "type": "ERROR"
+    }
+  ],
+  "logs": [],
+  "writerLines": [
+    {
+      "target": {
+        "kind": "game",
+        "appName": "OracleLaunch",
+        "runner": "legendary",
+        "type": "launch"
+      },
+      "rotate": true,
+      "level": "ERROR",
+      "prefix": "",
+      "text": "Launch aborted: undefined"
+    }
+  ],
+  "rustInvocations": [
+    [
+      "engine_launch_settings_get",
+      [
+        {
+          "key": "legendary:OracleLaunch",
+          "stored": {}
+        }
+      ]
+    ]
+  ],
+  "storeWrites": [],
+  "bus": [],
+  "timeline": [
+    "rust engine_launch_settings_get",
+    "launcher.prepareLaunch",
+    "writer ERROR Launch aborted: undefined",
+    "appState.raiseMainWindowForInAppDialog",
+    "frontend showDialog Launch aborted",
+    "flushLogForwarder"
+  ],
+  "abortCalls": []
+}

@@ -7,39 +7,89 @@
 //! start with `-` is not a parameter). [`LegendaryCommand::to_argv`] reproduces the builder:
 //!
 //! - the subcommand, then its positional words (the constructors fix the order the TS `switch` uses);
-//! - `install`: when an SDL list is present (an empty list is present), a bare `--install-tag=` and then one
+//! - `install`: when an SDL list is present and not empty, a bare `--install-tag=` and then one
 //!   `--install-tag <tag>` per tag;
 //! - `launch`: the launch options (`extra_arguments`) split with the npm-faithful lexer
 //!   (`gamelib_launch::builders::wrappers::split`, never the `shlex` crate: Pitfall 12), a quote left open being
-//!   an error;
-//! - each parameter: `true` is the bare flag, `false`, an empty text and a zero or NaN number are skipped (JS
-//!   falsy), any other value follows its key as JS number text or the text itself;
+//!   a refusal (see [`ArgvRefusal`]);
+//! - each parameter: `true` is the bare flag and `false` is skipped; a text (the empty one too) and a number
+//!   (zero too) follow their key as the text itself or JS number text, one argv element each; NaN is no number
+//!   and is skipped;
 //! - `launch` with game arguments: `--` and then every game argument verbatim, so legendary never reads one as
 //!   an option of its own.
 //!
 //! The argv is a vector and nothing here goes near a shell, so a space or quote in a value is one argument.
 //!
-//! Quirks copied as the TypeScript has them (91-06 "D-20 candidates"; todos in `.planning/todos/pending`):
-//! - `legendary-argv-download-subcommand-has-no-positional`: [`LegendaryCommand::plain`] pushes no app name, so
-//!   `download` gets none (no call site uses it);
-//! - `legendary-argv-unterminated-quote-in-launch-options-throws`: an open quote is an `Err`, after the user has
-//!   already confirmed the launch;
-//! - `legendary-argv-empty-sdl-list-emits-a-bare-install-tag`: `Some(vec![])` gives a bare `--install-tag=`
-//!   (unreachable from `install`, which checks the list is non-empty);
-//! - `legendary-argv-falsy-parameter-values-are-dropped`: `""` and `0` never reach the argv.
+//! Quirks fixed in Rust (91.1-13), each named in `golden/argv/deltas.json` and replayed in `golden_argv.rs`:
+//! - `legendary-argv-unterminated-quote-in-launch-options-throws`: launch options with an open quote or a trailing
+//!   backslash are refused with a fixed text ([`ArgvRefusal`]), which `call_args` logs and answers as
+//!   [`crate::runner::RunError::Argv`], where the TS threw npm shlex's own message after the user pressed Play.
+//!
+//! - `legendary-argv-download-subcommand-has-no-positional`: `download` takes the app name like `install`
+//!   ([`LegendaryCommand::download`]); the TS `switch` had no `case` for it (no call site uses it).
+//!
+//! - `legendary-argv-empty-sdl-list-emits-a-bare-install-tag`: an empty SDL list is treated as absent, so no
+//!   bare `--install-tag=` (the TS `if (command.sdlList)` is true for `[]`; `install()` never passed one).
+//!
+//! - `legendary-argv-falsy-parameter-values-are-dropped`: the TS `if (!value) continue` lost `''` and `0` (a zero
+//!   `--max-workers`); only `false` is skipped now, and the types of the flows decide which values are allowed.
+//!   Each Rust call site that relied on the dropping guards the value itself (install's `--base-path`, the
+//!   alternative executable of a launch).
 
 use gamelib_launch::builders::wrappers::{split, ShlexError};
 
 use crate::parse::js;
+
+/// Why the builder will not make an argv: the launch options do not split into words (T-91.1-29). The TS let
+/// npm shlex's `Got EOF while in a quoted string` escape after the user confirmed the launch; Rust answers a fixed
+/// refusal that says what is wrong and which setting it is about, and never echoes the text the user typed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArgvRefusal {
+    /// A quote in the launch options is never closed.
+    UnterminatedQuote,
+    /// The launch options end in a lone backslash.
+    LoneBackslash,
+}
+
+impl ArgvRefusal {
+    /// The fixed answer text (a launch failure's message, a run error's text).
+    pub fn message(self) -> &'static str {
+        match self {
+            ArgvRefusal::UnterminatedQuote => "The launch options have an unterminated quote",
+            ArgvRefusal::LoneBackslash => "The launch options end in a lone backslash",
+        }
+    }
+
+    /// The fixed line the refusal is logged as.
+    pub fn log_line(self) -> &'static str {
+        match self {
+            ArgvRefusal::UnterminatedQuote => {
+                "Not running legendary: the launch options have an unterminated quote"
+            }
+            ArgvRefusal::LoneBackslash => {
+                "Not running legendary: the launch options end in a lone backslash"
+            }
+        }
+    }
+}
+
+impl From<ShlexError> for ArgvRefusal {
+    fn from(error: ShlexError) -> ArgvRefusal {
+        match error {
+            ShlexError::QuotedEof => ArgvRefusal::UnterminatedQuote,
+            ShlexError::EscapeEof => ArgvRefusal::LoneBackslash,
+        }
+    }
+}
 
 /// The value of a `-`-prefixed parameter.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ParamValue {
     /// A boolean parameter: the bare flag for `true`, nothing for `false`.
     Flag(bool),
-    /// A number, stringified as JS does (`16`, `0.5`); zero and NaN are skipped like any falsy value.
+    /// A number, stringified as JS does (`16`, `0.5`, `0`); NaN is no number and is skipped.
     Number(f64),
-    /// A text value; an empty one is skipped.
+    /// A text value, the empty one included.
     Text(String),
 }
 
@@ -56,7 +106,7 @@ pub struct LegendaryCommand {
     pub extra_arguments: Option<String>,
     /// `launch` only: the game's own arguments, put after `--`.
     pub game_arguments: Vec<String>,
-    /// `install` only: the SDL tags; `Some` (even empty) puts `--install-tag=` in the argv.
+    /// `install` only: the SDL tags; a non-empty list puts `--install-tag=` in the argv, an empty one is absent.
     pub sdl_list: Option<Vec<String>>,
 }
 
@@ -77,8 +127,8 @@ impl LegendaryCommand {
         LegendaryCommand::with(None, Vec::new())
     }
 
-    /// A subcommand the builder gives no positional word: `list`, `status`, `cleanup`, `auth`, `egl-sync` and
-    /// `download` (the TS has no `case` for it, so no app name is pushed).
+    /// A subcommand the builder gives no positional word: `list`, `status`, `cleanup`, `auth` and `egl-sync`.
+    /// (`download` is not one: it takes the app name, [`LegendaryCommand::download`].)
     pub fn plain(subcommand: &str) -> LegendaryCommand {
         LegendaryCommand::with(Some(subcommand), Vec::new())
     }
@@ -89,6 +139,12 @@ impl LegendaryCommand {
 
     pub fn install(app_name: &str) -> LegendaryCommand {
         LegendaryCommand::with_app("install", app_name)
+    }
+
+    /// `download <app>`. The TS `commandToArgsArray` had no `case` for it and pushed no app name
+    /// (`['download', '-y']`, delta `legendary-argv-download-subcommand-has-no-positional`); no call site uses it.
+    pub fn download(app_name: &str) -> LegendaryCommand {
+        LegendaryCommand::with_app("download", app_name)
     }
 
     pub fn launch(app_name: &str) -> LegendaryCommand {
@@ -170,9 +226,9 @@ impl LegendaryCommand {
         self
     }
 
-    /// `commandToArgsArray`. `Err` is the lexer's error for launch options with an open quote or a trailing
-    /// backslash (the TS threw `Error: <message>`).
-    pub fn to_argv(&self) -> Result<Vec<String>, ShlexError> {
+    /// `commandToArgsArray`. `Err` is the refusal for launch options with an open quote or a trailing backslash
+    /// (the TS threw npm shlex's `Error: <message>`).
+    pub fn to_argv(&self) -> Result<Vec<String>, ArgvRefusal> {
         let subcommand = self.subcommand.as_deref().filter(|s| !s.is_empty());
         let mut argv: Vec<String> = Vec::new();
         if let Some(subcommand) = subcommand {
@@ -181,7 +237,7 @@ impl LegendaryCommand {
         }
         match subcommand {
             Some("install") => {
-                if let Some(tags) = &self.sdl_list {
+                if let Some(tags) = self.sdl_list.as_ref().filter(|tags| !tags.is_empty()) {
                     argv.push("--install-tag=".to_string());
                     for tag in tags {
                         argv.push("--install-tag".to_string());
@@ -191,13 +247,13 @@ impl LegendaryCommand {
             }
             Some("launch") => {
                 if let Some(extra) = self.extra_arguments.as_deref().filter(|e| !e.is_empty()) {
-                    argv.extend(split(extra)?);
+                    argv.extend(split(extra).map_err(ArgvRefusal::from)?);
                 }
             }
             _ => {}
         }
 
-        // Parameters: anything starting with `-`, and only a truthy value.
+        // Parameters: anything starting with `-`, unless it is `false` (or NaN, which is no number).
         for (key, value) in &self.params {
             if !key.starts_with('-') {
                 continue;
@@ -205,12 +261,11 @@ impl LegendaryCommand {
             match value {
                 ParamValue::Flag(true) => argv.push(key.clone()),
                 ParamValue::Flag(false) => {}
-                ParamValue::Text(text) if text.is_empty() => {}
                 ParamValue::Text(text) => {
                     argv.push(key.clone());
                     argv.push(text.clone());
                 }
-                ParamValue::Number(n) if *n == 0.0 || n.is_nan() => {}
+                ParamValue::Number(n) if n.is_nan() => {}
                 ParamValue::Number(n) => {
                     argv.push(key.clone());
                     argv.push(js::number_text(*n));
@@ -259,17 +314,38 @@ mod tests {
     }
 
     #[test]
-    fn falsy_parameter_values_are_dropped_and_numbers_print_as_js() {
+    fn an_empty_sdl_list_is_absent() {
+        let command = LegendaryCommand::install("Fortnite")
+            .with_sdl_list(Vec::new())
+            .flag("-y");
+        assert_eq!(
+            command.to_argv().unwrap(),
+            strings(&["install", "Fortnite", "-y"])
+        );
+    }
+
+    #[test]
+    fn download_takes_the_app_name_like_install() {
+        let command = LegendaryCommand::download("Fortnite").flag("-y");
+        assert_eq!(
+            command.to_argv().unwrap(),
+            strings(&["download", "Fortnite", "-y"])
+        );
+    }
+
+    #[test]
+    fn only_false_and_nan_are_dropped_and_numbers_print_as_js() {
         let command = LegendaryCommand::plain("list")
             .param("--a", ParamValue::Flag(false))
             .text("--b", "")
             .number("--c", 0.0)
             .number("--d", 16.0)
             .number("--e", 0.5)
+            .number("--f", f64::NAN)
             .text("not-a-parameter", "x");
         assert_eq!(
             command.to_argv().unwrap(),
-            strings(&["list", "--d", "16", "--e", "0.5"])
+            strings(&["list", "--b", "", "--c", "0", "--d", "16", "--e", "0.5"])
         );
     }
 
@@ -296,12 +372,25 @@ mod tests {
     }
 
     #[test]
-    fn an_open_quote_is_an_error_with_the_npm_message() {
-        let error = LegendaryCommand::launch("App")
-            .with_extra_arguments("-a \"b c")
+    fn an_open_quote_or_a_lone_backslash_is_a_fixed_refusal_that_echoes_nothing() {
+        let quote = LegendaryCommand::launch("App")
+            .with_extra_arguments("-a \"secret c")
             .to_argv()
             .unwrap_err();
-        assert_eq!(error.message(), "Got EOF while in a quoted string");
+        assert_eq!(quote, ArgvRefusal::UnterminatedQuote);
+        assert_eq!(
+            quote.message(),
+            "The launch options have an unterminated quote"
+        );
+        let backslash = LegendaryCommand::launch("App")
+            .with_extra_arguments("-a secret\\")
+            .to_argv()
+            .unwrap_err();
+        assert_eq!(backslash, ArgvRefusal::LoneBackslash);
+        for refusal in [quote, backslash] {
+            assert!(!refusal.message().contains("secret"));
+            assert!(!refusal.log_line().contains("secret"));
+        }
     }
 
     #[test]

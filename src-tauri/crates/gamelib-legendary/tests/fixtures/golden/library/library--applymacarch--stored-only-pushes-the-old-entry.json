@@ -1,0 +1,48 @@
+{
+  "case": "library--applymacarch--stored-only-pushes-the-old-entry",
+  "fn": "applyLegendaryMacArch",
+  "seed": "mac-arch",
+  "calls": [
+    {
+      "call": "applyLegendaryMacArch(\"OracleArch\", \"32\")"
+    }
+  ],
+  "storeWrites": [
+    {
+      "store": "library",
+      "key": "library",
+      "value": [
+        {
+          "app_name": "OracleArch",
+          "runner": "legendary",
+          "title": "Oracle Arch Stored",
+          "is_installed": true,
+          "mac_arch": "32"
+        },
+        {
+          "app_name": "OracleOther",
+          "runner": "legendary",
+          "title": "Oracle Other",
+          "is_installed": false
+        }
+      ]
+    }
+  ],
+  "frontend": [
+    {
+      "channel": "pushGameToLibrary",
+      "payload": {
+        "app_name": "OracleArch",
+        "runner": "legendary",
+        "title": "Oracle Arch Stored",
+        "is_installed": true
+      }
+    }
+  ],
+  "logs": [],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": []
+  }
+}

@@ -6,7 +6,7 @@
  * Five describe blocks:
  *   1. Registration kind — all 13 channels (`getLegendaryVersion`, `getGogdlVersion`,
  *      `getCometVersion`, `getNileVersion` from plan
- *      34.5-07; `callTool`, `egsSync`, `getGOGLinuxInstallersLangs`, `syncSaves`, `syncGOGSaves`
+ *      34.5-07; `callTool`, `getGOGLinuxInstallersLangs`, `syncSaves`, `syncGOGSaves`
  *      from plan 34.5-12; `getAchievements`, `getDefaultSavePath`, `getPlaytimeFromRunner` from
  *      Phase 34.6 Plan 10) are `ipcMain.handle`, never `ipcMain.on`, asserted in both directions
  *      (mirrors `humbleLoginFlows.test.ts`'s Describe 1 template). Also proves the four channels
@@ -148,7 +148,6 @@ const mockGetGameInfo = jest.fn()
 const mockGetLinuxInstallersLanguages = jest.fn()
 
 const mockLegendaryGetGame = jest.fn()
-const mockToggleGamesSync = jest.fn()
 
 // The manager slice handed to registerRunnerMiscFlows (no module mock: the registration takes
 // its managers as a dependency).
@@ -164,8 +163,7 @@ const managerSlice = {
         mockGetLinuxInstallersLanguages(...args)
     },
     legendary: {
-      getGame: (...args: unknown[]) => mockLegendaryGetGame(...args),
-      toggleGamesSync: (...args: unknown[]) => mockToggleGamesSync(...args)
+      getGame: (...args: unknown[]) => mockLegendaryGetGame(...args)
     },
     sideload: {
       getGame: (...args: unknown[]) => mockSideloadGetGame(...args)
@@ -217,7 +215,8 @@ describe('registration kind — all 10 channels are registered with the correct 
   // Phase 87 Plans 17 and 18 (D-14): `isRuntimeInstalled` and `downloadRuntime` are native `wine`
   // channels, so this module registers neither.
   // Phase 87 Plan 36 (D-23): `callTool` is a scheduled resolver, so this module registers it no more.
-  const OTHER_CHANNELS = ['egsSync', 'getGOGLinuxInstallersLangs']
+  // Phase 91.1 Plan 21 (D-22): `egsSync` is a native `legendary` channel, so this module registers it no more.
+  const OTHER_CHANNELS = ['getGOGLinuxInstallersLangs']
   const SAVES_SYNC_CHANNELS = ['syncGOGSaves', 'syncSaves']
   // Phase 34.6 Plan 10 (REQ-34.6-04/08/09): the last 3 of the phase's 24 late-discovered/deferred
   // channels.
@@ -267,15 +266,15 @@ describe('registration kind — all 10 channels are registered with the correct 
     }
   )
 
-  it('the module is complete: exactly these 11 channels are handle-kind, and no channel from this module is send-kind', () => {
-    const allEleven = [
+  it('the module is complete: exactly these 10 channels are handle-kind, and no channel from this module is send-kind', () => {
+    const allTen = [
       ...VERSION_CHANNELS,
       ...OTHER_CHANNELS,
       ...SAVES_SYNC_CHANNELS,
       ...LATE_DISCOVERED_CHANNELS
     ]
-    expect(allEleven).toHaveLength(11)
-    for (const channel of allEleven) {
+    expect(allTen).toHaveLength(10)
+    for (const channel of allTen) {
       expect(handlerRegistry.has(channel)).toBe(true)
       expect((listenerRegistry.get(channel) ?? []).length).toBe(0)
     }

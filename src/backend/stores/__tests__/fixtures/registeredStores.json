@@ -63,54 +63,6 @@
     "registeredAs": null,
     "options": {
       "cwd": "store_cache",
-      "name": "legendary_gameinfo",
-      "clearInvalidConfig": true,
-      "schemaKeys": null
-    },
-    "declaration": {
-      "kind": "cache"
-    }
-  },
-  {
-    "registeredAs": null,
-    "options": {
-      "cwd": "store_cache",
-      "name": "legendary_games_override",
-      "clearInvalidConfig": true,
-      "schemaKeys": null
-    },
-    "declaration": {
-      "kind": "cache"
-    }
-  },
-  {
-    "registeredAs": null,
-    "options": {
-      "cwd": "store_cache",
-      "name": "legendary_install_info",
-      "clearInvalidConfig": true,
-      "schemaKeys": null
-    },
-    "declaration": {
-      "kind": "cache"
-    }
-  },
-  {
-    "registeredAs": null,
-    "options": {
-      "cwd": "store_cache",
-      "name": "legendary_library",
-      "clearInvalidConfig": true,
-      "schemaKeys": null
-    },
-    "declaration": {
-      "kind": "user-state"
-    }
-  },
-  {
-    "registeredAs": null,
-    "options": {
-      "cwd": "store_cache",
       "name": "nile_install_info",
       "clearInvalidConfig": true,
       "schemaKeys": null

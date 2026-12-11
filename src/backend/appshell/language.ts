@@ -22,6 +22,8 @@ import type { GlobalConfigSlice } from '../config'
 import type { AppRuntimeSlice } from '../appRuntime'
 import { logInfo, logWarning, LogPrefix } from '../logger'
 import type { Stores } from '../services/types'
+import type { RustInvokeDeps } from '../host/rustInvokeDeps'
+import { legendaryClearCache } from '../legendaryrust/cacheShims'
 
 /**
  * CR-01 (Phase 34.1 code review): `i18next.changeLanguage()` MUST NOT be able to
@@ -49,9 +51,10 @@ import type { Stores } from '../services/types'
  */
 export async function changeLanguage(
   deps: {
-    stores: Pick<Stores, 'kvs' | 'legendary'>
+    stores: Pick<Stores, 'kvs'>
     config: Pick<GlobalConfigSlice, 'setSetting'>
-  } & AppRuntimeSlice<'events'>,
+  } & AppRuntimeSlice<'events'> &
+    RustInvokeDeps,
   language: string
 ): Promise<void> {
   logInfo(['Changing Language to:', language], LogPrefix.Backend)
@@ -73,7 +76,14 @@ export async function changeLanguage(
       LogPrefix.Backend
     )
   }
-  deps.stores.legendary.gameInfoStore.clear()
+  // The Epic game info cache is Rust's (91.2-10, gap 2). The call is not awaited (a failed clear must not block persisting the
+  // choice), so a rejection is logged rather than thrown.
+  void legendaryClearCache(deps, 'gameinfo').catch((error: unknown) => {
+    logWarning(
+      ['Could not clear the Epic game info cache:', error],
+      LogPrefix.Backend
+    )
+  })
   deps.config.setSetting('language', language, deps.stores.kvs)
   deps.appRuntime.events.emit('languageChanged')
 }

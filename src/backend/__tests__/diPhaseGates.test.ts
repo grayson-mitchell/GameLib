@@ -122,7 +122,8 @@ describe('census floors cannot pass vacuously (D-05)', () => {
 
 describe('66.1 end state: removed collaborators', () => {
   it('scans a full backend tree', () => {
-    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 400)
+    // 400 -> 383 at the merge of main into phase/95 (2026-12-11): the Phase 95-96.2 and 91.2 deletions together, measured.
+    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 383)
   })
 
   const FORBIDDEN = [
@@ -277,7 +278,8 @@ describe('66.1 end state: no direct child_process', () => {
     // 21 -> 20 (2026-12-04, Phase 90.1 Plan 26): `depotHostRegistration.ts` is deleted.
     // 20 -> 18 (2026-12-07, Phase 94 Plan 29): `humbleFlowRegistration.ts` and `humbleLoginFlowRegistration.ts` are
     // deleted (every Humble renderer channel is native); the measured count is 18.
-    assertAtOrAboveFloor('66.1 flow registrations', registrations.length, 18)
+    // 18 -> 17 (2026-12-09, Phase 91.1 Plan 22): `eosOverlayFlowRegistration.ts` is deleted (all eight EOS overlay channels are native).
+    assertAtOrAboveFloor('66.1 flow registrations', registrations.length, 17)
   })
 
   it('launcher, runner front doors and every registration import no child_process', () => {
@@ -372,7 +374,8 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
   ] as const
 
   it('scans a full backend tree', () => {
-    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 400)
+    // 400 -> 383 at the merge of main into phase/95 (2026-12-11): the Phase 95-96.2 and 91.2 deletions together, measured.
+    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 383)
   })
 
   it('importsPlatformShim fires on shim imports and not on comments or siblings', () => {
@@ -658,7 +661,6 @@ describe('66.4 end state: long tail at zero, census is a test, path shim gone', 
     'src/backend/sidecar/appShellFlowRegistration.ts',
     'src/backend/sidecar/devEpicCookieSweepRegistration.ts',
     'src/backend/sidecar/enrichmentFlowRegistration.ts',
-    'src/backend/sidecar/installedJsonWatcher.ts',
     'src/backend/sidecar/ipcValidation.ts',
     'src/backend/sidecar/outboundHttpRegistry.ts',
     'src/backend/sidecar/runnerAuthFlowRegistration.ts',
@@ -669,7 +671,6 @@ describe('66.4 end state: long tail at zero, census is a test, path shim gone', 
     'src/backend/storeManagers/gog/presence.ts',
     'src/backend/storeManagers/gog/resumeProgress.ts',
     'src/backend/storeManagers/gog/user.ts',
-    'src/backend/storeManagers/legendary/library.ts',
     'src/backend/storeManagers/nile/user.ts',
     'src/backend/storeManagers/steam/bottleProcessMonitor.ts',
     'src/backend/storeManagers/steam/bottledSteam.ts',
@@ -758,7 +759,10 @@ describe('66.4 end state: long tail at zero, census is a test, path shim gone', 
     // name (D-08, SC4): 44 -> 42.
     // Phase 95 Plan 15 deleted bridge/interfaceVersions.ts with the TS interface-version module (SC4): 42 -> 41.
     // Phase 95.1 Plan 19 dropped the shared-redist runner path (deleted by 95.1-18 with the TS shared-redist runner, SC4): 41 -> 40.
-    assertAtOrAboveFloor('66.4 owned list', OWNED_66_4.length, 40)
+    // Phase 91.2 Plan 14 (292424bafc) deleted sidecar/installedJsonWatcher.ts and storeManagers/legendary/library.ts with
+    // the Epic TypeScript (D-42); 91.2-29 took their entries out of the list: 42 -> 40.
+    // Both after the merge of main into phase/95 (2026-12-11): 42 - 2 - 2 = 38.
+    assertAtOrAboveFloor('66.4 owned list', OWNED_66_4.length, 38)
   })
 
   it.each(OWNED_66_4)('%s is absent from the census', (file) => {

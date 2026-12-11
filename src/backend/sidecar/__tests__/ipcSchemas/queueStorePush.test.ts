@@ -127,7 +127,17 @@ const steamPush: FixtureTable<typeof steamFrontendMessagesArgs> = {
     invalid: [[], [1]]
   },
   steamAdoptionStatusChanged: {
-    valid: [[{ appName: '1', pending: true, steamSignedIn: null, seq: 1 }]],
+    valid: [
+      [
+        {
+          appName: '1',
+          pending: true,
+          steamSignedIn: null,
+          steamRunning: null,
+          seq: 1
+        }
+      ]
+    ],
     invalid: [[], [1]]
   },
   steamBridgeRouteNotice: {

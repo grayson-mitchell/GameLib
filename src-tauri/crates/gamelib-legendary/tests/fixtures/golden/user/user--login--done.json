@@ -1,0 +1,109 @@
+{
+  "case": "user--login--done",
+  "flow": "login",
+  "platform": "mac",
+  "input": {
+    "exchangeCode": "<EXCHANGE_CODE>",
+    "userJson": null,
+    "abortId": null,
+    "runnerScript": [
+      {
+        "argv": [
+          "auth",
+          "--code",
+          "<EXCHANGE_CODE>"
+        ],
+        "fragment": "recorded",
+        "transcript": {
+          "caseId": "auth-code-done",
+          "source": "synthetic",
+          "exit": {
+            "code": 0,
+            "signal": null
+          },
+          "chunks": [
+            {
+              "pipe": "stderr",
+              "text": "[Core] INFO: Getting authentication token...\n"
+            },
+            {
+              "pipe": "stderr",
+              "text": "[cli] INFO: Successfully logged in as \"Oracle Player\"\n"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "answer": {
+    "status": "done",
+    "data": {
+      "account_id": "oracle-account-id",
+      "displayName": "Oracle Player",
+      "user": "<OS_USER>"
+    }
+  },
+  "threw": null,
+  "timeline": [
+    "runner auth --code <EXCHANGE_CODE>",
+    "store.legendaryConfigStore.delete expired",
+    "signIn.noteSignInSucceeded legendary",
+    "store.configStore.set userInfo"
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "auth",
+        "--code",
+        "<EXCHANGE_CODE>"
+      ],
+      "runner": {
+        "name": "legendary",
+        "logPrefix": "Legendary",
+        "bin": "<RUNNER_BIN>",
+        "dir": "<RUNNER_DIR>"
+      },
+      "env": {
+        "LEGENDARY_CONFIG_PATH": "<CONFIG>"
+      },
+      "abortId": "legendary-login",
+      "logMessagePrefix": "Logging in",
+      "logWriters": [],
+      "observes": false
+    }
+  ],
+  "logs": [],
+  "storeCalls": [
+    {
+      "store": "legendaryConfigStore",
+      "op": "delete",
+      "key": "expired"
+    },
+    {
+      "store": "configStore",
+      "op": "set",
+      "key": "userInfo",
+      "value": {
+        "account_id": "oracle-account-id",
+        "displayName": "Oracle Player",
+        "user": "<OS_USER>"
+      }
+    }
+  ],
+  "signIn": [
+    {
+      "call": "noteSignInSucceeded",
+      "store": "legendary"
+    }
+  ],
+  "after": {
+    "userInfo": {
+      "account_id": "oracle-account-id",
+      "displayName": "Oracle Player",
+      "user": "<OS_USER>"
+    },
+    "expiredPresent": false,
+    "userJsonPresent": true
+  },
+  "argv": "auth --code oracle-exchange-code-91-1"
+}

@@ -76,6 +76,7 @@ type MockPush = {
   appName: string
   pending: boolean
   steamSignedIn: boolean | null
+  steamRunning: boolean | null
   seq: number
 }
 /** Seeds the real push store (replacing every entry), as the backend push handler would. */
@@ -138,7 +139,11 @@ describe('AdoptionNote (D-01)', () => {
   test.each([null, true])(
     'an installed Steam game with a pending record (signed-in %p) reads the restart-once note',
     async (signedIn) => {
-      useStatus({ pending: true, steamSignedIn: signedIn })
+      useStatus({
+        pending: true,
+        steamSignedIn: signedIn,
+        steamRunning: signedIn
+      })
       const out = await mount(steam())
       expect(collectText(out)).toContain(
         'Steam will restart once when you press Play.'
@@ -150,12 +155,12 @@ describe('AdoptionNote (D-01)', () => {
   )
 
   test('renders nothing when nothing is pending', async () => {
-    useStatus({ pending: false, steamSignedIn: null })
+    useStatus({ pending: false, steamSignedIn: null, steamRunning: null })
     expect(await mount(steam())).toBeNull()
   })
 
   test('renders nothing when the game is not installed', async () => {
-    useStatus({ pending: true, steamSignedIn: null })
+    useStatus({ pending: true, steamSignedIn: null, steamRunning: null })
     expect(await mount(steam({ is_installed: false }))).toBeNull()
   })
 
@@ -165,7 +170,7 @@ describe('AdoptionNote (D-01)', () => {
   })
 
   test("re-queries when the game's libraryStatus changes (the effect depends on it)", async () => {
-    useStatus({ pending: true, steamSignedIn: null })
+    useStatus({ pending: true, steamSignedIn: null, steamRunning: null })
     mockStatuses = [{ appName: '112100', status: 'installing' }]
     await mount(steam())
     const first = effects[0]?.deps
@@ -176,10 +181,10 @@ describe('AdoptionNote (D-01)', () => {
   })
 
   test('every hook runs before an early return (same slot and effect count with and without a result)', async () => {
-    useStatus({ pending: false, steamSignedIn: null })
+    useStatus({ pending: false, steamSignedIn: null, steamRunning: null })
     await mount(steam())
     const hidden = effects.length
-    useStatus({ pending: true, steamSignedIn: null })
+    useStatus({ pending: true, steamSignedIn: null, steamRunning: null })
     await mount(steam())
     expect(effects.length).toBe(hidden)
     expect(idx).toBeGreaterThan(0)
@@ -230,7 +235,7 @@ describe('AdoptionNote actions (D-02, D-03, D-04)', () => {
   })
 
   test('pending: the note and a secondary "Restart Steam now" button that calls the backend once with the appId', async () => {
-    useBackend({ pending: true, steamSignedIn: true })
+    useBackend({ pending: true, steamSignedIn: true, steamRunning: true })
     const out = await mount(steam())
     expect(collectText(out)).toContain('Steam will restart once')
     const button = findButton(out)!
@@ -246,7 +251,7 @@ describe('AdoptionNote actions (D-02, D-03, D-04)', () => {
   })
 
   test('signed out: "Sign in to Steam to finish setup" and "Open Steam" that brings Steam forward', async () => {
-    useBackend({ pending: true, steamSignedIn: false })
+    useBackend({ pending: true, steamSignedIn: false, steamRunning: true })
     const out = await mount(steam())
     expect(collectText(out)).toContain('Sign in to Steam to finish setup')
     expect(collectText(out)).not.toContain('will restart once')
@@ -257,12 +262,65 @@ describe('AdoptionNote actions (D-02, D-03, D-04)', () => {
     expect(actions.restart).not.toHaveBeenCalled()
   })
 
+  test('a stopped Steam: its own note, Restart Steam now (which starts Steam), never Open Steam (G-90.4-2)', async () => {
+    useBackend({ pending: true, steamSignedIn: null, steamRunning: false })
+    const out = await mount(steam())
+    expect(collectText(out)).toContain(
+      "Steam isn't running. Setup finishes when Steam starts."
+    )
+    expect(collectText(out)).not.toContain('will restart once')
+    expect(labelOf(out)).toBe('Restart Steam now')
+    findButton(out)!.props.onClick()
+    await flush()
+    expect(actions.restart).toHaveBeenCalledTimes(1)
+    expect(actions.restart).toHaveBeenCalledWith('112100')
+    expect(actions.open).not.toHaveBeenCalled()
+  })
+
+  test('a stopped Steam outranks a stale signed-out reading: no sign-in text, no Open Steam (G-90.4-2)', async () => {
+    useBackend({ pending: true, steamSignedIn: false, steamRunning: false })
+    const out = await mount(steam())
+    expect(collectText(out)).toContain("Steam isn't running")
+    expect(collectText(out)).not.toContain('Sign in to Steam')
+    expect(labelOf(out)).toBe('Restart Steam now')
+    findButton(out)!.props.onClick()
+    await flush()
+    expect(actions.open).not.toHaveBeenCalled()
+    expect(actions.restart).toHaveBeenCalledTimes(1)
+  })
+
+  test('the stopped note renders alone as part="note" and the button alone as part="action" (G-90.4-2)', async () => {
+    useBackend({ pending: true, steamSignedIn: null, steamRunning: false })
+    await mount(steam())
+    idx = 0
+    effects = []
+    const note = AdoptionNote({
+      gameInfo: steam(),
+      part: 'note'
+    }) as ReactElement | null
+    expect(collectText(note).trim()).toBe(
+      "Steam isn't running. Setup finishes when Steam starts."
+    )
+    expect(findButton(note)).toBeNull()
+    idx = 0
+    effects = []
+    const act = AdoptionNote({
+      gameInfo: steam(),
+      part: 'action'
+    }) as ReactElement | null
+    expect(collectText(act).trim()).toBe('Restart Steam now')
+  })
+
   test('the action re-queries the status when it resolves, so a relaunch removes the block', async () => {
-    useBackend({ pending: true, steamSignedIn: null })
+    useBackend({ pending: true, steamSignedIn: null, steamRunning: null })
     const out = await mount(steam())
     expect(statusApi).toHaveBeenCalledTimes(1)
     statusApi.mockImplementation(() =>
-      Promise.resolve({ pending: false, steamSignedIn: null })
+      Promise.resolve({
+        pending: false,
+        steamSignedIn: null,
+        steamRunning: null
+      })
     )
     findButton(out)!.props.onClick()
     for (let i = 0; i < 3; i++) await flush()
@@ -271,7 +329,7 @@ describe('AdoptionNote actions (D-02, D-03, D-04)', () => {
   })
 
   test('the button is disabled while the game is launching or playing', async () => {
-    useBackend({ pending: true, steamSignedIn: null })
+    useBackend({ pending: true, steamSignedIn: null, steamRunning: null })
     mockContext = { is: { launching: true } }
     expect(findButton(await mount(steam()))!.props.disabled).toBe(true)
     mockContext = { is: { playing: true } }
@@ -281,7 +339,7 @@ describe('AdoptionNote actions (D-02, D-03, D-04)', () => {
   })
 
   test('a click while the call is in flight does nothing more (the button is disabled meanwhile)', async () => {
-    useBackend({ pending: true, steamSignedIn: null })
+    useBackend({ pending: true, steamSignedIn: null, steamRunning: null })
     let finish: (v: string) => void = () => undefined
     const out = await mount(steam())
     actions.restart.mockImplementation(
@@ -295,7 +353,7 @@ describe('AdoptionNote actions (D-02, D-03, D-04)', () => {
   })
 
   test('the 1026 edge (installing, steam-waiting-for-restart): the action without the note', async () => {
-    useBackend({ pending: false, steamSignedIn: null })
+    useBackend({ pending: false, steamSignedIn: null, steamRunning: null })
     mockContext = {
       is: { installing: true },
       statusContext: 'steam-waiting-for-restart'
@@ -307,13 +365,13 @@ describe('AdoptionNote actions (D-02, D-03, D-04)', () => {
   })
 
   test('installing without the waiting context shows nothing', async () => {
-    useBackend({ pending: false, steamSignedIn: null })
+    useBackend({ pending: false, steamSignedIn: null, steamRunning: null })
     mockContext = { is: { installing: true } }
     expect(await mount(steam({ is_installed: false }))).toBeNull()
   })
 
   test('a rejected action still re-reads the status and never throws (D-04: no prompt either way)', async () => {
-    useBackend({ pending: true, steamSignedIn: null })
+    useBackend({ pending: true, steamSignedIn: null, steamRunning: null })
     const out = await mount(steam())
     actions.restart.mockImplementation(() => Promise.reject(new Error('x')))
     findButton(out)!.props.onClick()
@@ -334,6 +392,7 @@ describe('AdoptionNote live push (D-07, D-03)', () => {
         appName: '112100',
         pending: true,
         steamSignedIn: null,
+        steamRunning: null,
         seq: 1,
         ...over
       }
@@ -341,7 +400,7 @@ describe('AdoptionNote live push (D-07, D-03)', () => {
   }
 
   test('a push with pending false removes the block without a re-query or reload (D-07)', async () => {
-    useBackend({ pending: true, steamSignedIn: null })
+    useBackend({ pending: true, steamSignedIn: null, steamRunning: null })
     const out = await mount(steam())
     expect(collectText(out)).toContain('Steam will restart once')
     push({ pending: false, seq: 2 })
@@ -350,7 +409,7 @@ describe('AdoptionNote live push (D-07, D-03)', () => {
   })
 
   test('a push with steamSignedIn false switches to the sign-in text and Open Steam; a later true switches back (D-03)', async () => {
-    useBackend({ pending: true, steamSignedIn: null })
+    useBackend({ pending: true, steamSignedIn: null, steamRunning: null })
     const out = await mount(steam())
     expect(labelOf(out)).toBe('Restart Steam now')
     push({ steamSignedIn: false, seq: 2 })
@@ -363,15 +422,43 @@ describe('AdoptionNote live push (D-07, D-03)', () => {
     expect(labelOf(back)).toBe('Restart Steam now')
   })
 
+  test('a push with steamRunning false shows the stopped note without a re-query; a later running push shows the restart-once note again (G-90.4-2)', async () => {
+    useBackend({ pending: true, steamSignedIn: true, steamRunning: true })
+    const out = await mount(steam())
+    expect(collectText(out)).toContain('Steam will restart once')
+    push({ steamSignedIn: null, steamRunning: false, seq: 2 })
+    const stopped = render(steam())
+    expect(collectText(stopped)).toContain(
+      "Steam isn't running. Setup finishes when Steam starts."
+    )
+    expect(collectText(stopped)).not.toContain('will restart once')
+    expect(labelOf(stopped)).toBe('Restart Steam now')
+    expect(statusApi).toHaveBeenCalledTimes(1)
+    push({ steamSignedIn: true, steamRunning: true, seq: 3 })
+    const back = render(steam())
+    expect(collectText(back)).toContain('Steam will restart once')
+    expect(collectText(back)).not.toContain("isn't running")
+  })
+
+  test('a stopped push outranks a stale signed-out push (G-90.4-2)', async () => {
+    useBackend({ pending: true, steamSignedIn: null, steamRunning: null })
+    await mount(steam())
+    push({ steamSignedIn: false, steamRunning: false, seq: 2 })
+    const out = render(steam())
+    expect(collectText(out)).toContain("Steam isn't running")
+    expect(collectText(out)).not.toContain('Sign in to Steam')
+    expect(labelOf(out)).toBe('Restart Steam now')
+  })
+
   test('Play stays available throughout: the signed-out block never disables the button for a push', async () => {
-    useBackend({ pending: true, steamSignedIn: null })
+    useBackend({ pending: true, steamSignedIn: null, steamRunning: null })
     await mount(steam())
     push({ steamSignedIn: false, seq: 2 })
     expect(findButton(render(steam()))!.props.disabled).toBeFalsy()
   })
 
   test('a push shows the note even when the query answered not pending (newer seq wins)', async () => {
-    useBackend({ pending: false, steamSignedIn: null })
+    useBackend({ pending: false, steamSignedIn: null, steamRunning: null })
     expect(await mount(steam())).toBeNull()
     push({ pending: true, seq: 1 })
     expect(collectText(render(steam()))).toContain('Steam will restart once')
@@ -379,16 +466,22 @@ describe('AdoptionNote live push (D-07, D-03)', () => {
 
   test('a push no newer than the one the store held when the query was issued loses to the query answer', async () => {
     push({ pending: false, seq: 7 })
-    useBackend({ pending: true, steamSignedIn: null })
+    useBackend({ pending: true, steamSignedIn: null, steamRunning: null })
     const out = await mount(steam())
     expect(collectText(out)).toContain('Steam will restart once')
   })
 
   test("another game's push is ignored", async () => {
-    useBackend({ pending: true, steamSignedIn: null })
+    useBackend({ pending: true, steamSignedIn: null, steamRunning: null })
     const out = await mount(steam())
     setPushed({
-      '999': { appName: '999', pending: false, steamSignedIn: null, seq: 9 }
+      '999': {
+        appName: '999',
+        pending: false,
+        steamSignedIn: null,
+        steamRunning: null,
+        seq: 9
+      }
     })
     expect(collectText(render(steam()))).toBe(collectText(out))
   })

@@ -34,6 +34,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync
 } from 'fs'
 import { dirname, join } from 'path'
@@ -43,9 +44,34 @@ import {
   type FakeHomeProfile
 } from 'backend/testUtils/fakeHomeProfile'
 import { createTestAppPaths } from 'backend/testUtils/testAppPaths'
-import { deriveLegendaryPaths } from 'backend/storeManagers/legendary/constants'
+import { isSnap } from 'backend/constants/environment'
+import { env } from 'process'
 import { derivePaths } from 'backend/process/appPaths'
 import type { AppPaths } from 'backend/process/context'
+
+/**
+ * The Legendary on-disk locations, derived from the boot's paths (D-66.4-04). The Epic TypeScript that
+ * shared this is deleted (91.2-14, D-42); the two surviving oracles and the harness's own scratch profile
+ * still need where Rust's `installed.json` and `user.json` sit. Nothing is computed at import.
+ */
+export function deriveLegendaryPaths(
+  paths: Pick<AppPaths, 'appFolder' | 'toolsPath'>
+) {
+  const legendaryConfigPath = isSnap
+    ? join(env.XDG_CONFIG_HOME!, 'legendary')
+    : join(paths.appFolder, 'legendaryConfig', 'legendary')
+  return Object.freeze({
+    legendaryConfigPath,
+    legendaryUserInfo: join(legendaryConfigPath, 'user.json'),
+    legendaryInstalled: join(legendaryConfigPath, 'installed.json'),
+    thirdPartyInstalled: join(
+      legendaryConfigPath,
+      'third-party-installed.json'
+    ),
+    legendaryMetadata: join(legendaryConfigPath, 'metadata'),
+    epicRedistPath: join(paths.toolsPath, 'redist', 'legendary')
+  })
+}
 
 /** @public the mode of `LegendaryGoldenOptions`, named for a later oracle's own options */
 export type LegendaryGoldenMode = 'write' | 'compare'
@@ -83,6 +109,44 @@ function legendaryGoldenMode(
   return process.env.GAMELIB_WRITE_LEGENDARY_GOLDEN === '1'
     ? 'write'
     : 'compare'
+}
+
+/**
+ * Builds the profile-local `public/` tree the oracle profile's `publicDir` points at, and returns its root.
+ *
+ * Why it exists: `getLegendaryBin` -> `archSpecificBinary` throws when `<publicDir>/bin/<arch>/<platform>/...`
+ * is absent, and `public/bin` is a gitignored download that `.github/workflows/test.yml` never makes, so on
+ * CI every oracle that reaches the runner threw before the scripted runner was consulted (`Test` run
+ * 47939292296: `unconsumed script steps: "*" <- repair-capture-title`). The oracles script the runner and
+ * spawn nothing, so an empty placeholder file per platform is all the resolver needs. Every other
+ * top-level entry of the real `public/` is a symlink to the real entry (read-only use); `fake.dispose()`
+ * removes the links and never their targets (`rmSync` does not follow a symlink).
+ */
+function createOracleRunnerPlaceholders(home: string): string {
+  const publicRoot = join(home, 'public')
+  mkdirSync(publicRoot, { recursive: true })
+  const realPublic = join(REPO_ROOT, 'public')
+  if (existsSync(realPublic)) {
+    for (const entry of readdirSync(realPublic)) {
+      if (entry === 'bin') continue
+      symlinkSync(join(realPublic, entry), join(publicRoot, entry))
+    }
+  }
+  // The layout `archSpecificBinary` expects: a macOS onedir runner is `legendary/legendary`, Windows
+  // appends `.exe`, anything else is a flat `legendary`. Many cases inject `process.platform`
+  // (`injectPlatform`), and the resolver then looks under the injected platform's folder, so every
+  // platform gets a placeholder, not only the host's.
+  const runnerByPlatform: Record<'darwin' | 'linux' | 'win32', string[]> = {
+    darwin: ['legendary', 'legendary'],
+    linux: ['legendary'],
+    win32: ['legendary.exe']
+  }
+  for (const [platform, segments] of Object.entries(runnerByPlatform)) {
+    const runner = join(publicRoot, 'bin', process.arch, platform, ...segments)
+    mkdirSync(dirname(runner), { recursive: true })
+    writeFileSync(runner, '')
+  }
+  return publicRoot
 }
 
 /** What a case runs over. */
@@ -136,7 +200,8 @@ export async function withLegendaryOracleProfile<T>(
       arch: process.arch,
       tempDir: join(home, 'tmp')
     })
-    const paths = createTestAppPaths(home, { ...derived, appData })
+    const publicDir = createOracleRunnerPlaceholders(home)
+    const paths = createTestAppPaths(home, { ...derived, appData, publicDir })
     mkdirSync(derived.userData, { recursive: true })
     const { legendaryConfigPath } = deriveLegendaryPaths(paths)
     mkdirSync(legendaryConfigPath, { recursive: true })
@@ -193,6 +258,7 @@ function pathNormaliser(roots: NormaliserRoots): (text: string) => string {
   add(roots.legendaryConfigPath, '<CONFIG>')
   add(roots.toolsPath, '<TOOLS>')
   add(join(REPO_ROOT, 'public', 'bin'), '<BIN>')
+  add(join(roots.home, 'public', 'bin'), '<BIN>')
   add(REPO_ROOT, '<REPO>')
   add(roots.home, '<HOME>')
   // Longest first, so a nested path takes its own placeholder rather than its parent's.

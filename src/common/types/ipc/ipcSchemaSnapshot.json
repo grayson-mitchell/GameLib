@@ -848,20 +848,17 @@
     {
       "channel": "disableEosOverlay",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "void"
     },
     {
       "channel": "dismissEngineNotice",
@@ -896,37 +893,32 @@
     {
       "channel": "egsSync",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "maxLength": 4096
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "pathOrAction",
+          "type": "string",
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16",
+          "note": "no NUL byte; `unlink`, or off Windows the wine prefix to sync with (one argv element)"
+        }
+      ],
+      "returns": "string"
     },
     {
       "channel": "enableEosOverlay",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "{ wasEnabled: boolean, installNow?: boolean }"
     },
     {
       "channel": "frontendReady",
@@ -1199,24 +1191,16 @@
     {
       "channel": "getEosOverlayStatus",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "{ isInstalled: boolean, version?: string, install_path?: string }"
     },
     {
       "channel": "getEpicGamesStatus",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "boolean"
     },
     {
       "channel": "getExtraInfo",
@@ -1309,31 +1293,25 @@
     {
       "channel": "getGameOverride",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "GameOverride | null"
     },
     {
       "channel": "getGameSdl",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16",
+          "note": "a name that would change the request URL answers legendary_game_sdl:bad-args and fetches nothing"
+        }
+      ],
+      "returns": "SelectiveDownload[]"
     },
     {
       "channel": "getGameSettings",
@@ -1550,13 +1528,9 @@
     {
       "channel": "getLatestEosOverlayVersion",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "string"
     },
     {
       "channel": "getLatestReleases",
@@ -1922,13 +1896,9 @@
     {
       "channel": "getUserInfo",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "UserInfo | null"
     },
     {
       "channel": "getWebviewPreloadPath",
@@ -4186,13 +4156,9 @@
     {
       "channel": "installEosOverlay",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "string | null"
     },
     {
       "channel": "installWineVersion",
@@ -4238,26 +4204,19 @@
     {
       "channel": "isEosOverlayEnabled",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "anyOf": [
-              {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 4096
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        ],
-        "items": false,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16",
+          "optional": true,
+          "nullable": true
+        }
+      ],
+      "returns": "boolean"
     },
     {
       "channel": "isGameAvailable",
@@ -4300,13 +4259,9 @@
     {
       "channel": "isLoggedIn",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "boolean"
     },
     {
       "channel": "isNative",
@@ -5116,22 +5071,19 @@
     {
       "channel": "readConfig",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "enum": [
-              "library",
-              "user"
-            ]
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "configClass",
+          "type": "string",
+          "enum": [
+            "library",
+            "user"
+          ],
+          "note": "`library` refreshes Epic's library (idle-bounded, D-51) and answers its games list; `user` answers the signed-in account's display name, or an empty text"
+        }
+      ],
+      "returns": "GameInfo[] | string"
     },
     {
       "channel": "redeemSteamKey",
@@ -5228,18 +5180,15 @@
     {
       "channel": "removeEosOverlay",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "boolean"
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "confirmed",
+          "type": "boolean",
+          "note": "the renderer's own confirmation; only the literal true runs the removal"
+        }
+      ],
+      "returns": "boolean"
     },
     {
       "channel": "removeFromDMQueue",
@@ -7189,7 +7138,12 @@
                 "anyOf": [
                   {
                     "type": "string",
-                    "maxLength": 64
+                    "enum": [
+                      "--skip-upload",
+                      "--skip-download",
+                      "--force-download",
+                      "--force-upload"
+                    ]
                   },
                   {
                     "type": "null"
@@ -7382,13 +7336,9 @@
     {
       "channel": "updateEosOverlayInfo",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "void"
     },
     {
       "channel": "updateGame",

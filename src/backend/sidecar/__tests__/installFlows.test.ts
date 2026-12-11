@@ -280,7 +280,9 @@ const boot = () =>
     services: { steamSession },
     rustAnswers: {
       steaminstall_library_targets: () => [],
-      steaminstall_detect_updates: () => []
+      steaminstall_detect_updates: () => [],
+      // 91.2-11: the Epic manager is the Rust router, so its update listing is one Rust call, answered with none.
+      legendary_list_updateable: () => []
     }
   })
 

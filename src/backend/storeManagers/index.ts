@@ -1,14 +1,12 @@
 import SideloadLibraryManager from 'backend/storeManagers/sideload/library'
 import GOGLibraryManager from 'backend/storeManagers/gog/library'
-import LegendaryLibraryManager from 'backend/storeManagers/legendary/library'
+import { LegendaryRouterLibrary } from 'backend/storeManagers/legendary/router/legendaryRouterLibrary'
 import NileLibraryManager from 'backend/storeManagers/nile/library'
 import SteamLibraryManager from 'backend/storeManagers/steam/library'
 
 import gogSetup from 'backend/storeManagers/gog/setup'
 import nileSetup from 'backend/storeManagers/nile/setup'
-import { legendarySetup } from 'backend/storeManagers/legendary/setup'
 import gogPresence from 'backend/storeManagers/gog/presence'
-import { isEnabled as isEosOverlayEnabled } from 'backend/storeManagers/legendary/eos_overlay/eos_overlay'
 import { createLauncher } from 'backend/launchrust/launcher'
 import type { Launcher } from 'backend/launchrust/launcher'
 import type { ManagerDeps, StoreManagers } from 'backend/services/types'
@@ -74,16 +72,14 @@ export function buildLaunchHooks(
         await gogPresence.setPresence(deps)
       }
     },
+    // 91.2-28: Epic's launch is Rust's funnel, which runs the wine prepare, the store setup and the EOS overlay check
+    // itself (gamelib-legendary launch/steps.rs); only the expired flag is still read here, for the Rust prepare step.
     legendary: {
-      prepareLaunch: async (appName, logWriter) => {
-        await legendarySetup(deps, appName, logWriter)
-      },
       // R8 (Phase 49): the expired flag is read here, once per launch.
       storeExpired: () =>
         Boolean(
           deps.stores.legendary.legendaryConfigStore.get_nodefault('expired')
-        ),
-      isOverlayEnabled: (appName) => isEosOverlayEnabled(deps, appName)
+        )
     },
     nile: {
       prepareLaunch: async (appName) => {
@@ -207,7 +203,8 @@ export function createStoreManagers(
   Object.assign(library, {
     sideload: new SideloadLibraryManager(managerDeps),
     gog: new GOGLibraryManager(managerDeps),
-    legendary: new LegendaryLibraryManager(managerDeps),
+    // The router serves every live reader (legendaryRouter.test.ts member-surface guard); the TS manager is deleted (91.2-14).
+    legendary: new LegendaryRouterLibrary(managerDeps),
     nile: new NileLibraryManager(managerDeps),
     steam: new SteamLibraryManager(managerDeps)
   } satisfies Record<Runner, LibraryManager>)

@@ -1,0 +1,230 @@
+{
+  "case": "launch--windows--sign-in-login-failed",
+  "op": "launch",
+  "seed": "windows",
+  "platform": "windows",
+  "input": {
+    "call": {
+      "appName": "OracleLaunch"
+    },
+    "gameSettings": {},
+    "globalSettings": null,
+    "globalLanguage": null,
+    "launcher": {},
+    "fakeEpicExe": false,
+    "umuInstalled": false,
+    "knownFix": null,
+    "umuId": null,
+    "engineOverlay": null,
+    "cliNoGui": false,
+    "processEnv": {},
+    "runnerThrows": null,
+    "runnerScript": [
+      {
+        "transcript": {
+          "caseId": "launch-sign-in-login-failed",
+          "source": "synthetic",
+          "exit": {
+            "code": 1,
+            "signal": null
+          },
+          "chunks": 1,
+          "chars": 44,
+          "text": [
+            {
+              "pipe": "stderr",
+              "text": "[cli] ERROR: Login failed, cannot continue!\n"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "meta": {
+    "notes": []
+  },
+  "answer": {
+    "launched": false,
+    "rotated": true
+  },
+  "launcherCalls": [
+    {
+      "step": "prepareLaunch",
+      "args": {
+        "gameSettings": {},
+        "logWriter": {
+          "kind": "game",
+          "appName": "OracleLaunch",
+          "runner": "legendary",
+          "type": "launch"
+        },
+        "gameInfo": {
+          "app_name": "OracleLaunch",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Oracle Launch is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/oracle-launch"
+          },
+          "folder_name": "OracleLaunch",
+          "install": {
+            "executable": "Game.exe",
+            "install_path": "/Games/Oracle/OracleLaunch",
+            "install_size": "117.74 MiB",
+            "is_dlc": false,
+            "version": "1.0.0",
+            "platform": "Windows"
+          },
+          "is_installed": true,
+          "namespace": "oracle-namespace",
+          "is_mac_native": false,
+          "save_folder": "",
+          "save_path": null,
+          "title": "Oracle Launch",
+          "canRunOffline": false,
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/oracle-launch"
+        }
+      }
+    },
+    {
+      "step": "setupWrapperEnvVars",
+      "args": {
+        "wrapperEnv": {
+          "appName": "OracleLaunch",
+          "appRunner": "legendary"
+        }
+      }
+    },
+    {
+      "step": "setupEnvVars",
+      "args": {
+        "gameSettings": {},
+        "installPath": "/Games/Oracle/OracleLaunch"
+      }
+    },
+    {
+      "step": "getKnownFixesEnvVariables",
+      "args": {
+        "appName": "OracleLaunch",
+        "runner": "legendary"
+      }
+    },
+    {
+      "step": "setupWrappers",
+      "args": {
+        "gameSettings": {}
+      }
+    }
+  ],
+  "wineCommands": [],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "launch",
+        "OracleLaunch"
+      ],
+      "runner": {
+        "name": "legendary",
+        "logPrefix": "Legendary",
+        "bin": "<RUNNER_BIN>",
+        "dir": "<RUNNER_DIR>"
+      },
+      "env": {
+        "LEGENDARY_CONFIG_PATH": "<CONFIG>"
+      },
+      "abortId": "OracleLaunch",
+      "logMessagePrefix": "Launching Oracle Launch",
+      "logWriters": [],
+      "observes": true,
+      "wrappers": [],
+      "spawnClass": "game"
+    }
+  ],
+  "statusUpdates": [
+    {
+      "appName": "OracleLaunch",
+      "runner": "legendary",
+      "status": "playing"
+    }
+  ],
+  "dialogs": [
+    {
+      "title": "Launch aborted",
+      "message": "GameLib couldn't sign in to Epic Games, so Oracle Launch didn't start. Check your internet connection, or log out of Epic Games and log in again. If this game can run offline, turn on Run offline on the Run tab of its settings.",
+      "type": "ERROR"
+    }
+  ],
+  "logs": [],
+  "writerLines": [
+    {
+      "target": {
+        "kind": "game",
+        "appName": "OracleLaunch",
+        "runner": "legendary",
+        "type": "launch"
+      },
+      "rotate": true,
+      "level": "ERROR",
+      "prefix": "",
+      "text": "Launch failed: Epic sign-in failed ( login )"
+    }
+  ],
+  "rustInvocations": [
+    [
+      "engine_launch_settings_get",
+      [
+        {
+          "key": "legendary:OracleLaunch",
+          "stored": {}
+        }
+      ]
+    ],
+    [
+      "knownfix_launch_overrides",
+      [
+        {
+          "appName": "OracleLaunch",
+          "runner": "legendary",
+          "installPath": "/Games/Oracle/OracleLaunch"
+        }
+      ]
+    ]
+  ],
+  "storeWrites": [],
+  "bus": [
+    {
+      "channel": "gameStatusUpdate",
+      "payload": {
+        "appName": "OracleLaunch",
+        "runner": "legendary",
+        "status": "playing"
+      }
+    }
+  ],
+  "timeline": [
+    "rust engine_launch_settings_get",
+    "launcher.prepareLaunch",
+    "launcher.setupWrapperEnvVars",
+    "launcher.setupEnvVars",
+    "launcher.getKnownFixesEnvVariables",
+    "launcher.setupWrappers",
+    "rust knownfix_launch_overrides",
+    "frontend gameStatusUpdate playing",
+    "runner launch OracleLaunch",
+    "writer ERROR Launch failed: Epic sign-in failed ( login )",
+    "appState.raiseMainWindowForInAppDialog",
+    "frontend showDialog Launch aborted",
+    "flushLogForwarder"
+  ],
+  "abortCalls": []
+}

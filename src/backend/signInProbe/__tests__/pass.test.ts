@@ -63,6 +63,8 @@ const mockUsers: {
   loggedIn: Record<SignInStore, boolean>
   calls: string[]
   ensureConnectedCalls: number
+  /** Set to make the Epic shim reject (the Rust context is not ready yet). */
+  legendaryIsLoggedInError: Error | undefined
   /** What Rust answers the Humble probe (94-29). */
   humbleAnswer: { outcome: SignInProbeOutcome; applied: boolean }
 } = {
@@ -75,10 +77,18 @@ const mockUsers: {
   },
   calls: [],
   ensureConnectedCalls: 0,
+  legendaryIsLoggedInError: undefined,
   humbleAnswer: { outcome: 'healthy', applied: true }
 }
-jest.mock('backend/storeManagers/legendary/user', () => ({
-  LegendaryUser: { isLoggedIn: () => mockUsers.loggedIn.legendary }
+// 91.2-12: Epic's signed-in answer is Rust's (the shim), not the old user module's file read.
+jest.mock('backend/legendaryrust/auth', () => ({
+  ...jest.requireActual('backend/legendaryrust/auth'),
+  legendaryIsLoggedIn: () => {
+    if (mockUsers.legendaryIsLoggedInError) {
+      return Promise.reject(mockUsers.legendaryIsLoggedInError)
+    }
+    return Promise.resolve(mockUsers.loggedIn.legendary)
+  }
 }))
 jest.mock('backend/storeManagers/gog/user', () => ({
   GOGUser: { isLoggedIn: () => mockUsers.loggedIn.gog }
@@ -219,6 +229,16 @@ function onlyStore(
   return makeDeps(overrides)
 }
 
+/**
+ * 91.2-12: the pass awaits every store's `isLoggedIn` before it starts the probes (Epic's answer is Rust's), so a probe
+ * starts a few microtasks after `runSignInProbePass` is called. Works under fake timers.
+ */
+async function flushMicrotasks(): Promise<void> {
+  for (let tick = 0; tick < 20; tick += 1) {
+    await Promise.resolve()
+  }
+}
+
 function fire(...statuses: string[]) {
   for (const status of statuses) {
     for (const listener of mockConnectivity.listeners) {
@@ -252,6 +272,7 @@ beforeEach(() => {
   mockConnectivity.listeners = []
   mockUsers.calls = []
   mockUsers.ensureConnectedCalls = 0
+  mockUsers.legendaryIsLoggedInError = undefined
   mockUsers.humbleAnswer = { outcome: 'healthy', applied: true }
   humbleSignInView.reset()
   for (const store of SIGN_IN_STORES) {
@@ -292,6 +313,7 @@ describe('runSignInProbePass: parallel, once each (D-02, P3)', () => {
     })
 
     const pass = runSignInProbePass(makeDeps(overrides))
+    await flushMicrotasks()
     // Nothing has resolved, yet every probe has already been called.
     expect(probeCalls).toEqual([...SIGN_IN_STORES])
 
@@ -325,6 +347,32 @@ describe('runSignInProbePass: parallel, once each (D-02, P3)', () => {
       })
     )
     expect(probeCalls).not.toContain('nile')
+  })
+
+  it('awaits an asynchronous isLoggedIn: resolves true probes the store, resolves false skips it', async () => {
+    await runSignInProbePass(
+      makeDeps({
+        legendary: { isLoggedIn: () => Promise.resolve(true) },
+        gog: { isLoggedIn: () => Promise.resolve(false) },
+        nile: { isLoggedIn: () => false },
+        humble: { isLoggedIn: () => false },
+        steam: { isLoggedIn: () => false }
+      })
+    )
+    expect(probeCalls).toEqual(['legendary'])
+  })
+
+  it('rejects skips the store and does not stop the other stores probes', async () => {
+    await runSignInProbePass(
+      makeDeps({
+        legendary: {
+          isLoggedIn: () => Promise.reject(new Error('rust context not ready'))
+        },
+        humble: { isLoggedIn: () => false },
+        steam: { isLoggedIn: () => false }
+      })
+    )
+    expect([...probeCalls].sort()).toEqual(['gog', 'nile'])
   })
 })
 
@@ -569,6 +617,7 @@ describe('single-flight (D-03, RESEARCH Pitfall 7)', () => {
     probe.pass.request(deps)
     probe.pass.request(deps)
     probe.pass.request(deps)
+    await flushMicrotasks()
     expect(probeCalls).toEqual(['gog'])
 
     defined(gates[0], 'first gate').resolve('healthy')
@@ -607,6 +656,7 @@ describe('single-flight (D-03, RESEARCH Pitfall 7)', () => {
         recordingProbe('nile', () => Promise.resolve('healthy'))
       )
     )
+    await flushMicrotasks()
     expect(probeCalls).toEqual(['gog', 'nile'])
     gate.resolve('healthy')
     await new Promise((resolve) => setImmediate(resolve))
@@ -774,6 +824,7 @@ describe('outcome map and verdict (D-08)', () => {
         gog: { probe: recordingProbe('gog', () => gate.promise) }
       })
     )
+    await flushMicrotasks()
     // A sign-in completes while the probe is still in flight.
     probe.epochs.bump('gog')
     gate.resolve('expired')
@@ -825,6 +876,7 @@ describe("the Humble verdict is Rust's (94-29, D-24)", () => {
     const deps = onlyStore('humble', () => Promise.resolve('healthy'))
     deps.registrations.humble.probeVerdict = () => gate.promise
     const pass = runSignInProbePass(deps)
+    await flushMicrotasks()
     probe.epochs.bump('humble')
     gate.resolve({ outcome: 'expired', applied: true })
     await pass
@@ -886,6 +938,21 @@ describe('default registrations (D-14, D-15, D-21)', () => {
 
   it('does not probe a store whose logged-in flag is false', async () => {
     mockUsers.loggedIn.gog = true
+    await runSignInProbePass(createSignInProbePassDeps(probeSlice, probe))
+    expect(mockUsers.calls).toEqual(['gog:probe'])
+  })
+
+  it('probes Epic when the Rust shim answers signed in, and skips it when the shim rejects (not ready)', async () => {
+    mockUsers.loggedIn.legendary = true
+    mockUsers.loggedIn.gog = true
+    await runSignInProbePass(createSignInProbePassDeps(probeSlice, probe))
+    expect([...mockUsers.calls].sort()).toEqual([
+      'gog:probe',
+      'legendary:probe'
+    ])
+
+    mockUsers.calls = []
+    mockUsers.legendaryIsLoggedInError = new Error('rust context not ready')
     await runSignInProbePass(createSignInProbePassDeps(probeSlice, probe))
     expect(mockUsers.calls).toEqual(['gog:probe'])
   })

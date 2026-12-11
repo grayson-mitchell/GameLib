@@ -3,24 +3,28 @@
 //!
 //! The answer is the store crate's ordered [`Json`], built in the key order of the TS object literal, with an
 //! `undefined` field left out (as `JSON.stringify` leaves it out). Where the TS let a JavaScript exception
-//! escape (a metadata file without `metadata`, `categories` or `releaseInfo`, a `null` where an array was read)
+//! escape (a `null` where an array was read, a field of a type the TS cannot use)
 //! the answer is [`Thrown`], which carries no JS engine text (Prohibition 1, `golden/library/deltas.json`);
 //! where it caught one and logged it (`Failed to parse metadata for <app>:`) the log line keeps the prefix and
 //! ends with a fixed failure category.
 //!
+//! Fixed (91.1-19, `golden/library/deltas.json` `load-file-throws-on-metadata-missing-keys`): a title with no
+//! `metadata`, `categories` or `releaseInfo`, or a DLC whose base game has no `releaseInfo`, is logged like an
+//! unparsable file and skipped; the TS threw out of `getGameInfo` and, in `refresh`, aborted the whole `loadAll`
+//! loop (`library--loadfile--metadata-key-missing-throws`, `...categories-missing-throws`,
+//! `...release-info-missing-throws`, `...dlc-main-game-without-release-info-throws`).
+//!
+//! Fixed (91.2-21, D-48 C; deltas in `golden/library/deltas.json`): an empty `releaseInfo` is kept, not skipped as
+//! mobile-only because `[].every(...)` is true (`library--loadfile--mobile-empty-release-info-skipped`,
+//! `legendary-library-mobile-only-needs-a-mobile-release`).
+//!
 //! Quirks copied as the TS has them (D-15, filed as todos; the golden/library case ids are in brackets):
-//! - a title with no `metadata`, `categories` or `releaseInfo` throws instead of being skipped, and the
-//!   exception reaches the caller of `getGameInfo` and, in `refresh`, aborts the whole `loadAll` loop
-//!   (`library--loadfile--metadata-key-missing-throws`, `...categories-missing-throws`,
-//!   `...release-info-missing-throws`);
-//! - an empty `releaseInfo` is skipped as mobile-only, because `[].every(...)` is true
-//!   (`library--loadfile--mobile-empty-release-info-skipped`);
-//! - a DLC whose base game has no `releaseInfo` throws after the "No platforms info" warning
-//!   (`library--loadfile--dlc-main-game-without-release-info-throws`);
-//! - the Cloud save folder of a Mac title is read only once it is installed on a Mac, so a Mac title is
-//!   `cloud_save_enabled: false` before install (`library--loadfile--cloud-save-folder-mac-ignored-when-not-installed`);
-//! - the store url keeps `(`, `)` and `|` (the character class of `cleanTitle` lists them as members), and
-//!   `'s` is removed whole.
+//! - `'s` is removed whole from the store url.
+//!
+//! Fixed (91.2-21, D-48 C; delta `legendary-library-mac-save-folder-before-install`): the Cloud save folder of a Mac
+//! title is read before it is installed, on a Mac host, when the metadata lists a Mac release (the TS read it only
+//! once the title was installed on a Mac, so cloud saves showed as unavailable until then); and the store url drops
+//! `(`, `)` and `|` (the character class of the TS `cleanTitle` listed them as members, so it kept them).
 //!
 //! A value of another JSON type than the TS declares is handled where the goldens or the TS code decide it (a
 //! property read of `null` throws, `??` and `||` follow JavaScript); a few exotic shapes (a one-element array
@@ -37,7 +41,7 @@ use super::{
     first_truthy, is_safe_app_name, is_str, is_truthy, member, non_nullish, opt_member, read_json,
     Failure, Thrown,
 };
-use crate::ctx::{LegendaryCtx, LegendaryPaths};
+use crate::ctx::{LegendaryCtx, LegendaryPaths, Platform};
 use crate::parse::js;
 
 /// The art every title gets when its metadata has none.
@@ -85,18 +89,24 @@ pub fn load_file(
             return Ok(None);
         }
     };
-    // `const { namespace } = metadata` and `metadata.categories` throw for anything but an object.
+    // `const { namespace } = metadata` threw for a file without `metadata`; it is skipped and logged now (91.1-19).
     let Some(Json::Obj(metadata)) = member(Some(&data), "metadata")? else {
-        return Err(Thrown);
+        return skip_unusable(ctx, app_name);
     };
 
     let namespace = metadata.get("namespace");
     let categories = metadata.get("categories");
+    // `namespace === 'ue' || categories.find(...)`: a title without a categories list is skipped and logged now.
     let is_ue = is_str(namespace, "ue")
-        || find_in(categories, |item| {
+        || {
+            let Some(Json::Arr(_)) = categories else {
+                return skip_unusable(ctx, app_name);
+            };
+            find_in(categories, |item| {
             matches!(opt_member(Some(item), "path"), Some(Json::Str(p)) if UE_CATEGORIES.contains(&p.as_str()))
         })?
-        .is_some();
+        .is_some()
+        };
     if is_ue {
         return Ok(None);
     }
@@ -127,9 +137,12 @@ pub fn load_file(
         return Ok(None);
     }
 
-    // Titles only for Android or iOS (Epic's mobile store) are not games of this library. `every` of nothing is
-    // true, so an empty `releaseInfo` is skipped too.
-    let releases = array_of(release_info)?;
+    // Titles only for Android or iOS (Epic's mobile store) are not games of this library; one with no release data
+    // is kept.
+    let Some(Json::Arr(releases)) = release_info else {
+        return skip_unusable(ctx, app_name);
+    };
+    let releases = releases.as_slice();
     if only_mobile(releases)? {
         return Ok(None);
     }
@@ -175,18 +188,6 @@ pub fn load_file(
     let platform = field("platform");
     let save_path = field("save_path");
 
-    let save_folder_value = if is_str(platform, "Mac") {
-        opt_member(
-            opt_member(custom_attributes, "CloudSaveFolder_MAC"),
-            "value",
-        )
-    } else {
-        opt_member(opt_member(custom_attributes, "CloudSaveFolder"), "value")
-    };
-    // `?? ''`
-    let save_folder = non_nullish(save_folder_value)
-        .cloned()
-        .unwrap_or_else(|| Json::Str(String::new()));
     let install_folder: Option<Json> = if is_truthy(folder_name) {
         member(folder_name, "value")?.cloned()
     } else {
@@ -230,7 +231,8 @@ pub fn load_file(
         let base_release = match non_nullish(main_game_item) {
             None => None,
             Some(main) => match member(Some(main), "releaseInfo")? {
-                None | Some(Json::Null) => return Err(Thrown),
+                // `mainGameItem.releaseInfo[0]` threw; the title is skipped and logged now.
+                None | Some(Json::Null) => return skip_unusable(ctx, app_name),
                 Some(Json::Arr(items)) => items.first(),
                 Some(Json::Obj(fields)) => fields.get("0"),
                 Some(_) => None,
@@ -244,11 +246,34 @@ pub fn load_file(
         }
     };
 
-    let is_mac_native = if is_truthy(info) {
+    // The platform the title is for: where it is installed, else the metadata's own list.
+    let lists_mac = if is_truthy(info) {
         is_str(platform, "Mac")
     } else {
         includes_mac(metadata_platform)?
     };
+    let is_mac_native = lists_mac;
+
+    // The Mac cloud save folder is read for a title that is Mac native: installed on a Mac, or (91.2-21,
+    // `legendary-library-mac-save-folder-before-install`) not installed yet, on a Mac host, with a Mac release listed.
+    // The TS read it only once the title was installed on a Mac, so cloud saves showed as unavailable until then.
+    let mac_save_folder = if is_truthy(info) {
+        is_str(platform, "Mac")
+    } else {
+        ctx.platform == Platform::Mac && lists_mac
+    };
+    let save_folder_value = if mac_save_folder {
+        opt_member(
+            opt_member(custom_attributes, "CloudSaveFolder_MAC"),
+            "value",
+        )
+    } else {
+        opt_member(opt_member(custom_attributes, "CloudSaveFolder"), "value")
+    };
+    // `?? ''`
+    let save_folder = non_nullish(save_folder_value)
+        .cloned()
+        .unwrap_or_else(|| Json::Str(String::new()));
 
     let store_url = format_epic_store_url(title)?;
     // `thirdPartyManagedApp.toLowerCase()`: a truthy value that is not text has no such method.
@@ -338,6 +363,21 @@ pub fn load_file(
     Ok(Some(Json::Obj(out)))
 }
 
+/// A title whose metadata lacks a key the entry is built from (`metadata`, `categories`, `releaseInfo`, or the base
+/// game's `releaseInfo` for a DLC): the TS threw out of `loadFile`, and out of `loadAll` with it, so every title
+/// after it was missing from the library. It is logged like an unparsable file and skipped (91.1-19,
+/// `golden/library/deltas.json` `load-file-throws-on-metadata-missing-keys`).
+fn skip_unusable(ctx: &LegendaryCtx, app_name: &str) -> Result<Option<Json>, Thrown> {
+    ctx.log(
+        Level::Error,
+        &format!(
+            "Failed to parse metadata for {app_name}: {}",
+            Failure::UnexpectedShape.as_str()
+        ),
+    );
+    Ok(None)
+}
+
 /// An object literal field: `undefined` (`None`) is left out, as `JSON.stringify` leaves it out.
 fn put(obj: &mut Obj, key: &str, value: Option<Json>) {
     if let Some(value) = value {
@@ -375,14 +415,23 @@ fn find_slice(items: &[Json], predicate: impl Fn(&Json) -> bool) -> Result<Optio
     Ok(None)
 }
 
-/// `releaseInfo.every((info) => info.platform?.every((p) => p === 'Android' || p === 'iOS'))`.
+/// Whether a title is for Android or iOS only (Epic's mobile store): it has at least one release, and every release
+/// names a platform list of mobile platforms. The TS `releaseInfo.every((info) => info.platform?.every(...))` was true
+/// for no release and for a release naming no platform at all, so a title with an empty `releaseInfo` was dropped; a
+/// title with no release data is kept now (`legendary-library-mobile-only-needs-a-mobile-release`).
 fn only_mobile(releases: &[Json]) -> Result<bool, Thrown> {
+    if releases.is_empty() {
+        return Ok(false);
+    }
     for release in releases {
         let mobile = match member(Some(release), "platform")? {
             None | Some(Json::Null) => false,
-            Some(Json::Arr(platforms)) => platforms
-                .iter()
-                .all(|p| is_str(Some(p), "Android") || is_str(Some(p), "iOS")),
+            Some(Json::Arr(platforms)) => {
+                !platforms.is_empty()
+                    && platforms
+                        .iter()
+                        .all(|p| is_str(Some(p), "Android") || is_str(Some(p), "iOS"))
+            }
             // `.every` is not a function of text, a number or an object.
             Some(_) => return Err(Thrown),
         };
@@ -426,12 +475,13 @@ const JS_SPACE: &str = r"\t\n\x{0B}\x{0C}\r \x{A0}\x{1680}\x{2000}-\x{200A}\x{20
 /// `specialCharactersRegex`, spelled out in this crate's no-Unicode-table dialect (see `Cargo.toml`):
 /// `('\w)` an apostrophe and the word character after it, `(\\(\w|\d){5})` a backslash and five word
 /// characters, `(\\"(\\.|[^"])*")` a backslash-quote string, and any character that is not one of
-/// `( ) | 0-9 a-z A-Z` or JavaScript white space (the TS class lists the parentheses and the pipe as members).
+/// `0-9 a-z A-Z` or JavaScript white space. The TS class also listed `(`, `)` and `|` as members, so the store url
+/// kept them; they are dropped like every other special character (`legendary-library-mac-save-folder-before-install`).
 fn special_characters() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
         let pattern = format!(
-            r#"('[A-Za-z0-9_])|(\\([A-Za-z0-9_]|[0-9]){{5}})|(\\"(\\[^\n\r\x{{2028}}\x{{2029}}]|[^"])*")|[^()|0-9a-zA-Z{JS_SPACE}]"#
+            r#"('[A-Za-z0-9_])|(\\([A-Za-z0-9_]|[0-9]){{5}})|(\\"(\\[^\n\r\x{{2028}}\x{{2029}}]|[^"])*")|[^0-9a-zA-Z{JS_SPACE}]"#
         );
         Regex::new(&pattern).expect("the store url pattern compiles")
     })
@@ -520,10 +570,35 @@ mod tests {
         let reference = reference();
         let cases = reference["titles"].as_array().unwrap();
         assert!(cases.len() >= 30, "the corpus shrank to {}", cases.len());
+        let mut dropped = 0;
         for case in cases {
             let (input, want) = (case[0].as_str().unwrap(), case[1].as_str().unwrap());
+            // The one difference (`legendary-library-mac-save-folder-before-install`): the TS kept `(`, `)` and `|`
+            // in the slug, Rust drops them, so the recorded answer is compared with them taken out.
+            let want = if want.contains(['(', ')', '|']) {
+                dropped += 1;
+                want.replace(['(', ')', '|'], "")
+            } else {
+                want.to_string()
+            };
             assert_eq!(clean_title(input), want, "title {input:?}");
         }
+        assert_eq!(dropped, 3, "the corpus titles the TS kept a character of");
+    }
+
+    /// The store url slug never carries `(`, `)` or `|`, whatever else the title holds.
+    #[test]
+    fn the_store_url_slug_drops_parentheses_and_pipes() {
+        assert_eq!(clean_title("Foo (Deluxe) | Bar"), "foo-deluxe--bar");
+        assert_eq!(clean_title("(((|||)))"), "");
+        let url = format_epic_store_url(Some(&Json::Str("Foo (Deluxe) | Bar".into()))).unwrap();
+        assert_eq!(
+            url,
+            "https://www.epicgames.com/store/product/foo-deluxe--bar"
+        );
+        // A title without them is as before, and `--definitive` still ends the slug.
+        assert_eq!(clean_title("Oracle Normal"), "oracle-normal");
+        assert_eq!(clean_title("Foo  Definitive Edition"), "foo");
     }
 
     /// The TS answers recorded from node: every size, and the exception for NaN.

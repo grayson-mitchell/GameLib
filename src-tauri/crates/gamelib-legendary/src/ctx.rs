@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use gamelib_core::login_window::{LoginWindow, NoLoginWindow};
 use gamelib_engine::fetch::FetchRequest;
 use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::move_install::{LaunchMover, MoveSpawner};
@@ -16,6 +17,8 @@ use gamelib_log::{Level, Prefix};
 use gamelib_store::json::Json;
 use indexmap::{IndexMap, IndexSet};
 
+use crate::game::save_path::{LaunchSavePathWine, SavePathWine};
+use crate::mirror::MirrorShared;
 use crate::parse::progress::ProgressState;
 use crate::runner::{CallRunnerSeam, EpicStatus, LaunchEpicStatus, LegendaryRunner, SeamFuture};
 
@@ -101,6 +104,9 @@ pub struct LibraryState {
     pub library: IndexMap<String, Json>,
     /// `installedGames`: `installed.json` entries in file order, then the third-party entries.
     pub installed_games: IndexMap<String, Json>,
+    /// The owner revision: every write that changed the state moves it by one, in [`crate::mirror::commit`], the
+    /// one place a writer ends (91.1-14). The mirror's frames and the snapshot carry it.
+    pub rev: u64,
 }
 
 /// What installing an EA or Ubisoft title needs from outside: fetching the launcher's installer and running it.
@@ -190,6 +196,13 @@ pub struct GameWineSettings {
 pub trait GameSettingsSource: Send + Sync {
     /// The wine facts of `app_name`'s settings, `None` when the settings cannot be read here.
     fn wine_settings(&self, app_name: &str) -> Option<GameWineSettings>;
+
+    /// Whether the default Wine (what a game with no `wineVersion` of its own runs under) is a Proton. The TS threw on such a game; the
+    /// lookup asks here instead (91.2 D-54). The default answer is a plain Wine, which is what the factory default is; the shell reads
+    /// the global setting. `None` when the seam cannot say.
+    fn default_wine_is_proton(&self) -> Option<bool> {
+        Some(false)
+    }
 }
 
 /// The default settings seam: no settings are available.
@@ -198,6 +211,66 @@ pub struct NoGameSettings;
 impl GameSettingsSource for NoGameSettings {
     fn wine_settings(&self, _app_name: &str) -> Option<GameWineSettings> {
         None
+    }
+}
+
+/// A native Mac build's architecture verdict (`'32' | '64'` of `backend/macArch/recovery.ts`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MacArchVerdict {
+    /// An i386-only binary: unrunnable on a current macOS.
+    Bits32,
+    /// A binary with an x86_64 or arm64 slice.
+    Bits64,
+}
+
+impl MacArchVerdict {
+    /// The text the stores and the renderer carry.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            MacArchVerdict::Bits32 => "32",
+            MacArchVerdict::Bits64 => "64",
+        }
+    }
+
+    /// The verdict a text names, none for anything but `"32"` and `"64"`.
+    pub fn parse(text: &str) -> Option<MacArchVerdict> {
+        match text {
+            "32" => Some(MacArchVerdict::Bits32),
+            "64" => Some(MacArchVerdict::Bits64),
+            _ => None,
+        }
+    }
+}
+
+/// What the Mac arch sweep asks of the machine: the verdict of one installed native build. The TypeScript did it in
+/// `checkInstalledMacArch` (find the Mach-O binaries under the install path, `lipo -archs` each, `file` as the
+/// fallback, `verdictFromArchs`); the production probe belongs to the shell (it runs the tools through `gamelib-proc`,
+/// each bounded) and is not in this crate. The default, [`NoMacArchProbe`], is never asked: the sweep does nothing
+/// until the shell installs one, as a login window's calls answer `no-window` until it installs its own.
+///
+/// A probe is total: it answers `None` for an inconclusive run (no binary found, a tool that failed or timed out), and
+/// never a `32` verdict on a failure (T-18-03-03, the false-flag-safe rule of the TS).
+pub trait MacArchProbe: Send + Sync {
+    /// The verdict of `app_name`'s build installed at `install_path` with launch `executable`.
+    fn verdict<'a>(
+        &'a self,
+        app_name: &'a str,
+        install_path: &'a str,
+        executable: Option<&'a str>,
+    ) -> SeamFuture<'a, Option<MacArchVerdict>>;
+}
+
+/// The default probe seam: no probe is installed.
+pub struct NoMacArchProbe;
+
+impl MacArchProbe for NoMacArchProbe {
+    fn verdict<'a>(
+        &'a self,
+        _app_name: &'a str,
+        _install_path: &'a str,
+        _executable: Option<&'a str>,
+    ) -> SeamFuture<'a, Option<MacArchVerdict>> {
+        Box::pin(async { None })
     }
 }
 
@@ -219,6 +292,8 @@ pub struct LegendaryCtx {
     /// The in-memory library, shared by every clone of this context (one library per boot, like the TS
     /// runtime state). Reach it through [`LegendaryCtx::library`].
     library: Arc<Mutex<LibraryState>>,
+    /// The frame queue behind the library's writes (91.1-14), shared by every clone like the library it serves.
+    mirror: Arc<MirrorShared>,
     /// The one seam every legendary run goes through (D-17): [`CallRunnerSeam`] over the shared runner unless a
     /// test replaces it. Reach it through [`LegendaryCtx::runner`].
     runner: Arc<dyn LegendaryRunner>,
@@ -229,10 +304,37 @@ pub struct LegendaryCtx {
     /// The install mover's seam (rsync, mv, robocopy and the guarded delete of the old folder):
     /// [`LaunchMover`] unless a test replaces it.
     mover: Arc<dyn MoveSpawner>,
+    /// The Wine facts of the default save path run (the prefix check and the Wine environment of a title that is not
+    /// native): [`LaunchSavePathWine`] unless a test replaces it.
+    save_path_wine: Arc<dyn SavePathWine>,
     /// The per-title progress parser state, shared by every clone of this context.
     progress: ProgressStates,
     /// The per-game settings the Linux EOS prefix lookup asks: [`NoGameSettings`] until the shell fills it (D-24).
     game_settings: Arc<dyn GameSettingsSource>,
+    /// The shell's login window seam (cookie and storage ops on Epic's origins): [`NoLoginWindow`] until the shell
+    /// installs its own (91.1-09), which makes every window call answer `no-window`.
+    login_window: Arc<dyn LoginWindow>,
+    /// Whether a window was installed (`getLoginWindowSeamOrThrow` throws when none is): a wipe step fails at its start
+    /// when it was not, before any window call.
+    login_window_installed: bool,
+    /// The Mac arch sweep's probe: [`NoMacArchProbe`] until the shell installs its own (91.1-14).
+    mac_arch_probe: Arc<dyn MacArchProbe>,
+    /// Whether a probe was installed: the sweep does not even list candidates when none was.
+    mac_arch_probe_installed: bool,
+    /// The runtime's own user agent string (`appInfo.userAgentFallback`), from which the plain Chrome user agent a
+    /// login window is given is derived.
+    user_agent_fallback: String,
+}
+
+/// The runtime user agent a context holds until the shell hands the real one in: the platform token of the host and a
+/// Chrome token, no `Electron/x.y.z`.
+fn default_user_agent_fallback(platform: Platform) -> String {
+    let token = match platform {
+        Platform::Mac => "Macintosh; Intel Mac OS X 10_15_7",
+        Platform::Windows => "Windows NT 10.0; Win64; x64",
+        Platform::Linux => "X11; Linux x86_64",
+    };
+    format!("Mozilla/5.0 ({token}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.7444.52 Safari/537.36")
 }
 
 impl LegendaryCtx {
@@ -248,18 +350,28 @@ impl LegendaryCtx {
         let installer: Arc<dyn ThirdPartyInstaller> =
             Arc::new(LaunchInstaller::new(launch.clone()));
         let mover: Arc<dyn MoveSpawner> = Arc::new(LaunchMover::new(launch.clone()));
+        let save_path_wine: Arc<dyn SavePathWine> =
+            Arc::new(LaunchSavePathWine::new(launch.clone()));
+        let library = Arc::new(Mutex::new(LibraryState::default()));
         LegendaryCtx {
             launch,
             paths,
             platform,
             snap,
-            library: Arc::new(Mutex::new(LibraryState::default())),
+            mirror: Arc::new(MirrorShared::new(library.clone())),
+            library,
             runner,
             epic,
             installer,
             mover,
+            save_path_wine,
             progress: Arc::new(Mutex::new(HashMap::new())),
             game_settings: Arc::new(NoGameSettings),
+            login_window: Arc::new(NoLoginWindow),
+            login_window_installed: false,
+            mac_arch_probe: Arc::new(NoMacArchProbe),
+            mac_arch_probe_installed: false,
+            user_agent_fallback: default_user_agent_fallback(platform),
         }
     }
 
@@ -283,6 +395,11 @@ impl LegendaryCtx {
         self.mover.as_ref()
     }
 
+    /// The Wine seam of the default save path run.
+    pub fn save_path_wine(&self) -> &dyn SavePathWine {
+        self.save_path_wine.as_ref()
+    }
+
     /// The per-game settings seam (the Linux EOS prefix lookup).
     pub fn game_settings(&self) -> &dyn GameSettingsSource {
         self.game_settings.as_ref()
@@ -291,6 +408,51 @@ impl LegendaryCtx {
     /// Fills the per-game settings seam (the shell, over the 91.1 settings merge; a scripted source in a test).
     pub fn with_game_settings(mut self, settings: Arc<dyn GameSettingsSource>) -> LegendaryCtx {
         self.game_settings = settings;
+        self
+    }
+
+    /// The shell's login window seam (the sign-out wipe).
+    pub fn login_window(&self) -> &dyn LoginWindow {
+        self.login_window.as_ref()
+    }
+
+    /// Whether the shell (or a test) installed a login window.
+    pub fn has_login_window(&self) -> bool {
+        self.login_window_installed
+    }
+
+    /// Fills the login window seam (the shell, over its Rust-owned login windows; a recording window in a test).
+    pub fn with_login_window(mut self, window: Arc<dyn LoginWindow>) -> LegendaryCtx {
+        self.login_window = window;
+        self.login_window_installed = true;
+        self
+    }
+
+    /// The Mac arch sweep's probe.
+    pub fn mac_arch_probe(&self) -> &dyn MacArchProbe {
+        self.mac_arch_probe.as_ref()
+    }
+
+    /// Whether the shell (or a test) installed a probe.
+    pub fn has_mac_arch_probe(&self) -> bool {
+        self.mac_arch_probe_installed
+    }
+
+    /// Fills the Mac arch probe seam (the shell, over `gamelib-proc`; a scripted probe in a test).
+    pub fn with_mac_arch_probe(mut self, probe: Arc<dyn MacArchProbe>) -> LegendaryCtx {
+        self.mac_arch_probe = probe;
+        self.mac_arch_probe_installed = true;
+        self
+    }
+
+    /// The runtime's user agent string.
+    pub fn user_agent_fallback(&self) -> &str {
+        &self.user_agent_fallback
+    }
+
+    /// Hands in the runtime's own user agent string (`appInfo.userAgentFallback`).
+    pub fn with_user_agent_fallback(mut self, user_agent: String) -> LegendaryCtx {
+        self.user_agent_fallback = user_agent;
         self
     }
 
@@ -313,6 +475,13 @@ impl LegendaryCtx {
         self
     }
 
+    /// Replaces the default save path run's Wine seam (a scripted prefix check and environment).
+    #[cfg(feature = "testing")]
+    pub fn with_save_path_wine(mut self, wine: Arc<dyn SavePathWine>) -> LegendaryCtx {
+        self.save_path_wine = wine;
+        self
+    }
+
     /// Replaces the runner seam (a scripted replay of a recorded transcript).
     #[cfg(feature = "testing")]
     pub fn with_runner(mut self, runner: Arc<dyn LegendaryRunner>) -> LegendaryCtx {
@@ -331,6 +500,11 @@ impl LegendaryCtx {
     /// plain maps, so a half-finished update is still a coherent library).
     pub fn library(&self) -> MutexGuard<'_, LibraryState> {
         self.library.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The mirror's frame queue (see [`crate::mirror`]).
+    pub(crate) fn mirror(&self) -> &Arc<MirrorShared> {
+        &self.mirror
     }
 
     /// A line for `gamelib.log` under the `Legendary` prefix. The text is fixed: an op name, an app name or a

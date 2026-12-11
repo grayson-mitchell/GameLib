@@ -8,10 +8,12 @@
  */
 import type {
   AntiCheatInfo,
+  GameInfo,
   GamelibFixStatus,
   KnowFixesInfo,
   Runner,
   RuntimeName,
+  UserInfo,
   UploadedLogData,
   WikiInfo,
   WineInstallation,
@@ -37,6 +39,7 @@ import type {
   SteamUpdateInfo,
   SteamUserData
 } from '../steam'
+import type { GameOverride, SelectiveDownload } from '../legendary'
 import type { StoreSearchDeal, StoreSearchResponse } from '../storeSearch'
 import type { GetLogFileArgs } from './logger'
 import type { MetadataOverride } from './gameDetails'
@@ -313,6 +316,48 @@ export interface NativeAsync {
   humbleStartLogin: () => Promise<HumbleLoginOutcome>
   humbleReconnect: () => Promise<HumbleLoginOutcome>
   humbleRevealKey: (identity: HumbleKeyIdentity) => Promise<RevealOutcome>
+  // Phase 91.1 (91.1-20, D-22): Epic's sign-in state, answered by the Rust `legendary` slice over the installed
+  // `LegendaryCtx`. `isLoggedIn` is whether legendary's `user.json` exists. `getUserInfo` is the signed-in account
+  // (`{ account_id, displayName, user }`, the stored `userInfo` kept in step with `user.json`), or `null` signed out (the
+  // TypeScript's `undefined`, as `humbleGetUserInfo`). `getEpicGamesStatus` is whether Epic is offline: only a
+  // `major_outage` on the status page, an unreachable page or an offline app says so (D-27). Each takes no argument.
+  isLoggedIn: () => Promise<boolean>
+  getUserInfo: () => Promise<UserInfo | null>
+  getEpicGamesStatus: () => Promise<boolean>
+  // Phase 91.1 (91.1-21, D-22): Legendary's game-overrides document, from the seven-day cache else `heroic.legendary.gl`, or `null`
+  // (the TypeScript's `undefined`) when the answer carried no `game_overrides`. A failed fetch is a rejection. Takes no argument.
+  getGameOverride: () => Promise<GameOverride | null>
+  // Phase 91.1 (91.1-21, D-22): a title's selective-download list from `heroic.legendary.gl`, empty for a title with no document or a
+  // failed fetch; an app name that would change the request URL is rejected without a fetch. `egsSync` turns the Epic Games Launcher
+  // sync on or off: `unlink`, or off Windows the wine prefix to sync with (on Windows any other word turns it on). It answers `Error`
+  // or `<stdout> - <stderr>`.
+  getGameSdl: (appName: string) => Promise<SelectiveDownload[]>
+  egsSync: (pathOrAction: string) => Promise<string>
+  // Phase 91.1 (91.1-22, D-22): whether the EOS overlay is installed and, when it is, the version and install path legendary recorded
+  // (`overlay_install.json`). Takes no argument; a state file that cannot be read is a rejection.
+  getEosOverlayStatus: () => Promise<{
+    isInstalled: boolean
+    version?: string
+    install_path?: string
+  }>
+  // Phase 91.1 (91.1-22, D-22): the other seven EOS overlay channels. `getLatestEosOverlayVersion` is the overlay's latest build version (empty when
+  // it is not installed); `updateEosOverlayInfo` refreshes that record; `installEosOverlay` installs or updates the overlay (progress arrives as
+  // `gameStatusUpdate` and `progressUpdate` messages) and answers the install run's error text, or `null`; `removeEosOverlay` runs the removal only for
+  // the literal `true` and answers whether it ran; `enableEosOverlay` answers `{ wasEnabled, installNow? }` (`installNow` when the overlay is not
+  // installed yet); `disableEosOverlay` and `isEosOverlayEnabled` act on a game's prefix on Linux (the app name is optional for the read).
+  getLatestEosOverlayVersion: () => Promise<string>
+  updateEosOverlayInfo: () => Promise<void>
+  installEosOverlay: () => Promise<string | null>
+  removeEosOverlay: (confirmed: boolean) => Promise<boolean>
+  enableEosOverlay: (
+    appName: string
+  ) => Promise<{ wasEnabled: boolean; installNow?: boolean }>
+  disableEosOverlay: (appName: string) => Promise<void>
+  isEosOverlayEnabled: (appName?: string | null) => Promise<boolean>
+  // Phase 91.2 (91.2-06, gap 3): the renderer's library and user read, answered by the Rust `legendary` slice. `library` refreshes Epic's
+  // library (idle-bounded, D-51) and answers its game list; `user` answers the signed-in account's display name, or an empty text signed
+  // out. Any other argument is rejected with the invalid-args marker.
+  readConfig: (configClass: 'library' | 'user') => Promise<GameInfo[] | string>
   // Phase 90 (90-15, SC1, D-06): the Steam QR sign-in the login window drives, answered by the Rust `steamsvc`
   // slice over the installed `gamelib-steamsvc` services (`SignIn::start_qr` and `poll_qr`). Neither takes an
   // argument. A start is `done` with the challenge to draw, or `error`; a poll is `waiting` (with `challengeUrl`

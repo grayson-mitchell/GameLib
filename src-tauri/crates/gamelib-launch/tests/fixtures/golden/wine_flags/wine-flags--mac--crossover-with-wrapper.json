@@ -1,0 +1,28 @@
+{
+  "case": "wine-flags--mac--crossover-with-wrapper",
+  "platform": "mac",
+  "input": {
+    "wineVersion": {
+      "bin": "/opt/oracle/crossover/bin/wine",
+      "name": "oracle crossover",
+      "type": "crossover"
+    },
+    "disableUMU": null,
+    "wrapper": "gamemoderun",
+    "umuOnPath": false,
+    "defaultUmuExists": false
+  },
+  "flags": {
+    "--wine": "/opt/oracle/crossover/bin/wine",
+    "--wrapper": "gamemoderun"
+  },
+  "flagsArray": [
+    "--wine",
+    "/opt/oracle/crossover/bin/wine",
+    "--wrapper",
+    "gamemoderun"
+  ],
+  "umuPath": "<TOOLS>/runtimes/umu/umu_run.py",
+  "umuSupported": false,
+  "umuSupportedNoCheck": false
+}

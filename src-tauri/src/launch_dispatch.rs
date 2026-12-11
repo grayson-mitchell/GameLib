@@ -33,6 +33,7 @@
 
 use super::*;
 
+use crate::legendary_hooks::{self, RoutedHooks};
 use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::prepare::deps::WineManagerFacts;
 use gamelib_launch::prepare::dialogs::LaunchDialogs;
@@ -497,9 +498,15 @@ impl gamelib_launch::funnel::shell::FunnelShell for ShellFunnel {
     }
 }
 
-/// The hooks the shell's launch context carries: over the sidecar, looked up per call.
+/// The hooks the shell's launch context carries: legendary's five funnel ops answered in Rust, everything else over the
+/// sidecar, looked up per call (91.1-16, D-16; the router and its route table are `legendary_hooks`).
 fn shell_hooks() -> Arc<dyn gamelib_launch::hooks::ManagerHooks> {
-    Arc::new(SidecarManagerHooks::new(Arc::new(sidecar_invoke)))
+    let sidecar: Arc<dyn gamelib_launch::hooks::ManagerHooks> =
+        Arc::new(SidecarManagerHooks::new(Arc::new(sidecar_invoke)));
+    Arc::new(RoutedHooks::new(
+        legendary_hooks::legendary_hooks(),
+        sidecar,
+    ))
 }
 
 /// The context with the shell's manager hooks over the sidecar ([`install`] calls this; a test calls it over
@@ -819,7 +826,7 @@ fn prepare_host_over(
 
 /// [`prepare_host_over`] over this process: its environment and the Flatpak manifest, built by the shell and never
 /// taken from the sidecar (T-88.1-26).
-fn prepare_host() -> Value {
+pub(crate) fn prepare_host() -> Value {
     prepare_host_over(
         &|key| std::env::var(key).ok(),
         &|| std::fs::read_to_string("/app/manifest.json").ok(),

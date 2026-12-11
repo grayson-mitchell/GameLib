@@ -12,7 +12,7 @@ use gamelib_info::http::ReqwestHttp;
 use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_launch::ctx::LaunchCtx;
 use gamelib_legendary::ctx::{LegendaryCtx, LegendaryPaths, Platform};
-use gamelib_legendary::{dispatch, dispatch_sync, CLI_ONLY_OPS, OPS, TEST_OPS};
+use gamelib_legendary::{dispatch, dispatch_sync, CLI_ONLY_OPS, OPS, RUNNER_HOST_OPS, TEST_OPS};
 use gamelib_proc::SpecProcRunner;
 use gamelib_store::host::StoreHost;
 use gamelib_testutil::FakeHome;
@@ -86,11 +86,41 @@ fn op_lists_are_sorted_unique_disjoint_and_prefixed() {
     for op in CLI_ONLY_OPS {
         assert!(!OPS.contains(op), "{op} is in both lists");
     }
-    assert_eq!(OPS, ["legendary_install", "legendary_update"]);
+    assert_eq!(
+        OPS,
+        [
+            "legendary_apply_mac_arch",
+            "legendary_change_install_path",
+            "legendary_cleanup",
+            "legendary_clear_cache",
+            "legendary_default_save_path",
+            "legendary_extra_info",
+            "legendary_force_uninstall",
+            "legendary_game_info",
+            "legendary_games_list",
+            "legendary_get_install_info",
+            "legendary_import",
+            "legendary_install",
+            "legendary_is_logged_in",
+            "legendary_launch_options",
+            "legendary_library_init",
+            "legendary_library_snapshot",
+            "legendary_list_updateable",
+            "legendary_login",
+            "legendary_logout",
+            "legendary_move_install",
+            "legendary_probe",
+            "legendary_refresh",
+            "legendary_refresh_installed",
+            "legendary_repair",
+            "legendary_sync_saves",
+            "legendary_uninstall",
+            "legendary_update"
+        ]
+    );
     assert_eq!(
         CLI_ONLY_OPS,
         [
-            "legendary_change_install_path",
             "legendary_egl_sync",
             "legendary_eos_disable",
             "legendary_eos_enable",
@@ -100,25 +130,93 @@ fn op_lists_are_sorted_unique_disjoint_and_prefixed() {
             "legendary_eos_remove",
             "legendary_eos_status",
             "legendary_eos_update_info",
-            "legendary_extra_info",
-            "legendary_force_uninstall",
-            "legendary_game_info",
             "legendary_game_override",
             "legendary_game_sdl",
-            "legendary_games_list",
-            "legendary_get_install_info",
-            "legendary_import",
-            "legendary_is_logged_in",
-            "legendary_launch_options",
-            "legendary_library_init",
-            "legendary_list_updateable",
-            "legendary_move_install",
-            "legendary_refresh",
-            "legendary_refresh_installed",
-            "legendary_repair",
-            "legendary_sync_saves",
-            "legendary_uninstall"
+            "legendary_user_info"
         ]
+    );
+}
+
+#[test]
+fn runner_host_ops_are_sorted_listed_ops_with_the_expected_members() {
+    assert!(
+        RUNNER_HOST_OPS.windows(2).all(|w| w[0] < w[1]),
+        "{RUNNER_HOST_OPS:?}"
+    );
+    for op in RUNNER_HOST_OPS {
+        assert!(
+            OPS.contains(op) || CLI_ONLY_OPS.contains(op),
+            "{op} is not an op"
+        );
+    }
+    assert_eq!(RUNNER_HOST_OPS.len(), 26);
+    for op in [
+        "legendary_move_install",
+        "legendary_eos_enable",
+        "legendary_launch_options",
+    ] {
+        assert!(RUNNER_HOST_OPS.contains(&op), "{op}");
+    }
+    assert!(
+        !RUNNER_HOST_OPS.contains(&"legendary_eos_status"),
+        "legendary_eos_status"
+    );
+}
+
+/// Scan the source of `route`: the arm names, and which arms decode a `RunnerHost` before their `(op, args)`
+/// call finishes naming the decode type. rustfmt wrapping a long decode type does not matter: only the text
+/// before the first `(op, args)` is looked at.
+#[test]
+fn runner_host_ops_are_exactly_the_route_arms_that_decode_a_host() {
+    let source = include_str!("../src/lib.rs");
+    let start = source
+        .find("async fn route(")
+        .expect("lib.rs has an `async fn route(`");
+    let body = &source[start..];
+    let end = body
+        .find("\n}\n")
+        .expect("route closes with a brace at column 0");
+    let body = &body[..end];
+
+    // (name, text of the arm up to the next arm header)
+    let mut arms: Vec<(String, String)> = Vec::new();
+    for line in body.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with("\"legendary_") && trimmed.ends_with("\" => {") {
+            let name = trimmed
+                .trim_end_matches(" => {")
+                .trim_matches('"')
+                .to_string();
+            arms.push((name, String::new()));
+        } else if let Some((_, text)) = arms.last_mut() {
+            text.push_str(line);
+            text.push('\n');
+        }
+    }
+
+    let mut names: Vec<&str> = Vec::new();
+    let mut host_takers: Vec<&str> = Vec::new();
+    for (name, text) in &arms {
+        let call = text
+            .find("(op, args)")
+            .unwrap_or_else(|| panic!("the scan broke: arm {name} has no `(op, args)`"));
+        names.push(name);
+        if text[..call].contains("RunnerHost") {
+            host_takers.push(name);
+        }
+    }
+
+    let mut listed: Vec<&str> = OPS.iter().chain(CLI_ONLY_OPS).copied().collect();
+    listed.sort_unstable();
+    names.sort_unstable();
+    assert_eq!(
+        names, listed,
+        "the route arms differ from OPS + CLI_ONLY_OPS"
+    );
+    host_takers.sort_unstable();
+    assert_eq!(
+        host_takers, RUNNER_HOST_OPS,
+        "RUNNER_HOST_OPS differs from the route arms that decode a RunnerHost"
     );
 }
 

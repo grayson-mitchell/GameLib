@@ -1,0 +1,27 @@
+{
+  "case": "user--is-logged-in--present",
+  "flow": "is-logged-in",
+  "platform": "mac",
+  "input": {
+    "exchangeCode": null,
+    "userJson": "{\n  \"account_id\": \"oracle-account-id\",\n  \"displayName\": \"Oracle Player\"\n}\n",
+    "abortId": null,
+    "runnerScript": []
+  },
+  "answer": true,
+  "threw": null,
+  "timeline": [],
+  "runnerCalls": [],
+  "logs": [],
+  "storeCalls": [],
+  "signIn": [],
+  "after": {
+    "userInfo": {
+      "account_id": "oracle-account-id",
+      "displayName": "Oracle Player",
+      "user": "oracle-seeded-user"
+    },
+    "expiredPresent": true,
+    "userJsonPresent": true
+  }
+}

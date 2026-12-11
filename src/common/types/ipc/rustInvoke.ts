@@ -216,7 +216,32 @@ import {
   RUST_LAUNCH_FLIGHT_WAIT,
   RUST_LAUNCH_READOPTED_ANNOUNCE,
   RUST_LAUNCH_WINDOW_RAISE,
+  RUST_LEGENDARY_LIBRARY_INIT,
+  RUST_LEGENDARY_REFRESH,
+  RUST_LEGENDARY_REFRESH_INSTALLED,
+  RUST_LEGENDARY_GAME_INFO,
+  RUST_LEGENDARY_GET_INSTALL_INFO,
+  RUST_LEGENDARY_LIST_UPDATEABLE,
+  RUST_LEGENDARY_LAUNCH_OPTIONS,
+  RUST_LEGENDARY_EXTRA_INFO,
+  RUST_LEGENDARY_APPLY_MAC_ARCH,
+  RUST_LEGENDARY_FORCE_UNINSTALL,
+  RUST_LEGENDARY_REPAIR,
+  RUST_LEGENDARY_UNINSTALL,
+  RUST_LEGENDARY_MOVE_INSTALL,
+  RUST_LEGENDARY_IMPORT,
+  RUST_LEGENDARY_SYNC_SAVES,
+  RUST_LEGENDARY_CHANGE_INSTALL_PATH,
+  RUST_LEGENDARY_DEFAULT_SAVE_PATH,
+  RUST_LEGENDARY_CLEAR_CACHE,
+  RUST_LEGENDARY_CLEANUP,
+  RUST_LEGENDARY_GAMES_LIST,
   RUST_LEGENDARY_INSTALL,
+  RUST_LEGENDARY_IS_LOGGED_IN,
+  RUST_LEGENDARY_LIBRARY_SNAPSHOT,
+  RUST_LEGENDARY_LOGIN,
+  RUST_LEGENDARY_LOGOUT,
+  RUST_LEGENDARY_PROBE,
   RUST_LEGENDARY_UPDATE,
   RUST_LAUNCH_SETUP_ENV_VARS,
   RUST_LAUNCH_SETUP_WINE_ENV_VARS,
@@ -2376,7 +2401,115 @@ export const rustInvokeArgs = {
       .strict()
   ]),
   // Phase 91 (STO-01, 91-19, D-12): the Rust Epic update, `[{ appName }]`; the crate re-validates the app name.
-  [RUST_LEGENDARY_UPDATE]: z.tuple([z.object({ appName: z.string() }).strict()])
+  [RUST_LEGENDARY_UPDATE]: z.tuple([
+    z.object({ appName: z.string() }).strict()
+  ]),
+  // Phase 91.1 (STO-01, 91.1-12, D-10): the Rust Epic sign-out takes no argument; the shell appends the runner host.
+  [RUST_LEGENDARY_LOGOUT]: empty,
+  // Phase 91.1 (STO-01, 91.1-12, D-11): the Rust Epic sign-in takes the authorization code alone, one string. The contract generator carries
+  // no string bounds (`minLength` and `maxLength` fail it), so the bounds are not here: the handler refuses an empty or non-string code
+  // before it sends, the shell arm refuses one over 512 bytes (far above any code Epic issues, 32 hex characters) as `legendary_login:bad-args`,
+  // and the crate answers `failed` for an empty one. The shell appends the OS user name and the runner host.
+  [RUST_LEGENDARY_LOGIN]: z.tuple([z.string().meta({ title: 'code' })]),
+  // Phase 91.1 (STO-01, 91.1-12): the session probe and the signed-in check take no argument; the shell appends the runner host to the
+  // probe only.
+  [RUST_LEGENDARY_PROBE]: empty,
+  [RUST_LEGENDARY_IS_LOGGED_IN]: empty,
+  // Phase 91.1 (STO-01, 91.1-17): the Epic library mirror's boot pull takes no argument.
+  [RUST_LEGENDARY_LIBRARY_SNAPSHOT]: empty,
+  // Phase 91.1 (STO-01, 91.1-23): the Rust Epic library list takes no argument.
+  [RUST_LEGENDARY_GAMES_LIST]: empty,
+  // Phase 91.1 (STO-01, 91.1-23, read ops): the crate re-validates every value (deny_unknown_fields, the app name, platform and path rules)
+  // and answers the fixed `<op>:bad-args`; the shell appends the runner host to the ops that take one.
+  [RUST_LEGENDARY_LIBRARY_INIT]: empty,
+  [RUST_LEGENDARY_REFRESH]: empty,
+  [RUST_LEGENDARY_REFRESH_INSTALLED]: empty,
+  [RUST_LEGENDARY_GAME_INFO]: z.tuple([
+    z
+      .object({ appName: z.string(), forceReload: z.boolean().optional() })
+      .strict()
+  ]),
+  [RUST_LEGENDARY_GET_INSTALL_INFO]: z.tuple([
+    z
+      .object({
+        appName: z.string(),
+        installPlatform: z.enum(['Win32', 'Windows', 'Mac'])
+      })
+      .strict()
+  ]),
+  [RUST_LEGENDARY_LIST_UPDATEABLE]: empty,
+  [RUST_LEGENDARY_LAUNCH_OPTIONS]: z.tuple([
+    z.object({ appName: z.string() }).strict()
+  ]),
+  [RUST_LEGENDARY_EXTRA_INFO]: z.tuple([
+    z.object({ appName: z.string() }).strict()
+  ]),
+  // Phase 91.1 (STO-01, 91.1-23, write ops): the crate re-validates every value (deny_unknown_fields, the app name, platform and path rules)
+  // and answers the fixed `<op>:bad-args`; the shell appends the runner host to the ops that take one.
+  [RUST_LEGENDARY_APPLY_MAC_ARCH]: z.tuple([
+    z.object({ appName: z.string(), verdict: z.enum(['32', '64']) }).strict()
+  ]),
+  [RUST_LEGENDARY_FORCE_UNINSTALL]: z.tuple([
+    z.object({ appName: z.string() }).strict()
+  ]),
+  // Phase 91.1 (STO-01, 91.1-23, long ops): the crate re-validates every value (deny_unknown_fields, the app name, platform and path rules)
+  // and answers the fixed `<op>:bad-args`; the shell appends the runner host to the ops that take one.
+  [RUST_LEGENDARY_REPAIR]: z.tuple([
+    z.object({ appName: z.string() }).strict()
+  ]),
+  [RUST_LEGENDARY_UNINSTALL]: z.tuple([
+    z.object({ appName: z.string() }).strict()
+  ]),
+  [RUST_LEGENDARY_MOVE_INSTALL]: z.tuple([
+    z
+      .object({
+        appName: z.string(),
+        newInstallPath: z.string(),
+        // Every store's installs but this title's own (D-48 D); `null` means a store could not be listed and the
+        // old folder is then not deleted (D-30).
+        knownInstalls: z
+          .array(z.object({ key: z.string(), path: z.string() }).strict())
+          .nullable()
+      })
+      .strict()
+  ]),
+  [RUST_LEGENDARY_IMPORT]: z.tuple([
+    z
+      .object({
+        appName: z.string(),
+        folderPath: z.string(),
+        platform: z.enum(['Win32', 'Windows', 'Mac'])
+      })
+      .strict()
+  ]),
+  [RUST_LEGENDARY_SYNC_SAVES]: z.tuple([
+    z
+      .object({
+        appName: z.string(),
+        arg: z.enum([
+          '--skip-upload',
+          '--skip-download',
+          '--force-upload',
+          '--force-download',
+          '--accept-path'
+        ]),
+        path: z.string()
+      })
+      .strict()
+  ]),
+  [RUST_LEGENDARY_CHANGE_INSTALL_PATH]: z.tuple([
+    z.object({ appName: z.string(), newPath: z.string() }).strict()
+  ]),
+  // Phase 91.2 (STO-01, 91.2-09): the crate re-validates the app name and answers the fixed `<op>:bad-args`; the shell appends the runner host.
+  [RUST_LEGENDARY_DEFAULT_SAVE_PATH]: z.tuple([
+    z.object({ appName: z.string() }).strict()
+  ]),
+  // Phase 91.2 (STO-01, 91.2-10): the scope is a closed enum here and in the crate, which answers the fixed `<op>:bad-args` for anything else.
+  [RUST_LEGENDARY_CLEAR_CACHE]: z.tuple([
+    z.enum(['all', 'gameinfo']).meta({ title: 'scope' })
+  ]),
+  // Phase 91.2 (STO-01, 91.2-10): no arguments; the shell appends the runner host.
+  [RUST_LEGENDARY_CLEANUP]: z.tuple([])
 } satisfies Record<RustInvokeChannel, z.ZodTuple>
 
 /** The positional args a `rustInvoke` call for channel `C` sends (input side of the schema). */

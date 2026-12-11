@@ -454,9 +454,9 @@ fn mark_incomplete(ctx: &InstallCtx, app_id: &str) -> bool {
             );
             true
         }
-        Err(_) => {
+        Err(e) => {
             log::warn!(
-                "downloadSteamDepotsRust: appId {app_id} abort raced a finished job but the entry was not marked incomplete"
+                "downloadSteamDepotsRust: appId {app_id} abort raced a finished job but the entry was not marked incomplete: {e}"
             );
             false
         }

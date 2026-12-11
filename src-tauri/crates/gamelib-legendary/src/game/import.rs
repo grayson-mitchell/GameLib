@@ -2,15 +2,14 @@
 //!
 //! The run is under the app name's abort id with the per-game `import` log writer and no message prefix; it is not
 //! observed. The result is the run's own, with one change: every line of its stderr that contains `ERROR:` is
-//! appended to `error` with no separator between lines (and no separator from an error the run already had), and
-//! `error` is then always set, an empty text when the import went well. A non-empty `error` is logged
+//! appended to `error`, each after a newline (the TS joined them with no separator, so two errors ran together:
+//! `legendary-import-error-lines-are-newline-joined`), and `error` is set only when the text is not empty
+//! (`legendary-import-answers-no-empty-error`: the TS answered an empty text for an import that went well). A non-empty `error` is logged
 //! (`Failed to import <app>: <error>`).
 //!
 //! What the TS did right after the run stays in the TS caller until 91.1 (`golden/flows/deltas.json`,
-//! `import-post-steps-run-in-ts`): adding the desktop shortcuts, which it did whether or not the import worked.
-//!
-//! Quirks copied as the TypeScript has them (todo in `.planning/todos/pending`): the shortcuts are added even for an
-//! import that failed, and `error` is the empty text rather than absent for one that did not.
+//! `import-post-steps-run-in-ts`): adding the desktop shortcuts, which the router's `importGame` now does only for an
+//! import that answers no `error` (91.2-11).
 
 use std::sync::Arc;
 
@@ -21,18 +20,18 @@ use gamelib_log::Level;
 use super::{disable_logs, log_writer, scrub};
 use crate::command::LegendaryCommand;
 use crate::ctx::LegendaryCtx;
+use crate::parse::output::import_error_text;
 use crate::runner::{run_legendary, RunOptions};
 
-/// Whether `c` ends a line for a JavaScript regular expression's `^`, `$` and `.` (a multiline match).
-fn is_line_terminator(c: char) -> bool {
-    matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}')
-}
-
-/// `text.match(/^.*ERROR:.*$/gm)?.join('')`: each line containing `ERROR:`, joined with nothing between.
-pub fn error_lines(text: &str) -> String {
-    text.split(is_line_terminator)
-        .filter(|line| line.contains("ERROR:"))
-        .collect()
+/// The run's own error and the `ERROR:` lines of its stderr, each only when it has text, joined with a newline
+/// (`legendary-import-error-lines-are-newline-joined`: the TS ran them together with no separator).
+fn error_text(run_error: Option<&str>, stderr: &str) -> String {
+    let lines = import_error_text(stderr);
+    [run_error.unwrap_or(""), lines.as_str()]
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// `LegendaryGame.importGame`. `folder_path` is an absolute path and `platform` one of `Win32`, `Windows` and `Mac`
@@ -59,6 +58,8 @@ pub async fn import_game(
             log_message_prefix: None,
             log_targets: vec![log_writer(app_name, "import", disable_logs(ctx), true)],
             observe: false,
+            skip_error_handler: false,
+            ..Default::default()
         },
         host,
         sink,
@@ -66,11 +67,7 @@ pub async fn import_game(
     .await
     .map_err(|e| e.text().to_string())?;
 
-    let error = format!(
-        "{}{}",
-        res.error.as_deref().unwrap_or(""),
-        error_lines(&res.stderr)
-    );
+    let error = error_text(res.error.as_deref(), &res.stderr);
     if !error.is_empty() {
         // The run's own lines can name the folder it was given: the log names none.
         ctx.log(
@@ -81,7 +78,9 @@ pub async fn import_game(
             ),
         );
     }
-    res.error = Some(error);
+    // `error` is set only when there is one (`legendary-import-answers-no-empty-error`): a clean import answers no key,
+    // where the TS answered an empty text a caller testing `'error' in res` read as a failure.
+    res.error = (!error.is_empty()).then_some(error);
     Ok(res)
 }
 
@@ -90,25 +89,42 @@ mod tests {
     use super::*;
 
     #[test]
-    fn error_lines_are_joined_with_nothing_between() {
+    fn error_lines_are_joined_with_a_newline() {
         let text = "[cli] INFO: a\n[cli] ERROR: first\n\n[cli] ERROR: second\r\n[x] ERROR: third";
         assert_eq!(
-            error_lines(text),
-            "[cli] ERROR: first[cli] ERROR: second[x] ERROR: third"
+            error_text(None, text),
+            "[cli] ERROR: first\n[cli] ERROR: second\n[x] ERROR: third"
         );
     }
 
     #[test]
+    fn the_runs_own_error_comes_first_and_an_absent_part_adds_no_separator() {
+        assert_eq!(
+            error_text(
+                Some("Process exited with code 1"),
+                "[cli] ERROR: a\n[cli] ERROR: b"
+            ),
+            "Process exited with code 1\n[cli] ERROR: a\n[cli] ERROR: b"
+        );
+        assert_eq!(
+            error_text(Some("Process exited with code 1"), "[cli] INFO: fine"),
+            "Process exited with code 1"
+        );
+        assert_eq!(error_text(Some(""), "[cli] ERROR: a"), "[cli] ERROR: a");
+        assert_eq!(error_text(None, "[cli] INFO: fine"), "");
+    }
+
+    #[test]
     fn a_line_without_the_marker_or_in_other_case_is_not_one() {
-        assert_eq!(error_lines("ERROR\nerror: x\nan ERROR happened"), "");
-        assert_eq!(error_lines(""), "");
+        assert_eq!(error_text(None, "ERROR\nerror: x\nan ERROR happened"), "");
+        assert_eq!(error_text(None, ""), "");
     }
 
     #[test]
     fn the_unicode_line_separators_end_a_line_as_in_js() {
         assert_eq!(
-            error_lines("a ERROR: x\u{2028}b ERROR: y"),
-            "a ERROR: xb ERROR: y"
+            error_text(None, "a ERROR: x\u{2028}b ERROR: y"),
+            "a ERROR: x\nb ERROR: y"
         );
     }
 }

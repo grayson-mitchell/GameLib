@@ -65,13 +65,15 @@
       "result": {
         "answer": {
           "pending": false,
-          "steamSignedIn": null
+          "steamSignedIn": null,
+          "steamRunning": null
         },
         "terminals": [],
         "record": null,
         "status": {
           "pending": false,
-          "steamSignedIn": null
+          "steamSignedIn": null,
+          "steamRunning": null
         }
       },
       "rust": [],

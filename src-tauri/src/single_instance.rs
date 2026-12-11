@@ -503,7 +503,7 @@ mod tests {
         // allow-list -- the one step of the OS path that argv and the socket do not perform.
         let parsed = tauri::Url::parse("gamelib://launch?appName=1207659037&runner=gog")
             .expect("fixture must parse");
-        match deep_link_decision(&parsed.to_string()) {
+        match deep_link_decision(parsed.as_str()) {
             DeepLinkDecision::Dispatch(url) => {
                 assert_eq!(url, "gamelib://launch?appName=1207659037&runner=gog")
             }
@@ -520,7 +520,7 @@ mod tests {
         // shortcut and fail from an `open gamelib://...`.
         let parsed =
             tauri::Url::parse("gamelib://launch?appName=1207659037").expect("fixture must parse");
-        match deep_link_decision(&parsed.to_string()) {
+        match deep_link_decision(parsed.as_str()) {
             DeepLinkDecision::Dispatch(url) => {
                 assert_eq!(url, "gamelib://launch?appName=1207659037")
             }
@@ -631,7 +631,7 @@ mod tests {
     #[test]
     fn sidecar_forward_args_forwards_a_url_without_no_gui() {
         let url = "gamelib://launch?appName=1207659037".to_string();
-        assert_eq!(sidecar_forward_args(&[url.clone()]), vec![url]);
+        assert_eq!(sidecar_forward_args(std::slice::from_ref(&url)), vec![url]);
     }
 
     #[test]
@@ -815,7 +815,10 @@ mod tests {
     #[test]
     fn single_instance_payload_returns_the_validated_url_for_a_deep_link_arg() {
         let url = "gamelib://launch?appName=1&runner=gog".to_string();
-        assert_eq!(single_instance_payload(&[url.clone()]), (url, "deep-link"));
+        assert_eq!(
+            single_instance_payload(std::slice::from_ref(&url)),
+            (url, "deep-link")
+        );
     }
 
     #[test]

@@ -989,7 +989,8 @@
             },
             "note": {
                 "restartOnPlay": "Steam will restart once when you press Play.",
-                "signIn": "Sign in to Steam to finish setup"
+                "signIn": "Sign in to Steam to finish setup",
+                "steamStopped": "Steam isn't running. Setup finishes when Steam starts."
             }
         },
         "adoptRestart": {

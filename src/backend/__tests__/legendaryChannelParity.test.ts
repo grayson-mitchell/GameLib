@@ -1,8 +1,13 @@
 /**
- * Phase 91 (plan 91-19, README section 3 item 5): the gamelib-legendary `OPS` (the ops with an app channel), the
- * `RUST_LEGENDARY_*` channel wire names and the shell's `RustInvokeChannel::Legendary*` arms must not drift. Every other
- * legendary op stays in `CLI_ONLY_OPS` until 91.1 gives it a native channel (D-22), so none of them has a wire name or an
- * arm. Static reads only, no spawn.
+ * Phase 91 (plan 91-19, README section 3 item 5), extended by 91.1-12: the gamelib-legendary `OPS` (the ops with an app channel),
+ * the `RUST_LEGENDARY_*` channel wire names, their zod argument tuples and the shell's `RustInvokeChannel::Legendary*` arms must not
+ * drift. An op in `OPS` has all four; an op in `CLI_ONLY_OPS` has none of them until its own plan gives it a channel. Each
+ * channel's timeout class (bounded or unbounded) is a recorded decision, compared both ways with the sidecar's
+ * `UNBOUNDED_RUST_CHANNELS`, so a channel added without one fails. Static reads only, no spawn.
+ *
+ * An arm counts only when its right-hand side dispatches the arm's own op (91.1-23): a dedicated `legendary_dispatch::rpc_<op>(args)`,
+ * or the shared `legendary_dispatch::rpc_legendary_op("<op>", args)` whose string literal equals the arm's snake name and is in `OPS`.
+ * Registration alone is not wiring.
  *
  * Each extractor is proved able to fail: it throws on a source with nothing to find, and the comparison is proved to go red
  * when an arm is removed from an in-memory copy of the router.
@@ -12,10 +17,15 @@ import { join } from 'node:path'
 import { defined } from 'backend/testUtils/indexed'
 import { readTauriShellProductionFile } from 'backend/testUtils/tauriShellSource'
 import * as transport from '../../common/types/sidecarTransport'
+import { rustInvokeArgs } from '../../common/types/ipc/rustInvoke'
 
 const ROOT = join(__dirname, '..', '..', '..')
 const libRs = readFileSync(
   join(ROOT, 'src-tauri/crates/gamelib-legendary/src/lib.rs'),
+  'utf8'
+)
+const libraryRs = readFileSync(
+  join(ROOT, 'src-tauri/crates/gamelib-legendary/src/library.rs'),
   'utf8'
 )
 const routerRs = readTauriShellProductionFile('rust_dispatch.rs')
@@ -59,18 +69,27 @@ function pascalToSnake(name: string): string {
   return name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase()
 }
 
-/** The snake-case names of the `RustInvokeChannel::Legendary*` arms that call `legendary_dispatch::rpc_<name>(args)`. */
-function extractArms(router: string): string[] {
-  const arms = [
-    ...router.matchAll(
-      /RustInvokeChannel::(Legendary[A-Za-z0-9]*)\s*=>\s*legendary_dispatch::rpc_(\w+)\(args\)/g
-    )
-  ].map((m) => {
+/**
+ * The snake-case names of the `RustInvokeChannel::Legendary*` arms whose right-hand side dispatches the arm's own op, on one line or
+ * (when rustfmt wraps a long one) in a block: `legendary_dispatch::rpc_<name>(args)` (the handler named for the arm), or the shared
+ * `legendary_dispatch::rpc_legendary_op("<op>", args)` whose literal equals the arm's name and is one of `ops`. Any other right-hand
+ * side (a handler or a literal of another op) is not counted, so the comparison with `OPS` goes red.
+ */
+function extractArms(router: string, ops: readonly string[] = OPS): string[] {
+  const arms: string[] = []
+  for (const m of router.matchAll(
+    /RustInvokeChannel::(Legendary[A-Za-z0-9]*)\s*=>\s*\{?\s*legendary_dispatch::(?:rpc_legendary_op\(\s*"(\w+)"\s*,\s*args\s*,?\s*\)|rpc_(\w+)\(args\))/g
+  )) {
     const arm = pascalToSnake(defined(m[1], 'arm variant'))
-    // The arm, the generated variant and the handler share one name.
-    expect(defined(m[2], 'handler name')).toBe(arm)
-    return arm
-  })
+    if (m[2] !== undefined) {
+      // The shared handler: counted only for the arm's own op, and only an op that is listed.
+      if (m[2] === arm && ops.includes(arm)) arms.push(arm)
+    } else {
+      // The arm, the generated variant and the handler share one name.
+      expect(defined(m[3], 'handler name')).toBe(arm)
+      arms.push(arm)
+    }
+  }
   if (arms.length === 0) throw new Error('no Legendary arm found')
   return arms
 }
@@ -94,6 +113,97 @@ function extractUnbounded(source: string): string[] {
   return [...defined(m[1], 'unbounded body').matchAll(/RUST_[A-Z0-9_]+/g)].map(
     (x) => x[0]
   )
+}
+
+/** The seconds of `pub const LIBRARY_INIT_TIMEOUT: Duration = Duration::from_secs(N)` in library.rs. */
+function libraryInitTimeoutSeconds(source: string): number {
+  const m = /pub const LIBRARY_INIT_TIMEOUT:[^=]*=[^;]*from_secs\((\d+)\)/.exec(
+    stripLineComments(source)
+  )
+  if (!m) throw new Error('LIBRARY_INIT_TIMEOUT not found')
+  return Number(defined(m[1], 'seconds'))
+}
+
+/** The milliseconds of `RUST_INVOKE_TIMEOUT_MS = N` in sidecarRpc.ts (underscores allowed). */
+function rustInvokeCapMs(source: string): number {
+  const m = /const RUST_INVOKE_TIMEOUT_MS\s*=\s*([\d_]+)/.exec(source)
+  if (!m) throw new Error('RUST_INVOKE_TIMEOUT_MS not found')
+  return Number(defined(m[1], 'cap').replace(/_/g, ''))
+}
+
+/**
+ * How many times the crate's source (comments cut) makes the bounded `library_init` call `init_and_sweep_bounded(ctx,
+ * library::LIBRARY_INIT_TIMEOUT)`. The count is read over the whole source, so it does not depend on the router's indentation, a
+ * nested `match` or the arm moving into a helper (IN-05 of the 91.1 review); whitespace and a trailing comma inside the call
+ * are free, because rustfmt wraps a long call.
+ */
+function libraryInitBoundedCalls(source: string): number {
+  return (
+    stripLineComments(source).match(
+      /init_and_sweep_bounded\(\s*ctx,\s*library::LIBRARY_INIT_TIMEOUT\s*,?\s*\)/g
+    ) ?? []
+  ).length
+}
+
+/**
+ * The recorded timeout decision of every legendary channel (91.1-12): `unbounded` is on the sidecar's `UNBOUNDED_RUST_CHANNELS`,
+ * `bounded` is under the generic 60 s cap. A new `RUST_LEGENDARY_*` constant must be added here with the reason.
+ *   - install and update run as long as their download (91-19).
+ *   - logout waits on the login window and the network, and the TS it replaces had no timeout.
+ *   - login runs legendary's own network exchange, which the TS it replaces did not bound either: a cut-off would report a failed
+ *     sign-in for an account that then signs in.
+ *   - probe is ended by the pass's 45 s bound-abort by its abort id, inside the cap.
+ *   - is_logged_in is one file existence check.
+ *   - library_snapshot reads the Rust library state in memory (91.1-17); the sidecar's boot pull also races it against its own 5 s bound.
+ *   - games_list reads the Rust library state in memory (91.1-23).
+ *   - change_install_path (91.1-23): runs a legendary command to its end.
+ *   - sync_saves (91.1-23): uploads or downloads save files.
+ *   - import (91.1-23): verifies an imported folder.
+ *   - move_install (91.1-23): copies a whole install.
+ *   - uninstall (91.1-23): deletes an install's files.
+ *   - repair (91.1-23): verifies and re-downloads an install.
+ *   - force_uninstall (91.1-23): `--keep-files` removes the record only.
+ *   - apply_mac_arch (91.1-23): an in-memory write and a store write.
+ *   - extra_info (91.1-26, G-91.1-4): up to three sequential HTTP fetches (product slug, store-content API, GraphQL sandbox).
+ *   - launch_options (91.1-26, G-91.1-4): the cached install info, else `legendary info` up to four times, each a network call.
+ *   - list_updateable (91.1-26, G-91.1-4): runs a network update check.
+ *   - get_install_info (91.1-26, G-91.1-4): `legendary info` up to four times (a manifest-less answer is asked for again three times).
+ *   - game_info (91.1-23): reads one metadata file.
+ *   - refresh_installed (91.1-23): reads two files.
+ *   - refresh (91.1-26, G-91.1-4): legendary's account list, then every title's metadata for the whole account; a fresh sign-in is the slow case.
+ *   - default_save_path (91.2-09, research gap 1): runs `legendary sync-saves --accept-path`, a network call the TS ran without a timeout; Rust bounds its silence (D-51's idle bound).
+ *   - clear_cache (91.2-10, research gap 2): three store clears, no child.
+ *   - cleanup (91.2-10, research gap 2): runs `legendary cleanup`, which the TS ran fire-and-forget with no timeout; Rust bounds its silence (D-51's idle bound).
+ *   - library_init (91.1-23, 91.1-26): stays bounded because Rust bounds its init and sweep at `LIBRARY_INIT_TIMEOUT` (45 s), inside the cap.
+ */
+const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
+  RUST_LEGENDARY_CHANGE_INSTALL_PATH: 'unbounded',
+  RUST_LEGENDARY_SYNC_SAVES: 'unbounded',
+  RUST_LEGENDARY_DEFAULT_SAVE_PATH: 'unbounded',
+  RUST_LEGENDARY_CLEAR_CACHE: 'bounded',
+  RUST_LEGENDARY_CLEANUP: 'unbounded',
+  RUST_LEGENDARY_IMPORT: 'unbounded',
+  RUST_LEGENDARY_MOVE_INSTALL: 'unbounded',
+  RUST_LEGENDARY_UNINSTALL: 'unbounded',
+  RUST_LEGENDARY_REPAIR: 'unbounded',
+  RUST_LEGENDARY_FORCE_UNINSTALL: 'bounded',
+  RUST_LEGENDARY_APPLY_MAC_ARCH: 'bounded',
+  RUST_LEGENDARY_EXTRA_INFO: 'unbounded',
+  RUST_LEGENDARY_LAUNCH_OPTIONS: 'unbounded',
+  RUST_LEGENDARY_LIST_UPDATEABLE: 'unbounded',
+  RUST_LEGENDARY_GET_INSTALL_INFO: 'unbounded',
+  RUST_LEGENDARY_GAME_INFO: 'bounded',
+  RUST_LEGENDARY_REFRESH_INSTALLED: 'bounded',
+  RUST_LEGENDARY_REFRESH: 'unbounded',
+  RUST_LEGENDARY_LIBRARY_INIT: 'bounded',
+  RUST_LEGENDARY_GAMES_LIST: 'bounded',
+  RUST_LEGENDARY_INSTALL: 'unbounded',
+  RUST_LEGENDARY_IS_LOGGED_IN: 'bounded',
+  RUST_LEGENDARY_LIBRARY_SNAPSHOT: 'bounded',
+  RUST_LEGENDARY_LOGIN: 'unbounded',
+  RUST_LEGENDARY_LOGOUT: 'unbounded',
+  RUST_LEGENDARY_PROBE: 'bounded',
+  RUST_LEGENDARY_UPDATE: 'unbounded'
 }
 
 const OPS = extractConst(libRs, 'OPS')
@@ -140,25 +250,98 @@ describe('legendary channel parity (91-19, D-12)', () => {
     expect([...ARMS].sort()).toEqual([...OPS].sort())
   })
 
-  it('every Legendary variant of the router is an arm that calls its handler (no native or stray arm)', () => {
+  it('every Legendary variant of the router is an arm that dispatches its own op (no native or stray arm)', () => {
     expect(extractLegendaryVariants(routerRs)).toEqual([...ARMS].sort())
   })
 
-  it('no CLI-only op has a wire name or an arm until 91.1 (D-22)', () => {
+  it('every OPS op has a wire constant, a zod tuple and a router arm; no CLI-only op has any of them', () => {
+    const wires = [...WIRE.values()]
+    const tupleChannels = Object.keys(rustInvokeArgs)
+    for (const op of OPS) {
+      expect({ op, wire: wires.includes(op) }).toEqual({ op, wire: true })
+      expect({ op, tuple: tupleChannels.includes(op) }).toEqual({
+        op,
+        tuple: true
+      })
+      expect({ op, arm: ARMS.includes(op) }).toEqual({ op, arm: true })
+    }
     for (const op of CLI_ONLY) {
-      expect([...WIRE.values()]).not.toContain(op)
-      expect(ARMS).not.toContain(op)
+      expect({ op, wire: wires.includes(op) }).toEqual({ op, wire: false })
+      expect({ op, tuple: tupleChannels.includes(op) }).toEqual({
+        op,
+        tuple: false
+      })
+      expect({ op, arm: ARMS.includes(op) }).toEqual({ op, arm: false })
     }
   })
 
-  it('every legendary channel is on the rustInvoke allowlist and, being as long as its download, unbounded', () => {
-    const unbounded = extractUnbounded(sidecarRpcTs)
-    for (const [constant, wire] of WIRE) {
+  it('every legendary channel is on the rustInvoke allowlist', () => {
+    for (const wire of WIRE.values()) {
       expect(transport.RUST_INVOKE_CHANNELS as readonly string[]).toContain(
         wire
       )
-      expect(unbounded).toContain(constant)
     }
+  })
+
+  it('every legendary channel has a recorded timeout class, and the sidecar lists exactly the unbounded ones', () => {
+    // Both ways: a constant with no recorded decision fails, and so does a decision for a constant that is gone.
+    expect(Object.keys(TIMEOUT_CLASS).sort()).toEqual([...WIRE.keys()].sort())
+    const unbounded = extractUnbounded(sidecarRpcTs).filter((constant) =>
+      constant.startsWith('RUST_LEGENDARY_')
+    )
+    expect(unbounded.sort()).toEqual(
+      Object.entries(TIMEOUT_CLASS)
+        .filter(([, kind]) => kind === 'unbounded')
+        .map(([constant]) => constant)
+        .sort()
+    )
+  })
+
+  it("library_init's Rust bound ends inside the sidecar's generic rustInvoke cap (G-91.1-4)", () => {
+    const secs = libraryInitTimeoutSeconds(libraryRs)
+    const capMs = rustInvokeCapMs(sidecarRpcTs)
+    expect(secs * 1000).toBeLessThan(capMs)
+    expect(TIMEOUT_CLASS.RUST_LEGENDARY_LIBRARY_INIT).toBe('bounded')
+    expect(libraryInitBoundedCalls(libRs)).toBe(1)
+  })
+
+  it('the library_init bound extractors throw on a source with nothing to find', () => {
+    expect(() => libraryInitTimeoutSeconds('')).toThrow(
+      /LIBRARY_INIT_TIMEOUT not found/
+    )
+    expect(() => rustInvokeCapMs('')).toThrow(
+      /RUST_INVOKE_TIMEOUT_MS not found/
+    )
+    // The bounded call is counted, so a source without it fails the "exactly once" check instead of throwing.
+    expect(libraryInitBoundedCalls('')).toBe(0)
+  })
+
+  it('the bounded library_init call is found at any indentation and wrapping, and a second call or a commented one is counted for what it is (IN-05)', () => {
+    const call = 'init_and_sweep_bounded(ctx, library::LIBRARY_INIT_TIMEOUT)'
+    expect(libraryInitBoundedCalls(`        ${call}\n`)).toBe(1)
+    expect(libraryInitBoundedCalls(`${call}`)).toBe(1)
+    expect(
+      libraryInitBoundedCalls(
+        '                init_and_sweep_bounded(\n                    ctx,\n                    library::LIBRARY_INIT_TIMEOUT,\n                )'
+      )
+    ).toBe(1)
+    expect(libraryInitBoundedCalls(`${call}\n${call}`)).toBe(2)
+    expect(libraryInitBoundedCalls(`// ${call}`)).toBe(0)
+    expect(
+      libraryInitBoundedCalls(
+        'init_and_sweep_bounded(ctx, library::OTHER_TIMEOUT)'
+      )
+    ).toBe(0)
+  })
+
+  it('the arm extractor reads a block-bodied arm (rustfmt wraps a long one) and the timeout comparison goes red for a new constant', () => {
+    const wrapped =
+      'RustInvokeChannel::LegendaryIsLoggedIn => {\n    legendary_dispatch::rpc_legendary_is_logged_in(args)\n}'
+    expect(extractArms(wrapped)).toEqual(['legendary_is_logged_in'])
+    // A channel constant added without a recorded decision is not in `TIMEOUT_CLASS`.
+    expect(Object.keys(TIMEOUT_CLASS).sort()).not.toEqual(
+      [...WIRE.keys(), 'RUST_LEGENDARY_NEW'].sort()
+    )
   })
 
   it('removing an arm from a copy of the router makes the comparison go red', () => {
@@ -177,5 +360,46 @@ describe('legendary channel parity (91-19, D-12)', () => {
     expect(extractLegendaryVariants(hollow)).not.toEqual(
       [...extractArms(hollow)].sort()
     )
+  })
+
+  it('the arm extractor reads the shared rpc_legendary_op form, and an arm whose literal names another op is not counted', () => {
+    const router = [
+      'RustInvokeChannel::LegendaryGamesList => {',
+      '    legendary_dispatch::rpc_legendary_op("legendary_games_list", args)',
+      '}',
+      'RustInvokeChannel::LegendaryRepair => legendary_dispatch::rpc_legendary_op("legendary_repair", args),'
+    ].join('\n')
+    const ops = ['legendary_games_list', 'legendary_repair']
+    expect(extractArms(router, ops).sort()).toEqual(ops)
+    // The op literals of two arms swapped: both arms register, neither dispatches its own op.
+    const swapped = router
+      .replace('"legendary_games_list"', '"__A__"')
+      .replace('"legendary_repair"', '"legendary_games_list"')
+      .replace('"__A__"', '"legendary_repair"')
+    expect(swapped).not.toEqual(router)
+    expect(() => extractArms(swapped, ops)).toThrow('no Legendary arm found')
+    expect(extractLegendaryVariants(swapped)).toEqual([
+      'legendary_games_list',
+      'legendary_repair'
+    ])
+    // A literal that names an op outside `OPS` is not counted either, even for its own arm.
+    expect(() => extractArms(router, ['legendary_games_list'])).not.toThrow()
+    expect(extractArms(router, ['legendary_games_list'])).toEqual([
+      'legendary_games_list'
+    ])
+  })
+
+  it('swapping the op literals of two shared-rpc arms in a copy of the real router makes the comparison go red', () => {
+    const literals = [
+      ...routerRs.matchAll(/rpc_legendary_op\(\s*"(\w+)"\s*,\s*args/g)
+    ].map((m) => defined(m[1], 'literal'))
+    expect(literals.length).toBeGreaterThanOrEqual(2)
+    const [a, b] = [defined(literals[0], 'a'), defined(literals[1], 'b')]
+    const swapped = routerRs
+      .replace(`"${a}"`, '"__SWAP__"')
+      .replace(`"${b}"`, `"${a}"`)
+      .replace('"__SWAP__"', `"${b}"`)
+    expect(swapped).not.toEqual(routerRs)
+    expect([...extractArms(swapped)].sort()).not.toEqual([...OPS].sort())
   })
 })

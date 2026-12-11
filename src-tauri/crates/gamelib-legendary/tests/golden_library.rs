@@ -15,6 +15,15 @@
 //! `golden/library/deltas.json` names the one difference (Prohibition 1): where the TS logged, or threw, a
 //! JavaScript error object, Rust logs the same prefix and a fixed failure category, and answers a fixed error.
 //!
+//! 91.1-19 fixes the forced reload (`force-reload-keeps-the-old-entry-and-merges-stale-install-fields`): the three cases that
+//! recorded the old entry, or the stale install field, replay with the entry dropped and the file's field.
+//!
+//! 91.1-19 fixes the metadata reader (`load-file-throws-on-metadata-missing-keys`): the four cases that recorded a title with a
+//! missing key throwing replay with the title skipped and logged.
+//!
+//! 91.1-18 adds the third-party list's fixes (`third-party-remove-of-an-absent-app-drops-the-last-entry`, ...): the
+//! cases that pinned a quirk the Rust fixed replay with the file expected as the fix leaves it, and the delta names them.
+//!
 //! The count constant below equals the cases on disk and the committed manifest, so editing the JSON alone cannot
 //! lower the bar, and each comparison is proved able to fail by editing a copy of a case (82 D-05).
 
@@ -22,17 +31,22 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use gamelib_core::clock::SystemClock;
+use gamelib_core::clock::{Clock, SystemClock};
 use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform as EnginePlatform};
+use gamelib_engine::testing::RecordingEmitter;
 use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
 use gamelib_info::http::ReqwestHttp;
 use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::runner::stream::LaunchLogSink;
-use gamelib_legendary::ctx::{LegendaryCtx, LegendaryPaths, Platform};
+use gamelib_legendary::ctx::{LegendaryCtx, LegendaryPaths, MacArchVerdict, Platform};
 use gamelib_legendary::disk::{third_party, Thrown};
-use gamelib_legendary::testing::{golden_dir, manifest_of};
+use gamelib_legendary::stores;
+use gamelib_legendary::testing::{
+    golden_dir, manifest_of, RunnerScriptStep, ScriptedEpicStatus, ScriptedMacArchProbe,
+    ScriptedRunner,
+};
 use gamelib_legendary::{dispatch_sync, library};
 use gamelib_log::{Level, Prefix, TargetBatch};
 use gamelib_proc::SpecProcRunner;
@@ -45,8 +59,83 @@ use gamelib_wine::ctx::WineCtx;
 use serde_json::{json, Value};
 
 /// The count of cases this file replays; the committed `MANIFEST.json` must equal it.
-const LIBRARY_FLOOR: usize = 93;
+const LIBRARY_FLOOR: usize = 97;
 const SLICE: &str = "library";
+
+/// The case that added an entry the list already holds: the TS wrote it again (three entries after two adds), the Rust
+/// does not, so the file stays as the seed had it (`third-party-add-duplicates-and-overwrites-a-corrupt-list`).
+const DUPLICATE_ADD_CASE: &str = "library--thirdparty--add-twice-duplicates-the-entry";
+/// The case that added to a list that cannot be read: the new list is what the TS recorded, and the unreadable file is
+/// kept beside it instead of lost (`third-party-add-duplicates-and-overwrites-a-corrupt-list`).
+const CORRUPT_ADD_CASE: &str = "library--thirdparty--add-to-a-corrupt-file-overwrites-it";
+const ASIDE_FILE: &str = "third-party-installed.json.corrupt";
+
+/// The cases that removed an app the third-party list does not hold, or removed from a list that cannot be read: the TS
+/// rewrote the file (dropped the last entry, wrote `[]`), the Rust leaves it as the seed had it
+/// (`third-party-remove-of-an-absent-app-drops-the-last-entry`).
+const UNCHANGED_LIST_CASES: [&str; 3] = [
+    "library--thirdparty--remove-an-absent-app-drops-the-last-entry",
+    "library--thirdparty--remove-from-a-corrupt-file-empties-it",
+    "library--thirdparty--remove-from-an-absent-file-writes-an-empty-list",
+];
+
+/// The cases that recorded `getGameInfo` throwing for a metadata file with a missing key: the TS threw out of `loadFile`, the
+/// Rust logs `Failed to parse metadata for <app>: unexpected-shape` after whatever the TS logged first and answers nothing, as
+/// for a file it cannot parse (`load-file-throws-on-metadata-missing-keys`).
+const SKIPPED_METADATA_CASES: [&str; 4] = [
+    "library--loadfile--categories-missing-throws",
+    "library--loadfile--dlc-main-game-without-release-info-throws",
+    "library--loadfile--metadata-key-missing-throws",
+    "library--loadfile--release-info-missing-throws",
+];
+
+/// The cases whose forced reload found the file gone, or the title now skipped: the TS answered the entry from before the reload
+/// and kept it, the Rust drops it, so the second call answers nothing and the library is empty afterwards
+/// (`force-reload-keeps-the-old-entry-and-merges-stale-install-fields`).
+const DROPPED_ON_RELOAD_CASES: [&str; 2] = [
+    "library--getgameinfo--force-reload-of-unreadable-file-keeps-old-entry",
+    "library--getgameinfo--force-reload-of-skipped-title-keeps-old-entry",
+];
+/// The case whose forced reload followed a change of `installed.json`: the TS answered the stale `save_path` of its in-memory map,
+/// the Rust reads the file again and answers the new one.
+const STALE_SAVE_PATH_CASE: &str = "library--staleness--save-path-stale-until-refresh-installed";
+const STALE_SAVE_PATH_OLD: &str = "/qop/OLD-stale-save-path";
+const STALE_SAVE_PATH_NEW: &str = "/qop/NEW-fresh-save-path";
+
+/// The case whose metadata folder holds a file named `.json`: the TS added the empty app name to the account, Rust adds nothing
+/// for an empty or dotted name (`legendary-library-ignores-empty-and-dotted-names`), so `allGames` is as recorded without `""`.
+const EMPTY_NAME_CASE: &str = "library--loadgamesinaccount--filenames";
+
+/// The cases whose `installed.json` is JSON but not an object (`null`, an array): the TS logged the file as corrupted or keyed the
+/// array by index, Rust reads no installs and logs the one warning (`legendary-library-installed-json-is-an-object`).
+const NOT_AN_OBJECT_CASES: [&str; 2] = [
+    "library--refreshinstalled--null-json-logs-and-is-empty",
+    "library--refreshinstalled--array-json-is-keyed-by-index",
+];
+const NOT_AN_OBJECT_WARNING: &str =
+    "legendary installed.json is not an object; reading no installs";
+/// The case whose third-party list names an app `installed.json` holds: the TS replaced the installed record with the third-party
+/// one, Rust keeps the installed record (`legendary-library-installed-json-is-an-object`).
+const INSTALLED_WINS_CASE: &str = "library--refreshinstalled--third-party-appended-last-wins";
+
+/// The case whose title has an empty `releaseInfo`: the TS skipped it as mobile-only (`[].every(...)` is true), Rust keeps it
+/// like a title whose release names no platform (`legendary-library-mobile-only-needs-a-mobile-release`), so it answers the entry
+/// `NO_PLATFORM_CASE` recorded for `MobileNoPlatform` (the two seeds differ only in names and the release list) and logs the
+/// same `No platforms info` warning.
+const EMPTY_RELEASE_CASE: &str = "library--loadfile--mobile-empty-release-info-skipped";
+const EMPTY_RELEASE_APP: &str = "MobileEmptyRelease";
+const NO_PLATFORM_CASE: &str = "library--loadfile--release-info-without-platform-warns";
+
+/// What the fixed forced reload answers at call `index` of a case, where it differs from what the TS recorded (`None`: as recorded).
+fn force_reload_answer(id: &str, index: usize) -> Option<Option<Value>> {
+    if DROPPED_ON_RELOAD_CASES.contains(&id) && index == 1 {
+        return Some(None);
+    }
+    if id == STALE_SAVE_PATH_CASE && index == 0 {
+        return Some(Some(json!(STALE_SAVE_PATH_NEW)));
+    }
+    None
+}
 
 // ---------------------------------------------------------------------------------------------------------
 // The rig: a context over a copy of a seed, a recording log sink
@@ -70,11 +159,28 @@ impl LaunchLogSink for Recorder {
     }
 }
 
-fn launch_ctx(root: &Path, recorder: Arc<Recorder>) -> Arc<LaunchCtx> {
+/// A wall clock that does not move. A cache store's `set` writes the key and then `__timestamp.<key>`, and the second write is
+/// a revision of its own only when the clock has ticked since the last one, so a replay that counts the library store's
+/// revisions against the writes the TS made needs a clock that stands still (91.1-19: on the wall clock the count was one
+/// too high whenever a millisecond boundary fell between the seed and a write, and the Mac arch replays failed at random).
+struct FixedClock(u64);
+
+impl Clock for FixedClock {
+    fn now_ms(&self) -> u64 {
+        self.0
+    }
+}
+
+fn launch_ctx(
+    root: &Path,
+    recorder: Arc<Recorder>,
+    emitter: Arc<RecordingEmitter>,
+    clock: Arc<dyn Clock>,
+) -> Arc<LaunchCtx> {
     let engine = Arc::new(
         EngineCtx::new(
             Arc::new(StoreHost::new()),
-            Arc::new(SystemClock),
+            clock,
             EnginePlatform::Mac,
             EnginePaths {
                 app_folder: root.to_path_buf(),
@@ -85,7 +191,8 @@ fn launch_ctx(root: &Path, recorder: Arc<Recorder>) -> Arc<LaunchCtx> {
             },
             Shutdown::new(),
         )
-        .with_proc(Arc::new(SpecProcRunner)),
+        .with_proc(Arc::new(SpecProcRunner))
+        .with_emitter(emitter),
     );
     let knownfix = Arc::new(KnownFixCtx::new(
         engine.clone(),
@@ -115,6 +222,8 @@ struct Rig {
     _home: FakeHome,
     ctx: LegendaryCtx,
     recorder: Arc<Recorder>,
+    /// What the renderer was pushed (`pushGameToLibrary`).
+    emitter: Arc<RecordingEmitter>,
 }
 
 fn copy_tree(from: &Path, to: &Path) {
@@ -131,11 +240,17 @@ fn copy_tree(from: &Path, to: &Path) {
 
 /// A context over a copy of `golden/library/seed/<seed>/`, as the TS rig made one over the fake profile.
 fn rig(seed: &str) -> Rig {
+    rig_with_clock(seed, Arc::new(SystemClock))
+}
+
+/// [`rig`] over the given engine clock.
+fn rig_with_clock(seed: &str, clock: Arc<dyn Clock>) -> Rig {
     let home = FakeHome::new("legendary-library-");
     let root = home.root().to_path_buf();
     let recorder = Arc::new(Recorder::default());
+    let emitter = Arc::new(RecordingEmitter::new());
     let ctx = LegendaryCtx::new(
-        launch_ctx(&root, recorder.clone()),
+        launch_ctx(&root, recorder.clone(), emitter.clone(), clock),
         LegendaryPaths::derive(&root, &root.join("tools"), None),
         Platform::Mac,
         false,
@@ -147,6 +262,7 @@ fn rig(seed: &str) -> Rig {
         _home: home,
         ctx,
         recorder,
+        emitter,
     }
 }
 
@@ -432,6 +548,7 @@ enum Action {
     AddThirdParty { app: String, platform: String },
     RemoveThirdParty { app: String },
     GetInstalledGames,
+    ApplyMacArch { app: String, verdict: String },
 }
 
 /// The call a label names: `getGameInfo("X")`, `getGameInfo("X", true)`, `addInstalledGame(A, Windows)` and the
@@ -450,6 +567,18 @@ fn parse_label(label: &str) -> Result<Action, String> {
             .and_then(|r| r.strip_suffix("\")"))
             .map(str::to_string)
     };
+    if let Some(args) = call
+        .strip_prefix("applyLegendaryMacArch(\"")
+        .and_then(|r| r.strip_suffix("\")"))
+    {
+        let (app, verdict) = args
+            .split_once("\", \"")
+            .ok_or_else(|| format!("{label}: no verdict"))?;
+        return Ok(Action::ApplyMacArch {
+            app: app.to_string(),
+            verdict: verdict.to_string(),
+        });
+    }
     if let Some(app) = quoted("getLaunchOptions(\"") {
         return Ok(Action::LaunchOptions { app });
     }
@@ -550,7 +679,7 @@ fn run_action(rig: &Rig, action: &Action) -> Outcome {
         Action::LaunchOptions { app } => {
             match dispatch_sync(
                 "legendary_launch_options",
-                &[json!({ "appName": app })],
+                &[json!({ "appName": app }), host()],
                 ctx,
             ) {
                 Ok(options) => Outcome::Result(Some(options)),
@@ -565,6 +694,15 @@ fn run_action(rig: &Rig, action: &Action) -> Outcome {
             Ok(()) => Outcome::Result(None),
             Err(Thrown) => Outcome::Threw("remove_installed_game:failed".to_string()),
         },
+        Action::ApplyMacArch { app, verdict } => {
+            dispatch_sync(
+                "legendary_apply_mac_arch",
+                &[json!({ "appName": app, "verdict": verdict })],
+                ctx,
+            )
+            .expect("apply_mac_arch answers");
+            Outcome::Result(None)
+        }
         Action::GetInstalledGames => Outcome::Result(Some(Value::Array(
             third_party::get_installed_games(ctx)
                 .iter()
@@ -664,8 +802,45 @@ fn text_of<'a>(value: Option<&'a Json>, what: &str) -> Result<&'a str, String> {
         .ok_or_else(|| format!("{what} is not text"))
 }
 
+/// The entry a title with an empty `releaseInfo` is kept as: what `NO_PLATFORM_CASE` recorded for its twin seed, with the names
+/// of this one.
+fn kept_empty_release_entry() -> Json {
+    let golden = golden_of(NO_PLATFORM_CASE);
+    let recorded = golden
+        .get("calls")
+        .and_then(Json::as_array)
+        .and_then(|calls| calls.first())
+        .and_then(|call| call.get("result"))
+        .expect("the twin case answers an entry");
+    let text = String::from_utf8(json::to_compact_bytes(recorded))
+        .unwrap()
+        .replace("MobileNoPlatform", EMPTY_RELEASE_APP)
+        .replace("Mobile No Platform", "Mobile Empty Release")
+        .replace("mobile-no-platform", "mobile-empty-release");
+    json::parse(text.as_bytes()).unwrap()
+}
+
+/// The entry `app` has in the seed's `installed.json`.
+fn seeded_installed_entry(seed: &str, app: &str) -> Json {
+    let bytes = std::fs::read(
+        golden_dir(SLICE)
+            .join("seed")
+            .join(seed)
+            .join("installed.json"),
+    )
+    .unwrap();
+    json::parse(&bytes)
+        .unwrap()
+        .get(app)
+        .unwrap_or_else(|| panic!("no {app} in the seed's installed.json"))
+        .clone()
+}
+
 /// One golden case against the Rust library.
 fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
+    if is_mac_arch_case(id) {
+        return replay_mac_arch_case(id, golden);
+    }
     let top = golden.as_object().ok_or("the case is not an object")?;
     let seed = text_of(top.get("seed"), "seed")?;
     check(text_of(top.get("case"), "case")? == id, || {
@@ -709,6 +884,7 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
         .get("calls")
         .and_then(Json::as_array)
         .ok_or("no calls")?;
+    let mut skipped: Vec<String> = Vec::new();
     for (index, expected) in calls.iter().enumerate() {
         let label = text_of(expected.get("call"), "call")?;
         let action = parse_label(label)?;
@@ -726,6 +902,22 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
         };
         let want_threw = expected.get("threw");
         let want_result = expected.get("result");
+        // The delta (`load-file-throws-on-metadata-missing-keys`): the TS threw a JavaScript error, Rust answers nothing
+        // and logs the skip.
+        if SKIPPED_METADATA_CASES.contains(&id) {
+            let golden_text = text_of(want_threw, &format!("{label}: threw"))?;
+            check(
+                js_error_split(&format!("x {golden_text}")).is_some(),
+                || format!("{label}: the golden's error is not a JavaScript error text"),
+            )?;
+            check(matches!(outcome, Outcome::Result(None)), || {
+                format!("{label}: Rust did not skip the title")
+            })?;
+            if let Action::GameInfo { app, .. } = &action {
+                skipped.push(app.to_string());
+            }
+            continue;
+        }
         match outcome {
             Outcome::Threw(error) => {
                 let golden_text = text_of(want_threw, &format!("{label}: threw"))?;
@@ -742,7 +934,12 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
                 check(want_threw.is_none(), || {
                     format!("{label}: the TS threw, Rust answered")
                 })?;
-                let want = want_result.map(Json::to_value);
+                let want = force_reload_answer(id, index)
+                    .or_else(|| {
+                        (id == EMPTY_RELEASE_CASE)
+                            .then(|| Some(kept_empty_release_entry().to_value()))
+                    })
+                    .unwrap_or_else(|| want_result.map(Json::to_value));
                 check(got == want, || {
                     format!("{label} (call {index}): result {got:?}, golden {want:?}")
                 })?;
@@ -751,7 +948,50 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
     }
 
     // The log lines, in order.
-    let want_logs = top.get("logs").and_then(Json::as_array).ok_or("no logs")?;
+    let mut want_logs = top
+        .get("logs")
+        .and_then(Json::as_array)
+        .ok_or("no logs")?
+        .to_vec();
+    // A skipped title is logged like a file that cannot be parsed, after the lines the TS logged before it threw.
+    for app in &skipped {
+        want_logs.push(
+            json::parse(
+                json!({
+                    "level": "error",
+                    "prefix": "Legendary",
+                    "text": format!("Failed to parse metadata for {app}: unexpected-shape"),
+                })
+                .to_string()
+                .as_bytes(),
+            )
+            .map_err(|_| "the skip's log line".to_string())?,
+        );
+    }
+    // A file that is not an object reads as no installs: its own warning is the only line (the TS's corrupted-file line is gone).
+    if NOT_AN_OBJECT_CASES.contains(&id) {
+        want_logs = vec![json::parse(
+            json!({ "level": "warning", "prefix": "Legendary", "text": NOT_AN_OBJECT_WARNING })
+                .to_string()
+                .as_bytes(),
+        )
+        .map_err(|_| "the warning line".to_string())?];
+    }
+    // A title kept for its empty release list is logged like one whose release names no platform.
+    if id == EMPTY_RELEASE_CASE {
+        want_logs.push(
+            json::parse(
+                json!({
+                    "level": "warning",
+                    "prefix": "Legendary",
+                    "text": format!("No platforms info for {EMPTY_RELEASE_APP}"),
+                })
+                .to_string()
+                .as_bytes(),
+            )
+            .map_err(|_| "the warning line".to_string())?,
+        );
+    }
     let got_logs = rig.recorder.lines.lock().unwrap().clone();
     check(want_logs.len() == got_logs.len(), || {
         format!(
@@ -776,6 +1016,52 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
 
     // The state, ordered: keys and number text count.
     let want_state = top.get("state").ok_or("no state")?;
+    // The dropped entry is not in the library.
+    let want_state = if DROPPED_ON_RELOAD_CASES.contains(&id) {
+        planted(want_state, &["library"], Json::Arr(Vec::new()))
+    } else {
+        want_state.clone()
+    };
+    // The empty app name is not in the account.
+    let want_state = if id == EMPTY_NAME_CASE {
+        let named: Vec<Json> = want_state
+            .get("allGames")
+            .and_then(Json::as_array)
+            .ok_or("no allGames")?
+            .iter()
+            .filter(|name| name.as_str().is_some_and(|n| !n.is_empty()))
+            .cloned()
+            .collect();
+        planted(&want_state, &["allGames"], Json::Arr(named))
+    } else {
+        want_state
+    };
+    // No installs from a file that is not an object; the installed record of an app the third-party list also names stays whole.
+    let want_state = if NOT_AN_OBJECT_CASES.contains(&id) {
+        planted(&want_state, &["installedGames"], Json::Arr(Vec::new()))
+    } else if id == INSTALLED_WINS_CASE {
+        planted(
+            &want_state,
+            &["installedGames", "1", "1"],
+            seeded_installed_entry(seed, "InstalledB"),
+        )
+    } else {
+        want_state
+    };
+    // The kept title is in the library.
+    let want_state = if id == EMPTY_RELEASE_CASE {
+        planted(
+            &want_state,
+            &["library"],
+            Json::Arr(vec![Json::Arr(vec![
+                Json::Str(EMPTY_RELEASE_APP.to_string()),
+                kept_empty_release_entry(),
+            ])]),
+        )
+    } else {
+        want_state
+    };
+    let want_state = &want_state;
     let got_state = state_snapshot(&rig.ctx);
     check(&got_state == want_state, || {
         format!(
@@ -793,8 +1079,18 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
         for (name, want) in files.iter() {
             let got = std::fs::read_to_string(rig.ctx.paths.config_dir.join(name))
                 .map_or(Json::Null, Json::Str);
-            check(&got == want, || {
-                format!("file {name}: {got:?}, golden {want:?}")
+            // A fixed removal leaves the list as the seed had it (an absent file stays absent).
+            let want = if (UNCHANGED_LIST_CASES.contains(&id) || id == DUPLICATE_ADD_CASE)
+                && name == "third-party-installed.json"
+            {
+                seeded_files.get(name).map_or(Json::Null, |bytes| {
+                    Json::Str(String::from_utf8_lossy(bytes).into_owned())
+                })
+            } else {
+                want.clone()
+            };
+            check(got == want, || {
+                format!("file {name}: {got:?}, expected {want:?}")
             })?;
         }
         // The one file this crate writes is the third-party list: every other file is as the seed had it.
@@ -802,6 +1098,18 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
         let mut seeded = seeded_files.clone();
         others.remove("third-party-installed.json");
         seeded.remove("third-party-installed.json");
+        // An add to a list that cannot be read keeps the unreadable file beside the new list, as the seed had it.
+        if id == CORRUPT_ADD_CASE {
+            check(
+                others.remove(ASIDE_FILE)
+                    == seeded_files.get("third-party-installed.json").cloned(),
+                || format!("{ASIDE_FILE} is not the unreadable list the seed had"),
+            )?;
+        } else {
+            check(!others.contains_key(ASIDE_FILE), || {
+                format!("{ASIDE_FILE} appeared in a case that reads its list")
+            })?;
+        }
         check(others == seeded, || {
             "a file other than third-party-installed.json changed".to_string()
         })?;
@@ -845,6 +1153,267 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
     ] {
         check(setup_present || !user_data.join(rel).exists(), || {
             format!("{rel} was created")
+        })?;
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The Mac arch cases (91.1-14): they write the library store and push the renderer, so they have their own replay
+// ---------------------------------------------------------------------------------------------------------
+
+const SWEEP_CASE: &str = "library--init--mac-arch-sweep-applies-verdicts";
+
+fn is_mac_arch_case(id: &str) -> bool {
+    id.starts_with("library--applymacarch--") || id == SWEEP_CASE
+}
+
+/// `seedLibraryStore` of the TS cases: the stored list before an `applyLegendaryMacArch`, in this key order.
+const ARCH_STORED: &str = r#"[
+  {"app_name":"OracleOther","runner":"legendary","title":"Oracle Other","is_installed":false},
+  {"app_name":"OracleArch","runner":"legendary","title":"Oracle Arch Stored","is_installed":true}
+]"#;
+
+/// `seedSweepStores`: the stored list before the sweep.
+const SWEEP_STORED: &str = r#"[
+  {"app_name":"SweepA","runner":"legendary","title":"Sweep A"},
+  {"app_name":"SweepB","runner":"legendary","title":"Sweep B"}
+]"#;
+
+/// The stored `legendary_library` list in the order the TS rig records it (sorted by app name).
+fn stored_library_sorted(ctx: &LegendaryCtx) -> Json {
+    let mut games = stores::get_library(ctx);
+    games.sort_by_key(|game| {
+        game.get("app_name")
+            .and_then(Json::as_str)
+            .unwrap_or_default()
+            .to_string()
+    });
+    Json::Arr(games)
+}
+
+/// One Mac arch golden against the Rust port: each call's result, the library store's writes, what the renderer was
+/// pushed, the log lines, the in-memory state, the verdicts the Mac arch store holds, and (the sweep) what the probe
+/// was asked.
+fn replay_mac_arch_case(id: &str, golden: &Json) -> Result<(), String> {
+    let top = golden.as_object().ok_or("the case is not an object")?;
+    let seed = text_of(top.get("seed"), "seed")?;
+    check(text_of(top.get("case"), "case")? == id, || {
+        "the case field is not its id".to_string()
+    })?;
+    const KNOWN_KEYS: [&str; 9] = [
+        "case",
+        "fn",
+        "seed",
+        "calls",
+        "processCalls",
+        "storeWrites",
+        "frontend",
+        "logs",
+        "state",
+    ];
+    for (key, _) in top.iter() {
+        check(
+            KNOWN_KEYS.contains(&key.as_str()) || key == "verdicts",
+            || format!("the golden has a facet this replay does not compare: {key}"),
+        )?;
+    }
+
+    let sweep = id == SWEEP_CASE;
+    // A clock that stands still, so a write of the library store after the seed is one revision (see `FixedClock`).
+    let mut rig = rig_with_clock(seed, Arc::new(FixedClock(1_700_000_000_000)));
+    let probe = Arc::new(
+        ScriptedMacArchProbe::new()
+            .with("SweepA", MacArchVerdict::Bits64)
+            .with("SweepB", MacArchVerdict::Bits64),
+    );
+    if sweep {
+        rig.ctx = rig.ctx.clone().with_mac_arch_probe(probe.clone());
+        apply_setup(
+            &rig,
+            &[Setup::MacArch {
+                app: "SweepRecorded",
+                verdict: "64",
+            }],
+        );
+    }
+    let library_store = rig
+        .ctx
+        .launch
+        .engine
+        .host
+        .open_cache(
+            &rig.ctx.launch.engine.paths.user_data.join("store_cache"),
+            "legendary_library",
+        )
+        .map_err(|e| format!("legendary_library store: {e}"))?;
+    let before_seed = library_store.rev();
+    let seeded = json::parse((if sweep { SWEEP_STORED } else { ARCH_STORED }).as_bytes())
+        .map_err(|e| format!("seed: {e:?}"))?;
+    let Json::Arr(seeded) = seeded else {
+        return Err("seed is not a list".to_string());
+    };
+    stores::set_library(&rig.ctx, seeded).map_err(|_| "seeding the library store".to_string())?;
+    check(library_store.rev() > before_seed, || {
+        "seeding did not write the library store".to_string()
+    })?;
+    // A write of the key now it exists moves the store's revision by one (the seeding one made the key).
+    let per_write = 1;
+    let after_seed = library_store.rev();
+    let boot = matches!(
+        id,
+        "library--applymacarch--cached-and-stored" | "library--applymacarch--not-in-library"
+    );
+    if boot {
+        run_action(&rig, &Action::Init);
+    }
+
+    let calls = top
+        .get("calls")
+        .and_then(Json::as_array)
+        .ok_or("no calls")?;
+    for expected in calls {
+        let label = text_of(expected.get("call"), "call")?;
+        let action = parse_label(label)?;
+        let Outcome::Result(got) = run_action(&rig, &action) else {
+            return Err(format!("{label}: Rust threw"));
+        };
+        let want = expected.get("result").map(Json::to_value);
+        // A result that is an entry is compared whole: it carries the verdict the sweep recorded.
+        check(got == want, || {
+            format!("{label}: result {got:?}, golden {want:?}")
+        })?;
+    }
+
+    // The library store: as many writes as the TS made, ending on the list the last of them wrote.
+    let writes = top
+        .get("storeWrites")
+        .and_then(Json::as_array)
+        .ok_or("no storeWrites")?;
+    check(
+        library_store.rev() - after_seed == per_write * writes.len() as u64,
+        || {
+            format!(
+                "the library store moved by {} revisions, the golden has {} writes of {per_write}",
+                library_store.rev() - after_seed,
+                writes.len()
+            )
+        },
+    )?;
+    if let Some(last) = writes.last() {
+        let want = last.get("value").ok_or("a write without a value")?;
+        let got = stored_library_sorted(&rig.ctx);
+        check(&got == want, || {
+            format!(
+                "the stored list differs.\nRust:   {}\ngolden: {}",
+                String::from_utf8_lossy(&json::to_compact_bytes(&got)),
+                String::from_utf8_lossy(&json::to_compact_bytes(want))
+            )
+        })?;
+    }
+
+    // What the renderer was pushed, in order.
+    let want_frontend = top
+        .get("frontend")
+        .and_then(Json::as_array)
+        .ok_or("no frontend")?;
+    let got_frontend = rig.emitter.pushed();
+    check(want_frontend.len() == got_frontend.len(), || {
+        format!(
+            "{} pushes, golden has {}: {got_frontend:?}",
+            got_frontend.len(),
+            want_frontend.len()
+        )
+    })?;
+    for (want, (channel, args)) in want_frontend.iter().zip(&got_frontend) {
+        let want_channel = text_of(want.get("channel"), "frontend channel")?;
+        let want_payload = want.get("payload").ok_or("a push without a payload")?;
+        check(
+            want_channel == channel && args.len() == 1 && args[0] == want_payload.to_value(),
+            || format!("push {channel} {args:?}, golden {want_channel} {want_payload:?}"),
+        )?;
+    }
+
+    // The log lines, in order.
+    let want_logs = top.get("logs").and_then(Json::as_array).ok_or("no logs")?;
+    let got_logs = rig.recorder.lines.lock().unwrap().clone();
+    check(want_logs.len() == got_logs.len(), || {
+        format!(
+            "{} log lines, golden has {}: {got_logs:?}",
+            got_logs.len(),
+            want_logs.len()
+        )
+    })?;
+    for (want, (level, prefix, text)) in want_logs.iter().zip(&got_logs) {
+        let want_text = text_of(want.get("text"), "log text")?;
+        check(
+            text_of(want.get("level"), "log level")? == level_name(*level)
+                && text_of(want.get("prefix"), "log prefix")? == prefix.as_str()
+                && want_text == text,
+            || format!("log {text:?} at {level:?}, golden {want_text:?}"),
+        )?;
+    }
+
+    // The in-memory state, ordered: the patched entry keeps the key order of the TS object.
+    let want_state = top.get("state").ok_or("no state")?;
+    let got_state = state_snapshot(&rig.ctx);
+    check(&got_state == want_state, || {
+        format!(
+            "state differs.\nRust:   {}\ngolden: {}",
+            String::from_utf8_lossy(&json::to_compact_bytes(&got_state)),
+            String::from_utf8_lossy(&json::to_compact_bytes(want_state))
+        )
+    })?;
+
+    if sweep {
+        // The verdicts the Mac arch store holds after the sweep, by key.
+        let store = open_store(&rig, "store/mac-arch");
+        let Some(Json::Obj(verdicts)) = store.get("verdicts") else {
+            return Err("the Mac arch store has no verdicts".to_string());
+        };
+        let got: BTreeMap<String, String> = verdicts
+            .iter()
+            .map(|(key, entry)| {
+                (
+                    key.clone(),
+                    entry
+                        .get("mac_arch")
+                        .and_then(Json::as_str)
+                        .unwrap_or_default()
+                        .to_string(),
+                )
+            })
+            .collect();
+        let Some(Json::Obj(want)) = top.get("verdicts") else {
+            return Err("the golden has no verdicts".to_string());
+        };
+        let want: BTreeMap<String, String> = want
+            .iter()
+            .map(|(key, v)| (key.clone(), v.as_str().unwrap_or_default().to_string()))
+            .collect();
+        check(got == want, || format!("verdicts {got:?}, golden {want:?}"))?;
+        // What the probe was asked: the binary the TS ran `lipo -archs` on, once per probed title, in order.
+        let want_asked: Vec<String> = top
+            .get("processCalls")
+            .and_then(Json::as_array)
+            .ok_or("no processCalls")?
+            .iter()
+            .filter(|c| c.get("command").and_then(Json::as_str) == Some("lipo"))
+            .filter_map(|c| {
+                c.get("args")
+                    .and_then(Json::as_array)
+                    .and_then(|a| a.get(1))
+                    .and_then(Json::as_str)
+                    .map(str::to_string)
+            })
+            .collect();
+        let got_asked: Vec<String> = probe
+            .asked()
+            .into_iter()
+            .map(|(_, path, exe)| format!("{path}/Contents/MacOS/{}", exe.unwrap_or_default()))
+            .collect();
+        check(got_asked == want_asked, || {
+            format!("the probe was asked {got_asked:?}, the TS probed {want_asked:?}")
         })?;
     }
     Ok(())
@@ -1142,6 +1711,63 @@ fn a_planted_mismatch_in_any_part_of_a_case_fails_the_replay() {
     );
 }
 
+/// The Mac arch replay compares its own facets, and each can fail: a changed store write, push, log line, verdict, probe
+/// ask or state is refused.
+#[test]
+fn a_planted_mismatch_in_the_mac_arch_cases_fails_the_replay() {
+    let text = |s: &str| Json::Str(s.to_string());
+    let both = "library--applymacarch--cached-and-stored";
+    let sweep = SWEEP_CASE;
+    for id in [both, sweep] {
+        replay_case(id, &golden_of(id)).unwrap_or_else(|e| panic!("{id}: {e}"));
+    }
+    let cases: Vec<(&str, &str, Vec<&str>, Json)> = vec![
+        (
+            "a stored list written with another verdict",
+            both,
+            vec!["storeWrites", "1", "value", "0", "mac_arch"],
+            text("32"),
+        ),
+        (
+            "a push of another title",
+            both,
+            vec!["frontend", "0", "payload", "app_name"],
+            text("Other"),
+        ),
+        (
+            "the in-memory entry's verdict",
+            both,
+            vec!["state", "library", "0", "1", "mac_arch"],
+            text("32"),
+        ),
+        (
+            "a log line",
+            sweep,
+            vec!["logs", "0", "text"],
+            text("macArch: SweepA native build is 32-bit"),
+        ),
+        (
+            "a recorded verdict",
+            sweep,
+            vec!["verdicts", "legendary:SweepA"],
+            text("32"),
+        ),
+        (
+            "a probed binary",
+            sweep,
+            vec!["processCalls", "0", "args", "1"],
+            text("/Applications/Oracle Games/Elsewhere"),
+        ),
+    ];
+    for (what, id, path, with) in cases {
+        let edited = planted(&golden_of(id), &path, with);
+        assert!(
+            replay_case(id, &edited).is_err(),
+            "{what} was not caught in {id}"
+        );
+    }
+}
+
 // ---------------------------------------------------------------------------------------------------------
 // Every case
 // ---------------------------------------------------------------------------------------------------------
@@ -1246,11 +1872,11 @@ fn a_planted_mismatch_in_the_other_facets_fails_the_replay() {
         (
             "library--thirdparty--remove-an-absent-app-drops-the-last-entry",
             vec![(
-                "the third-party file's bytes",
+                "the state after the call",
                 planted(
                     &golden_of("library--thirdparty--remove-an-absent-app-drops-the-last-entry"),
-                    &["files", "third-party-installed.json"],
-                    text(r#"[["ThirdA","Windows"],["ThirdB","Mac"]]"#),
+                    &["state", "installedGames"],
+                    json::parse(br#"[["ThirdA",{}]]"#).unwrap(),
                 ),
             )],
         ),
@@ -1302,16 +1928,449 @@ fn a_planted_mismatch_in_the_other_facets_fails_the_replay() {
     }
 }
 
-/// `deltas.json` names the one difference, and the replay's two rules for it hold on their own.
+/// `third-party-add-duplicates-and-overwrites-a-corrupt-list` is a real difference only while the TS golden recorded a
+/// duplicate entry, and the unreadable list is kept beside the new one.
 #[test]
-fn deltas_names_exactly_the_log_fixed_text_difference() {
+fn the_add_cases_differ_from_what_the_ts_recorded() {
+    let duplicate = golden_of(DUPLICATE_ADD_CASE);
+    let recorded_list = |golden: &Json| {
+        golden
+            .get("files")
+            .and_then(|files| files.get("third-party-installed.json"))
+            .and_then(Json::as_str)
+            .unwrap()
+            .to_string()
+    };
+    let recorded = recorded_list(&duplicate);
+    assert_eq!(
+        recorded.matches("ThirdA").count(),
+        3,
+        "the TS recorded the entry three times"
+    );
+    replay_case(DUPLICATE_ADD_CASE, &duplicate).unwrap_or_else(|e| panic!("{e}"));
+    // The unreadable list is moved aside, not lost: a replay that expected no aside file would fail.
+    let corrupt = golden_of(CORRUPT_ADD_CASE);
+    replay_case(CORRUPT_ADD_CASE, &corrupt).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(recorded_list(&corrupt), r#"[["ThirdNew","Mac"]]"#);
+}
+
+/// `third-party-remove-of-an-absent-app-drops-the-last-entry` is a real difference only while the TS golden holds
+/// bytes other than the seed's: each case recorded the file rewritten, and the replay expects it untouched.
+#[test]
+fn the_unchanged_list_cases_differ_from_what_the_ts_recorded() {
+    for id in UNCHANGED_LIST_CASES {
+        let golden = golden_of(id);
+        let recorded = golden
+            .get("files")
+            .and_then(|files| files.get("third-party-installed.json"))
+            .and_then(Json::as_str)
+            .unwrap_or_else(|| panic!("{id}: no recorded file"));
+        let seed = text_of(golden.get("seed"), "seed").unwrap();
+        let seeded = std::fs::read_to_string(
+            golden_dir(SLICE)
+                .join("seed")
+                .join(seed)
+                .join("third-party-installed.json"),
+        )
+        .ok();
+        assert_ne!(
+            seeded.as_deref(),
+            Some(recorded),
+            "{id}: the TS left the file as the seed had it, so the delta is not one"
+        );
+        replay_case(id, &golden).unwrap_or_else(|e| panic!("{e}"));
+    }
+}
+
+/// `load-file-throws-on-metadata-missing-keys` is a real difference only while the TS golden recorded a throw: the four cases
+/// recorded `threw`, and the replay expects the title skipped, with the log line the skip adds.
+#[test]
+fn the_skipped_metadata_cases_differ_from_what_the_ts_recorded() {
+    for id in SKIPPED_METADATA_CASES {
+        let golden = golden_of(id);
+        let calls = golden.get("calls").and_then(Json::as_array).unwrap();
+        assert_eq!(calls.len(), 1, "{id}");
+        assert!(
+            calls[0].get("threw").is_some(),
+            "{id}: the TS did not throw"
+        );
+        replay_case(id, &golden).unwrap_or_else(|e| panic!("{e}"));
+        // The skip's log line is part of the comparison: a golden that already held it would be a replay that
+        // expects it twice.
+        let with_the_line = planted(
+            &golden,
+            &["logs"],
+            Json::Arr(
+                golden
+                    .get("logs")
+                    .and_then(Json::as_array)
+                    .unwrap()
+                    .iter()
+                    .cloned()
+                    .chain(std::iter::once(
+                        json::parse(
+                            br#"{"level":"error","prefix":"Legendary","text":"Failed to parse metadata for X: unexpected-shape"}"#,
+                        )
+                        .unwrap(),
+                    ))
+                    .collect(),
+            ),
+        );
+        assert!(
+            replay_case(id, &with_the_line).is_err(),
+            "{id}: an extra recorded log line was not caught"
+        );
+    }
+}
+
+/// `force-reload-keeps-the-old-entry-and-merges-stale-install-fields` is a real difference only while the TS golden recorded the old
+/// entry and the stale field: the replay expects other answers, and the golden holds the recorded ones.
+#[test]
+fn the_force_reload_cases_differ_from_what_the_ts_recorded() {
+    for id in DROPPED_ON_RELOAD_CASES {
+        let golden = golden_of(id);
+        let calls = golden.get("calls").and_then(Json::as_array).unwrap();
+        assert_eq!(
+            calls[1].get("result").and_then(Json::as_str),
+            Some("Oracle Normal"),
+            "{id}: the TS answered the entry from before the reload"
+        );
+        let library = golden
+            .get("state")
+            .and_then(|state| state.get("library"))
+            .and_then(Json::as_array)
+            .unwrap();
+        assert_eq!(library.len(), 1, "{id}: the TS kept the entry");
+        replay_case(id, &golden).unwrap_or_else(|e| panic!("{e}"));
+    }
+    let golden = golden_of(STALE_SAVE_PATH_CASE);
+    let calls = golden.get("calls").and_then(Json::as_array).unwrap();
+    assert_eq!(
+        calls[0].get("result").and_then(Json::as_str),
+        Some(STALE_SAVE_PATH_OLD),
+        "the TS answered the stale save path of its in-memory map"
+    );
+    assert_eq!(
+        calls[2].get("result").and_then(Json::as_str),
+        Some(STALE_SAVE_PATH_NEW)
+    );
+    replay_case(STALE_SAVE_PATH_CASE, &golden).unwrap_or_else(|e| panic!("{e}"));
+}
+
+/// `legendary-library-ignores-empty-and-dotted-names` is a real difference only while the TS golden recorded the empty name,
+/// and reading the same folder twice answers the same account.
+#[test]
+fn the_empty_name_case_differs_from_what_the_ts_recorded() {
+    let golden = golden_of(EMPTY_NAME_CASE);
+    let recorded: Vec<&str> = golden
+        .get("state")
+        .and_then(|state| state.get("allGames"))
+        .and_then(Json::as_array)
+        .unwrap()
+        .iter()
+        .map(|name| name.as_str().unwrap())
+        .collect();
+    assert!(recorded.contains(&""), "the TS recorded the empty name");
+    replay_case(EMPTY_NAME_CASE, &golden).unwrap_or_else(|e| panic!("{e}"));
+
+    // The probe edge: the folder read twice gives the same account, with a dotted file beside the others.
+    let rig = rig("metadata-dir-files");
+    std::fs::write(rig.ctx.paths.metadata_dir.join(".hidden.json"), "{}").unwrap();
+    library::load_games_in_account(&rig.ctx);
+    let first: Vec<String> = rig.ctx.library().all_games.iter().cloned().collect();
+    assert_eq!(first, ["OracleA", "OracleB", "dotted.app.name"]);
+    library::load_games_in_account(&rig.ctx);
+    let second: Vec<String> = rig.ctx.library().all_games.iter().cloned().collect();
+    assert_eq!(first, second);
+}
+
+/// `legendary-library-installed-json-is-an-object` is a real difference only while the TS golden recorded the corrupted-file line,
+/// the index keys and the replaced record; a number, text or a boolean reads as no installs too, with the one warning.
+#[test]
+fn the_installed_json_cases_differ_from_what_the_ts_recorded() {
+    let null = golden_of(NOT_AN_OBJECT_CASES[0]);
+    let logs = null.get("logs").and_then(Json::as_array).unwrap();
+    assert!(logs[0]
+        .get("text")
+        .and_then(Json::as_str)
+        .is_some_and(|text| text.starts_with("Corrupted installed.json file")));
+    let array = golden_of(NOT_AN_OBJECT_CASES[1]);
+    let keyed = array
+        .get("state")
+        .and_then(|state| state.get("installedGames"))
+        .and_then(Json::as_array)
+        .unwrap();
+    assert_eq!(keyed.len(), 2, "the TS keyed the array by index");
+    for id in NOT_AN_OBJECT_CASES {
+        replay_case(id, &golden_of(id)).unwrap_or_else(|e| panic!("{id}: {e}"));
+    }
+    let recorded = golden_of(INSTALLED_WINS_CASE);
+    let replaced = recorded
+        .get("state")
+        .and_then(|state| state.get("installedGames"))
+        .and_then(Json::as_array)
+        .unwrap();
+    assert_eq!(
+        replaced[1].as_array().unwrap()[1]
+            .get("platform")
+            .and_then(Json::as_str),
+        Some("Linux"),
+        "the TS recorded the third-party entry in place of the installed one"
+    );
+    replay_case(INSTALLED_WINS_CASE, &recorded).unwrap_or_else(|e| panic!("{e}"));
+
+    // Every other JSON that is not an object reads the same way: no installs and the one warning, never the corrupted line.
+    for body in [
+        "null",
+        "[]",
+        r#"[{"app_name":"A"}]"#,
+        "7",
+        r#""text""#,
+        "true",
+    ] {
+        let rig = rig("installed-null");
+        std::fs::write(&rig.ctx.paths.installed_json, body).unwrap();
+        library::refresh_installed(&rig.ctx);
+        assert!(rig.ctx.library().installed_games.is_empty(), "{body}");
+        let lines = rig.recorder.lines.lock().unwrap().clone();
+        assert_eq!(lines.len(), 1, "{body}: {lines:?}");
+        assert_eq!(lines[0].0, Level::Warning, "{body}");
+        assert_eq!(lines[0].2, NOT_AN_OBJECT_WARNING, "{body}");
+    }
+}
+
+/// An app that `installed.json` and the third-party list both hold keeps the installed record, whichever file names it first.
+#[test]
+fn an_installed_record_is_never_replaced_by_a_third_party_one() {
+    let rig = rig("third-party-appended");
+    library::refresh_installed(&rig.ctx);
+    let state = rig.ctx.library();
+    let names: Vec<&String> = state.installed_games.keys().collect();
+    assert_eq!(names, ["InstalledA", "InstalledB", "ThirdC"]);
+    let kept = &state.installed_games["InstalledB"];
+    assert_eq!(kept.get("platform").and_then(Json::as_str), Some("Mac"));
+    assert_eq!(
+        kept.get("install_path").and_then(Json::as_str),
+        Some("/Applications/Oracle Games/Installed B")
+    );
+    assert_eq!(
+        state.installed_games["ThirdC"]
+            .get("platform")
+            .and_then(Json::as_str),
+        Some("Windows")
+    );
+}
+
+/// `legendary-library-mobile-only-needs-a-mobile-release` is a real difference only while the TS golden recorded the empty-release
+/// title skipped; a title is mobile-only only with a release, and every release naming only mobile platforms.
+#[test]
+fn the_empty_release_case_differs_from_what_the_ts_recorded() {
+    let golden = golden_of(EMPTY_RELEASE_CASE);
+    let calls = golden.get("calls").and_then(Json::as_array).unwrap();
+    assert!(calls[0].get("result").is_none(), "the TS skipped the title");
+    replay_case(EMPTY_RELEASE_CASE, &golden).unwrap_or_else(|e| panic!("{e}"));
+
+    // The three shapes of a release list, over the twin seeds' metadata with its release list replaced.
+    let rig = rig("mobile");
+    library::load_games_in_account(&rig.ctx);
+    let kept = |releases: &str| -> bool {
+        let path = rig.ctx.paths.metadata_dir.join("MobileEmptyRelease.json");
+        let mut metadata: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        metadata["metadata"]["releaseInfo"] = serde_json::from_str(releases).unwrap();
+        std::fs::write(&path, metadata.to_string()).unwrap();
+        let answer = dispatch_sync(
+            "legendary_game_info",
+            &[json!({ "appName": "MobileEmptyRelease", "forceReload": true })],
+            &rig.ctx,
+        )
+        .unwrap();
+        !answer.is_null()
+    };
+    assert!(kept("[]"), "an empty release list keeps the title");
+    assert!(
+        kept(r#"[{}]"#),
+        "a release with no platform keeps the title"
+    );
+    assert!(
+        kept(r#"[{"platform":[]}]"#),
+        "a release that names no platform keeps the title"
+    );
+    assert!(
+        !kept(r#"[{"platform":["iOS"]}]"#),
+        "an iOS-only release skips it"
+    );
+    assert!(
+        !kept(r#"[{"platform":["iOS"]},{"platform":["Android"]}]"#),
+        "mobile-only releases skip it"
+    );
+    assert!(
+        kept(r#"[{"platform":["iOS"]},{"platform":["Windows"]}]"#),
+        "a desktop release keeps it"
+    );
+}
+
+/// `legendary-library-mac-save-folder-before-install`: a title the metadata lists a Mac release for reads `CloudSaveFolder_MAC`
+/// before it is installed, on a Mac host only; an install on another platform keeps the folder it had. The goldens (whose
+/// cloud-save seed lists Windows releases only) replay as recorded.
+#[test]
+fn a_mac_title_reads_its_cloud_save_folder_before_it_is_installed() {
+    const MAC_FOLDER: &str = "~/Library/Application Support/Oracle";
+    // (app, release platforms, host) -> (cloud_save_enabled, save_folder).
+    let answer = |app: &str, platforms: &str, host: Platform| -> (bool, String, bool) {
+        let rig = rig("cloud-save");
+        let path = rig.ctx.paths.metadata_dir.join(format!("{app}.json"));
+        let mut metadata: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        metadata["metadata"]["releaseInfo"][0]["platform"] =
+            serde_json::from_str(platforms).unwrap();
+        std::fs::write(&path, metadata.to_string()).unwrap();
+        let mut ctx = rig.ctx.clone();
+        ctx.platform = host;
+        library::load_games_in_account(&ctx);
+        library::refresh_installed(&ctx);
+        let info = dispatch_sync(
+            "legendary_game_info",
+            &[json!({ "appName": app, "forceReload": false })],
+            &ctx,
+        )
+        .unwrap();
+        (
+            info["cloud_save_enabled"].as_bool().unwrap(),
+            info["save_folder"].as_str().unwrap().to_string(),
+            info["is_mac_native"].as_bool().unwrap(),
+        )
+    };
+    let not_installed = "CloudMacAttributeNotInstalled";
+    assert_eq!(
+        answer(not_installed, r#"["Windows","Mac"]"#, Platform::Mac),
+        (true, MAC_FOLDER.to_string(), true),
+        "a Mac release on a Mac host reads the Mac folder before install"
+    );
+    assert_eq!(
+        answer(not_installed, r#"["Windows"]"#, Platform::Mac),
+        (false, String::new(), false),
+        "no Mac release, no Mac folder"
+    );
+    for host in [Platform::Linux, Platform::Windows] {
+        assert_eq!(
+            answer(not_installed, r#"["Windows","Mac"]"#, host),
+            (false, String::new(), true),
+            "{host:?}: the Mac folder is for a Mac host"
+        );
+    }
+    // Installed on another platform: the install's platform decides, as recorded.
+    assert_eq!(
+        answer(
+            "CloudMacAttributeInstalledWindows",
+            r#"["Windows","Mac"]"#,
+            Platform::Mac
+        ),
+        (false, String::new(), false),
+        "an install on Windows keeps the Windows folder"
+    );
+}
+
+/// `deltas.json` names exactly the known differences (the log fixed-text rule, and the watcher that Rust arms at
+/// boot even when `installed.json` is absent), and the replay's two rules for the first hold on their own.
+#[test]
+fn deltas_names_exactly_the_known_differences() {
     let bytes = std::fs::read(golden_dir(SLICE).join("deltas.json")).unwrap();
     let Json::Obj(deltas) = json::parse(&bytes).unwrap() else {
         panic!("deltas.json is not an object")
     };
     let keys: Vec<&str> = deltas.iter().map(|(k, _)| k.as_str()).collect();
-    assert_eq!(keys, ["legendary-log-fixed-text"]);
-    let prose = deltas.get(keys[0]).and_then(Json::as_str).unwrap();
+    assert_eq!(
+        keys,
+        [
+            "force-reload-keeps-the-old-entry-and-merges-stale-install-fields",
+            "legendary-library-ignores-empty-and-dotted-names",
+            "legendary-library-installed-json-is-an-object",
+            "legendary-library-mac-save-folder-before-install",
+            "legendary-library-mobile-only-needs-a-mobile-release",
+            "legendary-log-fixed-text",
+            "load-file-throws-on-metadata-missing-keys",
+            "third-party-add-duplicates-and-overwrites-a-corrupt-list",
+            "third-party-remove-of-an-absent-app-drops-the-last-entry",
+            "third-party-write-is-not-atomic",
+            "watcher-absent-at-boot",
+            "watcher-keeps-installed-on-corrupt"
+        ]
+    );
+    // Read by name, so a key added in sorted order does not move the others (the list above pins the order).
+    let delta = |name: &str| {
+        deltas
+            .get(name)
+            .and_then(Json::as_str)
+            .unwrap_or_else(|| panic!("no delta {name}"))
+    };
+    let adding = delta("third-party-add-duplicates-and-overwrites-a-corrupt-list");
+    for case in [DUPLICATE_ADD_CASE, CORRUPT_ADD_CASE] {
+        assert!(adding.contains(case), "the delta does not name {case}");
+    }
+    assert!(
+        adding.contains(ASIDE_FILE),
+        "the delta does not name the aside file"
+    );
+    let removal = delta("third-party-remove-of-an-absent-app-drops-the-last-entry");
+    for case in UNCHANGED_LIST_CASES {
+        let name = case.strip_prefix("library--thirdparty--").unwrap();
+        assert!(removal.contains(name), "the delta does not name {name}");
+    }
+    let watcher = delta("watcher-absent-at-boot");
+    assert!(
+        watcher.contains("tests/watcher.rs"),
+        "the watcher delta names the test that pins it"
+    );
+    let corrupt = delta("watcher-keeps-installed-on-corrupt");
+    assert!(
+        corrupt.contains("tests/watcher.rs"),
+        "the corrupt-file delta names the test that pins it"
+    );
+    let reloading = delta("force-reload-keeps-the-old-entry-and-merges-stale-install-fields");
+    for case in DROPPED_ON_RELOAD_CASES
+        .iter()
+        .chain(std::iter::once(&STALE_SAVE_PATH_CASE))
+    {
+        let name = case.strip_prefix("library--").unwrap();
+        assert!(reloading.contains(name), "the delta does not name {name}");
+    }
+    let skipping = delta("load-file-throws-on-metadata-missing-keys");
+    for case in SKIPPED_METADATA_CASES {
+        let name = case.strip_prefix("library--loadfile--").unwrap();
+        assert!(skipping.contains(name), "the delta does not name {name}");
+    }
+    let names = delta("legendary-library-ignores-empty-and-dotted-names");
+    assert!(
+        names.contains(EMPTY_NAME_CASE),
+        "the delta does not name {EMPTY_NAME_CASE}"
+    );
+    let installed = delta("legendary-library-installed-json-is-an-object");
+    for case in NOT_AN_OBJECT_CASES
+        .iter()
+        .chain(std::iter::once(&INSTALLED_WINS_CASE))
+    {
+        let name = case.strip_prefix("library--refreshinstalled--").unwrap();
+        assert!(installed.contains(name), "the delta does not name {name}");
+    }
+    let mac = delta("legendary-library-mac-save-folder-before-install");
+    for named in [
+        "cloud-save-folder-mac-ignored-when-not-installed",
+        "a_mac_title_reads_its_cloud_save_folder_before_it_is_installed",
+        "clean_title_equals_the_typescript_over_the_recorded_corpus",
+    ] {
+        assert!(mac.contains(named), "the delta does not name {named}");
+    }
+    let mobile = delta("legendary-library-mobile-only-needs-a-mobile-release");
+    assert!(
+        mobile.contains(
+            EMPTY_RELEASE_CASE
+                .strip_prefix("library--loadfile--")
+                .unwrap()
+        ),
+        "the delta does not name {EMPTY_RELEASE_CASE}"
+    );
+    let prose = delta("legendary-log-fixed-text");
     assert!(
         prose.contains("Prohibition 1"),
         "the delta names its reason"
@@ -1353,8 +2412,157 @@ fn deltas_names_exactly_the_log_fixed_text_difference() {
 // What the goldens cannot say
 // ---------------------------------------------------------------------------------------------------------
 
+/// What the scripted runner needs to resolve a binary: the user's alternative legendary, which it never runs.
+fn with_scripted_runner(rig: &mut Rig, script: Vec<RunnerScriptStep>) -> Arc<ScriptedRunner> {
+    std::fs::write(
+        rig._home.root().join("config.json"),
+        json!({ "version": "v0", "defaultSettings": { "altLegendaryBin": "/opt/legendary/legendary" } })
+            .to_string(),
+    )
+    .unwrap();
+    let runner = ScriptedRunner::new(script, vec![]);
+    rig.ctx = rig
+        .ctx
+        .clone()
+        .with_runner(runner.clone())
+        .with_epic_status(ScriptedEpicStatus::new(false));
+    runner
+}
+
+/// The runner host the shell would append to `legendary_launch_options` (nothing of the process environment).
+fn host() -> Value {
+    json!({ "env": {}, "path": "" })
+}
+
 fn op(rig: &Rig, name: &str, args: &[Value]) -> Result<Value, String> {
     dispatch_sync(name, args, &rig.ctx)
+}
+
+/// 91.1-19, `load-file-throws-on-metadata-missing-keys` (T-91.1-43): a refresh over an account whose first titles have
+/// metadata with keys missing skips and logs each of them and loads the title after them, where the TS stopped at the
+/// first and left the rest out of the library.
+#[test]
+fn a_refresh_skips_the_titles_with_missing_keys_and_loads_the_rest() {
+    let mut rig = rig("metadata-unusable");
+    // `Z...` sorts after the seed's four unusable `Oracle...` titles.
+    std::fs::write(
+        rig.ctx.paths.metadata_dir.join("ZGood.json"),
+        metadata_file("ZGood", "Z Good", &["Windows"], "oracle-namespace"),
+    )
+    .unwrap();
+    std::fs::write(&rig.ctx.paths.user_json, "{}").unwrap();
+    with_scripted_runner(
+        &mut rig,
+        vec![RunnerScriptStep::new(
+            &["list", "--third-party"],
+            "list-third-party",
+        )],
+    );
+    op(&rig, "legendary_refresh", &[host()]).unwrap();
+    let state = rig.ctx.library();
+    let loaded: Vec<&String> = state.library.keys().collect();
+    assert_eq!(loaded, ["ZGood"]);
+    assert_eq!(state.all_games.len(), 5);
+    drop(state);
+    let errors: Vec<String> = rig
+        .recorder
+        .lines
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(level, _, _)| *level == Level::Error)
+        .map(|(_, _, text)| text.clone())
+        .collect();
+    for app in [
+        "OracleNoCategories",
+        "OracleNoMetadataKey",
+        "OracleNoRelease",
+    ] {
+        let line = format!("Failed to parse metadata for {app}: unexpected-shape");
+        assert!(errors.contains(&line), "{line} is not logged: {errors:?}");
+    }
+    // The title `loadAll` used to throw at no longer ends the sweep with the bare shape line.
+    assert!(!errors.iter().any(|line| line == "unexpected-shape"));
+}
+
+/// 91.1-19, `force-reload-keeps-the-old-entry-and-merges-stale-install-fields`: the entry a forced reload drops is dropped from
+/// the mirror too (the snapshot the renderer's mirror pulls), and an `installed.json` that cannot be read at the reload leaves
+/// the installed set as it was, where a plain refresh would empty it.
+#[test]
+fn a_forced_reload_drops_the_entry_from_the_mirror_and_keeps_the_installed_set_when_the_file_is_unreadable(
+) {
+    let rig = rig("normal-game");
+    op(&rig, "legendary_library_init", &[]).unwrap();
+    let info = |force: bool| {
+        op(
+            &rig,
+            "legendary_game_info",
+            &[json!({ "appName": "OracleNormal", "forceReload": force })],
+        )
+        .unwrap()
+    };
+    assert_eq!(info(false)["title"], "Oracle Normal");
+    let games_of = |snapshot: Value| snapshot["games"].as_array().unwrap().len();
+    assert_eq!(
+        games_of(op(&rig, "legendary_library_snapshot", &[]).unwrap()),
+        1
+    );
+
+    // An installed.json that cannot be read: the reload still answers, and the installed set is not emptied.
+    std::fs::write(&rig.ctx.paths.installed_json, "{ not json").unwrap();
+    assert_eq!(info(true)["title"], "Oracle Normal");
+    assert_eq!(rig.ctx.library().installed_games.len(), 1);
+    let kept = "Corrupted installed.json file, keeping the installed games already loaded unexpected-shape";
+    let logged = |text: &str| {
+        rig.recorder
+            .lines
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(level, _, line)| *level == Level::Error && line == text)
+    };
+    assert!(
+        logged(kept) || logged(&kept.replace("unexpected-shape", "invalid-json")),
+        "{:?}",
+        rig.recorder.lines.lock().unwrap()
+    );
+
+    // The file is gone: the entry goes from the library and from the mirror.
+    std::fs::remove_file(rig.ctx.paths.metadata_dir.join("OracleNormal.json")).unwrap();
+    assert_eq!(info(true), Value::Null);
+    assert!(rig.ctx.library().library.is_empty());
+    assert_eq!(
+        games_of(op(&rig, "legendary_library_snapshot", &[]).unwrap()),
+        0
+    );
+}
+
+/// 91.1-19, `refresh-reads-installed-json-twice` (T-91.1-60): a refresh reads `installed.json` once. Each read of a corrupt file
+/// logs one line, so the lines counted are the reads (the TS read it in `refreshLegendary` and again in `refresh`, and logged twice).
+#[test]
+fn a_refresh_reads_installed_json_once() {
+    let mut rig = rig("normal-game");
+    std::fs::write(&rig.ctx.paths.installed_json, "{ not json").unwrap();
+    std::fs::write(&rig.ctx.paths.user_json, "{}").unwrap();
+    with_scripted_runner(
+        &mut rig,
+        vec![RunnerScriptStep::new(
+            &["list", "--third-party"],
+            "list-third-party",
+        )],
+    );
+    op(&rig, "legendary_refresh", &[host()]).unwrap();
+    let reads = rig
+        .recorder
+        .lines
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(_, _, text)| text.starts_with("Corrupted installed.json file"))
+        .count();
+    assert_eq!(reads, 1, "installed.json was read {reads} times");
+    // The title still loads: the refresh did what it did before, once.
+    assert!(rig.ctx.library().library.contains_key("OracleNormal"));
 }
 
 /// The names of `metadata/` come in byte order whatever order the files were made in (Node's `readdirSync`).
@@ -1423,6 +2631,12 @@ fn a_bad_argument_is_the_fixed_text_and_an_app_name_cannot_leave_the_metadata_fo
             vec![json!({ "appName": "a\u{0}b" })],
         ] {
             assert_eq!(op(&rig, name, &bad), want, "{bad:?}");
+            // `legendary_launch_options` also takes the runner host: the same refusals with a host present, so
+            // the app name rule itself is what answers.
+            if name == "legendary_launch_options" && bad.len() == 1 {
+                let with_host = [bad[0].clone(), host()];
+                assert_eq!(op(&rig, name, &with_host), want, "{with_host:?}");
+            }
         }
     }
     assert_eq!(
@@ -1468,7 +2682,7 @@ fn a_dlc_app_name_that_climbs_out_of_the_metadata_folder_is_not_read() {
     let options = op(
         &rig,
         "legendary_launch_options",
-        &[json!({ "appName": "LaunchBase" })],
+        &[json!({ "appName": "LaunchBase" }), host()],
     )
     .unwrap();
     assert_eq!(options, json!([]));
@@ -1481,59 +2695,69 @@ fn a_dlc_app_name_that_climbs_out_of_the_metadata_folder_is_not_read() {
     );
 }
 
+/// 91.1-13: a title with no usable cached install info asks legendary (`getInstallInfo`, as the TS
+/// `getLaunchOptions` awaits it) instead of answering the fixed `install-info-not-cached` refusal. The cached cases
+/// never run it. `golden/library_runner` pins the uncached answer against the TS.
 #[test]
-fn launch_options_need_the_cached_install_info_until_the_runner_path_lands() {
-    let rig = rig("launch-options");
+fn launch_options_ask_legendary_only_when_the_cached_install_info_is_not_usable() {
+    let mut rig = rig("launch-options");
+    let runner = with_scripted_runner(
+        &mut rig,
+        vec![RunnerScriptStep::for_subcommand("info", "info-json-Iris").repeating()],
+    );
     op(&rig, "legendary_library_init", &[]).unwrap();
     let ask = || {
         op(
             &rig,
             "legendary_launch_options",
-            &[json!({ "appName": "LaunchBase" })],
+            &[json!({ "appName": "LaunchBase" }), host()],
         )
     };
-    // No cached info: the TS would run `legendary info`, which is 91-13's.
-    assert_eq!(
-        ask(),
-        Err("legendary_launch_options:install-info-not-cached".to_string())
-    );
-    // Fresh, it answers.
-    let info = install_info(
-        json!([{ "name": "Safe Mode", "parameters": "-safe" }]),
-        json!([]),
-    );
-    let stores = apply_setup(
-        &rig,
-        &[Setup::InstallInfo {
-            app: "LaunchBase",
-            info: info.clone(),
-        }],
-    );
-    assert_eq!(
-        ask(),
-        Ok(json!([{ "name": "Safe Mode", "parameters": "-safe" }]))
-    );
-    // Seven hours old: older than the six an entry lives, so it is absent (the TS also deletes it).
+    let safe = json!([{ "name": "Safe Mode", "parameters": "-safe" }]);
+    let info = install_info(safe.clone(), json!([]));
+    let seed = |info: &Value| {
+        apply_setup(
+            &rig,
+            &[Setup::InstallInfo {
+                app: "LaunchBase",
+                info: info.clone(),
+            }],
+        )
+    };
+
+    // No cached info: legendary is asked (once) and its answer is the options (Iris has none).
+    assert_eq!(ask(), Ok(json!([])));
+    assert_eq!(runner.calls().len(), 1);
+    // The answer was cached with a manifest, so the next ask runs nothing.
+    assert_eq!(ask(), Ok(json!([])));
+    assert_eq!(runner.calls().len(), 1);
+
+    // Fresh, it answers from the cache and runs nothing.
+    let stores = seed(&info);
+    assert_eq!(ask(), Ok(safe.clone()));
+    assert_eq!(runner.calls().len(), 1);
+    // Five hours old: still fresh.
     let store = &stores[0].0;
     let now = rig.ctx.launch.engine.clock.now_ms();
     set_in(
         store,
         "__timestamp.LaunchBase",
-        Json::Str(js_date_text(now - 7 * 60 * 60 * 1_000)),
+        Json::Str(js_date_text(now - 5 * 60 * 60 * 1_000)),
     );
-    assert_eq!(
-        ask(),
-        Err("legendary_launch_options:install-info-not-cached".to_string())
-    );
-    // Five hours old: still fresh.
+    assert_eq!(ask(), Ok(safe.clone()));
+    assert_eq!(runner.calls().len(), 1);
+    // Seven hours old: older than the six an entry lives, so it is absent and legendary is asked.
     set_in(
         store,
         "__timestamp.LaunchBase",
-        Json::Str(js_date_text(now - 5 * 60 * 60 * 1_000)),
+        Json::Str(js_date_text(now - 7 * 60 * 60 * 1_000)),
     );
-    assert!(ask().is_ok());
+    assert_eq!(ask(), Ok(json!([])));
+    assert_eq!(runner.calls().len(), 2);
     // No timestamp: absent, like `CacheStore.get`.
-    store
+    let stores = seed(&info);
+    stores[0]
+        .0
         .apply(
             Op::Delete {
                 key: "__timestamp.LaunchBase".to_string(),
@@ -1541,22 +2765,35 @@ fn launch_options_need_the_cached_install_info_until_the_runner_path_lands() {
             Origin::Rust,
         )
         .unwrap();
-    assert_eq!(
-        ask(),
-        Err("legendary_launch_options:install-info-not-cached".to_string())
-    );
+    assert_eq!(ask(), Ok(json!([])));
+    assert_eq!(runner.calls().len(), 3);
     // An entry with no manifest is not usable either.
-    set_in(
-        store,
-        "__timestamp.LaunchBase",
-        Json::Str(js_date_text(now)),
-    );
     let mut bare = info;
     bare.as_object_mut().unwrap().remove("manifest");
-    set_in(store, "LaunchBase", Json::from(bare));
-    assert_eq!(
-        ask(),
-        Err("legendary_launch_options:install-info-not-cached".to_string())
+    seed(&bare);
+    assert_eq!(ask(), Ok(json!([])));
+    assert_eq!(runner.calls().len(), 4);
+    assert!(runner.misses().is_empty(), "{:?}", runner.misses());
+}
+
+/// 91.1-13: when `getInstallInfo` throws, the op answers its message (the TS `getLaunchOptions` rejects with it).
+#[test]
+fn launch_options_answer_the_thrown_message_when_the_install_info_is_unusable() {
+    let mut rig = rig("launch-options");
+    with_scripted_runner(
+        &mut rig,
+        vec![RunnerScriptStep::for_subcommand("info", "list-third-party").repeating()],
+    );
+    op(&rig, "legendary_library_init", &[]).unwrap();
+    let answer = op(
+        &rig,
+        "legendary_launch_options",
+        &[json!({ "appName": "LaunchBase" }), host()],
+    );
+    let message = answer.expect_err("a non-JSON answer is a failure");
+    assert!(
+        message.starts_with("Failed to parse install info for LaunchBase with: "),
+        "{message}"
     );
 }
 

@@ -1,0 +1,20 @@
+{
+  "case": "wine-flags--mac--unknown-type",
+  "platform": "mac",
+  "input": {
+    "wineVersion": {
+      "bin": "/opt/oracle/wine/bin/wine",
+      "name": "oracle oracle-unknown",
+      "type": "oracle-unknown"
+    },
+    "disableUMU": null,
+    "wrapper": "",
+    "umuOnPath": false,
+    "defaultUmuExists": false
+  },
+  "flags": {},
+  "flagsArray": [],
+  "umuPath": "<TOOLS>/runtimes/umu/umu_run.py",
+  "umuSupported": false,
+  "umuSupportedNoCheck": false
+}

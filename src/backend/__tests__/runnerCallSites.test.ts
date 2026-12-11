@@ -17,8 +17,7 @@ import GOGGame from 'backend/storeManagers/gog/games'
 import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
 import { createTestManagerDeps } from 'backend/testUtils/testServices'
 import type { ManagerDeps } from 'backend/services/types'
-import LegendaryGame from 'backend/storeManagers/legendary/games'
-import type { LegendaryAppName } from 'backend/storeManagers/legendary/commands/base'
+import { LegendaryRouterGame } from 'backend/storeManagers/legendary/router/legendaryRouterGame'
 import NileGame from 'backend/storeManagers/nile/games'
 import SideloadGame from 'backend/storeManagers/sideload/games'
 
@@ -57,7 +56,7 @@ const kills = (invokes: Invoke[]) =>
 describe("the managers' stop() ends a Rust-launched game through trackedKill (D-07)", () => {
   it('legendary stop sends { runner: legendary, key: appName }', async () => {
     const { deps, invokes } = rig()
-    await new LegendaryGame('app-l' as LegendaryAppName, deps).stop(false)
+    await new LegendaryRouterGame('app-l', deps).stop(false)
     expect(kills(invokes)).toEqual([[{ runner: 'legendary', key: 'app-l' }]])
   })
 
@@ -110,7 +109,7 @@ describe("the managers' stop() ends a Rust-launched game through trackedKill (D-
 
   it('the three manager files no longer reach the TS registry', () => {
     for (const file of [
-      'storeManagers/legendary/games.ts',
+      'storeManagers/legendary/router/legendaryRouterGame.ts',
       'storeManagers/nile/games.ts',
       'storeManagers/sideload/games.ts'
     ]) {
@@ -150,7 +149,7 @@ describe("a rejected tracked kill does not stop the managers' stop() from shutti
     const { deps, invokes } = rig({ rejectKills: true })
     const warn = jest.spyOn(logger, 'logWarning').mockImplementation(() => {})
     const spawnAsync = stubSpawn(deps)
-    const game = new LegendaryGame('app-l' as LegendaryAppName, deps)
+    const game = new LegendaryRouterGame('app-l', deps)
     jest.spyOn(game, 'getGameInfo').mockReturnValue({
       runner: 'legendary',
       app_name: 'app-l'

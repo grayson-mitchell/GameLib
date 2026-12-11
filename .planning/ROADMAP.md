@@ -195,15 +195,16 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 88.3: Launch funnel, re-adoption and the live gate** — 22/22 plans in 16 waves; completed 2026-11-30, UAT 15/16 passed (test 12 deferred), re-verified passed 4/4 after two code-review fix rounds (SVC-03 part 4 of 4; real Windows and Linux titles carried to Phase 99)
 - [x] **Phase 89: Steam library state** — 21/21 plans in 17 waves; completed 2026-11-29, verified passed 4/4 (STM-01); live checks carried to the Phase 90.2 gate (D-14)
 - [x] **Phase 90: Steam services and TypeScript depot path** — complete 2026-12-03, live gate items deferred to 90.2 (D-03) (session, sign-in and redeem; split 2026-11-24, 90-CONTEXT D-01)
-- [ ] **Phase 90.1: Steam install, update, uninstall and the depot path** — not planned
+- [x] **Phase 90.1: Steam install, update, uninstall and the depot path** — 29/29 plans (28 in 12 waves + gap closure 90.1-29 for G-90.1-2); completed 2026-12-08, re-verified passed 12/12 (STM-02 part 2)
 - [x] **Phase 90.2: Steam launch, Mac Steam adoption and the router** — 41/41 plans in 13 waves plus 4 gap waves; completed 2026-12-08, verified passed 4/4 (STM-02 part 3); Gate (90.2): passed 6/6 (first run 3/6 on v0.15.0, gaps re-run 5/5 on v0.15.1 and v0.15.2)
 - [x] **Phase 90.3: Steam install, uninstall and launch defect fixes** — 11/11 plans; UAT, Nyquist validation and security verified (completed 2026-12-07)
-- [ ] **Phase 90.4: Steam redundant-work and consistency tidy-up**
+- [x] **Phase 90.4: Steam redundant-work and consistency tidy-up** — 14/14 plans; UAT gaps G-90.4-1, -2 and -5 closed by 90.4-09 to 90.4-14; verified 2026-12-10
 - [ ] **Phase 91: Epic (legendary) runner** — 24/24 plans executed; UAT gap G-91-1 closed on three-OS CI 2026-12-08; human UAT owed (test 1 on the signed 91.2 build, test 5 on a Windows host) (split 2026-11-28, `91-CONTEXT.md` D-09/D-21; 91.1 shares the CONTEXT)
-- [ ] **Phase 91.1: Epic sign-in, launch hooks and native channels** — planning (split 2026-12-08 at the Rust/TS boundary; 91.2 runs the 91 live gate)
-- [ ] **Phase 91.2: Epic stub cut-over, TS deletion and the live gate** — not planned (runs the 91 live gate)
-- [ ] **Phase 92: GOG runner** — not planned (split 2026-11-27, `92-CONTEXT.md` D-01; 92.1 shares the CONTEXT)
-- [ ] **Phase 92.1: Amazon and sideloaded runners** — not planned
+- [x] **Phase 91.1: Epic sign-in, launch hooks and native channels** — 26/26 plans executed; UAT gaps G-91.1-3 and G-91.1-4 closed by 91.1-25 and 91.1-26; verified 2026-12-09 (split 2026-12-08 at the Rust/TS boundary; 91.2 runs the 91 live gate)
+- [ ] **Phase 91.2: Epic stub cut-over, TS deletion and the live gate** — 31 plans (runs the 91 live gate)
+- [ ] **Phase 92: GOG runner (Rust side)** — not planned (split 2026-11-27, `92-CONTEXT.md` D-01; re-split 2026-12-11, D-20; 92.1 and 92.2 share the CONTEXT)
+- [ ] **Phase 92.1: GOG cut-over and TS deletion** — not planned (D-20)
+- [ ] **Phase 92.2: Amazon and sideloaded runners** — not planned (was 92.1 before D-20)
 - [ ] **Phase 93: Download manager** — not planned
 - [x] **Phase 94: Humble Bundle and shortcuts** — 37/37 plans (32 in 18 waves + 5 gap closure 94-33..37 for CR-01, WR-04/05); completed 2026-12-08, re-verified passed 6/6, UAT item 6 passed live on signed v0.15.3 (SVC-04, SVC-05; D-01, D-02)
 - [x] **Phase 95: Steam bridge install** — complete 2026-12-09: 22 plans (15 in 8 waves, plus 7 UAT gap-closure plans); no live gate (D-05)
@@ -334,7 +335,7 @@ Milestone v0.11 Node Sidecar Retirement. Planned 2026-11-17 alongside v0.10; sta
 **Lanes** (set 2026-11-24 from the research's own dependency rules and a check of the TS imports; each lane runs in its own worktree):
 
 - **Lane A — Steam (sets the pace):** 87 → 88 → 88.1 → 88.2 → 88.3 → 89 → 90 → 90.1 → 90.2 → 95 → 96 → 97
-- **Lane B — runners:** after 88.3: 91 → 91.1 → 91.2 → 92 → 92.1 → 93 (93 also waits for 90.1, because the download queue calls Steam install code: `cancelDelete`, `queueHeadRevalidation`, `gameRequirements`)
+- **Lane B — runners:** after 88.3: 91 → 91.1 → 91.2 → 92 → 92.1 → 92.2 → 93 (93 also waits for 90.1, because the download queue calls Steam install code: `cancelDelete`, `queueHeadRevalidation`, `gameRequirements`)
 - **Lane C — Humble and shortcuts:** 94, startable now (Humble imports only Steam *types*; shortcuts use `process/context` and the Rust steamfiles)
 - **Join:** 98 after 93, 94 and 97; then 99.
 
@@ -1335,7 +1336,7 @@ Plans:
   3. The Steamworks Common Redistributables (228980) download is a Rust depot job that the bridge reaches through a shim deleted in 95; `sharedRedistLocks.ts` moves to `bridge/` (D-09)
   4. `depot/`, `depotRust/`, `ShellJobHost` and the install, update and uninstall TypeScript are deleted by name with their sidecar registrations; routing and the Mac Steam adoption tail live in the scheduled interim route shells (`installRouteShell.ts`, `uninstallRouteShell.ts`, deleted in 90.2; user ruling 1), the bridge and bottle halves in scheduled files (95, 96), and the stragglers whose last caller is later (`installFormIpc` 90.2, `setupDownloads` and `safeSteamRemove` 96, `autoUpdateAttempts` 98, the shrunk `steamInstallRuntime`) are schedule rows; it closes on goldens and three-OS CI (D-03)
 
-**Plans:** 28/28 plans executed in 12 waves; planned 2026-12-03 (user rulings 1 and 2, the interim route shells and the update-prompt split, recorded in `90-CONTEXT.md`'s 90.1 execution amendments)
+**Plans:** 29/29 plans complete: 28/28 executed in 12 waves; planned 2026-12-03 (user rulings 1 and 2, the interim route shells and the update-prompt split, recorded in `90-CONTEXT.md`'s 90.1 execution amendments); 1 gap closure (90.1-29, G-90.1-2) planned 2026-12-08
 
 Plans:
 **Wave 1**
@@ -1389,6 +1390,9 @@ Plans:
 
 **Wave 12** *(blocked on Wave 11 completion)*
 - [x] 90.1-28-PLAN.md — full gate, README worked example, gate-item map, ROADMAP SC4 wording and the CONTEXT amendment
+
+**Gap closure** *(G-90.1-2, from 90.1-UAT.md test 2)*
+- [x] 90.1-29-PLAN.md — steamInstallProgress wire contract: a Rust-built golden line through the real sidecar transport into the 8-minute stall watchdog (test-only)
 
 ### Phase 90.2: Steam launch, Mac Steam adoption and the router (INSERTED)
 
@@ -1524,7 +1528,7 @@ Plans (5 waves; planned 2026-12-06 with user decisions D-01..D-07; 90.3-11 added
 **Goal:** Remove redundant work and inconsistencies that the 90.2 and 90.1 ports kept on purpose (decision D-18: match the old TS exactly). Each item is "skip the redundant call, frame or read, or make the code consistent, then re-record the golden case". No user-visible bug is expected; the point is code quality and pinning shut a latent hazard. Source: the 2026-12-06 todo triage ("tidy-up worth doing" group).
 **Requirements**: TBD
 **Depends on:** Phase 90.2 (start after it closes, so the gap plans do not change the same code). Once 90.2 closes, re-check the remaining 12-05 quirk todos: any still real join this phase.
-**Plans:** 8/8 plans executed
+**Plans:** 14/14 plans complete (90.4-09 closes UAT gap G-90.4-1; 90.4-10 to 90.4-13 close UAT gap G-90.4-2; 90.4-14 closes UAT gap G-90.4-5)
 
 Source todos (`.planning/todos/pending/`):
 - Redundant calls and reads: `2026-12-05-steam-adopted-frame-unwatches-a-watch-already-dropped`, `2026-12-05-steam-install-tail-unwatches-and-pushes-with-no-record`, `2026-12-04-steam-update-prompt-reads-the-bridge-acf-twice-per-play`, `2026-12-04-steam-update-info-size-click-resolves-the-bridge-context-twice`, `2026-12-05-steam-enrich-sequential-fetch-calls-the-store-again`, `2026-12-03-steam-depot-job-cancel-is-sent-to-a-job-that-already-finished`, `2026-12-05-steam-direct-launch-acf-read-before-host-check`, `2026-12-05-steam-play-gate-probes-steam-pid-when-the-reading-decides`
@@ -1542,6 +1546,12 @@ Plans (one per wave; Rust plans are chained because the tree is shared and steam
 - [x] 90.4-06-PLAN.md — Wave 6 (decision): metadata syncing indicator (item 9)
 - [x] 90.4-07-PLAN.md — Wave 7 (decision): resume lease reason and policy, Rust and TS (item 14a)
 - [x] 90.4-08-PLAN.md — Wave 8 (decision): plan-build retry lease (item 14b); VALIDATION sign-off
+- [x] 90.4-09-PLAN.md — Gap closure G-90.4-1 (WR-01): the macOS capture path fetches a delisted entry again so a relisted game can clear `is_delisted`; delisted stays terminal for the refresh stage, the TS gate and the enrich op
+- [x] 90.4-10-PLAN.md — Gap closure G-90.4-2, wave 1: on macOS a quit Steam no longer reads as adoption (the pid rule needs a different live Steam); no helper spawn while Steam is stopped; a signed-in true->false flip is held one tick (no Open Steam flash)
+- [x] 90.4-11-PLAN.md — Gap closure G-90.4-2, wave 2: the watch event, frame and page status carry `steamRunning`
+- [x] 90.4-12-PLAN.md — Gap closure G-90.4-2, wave 3: the install end records a pid-less record with Steam stopped; Play and Restart Steam now clear by starting Steam (the "Steam stopped -> no record" model removed)
+- [x] 90.4-13-PLAN.md — Gap closure G-90.4-2, wave 4: the stopped-Steam note (Restart Steam now starts Steam), the push validator, and the macOS live check
+- [x] 90.4-14-PLAN.md — Gap closure G-90.4-5 (WR-02): a Steam quit inside the D-09 InstallApp delay drops the window, and the fallback fires only for a live Steam (once after a restart sign-in)
 
 ### Phase 91: Epic (legendary) runner
 
@@ -1620,10 +1630,70 @@ Plans:
 **Split 2026-12-08** (D-09, operator-approved at plan time; `91.1-RESEARCH.md` § Scope and Split): research found 91 wired 2 of the crate's 30 ops into the app, about 30 plans in all. 91.1 takes the Rust side (oracles, foundations, sign-in/out, launch, library state, channels); 91.2 takes the stub cut-over, the deletions, the signed build and the live gate.
 **Success Criteria**: 91's SC1 sign-in half and SC2 launch half are proven by goldens here; SC4 (deletions) and the live gate (`91-HUMAN-UAT.md`) are proven in 91.2 (D-09).
 **Carried from 91** (91-VERIFICATION.md, 91-22): the `getLaunchOptions` cut-over must first wire the uncached-title runner path (`legendary_launch_options` answers `install-info-not-cached` where the TS runs `legendary info`; todo `2026-12-03-legendary-launch-options-uncached-title-answers-install-info-not-cached`); the `(91.1)` rows of `91-VALIDATION.md` belong to 91.1; STO-01's traceability row stays `Phase 91 | Pending` until 91.2's live gate passes, so completing Phase 91 or 91.1 does not complete STO-01.
-**Plans:** 0 plans
+**Plans:** 26/26 plans complete (91.1-25 and 91.1-26 close UAT gaps G-91.1-3 and G-91.1-4)
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 91.1 to break down)
+**Wave 1**
+- [x] 91.1-01-PLAN.md — CI re-baseline: host-independent oracle profile (runner bin placeholder), CI baseline record, COVERAGE.md
+- [x] 91.1-02-PLAN.md — LoginWindow seam hoisted to gamelib-core; Humble re-exports it
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [x] 91.1-03-PLAN.md — TS oracle: per-game settings merge (golden/game_settings in gamelib-engine)
+- [x] 91.1-04-PLAN.md — TS oracle: Epic sign-in, user info, probe and the sign-out wipe (golden/user, golden/logout)
+- [x] 91.1-05-PLAN.md — TS oracle: legendary launch, launch facts, title and legendarySetup (golden/launch)
+- [x] 91.1-06-PLAN.md — TS oracle: getWineFlags and umu (golden/wine_flags) plus the uncached getLaunchOptions case
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [x] 91.1-07-PLAN.md — Rust game_settings merge in gamelib-engine::config; legendary GameSettingsSource filled
+- [x] 91.1-08-PLAN.md — Rust get_wine_flags in gamelib-launch, reusing gamelib-wine's umu helpers
+- [x] 91.1-09-PLAN.md — Rust Epic sign-out (auth::logout, wipe) golden-equal, cancellable; one Epic cookie host list
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [x] 91.1-10-PLAN.md — Rust Epic sign-in, user info and session probe (auth::login, user_info, probe)
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [x] 91.1-11-PLAN.md — Rust legendary launch composition, failure classification and legendary_setup
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [x] 91.1-12-PLAN.md — Sign-in, sign-out, probe and boot reconcile wired to Rust (channels, shims, thin TS handlers, real login window)
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [x] 91.1-13-PLAN.md — launch_options asks the runner on a cache miss; four argv quirk fixes
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [x] 91.1-14-PLAN.md — Rust library mirror frames and snapshot; apply_mac_arch and the Mac arch sweep
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [x] 91.1-15-PLAN.md — Rust installed.json watcher (bounded poll) and boot library init; absent-at-boot fix
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [x] 91.1-16-PLAN.md — LegendaryHooks and the RoutedHooks router; force-uninstall and sync-saves hooks and fixes; wine_settings_write stays on the sidecar (D-16 amended, operator 2026-12-08)
+
+**Wave 11** *(blocked on Wave 10 completion)*
+- [x] 91.1-17-PLAN.md — TS LegendaryLibraryMirror (read-only), frame listener and bounded boot snapshot pull
+
+**Wave 12** *(blocked on Wave 11 completion)*
+- [x] 91.1-18-PLAN.md — Uninstall write path: third-party list fixes and the never-loaded uninstall (four todos)
+- [x] 91.1-19-PLAN.md — Library-reader fixes (four todos)
+- [x] 91.1-20-PLAN.md — Native legendary slice: isLoggedIn, getUserInfo, getEpicGamesStatus
+
+**Wave 13** *(blocked on Wave 12 completion)*
+- [x] 91.1-21-PLAN.md — Native getGameOverride, getGameSdl, egsSync; egl-sync and SDL fixes (readConfig held for 91.2)
+
+**Wave 14** *(blocked on Wave 13 completion)*
+- [x] 91.1-22-PLAN.md — Native EOS overlay channels (eight); four EOS code fixes
+
+**Wave 15** *(blocked on Wave 14 completion)*
+- [x] 91.1-23-PLAN.md — Remaining generic ops wired as rustInvoke channels for 91.2's stub; parity and route-reach tests; GraphQL fix
+
+**Wave 16** *(blocked on Wave 15 completion)*
+- [x] 91.1-24-PLAN.md — Full local suite, operator-authorised push, three-OS CI proof recorded; STO-01 stays Pending
+
+**Gap closure (UAT G-91.1-3), wave 1**
+- [x] 91.1-25-PLAN.md — Gap closure G-91.1-3 (WR-02): each store's boot reconcile leg has its own try/catch, so a rejected Epic signed-in check no longer skips the GOG `getUserDetails` refresh
+
+**Gap closure (UAT G-91.1-4), wave 2** *(after 91.1-25: shared VALIDATION and disposition files)*
+- [x] 91.1-26-PLAN.md — Gap closure G-91.1-4 (WR-04): `legendary_library_init` bounded by the shell boot's shared `LIBRARY_INIT_TIMEOUT` (45 s, under the sidecar cap); the five long legendary read ops (get_install_info, launch_options, refresh, list_updateable, extra_info) unbounded with a numbered reason; local only, no push
 
 ### Phase 91.2: Epic stub cut-over, TS deletion and the live gate (INSERTED)
 
@@ -1631,49 +1701,132 @@ Plans:
 **Requirements**: STO-01 (split 2026-11-28, `91-CONTEXT.md` D-09/D-21, which also governs 91.2; split from 91.1 on 2026-12-08)
 **Depends on:** Phase 91.1
 **Success Criteria**: 91's SC4 (deletions) is proven here, and the live gate stays at the end of this phase (D-09). STO-01's traceability row moves off `Pending` only when the gate passes.
-**Plans:** 0 plans
+**Plans:** 29/31 plans executed
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 91.2 to break down)
+**Wave 1**
+- [x] 91.2-01-PLAN.md — (W1) Windows clippy ratchet runs always, win32 ceilings re-measured, CI baseline recorded (D-49, D-50)
+- [x] 91.2-02-PLAN.md — (W1) idle bound on the long legendary reads and extra_info timeouts (D-51, IN-04)
+- [x] 91.2-03-PLAN.md — (W1) Windows no-PowerShell branch spawns the absolute legendary.exe (D-47)
+- [x] 91.2-04-PLAN.md — (W1) EOS fixes before the gate: not-signed-in version, line probe, declined prefix, remove line (D-52, D-54)
+- [x] 91.2-05-PLAN.md — (W1) mirror fresh before a library-changing op replies; full-frame log line (D-53)
+- [x] 91.2-06-PLAN.md — (W1) native readConfig and the once-per-boot native-path lines (D-53)
+- [x] 91.2-07-PLAN.md — (W1) default_save_path as a golden-first Rust op
 
-### Phase 92: GOG runner
+**Wave 2** *(blocked on Wave 1 completion)*
+- [x] 91.2-08-PLAN.md — (W2) the bits32 Windows-reinstall offer as a Rust frame, before the deletion (D-48)
+- [x] 91.2-09-PLAN.md — (W2) default-save-path channel and save_sync cut over; IN-05
 
-**Goal**: GOG runs from Rust over the bundled gogdl and comet binaries.
-**Requirements**: STO-02 (split 2026-11-27, `92-CONTEXT.md` D-01, which also governs 92.1)
+**Wave 3** *(blocked on Wave 2 completion)*
+- [x] 91.2-10-PLAN.md — (W3) clear_cache and cleanup channels; their readers cut over
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [x] 91.2-11-PLAN.md — (W4) thin router pair, library shims, construction switch (D-42 wave G)
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [x] 91.2-12-PLAN.md — (W5) sign-in pass and protocol loader cut over (D-42 wave G)
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [x] 91.2-28-PLAN.md — (W6) launch path traced and TS launch hooks trimmed; TS watcher boot step off (D-42 wave G)
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [x] 91.2-13-PLAN.md — (W7) cut-over CI proof and the operator's dev-build check (D-41, checkpoint)
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [x] 91.2-14-PLAN.md — (W8) Epic TypeScript deleted by name behind legendaryPortComplete (D-42 wave H)
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [x] 91.2-29-PLAN.md — (W9) schedules, 82-STATE-OWNERSHIP, router guard, DI ceilings and knip follow the deletion
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [x] 91.2-15-PLAN.md — (W10) remaining source-text and flow gates follow the deletion; wave H CI
+
+**Wave 11** *(blocked on Wave 10 completion)*
+- [x] 91.2-16-PLAN.md — (W11) D-46 todo sweep and the crates README
+- [x] 91.2-17-PLAN.md — (W11) progress parser fixes (D-48 A)
+- [x] 91.2-18-PLAN.md — (W11) extra-info slug encoding and User-Agent (D-52, D-54)
+- [x] 91.2-19-PLAN.md — (W11) MemoryError retry and the install/repair finished lines (D-48 B)
+- [x] 91.2-20-PLAN.md — (W11) robocopy exit code, no purge, progress bytes (D-48 D)
+- [x] 91.2-21-PLAN.md — (W11) library and disk reader fixes (D-48 C)
+
+**Wave 12** *(blocked on Wave 11 completion)*
+- [x] 91.2-30-PLAN.md — (W12) one install or update per app in flight; third-party installer exit code (D-48 B)
+
+**Wave 13** *(blocked on Wave 12 completion)*
+- [x] 91.2-22-PLAN.md — (W13) update and import fixes, update finished line (D-48 B)
+
+**Wave 14** *(blocked on Wave 13 completion)*
+- [x] 91.2-23-PLAN.md — (W14) legendary move: prefix, undo on record failure, every store's installs (D-48 D)
+
+**Wave 15** *(blocked on Wave 14 completion)*
+- [x] 91.2-24-PLAN.md — (W15) Mac install post-steps moved to Rust (D-48 B)
+
+**Wave 16** *(blocked on Wave 15 completion)*
+- [x] 91.2-25-PLAN.md — (W16) three-OS CI proof, then the signed build on the operator's OK, pre-approved 2026-12-09 (D-38, checkpoint)
+
+**Wave 17** *(blocked on Wave 16 completion)*
+- [x] 91.2-31-PLAN.md — (W17) the gate contract's deferred rows re-checked at the build head (D-40, D-53)
+
+**Wave 18** *(blocked on Wave 17 completion)*
+- [ ] 91.2-26-PLAN.md — (W18) the live gate with the operator; STO-01 only on a pass (D-40, checkpoint)
+
+**Wave 19** *(blocked on Wave 18 completion)*
+- [ ] 91.2-27-PLAN.md — (W19) EOS panel hidden on macOS after the gate (D-45)
+
+### Phase 92: GOG runner (Rust side)
+
+**Goal**: The GOG runner exists in Rust over the bundled gogdl and comet binaries, proven by goldens and three-OS CI, while the GOG TypeScript stays deployed.
+**Requirements**: STO-02 (split 2026-11-27, `92-CONTEXT.md` D-01; re-split 2026-12-11, D-20, which governs 92, 92.1 and 92.2)
 **Depends on**: Phase 91.2
 **Research flag**: Needs deeper research (gogdl/comet binary formats, save-sync output, Windows kill and quoting)
 **Success Criteria** (what must be TRUE):
-  1. A user can sign in to GOG, see the library, install, update, repair, move and uninstall a game, launch it, and sync cloud saves (goldens and three-OS CI in 92; the live proof is the 92.1 gate, D-02)
-  2. Discord rich presence is absent by the recorded operator decision, not by accident: the dead Settings toggle is removed and a gate test fails if a Discord client or toggle returns (D-08)
-  3. The gog TypeScript, `save_sync` and their sidecar registrations are deleted in this phase
+  1. Rust GOG argv builders, parsers, sign-in, library, install-family, setup/elevation, saves, launch, presence and playtime pass goldens recorded from the TS, on the three-OS CI matrix
+  2. Discord rich presence is absent by the recorded operator decision, not by accident: a gate test fails if a Discord client or toggle returns (D-08)
+  3. `92.2-HUMAN-UAT.md` (the one operator gate, D-02) is written before any 92 code
 
 **Plans:** 0 plans
 
 Plans:
 - [ ] TBD (run /gsd-plan-phase 92 to break down)
 
-### Phase 92.1: Amazon and sideloaded runners (INSERTED)
+### Phase 92.1: GOG cut-over and TS deletion (INSERTED)
 
-**Goal**: Amazon and sideloaded apps run from Rust, and the `ManagerHooks` channel is gone.
-**Requirements**: STO-03 (`92-CONTEXT.md` D-01)
+**Goal**: GOG runs from Rust in the app, and the GOG TypeScript is deleted.
+**Requirements**: STO-02 (`92-CONTEXT.md` D-20)
 **Depends on**: Phase 92
-**Research flag**: Needs deeper research (nile binary format); shares `92-CONTEXT.md`
+**Research flag**: Standard (the 91.1/91.2 cut-over shape)
 **Success Criteria** (what must be TRUE):
-  1. A user can sign in to Amazon, see the library, and install, launch and uninstall an Amazon game
-  2. A sideloaded app can be added, launched and removed as before
-  3. The nile and sideload TypeScript, `storeManagerCommon`, the `ManagerHooks` channel and their sidecar registrations are deleted in this phase
-  4. The operator gate for 92 and 92.1 together (`92.1-HUMAN-UAT.md`, written before 92's coding) passes on a signed build installed over the previous signed build (D-02)
+  1. The shell GOG ctx, boot task, GOG-only native channels (D-21), mirror frames and the GOG arm of `RoutedHooks` are live; cross-runner channels stay on a thin scheduled GOG router until 92.2
+  2. The gog TypeScript, `save_sync` and their sidecar registrations are deleted by name behind a port-complete gate test
+  3. Schedules, ownership and knip follow the deletion; three-OS CI is green
 
 **Plans:** 0 plans
 
 Plans:
 - [ ] TBD (run /gsd-plan-phase 92.1 to break down)
 
+### Phase 92.2: Amazon and sideloaded runners (INSERTED)
+
+**Goal**: Amazon and sideloaded apps run from Rust, and the `ManagerHooks` channel is gone.
+**Requirements**: STO-03 (`92-CONTEXT.md` D-01, D-20)
+**Depends on**: Phase 92.1
+**Research flag**: Needs deeper research (nile binary format); shares `92-CONTEXT.md`
+**Success Criteria** (what must be TRUE):
+  1. A user can sign in to Amazon, see the library, and install, launch and uninstall an Amazon game
+  2. A sideloaded app can be added, launched and removed as before
+  3. The nile and sideload TypeScript, `storeManagerCommon`, the `ManagerHooks` channel, the generic sign-in probe (D-22) and their sidecar registrations are deleted in this phase
+  4. The operator gate for GOG, Amazon and sideload together (`92.2-HUMAN-UAT.md`, written before 92's coding) passes on a signed build installed over the previous signed build (D-02)
+
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 92.2 to break down)
+
 ### Phase 93: Download manager
 
 **Goal**: The download queue runs in Rust and keeps every behaviour users rely on.
 **Requirements**: STO-04
-**Depends on**: Phases 90.1, 92.1 (the queue calls Steam install code that 90.1 ports)
+**Depends on**: Phases 90.1, 92.2 (the queue calls Steam install code that 90.1 ports)
 **Research flag**: Needs deeper research (regression scenarios from `steam-dm-queue-wedge` and `gog-download-resume-from-zero`)
 **Success Criteria** (what must be TRUE):
   1. Downloads can be paused and resumed, and a download interrupted by quitting resumes after relaunch without restarting from zero

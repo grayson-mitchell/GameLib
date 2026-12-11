@@ -15,11 +15,13 @@ import {
   writeFileSync
 } from 'fs'
 import { tmpdir } from 'os'
-import { join } from 'path'
+import { join, relative, isAbsolute } from 'path'
+import { archSpecificBinary } from 'backend/utils'
 import LogWriter from 'backend/logger/targetWriter'
 import { LogPrefix } from 'backend/logger/constants'
 import {
   assertManifest,
+  deriveLegendaryPaths,
   expectEmptyCasesToFail,
   fragment,
   listTranscriptIds,
@@ -275,6 +277,37 @@ describe('withLegendaryOracleProfile', () => {
     expect(existsSync(home)).toBe(false)
   })
 
+  it('resolves the runner binary inside the profile, never the repo public/bin download', async () => {
+    const repoBin = join(
+      __dirname,
+      '..',
+      '..',
+      '..',
+      '..',
+      '..',
+      'public',
+      'bin'
+    )
+    const repoPublic = join(__dirname, '..', '..', '..', '..', '..', 'public')
+    let kept = ''
+    await withLegendaryOracleProfile((profile) => {
+      const bin = archSpecificBinary('legendary', profile.paths)
+      const rel = relative(profile.home, bin)
+      expect(rel.startsWith('..') || isAbsolute(rel)).toBe(false)
+      expect(relative(repoBin, bin).startsWith('..')).toBe(true)
+      expect(normalisePaths(profile, bin).startsWith('<BIN>/')).toBe(true)
+      // Every other entry of the real public/ stays reachable with the same content.
+      const manifest = join(profile.paths.publicDir, 'manifest.json')
+      expect(readFileSync(manifest, 'utf8')).toBe(
+        readFileSync(join(repoPublic, 'manifest.json'), 'utf8')
+      )
+      expect(existsSync(join(profile.paths.publicDir, 'locales'))).toBe(true)
+      kept = join(repoPublic, 'locales')
+    })
+    // Disposal removed the links, never their targets.
+    expect(existsSync(kept)).toBe(true)
+  })
+
   it('a case gets a fresh profile every time', async () => {
     const roots = new Set<string>()
     for (let i = 0; i < 2; i += 1) {
@@ -504,5 +537,53 @@ describe('createScriptedSpawnAsync and createScriptedRustInvoke', () => {
       'launch_epic_service_offline',
       'other_channel'
     ])
+  })
+})
+
+describe('deriveLegendaryPaths', () => {
+  const roots = { appFolder: '/app/GameLib', toolsPath: '/app/GameLib/tools' }
+
+  it('derives every location from the roots with today values', () => {
+    const base = join('/app/GameLib', 'legendaryConfig', 'legendary')
+    expect(deriveLegendaryPaths(roots)).toEqual({
+      legendaryConfigPath: base,
+      legendaryUserInfo: join(base, 'user.json'),
+      legendaryInstalled: join(base, 'installed.json'),
+      thirdPartyInstalled: join(base, 'third-party-installed.json'),
+      legendaryMetadata: join(base, 'metadata'),
+      epicRedistPath: join('/app/GameLib/tools', 'redist', 'legendary')
+    })
+  })
+
+  it('is frozen', () => {
+    expect(Object.isFrozen(deriveLegendaryPaths(roots))).toBe(true)
+  })
+
+  it('uses XDG_CONFIG_HOME/legendary under snap', () => {
+    const prevSnap = process.env.SNAP
+    const prevXdg = process.env.XDG_CONFIG_HOME
+    process.env.SNAP = '/snap/gamelib/1'
+    process.env.XDG_CONFIG_HOME = '/snap/xdg'
+    try {
+      jest.isolateModules(() => {
+        /* eslint-disable @typescript-eslint/no-require-imports */
+        const { deriveLegendaryPaths: snapDerive } =
+          require('../harness') as typeof import('../harness')
+        /* eslint-enable @typescript-eslint/no-require-imports */
+        const derived = snapDerive(roots)
+        expect(derived.legendaryConfigPath).toBe(join('/snap/xdg', 'legendary'))
+        expect(derived.legendaryInstalled).toBe(
+          join('/snap/xdg', 'legendary', 'installed.json')
+        )
+        expect(derived.epicRedistPath).toBe(
+          join('/app/GameLib/tools', 'redist', 'legendary')
+        )
+      })
+    } finally {
+      if (prevSnap === undefined) delete process.env.SNAP
+      else process.env.SNAP = prevSnap
+      if (prevXdg === undefined) delete process.env.XDG_CONFIG_HOME
+      else process.env.XDG_CONFIG_HOME = prevXdg
+    }
   })
 })

@@ -105,7 +105,6 @@ interface ScheduleRow extends ShimRow {
 const COMPATIBILITY_LAYERS_IMPORTERS: readonly string[] = [
   'src/backend/config.ts',
   'src/backend/storeManagers/gog/games.ts',
-  'src/backend/storeManagers/legendary/games.ts',
   'src/backend/storeManagers/nile/games.ts',
   'src/backend/utils.ts'
 ]
@@ -123,7 +122,8 @@ const ENGINE_TWIN_IMPORTERS: readonly string[] = [
   'src/backend/sidecar/installFlowRegistration.ts',
   'src/backend/sidecar/settingsFlowRegistration.ts',
   'src/backend/storeManagers/gog/games.ts',
-  'src/backend/storeManagers/legendary/games.ts',
+  // 91.2-11: the Epic router's stop().
+  'src/backend/storeManagers/legendary/router/legendaryRouterGame.ts',
   'src/backend/storeManagers/nile/games.ts',
   'src/backend/storeManagers/sideload/games.ts',
   'src/backend/storeManagers/steam/bottle.ts',
@@ -170,16 +170,15 @@ const LAUNCH_PREPARE_SHIM_IMPORTERS: readonly string[] = [
 ]
 /**
  * Every non-test importer of `launchrust/launchUtils.ts` (the check is per file, so every row of that file lists them all):
- * the three sidecar flow registrations that answer the Epic status or gate on it, the legendary library and the download
- * manager's install and update gates, and the `checkWineBeforeLaunch` adapter (88.1-16).
+ * the two sidecar flow registrations that gate on the Epic status (`getEpicGamesStatus` is a native `legendary` channel since
+ * 91.1-20, so `runnerAuthFlowRegistration.ts` no longer imports it), the download
+ * manager's install and update gates (the legendary library left with the Epic TypeScript, 91.2-14), and the `checkWineBeforeLaunch` adapter (88.1-16).
  */
 const LAUNCH_UTILS_SHIM_IMPORTERS: readonly string[] = [
   'src/backend/downloadmanager/utils.ts',
   'src/backend/launchAdapters.ts',
   'src/backend/sidecar/installFlowRegistration.ts',
-  'src/backend/sidecar/runnerAuthFlowRegistration.ts',
-  'src/backend/sidecar/runnerMiscFlowRegistration.ts',
-  'src/backend/storeManagers/legendary/library.ts'
+  'src/backend/sidecar/runnerMiscFlowRegistration.ts'
 ]
 /**
  * Every non-test importer of `launchrust/knownFixes.ts` (the check is per file, so every row of that file lists them
@@ -191,7 +190,6 @@ const LAUNCH_UTILS_SHIM_IMPORTERS: readonly string[] = [
 const KNOWN_FIX_SHIM_IMPORTERS: readonly string[] = [
   'src/backend/downloadmanager/utils.ts',
   'src/backend/storeManagers/gog/games.ts',
-  'src/backend/storeManagers/legendary/games.ts',
   'src/backend/storeManagers/nile/games.ts',
   'src/backend/storeManagers/steam/bridgeInstallState.ts',
   'src/backend/storeManagers/steam/bridgeKnownFixes.ts'
@@ -301,7 +299,7 @@ const FLIGHTS_SHIM_IMPORTERS: readonly string[] = [
 ]
 
 // 88.3-16: the importers of `launchrust/launcher.ts`, every one counted per file. `createStoreManagers` builds the launcher, the
-// service types name its interface and the prepare adapters read its deps (88.3-17 deleted the test-facing TS funnel that extended them).
+// service types name its interface and the prepare adapters read its deps (88.3-17 deleted the test-facing TS funnel that extended them). 91.1-13 added the legendary oracle launch rig as an importer; it was deleted with the Epic TypeScript (91.2-14, 91.2-29).
 const LAUNCHER_IMPORTERS: readonly string[] = [
   'src/backend/launchAdapters.ts',
   'src/backend/services/types.ts',
@@ -324,16 +322,24 @@ const RAISE_SHIM_IMPORTERS: readonly string[] = [
 // `registerLaunchManagerHooks` to answer the shell's hook calls. 88.2-21: the bootstrap also builds the kill-aware stream
 // table and the abort forwarding (`runnerKill`, `runnerAbort`), `handlers.ts` registers the output listener,
 // and the spawnAsync adapter calls `spawnAsyncRun` and `runnerKill`. 88.2-22: the legendary, nile and sideload managers' `stop()`
-// calls `trackedKill`, and gog's launch and the launcher's folder-missing prompt call `askForceUninstall`.
+// calls `trackedKill`, and gog's launch and the launcher's folder-missing prompt call `askForceUninstall`. 91.1-13 added the legendary
+// oracle launch rig as an importer (it recorded the TS launch); the rig was deleted with the Epic TypeScript (91.2-14, 91.2-29).
 const RUNNER_SHIM_IMPORTERS: readonly string[] = [
   'src/backend/runnerAdapter.ts',
   'src/backend/sidecar/bootstrap.ts',
   'src/backend/sidecar/handlers.ts',
   'src/backend/spawnAsync.ts',
   'src/backend/storeManagers/gog/games.ts',
-  'src/backend/storeManagers/legendary/games.ts',
+  // 91.2-11: the Epic router's stop() (`trackedKill`).
+  'src/backend/storeManagers/legendary/router/legendaryRouterGame.ts',
   'src/backend/storeManagers/nile/games.ts',
   'src/backend/storeManagers/sideload/games.ts'
+]
+
+// 91.1-13: the importers of `launchrust/funnelHooks.ts`: the runner shim, and the legendary oracle launch rig (91.1-05) that
+// answers the funnel ops the way the TS funnel did.
+const FUNNEL_HOOK_IMPORTERS: readonly string[] = [
+  'src/backend/launchrust/runner.ts'
 ]
 
 /**
@@ -1257,7 +1263,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     file: 'src/backend/launchrust/funnelHooks.ts',
     shape: 'twin',
     vectors: 'src/backend/launchrust/__tests__/managerHooks.test.ts',
-    callers: ['src/backend/launchrust/runner.ts'],
+    callers: FUNNEL_HOOK_IMPORTERS,
     deletedBy: 92
   },
   {
@@ -1265,7 +1271,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     file: 'src/backend/launchrust/funnelHooks.ts',
     shape: 'twin',
     vectors: 'src/backend/launchrust/__tests__/managerHooks.test.ts',
-    callers: ['src/backend/launchrust/runner.ts'],
+    callers: FUNNEL_HOOK_IMPORTERS,
     deletedBy: 92
   },
   // 88.3-10 (D-01, D-04, D-25): one Play of a non-Steam game, through the Rust launch funnel. `launchRun` is the one typed

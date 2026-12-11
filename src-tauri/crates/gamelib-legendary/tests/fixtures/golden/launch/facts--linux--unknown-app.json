@@ -1,0 +1,81 @@
+{
+  "case": "facts--linux--unknown-app",
+  "op": "facts",
+  "seed": "other-game",
+  "platform": "linux",
+  "input": {
+    "call": {
+      "appName": "OracleLaunch"
+    },
+    "gameSettings": {},
+    "globalSettings": null,
+    "globalLanguage": null,
+    "launcher": {},
+    "fakeEpicExe": false,
+    "umuInstalled": false,
+    "knownFix": null,
+    "umuId": null,
+    "engineOverlay": null,
+    "cliNoGui": false,
+    "processEnv": {},
+    "runnerThrows": null,
+    "runnerScript": []
+  },
+  "meta": {
+    "notes": []
+  },
+  "answer": {
+    "gameInfo": {
+      "app_name": "",
+      "runner": "legendary",
+      "art_cover": "",
+      "art_square": "",
+      "install": {},
+      "is_installed": false,
+      "title": "",
+      "canRunOffline": false
+    },
+    "settings": {},
+    "isNative": false,
+    "global": {
+      "minimizeOnLaunch": false,
+      "noTrayIcon": false,
+      "disableLogs": false,
+      "disablePlaytimeSync": false
+    },
+    "cliNoGui": false
+  },
+  "launcherCalls": [],
+  "wineCommands": [],
+  "runnerCalls": [],
+  "statusUpdates": [],
+  "dialogs": [],
+  "logs": [
+    {
+      "level": "warning",
+      "prefix": "Legendary",
+      "text": "Requested game OracleLaunch was not found in library"
+    },
+    {
+      "level": "error",
+      "prefix": "Legendary",
+      "text": "Could not get game info for OracleLaunch, returning empty object. Something is probably gonna go wrong soon"
+    },
+    {
+      "level": "warning",
+      "prefix": "Legendary",
+      "text": "Requested game OracleLaunch was not found in library"
+    },
+    {
+      "level": "error",
+      "prefix": "Legendary",
+      "text": "Could not get game info for OracleLaunch, returning empty object. Something is probably gonna go wrong soon"
+    }
+  ],
+  "writerLines": [],
+  "rustInvocations": [],
+  "storeWrites": [],
+  "bus": [],
+  "timeline": [],
+  "abortCalls": []
+}

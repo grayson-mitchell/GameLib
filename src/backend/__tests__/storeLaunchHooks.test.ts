@@ -4,11 +4,9 @@
  */
 const gogSetupMock = jest.fn()
 const nileSetupMock = jest.fn()
-const legendarySetupMock = jest.fn()
 const getNodefaultMock = jest.fn()
 const setCurrentGameMock = jest.fn()
 const setPresenceMock = jest.fn()
-const isEnabledMock = jest.fn()
 const persistMock = jest.fn()
 const sendFrontendMessageMock = jest.fn()
 
@@ -20,18 +18,12 @@ jest.mock('backend/storeManagers/nile/setup', () => ({
   __esModule: true,
   default: (...a: unknown[]) => nileSetupMock(...a)
 }))
-jest.mock('backend/storeManagers/legendary/setup', () => ({
-  legendarySetup: (...a: unknown[]) => legendarySetupMock(...a)
-}))
 jest.mock('backend/storeManagers/gog/presence', () => ({
   __esModule: true,
   default: {
     setCurrentGame: (...a: unknown[]) => setCurrentGameMock(...a),
     setPresence: (...a: unknown[]) => setPresenceMock(...a)
   }
-}))
-jest.mock('backend/storeManagers/legendary/eos_overlay/eos_overlay', () => ({
-  isEnabled: (...a: unknown[]) => isEnabledMock(...a)
 }))
 
 import type LogWriter from 'backend/logger/targetWriter'
@@ -90,16 +82,8 @@ describe('storeLaunchHooks', () => {
     expect(nileSetupMock).toHaveBeenCalledWith(expect.anything(), 'n1')
   })
 
-  test('legendary prepareLaunch runs legendarySetup(appName, logWriter)', async () => {
-    await storeLaunchHooks.legendary.prepareLaunch!('l1', logWriter)
-    expect(legendarySetupMock).toHaveBeenCalledWith(
-      expect.anything(),
-      'l1',
-      logWriter
-    )
-  })
-
-  test('steam and sideload have no prepareLaunch', () => {
+  test('legendary, steam and sideload have no prepareLaunch (Epic setup is Rust, 91.2-28)', () => {
+    expect(storeLaunchHooks.legendary.prepareLaunch).toBeUndefined()
     expect(storeLaunchHooks.steam.prepareLaunch).toBeUndefined()
     expect(storeLaunchHooks.sideload.prepareLaunch).toBeUndefined()
   })
@@ -137,12 +121,16 @@ describe('storeLaunchHooks', () => {
     }
   })
 
-  test('legendary isOverlayEnabled delegates to the eos overlay check', async () => {
-    isEnabledMock.mockResolvedValue(true)
-    await expect(
-      storeLaunchHooks.legendary.isOverlayEnabled!('l1')
-    ).resolves.toBe(true)
-    expect(isEnabledMock).toHaveBeenCalledWith(expect.anything(), 'l1')
+  test('no runner has an isOverlayEnabled hook (Epic answers its overlay line in Rust, 91.2-28)', () => {
+    for (const r of [
+      'legendary',
+      'gog',
+      'nile',
+      'steam',
+      'sideload'
+    ] as const) {
+      expect(storeLaunchHooks[r].isOverlayEnabled).toBeUndefined()
+    }
   })
 
   test('steam persistBottleWineVersion persists through the deps bottle instance', async () => {

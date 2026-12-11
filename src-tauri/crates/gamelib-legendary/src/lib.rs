@@ -10,22 +10,27 @@
 //! `gamelib-engine` and `gamelib-info`; none of them ever depends on it (`cargo tree -i gamelib-legendary`
 //! lists only the CLI).
 
+pub mod auth;
 pub mod command;
 pub mod ctx;
 pub mod disk;
 pub mod eos;
 pub mod extra;
 pub mod game;
+pub mod launch;
 pub mod library;
+pub mod mirror;
 pub mod parse;
 pub mod progress_sink;
 pub mod runner;
 pub mod stores;
 #[cfg(feature = "testing")]
 pub mod testing;
+pub mod watch;
 
 use ctx::LegendaryCtx;
 use gamelib_launch::runner::call_runner::RunnerHost;
+use gamelib_log::Level;
 use gamelib_store::json::Json;
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
@@ -40,12 +45,39 @@ use tokio::runtime::{Builder, Handle, Runtime};
 /// Ops that have an app channel (README section 2). Keep sorted. Install and update are here for the channels 91-19
 /// adds (the TS download manager reaches them through the D-12 shims); an op moves from [`CLI_ONLY_OPS`] to here in
 /// the commit that gives it an app channel.
-pub const OPS: &[&str] = &["legendary_install", "legendary_update"];
+pub const OPS: &[&str] = &[
+    "legendary_apply_mac_arch",
+    "legendary_change_install_path",
+    "legendary_cleanup",
+    "legendary_clear_cache",
+    "legendary_default_save_path",
+    "legendary_extra_info",
+    "legendary_force_uninstall",
+    "legendary_game_info",
+    "legendary_games_list",
+    "legendary_get_install_info",
+    "legendary_import",
+    "legendary_install",
+    "legendary_is_logged_in",
+    "legendary_launch_options",
+    "legendary_library_init",
+    "legendary_library_snapshot",
+    "legendary_list_updateable",
+    "legendary_login",
+    "legendary_logout",
+    "legendary_move_install",
+    "legendary_probe",
+    "legendary_refresh",
+    "legendary_refresh_installed",
+    "legendary_repair",
+    "legendary_sync_saves",
+    "legendary_uninstall",
+    "legendary_update",
+];
 
 /// Ops reachable only from the CLI and tests until their channel lands (91.1 moves the rest into [`OPS`]).
 /// Keep sorted, and disjoint from [`OPS`].
 pub const CLI_ONLY_OPS: &[&str] = &[
-    "legendary_change_install_path",
     "legendary_egl_sync",
     "legendary_eos_disable",
     "legendary_eos_enable",
@@ -55,24 +87,42 @@ pub const CLI_ONLY_OPS: &[&str] = &[
     "legendary_eos_remove",
     "legendary_eos_status",
     "legendary_eos_update_info",
-    "legendary_extra_info",
-    "legendary_force_uninstall",
-    "legendary_game_info",
     "legendary_game_override",
     "legendary_game_sdl",
-    "legendary_games_list",
+    "legendary_user_info",
+];
+
+/// The ops whose arguments end in the runner host (`RunnerHost`): the shell appends it for its app channels and the
+/// CLI for every op listed here. Keep sorted, and a subset of [`OPS`] plus [`CLI_ONLY_OPS`]. `tests/scaffold.rs`
+/// scans `route` and fails when an arm that decodes a `RunnerHost` is missing here, or when a listed op's arm does
+/// not decode one.
+pub const RUNNER_HOST_OPS: &[&str] = &[
+    "legendary_change_install_path",
+    "legendary_cleanup",
+    "legendary_default_save_path",
+    "legendary_egl_sync",
+    "legendary_eos_disable",
+    "legendary_eos_enable",
+    "legendary_eos_install",
+    "legendary_eos_is_enabled",
+    "legendary_eos_latest_version",
+    "legendary_eos_remove",
+    "legendary_eos_update_info",
+    "legendary_force_uninstall",
     "legendary_get_install_info",
     "legendary_import",
-    "legendary_is_logged_in",
+    "legendary_install",
     "legendary_launch_options",
-    "legendary_library_init",
     "legendary_list_updateable",
+    "legendary_login",
+    "legendary_logout",
     "legendary_move_install",
+    "legendary_probe",
     "legendary_refresh",
-    "legendary_refresh_installed",
     "legendary_repair",
     "legendary_sync_saves",
     "legendary_uninstall",
+    "legendary_update",
 ];
 
 /// Ops that exist only for the dispatch-contract tests (`testing` feature). Never part of a release list.
@@ -92,8 +142,8 @@ fn test_ops() -> &'static [&'static str] {
 
 /// Runs `op` over `args`. `Err` is only an unknown op, bad arguments, a shutdown, a wrong thread, a panic
 /// (`<op>:panic`) or an op's own failure text (`<op>:failed` where the TypeScript threw an exception of the JS
-/// engine's, `legendary_launch_options:install-info-not-cached` until the runner path reaches it, the TS thrown
-/// message of `legendary_get_install_info`, the fixed text of a run that could not start).
+/// engine's, the TS thrown message of `legendary_get_install_info` and `legendary_launch_options`, the fixed text of
+/// a run that could not start).
 pub async fn dispatch(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, String> {
     let Some(name) = OPS
         .iter()
@@ -107,7 +157,8 @@ pub async fn dispatch(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Va
     guarded(name, ctx, route(name, args, ctx)).await
 }
 
-/// Each plan adds its arms here, in step with `OPS` and `CLI_ONLY_OPS`. A bad argument is the fixed
+/// Each plan adds its arms here, in step with `OPS` and `CLI_ONLY_OPS` (and `RUNNER_HOST_OPS` for an arm that
+/// takes a runner host). A bad argument is the fixed
 /// `<op>:bad-args` and never echoes what was sent.
 async fn route(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, String> {
     #[cfg(feature = "testing")]
@@ -120,12 +171,71 @@ async fn route(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, St
             decode::<NoArgs>(op, args)?;
             Ok(Value::Bool(disk::user::is_logged_in(&ctx.paths)))
         }
-        // `LegendaryLibraryManager.init` without its Mac arch sweep: `loadGamesInAccount`, then
-        // `refreshInstalled`. Arguments `[]`. Answers `null`. No file is loaded until a game is asked for.
+        // `LegendaryUser.login(code)` up to its answer (`noteSignInSucceeded` stays with the TS handler, D-25): `legendary
+        // auth --code <code>`, then on success the `expired` flag deleted and the account read and stored. Arguments `[{
+        // code, osUser }, host]`; `osUser` is the OS user name the stored account carries. Answers `{ status: "done" |
+        // "failed", data }`, `data` the account or `null`. An empty code answers `failed` without a runner call. The code
+        // never appears in a log line, an event or an answer.
+        "legendary_login" => {
+            let (a, host) = decode::<(LoginWire, RunnerHost)>(op, args)?;
+            let outcome = auth::login::login(ctx, &host, &a.code, &a.os_user).await;
+            serde_json::to_value(&outcome).map_err(|_| format!("{op}:failed"))
+        }
+        // `probeLegendarySession`: `legendary status --json` (abort id `signin-probe-legendary`, prefix `Sign-in probe`),
+        // its output captured and classified as `classifyLegendaryStatus` does. Arguments `[host]`. Answers `"healthy"`,
+        // `"expired"` or `"unknown"` (never an error: a run that could not start is `"unknown"`). The probe's bound is
+        // the caller's: it ends the run by its abort id.
+        "legendary_probe" => {
+            let (host,) = decode::<(RunnerHost,)>(op, args)?;
+            serde_json::to_value(auth::probe::probe(ctx, &host).await)
+                .map_err(|_| format!("{op}:failed"))
+        }
+        // `LegendaryUser.getUserInfo()`: the account of `user.json`, stored as `userInfo`. Arguments `[{ osUser }]`.
+        // Answers `{ account_id, displayName, user }`, or `null` for a signed-out account (the stored one is deleted)
+        // or a `user.json` that does not parse (logged).
+        "legendary_user_info" => {
+            let a = decode_one::<UserInfoArgs>(op, args)?;
+            Ok(auth::user_info::get_user_info(ctx, &a.os_user)
+                .map_or(Value::Null, |info| info.to_value()))
+        }
+        // `LegendaryLibraryManager.init`: `loadGamesInAccount`, then `refreshInstalled`, then the Mac arch sweep
+        // (`library::mac_arch_sweep`, a no-op until the shell installs a probe, and on any host but a Mac). Arguments
+        // `[]`. Answers `null`. No file is loaded until a game is asked for. The init and the sweep run under
+        // `LIBRARY_INIT_TIMEOUT` and the shutdown token, as the shell boot does (shutdown contract rule 4, G-91.1-4). A cut
+        // sweep answers `null` like a finished one (the TS init never waited on its sweep) and logs. An exit still answers
+        // `<op>:shutdown` through `guarded`.
         "legendary_library_init" => {
             decode::<NoArgs>(op, args)?;
-            library::init(ctx);
+            if !library::init_and_sweep_bounded(ctx, library::LIBRARY_INIT_TIMEOUT).await {
+                ctx.log(
+                    Level::Warning,
+                    &format!(
+                        "the library init and Mac arch sweep did not finish in {}s; the rest waits for the next init",
+                        library::LIBRARY_INIT_TIMEOUT.as_secs()
+                    ),
+                );
+            }
             Ok(Value::Null)
+        }
+        // `applyLegendaryMacArch(appName, verdict)`: a native Mac build's arch verdict into the in-memory entry and the
+        // stored library list, pushed to the renderer. Arguments `[{ appName, verdict }]`, `verdict` `"32"` or `"64"`
+        // (anything else is `<op>:bad-args`). Answers `null`; a title in neither the library nor the store changes nothing.
+        "legendary_apply_mac_arch" => {
+            let (a,) = decode::<(ApplyMacArchArgs,)>(op, args)?;
+            let Some(verdict) = ctx::MacArchVerdict::parse(&a.verdict) else {
+                return Err(format!("{op}:bad-args"));
+            };
+            if !disk::is_safe_app_name(&a.app_name) {
+                return Err(format!("{op}:bad-args"));
+            }
+            library::apply_mac_arch(ctx, &a.app_name, verdict);
+            Ok(Value::Null)
+        }
+        // The whole library state at its current `rev` (91.1-14): `{ rev, allGames, games, installed }` in the state's
+        // own order, `installed` as `{ appName, info }` pairs. Arguments `[]`. The mirror's boot pull (91.1-17).
+        "legendary_library_snapshot" => {
+            decode::<NoArgs>(op, args)?;
+            Ok(mirror::snapshot(ctx).to_value())
         }
         // `getGameInfo(appName, forceReload)`. Arguments `[{ appName, forceReload? }]`. Answers the
         // `LegendaryGameInfo`, or `null` for a game that is not in the account (with the TS warning) or whose
@@ -155,7 +265,8 @@ async fn route(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, St
             extra::extra_info(ctx, &a.app_name)
                 .await
                 .map(|info| info.to_value())
-                .map_err(|disk::Thrown| format!("{op}:failed"))
+                // A request, or the fetches together, past their bound answers `<op>:timeout` (91.2 D-51).
+                .map_err(|error| error.answer(op))
         }
         // `LegendaryLibraryManager.getGameOverride()`: the overrides document from the `legendary_games_override` cache
         // (seven days) else `heroic.legendary.gl`. Arguments `[]`. Answers the document (or `null` when the answer had
@@ -201,21 +312,20 @@ async fn route(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, St
                     .collect(),
             ))
         }
-        // `getLaunchOptions(appName)` over the install info in the `legendary_install_info` store. Arguments
-        // `[{ appName }]`. Answers the launch options array (empty for a title that is not installed or is
-        // managed by a third-party launcher). A title with no cached install info answers
-        // `<op>:install-info-not-cached` until 91-13 gives it the runner path; an exception the TS let escape
-        // answers `<op>:failed`.
+        // `getLaunchOptions(appName)`: the options of the install info (`getInstallInfo`: the cached entry, else
+        // `legendary info <app> --json --platform <platform>`, 91.1-13). Arguments `[{ appName }, host]` (`host` is
+        // the runner host the shell or the CLI appends). Answers the launch options array (empty for a title that
+        // is not installed or is managed by a third-party launcher), or the thrown message of `getInstallInfo`
+        // (`Failed to parse install info for <app> with: ...`, the fixed text of a run that could not start); an
+        // exception the TS let escape answers `<op>:failed`.
         "legendary_launch_options" => {
-            let a = decode_one::<AppArgs>(op, args)?;
+            let (a, host) = decode::<(AppArgs, RunnerHost)>(op, args)?;
             if !disk::is_safe_app_name(&a.app_name) {
                 return Err(format!("{op}:bad-args"));
             }
-            match library::launch_options(ctx, &a.app_name) {
+            match library::launch_options(ctx, &host, &a.app_name).await {
                 Ok(options) => Ok(Value::Array(options.iter().map(Json::to_value).collect())),
-                Err(library::LaunchOptionsError::NotCached) => {
-                    Err(format!("{op}:install-info-not-cached"))
-                }
+                Err(library::LaunchOptionsError::InstallInfo(message)) => Err(message),
                 Err(library::LaunchOptionsError::Thrown) => Err(format!("{op}:failed")),
             }
         }
@@ -223,7 +333,7 @@ async fn route(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, St
         // info <app> --json --platform <platform>` (with `--offline` when Epic is). Arguments `[{ appName,
         // installPlatform }, host]` (`host` is the runner host the shell or the CLI appends). Answers the install
         // info, or the thrown message (`Failed to parse install info for <app> with: ...`) when legendary's answer
-        // is not usable after the three retries.
+        // is not usable after the three retries (a manifest-less answer is asked for up to four times, then the error).
         "legendary_get_install_info" => {
             let (a, host) = decode::<(InstallInfoArgs, RunnerHost)>(op, args)?;
             if !is_run_safe_app_name(&a.app_name)
@@ -231,7 +341,7 @@ async fn route(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, St
             {
                 return Err(format!("{op}:bad-args"));
             }
-            library::get_install_info(ctx, &host, &a.app_name, &a.install_platform, None)
+            library::get_install_info(ctx, &host, &a.app_name, &a.install_platform)
                 .await
                 .map(|info| info.to_value())
         }
@@ -254,6 +364,37 @@ async fn route(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, St
                 Err(library::UpdateCheckError::Run(e)) => Err(e.text().to_string()),
                 Err(library::UpdateCheckError::Thrown) => Err(format!("{op}:failed")),
             }
+        }
+        // `LegendaryUser.logout()` (91.1-09, D-10): `auth --delete`, the storage step and the cookie step of the shell's login
+        // window, then the credential cleanup on every path. Arguments `[host]`. Answers `null`. A cookie-step failure answers
+        // the verdict's text (or the window's fixed word), `<op>:credentials-remain` for a failed `auth --delete` that left
+        // `user.json`, `<op>:cancelled` for a shutdown mid-wipe. The wipe runs in a task of its own, so the guard's shutdown
+        // race does not drop it before the credential cleanup ran: it holds its own `legendary-logout` registrant.
+        "legendary_logout" => {
+            let (host,) = decode::<(RunnerHost,)>(op, args)?;
+            let ctx = ctx.clone();
+            let task = tokio::spawn(async move { auth::logout::logout(&ctx, &host).await });
+            match task.await {
+                Ok(Ok(_)) => Ok(Value::Null),
+                Ok(Err(error)) => Err(error.text()),
+                Err(_) => Err(format!("{op}:panic")),
+            }
+        }
+        // `clearCache(deps, 'legendary')` (91.2-10, research gap 2): empties the Epic caches Rust owns. Arguments `[scope]`; `all`
+        // empties the install info, the library and the game info, `gameinfo` the game info only. Answers `null`. Any other
+        // scope is `<op>:bad-args` and touches nothing; a cache that could not be emptied is `<op>:store-unavailable`.
+        "legendary_clear_cache" => {
+            let (scope,) = decode::<(String,)>(op, args)?;
+            library::clear_cache(ctx, &scope)?;
+            Ok(Value::Null)
+        }
+        // `startLegendaryCleanup` (91.2-10, research gap 2): `legendary cleanup` under the logout's abort id `legandary-cleanup`
+        // and an idle bound. Arguments `[host]`. Answers `null` when the run ended (whatever legendary's exit code), or the
+        // runner's fixed text when it could not start or went silent.
+        "legendary_cleanup" => {
+            let (host,) = decode::<(RunnerHost,)>(op, args)?;
+            library::cleanup(ctx, &host).await?;
+            Ok(Value::Null)
         }
         // `LegendaryGame.install({ path, sdlList, platformToInstall })` up to its result (the TS shortcuts and macOS
         // post-steps stay with the TS caller until 91.1). Arguments `[{ appName, path, sdlList?, platformToInstall },
@@ -332,21 +473,33 @@ async fn route(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, St
                 .map(|res| game::exec_value(&res))
         }
         // `LegendaryGame.syncSaves(arg, path)`: `legendary sync-saves <app> <arg> --save-path <path> -y`. Arguments
-        // `[{ appName, arg, path }, host]`; `arg` is at most 64 characters, `path` is empty or absolute. Answers
+        // `[{ appName, arg, path }, host]`; `arg` is one of the five sync options, `path` is empty or absolute. Answers
         // everything legendary printed, or `No path provided.` for an empty path. The renderer's `syncSaves` channel and
         // the launch funnel's hook reach it in 91.1 (`ManagerHooks`).
         "legendary_sync_saves" => {
             let (a, host) = decode::<(SyncSavesWire, RunnerHost)>(op, args)?;
             if !is_run_safe_app_name(&a.app_name)
-                || a.arg.chars().count() > game::sync_saves::MAX_ARG
-                || a.arg.contains('\0')
-                || game::sync_saves::is_command_key(&a.arg)
+                || !game::sync_saves::is_sync_flag(&a.arg)
                 || !is_bounded_path(&a.path)
                 || !(a.path.is_empty() || game::is_rooted(&a.path))
             {
                 return Err(format!("{op}:bad-args"));
             }
             game::sync_saves::sync_saves(ctx, &host, &a.app_name, &a.arg, &a.path)
+                .await
+                .map(Value::String)
+        }
+        // `getDefaultLegendarySavePath(appName)` (`save_sync.ts`): the save path legendary computes for a title, by
+        // `legendary sync-saves <app> --skip-upload --skip-download --accept-path` under the abort id `<app>-savePath`.
+        // A stored path is discarded first (the one write this crate makes to `installed.json`), and a title that is
+        // not native has its Wine prefix checked and runs with its Wine environment. Arguments `[{ appName }, host]`.
+        // Answers the path, or an empty text when legendary stored none. Its renderer channel is `RUST_LEGENDARY_DEFAULT_SAVE_PATH` (91.2-09).
+        "legendary_default_save_path" => {
+            let (a, host) = decode::<(AppArgs, RunnerHost)>(op, args)?;
+            if !is_run_safe_app_name(&a.app_name) {
+                return Err(format!("{op}:bad-args"));
+            }
+            game::save_path::default_save_path(ctx, &host, &a.app_name)
                 .await
                 .map(Value::String)
         }
@@ -380,9 +533,11 @@ async fn route(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, St
         }
         // `LegendaryGame.moveInstall(newInstallPath)`: the install moves into `newInstallPath` (rsync, `mv -f` as the
         // fallback, or robocopy on Windows) and the new path is recorded as `legendary_change_install_path` does. The old
-        // folder is removed through gamelib-safety (D-30), not `rm -rf`. Arguments `[{ appName, newInstallPath }, host]`;
-        // `newInstallPath` is the absolute parent folder. Answers `{ status: "done" | "error", error? }`; the renderer
-        // is sent `progressUpdate` messages with status `moving`. A program that could not be started answers
+        // folder is removed through gamelib-safety (D-30), not `rm -rf`. Arguments `[{ appName, newInstallPath,
+        // knownInstalls }, host]`; `newInstallPath` is the absolute parent folder and `knownInstalls` every store's
+        // installs but this title's own (`null`: a store could not be listed, and the delete is refused). When legendary
+        // cannot record the new path the files are moved back and the op answers `error`. Answers `{ status: "done" |
+        // "error", error? }`; the renderer is sent `progressUpdate` messages with status `moving`. A program that could not be started answers
         // `<op>:could-not-start`.
         "legendary_move_install" => {
             let (a, host) = decode::<(MoveInstallWire, RunnerHost)>(op, args)?;
@@ -392,9 +547,15 @@ async fn route(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, St
             {
                 return Err(format!("{op}:bad-args"));
             }
-            game::move_install::move_install(ctx, &host, &a.app_name, &a.new_install_path)
-                .await
-                .map(|status| status.to_value())
+            game::move_install::move_install(
+                ctx,
+                &host,
+                &a.app_name,
+                &a.new_install_path,
+                a.known_installs,
+            )
+            .await
+            .map(|status| status.to_value())
         }
         // `eos_overlay.getStatus()`: whether the overlay is installed and, when it is, legendary's recorded version and
         // install path (a path other than `<toolsPath>/eos_overlay` is logged as a warning). Arguments `[]`. Answers
@@ -591,6 +752,9 @@ struct ChangePathWire {
 struct MoveInstallWire {
     app_name: String,
     new_install_path: String,
+    /// Every store's installs but this title's own; `null` (or absent) is "could not be listed", and the old folder
+    /// is then not deleted. Joined with this crate's own legendary installs.
+    known_installs: Option<Vec<gamelib_launch::move_install::Known>>,
 }
 
 /// The first argument of `legendary_eos_remove`: the renderer's raw confirmation, kept as the JSON it sent so the gate
@@ -608,11 +772,35 @@ struct EosOptionalAppWire {
     app_name: Option<String>,
 }
 
+/// The arguments of `legendary_login`. The code is a credential: this type has no `Debug`, so it can never be formatted
+/// into a log line or an error.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct LoginWire {
+    code: String,
+    os_user: String,
+}
+
+/// The argument of `legendary_user_info`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct UserInfoArgs {
+    os_user: String,
+}
+
 /// The argument of `legendary_launch_options`: an app name, held to the same rule as `GameInfoArgs`.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct AppArgs {
     app_name: String,
+}
+
+/// The argument of `legendary_apply_mac_arch`. The verdict stays text here so a wrong one is `<op>:bad-args`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct ApplyMacArchArgs {
+    app_name: String,
+    verdict: String,
 }
 
 /// The argument of `legendary_game_info`. An app name with a path separator or a NUL is `<op>:bad-args`, so it
@@ -726,4 +914,105 @@ pub fn dispatch_sync(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Val
     runtime()
         .map_err(|e| format!("{op}:no-runtime ({e})"))?
         .block_on(dispatch(op, args, ctx))
+}
+
+#[cfg(all(test, feature = "testing"))]
+mod tests {
+    use super::*;
+    use crate::ctx::{LegendaryPaths, Platform};
+    use crate::testing::ScriptedRunner;
+    use gamelib_core::clock::SystemClock;
+    use gamelib_core::shutdown::Shutdown;
+    use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform as EnginePlatform};
+    use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
+    use gamelib_info::http::ReqwestHttp;
+    use gamelib_knownfix::ctx::KnownFixCtx;
+    use gamelib_launch::ctx::LaunchCtx;
+    use gamelib_proc::SpecProcRunner;
+    use gamelib_store::host::StoreHost;
+    use gamelib_wine::ctx::WineCtx;
+    use std::path::Path;
+    use std::sync::Arc;
+
+    /// A `LaunchCtx` rooted in `root`, built the way `gamelib-launch-cli` builds one: nothing reads the real profile.
+    fn launch_ctx(root: &Path) -> Arc<LaunchCtx> {
+        let engine = Arc::new(
+            EngineCtx::new(
+                Arc::new(StoreHost::new()),
+                Arc::new(SystemClock),
+                EnginePlatform::Linux,
+                EnginePaths {
+                    app_folder: root.to_path_buf(),
+                    user_data: root.to_path_buf(),
+                    tools_path: root.join("tools"),
+                    user_home: root.join("home"),
+                    temp: root.join("temp"),
+                },
+                Shutdown::new(),
+            )
+            .with_proc(Arc::new(SpecProcRunner)),
+        );
+        let knownfix = Arc::new(KnownFixCtx::new(
+            engine.clone(),
+            None,
+            "https://relay.test",
+            "1.2.3",
+        ));
+        let wine = Arc::new(WineCtx::new(engine.clone(), root.join("runtimes")));
+        let info = Arc::new(InfoCtx::new(
+            Arc::new(StoreHost::new()),
+            Arc::new(SystemClock),
+            InfoPlatform::Linux,
+            InfoPaths {
+                app_folder: root.to_path_buf(),
+                user_data: root.to_path_buf(),
+                temp: root.join("temp"),
+                public_dir: None,
+            },
+            "0.0.0".to_string(),
+            Shutdown::new(),
+            Arc::new(ReqwestHttp::new()),
+        ));
+        Arc::new(LaunchCtx::new(engine, knownfix, wine, info))
+    }
+
+    /// Every op the crate lists (`OPS` and `CLI_ONLY_OPS`) has a `route` arm: `route` ends in a `_` arm that answers
+    /// `unknown op: <op>`, so an op listed but never given an arm would answer that. The call carries three booleans, an
+    /// argument list no op accepts, over a context whose runner is unscripted (a run it was asked for would be noted as a miss
+    /// and answered with an error, never reach a real legendary), so every op stops at its argument decode.
+    #[tokio::test]
+    async fn every_listed_op_reaches_its_route() {
+        let home = gamelib_testutil::FakeHome::new("legendary-route-reach-");
+        let runner = ScriptedRunner::new(Vec::new(), Vec::new());
+        let ctx = LegendaryCtx::new(
+            launch_ctx(home.root()),
+            LegendaryPaths::derive(home.root(), &home.root().join("tools"), None),
+            Platform::Linux,
+            false,
+        )
+        .with_runner(runner.clone());
+        let nothing_accepts = [Value::Bool(true), Value::Bool(true), Value::Bool(true)];
+        let mut reached = 0;
+        for op in OPS.iter().chain(CLI_ONLY_OPS.iter()) {
+            let answer = dispatch(op, &nothing_accepts, &ctx).await;
+            let Err(text) = answer else {
+                panic!("{op} accepted an argument list no op accepts: {answer:?}");
+            };
+            assert!(
+                !text.starts_with("unknown op:"),
+                "{op} is listed but has no route arm: {text}"
+            );
+            assert_eq!(text, format!("{op}:bad-args"), "{op}");
+            reached += 1;
+        }
+        assert_eq!(reached, OPS.len() + CLI_ONLY_OPS.len());
+        assert!(reached > 0);
+        assert!(runner.calls().is_empty(), "no op may run legendary here");
+        assert!(runner.misses().is_empty());
+        // And the check can fail: a name in neither list is the one answer it looks for.
+        assert_eq!(
+            dispatch("legendary_not_an_op", &[], &ctx).await,
+            Err("unknown op: legendary_not_an_op".to_string())
+        );
+    }
 }

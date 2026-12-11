@@ -176,9 +176,6 @@ jest.mock('../../dialog/dialog', () => ({
     .requireActual('backend/testUtils/propsOnlyMock')
     .propsOnly(jest.fn())
 }))
-jest.mock('../../storeManagers/legendary/user', () => ({
-  LegendaryUser: { getUserInfo: jest.fn() }
-}))
 
 // ── info/discounts — getGogDiscounts's resolver. The catalog fetch is Rust now (86-18); this suite
 // tests the channel routing (the registration forwards its three positional arguments), not the

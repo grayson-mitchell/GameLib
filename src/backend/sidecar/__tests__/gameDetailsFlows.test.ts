@@ -72,9 +72,6 @@
  *     `electron` `net` surface.
  *   - The `info_overrides_*` rustInvoke frames are answered by the in-memory
  *     `overridesDouble` below (86-11), so the write the sidecar forwards can be read back.
- *   - `backend/storeManagers/legendary/user`'s `LegendaryUser` — a narrow
- *     `{ getUserInfo: jest.fn() }` stub; `readConfig('user')`'s real call
- *     target.
  *   - `backend/utils/aborthandler/aborthandler`'s `callAbortController` —
  *     real module spread, only this export overridden, so `kill`'s
  *     call-before-`.stop()` ordering can be observed directly (mirrors
@@ -175,8 +172,6 @@ jest.mock('backend/storeManagers', () => {
     changeGameInstallPath: jest.fn(),
     getLaunchOptions: jest.fn(),
     changeVersionPinnedStatus: jest.fn(),
-    getGameOverride: jest.fn(),
-    getGameSdl: jest.fn(),
     refresh: jest.fn(),
     getListOfGames: jest.fn(),
     getCyberpunkMods: jest.fn(),
@@ -224,14 +219,6 @@ jest.mock('../../utils', () => ({
   ...jest.requireActual('../../utils'),
   sendGameStatusUpdate: jest.fn(),
   sendProgressUpdate: jest.fn()
-}))
-
-// ── backend/storeManagers/legendary/user mock — readConfig('user')'s real
-// call target ──────────────────────────────────────────────────────────────
-jest.mock('../../storeManagers/legendary/user', () => ({
-  LegendaryUser: {
-    getUserInfo: jest.fn()
-  }
 }))
 
 // ── abort handler mock — narrow override (callAbortController only), real
@@ -349,7 +336,6 @@ let mockedIsOnline: jest.Mock
 let mockedNotify: jest.Mock
 let mockedSendGameStatusUpdate: jest.Mock
 let mockedSendProgressUpdate: jest.Mock
-let mockedGetUserInfo: jest.Mock
 
 type ManagerMock = Record<
   | 'addNewApp'
@@ -357,8 +343,6 @@ type ManagerMock = Record<
   | 'changeVersionPinnedStatus'
   | 'getCyberpunkMods'
   | 'getGame'
-  | 'getGameOverride'
-  | 'getGameSdl'
   | 'getInstallInfo'
   | 'getLaunchOptions'
   | 'getListOfGames'
@@ -382,14 +366,12 @@ function freshRegistry(): void {
   const { libraryManagerMap } = require('backend/storeManagers')
   const { notify } = require('../../dialog/dialog')
   const { sendGameStatusUpdate, sendProgressUpdate } = require('../../utils')
-  const { LegendaryUser } = require('../../storeManagers/legendary/user')
   /* eslint-enable @typescript-eslint/no-require-imports */
   mockedGlobalConfigGet = createGlobalConfig as jest.Mock
   mockedIsOnline = jest.fn()
   mockedNotify = notify as jest.Mock
   mockedSendGameStatusUpdate = sendGameStatusUpdate as jest.Mock
   mockedSendProgressUpdate = sendProgressUpdate as jest.Mock
-  mockedGetUserInfo = LegendaryUser.getUserInfo as jest.Mock
   legendaryManager = libraryManagerMap.legendary as unknown as ManagerMock
   gogManager = libraryManagerMap.gog as unknown as ManagerMock
   steamManager = libraryManagerMap.steam as unknown as ManagerMock
@@ -459,9 +441,6 @@ const ALL_13_CHANNELS: [string, unknown[]][] = [
     'changeInstallPath',
     [{ appName: 'app-1', path: '/x', runner: 'legendary' }]
   ],
-  ['readConfig', ['user']],
-  ['getGameOverride', []],
-  ['getGameSdl', ['app-1']],
   ['getAvailableCyberpunkMods', []],
   ['setCyberpunkModConfig', [{ enabled: true, modsToLoad: [] }]]
 ]
@@ -478,7 +457,6 @@ describe('sidecar game-details/settings flows (Phase 34.2 Plan 04)', () => {
     mockedIsOnline.mockReset().mockReturnValue(true)
     mockedNotify.mockClear()
     mockedSendGameStatusUpdate.mockClear()
-    mockedGetUserInfo.mockReset()
     mockedCallAbortController.mockReset()
 
     for (const manager of [
@@ -795,64 +773,15 @@ describe('sidecar game-details/settings flows (Phase 34.2 Plan 04)', () => {
 
   // ── REQ-34.2-09: the four pinned-manager channels ──────────────────────────
 
-  it("REQ-34.2-09 readConfig('library') dispatches to the pinned legendary manager only", async () => {
-    const games = [{ app_name: 'lib-1', title: 'Library Game' }]
-    legendaryManager.refresh.mockResolvedValue(null)
-    legendaryManager.getListOfGames.mockReturnValue(games)
-
-    const { input, frames } = boot()
-    writeInvoke(input, 'rc-lib-1', 'readConfig', ['library'])
-    await flush()
-
-    const response = findResponse(frames, 'rc-lib-1')
-    expect(response?.ok).toBe(true)
-    expect(response?.result).toEqual(games)
-    expect(legendaryManager.refresh).toHaveBeenCalledTimes(1)
-    expect(gogManager.getGame).not.toHaveBeenCalled()
-    expect(steamManager.getGame).not.toHaveBeenCalled()
-  })
-
-  it("REQ-34.2-09 readConfig('user') dispatches to the pinned LegendaryUser.getUserInfo() only", async () => {
-    mockedGetUserInfo.mockReturnValue({ displayName: 'Test User' })
-
-    const { input, frames } = boot()
-    writeInvoke(input, 'rc-user-1', 'readConfig', ['user'])
-    await flush()
-
-    const response = findResponse(frames, 'rc-user-1')
-    expect(response?.ok).toBe(true)
-    expect(response?.result).toBe('Test User')
-    expect(mockedGetUserInfo).toHaveBeenCalledTimes(1)
-  })
-
-  it('REQ-34.2-09 getGameOverride dispatches to the pinned legendary manager only, no args', async () => {
-    const override = { selectiveDownload: { sdl: [] } }
-    legendaryManager.getGameOverride.mockResolvedValue(override)
-
-    const { input, frames } = boot()
-    writeInvoke(input, 'go-1', 'getGameOverride', [])
-    await flush()
-
-    const response = findResponse(frames, 'go-1')
-    expect(response?.ok).toBe(true)
-    expect(response?.result).toEqual(override)
-    expect(legendaryManager.getGameOverride).toHaveBeenCalledTimes(1)
-    expect(steamManager.getGame).not.toHaveBeenCalled()
-    expect(gogManager.getGame).not.toHaveBeenCalled()
-  })
-
-  it('REQ-34.2-09 getGameSdl dispatches to the pinned legendary manager only, forwarding appName', async () => {
-    legendaryManager.getGameSdl.mockResolvedValue(['selective-download-1'])
-
-    const { input, frames } = boot()
-    writeInvoke(input, 'sdl-1', 'getGameSdl', ['app-sdl'])
-    await flush()
-
-    const response = findResponse(frames, 'sdl-1')
-    expect(response?.ok).toBe(true)
-    expect(response?.result).toEqual(['selective-download-1'])
-    expect(legendaryManager.getGameSdl).toHaveBeenCalledWith('app-sdl')
-  })
+  // Phase 91.1 Plan 21 (D-22): `getGameOverride` and `getGameSdl` are native `legendary` channels, answered by the shell, so
+  // the sidecar registers no handler for either. Phase 91.2 Plan 06 (gap 3): `readConfig` joins them.
+  it.each(['getGameOverride', 'getGameSdl', 'readConfig'])(
+    '91.1-21 %s is not registered by the sidecar',
+    (channel) => {
+      boot()
+      expect(handlerRegistry.has(channel)).toBe(false)
+    }
+  )
 
   it('REQ-34.2-09 getAvailableCyberpunkMods dispatches to the pinned gog manager only', async () => {
     gogManager.getCyberpunkMods.mockResolvedValue(['mod-a', 'mod-b'])

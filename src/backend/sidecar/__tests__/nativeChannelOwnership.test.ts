@@ -64,8 +64,15 @@ const RENDERER_CHANNELS_FLOOR = 231
  * {bottle,helper,launch,session}Rig.ts`) and added 3 (`steam/bridge/{bridgeLaunchOp,bridgeSessionReactions,livePhase}.ts`),
  * a net 4, leaving 481 (485 before). The floor tracks the tree the phase shrank, by exactly that net; it is not lowered
  * to turn a run green.
+ *
+ * 484 -> 456 at Phase 91.2 plan 91.2-14 (2026-12-09, found by 91.2-29): the plan deleted exactly 28 files this walk read
+ * (`installedJsonWatcher.ts`, the 15 modules of `storeManagers/legendary/commands`, `legendary/{constants,games,launchFailure,
+ * library,setup,thirdParty,user}.ts`, `legendary/eos_overlay/eos_overlay.ts` and the four `testUtils/legendaryOracle` rigs)
+ * and added none, leaving 483. The floor tracks the tree that plan shrank; it is not lowered to turn a run green.
+ *
+ * Both apply after the merge of main into phase/95 (2026-12-11): 484 - 4 - 28 = 452.
  */
-const BACKEND_FILES_FLOOR = 480
+const BACKEND_FILES_FLOOR = 452
 
 /**
  * RENDERER_CHANNELS names that no static registration matches, each with the route that serves it.

@@ -93,10 +93,6 @@ const asyncTable: FixtureTable<typeof gameDetailsAsyncArgs> = {
       ['', 'gog', 'linux']
     ]
   },
-  readConfig: {
-    valid: [['library'], ['user']],
-    invalid: [['other'], [], [5]]
-  },
   repair: { valid: [pair], invalid: [['x'], ['', 'gog']] },
   changeInstallPath: {
     valid: [
@@ -119,8 +115,6 @@ const asyncTable: FixtureTable<typeof gameDetailsAsyncArgs> = {
     ]
   },
   getLaunchOptions: { valid: [pair], invalid: [['x'], ['x', 'nope']] },
-  getGameOverride: { valid: [[]], invalid: [['x']] },
-  getGameSdl: { valid: [['Fortnite']], invalid: [[''], [], [5]] },
   getAvailableCyberpunkMods: { valid: [[]], invalid: [['x']] },
   setCyberpunkModConfig: {
     valid: [

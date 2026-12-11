@@ -254,11 +254,14 @@ export interface SteamRequestNoticePayload {
 /**
  * Phase 81 D-01..D-03: what the game page may read about a Steam game's pending adoption. The
  * frontend never derives adoption; it renders this answer. `steamSignedIn` is null until the Rust
- * watch feeds it (81-09); false means Steam is running but signed out (D-03).
+ * watch feeds it (81-09); false means Steam is running but signed out (D-03). `steamRunning` is the
+ * last reading of whether the Steam client runs, null when unknown (G-90.4-2: false shows the
+ * stopped-Steam note, and outranks a signed-out reading).
  */
 export interface SteamAdoptionStatus {
   pending: boolean
   steamSignedIn: boolean | null
+  steamRunning: boolean | null
 }
 
 /** Phase 81 D-07: one page-status push; `seq` rises strictly per boot, the renderer keeps the newest. */

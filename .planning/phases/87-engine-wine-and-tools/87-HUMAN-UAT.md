@@ -5,7 +5,7 @@ source: [87-CONTEXT.md D-09 D-11 D-12 D-13 D-20 D-21]
 authored_by: 87-01
 run_by: 87-59
 started: 2026-11-24T02:45:10Z
-updated: 2026-11-27T04:16:50.504Z
+updated: 2026-12-10T18:28:15.000Z
 ---
 
 This is the live macOS gate contract for SVC-02 (engine selection, per-game bottles and the Wine tooling run in the Rust
@@ -204,9 +204,9 @@ Taken 2026-11-24 after the last quit (P2 clean: no GameLib, reaper, sidecar or w
 
 ## Summary
 
-total: 4
-passed: 2
-issues: 2
+total: 8
+passed: 5
+issues: 3
 pending: 0
 skipped: 0
 blocked: 0
@@ -504,6 +504,26 @@ and (e)) were not re-run and keep their 87-59 result. New findings are RF1 to RF
 | IMPOSSIBLE log row: engine download and `[engine-notice]` lines | 2 | pass: 12 download lines and 4 notice lines across the archives; engine-origin lines carry no home path, account, argument line or token |
 | IMPOSSIBLE log row: launch-deadline fired and notice lines | 3 | blocked: REACHABLE now, but not emitted because the hold did not run |
 | IMPOSSIBLE log row: DXMT skip line | 6 | pass: `Not creating DXMT copy of` logged once, path as `~` |
+
+## Owed checks 56b-1, 56b-2, 56b-3 and 56c-3 (run 2026-12-11)
+
+Run on the signed 0.15.3 build on 2026-12-11 from the quick 261128-acl Mac run sheet (its section 7 items 1 to 4, numbered 5 to 8 here); evidence `~/gamelib-uat/261128-acl/notes.log` and `gamelib-launch-1.log` to `gamelib-launch-6.log`; every quit logged `exit finished in` 50 to 51 ms with a clean pgrep. The 87-59 "not run" text above stays as written.
+
+### 5. 56b-1 Steam bridge built-in launch registers its selection, runs, and Stop clears it
+expected: Avernum 6 (206060) under no-crossover.sb writes a [Shell] Engine: 206060 uses engine=pinned name="Wine-Staging 11.20 + DXVK-macOS 1.10.3 (built-in)" version=11.20 reason=cx-missing line, runs under the pinned wineserver, and after Stop exactly one [Shell] Engine: 206060 selection cleared (was <same label>) line is written at or after the Stop click and none before it.
+result: issue — registration and run MET, Stop clear NOT MET (launch 1 and the control launch 2, `gamelib-launch-1.log`, `gamelib-launch-2.log`, `notes.log`). Avernum 6 (206060) under `no-crossover.sb`: [Backend] and [Shell] `Engine: 206060 uses engine=pinned name="Wine-Staging 11.20 + DXVK-macOS 1.10.3 (built-in)" version=11.20 reason=cx-missing`, and the game ran under the pinned wineserver. GameLib's Stop at 06:52:13 logged `No abort controller for 206060 - nothing to abort`, `SteamGame.stop: stopping bridge-launched appId 206060 — wineserver -k ...` and `stopBridgeHelper ...`, then 0 `selection cleared` lines over more than 2 minutes. Control: a second launch quit from inside the game wrote `[Shell] Engine: 206060 selection cleared (was ...)` at 06:53:29 and then `bottleProcessMonitor [206060]: matched process(es) gone after 12s of play — game stopped`. Cause: `stopBridgeSession` cancels the bottle process monitor, whose `onStopped` (the launch's only Stop-time selection clear and ledger stop) never fires on a cancel. Fixed in code by quick 261211-9uv (commits 2d4b4290af and 937291a3d3): a Stop that ends the game runs the launch's once-only engine-session end, and the launch deadline and every launch end path share it. Not yet re-checked live; the item stays `issue` until a signed build carrying 261211-9uv repeats the Stop half.
+
+### 6. 56b-2 the DRM restore and the install's redist switch reach Rust
+expected: DRM half: a SteamStub DRM-mode launch writes a [Shell] Engine: <appId> uses engine=crossover build=<build> reason=cx-healthy line and no "DRM launch cannot switch the bottle back to CrossOver" refusal (skipped, with the reason, when no SteamStub title exists). Install half: an install over an existing per-game bottle writes the same [Shell] registration line at the redist step, with no clear line until a later launch ends (skipped, with the reason, when no cheap trigger exists). The result names both halves.
+result: pass — DRM half pass, install half skipped (the expected text allows a named skip). DRM half: Grim Dawn (219990, persisted bridge verdict steamclient-layer), plain launch: `[Shell] Engine: 219990 uses engine=crossover build=26.3.0.39832 reason=cx-healthy`, `drm setup: appId 219990 ready crossover=26.3.0.39832 client=1792618285 component=cache runner=cache valve=cache`, `launching appId 219990 in steamclient-layer DRM mode`, and no "DRM launch cannot switch the bottle back to CrossOver" refusal; the bottle was already on CrossOver so there was no switch line (expected); the selection cleared on the in-game quit. Install half skipped: its trigger is a bridge update over an existing per-game bottle (`bridgeUpdateFollowUps.ts`, `installBridgeGame` with `installEngine` null), not an install, because uninstall removes the per-game bottle (`uninstallBridge.ts`) so a reinstall cannot reach it, and no update was pending. Stale expectation: the run sheet's "an install over an existing per-game bottle" predates that.
+
+### 7. 56b-3 CrossOver only under ~/Applications still launches on CrossOver
+expected: With CrossOver moved to ~/Applications, a plain Avernum 6 launch writes Engine: 206060 uses engine=crossover build=<build> reason=cx-healthy with no reason=cx-missing, and its wine and wineserver processes run from $HOME/Applications/CrossOver.app; after the move back, the control launch runs from /Applications/CrossOver.app.
+result: pass — second attempt passed. First attempt after `mv /Applications/CrossOver.app ~/Applications/`: `reason=cx-broken` and the pinned fallback (toast shown); a rig artefact, not GameLib: CrossOver's own cache `$TMPDIR/winetemp-<ino>-<dev>-<mtime>-0` holds absolute symlinks into `/Applications/CrossOver.app` (ntdll.so among them) and `mv` keeps the inode, so the moved CrossOver reused the stale cache and every bottle failed with `wine: could not load ntdll.so` (reproduced by hand on 219990's bottle); GameLib's lookup did find `~/Applications` (`cx-broken`, not `cx-missing`). With that cache moved aside: the demo-status probe `outcome=ok status=licensed`, `engine switch for "GameLibSteamBridge-206060": pinned:wine-staging-11.20 -> crossover`, [Backend] and [Shell] `uses engine=crossover build=26.3.0.39832 reason=cx-healthy`, and the bottle marker's `wineserverBin` became `~/Applications/CrossOver.app/.../wineserver`. The game process ran on the overlay runner clone (`steam-bridge/overlay/runners/crossover-26.3.0.39832`), so the expected text's "wine and wineserver processes run from $HOME/Applications/CrossOver.app" predates the clone (stale expectation); scored from the marker and the probe. Restore done; the control launch ran `cx-healthy` from `/Applications`. Observation: after the move back the marker's `wineserverBin` kept the `~/Applications` path (no switch ran to rewrite it); the launch was unaffected; the marker was restored from backup.
+
+### 8. 56c-3 the no-CrossOver note's dismissal comes from Rust and persists
+expected: Under no-crossover.sb the no-CrossOver note shows on a fallback-engine game page, Dismiss hides it at once, steam_engine_notices.json then holds noCrossoverNoteDismissed true with its __timestamp entry, and after a second sandboxed launch the note stays hidden on that page and on another title's page; the original file is restored with a matching shasum.
+result: pass — `steam_engine_notices.json` moved aside; under `no-crossover.sb` the no-CrossOver note showed on Avernum 6's page and Dismiss hid it at once; the file was re-created with `noCrossoverNoteDismissed: true` and its `__timestamp` (plus `__internal__.gamelib.schemaVersion: 1`), no `.corrupt` copy; on a second sandboxed launch the note stayed hidden on Avernum 6 and on a second Windows title's page. The original file was restored, sha256 `2b49222d75b546c3...` matching.
 
 ## Gaps
 

@@ -20,7 +20,7 @@ use crate::engines::pinned_engine_paths;
 use crate::engines::{is_installed_macos_release, release_bin_dir, wine_manager_releases};
 use crate::game_engine::per_game_bottle_name_for;
 use crate::ids::{parse_engine_override, parse_engine_override_str, AUTOMATIC};
-use crate::jsutil::{js_to_string, js_truthy, path_join, prop, utf16_len};
+use crate::jsutil::{js_to_string, js_trim, js_truthy, path_join, prop, utf16_len};
 use crate::key::uses_bottle_runtime;
 use crate::pins::pins;
 
@@ -133,16 +133,7 @@ fn read_doc(ctx: &EngineCtx, key: &str, path: &Path) -> Option<Vec<(String, Json
 /// `readStoredGameConfig`: the game's stored GamesConfig entry. `None` on a bad appName, a missing
 /// or corrupt file, or an entry that is not an object. Never creates a file (59-UAT G11).
 pub fn read_stored_game_config(ctx: &EngineCtx, app_name: &str) -> Option<Map<String, Value>> {
-    let len = utf16_len(app_name);
-    if !(1..=255).contains(&len) || app_name == ".." || app_name.contains(['/', '\\', '\0']) {
-        return None;
-    }
-    let path = ctx
-        .paths
-        .app_folder
-        .join("GamesConfig")
-        .join(format!("{app_name}.json"));
-    let entries = read_doc(ctx, &format!("GamesConfig/{app_name}"), &path)?;
+    let entries = read_game_doc(ctx, app_name)?;
     let entry = entries
         .into_iter()
         .find(|(key, _)| key == app_name)
@@ -179,6 +170,391 @@ pub fn global_settings(ctx: &EngineCtx) -> Map<String, Value> {
         }
     }
     settings
+}
+
+/// What `GlobalConfig.getFactoryDefaults()` reads from process state that [`EngineCtx`] does not
+/// carry (D-24). The shell fills it once; a test injects it.
+///
+/// The home directory is not here: `ctx.paths.user_home` is the one source of it.
+#[derive(Debug, Clone, Default)]
+pub struct SettingsFacts {
+    /// `isFlatpak` (`FLATPAK_ID` is set): `checkForUpdatesOnStartup` and `useGameMode` follow it.
+    pub is_flatpak: bool,
+    /// `GAMELIB_STEAM_ROOT_DEFAULT`, the Steam root the shell discovered; blank or absent falls back
+    /// to the per-OS default (`steamRootDefault`).
+    pub steam_root_default: Option<String>,
+    /// `PROGRAMFILES(X86)`, the Windows fallback's base (empty when unset, as the TS `?? ''`).
+    pub program_files_x86: Option<String>,
+}
+
+/// `steamRootDefault`: the discovered root, else the plain per-OS fallback.
+fn steam_root_default(ctx: &EngineCtx, facts: &SettingsFacts) -> String {
+    if let Some(found) = facts
+        .steam_root_default
+        .as_deref()
+        .map(js_trim)
+        .filter(|s| !s.is_empty())
+    {
+        return found.to_string();
+    }
+    let home = &ctx.paths.user_home;
+    let path = match ctx.platform {
+        Platform::Windows => {
+            Path::new(facts.program_files_x86.as_deref().unwrap_or("")).join("Steam")
+        }
+        Platform::Mac => home.join("Library/Application Support/Steam"),
+        Platform::Linux => home.join(".steam/steam"),
+    };
+    path.to_string_lossy().into_owned()
+}
+
+fn text(path: &Path) -> Value {
+    Value::String(path.to_string_lossy().into_owned())
+}
+
+/// `GlobalConfig.getFactoryDefaults()`: the 58 settings of a profile that stored nothing. The
+/// platform and Flatpak decide eight of them, the default Wine two more. The map is not ordered
+/// (`serde_json` keeps keys sorted here), so the TS key order is not reproduced; no reader depends on it.
+pub fn factory_defaults(ctx: &EngineCtx, facts: &SettingsFacts) -> Map<String, Value> {
+    let (is_mac, is_linux, is_windows) = (
+        ctx.platform == Platform::Mac,
+        ctx.platform == Platform::Linux,
+        ctx.platform == Platform::Windows,
+    );
+    let heroic_install = ctx.paths.user_home.join("Games").join("GameLib");
+    let default_prefix_dir = heroic_install.join("Prefixes");
+    let shared_prefix = default_prefix_dir.join("shared");
+    // `getDefaultWineBinary()`, never asked on Windows (the factory Wine there is `{}`).
+    let default_wine = if is_windows {
+        Value::Object(Map::new())
+    } else {
+        match (ctx.default_wine)().and_then(|w| serde_json::to_value(w).ok()) {
+            Some(wine) => wine,
+            None => serde_json::json!({
+                "bin": "",
+                "name": "Default Wine - Not Found",
+                "type": "wine",
+            }),
+        }
+    };
+    let is_toolkit = prop(&default_wine, "type").and_then(Value::as_str) == Some("toolkit");
+    let mut out = Map::new();
+    let mut put = |key: &str, value: Value| {
+        out.insert(key.to_string(), value);
+    };
+    put("notifyHumbleExpirations", Value::Bool(true));
+    put("shareDetectedFixes", Value::Bool(false));
+    put("checkUpdatesInterval", Value::from(10));
+    put("enableUpdates", Value::Bool(false));
+    put("addDesktopShortcuts", Value::Bool(false));
+    put("addStartMenuShortcuts", Value::Bool(false));
+    put("autoInstallDxvk", Value::Bool(is_linux || is_mac));
+    put("autoInstallVkd3d", Value::Bool(is_linux));
+    put("autoInstallDxvkNvapi", Value::Bool(is_linux));
+    put("addSteamShortcuts", Value::Bool(false));
+    put("preferSystemLibs", Value::Bool(false));
+    put("checkForUpdatesOnStartup", Value::Bool(!facts.is_flatpak));
+    put("autoUpdateGames", Value::Bool(true));
+    put("customWinePaths", Value::Array(Vec::new()));
+    put("defaultInstallPath", text(&heroic_install));
+    put("focusRow", Value::Null);
+    put("dismissedSignInNotices", Value::Array(Vec::new()));
+    put("trayIconVariant", Value::String("auto".to_string()));
+    put(
+        "defaultSteamPath",
+        Value::String(steam_root_default(ctx, facts)),
+    );
+    put("loginBackgroundPath", Value::String(String::new()));
+    put("defaultWinePrefix", text(&default_prefix_dir));
+    put("defaultWinePrefixDir", text(&default_prefix_dir));
+    put("hideChangelogsOnStartup", Value::Bool(false));
+    put("language", Value::String("en".to_string()));
+    put("maxWorkers", Value::from(0));
+    put("minimizeOnLaunch", Value::Bool(false));
+    put("nvidiaPrime", Value::Bool(false));
+    put("enviromentOptions", Value::Array(Vec::new()));
+    put("wrapperOptions", Value::Array(Vec::new()));
+    put("showFps", Value::Bool(false));
+    put("useGameMode", Value::Bool(facts.is_flatpak));
+    put("wineCrossoverBottle", Value::String("GameLib".to_string()));
+    put(
+        "winePrefix",
+        if is_windows {
+            Value::String(String::new())
+        } else {
+            text(&shared_prefix)
+        },
+    );
+    put("wineVersion", default_wine);
+    put("enableEsync", Value::Bool(true));
+    put("enableFsync", Value::Bool(is_linux));
+    put("enableMsync", Value::Bool(is_mac));
+    put("enableWineWayland", Value::Bool(false));
+    put("enableHDR", Value::Bool(false));
+    put("enableWoW64", Value::Bool(false));
+    put("eacRuntime", Value::Bool(is_linux));
+    put("gamepadRepeatDelay", Value::from(50));
+    put("gamepadInitialRepeatDelay", Value::from(300));
+    put("battlEyeRuntime", Value::Bool(is_linux));
+    put("framelessWindow", Value::Bool(false));
+    put("hideWindowOnProtocolLaunch", Value::Bool(true));
+    put("beforeLaunchScriptPath", Value::String(String::new()));
+    put("afterLaunchScriptPath", Value::String(String::new()));
+    put("disableUMU", Value::Bool(false));
+    put("verboseLogs", Value::Bool(true));
+    put("downloadProtonToSteam", Value::Bool(false));
+    put("enableSteamNativeInstall", Value::Bool(true));
+    put("steamExperimentalInstallApp", Value::Bool(false));
+    put("advertiseAvxForRosetta", Value::Bool(is_mac && is_toolkit));
+    put("noTrayIcon", Value::Bool(false));
+    put("showValveProton", Value::Bool(false));
+    put("steamGridDbApiKey", Value::String(String::new()));
+    put("disableGOGPresence", Value::Bool(false));
+    out
+}
+
+/// `migrateTrayIconVariant`: a valid stored variant wins, then the legacy boolean `darkTrayIcon`, else `auto`.
+fn migrate_tray_icon_variant(stored: &Map<String, Value>) -> Value {
+    if let Some(variant) = stored.get("trayIconVariant").and_then(Value::as_str) {
+        if matches!(variant, "auto" | "light" | "dark") {
+            return Value::String(variant.to_string());
+        }
+    }
+    Value::String(
+        match stored.get("darkTrayIcon") {
+            Some(Value::Bool(true)) => "dark",
+            Some(Value::Bool(false)) => "light",
+            _ => "auto",
+        }
+        .to_string(),
+    )
+}
+
+/// `isValidFocusRowSelection`.
+fn is_valid_focus_row(value: &Value) -> bool {
+    let Value::Object(map) = value else {
+        return false;
+    };
+    let (Some(kind), Some(pick)) = (
+        map.get("kind").and_then(Value::as_str),
+        map.get("value").and_then(Value::as_str),
+    ) else {
+        return false;
+    };
+    matches!(kind, "view" | "collection" | "store" | "runnability")
+        && !pick.is_empty()
+        && (kind != "view" || matches!(pick, "all" | "installed" | "recentlyPlayed" | "favourites"))
+}
+
+/// `migrateFocusRowSelection`: a present key wins whatever its value (invalid is `null`); otherwise the
+/// retired `libraryTopSection` seeds it.
+fn migrate_focus_row(stored: &Map<String, Value>) -> Value {
+    if let Some(present) = stored.get("focusRow") {
+        return if is_valid_focus_row(present) {
+            present.clone()
+        } else {
+            Value::Null
+        };
+    }
+    let view = |value: &str| serde_json::json!({ "kind": "view", "value": value });
+    match stored.get("libraryTopSection").and_then(Value::as_str) {
+        Some("recently_played" | "recently_played_installed") => view("recentlyPlayed"),
+        Some("favourites") => view("favourites"),
+        _ => Value::Null,
+    }
+}
+
+/// `GlobalConfigV0.getSettings()` over the flushed store state: the stored `defaultSettings` merged over
+/// the factory defaults, with the same read-side fix-ups.
+///
+/// A missing `config.json` is the factory defaults. A stored document without `winePrefix` (or, on a
+/// legacy one, without `defaultWinePrefix`) answers no such key: the TS spread an `undefined` over the
+/// factory value, which the JSON then drops. Windows always answers `winePrefix: ''`.
+///
+/// Unlike the TS, this never serves an in-memory cache: it reads what the store holds, which is what a
+/// new process reads (RESEARCH Pattern 4).
+pub fn global_settings_merged(ctx: &EngineCtx, facts: &SettingsFacts) -> Map<String, Value> {
+    let path = ctx.paths.app_folder.join("config.json");
+    let Some(entries) = read_doc(ctx, "settings/global", &path) else {
+        return factory_defaults(ctx, facts);
+    };
+    // `stored.defaultSettings ?? {}`; a value that is not an object reads as no settings.
+    let stored = entries
+        .into_iter()
+        .find(|(key, _)| key == "defaultSettings")
+        .map(|(_, value)| value.to_value())
+        .and_then(|value| match value {
+            Value::Object(map) => Some(map),
+            _ => None,
+        })
+        .unwrap_or_default();
+    let mut merged = factory_defaults(ctx, facts);
+    for (key, value) in &stored {
+        merged.insert(key.clone(), value.clone());
+    }
+    // The legacy `defaultWinePrefix` backs `defaultWinePrefixDir` when that is unset (no `~` expansion).
+    if !stored.get("defaultWinePrefixDir").is_some_and(js_truthy) {
+        match stored.get("defaultWinePrefix") {
+            Some(legacy) => merged.insert("defaultWinePrefixDir".to_string(), legacy.clone()),
+            None => merged.remove("defaultWinePrefixDir"),
+        };
+    }
+    // `winePrefix`: from the stored value only, `~` expanded; `''` on Windows.
+    if ctx.platform == Platform::Windows {
+        merged.insert("winePrefix".to_string(), Value::String(String::new()));
+    } else {
+        match stored.get("winePrefix").and_then(Value::as_str) {
+            Some(prefix) => {
+                let home = ctx.paths.user_home.to_string_lossy();
+                merged.insert(
+                    "winePrefix".to_string(),
+                    Value::String(prefix.replacen('~', &home, 1)),
+                );
+            }
+            None => {
+                merged.remove("winePrefix");
+            }
+        }
+    }
+    // Both read the raw stored object, never the merge (D-11).
+    merged.insert(
+        "trayIconVariant".to_string(),
+        migrate_tray_icon_variant(&stored),
+    );
+    merged.insert("focusRow".to_string(), migrate_focus_row(&stored));
+    merged
+}
+
+/// The global settings a game inherits, in `readSettings`'s order of declaration.
+const GAME_INHERITED: [&str; 31] = [
+    "autoInstallDxvk",
+    "autoInstallDxvkNvapi",
+    "autoInstallVkd3d",
+    "DXVKFpsCap",
+    "preferSystemLibs",
+    "autoSyncSaves",
+    "enableEsync",
+    "enableMsync",
+    "enableFSR",
+    "enableFsync",
+    "enableWineWayland",
+    "enableHDR",
+    "enableWoW64",
+    "enableDXVKFpsLimit",
+    "maxSharpness",
+    "launcherArgs",
+    "nvidiaPrime",
+    "offlineMode",
+    "wrapperOptions",
+    "savesPath",
+    "showFps",
+    "showMangohud",
+    "targetExe",
+    "useGameMode",
+    "battlEyeRuntime",
+    "eacRuntime",
+    "beforeLaunchScriptPath",
+    "afterLaunchScriptPath",
+    "gamescope",
+    "verboseLogs",
+    "advertiseAvxForRosetta",
+];
+
+/// `GameConfigV0.readSettings()`: the game's own settings over the global defaults it inherits.
+///
+/// The defaults come from [`global_settings_merged`]; `language` is always `''` and
+/// `enableQuickSavesMenu` `false`. `disableUMU: false` is a default only when the game has no document
+/// at all (a document that exists but is empty leaves it unset). Off Windows the game inherits
+/// `wineVersion` and the global `winePrefix` (the shared prefix when that is empty or absent), on
+/// macOS also `wineCrossoverBottle`; a `~` in the game's own `winePrefix` expands to the home
+/// directory. On Windows none of those three is merged and no `~` is expanded.
+///
+/// A game document that is not an object, or an entry for the app that is not one, reads as no settings.
+pub fn game_settings(ctx: &EngineCtx, facts: &SettingsFacts, app_name: &str) -> Map<String, Value> {
+    let global = global_settings_merged(ctx, facts);
+    let mut defaults = Map::new();
+    for key in GAME_INHERITED {
+        if let Some(value) = global.get(key) {
+            defaults.insert(key.to_string(), value.clone());
+        }
+    }
+    // `[...enviromentOptions]`: a copy of the array.
+    defaults.insert(
+        "enviromentOptions".to_string(),
+        match global.get("enviromentOptions") {
+            Some(Value::Array(items)) => Value::Array(items.clone()),
+            _ => Value::Array(Vec::new()),
+        },
+    );
+    defaults.insert("language".to_string(), Value::String(String::new()));
+    defaults.insert("enableQuickSavesMenu".to_string(), Value::Bool(false));
+
+    let mut own = Map::new();
+    match read_game_doc(ctx, app_name) {
+        Some(entries) => {
+            if let Some(Value::Object(entry)) = entries
+                .into_iter()
+                .find(|(key, _)| key == app_name)
+                .map(|(_, value)| value.to_value())
+            {
+                own = entry;
+            }
+        }
+        None => {
+            defaults.insert("disableUMU".to_string(), Value::Bool(false));
+        }
+    }
+
+    if ctx.platform != Platform::Windows {
+        if let Some(wine) = global.get("wineVersion") {
+            defaults.insert("wineVersion".to_string(), wine.clone());
+        }
+        if ctx.platform == Platform::Mac {
+            if let Some(bottle) = global.get("wineCrossoverBottle") {
+                defaults.insert("wineCrossoverBottle".to_string(), bottle.clone());
+            }
+        }
+        let shared = ctx
+            .paths
+            .user_home
+            .join("Games")
+            .join("GameLib")
+            .join("Prefixes")
+            .join("shared");
+        defaults.insert(
+            "winePrefix".to_string(),
+            match global.get("winePrefix").filter(|p| js_truthy(p)) {
+                Some(prefix) => prefix.clone(),
+                None => text(&shared),
+            },
+        );
+        if let Some(Value::String(prefix)) = own.get("winePrefix") {
+            if prefix.contains('~') {
+                let home = ctx.paths.user_home.to_string_lossy();
+                let expanded = prefix.replacen('~', &home, 1);
+                own.insert("winePrefix".to_string(), Value::String(expanded));
+            }
+        }
+    }
+    for (key, value) in own {
+        defaults.insert(key, value);
+    }
+    defaults
+}
+
+/// The game's `GamesConfig/<app>.json` entries; `None` when the document is absent (or the name is one the
+/// host refuses). The file is read, never created (59-UAT G11).
+fn read_game_doc(ctx: &EngineCtx, app_name: &str) -> Option<Vec<(String, Json)>> {
+    let len = utf16_len(app_name);
+    if !(1..=255).contains(&len) || app_name == ".." || app_name.contains(['/', '\\', '\0']) {
+        return None;
+    }
+    let path = ctx
+        .paths
+        .app_folder
+        .join("GamesConfig")
+        .join(format!("{app_name}.json"));
+    read_doc(ctx, &format!("GamesConfig/{app_name}"), &path)
 }
 
 /// `deriveEngineFromWine` (D-05..D-07, D-15): the override a stored Wine corresponds to, or Legacy.

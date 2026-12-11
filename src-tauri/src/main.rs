@@ -26,7 +26,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::collections::{HashMap, VecDeque};
-use std::hash::{BuildHasher, Hash, Hasher};
+use std::hash::BuildHasher;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
@@ -134,6 +134,8 @@ mod keyring_dispatch;
 mod knownfix_dispatch;
 mod launch_dispatch;
 mod legendary_dispatch;
+mod legendary_hooks;
+mod legendary_native;
 mod log_dispatch;
 mod log_upload;
 mod login_window;
@@ -252,8 +254,6 @@ const LONG_RUNNING_CHANNELS: &[&str] = &[
     "getCrossoverIndex",
     // A full re-verify/re-download of an installed game (legendary/gogdl repair) routinely exceeds 60s (CR-01).
     "repair",
-    // readConfig('library') calls legendary.refresh(), the same work refreshLibrary is exempted for; readConfig('user') is fast, so this trades a 60s rejection for a never-settling promise if it ever wedges.
-    "readConfig",
     // Phase 34.5 gap cycle 3, F-34.5-G6-02: oauthCaptureLogin drives a HUMAN interaction (typing
     // credentials, solving a challenge, fetching a mailed verification code) and carries its own
     // 300_000ms deadline (DEFAULT_DEADLINE_MS, src/backend/sidecar/oauthLoginCapture.ts) -- five
@@ -2010,9 +2010,10 @@ fn run_setup(
         // thread (bounded in the crate), so setup does not wait for it.
         launch_dispatch::start_readoption();
         // Phase 91 (91-19, D-12): the legendary context, over the launch context just installed (the TS abort registry's
-        // forward to `launch_runner_abort` ends a Rust legendary run through that shared context). Nothing here reads a
-        // file or spawns; a legendary channel before this answers not ready.
-        legendary_dispatch::install();
+        // forward to `launch_runner_abort` ends a Rust legendary run through that shared context). Building it reads
+        // nothing and spawns nothing; 91.1-15 then starts one bounded boot task (library init, Mac arch sweep, the
+        // `installed.json` watcher) and returns at once. A legendary channel before this answers not ready.
+        legendary_dispatch::install(app.handle());
         // Phase 90 (90-14, SC2, D-10): the Steam services, over the store host and the known-fix context just built.
         // Two store opens and nothing else; a `steamsvc_*` channel before this answers not ready.
         if steamsvc_dispatch::install_steamsvc(
@@ -2557,6 +2558,8 @@ mod tests {
         "knownfix_dispatch.rs",
         "launch_dispatch.rs",
         "legendary_dispatch.rs",
+        "legendary_hooks.rs",
+        "legendary_native.rs",
         "log_dispatch.rs",
         "log_upload.rs",
         "login_window.rs",
@@ -2637,6 +2640,8 @@ mod tests {
         include_str!("knownfix_dispatch.rs"),
         include_str!("launch_dispatch.rs"),
         include_str!("legendary_dispatch.rs"),
+        include_str!("legendary_hooks.rs"),
+        include_str!("legendary_native.rs"),
         include_str!("log_dispatch.rs"),
         include_str!("log_upload.rs"),
         include_str!("login_window.rs"),
@@ -3270,10 +3275,11 @@ mod tests {
     }
 
     #[test]
-    fn repair_and_read_config_are_exempt() {
-        // The two channels gap cycle 1 added; REQ-34.2-12 depends on both staying exempt.
+    fn repair_is_exempt_and_read_config_is_no_longer_a_sidecar_channel() {
+        // `repair` is a gap cycle 1 addition; REQ-34.2-12 depends on it staying exempt. `readConfig` left the sidecar for the native
+        // `legendary` slice in 91.2-06 (gap 3), so it has no sidecar exemption: the bound applies to anything that ever reached it.
         assert_eq!(timeout_for("repair"), None);
-        assert_eq!(timeout_for("readConfig"), None);
+        assert_eq!(timeout_for("readConfig"), Some(INVOKE_TIMEOUT));
     }
 
     #[test]
@@ -3935,7 +3941,7 @@ mod tests {
     }
 
     #[test]
-    fn the_keyring_available_arm_only_ever_READS_the_probe_account() {
+    fn the_keyring_available_arm_only_ever_reads_the_probe_account() {
         // Reads this file's own source, mirroring
         // `open_external_command_body_calls_the_scheme_check_before_opening` above. Bounded to
         // the arm's own body: without the bound, a match anywhere later in the file (including

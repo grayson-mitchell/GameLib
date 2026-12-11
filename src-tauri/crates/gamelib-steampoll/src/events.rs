@@ -54,12 +54,14 @@ pub enum StateEvent {
     #[serde(rename = "macArchVerdict", rename_all = "camelCase")]
     MacArchVerdict { app_id: String, verdict: String },
     /// D-07: Steam adopted (or has not adopted) a GameLib-written install; `signedIn` is the
-    /// latest signed-in reading, None when unknown.
+    /// latest signed-in reading, None when unknown. `steamRunning` is the tick's own pid-list
+    /// reading (G-90.4-2), None when the probe could not answer; a change in it alone is emitted.
     #[serde(rename = "adoptionState", rename_all = "camelCase")]
     AdoptionState {
         app_id: String,
         adopted: bool,
         signed_in: Option<bool>,
+        steam_running: Option<bool>,
     },
 }
 

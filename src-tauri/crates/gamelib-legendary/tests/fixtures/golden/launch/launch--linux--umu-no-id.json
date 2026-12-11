@@ -1,0 +1,261 @@
+{
+  "case": "launch--linux--umu-no-id",
+  "op": "launch",
+  "seed": "windows",
+  "platform": "linux",
+  "input": {
+    "call": {
+      "appName": "OracleLaunch"
+    },
+    "gameSettings": {
+      "wineVersion": {
+        "type": "proton",
+        "name": "Proton-Oracle",
+        "bin": "/opt/oracle/proton/proton"
+      },
+      "winePrefix": "<HOME>/prefixes/oracle"
+    },
+    "globalSettings": null,
+    "globalLanguage": null,
+    "launcher": {},
+    "fakeEpicExe": false,
+    "umuInstalled": true,
+    "knownFix": null,
+    "umuId": {
+      "id": null
+    },
+    "engineOverlay": null,
+    "cliNoGui": false,
+    "processEnv": {},
+    "runnerThrows": null,
+    "runnerScript": [
+      {
+        "transcript": "launch-dry-run-installed"
+      }
+    ]
+  },
+  "meta": {
+    "notes": [
+      "umu installed, the lookup answers null: no GAMEID, the wrapper is still the umu runner."
+    ]
+  },
+  "answer": {
+    "launched": true,
+    "rotated": false
+  },
+  "launcherCalls": [
+    {
+      "step": "prepareLaunch",
+      "args": {
+        "gameSettings": {
+          "wineVersion": {
+            "type": "proton",
+            "name": "Proton-Oracle",
+            "bin": "/opt/oracle/proton/proton"
+          },
+          "winePrefix": "<HOME>/prefixes/oracle"
+        },
+        "logWriter": {
+          "kind": "game",
+          "appName": "OracleLaunch",
+          "runner": "legendary",
+          "type": "launch"
+        },
+        "gameInfo": {
+          "app_name": "OracleLaunch",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Oracle Launch is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/oracle-launch"
+          },
+          "folder_name": "OracleLaunch",
+          "install": {
+            "executable": "Game.exe",
+            "install_path": "/Games/Oracle/OracleLaunch",
+            "install_size": "117.74 MiB",
+            "is_dlc": false,
+            "version": "1.0.0",
+            "platform": "Windows"
+          },
+          "is_installed": true,
+          "namespace": "oracle-namespace",
+          "is_mac_native": false,
+          "save_folder": "",
+          "save_path": null,
+          "title": "Oracle Launch",
+          "canRunOffline": false,
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/oracle-launch"
+        }
+      }
+    },
+    {
+      "step": "setupWrapperEnvVars",
+      "args": {
+        "wrapperEnv": {
+          "appName": "OracleLaunch",
+          "appRunner": "legendary"
+        }
+      }
+    },
+    {
+      "step": "setupEnvVars",
+      "args": {
+        "gameSettings": {
+          "wineVersion": {
+            "type": "proton",
+            "name": "Proton-Oracle",
+            "bin": "/opt/oracle/proton/proton"
+          },
+          "winePrefix": "<HOME>/prefixes/oracle"
+        },
+        "installPath": "/Games/Oracle/OracleLaunch"
+      }
+    },
+    {
+      "step": "getKnownFixesEnvVariables",
+      "args": {
+        "appName": "OracleLaunch",
+        "runner": "legendary"
+      }
+    },
+    {
+      "step": "setupWrappers",
+      "args": {
+        "gameSettings": {
+          "wineVersion": {
+            "type": "proton",
+            "name": "Proton-Oracle",
+            "bin": "/opt/oracle/proton/proton"
+          },
+          "winePrefix": "<HOME>/prefixes/oracle"
+        }
+      }
+    },
+    {
+      "step": "prepareWineLaunch",
+      "args": {
+        "game": {
+          "appName": "OracleLaunch",
+          "runner": "legendary"
+        },
+        "logWriter": {
+          "kind": "game",
+          "appName": "OracleLaunch",
+          "runner": "legendary",
+          "type": "launch"
+        }
+      }
+    }
+  ],
+  "wineCommands": [],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "launch",
+        "OracleLaunch",
+        "--no-wine",
+        "--wrapper",
+        "\"<TOOLS>/runtimes/umu/umu_run.py\""
+      ],
+      "runner": {
+        "name": "legendary",
+        "logPrefix": "Legendary",
+        "bin": "<RUNNER_BIN>",
+        "dir": "<RUNNER_DIR>"
+      },
+      "env": {
+        "LEGENDARY_CONFIG_PATH": "<CONFIG>"
+      },
+      "abortId": "OracleLaunch",
+      "logMessagePrefix": "Launching Oracle Launch",
+      "logWriters": [],
+      "observes": true,
+      "wrappers": [],
+      "spawnClass": "game"
+    }
+  ],
+  "statusUpdates": [
+    {
+      "appName": "OracleLaunch",
+      "runner": "legendary",
+      "status": "playing"
+    }
+  ],
+  "dialogs": [],
+  "logs": [],
+  "writerLines": [],
+  "rustInvocations": [
+    [
+      "engine_launch_settings_get",
+      [
+        {
+          "key": "legendary:OracleLaunch",
+          "stored": {
+            "wineVersion": {
+              "type": "proton",
+              "name": "Proton-Oracle",
+              "bin": "/opt/oracle/proton/proton"
+            },
+            "winePrefix": "<HOME>/prefixes/oracle"
+          }
+        }
+      ]
+    ],
+    [
+      "info_umu_get",
+      [
+        {
+          "appName": "OracleLaunch",
+          "runner": "legendary"
+        }
+      ]
+    ],
+    [
+      "knownfix_launch_overrides",
+      [
+        {
+          "appName": "OracleLaunch",
+          "runner": "legendary",
+          "installPath": "/Games/Oracle/OracleLaunch"
+        }
+      ]
+    ]
+  ],
+  "storeWrites": [],
+  "bus": [
+    {
+      "channel": "gameStatusUpdate",
+      "payload": {
+        "appName": "OracleLaunch",
+        "runner": "legendary",
+        "status": "playing"
+      }
+    }
+  ],
+  "timeline": [
+    "rust engine_launch_settings_get",
+    "launcher.prepareLaunch",
+    "launcher.setupWrapperEnvVars",
+    "launcher.setupEnvVars",
+    "launcher.getKnownFixesEnvVariables",
+    "launcher.setupWrappers",
+    "launcher.prepareWineLaunch",
+    "rust info_umu_get",
+    "rust knownfix_launch_overrides",
+    "frontend gameStatusUpdate playing",
+    "runner launch OracleLaunch --no-wine --wrapper \"<TOOLS>/runtimes/umu/umu_run.py\"",
+    "flushLogForwarder"
+  ],
+  "abortCalls": []
+}

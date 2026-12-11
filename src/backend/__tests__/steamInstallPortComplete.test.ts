@@ -192,9 +192,11 @@ const SELF = join(__dirname, 'steamInstallPortComplete.test.ts')
 
 /**
  * Floor on files scanned (D-05): the walk read 1,343 files (1,262 non-test .ts/.tsx/.cjs/.js files under src and meta,
- * and the shell's 81 .rs files) when measured at 90.1-27 (2026-12-04), rounded down to a hundred. Never lower.
+ * and the shell's 81 .rs files) when measured at 90.1-27 (2026-12-04), rounded down to a hundred. Never lower, save to follow a
+ * deletion: re-measured 1,299 at the merge of main into phase/95 (2026-12-11), where the Phase 91.2 Epic TypeScript
+ * deletion and the Phase 95-96.2 bridge deletions met, so 1,200 by the same rounding.
  */
-const SCANNED_FILES_FLOOR = 1300
+const SCANNED_FILES_FLOOR = 1200
 
 function walk(dir: string, out: string[]): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

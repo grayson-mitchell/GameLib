@@ -32,7 +32,9 @@ import { join } from 'path'
 
 export const SCANNED_FILES_FLOOR = 800
 export const RUST_FILES_FLOOR = 40
-export const BACKEND_FILES_FLOOR = 400
+// 400 -> 380 at the merge of main into phase/95 (2026-12-11): the Phase 91.2 Epic TypeScript deletion and the Phase
+// 95-96.2 bridge deletions together left the engineWine survivors walk reading 390 production backend files.
+export const BACKEND_FILES_FLOOR = 380
 
 export interface SliceSpec {
   /** Repo-relative TS files the port deleted. */

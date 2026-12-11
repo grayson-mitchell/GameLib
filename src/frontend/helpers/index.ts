@@ -21,7 +21,8 @@ import {
   Runner,
   GameSettings,
   InstallPlatform,
-  InstallInfo
+  InstallInfo,
+  SyncDirection
 } from 'common/types'
 
 import { install, launch, repair, updateGame } from './library'
@@ -49,7 +50,7 @@ const syncSaves = async (
   savesPath: string,
   appName: string,
   runner: Runner,
-  arg?: string
+  arg?: SyncDirection
 ): Promise<string> => {
   const response: string = await window.api.syncSaves({
     arg,

@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: "96.3"
-current_phase_name: Bottled Steam fallback in Rust
-status: planning
-stopped_at: Phase 96.2 complete, ready to plan Phase 96.3
-last_updated: "2026-12-11T02:41:58.591Z"
+current_phase: "91.2"
+current_phase_name: Epic stub cut-over, TS deletion and the live gate
+status: executing
+stopped_at: Completed 91.2-31-PLAN.md
+last_updated: "2026-12-10T19:28:05.038Z"
 last_activity: 2026-12-11
-last_activity_desc: Phase 96.2 complete (verified 11/11), transitioned to Phase 96.3
-state_head: 0cc95ead24f3daa8ea6c9f8fbba3b4c87c981013
+last_activity_desc: Plan 91.2-24 complete (a done native Mac Epic install refreshes the installed list and checks that one title's arch in Rust, a 32-bit verdict reaching the Windows-reinstall offer; the router's install keeps only shortcuts; one todo closed); Plan 91.2-22 complete (a cancelled Epic update answers abort and a finished one logs Finished updating, no update leaves the title at updating, an import's ERROR lines are newline-joined and a clean import answers no error key; five flows delta keys, four todos closed); Plan 91.2-30 complete (an install or update of an Epic app in flight is refused with the fixed already-running error under an atomic abort-id claim that outlives the retry run, and an EA or Ubisoft installer on Windows records the title only when it exited 0; two flows delta keys, two todos closed); plan 91.2-21 complete (an empty or dotted metadata file name adds no app, installed.json is read as an object only and the installed record wins, an empty releaseInfo keeps its title, a Mac title reads its cloud save folder before install and the store url drops ( ) and |; four library delta keys, four todos closed); plan 91.2-20 complete (the Windows move reads robocopy's exit code by its bits, copies with /E and never purges the destination, and sends bytes and an ETA in its progress; the live Windows check is Phase 99's); plan 91.2-19 complete (a finished install and repair log their end, the MemoryError retry reads the failed run's stderr and carries the Installing prefix); plan 91.2-18 complete (the extra-info slug encoded per segment, a non-text pageSlug refused, the GameLib User-Agent on the store-content GET)
+state_head: bd53cfdf4b7ed078f89497f378d735a3ffd258fe
 progress:
-  total_phases: 37
-  completed_phases: 27
-  total_plans: 632
-  completed_plans: 625
-  percent: 70
+  total_phases: 31
+  completed_phases: 24
+  total_plans: 552
+  completed_plans: 543
+  percent: 77
 ---
 
 # Project State
@@ -76,11 +76,11 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 96.3 — Bottled Steam fallback in Rust
-Plan: Not started
-Status: Ready to plan
-Last activity: 2026-12-11 — Phase 96.2 complete (verified 11/11), transitioned to Phase 96.3
-Progress: [███████████████████░] 334/344 plans ([███████░░░] 70%)
+Phase: 91.2 (Epic stub cut-over, TS deletion and the live gate) — EXECUTING
+Plan: 26 of 31
+Status: Executing Phase 91.2 (plans 01-25 and 28-31 complete; 26 is the live gate with the operator, 27 remains)
+Last activity: 2026-12-11 — Plan 91.2-31 complete (the gate contract's 14 CONDITIONAL Required-literal rows plus D-53's five and seven structural rows re-resolved at the build head 1a9c98e22e to emitter file:line in 91.2-VALIDATION.md, five literal rows carrying amended words for plan 26's D-40 edit; 91-HUMAN-UAT.md untouched); Quick 261211-9uv complete (a Stop of a bridge-launched game now ends its engine session once: selection clear and ledger stop, the launch deadline too; Phase 87 owed checks 56b-1 issue, 56b-2, 56b-3, 56c-3 pass recorded, todo closed); Plan 91.2-24 complete (a done native Mac Epic install refreshes the installed list and checks that one title's arch in the Rust install op, a 32-bit verdict reaching the Windows-reinstall offer through the 91.2-08 frame; the router's install keeps only shortcuts and the apply-mac-arch shim is gone; one todo closed); Plan 91.2-23 complete (an Epic move logs under Legendary, puts the files and the record back when legendary cannot record the new path, and its old-folder delete sees every store's installs via a knownInstalls field on the move channel; three move delta keys, two todos closed); Plan 91.2-22 complete (a cancelled Epic update answers abort and a finished one logs Finished updating, no update leaves the title at updating, an import's ERROR lines are newline-joined and a clean import answers no error key; five flows delta keys, four todos closed); Plan 91.2-30 complete (an install or update of an Epic app in flight is refused with the fixed already-running error under an atomic abort-id claim that outlives the retry run, and an EA or Ubisoft installer on Windows records the title only when it exited 0; two flows delta keys, two todos closed); plan 91.2-21 complete (an empty or dotted metadata file name adds no app, installed.json is read as an object only and the installed record wins, an empty releaseInfo keeps its title, a Mac title reads its cloud save folder before install and the store url drops ( ) and |; four library delta keys, four todos closed); plan 91.2-20 complete (the Windows move reads robocopy's exit code by its bits, copies with /E and never purges the destination, and sends bytes and an ETA in its progress; the live Windows check is Phase 99's); plan 91.2-19 complete (a finished install and repair log their end, the MemoryError retry reads the failed run's stderr and carries the Installing prefix); plan 91.2-18 complete (the extra-info slug encoded per segment, a non-text pageSlug refused, the GameLib User-Agent on the store-content GET); plan 91.2-17 complete (the eight legendary progress todos fixed with golden/progress deltas); plan 91.2-15 complete (the six source-text gates agree with the deletion; full jest green; wave H CI equals wave G)
+Progress: [███████████████████░] 334/344 plans ([████████░░] 77%)
 
 ## Native-Install Arc Phase Map (21–25)
 
@@ -878,6 +878,66 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 96.2 P21 | 35min | 2 tasks | 14 files |
 | Phase 96.2 P22 | 40min | 2 tasks | 16 files |
 | Phase 96.2 P23 | 40min | 2 tasks | 3 files |
+| Phase 90.1 P29 | 10 min | 3 tasks | 3 files |
+| Phase 90.4 P09 | 20 min | 2 tasks | 5 files |
+| Phase 91.1 P01 | 35min | 2 tasks | 6 files |
+| Phase 91.1 P02 | 40min | 2 tasks | 3 files |
+| Phase 91.1 P03 | 25 min | 2 tasks | 30 files |
+| Phase 91.1 P04 | 45min | 3 tasks | 37 files |
+| Phase 91.1 P05 | 15 min | 3 tasks | 92 files |
+| Phase 91.1 P06 | 14 min | 2 tasks | 33 files |
+| Phase 91.1 P07 | 70min | 3 tasks | 4 files |
+| Phase 91.1 P08 | 75min | 2 tasks | 4 files |
+| Phase 91.1 P09 | 65min | 3 tasks | 12 files |
+| Phase 91.1 P10 | 60min | 3 tasks | 19 files |
+| Phase 91.1 P11 | 135min | 3 tasks | 20 files |
+| Phase 91.1 P12 | 150min | 3 tasks | 24 files |
+| Phase 91.1 P13 | 55min | 2 tasks | 14 files |
+| Phase 91.1 P14 | long | 3 tasks | 29 files |
+| Phase 91.1 P15 | 1 session | 3 tasks | 8 files |
+| Phase 91.1 P16 | 2 sessions | 3 tasks | 15 files |
+| Phase 91.1 P17 | 1 session | 3 tasks | 26 files |
+| Phase 91.1 P18 | 1 session | 3 tasks | 24 files |
+| Phase 91.1 P19 | 115min | 3 tasks | 10 files |
+| Phase 91.1 P20 | 30min | 3 tasks | 20 files |
+| Phase 91.1 P21 | 55min | 3 tasks | 37 files |
+| Phase 91.1 P22 | 80min | 3 tasks | 31 files |
+| Phase 91.1 P23 | 130min | 3 tasks | 21 files |
+| Phase 91.1 P24 | 2 runs | 3 tasks | 11 files |
+| Phase 90.4 P10 | 20 min | 2 tasks | 3 files |
+| Phase 90.4 P11 | 55 min | 2 tasks | 70 files |
+| Phase 90.4 P12 | 55 min | 2 tasks | 5 files |
+| Phase 90.4 P13 | 25min | 2 tasks | 9 files |
+| Phase 90.4 P14 | 35min | 2 tasks | 4 files |
+| Phase 91.2 P01 | 100min | 2 tasks | 7 files |
+| Phase 91.2 P02 | 75min | 3 tasks | 10 files |
+| Phase 91.2 P03 | 50min | 2 tasks | 4 files |
+| Phase 91.2 P04 | ~2h | 3 tasks | 11 files |
+| Phase 91.2 P05 | 40min | 2 tasks | 3 files |
+| Phase 91.2 P06 | ~1h | 2 tasks | 15 files |
+| Phase 91.2 P07 | ~25min | 2 tasks | 20 files |
+| Phase 91.2 P08 | 50min | 2 tasks | 9 files |
+| Phase 91.2 P09 | 2h | 3 tasks | 19 files |
+| Phase 91.2 P10 | 75min | 3 tasks | 27 files |
+| Phase 91.2 P11 | 150min | 2 tasks | 18 files |
+| Phase 91.2 P12 | 25min | 2 tasks | 6 files |
+| Phase 91.2 P28 | 35min | 2 tasks | 8 files |
+| Phase 91.2 P13 | 100min | 3 tasks | 3 files |
+| Phase 91.2 P14 | 75min | 2 tasks | 85 files |
+| Phase 91.2 P29 | 45min | 2 tasks | 9 files |
+| Phase 91.2 P15 | 50 min | 2 tasks | 7 files |
+| Phase 91.2 P16 | 12min | 2 tasks | 3 files |
+| Phase 91.2 P17 | ~2h | 3 tasks | 17 files |
+| Phase 91.2 P18 | 75min | 2 tasks | 5 files |
+| Phase 91.2 P19 | 90min | 2 tasks | 7 files |
+| Phase 91.2 P20 | 2h | 3 tasks | 4 files |
+| Phase 91.2 P21 | 1h40m | 3 tasks | 6 files |
+| Phase 91.2 P30 | 70min | 2 tasks | 10 files |
+| Phase 91.2 P22 | 2h | 3 tasks | 10 files |
+| Phase 91.2 P23 | 2h | 2 tasks | 11 files |
+| Phase 91.2 P24 | 90min | 2 tasks | 10 files |
+| Phase 91.2 P25 | 3h45m | 3 tasks | 9 files |
+| Phase 91.2 P31 | 55min | 2 tasks | 1 files |
 
 ## Accumulated Context
 
@@ -2096,6 +2156,76 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 96.2]: 96.2-21: steambridge golden rigs keep engine_deadline_arm/_cancel as recorded labels; production ShellSessionDeadline calls arm_for with DeadlineKind::Effect directly, so the op deletion needs no golden change
 - [Phase 96.2]: 96.2-22: the TS bridge session table and settle schedule are deleted; bottleSettles is a stateless forward cancel owned by 97 (Q1: the head's known fixes run before the op's own cancel)
 - [Phase 96.2]: 96.2-23: the nativeChannelOwnership file-walk floor moves 484 -> 480, by exactly the net 4 files 96.2 removed (7 deleted, 3 added); not a golden, tag or census floor
+- [Phase 91.1]: 91.1-01: oracle runner placeholders cover darwin, linux and win32 (cases inject process.platform); steamlaunch dispatch todo is platform any
+- [Phase 91.1]: 91.1-02: LoginWindow seam hoisted to gamelib-core (single trait; humble re-exports) so Epic sign-out needs no Humble dependency
+- [Phase 91.1]: 91.1-03: settings-merge oracle store root is paths.appFolder (not profile.userData); set-global cases come as an after-set-setting / fresh-from-file pair per platform, so 91.1-07 matches the flushed state, not the TS cache
+- [Phase 91.1]: 91.1-04: logout goldens nest each run under runs[]; the exchange code is the <EXCHANGE_CODE> placeholder everywhere except one argv line of a login golden
+- [Phase 91.1]: 91.1-05: launch, facts, title and setup goldens share one slice (launch); game_title is recorded through the registered launchManagerCall handler, the rest through answerFunnelHook
+- [Phase 91.1]: 91.1-05: dialog goldens carry English text from the shipped catalogs through a real i18next, not the jest mock's keys
+- [Phase 91.1]: 91.1-06: wine_flags goldens record input, flags, flagsArray, umuPath, umuSupported and umuSupportedNoCheck per case (28 cases under gamelib-launch fixtures); the uncached getLaunchOptions golden uses a synthetic info reply (real Iris answer with real ARK launch_options) on the account seed
+- [Phase 91.1]: 91.1-07: SettingsFacts carries is_flatpak, steam_root_default and program_files_x86 (home comes from EnginePaths.user_home); the shell leaves steam_root_default unset because wine_settings reads only winePrefix and wineVersion
+- [Phase 91.1]: get_wine_flags returns Result: the TS Path.parse throws on an unrooted wine/toolkit/crossover bin, the port refuses it with WineFlagsError::PathNotValid
+- [Phase 91.1]: umu_supported_unchecked added beside pub umu_supported for isUmuSupported(checkUmuInstalled=false); unknown wine type is refused at decode (WineKind has four variants), not replayed
+- [Phase 91.1]: 91.1-09: a failed auth --delete that leaves user.json is reported as legendary_logout:credentials-remain after the cleanup (deltas.json); legendary_logout takes [host]
+- [Phase 91.1]: 91.1-10: no log_sanitizer on RunOptions; the runner already redacts the value after --code, proven through the stub binary
+- [Phase 91.1]: 91.1-10: empty exchange code answers failed after one fixed log line where the TS rejected (delta legendary-login-empty-code-answers-failed)
+- [Phase 91.1]: 91.1-11: launcher steps are one LaunchSteps trait (production GamelibLaunchSteps, replay ScriptedLaunchSteps); a runner spawn failure is an error result, not a throw; handing the launch log to the run claims the owed rotation
+- [Phase 91.1]: 91.1-12: legendary_login and legendary_logout are unbounded rustInvoke channels (the TS had no timeout; a 60 s cut-off would report a failed sign-in for an account that then signs in); probe and is_logged_in stay bounded
+- [Phase 91.1]: 91.1-12: the login code cap (512 bytes) is held by the shell arm because the contract generator rejects string bounds; the reconcile deletes userInfo only on an exact false from legendary_is_logged_in
+- [Phase 91.1]: 91.1-13: legendary_launch_options takes [{ appName }, host] and asks the runner on a cache miss; an unterminated quote in launch options is a fixed, logged refusal (ArgvRefusal -> RunError::Argv) before any run
+- [Phase 91.1]: 91.1-13: the argv builder skips only false (and NaN); call sites that relied on dropping an empty value guard their own; TS goldens stay unedited, each fix is a deltas.json key plus a FIXES replay row
+- [Phase 91.1]: 91.1-14: library::init stays sync; legendary_library_init and library::init_and_sweep run the Mac arch sweep (91.1-15 must call init_and_sweep); the sweep is a no-op until the shell installs a MacArchProbe
+- [Phase 91.1]: 91.1-15: installed.json poll 1 s with 500 ms debounce; watcher armed before the boot init; boot init+sweep bounded 60 s; production MacArchProbe reuses steampoll's lipo/file locator on Mac contexts only
+- [Phase 91.1]: 91.1-16: wine_settings_write stays sidecar-answered for every runner until Phase 98 (D-16 write-back half, operator amendment 2026-12-08); RoutedHooks overrides every ManagerHooks method and a route table pins each one
+- [Phase 91.1]: 91.1-16: syncSaves.arg is a closed enum of the four sync directions on both sides (zod and the Rust op); a force_uninstall run that failed logs a failed removal, not an installed.json read error
+- [Phase 91.1]: 91.1-17: the Epic mirror keeps its own versioned slots and rebuilds in Rust's order on a whole picture; the watcher commits a debounce state even when installed.json fails to parse, so a stuck-truncated file is read once
+- [Phase 91.1]: 91.1-18: third-party list fixes carry a delta key in both golden/flows and golden/library; an unreadable list is moved aside to third-party-installed.json.corrupt on add; the list is written through the store crate's atomic writer; a never-loaded title is dropped from the installed set in game/uninstall.rs
+- [Phase 91.1]: 91.1-19: a manifest-less legendary info answer is one run and one error (plan and T-91.1-60 over the todo Solution); retries option removed; delta also covers the retry-then-succeeds case
+- [Phase 91.1]: 91.1-19: the Mac arch replay flake was a moving wall clock (cache set writes key then __timestamp), fixed with a FixedClock in the replay rig, not a sweep race
+- [Phase 91.1]: 91.1-20: a manifest-less legendary info answer keeps the recorded four runs (initial plus three retries) and its error is worded once; reverses 91.1-19's one-run change (T-91.1-60 accepted at four runs)
+- [Phase 91.1]: 91.1-20: Epic sign-in state reads (isLoggedIn, getUserInfo, getEpicGamesStatus) are native on the new legendary router slice; getUserInfo answers JSON null signed out
+- [Phase 91.1]: readConfig is not moved in 91.1: its library arm refreshes the TS library manager that every other TS reader still uses, so it moves with the TS reader cut-over in 91.2 (91.1-21)
+- [Phase 91.1]: Native legendary handlers call gamelib_legendary::dispatch so the op's own bad-args checks and shutdown registrant stay in one place; the native layer validates the renderer shape first (91.1-21)
+- [Phase 91.1]: egl-sync fails on a stderr line [<logger>] ERROR:, not the word error; the SDL content type is compared as a media type and an unset language is en-US, each under a named delta (91.1-21)
+- [Phase 91.1]: 91.1-22: the empty eosOverlayFlowRegistration.ts is deleted now (not left for 91.2): an empty registration module fails ipcDomainCensus, bootSourceShape and ipcSchemaCoverage; census floors and rows moved with it
+- [Phase 91.1]: 91.1-22: an EOS install ends canceled (aborted -y run), error (failed run or a probe with no size line) or done; the latest-version todo is split, its renderer-contract half filed as a new pending todo
+- [Phase 91.1]: 91.1-23: generic legendary rustInvoke arms share rpc_legendary_op; the shell appends the runner host only for RUNNER_HOST_OPS and the parity test counts an arm only when it dispatches its own op
+- [Phase 91.1]: 91.1-23: only repair, uninstall, move_install, import, sync_saves and change_install_path are unbounded; refresh stays under the 60 s cap (91.2 should move it to the long class if a big library outlasts it)
+- [Phase 91.1]: 91.1-23: extra info sends the GraphQL namespace as a variable under a named golden delta; the slug-in-URL half of the todo is split into its own pending todo
+- [Phase 91.1]: Windows golden mismatches fixed in the replay harness (one separator after a placeholder), copy_error decides ENOENT from the error kind first
+- [Phase 90.4]: 90.4-10: a stopped Mac Steam (pgrep exit 1) is no adoption evidence; pid rule needs a different live Steam. Signed-out flip held one tick on every OS (Entry::signed_out_held); no helper spawn for a stopped Steam (G-90.4-2)
+- [Phase 90.4]: 90.4-11: steamRunning rides as a fourth member of the adoption event, frame and page status; null = probe could not answer, false = pid-list reading said Steam is not running. Held signed-out flip still substitutes only signedIn.
+- [Phase 90.4]: 90.4-12: the install end writes a pid-less pending record (steamPid null) when Steam is stopped, rather than dropping it; the watch gets steamPid 0 so its pid rule is off. Play/Restart Steam now clear a record by starting Steam, not because Steam stopped (G-90.4-2).
+- [Phase 90.4]: 90.4-13: stopped Steam (steamRunning false) outranks signed-out in AdoptionNote; Restart Steam now stays and starts Steam; push validator requires steamRunning
+- [Phase 90.4]: G-90.4-5: a Steam quit closes the D-09 window (SteamNotRunning clears signed_in_at_ms) and the fallback fires only for a live Steam; Unavailable keeps the window
+- [Phase 91.2]: 91.2-01: D-49 carve-out unchanged at dee0e4fa6; win32 clippy ceiling map is dead_code 5 only (re-measured from CI run 48360092800); two Windows shell-test reds hidden by the skipped step fixed under D-43
+- [Phase 91.2]: 91.2-02: the idle watch lives in run_legendary's own select (shutdown first, biased) and ends a silent child through the abort seam; joined identical runs share one weakly-held activity record; extra_info's timeouts propagate as ExtraInfoError::Timeout; lengths 120 s / 30 s / 90 s are [ASSUMED] and checked at the 91.2-26 gate
+- [Phase 91.2]: D-47 option a: Windows without PowerShell spawns the absolute runner path (program_to_spawn); a bare-name search is refused (binary planting)
+- [Phase 91.2]: 91.2-04: a declined EOS prefix is reported only by the panel's ops; a launch asks quietly (Report::Silent) because a first launch has no prefix yet
+- [Phase 91.2]: 91.2-04: a game with no wineVersion uses the default Wine through GameSettingsSource::default_wine_is_proton, the shell reading the global wineVersion
+- [Phase 91.2]: 91.2-05: library-changing Epic ops wait (bounded 2 s) for the mirror writer before replying (Pitfall 1 option a); the wait sits in both dispatch bodies so install and update are covered
+- [Phase 91.2]: Goldens-first for the default save path: six flows--defaultsavepath goldens recorded from the TS before save_path.rs (1f2bb920d, ef2fdfaa2, then aa7ab5aa0)
+- [Phase 91.2]: The default save path Wine step is a LegendaryCtx seam (SavePathWine, default LaunchSavePathWine); production derives the WineHost from the runner host env, Darwin release unset
+- [Phase 91.2]: legendary_default_save_path logs its three path- or JS-error-bearing lines without them (delta legendary-default-save-path-logs-no-path, Prohibition 1)
+- [Phase 91.2]: 91.2-08: the 32-bit verdict frame is sent from apply_mac_arch (sweep and op share it) and the sidecar listener enqueues the offer on the shared macArchPrompts chain
+- [Phase 91.2]: 91.2-09: legendary_default_save_path channel takes [{ appName }] (not a bare string); the op joins LIBRARY_CHANGING_OPS so its reply follows the mirror frame; defaultsavepath oracle cases retire like install/update
+- [Phase 91.2]: 91.2-10: legendary_clear_cache scope is a closed enum on both sides (title 'scope' for the generator); a cleanup run that spawns and fails answers null, only a RunError (idle bound, unresolvable binary) is an error text
+- [Phase 91.2]: 91.2-11: library.legendary is a thin LegendaryRouterLibrary (one shim or mirror read per member); getLegendaryVersion runs legendary --version itself; cast is as unknown as the slot type
+- [Phase 91.2]: 91.2-28: launchHooks.legendary trimmed to storeExpired after the traced Epic launch chain (Rust funnel end to end); the TS installed.json watcher boot step is removed, ShellState drops installedJson
+- [Phase 91.2]: 91.2-14: the Epic TypeScript is deleted in 292424bafc behind legendaryPortComplete; the four store_cache/legendary_* rows moved to genStoreTable EXTRA_ROWS; LegendaryRuntime is { mirror }
+- [Phase 91.2]: 91.2-29: the four legendary_* caches are scheduled 91.2 (DELETED_IN_PHASE_91_2), legendaryConfigStore 92 (D-26); storeManagers.legendary.json deleted, not kept empty
+- [Phase 91.2]: 91.2-15: seamBranchParity keeps its mechanism with SITES and DECLARED empty (Legendary logout() was the last site); per-site block guarded like KNOWN_GAP
+- [Phase 91.2]: 91.2-16: the stall-watchdog todo keeps a pointer to the router's withAbortRegistered beside the Rust install.rs line, since the registration it discusses still lives in the router
+- [Phase 91.2]: 91.2-17: a negative legendary percent releases every pending field; a zero or unknown total sends the update with the percent key absent (sidecar legendaryProgress frame takes a missing percent); ProgressSink::new resets the app's parser state and keeps the download size only into a run of the same action
+- [Phase 91.2]: 91.2-18: a non-text pageSlug skips the store-content request (title slug kept for the sandbox query); a slug refused by encode_slug_path logs once and falls to the sandbox query
+- [Phase 91.2]: 91.2-19: the MemoryError retry reads the child's stderr through a sink wrapper (MemoryErrorWatch), not a new ExecResult field; an abort is never retried
+- [Phase 91.2]: 91.2-20: a failed robocopy answers 'robocopy exited with code N' (not its stderr, which is usually empty); the move size walk is a MoveSpawner::tree_size method, capped, no symlinks, stopped on drop
+- [Phase 91.2]: 91.2-21: the Mac cloud save folder follows the title's effective platform (an install decides by its own platform; a not-installed title uses a Mac host plus a listed Mac release)
+- [Phase 91.2]: 91.2-21: installed.json that is valid JSON but not an object reads as no installs with one warning, not as a corrupted file
+- [Phase 91.2]: 91.2-22: an aborted Epic update answers abort and still sends done; the done status is a drop guard so every exit clears updating; the import's error lines are newline-joined and error is set only when present
+- [Phase 91.2]: 91.2-23: the record is put back on the old path whether or not the move back worked (legendary's own record never moved); a missing knownInstalls reads as null so an old caller can only make the delete refuse; Rust's own legendary installs are joined to the caller's list by key and path
+- [Phase 91.2]: 91.2-24: a reinstall of a 32-bit Mac Epic title offers the Windows build again; the install's check ignores a recorded verdict while the sweep skips it
+- [Phase 91.2]: 91.2-25: release/v0.15.4 cut from the CI-proven 1a9c98e22e, not main's local tip; draft v0.15.4 dispatched once (run 48619101560) under the 2026-12-09 pre-approval, first of the two covered dispatches
 
 ### Pending Todos
 
@@ -2352,6 +2482,10 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261207-h4c | downloads in gamepage show fractions of mb, remove 2 decimal places from both % and mb downloaded | 2026-12-07 | f84988cba | — | [261207-h4c-downloads-in-gamepage-show-fractions-of-](./quick/261207-h4c-downloads-in-gamepage-show-fractions-of-/) |
 | 261207-pbv | Remove jest.mock from the two Amazon tests flagged by backend-di-ceilings | 2026-12-07 | 832a80809 | — | [261207-pbv-remove-jest-mock-from-the-two-amazon-tes](./quick/261207-pbv-remove-jest-mock-from-the-two-amazon-tes/) |
 | 261209-u8v | Close T-95.2-06: redaction-gate install_root/vectors.json as a second scan root; raise GOLDEN_FILE_FLOOR 272 to 413 | 2026-12-09 | 7ff3756ba | — | [261209-u8v-close-t-95-2-06-install-root-fixture-red](./quick/261209-u8v-close-t-95-2-06-install-root-fixture-red/) |
+| 261208-h2x | Start gamelib-legendary-cli online by default with an --offline flag; print its log lines on stderr | 2026-12-08 | d01e347c8 | — | [261208-h2x-start-gamelib-legendary-cli-online-by-de](./quick/261208-h2x-start-gamelib-legendary-cli-online-by-de/) |
+| 261208-ntb | gamelib-legendary-cli loads the legendary library before each op; RUNNER_HOST_OPS shared from the crate with a drift test | 2026-12-08 | 4f790b7e1 | — | [261208-ntb-load-the-legendary-library-and-complete-](./quick/261208-ntb-load-the-legendary-library-and-complete-/) |
+| 261209-usd | Record D-54 in 91.2-CONTEXT and action the 5 unclaimed legendary todos | 2026-12-09 | ef7e04d9d | — | [261209-usd-record-d-54-in-91-2-context-and-action-t](./quick/261209-usd-record-d-54-in-91-2-context-and-action-t/) |
+| 261211-9uv | Bridge Stop clears the engine selection; record Phase 87 owed checks 56b-1, 56b-2, 56b-3, 56c-3 | 2026-12-11 | 535ec1466b | — | [261211-9uv-bridge-stop-clears-the-engine-selection-](./quick/261211-9uv-bridge-stop-clears-the-engine-selection-/) |
 
 ## Deferred Items
 
@@ -2550,8 +2684,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-11T03:00:00.000Z
-Stopped at: Phase 96.2 complete, ready to plan Phase 96.3
+Last session: 2026-12-10T19:27:51.747Z
+Stopped at: Completed 91.2-31-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.

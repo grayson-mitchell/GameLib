@@ -151,6 +151,20 @@ impl Rig {
             .collect()
     }
 
+    /// The `adoptionState` events' `steam_running`, in order (the tick's own pid-list reading).
+    fn events_steam_running(&self) -> Vec<Option<bool>> {
+        self.host
+            .records()
+            .into_iter()
+            .filter_map(|r| match r {
+                StreamRecord::State(StateEvent::AdoptionState { steam_running, .. }) => {
+                    Some(steam_running)
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
     fn script_pgrep(&self, outputs: Vec<RunOutput>) {
         self.runner.on(PGREP_MAC, outputs);
     }
@@ -285,6 +299,20 @@ fn helper_unavailable(reason: &str) -> RunOutput {
         Some(2),
         &format!("{{\"result\":\"unavailable\",\"reason\":\"{reason}\"}}\n"),
     )
+}
+
+/// Scripts the `--steam-installapp` call for app 480 with an ok answer and returns its key.
+fn script_install_app_ok(r: &Rig, lib: &Library) -> String {
+    let key = format!(
+        "{} --steam-installapp 480 --library {}",
+        r.helper_path(),
+        lib.steamapps.parent().unwrap().to_string_lossy()
+    );
+    r.runner.on(
+        &key,
+        vec![pgrep(Some(0), "{\"result\":\"ok\",\"folderIndex\":0}\n")],
+    );
+    key
 }
 
 async fn settle() {
@@ -501,7 +529,7 @@ async fn a_placeholder_acf_is_not_adopted_even_when_its_content_differs() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn on_macos_a_recorded_pid_that_is_no_longer_live_reads_adopted() {
+async fn on_macos_a_different_live_steam_reads_adopted_and_a_stopped_steam_does_not() {
     let r = rig(Platform::Darwin).await;
     let lib = library();
     lib.write("480", &handoff_acf("480"));
@@ -514,11 +542,12 @@ async fn on_macos_a_recorded_pid_that_is_no_longer_live_reads_adopted() {
     assert_eq!(reading.evidence.as_deref(), Some("pid"));
     assert_eq!(reading.steam_running, Some(true));
 
-    // Steam is not running at all (pgrep exit 1).
+    // Steam is not running at all (pgrep exit 1): a stopped Steam is no evidence on any OS
+    // (G-90.4-2), so the record survives a quit.
     r.script_pgrep(vec![pgrep(Some(1), "")]);
     let reading = r.watch.read(&args).await;
-    assert!(reading.adopted);
-    assert_eq!(reading.evidence.as_deref(), Some("pid"));
+    assert!(!reading.adopted);
+    assert_eq!(reading.evidence, None);
     assert_eq!(reading.steam_running, Some(false));
 
     // The same pid is still live: nothing changed.
@@ -528,6 +557,62 @@ async fn on_macos_a_recorded_pid_that_is_no_longer_live_reads_adopted() {
     // No recorded pid: a pid is no evidence.
     r.script_pgrep(vec![pgrep(Some(0), "222\n")]);
     assert!(!r.watch.read(&lib.args("480", 0)).await.adopted);
+}
+
+#[tokio::test(start_paused = true)]
+async fn on_macos_a_quit_steam_keeps_the_entry_until_a_different_steam_runs() {
+    // G-90.4-2 decision 1: a normal Steam quit (pgrep exit 1, a definite empty list) must not
+    // clear the pending record. Only a different live Steam reads as adopted.
+    let r = rig(Platform::Darwin).await;
+    let lib = library();
+    lib.write("480", &handoff_acf("480"));
+    r.script_pgrep(vec![
+        pgrep(Some(0), "111\n"),
+        pgrep(Some(1), ""),
+        pgrep(Some(1), ""),
+        pgrep(Some(1), ""),
+        pgrep(Some(0), "222\n"),
+    ]);
+    r.watch.watch(lib.args("480", 111)).unwrap();
+    tick().await;
+    for _ in 0..3 {
+        tick().await;
+        assert_eq!(r.watch.watched_app_ids(), vec!["480".to_string()]);
+        assert!(r.active());
+        assert!(r.events().iter().all(|(_, adopted, _)| !adopted));
+    }
+    tick().await;
+    assert_eq!(r.events().last(), Some(&("480".to_string(), true, None)));
+    assert!(!r.active());
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_adoption_event_says_whether_steam_runs_and_a_quit_alone_is_emitted() {
+    // G-90.4-2: adopted and signedIn do not change on a quit with no helper (macOS) or with a
+    // registry that is not read while Steam is stopped, so steamRunning is what is emitted.
+    let r = rig(Platform::Darwin).await;
+    let lib = library();
+    lib.write("480", &handoff_acf("480"));
+    r.script_pgrep(vec![pgrep(Some(0), "111\n"), pgrep(Some(1), "")]);
+    r.watch.watch(lib.args("480", 111)).unwrap();
+    tick().await;
+    assert_eq!(r.events().last(), Some(&("480".to_string(), false, None)));
+    assert_eq!(r.events_steam_running(), vec![Some(true)]);
+    tick().await;
+    assert_eq!(r.events_steam_running(), vec![Some(true), Some(false)]);
+    assert_eq!(r.events().last(), Some(&("480".to_string(), false, None)));
+
+    let w = rig(Platform::Win32).await;
+    let wlib = library();
+    wlib.write("480", &handoff_acf("480"));
+    w.script_tasklist(&[111]);
+    w.watch.watch(wlib.args("480", 111)).unwrap();
+    tick().await;
+    assert_eq!(w.events_steam_running(), vec![Some(true)]);
+    w.script_tasklist(&[]);
+    tick().await;
+    assert_eq!(w.events_steam_running(), vec![Some(true), Some(false)]);
+    assert_eq!(w.events().last(), Some(&("480".to_string(), false, None)));
 }
 
 #[tokio::test(start_paused = true)]
@@ -829,15 +914,7 @@ async fn on_macos_install_app_fires_once_after_a_seen_sign_in_that_does_not_adop
             helper_ok(1, Some(1026), Some(15)),
         ],
     );
-    let key = format!(
-        "{} --steam-installapp 480 --library {}",
-        r.helper_path(),
-        lib.steamapps.parent().unwrap().to_string_lossy()
-    );
-    r.runner.on(
-        &key,
-        vec![pgrep(Some(0), "{\"result\":\"ok\",\"folderIndex\":0}\n")],
-    );
+    let key = script_install_app_ok(&r, &lib);
     let mut args = lib.args("480", 111);
     args.install_app_fallback = true;
     r.watch.watch(args).unwrap();
@@ -857,6 +934,107 @@ async fn on_macos_install_app_fires_once_after_a_seen_sign_in_that_does_not_adop
     }
     assert_eq!(r.install_app_calls(), vec![key]);
     assert!(r.active(), "the entry is kept");
+}
+
+// G-90.4-5 / WR-02: a Steam quit inside the D-09 delay drops the window and never spends the shot.
+#[tokio::test(start_paused = true)]
+async fn on_macos_install_app_never_fires_for_a_stopped_steam_and_fires_once_after_a_restart() {
+    let r = rig_with_helper(Platform::Darwin).await;
+    let lib = library();
+    lib.write("480", &handoff_acf("480"));
+    r.script_pgrep(vec![pgrep(Some(0), "111\n")]);
+    r.script_helper(
+        "480",
+        vec![
+            helper_ok(0, Some(1), Some(0)),
+            helper_ok(1, Some(1026), Some(15)),
+        ],
+    );
+    let key = script_install_app_ok(&r, &lib);
+    let mut args = lib.args("480", 111);
+    args.install_app_fallback = true;
+    r.watch.watch(args).unwrap();
+
+    r.tick().await; // signed out
+    r.tick().await; // signed in, the window opens
+    assert!(r.install_app_calls().is_empty());
+    assert_eq!(r.helper_calls(), 2);
+
+    // Steam quits inside the delay and stays stopped well past it.
+    r.script_pgrep(vec![pgrep(Some(1), "")]);
+    for _ in 0..4 {
+        r.tick().await;
+        assert!(
+            r.install_app_calls().is_empty(),
+            "no InstallApp for a stopped Steam"
+        );
+        assert_eq!(r.helper_calls(), 2, "no helper run for a stopped Steam");
+        assert!(r.active(), "the entry stays watched");
+    }
+
+    // Steam restarts and signs in without adopting: a new window opens on this tick.
+    r.script_pgrep(vec![pgrep(Some(0), "222\n")]);
+    r.script_helper("480", vec![helper_ok(1, Some(1026), Some(15))]);
+    r.tick().await; // restart sign-in reading
+    assert!(r.install_app_calls().is_empty());
+    r.tick().await; // +5 s
+    assert!(r.install_app_calls().is_empty());
+    r.tick().await; // +10 s: fire
+    assert_eq!(r.install_app_calls(), vec![key.clone()]);
+    for _ in 0..6 {
+        r.tick().await;
+    }
+    assert_eq!(r.install_app_calls(), vec![key], "exactly once");
+    assert!(r.active(), "the entry is kept");
+}
+
+// G-90.4-5 / WR-02: the fallback waits for a definite live Steam, and a helper failure keeps the window.
+#[tokio::test(start_paused = true)]
+async fn on_macos_install_app_waits_for_a_definite_live_steam() {
+    let r = rig_with_helper(Platform::Darwin).await;
+    let lib = library();
+    lib.write("480", &handoff_acf("480"));
+    r.script_pgrep(vec![pgrep(Some(0), "111\n")]);
+    r.script_helper(
+        "480",
+        vec![
+            helper_ok(0, Some(1), Some(0)),
+            helper_ok(1, Some(1026), Some(15)),
+        ],
+    );
+    let key = script_install_app_ok(&r, &lib);
+    let mut args = lib.args("480", 111);
+    args.install_app_fallback = true;
+    r.watch.watch(args).unwrap();
+
+    r.tick().await; // signed out
+    r.tick().await; // signed in, the window opens
+    assert!(r.install_app_calls().is_empty());
+
+    // The pid probe errors (steam_running None) and the helper cannot answer, past the delay.
+    r.script_pgrep(vec![pgrep(Some(2), "")]);
+    r.script_helper(
+        "480",
+        vec![helper_unavailable("method-unverified:BLoggedOn")],
+    );
+    for _ in 0..4 {
+        r.tick().await;
+        assert!(
+            r.install_app_calls().is_empty(),
+            "an inconclusive probe never fires the fallback"
+        );
+        assert!(r.active(), "the entry stays watched");
+    }
+
+    // A definite live Steam returns: the window stayed open, so it fires on this tick.
+    r.script_pgrep(vec![pgrep(Some(0), "111\n")]);
+    r.script_helper("480", vec![helper_ok(1, Some(1026), Some(15))]);
+    r.tick().await;
+    assert_eq!(r.install_app_calls(), vec![key.clone()]);
+    for _ in 0..4 {
+        r.tick().await;
+    }
+    assert_eq!(r.install_app_calls(), vec![key], "exactly once");
 }
 
 #[tokio::test(start_paused = true)]
@@ -1040,6 +1218,126 @@ async fn on_macos_signed_out_is_probed_every_tick_and_a_pid_list_change_re_probe
     assert_eq!(r.helper_calls(), 2, "the pid list changed on this tick");
     r.tick().await;
     assert_eq!(r.helper_calls(), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn on_macos_a_stopped_steam_never_spawns_the_helper() {
+    // G-90.4-2: the watch outlives a Steam quit, so it must not spawn the helper every tick for
+    // a Steam the pid list says is not running.
+    let r = rig_with_helper(Platform::Darwin).await;
+    let lib = library();
+    lib.write("480", &handoff_acf("480"));
+    r.script_pgrep(vec![pgrep(Some(1), "")]);
+    r.script_helper("480", vec![helper_ok(1, Some(1026), None)]);
+    r.watch.watch(lib.args("480", 0)).unwrap();
+    for _ in 0..3 {
+        r.tick().await;
+    }
+    assert_eq!(r.helper_calls(), 0);
+    assert_eq!(r.events(), vec![("480".to_string(), false, None)]);
+    let reading = r.watch.read(&lib.args("480", 0)).await;
+    assert_eq!(r.helper_calls(), 0);
+    assert_eq!(reading.signed_in, None);
+    assert_eq!(reading.helper_state, None);
+    assert_eq!(reading.steam_running, Some(false));
+    // Steam runs again: the pid list changed, so the next tick asks.
+    r.script_pgrep(vec![pgrep(Some(0), "222\n")]);
+    r.tick().await;
+    assert_eq!(r.helper_calls(), 1);
+    assert_eq!(
+        r.events().last(),
+        Some(&("480".to_string(), false, Some(true)))
+    );
+}
+
+/// After the first tick, ticks a signed-in, unchanged Steam until the helper is asked a second
+/// time (the rate limit lets one interval pass).
+async fn tick_to_the_second_helper_probe(r: &Rig) {
+    let ticks_per_interval = ADOPTION_HELPER_SIGNED_IN_MIN_INTERVAL_MS / ADOPTION_TICK_MS;
+    for _ in 1..ticks_per_interval {
+        r.tick().await;
+    }
+    assert_eq!(r.helper_calls(), 1, "still reused");
+    r.tick().await;
+    assert_eq!(r.helper_calls(), 2, "the second probe landed on this tick");
+}
+
+#[tokio::test(start_paused = true)]
+async fn on_macos_a_steam_that_logs_off_and_exits_never_reads_signed_out() {
+    // G-90.4-2 decision 2: between Steam's LogOff and the steam_osx exit the helper reads
+    // BLoggedOn=0. That reading is held one tick; the next tick sees Steam stopped.
+    let r = rig_with_helper(Platform::Darwin).await;
+    let lib = library();
+    lib.write("480", &handoff_acf("480"));
+    r.script_pgrep(vec![pgrep(Some(0), "111\n")]);
+    r.script_helper(
+        "480",
+        vec![
+            helper_ok(1, Some(1026), None),
+            helper_ok(0, Some(1026), None),
+        ],
+    );
+    r.watch.watch(lib.args("480", 111)).unwrap();
+    r.tick().await;
+    assert_eq!(r.events(), vec![("480".to_string(), false, Some(true))]);
+    tick_to_the_second_helper_probe(&r).await;
+    // The helper said signed out on that tick, and nothing new was emitted.
+    assert_eq!(r.events(), vec![("480".to_string(), false, Some(true))]);
+    // Steam exits within the tick.
+    r.script_pgrep(vec![pgrep(Some(1), "")]);
+    r.tick().await;
+    assert_eq!(r.events().last(), Some(&("480".to_string(), false, None)));
+    assert!(r.events().iter().all(|(_, _, s)| *s != Some(false)));
+    assert_eq!(r.watch.watched_app_ids(), vec!["480".to_string()]);
+    assert!(r.active());
+}
+
+#[tokio::test(start_paused = true)]
+async fn on_macos_a_real_sign_out_is_emitted_one_tick_later() {
+    let r = rig_with_helper(Platform::Darwin).await;
+    let lib = library();
+    lib.write("480", &handoff_acf("480"));
+    r.script_pgrep(vec![pgrep(Some(0), "111\n")]);
+    r.script_helper(
+        "480",
+        vec![
+            helper_ok(1, Some(1026), None),
+            helper_ok(0, Some(1026), None),
+        ],
+    );
+    r.watch.watch(lib.args("480", 111)).unwrap();
+    r.tick().await;
+    tick_to_the_second_helper_probe(&r).await;
+    assert_eq!(r.events(), vec![("480".to_string(), false, Some(true))]);
+    // Still running and still signed out on the next tick: now it is emitted.
+    r.tick().await;
+    assert_eq!(
+        r.events(),
+        vec![
+            ("480".to_string(), false, Some(true)),
+            ("480".to_string(), false, Some(false))
+        ]
+    );
+    assert_eq!(r.watch.watched_app_ids(), vec!["480".to_string()]);
+
+    // A held flip that reads signed in again on the next tick emits nothing: the blip is never
+    // shown.
+    let b = rig_with_helper(Platform::Darwin).await;
+    b.script_pgrep(vec![pgrep(Some(0), "111\n")]);
+    b.script_helper(
+        "480",
+        vec![
+            helper_ok(1, Some(1026), None),
+            helper_ok(0, Some(1026), None),
+            helper_ok(1, Some(1026), None),
+        ],
+    );
+    b.watch.watch(lib.args("480", 111)).unwrap();
+    b.tick().await;
+    tick_to_the_second_helper_probe(&b).await;
+    b.tick().await;
+    b.tick().await;
+    assert_eq!(b.events(), vec![("480".to_string(), false, Some(true))]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -1354,7 +1652,36 @@ async fn on_windows_signed_in_follows_active_user_only_while_steam_is_running() 
         r.events().last(),
         Some(&("480".to_string(), false, Some(true)))
     );
+    // G-90.4-2: a signed-in to signed-out flip is held for one tick. A Steam that logs off and
+    // exits within that tick is never emitted as signed out.
     reg.set(Ok(Some(0)));
+    tick().await;
+    assert_eq!(
+        r.events().last(),
+        Some(&("480".to_string(), false, Some(true)))
+    );
+    r.script_tasklist(&[]);
+    tick().await;
+    assert_eq!(r.events().last(), Some(&("480".to_string(), false, None)));
+    assert!(r.events().iter().all(|(_, _, s)| *s != Some(false)));
+    // Back, signed in; a one-tick blip of 0 that reads signed in again emits nothing.
+    r.script_tasklist(&[111]);
+    reg.set(Ok(Some(35_601_368)));
+    tick().await;
+    assert_eq!(
+        r.events().last(),
+        Some(&("480".to_string(), false, Some(true)))
+    );
+    let before = r.events().len();
+    reg.set(Ok(Some(0)));
+    tick().await;
+    reg.set(Ok(Some(35_601_368)));
+    tick().await;
+    assert_eq!(r.events().len(), before);
+    // A real sign-out is emitted one tick later.
+    reg.set(Ok(Some(0)));
+    tick().await;
+    assert_eq!(r.events().len(), before);
     tick().await;
     assert_eq!(
         r.events().last(),
@@ -1395,9 +1722,32 @@ async fn on_linux_signed_in_follows_the_connection_log_only_while_steam_is_runni
         r.events().last(),
         Some(&("480".to_string(), false, Some(true)))
     );
-    r.write_connection_log(
-        "[2026-11-18 09:00:00] [Logged On, 1, 2] x\n[2026-11-18 09:05:00] [Logged Off, 1, 2] x\n",
+    // G-90.4-2: a signed-in to signed-out flip is held for one tick. A Steam that logs off and
+    // exits within that tick is never emitted as signed out.
+    let logged_off =
+        "[2026-11-18 09:00:00] [Logged On, 1, 2] x\n[2026-11-18 09:05:00] [Logged Off, 1, 2] x\n";
+    r.write_connection_log(logged_off);
+    tick().await;
+    assert_eq!(
+        r.events().last(),
+        Some(&("480".to_string(), false, Some(true)))
     );
+    r.script_linux_steam(&[]);
+    tick().await;
+    assert_eq!(r.events().last(), Some(&("480".to_string(), false, None)));
+    assert!(r.events().iter().all(|(_, _, s)| *s != Some(false)));
+    // Back and signed in, then a real sign-out: emitted one tick later.
+    r.script_linux_steam(&[111]);
+    r.write_connection_log("[2026-11-18 09:00:00] [Logged On, 1, 2] x\n");
+    tick().await;
+    assert_eq!(
+        r.events().last(),
+        Some(&("480".to_string(), false, Some(true)))
+    );
+    let before = r.events().len();
+    r.write_connection_log(logged_off);
+    tick().await;
+    assert_eq!(r.events().len(), before);
     tick().await;
     assert_eq!(
         r.events().last(),

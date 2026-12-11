@@ -181,6 +181,27 @@ const EXTRA_ROWS: Omit<Row, 'family' | 'chain'>[] = [
     dotPaths: true,
     flavour: 'store' as const
   })),
+  // 91.2-14 (D-42, D-29 row 5): the four TS `store_cache/legendary_*` stores are deleted with the Epic TypeScript; the Rust
+  // `gamelib-legendary` owner still opens every file (the library, the install info, the games override and the extra-info
+  // cache), so the rows live here with the kinds unchanged. `legendary_store/config` keeps its TS registration
+  // (`legendaryConfigStore`, 92).
+  ...(
+    [
+      ['legendary_gameinfo', 'cache'],
+      ['legendary_games_override', 'cache'],
+      ['legendary_install_info', 'cache'],
+      ['legendary_library', 'user-state']
+    ] as const
+  ).map(([name, kind]) => ({
+    key: `store_cache/${name}`,
+    dir: 'store_cache',
+    name,
+    tsNames: [name],
+    kind,
+    tokenBearing: false,
+    dotPaths: true,
+    flavour: 'store' as const
+  })),
   // 87-37 (D-29 row 5): the TS wine manager mirror is deleted; the Rust `gamelib-wine` manager still owns the
   // `wine-downloader-info` cache (key `wine-releases`) and the renderer's release read resolves it through ts_names,
   // so the row lives here with the cache kind unchanged.

@@ -52,6 +52,24 @@ const LEGENDARYRUST_DIR = 'src/backend/legendaryrust'
 const CHANNEL_PREFIXES = ['RUST_LEGENDARY_'] as const
 const FLOWS_FILE = `${LEGENDARYRUST_DIR}/flows.ts`
 const PROGRESS_FILE = `${LEGENDARYRUST_DIR}/progressFrames.ts`
+const AUTH_FILE = `${LEGENDARYRUST_DIR}/auth.ts`
+const SAVE_FILE = `${LEGENDARYRUST_DIR}/saveShims.ts`
+const CACHE_FILE = `${LEGENDARYRUST_DIR}/cacheShims.ts`
+const MIRROR_FILE =
+  'src/backend/storeManagers/legendary/mirror/LegendaryLibraryMirror.ts'
+const LIBRARY_SHIM_FILE = `${LEGENDARYRUST_DIR}/libraryShims.ts`
+const ROUTER_DIR = 'src/backend/storeManagers/legendary/router'
+const ROUTER_GAME_FILE = `${ROUTER_DIR}/legendaryRouterGame.ts`
+const ROUTER_LIBRARY_FILE = `${ROUTER_DIR}/legendaryRouterLibrary.ts`
+/** The two router files, which import `libraryShims.ts` (the check is per file, so every row of it lists both). */
+const LIBRARY_SHIM_CALLERS = [ROUTER_GAME_FILE, ROUTER_LIBRARY_FILE] as const
+/** The files that import `auth.ts` (the check is per file, so every row of it lists all three): each calls its own shim. */
+const AUTH_CALLERS = [
+  'src/backend/signInProbe/pass.ts',
+  'src/backend/signInProbe/runnerProbes.ts',
+  'src/backend/sidecar/bootstrap.ts',
+  'src/backend/sidecar/runnerAuthFlowRegistration.ts'
+] as const
 
 /** The phases a row may be deleted by: 88 to 99, with the inserted 90.x and 91.1 phases. */
 export const ALLOWED_DELETED_BY: readonly number[] = [
@@ -60,6 +78,18 @@ export const ALLOWED_DELETED_BY: readonly number[] = [
 
 type Shape = 'shim' | 'relocated'
 const SHAPES: readonly Shape[] = ['shim', 'relocated']
+
+/** One `libraryShims.ts` row: 91.2-11, D-42 wave G; the router that calls it goes with `getGame` (98). */
+function libraryShim(name: string, channel: string): ScheduleRow {
+  return {
+    name,
+    file: LIBRARY_SHIM_FILE,
+    shape: 'shim',
+    channel,
+    callers: LIBRARY_SHIM_CALLERS,
+    deletedBy: 98
+  }
+}
 
 interface ScheduleRow {
   /** The exported name. */
@@ -92,7 +122,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_LEGENDARY_INSTALL',
     wiring: [`${PROGRESS_FILE}#registerLegendaryProgressListener`],
-    callers: ['src/backend/storeManagers/legendary/games.ts'],
+    // 91.2-11: the router; 91.2-14 deleted the games.ts that was the other caller.
+    callers: [ROUTER_GAME_FILE],
     deletedBy: 93
   },
   // 91-20, D-12: `LegendaryGame.update`'s one call.
@@ -101,8 +132,133 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     file: FLOWS_FILE,
     shape: 'shim',
     channel: 'RUST_LEGENDARY_UPDATE',
-    callers: ['src/backend/storeManagers/legendary/games.ts'],
+    callers: [ROUTER_GAME_FILE],
     deletedBy: 93
+  },
+  // 91.1-12, D-10, D-25: the `logoutLegendary` handler's one call (the Rust `auth::logout`); the handler notes the sign-out.
+  // Phase 99 deletes it with the sidecar (the native sign-out channel of 91.1 replaces the handler).
+  {
+    name: 'legendaryLogout',
+    file: AUTH_FILE,
+    shape: 'shim',
+    channel: 'RUST_LEGENDARY_LOGOUT',
+    callers: AUTH_CALLERS,
+    deletedBy: 99
+  },
+  // 91.1-12, D-11, D-25: the `login` handler's one call (the Rust `auth::login`); the handler notes the sign-in. Phase 99 deletes it
+  // with the sidecar.
+  {
+    name: 'legendaryLogin',
+    file: AUTH_FILE,
+    shape: 'shim',
+    channel: 'RUST_LEGENDARY_LOGIN',
+    callers: AUTH_CALLERS,
+    deletedBy: 99
+  },
+  // 91.1-12: the boot session probe's run (the Rust `auth::probe`); the TS keeps the outcome bookkeeping and the bound-abort. Phase 99
+  // deletes it with the sidecar.
+  {
+    name: 'legendaryProbe',
+    file: AUTH_FILE,
+    shape: 'shim',
+    channel: 'RUST_LEGENDARY_PROBE',
+    callers: AUTH_CALLERS,
+    deletedBy: 99
+  },
+  // 91.1-12, RESEARCH wave C: the boot user reconcile's Epic half asks Rust whether `user.json` exists instead of reading it. Phase 99
+  // deletes it with the sidecar.
+  {
+    name: 'legendaryIsLoggedIn',
+    file: AUTH_FILE,
+    shape: 'shim',
+    channel: 'RUST_LEGENDARY_IS_LOGGED_IN',
+    callers: AUTH_CALLERS,
+    deletedBy: 99
+  },
+  // 91.2-09, research gap 1: the save-sync dialog's Epic default save path (the Rust `game::save_path::default_save_path`), the one call
+  // `save_sync.ts`'s legendary arm makes. Phase 98 deletes it with the TS save sync.
+  {
+    name: 'legendaryDefaultSavePath',
+    file: SAVE_FILE,
+    shape: 'shim',
+    channel: 'RUST_LEGENDARY_DEFAULT_SAVE_PATH',
+    callers: ['src/backend/save_sync.ts'],
+    deletedBy: 98
+  },
+  // 91.2-10, gap 2: the Epic half of `clearCache` (the version change and the Settings "clear cache" button, `utils.ts`) and the
+  // language change's game-info clear (`appshell/language.ts`). Phase 98 deletes it with the TS stores.
+  {
+    name: 'legendaryClearCache',
+    file: CACHE_FILE,
+    shape: 'shim',
+    channel: 'RUST_LEGENDARY_CLEAR_CACHE',
+    callers: ['src/backend/utils.ts', 'src/backend/appshell/language.ts'],
+    deletedBy: 98
+  },
+  // 91.2-10, gap 2: `startLegendaryCleanup`'s `legendary cleanup`, the one call `utils.ts` makes. The caller check is per file, so
+  // the row lists both importers of `cacheShims.ts` (the language change imports the other shim). Phase 98 deletes it with the TS
+  // runner.
+  {
+    name: 'legendaryCleanup',
+    file: CACHE_FILE,
+    shape: 'shim',
+    channel: 'RUST_LEGENDARY_CLEANUP',
+    callers: ['src/backend/utils.ts', 'src/backend/appshell/language.ts'],
+    deletedBy: 98
+  },
+  // 91.1-17, D-23: the sidecar mirror's boot pull of Rust's Epic library (the Rust `mirror::snapshot`), raced against a 5 s bound
+  // and never awaited at boot. Not a shim shape (the call sits in a `.then` of the race, not a returned typed call), so the row is
+  // `relocated`: scheduled by file, export and callers. 91.2 points the readers at the mirror; Phase 99 deletes it with the sidecar.
+  {
+    name: 'hydrateLegendaryLibraryMirror',
+    file: MIRROR_FILE,
+    shape: 'relocated',
+    channel: 'RUST_LEGENDARY_LIBRARY_SNAPSHOT',
+    callers: [
+      'src/backend/sidecar/bootstrap.ts',
+      'src/backend/sidecar/handlers.ts',
+      'src/backend/storeManagers/legendary/legendaryRuntime.ts'
+    ],
+    deletedBy: 99
+  },
+  // 91.2-11, D-42 wave G: the Epic library ops the thin router calls, one shim per Rust channel. The router goes with `getGame`
+  // (98), so its shims do.
+  libraryShim('legendaryUninstall', 'RUST_LEGENDARY_UNINSTALL'),
+  libraryShim('legendaryForceUninstall', 'RUST_LEGENDARY_FORCE_UNINSTALL'),
+  libraryShim('legendaryRepair', 'RUST_LEGENDARY_REPAIR'),
+  libraryShim('legendaryImport', 'RUST_LEGENDARY_IMPORT'),
+  libraryShim('legendaryMoveInstall', 'RUST_LEGENDARY_MOVE_INSTALL'),
+  libraryShim('legendarySyncSaves', 'RUST_LEGENDARY_SYNC_SAVES'),
+  libraryShim(
+    'legendaryChangeInstallPath',
+    'RUST_LEGENDARY_CHANGE_INSTALL_PATH'
+  ),
+  libraryShim('legendaryGetInstallInfo', 'RUST_LEGENDARY_GET_INSTALL_INFO'),
+  libraryShim('legendaryListUpdateable', 'RUST_LEGENDARY_LIST_UPDATEABLE'),
+  libraryShim('legendaryLaunchOptions', 'RUST_LEGENDARY_LAUNCH_OPTIONS'),
+  libraryShim('legendaryExtraInfo', 'RUST_LEGENDARY_EXTRA_INFO'),
+  libraryShim('legendaryGameInfo', 'RUST_LEGENDARY_GAME_INFO'),
+  libraryShim('legendaryRefresh', 'RUST_LEGENDARY_REFRESH'),
+  libraryShim('legendaryRefreshInstalled', 'RUST_LEGENDARY_REFRESH_INSTALLED'),
+  // 91.2-11, D-42 wave G: the Epic `Game` and `LibraryManager` routers (thin, stateless, over the shims and the mirror). The Game is
+  // built by the library router's `getGame`; the library router is constructed by `createStoreManagers`. They go with `getGame` (98).
+  {
+    name: 'LegendaryRouterGame',
+    file: ROUTER_GAME_FILE,
+    shape: 'relocated',
+    callers: [ROUTER_LIBRARY_FILE],
+    deletedBy: 98
+  },
+  {
+    name: 'LegendaryRouterLibrary',
+    file: ROUTER_LIBRARY_FILE,
+    shape: 'relocated',
+    // 91.2-14: `library.legendary` is typed `LegendaryRouterLibrary` in the service types.
+    callers: [
+      'src/backend/services/types.ts',
+      'src/backend/storeManagers/index.ts'
+    ],
+    deletedBy: 98
   }
 ]
 
@@ -111,11 +267,21 @@ const key = (file: string, name: string): string => `${file}#${name}`
 const inScopeFile = (path: string): boolean =>
   path.startsWith(`${LEGENDARYRUST_DIR}/`)
 
+/** The router classes (91.2-11): scheduled by file and export, found by walking the router directory. */
+const inRouterDir = (path: string): boolean => path.startsWith(`${ROUTER_DIR}/`)
+
 /** `file#name` for every survivor the schedule must list, found in `files`. */
 function discover(files: readonly StrippedFile[]): string[] {
   const found = new Set<string>()
   for (const f of files) {
     if (inScopeFile(f.path) && /\.tsx?$/.test(f.path)) {
+      for (const name of findExportedValues(f.path, f.code)) {
+        found.add(key(f.path, name))
+      }
+    }
+  }
+  for (const f of files) {
+    if (inRouterDir(f.path) && /\.tsx?$/.test(f.path)) {
       for (const name of findExportedValues(f.path, f.code)) {
         found.add(key(f.path, name))
       }
@@ -258,7 +424,7 @@ describe('legendaryShimSchedule', () => {
     })
   })
 
-  it('the two shims and the progress listener are scheduled, deletedBy 93', () => {
+  it('the install and update shims and the progress listener are scheduled for 93, the sign-in shims for 99, the default save path, cache and library shims for 98', () => {
     expect(
       SCHEDULE.filter((r) => r.shape === 'shim').map((r) => [
         r.name,
@@ -266,7 +432,28 @@ describe('legendaryShimSchedule', () => {
       ])
     ).toEqual([
       ['legendaryInstall', 93],
-      ['legendaryUpdate', 93]
+      ['legendaryUpdate', 93],
+      ['legendaryLogout', 99],
+      ['legendaryLogin', 99],
+      ['legendaryProbe', 99],
+      ['legendaryIsLoggedIn', 99],
+      ['legendaryDefaultSavePath', 98],
+      ['legendaryClearCache', 98],
+      ['legendaryCleanup', 98],
+      ['legendaryUninstall', 98],
+      ['legendaryForceUninstall', 98],
+      ['legendaryRepair', 98],
+      ['legendaryImport', 98],
+      ['legendaryMoveInstall', 98],
+      ['legendarySyncSaves', 98],
+      ['legendaryChangeInstallPath', 98],
+      ['legendaryGetInstallInfo', 98],
+      ['legendaryListUpdateable', 98],
+      ['legendaryLaunchOptions', 98],
+      ['legendaryExtraInfo', 98],
+      ['legendaryGameInfo', 98],
+      ['legendaryRefresh', 98],
+      ['legendaryRefreshInstalled', 98]
     ])
     expect(scheduledKeys(SCHEDULE)).toContain(
       key(PROGRESS_FILE, 'registerLegendaryProgressListener')
@@ -340,6 +527,21 @@ describe('legendaryShimSchedule', () => {
 describe('legendaryShimSchedule detector (planted fixtures)', () => {
   const SHIM =
     'export async function f(deps, a) { return deps.requestRustInvoke(RUST_LEGENDARY_X, [{ a }]) }'
+
+  it('finds an unscheduled class exported from the router directory, and not one outside it', () => {
+    const router = planted(
+      `${ROUTER_DIR}/extra.ts`,
+      'export class Extra {}\nexport const x = 1'
+    )
+    const elsewhere = planted(
+      'src/backend/storeManagers/legendary/other.ts',
+      'export class Other {}'
+    )
+    expect(discover([router, elsewhere])).toEqual([
+      key(router.path, 'Extra'),
+      key(router.path, 'x')
+    ])
+  })
 
   const makeTree = (
     files: Record<string, string>

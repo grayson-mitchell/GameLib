@@ -334,7 +334,37 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // Phase 91 plan 19: legendary_install and legendary_update run one legendary install or update to its end, as long as the download
     // takes (the TS install and update they replace had no timeout); ended by the app name's abort id or the shutdown. Not dialog channels.
     'RUST_LEGENDARY_INSTALL',
-    'RUST_LEGENDARY_UPDATE'
+    'RUST_LEGENDARY_UPDATE',
+    // Phase 91.1 plan 12: legendary_logout runs `auth --delete`, the login-window wipe and the credential cleanup to their end (the TS
+    // sign-out it replaces had no timeout); ended by the app shutdown. Not a dialog channel.
+    'RUST_LEGENDARY_LOGOUT',
+    // Phase 91.1 plan 12: legendary_login runs `legendary auth --code` and the account read to their end (the TS sign-in it replaces had no
+    // timeout); ended by the abort id `legendary-login` or the app shutdown. Not a dialog channel. `legendary_probe` and `legendary_is_logged_in`
+    // stay bounded.
+    'RUST_LEGENDARY_LOGIN',
+    // Phase 91.1 plan 23: the six long generic legendary ops (repair, uninstall, move_install, import, sync_saves, change_install_path) each
+    // run a legendary command or a file copy to its end (the TS they replace had no timeout); ended by the app shutdown. Not dialog channels.
+    'RUST_LEGENDARY_REPAIR',
+    'RUST_LEGENDARY_UNINSTALL',
+    'RUST_LEGENDARY_MOVE_INSTALL',
+    'RUST_LEGENDARY_IMPORT',
+    'RUST_LEGENDARY_SYNC_SAVES',
+    'RUST_LEGENDARY_CHANGE_INSTALL_PATH',
+    // Phase 91.1 plan 26 (G-91.1-4, WR-04 of the 91.1 review): the five long read-style legendary ops run `legendary info` up to
+    // four times, the whole account's metadata load, a network update check or up to three sequential fetches, with no timeout in
+    // the TS they replace; the app shutdown ends them. Not dialog channels.
+    'RUST_LEGENDARY_GET_INSTALL_INFO',
+    'RUST_LEGENDARY_LAUNCH_OPTIONS',
+    'RUST_LEGENDARY_REFRESH',
+    'RUST_LEGENDARY_LIST_UPDATEABLE',
+    'RUST_LEGENDARY_EXTRA_INFO',
+    // Phase 91.2 plan 09 (research gap 1): legendary_default_save_path runs `legendary sync-saves --accept-path`, a network call the TS
+    // ran without a timeout; Rust bounds its silence (D-51's idle bound) and the app shutdown ends it. Not a dialog channel.
+    'RUST_LEGENDARY_DEFAULT_SAVE_PATH',
+    // Phase 91.2 plan 10 (research gap 2): legendary_cleanup runs `legendary cleanup`, a runner call the TS ran fire-and-forget with no
+    // timeout; Rust bounds its silence (D-51's idle bound) and the app shutdown ends it. Not a dialog channel. legendary_clear_cache
+    // stays on the generic bound (three store clears).
+    'RUST_LEGENDARY_CLEANUP'
   ]
 
   test('contains exactly the dialog, depot, Rust CM, safety remove, wine runtime download and wine manager channels', () => {

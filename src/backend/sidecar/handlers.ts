@@ -96,10 +96,11 @@ import {
   registerLaunchManagerHooks,
   registerRunnerOutputListener
 } from 'backend/launchrust/runner'
+import { registerLegendaryLibraryMirror } from 'backend/storeManagers/legendary/mirror/LegendaryLibraryMirror'
+import { registerLegendaryMacArchVerdictListener } from 'backend/storeManagers/legendary/mirror/oneWayFrames'
 import { registerLegendaryProgressListener } from 'backend/legendaryrust/progressFrames'
 import { registerShortcutsResolvers } from './shortcutsResolvers'
 import { registerRunnerMiscFlows } from './runnerMiscFlowRegistration'
-import { registerEosOverlayFlows } from './eosOverlayFlowRegistration'
 import { registerStoreEmbedFlows } from './storeEmbedFlowRegistration'
 import { managerDepsFromServices } from '../services/managerDeps'
 import { isCLINoGui } from '../constants/environment'
@@ -440,6 +441,18 @@ export function registerHandlers(deps: {
   // sends `progressUpdate` to the renderer, and this emits `progressUpdate-<appName>` on the backend bus so the install stall
   // watchdog keeps re-arming. Registered once; it creates no timer or handle. Leaves with the watchdog in 93.
   registerLegendaryProgressListener(ipc, deps.services.appRuntime.events)
+  // The Rust Epic library's frame feed (91.1-14, D-23): the read-only `LegendaryLibraryMirror` takes it (91.1-17; it replaced the
+  // validating sink). Read per frame, because the runtime is built at boot after the handlers are registered. Nothing reads the mirror
+  // until 91.2. Registered once; it creates no timer or handle.
+  registerLegendaryLibraryMirror(
+    ipc,
+    () => deps.services.legendaryRuntime.mirror
+  )
+  // 91.2-08, D-48 bits32: Rust's sweep tells the TS prompt queue about a 32-bit Mac Epic title. Built per frame (ManagerDeps is
+  // assembled from services at call time); registered once; it creates no timer or handle.
+  registerLegendaryMacArchVerdictListener(ipc, () =>
+    managerDepsFromServices(deps.services)
+  )
   // Phase 94 (94-22, 86 D-24): the renderer's shortcut handles are answered by Rust; each resolver gathers the
   // game's and the settings' TypeScript-only inputs. The ctrl+q/k/j/l hotkey channel moved unchanged to the app shell
   // (D-27) and goes with the quit path in Phase 98.
@@ -463,16 +476,6 @@ export function registerHandlers(deps: {
     ...toolSlices(deps.services),
     paths: deps.services.paths,
     requestRustInvoke: deps.services.host.requestRustInvoke
-  })
-  // Phase 34.6 Plan 08 (REQ-34.6-01): the EOS overlay channel cluster — no ordering constraint
-  // relative to the other calls above.
-  registerEosOverlayFlows({
-    ipc,
-    appRuntime: deps.services.appRuntime,
-    managers: deps.services.managers,
-    aborts: deps.services.aborts,
-    paths: deps.services.paths,
-    sendFrontendMessage: deps.services.host.sendFrontendMessage
   })
   // Phase 40 Plan 05 (REQ-40-02/REQ-40-05): the in-app store-embed channels, plus installing the
   // rustInvoke-backed store-embed seam (storeEmbed.set) — no ordering constraint relative to

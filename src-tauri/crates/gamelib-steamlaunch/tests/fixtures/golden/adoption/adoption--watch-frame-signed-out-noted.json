@@ -75,7 +75,8 @@
         "payload": {
           "appId": "900200",
           "adopted": false,
-          "signedIn": false
+          "signedIn": false,
+          "steamRunning": true
         }
       },
       "result": {
@@ -94,7 +95,8 @@
         },
         "status": {
           "pending": true,
-          "steamSignedIn": false
+          "steamSignedIn": false,
+          "steamRunning": true
         }
       },
       "rust": [],
@@ -106,7 +108,8 @@
               "appName": "900200",
               "pending": true,
               "steamSignedIn": false,
-              "seq": 1
+              "seq": 1,
+              "steamRunning": true
             }
           ]
         }
@@ -127,7 +130,8 @@
         "payload": {
           "appId": "900200",
           "adopted": false,
-          "signedIn": true
+          "signedIn": true,
+          "steamRunning": true
         }
       },
       "result": {
@@ -146,7 +150,8 @@
         },
         "status": {
           "pending": true,
-          "steamSignedIn": true
+          "steamSignedIn": true,
+          "steamRunning": true
         }
       },
       "rust": [],
@@ -158,7 +163,63 @@
               "appName": "900200",
               "pending": true,
               "steamSignedIn": true,
-              "seq": 2
+              "seq": 2,
+              "steamRunning": true
+            }
+          ]
+        }
+      ],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "kills": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "adoption-frame",
+      "input": {
+        "payload": {
+          "appId": "900200",
+          "adopted": false,
+          "signedIn": null,
+          "steamRunning": false
+        }
+      },
+      "result": {
+        "answer": null,
+        "terminals": [],
+        "record": {
+          "steamPid": 4242,
+          "manifestPath": "<HOME>/Library/Application Support/Steam/steamapps/appmanifest_900200.acf",
+          "baseline": {
+            "mtimeMs": 1795950000000,
+            "content": "\"AppState\"\n{\n\t\"appid\"\t\t\"900200\"\n\t\"StateFlags\"\t\t\"1026\"\n\t\"installdir\"\t\t\"Oracle Game\"\n\t\"buildid\"\t\t\"0\"\n}\n",
+            "stateFlags": 1026,
+            "buildid": "0"
+          },
+          "recordedAt": 1795950000000
+        },
+        "status": {
+          "pending": true,
+          "steamSignedIn": null,
+          "steamRunning": false
+        }
+      },
+      "rust": [],
+      "emits": [
+        {
+          "channel": "steamAdoptionStatusChanged",
+          "args": [
+            {
+              "appName": "900200",
+              "pending": true,
+              "steamSignedIn": null,
+              "steamRunning": false,
+              "seq": 3
             }
           ]
         }

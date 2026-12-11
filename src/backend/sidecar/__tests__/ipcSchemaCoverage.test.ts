@@ -177,7 +177,9 @@ describe('IPC schema coverage (D-15)', () => {
     // registered once the plan's three tasks land).
     // 94-29 (2026-12-07): the floor 125 -> 109; fifteen Humble invokes went native on the `humble` slice and
     // `humbleRunValidation` died (133 -> 118 registered, the same 9-wide scan-miss margin).
-    expect(reg.invoke.size).toBeGreaterThan(109)
+    // 91.1-22 (2026-12-09): the floor 109 -> 95; the Epic sign-in reads, the game overrides, SDL and sync toggle, and the eight EOS overlay
+    // invokes went native on the `legendary` slice (118 -> 104 registered, the same 9-wide scan-miss margin).
+    expect(reg.invoke.size).toBeGreaterThan(95)
     expect(reg.send.size).toBeGreaterThan(40)
     expect(reg.push.size).toBeGreaterThan(30)
   })

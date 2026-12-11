@@ -86,7 +86,11 @@ const SKIP_PATHS = ['src/backend/testUtils']
 // leaving 402.
 // 402 -> 401 at Phase 96.1 plan 96.1-09 (2026-12-10): the plan deleted exactly 1 non-test backend file this walk reads
 // (steam/engine/fallbackBottleCall.ts, the cancellable fallback creation the TS bridge provision used), leaving 401.
-const DEFAULT_MIN_BACKEND_FILES = 401
+// 407 -> 406 at Phase 91.2 plan 91.2-14 (2026-12-10): the Epic TypeScript deletion (about 20 non-test files under storeManagers/legendary and sidecar) left the walk reading 406; the floor tracks the tree that plan shrank.
+// -> 383 at the merge of main into phase/95 (2026-12-11): both sides' deletions apply. Measured on the merged tree: the
+// census walk reads 384 and the 66.1/66.3 nonTestSources walk 383 (91.2-14 deleted more than the 1 its note above
+// counts). The floor tracks the tree the deletions shrank; it is not lowered to turn a run green.
+const DEFAULT_MIN_BACKEND_FILES = 383
 const DEFAULT_MIN_SRC_FILES = 1765
 
 const SECTIONS = ['childProcess', 'jestMock']

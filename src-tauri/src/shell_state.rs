@@ -11,6 +11,8 @@ pub(crate) struct SidecarState {
     /// id -> (channel, one-shot sender the reader thread fulfils when the matching response
     /// arrives). The channel name is retained alongside the sender so an abandoned id can still
     /// be ATTRIBUTED after the fact — see `abandoned` below and F-9 (quick task `260905-omc`).
+    // The inline tuple is what `abandonedInvokeAttribution.test.ts` pins; an alias would hide it.
+    #[allow(clippy::type_complexity)]
     pub(crate) pending: Mutex<HashMap<String, (String, Sender<Result<Value, String>>)>>,
     /// Recently abandoned invokes: `id -> channel`, for ids whose pending entry was removed by a
     /// timeout or a sidecar disconnect. Bounded at `ABANDONED_IDS_CAP`, oldest-dropped.

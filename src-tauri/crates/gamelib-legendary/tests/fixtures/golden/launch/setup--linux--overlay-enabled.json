@@ -1,0 +1,123 @@
+{
+  "case": "setup--linux--overlay-enabled",
+  "op": "setup",
+  "seed": "windows",
+  "platform": "linux",
+  "input": {
+    "call": {
+      "appName": "OracleLaunch"
+    },
+    "gameSettings": {
+      "wineVersion": {
+        "type": "wine",
+        "name": "Wine-Oracle",
+        "bin": "/opt/oracle/wine/bin/wine"
+      },
+      "winePrefix": "<HOME>/prefixes/oracle"
+    },
+    "globalSettings": null,
+    "globalLanguage": null,
+    "launcher": {},
+    "fakeEpicExe": false,
+    "umuInstalled": false,
+    "knownFix": null,
+    "umuId": null,
+    "engineOverlay": null,
+    "cliNoGui": false,
+    "processEnv": {},
+    "runnerThrows": null,
+    "runnerScript": [
+      {
+        "transcript": "eos-info-enabled-yes"
+      }
+    ]
+  },
+  "meta": {
+    "notes": [
+      "Already enabled: the probe runs and nothing else."
+    ]
+  },
+  "answer": null,
+  "launcherCalls": [],
+  "wineCommands": [
+    {
+      "gameSettings": {
+        "wineVersion": {
+          "type": "wine",
+          "name": "Wine-Oracle",
+          "bin": "/opt/oracle/wine/bin/wine"
+        },
+        "winePrefix": "<HOME>/prefixes/oracle"
+      },
+      "commandParts": [
+        "reg",
+        "add",
+        "HKEY_CLASSES_ROOT\\com.epicgames.launcher",
+        "/f"
+      ],
+      "wait": true,
+      "protonVerb": "run"
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "eos-overlay",
+        "info",
+        "--prefix",
+        "<HOME>/prefixes/oracle"
+      ],
+      "runner": {
+        "name": "legendary",
+        "logPrefix": "Legendary",
+        "bin": "<RUNNER_BIN>",
+        "dir": "<RUNNER_DIR>"
+      },
+      "env": {
+        "LEGENDARY_CONFIG_PATH": "<CONFIG>"
+      },
+      "abortId": "98bc04bc842e4906993fd6d6644ffb8d",
+      "logMessagePrefix": "Checking if EOS Overlay is enabled",
+      "logWriters": [],
+      "observes": true
+    }
+  ],
+  "statusUpdates": [
+    {
+      "appName": "OracleLaunch",
+      "runner": "legendary",
+      "status": "redist",
+      "context": "EPIC"
+    }
+  ],
+  "dialogs": [],
+  "logs": [
+    {
+      "level": "debug",
+      "prefix": "Legendary",
+      "text": "Using cached install info"
+    }
+  ],
+  "writerLines": [],
+  "rustInvocations": [],
+  "storeWrites": [],
+  "bus": [
+    {
+      "channel": "gameStatusUpdate",
+      "payload": {
+        "appName": "OracleLaunch",
+        "runner": "legendary",
+        "status": "redist",
+        "context": "EPIC"
+      }
+    }
+  ],
+  "timeline": [
+    "frontend gameStatusUpdate redist",
+    "wine reg add HKEY_CLASSES_ROOT\\com.epicgames.launcher /f",
+    "runner eos-overlay info --prefix <HOME>/prefixes/oracle"
+  ],
+  "abortCalls": [
+    "98bc04bc842e4906993fd6d6644ffb8d"
+  ]
+}

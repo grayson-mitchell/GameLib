@@ -137,11 +137,19 @@ fn is_numeric_app_id(value: &str) -> bool {
 // The per-boot state and narrow ports
 // ---------------------------------------------------------------------------------------------
 
-/// What the TS kept in `steamInstallRuntime.adoption`: the last signed-in reading per appId (D-03) and
-/// the page-status push sequence (D-07, strictly increasing). One per boot.
+/// The last watch reading kept for one app: whether Steam is signed in (D-03) and whether it runs
+/// (G-90.4-2). Each is `None` when the reading could not say.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Reading {
+    signed_in: Option<bool>,
+    steam_running: Option<bool>,
+}
+
+/// What the TS kept in `steamInstallRuntime.adoption`: the last (signedIn, steamRunning) reading per
+/// appId (D-03) and the page-status push sequence (D-07, strictly increasing). One per boot.
 #[derive(Default)]
 pub struct AdoptionState {
-    signed_in: Mutex<HashMap<String, Option<bool>>>,
+    readings: Mutex<HashMap<String, Reading>>,
     push_seq: Mutex<u64>,
 }
 
@@ -153,17 +161,39 @@ impl AdoptionState {
     /// The signed-in note for `app_id`: `None` when none was ever noted, `Some(None)` for a noted
     /// unknown.
     pub fn signed_in(&self, app_id: &str) -> Option<Option<bool>> {
-        locked(&self.signed_in).get(app_id).copied()
+        locked(&self.readings).get(app_id).map(|r| r.signed_in)
     }
 
-    /// Stores a signed-in note.
+    /// Whether Steam ran at the last reading for `app_id`: `None` when nothing is noted or the reading
+    /// could not say.
+    pub fn steam_running(&self, app_id: &str) -> Option<bool> {
+        locked(&self.readings)
+            .get(app_id)
+            .and_then(|r| r.steam_running)
+    }
+
+    /// Stores a signed-in note and leaves whether Steam runs as it was.
     pub fn set_signed_in(&self, app_id: &str, signed_in: Option<bool>) {
-        locked(&self.signed_in).insert(app_id.to_string(), signed_in);
+        locked(&self.readings)
+            .entry(app_id.to_string())
+            .or_default()
+            .signed_in = signed_in;
     }
 
-    /// Drops a signed-in note.
-    pub fn forget_signed_in(&self, app_id: &str) {
-        locked(&self.signed_in).remove(app_id);
+    /// Stores both readings.
+    pub fn set_reading(&self, app_id: &str, signed_in: Option<bool>, steam_running: Option<bool>) {
+        locked(&self.readings).insert(
+            app_id.to_string(),
+            Reading {
+                signed_in,
+                steam_running,
+            },
+        );
+    }
+
+    /// Drops both readings.
+    pub fn forget_reading(&self, app_id: &str) {
+        locked(&self.readings).remove(app_id);
     }
 
     fn next_push_seq(&self) -> u64 {
@@ -224,8 +254,9 @@ fn positive_integer(value: &Value) -> Option<u64> {
 /// A stored pending-adoption record (`PendingAdoptionRecord`), validated.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PendingRecord {
-    /// The Steam client pid that was running when GameLib finished writing the install.
-    pub steam_pid: u64,
+    /// The Steam client pid that was running when GameLib finished writing the install; `None` when Steam
+    /// was not running then (or its probe failed): a pid-less record (G-90.4-2).
+    pub steam_pid: Option<u64>,
     pub manifest_path: String,
     /// The ACF as GameLib wrote it: at least `{mtimeMs, content}`, plus the parsed fields on a record
     /// written here.
@@ -239,7 +270,11 @@ impl PendingRecord {
     /// `{mtimeMs, content}`, as the TS read does.
     pub fn parse(value: &Value) -> Option<PendingRecord> {
         let obj = value.as_object()?;
-        let steam_pid = positive_integer(obj.get("steamPid")?)?;
+        // `steamPid` must be present: null (a pid-less record) or a positive integer.
+        let steam_pid = match obj.get("steamPid")? {
+            Value::Null => None,
+            other => Some(positive_integer(other)?),
+        };
         let manifest_path = obj.get("manifestPath")?.as_str()?.to_string();
         let baseline = obj.get("baseline")?.as_object()?;
         let content = baseline.get("content")?.as_str()?;
@@ -261,7 +296,7 @@ impl PendingRecord {
 
     /// A record to write: GameLib's snapshot of the ACF it wrote, taken now.
     pub fn candidate(
-        steam_pid: u64,
+        steam_pid: Option<u64>,
         manifest_path: &str,
         baseline: &AcfSnapshot,
         recorded_at_ms: u64,
@@ -292,14 +327,16 @@ impl PendingRecord {
         })
     }
 
-    /// `adoptionWatchArgs`: the watch and read op argument for this record.
+    /// `adoptionWatchArgs`: the watch and read op argument for this record. A pid-less record sends
+    /// `steamPid: 0`, the watch's "no recorded pid", so its pid rule is off (the content_log rescan, helper
+    /// bit 4 and an ACF rewrite still clear it).
     pub fn watch_args(&self, app_id: &str, install_app_fallback: bool) -> Value {
         json!({
             "appId": app_id,
             "manifestPath": self.manifest_path,
             "baselineContent": self.baseline_content(),
             "recordedAtMs": self.recorded_at,
-            "steamPid": self.steam_pid,
+            "steamPid": self.steam_pid.unwrap_or(0),
             "installAppFallback": install_app_fallback,
         })
     }
@@ -475,8 +512,13 @@ pub enum PlayDecision {
 
 /// `decidePlayAdoption`. The reading decides when there is one (adopted or Steam not running clears, a
 /// signed-out Steam opens Steam, anything else restarts). With none (D-10): Steam not running clears; on
-/// macOS a different Steam pid clears; an unreadable ACF is unknown; an ACF Steam rewrote clears; else
-/// restart.
+/// macOS a Steam that is not the recorded one clears (every live Steam, for a pid-less record); an
+/// unreadable ACF is unknown; an ACF Steam rewrote clears; else restart.
+///
+/// A stopped Steam answers `ClearAndLaunch` because Play's launch URL starts Steam, and a starting Steam
+/// loads the install folder: the rule by which Restart Steam now's stopped branch
+/// ([`start_steam_for_pending_record`]) clears the record when it starts Steam. A quit keeps the record
+/// (G-90.4-2); it is an action that starts Steam that clears it, not "a stopped Steam means no record".
 pub fn decide_play_adoption(
     record: Option<&PendingRecord>,
     platform: &str,
@@ -499,7 +541,7 @@ pub fn decide_play_adoption(
     let Some(pid) = current_pid else {
         return PlayDecision::ClearAndLaunch;
     };
-    if platform == "darwin" && pid != record.steam_pid {
+    if platform == "darwin" && record.steam_pid != Some(pid) {
         return PlayDecision::ClearAndLaunch;
     }
     if current_acf.is_some_and(|a| a.read_failed) {
@@ -725,21 +767,29 @@ fn open_in_background(ctx: &LaunchCtx, url: &str) {
 // The page status
 // ---------------------------------------------------------------------------------------------
 
-/// `SteamAdoptionStatus`: whether a valid record is pending, and the last signed-in reading (D-03).
+/// `SteamAdoptionStatus`: whether a valid record is pending, the last signed-in reading (D-03) and the
+/// last reading of whether Steam runs (G-90.4-2; `Some(false)` only when a watch or install-end reading
+/// said it does not).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AdoptionStatus {
     pub pending: bool,
     pub steam_signed_in: Option<bool>,
+    pub steam_running: Option<bool>,
 }
 
 impl AdoptionStatus {
     pub const NOT_PENDING: AdoptionStatus = AdoptionStatus {
         pending: false,
         steam_signed_in: None,
+        steam_running: None,
     };
 
     pub fn to_json(self) -> Value {
-        json!({ "pending": self.pending, "steamSignedIn": self.steam_signed_in })
+        json!({
+            "pending": self.pending,
+            "steamSignedIn": self.steam_signed_in,
+            "steamRunning": self.steam_running,
+        })
     }
 }
 
@@ -747,6 +797,7 @@ fn status_of(ctx: &LaunchCtx, host: &AdoptionHost, app_id: &str) -> AdoptionStat
     AdoptionStatus {
         pending: read_pending(ctx, app_id).is_some(),
         steam_signed_in: host.state.signed_in(app_id).flatten(),
+        steam_running: host.state.steam_running(app_id),
     }
 }
 
@@ -759,7 +810,7 @@ pub fn adoption_status(ctx: &LaunchCtx, host: &AdoptionHost, app_id: &str) -> Ad
 }
 
 /// `pushSteamAdoptionStatus` (D-07): the page status once, with a strictly increasing seq. Called after
-/// every record write and clear and every signed-in change.
+/// every record write and clear and every signed-in or Steam-running change.
 pub fn push_status(ctx: &LaunchCtx, host: &AdoptionHost, app_id: &str) {
     let status = status_of(ctx, host, app_id);
     let seq = host.state.next_push_seq();
@@ -769,14 +820,22 @@ pub fn push_status(ctx: &LaunchCtx, host: &AdoptionHost, app_id: &str) {
             "appName": app_id,
             "pending": status.pending,
             "steamSignedIn": status.steam_signed_in,
+            "steamRunning": status.steam_running,
             "seq": seq,
         }]),
     );
 }
 
-/// `noteAdoptionSignedIn` (D-03): stores the reading and pushes the page status once.
-pub fn note_signed_in(ctx: &LaunchCtx, host: &AdoptionHost, app_id: &str, signed_in: Option<bool>) {
-    host.state.set_signed_in(app_id, signed_in);
+/// `noteAdoptionSignedIn` (D-03, G-90.4-2): stores both readings (signed in, Steam running) and pushes
+/// the page status once.
+pub fn note_reading(
+    ctx: &LaunchCtx,
+    host: &AdoptionHost,
+    app_id: &str,
+    signed_in: Option<bool>,
+    steam_running: Option<bool>,
+) {
+    host.state.set_reading(app_id, signed_in, steam_running);
     push_status(ctx, host, app_id);
 }
 
@@ -797,8 +856,9 @@ pub enum ClearCause {
     ManifestGoneAtBoot,
     /// Restart Steam now relaunched Steam ([`restart_now`]).
     RestartNowRelaunched,
-    /// Play's decision cleared the record: Steam adopted it, or is not running, or is a new Steam, or
-    /// rewrote the ACF ([`play_gate`]).
+    /// Play's decision cleared the record: Steam adopted it, or is not running (the launch starts Steam,
+    /// which loads the install), or is a Steam other than the recorded one, or rewrote the ACF
+    /// ([`play_gate`]).
     PlayFoundAdopted,
     /// Play restarted Steam and relaunched the game ([`play_gate`]).
     PlayRelaunched,
@@ -806,9 +866,6 @@ pub enum ClearCause {
     InstallAppAdopted,
     /// Steam had already adopted the install at install end ([`adoption_tail`]).
     AdoptedAtInstallEnd,
-    /// Steam was not running (or its probe failed) at install end, so a stale record is dropped
-    /// ([`adoption_tail`]).
-    SteamNotRunningAtInstallEnd,
 }
 
 impl ClearCause {
@@ -821,7 +878,6 @@ impl ClearCause {
             ClearCause::PlayRelaunched => "play-relaunched",
             ClearCause::InstallAppAdopted => "installapp-adopted",
             ClearCause::AdoptedAtInstallEnd => "adopted-at-install-end",
-            ClearCause::SteamNotRunningAtInstallEnd => "steam-not-running-at-install-end",
         }
     }
 }
@@ -836,7 +892,7 @@ pub fn clear_and_push(ctx: &LaunchCtx, host: &AdoptionHost, app_id: &str, cause:
         cause.as_str()
     );
     clear_record(ctx, app_id);
-    host.state.forget_signed_in(app_id);
+    host.state.forget_reading(app_id);
     push_status(ctx, host, app_id);
 }
 
@@ -880,8 +936,9 @@ fn watch_record(ctx: &LaunchCtx, app_id: &str, record: &PendingRecord) -> bool {
 
 /// `recordAndWatchPendingAdoption`: writes the record, pushes the page status, then registers it with the
 /// steampoll adoption watch (in process). `reading` (the one-shot reading the caller took) seeds the
-/// signed-in note before the push, so the page never shows the restart variant for a signed-out Steam
-/// while the watch's first reading is in flight. The record stays when the watch refuses. Its event comes
+/// signed-in and Steam-running notes before the push, so the page never shows the restart variant for a
+/// signed-out Steam, and the first push already knows whether Steam runs, while the watch's first reading
+/// is in flight. The record stays when the watch refuses. Its event comes
 /// back through [`on_adoption_state`].
 pub fn watch_pending(
     ctx: &LaunchCtx,
@@ -892,7 +949,8 @@ pub fn watch_pending(
 ) {
     let _work = ctx.register("steam-adoption-watch");
     if let Some(reading) = reading {
-        host.state.set_signed_in(app_id, reading.signed_in);
+        host.state
+            .set_reading(app_id, reading.signed_in, reading.steam_running);
     }
     if let Err(e) = ctx.store.record_pending_adoption(app_id, record.to_json()) {
         log::warn!("[Steam] could not record pending adoption for {app_id}: {e}");
@@ -901,17 +959,18 @@ pub fn watch_pending(
     watch_record(ctx, app_id, record);
 }
 
-/// The adoption watch's event (`steamAdoptionState`, `{appId, adopted, signedIn}`), handled in process as
-/// `registerSteamAdoptionStateListener` did: a payload that is not exactly that shape is dropped; adopted
-/// clears the record and pushes the page status (no unwatch: the poll crate removed its own entry as it
-/// emitted adopted, and only for its own version, so a second unwatch from here could drop a replacement
-/// watch for the same app; the recorded TypeScript sent one anyway); otherwise the signed-in reading is
-/// noted and the page status pushed.
+/// The adoption watch's event (`steamAdoptionState`, `{appId, adopted, signedIn, steamRunning}`), handled
+/// in process as `registerSteamAdoptionStateListener` did: a payload that is not exactly those four
+/// members (`signedIn` and `steamRunning` a boolean or null) is dropped, the old three-member frame
+/// included; adopted clears the record and pushes the page status (no unwatch: the poll crate removed its
+/// own entry as it emitted adopted, and only for its own version, so a second unwatch from here could
+/// drop a replacement watch for the same app; the recorded TypeScript sent one anyway); otherwise both
+/// readings are noted and the page status pushed.
 pub fn on_adoption_state(ctx: &LaunchCtx, host: &AdoptionHost, payload: &Value) {
     let Some(obj) = payload.as_object() else {
         return;
     };
-    if obj.len() != 3 {
+    if obj.len() != 4 {
         return;
     }
     let Some(app_id) = obj.get("appId").and_then(Value::as_str) else {
@@ -928,11 +987,16 @@ pub fn on_adoption_state(ctx: &LaunchCtx, host: &AdoptionHost, payload: &Value) 
         Some(Value::Bool(b)) => Some(*b),
         _ => return,
     };
+    let steam_running = match obj.get("steamRunning") {
+        Some(Value::Null) => None,
+        Some(Value::Bool(b)) => Some(*b),
+        _ => return,
+    };
     if adopted {
         clear_and_push(ctx, host, app_id, ClearCause::AdoptedByWatch);
         log::info!("steamAdoptionState appId={app_id} adopted");
     } else {
-        note_signed_in(ctx, host, app_id, signed_in);
+        note_reading(ctx, host, app_id, signed_in, steam_running);
     }
 }
 
@@ -1018,7 +1082,7 @@ fn migrate_one_hold(
         return HoldMigration::Unevaluated;
     }
     let candidate = PendingRecord {
-        steam_pid: *steam_pid,
+        steam_pid: Some(*steam_pid),
         manifest_path,
         baseline: snapshot.to_json(),
         recorded_at: recorded_at.clone(),
@@ -1344,7 +1408,9 @@ fn start_steam_for_waiting_install(ctx: &LaunchCtx, app_id: &str) -> RestartResu
 }
 
 /// Steam is not running and a pending record is stored (Restart Steam now): the same refusals in the same
-/// order, then the relaunch alone. A quit URL sent to a stopped Steam can start it only to quit it, and the
+/// order, then the relaunch alone. A pending record survives a Steam quit on every OS (G-90.4-2), and the
+/// install end records one with Steam stopped, so this branch is the normal path after a quit, not a race
+/// guard. Starting Steam is what adopts, so the record clears on the relaunch. A quit URL sent to a stopped Steam can start it only to quit it, and the
 /// wait would find nothing to wait for. Sends the two statuses `restart_steam` sends with `statuses = true`,
 /// because Steam launches skip the launch callback and nothing else ever sends `done`.
 fn start_steam_for_pending_record(ctx: &LaunchCtx, app_id: &str) -> RestartResult {
@@ -1489,7 +1555,8 @@ fn run_waiting_edge_restart(
 /// `runRestartNow` (D-02): only a relaunch clears the record; a refusal shows the notice (without the
 /// launch-without-Steam action) and keeps it. The press probes whether Steam runs before anything else,
 /// like the 1026-edge press: a quit URL sent to a stopped Steam can start it only to quit it, so a stopped
-/// Steam is started directly. A probe that fails is said once and read as running, the quit wait's rule.
+/// Steam is started directly (the normal path after a quit: a pending record survives a Steam quit,
+/// G-90.4-2). A probe that fails is said once and read as running, the quit wait's rule.
 fn run_restart_now(ctx: &LaunchCtx, host: &AdoptionHost, app_id: &str) -> RestartNowOutcome {
     if read_pending(ctx, app_id).is_none() {
         return run_waiting_edge_restart(ctx, host, app_id);
@@ -1737,12 +1804,15 @@ fn install_app_ok(reply: &Result<Value, String>) -> Result<(), String> {
 /// `adoptionTail` (Phase 81 D-14): after GameLib's own native depot download finished with a manifest.
 /// With Steam running, the macOS InstallApp setting first asks Steam to adopt the install directly; a
 /// non-ok outcome falls through. Then the one-shot reading: adopted writes no record, otherwise the
-/// record is written and watched (the only place one is written). With Steam not running, any stale
-/// record is dropped (the next Steam start adopts it). Each of those clears unwatches and pushes the page
-/// status only when a record is stored ([`clear_if_recorded`]): this tail is the only writer of records,
-/// so no record means no watch to drop (a watch left behind by a failed record write in [`watch_pending`]
-/// is logged there and tolerated by [`on_adoption_state`]). Answers whether Steam owns the install now:
-/// the install route starts its poll with `isNativeHandoff = !adopted`.
+/// record is written and watched (the only place one is written), whether Steam runs or not. A pending
+/// record survives a Steam quit (G-90.4-2), so an install that finishes with Steam stopped is one Steam has
+/// not loaded either: the record is pid-less ([`PendingRecord::steam_pid`] `None`), the reading seeds
+/// `steamRunning` false for the page's stopped-Steam note, and the write replaces any stored value. Only
+/// an action that starts Steam (Play, Restart Steam now) or real evidence clears it. The clears here
+/// unwatch and push the page status only when a record is stored ([`clear_if_recorded`]): this tail is the
+/// only writer of records, so no record means no watch to drop (a watch left behind by a failed record
+/// write in [`watch_pending`] is logged there and tolerated by [`on_adoption_state`]). Answers whether
+/// Steam owns the install now: the install route starts its poll with `isNativeHandoff = !adopted`.
 pub fn adoption_tail(
     ctx: &LaunchCtx,
     host: &AdoptionHost,
@@ -1778,7 +1848,7 @@ pub fn adoption_tail(
     }
     if steam_adopted {
         // Steam already knows the install; nothing to record (Phase 81 D-11).
-    } else if let Some(pid) = pid {
+    } else {
         match read_acf_snapshot(ctx, host, manifest_path) {
             Some(baseline) => {
                 let candidate =
@@ -1799,8 +1869,12 @@ pub fn adoption_tail(
                     );
                 } else {
                     watch_pending(ctx, host, app_id, &candidate, reading.as_ref());
+                    let running = match pid {
+                        Some(pid) => format!("Steam pid {pid}"),
+                        None => "Steam not running".to_string(),
+                    };
                     log::info!(
-                        "SteamGame: recorded pending Steam adoption for {app_id} (Steam pid {pid})"
+                        "SteamGame: recorded pending Steam adoption for {app_id} ({running})"
                     );
                 }
             }
@@ -1808,8 +1882,6 @@ pub fn adoption_tail(
                 "SteamGame: no manifest at the handoff path; not recording pending adoption for {app_id}"
             ),
         }
-    } else {
-        clear_if_recorded(ctx, host, app_id, ClearCause::SteamNotRunningAtInstallEnd);
     }
     steam_adopted
 }
@@ -1895,7 +1967,7 @@ pub fn uninstall_native(
     let (result, clear) = parse_exec_reply(ctx.install.uninstall_native(Value::Object(args)));
     if clear {
         clear_record(ctx, app_id);
-        host.state.forget_signed_in(app_id);
+        host.state.forget_reading(app_id);
         push_status(ctx, host, app_id);
     }
     result
@@ -1906,7 +1978,9 @@ pub fn uninstall_native(
 /// or `open-steam`, the native ACF reads `installed` with an install path, and the record's manifest is
 /// the one next to that install. Anything else answers `None`: the route delegates as before.
 /// `roots` are the native poll roots; `removal_inputs` builds the rest of the terminal's inputs, asked
-/// only when removing.
+/// only when removing. With Steam stopped the decision is `ClearAndLaunch`, so the uninstall delegates to
+/// `steam://uninstall`, which starts Steam (and Steam loads the install first); a record that survived a
+/// quit does not change that.
 pub fn uninstall_unadopted(
     ctx: &LaunchCtx,
     host: &AdoptionHost,
@@ -1986,6 +2060,17 @@ mod tests {
         .expect("a valid record")
     }
 
+    /// A record written with Steam stopped: no Steam pid (G-90.4-2).
+    fn pidless_record() -> PendingRecord {
+        PendingRecord::parse(&json!({
+            "steamPid": null,
+            "manifestPath": "/x/steamapps/appmanifest_900200.acf",
+            "baseline": { "mtimeMs": 1000, "content": ACF, "stateFlags": 1026, "buildid": "0" },
+            "recordedAt": 5,
+        }))
+        .expect("a valid pid-less record")
+    }
+
     fn snapshot(content: &str, mtime_ms: u64, flags: Option<u32>, buildid: &str) -> AcfSnapshot {
         AcfSnapshot {
             mtime_ms,
@@ -2005,9 +2090,31 @@ mod tests {
     }
 
     #[test]
+    fn adoption_state_keeps_both_readings_and_forgets_them_together() {
+        let state = AdoptionState::new();
+        assert_eq!(state.signed_in("900200"), None);
+        assert_eq!(state.steam_running("900200"), None);
+        state.set_reading("900200", Some(true), Some(false));
+        assert_eq!(state.signed_in("900200"), Some(Some(true)));
+        assert_eq!(state.steam_running("900200"), Some(false));
+        // A signed-in note alone leaves whether Steam runs as it was.
+        state.set_signed_in("900200", None);
+        assert_eq!(state.signed_in("900200"), Some(None));
+        assert_eq!(state.steam_running("900200"), Some(false));
+        // Another app's reading is its own.
+        state.set_reading("1", None, None);
+        assert_eq!(state.steam_running("1"), None);
+        assert_eq!(state.steam_running("900200"), Some(false));
+        state.forget_reading("900200");
+        assert_eq!(state.signed_in("900200"), None);
+        assert_eq!(state.steam_running("900200"), None);
+        assert_eq!(state.signed_in("1"), Some(None));
+    }
+
+    #[test]
     fn adoption_record_validation_matches_parse_pending_adoption() {
         let r = record();
-        assert_eq!(r.steam_pid, 4242);
+        assert_eq!(r.steam_pid, Some(4242));
         // The read keeps only the baseline's mtime and text.
         assert_eq!(r.baseline, json!({ "mtimeMs": 1000, "content": ACF }));
         assert_eq!(r.recorded_at, json!(5));
@@ -2026,8 +2133,21 @@ mod tests {
             "steamPid": 7.0, "manifestPath": "/m", "baseline": { "mtimeMs": 1, "content": "" }
         }))
         .expect("an integral float pid is an integer");
-        assert_eq!(no_time.steam_pid, 7);
+        assert_eq!(no_time.steam_pid, Some(7));
         assert_eq!(no_time.recorded_at, json!(0));
+        // G-90.4-2: a pid-less record (Steam was not running at install end) is valid; null round-trips.
+        let baseline = json!({ "mtimeMs": 1, "content": "" });
+        let pidless = PendingRecord::parse(&json!({
+            "steamPid": null, "manifestPath": "/m", "baseline": baseline
+        }))
+        .expect("a null pid is a pid-less record");
+        assert_eq!(pidless.steam_pid, None);
+        assert_eq!(pidless.to_json()["steamPid"], Value::Null);
+        assert_eq!(pidless.watch_args("1", false)["steamPid"], json!(0));
+        // An absent member is still rejected.
+        assert!(
+            PendingRecord::parse(&json!({ "manifestPath": "/m", "baseline": baseline })).is_none()
+        );
     }
 
     #[test]
@@ -2132,6 +2252,25 @@ mod tests {
             PlayDecision::ClearAndLaunch
         );
         assert_eq!(d(None, Some(4242), None, "darwin"), PlayDecision::Restart);
+    }
+
+    #[test]
+    fn adoption_play_decision_for_a_pid_less_record_clears_when_steam_starts_or_differs() {
+        let r = pidless_record();
+        let d = |reading: Option<&AdoptionReading>, pid, platform| {
+            decide_play_adoption(Some(&r), platform, reading, pid, None)
+        };
+        // No reading, a live Steam on macOS: any live Steam is not the (absent) recorded one.
+        assert_eq!(d(None, Some(5151), "darwin"), PlayDecision::ClearAndLaunch);
+        // No reading, no live Steam: the launch starts Steam, which loads the install folder.
+        assert_eq!(d(None, None, "darwin"), PlayDecision::ClearAndLaunch);
+        // Off macOS a pid is not evidence either way.
+        assert_eq!(d(None, Some(5151), "linux"), PlayDecision::Restart);
+        // A reading that says Steam is stopped: the launch starts Steam.
+        assert_eq!(
+            d(Some(&reading(false, None, Some(false))), None, "darwin"),
+            PlayDecision::ClearAndLaunch
+        );
     }
 
     #[test]

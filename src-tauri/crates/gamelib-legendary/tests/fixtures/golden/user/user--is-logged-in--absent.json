@@ -1,0 +1,27 @@
+{
+  "case": "user--is-logged-in--absent",
+  "flow": "is-logged-in",
+  "platform": "mac",
+  "input": {
+    "exchangeCode": null,
+    "userJson": null,
+    "abortId": null,
+    "runnerScript": []
+  },
+  "answer": false,
+  "threw": null,
+  "timeline": [],
+  "runnerCalls": [],
+  "logs": [],
+  "storeCalls": [],
+  "signIn": [],
+  "after": {
+    "userInfo": {
+      "account_id": "oracle-account-id",
+      "displayName": "Oracle Player",
+      "user": "oracle-seeded-user"
+    },
+    "expiredPresent": true,
+    "userJsonPresent": false
+  }
+}

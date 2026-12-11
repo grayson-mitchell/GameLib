@@ -1,0 +1,134 @@
+{
+  "case": "logout--mac--seam-missing",
+  "platform": "mac",
+  "input": {
+    "userAgentFallback": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) GameLib/1.0.0 Chrome/130.0.6723.0 Electron/33.0.0 Safari/537.36",
+    "seam": {
+      "seamMissing": true
+    },
+    "authDelete": "ok",
+    "runnerScript": [
+      {
+        "argv": [
+          "auth",
+          "--delete"
+        ],
+        "fragment": "recorded",
+        "transcript": "auth-delete"
+      },
+      {
+        "argv": [
+          "cleanup"
+        ],
+        "fragment": "recorded",
+        "transcript": "cleanup"
+      }
+    ]
+  },
+  "runs": [
+    {
+      "run": 1,
+      "threw": "Error: getLoginWindowSeamOrThrow(): no login-window seam is installed. registerLoginWindowSeam() (src/backend/sidecar/loginSeamRegistration.ts) installs the seam at sidecar startup -- reaching this accessor before that has run is a wiring bug, not a supported state.",
+      "userJson": {
+        "before": true,
+        "after": false
+      },
+      "timeline": [
+        "runner auth --delete",
+        "seam.getOrThrow",
+        "seam.getOrThrow",
+        "store.configStore.delete userInfo",
+        "rust info_wiki_cache_clear",
+        "store.installStore.clear",
+        "store.libraryStore.clear",
+        "store.gameInfoStore.clear",
+        "runner cleanup",
+        "store.legendaryConfigStore.delete expired",
+        "signIn.noteSignedOut legendary"
+      ],
+      "runnerCalls": [
+        {
+          "commandParts": [
+            "auth",
+            "--delete"
+          ],
+          "runner": {
+            "name": "legendary",
+            "logPrefix": "Legendary",
+            "bin": "<RUNNER_BIN>",
+            "dir": "<RUNNER_DIR>"
+          },
+          "env": {
+            "LEGENDARY_CONFIG_PATH": "<CONFIG>"
+          },
+          "abortId": "legendary-logout",
+          "logMessagePrefix": "Logging out",
+          "logWriters": [],
+          "observes": false
+        },
+        {
+          "commandParts": [
+            "cleanup"
+          ],
+          "runner": {
+            "name": "legendary",
+            "logPrefix": "Legendary",
+            "bin": "<RUNNER_BIN>",
+            "dir": "<RUNNER_DIR>"
+          },
+          "env": {
+            "LEGENDARY_CONFIG_PATH": "<CONFIG>"
+          },
+          "abortId": "legandary-cleanup",
+          "logMessagePrefix": null,
+          "logWriters": [],
+          "observes": false
+        }
+      ],
+      "seamCalls": [
+        {
+          "op": "getOrThrow",
+          "installed": false
+        },
+        {
+          "op": "getOrThrow",
+          "installed": false
+        }
+      ],
+      "logs": [
+        {
+          "level": "warning",
+          "prefix": "Legendary",
+          "text": "Legendary logout cookie-clear step clearEpicStorage failed (continuing): Error: getLoginWindowSeamOrThrow(): no login-window seam is installed. registerLoginWindowSeam() (src/backend/sidecar/loginSeamRegistration.ts) installs the seam at sidecar startup -- reaching this accessor before that has run is a wiring bug, not a supported state."
+        },
+        {
+          "level": "error",
+          "prefix": "Legendary",
+          "text": "Legendary logout step clearEpicCookies FAILED (logout will report failure): Error: getLoginWindowSeamOrThrow(): no login-window seam is installed. registerLoginWindowSeam() (src/backend/sidecar/loginSeamRegistration.ts) installs the seam at sidecar startup -- reaching this accessor before that has run is a wiring bug, not a supported state."
+        }
+      ],
+      "store": {
+        "userInfoDeleted": true,
+        "expiredDeleted": true,
+        "cachesCleared": true,
+        "userInfoPresent": false,
+        "expiredPresent": false,
+        "cacheEntries": 0
+      },
+      "signIn": [
+        {
+          "call": "noteSignedOut",
+          "store": "legendary"
+        }
+      ],
+      "rustInvocations": [
+        [
+          "info_wiki_cache_clear",
+          [
+            {}
+          ]
+        ]
+      ]
+    }
+  ]
+}

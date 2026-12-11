@@ -2,7 +2,7 @@ import { useContext, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Menu, MenuItem } from '@mui/material'
 import { hasCapability, isStore } from 'common/storeCapabilities'
-import type { GameInfo, SyncType } from 'common/types'
+import type { GameInfo, SyncDirection } from 'common/types'
 import InfoIcon from 'frontend/components/UI/InfoIcon'
 import useSetting from 'frontend/hooks/useSetting'
 import { syncSaves } from 'frontend/helpers'
@@ -49,7 +49,7 @@ const CloudSavesSync = ({ gameInfo, gates }: Props) => {
   const [gogSaves] = useSetting('gogSaves', [])
 
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null)
-  const [lastSyncType, setLastSyncType] = useState<SyncType | null>(null)
+  const [lastSyncType, setLastSyncType] = useState<SyncDirection | null>(null)
 
   if (!gameSettings) return null
   if (!gameInfo.is_installed) return null
@@ -98,7 +98,7 @@ const CloudSavesSync = ({ gameInfo, gates }: Props) => {
 
   const closeMenu = () => setAnchorEl(null)
 
-  const runSync = (syncType: SyncType) => {
+  const runSync = (syncType: SyncDirection) => {
     setLastSyncType(syncType)
     return syncRow.run(() =>
       executeCloudSync({
@@ -112,13 +112,13 @@ const CloudSavesSync = ({ gameInfo, gates }: Props) => {
     )
   }
 
-  const handleSync = (syncType: SyncType) => {
+  const handleSync = (syncType: SyncDirection) => {
     closeMenu()
     if (needsForceConfirm(syncType)) {
       showDialogModal({
         title: tGamepage('box.warning.title', 'Warning'),
         message:
-          (syncType as string) === '--force-upload'
+          syncType === '--force-upload'
             ? tGamepage(
                 'box.sync.force_upload_warning',
                 'Cloud saves will be overwritten. Do you want to proceed?'
@@ -153,7 +153,7 @@ const CloudSavesSync = ({ gameInfo, gates }: Props) => {
     }
   }
 
-  const syncCommands = [
+  const syncCommands: { name: string; value: SyncDirection }[] = [
     { name: tCommon('setting.manualsync.download'), value: '--skip-upload' },
     { name: tCommon('setting.manualsync.upload'), value: '--skip-download' },
     {
@@ -242,7 +242,7 @@ const CloudSavesSync = ({ gameInfo, gates }: Props) => {
           <MenuItem
             key={command.value}
             divider={command.value === '--skip-download'}
-            onClick={() => handleSync(command.value as SyncType)}
+            onClick={() => handleSync(command.value)}
             disabled={pathMissing || isSyncing}
           >
             {command.name}

@@ -2,27 +2,38 @@
 //!
 //! The install of an Epic title runs `legendary install` under the app name's abort id, observed (so the progress
 //! parser sees every chunk and the run is never joined to an identical one, Pitfall 14), with the per-game `install`
-//! log writer. A run that printed `MemoryError:` and still exited 0 is run once more with `--max-shared-memory 5000`
-//! and no log message prefix. The result is `abort` for an aborted run, `error` (logged unless the text names a
-//! signal) for a failed one, and `done` otherwise.
+//! log writer. A run that printed `MemoryError:` on stderr, whatever its exit, is run once more with
+//! `--max-shared-memory 5000` and the same log message prefix. The result is `abort` for an aborted run, `error` (logged unless the text names a
+//! signal) for a failed one, and `done` otherwise; a `done` install logs `Finished installing <app>` first.
 //!
-//! What the TS did after a `done` stays in the TS caller until 91.1 (`golden/flows/deltas.json`,
-//! `install-post-steps-run-in-ts`): the desktop shortcuts, and on macOS for a Mac install the `installed.json`
-//! refresh and the arch check. Both act on TS-owned state.
+//! What the TS did after a `done`: the desktop shortcuts stay in the TS caller (`golden/flows/deltas.json`,
+//! `install-post-steps-run-in-ts`, they act on the TS-owned shortcut service). On a Mac host, a native Mac install
+//! then refreshes the installed list and checks the one title's arch here, under the op's await
+//! ([`library::check_installed_mac_arch`], 91.2-24, D-48 batch B).
 //!
 //! EA and Ubisoft titles download their launcher's installer to `<toolsPath>/redist/legendary` when it is absent, run
-//! it on Windows (exit code 3 is an abort) and on every OS record the title in `third-party-installed.json`.
+//! it on Windows and record the title in `third-party-installed.json` when the installer exited 0 (exit code 3 is an
+//! abort; any other code, or an installer a signal or a timeout ended, answers an error naming the code and records
+//! nothing). On macOS and Linux no installer runs here (the launch's setup step runs the downloaded installer in the
+//! prefix, `launch/setup.rs`) and the title is recorded as before.
 //!
 //! Quirks copied as the TypeScript has them (91-09 "D-20 candidates"; todos in `.planning/todos/pending`):
-//! - the MemoryError retry never runs for a failing exit, because the runner replaces stderr with the exit text;
-//! - the retry's run has no log message prefix;
-//! - a third-party install records the title whatever the installer did (any exit code but 3), and records it on a
-//!   host that runs no installer at all;
-//! - the installer is downloaded over a fixed HTTPS URL and run unchecked (no signature or hash, as the TS).
+//! - the installer is downloaded over a fixed HTTPS URL and run unchecked (no signature or hash, as the TS; Phase 99's, D-54).
+//!
+//! Fixed under D-15 (a delta in `golden/flows/deltas.json` each): an install or update of an app whose install or update is
+//! in flight is refused with `legendary_install:already-running` / `legendary_update:already-running`, the abort id
+//! claimed under the runner's abort-table lock for the whole op, the retry run included
+//! (`legendary-install-refuses-an-app-in-flight`, D-48 B); the EA and Ubisoft installer's exit code is read before the
+//! title is recorded (`legendary-third-party-install-reads-the-exit-code`); the MemoryError retry reads what the failed run
+//! printed on stderr, not the result's `stderr`, which the runner replaces with the exit text when the exit is not zero
+//! (`legendary-install-memory-error-retry-reads-the-run-output`); it runs once per install; and the retry's run carries
+//! the first run's `Installing <app>` log message prefix, which the TS gave it none (`legendary-install-retry-carries-the-prefix`).
 
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
-use gamelib_launch::runner::call_runner::RunnerHost;
+use gamelib_core::process::Pipe;
+use gamelib_launch::runner::call_runner::{claim_abort_id, RunnerHost};
 use gamelib_launch::runner::stream::OutputSink;
 use gamelib_log::{Level, Prefix};
 
@@ -51,6 +62,59 @@ pub struct InstallArgs {
 
 /// The fixed text of an install the TS would have thrown out of (the install rejects).
 const FAILED: &str = "legendary_install:failed";
+
+/// The fixed text of an install of an app whose install or update is in flight (91.2-30, D-48 B).
+const ALREADY_RUNNING: &str = "legendary_install:already-running";
+
+/// What legendary prints when the download manager cannot allocate its shared memory.
+const MEMORY_ERROR: &str = "MemoryError:";
+
+/// Watches the child's stderr for [`MEMORY_ERROR`] as it prints it, and passes every chunk on. The run's result cannot
+/// say: for a non-zero exit the runner answers the exit text in place of the captured stderr.
+struct MemoryErrorWatch {
+    inner: Arc<dyn OutputSink>,
+    seen: AtomicBool,
+    /// The last bytes of stderr, so the text is found across two chunks.
+    tail: Mutex<String>,
+}
+
+impl MemoryErrorWatch {
+    fn new(inner: Arc<dyn OutputSink>) -> MemoryErrorWatch {
+        MemoryErrorWatch {
+            inner,
+            seen: AtomicBool::new(false),
+            tail: Mutex::new(String::new()),
+        }
+    }
+
+    fn seen(&self) -> bool {
+        self.seen.load(Ordering::Acquire)
+    }
+}
+
+impl OutputSink for MemoryErrorWatch {
+    fn chunk(&self, pipe: Pipe, text: &str) {
+        if pipe == Pipe::Stderr && !self.seen() {
+            let mut tail = self.tail.lock().unwrap_or_else(|e| e.into_inner());
+            tail.push_str(text);
+            if tail.contains(MEMORY_ERROR) {
+                self.seen.store(true, Ordering::Release);
+                tail.clear();
+            } else {
+                let mut keep = tail.len().saturating_sub(MEMORY_ERROR.len() - 1);
+                while !tail.is_char_boundary(keep) {
+                    keep += 1;
+                }
+                tail.drain(..keep);
+            }
+        }
+        self.inner.chunk(pipe, text);
+    }
+
+    fn spawned(&self, pid: u32) {
+        self.inner.spawned(pid);
+    }
+}
 
 /// A third-party launcher whose installer GameLib fetches.
 struct Launcher {
@@ -99,18 +163,23 @@ pub async fn install(
         return Ok(Status::error(None));
     }
 
+    // One run per app: the claim is taken before the first run and held to the end of the op, the retry run included
+    // (`legendary-install-refuses-an-app-in-flight`). A second install or an update of the app answers the fixed text.
+    let _claim =
+        claim_abort_id(&ctx.launch, app_name).ok_or_else(|| ALREADY_RUNNING.to_string())?;
     let settings = run_settings(ctx).map_err(|_| FAILED.to_string())?;
-    let info =
-        library::get_install_info(ctx, host, app_name, &args.platform_to_install, None).await?;
-    let sink: Arc<dyn OutputSink> = Arc::new(ProgressSink::new(
+    let info = library::get_install_info(ctx, host, app_name, &args.platform_to_install).await?;
+    let progress = Arc::new(ProgressSink::new(
         ctx,
         app_name,
         Action::Installing,
         manifest_download_size(&info),
     ));
+    let sink: Arc<dyn OutputSink> = progress.clone();
+    let watch = Arc::new(MemoryErrorWatch::new(sink.clone()));
 
     let mut command = install_command(args, &settings);
-    let mut res = run_legendary(
+    let res = run_legendary(
         ctx,
         &command,
         RunOptions {
@@ -118,22 +187,26 @@ pub async fn install(
             log_message_prefix: Some(format!("Installing {app_name}")),
             log_targets: vec![log_writer(app_name, "install", settings.disable_logs, true)],
             observe: true,
+            skip_error_handler: false,
+            ..Default::default()
         },
         host,
-        sink.clone(),
+        watch.clone(),
     )
-    .await
-    .map_err(|e| e.text().to_string())?;
+    .await;
+    progress.finish();
+    let mut res = res.map_err(|e| e.text().to_string())?;
 
-    // Try to run the install again with a higher memory limit.
-    if res.stderr.contains("MemoryError:") {
+    // Try to run the install again with a higher memory limit, once. The run's own stderr is what it printed (the
+    // result's is the exit text for a failing exit); an abort is the user's, never retried.
+    if res.abort != Some(true) && (watch.seen() || res.stderr.contains(MEMORY_ERROR)) {
         command = command.number("--max-shared-memory", 5000.0);
-        res = run_legendary(
+        let again = run_legendary(
             ctx,
             &command,
             RunOptions {
                 abort_id: Some(app_name.to_string()),
-                log_message_prefix: None,
+                log_message_prefix: Some(format!("Installing {app_name}")),
                 // The writer the first run used: its rotation is already taken.
                 log_targets: vec![log_writer(
                     app_name,
@@ -142,12 +215,15 @@ pub async fn install(
                     false,
                 )],
                 observe: true,
+                skip_error_handler: false,
+                ..Default::default()
             },
             host,
             sink,
         )
-        .await
-        .map_err(|e| e.text().to_string())?;
+        .await;
+        progress.finish();
+        res = again.map_err(|e| e.text().to_string())?;
     }
 
     if res.abort == Some(true) {
@@ -162,16 +238,26 @@ pub async fn install(
         }
         return Ok(Status::error(Some(error)));
     }
+    // The line the live gate's evidence scan looks for (`legendary-install-logs-its-end`, D-40): only a done install.
+    ctx.log(Level::Info, &format!("Finished installing {app_name}"));
+    // D-48 batch B (91.2-24): the Mac post-steps the TS router ran. Only a native Mac build on a Mac host.
+    if ctx.platform == Platform::Mac && args.platform_to_install == "Mac" {
+        library::refresh_installed(ctx);
+        library::check_installed_mac_arch(ctx, app_name).await;
+    }
     Ok(Status::done())
 }
 
 /// The `LegendaryCommand` of an install: the parameters in the order the TS object held them.
 fn install_command(args: &InstallArgs, settings: &RunSettings) -> LegendaryCommand {
-    let mut command = LegendaryCommand::install(&args.app_name)
-        .text("--platform", &args.platform_to_install)
-        .text("--base-path", &args.path)
-        .flag("--skip-dlcs")
-        .flag("-y");
+    let mut command =
+        LegendaryCommand::install(&args.app_name).text("--platform", &args.platform_to_install);
+    // An empty path is no `--base-path`: the TS builder dropped the falsy value, and legendary then installs under
+    // its own default. The builder no longer drops it (91.1-13), so the call site says so.
+    if !args.path.is_empty() {
+        command = command.text("--base-path", &args.path);
+    }
+    let mut command = command.flag("--skip-dlcs").flag("-y");
     if let Some(workers) = settings.max_workers {
         command = command.number("--max-workers", workers);
     }
@@ -212,13 +298,58 @@ async fn install_launcher(
 
     if ctx.platform == Platform::Windows {
         let argv: Vec<String> = launcher.args.iter().map(|a| (*a).to_string()).collect();
-        match ctx.installer().run(&installer, &argv).await {
+        // Only an installer that exited 0 records the title (`legendary-third-party-install-reads-the-exit-code`): 3 is
+        // the user's abort, any other code or an installer a signal or a timeout ended is a failed install.
+        let failed = match ctx.installer().run(&installer, &argv).await {
+            Ok(Some(0)) => None,
             Ok(Some(3)) => return Ok(Status::abort()),
-            Ok(_) => {}
+            Ok(Some(code)) => Some(format!("Installer exited with code {code}")),
+            Ok(None) => Some("Installer ended without an exit code".to_string()),
             Err(category) => return Err(format!("legendary_install:{category}")),
+        };
+        if let Some(error) = failed {
+            ctx.log(
+                Level::Error,
+                &format!("Failed to install {}: {error}", game.app_name),
+            );
+            return Ok(Status::error(Some(error)));
         }
     }
 
     third_party::add_installed_game(ctx, &game.app_name, platform_to_install);
+    ctx.log(
+        Level::Info,
+        &format!("Finished installing {}", game.app_name),
+    );
     Ok(Status::done())
+}
+
+#[cfg(test)]
+mod tests {
+    use gamelib_launch::runner::stream::NullSink;
+
+    use super::*;
+
+    fn watch() -> MemoryErrorWatch {
+        MemoryErrorWatch::new(Arc::new(NullSink))
+    }
+
+    #[test]
+    fn a_memory_error_split_across_chunks_is_seen() {
+        let watch = watch();
+        watch.chunk(Pipe::Stderr, "Traceback ...\nMemoryEr");
+        assert!(!watch.seen());
+        watch.chunk(Pipe::Stderr, "ror: Unable to allocate\n");
+        assert!(watch.seen());
+    }
+
+    #[test]
+    fn only_stderr_counts_and_multibyte_text_does_not_panic() {
+        let watch = watch();
+        watch.chunk(Pipe::Stdout, "MemoryError: not on stderr\n");
+        watch.chunk(Pipe::Stderr, "héllo wörld ✓ ✓ ✓ ✓ ✓ ✓ ✓\n");
+        assert!(!watch.seen());
+        watch.chunk(Pipe::Stderr, "MemoryError: x");
+        assert!(watch.seen());
+    }
 }

@@ -9,6 +9,7 @@ import { readdirSync, readFileSync, statSync } from 'fs'
 import { join, relative, sep } from 'path'
 import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
 import { logDebug, logError, logInfo, logWarning } from 'backend/logger'
+import { RUST_LEGENDARY_PROBE } from 'common/types/sidecarTransport'
 import {
   probeLegendarySession,
   probeNileSession,
@@ -23,14 +24,10 @@ jest.mock('backend/logger', () => ({
   LogPrefix: { Backend: 'Backend', Legendary: 'Legendary', Nile: 'Nile' }
 }))
 
-const mockLegendaryRun = jest.fn()
+const mockRustInvoke = jest.fn()
 const mockNileRun = jest.fn()
 const legendaryDeps = {
-  libraryManagers: {
-    legendary: {
-      runRunnerCommand: (...args: unknown[]) => mockLegendaryRun(...args)
-    }
-  }
+  requestRustInvoke: (...args: unknown[]) => mockRustInvoke(...args)
 } as unknown as Parameters<typeof probeLegendarySession>[0]
 const nileDeps = {
   libraryManagers: {
@@ -82,64 +79,46 @@ describe('SIGN_IN_PROBE_ABORT_IDS', () => {
   })
 })
 
-describe('probeLegendarySession', () => {
-  it('runs legendary status --json once, with its own abort id, no modal and an onOutput capture', async () => {
-    armRunner(mockLegendaryRun, ['{"account": "someone"}'])
+describe('probeLegendarySession (91.1-12: the run and the classification are Rust)', () => {
+  it('asks Rust once over legendary_probe with no arguments (the runner, its abort id and its capture are Rust)', async () => {
+    mockRustInvoke.mockResolvedValue('healthy')
 
     await probeLegendarySession(legendaryDeps)
 
-    expect(mockLegendaryRun).toHaveBeenCalledTimes(1)
-    const [argv, options] = mockLegendaryRun.mock.calls[0]
-    expect(argv).toEqual({ subcommand: 'status', '--json': true })
-    expect(options).toEqual(
-      expect.objectContaining({
-        abortId: 'signin-probe-legendary',
-        skipErrorHandler: true,
-        onOutput: expect.any(Function)
-      })
-    )
+    expect(mockRustInvoke).toHaveBeenCalledTimes(1)
+    expect(mockRustInvoke).toHaveBeenCalledWith(RUST_LEGENDARY_PROBE, [])
   })
 
-  it('returns expired for the stored-credentials marker on a failed run', async () => {
-    armRunner(
-      mockLegendaryRun,
-      ['Stored credentials are no longer valid! Please login again.'],
-      { error: 'Process exited with code 1' }
-    )
-    await expect(probeLegendarySession(legendaryDeps)).resolves.toBe('expired')
+  it.each(['healthy', 'expired', 'unknown'] as const)(
+    'returns the %s verdict Rust classified',
+    async (verdict) => {
+      mockRustInvoke.mockResolvedValue(verdict)
+      await expect(probeLegendarySession(legendaryDeps)).resolves.toBe(verdict)
+    }
+  )
+
+  it('returns unknown for an answer that is not one of the three outcomes', async () => {
+    for (const answer of [
+      'stale',
+      null,
+      undefined,
+      4,
+      { outcome: 'expired' }
+    ]) {
+      mockRustInvoke.mockResolvedValue(answer)
+      await expect(probeLegendarySession(legendaryDeps)).resolves.toBe(
+        'unknown'
+      )
+    }
   })
 
-  it('returns healthy for a logged-in status document', async () => {
-    armRunner(mockLegendaryRun, [
-      '{"account": "someone", "games_available": 3}'
-    ])
-    await expect(probeLegendarySession(legendaryDeps)).resolves.toBe('healthy')
-  })
-
-  it('returns unknown for a network failure, an abort and a joined (unobserved) spawn', async () => {
-    armRunner(mockLegendaryRun, ['HTTP request for login failed: timeout'], {
-      error: 'Process exited with code 1'
-    })
-    await expect(probeLegendarySession(legendaryDeps)).resolves.toBe('unknown')
-
-    armRunner(
-      mockLegendaryRun,
-      ['Stored credentials are no longer valid! Please login again.'],
-      { abort: true }
-    )
-    await expect(probeLegendarySession(legendaryDeps)).resolves.toBe('unknown')
-
-    armRunner(mockLegendaryRun, [])
+  it('returns unknown when the Rust call rejects (not ready, a lost reply, the bound-abort)', async () => {
+    mockRustInvoke.mockRejectedValue(new Error('legendary_probe:not-ready'))
     await expect(probeLegendarySession(legendaryDeps)).resolves.toBe('unknown')
   })
 
-  it('returns unknown when the runner call rejects', async () => {
-    mockLegendaryRun.mockRejectedValue(new Error('spawn failed'))
-    await expect(probeLegendarySession(legendaryDeps)).resolves.toBe('unknown')
-  })
-
-  it('never passes captured text to a logger', async () => {
-    armRunner(mockLegendaryRun, [`token=${SECRET}`], { error: 'exit 1' })
+  it('never passes the answer or the error to a logger', async () => {
+    mockRustInvoke.mockRejectedValue(new Error(`token=${SECRET}`))
     await probeLegendarySession(legendaryDeps)
     expect(loggedAnything(SECRET)).toBe(false)
   })
@@ -216,10 +195,10 @@ describe('runnerProbes.ts source gates', () => {
     )
   })
 
-  it('passes skipErrorHandler on every runner spawn and never logs', () => {
+  it('passes skipErrorHandler on every runner spawn it makes (the Amazon probe; the Epic one is Rust) and never logs', () => {
     expect(
       source.match(/skipErrorHandler: true/g)?.length
-    ).toBeGreaterThanOrEqual(2)
+    ).toBeGreaterThanOrEqual(1)
     expect(source).not.toMatch(/\blog(Info|Warning|Error|Debug)\b/)
     expect(source).not.toMatch(/console\./)
   })

@@ -12,10 +12,11 @@
 //! | a `Loaded N apps from install folder` line for the record's folder with N above the count logged before the watch began (`content_log.txt`, 81-05, Open Question 3) | yes | yes | yes |
 //! | `libraryfolders.vdf` lists the app and was modified after the record (81-05, spike 088) | no | no | yes |
 //! | Steam's own install state for the app has bit 4 (the `--steam-appstate` helper, D-08) | yes | never | never |
-//! | the recorded `steam_osx` pid is no longer live, unless the helper says the state is not 4 | yes | never | never |
+//! | a different `steam_osx` is live (the recorded pid is gone and another Steam runs), unless the helper says the state is not 4 | yes | never | never |
 //!
-//! A pid change is not evidence off macOS: spikes 087 and 088 (r4) showed that a sign-out restarts
-//! Steam without adopting anything (Steam not running is no evidence there either).
+//! Steam not running is no evidence on any OS (G-90.4-2): a quit keeps the record, so Restart
+//! Steam now can start Steam. A pid change is evidence on macOS only: spikes 087 and 088 (r4)
+//! showed that a sign-out restarts Steam without adopting anything off macOS.
 //!
 //! Signed-in off macOS (D-03), reported only while Steam is running: Windows reads HKCU
 //! `ActiveProcess\ActiveUser` (0 = signed out), Linux the last `Logged On` / `Logged Off` state
@@ -31,7 +32,9 @@
 //! D-09: no InstallApp call happens at sign-in. With the experimental InstallApp setting on,
 //! InstallApp fires at most once per record, only when the watch saw Steam signed out, then signed
 //! in, and the state is still not 4 [`ADOPTION_INSTALLAPP_FALLBACK_DELAY_MS`] later (spike 083:
-//! "fire InstallApp once only if the state is not 4 a few seconds after BLoggedOn turns 1").
+//! "fire InstallApp once only if the state is not 4 a few seconds after BLoggedOn turns 1"). It
+//! fires only for a live Steam, and a quit closes the window, so the next sign-in after Steam
+//! starts again opens a new one.
 //!
 //! The ACF comparison is content-only. The TS `isSteamAdoptedAcf` also compares file timestamps,
 //! but TS `statSync()` millisecond timestamps and Rust `SystemTime` milliseconds are not bit-equal,
@@ -165,7 +168,8 @@ fn read_manifest(path: &Path) -> Option<String> {
     Some(String::from_utf8_lossy(&bytes).into_owned())
 }
 
-type Emitted = (bool, Option<bool>);
+/// (adopted, signedIn, steamRunning), the triple the watch emits on change.
+type Emitted = (bool, Option<bool>, Option<bool>);
 
 /// What the macOS watch remembers about its helper readings for one entry. Replacing the entry
 /// resets it.
@@ -179,14 +183,17 @@ struct HelperCache {
     helper_state: Option<u32>,
     /// A reading said Steam was signed out (the D-09 precondition).
     saw_signed_out: bool,
-    /// When a reading first said signed in after `saw_signed_out`; the D-09 window opens here.
+    /// When a reading first said signed in after `saw_signed_out`; the D-09 window opens here. A
+    /// stopped Steam closes the window (the next sign-in opens a new one); a helper failure does
+    /// not.
     signed_in_at_ms: Option<u64>,
     /// InstallApp was already requested for this record (D-09: at most once).
     install_app_fired: bool,
 }
 
 impl HelperCache {
-    /// Whether this tick asks the helper again (D-08). Unknown or signed-out Steam is probed every
+    /// Whether this tick asks the helper again (D-08); `evaluate` never asks it while the pid
+    /// list says Steam is not running (G-90.4-2). Unknown or signed-out Steam is probed every
     /// tick, because sign-in is exactly what is being waited for; a signed-in Steam is re-probed
     /// when the Steam pid list changed, while a D-09 window is open, or once per
     /// [`ADOPTION_HELPER_SIGNED_IN_MIN_INTERVAL_MS`].
@@ -218,8 +225,16 @@ impl HelperCache {
                     self.signed_in_at_ms = Some(now_ms);
                 }
             }
-            // D-10: no answer is unknown, not signed out and not adopted.
-            AppStateOutcome::SteamNotRunning | AppStateOutcome::Unavailable { .. } => {
+            // The D-09 window belongs to a Steam that is no longer running, so a stopped Steam
+            // closes it (G-90.4-5). `saw_signed_out` and `install_app_fired` survive the quit.
+            AppStateOutcome::SteamNotRunning => {
+                self.signed_in = None;
+                self.helper_state = None;
+                self.signed_in_at_ms = None;
+            }
+            // D-10: no answer is unknown, not signed out and not adopted. A helper failure while
+            // Steam runs keeps the window, so it does not restart the delay (G-90.4-5).
+            AppStateOutcome::Unavailable { .. } => {
                 self.signed_in = None;
                 self.helper_state = None;
             }
@@ -229,12 +244,15 @@ impl HelperCache {
 
 struct Entry {
     args: AdoptionWatchArgs,
-    /// The last (adopted, signedIn) pair emitted for this entry; replacing the entry resets it.
+    /// The last (adopted, signedIn, steamRunning) triple emitted for this entry; replacing the entry
+    /// resets it.
     last: Option<Emitted>,
     /// macOS helper readings; unused elsewhere.
     helper: HelperCache,
     /// Where the watch stopped reading `content_log.txt` (every OS), captured at registration.
     cursor: LogCursor,
+    /// A signed-in to signed-out flip read on the last tick and not emitted yet (G-90.4-2).
+    signed_out_held: bool,
     /// Bumped per insert, so a tick holding a snapshot of a replaced entry cannot write to or
     /// remove its replacement.
     version: u64,
@@ -359,6 +377,7 @@ impl AdoptionWatch {
                     last: None,
                     helper: HelperCache::default(),
                     cursor,
+                    signed_out_held: false,
                     version,
                 },
             );
@@ -436,7 +455,8 @@ impl AdoptionWatch {
 
     /// Evaluates `args` once without registering an entry or starting the task. On macOS the
     /// helper is always asked once (Play consults it before restarting Steam, RESEARCH Open
-    /// Question 4); `helper_state` and `signed_in` carry its answer. Never fires InstallApp.
+    /// Question 4) unless the pid list says Steam is not running; `helper_state` and `signed_in`
+    /// carry its answer. Never fires InstallApp.
     pub async fn read(&self, args: &AdoptionWatchArgs) -> AdoptionReading {
         let pids = crate::steam_process::list_steam_client_pids(
             &**self.inner.registry.runner(),
@@ -456,8 +476,8 @@ impl AdoptionWatch {
 
     /// The evidence rules, in order: Steam's ACF rewrite on every platform; a content_log rescan
     /// that found more apps in the record's folder on every platform (`cursor` `None` skips it);
-    /// on macOS, the helper reporting install-state bit 4, then the recorded `steam_osx` pid no
-    /// longer being live (unless the helper definitely says the state is not 4, D-07). `cache`
+    /// on macOS, the helper reporting install-state bit 4, then a different live `steam_osx`
+    /// (the recorded pid gone while another Steam runs; unless the helper definitely says the state is not 4, D-07). `cache`
     /// holds the helper readings; a fresh cache makes the helper run now.
     async fn evaluate(
         &self,
@@ -485,10 +505,10 @@ impl AdoptionWatch {
                 return reading;
             }
         }
-        // The helper and the pid rule are macOS only. On Windows and Linux neither a Steam pid
-        // change nor Steam not running is evidence: a sign-out restarts Steam without adopting
-        // anything (spikes 087 and 088, r4). Those platforms get their own evidence and their
-        // signed-in reading, reported only while Steam is running.
+        // The helper and the pid rule are macOS only. Steam not running is no evidence on any OS
+        // (G-90.4-2). On Windows and Linux a Steam pid change is no evidence either: a sign-out
+        // restarts Steam without adopting anything (spikes 087 and 088, r4). Those platforms get
+        // their own evidence and their signed-in reading, reported only while Steam is running.
         let steam_running = reading.steam_running == Some(true);
         match self.inner.platform {
             Platform::Darwin => {}
@@ -520,7 +540,12 @@ impl AdoptionWatch {
             }
         }
         let now = self.inner.registry.clock().now_ms();
-        if cache.wants_helper(args, pids_changed, now) {
+        if pids.is_some_and(<[u32]>::is_empty) {
+            // A definite empty list is a stopped Steam (G-90.4-2): the helper would answer
+            // SteamNotRunning, so fold that without spawning it. The watch outlives a quit, and
+            // would otherwise spawn the helper every tick for as long as the record is pending.
+            cache.apply(&AppStateOutcome::SteamNotRunning, now);
+        } else if cache.wants_helper(args, pids_changed, now) {
             let outcome = read_app_state(
                 &**self.inner.registry.host(),
                 &**self.inner.registry.runner(),
@@ -540,8 +565,11 @@ impl AdoptionWatch {
             if let Some(live) = pids {
                 // D-07: the helper confirms or refutes a pid change. A definite state without
                 // bit 4 means Steam restarted but has not adopted yet; no answer keeps the rule.
+                // A definite empty list is a stopped Steam, which is no evidence (G-90.4-2): a
+                // quit keeps the record so Restart Steam now can start Steam. Only a different
+                // live Steam reads as adopted.
                 let refuted = cache.helper_state.is_some();
-                if !live.contains(&args.steam_pid) && !refuted {
+                if !live.is_empty() && !live.contains(&args.steam_pid) && !refuted {
                     reading.adopted = true;
                     reading.evidence = Some("pid".to_string());
                 }
@@ -552,7 +580,7 @@ impl AdoptionWatch {
 
     /// D-09, the only place InstallApp is requested: the watch saw Steam signed out, then signed
     /// in, and the app is still not adopted [`ADOPTION_INSTALLAPP_FALLBACK_DELAY_MS`] later. Once
-    /// per record.
+    /// per record. `tick` calls it only for a live Steam.
     async fn maybe_fire_install_app(
         &self,
         args: &AdoptionWatchArgs,
@@ -620,6 +648,7 @@ impl AdoptionWatch {
             u64,
             HelperCache,
             LogCursor,
+            bool,
         )> = lock(&self.inner.state)
             .entries
             .values()
@@ -630,6 +659,7 @@ impl AdoptionWatch {
                     e.version,
                     e.helper.clone(),
                     e.cursor.clone(),
+                    e.signed_out_held,
                 )
             })
             .collect();
@@ -650,7 +680,7 @@ impl AdoptionWatch {
             let pids_changed = sorted_pids
                 .as_ref()
                 .is_some_and(|now| lock(&self.inner.state).last_pids.as_ref() != Some(now));
-            for (args, last, version, mut cache, mut cursor) in snapshot {
+            for (args, last, version, mut cache, mut cursor, held) in snapshot {
                 let reading = self
                     .evaluate(
                         &args,
@@ -662,13 +692,28 @@ impl AdoptionWatch {
                     .await;
                 self.store_cache(&args.app_id, version, &cache);
                 self.store_cursor(&args.app_id, version, &cursor);
-                let pair: Emitted = (reading.adopted, reading.signed_in);
-                if last != Some(pair) {
-                    self.emit(&args.app_id, pair).await;
-                    if let Some(entry) = lock(&self.inner.state).entries.get_mut(&args.app_id) {
-                        if entry.version == version {
-                            entry.last = Some(pair);
-                        }
+                // G-90.4-2: Steam logs off seconds before `steam_osx` exits (Windows and Linux see
+                // the same sign-out-before-exit), so a signed-in to signed-out flip is emitted
+                // only when the next tick reads signed out again. A Steam that exits in between
+                // reaches the next tick as stopped (signedIn unknown), never as signed out. The
+                // helper cache above still folds the raw reading (D-09).
+                let hold_now = !reading.adopted
+                    && reading.signed_in == Some(false)
+                    && last.is_some_and(|(_, signed_in, _)| signed_in == Some(true))
+                    && !held;
+                let emit_signed_in = if hold_now {
+                    Some(true)
+                } else {
+                    reading.signed_in
+                };
+                let triple: Emitted = (reading.adopted, emit_signed_in, reading.steam_running);
+                if last != Some(triple) {
+                    self.emit(&args.app_id, triple).await;
+                }
+                if let Some(entry) = lock(&self.inner.state).entries.get_mut(&args.app_id) {
+                    if entry.version == version {
+                        entry.last = Some(triple);
+                        entry.signed_out_held = hold_now;
                     }
                 }
                 if reading.adopted {
@@ -685,7 +730,11 @@ impl AdoptionWatch {
                     {
                         st.entries.remove(&args.app_id);
                     }
-                } else if self.inner.platform == Platform::Darwin {
+                } else if self.inner.platform == Platform::Darwin
+                    // D-09 fires only for a live Steam; an inconclusive probe waits for the next
+                    // definite reading (WR-02).
+                    && reading.steam_running == Some(true)
+                {
                     self.maybe_fire_install_app(&args, version, &mut cache)
                         .await;
                 }
@@ -706,7 +755,7 @@ impl AdoptionWatch {
         }
     }
 
-    async fn emit(&self, app_id: &str, (adopted, signed_in): Emitted) {
+    async fn emit(&self, app_id: &str, (adopted, signed_in, steam_running): Emitted) {
         let registry = &self.inner.registry;
         let mut title = String::new();
         apply_effects(
@@ -718,6 +767,7 @@ impl AdoptionWatch {
                     app_id: app_id.to_string(),
                     adopted,
                     signed_in,
+                    steam_running,
                 },
                 then: Continuation::None,
             }],

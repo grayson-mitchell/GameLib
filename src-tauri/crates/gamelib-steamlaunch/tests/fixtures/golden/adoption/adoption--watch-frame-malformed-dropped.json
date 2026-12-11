@@ -75,7 +75,8 @@
         "payload": {
           "appId": "900200",
           "adopted": "yes",
-          "signedIn": true
+          "signedIn": true,
+          "steamRunning": true
         }
       },
       "result": {
@@ -94,7 +95,8 @@
         },
         "status": {
           "pending": true,
-          "steamSignedIn": null
+          "steamSignedIn": null,
+          "steamRunning": null
         }
       },
       "rust": [],

@@ -70,7 +70,8 @@
       "result": {
         "answer": {
           "pending": false,
-          "steamSignedIn": null
+          "steamSignedIn": null,
+          "steamRunning": null
         },
         "terminals": [],
         "record": {
@@ -79,7 +80,8 @@
         },
         "status": {
           "pending": false,
-          "steamSignedIn": null
+          "steamSignedIn": null,
+          "steamRunning": null
         }
       },
       "rust": [],

@@ -10,7 +10,7 @@ import {
   ToggleSwitch
 } from 'frontend/components/UI'
 import { syncSaves } from 'frontend/helpers'
-import { SyncType } from 'frontend/types'
+import { SyncDirection } from 'common/types'
 import { ProgressDialog } from 'frontend/components/UI/ProgressDialog'
 import SettingsContext from '../../SettingsContext'
 import TextWithProgress from 'frontend/components/UI/TextWithProgress'
@@ -39,7 +39,7 @@ export default function LegendarySyncSaves({
 }: Props) {
   const [isSyncing, setIsSyncing] = useState(false)
   const [isLoading, setLoading] = useState(false)
-  const [syncType, setSyncType] = useState('--skip-upload')
+  const [syncType, setSyncType] = useState<SyncDirection>('--skip-upload')
   const [manuallyOutput, setManuallyOutput] = useState<string[]>([])
   const [manuallyOutputShow, setManuallyOutputShow] = useState<boolean>(false)
   const [retry, setRetry] = useState<boolean>(false)
@@ -151,7 +151,9 @@ export default function LegendarySyncSaves({
           <SelectField
             label={t('setting.manualsync.title')}
             htmlId="selectSyncType"
-            onChange={(event) => setSyncType(event.target.value as SyncType)}
+            onChange={(event) =>
+              setSyncType(event.target.value as SyncDirection)
+            }
             value={syncType}
             disabled={!savesPath.length}
             extraClass="rightButtons"
