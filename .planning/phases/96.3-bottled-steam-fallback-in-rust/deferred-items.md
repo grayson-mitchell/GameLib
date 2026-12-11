@@ -43,3 +43,20 @@
 - The plan's `cargo fmt --check -- src/steambridge_dispatch.rs` form checks the whole shell crate, which still reports the
   known `ipc_contract.rs` diffs; `steambridge_dispatch.rs` and `steaminstall_dispatch.rs` are clean under
   `rustfmt --edition 2021`. The two `clippy::type_complexity` sites of 96.3-04 remain.
+
+## 96.3-09
+
+Pre-existing at the plan's start (each names a file or row this plan did not touch); not fixed:
+
+- `steamLaunchShimSchedule.test.ts` ("every row is named by exactly its usedBy files": `stopBridgeSession`, `SteamGameHandle`),
+  `engineWineShimSchedule.test.ts` / `engineWinePortComplete.test.ts` / `launchPortComplete.test.ts` ("every row is imported by
+  exactly its listed callers": `engineKeyFor`) all fail on one cause: 96.3-07's `src/backend/testUtils/steamBridgeOracle/bottledRig.ts`
+  imports exports whose schedule rows do not list it as a caller.
+- `sharedBridgeBottleRetired.test.ts` flags `src-tauri/crates/gamelib-steambridge/src/bottled/provision.rs` (96.3-08) for a
+  `DEFAULT_BRIDGE_BOTTLE_NAME` lookup (R1); `steamBridgeInstallPortComplete.test.ts` does not list the four `bottled_*`
+  golden `MANIFEST.json` files as KEPT.
+- `storeManagers/steam/session/__tests__/launchShims.test.ts` (`steamlaunchPlay`: "the reply does not have the documented shape").
+- `pnpm find-deadcode` reports 11 new findings, all in `bottledRig.ts` (unused exports and types) and `bridge/livePhase.ts`
+  (`LivePhase`); none is a symbol this plan touched.
+- Dead funnel op: `persist_bottle_wine_version` (Rust `launch_dispatch.rs` constant, trait method and test; the `funnelHooks.ts`
+  decode table) now always answers "unavailable". A later cleanup can delete it on both sides.

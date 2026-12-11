@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "96.3"
 current_phase_name: Bottled Steam fallback in Rust
 status: executing
-stopped_at: Completed 96.3-08-PLAN.md
-last_updated: "2026-12-11T12:11:06.773Z"
+stopped_at: Completed 96.3-09-PLAN.md
+last_updated: "2026-12-11T12:38:31.526Z"
 last_activity: 2026-12-11
 last_activity_desc: Phase 96.3 execution started
-state_head: ecedfbd956e17010406ccd5d3d24a6ea8cdaf445
+state_head: 10f71661e17165f5674c9eb36c25c913b7da3c17
 progress:
   total_phases: 38
   completed_phases: 27
   total_plans: 741
-  completed_plans: 695
+  completed_plans: 696
   percent: 71
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 96.3 (Bottled Steam fallback in Rust) — EXECUTING
-Plan: 9 of 19
+Plan: 10 of 19
 Status: Ready to execute
 Last activity: 2026-12-11 — Phase 96.3 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 71%)
@@ -946,6 +946,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 96.3 P06 | 55min | 3 tasks | 22 files |
 | Phase 96.3 P07 | 45min | 2 tasks | 19 files |
 | Phase 96.3 P08 | 90min | 2 tasks | 9 files |
+| Phase 96.3 P09 | 120min | 3 tasks | 24 files |
 
 ## Accumulated Context
 
@@ -2246,6 +2247,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 96.3]: 96.3-06: STEAM_BOTTLE_DEFAULT_NAME has one definition, gamelib-engine bottles::paths; guard, steamlaunch direct (as DEFAULT_STEAM_BOTTLE) and the shell re-use it
 - [Phase 96.3]: 96.3-07: bottled setup recorded as an option on the existing rig; payload-reused case also tagged bottled-setup-reuse
 - [Phase 96.3]: 96.3-08: bottled setup create runs through the engine's capped engine_bottle_create_crossover on a plain thread; PayloadFetcher is the one installer fetch (kind steam-client | steam-bottle); PD-03 drops the win32 recreate, PD-10 refuses bridge-bottle names and undetected engines; only a CrossOver engine is stored after the Wine check
+- [Phase 96.3]: 96.3-09: a null lib/lib32/wineserver in the persistBottleWineVersion payload is accepted and dropped (the schema's own vectors called it valid; the TS seam rejected it), and the funnel's persist_bottle_wine_version op now answers unavailable for every runner
 
 ### Pending Todos
 
@@ -2704,8 +2706,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-11T12:10:49.911Z
-Stopped at: Completed 96.3-08-PLAN.md
+Last session: 2026-12-11T12:38:09.976Z
+Stopped at: Completed 96.3-09-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
