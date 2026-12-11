@@ -20,3 +20,14 @@
   nothing 96.3-03 changed (the plan's shell changes there are two doc comments and one new test, and `slot_turn` in
   `steambridge_dispatch.rs`); it looks environment-dependent (the system Steam library on this host), not confirmed on a
   clean HEAD build. Out of scope for 96.3-03; not fixed. The other 25 `steamlaunch_dispatch` tests pass.
+
+## 96.3-04
+
+- `cargo fmt --check` over the shell crate (the plan's `cargo fmt --check -- src/steambridge_dispatch.rs` form checks the
+  whole crate, not one file) reports diffs in `src-tauri/src/ipc_contract.rs` that nothing in 96.3-04 touches. The one
+  shell file this plan changed, `steambridge_dispatch.rs`, is clean under `rustfmt --check --edition 2021`. Not fixed.
+- `cargo clippy --bin gamelib-shell --tests -- -D warnings` fails on two `clippy::type_complexity` sites in
+  `steambridge_dispatch.rs`: the `ShellBottledLibrary::entry` field (96.3-03) and a test's handler array (older). Neither
+  is in 96.3-04's lines. Not fixed; the plan's clippy gate is `-p gamelib-steambridge` and `-p gamelib-steamlaunch`, both clean.
+- `pnpm lint` reports one error in the tests scope, `src/backend/storeManagers/steam/__tests__/bridgeBottleAdapters.test.ts:281`
+  (`'deps' is assigned a value but never used`), a file 96.3-04 does not touch. Not fixed.
