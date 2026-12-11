@@ -988,17 +988,17 @@ describe('parseSessionPhaseReply (96.2-12)', () => {
     ['undefined', undefined],
     ['null', null],
     ['an array', [{ phase: 'running' }]]
-  ])('answers null and warns once on %s', (_label, raw) => {
-    expect(replies.parseSessionPhaseReply(raw)).toBeNull()
+  ])('answers unknown and warns once on %s', (_label, raw) => {
+    expect(replies.parseSessionPhaseReply(raw)).toBe('unknown')
     expect(warn).toHaveBeenCalledTimes(1)
   })
 
-  it('reads a rejection as null with one warn word, never a path or a reply body', () => {
+  it('reads a rejection as unknown with one warn word, never a path or a reply body', () => {
     expect(
       replies.parseSessionPhaseReply(
         new Error('steambridge_session_phase:bad-args')
       )
-    ).toBeNull()
+    ).toBe('unknown')
     expect(warn).toHaveBeenCalledTimes(1)
     expect(JSON.stringify(warn.mock.calls[0])).toContain(
       'steambridge_session_phase:bad-args'

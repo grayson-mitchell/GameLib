@@ -89,6 +89,16 @@ async function runHandedRoute(
     )
   }
   const livePhase = await liveLaunchPhase(steamGame.deps, steamGame.appId)
+  if (livePhase === 'unknown') {
+    // Rust could not say whether a session is live (96.2 WR-02): dispatching could supersede a running game, so the Play
+    // is refused and the tile settled, the same end a refused route takes.
+    logWarning(
+      `SteamGame: appId ${steamGame.appId} launch phase could not be read — not dispatching`,
+      LogPrefix.Steam
+    )
+    sendLaunchDone(steamGame)
+    return false
+  }
   if (livePhase) {
     logInfo(
       `SteamGame: appId ${steamGame.appId} launch already ${livePhase} — not dispatching another`,

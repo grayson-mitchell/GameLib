@@ -22,6 +22,7 @@ import type { BridgeBottleDeps } from '../bridgeBottle'
 import { steamWineToolsBottle } from '../bridgeWineTools'
 import { readBridgeVerdict } from '../bridge/bridgeVerdict'
 import { liveLaunchPhase } from '../bridge/livePhase'
+import type { LivePhaseDeps } from '../bridge/livePhase'
 import type { SteamStoresDeps } from '../library/installRoot'
 import { readStoredTitleConfig } from '../titleSettings'
 
@@ -39,6 +40,19 @@ export function readSteamEngineOverride(
   const generic = entry?.engineOverride
   if (typeof generic === 'string') return generic
   return entry?.steamEngineOverride
+}
+
+/**
+ * The engine decision's `monitorPhase` for `appId`: the live phase, else `null`. An `'unknown'` reading (Rust could not
+ * answer the phase query) is passed as `'running'`: the engine refuses a switch and spares a kill when `monitorPhase` is
+ * set, and a game that may be running must get exactly that (96.2 WR-02, fail closed).
+ */
+async function guardedMonitorPhase(
+  services: LivePhaseDeps,
+  appId: string
+): Promise<MonitorPhase | null> {
+  const phase = await liveLaunchPhase(services, appId)
+  return phase === 'unknown' ? 'running' : phase
 }
 
 /**
@@ -61,7 +75,7 @@ export async function steamEngineFacts(
 ): Promise<SteamEngineFacts> {
   return {
     override: readSteamEngineOverride(services, key),
-    monitorPhase: await liveLaunchPhase(services, key),
+    monitorPhase: await guardedMonitorPhase(services, key),
     hintWineBins: steamWineBinHints(services)
   }
 }
@@ -102,7 +116,7 @@ export async function steamPrepareFacts(
   >
 > {
   return {
-    monitorPhase: await liveLaunchPhase(services, appId),
+    monitorPhase: await guardedMonitorPhase(services, appId),
     ownBottle: { name: bridgeBottleNameFor(appId) },
     crossoverSettings:
       next.kind === 'crossover'

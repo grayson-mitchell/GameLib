@@ -49,6 +49,8 @@ interface HarnessOptions {
   drmRunnerBinDir?: string
   /** The phase the Rust bridged session answers (`steambridge_session_phase`); the default is no session. */
   sessionPhase?: 'starting' | 'running'
+  /** The phase question rejects (Rust not ready, shutting down, a timeout): an unreadable phase reads as running (WR-02). */
+  sessionPhaseRejects?: boolean
 }
 
 interface Harness {
@@ -80,6 +82,9 @@ function makeHarness(
     // out of `calls` and `events`, which hold the op channels the cases pin; `phaseAsks` records it.
     if (channel === 'steambridge_session_phase') {
       phaseAsks.push(args)
+      if (options.sessionPhaseRejects) {
+        return Promise.reject(new Error('steambridge:not-ready'))
+      }
       return Promise.resolve({ phase: options.sessionPhase ?? null })
     }
     calls.push({ channel, args })
@@ -675,6 +680,31 @@ describe('bridgeMaintenanceDriver.driveBridgeUpdate', () => {
       expect('bottleSettings' in args).toBe(false)
     }
   )
+
+  it('an unreadable Rust phase answer reads as running, never idle: the update goes to the op with running (96.2 WR-02)', async () => {
+    const refusal = {
+      status: 'error',
+      error: 'Quit Avernum 4 before updating it.'
+    }
+    h = makeHarness(
+      {
+        steambridge_update: { result: refusal, drmPrefetch: null },
+        steambridge_install_finish: { sent: false }
+      },
+      { sessionPhaseRejects: true }
+    )
+    const engine = engineOf()
+
+    const result = await driveBridgeUpdate(h.game, USER, engine.collab)
+
+    expect(result).toEqual(refusal)
+    expect(engine.calls).toEqual([])
+    const args = of(h, 'steambridge_update')[0]?.args[0] as Record<
+      string,
+      unknown
+    >
+    expect(args.running).toBe(true)
+  })
 
   it('two concurrent updates make one op call and the joiner gets the same result', async () => {
     let release!: () => void

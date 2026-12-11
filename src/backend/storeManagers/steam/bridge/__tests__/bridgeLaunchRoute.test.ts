@@ -8,6 +8,7 @@ import * as logger from 'backend/logger'
 import { addRecentGame } from 'backend/info/recentGames'
 import { launchFlightEnd } from 'backend/launchrust/flights'
 import type { SteamGameHandle } from '../../router/steamGameHandle'
+import { sendLaunchDone } from '../bridgeLaunchNotices'
 
 const mockLaunchBridgeGame = jest.fn()
 const mockGate = jest.fn()
@@ -113,11 +114,13 @@ describe('launchBridgeRouteInFlight single-flight guard (96.2-18)', () => {
     expect(mockLaunchBridgeGame).toHaveBeenCalledTimes(1)
   })
 
-  it('a rejected phase question reads as no session and dispatches the launch', async () => {
+  it('a rejected phase question refuses the dispatch (fail closed, 96.2 WR-02): false, no launch, the tile settled', async () => {
     const { game } = handle(Promise.reject(new Error('steambridge:not-ready')))
     await expect(launchBridgeRouteInFlight(game, BRIDGE_ANSWER)).resolves.toBe(
-      true
+      false
     )
-    expect(mockLaunchBridgeGame).toHaveBeenCalledTimes(1)
+    expect(mockGate).not.toHaveBeenCalled()
+    expect(mockLaunchBridgeGame).not.toHaveBeenCalled()
+    expect(sendLaunchDone).toHaveBeenCalledTimes(1)
   })
 })

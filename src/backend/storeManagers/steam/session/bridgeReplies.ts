@@ -466,19 +466,21 @@ export function parseBottleDiscardReply(raw: unknown): boolean {
 
 /**
  * Narrows `steambridge_session_phase` (96.2-12): `'starting'` or `'running'` for exactly `{ phase: 'starting' | 'running' }`,
- * and `null` for `{ phase: null }` (the app has no session), which is silent. Any other shape reads as `null` with one
+ * and `null` for `{ phase: null }` (the app has no session), which is silent. Any other shape reads as `'unknown'` with one
  * warning holding a fixed word, and so does a rejection, with its category word only (`steambridge_session_phase:bad-args`
- * for a non-Steam appId, never a path): an unreadable answer is never a live session. The warning names no reply body.
+ * for a non-Steam appId, never a path). An unreadable answer is never "nothing live": the readers are guards (the engine
+ * switch, the verify/update gate, the duplicate-dispatch guard) that must fail closed (96.2 WR-02). The warning names no
+ * reply body.
  */
 export function parseSessionPhaseReply(
   raw: unknown
-): 'starting' | 'running' | null {
+): 'starting' | 'running' | 'unknown' | null {
   if (raw instanceof Error) {
     logWarning(
       `steambridge_session_phase: rejected (${rejectionWord(raw)})`,
       LogPrefix.Steam
     )
-    return null
+    return 'unknown'
   }
   if (isObj(raw)) {
     if (raw.phase === 'starting' || raw.phase === 'running') return raw.phase
@@ -488,7 +490,7 @@ export function parseSessionPhaseReply(
     'steambridge_session_phase: the reply is not a phase answer',
     LogPrefix.Steam
   )
-  return null
+  return 'unknown'
 }
 
 /** What `steambridge_launch` answers once the wine child is spawned: the session's generation and the helper's status word. */

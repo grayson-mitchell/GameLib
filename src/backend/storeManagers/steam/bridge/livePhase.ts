@@ -28,20 +28,27 @@ export type LivePhaseDeps = RustInvokeDeps & {
 /** A launch's phase while it is live: the engine decision's `MonitorPhase` (`backend/enginewine/decision`), spelled here. */
 export type LivePhase = 'starting' | 'running'
 
+/**
+ * What {@link liveLaunchPhase} reads: a live phase, `null` (nothing live), or `'unknown'` (Rust's answer could not be read:
+ * a rejection such as `steambridge:not-ready`, `steambridge:shutting-down` or a timeout, or a reply that is not a phase).
+ * Every reader is a guard, so `'unknown'` is a refusal and never "nothing live" (96.2 WR-02).
+ */
+export type LivePhaseReading = LivePhase | 'unknown' | null
+
 /** A Steam appId: one to ten digits, the only shape `steambridge_session_phase` accepts (anything else is `bad-args`). */
 const STEAM_APP_ID = /^[0-9]{1,10}$/
 
 /**
  * The live launch phase of one app: a live bottled-Steam monitor's phase without asking Rust, else Rust's session phase,
- * else `null`. A rejection or an unreadable answer reads `null` with one warning holding a category word (the narrower's);
- * `bad-args` (a non-Steam id) reads the same as "no session", which no reader needs to tell apart: every reader treats
- * `null` as "nothing live" and the id is not asked for in the first place (a non-Steam appId answers `null` here without a
- * Rust call).
+ * else `null`. A rejection or an unreadable answer reads `'unknown'` with one warning holding a category word (the
+ * narrower's), never `null`: every reader is a guard (the engine switch, the verify/update gate, the handed route's
+ * single-flight guard), and a running game must not read as idle because Rust could not answer (96.2 WR-02). A non-Steam
+ * appId is not asked for in the first place and answers `null` here without a Rust call.
  */
 export async function liveLaunchPhase(
   deps: LivePhaseDeps,
   appId: string
-): Promise<LivePhase | null> {
+): Promise<LivePhaseReading> {
   const bottled =
     deps.steamLaunchRuntime.monitors.getBottleProcessMonitorPhase(appId)
   if (bottled) return bottled

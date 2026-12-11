@@ -96,7 +96,8 @@ const defaultCollaborators: MaintenanceCollaborators = {
 
 /**
  * True while a launch of the bridge game is live (`liveLaunchPhase`: a bottled-Steam monitor's phase or the Rust bridged
- * session's, 96.2-18) or a bridge launch is in flight (`isBridgeGameRunning`).
+ * session's, 96.2-18) or a bridge launch is in flight (`isBridgeGameRunning`). An `'unknown'` phase (Rust could not answer)
+ * counts as running: verify and update refuse rather than run on a tree a live game may hold (96.2 WR-02).
  */
 async function bridgeGameRunning(steamGame: SteamGameHandle): Promise<boolean> {
   const { deps, appId } = steamGame

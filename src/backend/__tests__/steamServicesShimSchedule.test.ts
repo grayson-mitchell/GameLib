@@ -1040,7 +1040,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'survivor',
     name: 'parseSessionPhaseReply',
     file: `${SESSION_DIR}/bridgeReplies.ts`,
-    why: 'narrows steambridge_session_phase to starting, running or null, failing closed to null with one word logged, so an unreadable answer is never a live session; liveLaunchPhase (bridge/livePhase.ts) reads it from 96.2-18 until 97',
+    why: 'narrows steambridge_session_phase to starting, running or null, reading an unreadable answer as unknown with one word logged (never as nothing live: the readers are guards that fail closed); liveLaunchPhase (bridge/livePhase.ts) reads it from 96.2-18 until 97',
     usedBy: [`${STEAM_DIR}/bridge/livePhase.ts`],
     deletedBy: 97
   },

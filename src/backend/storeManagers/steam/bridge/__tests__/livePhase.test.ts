@@ -1,7 +1,8 @@
 /**
  * `liveLaunchPhase` is the one awaited answer every TS reader of the launch phase takes (96.2-18, Pitfall 8): a live
  * bottled-Steam monitor's phase without asking Rust, else the Rust session's. A bridged session Rust holds is never read as
- * `null` by a TS reader, and an unreadable answer is never a live session.
+ * `null` by a TS reader, and an unreadable answer is `'unknown'`, never `null`: the readers are guards that fail closed
+ * (96.2 WR-02).
  */
 import { RUST_STEAMBRIDGE_SESSION_PHASE } from 'common/types/sidecarTransport'
 import * as logger from 'backend/logger'
@@ -67,24 +68,22 @@ describe('liveLaunchPhase (96.2-18)', () => {
     expect(warn).not.toHaveBeenCalled()
   })
 
-  it('a rejection reads null with one category word and never throws', async () => {
+  it('a rejection reads unknown (never idle) with one category word and never throws', async () => {
     const { deps } = depsAnswering(() =>
-      Promise.reject(new Error('steambridge_session_phase:bad-args'))
+      Promise.reject(new Error('steambridge:not-ready'))
     )
-    await expect(liveLaunchPhase(deps, APP)).resolves.toBeNull()
+    await expect(liveLaunchPhase(deps, APP)).resolves.toBe('unknown')
     expect(warn).toHaveBeenCalledTimes(1)
-    expect(JSON.stringify(warn.mock.calls)).toContain(
-      'steambridge_session_phase:bad-args'
-    )
+    expect(JSON.stringify(warn.mock.calls)).toContain('steambridge:not-ready')
   })
 
   it.each([
     ['an unknown phase word', { phase: 'stopped' }],
     ['a bare string', 'running'],
     ['null', null]
-  ])('%s is never a live session', async (_label, reply) => {
+  ])('%s is unreadable, never nothing live', async (_label, reply) => {
     const { deps } = depsAnswering(() => Promise.resolve(reply))
-    await expect(liveLaunchPhase(deps, APP)).resolves.toBeNull()
+    await expect(liveLaunchPhase(deps, APP)).resolves.toBe('unknown')
     expect(warn).toHaveBeenCalledTimes(1)
   })
 

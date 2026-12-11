@@ -157,10 +157,15 @@ describe('the engine facts read the live launch phase (96.2-18, T-96.2-37)', () 
     ).toBeNull()
   })
 
-  it('a rejected phase question reads null and the facts still resolve', async () => {
+  it('a rejected phase question fails closed to a busy phase for both fact sets, and the facts still resolve (96.2 WR-02)', async () => {
     const a = servicesFor(Promise.reject(new Error('steambridge:not-ready')))
     const facts = await steamEngineFacts(a.services as never, APP)
-    expect(facts.monitorPhase).toBeNull()
+    expect(facts.monitorPhase).toBe('running')
     expect(facts.hintWineBins).toEqual(['/cx/bin/wine'])
+
+    const b = servicesFor(Promise.reject(new Error('steambridge:not-ready')))
+    expect(
+      (await steamPrepareFacts(b.services as never, APP, PINNED)).monitorPhase
+    ).toBe('running')
   })
 })
