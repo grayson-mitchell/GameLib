@@ -73,8 +73,9 @@ pub const DIRECT_LAUNCH_EARLY_EXIT_MS: u64 = 15_000;
 pub const PICS_CONNECT_TIMEOUT: Duration = Duration::from_millis(20_000);
 /// The product-info read bound (`STEAM_PICS_TIMEOUT_MS`).
 pub const PICS_READ_TIMEOUT: Duration = Duration::from_millis(25_000);
-/// The Steam bottle when none is stored, or the stored name is not a plain one.
-pub const DEFAULT_STEAM_BOTTLE: &str = "GameLibSteam";
+/// The Steam bottle when none is stored, or the stored name is not a plain one: the engine's one definition of the shared
+/// bottle's name, re-exported under this name (96.3-06).
+pub use gamelib_steambridge::bottle::guard::STEAM_BOTTLE_DEFAULT_NAME as DEFAULT_STEAM_BOTTLE;
 /// The class a direct launch runs as: the game outlives GameLib.
 pub const DIRECT_SPAWN_CLASS: SpawnClass = SpawnClass::Game;
 /// The frame the in-app notice is sent on.

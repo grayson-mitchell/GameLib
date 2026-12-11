@@ -20,9 +20,9 @@ use gamelib_steaminstall::bridge_facts::{
     bottle_dir, bridge_bottle_name_for, sanitize_bottle_name,
 };
 
-/// The shared Steam bottle's default name (`DEFAULT_STEAM_BOTTLE_NAME`, mirrored by the engine's `remove_bridge.rs`).
-/// A per-game op never touches it.
-pub const STEAM_BOTTLE_DEFAULT_NAME: &str = "GameLibSteam";
+/// The shared Steam bottle's default name (`DEFAULT_STEAM_BOTTLE_NAME`): the engine's one definition
+/// (`gamelib_engine::bottles::paths::STEAM_BOTTLE_DEFAULT_NAME`, 96.3-06). A per-game op never touches it.
+pub use gamelib_engine::bottles::paths::STEAM_BOTTLE_DEFAULT_NAME;
 
 /// The longest app id a refusal line carries, in characters: an app id the wire sent is bounded before it is logged.
 const LOGGED_ID_MAX: usize = 64;
@@ -255,5 +255,41 @@ mod tests {
         ] {
             assert_eq!(per_game_app_id(name), None, "{name:?}");
         }
+    }
+
+    /// 96.3-06 (Pitfall 7): the shared Steam bottle `GameLibSteam` hosts the Windows Steam client, so no per-game entry may
+    /// ever resolve or name it. Padded spellings included.
+    #[test]
+    fn every_per_game_entry_refuses_the_shared_bottle_name_padded_or_not() {
+        for shared in [
+            STEAM_BOTTLE_DEFAULT_NAME,
+            " GameLibSteam ",
+            "GameLibSteam ",
+            " GameLibSteam",
+            "GameLibSteam\n",
+        ] {
+            // As an appId: no per-game name at all.
+            for protected in [vec![], vec![shared.to_string()]] {
+                assert_eq!(
+                    per_game_name(shared, &protected, home()),
+                    Err(GuardRefusal::InvalidAppId(shared.to_string())),
+                    "appId {shared:?}"
+                );
+            }
+            // As a bottle name: no appId belongs to it.
+            assert_eq!(per_game_app_id(shared), None, "bottle {shared:?}");
+        }
+        // No numeric appId yields it either, and a caller's protected shared name changes nothing about a per-game one.
+        for id in ["0", "1", "206060", "4294967295", "99999999999999999999"] {
+            let name = per_game_name(id, &[" GameLibSteam ".to_string()], home())
+                .expect("a per-game name");
+            assert_ne!(name, STEAM_BOTTLE_DEFAULT_NAME);
+            assert_eq!(per_game_app_id(&name), Some(id));
+        }
+        // The one definition is the engine's, which its own removal refuses by the same name.
+        assert_eq!(
+            STEAM_BOTTLE_DEFAULT_NAME,
+            gamelib_engine::bottles::paths::STEAM_BOTTLE_DEFAULT_NAME
+        );
     }
 }

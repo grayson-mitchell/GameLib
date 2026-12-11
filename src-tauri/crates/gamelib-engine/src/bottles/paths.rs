@@ -11,6 +11,13 @@ use crate::jsutil::path_join;
 
 pub use crate::game_engine::sanitize_bottle_name;
 
+/// The shared Steam bottle's default name (`DEFAULT_STEAM_BOTTLE_NAME`): `GameLibSteam`. THE one Rust definition (96.3-06,
+/// Pitfall 7): the engine owns it because every crate that names the bottle sits above the engine, and each re-exports it
+/// instead of spelling the literal again. The shared bottle hosts the Windows Steam client and other games' processes, so
+/// no per-game op may ever target it: `gamelib-steambridge`'s `bottle::guard` and this crate's `remove_bridge_bottle` both
+/// refuse it by this name.
+pub const STEAM_BOTTLE_DEFAULT_NAME: &str = "GameLibSteam";
+
 /// The Bottles root under the user's home.
 pub const BOTTLES_REL: &str = "Library/Application Support/CrossOver/Bottles";
 

@@ -46,8 +46,9 @@ pub(crate) const PROGRESS_FRAME: &str = "steamInstallProgress";
 const STEAM_CONFIG_ROW: &str = "steam_store/config";
 /// The "don't ask again for this build" acknowledgements (`updatePromptAck.ts`).
 const PROMPT_ACK_ROW: &str = "store_cache/steam_update_prompt_ack";
-/// The Steam bottle when none is stored (`DEFAULT_STEAM_BOTTLE_NAME`).
-const DEFAULT_STEAM_BOTTLE: &str = "GameLibSteam";
+// The Steam bottle when none is stored (`DEFAULT_STEAM_BOTTLE_NAME`): the engine's one definition of the shared bottle's
+// name (96.3-06).
+use gamelib_engine::bottles::paths::STEAM_BOTTLE_DEFAULT_NAME as DEFAULT_STEAM_BOTTLE;
 
 /// The `platform` an op branches on: the TS `process.platform`.
 const fn host_platform() -> &'static str {

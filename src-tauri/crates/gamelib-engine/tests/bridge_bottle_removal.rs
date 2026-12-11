@@ -730,3 +730,43 @@ async fn the_retired_shared_bottle_and_lookalike_names_are_never_reached() {
         programs(&inner.spawns())
     );
 }
+
+/// 96.3-06 (Pitfall 7): the shared Steam bottle `GameLibSteam` hosts the Windows Steam client, so a per-game removal can
+/// never name it. A per-game bottle is `GameLibSteamBridge-<digits>`, so the shared name, padded or not, is no appId at
+/// all: it is refused as `bad-app-id` before anything is spawned or touched, and the bottle keeps every byte.
+#[tokio::test]
+async fn the_shared_steam_bottle_name_padded_or_not_names_no_bridge_bottle_and_touches_nothing() {
+    use gamelib_engine::bottles::paths::STEAM_BOTTLE_DEFAULT_NAME;
+
+    assert_eq!(STEAM_BOTTLE_DEFAULT_NAME, "GameLibSteam");
+    let world = World::new();
+    make_bottle(&world.profile, STEAM_BOTTLE_DEFAULT_NAME);
+    let shared = world.bottle(STEAM_BOTTLE_DEFAULT_NAME);
+    let runner = crossover_runner(TARGET);
+    let ctx = world.ctx_over(runner.clone(), true);
+    let before = tree(&shared);
+    let others = world.others();
+
+    for padded in [
+        STEAM_BOTTLE_DEFAULT_NAME,
+        " GameLibSteam ",
+        "GameLibSteam ",
+        " GameLibSteam",
+        "GameLibSteam\n",
+    ] {
+        // As the appId, alone and with itself in the caller's protected names: neither reaches the shared bottle.
+        let alone = request(padded);
+        let mut protected = request(padded);
+        protected.protected_names = vec![padded.to_string()];
+        for req in [alone, protected] {
+            assert_eq!(
+                remove_bridge_bottle(&ctx, &req).await.to_value(),
+                json!({"outcome": "invalid", "reason": "bad-app-id"}),
+                "appId {padded:?}"
+            );
+        }
+        assert!(runner.spawns().is_empty(), "{padded:?}");
+        assert_eq!(tree(&shared), before, "{padded:?}");
+    }
+    assert_eq!(world.others(), others);
+}

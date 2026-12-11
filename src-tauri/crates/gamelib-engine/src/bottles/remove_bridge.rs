@@ -25,7 +25,7 @@ use gamelib_safety::wire::{Known, Request, Target, TargetKind};
 use serde_json::{json, Value};
 
 use crate::bottles::lifecycle::direct_child_dir;
-use crate::bottles::paths::{is_clean_bottle_name, BOTTLES_REL};
+use crate::bottles::paths::{is_clean_bottle_name, BOTTLES_REL, STEAM_BOTTLE_DEFAULT_NAME};
 use crate::bottles::remove_core::{
     remove_bottle_dir, CoreOutcome, CxbottlePolicy, RemovalGuard, RemovalPlan, SafetyGuard,
 };
@@ -37,9 +37,6 @@ use crate::jsutil::path_join;
 /// to `bridge_facts::DEFAULT_BRIDGE_BOTTLE_NAME` plus `-`, because `gamelib-engine` cannot depend on the
 /// steam crates.
 pub const BRIDGE_BOTTLE_PREFIX: &str = "GameLibSteamBridge-";
-
-/// The Phase 17 Steam bottle's default name (`DEFAULT_STEAM_BOTTLE_NAME`): never a target.
-const STEAM_BOTTLE_DEFAULT_NAME: &str = "GameLibSteam";
 
 /// The argument of the bridge removal. Strict (D-14): an unknown key is a decode error.
 #[derive(Debug, Clone, serde::Deserialize)]
@@ -206,5 +203,27 @@ pub async fn remove_bridge_bottle_with(
         CoreOutcome::GuardObjectsAfterCxbottle => RemoveBridgeOutcome::Failed {
             reason: "guard-objects-after-cxbottle",
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 96.3-06 (Pitfall 7): the shared Steam bottle's name is `paths`' one definition, and no per-game name this removal
+    /// builds (`GameLibSteamBridge-<digits>`) can equal it: it is only ever a prefix of one, which is the look-alike the
+    /// `name == STEAM_BOTTLE_DEFAULT_NAME` refusal in [`target`] stands guard against.
+    #[test]
+    fn the_shared_steam_bottle_name_is_the_one_paths_definition_and_never_a_bridge_name() {
+        assert_eq!(STEAM_BOTTLE_DEFAULT_NAME, "GameLibSteam");
+        assert!(BRIDGE_BOTTLE_PREFIX.starts_with(STEAM_BOTTLE_DEFAULT_NAME));
+        for app_id in ["0", "4242", "4294967295"] {
+            let name = format!("{BRIDGE_BOTTLE_PREFIX}{app_id}");
+            assert_ne!(name, STEAM_BOTTLE_DEFAULT_NAME);
+            assert!(is_clean_bottle_name(&name));
+        }
+        // The shared name itself is a clean name: only the appId rule and the protected-name refusal keep it a non-target.
+        assert!(is_clean_bottle_name(STEAM_BOTTLE_DEFAULT_NAME));
+        assert!(!is_clean_bottle_name(" GameLibSteam "));
     }
 }

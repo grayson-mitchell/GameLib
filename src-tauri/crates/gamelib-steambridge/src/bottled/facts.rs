@@ -41,10 +41,16 @@ pub fn steam_exe_path(home: &Path, bottle_name: &str) -> Option<PathBuf> {
     Some(bottle_steam_root(home, bottle_name).join("steam.exe"))
 }
 
+/// The bottle was created (`isSteamBottleProvisioned`): its `cxbottle.conf` exists. A name [`sanitize_bottle_name`] would
+/// change is never provisioned. Writes nothing.
+pub fn is_provisioned(home: &Path, bottle_name: &str) -> bool {
+    is_bridge_bottle_ready(home, bottle_name)
+}
+
 /// The bottle is ready (`isBottleReady`): it was created (`cxbottle.conf`) and the bottled `steam.exe` exists. Writes
 /// nothing (the `provisioned` flag is not set here).
 pub fn is_ready(home: &Path, bottle_name: &str) -> bool {
-    is_bridge_bottle_ready(home, bottle_name)
+    is_provisioned(home, bottle_name)
         && steam_exe_path(home, bottle_name).is_some_and(|exe| exe.exists())
 }
 
@@ -243,6 +249,23 @@ mod tests {
             !is_ready(home.path(), " GameLibSteam"),
             "never by a padded name"
         );
+    }
+
+    #[test]
+    fn provisioned_means_only_that_the_bottle_was_created_and_never_by_a_padded_name() {
+        let home = tempfile::tempdir().unwrap();
+        let dir = bridge_dir(home.path(), "MySteam");
+        assert!(!is_provisioned(home.path(), "MySteam"), "no bottle");
+        fs::create_dir_all(&dir).unwrap();
+        assert!(!is_provisioned(home.path(), "MySteam"), "no cxbottle.conf");
+        fs::write(dir.join("cxbottle.conf"), "[Bottle]\n").unwrap();
+        assert!(is_provisioned(home.path(), "MySteam"));
+        assert!(
+            !is_ready(home.path(), "MySteam"),
+            "no steam.exe: created is not ready"
+        );
+        assert!(!is_provisioned(home.path(), " MySteam"));
+        assert!(!is_provisioned(home.path(), "../MySteam"));
     }
 
     #[test]
