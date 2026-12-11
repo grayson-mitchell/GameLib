@@ -75,7 +75,7 @@ const MODE = steamBridgeGoldenMode()
  * The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The recorded count is the
  * floor.
  */
-const BOTTLED_PROVISION_FLOOR = 1
+const BOTTLED_PROVISION_FLOOR = 16
 
 type Op = 'provision' | 'advance'
 
@@ -112,6 +112,34 @@ const confFile = (
 ): Record<string, string> => ({
   [`${BOTTLES}/${bottle}/cxbottle.conf`]: `[Bottle]\n"WineArch" = "${arch}"\n`
 })
+
+/** The bottled Steam client of a win64 prefix. */
+const steamExeFile = (bottle: string = BOTTLE): Record<string, string> => ({
+  [`${BOTTLES}/${bottle}/drive_c/Program Files (x86)/Steam/steam.exe`]:
+    'MZ steam'
+})
+
+/** The Steam client of a win32 prefix (no `Program Files (x86)`). */
+const steamExe32File = (bottle: string = BOTTLE): Record<string, string> => ({
+  [`${BOTTLES}/${bottle}/drive_c/Program Files/Steam/steam.exe`]: 'MZ steam'
+})
+
+/** The CrossOver wine the row, the options and the check name (its `bin` inside the fake HOME). */
+const CX_WINE = {
+  bin: `${BOTTLED_CROSSOVER_BIN_DIR}/wine`,
+  name: 'CrossOver 25.0',
+  type: 'crossover',
+  wineserver: `${BOTTLED_CROSSOVER_BIN_DIR}/wineserver`
+}
+
+/** The row a set-up bottle leaves: its name, the bottle the wine runs in, the CrossOver wine. */
+const READY_ROW = {
+  bottleName: BOTTLE,
+  wineCrossoverBottle: BOTTLE,
+  wineVersion: CX_WINE
+}
+
+const NO_REAP = { found: [], terminated: 0, killed: 0, kept: [] }
 
 /** A download that reports two progress frames and leaves the installer. */
 const GOOD_DOWNLOAD = {
@@ -153,6 +181,227 @@ const CASES: ProvisionCase[] = [
       // The installer's window: the raise loop's first attempt (1,500 ms) hits, the settle re-raise lands 2,500 ms later.
       advance(BOTTLED_TICK_MS, [INSTALLER_UP]),
       advance(2500, [INSTALLER_UP])
+    ]
+  },
+  // ---- the refusals: nothing is spawned, nothing is written ----
+  {
+    id: ID('unsafe-name-refused'),
+    tag: 'none',
+    steps: [provision({}, { bottleName: 'a/../b' })]
+  },
+  {
+    // The shared GOG/Epic bottle (`wineCrossoverBottle` of the global settings) is never provisioned into.
+    id: ID('shared-wine-bottle-refused'),
+    tag: 'none',
+    options: {
+      provision: { globalSettings: { wineCrossoverBottle: 'GameLib' } }
+    },
+    steps: [provision({}, { bottleName: 'GameLib' })]
+  },
+  {
+    id: ID('non-crossover-engine-refused'),
+    tag: 'none',
+    steps: [
+      provision(
+        {},
+        {
+          wineVersion: {
+            bin: '<HOME>/Games/Wine/bin/wine',
+            name: 'Game Porting Toolkit',
+            type: 'toolkit'
+          }
+        }
+      )
+    ]
+  },
+  {
+    // CrossOver is not installed and the bottle does not exist: nothing is written and nothing is spawned.
+    id: ID('crossover-missing'),
+    tag: 'none',
+    steps: [provision({ binDir: [null] })]
+  },
+  // ---- the arms that do not set a fresh bottle up ----
+  {
+    // A bottle with `cxbottle.conf` and `steam.exe` is ready: the row is written, the readiness reconcile flips
+    // `provisioned`, and nothing is created, downloaded or run.
+    id: ID('ready-bottle-short-circuits'),
+    tag: 'bottled-setup-reuse',
+    options: {
+      provision: {
+        files: { ...confFile('win64'), ...steamExeFile() },
+        row: READY_ROW
+      }
+    },
+    steps: [provision({ binDir: [BOTTLED_CROSSOVER_BIN_DIR] })]
+  },
+  {
+    // `cxbottle.conf` without `steam.exe` resumes at the download: `cxbottle --create` is skipped.
+    id: ID('half-provisioned-resumes'),
+    tag: 'none',
+    options: { provision: { files: confFile('win64'), row: READY_ROW } },
+    steps: [
+      provision({
+        binDir: [BOTTLED_CROSSOVER_BIN_DIR],
+        downloads: [GOOD_DOWNLOAD],
+        wineChecks: [{ ok: true }]
+      })
+    ]
+  },
+  {
+    // The create exits without leaving `cxbottle.conf`: the error, with the exit code and stderr only in the log.
+    id: ID('create-leaves-no-conf'),
+    tag: 'none',
+    steps: [
+      provision({
+        binDir: [BOTTLED_CROSSOVER_BIN_DIR],
+        cxbottle: [
+          { code: 1, stderr: 'cxbottle: the template could not be read' }
+        ]
+      })
+    ]
+  },
+  {
+    id: ID('create-throws'),
+    tag: 'none',
+    steps: [
+      provision({
+        binDir: [BOTTLED_CROSSOVER_BIN_DIR],
+        cxbottle: [{ rejects: 'spawn cxbottle ENOENT' }]
+      })
+    ]
+  },
+  {
+    // The download fails part way: the `error` frame repeats the last running bytes and percent, the cut file stays at the
+    // destination and nothing runs.
+    id: ID('download-fails'),
+    tag: 'none',
+    steps: [
+      provision({
+        binDir: [BOTTLED_CROSSOVER_BIN_DIR],
+        cxbottle: [{ seed: confFile('win64') }],
+        downloads: [
+          {
+            progress: [[1048576, 524288, 40]],
+            rejects: 'network down',
+            partial: 'MZ cut'
+          }
+        ]
+      })
+    ]
+  },
+  {
+    // The second setup of the same run finds the installer the first downloaded whole and does not download again.
+    id: ID('payload-reused-by-a-second-setup'),
+    tag: 'bottled-setup-reuse',
+    steps: [
+      provision({
+        binDir: [BOTTLED_CROSSOVER_BIN_DIR],
+        cxbottle: [{ seed: confFile('win64') }],
+        downloads: [GOOD_DOWNLOAD],
+        wineChecks: [{ ok: true }]
+      }),
+      provision({
+        binDir: [BOTTLED_CROSSOVER_BIN_DIR],
+        wineChecks: [{ ok: true }]
+      })
+    ]
+  },
+  {
+    id: ID('installer-launch-fails'),
+    tag: 'none',
+    options: {
+      provision: { files: confFile('win64'), row: READY_ROW },
+      wineRejects: 'wine exploded'
+    },
+    steps: [
+      provision({
+        binDir: [BOTTLED_CROSSOVER_BIN_DIR],
+        downloads: [GOOD_DOWNLOAD],
+        wineChecks: [{ ok: true }]
+      })
+    ]
+  },
+  {
+    // The installer is done when the command returns (a stand-in for the user finishing the click-through at once): the
+    // Steam client is there, so `provisioned` is written `true`.
+    id: ID('steam-exe-present-sets-provisioned'),
+    tag: 'none',
+    options: {
+      provision: { files: confFile('win64'), row: READY_ROW },
+      wineLeaves: steamExeFile()
+    },
+    steps: [
+      provision({
+        binDir: [BOTTLED_CROSSOVER_BIN_DIR],
+        downloads: [GOOD_DOWNLOAD],
+        wineChecks: [{ ok: true }]
+      })
+    ]
+  },
+  {
+    // A wine given in the opts is stored in the row before anything else and is the CrossOver hint of the lookup.
+    id: ID('wine-version-given-is-stored'),
+    tag: 'none',
+    steps: [
+      provision(
+        {
+          binDir: [BOTTLED_CROSSOVER_BIN_DIR],
+          cxbottle: [{ seed: confFile('win64') }],
+          downloads: [GOOD_DOWNLOAD],
+          wineChecks: [{ ok: true }]
+        },
+        { wineVersion: CX_WINE }
+      )
+    ]
+  },
+  {
+    // The global wine is not CrossOver and the check corrects the settings to the CrossOver one: the corrected wine is
+    // stored in the row.
+    id: ID('wine-check-corrects-and-stores'),
+    tag: 'none',
+    options: {
+      provision: {
+        globalSettings: {
+          wineVersion: {
+            bin: '<HOME>/Games/Wine/bin/wine',
+            name: 'Global Wine',
+            type: 'wine'
+          }
+        }
+      }
+    },
+    steps: [
+      provision({
+        binDir: [BOTTLED_CROSSOVER_BIN_DIR],
+        cxbottle: [{ seed: confFile('win64') }],
+        downloads: [GOOD_DOWNLOAD],
+        wineChecks: [{ ok: true, correctTo: CX_WINE }]
+      })
+    ]
+  },
+  {
+    // PD-03: the TypeScript recreates a stale win32 bottle as win10_64 (wineserver -k scoped to the bottle's prefix, the
+    // reap of its survivors, `cxbottle --delete --force`, the fallback removal of the folder when the conf lingers, the
+    // `provisioned: false` write, then a fresh create). The Rust port drops this recreate; recording it makes that an
+    // explicit delta of the replay rather than a silent difference.
+    id: ID('stale-win32-recreate'),
+    tag: 'none',
+    options: {
+      provision: {
+        files: { ...confFile('win32'), ...steamExe32File() },
+        row: { ...READY_ROW, provisioned: true }
+      }
+    },
+    steps: [
+      provision({
+        binDir: [BOTTLED_CROSSOVER_BIN_DIR],
+        wineserver: [{}],
+        reaps: [NO_REAP],
+        // The delete leaves the conf in place (a delete that failed or was incomplete), so the folder is removed directly.
+        cxbottle: [{}, { seed: confFile('win64') }],
+        downloads: [GOOD_DOWNLOAD],
+        wineChecks: [{ ok: true }]
+      })
     ]
   }
 ]

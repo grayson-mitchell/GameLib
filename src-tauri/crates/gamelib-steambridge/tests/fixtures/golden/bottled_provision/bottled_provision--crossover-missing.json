@@ -1,0 +1,90 @@
+{
+  "family": "bottled_provision",
+  "case": "bottled_provision--crossover-missing",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "wineVersion": {
+        "bin": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
+        "name": "CrossOver 25.0",
+        "type": "crossover",
+        "wineserver": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver"
+      },
+      "winePrefix": "<HOME>/Games/Prefixes/default",
+      "enableEsync": true,
+      "showFps": false
+    },
+    "library": null,
+    "stores": {
+      "steam_bottle_config": {}
+    },
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "provision",
+      "input": {
+        "opts": null,
+        "answers": {
+          "binDir": [
+            null
+          ]
+        }
+      },
+      "result": {
+        "answer": {
+          "status": "error",
+          "errorCode": "crossover-missing",
+          "error": "CrossOver is required. Install CrossOver from https://www.codeweavers.com/crossover, then try again."
+        },
+        "bottleStore": {
+          "bottleName": null,
+          "wineCrossoverBottle": null,
+          "provisioned": null,
+          "wineVersion": null
+        },
+        "events": [
+          {
+            "atMs": 0,
+            "kind": "rust",
+            "detail": {
+              "channel": "engine_cx_resolve_bin_dir",
+              "args": [
+                {
+                  "hintWineBins": []
+                }
+              ]
+            }
+          }
+        ],
+        "logs": [
+          {
+            "level": "warn",
+            "message": "provisionBottle: CrossOver not found, cannot provision bottle \"GameLibSteam\""
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "engine_cx_resolve_bin_dir",
+          "args": [
+            {
+              "hintWineBins": []
+            }
+          ],
+          "reply": null
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

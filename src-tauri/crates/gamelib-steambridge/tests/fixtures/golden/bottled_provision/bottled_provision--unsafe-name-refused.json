@@ -1,0 +1,64 @@
+{
+  "family": "bottled_provision",
+  "case": "bottled_provision--unsafe-name-refused",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "wineVersion": {
+        "bin": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
+        "name": "CrossOver 25.0",
+        "type": "crossover",
+        "wineserver": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver"
+      },
+      "winePrefix": "<HOME>/Games/Prefixes/default",
+      "enableEsync": true,
+      "showFps": false
+    },
+    "library": null,
+    "stores": {
+      "steam_bottle_config": {}
+    },
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "provision",
+      "input": {
+        "opts": {
+          "bottleName": "a/../b"
+        },
+        "answers": {}
+      },
+      "result": {
+        "answer": {
+          "status": "error",
+          "error": "Invalid bottle name: \"a/../b\""
+        },
+        "bottleStore": {
+          "bottleName": null,
+          "wineCrossoverBottle": null,
+          "provisioned": null,
+          "wineVersion": null
+        },
+        "events": [],
+        "logs": [
+          {
+            "level": "error",
+            "message": "provisionBottle: rejected unsafe bottle name \"a/../b\" (T-17-01)"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

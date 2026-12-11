@@ -1,0 +1,68 @@
+{
+  "family": "bottled_provision",
+  "case": "bottled_provision--non-crossover-engine-refused",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "wineVersion": {
+        "bin": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
+        "name": "CrossOver 25.0",
+        "type": "crossover",
+        "wineserver": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver"
+      },
+      "winePrefix": "<HOME>/Games/Prefixes/default",
+      "enableEsync": true,
+      "showFps": false
+    },
+    "library": null,
+    "stores": {
+      "steam_bottle_config": {}
+    },
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "provision",
+      "input": {
+        "opts": {
+          "wineVersion": {
+            "bin": "<HOME>/Games/Wine/bin/wine",
+            "name": "Game Porting Toolkit",
+            "type": "toolkit"
+          }
+        },
+        "answers": {}
+      },
+      "result": {
+        "answer": {
+          "status": "error",
+          "error": "The Steam bottle requires a CrossOver engine, got \"toolkit\""
+        },
+        "bottleStore": {
+          "bottleName": null,
+          "wineCrossoverBottle": null,
+          "provisioned": null,
+          "wineVersion": null
+        },
+        "events": [],
+        "logs": [
+          {
+            "level": "error",
+            "message": "provisionBottle: rejected non-CrossOver engine \"toolkit\" for bottle \"GameLibSteam\" (steam-bottle-gptk-engine-produces-broken-bottle.md)"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

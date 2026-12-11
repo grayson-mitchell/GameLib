@@ -1,0 +1,128 @@
+{
+  "family": "bottled_provision",
+  "case": "bottled_provision--ready-bottle-short-circuits",
+  "tag": "bottled-setup-reuse",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "wineVersion": {
+        "bin": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
+        "name": "CrossOver 25.0",
+        "type": "crossover",
+        "wineserver": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver"
+      },
+      "winePrefix": "<HOME>/Games/Prefixes/default",
+      "enableEsync": true,
+      "showFps": false
+    },
+    "library": null,
+    "stores": {
+      "steam_bottle_config": {
+        "bottleName": "GameLibSteam",
+        "wineCrossoverBottle": "GameLibSteam",
+        "wineVersion": {
+          "bin": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
+          "name": "CrossOver 25.0",
+          "type": "crossover",
+          "wineserver": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver"
+        }
+      }
+    },
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/cxbottle.conf": "[Bottle]\n\"WineArch\" = \"win64\"\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steam.exe": "MZ steam"
+    }
+  },
+  "steps": [
+    {
+      "op": "provision",
+      "input": {
+        "opts": null,
+        "answers": {
+          "binDir": [
+            "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin"
+          ]
+        }
+      },
+      "result": {
+        "answer": {
+          "status": "done"
+        },
+        "bottleStore": {
+          "bottleName": "GameLibSteam",
+          "wineCrossoverBottle": "GameLibSteam",
+          "provisioned": true,
+          "wineVersion": {
+            "bin": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
+            "name": "CrossOver 25.0",
+            "type": "crossover",
+            "wineserver": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver"
+          }
+        },
+        "events": [
+          {
+            "atMs": 0,
+            "kind": "rust",
+            "detail": {
+              "channel": "engine_cx_resolve_bin_dir",
+              "args": [
+                {
+                  "hintWineBins": [
+                    "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "atMs": 0,
+            "kind": "row",
+            "detail": {
+              "key": "provisioned",
+              "value": true
+            }
+          },
+          {
+            "atMs": 0,
+            "kind": "row",
+            "detail": {
+              "key": "bottleName",
+              "value": "GameLibSteam"
+            }
+          },
+          {
+            "atMs": 0,
+            "kind": "row",
+            "detail": {
+              "key": "wineCrossoverBottle",
+              "value": "GameLibSteam"
+            }
+          }
+        ],
+        "logs": []
+      },
+      "rust": [
+        {
+          "channel": "engine_cx_resolve_bin_dir",
+          "args": [
+            {
+              "hintWineBins": [
+                "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine"
+              ]
+            }
+          ],
+          "reply": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin"
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

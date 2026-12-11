@@ -1,0 +1,65 @@
+{
+  "family": "bottled_provision",
+  "case": "bottled_provision--shared-wine-bottle-refused",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "wineVersion": {
+        "bin": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
+        "name": "CrossOver 25.0",
+        "type": "crossover",
+        "wineserver": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver"
+      },
+      "winePrefix": "<HOME>/Games/Prefixes/default",
+      "enableEsync": true,
+      "showFps": false,
+      "wineCrossoverBottle": "GameLib"
+    },
+    "library": null,
+    "stores": {
+      "steam_bottle_config": {}
+    },
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "provision",
+      "input": {
+        "opts": {
+          "bottleName": "GameLib"
+        },
+        "answers": {}
+      },
+      "result": {
+        "answer": {
+          "status": "error",
+          "error": "Refusing to provision Steam into the shared Wine bottle."
+        },
+        "bottleStore": {
+          "bottleName": null,
+          "wineCrossoverBottle": null,
+          "provisioned": null,
+          "wineVersion": null
+        },
+        "events": [],
+        "logs": [
+          {
+            "level": "error",
+            "message": "provisionBottle: refusing to provision Steam into the shared GameLib GOG/Epic Wine bottle \"GameLib\" (CR-01 / D-01) — the dedicated Steam bottle must stay distinct"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}
