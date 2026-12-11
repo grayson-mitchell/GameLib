@@ -11,6 +11,8 @@ files:
 severity: minor
 platform: macos
 ready: code
+completed: 2026-12-11
+resolved_by: aa407a1cae
 ---
 
 ## Problem
@@ -30,3 +32,10 @@ line saying the overlay does not run under CrossOver. If a Mac already has it in
 Remove action reachable so the 625 MiB can be reclaimed. Update the StoreSettings tests that
 assert the panel renders. Re-test with spike 096's `run.sh` if a CrossOver or overlay release
 changes the picture.
+
+## Resolution
+
+Done in 91.2-27 (`aa407a1cae`, D-45): the Epic tab no longer renders `<EosOverlay />` when the platform is `darwin`
+(Linux, Windows and a not-yet-loaded platform keep it). The panel was hidden outright, so a Mac that already holds the
+overlay has no Remove action in the UI; the overlay is deferred on macOS (D-07), and live gate item 4 (v0.15.5)
+installed and removed it before this change.
