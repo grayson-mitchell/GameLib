@@ -45,7 +45,8 @@ fn bad_args(op: &str) -> String {
 }
 
 /// `steambridge_helper_hosting`: answers `{ hosting }`, `true` while any helper is registered OR any bridged
-/// launch session is live (the quit dialog's `isBridgeHosting`, SC3, D-07). The TypeScript answered helper-only
+/// launch session is live (the quit dialog's `isBridgeHosting`, SC3, D-07). A bottled Steam session never counts: the
+/// registry's `has_live` answers for bridged sessions only (96.3-02, Pitfall 1). The TypeScript answered helper-only
 /// (`hasLive()`), so a helper-less bridged game (a no-steam-api title spawns none, a withheld one neither) was quit
 /// with no dialog; 96.2 plan-time decision Q4 widens the answer to the session registry. A session context that is
 /// not installed yet reads as no session, so the helper answer stands. It takes no argument: any argument at all
@@ -304,6 +305,32 @@ mod tests {
         assert_eq!(hosting_op(&[]), Ok(json!({ "hosting": true })));
         assert!(session.registry.take("206060").is_some());
         assert_eq!(hosting_op(&[]), Ok(json!({ "hosting": false })));
+        crate::session::reset_for_test();
+        reset_for_test();
+    }
+
+    /// Pitfall 1 (96.3-02): a bottled Steam game is not a bridged one, so the quit dialog does not ask about it.
+    #[test]
+    fn hosting_ignores_a_live_bottled_session() {
+        let _turns = hosting_turns();
+        let ctx = Arc::new(helper_ctx(ScriptedSpawner::new(), Path::new("/state")));
+        install_for_test(ctx.clone());
+        let session = Arc::new(crate::session::SessionCtx::new(
+            gamelib_core::shutdown::Shutdown::new(),
+        ));
+        crate::session::install_for_test(session.clone());
+        session
+            .registry
+            .begin_bottled(&session.shutdown, "200510", "GameLibSteam");
+        assert_eq!(hosting_op(&[]), Ok(json!({ "hosting": false })));
+        assert!(session.registry.phase("200510").is_some());
+        session.registry.begin(
+            &session.shutdown,
+            "206060",
+            "GameLibSteamBridge-206060",
+            crate::bottle::BottleFacts::default(),
+        );
+        assert_eq!(hosting_op(&[]), Ok(json!({ "hosting": true })));
         crate::session::reset_for_test();
         reset_for_test();
     }

@@ -47,6 +47,10 @@
 //! stamped pids the sessions recorded (the wine launcher, the wineserver, the matched game processes) in one concurrent
 //! pass through `gamelib_proc::kill_tree::terminate_stamped_pids`, which signals one pid and only while its start-time
 //! stamp is the recorded one, and ends every record so no `steambridge-session` registrant is left to stall the quit.
+//! **A bottled session (96.3-02, OD-D, RESEARCH A1) is ended as a record but never signalled**: the drain takes every
+//! record ([`super::registry::Registry::take_all`], both kinds) and signals only the stamped pids of
+//! [`super::registry::Kind::Bridged`] records. A bottled game and the Windows Steam client beside it live in the shared
+//! `GameLibSteam` bottle and are not GameLib's to end at quit; the bottle is never stopped here either.
 //!
 //! Secret hygiene (T-28-04): a log line names an appId and a status word, never a path.
 
@@ -59,6 +63,7 @@ use gamelib_steaminstall::bridge_facts::bridge_bottle_name_for;
 
 use super::launch::{ledger_mark, LEDGER_STOPPED_OP};
 use super::monitor::{monitor_phase, stop_all_monitors, stop_monitor};
+use super::registry::Kind;
 use super::SessionCtx;
 use crate::bottle::stop::StopAnswer;
 
@@ -180,11 +185,11 @@ pub async fn stop_session(ctx: &SessionCtx, app_id: &str) -> StopOutcome {
 /// family (each would spawn a process the cancelled token refuses, Pitfall 1), and it sends no frame, shows no dialog,
 /// schedules no settle and marks no failure (Pitfall 3). What it does:
 ///
-/// 1. with no live session it returns `false` at once and touches nothing;
-/// 2. every monitor is ended silently (no `done`, no `on_stopped`);
-/// 3. every session record is taken, which drops its registrant: a late exit reaction of the wine launcher finds no
-///    current session and does nothing, and no `steambridge-session` registrant is left to stall the quit;
-/// 4. the stamped pids the records held, deduplicated and across all sessions, are ended in **one** concurrent pass
+/// 1. every monitor is ended silently (no `done`, no `on_stopped`), bottled monitors too;
+/// 2. every session record, bridged and bottled, is taken, which drops its registrant: a late exit reaction of the wine
+///    launcher finds no current session and does nothing, and no `steambridge-session` registrant is left to stall the
+///    quit. With no record it returns `false` and touches nothing;
+/// 3. the stamped pids the **bridged** records held, deduplicated and across all bridged sessions, are ended in **one** concurrent pass
 ///    (SIGTERM, a grace of at most half the bound, then SIGKILL of what is still ours). A pid that is gone answers `Gone`,
 ///    one that was reused answers `NotOurs` and pid 0 or 1 is `Refused`: nothing is signalled for any of them. No process
 ///    group and no tree is touched, so another game's pids are never in reach.
@@ -192,28 +197,33 @@ pub async fn stop_session(ctx: &SessionCtx, app_id: &str) -> StopOutcome {
 /// The one line it logs names counts only.
 pub fn exit_stop(ctx: &SessionCtx, bound: Duration) -> bool {
     let began = Instant::now();
-    let live = ctx.registry.live_app_ids();
-    if live.is_empty() {
+    // The drain ends every record, so "nothing to do" is "no record of either kind".
+    let records = ctx.registry.take_all();
+    if records.is_empty() {
         return false;
     }
     stop_all_monitors(ctx);
     let mut targets: Vec<StampedPid> = Vec::new();
-    let mut ended = 0usize;
-    for app_id in &live {
-        if let Some(record) = ctx.registry.take(app_id) {
-            ended += 1;
-            for session_pid in record.pids {
-                if !targets.contains(&session_pid.pid) {
-                    targets.push(session_pid.pid);
+    let (mut bridged, mut bottled) = (0usize, 0usize);
+    for record in records {
+        match record.kind {
+            Kind::Bridged => {
+                bridged += 1;
+                for session_pid in record.pids {
+                    if !targets.contains(&session_pid.pid) {
+                        targets.push(session_pid.pid);
+                    }
                 }
             }
+            // OD-D: its record ends (its registrant went with it); its game and the Windows Steam client are left alone.
+            Kind::Bottled => bottled += 1,
         }
     }
     // The drain's token is already cancelled, so the grace must not end on it (`|| false`): half the bound at most, which
     // leaves the other half for the force-kill and the rest of the quit.
     let outcomes = terminate_stamped_pids(&targets, bound / 2, &|| false);
     log::info!(
-        "Steam bridge: quit: ended {ended} bridged session(s), signalled {} recorded process(es)",
+        "Steam bridge: quit: ended {bridged} bridged session(s) and {bottled} bottled session(s), signalled {} recorded process(es)",
         outcomes.len()
     );
     began.elapsed() >= bound

@@ -16,21 +16,33 @@
 //! - `206060` and `2060600` never cross: an appId that is a prefix of another's must not match its bottle's processes,
 //!   be stopped by its Stop or be touched by its deadline.
 //!
+//! - a bridged session and a bottled one (96.3-02, PD-01) are two records of two kinds: the quit dialog's answer and the
+//!   quit's targets are the bridged one's alone, and ending either never calls a port for, or ends the monitor of, the
+//!   other.
+//!
 //! The two launches are two tasks on one runtime, so what they prove is the absence of a lock or a shared slot, which is
 //! what D-51-01 and D-51-03 ask (no thread is needed to hold a lock against).
 #![cfg(unix)]
 
+mod bottled_ports;
 mod session_rig;
 
 use std::sync::Arc;
 use std::time::Duration;
 
+use bottled_ports::{Global, Library, NoCrossover, Row};
 use gamelib_core::shutdown::Shutdown;
+use gamelib_steambridge::bottled::launch::play_with;
+use gamelib_steambridge::bottled::BottledCtx;
 use gamelib_steambridge::session::launch::{launch, LaunchAnswer};
-use gamelib_steambridge::session::monitor::{monitor_phase, stop_all_monitors, POLL_INTERVAL_MS};
-use gamelib_steambridge::session::registry::Phase;
+use gamelib_steambridge::session::monitor::{
+    monitor_phase, stop_all_monitors, stop_monitor, POLL_INTERVAL_MS,
+};
+use gamelib_steambridge::session::registry::{Kind, Phase};
 use gamelib_steambridge::session::stop::stop_session;
 use gamelib_steambridge::session::SessionCtx;
+use gamelib_steaminstall::bridge_facts::bottle_dir;
+use serde_json::json;
 use session_rig::{launch_input, make_game, Launcher, Rig};
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -324,4 +336,127 @@ async fn an_appid_that_is_a_prefix_of_another_never_crosses_with_it() {
         assert_eq!(monitor_phase(&w.ctx, running), Some(Phase::Running));
         stop_all_monitors(&w.ctx);
     }
+}
+
+/// The bottled app of the two-kinds tests: a CEG title, played through the shared Steam bottle.
+const BOTTLED: &str = "200510";
+
+/// A bottled context over `w`'s home: a ready `GameLibSteam` bottle and an install path inside its `drive_c`.
+fn bottled_over(w: &World) -> BottledCtx {
+    let bottle = bottle_dir(w._home.path(), "GameLibSteam");
+    let steam = bottle.join("drive_c/Program Files (x86)/Steam");
+    let game = steam.join("steamapps/common/Launch Fixture Game");
+    std::fs::create_dir_all(&game).expect("the bottled game folder");
+    std::fs::write(bottle.join("cxbottle.conf"), "[Bottle]\n").expect("cxbottle.conf");
+    std::fs::write(steam.join("steam.exe"), "MZ").expect("steam.exe");
+    BottledCtx::new(w.ctx.shutdown.clone(), w._home.path().to_path_buf())
+        .with_config(Row::new([(
+            "wineVersion".to_string(),
+            json!({ "bin": "/cx/bin/wine", "name": "CrossOver", "type": "crossover" }),
+        )]))
+        .with_library(Arc::new(Library(Some(game.to_string_lossy().into_owned()))))
+        .with_global(Arc::new(Global(json!({ "winePrefix": "/prefix" }))))
+        .with_crossover(Arc::new(NoCrossover))
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_bridged_and_a_bottled_session_are_two_records_each_treated_by_its_own_kind() {
+    let w = world(&[FIRST]);
+    let bottled = bottled_over(&w);
+    let a = w.launch(FIRST).await;
+    assert!(a.started);
+    assert_eq!(play_with(&w.ctx, &bottled, BOTTLED), Ok(true));
+    settle().await;
+
+    let registry = &w.ctx.registry;
+    assert_eq!(registry.kind_of(FIRST), Some(Kind::Bridged));
+    assert_eq!(registry.kind_of(BOTTLED), Some(Kind::Bottled));
+    assert_eq!(
+        registry.live_app_ids(),
+        vec![FIRST],
+        "the bottled session is not a bridged one"
+    );
+    assert!(
+        registry.exit_targets().is_empty() && registry.has_live(),
+        "the bridged session holds the quit dialog's answer alone"
+    );
+    for app in [FIRST, BOTTLED] {
+        assert_eq!(
+            registry.phase(app),
+            Some(Phase::Starting),
+            "{app}: phase answers for both kinds"
+        );
+        assert_eq!(monitor_phase(&w.ctx, app), Some(Phase::Starting), "{app}");
+    }
+    assert_eq!(
+        w.rig.spawned(),
+        vec![FIRST.to_string(), BOTTLED.to_string()],
+        "each kind started its own launcher"
+    );
+    stop_all_monitors(&w.ctx);
+}
+
+#[tokio::test(start_paused = true)]
+async fn ending_the_bottled_session_never_touches_the_bridged_one() {
+    let w = world(&[FIRST]);
+    let bottled = bottled_over(&w);
+    let a = w.launch(FIRST).await;
+    assert_eq!(play_with(&w.ctx, &bottled, BOTTLED), Ok(true));
+    settle().await;
+    let mark = w.rig.calls().len();
+
+    // The bottled game ends: its monitor stops and its record goes, as its own monitor's end does.
+    stop_monitor(&w.ctx, BOTTLED);
+    assert!(w.ctx.registry.take(BOTTLED).is_some());
+    settle().await;
+
+    let since = w.calls_since(mark);
+    assert!(
+        since
+            .iter()
+            .all(|c| !c.split_whitespace().any(|word| word == FIRST)),
+        "ending the bottled session called a port for the bridged one: {since:?}"
+    );
+    assert_eq!(w.ctx.registry.live_app_ids(), vec![FIRST]);
+    assert!(w.ctx.registry.is_current(FIRST, a.generation.unwrap()));
+    assert_eq!(monitor_phase(&w.ctx, FIRST), Some(Phase::Starting));
+    assert!(w.rig.deadline_armed(FIRST), "the bridged deadline is armed");
+    assert!(w.ctx.registry.launch_bottle(FIRST).is_some());
+    assert_eq!(w.ctx.registry.kind_of(BOTTLED), None);
+    stop_all_monitors(&w.ctx);
+}
+
+#[tokio::test(start_paused = true)]
+async fn stopping_the_bridged_session_never_touches_the_bottled_one() {
+    let w = world(&[FIRST]);
+    let bottled = bottled_over(&w);
+    let a = w.launch(FIRST).await;
+    assert!(a.started);
+    assert_eq!(play_with(&w.ctx, &bottled, BOTTLED), Ok(true));
+    settle().await;
+    let mark = w.rig.calls().len();
+
+    assert!(stop_session(&w.ctx, FIRST).await.stopped);
+    settle().await;
+
+    let since = w.calls_since(mark);
+    assert!(
+        since.iter().any(|c| c.starts_with("bottle-stop 206060")),
+        "the bridged session's own bottle was stopped: {since:?}"
+    );
+    assert!(
+        since
+            .iter()
+            .all(|c| !c.split_whitespace().any(|word| word == BOTTLED)),
+        "the bridged Stop called a port for the bottled session: {since:?}"
+    );
+    assert!(w.ctx.registry.live_app_ids().is_empty());
+    assert_eq!(w.ctx.registry.kind_of(BOTTLED), Some(Kind::Bottled));
+    assert_eq!(
+        w.ctx.registry.phase(BOTTLED),
+        Some(Phase::Starting),
+        "the bottled session's record is untouched"
+    );
+    assert_eq!(monitor_phase(&w.ctx, BOTTLED), Some(Phase::Starting));
+    stop_all_monitors(&w.ctx);
 }

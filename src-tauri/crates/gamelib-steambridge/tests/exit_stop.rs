@@ -319,3 +319,70 @@ async fn the_exit_stop_signals_every_sessions_targets_in_one_concurrent_pass() {
         who.child.wait().unwrap();
     }
 }
+
+/// 96.3-02, OD-D and RESEARCH A1: the quit ends a bottled session's record (and its monitor) but never signals what the
+/// session recorded: the bottled game and the Windows Steam client beside it are not GameLib's to end at quit.
+#[tokio::test]
+async fn the_exit_stop_ends_a_bottled_record_and_monitor_but_signals_only_the_bridged_pids() {
+    let probe = Probe::new();
+    let ctx = ctx_over(&probe);
+    let bridged = begin(&ctx, "206060", "GameLibSteamBridge-206060", true);
+    let bottled = ctx
+        .registry
+        .begin_bottled(&ctx.shutdown, "200510", "GameLibSteam")
+        .generation;
+    monitor_for(&ctx, "206060", bridged);
+    monitor_for(&ctx, "200510", bottled);
+    settle().await;
+    probe.calls.lock().unwrap().clear();
+
+    let bridged_game = stand_in(false);
+    let mut bottled_game = stand_in(false);
+    let mut bottled_launcher = stand_in(false);
+    record(&ctx, "206060", bridged, PidKind::Game, &bridged_game);
+    record(&ctx, "200510", bottled, PidKind::Game, &bottled_game);
+    record(
+        &ctx,
+        "200510",
+        bottled,
+        PidKind::WineChild,
+        &bottled_launcher,
+    );
+
+    let bound = Duration::from_secs(3);
+    assert!(!exit_stop(&ctx, bound), "no overrun");
+
+    assert!(!alive(&bridged_game), "the bridged game was not ended");
+    assert!(alive(&bottled_game), "a bottled game is never signalled");
+    assert!(
+        alive(&bottled_launcher),
+        "a bottled launcher is never signalled"
+    );
+    assert!(
+        probe.calls().is_empty(),
+        "no port was called: {:?}",
+        probe.calls()
+    );
+    assert_eq!(
+        ctx.registry.phase("200510"),
+        None,
+        "the bottled record is ended, so it holds no registrant"
+    );
+    assert_eq!(ctx.registry.phase("206060"), None);
+    assert_eq!(
+        monitor_phase(&ctx, "200510"),
+        None,
+        "its monitor is stopped"
+    );
+    assert_eq!(monitor_phase(&ctx, "206060"), None);
+    assert!(
+        ctx.shutdown.drain(Duration::ZERO).is_empty(),
+        "no session registrant is left to stall the quit"
+    );
+    let mut bridged_game = bridged_game;
+    bridged_game.child.wait().unwrap();
+    for p in [&mut bottled_game, &mut bottled_launcher] {
+        p.child.kill().unwrap();
+        p.child.wait().unwrap();
+    }
+}
