@@ -23,6 +23,13 @@
 //! - the number of polls the step made (`polls.thisStep`), none unscripted, none scripted and left;
 //! - the step's own `atMs`, the virtual time after the step.
 //!
+//! **The one delta (OD-B).** The TypeScript's Stop ended the monitor and killed nothing ("the game process itself is not
+//! killed"); the Rust Stop of a bottled game (the operator's decision of 2026-12-11) ends the monitor and terminates the
+//! game's own recorded `PidKind::Game` pids, and nothing else. A recorded Stop that follows a match therefore differs from
+//! its recording by exactly one `GameKiller::terminate` call with the pids the match recorded, which the replay holds to
+//! (`stop-after-match-ends-the-monitor`); a Stop before any match calls it never, and the replay holds that too.
+//! `bottled_monitor/deltas.json` records the reason.
+//!
 //! Logs (`result.logs`) are not compared: every TypeScript line carries a TypeScript function name and the paths of the
 //! processes it matched; the Rust names an appId, a count or a word and never a command (T-28-04). The `rust` entry of a
 //! `stop` step (the TypeScript's call into the Rust `steambridge_session_stop`, scripted to answer `stopped: false`) is that
@@ -47,13 +54,15 @@ use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use common::{load_family, report, Case, FakeHome, Step};
+use gamelib_core::process::BoxFuture;
 use gamelib_core::shutdown::Shutdown;
+use gamelib_proc::kill_tree::StampedPid;
 use gamelib_steambridge::bottled::waiting::{self, LocalZone, LogTails, WaitingSpec};
 use gamelib_steambridge::session::monitor::{
     monitor_phase, start_monitor, stop_all_monitors, MonitorEvents, MonitorHandle, MonitorSpec,
     StopReason,
 };
-use gamelib_steambridge::session::ports::{PlaySessions, RaiseTarget, WindowRaiser};
+use gamelib_steambridge::session::ports::{GameKiller, PlaySessions, RaiseTarget, WindowRaiser};
 use gamelib_steambridge::session::registry::Generation;
 use gamelib_steambridge::session::stop::stop_session;
 use gamelib_steambridge::session::SessionCtx;
@@ -118,8 +127,9 @@ const STEPS_TOTAL: usize = 118;
 /// The steps replayed: every one.
 const STEPS_REPLAYED: usize = 118;
 
-/// The cases replayed as a documented delta from the recording (`bottled_monitor/deltas.json`): none.
-const DELTAS: [&str; 0] = [];
+/// The cases replayed as a documented delta from the recording (`bottled_monitor/deltas.json`): the Stop that follows a
+/// match also ends the game's own processes (OD-B).
+const DELTAS: [&str; 1] = ["stop-after-match-ends-the-monitor"];
 
 /// One cadence of the monitor.
 const TICK_MS: u64 = 1500;
@@ -231,6 +241,31 @@ impl PlaySessions for Timeline {
     }
 }
 
+/// The game killer: records the pids a Stop hands it, signals nothing.
+struct RecordingKiller {
+    calls: Mutex<Vec<Vec<u32>>>,
+}
+
+impl RecordingKiller {
+    fn new() -> Arc<RecordingKiller> {
+        Arc::new(RecordingKiller {
+            calls: Mutex::new(Vec::new()),
+        })
+    }
+
+    fn take(&self) -> Vec<Vec<u32>> {
+        std::mem::take(&mut *locked(&self.calls))
+    }
+}
+
+impl GameKiller for RecordingKiller {
+    fn terminate(&self, pids: Vec<StampedPid>) -> BoxFuture<usize> {
+        let count = pids.len();
+        locked(&self.calls).push(pids.iter().map(|p| p.pid).collect());
+        Box::pin(async move { count })
+    }
+}
+
 /// What ends a bottled session: the monitor's own end (the production `BottledEvents`).
 struct EndsRecord {
     session: Arc<SessionCtx>,
@@ -254,12 +289,13 @@ struct Rig {
     session: Arc<SessionCtx>,
     timeline: Arc<Timeline>,
     lister: Arc<ScriptedLister>,
+    killer: Arc<RecordingKiller>,
     /// The newest `start`'s monitor, `None` when that start started nothing.
     handle: Option<MonitorHandle>,
     /// The bottle the newest `start` named: the Steam logs live in it.
     bottle_name: String,
-    /// The pids a recorded raise named, already stamped on the record.
-    stamped: BTreeSet<String>,
+    /// The pids a recorded raise named, already stamped on the record, in the order they were stamped.
+    stamped: Vec<u32>,
 }
 
 impl Rig {
@@ -267,6 +303,7 @@ impl Rig {
         let home = FakeHome::for_case(case);
         let timeline = Timeline::new();
         let lister = ScriptedLister::new();
+        let killer = RecordingKiller::new();
         let session = Arc::new(
             SessionCtx::new(Shutdown::new())
                 .with_platform(case.platform())
@@ -274,6 +311,7 @@ impl Rig {
                 .with_raiser(timeline.clone())
                 .with_plays(timeline.clone())
                 .with_lister(lister.clone())
+                .with_killer(killer.clone())
                 .with_user_home(home.path().to_path_buf())
                 .with_task_handle(tokio::runtime::Handle::current()),
         );
@@ -282,9 +320,10 @@ impl Rig {
             session,
             timeline,
             lister,
+            killer,
             handle: None,
             bottle_name: "GameLibSteam".to_string(),
-            stamped: BTreeSet::new(),
+            stamped: Vec::new(),
         }
     }
 }
@@ -476,6 +515,19 @@ async fn replay_step(case: &str, index: usize, step: &Step, rig: &mut Rig) -> Ve
             app_id = input["appId"].as_str().unwrap_or(default_app).to_string();
             stopped = Some(stop_session(&rig.session, &app_id).await.stopped);
             settle(rig).await;
+            // OD-B: the one thing the Rust Stop does that the recording's did not.
+            let delta = DELTAS.iter().any(|name| id_of(name) == case);
+            let want: Vec<Vec<u32>> = if delta && !rig.stamped.is_empty() {
+                vec![rig.stamped.clone()]
+            } else {
+                Vec::new()
+            };
+            let killed = rig.killer.take();
+            if killed != want {
+                found.push(format!(
+                    "{at}: the Stop terminated {killed:?}, the game's own pids to end are {want:?}"
+                ));
+            }
         }
         "phase" => {
             probe = Some(json!(
@@ -600,9 +652,10 @@ fn stamp_recorded_pids(rig: &mut Rig, app_id: &str, pids: &[Value]) {
         let Ok(number) = pid.parse::<u32>() else {
             continue;
         };
-        if !rig.stamped.insert(pid.to_string()) {
+        if rig.stamped.contains(&number) {
             continue;
         }
+        rig.stamped.push(number);
         rig.session.registry.record_pid(
             app_id,
             generation,

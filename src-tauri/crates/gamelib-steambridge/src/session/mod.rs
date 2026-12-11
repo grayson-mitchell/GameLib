@@ -99,6 +99,8 @@ pub struct SessionCtx {
     pub wine: Arc<dyn ports::WineLaunch>,
     /// The one-way frames to the TypeScript sidecar (96.2-09).
     pub sidecar: Arc<dyn ports::SidecarFrames>,
+    /// Ends the game processes of a bottled session on Stop (96.3-06, OD-B).
+    pub killer: Arc<dyn ports::GameKiller>,
 }
 
 impl SessionCtx {
@@ -124,6 +126,7 @@ impl SessionCtx {
             redist: Arc::new(ports::NoRedistRun),
             wine: Arc::new(ports::NoWineLaunch),
             sidecar: Arc::new(ports::NoSidecarFrames),
+            killer: Arc::new(ports::NoGameKiller),
         }
     }
 
@@ -223,6 +226,12 @@ impl SessionCtx {
     /// The `sidecar` frames sink.
     pub fn with_sidecar(mut self, sidecar: Arc<dyn ports::SidecarFrames>) -> SessionCtx {
         self.sidecar = sidecar;
+        self
+    }
+
+    /// The `killer` a bottled Stop ends the game's processes with.
+    pub fn with_killer(mut self, killer: Arc<dyn ports::GameKiller>) -> SessionCtx {
+        self.killer = killer;
         self
     }
 

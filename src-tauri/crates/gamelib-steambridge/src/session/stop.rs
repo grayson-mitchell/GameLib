@@ -1,9 +1,19 @@
-//! The user's Stop of a bridged session, in Rust (96.2-06, STM-04, D-05; the TypeScript is `stopBridgeSession` in
-//! `bridgeStopProbe.ts`).
+//! The user's Stop of a bridged or bottled session, in Rust (96.2-06, 96.3-06, STM-04, D-05; the TypeScript is
+//! `stopBridgeSession` in `bridgeStopProbe.ts`).
 //!
-//! [`stop_session`] ends what the bridge started for one appId and answers whether there was anything of the bridge's to
-//! end. There are three arms, as there were two levels in the TypeScript (the launch record and the monitor):
+//! [`stop_session`] ends what the bridge or bottled Steam started for one appId and answers whether there was anything of
+//! theirs to end. There are four arms: the bottled one first (96.3-06), then the three of the bridge, as there were two
+//! levels in the TypeScript (the launch record and the monitor):
 //!
+//! 0. **The session is a bottled one** ([`super::registry::Kind::Bottled`], OD-B, the operator's decision of 2026-12-11).
+//!    The monitor ends with its one terminal `done`, the record is taken, and the game's OWN processes are ended: the
+//!    stamped [`super::registry::PidKind::Game`] pids the monitor recorded, handed to
+//!    [`super::ports::GameKiller::terminate`] and to nothing else. **What is never ended:** the shared `GameLibSteam`
+//!    bottle's wineserver (no `wineserver -k`, none of the 96.1 stop family: the bottle hosts the Windows Steam client and
+//!    other games), `steam.exe` and the rest of Steam, the wine launcher (its pid is not recorded: PD-12) and the helper.
+//!    The bridge-running flag and the engine selection are the bridge's and are not touched. A pid whose stamp no longer
+//!    matches (the process ended and another took the pid) is not signalled. The answer is `true`. The TypeScript's Stop
+//!    ended the monitor and killed nothing; that is the one recorded difference (`bottled_monitor/deltas.json`).
 //! 1. **The session holds the launch record** ([`super::registry::Registry::take_launch_held`]): the record is taken (its facts come
 //!    from it and from nowhere else, 96.2 plan-time decision Q6, never a registry read), then
 //!    - the record's bottle **is the app's own per-game bottle** (`GameLibSteamBridge-<appId>`): the bottle is stopped
@@ -63,7 +73,7 @@ use gamelib_steaminstall::bridge_facts::bridge_bottle_name_for;
 
 use super::launch::{ledger_mark, LEDGER_STOPPED_OP};
 use super::monitor::{monitor_phase, stop_all_monitors, stop_monitor};
-use super::registry::Kind;
+use super::registry::{Kind, PidKind};
 use super::SessionCtx;
 use crate::bottle::stop::StopAnswer;
 
@@ -96,6 +106,10 @@ pub async fn stop_session(ctx: &SessionCtx, app_id: &str) -> StopOutcome {
     let _held: Registrant = ctx.shutdown.register(STOP_REGISTRANT);
     if quitting(ctx) {
         return StopOutcome { stopped: false };
+    }
+
+    if ctx.registry.kind_of(app_id) == Some(Kind::Bottled) {
+        return stop_bottled(ctx, app_id).await;
     }
 
     if let Some(ended) = ctx.registry.take_launch_held(app_id) {
@@ -177,6 +191,36 @@ pub async fn stop_session(ctx: &SessionCtx, app_id: &str) -> StopOutcome {
     StopOutcome { stopped: false }
 }
 
+/// The bottled arm of [`stop_session`] (OD-B): the monitor's one `done`, the record, and the game's own stamped pids.
+async fn stop_bottled(ctx: &SessionCtx, app_id: &str) -> StopOutcome {
+    log::info!(
+        "Steam {app_id}: stop: ending the bottled game's own processes (the shared Steam bottle and Steam itself are left running)"
+    );
+    stop_monitor(ctx, app_id);
+    let Some(ended) = ctx.registry.take(app_id) else {
+        return StopOutcome { stopped: true };
+    };
+    // Only the game's own recorded pids, and only of a bottled record: the wine launcher, the wineserver and the
+    // helper are never in this list, whatever the record holds.
+    let mut targets: Vec<StampedPid> = Vec::new();
+    if ended.kind == Kind::Bottled {
+        for session_pid in &ended.pids {
+            if session_pid.kind == PidKind::Game && !targets.contains(&session_pid.pid) {
+                targets.push(session_pid.pid);
+            }
+        }
+    }
+    if targets.is_empty() || quitting(ctx) {
+        return StopOutcome { stopped: true };
+    }
+    let signalled = ctx.killer.terminate(targets.clone()).await;
+    log::info!(
+        "Steam {app_id}: stop: ended {signalled} of {} recorded game process(es)",
+        targets.len()
+    );
+    StopOutcome { stopped: true }
+}
+
 /// The quit's stop of every bridged session (96.2-13, D-07, SC3): `true` when it overran `bound`, so the drain holds
 /// itself open and the deadline line names it.
 ///
@@ -247,9 +291,9 @@ mod tests {
     use crate::bottle::BottleFacts;
     use crate::session::monitor::{start_monitor, MonitorEvents, MonitorSpec, StopReason};
     use crate::session::ports::{
-        BottleControl, EnsureAnswer, HelperControl, SessionDeadline, SessionLibrary,
+        BottleControl, EnsureAnswer, GameKiller, HelperControl, SessionDeadline, SessionLibrary,
     };
-    use crate::session::registry::Generation;
+    use crate::session::registry::{Generation, Phase, SessionPid};
 
     /// Every port a Stop reaches, in one fake: each call is one line of `calls`, in order.
     #[derive(Default)]
@@ -257,6 +301,8 @@ mod tests {
         calls: Mutex<Vec<String>>,
         stop_refuses: AtomicBool,
         stop_facts: Mutex<Option<BottleFacts>>,
+        /// Every `GameKiller::terminate` call: the pids it was handed.
+        killed: Mutex<Vec<Vec<u32>>>,
     }
 
     impl Probe {
@@ -339,6 +385,18 @@ mod tests {
         }
     }
 
+    impl GameKiller for Probe {
+        fn terminate(&self, pids: Vec<StampedPid>) -> BoxFuture<usize> {
+            self.note("terminate");
+            let count = pids.len();
+            self.killed
+                .lock()
+                .unwrap()
+                .push(pids.iter().map(|p| p.pid).collect());
+            Box::pin(async move { count })
+        }
+    }
+
     impl SessionLibrary for Probe {
         fn mark_failed(&self, app_id: &str) -> BoxFuture<()> {
             self.note(format!("mark-failed {app_id}"));
@@ -377,6 +435,7 @@ mod tests {
                 .with_bottle(probe.clone())
                 .with_helper(probe.clone())
                 .with_library(probe.clone())
+                .with_killer(probe.clone())
                 .with_task_handle(Handle::current()),
         )
     }
@@ -608,5 +667,129 @@ mod tests {
         let ctx = ctx_over(&probe);
         assert!(!stop_session(&ctx, "206060").await.stopped);
         assert!(ctx.shutdown.drain(Duration::ZERO).is_empty());
+    }
+
+    // ---- the bottled Stop (96.3-06, OD-B) ----
+
+    /// A bottled session of `app_id` in the shared bottle with a live monitor, as the bottled Play begins it.
+    fn bottled_session(ctx: &Arc<SessionCtx>, app_id: &str) -> Generation {
+        let generation = ctx
+            .registry
+            .begin_bottled(&ctx.shutdown, app_id, "GameLibSteam")
+            .generation;
+        let root = "/bottles/GameLibSteam";
+        let handle = start_monitor(
+            ctx,
+            MonitorSpec {
+                app_id: app_id.to_string(),
+                generation,
+                install_path: format!("{root}/drive_c/Games/Fixture").into(),
+                bottle_dir: root.into(),
+                server_watch: None,
+                poll_interval_ms: None,
+                waiting: None,
+            },
+            Arc::new(Quiet),
+        )
+        .expect("the monitor starts");
+        assert!(ctx.registry.attach_monitor(app_id, generation, handle));
+        generation
+    }
+
+    fn record_pid(ctx: &SessionCtx, app_id: &str, generation: Generation, kind: PidKind, pid: u32) {
+        assert!(ctx.registry.record_pid(
+            app_id,
+            generation,
+            SessionPid {
+                kind,
+                pid: StampedPid {
+                    pid,
+                    stamp: u64::from(pid) + 1,
+                },
+            },
+        ));
+    }
+
+    #[tokio::test]
+    async fn a_running_bottled_session_ends_its_monitor_and_terminates_the_games_own_pids_and_nothing_else(
+    ) {
+        let probe = Probe::new();
+        let ctx = ctx_over(&probe);
+        let g = bottled_session(&ctx, "200510");
+        // Two game pids, and every other kind a record can hold: none of those is ever handed to the killer.
+        record_pid(&ctx, "200510", g, PidKind::Game, 4242);
+        record_pid(&ctx, "200510", g, PidKind::WineChild, 4000);
+        record_pid(&ctx, "200510", g, PidKind::WineServer, 4001);
+        record_pid(&ctx, "200510", g, PidKind::Game, 4243);
+        settle().await;
+        probe.calls.lock().unwrap().clear();
+
+        let outcome = stop_session(&ctx, "200510").await;
+        assert!(outcome.stopped);
+        // The one `done`, then the killer. Never the bottle (stop or kill), the helper, the flag, the engine selection,
+        // the ledger or the launch deadline.
+        assert_eq!(
+            probe.calls(),
+            vec!["frame gameStatusUpdate \"done\"", "terminate"]
+        );
+        assert_eq!(*probe.killed.lock().unwrap(), vec![vec![4242, 4243]]);
+        assert!(!ctx.registry.has_live(), "the record is gone");
+        assert_eq!(monitor_phase(&ctx, "200510"), None);
+        assert!(ctx.shutdown.drain(Duration::ZERO).is_empty());
+        // A second Stop finds nothing.
+        probe.calls.lock().unwrap().clear();
+        assert!(!stop_session(&ctx, "200510").await.stopped);
+        assert!(probe.calls().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_bottled_session_that_has_not_matched_yet_ends_with_one_done_and_terminates_nothing()
+    {
+        let probe = Probe::new();
+        let ctx = ctx_over(&probe);
+        let _g = bottled_session(&ctx, "200510");
+        settle().await;
+        probe.calls.lock().unwrap().clear();
+
+        assert!(stop_session(&ctx, "200510").await.stopped);
+        assert_eq!(probe.calls(), vec!["frame gameStatusUpdate \"done\""]);
+        assert!(probe.killed.lock().unwrap().is_empty());
+        assert!(!ctx.registry.has_live());
+    }
+
+    #[tokio::test]
+    async fn a_bottled_stop_never_touches_another_apps_session_or_a_bridged_one() {
+        let probe = Probe::new();
+        let ctx = ctx_over(&probe);
+        let bridged = begin(&ctx, "206060", "GameLibSteamBridge-206060", true);
+        monitor_for(&ctx, "206060", bridged);
+        record_pid(&ctx, "206060", bridged, PidKind::Game, 5000);
+        let g = bottled_session(&ctx, "200510");
+        record_pid(&ctx, "200510", g, PidKind::Game, 4242);
+        settle().await;
+        probe.calls.lock().unwrap().clear();
+
+        assert!(stop_session(&ctx, "200510").await.stopped);
+        assert_eq!(*probe.killed.lock().unwrap(), vec![vec![4242]]);
+        assert!(
+            ctx.registry.launch_bottle("206060").is_some(),
+            "the bridged session is untouched"
+        );
+        assert_eq!(monitor_phase(&ctx, "206060"), Some(Phase::Starting));
+    }
+
+    #[tokio::test]
+    async fn a_bottled_stop_once_the_app_is_quitting_takes_nothing_and_terminates_nothing() {
+        let probe = Probe::new();
+        let ctx = ctx_over(&probe);
+        let g = bottled_session(&ctx, "200510");
+        record_pid(&ctx, "200510", g, PidKind::Game, 4242);
+        settle().await;
+        probe.calls.lock().unwrap().clear();
+        ctx.shutdown.token().cancel();
+
+        assert!(!stop_session(&ctx, "200510").await.stopped);
+        assert!(probe.calls().is_empty());
+        assert!(probe.killed.lock().unwrap().is_empty());
     }
 }

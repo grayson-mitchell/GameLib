@@ -136,6 +136,18 @@ pub trait HelperControl: Send + Sync + 'static {
     fn stop(&self, app_id: &str) -> BoxFuture<bool>;
 }
 
+/// The game processes a bottled Stop ends (96.3-06, OD-B): the stamped pids the monitor recorded as the game's own, and
+/// nothing else.
+///
+/// The production port runs `gamelib_proc::kill_tree::terminate_stamped_pids` on a plain OS thread of its own (it waits up
+/// to a grace), ending at the shutdown token; a test port records the pids it is handed. Each pid is signalled alone, and
+/// only while its start-time stamp is the recorded one: a pid reused by another process is not signalled.
+pub trait GameKiller: Send + Sync + 'static {
+    /// Ends exactly `pids`, politely and then by force for what is still ours after the grace. Answers how many were
+    /// signalled (a pid already gone, reused or refused is not).
+    fn terminate(&self, pids: Vec<StampedPid>) -> BoxFuture<usize>;
+}
+
 /// The per-game state a session reads and writes: the bridge-running flag, the game's title, the engine selection
 /// and the bridge-failed mark.
 pub trait SessionLibrary: Send + Sync + 'static {
@@ -350,6 +362,15 @@ impl HelperControl for NoHelperControl {
     }
     fn stop(&self, _app_id: &str) -> BoxFuture<bool> {
         Box::pin(async { false })
+    }
+}
+
+/// The game killer of a context nobody filled: signals nothing.
+pub(crate) struct NoGameKiller;
+
+impl GameKiller for NoGameKiller {
+    fn terminate(&self, _pids: Vec<StampedPid>) -> BoxFuture<usize> {
+        Box::pin(async { 0 })
     }
 }
 

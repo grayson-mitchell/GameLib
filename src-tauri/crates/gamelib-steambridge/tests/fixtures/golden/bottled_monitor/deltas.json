@@ -1,1 +1,3 @@
-{}
+{
+  "bottled_monitor--stop-after-match-ends-the-monitor": "OD-B (the operator's decision of 2026-12-11): the recorded TypeScript Stop of a running bottled game ended the monitor with one done and killed nothing (\"the game process itself is not killed\"). The Rust Stop ends the monitor with one done and also terminates the game's own recorded PidKind::Game pids, once, through GameKiller::terminate: here the one pid the match recorded. It never stops the shared bottle's wineserver, steam.exe, the 96.1 stop family or the helper; the replay holds the monitor, frames, answer and timing to the recording and the terminate call to the matched pids."
+}

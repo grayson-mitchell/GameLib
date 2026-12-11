@@ -1390,7 +1390,7 @@ impl gamelib_steambridge::bottled::LocalZone for ShellLocalZone {
             if p.is_null() {
                 0
             } else {
-                i64::from(tm.tm_gmtoff)
+                tm.tm_gmtoff
             }
         }
         #[cfg(not(unix))]
@@ -1398,6 +1398,95 @@ impl gamelib_steambridge::bottled::LocalZone for ShellLocalZone {
             let _ = unix_secs;
             0
         }
+    }
+}
+
+/// How long a bottled Stop waits for a game's processes to leave after the polite request before it forces them (OD-B).
+const GAME_KILL_GRACE: Duration = Duration::from_secs(2);
+
+/// [`gamelib_steambridge::session::ports::GameKiller`] (96.3-06, OD-B): ends exactly the stamped game pids a bottled Stop
+/// hands it, through `gamelib_proc::kill_tree::terminate_stamped_pids` on a plain OS thread of its own (the call waits up
+/// to [`GAME_KILL_GRACE`]). Each pid is signalled alone and only while its start-time stamp is the recorded one, so a pid
+/// another process took is `NotOurs` and untouched, and pid 0 and 1 are refused. The grace ends early on the shutdown
+/// token, so a quit never waits on it, and the thread holds a registrant for as long as it runs (Rust shutdown contract
+/// rule 2). No process group, no tree walk, no `wineserver`: the shared Steam bottle is never reached from here.
+struct ProcGameKiller {
+    shutdown: gamelib_core::shutdown::Shutdown,
+    grace: Duration,
+}
+
+impl ProcGameKiller {
+    fn production() -> ProcGameKiller {
+        ProcGameKiller {
+            shutdown: global().clone(),
+            grace: GAME_KILL_GRACE,
+        }
+    }
+}
+
+impl gamelib_steambridge::session::ports::GameKiller for ProcGameKiller {
+    fn terminate(
+        &self,
+        pids: Vec<gamelib_proc::kill_tree::StampedPid>,
+    ) -> gamelib_core::process::BoxFuture<usize> {
+        let registrant = self.shutdown.register("steambridge-game-kill");
+        let token = self.shutdown.token().clone();
+        let grace = self.grace;
+        let slot: Arc<CountSlot> = Arc::new(Mutex::new((None, None)));
+        let answer = Arc::clone(&slot);
+        let started = std::thread::Builder::new()
+            .name("steambridge-game-kill".to_string())
+            .spawn(move || {
+                let outcomes =
+                    gamelib_proc::kill_tree::terminate_stamped_pids(&pids, grace, &|| {
+                        token.is_cancelled()
+                    });
+                let signalled = outcomes
+                    .iter()
+                    .filter(|(_, outcome)| {
+                        matches!(
+                            outcome,
+                            gamelib_proc::kill_tree::StampedOutcome::Terminated
+                                | gamelib_proc::kill_tree::StampedOutcome::Killed
+                        )
+                    })
+                    .count();
+                // The registrant goes before the answer, so a caller that has the answer sees no registrant of this call.
+                drop(registrant);
+                let mut slot = answer.lock().unwrap_or_else(|e| e.into_inner());
+                slot.0 = Some(signalled);
+                if let Some(waker) = slot.1.take() {
+                    waker.wake();
+                }
+            });
+        if started.is_err() {
+            return Box::pin(async { 0 });
+        }
+        Box::pin(ThreadCount { slot })
+    }
+}
+
+/// The count and the waker of the task waiting for a plain OS thread's count.
+type CountSlot = Mutex<(Option<usize>, Option<std::task::Waker>)>;
+
+/// The one count a plain OS thread answers an async caller: set once, read once, woken on set.
+struct ThreadCount {
+    slot: Arc<CountSlot>,
+}
+
+impl std::future::Future for ThreadCount {
+    type Output = usize;
+
+    fn poll(
+        self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Self::Output> {
+        let mut slot = self.slot.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(count) = slot.0.take() {
+            return std::task::Poll::Ready(count);
+        }
+        slot.1 = Some(cx.waker().clone());
+        std::task::Poll::Pending
     }
 }
 
@@ -1452,6 +1541,7 @@ fn session_ctx_over(frontend: Arc<dyn Frontend>, home: &Path) -> SessionCtx {
         }))
         .with_wine(Arc::new(ShellWineLaunch::production()))
         .with_sidecar(Arc::new(ShellSidecarFrames))
+        .with_killer(Arc::new(ProcGameKiller::production()))
 }
 
 /// The session context over the shell's production ports. Plain handles only; see [`session_ctx_over`].
@@ -5014,5 +5104,57 @@ mod session_tests {
             engine: Box::new(|| None),
         };
         assert_eq!(on_session(none.list()), Err(LISTING_UNAVAILABLE));
+    }
+
+    /// 96.3-06 (OD-B): the production game killer ends the stamped pid it is handed and no other.
+    #[cfg(unix)]
+    #[test]
+    fn the_game_killer_ends_a_pid_with_its_own_stamp_and_never_one_whose_stamp_no_longer_matches() {
+        use gamelib_proc::kill_tree::StampedPid;
+        use gamelib_steambridge::session::ports::GameKiller;
+        use std::os::unix::process::ExitStatusExt;
+
+        let killer = ProcGameKiller {
+            shutdown: Shutdown::new(),
+            grace: Duration::from_millis(300),
+        };
+        let on_session = |future| {
+            gamelib_steambridge::session::runtime::runtime()
+                .expect("the session runtime builds")
+                .block_on(future)
+        };
+        let mut child = std::process::Command::new("sleep")
+            .arg("30")
+            .spawn()
+            .expect("a sleep to end");
+        let pid = child.id();
+        let stamp = gamelib_proc::probe::start_time(pid).expect("the child's start time");
+
+        // A stamp that is not the process's own is a reused pid: nothing is signalled.
+        let reused = StampedPid {
+            pid,
+            stamp: stamp + 1,
+        };
+        assert_eq!(on_session(killer.terminate(vec![reused])), 0);
+        assert!(
+            child.try_wait().expect("try_wait").is_none(),
+            "the process is still running"
+        );
+        // pid 0 and 1 are never signalled, whatever the stamp.
+        let refused = vec![
+            StampedPid { pid: 0, stamp: 1 },
+            StampedPid { pid: 1, stamp: 1 },
+        ];
+        assert_eq!(on_session(killer.terminate(refused)), 0);
+
+        // Its own stamp: ended.
+        let ours = StampedPid { pid, stamp };
+        assert_eq!(on_session(killer.terminate(vec![ours])), 1);
+        let status = child.wait().expect("wait");
+        assert!(status.signal().is_some(), "ended by a signal: {status:?}");
+        assert!(
+            killer.shutdown.drain(Duration::ZERO).is_empty(),
+            "the call holds no registrant once it answered"
+        );
     }
 }
