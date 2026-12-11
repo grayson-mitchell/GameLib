@@ -3,9 +3,8 @@
  * D-18/D-20) -- the value-gated sibling of `useSuppressStoreEmbed`, added
  * during Task 3 wiring for components that are permanently mounted and
  * toggle a boolean they already track (`Dropdown`'s `isExpanded`,
- * `HumbleExpiryToast`'s `visible`, `TourProvider`'s `activeTour !== null`).
- * Those three components each have their own wiring-specific suppression
- * tests (`dropdownDisclosure.test.tsx`, `humbleExpiryToastSuppression.test.tsx`,
+ * `TourProvider`'s `activeTour !== null`). Those two components each have
+ * their own wiring-specific suppression tests (`dropdownDisclosure.test.tsx`,
  * `tourContextSuppression.test.tsx`); this file tests the shared hook itself
  * in isolation, the way `StoreEmbedSuppressionContext.test.tsx` tests
  * `useSuppressStoreEmbed()` in isolation from any one consumer.
@@ -19,7 +18,7 @@
  * which is exactly what this hook's `active`-gating needs to prove. This
  * file's mock is deps-aware (the render-cursor + dependency-array-comparison
  * convention shared with `dropdownDisclosure.test.tsx` /
- * `humbleExpiryToastSuppression.test.tsx` / `tourContextSuppression.test.tsx`).
+ * `tourContextSuppression.test.tsx`).
  */
 jest.mock('react', () => {
   const actualReact = jest.requireActual<typeof import('react')>('react')

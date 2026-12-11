@@ -35,7 +35,7 @@ const MAX_STATUS_POLL_ATTEMPTS = 200
 // this is a consent-dialog + background-task pattern: the initial consent +
 // engine-choice step is a blocking MUI Dialog (explicit confirmation is the
 // whole point), but once the user confirms, the surface switches to a
-// non-blocking banner (mirroring HumbleExpiryToast — there is no
+// non-blocking banner (modelled on the Humble session-expired toast, removed by quick 261212-9us — there is no
 // toast/snackbar library in this codebase) so it never fights Steam's own
 // installer/progress window for focus. Visual treatment here is intentionally
 // minimal and is flagged as /gsd-ui-phase-refinable.

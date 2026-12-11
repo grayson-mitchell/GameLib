@@ -1,7 +1,7 @@
 // Phase 17-10 gap closure (MACSTEAM-02): the guided-setup banner
 // (.steamBottleSetupToast) previously had zero style rules and rendered as
-// plain text overlaid on the window. Mirrors the HumbleExpiryToast pattern
-// (frontend/components/UI/HumbleExpiryToast/index.scss) — same design
+// plain text overlaid on the window. Modelled on the Humble session-expired
+// toast (removed by quick 261212-9us) — same design
 // tokens, fixed bottom/right banner, z-index above the app chrome — but
 // stacked as a column since the provisioning state renders several message
 // spans plus a dismiss button rather than a single inline message.

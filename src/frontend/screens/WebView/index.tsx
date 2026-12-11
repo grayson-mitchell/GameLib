@@ -544,8 +544,8 @@ export default function WebView() {
   // Quick task 260821-iri: Humble's login surface (state, watch, webview,
   // navigation relay) now lives entirely in HumbleLoginSurface.tsx, hosted
   // by the Login screen's own co-mounted `HumbleLogin` overlay. This route
-  // stays alive, unchanged in URL, for `HumbleExpiryToast` and
-  // `Humble/Keys`, which still navigate here directly. Placed AFTER every
+  // stays alive, unchanged in URL, for `Humble/Keys`, which still navigates
+  // here directly. Placed AFTER every
   // hook above (rules of hooks) and BEFORE the login-pathname branch below.
   if (isStore(runner, 'humble')) {
     return (

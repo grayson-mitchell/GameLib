@@ -24,7 +24,7 @@
  * `<TourContext.Provider value={...}>` element `TourProvider` returns --
  * `TourProvider` itself never calls `useContext` (only `useTour()`, not
  * under test here, does), so there is no context-identity switching needed
- * in the mock below, unlike `humbleExpiryToastSuppression.test.tsx`.
+ * in the mock below.
  */
 import type { ReactElement, ReactNode } from 'react'
 ;(globalThis as unknown as { localStorage: Storage }).localStorage = {

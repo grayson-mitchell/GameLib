@@ -28,7 +28,7 @@ export default function ReadOnlyStoresNotice() {
   const [phase, setPhase] = useState<NoticePhase | null>(null)
   const showCount = useRef(0)
 
-  // Held while on screen, including the exit (matches HumbleExpiryToast).
+  // Held while on screen, including the exit (matches SteamEngineLaunchNotice).
   useSuppressStoreEmbedWhile(phase !== null)
 
   const toCollapsing = () => setPhase('collapsing')
