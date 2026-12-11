@@ -391,9 +391,11 @@ fn a_move_that_failed_keeps_the_old_folder() {
 // The Windows mover over a fake robocopy (D-48 D)
 // ---------------------------------------------------------------------------------------------------------
 
-/// A miniature robocopy: `<src> <dst> [/MOVE] [/MIR] [/E] ...`. The destination arrives in win32 form, which the script
-/// turns back into a path. `/MIR` purges what the source does not have, as the real flag does; `/MOVE` removes the
-/// source; `/E` alone copies and purges nothing. It prints a half-way progress line and exits 1 (files copied).
+/// A miniature robocopy: `<src> <dst> [/MIR] [/E] ...`. The destination arrives in win32 form, which the script turns
+/// back into a path. `/MIR` purges what the source does not have, as the real flag does; `/E` alone copies and purges
+/// nothing. The mover passes no move flag (WR-02), so the fake has none: the old folder goes only through
+/// `gamelib-safety`. It prints a half-way progress line and exits with `__EXIT__` (1, files copied, unless a test asks
+/// for another code).
 ///
 /// WR-60: this script deletes files, so it fails closed. `__ROOT__` is replaced with the rig's root when
 /// [`FakeRobocopyMover::new`] writes the script (no environment is needed, so a spawn with a cleared environment
@@ -420,20 +422,17 @@ for operand in "$src" "$dst"; do
   esac
 done
 mir=0
-mv=0
 for flag in "$@"; do
   case "$flag" in
     /MIR) mir=1 ;;
-    /MOVE) mv=1 ;;
   esac
 done
 mkdir -p "$dst"
 if [ "$mir" = 1 ]; then rm -rf "$dst"/* "$dst"/.[!.]*; fi
 cp -R "$src"/. "$dst"/
-if [ "$mv" = 1 ]; then rm -rf "$src"; fi
 printf '  50%%\r'
 printf '%s' "$dst/pak0.bin"
-exit 1
+exit __EXIT__
 "#;
 
 /// The production mover with `robocopy` answered by [`FAKE_ROBOCOPY`].
@@ -444,13 +443,24 @@ struct FakeRobocopyMover {
 
 impl FakeRobocopyMover {
     fn new(rig: &Rig) -> FakeRobocopyMover {
+        FakeRobocopyMover::exiting(rig, 1)
+    }
+
+    /// The fake made to exit with `code` after its copy (8 is a failed robocopy).
+    fn exiting(rig: &Rig, code: i32) -> FakeRobocopyMover {
         let script = rig.root().join("fake-robocopy.sh");
         let root = rig.root().to_str().unwrap().to_string();
         assert!(
             !root.contains('\''),
             "the rig root cannot be single-quoted into the script: {root}"
         );
-        fs::write(&script, FAKE_ROBOCOPY.replace("__ROOT__", &root)).unwrap();
+        fs::write(
+            &script,
+            FAKE_ROBOCOPY
+                .replace("__ROOT__", &root)
+                .replace("__EXIT__", &code.to_string()),
+        )
+        .unwrap();
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
         FakeRobocopyMover {
@@ -502,10 +512,13 @@ impl MoveSpawner for FakeRobocopyMover {
 
 /// The move the fake robocopy sees: the same install, the mover's real argv.
 fn windows_move(rig: &Rig, tree: &Tree) -> (MoveOutcome, PathBuf) {
+    windows_move_with(rig, tree, FakeRobocopyMover::new(rig))
+}
+
+fn windows_move_with(rig: &Rig, tree: &Tree, mover: FakeRobocopyMover) -> (MoveOutcome, PathBuf) {
     let guard = guard(rig, Vec::new());
     let recorded = Arc::new(Recorded::default());
     let sink: Arc<dyn MoveSink> = recorded;
-    let mover = FakeRobocopyMover::new(rig);
     let got = block_on(move_on_windows(&mover, &sink, &input(tree, &guard))).unwrap();
     (got, tree.new_base.join("Oracle"))
 }
@@ -534,14 +547,17 @@ fn a_windows_move_never_deletes_a_file_the_destination_already_holds() {
     );
     assert!(destination.join("saves").join("slot1.sav").is_file());
     assert!(destination.join("notes.txt").is_file());
-    // What the install brought arrived, and the fake removed the source as /MOVE says.
+    // What the install brought arrived, and the guarded delete (not robocopy) removed the source.
     assert!(destination.join("data").join("pak0.bin").is_file());
     assert!(destination
         .join("data")
         .join("nested")
         .join("deep.txt")
         .is_file());
-    assert!(!tree.old.exists(), "/MOVE removes the source");
+    assert!(
+        !tree.old.exists(),
+        "the safety delete removes the old folder"
+    );
 
     // Control: the old argv would have purged both.
     let control = Rig::new();
@@ -556,7 +572,7 @@ fn a_windows_move_never_deletes_a_file_the_destination_already_holds() {
         .env("PATH", "/usr/bin:/bin")
         .arg(&tree.old)
         .arg(&destination)
-        .args(["/MOVE", "/MIR", "/NJH", "/NJS", "/NDL"])
+        .args(["/MIR", "/NJH", "/NJS", "/NDL"])
         .output()
         .unwrap()
         .status;
@@ -682,4 +698,46 @@ fn the_fake_robocopy_refuses_a_path_outside_its_root() {
     );
     assert_eq!(code, Some(16), "a path with a .. part: {stderr}");
     assert!(tree.old.join("Game.sh").is_file());
+}
+
+/// WR-02: a good copy leaves the files at the destination, and the old folder is removed by the guarded delete (the
+/// fake has no move flag, so nothing but `gamelib-safety` can have removed it). A symlink out of the install keeps its
+/// target.
+#[test]
+fn a_windows_move_copies_then_the_guarded_delete_removes_the_old_folder() {
+    let rig = Rig::new();
+    let tree = build_tree(&rig);
+
+    let (got, destination) = windows_move(&rig, &tree);
+
+    assert!(matches!(got, MoveOutcome::Done { .. }), "{got:?}");
+    assert!(destination.join("Game.sh").is_file());
+    assert!(destination.join("data").join("pak0.bin").is_file());
+    assert!(!tree.old.exists(), "the old folder was not deleted");
+    assert!(tree.outside_file.is_file(), "the delete followed a link");
+}
+
+/// WR-02: a robocopy that exits 8 after its copy answers an error and deletes nothing: every file of the old install is
+/// still there and the answer carries no path to record, so the install is whole where it was.
+#[test]
+fn a_failed_windows_copy_keeps_every_file_of_the_old_install() {
+    let rig = Rig::new();
+    let tree = build_tree(&rig);
+
+    let (got, _) = windows_move_with(&rig, &tree, FakeRobocopyMover::exiting(&rig, 8));
+
+    assert!(
+        matches!(&got, MoveOutcome::Error { error } if error == "robocopy exited with code 8"),
+        "{got:?}"
+    );
+    assert!(tree.old.join("Game.sh").is_file());
+    assert!(tree.old.join("data").join("pak0.bin").is_file());
+    assert!(tree
+        .old
+        .join("data")
+        .join("nested")
+        .join("deep.txt")
+        .is_file());
+    assert!(tree.old.join("outside-link").exists());
+    assert!(tree.outside_file.is_file());
 }

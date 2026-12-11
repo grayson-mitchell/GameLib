@@ -23,6 +23,10 @@
 //!   and the replay rewrites the code-0 case's log and the code-8 case's answer ([`robocopy_deltas`]);
 //! - `move-windows-robocopy-copies-without-purging` (D-48 D): the TS passed `/MIR`, which purges the destination; Rust
 //!   passes `/E`, and the replay rewrites that one argument of every robocopy case;
+//! - `move-windows-robocopy-copies-then-deletes-through-safety` (WR-02): the TS passed `/MOVE`, which deletes each
+//!   source file as it is copied and bypasses the D-30 guard; Rust copies, and after an exit below 8 removes the old
+//!   folder through gamelib-safety. The replay drops the move flag from each robocopy case's argv and adds the safety
+//!   check and removal after a good exit (the move back of a failed record too);
 //! - `move-windows-robocopy-progress-has-bytes-and-eta` (D-48 D): robocopy sends a percent and a name, so the TS sent
 //!   blank bytes and eta; Rust sums the source tree first and derives both. The replay's sources do not exist, so its
 //!   messages stay blank as recorded, and one test gives the mover a size and checks the derived values;
@@ -480,11 +484,18 @@ fn expected_calls(rig: &Rig, top: &Value, new_base: &str) -> Result<Vec<MoveCall
         });
     }
     let spawns = top["spawnCalls"].as_array().ok_or("no spawnCalls")?;
-    // The destination: the last argument of the rsync, mv or robocopy run.
+    // The destination: the last argument of the rsync or mv run; robocopy's is its second (its last is a flag).
     let destination = spawns
         .iter()
         .find(|s| s["command"] != "rm")
-        .and_then(|s| s["args"].as_array()?.last().cloned())
+        .and_then(|s| {
+            let args = s["args"].as_array()?;
+            if s["command"] == "robocopy" {
+                args.get(1).cloned()
+            } else {
+                args.last().cloned()
+            }
+        })
         .and_then(|d| d.as_str().map(|d| rig.expand(d)))
         .unwrap_or_default();
     for spawn in spawns {
@@ -500,11 +511,37 @@ fn expected_calls(rig: &Rig, top: &Value, new_base: &str) -> Result<Vec<MoveCall
         } else {
             calls.push(MoveCall::Spawn {
                 command: command.to_string(),
-                args,
+                args: args.clone(),
             });
+            // WR-02: robocopy only copies; after an exit below 8 the old folder goes through gamelib-safety. The
+            // request's destination is robocopy's own, in win32 form (the mover protects what it answers).
+            if command == "robocopy"
+                && robocopy_exit_of(top).is_some_and(|code| (0..8).contains(&code))
+            {
+                let old = args.first().ok_or("robocopy's source")?;
+                let request = expected_request(
+                    rig,
+                    old,
+                    &join_path(true, new_base, folder_of(old)?),
+                    new_base,
+                );
+                calls.push(MoveCall::Check(request.clone()));
+                calls.push(MoveCall::Remove(request));
+            }
         }
     }
     Ok(calls)
+}
+
+/// The exit code the golden's robocopy answers (recorded, or the synthetic case's scripted one).
+fn robocopy_exit_of(top: &Value) -> Option<i64> {
+    let spawn = &top["input"]["spawnScript"][0];
+    if spawn["command"] != "robocopy" {
+        return None;
+    }
+    spawn["transcript"]["exit"]["code"]
+        .as_i64()
+        .or_else(|| spawn["result"]["code"].as_i64())
 }
 
 fn strings(value: &Value, rig: &Rig) -> Vec<String> {
@@ -691,6 +728,8 @@ impl Win32Rewrite {
 ///   answers `robocopy exited with code 8`, logs it twice, calls legendary not at all and leaves the library as it was.
 ///
 /// - `move-windows-robocopy-copies-without-purging`: the recorded `/MIR` is `/E`.
+/// - `move-windows-robocopy-copies-then-deletes-through-safety`: the recorded `/MOVE` is gone (the old folder's delete,
+///   after a good exit, is added to the expected calls by [`expected_calls`]).
 fn robocopy_deltas(golden: &Json) -> Json {
     let top = golden.to_value();
     let spawn = &top["input"]["spawnScript"][0];
@@ -710,11 +749,22 @@ fn robocopy_deltas(golden: &Json) -> Json {
         return golden.clone();
     };
     let mut out = golden.clone();
-    if top["spawnCalls"][0]["args"][3] == "/MIR" {
+    // The recorded argv `[old, new, /MOVE, /MIR, ...]` becomes `[old, new, /E, ...]`: each flag is rewritten by whole
+    // value, so a planted edit in any other argument (a `/PURGE` where `/MIR` was) is still seen.
+    let args = top["spawnCalls"][0]["args"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    if args.iter().any(|a| a == "/MIR" || a == "/MOVE") {
+        let rewritten: Vec<Value> = args
+            .iter()
+            .filter(|a| *a != "/MOVE")
+            .map(|a| if a == "/MIR" { json!("/E") } else { a.clone() })
+            .collect();
         out = planted(
             &out,
-            &["spawnCalls", "0", "args", "3"],
-            Json::Str("/E".to_string()),
+            &["spawnCalls", "0", "args"],
+            Json::from(Value::Array(rewritten)),
         );
     }
     if code == 0 && logs[1]["level"] == "error" && logs[1]["text"] == "Error: " {
@@ -840,8 +890,8 @@ struct Undo {
 }
 
 /// The move back of a [`skip_move_deltas`] case, derived from the forward move's own expected calls and log lines: the
-/// same program with the destination as its origin and the old install as its destination, and, on unix, the safety
-/// check and removal of the new folder.
+/// same program with the destination as its origin and the old install as its destination, and the safety check and
+/// removal of the new folder (on both OSes since WR-02).
 fn undo_of(
     rig: &Rig,
     top: &Value,
@@ -870,6 +920,10 @@ fn undo_of(
             command: command.clone(),
             args: back,
         });
+        // WR-02: the move back copies too, so the new folder goes through gamelib-safety after it.
+        let request = expected_request_of(rig, &destination, &old, &back_destination, &back_parent);
+        calls.push(MoveCall::Check(request.clone()));
+        calls.push(MoveCall::Remove(request));
     } else {
         for call in forward_calls {
             if let MoveCall::Probe { .. } = call {
@@ -1376,8 +1430,11 @@ fn a_windows_case_records_the_win32_destination() {
     assert_eq!(got, json!({ "status": "done" }));
     let destination = join_path(true, &new_base, APP);
     let calls = rig.mover.calls();
-    let [MoveCall::Spawn { command, args }] = calls.as_slice() else {
-        panic!("one robocopy run expected: {calls:?}")
+    // The robocopy run, then the old folder's safety check and removal (WR-02).
+    let [MoveCall::Spawn { command, args }, MoveCall::Check(_), MoveCall::Remove(_)] =
+        calls.as_slice()
+    else {
+        panic!("one robocopy run, a check and a removal expected: {calls:?}")
     };
     assert_eq!(command, "robocopy");
     assert_eq!(args[1], destination);
@@ -1789,6 +1846,7 @@ fn deltas_names_the_replay_differences() {
             "move-old-folder-delete-through-safety",
             "move-start-failure-text",
             "move-windows-destination-is-win32",
+            "move-windows-robocopy-copies-then-deletes-through-safety",
             "move-windows-robocopy-copies-without-purging",
             "move-windows-robocopy-exit-code-is-read-by-its-bits",
             "move-windows-robocopy-progress-has-bytes-and-eta"
@@ -1830,6 +1888,21 @@ fn deltas_names_the_replay_differences() {
         .unwrap();
     for word in ["/MIR", "/E", "/MOVE", "D-44", "D-48"] {
         assert!(purge.contains(word), "the purge delta does not say {word}");
+    }
+    let copies = deltas
+        .get("move-windows-robocopy-copies-then-deletes-through-safety")
+        .and_then(Json::as_str)
+        .unwrap();
+    for word in [
+        "/MOVE",
+        "check_removal",
+        "remove_tree",
+        "D-30",
+        "D-13",
+        "D-44",
+        "exit below 8",
+    ] {
+        assert!(copies.contains(word), "the copy delta does not say {word}");
     }
     let progress = deltas
         .get("move-windows-robocopy-progress-has-bytes-and-eta")
