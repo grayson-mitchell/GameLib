@@ -1796,6 +1796,7 @@ Plans:
 Plans:
 - [x] 92-01-PLAN.md (the 92.2 gate contract, written before any 92 code)
 - [x] 92-02-PLAN.md (every 92 survivor, mirror cell and ownership cell retargeted to 92.1 or 92.2)
+- [x] 92-03-PLAN.md (the gamelib-gog and gamelib-gog-cli scaffold: op slices, ports, stub harness, three-OS CI entry)
 - [ ] 92-02..92-26 (see `92-PLAN-OUTLINE.md`; 92-24 launch and 92-26 hooks are the split of the original 92-24; 92-25 closes the phase)
 
 ### Phase 92.1: GOG cut-over and TS deletion (INSERTED)
