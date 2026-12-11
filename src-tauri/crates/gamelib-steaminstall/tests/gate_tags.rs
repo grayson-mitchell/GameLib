@@ -38,8 +38,8 @@ const VOCABULARY: [&str; 7] = [
     "none",
 ];
 
-/// The 90.1 families, measured at 90.1-27. A family added later must be named here too.
-const FAMILIES: [&str; 16] = [
+/// The families, measured at 90.1-27 (sixteen) and 96.3-10 (`uninstall_bottle`). A family added later must be named here too.
+const FAMILIES: [&str; 17] = [
     "bridge_job",
     "errors",
     "helper",
@@ -52,6 +52,7 @@ const FAMILIES: [&str; 16] = [
     "redist",
     "resume_cancel",
     "uninstall",
+    "uninstall_bottle",
     "update_detect",
     "update_estimate",
     "update_native",
@@ -143,7 +144,7 @@ fn every_gate_item_has_at_least_five_tagged_cases_across_the_90_1_families() {
     let expected: Vec<String> = FAMILIES.iter().map(|f| f.to_string()).collect();
     assert_eq!(
         families, expected,
-        "the golden family directories on disk are the sixteen 90.1 families"
+        "the golden family directories on disk are the seventeen families"
     );
     let counts = count_tags(&root, &families).unwrap_or_else(|e| panic!("{e}"));
     for (tag, n) in &counts {
