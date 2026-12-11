@@ -5,6 +5,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { Tabs, Tab } from '@mui/material'
 import { TabPanel } from 'frontend/components/UI'
+import useUiState from 'frontend/state/uiState'
 import {
   AddGamesToSteam,
   AltGOGdlBin,
@@ -53,6 +54,10 @@ export default function StoreSettings() {
   const { t: tGamelib } = useTranslation('gamelib')
   const { store } = useParams()
   const navigate = useNavigate()
+  // D-45: the EOS overlay cannot draw on macOS (D-07, spikes 096/097), so the
+  // install panel is not offered there. Any other platform, loaded or not, keeps it.
+  const platform = useUiState((s) => s.platform)
+  const showEosOverlay = platform !== 'darwin'
 
   // URL-driven, no local state: unknown/absent :store falls back to the first tab.
   const value: StoreTab = isStoreTab(store) ? store : STORE_SETTINGS_TABS[0]
@@ -86,7 +91,7 @@ export default function StoreSettings() {
 
       <TabPanel value={value} index="epic">
         <EgsSettings />
-        <EosOverlay />
+        {showEosOverlay && <EosOverlay />}
         <StoreAdvanced>
           <AltLegendaryBin />
           <DownloadNoHTTPS />

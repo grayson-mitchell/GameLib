@@ -70,6 +70,13 @@ jest.mock('../EosOverlay', () => {
   return { __esModule: true, default: fn }
 })
 
+let mockPlatform: string | undefined = 'linux'
+jest.mock('frontend/state/uiState', () => ({
+  __esModule: true,
+  default: (select: (s: { platform: string | undefined }) => unknown) =>
+    select({ platform: mockPlatform })
+}))
+
 import StoreSettings from '../index'
 
 type El = ReactElement<Record<string, unknown>>
@@ -131,7 +138,10 @@ function tabs(root: El): El {
 }
 
 describe('StoreSettings', () => {
-  beforeEach(() => navigateMock.mockClear())
+  beforeEach(() => {
+    navigateMock.mockClear()
+    mockPlatform = 'linux'
+  })
 
   it('defaults to the amazon tab when :store is absent or unknown', () => {
     expect(tabs(render(undefined)).props.value).toBe('amazon')
@@ -189,5 +199,19 @@ describe('StoreSettings', () => {
     ])
     expect(panelContents(root, 'amazon')).toEqual(['details:AltNileBin'])
     expect(panelContents(root, 'humble')).toEqual(['NotifyHumbleExpirations'])
+  })
+
+  // D-45: the EOS overlay panel is not offered on macOS, where it cannot draw.
+  it.each([
+    ['darwin', false],
+    ['linux', true],
+    ['win32', true],
+    [undefined, true]
+  ])('platform %s: EosOverlay rendered is %s', (platform, shown) => {
+    mockPlatform = platform
+    const epic = panelContents(render(), 'epic')
+    expect(epic.includes('EosOverlay')).toBe(shown)
+    expect(epic).toContain('EgsSettings')
+    expect(epic).toContain('details:AltLegendaryBin,DownloadNoHTTPS')
   })
 })
