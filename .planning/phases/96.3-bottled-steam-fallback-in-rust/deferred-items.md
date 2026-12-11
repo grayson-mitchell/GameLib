@@ -57,3 +57,12 @@ Pre-existing at the plan's start (each names a file or row this plan did not tou
   (`LivePhase`); none is a symbol this plan touched.
 - Dead funnel op: `persist_bottle_wine_version` (Rust `launch_dispatch.rs` constant, trait method and test; the `funnelHooks.ts`
   decode table) now always answers "unavailable". A later cleanup can delete it on both sides.
+
+## 96.3-15
+
+Pre-existing at the plan's start (verified by running the same test on a clean checkout of HEAD `f4fd513073`); not fixed:
+
+- `steamBridgeBottledMonitor.oracle.test.ts`, the two `bottled_stop` cases (`stop-ends-the-monitor`, `stop-after-match-ends-the-monitor`)
+  fail with "tick made unscripted spawn(s)": since 96.3-14 `stopBridgeSession` asks Rust alone and no longer ends the TS
+  monitor, so the next tick polls. The monitor oracle test and its recorder are deleted by 96.3-16, which owns the fix.
+- `pnpm find-deadcode`: two `bottledRig.ts` type findings remain (`BottledMonitorStart`, `BottledSeedView`); they are 96.3-16's.

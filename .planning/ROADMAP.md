@@ -2357,7 +2357,7 @@ Plans:
   1. The bottled-Steam setup, install route, launch and uninstall run in Rust and match the TS goldens, with no widening of the route
   2. The bottled-Steam TypeScript scheduled for 96 is deleted or reduced to shims tagged with its last caller's phase
 
-**Plans:** 14/19 plans executed
+**Plans:** 15/19 plans executed
 
 Plans:
 **Wave 1**
@@ -2403,7 +2403,7 @@ Plans:
 - [x] 96.3-14-PLAN.md — Stop and the live phase ask Rust alone; no TS reader of a bottled game's state is left
 
 **Wave 15** *(blocked on Wave 14 completion)*
-- [ ] 96.3-15-PLAN.md — The bottled setup TypeScript deleted; its three types moved to their last user; `engine_bottle_reap_survivors` handed to 96.4
+- [x] 96.3-15-PLAN.md — The bottled setup TypeScript deleted; its three types moved to their last user; `engine_bottle_reap_survivors` handed to 96.4
 
 **Wave 16** *(blocked on Wave 15 completion)*
 - [ ] 96.3-16-PLAN.md — The bottled launch and monitor TypeScript deleted; 97's two log helpers and the facts rig kept
