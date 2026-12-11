@@ -1,0 +1,487 @@
+//! The gogdl install and update progress parser: `GOGGame.onInstallOrUpdateOutput` (games.ts 333-427) and the resume
+//! fold of `resumeProgress.ts`, ported chunk for chunk (Phase 92, D-13).
+//!
+//! The parser keeps state between chunks, as the TypeScript did: five pending fields (`bytes`, `eta`, `percent`,
+//! `diskSpeed`, `downSpeed`, the `tmpProgress` of the game instance). Each pattern is applied to the chunk while its
+//! field is unfilled, the first match filling it; an update is sent only when all five are set, and the fields then
+//! reset. [`ProgressState::on_chunk`] is that rule exactly, and `golden/parsers` replays it at every recorded
+//! fragmentation, with CRLF and with Windows and Linux path rewrites.
+//!
+//! "Unfilled" is the TypeScript's truthiness test (`!progress.percent`, `!progress.downSpeed`,
+//! `!progress.diskSpeed`): `None`, `0` and `NaN` are all unfilled, so a field holding 0 is read again by the next chunk
+//! and overwritten with whatever that chunk has (nothing, when it lacks the line). A pattern that matches nothing, or
+//! whose figure is not a number (`Number(...)` is `NaN`), leaves the field `None`. The percent is the first
+//! `Progress: <n>.<n> ` of the chunk, folded through [`ResumeBaselines`] when the strict `Progress: <n>.<n> <done>/<total>`
+//! line is also present (a resumed download reports against the remaining bytes only).
+//!
+//! Every pattern spells its JS semantics out as explicit classes: `.` is "not a line terminator" including `\r`,
+//! digits are `[0-9]`, and `\S` is the JS non-white-space set. A build's `regex` features are unified across every
+//! crate in it, so a class shorthand that compiles here may compile differently in the shell's build; a stray one is
+//! kept out by `golden_parsers.rs`'s source scan, which reads this file and `command.rs`. Figures use JS `Number`
+//! and `Math.round` (`parse::js`), and the log line and payload print JS number text.
+
+use std::collections::HashMap;
+use std::sync::OnceLock;
+
+use regex::Regex;
+use serde_json::{json, Map, Value};
+
+use super::js;
+
+/// JS `.` (no `s` flag): anything but a line terminator.
+const DOT: &str = r"[^\n\r\x{2028}\x{2029}]";
+/// JS `\S`: anything but WhiteSpace and LineTerminator.
+const NON_SPACE: &str = r"[^\t\n\x{B}\x{C}\r \x{A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}]";
+
+fn compile(pattern: &str) -> Regex {
+    // The patterns are literals of this file; a bad one fails every test, not a user's install.
+    Regex::new(pattern)
+        .unwrap_or_else(|e| panic!("progress pattern {pattern:?} does not compile: {e}"))
+}
+
+macro_rules! pattern {
+    ($name:ident, $text:expr) => {
+        fn $name() -> &'static Regex {
+            static RE: OnceLock<Regex> = OnceLock::new();
+            RE.get_or_init(|| compile(&$text))
+        }
+    };
+}
+
+// `PROGRESS_RE = /Progress: (\d+\.\d+) (\d+)\/(\d+)/m` (resumeProgress.ts)
+pattern!(
+    strict_progress_re,
+    String::from("Progress: ([0-9]+[.][0-9]+) ([0-9]+)/([0-9]+)")
+);
+// `/Progress: (\d+\.\d+) /m` (games.ts)
+pattern!(
+    loose_progress_re,
+    String::from("Progress: ([0-9]+[.][0-9]+) ")
+);
+// `/ETA: (\d\d:\d\d:\d\d)/m`
+pattern!(
+    eta_re,
+    String::from("ETA: ([0-9][0-9]:[0-9][0-9]:[0-9][0-9])")
+);
+// `/Downloaded: (\S+) MiB/m`
+pattern!(downloaded_re, format!("Downloaded: ({NON_SPACE}+) MiB"));
+// `/Download\t- (\S+.) MiB/m`
+pattern!(
+    down_speed_re,
+    format!("Download\\t- ({NON_SPACE}+{DOT}) MiB")
+);
+// `/Disk\t- (\S+.) MiB/m`
+pattern!(disk_speed_re, format!("Disk\\t- ({NON_SPACE}+{DOT}) MiB"));
+
+/// The first capture group of the first match.
+fn first_capture<'t>(re: &Regex, chunk: &'t str) -> Option<&'t str> {
+    re.captures(chunk)
+        .and_then(|c| c.get(1))
+        .map(|m| m.as_str())
+}
+
+/// How many times each progress pattern matches `text` (a global match, as `matchAll` counts), keyed like the
+/// transcript `parserMatchCounts`: `progress`, `eta`, `downloaded`, `downSpeed`, `diskSpeed`.
+pub fn match_counts(text: &str) -> [(&'static str, usize); 5] {
+    [
+        ("progress", strict_progress_re().find_iter(text).count()),
+        ("eta", eta_re().find_iter(text).count()),
+        ("downloaded", downloaded_re().find_iter(text).count()),
+        ("downSpeed", down_speed_re().find_iter(text).count()),
+        ("diskSpeed", disk_speed_re().find_iter(text).count()),
+    ]
+}
+
+/// What `parseGogdlProgress` found: the three numbers of gogdl's `Progress:` line.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GogdlProgress {
+    pub percent: f64,
+    pub done: f64,
+    pub total: f64,
+}
+
+/// `parseGogdlProgress(data)`: the first `Progress: <percent> <done>/<total>` of the text, `None` when there is none.
+pub fn parse_gogdl_progress(data: &str) -> Option<GogdlProgress> {
+    let caps = strict_progress_re().captures(data)?;
+    let number = |at: usize| caps.get(at).map_or(f64::NAN, |m| js::to_number(m.as_str()));
+    Some(GogdlProgress {
+        percent: number(1),
+        done: number(2),
+        total: number(3),
+    })
+}
+
+/// `Math.max(a, b)`: a NaN on either side wins.
+fn js_max(a: f64, b: f64) -> f64 {
+    if a.is_nan() || b.is_nan() {
+        f64::NAN
+    } else {
+        a.max(b)
+    }
+}
+
+/// `createGogResumeBaselines()` (resumeProgress.ts): the largest download total seen per game, so a resumed
+/// download's percent counts the bytes finished before the pause. One per runtime, shared by every game.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ResumeBaselines {
+    totals: HashMap<String, f64>,
+}
+
+impl ResumeBaselines {
+    pub fn new() -> ResumeBaselines {
+        ResumeBaselines::default()
+    }
+
+    /// `resumeAdjustedPercent(appName, progress)`: percent of the whole download.
+    pub fn resume_adjusted_percent(&mut self, app: &str, progress: &GogdlProgress) -> f64 {
+        let known = self.totals.get(app).copied().unwrap_or(0.0);
+        let baseline = js_max(known, progress.total);
+        self.totals.insert(app.to_string(), baseline);
+        if progress.total <= 0.0 || baseline <= progress.total {
+            return progress.percent;
+        }
+        let offset = baseline - progress.total;
+        js::round((offset + progress.done) / baseline * 10000.0) / 100.0
+    }
+
+    /// `clearResumeBaseline(appName)`.
+    pub fn clear_resume_baseline(&mut self, app: &str) {
+        self.totals.remove(app);
+    }
+
+    /// The baseline held for `app` (the `Map` entry).
+    pub fn baseline(&self, app: &str) -> Option<f64> {
+        self.totals.get(app).copied()
+    }
+}
+
+/// What the run is doing: the `status` the update carries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Action {
+    Installing,
+    Updating,
+}
+
+impl Action {
+    /// The `GameStatus` word the TypeScript sent.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Action::Installing => "installing",
+            Action::Updating => "updating",
+        }
+    }
+
+    /// The reverse of [`Action::as_str`].
+    pub fn parse(word: &str) -> Option<Action> {
+        match word {
+            "installing" => Some(Action::Installing),
+            "updating" => Some(Action::Updating),
+            _ => None,
+        }
+    }
+}
+
+/// The five fields of one update, all set (what `sendProgressUpdate` carried as `progress`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProgressValues {
+    /// `<downloaded>MB`, the text of gogdl's `Downloaded:` figure with `MB` appended.
+    pub bytes: String,
+    pub eta: String,
+    /// May be NaN (a resumed download whose baseline was infinite); the TS sent it as is.
+    pub percent: f64,
+    pub disk_speed: f64,
+    pub down_speed: f64,
+}
+
+/// The fields the parser holds between chunks (`tmpProgress`), each unset until a chunk fills it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Pending {
+    pub bytes: String,
+    pub eta: String,
+    pub percent: Option<f64>,
+    pub disk_speed: Option<f64>,
+    pub down_speed: Option<f64>,
+}
+
+impl Pending {
+    pub fn empty() -> Pending {
+        Pending {
+            bytes: String::new(),
+            eta: String::new(),
+            percent: None,
+            disk_speed: None,
+            down_speed: None,
+        }
+    }
+}
+
+/// JS truthiness of a held number: `None`, 0 and NaN are falsy.
+fn truthy(value: Option<f64>) -> bool {
+    value.is_some_and(|v| v != 0.0 && !v.is_nan())
+}
+
+/// `Number(text)` of an optional capture, `None` for NaN (`!Number.isNaN(n) ? n : undefined`).
+fn number_or_none(text: Option<&str>) -> Option<f64> {
+    let n = js::to_number(text?);
+    (!n.is_nan()).then_some(n)
+}
+
+/// Per-game parser state: the pending fields, kept across chunks and across runs (nothing resets them but an emit).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProgressState {
+    pending: Pending,
+}
+
+impl Default for ProgressState {
+    fn default() -> Self {
+        ProgressState::new()
+    }
+}
+
+/// What one chunk did.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChunkOutcome {
+    pub action: Action,
+    /// All five fields were set: the update to send. The state has already been reset.
+    pub emit: Option<ProgressValues>,
+}
+
+impl ChunkOutcome {
+    /// The `GameStatus` object the update carries: `{ appName, runner: "gog", status, progress }`, as
+    /// `JSON.stringify` would write it (a non-finite number is `null`).
+    pub fn payload(&self, app_name: &str) -> Option<Value> {
+        let progress = self.emit.as_ref()?;
+        let mut values = Map::new();
+        values.insert("bytes".into(), Value::from(progress.bytes.clone()));
+        values.insert("eta".into(), Value::from(progress.eta.clone()));
+        values.insert("percent".into(), js::json_number(progress.percent));
+        values.insert("diskSpeed".into(), js::json_number(progress.disk_speed));
+        values.insert("downSpeed".into(), js::json_number(progress.down_speed));
+        Some(json!({
+            "appName": app_name,
+            "runner": "gog",
+            "status": self.action.as_str(),
+            "progress": Value::Object(values),
+        }))
+    }
+
+    /// The info log line written with the update, under the `Gog` prefix:
+    /// `Progress for <title>: <percent>%/<bytes>/<eta> Down: <n>MB/s / Disk: <n>MB/s`.
+    pub fn log_line(&self, title: &str) -> Option<String> {
+        let p = self.emit.as_ref()?;
+        let middle = format!("{}%/{}/{}", js::number_text(p.percent), p.bytes, p.eta);
+        Some(format!(
+            "Progress for {title}: {} Down: {}MB/s / Disk: {}MB/s",
+            js::trim(&middle),
+            js::number_text(p.down_speed),
+            js::number_text(p.disk_speed)
+        ))
+    }
+}
+
+impl ProgressState {
+    pub fn new() -> ProgressState {
+        ProgressState {
+            pending: Pending::empty(),
+        }
+    }
+
+    /// What the parser still holds after the last chunk (`tmpProgress`).
+    pub fn pending(&self) -> &Pending {
+        &self.pending
+    }
+
+    /// One chunk of gogdl output, in the order it was delivered (either pipe), for the game `app`. `baselines` is the
+    /// runtime's [`ResumeBaselines`].
+    pub fn on_chunk(
+        &mut self,
+        action: Action,
+        chunk: &str,
+        baselines: &mut ResumeBaselines,
+        app: &str,
+    ) -> ChunkOutcome {
+        let progress = &mut self.pending;
+
+        // parse log for percent
+        if !truthy(progress.percent) {
+            progress.percent = number_or_none(first_capture(loose_progress_re(), chunk));
+            // gogdl reports a resumed download's percent against the remaining bytes only; fold the bytes finished
+            // before the pause back in.
+            if let (Some(parsed), Some(_)) = (parse_gogdl_progress(chunk), progress.percent) {
+                progress.percent = Some(baselines.resume_adjusted_percent(app, &parsed));
+            }
+        }
+
+        // parse log for eta
+        if progress.eta.is_empty() {
+            progress.eta = first_capture(eta_re(), chunk)
+                .unwrap_or_default()
+                .to_string();
+        }
+
+        // parse log for game download progress
+        if progress.bytes.is_empty() {
+            progress.bytes = first_capture(downloaded_re(), chunk)
+                .map(|figure| format!("{figure}MB"))
+                .unwrap_or_default();
+        }
+
+        // parse log for download speed
+        if !truthy(progress.down_speed) {
+            progress.down_speed = number_or_none(first_capture(down_speed_re(), chunk));
+        }
+
+        // parse disk write speed
+        if !truthy(progress.disk_speed) {
+            progress.disk_speed = number_or_none(first_capture(disk_speed_re(), chunk));
+        }
+
+        // only send to frontend if all values are updated
+        let emit = match (progress.percent, progress.disk_speed, progress.down_speed) {
+            (Some(percent), Some(disk_speed), Some(down_speed))
+                if !progress.bytes.is_empty() && !progress.eta.is_empty() =>
+            {
+                let values = ProgressValues {
+                    bytes: std::mem::take(&mut progress.bytes),
+                    eta: std::mem::take(&mut progress.eta),
+                    percent,
+                    disk_speed,
+                    down_speed,
+                };
+                *progress = Pending::empty();
+                Some(values)
+            }
+            _ => None,
+        };
+        ChunkOutcome { action, emit }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PROGRESS: &str =
+        "[PROGRESS] INFO: = Progress: 12.50 125/1000, Running for: 00:00:01, ETA: 00:00:07\n";
+    const BYTES: &str = "[PROGRESS] INFO: = Downloaded: 1.25 MiB, Written: 1.00 MiB\n";
+    const SPEEDS: &str = "[PROGRESS] INFO:  + Download\t- 2.50 MiB/s (raw) / 2.50 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 1.50 MiB/s (write) / 0.00 MiB/s (read)\n";
+
+    #[test]
+    fn a_whole_report_emits_once_and_resets() {
+        let mut state = ProgressState::new();
+        let mut baselines = ResumeBaselines::new();
+        let text = format!("{PROGRESS}{BYTES}{SPEEDS}");
+        let outcome = state.on_chunk(Action::Installing, &text, &mut baselines, "7");
+        let payload = outcome.payload("7").expect("an update");
+        assert_eq!(
+            payload,
+            json!({
+                "appName": "7", "runner": "gog", "status": "installing",
+                "progress": {
+                    "bytes": "1.25MB", "eta": "00:00:07", "percent": 12.5,
+                    "diskSpeed": 1.5, "downSpeed": 2.5
+                }
+            })
+        );
+        assert_eq!(
+            outcome.log_line("Title").as_deref(),
+            Some("Progress for Title: 12.5%/1.25MB/00:00:07 Down: 2.5MB/s / Disk: 1.5MB/s")
+        );
+        assert_eq!(state.pending(), &Pending::empty());
+    }
+
+    #[test]
+    fn a_field_is_filled_by_the_first_match_while_unfilled() {
+        let mut state = ProgressState::new();
+        let mut baselines = ResumeBaselines::new();
+        let two = format!("{BYTES}[PROGRESS] INFO: = Downloaded: 9.00 MiB, Written: 1.00 MiB\n");
+        state.on_chunk(Action::Installing, &two, &mut baselines, "7");
+        assert_eq!(state.pending().bytes, "1.25MB", "the first match wins");
+        state.on_chunk(
+            Action::Installing,
+            "[PROGRESS] INFO: = Downloaded: 9.00 MiB\n",
+            &mut baselines,
+            "7",
+        );
+        assert_eq!(state.pending().bytes, "1.25MB", "and is kept");
+    }
+
+    #[test]
+    fn a_zero_is_unfilled_and_is_overwritten_by_a_chunk_without_the_line() {
+        let mut state = ProgressState::new();
+        let mut baselines = ResumeBaselines::new();
+        state.on_chunk(
+            Action::Installing,
+            "[PROGRESS] INFO:  + Download\t- 0.00 MiB/s (raw)\n",
+            &mut baselines,
+            "7",
+        );
+        assert_eq!(state.pending().down_speed, Some(0.0));
+        state.on_chunk(Action::Installing, "noise\n", &mut baselines, "7");
+        assert_eq!(
+            state.pending().down_speed,
+            None,
+            "TS truthiness refilled it"
+        );
+    }
+
+    #[test]
+    fn a_figure_that_is_not_a_number_is_not_set() {
+        let mut state = ProgressState::new();
+        let mut baselines = ResumeBaselines::new();
+        state.on_chunk(
+            Action::Installing,
+            "Download\t- 1,50 MiB/s\nDisk\t- ?? MiB/s\n",
+            &mut baselines,
+            "7",
+        );
+        assert_eq!(state.pending().down_speed, None);
+        assert_eq!(state.pending().disk_speed, None);
+    }
+
+    #[test]
+    fn the_speed_pattern_backtracks_like_js() {
+        let mut state = ProgressState::new();
+        let mut baselines = ResumeBaselines::new();
+        // `(\S+.) MiB` over "12.34  MiB": the group takes the double space's first blank, Number trims it.
+        state.on_chunk(
+            Action::Installing,
+            "Download\t- 12.34  MiB/s\n",
+            &mut baselines,
+            "7",
+        );
+        assert_eq!(state.pending().down_speed, Some(12.34));
+    }
+
+    #[test]
+    fn the_resume_fold_counts_the_bytes_finished_before_the_pause() {
+        let mut baselines = ResumeBaselines::new();
+        let first = GogdlProgress {
+            percent: 1.58,
+            done: 6_741_368.0,
+            total: 425_791_945.0,
+        };
+        assert_eq!(baselines.resume_adjusted_percent("g", &first), 1.58);
+        let resumed = GogdlProgress {
+            percent: 50.0,
+            done: 209_525_288.0,
+            total: 419_050_577.0,
+        };
+        assert_eq!(baselines.resume_adjusted_percent("g", &resumed), 50.79);
+        assert_eq!(baselines.baseline("g"), Some(425_791_945.0));
+        baselines.clear_resume_baseline("g");
+        assert_eq!(baselines.baseline("g"), None);
+        assert_eq!(baselines.resume_adjusted_percent("g", &resumed), 50.0);
+    }
+
+    #[test]
+    fn the_strict_progress_line_needs_done_and_total() {
+        assert_eq!(parse_gogdl_progress("Progress: 12.50 125 /1000"), None);
+        assert_eq!(parse_gogdl_progress("Progress: 12 125/1000"), None);
+        let parsed = parse_gogdl_progress("x Progress: 12.50 125/1000, y").expect("a match");
+        assert_eq!(
+            (parsed.percent, parsed.done, parsed.total),
+            (12.5, 125.0, 1000.0)
+        );
+    }
+}
