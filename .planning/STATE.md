@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "96.3"
 current_phase_name: Bottled Steam fallback in Rust
 status: verifying
-stopped_at: Completed 96.3-19-PLAN.md
-last_updated: "2026-12-11T16:08:52.779Z"
-last_activity: 2026-12-11
+stopped_at: Completed 96.3-20-PLAN.md
+last_updated: "2026-12-11T17:33:44.958Z"
+last_activity: 2026-12-12
 last_activity_desc: Phase 96.3 execution started
-state_head: 69fb72f0d19932a8a1524011745383840e791a18
+state_head: 5c5a12fd5669f497bd0eda6574a8eadfe009f945
 progress:
   total_phases: 38
   completed_phases: 27
-  total_plans: 741
-  completed_plans: 706
+  total_plans: 742
+  completed_plans: 707
   percent: 71
 ---
 
@@ -77,9 +77,9 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 96.3 (Bottled Steam fallback in Rust) — EXECUTING
-Plan: 19 of 19
+Plan: 20 of 20
 Status: Phase complete — ready for verification
-Last activity: 2026-12-11 — Phase 96.3 execution started
+Last activity: 2026-12-12 — Phase 96.3 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 71%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -957,6 +957,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 96.3 P17 | 45min | 2 tasks | 18 files |
 | Phase 96.3 P18 | ~55min | 2 tasks | 20 files |
 | Phase 96.3 P19 | ~75min | 3 tasks | 9 files |
+| Phase 96.3 P20 | 70 min | 2 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -2272,6 +2273,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 96.3]: 96.3-18: bottle.ts is a pure-read twin (getSteamBottleSettings never writes the row; isBottleReady, isCrossoverInstalled, getBottleSteamExePath, bottleWineArch and the async locator method deleted); bottled_facts re-recorded with no delta (deltas.json {}), four write cases renamed
 - [Phase 96.3]: 96.3-18: router-called bottle rows are dated 98, not 96.4 (installBottleOrBridge, settleInstallAnswer, removeDemotedNativeOrphan, getBottleGameSettings, registerSteamMacArchVerdictListener, steamlibMacArch, steamlibUninstallObserve); driveBridgeUninstall, driveBridgeUpdate and installBridgeGame look like 98 by the same rule and are left for 96.4 planning
 - [Phase 96.3]: 96.3-19: the backend-files floor (383) is left red at 378 after 96.3's seven deletions; the plan bars lowering a census floor, so it is the operator's call
+- [Phase 96.3]: 96.3-20: steamBottleStatus derives provisioned from facts::is_ready or a stored true and heals the row once (never false); the heal lives in the shell handler so bottled::facts stays pure
+- [Phase 96.3]: 96.3-20: CR-01 shared-bottle refusal compares with eq_ignore_ascii_case (ASCII only), matching PD-10; non-ASCII folding accepted as T-96.3-48
 
 ### Pending Todos
 
@@ -2730,8 +2733,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-11T16:08:35.210Z
-Stopped at: Completed 96.3-19-PLAN.md
+Last session: 2026-12-11T17:33:26.409Z
+Stopped at: Completed 96.3-20-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
