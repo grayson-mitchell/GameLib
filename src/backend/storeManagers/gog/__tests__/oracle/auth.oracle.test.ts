@@ -76,6 +76,7 @@ import {
   registerRunnerAuthFlows,
   type RunnerAuthFlowDeps
 } from 'backend/sidecar/runnerAuthFlowRegistration'
+import { createLoginWindowSeamSlot } from 'backend/login/loginWindowSeam'
 import type { RequestRustInvoke } from 'backend/host'
 import type { ManagerDeps } from 'backend/services/types'
 import type { SignInProbeOutcomeMap } from 'common/signInState'
@@ -83,7 +84,7 @@ import type { GOGCredentials } from 'common/types/gog'
 
 const FAMILY = 'auth'
 /** The count of cases this file records; lowering the committed MANIFEST alone cannot weaken the guard. */
-const AUTH_FLOOR = 37
+const AUTH_FLOOR = 49
 
 /** The sign-in code every case runs on; the golden holds `<TOKEN>` in its place. */
 const CODE_SENTINEL = 'gamelib-oracle-auth-code'
@@ -813,10 +814,27 @@ const probeSynthetic = (
   run: (ctx) => probeGogSession(ctx.deps)
 })
 
-const SIGN_OUT_SEAM: LoginWindowScript = {
-  cookiesForDomain: () => Promise.resolve({ total: 0, matched: [] }) as never,
-  clearCookies: () => Promise.resolve(0) as never
+/** The login window seam of a sign-out: the census sees `census` cookies, the clear reports `cleared`; a list answers each call in turn. */
+function cookieSeam(
+  census: number | number[] | Error,
+  cleared: number | number[] | Error
+): LoginWindowScript {
+  const answer = (from: number | number[] | Error): (() => number) => {
+    const queue = Array.isArray(from) ? [...from] : null
+    return () => {
+      if (from instanceof Error) throw from
+      return queue ? (queue.shift() ?? 0) : (from as number)
+    }
+  }
+  const seen = answer(census)
+  const removed = answer(cleared)
+  return {
+    cookiesForDomain: () => ({ total: seen(), matched: [] }),
+    clearCookies: () => removed()
+  }
 }
+
+const SIGN_OUT_SEAM = cookieSeam(0, 0)
 
 const PROBE_CASES: AuthCase[] = [
   ...probeOver('healthy', 'auth-refresh', { authJson: true }),
@@ -935,11 +953,122 @@ const USER_DETAILS_CASES: AuthCase[] = [
   )
 ]
 
+// ---------------------------------------------------------------------------------------------
+// Sign-out
+// ---------------------------------------------------------------------------------------------
+
+/** A signed-in profile: the account, the expiry flag, auth.json, the four caches and a fresh credential cache. */
+const SIGNED_IN: Seed = {
+  loggedIn: true,
+  authJson: true,
+  userData: 'current',
+  expired: true,
+  caches: true,
+  credentialCache: true
+}
+
+const WIKI_CLEAR = { info_wiki_cache_clear: () => null } as const
+
+/** Runs `GOGUser.logout` and pushes a `logout() returned` step before the await, which pins its synchronous prefix. */
+const logoutTimed = async (
+  ctx: RunCtx,
+  deps: ManagerDeps = ctx.deps
+): Promise<void> => {
+  const done = GOGUser.logout(deps)
+  ctx.step('logout() returned')
+  await done
+}
+
+const logoutCase = (
+  variant: string,
+  options: {
+    platform?: OraclePlatform
+    seed?: Seed
+    seam?: LoginWindowScript
+    rust?: AuthCase['rust']
+    entry?: string
+    steps?: number
+    run?: AuthCase['run']
+    note?: string
+  }
+): AuthCase => {
+  const platform = options.platform ?? 'darwin'
+  return {
+    id: `logout--${platform}--${variant}`,
+    platform,
+    entry: options.entry ?? 'GOGUser.logout',
+    args: options.steps ? { steps: options.steps } : {},
+    seed: options.seed ?? SIGNED_IN,
+    replyNote:
+      options.note ??
+      'no gogdl call is made: a sign-out only clears local state',
+    rust: options.rust ?? WIKI_CLEAR,
+    seam: options.seam,
+    run: options.run ?? ((ctx) => logoutTimed(ctx))
+  }
+}
+
+const LOGOUT_CASES: AuthCase[] = [
+  logoutCase('cookies-cleared', { seam: cookieSeam(3, 3) }),
+  logoutCase('clear-removes-nothing', { seam: cookieSeam(3, 0) }),
+  logoutCase('clean-jar', { seam: cookieSeam(0, 0) }),
+  logoutCase('census-fails', {
+    seam: cookieSeam(new Error('census unavailable'), 3)
+  }),
+  logoutCase('clear-throws', {
+    seam: cookieSeam(3, new Error('clear unavailable'))
+  }),
+  logoutCase('seam-missing', {
+    run: (ctx) =>
+      logoutTimed(ctx, {
+        ...ctx.deps,
+        loginWindowSeam: createLoginWindowSeamSlot()
+      })
+  }),
+  logoutCase('wiki-clear-rejects', {
+    seam: cookieSeam(3, 3),
+    rust: {
+      info_wiki_cache_clear: () => {
+        throw new Error('wiki clear refused')
+      }
+    }
+  }),
+  logoutCase('auth-config-absent', {
+    seed: { ...SIGNED_IN, authJson: false },
+    seam: cookieSeam(3, 3)
+  }),
+  logoutCase('twice', {
+    seam: cookieSeam([3, 0], [3, 0]),
+    entry: 'GOGUser.logout, twice in turn',
+    steps: 2,
+    run: async (ctx) => {
+      await logoutTimed(ctx)
+      await logoutTimed(ctx)
+    }
+  }),
+  ...(['linux', 'win32'] as const).map((platform) =>
+    logoutCase('no-cookie-step', { platform, seam: cookieSeam(3, 3) })
+  ),
+  {
+    ...logoutCase('logout-send', {
+      entry: 'registerRunnerAuthFlows logoutGOG',
+      seam: cookieSeam(3, 3),
+      run: async (ctx) => {
+        registerChannels(ctx).listener('logoutGOG')()
+        ctx.step('logoutGOG listener returned')
+        await ctx.settle()
+      }
+    }),
+    id: 'channel--darwin--logout-send'
+  }
+]
+
 const CASES: AuthCase[] = [
   ...SIGN_IN_CASES,
   ...CREDENTIALS_CASES,
   ...PROBE_CASES,
-  ...USER_DETAILS_CASES
+  ...USER_DETAILS_CASES,
+  ...LOGOUT_CASES
 ]
 
 function seedProfile(profile: GogOracleProfile, seed: Seed): void {

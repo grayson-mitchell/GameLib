@@ -1,0 +1,201 @@
+{
+  "family": "auth",
+  "case": "logout--darwin--twice",
+  "platform": "darwin",
+  "entry": "GOGUser.logout, twice in turn",
+  "input": {
+    "args": {
+      "steps": 2
+    },
+    "seed": {
+      "loggedIn": true,
+      "authJson": true,
+      "userData": "current",
+      "expired": true,
+      "caches": true,
+      "credentialCache": true
+    }
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": null,
+  "rust": [
+    [
+      "info_wiki_cache_clear",
+      [
+        {}
+      ]
+    ],
+    [
+      "info_wiki_cache_clear",
+      [
+        {}
+      ]
+    ]
+  ],
+  "threw": null,
+  "replyNote": "no gogdl call is made: a sign-out only clears local state",
+  "timeline": [
+    "rust info_wiki_cache_clear | auth.json=present | cache=fresh",
+    "store.apiInfoCache.clear | auth.json=present | cache=fresh",
+    "store.libraryStore.clear | auth.json=present | cache=fresh",
+    "store.installInfoStore.clear | auth.json=present | cache=fresh",
+    "store.achievementStore.clear | auth.json=present | cache=fresh",
+    "store.configStore.clear | auth.json=present | cache=fresh",
+    "credentials.clear | auth.json=absent | cache=fresh",
+    "signIn.noteSignedOut gog | auth.json=absent | cache=empty",
+    "seam.cookiesForDomain | auth.json=absent | cache=empty",
+    "logout() returned | auth.json=absent | cache=empty",
+    "seam.clearCookies | auth.json=absent | cache=empty",
+    "rust info_wiki_cache_clear | auth.json=absent | cache=empty",
+    "store.apiInfoCache.clear | auth.json=absent | cache=empty",
+    "store.libraryStore.clear | auth.json=absent | cache=empty",
+    "store.installInfoStore.clear | auth.json=absent | cache=empty",
+    "store.achievementStore.clear | auth.json=absent | cache=empty",
+    "store.configStore.clear | auth.json=absent | cache=empty",
+    "credentials.clear | auth.json=absent | cache=empty",
+    "signIn.noteSignedOut gog | auth.json=absent | cache=empty",
+    "seam.cookiesForDomain | auth.json=absent | cache=empty",
+    "logout() returned | auth.json=absent | cache=empty",
+    "seam.clearCookies | auth.json=absent | cache=empty"
+  ],
+  "logs": [
+    {
+      "step": 8,
+      "level": "info",
+      "prefix": "Gog",
+      "text": "Logging user out"
+    },
+    {
+      "step": 11,
+      "level": "info",
+      "prefix": "Gog",
+      "text": "GOG logout: cleared 3 cookie(s) for gog.com"
+    },
+    {
+      "step": 19,
+      "level": "info",
+      "prefix": "Gog",
+      "text": "Logging user out"
+    },
+    {
+      "step": 22,
+      "level": "info",
+      "prefix": "Gog",
+      "text": "GOG logout: cleared 0 cookie(s) for gog.com"
+    }
+  ],
+  "http": [],
+  "loginWindow": [
+    {
+      "method": "cookiesForDomain",
+      "args": [
+        "gog-cookie-clear-no-window",
+        "gog.com",
+        []
+      ]
+    },
+    {
+      "method": "clearCookies",
+      "args": [
+        "gog-cookie-clear-no-window",
+        "gog.com"
+      ]
+    },
+    {
+      "method": "cookiesForDomain",
+      "args": [
+        "gog-cookie-clear-no-window",
+        "gog.com",
+        []
+      ]
+    },
+    {
+      "method": "clearCookies",
+      "args": [
+        "gog-cookie-clear-no-window",
+        "gog.com"
+      ]
+    }
+  ],
+  "signIn": {
+    "notes": [
+      {
+        "call": "noteSignedOut",
+        "store": "gog"
+      },
+      {
+        "call": "noteSignedOut",
+        "store": "gog"
+      }
+    ],
+    "pushed": [
+      {},
+      {}
+    ],
+    "epoch": {
+      "before": 0,
+      "after": 2,
+      "isCurrentAtEnd": false
+    }
+  },
+  "store": {
+    "calls": [
+      {
+        "store": "apiInfoCache",
+        "op": "clear"
+      },
+      {
+        "store": "libraryStore",
+        "op": "clear"
+      },
+      {
+        "store": "installInfoStore",
+        "op": "clear"
+      },
+      {
+        "store": "achievementStore",
+        "op": "clear"
+      },
+      {
+        "store": "configStore",
+        "op": "clear"
+      },
+      {
+        "store": "apiInfoCache",
+        "op": "clear"
+      },
+      {
+        "store": "libraryStore",
+        "op": "clear"
+      },
+      {
+        "store": "installInfoStore",
+        "op": "clear"
+      },
+      {
+        "store": "achievementStore",
+        "op": "clear"
+      },
+      {
+        "store": "configStore",
+        "op": "clear"
+      }
+    ],
+    "after": {
+      "config": {},
+      "caches": {
+        "apiInfoCache": 0,
+        "libraryStore": 0,
+        "installInfoStore": 0,
+        "achievementStore": 0
+      },
+      "credentialCache": "empty"
+    }
+  },
+  "authJson": {
+    "before": true,
+    "after": false
+  }
+}
