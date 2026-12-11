@@ -394,10 +394,31 @@ fn a_move_that_failed_keeps_the_old_folder() {
 /// A miniature robocopy: `<src> <dst> [/MOVE] [/MIR] [/E] ...`. The destination arrives in win32 form, which the script
 /// turns back into a path. `/MIR` purges what the source does not have, as the real flag does; `/MOVE` removes the
 /// source; `/E` alone copies and purges nothing. It prints a half-way progress line and exits 1 (files copied).
+///
+/// WR-60: this script deletes files, so it fails closed. `__ROOT__` is replaced with the rig's root when
+/// [`FakeRobocopyMover::new`] writes the script (no environment is needed, so a spawn with a cleared environment
+/// still has it). `set -eu` stops it on an unset operand; a missing or empty operand, a path with a `..` part, or a
+/// source or destination outside the root exits 16 before any mkdir, cp or rm, so an argv regression that empties an
+/// operand can never reach `rm -rf /*`.
 const FAKE_ROBOCOPY: &str = r#"#!/bin/sh
+set -eu
+root='__ROOT__'
+if [ "$#" -lt 2 ] || [ -z "${1:-}" ] || [ -z "${2:-}" ]; then
+  echo "fake robocopy: both operands are required" >&2
+  exit 16
+fi
 src="$1"
 dst=$(printf '%s' "$2" | tr '\\' '/')
 shift 2
+for operand in "$src" "$dst"; do
+  case "$operand" in
+    */../*|*/..|../*) echo "fake robocopy: refusing a path with a .. part: $operand" >&2; exit 16 ;;
+  esac
+  case "$operand" in
+    "$root"/*) ;;
+    *) echo "fake robocopy: refusing a path outside its root: $operand" >&2; exit 16 ;;
+  esac
+done
 mir=0
 mv=0
 for flag in "$@"; do
@@ -424,7 +445,12 @@ struct FakeRobocopyMover {
 impl FakeRobocopyMover {
     fn new(rig: &Rig) -> FakeRobocopyMover {
         let script = rig.root().join("fake-robocopy.sh");
-        fs::write(&script, FAKE_ROBOCOPY).unwrap();
+        let root = rig.root().to_str().unwrap().to_string();
+        assert!(
+            !root.contains('\''),
+            "the rig root cannot be single-quoted into the script: {root}"
+        );
+        fs::write(&script, FAKE_ROBOCOPY.replace("__ROOT__", &root)).unwrap();
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
         FakeRobocopyMover {
@@ -524,7 +550,10 @@ fn a_windows_move_never_deletes_a_file_the_destination_already_holds() {
     fs::create_dir_all(&destination).unwrap();
     fs::write(destination.join("notes.txt"), "lost\n").unwrap();
     let script = FakeRobocopyMover::new(&control).script;
+    // WR-60: an isolated environment (`env_clear` plus PATH only), the fake needs nothing else.
     let status = std::process::Command::new(&script)
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
         .arg(&tree.old)
         .arg(&destination)
         .args(["/MOVE", "/MIR", "/NJH", "/NJS", "/NDL"])
@@ -564,4 +593,93 @@ fn a_windows_move_progress_carries_the_bytes_and_an_eta_of_the_real_source_tree(
             "an ETA was expected: {message}"
         );
     }
+}
+
+/// Run the fake directly, in an isolated environment (WR-60), and return its exit code and stderr.
+fn run_fake(script: &Path, args: &[&std::ffi::OsStr]) -> (Option<i32>, String) {
+    let out = std::process::Command::new(script)
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .args(args)
+        .output()
+        .unwrap();
+    (
+        out.status.code(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+    )
+}
+
+/// WR-60: a missing or empty operand is refused with exit 16 and nothing under the rig root changes. The empty-operand
+/// run passes no flag, so no `rm` is on its path even if the refusal failed.
+#[test]
+fn the_fake_robocopy_refuses_a_missing_operand_and_deletes_nothing() {
+    let rig = Rig::new();
+    let tree = build_tree(&rig);
+    let script = FakeRobocopyMover::new(&rig).script;
+
+    let (code, stderr) = run_fake(&script, &[tree.old.as_os_str(), std::ffi::OsStr::new("")]);
+    assert_eq!(code, Some(16), "an empty destination: {stderr}");
+    let (code, stderr) = run_fake(&script, &[tree.old.as_os_str()]);
+    assert_eq!(code, Some(16), "one operand: {stderr}");
+    let (code, stderr) = run_fake(&script, &[]);
+    assert_eq!(code, Some(16), "no operand: {stderr}");
+
+    assert!(tree.old.join("Game.sh").is_file());
+    assert!(tree.old.join("data").join("pak0.bin").is_file());
+    assert!(tree.outside_file.is_file());
+    assert_eq!(
+        fs::read_dir(&tree.new_base).unwrap().count(),
+        0,
+        "the refusal created something in the destination base"
+    );
+}
+
+/// WR-60: a path outside the fake's root is refused with exit 16 and the sentinel in the other rig survives. Both
+/// operands point at a second rig's temporary root, never at `/` or the home folder.
+#[test]
+fn the_fake_robocopy_refuses_a_path_outside_its_root() {
+    let rig = Rig::new();
+    let tree = build_tree(&rig);
+    let script = FakeRobocopyMover::new(&rig).script;
+    let other = Rig::new();
+    let other_tree = build_tree(&other);
+    let sentinel = other_tree.new_base.join("sentinel.txt");
+    fs::write(&sentinel, "must survive\n").unwrap();
+
+    // A destination outside the root, with the purge flag.
+    let (code, stderr) = run_fake(
+        &script,
+        &[
+            tree.old.as_os_str(),
+            other_tree.new_base.as_os_str(),
+            std::ffi::OsStr::new("/MIR"),
+        ],
+    );
+    assert_eq!(code, Some(16), "a destination outside the root: {stderr}");
+    assert!(sentinel.is_file(), "the purge ran outside the root");
+
+    // A source outside the root, with the move flag.
+    let (code, stderr) = run_fake(
+        &script,
+        &[
+            other_tree.old.as_os_str(),
+            tree.new_base.as_os_str(),
+            std::ffi::OsStr::new("/MOVE"),
+        ],
+    );
+    assert_eq!(code, Some(16), "a source outside the root: {stderr}");
+    assert!(other_tree.old.join("Game.sh").is_file());
+
+    // A path that climbs out of the root through `..` is refused too.
+    let climbing = tree.old.join("..").join("..").join("..");
+    let (code, stderr) = run_fake(
+        &script,
+        &[
+            tree.old.as_os_str(),
+            climbing.as_os_str(),
+            std::ffi::OsStr::new("/MIR"),
+        ],
+    );
+    assert_eq!(code, Some(16), "a path with a .. part: {stderr}");
+    assert!(tree.old.join("Game.sh").is_file());
 }
