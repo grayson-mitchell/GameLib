@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "91.2"
 current_phase_name: Epic stub cut-over, TS deletion and the live gate
 status: executing
-stopped_at: Completed 91.2-35-PLAN.md
-last_updated: "2026-12-11T11:44:33.535Z"
+stopped_at: Completed 91.2-36-PLAN.md
+last_updated: "2026-12-11T12:11:48.627Z"
 last_activity: 2026-12-11
 last_activity_desc: Plan 91.2-24 complete (a done native Mac Epic install refreshes the installed list and checks that one title's arch in Rust, a 32-bit verdict reaching the Windows-reinstall offer; the router's install keeps only shortcuts; one todo closed); Plan 91.2-22 complete (a cancelled Epic update answers abort and a finished one logs Finished updating, no update leaves the title at updating, an import's ERROR lines are newline-joined and a clean import answers no error key; five flows delta keys, four todos closed); Plan 91.2-30 complete (an install or update of an Epic app in flight is refused with the fixed already-running error under an atomic abort-id claim that outlives the retry run, and an EA or Ubisoft installer on Windows records the title only when it exited 0; two flows delta keys, two todos closed); plan 91.2-21 complete (an empty or dotted metadata file name adds no app, installed.json is read as an object only and the installed record wins, an empty releaseInfo keeps its title, a Mac title reads its cloud save folder before install and the store url drops ( ) and |; four library delta keys, four todos closed); plan 91.2-20 complete (the Windows move reads robocopy's exit code by its bits, copies with /E and never purges the destination, and sends bytes and an ETA in its progress; the live Windows check is Phase 99's); plan 91.2-19 complete (a finished install and repair log their end, the MemoryError retry reads the failed run's stderr and carries the Installing prefix); plan 91.2-18 complete (the extra-info slug encoded per segment, a non-text pageSlug refused, the GameLib User-Agent on the store-content GET)
-state_head: 31c67617c3b7101c500d4a2f7eadf7f47768fa7b
+state_head: 6cd6339c3cabd1f8f9df82d60032c2009f9deb1e
 progress:
   total_phases: 31
   completed_phases: 24
   total_plans: 584
-  completed_plans: 550
+  completed_plans: 551
   percent: 77
 ---
 
@@ -801,6 +801,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 92 P01 | 14min | 3 tasks | 3 files |
 | Phase 91.2 P34 | 75min | 2 tasks | 8 files |
 | Phase 91.2 P35 | 40min | 2 tasks | 4 files |
+| Phase 91.2 P36 | 40min | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -2365,8 +2366,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-11T11:44:21.138Z
-Stopped at: Completed 91.2-35-PLAN.md
+Last session: 2026-12-11T12:11:35.607Z
+Stopped at: Completed 91.2-36-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.

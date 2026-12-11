@@ -1694,7 +1694,7 @@ Plans:
 **Requirements**: STO-01 (split 2026-11-28, `91-CONTEXT.md` D-09/D-21, which also governs 91.2; split from 91.1 on 2026-12-08)
 **Depends on:** Phase 91.1
 **Success Criteria**: 91's SC4 (deletions) is proven here, and the live gate stays at the end of this phase (D-09). STO-01's traceability row moves off `Pending` only when the gate passes.
-**Plans:** 35/37 plans executed (33-37: gap closure for verification gap CR-30 and review warnings WR-01, WR-02, WR-30, WR-31, WR-60)
+**Plans:** 36/37 plans executed (33-37: gap closure for verification gap CR-30 and review warnings WR-01, WR-02, WR-30, WR-31, WR-60)
 
 Plans:
 **Wave 1**
@@ -1775,7 +1775,7 @@ Plans:
 - [x] 91.2-35-PLAN.md — (W21, gap) WR-60: the fake robocopy fails closed; WR-02: the Windows move copies, then deletes the old folder through gamelib-safety
 
 **Wave 22** *(blocked on Wave 21 completion; shared Rust build)*
-- [ ] 91.2-36-PLAN.md — (W22, gap) WR-30: a 32-bit Mac verdict found at boot is held and sent to the sidecar at READY
+- [x] 91.2-36-PLAN.md — (W22, gap) WR-30: a 32-bit Mac verdict found at boot is held and sent to the sidecar at READY
 
 **Wave 23** *(blocked on Wave 22 completion)*
 - [ ] 91.2-37-PLAN.md — (W23, gap) the review ledger marks the six fixed; the operator pushes main; CI read against the D-49 carve-out (checkpoint)
