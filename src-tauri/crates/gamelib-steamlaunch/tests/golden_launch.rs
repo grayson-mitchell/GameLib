@@ -52,7 +52,7 @@ use gamelib_steamlaunch::play::{
 use gamelib_steamlaunch::ports::{FlightBegin, Flights, LaunchCtx, Notifier};
 use gamelib_steamlaunch::prod::FunnelFlights;
 use gamelib_steamlaunch::route::{
-    AuthLease, BottleMonitors, LaunchRoute, LeaseRelease, RouteHost, SteamBottleFacts,
+    AuthLease, BottleMonitors, LeaseRelease, RouteHost, SteamBottleFacts,
 };
 use serde_json::{json, Value};
 
@@ -544,7 +544,7 @@ impl Replay {
         flight_id: &str,
         problems: &mut Vec<String>,
     ) -> bool {
-        if !matches!(handoff, Handoff::Route(LaunchRoute::Bridge { .. })) {
+        if !matches!(handoff, Handoff::Bridge { .. }) {
             problems.push(format!(
                 "the Rust handed on {}, not the bridge route",
                 handoff.to_json()

@@ -1,7 +1,8 @@
 /**
  * The handed route's single-flight guard (96.2-18, Pitfall 8): a live launch of the app, either monitor's, answers "already
- * running" without dispatching another launch. The bottled-Steam monitor is TypeScript's until 96.3; the bridged session is
- * Rust's, which the route reaches through `steambridge_session_phase`.
+ * running" without dispatching another launch. The bridged session is Rust's, which the route reaches through
+ * `steambridge_session_phase`. Since 96.3-04 the handed route is the bridge's only: bottled Steam and CrossOver required
+ * run in Rust (`steamlaunch_play`), so this branch has no arm that launches either.
  */
 import { RUST_STEAMBRIDGE_SESSION_PHASE } from 'common/types/sidecarTransport'
 import * as logger from 'backend/logger'
@@ -12,7 +13,6 @@ import { sendLaunchDone } from '../bridgeLaunchNotices'
 
 const mockLaunchBridgeGame = jest.fn()
 const mockGate = jest.fn()
-const mockTellBottledSteam = jest.fn()
 
 jest.mock('backend/info/recentGames', () => ({
   addRecentGame: jest.fn()
@@ -23,15 +23,10 @@ jest.mock('backend/launchrust/flights', () => ({
 jest.mock('../bridgeLaunchUpdateGate', () => ({
   gateBridgeLaunchOnUpdate: (...args: unknown[]) => mockGate(...args)
 }))
-jest.mock('../../bottledSteam', () => ({
-  tellBottledSteamToLaunch: (...args: unknown[]) =>
-    mockTellBottledSteam(...args)
-}))
 jest.mock('../../gameBridgeLaunchGate', () => ({
   launchBridgeGame: (...args: unknown[]) => mockLaunchBridgeGame(...args)
 }))
 jest.mock('../bridgeLaunchNotices', () => ({
-  notifyCrossoverRequired: jest.fn(),
   sendLaunchDone: jest.fn()
 }))
 jest.mock('../directLaunchBridge', () => ({
@@ -45,9 +40,13 @@ import {
 
 const APP = '1297900'
 const BRIDGE_ANSWER = {
-  route: { kind: 'bridge', bottle: `GameLibSteamBridge-${APP}` },
+  route: {
+    kind: 'bridge',
+    bottle: `GameLibSteamBridge-${APP}`,
+    retryAfterFailure: false
+  },
   flightId: 'flight-1'
-} as unknown as PlayHandoff
+} as PlayHandoff
 
 function handle(rust: Promise<unknown>, tsPhase: string | null = null) {
   const asked: Array<{ channel: string; args: unknown[] }> = []
@@ -73,7 +72,6 @@ beforeEach(() => {
   jest.mocked(launchFlightEnd).mockResolvedValue(undefined as never)
   mockLaunchBridgeGame.mockReset().mockResolvedValue(true)
   mockGate.mockReset().mockResolvedValue('go')
-  mockTellBottledSteam.mockReset().mockResolvedValue({ status: 'done' })
   jest.spyOn(logger, 'logInfo').mockImplementation(() => undefined)
   jest.spyOn(logger, 'logWarning').mockImplementation(() => undefined)
 })
@@ -122,5 +120,48 @@ describe('launchBridgeRouteInFlight single-flight guard (96.2-18)', () => {
     expect(mockGate).not.toHaveBeenCalled()
     expect(mockLaunchBridgeGame).not.toHaveBeenCalled()
     expect(sendLaunchDone).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('launchBridgeRouteInFlight, the bridge-only branch (96.3-04)', () => {
+  it('runs the update gate then the bridge launch for a bridge route and answers the launch', async () => {
+    const { game } = handle(Promise.resolve({ phase: null }))
+    await expect(launchBridgeRouteInFlight(game, BRIDGE_ANSWER)).resolves.toBe(
+      true
+    )
+    expect(mockGate).toHaveBeenCalledTimes(1)
+    expect(mockLaunchBridgeGame).toHaveBeenCalledTimes(1)
+  })
+
+  it('an update-gate abort launches nothing and answers false', async () => {
+    mockGate.mockResolvedValue('abort')
+    const { game } = handle(Promise.resolve({ phase: null }))
+    await expect(launchBridgeRouteInFlight(game, BRIDGE_ANSWER)).resolves.toBe(
+      false
+    )
+    expect(mockLaunchBridgeGame).not.toHaveBeenCalled()
+  })
+
+  it('a retry after a bridge failure logs it and still retries the bridge launch', async () => {
+    const answer = {
+      route: { ...BRIDGE_ANSWER.route, retryAfterFailure: true },
+      flightId: 'flight-2'
+    } as PlayHandoff
+    const { game } = handle(Promise.resolve({ phase: null }))
+    await expect(launchBridgeRouteInFlight(game, answer)).resolves.toBe(true)
+    expect(logger.logInfo).toHaveBeenCalledWith(
+      expect.stringContaining('retrying the bridge launch'),
+      expect.anything()
+    )
+    expect(mockLaunchBridgeGame).toHaveBeenCalledTimes(1)
+  })
+
+  it('the module carries no bottled-Steam launch and no CrossOver-required arm', () => {
+    const source = jest
+      .requireActual<typeof import('fs')>('fs')
+      .readFileSync(`${__dirname}/../bridgeLaunchRoute.ts`, 'utf8')
+    expect(source).not.toContain('tellBottledSteamToLaunch')
+    expect(source).not.toContain("'crossover-required'")
+    expect(source).not.toContain('notifyCrossoverRequired')
   })
 })

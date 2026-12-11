@@ -32,7 +32,7 @@ use crate::ctx::Installed;
 use crate::direct::{self, DirectLaunchVerdict};
 use crate::enrich::Fetch;
 use crate::install_route;
-use crate::play::{self, Handoff};
+use crate::play;
 use crate::ports::{LaunchCtx, NOT_READY};
 use crate::route::{self, InstallRoute, InstallRouteAnswer, UninstallRoute};
 use crate::stop::{self, StopPhase};
@@ -609,7 +609,7 @@ fn route_read(
     let hosts = &installed.hosts;
     Ok(match op {
         RouteOp::Launch => {
-            Handoff::Route(route::launch_route(ctx, &hosts.route, app_id)?).to_json()
+            play::launch_route_json(&route::launch_route(ctx, &hosts.route, app_id)?)
         }
         RouteOp::Install => {
             install_route_json(&route::install_route(ctx, &hosts.route, app_id, false))

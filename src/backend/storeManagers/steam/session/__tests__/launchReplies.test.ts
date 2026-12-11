@@ -29,39 +29,6 @@ describe('parsePlayAnswer', () => {
       },
       flightId: FLIGHT
     },
-    { route: { kind: 'bottled-steam' }, flightId: FLIGHT },
-    {
-      route: {
-        kind: 'crossover-required',
-        preflight: {
-          kind: 'expired',
-          binDir: '/cx/bin',
-          build: null,
-          daysAgo: 3
-        }
-      },
-      flightId: FLIGHT
-    },
-    {
-      route: {
-        kind: 'crossover-required',
-        preflight: {
-          kind: 'broken',
-          binDir: null,
-          build: '24.0',
-          detail: 'no wine',
-          inconclusive: true
-        }
-      },
-      flightId: FLIGHT
-    },
-    {
-      route: {
-        kind: 'crossover-required',
-        preflight: { kind: 'missing', detail: 'x' }
-      },
-      flightId: FLIGHT
-    },
     {
       route: {
         kind: 'bridge-without-steam',
@@ -93,27 +60,62 @@ describe('parsePlayAnswer', () => {
     {},
     // A route Play never hands on (native, a live monitor, setup) is not a hand-off.
     { route: { kind: 'native' }, flightId: FLIGHT },
+    // 96.3-04: bottled Steam and CrossOver required are run by Play in Rust, so the hand-off wire cannot name them.
+    { route: { kind: 'bottled-steam' }, flightId: FLIGHT },
+    {
+      route: {
+        kind: 'crossover-required',
+        preflight: { kind: 'missing', detail: 'x' }
+      },
+      flightId: FLIGHT
+    },
+    {
+      route: {
+        kind: 'crossover-required',
+        preflight: {
+          kind: 'expired',
+          binDir: '/cx/bin',
+          build: null,
+          daysAgo: 3
+        }
+      },
+      flightId: FLIGHT
+    },
     {
       route: { kind: 'bottle-monitor-live', phase: 'running' },
       flightId: FLIGHT
     },
     { route: { kind: 'bottle-setup-required' }, flightId: FLIGHT },
     // A flight id that is not 32 lowercase hex digits.
-    { route: { kind: 'bottled-steam' }, flightId: 7 },
-    { route: { kind: 'bottled-steam' }, flightId: FLIGHT.toUpperCase() },
-    { route: { kind: 'bottled-steam' } },
+    {
+      route: { kind: 'bridge', bottle: 'B', retryAfterFailure: false },
+      flightId: 7
+    },
+    {
+      route: { kind: 'bridge', bottle: 'B', retryAfterFailure: false },
+      flightId: FLIGHT.toUpperCase()
+    },
+    { route: { kind: 'bridge', bottle: 'B', retryAfterFailure: false } },
     // A member of the wrong type, and an unknown member.
     {
       route: { kind: 'bridge', bottle: 'B', retryAfterFailure: 'no' },
       flightId: FLIGHT
     },
-    { route: { kind: 'bottled-steam', extra: 1 }, flightId: FLIGHT },
-    { route: { kind: 'bottled-steam' }, flightId: FLIGHT, extra: 1 },
-    // A pre-flight of an unknown kind, and a without-Steam input that is not the bridge arm's.
     {
-      route: { kind: 'crossover-required', preflight: { kind: 'weird' } },
+      route: {
+        kind: 'bridge',
+        bottle: 'B',
+        retryAfterFailure: false,
+        extra: 1
+      },
       flightId: FLIGHT
     },
+    {
+      route: { kind: 'bridge', bottle: 'B', retryAfterFailure: false },
+      flightId: FLIGHT,
+      extra: 1
+    },
+    // A without-Steam input that is not the bridge arm's.
     {
       route: {
         kind: 'bridge-without-steam',

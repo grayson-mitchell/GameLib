@@ -1,18 +1,19 @@
 /**
- * The bridge and bottle launch sequence after the route answer (D-04, 90.2-16): the live-monitor single-flight, the
- * bridge bottle's update gate then `launchBridgeGame`, the bottle-setup request, and the CrossOver pre-flight then
- * `tellBottledSteamToLaunch`, run on the route Rust handed back inside its adopted flight (`launchBridgeRouteInFlight`).
- * The location-based `launchBridgeRoute` moved out of `gameLaunch.ts`'s `launch()` went with it (90.2-25): Rust's
- * `steamlaunch_play` decides the route now. Phase 96 deletes this file when the bridge launch and bottle lifecycle port.
+ * The bridge launch sequence after the route answer (D-04, 90.2-16): the live-session single-flight, then the bridge
+ * bottle's update gate and `launchBridgeGame`, run on the route Rust handed back inside its adopted flight
+ * (`launchBridgeRouteInFlight`). Since 96.3 Play runs the bottled-Steam and CrossOver-required routes in Rust (the
+ * bottled launch, the CrossOver dialog and the `done` frame), so the hand-off carries the bridge routes only
+ * (`bridge`, and `bridge-without-steam` for "Launch without Steam"). The location-based `launchBridgeRoute` moved out of
+ * `gameLaunch.ts`'s `launch()` went with it (90.2-25): Rust's `steamlaunch_play` decides the route now. Phase 96 deletes
+ * this file when the bridge launch and bottle lifecycle port.
  */
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import { addRecentGame } from 'backend/info/recentGames'
 import { launchFlightEnd } from 'backend/launchrust/flights'
 import { gateBridgeLaunchOnUpdate } from './bridgeLaunchUpdateGate'
-import { tellBottledSteamToLaunch } from '../bottledSteam'
 import type { SteamGameHandle } from '../router/steamGameHandle'
 import { launchBridgeGame } from '../gameBridgeLaunchGate'
-import { notifyCrossoverRequired, sendLaunchDone } from './bridgeLaunchNotices'
+import { sendLaunchDone } from './bridgeLaunchNotices'
 import type { steamlaunchPlay } from '../session/launchShims'
 import { launchBridgeWithoutSteam } from './directLaunchBridge'
 import { liveLaunchPhase } from './livePhase'
@@ -72,11 +73,10 @@ async function recordRecentGame(steamGame: SteamGameHandle): Promise<void> {
 }
 
 /**
- * One handed route, run inside the adopted flight it came with (no flight end here). The bridge, bottled-Steam and
- * CrossOver-required routes first check for a live launch of the app (`liveLaunchPhase`: this sidecar's bottled-Steam
- * monitor, else the Rust bridged session): Rust's launch route answers its monitor questions from the session registry
- * only (90.2-20, 96.2-10 `SessionBottleMonitors`) and never sees the TS monitor, and a live one keeps owning the status
- * (quick/261024-gvu).
+ * One handed route, run inside the adopted flight it came with (no flight end here). The bridge route first checks for a
+ * live launch of the app (`liveLaunchPhase`: this sidecar's bottled-Steam monitor, else the Rust bridged session): Rust's
+ * launch route answers its monitor questions from the session registry only (90.2-20, 96.2-10 `SessionBottleMonitors`) and
+ * never sees the TS monitor, and a live one keeps owning the status (quick/261024-gvu).
  */
 async function runHandedRoute(
   steamGame: SteamGameHandle,
@@ -106,25 +106,12 @@ async function runHandedRoute(
     )
     return true
   }
-  if (route.kind === 'bridge') {
-    if (route.retryAfterFailure) {
-      logInfo(
-        `SteamGame: appId ${steamGame.appId} bridge failed earlier this session but its bits live in ${route.bottle}; retrying the bridge launch, never bottled Steam`,
-        LogPrefix.Steam
-      )
-    }
-    if ((await gateBridgeLaunchOnUpdate(steamGame)) === 'abort') return false
-    return launchBridgeGame(steamGame)
+  if (route.retryAfterFailure) {
+    logInfo(
+      `SteamGame: appId ${steamGame.appId} bridge failed earlier this session but its bits live in ${route.bottle}; retrying the bridge launch, never bottled Steam`,
+      LogPrefix.Steam
+    )
   }
-  if (route.kind === 'crossover-required') {
-    notifyCrossoverRequired(steamGame, 'bottled', route.preflight)
-    sendLaunchDone(steamGame)
-    return false
-  }
-  logInfo(
-    `SteamGame: launching appId ${steamGame.appId} via the bottled Steam client`,
-    LogPrefix.Steam
-  )
-  const result = await tellBottledSteamToLaunch(steamGame.deps, steamGame.appId)
-  return result.status === 'done'
+  if ((await gateBridgeLaunchOnUpdate(steamGame)) === 'abort') return false
+  return launchBridgeGame(steamGame)
 }

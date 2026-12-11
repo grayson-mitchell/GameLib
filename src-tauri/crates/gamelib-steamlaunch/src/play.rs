@@ -16,7 +16,9 @@
 //! The bridge (D-16, ruling 8): a bridge route, and the bridge arm of "Launch without Steam", stay TypeScript (96).
 //! The bottled-Steam and CrossOver-required routes ended their hand-off in 96.3 (D-04): a Play whose route is
 //! `BottledSteam` runs the Rust bottled launch inside its own flight and answers its boolean, and one whose route is
-//! `CrossoverRequired` shows the CrossOver dialog, sends the `done` frame and answers `false`, both in Rust. The leader hands its flight to the TS bridge branch with
+//! `CrossoverRequired` shows the CrossOver dialog, sends the `done` frame and answers `false`, both in Rust. Since 96.3-04
+//! the hand-off wire cannot name them either ([`Handoff`] has the bridge route and "without Steam" only); the launch-route
+//! READ ([`launch_route_json`], the `steamlaunch_launch_route` op) still answers every route kind. The leader hands its flight to the TS bridge branch with
 //! [`Flights::adopt_guard`] and answers [`PlayAnswer::Handoff`] (`{ route, flightId }`); the TS ends the
 //! flight through `launch_flight_end`. Neither answer carries an update prompt: the native route never
 //! asked one (D-18) and the bridge branch keeps its TS dialog. When the TS bridge arm falls back to a
@@ -163,9 +165,15 @@ pub struct PlayHost {
 /// What the TS bridge branch runs with a handed-on flight.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Handoff {
-    /// `launchBridgeRoute` for this route (only [`LaunchRoute::Bridge`] is handed on; the bottled-Steam and CrossOver-required
-    /// hand-offs ended in 96.3, D-04): the bridge update gate then `launchBridgeGame`.
-    Route(LaunchRoute),
+    /// `launchBridgeRoute` for the bridge route (the only [`LaunchRoute`] handed on: the bottled-Steam and
+    /// CrossOver-required hand-offs ended in 96.3, D-04, and 96.3-04 removed the wire arms that could name them): the bridge
+    /// update gate then `launchBridgeGame`. The fields are [`LaunchRoute::Bridge`]'s.
+    Bridge {
+        /// The bottle that holds the game's bits.
+        bottle: String,
+        /// The bridge failed earlier this session but its bits live in `bottle`: retry the bridge, never bottled Steam.
+        retry_after_failure: bool,
+    },
     /// The bridge arm of "Launch without Steam" (90.2-12's `DirectLaunchOutcome::Bridge`): the TS bridge
     /// verdict over `input`, then `launchBridgeGame({ withoutSteam })`. `once` is the refused-restart
     /// notice's one-shot: a verdict that does not apply answers `false` and launches nothing (no Steam
@@ -177,7 +185,14 @@ impl Handoff {
     /// The wire `route`.
     pub fn to_json(&self) -> Value {
         match self {
-            Handoff::Route(route) => route_json(route),
+            Handoff::Bridge {
+                bottle,
+                retry_after_failure,
+            } => json!({
+                "kind": "bridge",
+                "bottle": bottle,
+                "retryAfterFailure": retry_after_failure,
+            }),
             Handoff::WithoutSteam { input, once } => json!({
                 "kind": "bridge-without-steam",
                 "input": input.to_json(),
@@ -187,7 +202,9 @@ impl Handoff {
     }
 }
 
-fn route_json(route: &LaunchRoute) -> Value {
+/// The launch route as the `steamlaunch_launch_route` read answers it: every kind `route::launch_route` can answer. This is
+/// not the hand-off wire ([`Handoff::to_json`]), which names the bridge route only.
+pub fn launch_route_json(route: &LaunchRoute) -> Value {
     match route {
         LaunchRoute::Native => json!({ "kind": "native" }),
         LaunchRoute::BottleMonitorLive { phase } => {
@@ -591,7 +608,13 @@ fn launch(ctx: &LaunchCtx, host: &PlayHost, app_id: &str) -> Result<Ran, String>
             send_launch_done(ctx, app_id);
             Ran::Done(false)
         }
-        handed @ LaunchRoute::Bridge { .. } => Ran::Handoff(Handoff::Route(handed)),
+        LaunchRoute::Bridge {
+            bottle,
+            retry_after_failure,
+        } => Ran::Handoff(Handoff::Bridge {
+            bottle,
+            retry_after_failure,
+        }),
     })
 }
 
@@ -712,6 +735,74 @@ mod tests {
             "4294967296",
         ] {
             assert_eq!(protocol_url("darwin", bad), None, "{bad}");
+        }
+    }
+
+    /// 96.3-04: the hand-off wire names the bridge route and "without Steam" only; the launch-route read still names
+    /// every route kind `route::launch_route` answers.
+    #[test]
+    fn the_hand_off_wire_names_the_bridge_only_and_the_route_read_names_every_kind() {
+        let bridge = Handoff::Bridge {
+            bottle: "Bottle One".to_string(),
+            retry_after_failure: true,
+        };
+        assert_eq!(
+            bridge.to_json(),
+            json!({ "kind": "bridge", "bottle": "Bottle One", "retryAfterFailure": true })
+        );
+        // The read of the same route is the same text, so the TS parses one shape for both.
+        assert_eq!(
+            launch_route_json(&LaunchRoute::Bridge {
+                bottle: "Bottle One".to_string(),
+                retry_after_failure: true,
+            }),
+            bridge.to_json()
+        );
+        let preflight = json!({ "kind": "missing", "detail": "x" });
+        let read_kinds: Vec<Value> = [
+            LaunchRoute::Native,
+            LaunchRoute::BottleMonitorLive {
+                phase: "running".to_string(),
+            },
+            LaunchRoute::BottleSetupRequired,
+            LaunchRoute::BottledSteam,
+            LaunchRoute::CrossoverRequired {
+                preflight: preflight.clone(),
+            },
+        ]
+        .iter()
+        .map(|r| launch_route_json(r)["kind"].clone())
+        .collect();
+        assert_eq!(
+            read_kinds,
+            vec![
+                json!("native"),
+                json!("bottle-monitor-live"),
+                json!("bottle-setup-required"),
+                json!("bottled-steam"),
+                json!("crossover-required"),
+            ]
+        );
+        // No hand-off names a route Play runs itself.
+        let handed = [
+            bridge.to_json(),
+            Handoff::WithoutSteam {
+                input: BridgeHandoff {
+                    app_id: "1".to_string(),
+                    host: "darwin".to_string(),
+                    install_path: "/x".to_string(),
+                    buildid: "1".to_string(),
+                },
+                once: false,
+            }
+            .to_json(),
+        ];
+        for wire in handed {
+            let kind = wire["kind"].as_str().unwrap_or_default();
+            assert!(
+                kind == "bridge" || kind == "bridge-without-steam",
+                "a hand-off named {kind}"
+            );
         }
     }
 }

@@ -103,10 +103,9 @@ const NOTICE_USERS = {
     `${BRIDGE_DIR}/bridgeLaunchRoute.ts`,
     `${STEAM_DIR}/gameBridgeLaunch.ts`
   ],
-  notifyCrossoverRequired: [
-    `${BRIDGE_DIR}/bridgeLaunchRoute.ts`,
-    `${STEAM_DIR}/gameBridgeLaunch.ts`
-  ],
+  // 96.3-04: Play runs the CrossOver-required route in Rust, so the handed-route branch no longer calls it; only the DRM
+  // launch gate does.
+  notifyCrossoverRequired: [`${STEAM_DIR}/gameBridgeLaunch.ts`],
   selectLaunchEngine: [`${STEAM_DIR}/gameBridgeLaunch.ts`]
   // 96.2-20: the fired-deadline stop (`onBridgeLaunchDeadline`) is deleted: the launch deadline and its effects are the Rust
   // session's (96.2-05).

@@ -61,13 +61,18 @@ const crossoverPreflight = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('missing'), detail: z.string() })
 ])
 
-/** The routes Play hands the TS bridge branch (`play.rs` `route_json`: bridge, bottled Steam, CrossOver required). */
-const handedRoute = [
-  z.strictObject({
-    kind: z.literal('bridge'),
-    bottle: z.string(),
-    retryAfterFailure: z.boolean()
-  }),
+/** The bridge route, the one route Play hands the TS bridge branch (`play.rs` `Handoff::Bridge`, 96.3-04). */
+const handedBridgeRoute = z.strictObject({
+  kind: z.literal('bridge'),
+  bottle: z.string(),
+  retryAfterFailure: z.boolean()
+})
+
+/**
+ * The routes the launch-route read answers that Play does not hand on (`play.rs` `launch_route_json` over every
+ * `LaunchRoute`): bottled Steam and CrossOver required, which Play itself runs in Rust since 96.3.
+ */
+const readOnlyRoutes = [
   z.strictObject({ kind: z.literal('bottled-steam') }),
   z.strictObject({
     kind: z.literal('crossover-required'),
@@ -86,7 +91,7 @@ const bridgeLaunchInput = z.strictObject({
 
 /** A Play hand-off (`play.rs` `Handoff::to_json`). */
 const playHandoff = z.discriminatedUnion('kind', [
-  ...handedRoute,
+  handedBridgeRoute,
   z.strictObject({
     kind: z.literal('bridge-without-steam'),
     input: bridgeLaunchInput,
@@ -285,7 +290,8 @@ const launchRoute = z.discriminatedUnion('kind', [
     phase: z.enum(['starting', 'running'])
   }),
   z.strictObject({ kind: z.literal('bottle-setup-required') }),
-  ...handedRoute
+  handedBridgeRoute,
+  ...readOnlyRoutes
 ])
 
 /** The install route (`ops.rs` `install_route_json`). */

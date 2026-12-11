@@ -27,7 +27,6 @@ import * as logger from 'backend/logger'
 import { SteamRouterGame } from '../steamRouter'
 import * as bridgeLaunchGate from '../../gameBridgeLaunchGate'
 import * as bridgeLaunchUpdateGate from '../../bridge/bridgeLaunchUpdateGate'
-import * as bottledSteam from '../../bottledSteam'
 import * as bridgeLaunchNotices from '../../bridge/bridgeLaunchNotices'
 import * as bottleInstallRoute from '../../bottleInstallRoute'
 import * as acfState from '../../library/acfState'
@@ -136,8 +135,6 @@ const FACTS = {
 
 let launchBridgeGame: jest.SpyInstance
 let gateBridgeLaunchOnUpdate: jest.SpyInstance
-let tellBottledSteamToLaunch: jest.SpyInstance
-let notifyCrossoverRequired: jest.SpyInstance
 let sendLaunchDone: jest.SpyInstance
 let installBottleOrBridge: jest.SpyInstance
 let removeSteamInstallCopy: jest.SpyInstance
@@ -162,12 +159,6 @@ beforeEach(() => {
   gateBridgeLaunchOnUpdate = jest
     .spyOn(bridgeLaunchUpdateGate, 'gateBridgeLaunchOnUpdate')
     .mockResolvedValue('launch')
-  tellBottledSteamToLaunch = jest
-    .spyOn(bottledSteam, 'tellBottledSteamToLaunch')
-    .mockResolvedValue({ status: 'done' } as never)
-  notifyCrossoverRequired = jest
-    .spyOn(bridgeLaunchNotices, 'notifyCrossoverRequired')
-    .mockImplementation(() => undefined)
   sendLaunchDone = jest
     .spyOn(bridgeLaunchNotices, 'sendLaunchDone')
     .mockImplementation(() => undefined)
@@ -322,43 +313,37 @@ describe('SteamRouterGame.launch (Play)', () => {
     expect(r.of(RUST_LAUNCH_FLIGHT_END)).toHaveLength(1)
   })
 
-  it('a bottled-Steam answer tells bottled Steam to launch inside the flight', async () => {
-    const r = scripted({
-      [RUST_STEAMLAUNCH_PLAY]: handoff({ kind: 'bottled-steam' }),
-      [RUST_LAUNCH_FLIGHT_END]: true
-    })
-    await expect(new SteamRouterGame(APP, r.deps).launch(LOG)).resolves.toBe(
-      true
-    )
-    expect(tellBottledSteamToLaunch).toHaveBeenCalledWith(r.deps, APP)
-    expect(r.of(RUST_LAUNCH_FLIGHT_END)[0]?.args).toEqual([
-      { flightId: FLIGHT, result: true }
-    ])
-  })
-
-  it('a CrossOver-required answer shows the notice and the done frame, and ends the flight with false', async () => {
-    const preflight = { kind: 'missing', detail: 'no CrossOver.app' }
-    const r = scripted({
-      [RUST_STEAMLAUNCH_PLAY]: handoff({
+  it.each([
+    ['bottled Steam', { kind: 'bottled-steam' }],
+    [
+      'CrossOver required',
+      {
         kind: 'crossover-required',
-        preflight
-      }),
-      [RUST_LAUNCH_FLIGHT_END]: true
-    })
-    const game = new SteamRouterGame(APP, r.deps)
-    await expect(game.launch(LOG)).resolves.toBe(false)
-    expect(notifyCrossoverRequired).toHaveBeenCalledWith(
-      game,
-      'bottled',
-      preflight
-    )
-    expect(sendLaunchDone).toHaveBeenCalledWith(game)
-    expect(r.of(RUST_LAUNCH_FLIGHT_END)).toHaveLength(1)
-  })
+        preflight: { kind: 'missing', detail: 'no CrossOver.app' }
+      }
+    ]
+  ])(
+    'a %s hand-off is not on the wire any more (Rust runs it, 96.3-04): the reply is refused and nothing launches',
+    async (_name, route) => {
+      const r = scripted({
+        [RUST_STEAMLAUNCH_PLAY]: handoff(route),
+        [RUST_LAUNCH_FLIGHT_END]: true
+      })
+      await expect(
+        new SteamRouterGame(APP, r.deps).launch(LOG)
+      ).rejects.toThrow('the reply does not have the documented shape')
+      expect(launchBridgeGame).not.toHaveBeenCalled()
+      expect(sendLaunchDone).not.toHaveBeenCalled()
+    }
+  )
 
   it('a lost flight end is logged and never changes the launch result', async () => {
     const r = scripted({
-      [RUST_STEAMLAUNCH_PLAY]: handoff({ kind: 'bottled-steam' }),
+      [RUST_STEAMLAUNCH_PLAY]: handoff({
+        kind: 'bridge',
+        bottle: 'GameLibSteamBridge-70',
+        retryAfterFailure: false
+      }),
       [RUST_LAUNCH_FLIGHT_END]: new Error('steamlaunch:not-ready')
     })
     await expect(new SteamRouterGame(APP, r.deps).launch(LOG)).resolves.toBe(
