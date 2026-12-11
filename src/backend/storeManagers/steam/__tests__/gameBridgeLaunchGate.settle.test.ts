@@ -2,7 +2,7 @@
  * The launch gate and the exit settle of the game's bottle (debug orphan-winedevice-stale-claim): a launch of an appId
  * must never start a session in a bottle that a pending exit settle could still end the services of, so the gate asks Rust
  * to cancel a pending settle, and waits for the answer (which holds while a settle reap is running), before the launch body
- * runs. The settle itself is Rust's (96.1-05); the gate's part is the cancel request and the wait.
+ * runs. The settle itself is Rust's (96.1-05, scheduled in process since 96.2-09); the gate's part is the cancel request and the wait.
  */
 import { RUST_STEAMBRIDGE_BOTTLE_SETTLE } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
@@ -28,7 +28,6 @@ function setup(hold = false) {
   }
   const gameSession = {
     bridgeLaunchesInFlight: new Map<string, Promise<boolean>>(),
-    bridgeLaunchBottles: new Map<string, { bottle: string }>(),
     bottleSettles: createBottleSettles()
   }
   const handle = {

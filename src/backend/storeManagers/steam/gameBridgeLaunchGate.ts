@@ -85,8 +85,10 @@ async function runBridgeLaunch(
 ): Promise<boolean> {
   let started = false
   try {
-    // The previous run's exit settle may still be waiting to end this bottle's idle Wine services, or be doing it:
-    // let it finish or never fire before this launch starts a session in the same bottle.
+    // The previous run's exit settle (scheduled by Rust, 96.2-09) may still be waiting to end this bottle's idle Wine
+    // services, or be doing it: let it finish or never fire before this launch starts a session in the same bottle. The
+    // op cancels again in process, but the 97 head's wine-spawning known fixes run before it (Q1), so this early cancel
+    // keeps a pending settle from reaping them. It is 97's and goes with the head.
     await steamGame.deps.steamSession.gameSession.bottleSettles.cancel(
       steamGame.deps,
       steamGame.appId

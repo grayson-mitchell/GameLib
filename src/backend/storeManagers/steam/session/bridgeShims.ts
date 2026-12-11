@@ -98,8 +98,8 @@ export async function steambridgeBottleDiscard(
 /**
  * The exit settle of one app's own per-game bridge bottle in Rust (96.1-06; `steambridge_bottle_settle`): `schedule` arms
  * the delayed idle-only reap and answers `{ scheduled }`, `cancel` drops it, waits for a reap already running and answers
- * `{ cancelled }`. `parseBottleSettleReply` narrows both. The settle registry (`bridgeBottleSettle.ts`), which the launch
- * session and the launch gate use, is its one caller until 96.2 moves them into Rust.
+ * `{ cancelled }`. `parseBottleSettleReply` narrows both. Rust schedules the exit settle in process (96.2-09); the one TS
+ * caller is the early cancel in `bridgeBottleSettle.ts` that the launch gate makes before the Phase 97 head (97's).
  */
 export async function steambridgeBottleSettle(
   rust: RustInvokeDeps,

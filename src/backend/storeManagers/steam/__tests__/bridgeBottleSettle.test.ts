@@ -1,10 +1,9 @@
 /**
- * The exit settle of a bridged game's per-game bottle, as the adapter over `steambridge_bottle_stop`'s sibling
- * `steambridge_bottle_settle` (96.1-08, D-03): each call sends one request, the answer is narrowed, a failure is a soft
- * `false` or a resolved `cancel`, and a per-instance tail keeps the calls in the order they were made, so a relaunch's
- * cancel can never overtake the exit's schedule on the rustInvoke worker pool (T-96.1-23). The delay, the bottle-name rule,
- * the replaced-pending rule and the idle-only reap are Rust's (`bottle::settle`), held by its own tests; none is asserted
- * here and the adapter holds no timer.
+ * The early cancel of a bridged game's exit settle, as the adapter over `steambridge_bottle_settle` (96.1-08, D-03;
+ * cancel-only and stateless since 96.2-22): each call sends one request at once, the answer is narrowed, and a failure is
+ * a resolved `cancel`. Rust schedules the settle (96.2-09) and owns the delay, the bottle-name rule, the replaced-pending
+ * rule and the idle-only reap (`bottle::settle`, held by its own tests); none is asserted here and the adapter holds no
+ * timer, map, set or ordering tail.
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -23,7 +22,6 @@ jest.mock('backend/logger', () => ({
 }))
 
 const APP = '1297900'
-const BOTTLE = `GameLibSteamBridge-${APP}`
 
 interface Call {
   channel: string
@@ -69,72 +67,6 @@ const newOwner = (): BottleSettles => createBottleSettles()
 const flush = async (): Promise<void> => {
   for (let i = 0; i < 20; i += 1) await Promise.resolve()
 }
-
-describe('schedule', () => {
-  it('sends one schedule request holding the app and the bottle, and no delay', async () => {
-    const deps = transport({ answer: () => ({ scheduled: true }) })
-
-    await expect(newOwner().schedule(deps, APP, BOTTLE)).resolves.toBe(true)
-
-    expect(deps.calls).toEqual([
-      {
-        channel: RUST_STEAMBRIDGE_BOTTLE_SETTLE,
-        arg: { action: 'schedule', appId: APP, bottleName: BOTTLE }
-      }
-    ])
-  })
-
-  it("Rust's { scheduled: false } resolves false", async () => {
-    const deps = transport({ answer: () => ({ scheduled: false }) })
-    await expect(newOwner().schedule(deps, APP, BOTTLE)).resolves.toBe(false)
-  })
-
-  it.each([
-    ['undefined', undefined],
-    ['null', null],
-    ['a string', 'true'],
-    ['a truthy non-boolean', { scheduled: 1 }],
-    ['the cancel shape', { cancelled: true }]
-  ])('an unreadable answer (%s) resolves false', async (_n, reply) => {
-    const deps = transport({ answer: () => reply })
-    await expect(newOwner().schedule(deps, APP, BOTTLE)).resolves.toBe(false)
-  })
-
-  it('a rejection resolves false with one warn line holding its category word, never a path', async () => {
-    const deps = transport({
-      answer: () => new Error('steambridge:shutting-down')
-    })
-
-    await expect(newOwner().schedule(deps, APP, BOTTLE)).resolves.toBe(false)
-
-    const warns = (logWarning as jest.Mock).mock.calls
-    expect(warns).toHaveLength(1)
-    expect(String(warns[0]?.[0])).toContain('(steambridge:shutting-down)')
-  })
-
-  it('a rejection that carries a path logs the word unknown', async () => {
-    const deps = transport({
-      answer: () => new Error('failed at /Users/someone/Bottles/x')
-    })
-
-    await newOwner().schedule(deps, APP, BOTTLE)
-
-    const line = String((logWarning as jest.Mock).mock.calls[0]?.[0])
-    expect(line).toContain('(unknown)')
-    expect(line).not.toContain('/Users/')
-  })
-
-  it('holds no timer: nothing is pending after the answer, whatever the clock does', async () => {
-    jest.useFakeTimers()
-    try {
-      const deps = transport({ answer: () => ({ scheduled: true }) })
-      await newOwner().schedule(deps, APP, BOTTLE)
-      expect(jest.getTimerCount()).toBe(0)
-    } finally {
-      jest.useRealTimers()
-    }
-  })
-})
 
 describe('cancel', () => {
   it('sends one cancel request holding the app only, and resolves after it answers', async () => {
@@ -184,58 +116,56 @@ describe('cancel', () => {
   })
 })
 
-describe('ordering (T-96.1-23)', () => {
-  it('a cancel called right behind a schedule is sent only after the schedule answered', async () => {
+describe('independent forward calls (96.2-22)', () => {
+  it('two cancels made back to back are both sent at once; neither waits on the other', async () => {
     const owner = newOwner()
     const deps = transport({ hold: true })
 
-    const scheduled = owner.schedule(deps, APP, BOTTLE)
-    const cancelled = owner.cancel(deps, APP)
+    const first = owner.cancel(deps, APP)
+    const second = owner.cancel(deps, '440')
     await flush()
-    expect(deps.calls.map((c) => (c.arg as { action: string }).action)).toEqual(
-      ['schedule']
-    )
-
-    deps.answerNext({ scheduled: true })
-    await expect(scheduled).resolves.toBe(true)
-    await flush()
-    expect(deps.calls.map((c) => (c.arg as { action: string }).action)).toEqual(
-      ['schedule', 'cancel']
-    )
+    expect(deps.calls.map((c) => c.arg)).toEqual([
+      { action: 'cancel', appId: APP },
+      { action: 'cancel', appId: '440' }
+    ])
 
     deps.answerNext({ cancelled: true })
-    await cancelled
+    await first
+    deps.answerNext({ cancelled: true })
+    await second
   })
 
-  it('a failed schedule does not stop the cancel behind it', async () => {
+  it('a failed cancel does not stop the one behind it', async () => {
     const owner = newOwner()
-    let first = true
+    let firstCall = true
     const deps = transport({
       answer: () => {
-        if (first) {
-          first = false
+        if (firstCall) {
+          firstCall = false
           return new Error('steambridge:not-ready')
         }
         return { cancelled: true }
       }
     })
 
-    const scheduled = owner.schedule(deps, APP, BOTTLE)
-    const cancelled = owner.cancel(deps, APP)
-
-    await expect(scheduled).resolves.toBe(false)
-    await expect(cancelled).resolves.toBeUndefined()
+    await expect(owner.cancel(deps, APP)).resolves.toBeUndefined()
+    await expect(owner.cancel(deps, APP)).resolves.toBeUndefined()
     expect(deps.calls).toHaveLength(2)
   })
 
-  it('two instances (two boots) keep their own order: one held request does not hold the other', async () => {
-    const heldDeps = transport({ hold: true })
-    const freeDeps = transport({ answer: () => ({ scheduled: true }) })
-    const a = newOwner()
-    const b = newOwner()
+  it('holds no timer: nothing is pending after the answer, whatever the clock does', async () => {
+    jest.useFakeTimers()
+    try {
+      const deps = transport({ answer: () => ({ cancelled: true }) })
+      await newOwner().cancel(deps, APP)
+      expect(jest.getTimerCount()).toBe(0)
+    } finally {
+      jest.useRealTimers()
+    }
+  })
 
-    void a.schedule(heldDeps, APP, BOTTLE)
-    await expect(b.schedule(freeDeps, APP, BOTTLE)).resolves.toBe(true)
+  it('has no schedule: Rust schedules the exit settle in process', () => {
+    expect(newOwner()).not.toHaveProperty('schedule')
   })
 
   it('the boot session gives every boot its own settles', () => {
@@ -254,8 +184,12 @@ describe('the adapter source', () => {
     .filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line))
     .join('\n')
 
-  it('holds no timer and no module state (the sidecar exit contract)', () => {
+  it('holds no timer, map, set, ordering tail or closure state, and makes one forward call', () => {
     expect(code).not.toMatch(/setTimeout|setInterval|clearTimeout|unref\(/)
-    expect(code).not.toMatch(/^(let|const|var) [a-zA-Z]+ = new (Map|Set)/m)
+    expect(code).not.toMatch(
+      /new (Weak)?(Map|Set)|inOrder|\btail\b|^ {0,2}let /m
+    )
+    expect(code).not.toMatch(/schedule|BOTTLE_SETTLE_DELAY_MS/)
+    expect(code.match(/steambridgeBottleSettle\(/g)).toHaveLength(1)
   })
 })

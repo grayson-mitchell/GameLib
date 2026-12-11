@@ -1,37 +1,28 @@
 /**
- * The exit settle of a bridged game's per-game bottle (debug orphan-winedevice-stale-claim), as a thin adapter over the
+ * The early cancel of a bridged game's exit settle (debug orphan-winedevice-stale-claim), as a thin forward call to the
  * Rust registry (`steambridge_bottle_settle`, 96.1-05 and 96.1-06).
  *
- * When a bridged game exits on its own, nothing in GameLib looks at the bottle again: Wine is trusted to shut its session
- * down (about 3 to 4 s after the last user process). When it does not (the HID-hosting `winedevice.exe` of the session
- * outlived its wineserver on 2026-11-28 and stayed for days), the survivor is an orphan of launchd that ignores SIGTERM and
- * that Mac Steam still tracks as the game, so the Mac keeps announcing "playing" and a launch on another device
- * disconnects it. Rust waits past Wine's own shutdown, then ends what is left of the bottle's Wine processes in
- * `idle-only` mode: nothing is touched while any member is not Wine plumbing (a game the monitor never matched, a launcher,
- * a user's `winecfg`), so it can never end a program somebody is using. The delay, the numeric-appId and bottle-name rule,
- * the replaced-pending rule and the quit refusal are Rust's; this file holds none of them and no timer.
+ * Who schedules: Rust, in process (96.2-09). When a bridged game exits on its own, Rust waits past Wine's own shutdown,
+ * then ends what is left of the bottle's Wine processes in `idle-only` mode: nothing is touched while any member is not
+ * Wine plumbing (a game the monitor never matched, a launcher, a user's `winecfg`), so it can never end a program somebody
+ * is using. The delay, the numeric-appId and bottle-name rule, the replaced-pending rule and the quit refusal are Rust's,
+ * and the op cancels again in process when its own launch begins (96.2-07). TS no longer schedules anything.
  *
- * What stays here is the order. `schedule` and `cancel` ride the rustInvoke worker pool, where two calls can overtake each
- * other, and a relaunch's cancel must never be read before the exit's schedule it is meant to drop. Each registry therefore
- * chains every call onto a per-instance tail, so the calls reach Rust in the order they were made (T-96.1-23).
+ * Why the gate still cancels (plan-time finding of 96.2-22): the Phase 97 head, still TS, runs the wine-spawning known
+ * fixes (Q1) BEFORE the op's own cancel. A settle left pending from the previous exit could reap what those fixes just
+ * started, so `launchBridgeGame` cancels first. That cancel is 97's: it goes with the 97 head when the head ports.
+ *
+ * This file holds no state. There is no timer, no map, no set and no ordering tail: the tail existed so a relaunch's cancel
+ * could never overtake the exit's TS schedule (T-96.1-23), and with no TS schedule there is nothing left to order. Each
+ * call is one independent request to Rust.
  */
 import { logWarning, LogPrefix } from 'backend/logger'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import { steambridgeBottleSettle } from './session/bridgeShims'
 import { parseBottleSettleReply } from './session/bridgeReplies'
 
-/** The exit settles of one boot (the `bottleSettles` member of the boot's game session). */
+/** The early cancel of the exit settle (the `bottleSettles` member of the boot's game session; 97's). */
 export interface BottleSettles {
-  /**
-   * Asks Rust to schedule the settle for `appId`'s bottle after its default delay. Resolves `true` when Rust armed it and
-   * `false` when it did not (`bottleName` is not exactly this appId's per-game bottle, the app is quitting, or the call
-   * could not be read). A settle already pending for the appId is replaced. Never rejects.
-   */
-  schedule(
-    deps: RustInvokeDeps,
-    appId: string,
-    bottleName: string
-  ): Promise<boolean>
   /**
    * Asks Rust to cancel the pending settle for `appId` and to wait for one already running. Call it before a launch of the
    * same appId touches the bottle. Never rejects; a no-op when nothing is pending.
@@ -45,59 +36,27 @@ function rejectionWord(error: unknown): string {
   return /^[a-z0-9_:-]{1,64}$/i.test(text) ? text : 'unknown'
 }
 
-/** One per boot (`createSteamGameSessionState`): the tail is instance state, never module state. */
+/** One per boot (`createSteamGameSessionState`); it carries no state, so two of them differ only by identity. */
 export function createBottleSettles(): BottleSettles {
-  let tail: Promise<void> = Promise.resolve()
-  /** Runs `run` after every call made before it. `run` never rejects, so the tail never does. */
-  const inOrder = <T>(run: () => Promise<T>): Promise<T> => {
-    const result = tail.then(run)
-    tail = result.then(
-      () => undefined,
-      () => undefined
-    )
-    return result
-  }
   return {
-    schedule(deps, appId, bottleName) {
-      return inOrder(async () => {
-        try {
-          return parseBottleSettleReply(
-            await steambridgeBottleSettle(deps, {
-              action: 'schedule',
-              appId,
-              bottleName
-            }),
-            'scheduled'
-          )
-        } catch (error) {
+    async cancel(deps, appId) {
+      try {
+        const cancelled = parseBottleSettleReply(
+          await steambridgeBottleSettle(deps, { action: 'cancel', appId }),
+          'cancelled'
+        )
+        if (!cancelled) {
           logWarning(
-            `bottle settle for appId ${appId} was not scheduled (${rejectionWord(error)})`,
-            LogPrefix.Steam
-          )
-          return false
-        }
-      })
-    },
-    cancel(deps, appId) {
-      return inOrder(async () => {
-        try {
-          const cancelled = parseBottleSettleReply(
-            await steambridgeBottleSettle(deps, { action: 'cancel', appId }),
-            'cancelled'
-          )
-          if (!cancelled) {
-            logWarning(
-              `bottle settle for appId ${appId}: a settle reap is still running`,
-              LogPrefix.Steam
-            )
-          }
-        } catch (error) {
-          logWarning(
-            `bottle settle for appId ${appId} was not cancelled (${rejectionWord(error)})`,
+            `bottle settle for appId ${appId}: a settle reap is still running`,
             LogPrefix.Steam
           )
         }
-      })
+      } catch (error) {
+        logWarning(
+          `bottle settle for appId ${appId} was not cancelled (${rejectionWord(error)})`,
+          LogPrefix.Steam
+        )
+      }
     }
   }
 }

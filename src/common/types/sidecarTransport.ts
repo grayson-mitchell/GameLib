@@ -838,8 +838,8 @@ export const RUST_STEAMLIB_BRIDGE_FAILED = 'steamlib_bridge_failed' as const
 
 /**
  * Rust-side channel name: `steamlib_bridge_running` (90.2-07, ruling 5). Sets or clears an appId in the owner's
- * per-boot bridge-running set, the union of `bridgeLaunchesInFlight` and `bridgeLaunchBottles`, which the Mac Steam
- * restart check reads in Rust. Args `{ appId, op: 'set' | 'clear' }`; answers `{ appId, running }`.
+ * per-boot bridge-running set for the TS head's `bridgeLaunchesInFlight` (96.2-22), which the Mac Steam restart check
+ * reads in Rust beside Rust's own session set (96.2-10). Args `{ appId, op: 'set' | 'clear' }`; answers `{ appId, running }`.
  */
 export const RUST_STEAMLIB_BRIDGE_RUNNING = 'steamlib_bridge_running' as const
 

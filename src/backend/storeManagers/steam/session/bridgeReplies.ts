@@ -404,7 +404,8 @@ export function parseBottleKilledReply(raw: unknown): boolean {
 
 /**
  * Narrows `steambridge_bottle_settle` (96.1-08): `true` only for `{ [key]: true }`, where `key` is `scheduled` for a
- * schedule and `cancelled` for a cancel. Any other shape, a rejection included, is `false`.
+ * schedule and `cancelled` for a cancel (the one TS caller since 96.2-22 is the gate's early cancel, 97's). Any other
+ * shape, a rejection included, is `false`.
  */
 export function parseBottleSettleReply(
   raw: unknown,

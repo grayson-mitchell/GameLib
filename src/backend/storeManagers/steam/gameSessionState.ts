@@ -48,24 +48,14 @@ export interface SteamGameSessionState {
    * G26: a second Play during bridge pre-flight joined nothing and ran a
    * concurrent engine switch in the same bottle (UAT 38: DXVK removal failed,
    * marker dxvk:"failed"). One launch per appId at a time, released when it
-   * settles. Also feeds the Steam restart guards (runningBridgedAppId, quick
-   * 261119-se9).
+   * settles. This is the Phase 97 head's join and the only bridge table TS keeps (96.2-22): a launched
+   * session is Rust's alone (its registry, 96.2-10), and `syncBridgeRunning` reports this table into
+   * the owner's bridge-running set beside Rust's session set.
    */
   bridgeLaunchesInFlight: Map<string, Promise<boolean>>
   /**
-   * quick 261024-urq: appId -> the bridge bottle a live bridge launch was fired
-   * into. The single source `SteamGame.stop()` consults to detect the bridge
-   * route: the process monitor alone is insufficient (none starts when the
-   * install root is unresolved, and it does not carry the bottle name). The
-   * value is an object so a late settlement of an earlier launch can tell its
-   * own record from a superseding relaunch's (identity compare). Cleared when
-   * the game ends on its own, when the launch fails, and by stop(). Also feeds
-   * the Steam restart guards (runningBridgedAppId, quick 261119-se9).
-   */
-  bridgeLaunchBottles: Map<string, { bottle: string }>
-  /**
-   * The exit settles of bridged games' per-game bottles (debug orphan-winedevice-stale-claim): a self-exit schedules
-   * one, the next launch of the same appId cancels it. See `bridgeBottleSettle.ts`.
+   * The early cancel of a bridged game's exit settle (debug orphan-winedevice-stale-claim). Rust schedules the settle
+   * (96.2-09); the gate cancels before the 97 head runs. Stateless: see `bridgeBottleSettle.ts`.
    */
   bottleSettles: BottleSettles
   /**
@@ -253,41 +243,11 @@ export async function clearBridgeFailedThisSession(
 }
 
 /**
- * The appId of a bridged session GameLib launched that is still active, or 0 (quick
- * 261119-se9). Counts every appId in `bridgeLaunchesInFlight` (Play through pre-flight, until the
- * wine spawn settles) and `bridgeLaunchBottles` (spawned, not yet seen to end), and returns the
- * lowest positive one so the answer is deterministic. The Mac Steam restart guards treat it as a
- * game running in Steam: quitting Mac Steam mid-session breaks the bridge's connection to it.
- *
- * It is launch bookkeeping, not a process scan, because a bridged game's processes are wine
- * binaries that no path scan can map to an appId, and no helper, HELLO marker, engine ledger or
- * monitor phase covers the whole session (a no-steam-api launch spawns no helper; HELLO arrives
- * after pre-flight; the monitor also covers bottled Steam). The bookkeeping lives for one boot, so
- * a session left over from a previous GameLib process is not counted.
- */
-export function runningBridgedAppId(
-  session: Pick<
-    SteamGameSessionState,
-    'bridgeLaunchBottles' | 'bridgeLaunchesInFlight'
-  >
-): number {
-  let lowest = 0
-  for (const key of [
-    ...session.bridgeLaunchBottles.keys(),
-    ...session.bridgeLaunchesInFlight.keys()
-  ]) {
-    const id = Number(key)
-    if (!Number.isSafeInteger(id) || id <= 0) continue
-    if (lowest === 0 || id < lowest) lowest = id
-  }
-  return lowest
-}
-
-/**
- * Tells the owner whether a bridged launch of `appId` is still active (90.2-07, ruling 5, D-17): `set` when the appId
- * is in `bridgeLaunchesInFlight` or `bridgeLaunchBottles`, `clear` when it is in neither. Call it right after every
- * `set` or `delete` on either table, so the owner's bridge-running set is their union and the Rust Mac Steam restart
- * check reads it without asking the TS (Rust never calls TS).
+ * Tells the owner whether the TS head's bridged launch of `appId` is still in flight (90.2-07, ruling 5, D-17; 96.2-22):
+ * `set` when the appId is in `bridgeLaunchesInFlight`, `clear` when it is not. Call it right after every `set` or
+ * `delete` on the table. It writes only the owner's TS set; Rust's sessions live in their own set (96.2-10), so a clear
+ * here never wipes a live Rust session's running flag, and the Mac Steam restart check reads the union in Rust without
+ * asking the TS (Rust never calls TS).
  *
  * Fire and forget: it returns at once and never throws, so it never holds up a launch or a stop. The call joins the
  * session's sync chain ({@link SteamGameSessionState.bridgeRunningSync}) with the answer the tables give now, and goes
@@ -300,7 +260,7 @@ export function syncBridgeRunning(
     steamSession: {
       gameSession: Pick<
         SteamGameSessionState,
-        'bridgeLaunchesInFlight' | 'bridgeLaunchBottles' | 'bridgeRunningSync'
+        'bridgeLaunchesInFlight' | 'bridgeRunningSync'
       >
     }
   },
@@ -308,9 +268,7 @@ export function syncBridgeRunning(
 ): void {
   try {
     const session = deps.steamSession.gameSession
-    const running =
-      session.bridgeLaunchesInFlight.has(appId) ||
-      session.bridgeLaunchBottles.has(appId)
+    const running = session.bridgeLaunchesInFlight.has(appId)
     const send = async (): Promise<void> => {
       try {
         if (running) await steamlibBridgeRunningSet(deps, appId)
@@ -329,7 +287,7 @@ export function syncBridgeRunning(
   } catch (error) {
     logWarning(
       [
-        `steamlib bridge-running sync for appId ${appId} could not read the bridge tables; nothing was sent:`,
+        `steamlib bridge-running sync for appId ${appId} could not read the bridge table; nothing was sent:`,
         error
       ],
       LogPrefix.Steam
@@ -345,7 +303,6 @@ export function createSteamGameSessionState(
   return {
     nativeInstallsInFlight,
     bridgeLaunchesInFlight: new Map<string, Promise<boolean>>(),
-    bridgeLaunchBottles: new Map<string, { bottle: string }>(),
     bottleSettles: createBottleSettles(),
     bridgeSessionReactions: new Map<string, LaunchReactions>(),
     bridgeRunningSync: Promise.resolve(),
