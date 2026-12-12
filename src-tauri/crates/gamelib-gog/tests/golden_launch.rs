@@ -1,0 +1,661 @@
+//! The Rust replay of `golden/launch` (92-10 recorded it from the real `GOGGame.launch`, `getCyberpunkMods` and
+//! `setCyberpunkModConfig` over a scripted launcher and runner, D-13): every case, through `gamelib_gog::launch`.
+//!
+//! A case names the platform, the game's install seed, the settings, the launcher's answers, the gogdl replies and the facts the
+//! TS rig fixed. The replay builds a world over a disposable profile (`launch_golden`: a scripted runner that spawns nothing,
+//! scripted launcher steps, recorders for the renderer, the UI and the logs), runs the entry and compares what the TS recorded:
+//! the answer, what each gogdl call settled with and was handed, what comet was started with and wrote, the launcher calls, the
+//! wine commands, the `spawnAsync` calls, the Rust channels, the status pushes, the dialogs, the general and per-game log lines,
+//! the installed-store writes and the order of all of them.
+//!
+//! The golden's placeholders are real directories of the profile while a case runs and placeholders again in what is compared;
+//! the sentinel tokens of the synthetic `auth` answer are `<TOKEN>` (T-92-131: a token anywhere else is a failure naming the
+//! facet). `golden/launch/deltas.json` names every difference (D-13): each is a case whose expected answer the replay rewrites in
+//! one named place ([`apply_deltas`]), and the tests that read the file prove the two agree.
+//!
+//! Each comparison is proved able to fail by editing a copy of a case (82 D-05).
+#![cfg(feature = "harness")]
+
+#[allow(dead_code)]
+mod launch_golden;
+
+use std::time::Duration;
+
+use gamelib_gog::launch::{
+    self,
+    redmod::{cyberpunk_mods, set_cyberpunk_mod_config},
+    LaunchArguments, LaunchRequest,
+};
+use gamelib_gog::testing::{assert_floor, golden_cases, golden_dir, manifest_of};
+use gamelib_launch::runner::stream::LogHandOff;
+use gamelib_log::frame::FrameTarget;
+use launch_golden::{build_world, call_value, Sentinels, World};
+use serde_json::{json, Value};
+
+/// The text a run that cannot start answers with.
+const RUN_ERROR_TEXT: &str = "runner binary is a stale flat layout";
+const SLICE: &str = "launch";
+/// The cases the oracle records (`LAUNCH_FLOOR` of `launch.oracle.test.ts`): the committed MANIFEST says no fewer.
+const LAUNCH_FLOOR: usize = 56;
+/// The tracer case: the native mac launch.
+const TRACER: &str = "launch--darwin--native";
+/// The differences `deltas.json` names; the file holds exactly these.
+const DELTAS: [&str; 3] = [
+    "gog-launch-prefix-log-names-no-path",
+    "gog-comet-disabled-log-is-not-observed",
+    "gog-launch-runner-rejection-text-is-fixed",
+];
+
+// ---------------------------------------------------------------------------------------------------------
+// Deltas
+// ---------------------------------------------------------------------------------------------------------
+
+/// What the golden expects after the named differences: each rewrite is one case's, documented in `deltas.json`.
+fn apply_deltas(id: &str, expected: &mut Value) {
+    match id {
+        // The general log names no path (Prohibition 1): the line says what happened to the prefix, not where.
+        "setup--darwin--prefix-updated" | "setup--darwin--engine-refused" => {
+            expected["logs"][0]["text"] = json!("Created/Updated Wineprefix");
+        }
+        // A disabled comet log sends nothing, so nothing observes the lines the TS writer was handed and dropped.
+        "launch--darwin--comet-disable-logs" => {
+            expected["comet"]["lines"] = json!([]);
+            let removed: Vec<usize> = expected["timeline"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .enumerate()
+                .filter(|(_, entry)| entry.as_str() == Some("comet log"))
+                .map(|(at, _)| at)
+                .collect();
+            if let Some(items) = expected["timeline"].as_array_mut() {
+                items.retain(|entry| entry.as_str() != Some("comet log"));
+            }
+            for log in expected["logs"].as_array_mut().into_iter().flatten() {
+                let step = log["step"].as_u64().unwrap_or(0) as usize;
+                let before = removed.iter().filter(|at| **at < step).count();
+                log["step"] = json!(step - before);
+            }
+        }
+        // The TS logged the JavaScript error a rejected run threw; the launch logs the fixed text of the failure (a run that cannot
+        // start answers `RunError`, whose text never names a path or an argument).
+        "launch--darwin--comet-runner-throws" => {
+            expected["logs"][1]["text"] = json!(format!("Error: {RUN_ERROR_TEXT}"));
+            expected["writerLines"][1]["text"] = json!(format!("Error: {RUN_ERROR_TEXT}"));
+            if let Some(items) = expected["timeline"].as_array_mut() {
+                for entry in items {
+                    if entry.as_str() == Some("writer ERROR Error: synthetic runner rejection") {
+                        *entry = json!(format!("writer ERROR Error: {RUN_ERROR_TEXT}"));
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Running a case
+// ---------------------------------------------------------------------------------------------------------
+
+fn check(condition: bool, what: impl FnOnce() -> String) -> Result<(), String> {
+    if condition {
+        Ok(())
+    } else {
+        Err(what())
+    }
+}
+
+fn values(list: &std::sync::Mutex<Vec<Value>>) -> Value {
+    Value::Array(list.lock().unwrap().clone())
+}
+
+/// The funnel's `launch` frame of a case.
+fn request_of(world: &World, input: &Value) -> LaunchRequest {
+    let launch = &input["launch"];
+    LaunchRequest {
+        app_name: world.app.clone(),
+        launch_arguments: launch
+            .get("launchArguments")
+            .map(|arguments| serde_json::from_value::<LaunchArguments>(arguments.clone()).unwrap()),
+        args: launch["args"]
+            .as_array()
+            .map(|args| {
+                args.iter()
+                    .filter_map(|a| a.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default(),
+        no_gui: false,
+        log: LogHandOff {
+            target: FrameTarget {
+                kind: "game".to_string(),
+                app_name: Some(world.app.clone()),
+                runner: Some("gog".to_string()),
+                log_type: Some("launch".to_string()),
+            },
+            disabled: false,
+            rotate: true,
+        },
+        host: world.host.clone(),
+    }
+}
+
+/// Runs the case's entry, answering what the TS answered.
+async fn run_entry(world: &World, golden: &Value) -> Result<Value, String> {
+    match golden["entry"].as_str().ok_or("entry")? {
+        "answerFunnelHook launch" => {
+            let outcome = launch::launch(
+                &world.ctx,
+                world.steps.as_ref(),
+                request_of(world, &golden["input"]),
+            )
+            .await;
+            Ok(outcome.to_value())
+        }
+        "GOGLibraryManager.getCyberpunkMods" => Ok(json!(cyberpunk_mods(&world.ctx))),
+        "GOGLibraryManager.setCyberpunkModConfig" => {
+            set_cyberpunk_mod_config(&world.ctx, true, &["modB".to_string()]);
+            Ok(Value::Null)
+        }
+        other => Err(format!("an entry this replay does not know: {other}")),
+    }
+}
+
+/// The golden's words for what the replay recorded: placeholders for the profile's directories, `<TOKEN>` for the two tokens,
+/// `<USER_ID>` and `<USERNAME>`.
+fn words(world: &World, value: &Value) -> Value {
+    let tokens = &world.tokens;
+    let text = |t: &str| {
+        world
+            .roots
+            .normalise(t)
+            .replace(tokens.access.as_str(), "<TOKEN>")
+            .replace(tokens.refresh.as_str(), "<TOKEN>")
+            .replace(tokens.user_id.as_str(), "<USER_ID>")
+            .replace(tokens.username.as_str(), "<USERNAME>")
+    };
+    launch_golden::map_strings(value, &text)
+}
+
+/// T-92-131: a token is allowed in the runner calls' argv and env (comet's own argv), in what gogdl's `auth` printed and
+/// nowhere else.
+fn guard(world: &World, facets: &[(&str, Value)]) -> Result<(), String> {
+    for (name, facet) in facets {
+        let text = facet.to_string();
+        for token in [&world.tokens.access, &world.tokens.refresh] {
+            if text.contains(token.as_str()) {
+                return Err(format!("token leaked into {name}"));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The comet facet of a golden: what it was started with, what its log was written, whether it was stopped.
+fn comet_facet(world: &World, expected_has_writer: bool) -> Value {
+    let started = world.runner.comet_call.lock().unwrap().clone();
+    let spawn = started.as_ref().map(|call| {
+        let cmd = match &call.runner.dir {
+            Some(dir) => format!("{dir}/{}", call.runner.bin),
+            None => call.runner.bin.clone(),
+        };
+        json!({ "cmd": cmd, "argv": call.command_parts, "id": call.abort_id })
+    });
+    let disable_logs = world.input["settings"]["disableLogs"] == json!(true);
+    let writer = if expected_has_writer {
+        if disable_logs {
+            json!({ "runner": "comet", "disableLogs": true })
+        } else {
+            json!({ "runner": "comet" })
+        }
+    } else {
+        Value::Null
+    };
+    json!({
+        "spawn": spawn,
+        "lines": world.recorded.comet_lines.lock().unwrap().clone(),
+        "unregister": *world.runner.comet_unregistered.lock().unwrap(),
+        "kill": *world.runner.comet_killed.lock().unwrap(),
+        "writer": writer,
+    })
+}
+
+/// One golden case against the Rust launch.
+async fn replay_case(id: &str, golden: &Value) -> Result<(), String> {
+    check(golden["case"] == id, || {
+        "the case field is not its id".to_string()
+    })?;
+    const KNOWN_KEYS: [&str; 24] = [
+        "family",
+        "case",
+        "platform",
+        "entry",
+        "input",
+        "reply",
+        "runnerCalls",
+        "delivered",
+        "result",
+        "rust",
+        "http",
+        "threw",
+        "replyNote",
+        "launcherCalls",
+        "wineCommands",
+        "spawnAsync",
+        "comet",
+        "statusUpdates",
+        "dialogs",
+        "bus",
+        "logs",
+        "writerLines",
+        "storeWrites",
+        "timeline",
+    ];
+    for key in golden
+        .as_object()
+        .ok_or("the case is not an object")?
+        .keys()
+    {
+        check(KNOWN_KEYS.contains(&key.as_str()), || {
+            format!("the golden has a facet this replay does not compare: {key}")
+        })?;
+    }
+    let world = build_world(id, golden, Sentinels::default(), None)?;
+    let answer = run_entry(&world, golden).await?;
+
+    let mut expected = golden.clone();
+    apply_deltas(id, &mut expected);
+
+    // The answer and what each gogdl call settled with.
+    let got_answer = words(&world, &answer);
+    check(got_answer == expected["result"]["returned"], || {
+        format!(
+            "the answer is {got_answer}, golden {}",
+            expected["result"]["returned"]
+        )
+    })?;
+    let exec = Value::Array(world.runner.exec_results.lock().unwrap().clone());
+    let got_exec = words(&world, &exec);
+    check(got_exec == expected["result"]["execResults"], || {
+        format!(
+            "the run results are {got_exec}, golden {}",
+            expected["result"]["execResults"]
+        )
+    })?;
+
+    // Every gogdl call, in the shape the TS recorded it.
+    let calls: Vec<Value> = world
+        .runner
+        .calls
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|call| call_value(call, &world.roots))
+        .collect();
+    let got_calls = words(&world, &Value::Array(calls));
+    // The runner's own log target is the call's, not the caller's: it is not compared.
+    let mut want_calls = expected["runnerCalls"].clone();
+    for call in want_calls.as_array_mut().into_iter().flatten() {
+        if let Some(targets) = call["logTargets"].as_array_mut() {
+            targets.retain(|t| t["target"]["kind"] != json!("runner"));
+        }
+    }
+    check(got_calls == want_calls, || {
+        format!("runner calls differ.\nRust:   {got_calls}\ngolden: {want_calls}")
+    })?;
+    let delivered = json!(world.runner.delivered.lock().unwrap().clone());
+    let got_delivered = words(&world, &delivered);
+    check(got_delivered == expected["delivered"], || {
+        format!(
+            "delivered output differs.\nRust:   {got_delivered}\ngolden: {}",
+            expected["delivered"]
+        )
+    })?;
+
+    // The launcher, the wine commands, the spawns and the Rust channels.
+    let played = world
+        .recorded
+        .status_updates
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|update| update["status"] == json!("playing"));
+    let comet = comet_facet(&world, played);
+    let mut facets: Vec<(&str, Value, Value)> = vec![
+        (
+            "launcherCalls",
+            values(&world.records.launcher_calls),
+            expected["launcherCalls"].clone(),
+        ),
+        (
+            "wineCommands",
+            values(&world.records.wine_commands),
+            expected["wineCommands"].clone(),
+        ),
+        (
+            "spawnAsync",
+            values(&world.records.spawn_async),
+            expected["spawnAsync"].clone(),
+        ),
+        (
+            "rust",
+            values(&world.records.rust),
+            expected["rust"].clone(),
+        ),
+        (
+            "statusUpdates",
+            values(&world.recorded.status_updates),
+            expected["statusUpdates"].clone(),
+        ),
+        (
+            "dialogs",
+            values(&world.recorded.dialogs),
+            expected["dialogs"].clone(),
+        ),
+        ("bus", values(&world.recorded.bus), expected["bus"].clone()),
+        (
+            "logs",
+            values(&world.recorded.logs),
+            expected["logs"].clone(),
+        ),
+        (
+            "writerLines",
+            values(&world.recorded.writer_lines),
+            expected["writerLines"].clone(),
+        ),
+        (
+            "storeWrites",
+            values(&world.recorded.store_writes),
+            expected["storeWrites"].clone(),
+        ),
+        ("comet", comet.clone(), expected["comet"].clone()),
+        ("http", json!([]), expected["http"].clone()),
+    ];
+    // The split token's two ranges are how the golden writes the pieces a per-chunk redaction left.
+    let split = world
+        .tokens
+        .access
+        .split_at(10.min(world.tokens.access.len()));
+    let guarded: Vec<(&str, Value)> = facets
+        .iter()
+        .filter(|(name, _, _)| *name != "comet")
+        .map(|(name, got, _)| (*name, got.clone()))
+        .collect();
+    guard(&world, &guarded)?;
+    guard(&world, &[("comet.lines", comet["lines"].clone())])?;
+    for (name, got, want) in facets.iter_mut() {
+        let mut got = words(&world, got);
+        if *name == "comet" {
+            let lines: Vec<Value> = got["lines"]
+                .as_array()
+                .map(|lines| {
+                    lines
+                        .iter()
+                        .map(|line| {
+                            let text = line.as_str().unwrap_or_default();
+                            json!(text
+                                .replace(split.0, "<TOKEN:0-10>")
+                                .replace(split.1, "<TOKEN:10->"))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            got["lines"] = Value::Array(lines);
+        }
+        check(got == *want, || {
+            format!("{name} differ.\nRust:   {got}\ngolden: {want}")
+        })?;
+    }
+
+    // The order of everything. The TS-only forwarder flush has no counterpart.
+    let got_order: Vec<String> = world
+        .recorded
+        .timeline
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|entry| {
+            words(&world, &json!(entry))
+                .as_str()
+                .unwrap_or_default()
+                .to_string()
+        })
+        .collect();
+    let want_order: Vec<String> = expected["timeline"]
+        .as_array()
+        .ok_or("timeline")?
+        .iter()
+        .filter_map(Value::as_str)
+        .filter(|entry| *entry != "flushLogForwarder")
+        .map(str::to_string)
+        .collect();
+    check(got_order == want_order, || {
+        format!("order differs.\nRust:   {got_order:?}\ngolden: {want_order:?}")
+    })?;
+
+    // Nothing is left holding the exit.
+    check(
+        world.shutdown.drain(Duration::from_millis(100)).is_empty(),
+        || "a registrant is still held after the op".to_string(),
+    )?;
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The cases
+// ---------------------------------------------------------------------------------------------------------
+
+/// Every case of the slice (`deltas.json` is the list of differences, not a case).
+fn cases() -> Vec<(String, Value)> {
+    golden_cases(SLICE)
+        .into_iter()
+        .filter(|(id, _)| id != "deltas")
+        .collect()
+}
+
+fn case_named(name: &str) -> (String, Value) {
+    cases()
+        .into_iter()
+        .find(|(id, _)| id == name)
+        .unwrap_or_else(|| panic!("no case {name}"))
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn tracer_replays_the_native_mac_launch() {
+    let (id, golden) = case_named(TRACER);
+    replay_case(&id, &golden)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn every_launch_golden_replays() {
+    let all = cases();
+    let mut failures = Vec::new();
+    for (id, golden) in &all {
+        if let Err(error) = replay_case(id, golden).await {
+            failures.push(format!("{id}: {error}"));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{} case(s) differ:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+    let (count, floor) = manifest_of(&golden_dir(SLICE));
+    assert_eq!(count, all.len(), "MANIFEST count");
+    assert_eq!(floor, LAUNCH_FLOOR, "MANIFEST floor");
+    assert_floor("launch", all.len(), floor);
+}
+
+/// The vacuous-pass guard: the manifest counts the files on disk and the floor is the one 92-10 recorded.
+#[test]
+fn the_manifest_counts_the_case_files_and_the_floor_holds() {
+    let (count, floor) = manifest_of(&golden_dir(SLICE));
+    assert_eq!(count, cases().len(), "MANIFEST count");
+    assert_eq!(floor, LAUNCH_FLOOR, "MANIFEST floor");
+    assert!(count >= 50);
+}
+
+/// A named edit of a golden case.
+type Edit<'a> = (&'a str, &'a dyn Fn(&mut Value));
+
+/// Each comparison can fail: the tracer, edited, is refused, and the failure names the field.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_edited_case_fails_each_comparison() {
+    let (id, golden) = case_named(TRACER);
+    let edits: [Edit; 12] = [
+        ("answer", &|g| {
+            g["result"]["returned"]["launched"] = json!(false)
+        }),
+        ("run result", &|g| {
+            g["result"]["execResults"][0]["stderr"] = json!("x")
+        }),
+        ("runner argv", &|g| {
+            g["runnerCalls"][0]["commandParts"][3] = json!("Other")
+        }),
+        ("runner env", &|g| {
+            g["runnerCalls"][0]["env"][0][1] = json!("elsewhere")
+        }),
+        ("spawn class", &|g| {
+            g["runnerCalls"][0]["spawnClass"] = json!("helper")
+        }),
+        ("launcher call", &|g| {
+            g["launcherCalls"][0]["step"] = json!("other")
+        }),
+        ("status update", &|g| {
+            g["statusUpdates"][0]["status"] = json!("done")
+        }),
+        ("dialog", &|g| {
+            g["dialogs"] = json!([{ "title": "x", "type": "ERROR" }])
+        }),
+        (
+            "log line",
+            &|g| {
+                g["logs"] =
+                    json!([{ "step": 0, "level": "error", "prefix": "Gog", "text": "extra" }])
+            },
+        ),
+        ("rust channel", &|g| g["rust"] = json!([])),
+        ("comet", &|g| g["comet"]["kill"] = json!(true)),
+        ("call order", &|g| {
+            g["timeline"].as_array_mut().unwrap().swap(1, 2)
+        }),
+    ];
+    for (what, edit) in edits {
+        let mut edited = golden.clone();
+        edit(&mut edited);
+        assert!(
+            replay_case(&id, &edited).await.is_err(),
+            "an edited {what} still replayed"
+        );
+    }
+}
+
+/// Each named difference is applied to the case it names, and to no other: the rewrite changes the golden.
+#[test]
+fn every_delta_changes_the_case_it_names_and_only_that_one() {
+    const DELTA_CASES: [&str; 4] = [
+        "setup--darwin--prefix-updated",
+        "setup--darwin--engine-refused",
+        "launch--darwin--comet-disable-logs",
+        "launch--darwin--comet-runner-throws",
+    ];
+    for (id, golden) in cases() {
+        let mut expected = golden.clone();
+        apply_deltas(&id, &mut expected);
+        assert_eq!(
+            expected != golden,
+            DELTA_CASES.contains(&id.as_str()),
+            "{id}: a delta applied (or missing)"
+        );
+    }
+}
+
+#[test]
+fn deltas_json_names_exactly_the_differences_this_replay_knows() {
+    let text = std::fs::read_to_string(golden_dir(SLICE).join("deltas.json")).unwrap();
+    let deltas: Value = serde_json::from_str(&text).unwrap();
+    let mut keys: Vec<&str> = deltas
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    keys.sort_unstable();
+    let mut known = DELTAS.to_vec();
+    known.sort_unstable();
+    assert_eq!(keys, known);
+    for (key, reason) in deltas.as_object().unwrap() {
+        assert!(
+            reason.as_str().is_some_and(|r| r.len() > 40),
+            "{key} has no reason"
+        );
+    }
+}
+
+/// T-92-131: planted tokens appear in no log line, answer or error, and in the argv of comet's own call only.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn planted_tokens_reach_no_log_answer_or_error() {
+    let (id, golden) = case_named("launch--darwin--comet-redacts-token-substrings");
+    let tokens = Sentinels {
+        access: "tok-PLANTED-24-access".to_string(),
+        refresh: "tok-PLANTED-24-refresh".to_string(),
+        user_id: "tok-PLANTED-24-user".to_string(),
+        username: "tok-PLANTED-24-name".to_string(),
+    };
+    let world = build_world(&id, &golden, tokens.clone(), None).unwrap();
+    let answer = run_entry(&world, &golden).await.unwrap();
+    let comet = world.runner.comet_call.lock().unwrap().clone().unwrap();
+    assert!(comet.command_parts.contains(&tokens.access));
+    assert!(comet.command_parts.contains(&tokens.refresh));
+    let everything = json!({
+        "answer": answer,
+        "logs": values(&world.recorded.logs),
+        "writerLines": values(&world.recorded.writer_lines),
+        "cometLines": world.recorded.comet_lines.lock().unwrap().clone(),
+        "dialogs": values(&world.recorded.dialogs),
+        "launcherCalls": values(&world.records.launcher_calls),
+        "timeline": world.recorded.timeline.lock().unwrap().clone(),
+    })
+    .to_string();
+    for token in [&tokens.access, &tokens.refresh] {
+        assert!(!everything.contains(token.as_str()), "a token leaked");
+    }
+}
+
+/// `gog_cyberpunk_mods` and `gog_set_cyberpunk_mod_config` are CLI-only ops: the strict arguments, the fixed `<op>:bad-args`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_two_redmod_ops_answer_and_refuse_bad_arguments() {
+    let (id, golden) = case_named("redmod-list--darwin--mixed");
+    let world = build_world(&id, &golden, Sentinels::default(), None).unwrap();
+    let ctx = &world.ctx;
+    assert_eq!(
+        gamelib_gog::dispatch("gog_cyberpunk_mods", &[], ctx).await,
+        Ok(json!(["modA", "modB"]))
+    );
+    assert_eq!(
+        gamelib_gog::dispatch("gog_cyberpunk_mods", &[json!(1)], ctx).await,
+        Err("gog_cyberpunk_mods:bad-args".to_string())
+    );
+    assert_eq!(
+        gamelib_gog::dispatch(
+            "gog_set_cyberpunk_mod_config",
+            &[json!({ "enabled": true, "modsToLoad": ["modB"], "extra": 1 })],
+            ctx
+        )
+        .await,
+        Err("gog_set_cyberpunk_mod_config:bad-args".to_string())
+    );
+    assert_eq!(
+        gamelib_gog::dispatch(
+            "gog_set_cyberpunk_mod_config",
+            &[json!({ "enabled": true, "modsToLoad": ["modB"] })],
+            ctx
+        )
+        .await,
+        Ok(Value::Null)
+    );
+}

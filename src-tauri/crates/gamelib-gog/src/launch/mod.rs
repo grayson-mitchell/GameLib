@@ -19,6 +19,8 @@
 //! `mod` line here.
 
 pub mod argv;
+pub mod comet;
+pub mod redmod;
 pub mod steps;
 
 use std::path::Path;
@@ -29,9 +31,10 @@ use gamelib_launch::builders::wrappers::join as shlex_join;
 use gamelib_launch::runner::call_runner::RunnerHost;
 use gamelib_launch::runner::stream::{LogHandOff, NullSink};
 use gamelib_log::{Level, Prefix};
+use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
-pub use argv::{launch_argv, ArgvInputs, KnownFix, LaunchArguments};
+pub use argv::{launch_argv, reconcile_known_fix, ArgvInputs, KnownFix, LaunchArguments, Resolved};
 pub use steps::{
     GameLogWriter, GamelibLaunchSteps, LaunchError, LaunchHosts, LaunchSteps, PrepareResult,
     WinePrepareResult,
@@ -47,14 +50,38 @@ use crate::{OpSlice, RouteFuture};
 pub const SLICE: OpSlice = OpSlice {
     module: "launch",
     ops: &[],
-    cli_only_ops: &[],
+    cli_only_ops: &["gog_cyberpunk_mods", "gog_set_cyberpunk_mod_config"],
     runner_host_ops: &[],
     route,
 };
 
-/// Answers this slice's ops. No op is routed yet: every name answers the fixed `<op>:unrouted`.
-pub fn route<'a>(op: &'a str, _args: &'a [Value], _ctx: &'a GogCtx) -> RouteFuture<'a> {
-    Box::pin(async move { Err(format!("{op}:unrouted")) })
+/// `gog_set_cyberpunk_mod_config`'s one argument: `{ enabled, modsToLoad }`.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct ModConfigArgs {
+    enabled: bool,
+    mods_to_load: Vec<String>,
+}
+
+/// Answers this slice's ops: the two REDmod ops the facade moves to `ops` in 92.1 (`getAvailableCyberpunkMods` and
+/// `setCyberpunkModConfig` are TS-owned until then). An argument that is not the shape is the fixed `<op>:bad-args`.
+pub fn route<'a>(op: &'a str, args: &'a [Value], ctx: &'a GogCtx) -> RouteFuture<'a> {
+    Box::pin(async move {
+        match op {
+            "gog_cyberpunk_mods" => {
+                if !args.is_empty() {
+                    return Err(format!("{op}:bad-args"));
+                }
+                Ok(json!(redmod::cyberpunk_mods(ctx)))
+            }
+            "gog_set_cyberpunk_mod_config" => {
+                let config: ModConfigArgs = crate::decode_one(op, args)?;
+                redmod::set_cyberpunk_mod_config(ctx, config.enabled, &config.mods_to_load);
+                Ok(Value::Null)
+            }
+            _ => Err(format!("{op}:unrouted")),
+        }
+    })
 }
 
 /// What a funnel `launch` call carries (the shell's own frame), with the process facts the crate may not read itself.
@@ -200,6 +227,13 @@ async fn launch_inner(
         .known_fix_launch_overrides(app_name, Some(install_path))
         .await;
     let known_fix = argv::settle_known_fix(ctx, app_name, reply);
+    let resolved = reconcile_known_fix(
+        ctx,
+        app_name,
+        request.launch_arguments.as_ref(),
+        &settings,
+        known_fix,
+    );
 
     // The environment: the launcher's own sources, a later one winning. What the run is handed is what the launcher added
     // (the process's own variables reach the child through the host).
@@ -266,31 +300,53 @@ async fn launch_inner(
     let mods_enabled = install["cyberpunk"]["modsEnabled"]
         .as_bool()
         .unwrap_or(false);
-    let launch_argv = argv::launch_argv(
-        ctx,
-        ArgvInputs {
-            app_name,
-            install_path,
-            platform,
-            mods_enabled,
-            launch_arguments: request.launch_arguments.as_ref(),
-            settings: &settings,
-            known_fix,
-            wine_flags,
-            caller_args: &request.args,
-        },
-    );
+    let launch_argv = argv::launch_argv(ArgvInputs {
+        app_name,
+        install_path,
+        platform,
+        mods_enabled,
+        launch_arguments: request.launch_arguments.as_ref(),
+        settings: &settings,
+        resolved,
+        wine_flags,
+        caller_args: &request.args,
+    });
+    let mut launch_argv = launch_argv;
     // Launch options that do not split are refused before anything runs (T-92-133): the lexer's fixed text.
     if let Err(refusal) = GogdlCommand::Launch(launch_argv.clone()).to_argv() {
         log_gog(ctx, Level::Error, &refusal.log_line());
         return Err(LaunchError::new(format!("Error: {}", refusal.message())));
     }
 
+    // Cyberpunk's mods: the REDmod deploy runs first, and the launcher task follows it.
+    if mods_enabled {
+        let mods_to_load: Vec<String> = install["cyberpunk"]["modsToLoad"]
+            .as_array()
+            .map(|mods| {
+                mods.iter()
+                    .filter_map(|m| m.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default();
+        match redmod::deploy(ctx, steps, writer, install_path, &settings, &mods_to_load).await? {
+            redmod::Deploy::Stop(launched) => return Ok(launched),
+            redmod::Deploy::Continue { prefer_task } => launch_argv.prefer_task = prefer_task,
+        }
+    }
+
     send_game_status(ctx, app_name, "playing");
 
+    // Comet runs beside the game when the rules allow it (D-17).
+    let mut comet = comet::start(ctx, &request.host).await;
+
+    // A run that cannot begin (no gogdl to start) leaves the launch log's rotation with the writer: the hand-off to a run claims it
+    // only for a run that starts.
+    if let Err(error) = crate::runner::resolve_gogdl_bin(ctx) {
+        return Err(LaunchError::new(format!("Error: {}", error.text())));
+    }
     let title = text_of(&game_info, "title").unwrap_or_default().to_string();
     let command = GogdlCommand::Launch(launch_argv);
-    let result = run_gogdl(
+    let game = run_gogdl(
         ctx,
         &command,
         RunOptions {
@@ -306,9 +362,20 @@ async fn launch_inner(
         },
         &request.host,
         Arc::new(NullSink),
-    )
-    .await
-    .map_err(|error| LaunchError::new(format!("Error: {}", error.text())))?;
+    );
+    let run = match comet.as_mut() {
+        Some(running) => running.alongside(game).await,
+        None => game.await,
+    };
+    let result = match run {
+        Ok(result) => {
+            if let Some(running) = comet {
+                running.stop().await;
+            }
+            result
+        }
+        Err(error) => return Err(LaunchError::new(format!("Error: {}", error.text()))),
+    };
 
     if result.abort.unwrap_or(false) {
         return Ok(true);

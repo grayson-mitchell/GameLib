@@ -108,43 +108,29 @@ fn narrow(reply: &Value) -> Option<KnownFix> {
     }
 }
 
-/// What the argv is decided from.
-pub struct ArgvInputs<'a> {
-    pub app_name: &'a str,
-    pub install_path: &'a str,
-    /// `install.platform`.
-    pub platform: &'a str,
-    /// `install.cyberpunk.modsEnabled`.
-    pub mods_enabled: bool,
-    pub launch_arguments: Option<&'a LaunchArguments>,
-    /// The launch settings (`targetExe`, `launcherArgs`).
-    pub settings: &'a Value,
-    pub known_fix: KnownFix,
-    /// `--wrapper ...` or the wine flags, already built.
-    pub wine_flags: Vec<String>,
-    /// The arguments the caller passed, verbatim.
-    pub caller_args: &'a [String],
+/// The executable and the arguments the known fix leaves once the user's own settings are weighed.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Resolved {
+    /// `--override-exe`: an `altExe` option, else the game's `targetExe`, else the known fix's `exeOverride`.
+    pub override_exe: Option<String>,
+    /// The known fix's arguments with the `--`-prefixed ones dropped.
+    pub known_fix_args: Vec<String>,
 }
 
 fn log_gog(ctx: &GogCtx, level: Level, text: &str) {
     ctx.launch.log_sink.general(Prefix::Gog, level, text);
 }
 
-/// The fields of the `gogdl launch` call (`games.ts:718-758` and `:833-848`), with the two lines the TS logged on the way.
-pub fn launch_argv(ctx: &GogCtx, inputs: ArgvInputs<'_>) -> LaunchArgv {
-    let ArgvInputs {
-        app_name,
-        install_path,
-        platform,
-        mods_enabled,
-        launch_arguments,
-        settings,
-        known_fix,
-        wine_flags,
-        caller_args,
-    } = inputs;
-
-    // altExe > the game's targetExe > the known fix's exeOverride.
+/// Weighs the known fix against the user's own settings (`games.ts:718-758`), with the lines the TS logged on the way: the
+/// precedence is altExe > targetExe > the known fix's exeOverride, and gogdl forwards a literal `--` to the game, so a
+/// known-fix argument that starts with `--` is dropped (gogdl could read it as its own option).
+pub fn reconcile_known_fix(
+    ctx: &GogCtx,
+    app_name: &str,
+    launch_arguments: Option<&LaunchArguments>,
+    settings: &Value,
+    known_fix: KnownFix,
+) -> Resolved {
     let target_exe = settings
         .get("targetExe")
         .filter(|v| js_truthy(v))
@@ -168,8 +154,6 @@ pub fn launch_argv(ctx: &GogCtx, inputs: ArgvInputs<'_>) -> LaunchArgv {
             override_exe = Some(exe);
         }
     }
-
-    // gogdl forwards a literal `--` to the game: drop the `--`-prefixed known-fix entries.
     let known_fix_args: Vec<String> = known_fix
         .launch_args
         .into_iter()
@@ -188,7 +172,43 @@ pub fn launch_argv(ctx: &GogCtx, inputs: ArgvInputs<'_>) -> LaunchArgv {
             }
         })
         .collect();
+    Resolved {
+        override_exe,
+        known_fix_args,
+    }
+}
 
+/// What the argv is decided from.
+pub struct ArgvInputs<'a> {
+    pub app_name: &'a str,
+    pub install_path: &'a str,
+    /// `install.platform`.
+    pub platform: &'a str,
+    /// `install.cyberpunk.modsEnabled`.
+    pub mods_enabled: bool,
+    pub launch_arguments: Option<&'a LaunchArguments>,
+    /// The launch settings (`launcherArgs`).
+    pub settings: &'a Value,
+    pub resolved: Resolved,
+    /// `--wrapper ...` or the wine flags, already built.
+    pub wine_flags: Vec<String>,
+    /// The arguments the caller passed, verbatim.
+    pub caller_args: &'a [String],
+}
+
+/// The fields of the `gogdl launch` call (`games.ts:833-848`).
+pub fn launch_argv(inputs: ArgvInputs<'_>) -> LaunchArgv {
+    let ArgvInputs {
+        app_name,
+        install_path,
+        platform,
+        mods_enabled,
+        launch_arguments,
+        settings,
+        resolved,
+        wine_flags,
+        caller_args,
+    } = inputs;
     let launch_options = launch_arguments
         .filter(|arguments| arguments.carries_parameters())
         .and_then(|arguments| arguments.parameters.clone())
@@ -198,10 +218,9 @@ pub fn launch_argv(ctx: &GogCtx, inputs: ArgvInputs<'_>) -> LaunchArgv {
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_string();
-
     LaunchArgv {
         install_path: install_path.to_string(),
-        override_exe,
+        override_exe: resolved.override_exe,
         app_id: if app_name == CYBERPUNK_APP && mods_enabled {
             CYBERPUNK_MODDED_APP.to_string()
         } else {
@@ -210,7 +229,7 @@ pub fn launch_argv(ctx: &GogCtx, inputs: ArgvInputs<'_>) -> LaunchArgv {
         wine_flags,
         platform: platform.to_string(),
         launch_options,
-        known_fix_args,
+        known_fix_args: resolved.known_fix_args,
         launcher_args,
         caller_args: caller_args.to_vec(),
         prefer_task: false,
