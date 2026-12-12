@@ -1791,7 +1791,7 @@ Plans:
   2. Discord rich presence is absent by the recorded operator decision, not by accident: a gate test fails if a Discord client or toggle returns (D-08)
   3. `92.2-HUMAN-UAT.md` (the one operator gate, D-02) is written before any 92 code
 
-**Plans:** 15/26 plans executed (planned 2026-12-11, 14 waves into 15 after the 92-24/92-26 split; chunked, `92-PLAN-OUTLINE.md`; handoff to 92.1/92.2 is written by 92-25)
+**Plans:** 16/26 plans executed (planned 2026-12-11, 14 waves into 15 after the 92-24/92-26 split; chunked, `92-PLAN-OUTLINE.md`; handoff to 92.1/92.2 is written by 92-25)
 
 Plans:
 - [x] 92-01-PLAN.md (the 92.2 gate contract, written before any 92 code)
@@ -1809,6 +1809,7 @@ Plans:
 - [x] 92-13-PLAN.md (Rust `command.rs` and `parse/`: typed gogdl argv builders and one-shot parsers, replayed against 33 runner cases, 216 other-family argv calls, 105 `golden/parsers` cases and every real transcript; four progress quirks fixed in their own commits)
 - [x] 92-14-PLAN.md (Rust `run_gogdl` over `call_runner` with the `gog_version` tracer, `golden/runner` and 16 real transcripts replayed through it, the idle bound, the 14 GOG request builders proved against 237 recorded requests, and the nine store accessors)
 - [x] 92-15-PLAN.md (Rust `gogdl auth` credentials: TTL cache and one spawned, shutdown-registered fetch shared by concurrent callers, the `gog_probe_session` verdict, the `users.gog.com` account read, `golden/auth` replayed at 27 cases; the two owed quirks fixed as named deltas)
+- [x] 92-16-PLAN.md (Rust GOG Windows elevation, setup and redistributables: one shared PowerShell escaper, UTF-16-bounded `-EncodedCommand` batches, the notice lead and retry question ending on shutdown, `golden/elevation` at 349 vectors and every `setup--`/`redist--` case replayed; ops `gog_setup` and `gog_redist_queue_element`)
 - [ ] 92-02..92-26 (see `92-PLAN-OUTLINE.md`; 92-24 launch and 92-26 hooks are the split of the original 92-24; 92-25 closes the phase)
 
 ### Phase 92.1: GOG cut-over and TS deletion (INSERTED)
