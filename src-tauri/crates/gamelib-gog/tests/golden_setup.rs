@@ -3,8 +3,9 @@
 //! cases through `update_redist`.
 //!
 //! **Partition.** This plan replays the `setup--` cases and three of the four `redist--` cases. `redist--darwin--offline`
-//! is `checkForRedistUpdates`' own gate and is 92-20's ([`OWNED_BY_92_20`]); a file with any other prefix fails naming
-//! it, so a case cannot fall between the plans.
+//! is `checkForRedistUpdates`' own gate: 92-16 left it to 92-20, which wrote `boot::redist_check` and replays the case here
+//! (a one-case addition to this file: the family's rig is this file's); a file with any other prefix fails naming it, so a
+//! case cannot fall between the plans.
 //!
 //! **What a `setup--` case compares.** Per case, against the recording: the answer (`failedElevatedSteps`, or the
 //! rejection of a spawn that could not start), the elevated spawns (argv with the encoded script as `<ENCODED>`, the
@@ -71,10 +72,7 @@ use serde_json::{json, Map, Value};
 
 /// What this file compares, measured: the nine `setup--win32--` cases, the two `setup--darwin--engine-` cases, the three
 /// replayed `redist--` cases and the three `golden/runner` `redist--` cases through `update_redist`.
-const SETUP_FLOOR: usize = 17;
-
-/// The `redist--` cases that are `checkForRedistUpdates`' own gate: 92-20 replays them.
-const OWNED_BY_92_20: &[&str] = &["redist--darwin--offline"];
+const SETUP_FLOOR: usize = 18;
 
 /// The app the oracle's profile installed, and the title its library entry carried.
 const APP: &str = "1313144493";
@@ -1010,6 +1008,21 @@ async fn replay_redist(name: &str, case: &Value) -> Result<(), String> {
         Arc::new(FixedClock::new(1_796_990_400_000)),
     );
     let want = case["result"]["returned"].clone();
+    // `checkForRedistUpdates`' gate (92-20's `boot::redist_check`): offline it returns at once, with no request and no queue
+    // element. The fixture's HTTP is the real one, so a request would not go unnoticed: it would be a refusal in the log.
+    if name == "redist--darwin--offline" {
+        fx.ctx.launch.engine.set_online(false);
+        let got = gamelib_gog::boot::redist_check(&fx.ctx)
+            .await
+            .unwrap_or(Value::Null);
+        same(name, "result", got, want)?;
+        return same(
+            name,
+            "log",
+            json!(fx.recorder.lines.lock().unwrap().len()),
+            json!(case["log"].as_array().map_or(0, Vec::len)),
+        );
+    }
     let (game_info, queued): (Value, Vec<String>) = match name {
         "redist--darwin--queue-element" => (want["params"]["gameInfo"].clone(), Vec::new()),
         "redist--darwin--push-adds" => {
@@ -1203,9 +1216,6 @@ async fn replay_install(dir: &Path) -> Result<usize, String> {
         if name.starts_with("setup--") {
             replay_setup(&name, &case).await?;
         } else if name.starts_with("redist--") {
-            if OWNED_BY_92_20.contains(&name.as_str()) {
-                continue;
-            }
             replay_redist(&name, &case).await?;
         } else {
             continue;
@@ -1221,7 +1231,7 @@ async fn golden_setup_install_cases_replay() {
         .await
         .unwrap_or_else(|e| panic!("{e}"));
     println!("golden/install setup-- and redist-- compared {compared}");
-    assert_eq!(compared, 14, "nine win32, two darwin engine, three redist");
+    assert_eq!(compared, 15, "nine win32, two darwin engine, four redist");
 }
 
 #[tokio::test]
@@ -1286,13 +1296,13 @@ fn golden_setup_partition_names_every_setup_and_redist_file() {
         }
         if name.starts_with("redist--") {
             assert!(
-                OWNED_BY_92_20.contains(&name.as_str())
-                    || matches!(
-                        name.as_str(),
-                        "redist--darwin--queue-element"
-                            | "redist--darwin--push-adds"
-                            | "redist--darwin--push-skips-existing"
-                    ),
+                matches!(
+                    name.as_str(),
+                    "redist--darwin--offline"
+                        | "redist--darwin--queue-element"
+                        | "redist--darwin--push-adds"
+                        | "redist--darwin--push-skips-existing"
+                ),
                 "{name}: a redist case no plan owns"
             );
         }
