@@ -286,6 +286,9 @@ async fn update_claimed(
     let overwritten_branch = overwrites
         .and_then(|o| o.branch.clone())
         .filter(|b| !b.is_empty());
+    // The branch the update is for: the one the caller named, else the one the game is installed on
+    // (`gog-update-keeps-the-installed-branch`).
+    let effective_branch = overwritten_branch.clone().or(stored_branch);
     let command = GogdlCommand::Update(UpdateArgs {
         app: app.to_string(),
         platform: platform.clone(),
@@ -300,7 +303,7 @@ async fn update_claimed(
         dlcs: dlc_ids,
         max_workers: settings.max_workers,
         build: overwrites.and_then(|o| o.build.clone()),
-        branch: overwritten_branch.clone().or(stored_branch),
+        branch: effective_branch.clone(),
         password,
     });
 
@@ -363,7 +366,7 @@ async fn update_claimed(
 
     if platform != "linux" {
         let options = InstallOptions {
-            branch: overwrites.and_then(|o| o.branch.clone()),
+            branch: effective_branch,
             build: overwrites.and_then(|o| o.build.clone()),
         };
         let info = install_info(ctx, host, app, Some(&platform), Some(&options)).await;
@@ -398,7 +401,10 @@ async fn update_claimed(
             "version",
             game_part.and_then(|g| g.get("version")).cloned(),
         );
-        set_or_drop(&mut record, "branch", overwritten_branch.map(Json::Str));
+        // The record keeps the branch it was installed on unless the caller named another one.
+        if let Some(branch) = overwritten_branch {
+            record.insert_js("branch", Json::Str(branch));
+        }
         record.insert_js("language", Json::Str(language));
         set_or_drop(&mut record, "versionEtag", meta.etag.map(Json::Str));
     } else {

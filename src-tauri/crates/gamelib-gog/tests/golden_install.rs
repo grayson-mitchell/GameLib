@@ -71,6 +71,10 @@ const DELTAS: &[(&str, &[&str])] = &[
         &["install--darwin--folder-name-empty"],
     ),
     ("gog-install-refuses-an-app-in-flight", &[]),
+    (
+        "gog-update-keeps-the-installed-branch",
+        &["update--darwin--installed-dlcs-kept"],
+    ),
 ];
 
 /// The recorded case as Rust is expected to answer it: the recording with each fix of this plan that names the case applied
@@ -92,6 +96,17 @@ fn expected_case(name: &str, golden: &Value) -> Value {
             "status": "error",
             "error": "game info folder is undefined in GOG install"
         });
+    }
+    // `gog-update-keeps-the-installed-branch`: the install info is asked for the branch the game is on, and the record keeps
+    // it; the TS asked for the default branch and wrote `branch: undefined` over it.
+    if named("gog-update-keeps-the-installed-branch") {
+        let words = case["runnerCalls"][2]["commandParts"]
+            .as_array_mut()
+            .expect("the install info call");
+        words.push(json!("--branch"));
+        words.push(json!("beta"));
+        case["installed"]["after"][0]["branch"] = json!("beta");
+        case["bus"][0]["args"][0]["install"]["branch"] = json!("beta");
     }
     case
 }
