@@ -4,7 +4,6 @@ import {
   RUST_STEAMINSTALL_DELETE_CANCELLED,
   RUST_STEAMINSTALL_DETECT_UPDATES,
   RUST_STEAMINSTALL_HELPER_REQUEST,
-  RUST_STEAMINSTALL_INSTALL,
   RUST_STEAMINSTALL_LIBRARY_TARGETS,
   RUST_STEAMINSTALL_QUEUE_HEAD_INSTALLED,
   RUST_STEAMINSTALL_SELECT_FILES,
@@ -35,22 +34,12 @@ import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
  * 95.3-18: the shims for the bridge depot download, verify, update estimate, update context and installed-depot read
  * are deleted. The bridge verify and update are Rust's own jobs (95.3-16, 95.3-17), so no TS calls those channels; the
  * channels retire in 95.3-20.
+ *
+ * 96.4-03: the native depot install shim is deleted too (no caller since 96.3-17); its channel retires in 96.4-06.
  */
 
 /** The one object a channel takes, as its zod tuple types it. */
 type OpArgs<C extends RustInvokeChannel> = RustInvokeArgsOf<C>[0]
-
-/**
- * One native depot install (the queue's install of a native or bottle-native target, and the bridge install's depot
- * leg). Answers `{ result, handoff? }`: the `InstallResult`, and on a finished native route the manifest the adoption
- * tail reads (`parseInstallReply`).
- */
-export async function steaminstallInstall(
-  rust: RustInvokeDeps,
-  args: OpArgs<typeof RUST_STEAMINSTALL_INSTALL>
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMINSTALL_INSTALL, [args])
-}
 
 /**
  * Cancels the app's install run and every cancellable op in flight for it (validate, helper waits, bridge depot jobs,

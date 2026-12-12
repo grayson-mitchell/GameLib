@@ -221,25 +221,13 @@ async function settleBridgeFailed(
  * install()/launch() routes to the bottled-Steam branch instead of looping back into the SAME failing bridge
  * (T-24-17). Rust owns the set now (89-18, D-26, D-02): the call is awaited and the owner's answer is applied to the
  * mirror before it resolves, so the next read sees the mark. Called from every terminal bridge-failure branch in
- * install()/launch(); never reset except by process restart or {@link clearBridgeFailedThisSession}.
+ * install()/launch(); never reset except by process restart.
  */
 export async function markBridgeFailedThisSession(
   deps: RustInvokeDeps & SteamLibraryStateDeps,
   appId: string
 ): Promise<void> {
   await settleBridgeFailed(deps, appId, 'mark')
-}
-
-/**
- * D-UAT-24-03 cascade (a) -- un-poisons the session for appId after a successful bridge (re)install. Called from
- * installBridgeGame's success path only; a FAILED install still calls {@link markBridgeFailedThisSession} and must NOT
- * call this.
- */
-export async function clearBridgeFailedThisSession(
-  deps: RustInvokeDeps & SteamLibraryStateDeps,
-  appId: string
-): Promise<void> {
-  await settleBridgeFailed(deps, appId, 'clear')
 }
 
 /**

@@ -154,20 +154,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
   },
   // 90.1-21 (D-23, D-07): the steaminstall shim layer. Each deletedBy is the phase of the row's LAST TS caller, from the
   // 90.1-03 census; `usedBy` on a shim row names the intended callers (not checked, only a survivor's is).
-  {
-    shape: 'shim',
-    name: 'steaminstallInstall',
-    file: `${SESSION_DIR}/installShims.ts`,
-    channel: 'RUST_STEAMINSTALL_INSTALL',
-    why: "one native depot install. Its one caller was installDepotDownload (installFlight.ts, the bottled install), deleted in 96.3-17 after 96.3-13 moved the bottled install to Rust; the bridge install's depot run is in-process Rust since 95.2-15, so no production file calls it",
-    usedBy: [],
-    // 96.3-17: the last caller (installDepotDownload) is deleted; the row goes with the install shim layer.
-    // 96.3-18 (D-03, D-06) importer pass: no non-test file outside installShims.ts names `steaminstallInstall` or calls the
-    // shim; the channel constant `RUST_STEAMINSTALL_INSTALL` is named only by the wire registry (sidecarRpc.ts,
-    // sidecarTransport.ts, rustInvoke.ts) and tests, so the channel is orphaned too (appended to the 96.4 orphaned-channel
-    // todo). With no caller left there is no later phase to wait for: 96.4, the family's final-deletion sub-phase, stays.
-    deletedBy: 96.4
-  },
+  // 96.4-03: `steaminstallInstall` is deleted (no caller since 96.3-17, whose `installDepotDownload` was its last); its channel
+  // `RUST_STEAMINSTALL_INSTALL` retires in 96.4-06.
   {
     shape: 'shim',
     name: 'steaminstallCancel',
@@ -1670,8 +1658,6 @@ describe('steamServicesShimSchedule', () => {
       (r) => r.shape === 'shim' && r.channel?.startsWith('RUST_STEAMINSTALL_')
     )
     expect(Object.fromEntries(rows.map((r) => [r.name, r.deletedBy]))).toEqual({
-      // 95-04 (D-06): installFlight.ts (96) is the last importer.
-      steaminstallInstall: 96.4,
       // 90.1-23 (D-07): bridge/originalRestore.ts (97) sends the cancel for its select-files job, so 95 -> 97.
       steaminstallCancel: 97,
       steaminstallDeleteCancelled: 93,

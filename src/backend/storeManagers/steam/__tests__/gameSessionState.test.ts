@@ -1,7 +1,6 @@
 import { createSteamLibShimFake } from 'backend/testUtils/steamLibShimFake'
 import { createSteamLibraryState } from '../state'
 import {
-  clearBridgeFailedThisSession,
   createSteamGameSessionState,
   markBridgeFailedThisSession,
   syncBridgeRunning
@@ -13,7 +12,7 @@ import * as logger from 'backend/logger'
  * case builds its own and no reset hook exists.
  */
 describe('createSteamGameSessionState', () => {
-  it('marks, queries and clears a bridge failure per appId through the owner, and the mirror holds each answer', async () => {
+  it('marks a bridge failure per appId through the owner, and the mirror holds each answer', async () => {
     const fake = createSteamLibShimFake()
     const steamSession = { libraryState: createSteamLibraryState() }
     const deps = { requestRustInvoke: fake.requestRustInvoke, steamSession }
@@ -25,11 +24,6 @@ describe('createSteamGameSessionState', () => {
     ])
     expect(mirror.bridgeFailedHas('730')).toBe(true)
     expect(mirror.bridgeFailedHas('440')).toBe(false)
-    await clearBridgeFailedThisSession(deps, '730')
-    expect(fake.callsOn('steamlib_bridge_failed')[1]?.args).toEqual([
-      { appId: '730', op: 'clear' }
-    ])
-    expect(mirror.bridgeFailedHas('730')).toBe(false)
   })
 
   it('an owner that cannot be reached is logged and the caller carries on, leaving the flag unset', async () => {

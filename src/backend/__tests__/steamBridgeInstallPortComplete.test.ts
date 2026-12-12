@@ -480,7 +480,16 @@ const FORBIDDEN: readonly Forbidden[] = [
   // contract). Word-bounded; no other local thing carries these names.
   { name: 'raiseWineWindow', re: /\braiseWineWindow\b/ },
   { name: 'WindowRaiseRequest', re: /\bWindowRaiseRequest\b/ },
-  { name: 'windowsExeNameFromCommand', re: /\bwindowsExeNameFromCommand\b/ }
+  { name: 'windowsExeNameFromCommand', re: /\bwindowsExeNameFromCommand\b/ },
+  // 96.4-03 (D-964-01): the last section-A dead symbols. `steaminstallInstall` has had no caller since 96.3-17 (its channel
+  // retires in 96.4-06); `clearBridgeFailedThisSession` and `exitedBeforeStartText` have none either (Rust owns the bridge-failed
+  // set and renders the exited-before-start notice). Word-bounded; no other local thing carries these names.
+  { name: 'steaminstallInstall', re: /\bsteaminstallInstall\b/ },
+  {
+    name: 'clearBridgeFailedThisSession',
+    re: /\bclearBridgeFailedThisSession\b/
+  },
+  { name: 'exitedBeforeStartText', re: /\bexitedBeforeStartText\b/ }
 ]
 
 const KEPT = [

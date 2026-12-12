@@ -45,27 +45,6 @@ const CASES: ReadonlyArray<{
   args: unknown[]
 }> = [
   {
-    name: 'steaminstallInstall',
-    call: (rust) =>
-      shims.steaminstallInstall(rust, {
-        appId: '100',
-        os: 'macos',
-        targetSteamappsDirOverride: null,
-        pollerSource: null,
-        installArgs: { path: '/Steam', platformToInstall: 'Mac' }
-      }),
-    channel: 'steaminstall_install',
-    args: [
-      {
-        appId: '100',
-        os: 'macos',
-        targetSteamappsDirOverride: null,
-        pollerSource: null,
-        installArgs: { path: '/Steam', platformToInstall: 'Mac' }
-      }
-    ]
-  },
-  {
     name: 'steaminstallCancel',
     call: (rust) => shims.steaminstallCancel(rust, '100'),
     channel: 'steaminstall_cancel',
@@ -197,7 +176,8 @@ describe('steaminstall shims', () => {
     // read-acf-installdir) lost their callers with the route shells, games.ts and the launch watch. 95.1-18: 17 -> 16,
     // the shared-redist download left with the TS runner (the Rust runner is `steambridge_redist_install`). 95.3-18: 16 -> 11,
     // the bridge depot download, verify, update estimate, update context and installed-depot read lost their callers (95.3-16, 95.3-17).
-    expect(CASES).toHaveLength(11)
+    // 96.4-03: 11 -> 10, `steaminstallInstall` (no caller since 96.3-17) is deleted.
+    expect(CASES).toHaveLength(10)
   })
 
   for (const c of CASES) {

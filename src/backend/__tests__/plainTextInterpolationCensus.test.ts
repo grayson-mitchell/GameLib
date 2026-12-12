@@ -53,8 +53,7 @@ const CENSUS: CensusFile[] = [
       'gamelib:steam.engine.restoreFailed',
       'gamelib:steam.engine.sharedBottle',
       'gamelib:steam.engine.markerNewer',
-      'gamelib:steam.engine.drmSwitchRefused',
-      'gamelib:steam.engine.exitedBeforeStart'
+      'gamelib:steam.engine.drmSwitchRefused'
     ],
     escaped: [],
     inert: []
@@ -242,7 +241,7 @@ function walkSteam(dir: string, out: string[]): void {
 }
 
 describe('plain-text interpolation census (quick 261204-bjt)', () => {
-  it('the table holds 18 plain, 2 escaped and 4 inert calls', () => {
+  it('the table holds 17 plain, 2 escaped and 4 inert calls', () => {
     const count = (pick: (f: CensusFile) => string[]) =>
       CENSUS.reduce((sum, f) => sum + pick(f).length, 0)
     expect({
@@ -255,7 +254,8 @@ describe('plain-text interpolation census (quick 261204-bjt)', () => {
       // 96.2-22: 19 plain calls before 96.2-20 deleted the didntStart.body call with the TS deadline callback.
       // 91.2-14 (main): 11 files and 5 escaped calls before launchFailure.ts (3 escaped) was deleted.
       // Merge of main into phase/95 (2026-12-11): both deletions apply, 9 files, 18 plain, 2 escaped.
-    }).toEqual({ files: 9, plain: 18, escaped: 2, inert: 4 })
+      // 96.4-03: 17 plain; `exitedBeforeStartText` (1 plain) was deleted, Rust renders the notice.
+    }).toEqual({ files: 9, plain: 17, escaped: 2, inert: 4 })
   })
 
   it('every steam file with an options-carrying translate call is classified', () => {

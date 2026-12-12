@@ -51,28 +51,6 @@ export function showEngineDialog(
 }
 
 /**
- * The notice text for a bridge launch that exited before any game process
- * appeared (261206-cqj). Pure and plain text (OS notification plus MESSAGE
- * frame), per quick 261204-bjt; the title is the launch deadline's own.
- */
-export function exitedBeforeStartText(title: string): {
-  title: string
-  body: string
-} {
-  return {
-    title: i18next.t(
-      'gamelib:steam.engine.didntStart.title',
-      "Game didn't start"
-    ),
-    body: i18next.t(
-      'gamelib:steam.engine.exitedBeforeStart',
-      '{{title}} exited before it started. Check the launch log (Settings > Logs).',
-      { title, interpolation: { escapeValue: false } }
-    )
-  }
-}
-
-/**
  * Phase 76 (audit S9, D-02/D-04): the TCP path's offline up-front refusal for a
  * DRM-mode launch. DRM mode is CrossOver-only, so the override is hard-coded to
  * 'crossover' (the per-game override is ineffective here). Runs before
