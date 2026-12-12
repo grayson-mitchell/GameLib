@@ -17,7 +17,8 @@
 //! **What stays in TS** (Decision 5, TS-owned state; `gog-lifecycle-post-steps-run-in-ts`): `removeShortcuts` and
 //! `removeNonSteamGame`, which the 92.1 shim runs after a done uninstall.
 //!
-//! **Logs at parity** with the TS here; the fix of Task 3 (`gog-uninstall-logs-name-no-path`) is its own commit and key.
+//! **No log line names a path** (`gog-uninstall-logs-name-no-path`, D-13): the five lines the TS wrote with the install folder in
+//! them say `<path>`. (The elevated step's own `Running elevated` line is `elevation.rs`'s, 92-16's.)
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -383,7 +384,7 @@ pub async fn uninstall(
         return Ok(stopped(&blocked.reason, "refused"));
     }
 
-    log(ctx, Level::Info, &format!("Removing {install_path}"));
+    log(ctx, Level::Info, "Removing <path>");
     // Also supplies the stored save folders that uninstall keeps (261127-v8b).
     let settings = ports.steps.game_settings(app);
     let uninstaller = join_path(windows_paths, &install_path, "unins000.exe");
@@ -415,9 +416,7 @@ pub async fn uninstall(
             log(
                 ctx,
                 Level::Warning,
-                &format!(
-                    "Could not list a folder on the way to a save folder, so nothing more was deleted from {install_path}"
-                ),
+                "Could not list a folder on the way to a save folder, so nothing more was deleted from <path>",
             );
             let blocked = Blocked {
                 reason: "canonicalize-failed".to_string(),
@@ -430,9 +429,7 @@ pub async fn uninstall(
             log(
                 ctx,
                 Level::Warning,
-                &format!(
-                    "A save location is the install folder itself and cannot be kept apart from the game files: {install_path}"
-                ),
+                "A save location is the install folder itself and cannot be kept apart from the game files: <path>",
             );
         }
         _ => {}
@@ -450,9 +447,8 @@ pub async fn uninstall(
             ctx,
             Level::Info,
             &format!(
-                "Kept {} save folder(s) inside the install folder: {}",
-                kept.len(),
-                kept.join(", ")
+                "Kept {} save folder(s) inside the install folder",
+                kept.len()
             ),
         );
     }
@@ -501,17 +497,16 @@ async fn run_uninstaller(
     let switches = gog_uninstaller_switches(app);
     let mut command = vec![uninstaller.to_string()];
     command.extend(switches.iter().cloned());
-    let shown = if windows_host {
-        let mut words = command.clone();
-        words.push(format!("/dir={install_directory}"));
-        words.join(" ")
-    } else {
-        command.join(" ")
-    };
+    // The line shows what is run with every folder as `<path>`: the uninstaller, and on Windows the `/dir` it is pointed at.
+    let mut shown = vec!["<path>".to_string()];
+    shown.extend(switches);
+    if windows_host {
+        shown.push("/dir=<path>".to_string());
+    }
     log(
         ctx,
         Level::Info,
-        &format!("Executing uninstall command {shown}"),
+        &format!("Executing uninstall command {}", shown.join(" ")),
     );
 
     if !windows_host {

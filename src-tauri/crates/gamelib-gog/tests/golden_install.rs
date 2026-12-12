@@ -1159,6 +1159,22 @@ const LIFECYCLE_DELTAS: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "gog-uninstall-logs-name-no-path",
+        &[
+            "uninstall--darwin--capture-title-layout",
+            "uninstall--darwin--keep-saves-around",
+            "uninstall--darwin--keep-saves-root",
+            "uninstall--darwin--keep-saves-template",
+            "uninstall--darwin--keep-saves-unreadable",
+            "uninstall--darwin--remove-failed",
+            "uninstall--darwin--unins000-remove-prefix",
+            "uninstall--darwin--unins000-wine",
+            "uninstall--win32--declined",
+            "uninstall--win32--notice-fails",
+            "uninstall--win32--unins000-elevated",
+        ],
+    ),
+    (
         "gog-import-failures-carry-no-runtime-text",
         &["import--darwin--scratch-copy", "import--darwin--unparsable"],
     ),
@@ -1477,6 +1493,25 @@ fn lifecycle_timeline(
     out
 }
 
+/// An uninstall's line as Rust writes it (`gog-uninstall-logs-name-no-path`): the five lines the TS wrote with the install
+/// folder in them name `<path>`; every other line is as it was.
+fn uninstall_line_without_path(text: &str, install: &str) -> String {
+    if text.starts_with("Removing ") {
+        "Removing <path>".to_string()
+    } else if text.starts_with("Executing uninstall command ") {
+        text.replace(&format!("{install}/unins000.exe"), "<path>")
+            .replace(&format!("/dir={install}"), "/dir=<path>")
+    } else if text.starts_with("Could not list a folder on the way to a save folder")
+        || text.starts_with("A save location is the install folder itself")
+    {
+        text.replace(install, "<path>")
+    } else if text.starts_with("Kept ") {
+        text.split(": ").next().unwrap_or(text).to_string()
+    } else {
+        text.to_string()
+    }
+}
+
 /// A log line's text up to the cause the oracle's HTTP library wrote (`gog-import-failures-carry-no-runtime-text`).
 fn lifecycle_log_text(text: &str) -> String {
     if text.starts_with("Unable to get data of ") {
@@ -1528,6 +1563,12 @@ fn expected_lifecycle_logs(
                 level = "info".to_string();
                 text = format!("Finished Moving {}", title.clone().unwrap_or_default());
             }
+        }
+        if names_case("gog-uninstall-logs-name-no-path", name) {
+            let install = case["installed"]["before"][0]["install_path"]
+                .as_str()
+                .unwrap_or_default();
+            text = uninstall_line_without_path(&text, install);
         }
         if name == "import--darwin--unparsable"
             && text.contains("could not parse gogdl import output: ")

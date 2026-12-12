@@ -394,6 +394,41 @@ async fn a_save_folder_inside_the_install_is_kept_around() {
     );
 }
 
+/// No log line of an uninstall names a seeded path (`gog-uninstall-logs-name-no-path`): not the install folder, not the profile,
+/// not a kept save folder.
+#[tokio::test]
+async fn no_uninstall_log_line_names_a_seeded_path() {
+    let world = world();
+    world.seed_record(Some(
+        json!([{ "name": "Saves", "location": "<?INSTALL?>/saves" }]),
+    ));
+    let install = world.install_path();
+    world.write(&install.join("data/a.bin"), "a");
+    world.write(&install.join("saves/slot1.sav"), "save");
+
+    let answer = dispatch(
+        "gog_uninstall",
+        &uninstall_args(census(json!([]))),
+        &world.ctx,
+    )
+    .await;
+
+    assert_eq!(answer, Ok(json!({ "stdout": "", "stderr": "" })));
+    let logged = world.logged();
+    assert!(logged.contains("Removing <path>"), "{logged}");
+    for seeded in [
+        install.to_string_lossy().into_owned(),
+        world.home.root().to_string_lossy().into_owned(),
+        "slot1.sav".to_string(),
+        FOLDER.to_string(),
+    ] {
+        assert!(
+            !logged.contains(&seeded),
+            "{seeded} is in the log: {logged}"
+        );
+    }
+}
+
 /// An uninstall of a game that is not installed is the op's fixed failure, with nothing joined to a path; bad arguments are the
 /// fixed `bad-args`.
 #[tokio::test]
