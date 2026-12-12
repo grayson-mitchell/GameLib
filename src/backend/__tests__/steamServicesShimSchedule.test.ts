@@ -56,6 +56,9 @@
  *
  * 96-26 (2026-12-10): rows still scheduled for 96 moved to 96.4, the 96 family's final-deletion sub-phase
  * (D-05), as an upper bound; 96.1 to 96.3 pull a row forward when they delete it (the ROADMAP split rule).
+ *
+ * 96.4-05 (2026-12-12): the remaining 96.4 rows re-dated by last caller (D-964-01): install, maintenance and bottle-provision
+ * rows 98, launch-head rows 97; no row is dated 96.4.
  */
 import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
 import {
@@ -1096,62 +1099,69 @@ const SCHEDULE: readonly ScheduleRow[] = [
   // 96.3-15: the reap helper's survivor row (`reapBottleSurvivors`, `bridgeBottleReap.ts`) is gone with the setup it served
   // (`provisionBottle.ts`); the Rust lifecycle reaps in process (`bottle::reap::reap`).
   // 96.1-09: the creation family's three shims (D-03). The install driver is the one caller of the two adapters and goes in
-  // 96.4, which takes the shims, the narrowers and the adapters with it.
+  // 98 (96.4-05 re-dated it from 96.4), which takes the shims, the narrowers and the adapters with it.
   {
     shape: 'shim',
     name: 'steambridgeBottleProvision',
     file: `${SESSION_DIR}/bridgeShims.ts`,
     channel: 'RUST_STEAMBRIDGE_BOTTLE_PROVISION',
-    why: "creates one app's own per-game bridge bottle in Rust (the CrossOver create under its cap, or a pinned fallback engine's, then the post-create kill and the engine marker); provisionBridgeBottle in bridgeBottleLifecycle.ts calls it for bridgeInstallDriver.ts until 96.4 ports the install driver",
-    deletedBy: 96.4
+    why: "creates one app's own per-game bridge bottle in Rust (the CrossOver create under its cap, or a pinned fallback engine's, then the post-create kill and the engine marker); provisionBridgeBottle in bridgeBottleLifecycle.ts calls it for bridgeInstallDriver.ts, the last caller, which goes with the install driver under the 98 router",
+    // 96.4-05 (D-03, D-964-01): 96.4 -> 98. The importer pass finds bridgeBottleLifecycle.ts, whose provisionBridgeBottle serves bridgeInstallDriver.ts under the 98 router.
+    deletedBy: 98
   },
   {
     shape: 'shim',
     name: 'steambridgeBottleProvisionCancel',
     file: `${SESSION_DIR}/bridgeShims.ts`,
     channel: 'RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL',
-    why: "ends a running provision by its cancel id; provisionBridgeBottle sends it when the install's AbortSignal aborts mid-call, for bridgeInstallDriver.ts until 96.4 ports the install driver",
-    deletedBy: 96.4
+    why: "ends a running provision by its cancel id; provisionBridgeBottle sends it when the install's AbortSignal aborts mid-call, for bridgeInstallDriver.ts, the last caller, which goes with the install driver under the 98 router",
+    // 96.4-05 (D-03, D-964-01): 96.4 -> 98. The importer pass finds bridgeBottleLifecycle.ts, whose provisionBridgeBottle serves bridgeInstallDriver.ts under the 98 router.
+    deletedBy: 98
   },
   {
     shape: 'shim',
     name: 'steambridgeBottleDiscard',
     file: `${SESSION_DIR}/bridgeShims.ts`,
     channel: 'RUST_STEAMBRIDGE_BOTTLE_DISCARD',
-    why: "removes a bottle one of this process's provisions made, for an install that was then aborted; discardNewBridgeBottle in bridgeBottleLifecycle.ts calls it for bridgeInstallDriver.ts until 96.4 ports the install driver",
-    deletedBy: 96.4
+    why: "removes a bottle one of this process's provisions made, for an install that was then aborted; discardNewBridgeBottle in bridgeBottleLifecycle.ts calls it for bridgeInstallDriver.ts, the last caller, which goes with the install driver under the 98 router",
+    // 96.4-05 (D-03, D-964-01): 96.4 -> 98. The importer pass finds bridgeBottleLifecycle.ts, whose discardNewBridgeBottle serves bridgeInstallDriver.ts under the 98 router.
+    deletedBy: 98
   },
   {
     shape: 'survivor',
     name: 'parseBottleProvisionReply',
     file: `${SESSION_DIR}/bridgeReplies.ts`,
-    why: 'narrows steambridge_bottle_provision to the ProvisionBottleResult the install driver reads, passing only the known error codes and failing closed to a fixed error so an unreadable answer is never a created bottle; provisionBridgeBottle reads it until 96.4',
+    why: 'narrows steambridge_bottle_provision to the ProvisionBottleResult the install driver reads, passing only the known error codes and failing closed to a fixed error so an unreadable answer is never a created bottle; provisionBridgeBottle reads it for bridgeInstallDriver.ts, the last caller, under the 98 router',
     usedBy: [`${STEAM_DIR}/bridgeBottleLifecycle.ts`],
-    deletedBy: 96.4
+    // 96.4-05 (D-03, D-964-01): 96.4 -> 98. The importer pass finds bridgeBottleLifecycle.ts, which serves bridgeInstallDriver.ts under the 98 router.
+    deletedBy: 98
   },
   {
     shape: 'survivor',
     name: 'parseBottleDiscardReply',
     file: `${SESSION_DIR}/bridgeReplies.ts`,
-    why: 'narrows steambridge_bottle_discard to true only for exactly { removed: true }; discardNewBridgeBottle reads it until 96.4',
+    why: 'narrows steambridge_bottle_discard to true only for exactly { removed: true }; discardNewBridgeBottle reads it for bridgeInstallDriver.ts, the last caller, under the 98 router',
     usedBy: [`${STEAM_DIR}/bridgeBottleLifecycle.ts`],
-    deletedBy: 96.4
+    // 96.4-05 (D-03, D-964-01): 96.4 -> 98. The importer pass finds bridgeBottleLifecycle.ts, which serves bridgeInstallDriver.ts under the 98 router.
+    deletedBy: 98
   },
   {
     shape: 'survivor',
     name: 'provisionBridgeBottle',
     file: `${STEAM_DIR}/bridgeBottleLifecycle.ts`,
-    why: "the install's bridge-bottle creation, as a thin adapter over steambridge_bottle_provision (its Rust twin is bottle::provision::provision); its AbortSignal becomes a cancel id and one steambridge_bottle_provision_cancel; bridgeInstallDriver.ts is its one caller until 96.4 ports the install driver",
+    why: "the install's bridge-bottle creation, as a thin adapter over steambridge_bottle_provision (its Rust twin is bottle::provision::provision); its AbortSignal becomes a cancel id and one steambridge_bottle_provision_cancel; bridgeInstallDriver.ts is its one caller, and the 98 router goes with it",
     usedBy: [`${STEAM_DIR}/bridgeInstallDriver.ts`],
-    deletedBy: 96.4
+    // 96.4-05 (D-03, D-964-01): 96.4 -> 98. The importer pass finds bridgeInstallDriver.ts as its one caller.
+    deletedBy: 98
   },
   {
     shape: 'survivor',
     name: 'discardNewBridgeBottle',
     file: `${STEAM_DIR}/bridgeBottleLifecycle.ts`,
-    why: 'the discard of a bottle an aborted install created, as a thin adapter over steambridge_bottle_discard (its Rust twin is bottle::provision::discard); bridgeInstallDriver.ts is its one caller until 96.4 ports the install driver',
+    why: 'the discard of a bottle an aborted install created, as a thin adapter over steambridge_bottle_discard (its Rust twin is bottle::provision::discard); bridgeInstallDriver.ts is its one caller, and the 98 router goes with it',
     usedBy: [`${STEAM_DIR}/bridgeInstallDriver.ts`],
-    deletedBy: 96.4
+    // 96.4-05 (D-03, D-964-01): 96.4 -> 98. The importer pass finds bridgeInstallDriver.ts as its one caller.
+    deletedBy: 98
   },
   // 96.1-08: the exit settle's one shim and its survivors (D-03). 96.2-22: Rust schedules the exit settle in process
   // (96.2-09), so the registry is cancel-only and stateless; the one TS caller is the launch gate's early cancel, which stays
