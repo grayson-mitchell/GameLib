@@ -37,10 +37,7 @@ const LIBRARY_READS_FLOOR: usize = 47;
 
 /// A difference held out of the replay until its delta is written: the case and the facet it skips. Empty when the plan is
 /// done.
-const PENDING_DELTAS: &[(&str, &str)] = &[
-    // The TS logged the Node connection error naming the host and port (`connect ECONNREFUSED oracle.invalid:443`).
-    ("updates--darwin--cdn-error-is-304", "logs"),
-];
+const PENDING_DELTAS: &[(&str, &str)] = &[];
 
 /// The deltas `golden/library/deltas.json` names; the file holds exactly these (92-18's four, and 92-19's).
 const DELTAS: &[&str] = &[
@@ -51,7 +48,19 @@ const DELTAS: &[&str] = &[
     "gog-library-log-no-response-body",
     "gog-library-reconciles-install-state-and-marks-missing-folder",
     "gog-linux-update-unknown-is-not-an-update",
+    "gog-update-cdn-failure-logs-the-axios-category",
 ];
+
+/// Delta `gog-update-cdn-failure-logs-the-axios-category`: the cases whose recorded Debug line quotes the Node socket error of a
+/// manifest request that got no response. The TS wrote `ignoring ${e}` and the error's message there is
+/// `connect ECONNREFUSED <host>:<port>`, which names the CDN's host and port; Rust writes axios's category text, `Network Error`.
+const CDN_FAILURE_CASES: &[&str] = &["updates--darwin--cdn-error-is-304"];
+
+/// The start of the Debug line both write for a manifest URL that failed.
+const CDN_FAILURE_LINE: &str = "Failed to obtain manifest from CDN for ";
+
+/// The `AxiosError: ` that precedes the message in that line.
+const AXIOS_ERROR: &str = "ignoring AxiosError: ";
 
 /// Delta `gog-install-info-parse-failure-logs-length-only`: the cases whose recorded log holds the JS parse error of gogdl's
 /// stdout. The TS wrote `Error when parsing JSON file on getInstallInfo <error>` and V8's `SyntaxError` quotes the start of the
@@ -575,8 +584,50 @@ fn parse_failure_logs_length_only(
     Ok(())
 }
 
+/// Delta `gog-update-cdn-failure-logs-the-axios-category`: a recorded line that quotes a Node socket error is expected as axios's
+/// `Network Error`, for a request the recording shows got no response (status 0). A Node error text in a case no delta names, or
+/// for a request that did get a response, fails.
+fn cdn_failure_logs_the_category(
+    name: &str,
+    case: &Value,
+    expected: &mut Expect,
+) -> Result<(), String> {
+    for line in &mut expected.logs {
+        let Some(at) = line
+            .text
+            .find(AXIOS_ERROR)
+            .filter(|_| line.text.starts_with(CDN_FAILURE_LINE))
+        else {
+            continue;
+        };
+        let message = &line.text[at + AXIOS_ERROR.len()..];
+        if !message.starts_with("connect ") {
+            continue;
+        }
+        if !CDN_FAILURE_CASES.contains(&name) {
+            return Err(format!(
+                "{name}: logs: a socket error line that no delta names: {}",
+                line.text
+            ));
+        }
+        let no_response = case["http"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|exchange| exchange["response"]["status"] == 0);
+        if !no_response {
+            return Err(format!(
+                "{name}: logs: a socket error line with no failed request behind it"
+            ));
+        }
+        line.text = format!("{}Network Error", &line.text[..at + AXIOS_ERROR.len()]);
+    }
+    Ok(())
+}
+
 /// What a case is expected to show, with the deltas applied.
 fn expect(name: &str, case: &Value, expected: &mut Expect) -> Result<(), String> {
+    cdn_failure_logs_the_category(name, case, expected)?;
     parse_failure_logs_length_only(name, case, expected)?;
     unknown_is_not_an_update(name, expected);
     key_omits_the_password(name, expected)?;
@@ -616,6 +667,12 @@ fn the_prefixes_are_the_thirteen_the_plan_names() {
         LIBRARY_READS_FLOOR,
         "92-19's cases, measured"
     );
+}
+
+/// Nothing is held out of the replay: every difference is a named delta with its reason.
+#[test]
+fn pending_deltas_is_empty() {
+    assert!(PENDING_DELTAS.is_empty(), "{PENDING_DELTAS:?}");
 }
 
 #[test]
@@ -1465,4 +1522,65 @@ async fn the_parse_failure_line_carries_the_length_of_the_stdout_and_none_of_its
     )
     .await
     .unwrap_or_else(|e| panic!("{e}"));
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Delta `gog-update-cdn-failure-logs-the-axios-category`
+// ---------------------------------------------------------------------------------------------------------
+
+/// The delta names exactly the cases whose recorded Debug line quotes a Node socket error.
+#[test]
+fn the_cdn_delta_names_the_cases_whose_recorded_line_quotes_a_socket_error() {
+    let found: Vec<String> = read_cases()
+        .into_iter()
+        .filter(|(_, case)| {
+            case["logs"].as_array().into_iter().flatten().any(|l| {
+                l["text"].as_str().is_some_and(|t| {
+                    t.starts_with(CDN_FAILURE_LINE) && t.contains("ignoring AxiosError: connect ")
+                })
+            })
+        })
+        .map(|(name, _)| name)
+        .collect();
+    assert_eq!(found, CDN_FAILURE_CASES);
+}
+
+/// A request that got a response is logged by its status, as recorded (`Request failed with status code 500`), and one that got
+/// none by the category: neither names a host, a port or a URL.
+#[tokio::test(start_paused = true)]
+async fn a_failed_manifest_request_is_logged_by_its_category_and_never_names_a_host() {
+    for (name, wanted) in [
+        (
+            "updates--darwin--cdn-error-is-304",
+            "ignoring AxiosError: Network Error",
+        ),
+        (
+            "updates--darwin--meta-url-fallback",
+            "ignoring AxiosError: Request failed with status code 500",
+        ),
+    ] {
+        let (_, case) = golden_cases("library")
+            .into_iter()
+            .find(|(n, _)| n == name)
+            .expect("the case");
+        let rig = library_golden::build_rig(name, &case).expect("the rig");
+        refresh_installed(&rig.ctx);
+        dispatch("gog_list_updateable", &[host_arg()], &rig.ctx)
+            .await
+            .expect("answers");
+        let lines: Vec<String> = rig
+            .recorder
+            .lines
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|l| l.text.clone())
+            .filter(|t| t.starts_with(CDN_FAILURE_LINE))
+            .collect();
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert!(lines[0].ends_with(wanted), "{name}: {}", lines[0]);
+        for leak in ["oracle.invalid", "cdn.gog.invalid", "443", "https://"] {
+            assert!(!lines[0].contains(leak), "{name}: {}", lines[0]);
+        }
+    }
 }
