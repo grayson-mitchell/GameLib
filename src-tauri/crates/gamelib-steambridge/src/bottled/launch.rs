@@ -264,12 +264,16 @@ pub fn dispatch_with(
         wine_log: None,
         forward_shim_trace: false,
         pid_sink: record_nothing,
-        // PD-02 (96.3-03), PROVISIONAL: the `-applaunch` launcher starts the bottle's `steam.exe` (or hands the request
-        // to one already running) and through it the game, so the Game class lets the bottle's Windows Steam client and
-        // the game outlive GameLib, as RESEARCH A1 (LOW confidence, never observed) says the TypeScript's did. It flips
-        // to `WineSpawnClass::Helper` (this value and `the_launcher_is_a_game_spawn` below, nothing else) if 96.4's OD-D
-        // quit observation (ROADMAP 96.4 SC3) shows the TS build ending the bottled game or `steam.exe` at quit, or the
-        // operator prefers that a quit ends them. The bridged launcher stays `Helper` (D-07).
+        // PD-02, decided 2026-12-12 (96.4-02): keep `Game`. This is an operator preference, not TypeScript parity: the
+        // expectation is that of every other launcher, where a game outlives the launcher that started it (restart
+        // Steam and the game does not stop), so a bottled game started from GameLib survives a GameLib quit. The OD-D
+        // quit observation of the TS build at `dbd87be4ff` (96.4-UAT item 1) was blocked (that build never started
+        // bottled Steam, so no survivor set was seen), and the TS code default there was Helper (`runnerAdapter.ts:264`),
+        // so keeping Game is a deliberate behaviour choice that departs from it. `Game` gets its own session and is
+        // never in the `ChildSet`, so `gamelib-proc` does not end the launcher, `steam.exe` or the game at exit. The
+        // exit drain signals only bridged records (`session/stop.rs`), so it does not end them either (RESEARCH
+        // Pitfall 8); 96.4-UAT item 16 is the live check that a quit leaves the bottled game running. The bridged
+        // launcher stays `Helper` (D-07).
         spawn_class: WineSpawnClass::Game,
     };
     match session.wine.spawn(spec) {
@@ -638,8 +642,9 @@ mod tests {
         );
     }
 
-    /// PD-02 (provisional until 96.4's OD-D quit observation): the bottled launcher is a Game spawn. The flip to Helper
-    /// is the one value at the bottled call site and this assertion.
+    /// PD-02 (decided 2026-12-12 by operator preference, 96.4-02): the bottled launcher is a Game spawn, so a bottled
+    /// game outlives a GameLib quit as a game does under any other launcher. The bridged launcher stays Helper (D-07).
+    /// A flip to Helper is the one value at the bottled call site and this assertion.
     #[tokio::test(start_paused = true)]
     async fn the_launcher_is_a_game_spawn() {
         let w = world(Some("Fixture Game"), true);
