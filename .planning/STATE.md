@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "96.4"
 current_phase_name: Bridge launch cutover, TS deletion and live gate
 status: executing
-stopped_at: Completed 96.4-03-PLAN.md
-last_updated: "2026-12-12T00:56:13.561Z"
+stopped_at: Completed 96.4-04-PLAN.md
+last_updated: "2026-12-12T01:05:05.150Z"
 last_activity: 2026-12-12
 last_activity_desc: Phase 96.4 execution started
-state_head: e4bdec04c82c341940b50073d03c437ad12a00b9
+state_head: 0565c9e693b21f65b7fae03d605df6707e62972a
 progress:
   total_phases: 38
   completed_phases: 28
   total_plans: 754
-  completed_plans: 711
+  completed_plans: 712
   percent: 74
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 96.4 (Bridge launch cutover, TS deletion and live gate) — EXECUTING
-Plan: 4 of 11
+Plan: 5 of 11
 Status: Ready to execute
 Last activity: 2026-12-12 — Phase 96.4 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 74%)
@@ -962,6 +962,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 96.4 P01 | n/a | 3 tasks | 2 files |
 | Phase 96.4 P02 | not tracked | 3 tasks | 4 files |
 | Phase 96.4 P03 | not tracked | 3 tasks | 21 files |
+| Phase 96.4 P04 | 25 min | 3 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -2282,6 +2283,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 96.3]: 96.3-21: steamBottleStatus answers provisioned from facts::is_ready alone; the stored flag stays only the heal marker (G-96.3-4 / WR-07)
 - [Phase 96.4]: 96.4-01: OD-D item 1 recorded blocked (TS build at dbd87be4ff never started bottled Steam; no survivor set). PD-02 in 96.4-02 is decided on research evidence with the gap stated; STM-04 not complete.
 - [Phase 96.4]: PD-02 = keep: bottled -applaunch launcher stays WineSpawnClass::Game (operator preference: a game outlives its launcher; OD-D blocked, TS default was Helper)
+- [Phase 96.4]: 96.4-04: install and maintenance driver rows dated 98, launch-head rows 97, GOG/Nile glue 92; 96.4 removed from the deletedBy union and both glue allow-lists
 
 ### Pending Todos
 
@@ -2740,8 +2742,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-12T00:55:55.031Z
-Stopped at: Completed 96.4-03-PLAN.md
+Last session: 2026-12-12T01:04:46.732Z
+Stopped at: Completed 96.4-04-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
