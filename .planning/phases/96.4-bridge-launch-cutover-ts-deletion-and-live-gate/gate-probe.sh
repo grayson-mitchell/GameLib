@@ -23,7 +23,7 @@ chmod 700 "$OUT"
 {
   echo "== $LABEL $(date '+%Y-%m-%dT%H:%M:%S%z')"
   ps -axo pid=,ppid=,pgid=,lstart=,command= \
-    | grep -iE '\.exe|wineserver|wine64|wine-preloader|winedevice|gamelib-steam-bridge-helper|gamelib-shell' \
+    | grep -iE '\.exe|wineserver|wine64|wine-preloader|winedevice|steam-bridge-helper|gamelib-shell' \
     | grep -vF 'grep -iE' | grep -vF 'gate-probe' \
     | sed "s|$HOME|~|g" || true
 } >>"$OUT/probe.log"
