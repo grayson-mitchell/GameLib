@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "96.4"
 current_phase_name: Bridge launch cutover, TS deletion and live gate
 status: executing
-stopped_at: Completed 96.4-06-PLAN.md
-last_updated: "2026-12-12T02:36:18.275Z"
+stopped_at: Completed 96.4-07-PLAN.md
+last_updated: "2026-12-12T03:42:34.175Z"
 last_activity: 2026-12-12
 last_activity_desc: Phase 96.4 execution started
-state_head: e734cd0113632b194ea134828b970cca06f0facc
+state_head: 6182640747386b1bda87f013d6177f6b4db9bcf9
 progress:
   total_phases: 38
   completed_phases: 28
   total_plans: 754
-  completed_plans: 714
+  completed_plans: 715
   percent: 74
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 96.4 (Bridge launch cutover, TS deletion and live gate) — EXECUTING
-Plan: 7 of 11
+Plan: 8 of 11
 Status: Ready to execute
 Last activity: 2026-12-12 — Phase 96.4 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 74%)
@@ -965,6 +965,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 96.4 P04 | 25 min | 3 tasks | 3 files |
 | Phase 96.4 P05 | not tracked | 3 tasks | 2 files |
 | Phase 96.4 P06 | not tracked | 3 tasks | 26 files |
+| Phase 96.4 P07 | not tracked | 3 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -2287,6 +2288,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 96.4]: PD-02 = keep: bottled -applaunch launcher stays WineSpawnClass::Game (operator preference: a game outlives its launcher; OD-D blocked, TS default was Helper)
 - [Phase 96.4]: 96.4-04: install and maintenance driver rows dated 98, launch-head rows 97, GOG/Nile glue 92; 96.4 removed from the deletedBy union and both glue allow-lists
 - [Phase 96.4]: 96.4-06: a retired rustInvoke channel keeps its crate op in OPS; the shell ops-equality tests assert generated channels are a subset of the crate ops
+- [Phase 96.4]: 96.4-07: the PHASE_964_ROW census counts any property valued 96.4 (own-line, ?? default, map entry, inline row()) and skips comment lines; no deletion candidates were carried from 96.4-05
 
 ### Pending Todos
 
@@ -2745,8 +2747,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-12T02:35:57.071Z
-Stopped at: Completed 96.4-06-PLAN.md
+Last session: 2026-12-12T03:42:13.885Z
+Stopped at: Completed 96.4-07-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.

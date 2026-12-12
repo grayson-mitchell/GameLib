@@ -2433,7 +2433,7 @@ Plans:
   2. The bridge launch and bottle TypeScript with no caller left is deleted with its eleven orphaned rustInvoke channels, every remaining row is dated 97 or 98 by its last caller (D-964-01/02; no row stays dated 96.4), and the port-complete gates' DELETED and FORBIDDEN lists are final; what remains is the 97 launch head and the 98 router layer, each export a schedule row tagged with the phase that deletes it
   3. The live gate also covers bottled Steam (96.3 OD-C, operator decision 2026-12-11). XCOM (200510, CEG) relaunches through bottled Steam to `playing` and `done`. The Setup dialog on the already-provisioned `GameLibSteam` bottle short-circuits with no reinstall. Stop terminates the bottled game's own pids while `steam.exe` and the wineserver keep running (OD-B). A GameLib quit with a bottled game running is observed and recorded (OD-D), on a build that still has the TS bottled launch (any commit before 96.3-03, e.g. `dbd87be4ff`) and on the gate build; it decides 96.3's provisional PD-02 (bottled wine spawned as `SpawnClass::Game`, so the game and the bottle's `steam.exe` outlive GameLib): if the TS build's quit ended the bottled game or `steam.exe`, or the operator prefers that a quit end them, the bottled spawn flips to `SpawnClass::Helper` (one value in `bottled/launch.rs`) and the quit is re-observed. Uninstalling a real install, or a fresh provision, is an owed item that needs the operator's consent.
 
-**Plans:** 6/11 plans executed in 10 waves (planning decisions 2026-12-12, D-964-01..06: OD-D first on a `dbd87be4ff` worktree, then the PD-02 decision, then the deletions and the re-dating census, one atomic IPC plan for the eleven orphaned channels, the gates final with the battery green, and the live gate on that final tree; the install and maintenance drivers are re-dated to 98, not ported)
+**Plans:** 7/11 plans executed in 10 waves (planning decisions 2026-12-12, D-964-01..06: OD-D first on a `dbd87be4ff` worktree, then the PD-02 decision, then the deletions and the re-dating census, one atomic IPC plan for the eleven orphaned channels, the gates final with the battery green, and the live gate on that final tree; the install and maintenance drivers are re-dated to 98, not ported)
 
 Plans:
 **Wave 1**
@@ -2453,7 +2453,7 @@ Plans:
 - [x] 96.4-06-PLAN.md — Eleven orphaned rustInvoke channels retired end to end (286 -> 275), crate ops kept; the pin resolver in process; the clippy ratchet green
 
 **Wave 6** *(blocked on Wave 5 completion)*
-- [ ] 96.4-07-PLAN.md — Gates final: the four RETIRED oracle shells deleted, the `PHASE_964_ROW` census with inline forms, SC2 amended, the full battery green (`battery_head`)
+- [x] 96.4-07-PLAN.md — Gates final: the four RETIRED oracle shells deleted, the `PHASE_964_ROW` census with inline forms, SC2 amended, the full battery green (`battery_head`)
 
 **Wave 7** *(blocked on Wave 6 completion)*
 - [ ] 96.4-08-PLAN.md — Live gate, bridge: census baseline and Planet Crafter re-baseline, Avernum 6 and Planet Crafter relaunched verified, a Stop, two games at once
