@@ -265,3 +265,98 @@ async fn a_dropped_caller_leaves_the_joiner_answered() {
     assert!(answer.credentials.is_some());
     assert_eq!(rig.spawn_count(), 1);
 }
+
+/// D-22: `gog_probe_session` answers `{credentialsPresent, verdict, epoch}` with the epoch captured before the fetch, so
+/// a sign-out that moved it shows in the next answer.
+#[tokio::test]
+async fn gog_probe_session_carries_the_epoch_and_the_verdict() {
+    let rig = Rig::new();
+    let case = transcript("auth-refresh");
+    let args = [rig.host(&case)];
+
+    let first = dispatch("gog_probe_session", &args, &rig.ctx).await;
+    assert_eq!(
+        first,
+        Ok(json!({ "credentialsPresent": true, "verdict": "healthy", "epoch": 0 }))
+    );
+    credentials::clear(&rig.ctx);
+    let second = dispatch("gog_probe_session", &args, &rig.ctx).await;
+    assert_eq!(
+        second,
+        Ok(json!({ "credentialsPresent": true, "verdict": "healthy", "epoch": 1 }))
+    );
+    assert_eq!(rig.spawn_count(), 2, "the clear emptied the cache");
+}
+
+/// D-22: the probe never errs: a gogdl that cannot be resolved is `unknown`, with the epoch.
+#[tokio::test]
+async fn gog_probe_session_never_errs() {
+    let rig = Rig::without_binary();
+    let case = transcript("auth-refresh");
+
+    let answer = dispatch("gog_probe_session", &[rig.host(&case)], &rig.ctx).await;
+
+    assert_eq!(
+        answer,
+        Ok(json!({ "credentialsPresent": false, "verdict": "unknown", "epoch": 0 }))
+    );
+}
+
+/// `gog_is_logged_in` and `gog_user_details` read the config store; neither answers a credential, and an argument is
+/// refused with the fixed text.
+#[tokio::test]
+async fn the_stored_account_ops_read_the_config_store() {
+    use gamelib_gog::stores::{store, GogStore};
+    use gamelib_store::json::Json;
+
+    let rig = Rig::new();
+    assert_eq!(
+        dispatch("gog_is_logged_in", &[], &rig.ctx).await,
+        Ok(json!(false))
+    );
+    assert_eq!(
+        dispatch("gog_user_details", &[], &rig.ctx).await,
+        Ok(Value::Null)
+    );
+    let config = store(&rig.ctx, GogStore::Config).unwrap();
+    config.set("isLoggedIn", Json::Bool(true)).unwrap();
+    config
+        .set(
+            "userData",
+            Json::from(json!({ "userId": "1", "username": "n", "galaxyUserId": "1" })),
+        )
+        .unwrap();
+    assert_eq!(
+        dispatch("gog_is_logged_in", &[], &rig.ctx).await,
+        Ok(json!(true))
+    );
+    assert_eq!(
+        dispatch("gog_user_details", &[], &rig.ctx).await,
+        Ok(json!({ "userId": "1", "username": "n", "galaxyUserId": "1" }))
+    );
+    for op in ["gog_is_logged_in", "gog_user_details"] {
+        assert_eq!(
+            dispatch(op, &[json!("/Users/someone/secret")], &rig.ctx).await,
+            Err(format!("{op}:bad-args"))
+        );
+    }
+}
+
+/// `gog_user_details_refresh` offline logs and answers `null`, and starts no `gogdl auth`.
+#[tokio::test]
+async fn the_refresh_op_offline_answers_null_and_spawns_nothing() {
+    let (rig, log) = Rig::logged();
+    rig.ctx.launch.engine.set_online(false);
+    let case = transcript("auth-refresh");
+
+    let answer = dispatch("gog_user_details_refresh", &[rig.host(&case)], &rig.ctx).await;
+
+    assert_eq!(answer, Ok(Value::Null));
+    assert_eq!(rig.spawn_count(), 0);
+    assert!(
+        log.all()
+            .contains(&"ERROR [Gog] Unable to login information, Heroic offline".to_string()),
+        "{:?}",
+        log.all()
+    );
+}

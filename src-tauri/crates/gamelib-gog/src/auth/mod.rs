@@ -6,7 +6,7 @@
 //! changes: `lib.rs` already lists [`SLICE`], and `tests/scaffold.rs` checks the lists against the arms.
 //!
 //! 92-15 owns the credentials, the sign-in verdict and the user details: [`credentials`] (the TTL cache and the one
-//! `gogdl auth` in flight), [`probe`] (the verdict classifier and the bounded capture) and `user` (the next commit: `isLoggedIn`, the
+//! `gogdl auth` in flight), [`probe`] (the verdict classifier and the bounded capture) and [`user`] (`isLoggedIn`, the
 //! stored account and `users.gog.com`). 92-17 adds sign-in and sign-out beside them.
 //!
 //! **No op answers a credential.** `gog_credentials` says whether credentials are present and what the run concluded
@@ -23,12 +23,23 @@ use crate::{decode, OpSlice, RouteFuture};
 
 pub mod credentials;
 pub mod probe;
+pub mod user;
 
 pub const SLICE: OpSlice = OpSlice {
     module: "auth",
     ops: &[],
-    cli_only_ops: &["gog_credentials"],
-    runner_host_ops: &["gog_credentials"],
+    cli_only_ops: &[
+        "gog_credentials",
+        "gog_is_logged_in",
+        "gog_probe_session",
+        "gog_user_details",
+        "gog_user_details_refresh",
+    ],
+    runner_host_ops: &[
+        "gog_credentials",
+        "gog_probe_session",
+        "gog_user_details_refresh",
+    ],
     route,
 };
 
@@ -44,6 +55,15 @@ pub struct AuthState {
     pub(crate) epoch: AtomicU64,
 }
 
+/// An op that takes no arguments: anything sent is the fixed `<op>:bad-args`.
+fn no_args(op: &str, args: &[Value]) -> Result<(), String> {
+    if args.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("{op}:bad-args"))
+    }
+}
+
 /// Answers this slice's ops. A name no arm routes answers the fixed `<op>:unrouted`.
 pub fn route<'a>(op: &'a str, args: &'a [Value], ctx: &'a GogCtx) -> RouteFuture<'a> {
     Box::pin(async move {
@@ -57,6 +77,38 @@ pub fn route<'a>(op: &'a str, args: &'a [Value], ctx: &'a GogCtx) -> RouteFuture
                     "credentialsPresent": got.credentials.is_some(),
                     "verdict": got.verdict,
                 }))
+            }
+            // `GOGUser.isLoggedIn`. No arguments.
+            "gog_is_logged_in" => {
+                no_args(op, args)?;
+                Ok(Value::Bool(user::is_logged_in(ctx)))
+            }
+            // `probeGogSession`, the sign-in probe's GOG arm (D-22): the verdict of the one `gogdl auth` in flight, with
+            // the sign-in epoch captured before it started so a caller can tell a sign-out moved it. Arguments `[host]`.
+            // Never an error: a run that could not start is `unknown`.
+            "gog_probe_session" => {
+                let (host,) = decode::<(RunnerHost,)>(op, args)?;
+                let epoch = credentials::epoch(ctx);
+                let got = credentials::get_with_verdict(ctx, &host).await;
+                Ok(json!({
+                    "credentialsPresent": got.credentials.is_some(),
+                    "verdict": got.verdict,
+                    "epoch": epoch,
+                }))
+            }
+            // The stored account (`configStore.get_nodefault('userData')`), or `null`. No arguments.
+            "gog_user_details" => {
+                no_args(op, args)?;
+                Ok(user::stored_user_data(ctx).unwrap_or(Value::Null))
+            }
+            // `GOGUser.getUserDetails()` with the cached credentials: reads `users.gog.com` and stores the account.
+            // Arguments `[host]`. Answers the account, or `null` after a logged failure.
+            "gog_user_details_refresh" => {
+                let (host,) = decode::<(RunnerHost,)>(op, args)?;
+                Ok(match user::user_details(ctx, &host, None).await {
+                    Some(data) => serde_json::to_value(data).map_err(|_| format!("{op}:failed"))?,
+                    None => Value::Null,
+                })
             }
             _ => Err(format!("{op}:unrouted")),
         }

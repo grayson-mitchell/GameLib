@@ -1,1 +1,3 @@
-{}
+{
+  "gog-http-bare-axios-bounded": "The TS made the users.gog.com sign-in lookup (`getUserDetails`), the galaxy library page fetch and the playtime sessions requests with bare `axios`, which has no timeout, so a wedged GOG endpoint hung the caller forever (for `getUserDetails`, the sign-in that awaits it). Rust bounds each of them at 30 s (`BARE_AXIOS_TIMEOUT`); a request that runs out is a `Timeout`, logged as a failed request, and answers no user details. D-13 fix as you go. Differs on no recorded case: a recording holds the requests and their answers, never a timeout. The bound is shown by the timeout each request carries (golden_auth's `http.timeout` check over the users request; `http_requests.rs` pins it for every bare-axios builder), and the first op to send one of these builders (92-15, `gog_user_details_refresh`) registers the key; 92-18 (galaxy releases) and 92-20 (sessions) are covered by it."
+}
