@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "96.4"
 current_phase_name: Bridge launch cutover, TS deletion and live gate
 status: executing
-stopped_at: Completed 96.4-09-PLAN.md
-last_updated: "2026-12-12T06:14:04.461Z"
+stopped_at: Completed 96.4-10-PLAN.md
+last_updated: "2026-12-12T06:44:45.055Z"
 last_activity: 2026-12-12
 last_activity_desc: Phase 96.4 execution started
-state_head: 32d582f396e014de50d4d6cab3f7e65649b91139
+state_head: 1c0f02195a56c6bf9df4826ec11a1a1313567bc7
 progress:
   total_phases: 38
   completed_phases: 28
   total_plans: 754
-  completed_plans: 717
+  completed_plans: 718
   percent: 74
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 96.4 (Bridge launch cutover, TS deletion and live gate) — EXECUTING
-Plan: 10 of 11
+Plan: 11 of 11
 Status: Ready to execute
 Last activity: 2026-12-12 — Phase 96.4 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 74%)
@@ -968,6 +968,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 96.4 P07 | not tracked | 3 tasks | 8 files |
 | Phase 96.4 P08 | not tracked | 3 tasks | 1 files |
 | Phase 96.4 P09 | not tracked | 3 tasks | 1 files |
+| Phase 96.4 P10 | not tracked | 3 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -2293,6 +2294,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 96.4]: 96.4-07: the PHASE_964_ROW census counts any property valued 96.4 (own-line, ?? default, map entry, inline row()) and skips comment lines; no deletion candidates were carried from 96.4-05
 - [Phase 96.4]: 96.4-09: quit gate items 8 and 9 recorded issue (gap 96.4-09-G1, major): the exit drain ends the game, wineserver and helper in 156 ms but the bottle's Wine system processes survive, reaped only by the title's next launch
 - [Phase 96.4]: 96.4-09: item 10 recorded blocked (the Steam wait has no Stop affordance, about 9 s); item 12 pass as observation: SIGKILL leaves the game, wineserver and overlay, ends the helper and reaper
+- [Phase 96.4]: 96.4-10: 56b-1 passes; bottled launch is dead on the Rust build too (gap 96.4-10-G1); PD-02 keep-Game unverified live; STM-04 not flipped
 
 ### Pending Todos
 
@@ -2751,8 +2753,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-12T06:13:45.151Z
-Stopped at: Completed 96.4-09-PLAN.md
+Last session: 2026-12-12T06:44:00.506Z
+Stopped at: Completed 96.4-10-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
