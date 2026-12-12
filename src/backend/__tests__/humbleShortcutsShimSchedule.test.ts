@@ -135,6 +135,8 @@ const LOGIN_SEAM_CALLERS: readonly string[] = [
   'src/backend/sidecar/oauthLoginFlowRegistration.ts',
   'src/backend/storeManagers/gog/user.ts',
   'src/backend/storeManagers/nile/user.ts',
+  // 92-06: the GOG oracle harness drives the TS sign-in through the seam; deleted with `gogOracle/` in 92.1, which drops this entry.
+  'src/backend/testUtils/gogOracle/harness.ts',
   'src/backend/testUtils/testServices.ts'
 ]
 
@@ -159,6 +161,8 @@ const SHORTCUT_RESOLVER_CALLERS: readonly string[] = [
   'src/backend/storeManagers/nile/games.ts',
   'src/backend/storeManagers/sideload/games.ts',
   'src/backend/storeManagers/sideload/library.ts',
+  // 92-11: the GOG install rig resolves shortcuts as the TS install did; deleted with `gogOracle/` in 92.1.
+  'src/backend/testUtils/gogOracle/installRig.ts',
   // 90.2-25: steam/games.ts is deleted; the router is the Steam caller.
   // 90.2-24: the Steam router's addShortcuts/removeShortcuts (the cross-store util, D-04).
   'src/backend/storeManagers/steam/router/steamRouter.ts'
