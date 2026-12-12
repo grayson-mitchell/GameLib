@@ -25,6 +25,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use gamelib_engine::config::{game_settings, SettingsFacts};
+use gamelib_engine::jsutil::js_to_string;
 use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::prepare::wine_path::{get_wine_path, PathVariant};
 use gamelib_launch::runner::call_runner::RunnerHost;
@@ -37,6 +38,7 @@ use serde_json::Value;
 use super::{SaveLocation, SavePorts};
 use crate::ctx::GogCtx;
 use crate::library::gamesdb::get_save_sync_location;
+use crate::library::info_file::read_info_file;
 use crate::library::log;
 use crate::library::reads::{game_info_or_stub, is_native};
 use crate::parse::js;
@@ -529,6 +531,11 @@ pub async fn default_gog_save_paths(
         return Ok(Vec::new());
     };
     let mut locations = locations_of(remote).ok_or_else(|| FAILED.to_string())?;
+    // If no save locations are defined, assume the default.
+    if locations.is_empty() {
+        let windows = install.get("platform").and_then(Json::as_str) == Some("windows");
+        locations.push(default_location(ctx, app_name, windows));
+    }
 
     let native = is_native(ctx, app_name);
     let documents = ports.documents.as_deref();
@@ -582,15 +589,43 @@ pub async fn default_gog_save_paths(
                 without_variables.replacen(matched.as_str(), value.as_deref().unwrap_or(name), 1);
         }
         // Path now contains no more GOG-defined variables, but might still contain Windows (%NAME%) or Unix ($NAME) ones.
-        if !native {
-            return Err(FAILED.to_string());
-        }
+        let absolute = if native {
+            native_path(ctx, app_name, &without_variables, host, ports)
+        } else {
+            // Wine already resolves symlinks and `./..` for us, so no realpath here.
+            ports
+                .wine
+                .wine_path(app_name, &without_variables, host)
+                .await
+                .map_err(|()| FAILED.to_string())?
+        };
         resolved.push(SaveLocation {
             name: location.name.clone(),
-            location: native_path(ctx, app_name, &without_variables, host, ports),
+            location: absolute,
         });
     }
     Ok(resolved)
+}
+
+/// The location of a title whose remote config lists none: Galaxy's own storage folder for the title's client id, read from its
+/// `goggame-<id>.info` (as JavaScript template text, so a title with none gets `undefined`, parity).
+fn default_location(ctx: &GogCtx, app_name: &str, windows: bool) -> SaveLocation {
+    let client_id = read_info_file(ctx, app_name, None)
+        .and_then(|info| info.get("clientId").cloned())
+        .map_or_else(
+            || "undefined".to_string(),
+            |id| js_to_string(&id.to_value()),
+        );
+    SaveLocation {
+        name: "__default".to_string(),
+        location: if windows {
+            format!("%LocalAppData%/GOG.com/Galaxy/Applications/{client_id}/Storage/Shared/Files")
+        } else {
+            format!(
+                "$HOME/Library/Application Support/GOG.com/Galaxy/Applications/{client_id}/Storage"
+            )
+        },
+    }
 }
 
 /// The error line of a title with no remote save locations or no install folder (the TS `logError` of its two values).
@@ -603,4 +638,125 @@ fn missing_line(remote: Option<&Json>, install_path: Option<&str>) -> String {
         "gog_save_location/install_path undefined. gog_save_location =  {locations} install_path =  {}",
         install_path.unwrap_or("undefined")
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn env(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
+        pairs
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn posix_expansion_is_dollar_names_and_a_leading_tilde_only() {
+        let e = env(&[("HOME", "/home/a"), ("X", "x")]);
+        let go = |p: &str| expand_path_variables(p, false, &e, "/home/a");
+        assert_eq!(go("$HOME/s"), "/home/a/s");
+        assert_eq!(go("${HOME}/s"), "/home/a/s");
+        assert_eq!(go("~/s"), "/home/a/s");
+        assert_eq!(go("~"), "/home/a");
+        assert_eq!(go("~user/s"), "~user/s");
+        assert_eq!(go("a/~/s"), "a/~/s");
+        assert_eq!(go("$UNSET/s"), "/s");
+        assert_eq!(go("${UNSET}s"), "s");
+        assert_eq!(go("$1 $ $-"), "$1 $ $-");
+        assert_eq!(go("${HOME"), "${HOME");
+        assert_eq!(go("$X$X"), "xx");
+        // A percent name is not expanded off Windows.
+        assert_eq!(go("%X%"), "%X%");
+    }
+
+    /// T-92-116: no shell runs, so nothing but the four forms is interpreted.
+    #[test]
+    fn expansion_leaves_shell_syntax_literal() {
+        let e = env(&[("HOME", "/home/a")]);
+        for text in [
+            "$(echo hi)/s",
+            "`id`/s",
+            "a;b&c|d>e<f",
+            "$(HOME)",
+            "x\ny",
+            "\"quoted\"",
+        ] {
+            let got = expand_path_variables(text, false, &e, "/home/a");
+            assert_eq!(got, text, "{text}");
+        }
+        let win = env(&[("USERPROFILE", "C:\\u")]);
+        assert_eq!(
+            expand_path_variables(
+                "%USERPROFILE%\\a & echo hi | x ; `id` $(id)",
+                true,
+                &win,
+                "H"
+            ),
+            "C:\\u\\a & echo hi | x ; `id` $(id)"
+        );
+    }
+
+    #[test]
+    fn windows_expansion_is_percent_names_without_regard_to_case() {
+        let e = env(&[("USERPROFILE", "C:\\u"), ("APPDATA", "C:\\u\\r")]);
+        let go = |p: &str| expand_path_variables(p, true, &e, "H");
+        assert_eq!(go("%USERPROFILE%/Saved Games"), "C:\\u/Saved Games");
+        assert_eq!(go("%userprofile%"), "C:\\u");
+        assert_eq!(go("%APPDATA%\\..\\LocalLow"), "C:\\u\\r\\..\\LocalLow");
+        assert_eq!(go("%NOPE%/x"), "%NOPE%/x");
+        assert_eq!(go("100% sure"), "100% sure");
+        assert_eq!(go("%%"), "%%");
+        assert_eq!(go("%APPDATA%%APPDATA%"), "C:\\u\\rC:\\u\\r");
+        // `$HOME` and `~` are Unix forms.
+        assert_eq!(go("$HOME/~"), "$HOME/~");
+    }
+
+    #[test]
+    fn variables_are_the_ascii_word_names_between_question_marks() {
+        let found = |t: &str| -> Vec<(String, String)> { variables_of(t) };
+        assert_eq!(
+            found("<?INSTALL?>/a/<?DOCUMENTS?>"),
+            vec![
+                ("<?INSTALL?>".to_string(), "INSTALL".to_string()),
+                ("<?DOCUMENTS?>".to_string(), "DOCUMENTS".to_string())
+            ]
+        );
+        assert!(found("<??>").is_empty());
+        assert!(found("<?A B?>").is_empty());
+        assert!(found("<?é?>").is_empty());
+        assert_eq!(found("<<?A?>").len(), 1);
+    }
+
+    /// Node's documented `path.win32.normalize` results.
+    #[test]
+    fn win32_normalize_follows_node() {
+        for (input, want) in [
+            ("C:\\temp\\\\foo\\bar\\..\\", "C:\\temp\\foo\\"),
+            ("C:////temp\\\\/\\/\\/foo/bar", "C:\\temp\\foo\\bar"),
+            ("\\\\server\\share\\a\\..\\b", "\\\\server\\share\\b"),
+            ("\\\\server\\share", "\\\\server\\share\\"),
+            ("a/b/../../..", ".."),
+            ("a/b/..", "a"),
+            ("", "."),
+            (".", "."),
+            ("/..", "\\"),
+            ("/a/./b", "\\a\\b"),
+            ("C:", "C:."),
+            ("C:\\a\\..\\..", "C:\\"),
+            ("C:a\\..", "C:."),
+            ("/", "\\"),
+            ("x", "x"),
+        ] {
+            assert_eq!(win32_normalize(input), want, "{input:?}");
+        }
+    }
+
+    #[test]
+    fn a_native_path_is_normalized_as_the_host_does() {
+        assert_eq!(normalize("/a/./b/../c", false), "/a/c");
+        assert_eq!(normalize("", false), ".");
+        assert_eq!(normalize("a\\b/../c", false), "c");
+        assert_eq!(normalize("C:\\a\\.\\b", true), "C:\\a\\b");
+    }
 }
