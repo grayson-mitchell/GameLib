@@ -1791,7 +1791,7 @@ Plans:
   2. Discord rich presence is absent by the recorded operator decision, not by accident: a gate test fails if a Discord client or toggle returns (D-08)
   3. `92.2-HUMAN-UAT.md` (the one operator gate, D-02) is written before any 92 code
 
-**Plans:** 21/26 plans executed (planned 2026-12-11, 14 waves into 15 after the 92-24/92-26 split; chunked, `92-PLAN-OUTLINE.md`; handoff to 92.1/92.2 is written by 92-25)
+**Plans:** 22/26 plans executed (planned 2026-12-11, 14 waves into 15 after the 92-24/92-26 split; chunked, `92-PLAN-OUTLINE.md`; handoff to 92.1/92.2 is written by 92-25)
 
 Plans:
 - [x] 92-01-PLAN.md (the 92.2 gate contract, written before any 92 code)
@@ -1815,6 +1815,7 @@ Plans:
 - [x] 92-19-PLAN.md (Rust GOG library reads: `gog_install_info` runs `gogdl info` once and caches it under a key that no longer holds the branch password, builds and the private branch password as a `Secret`, update checks, the pinned flag, the offline-installer check at the head of `load_local` and the gogdl manifest restore 92-20's boot reuses; `golden/library` replayed at 47 more cases; four named deltas)
 - [x] 92-20-PLAN.md (Rust GOG presence, playtime, achievements and the bounded boot init under the shutdown contract: a 300 s keep-alive stopped by the token that holds a registrant only while its POST runs, a quit-time DELETE answering inside its bound, a queue drain whose lock a dropped future releases, `boot::init` bounded by the token, `gog-boot` and 45 s with the Mac arch sweep behind a probe parameter; `golden/presence_playtime` replayed at 65 and the `init--` cases at 14; six named deltas)
 - [x] 92-21-PLAN.md (Rust GOG install and update: `gog_install` and `gog_update` run gogdl under a per-app abort claim with progress sent as `progressUpdate` and `gogProgress` frames over a resume baseline that survives an abort, the install record written and the installed map refreshed, Windows setup with the withdrawal of a failed one, DLC uninstallers and the `gog-redist` entry; `golden/install` `install--` and `update--` replayed at 25 of 25; nine named deltas, an install in flight shut down inside the exit budget)
+- [x] 92-22-PLAN.md (Rust GOG cloud saves: `gog_default_save_paths` resolves remote-config save templates without a shell (a native path through `$VAR`, `${VAR}`, `%VAR%`, `~` and the real path, a Wine title through `winepath`, a Windows Documents the caller could not read left out) and `gog_sync_saves` runs one gogdl `save-sync` per location and stores the timestamp it printed; `golden/saves` replayed at 61 of 61; six named deltas, the owed quirks fixed after parity: a closed set of four sync directions, no path in a log line, no locations for a native Linux build)
 - [ ] 92-02..92-26 (see `92-PLAN-OUTLINE.md`; 92-24 launch and 92-26 hooks are the split of the original 92-24; 92-25 closes the phase)
 
 ### Phase 92.1: GOG cut-over and TS deletion (INSERTED)
