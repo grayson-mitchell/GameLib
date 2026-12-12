@@ -6,6 +6,7 @@ use crate::job::JobSlot;
 use crate::probe;
 use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SpawnClass {
@@ -124,14 +125,115 @@ pub struct ExitHelperRun {
     pub end: ExitHelperEnd,
 }
 
-/// RED stub: replaced by the real runner in the GREEN commit.
+/// Runs short `SpawnClass::Helper` commands from inside an exit drain, concurrently, and answers
+/// each one's end in input order. This is exit work: it never reads the shutdown token, because its
+/// caller is a drain, which runs after the token is cancelled, and `bound` is that drain's share of
+/// the one exit budget. `ProcSpec` runs through `SpecProcRunner` are refused once the token is
+/// cancelled ("a run asked for after the exit began is not started"), which is why this exists.
+///
+/// The call holds a `gamelib_core::shutdown::global()` registrant named `label` until it returns,
+/// so an overrun is named in `still running at exit deadline`. Each command gets null stdio, its
+/// own process group (unix) or kill-on-close Job (Windows), and a `ChildSet` entry under `label`,
+/// so the exit's children stage and the unix reaper still reach it if the caller is abandoned. A
+/// command still running when the poll deadline passes (`bound` less a grace of `bound / 5`, at
+/// most 200 ms) is ended through `ChildSet::terminate_one` (its whole group, then a kill) and
+/// answered `Overran`; nothing of the call stays registered afterwards.
+///
+/// The commands are the caller's; no shell is run here.
 pub fn run_exit_helpers(
     cmds: Vec<Command>,
     label: &'static str,
-    bound: std::time::Duration,
+    bound: Duration,
 ) -> Vec<ExitHelperRun> {
-    let _ = (cmds, label, bound);
-    Vec::new()
+    use crate::children;
+    // Held for the whole call, first: the drain that is waiting on this call names it if it overruns.
+    let _held = gamelib_core::shutdown::global().register(label);
+    let started = Instant::now();
+    let grace = (bound / 5).min(Duration::from_millis(200));
+    let poll_deadline = started + bound.saturating_sub(grace);
+
+    let mut answers: Vec<Option<ExitHelperRun>> = Vec::with_capacity(cmds.len());
+    // (input index, pid, child) of every command still running.
+    let mut live: Vec<(usize, u32, Child)> = Vec::new();
+    for (index, mut cmd) in cmds.into_iter().enumerate() {
+        cmd.stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            cmd.process_group(0);
+        }
+        match cmd.spawn() {
+            Ok(child) => {
+                let pid = child.id();
+                // `JobSlot` is `()` off Windows (clippy::let_unit_value); the Job is taken before
+                // the child is parked, as in `spawn_helper_with_pipes`.
+                #[allow(clippy::let_unit_value)]
+                let job = job_for(&child);
+                children::global().register_pid(label, pid, job);
+                answers.push(None);
+                live.push((index, pid, child));
+            }
+            Err(err) => {
+                crate::diag::diag(&format!("exit helper '{label}': spawn failed: {err}"));
+                answers.push(Some(ExitHelperRun {
+                    pid: None,
+                    end: ExitHelperEnd::SpawnFailed,
+                }));
+            }
+        }
+    }
+
+    while !live.is_empty() {
+        live.retain_mut(|(index, pid, child)| match child.try_wait() {
+            Ok(Some(status)) => {
+                // Reaped by `try_wait`; the entry goes with it.
+                children::global().unregister(*pid);
+                answers[*index] = Some(ExitHelperRun {
+                    pid: Some(*pid),
+                    end: ExitHelperEnd::Exited(status.code()),
+                });
+                false
+            }
+            Ok(None) => true,
+            Err(err) => {
+                crate::diag::diag(&format!("exit helper '{label}': try_wait failed: {err}"));
+                true
+            }
+        });
+        if live.is_empty() || Instant::now() >= poll_deadline {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+
+    for (index, pid, mut child) in live {
+        children::global().terminate_one(pid, grace);
+        // The group is gone; reap the leader. A leader that is somehow still there gets one direct
+        // kill (not a signal sent by pid) so the wait below cannot outlast the bound.
+        if !matches!(child.try_wait(), Ok(Some(_))) {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        // `terminate_one` answered false if something else already took the entry; either way the
+        // pid must not stay registered.
+        children::global().unregister(pid);
+        answers[index] = Some(ExitHelperRun {
+            pid: Some(pid),
+            end: ExitHelperEnd::Overran,
+        });
+    }
+
+    answers
+        .into_iter()
+        .map(|a| {
+            a.unwrap_or(ExitHelperRun {
+                pid: None,
+                end: ExitHelperEnd::SpawnFailed,
+            })
+        })
+        .collect()
 }
 
 /// Spawns `cmd` as a `SpawnClass::Game`: the user's process, which outlives GameLib.
@@ -330,7 +432,6 @@ impl GameHandle {
         }
         #[cfg(windows)]
         {
-            use std::time::{Duration, Instant};
             if !self.group_alive() {
                 return crate::kill_tree::KillOutcome::Gone;
             }
