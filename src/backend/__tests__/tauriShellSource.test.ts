@@ -6050,7 +6050,7 @@ describe('Phase 80 plan 21: steampoll lifecycle wiring', () => {
     ).toHaveLength(1)
   })
 
-  test('handle_exit drains the bridged sessions inside the bound it is handed, spawning nothing, and names them when they overrun (Phase 96.2, 96.2-13, D-07)', () => {
+  test('handle_exit drains the bridged sessions inside the bound it is handed, spawns only through the quit port, and names them when they overrun (Phase 96.2, 96.2-13, D-07; 96.4 D-964-07)', () => {
     const body = readTopLevelFnBody(loadMainRsCode(), 'handle_exit', 5)
     const drain = body.indexOf('"steambridge"')
     const call = body.indexOf('steambridge_exit_drain(bound)')
@@ -6063,14 +6063,29 @@ describe('Phase 80 plan 21: steampoll lifecycle wiring', () => {
     expect(body.slice(call, body.indexOf('}),', call))).toContain(
       'hold_exit_drain_open()'
     )
-    // The drain runs after the app-wide token is cancelled, so nothing in it may start anything: a spawn would never run
-    // (RESEARCH Pitfall 1), and a wait of its own would spend the budget the other drains share.
+    // The drain runs after the app-wide token is cancelled, so nothing in its own body may start anything: a `ProcSpec`
+    // spawn would never run (RESEARCH Pitfall 1), and a wait of its own would spend the budget the other drains share.
+    // The quit's `wineserver -k` is run by the session context's quit port, not by this body (D-964-07).
     const dispatch = readTauriShellProductionFile('steambridge_dispatch.rs')
     const exit = readTopLevelFnBody(dispatch, 'steambridge_exit_drain', 3)
     expect(exit).toContain('session::stop::exit_stop(')
     expect(exit).not.toMatch(
       /spawn|Command|sleep|recv_timeout|join\(|wait|engine|\bop\(|stop_session|ctx\.(bottle|helper)/
     )
+    // The one place the quit spawns is that port, and only through the exit run: `ProcSpec` is refused once the token
+    // is cancelled, and a bare child spawn would be neither registered nor bounded (T-96.4-46).
+    const implStart = dispatch.indexOf(
+      'impl gamelib_steambridge::session::ports::QuitWineserver for ShellQuitWineserver'
+    )
+    expect(implStart).toBeGreaterThan(-1)
+    const implEnd = dispatch.indexOf('\n}\n', implStart)
+    expect(implEnd).toBeGreaterThan(implStart)
+    const port = dispatch.slice(implStart, implEnd)
+    expect(port).toContain('run_exit_helpers(')
+    expect(port).not.toMatch(
+      /ProcSpec|spawn_helper\(|\.spawn\(\)|engine_dispatch/
+    )
+    expect(dispatch).toContain('.with_quit_wineserver(')
   })
 
   test('the sidecar EOF hook stops the bridge helpers only and never ends a running bridged session (Phase 96.2, 96.2-13, Q5)', () => {

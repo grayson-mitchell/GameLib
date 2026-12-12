@@ -1021,10 +1021,12 @@ fn handle_exit(
                 }
             }),
         ),
-        // Phase 96.2 (96.2-13, D-07, SC3, T-96.2-28/29): a quit stops every running bridged game with it. The drain ends the
-        // sessions and signals only the stamped pids they recorded (the wine launcher, the wineserver, the game's
-        // processes), in one concurrent pass inside the bound, and spawns nothing (the token is already cancelled). An
-        // overrun holds the drain open so the deadline line names `steambridge`.
+        // Phase 96.2 (96.2-13, D-07, SC3, T-96.2-28/29; 96.4 D-964-07): a quit stops every running bridged game with it.
+        // The drain ends the sessions, runs `wineserver -k` in each bridged session's own per-game bottle through
+        // `gamelib-proc`'s exit run (never the shared `GameLibSteam` bottle), then signals the stamped pids the sessions
+        // recorded (the wine launcher, the wineserver, the game's processes), all inside the bound. The drain closure
+        // starts nothing itself (the token is already cancelled; the one spawn is the quit port's exit run). An overrun
+        // holds the drain open so the deadline line names `steambridge`.
         (
             "steambridge",
             Box::new(|bound| {
