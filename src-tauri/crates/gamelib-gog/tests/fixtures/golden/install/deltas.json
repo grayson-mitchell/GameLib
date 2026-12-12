@@ -1,1 +1,3 @@
-{}
+{
+  "gog-required-redist-sorted-scan": "The TS read the gogdl manifests folder with `readdir` and merged each game's dependencies into the list in the order the OS returned the names, which differs between ext4, APFS and NTFS and which no recording can pin: `getRequiredRedistList` answered the same dependencies in a different order on each system. Rust sorts the names (by bytes) before it reads them, so the list is the same everywhere. D-13 fix as you go. No recorded case lists two manifests, so none differs; for the manifests `b` (dependencies X, Y) and `a` (redist Y, Z) the TS answered [ISI, X, Y, Z] or [ISI, Y, Z, X] depending on the system, and Rust always answers [ISI, Y, Z, X] (setup_required_redist_list_is_sorted_deduplicated_and_skips_what_does_not_parse)."
+}
