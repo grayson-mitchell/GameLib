@@ -39,7 +39,8 @@ const LIBRARY_READS_FLOOR: usize = 47;
 /// done.
 const PENDING_DELTAS: &[(&str, &str)] = &[];
 
-/// The deltas `golden/library/deltas.json` names; the file holds exactly these (92-18's four, and 92-19's).
+/// The deltas `golden/library/deltas.json` names; the file holds exactly these (92-18's four, 92-19's, and the two 92-20 adds in
+/// `golden_library_init.rs`, which this pin of the whole set must list).
 const DELTAS: &[&str] = &[
     "gog-gamesdb-404-keeps-cached-entry",
     "gog-install-and-game-info-reads-a-copy",
@@ -48,6 +49,8 @@ const DELTAS: &[&str] = &[
     "gog-library-log-no-response-body",
     "gog-library-reconciles-install-state-and-marks-missing-folder",
     "gog-linux-update-unknown-is-not-an-update",
+    "gog-manifest-restore-parse-failure-logs-length-only",
+    "gog-redist-check-parse-failure-logs-length-only",
     "gog-update-cdn-failure-logs-the-axios-category",
 ];
 
