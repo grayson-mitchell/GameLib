@@ -167,7 +167,16 @@ const DELETED_ORACLE_RUNNERS: readonly string[] = [
   'src/backend/testUtils/steamBridgeOracle/sessionRig.ts',
   'src/backend/testUtils/steamBridgeOracle/launchRig.ts',
   'src/backend/testUtils/steamBridgeOracle/bottleRig.ts',
-  'src/backend/testUtils/steamBridgeOracle/helperRig.ts'
+  'src/backend/testUtils/steamBridgeOracle/helperRig.ts',
+  // 96.4-07 (D-964-03): the four RETIRED 96 shells. No TS was left to record (96-17, 96-21, 96-24 deleted the helper TS);
+  // they only kept a MANIFEST in step with a case list, which the Rust loader (tests/common/mod.rs) already enforces.
+  // Their helper_protocol, helper_ready, helper_spawn and other_session goldens stay KEPT and replay in
+  // golden_helper_protocol.rs, golden_helper_ready.rs, golden_helper_spawn.rs and golden_other_session.rs. BottledFacts,
+  // harness.ts and the verdict, walk, originals and install-root oracles stay (97).
+  'src/backend/__tests__/oracle/steamBridgeHelperProtocol.oracle.test.ts',
+  'src/backend/__tests__/oracle/steamBridgeHelperReady.oracle.test.ts',
+  'src/backend/__tests__/oracle/steamBridgeHelperSpawn.oracle.test.ts',
+  'src/backend/__tests__/oracle/steamBridgeOtherSession.oracle.test.ts'
 ]
 
 const DELETED: readonly string[] = [
