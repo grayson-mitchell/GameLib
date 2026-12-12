@@ -198,6 +198,38 @@ export function startLegendaryCleanup(deps: RustInvokeDeps): void {
   })
 }
 
+/** What a `clearCache` call may be asked to spare. */
+interface ClearCacheOptions {
+  /**
+   * The sign-outs set this (debug/signed-out-installed-games-hidden): the GOG and Amazon library caches are emptied as
+   * always (so a refresh that began before the sign-out still sees the clear, and every game the account owned but did
+   * not install goes), then the INSTALLED games' entries are written back. An installed game needs no account to launch,
+   * and the library list is where its title and art live, so a sign-out that emptied it left nothing to show. Nothing
+   * else a sign-out clears is spared. Epic's list is Rust's and keeps the same entries in `auth/logout.rs`.
+   */
+  keepInstalled?: boolean
+}
+
+/**
+ * The GOG library entries whose game is installed. The cache keeps no install data of its own (the renderer overlays it
+ * from the installed-games store), so the installed-games store names them.
+ */
+function installedGogLibrary(gog: ClearCacheDeps['stores']['gog']) {
+  const installed = new Set(
+    gog.installedGamesStore.get('installed', []).map((game) => game.appName)
+  )
+  return gog.libraryStore
+    .get('games', [])
+    .filter((game) => installed.has(game.app_name))
+}
+
+/** The Amazon library entries marked installed: nile keeps `is_installed` in step with `installed.json` in the list itself. */
+function installedNileLibrary(nile: ClearCacheDeps['stores']['nile']) {
+  return nile.libraryStore
+    .get('library', [])
+    .filter((game) => game.is_installed)
+}
+
 /**
  * Empties the cache families the library names (all of them when it is left out). The wiki and Epic clears are Rust's, so they
  * are started here and the answer is a promise that settles once every one of them has settled. It never rejects: each clear
@@ -206,7 +238,8 @@ export function startLegendaryCleanup(deps: RustInvokeDeps): void {
  */
 function clearCache(
   deps: ClearCacheDeps,
-  library?: 'gog' | 'legendary' | 'nile'
+  library?: 'gog' | 'legendary' | 'nile',
+  options: ClearCacheOptions = {}
 ): Promise<void> {
   const { gog, nile } = deps.stores
   const rustClears: Promise<void>[] = []
@@ -222,8 +255,12 @@ function clearCache(
     )
   )
   if (isStore(library, 'gog') || !library) {
+    // Read what survives BEFORE the clear, then write it back AFTER it: clear() is what moves the clear generation a
+    // refresh pass that began earlier checks before it commits, so it must still run.
+    const keptGog = options.keepInstalled ? installedGogLibrary(gog) : []
     gog.apiInfoCache.clear()
     gog.libraryStore.clear()
+    if (keptGog.length > 0) gog.libraryStore.set('games', keptGog)
     gog.installInfoStore.clear()
     gog.achievementStore.clear()
   }
@@ -242,8 +279,10 @@ function clearCache(
     )
   }
   if (isStore(library, 'nile') || !library) {
+    const keptNile = options.keepInstalled ? installedNileLibrary(nile) : []
     nile.installStore.clear()
     nile.libraryStore.clear()
+    if (keptNile.length > 0) nile.libraryStore.set('library', keptNile)
   }
   return Promise.all(rustClears).then(() => undefined)
 }

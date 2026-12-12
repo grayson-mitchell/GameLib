@@ -312,6 +312,39 @@ describe('debug/gog-spawn-reduction fix 2 -- credentials threaded through getGal
   })
 })
 
+describe('debug/signed-out-installed-games-hidden -- a signed-out refresh still loads the installed overlay', () => {
+  let manager: GOGLibraryManager
+
+  beforeEach(() => {
+    manager = new GOGLibraryManager(makeDeps())
+    mockIsOnline.mockReturnValue(true)
+    mockIsLoggedIn.mockReturnValue(false)
+    mockInstalledGamesStoreGet.mockReturnValue([
+      { appName: 'kept', install_path: '/games/kept' }
+    ])
+    mockLibraryStoreGet.mockReturnValue([
+      { app_name: 'kept', title: 'Kept', is_installed: false, install: {} }
+    ])
+  })
+
+  it('refresh() while signed out fetches nothing from GOG but reads the installed-games store, so the kept entry reads as installed', async () => {
+    await manager.refresh()
+
+    expect(mockGetCredentials).not.toHaveBeenCalled()
+    expect(mockInstalledGamesStoreGet).toHaveBeenCalledWith('installed', [])
+    expect(manager.getGameInfo('kept')).toEqual(
+      expect.objectContaining({
+        app_name: 'kept',
+        is_installed: true,
+        install: expect.objectContaining({ install_path: '/games/kept' })
+      })
+    )
+    expect(manager.getListOfGames()).toEqual([
+      expect.objectContaining({ app_name: 'kept', is_installed: true })
+    ])
+  })
+})
+
 describe('debug/gog-spawn-reduction fix 4 -- getInstallInfo() login gate is isLoggedIn(), not getCredentials()', () => {
   let manager: GOGLibraryManager
 
@@ -1101,6 +1134,34 @@ describe('a cache clear during an in-flight refresh (version-change-clear-races-
     await manager.refresh()
 
     expect(storedGameNames() ?? []).toEqual([])
+    expect(
+      Object.keys(storedApiInfo.store).filter((key) => key.startsWith('gog_'))
+    ).toEqual([])
+    expect(gettingLibraryCount()).toBe(1)
+  })
+
+  it('a sign-out that keeps the installed games during the refresh still writes no library back, and the kept entry survives the pass (debug/signed-out-installed-games-hidden)', async () => {
+    seedFromFirstPass(GAME_IDS)
+    galaxy(GAME_IDS)
+    jest.spyOn(manager, 'gogToUnifiedInfo').mockImplementation((async (data: {
+      id?: string | number
+    }) => {
+      // `clearCache(deps, 'gog', { keepInstalled: true })`: read the installed entries, clear (the generation a
+      // pass checks moves), then write the installed entries back.
+      const kept = libraryStore
+        .get('games', [])
+        .filter((game) => game.app_name === '1')
+      clearGogCaches()
+      libraryStore.set('games', kept)
+      mockIsLoggedIn.mockReturnValue(false)
+      return unifiedFor(data)
+    }) as never)
+
+    await manager.refresh()
+
+    // The in-flight pass dropped its batch (the clear moved the generation) and the restarted pass is signed
+    // out, so the only library on disk is what the sign-out wrote back.
+    expect(storedGameNames()).toEqual(['1'])
     expect(
       Object.keys(storedApiInfo.store).filter((key) => key.startsWith('gog_'))
     ).toEqual([])

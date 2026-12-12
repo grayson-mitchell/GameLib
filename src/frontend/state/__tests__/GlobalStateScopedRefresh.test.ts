@@ -135,6 +135,38 @@ describe('logout actions - never reload the window (debug/login-logout-wipes-lib
     }
   )
 
+  // debug/signed-out-installed-games-hidden: the real actions against the real library state. Installed
+  // games need no account, so signing out of a store keeps them and drops only the owned-but-not-installed
+  // rest, for every store (Steam always did).
+  it.each([
+    ['epic', () => useAuthState.getState().epicLogout()],
+    ['gog', () => useAuthState.getState().gogLogout()],
+    ['amazon', () => useAuthState.getState().amazonLogout()],
+    ['steam', () => useAuthState.getState().steamLogout()]
+  ] as [LogoutKey, () => Promise<void>][])(
+    '%sLogout keeps the installed games of its own store and only those',
+    async (key, logout) => {
+      const installed = (name: string, runner: GameInfo['runner']) =>
+        ({ ...game(name, runner), is_installed: true }) as GameInfo
+      const [, arrayKey] = OWN[key]
+      useLibraryState.setState({
+        epicLibrary: [
+          game('e-own', 'legendary'),
+          installed('e-inst', 'legendary')
+        ],
+        gogLibrary: [game('g-own', 'gog'), installed('g-inst', 'gog')],
+        amazonLibrary: [game('a-own', 'nile'), installed('a-inst', 'nile')],
+        steamLibrary: [game('s-own', 'steam'), installed('s-inst', 'steam')]
+      })
+      await logout()
+      const state = useLibraryState.getState()
+      expect(state[arrayKey].map((g) => g.app_name)).toEqual([`${key[0]}-inst`])
+      for (const [other, [, otherKey]] of Object.entries(OWN)) {
+        if (other !== key) expect(state[otherKey]).toHaveLength(2)
+      }
+    }
+  )
+
   it('self-test: the gate CONVICTS a logout that reintroduces window.location.reload() (the hand RED-proof mutation)', async () => {
     const reloading = async () => {
       useLibraryState.getState().resetRunnerLibrary('gog')

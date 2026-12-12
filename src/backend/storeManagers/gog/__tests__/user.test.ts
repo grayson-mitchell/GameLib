@@ -58,6 +58,7 @@ jest.mock('backend/utils', () => ({
 }))
 
 import axios from 'axios'
+import { clearCache } from 'backend/utils'
 import { logError, logWarning } from 'backend/logger'
 import { GOGUser, type GOGUserDeps, type GOGLoginSeamDeps } from '../user'
 import type { ClearCacheDeps } from 'backend/utils'
@@ -402,6 +403,17 @@ describe('debug/gog-spawn-reduction fix 1 -- GOGUser.getCredentials(deps) TTL ca
 
     expect(afterLogout?.access_token).toBe('post-logout-token')
     expect(mockRunRunnerCommand).toHaveBeenCalledTimes(2)
+  })
+
+  // debug/signed-out-installed-games-hidden: the installed games need no account, so the sign-out's cache
+  // clear writes their library entries back (`clearCache`'s `keepInstalled`, covered in clearCacheKeepInstalled.test.ts).
+  it('logout() clears the GOG caches asking to keep the installed games', () => {
+    GOGUser.logout(deps)
+
+    expect(clearCache).toHaveBeenCalledTimes(1)
+    expect(clearCache).toHaveBeenCalledWith(deps, 'gog', {
+      keepInstalled: true
+    })
   })
 })
 

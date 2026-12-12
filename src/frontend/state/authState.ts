@@ -373,7 +373,8 @@ const useAuthStateRaw = create<AuthState>()(
         // deliberately NOT swallowed (Runner's logout guard surfaces it).
         try {
           await window.api.logoutLegendary().finally(() => {
-            useLibraryState.getState().resetRunnerLibrary('legendary')
+            // Installed games stay listed signed out (debug/signed-out-installed-games-hidden).
+            useLibraryState.getState().keepInstalledRunnerLibrary('legendary')
             set({ epicUsername: null })
           })
           console.log('Logging out from epic')
@@ -398,7 +399,8 @@ const useAuthStateRaw = create<AuthState>()(
 
       gogLogout: async () => {
         window.api.logoutGOG()
-        useLibraryState.getState().resetRunnerLibrary('gog')
+        // Installed games stay listed signed out (debug/signed-out-installed-games-hidden).
+        useLibraryState.getState().keepInstalledRunnerLibrary('gog')
         set({ gogUsername: null })
         console.log('Logging out from gog')
       },
@@ -422,7 +424,8 @@ const useAuthStateRaw = create<AuthState>()(
 
       amazonLogout: async () => {
         await window.api.logoutAmazon()
-        useLibraryState.getState().resetRunnerLibrary('nile')
+        // Installed games stay listed signed out (debug/signed-out-installed-games-hidden).
+        useLibraryState.getState().keepInstalledRunnerLibrary('nile')
         set({ amazonUserId: null, amazonUsername: null })
         console.log('Logging out from amazon')
       },

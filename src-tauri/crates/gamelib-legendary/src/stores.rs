@@ -75,6 +75,59 @@ pub fn clear(ctx: &LegendaryCtx, params: CacheParams) -> Result<(), StoreUnavail
     open(ctx, params)?.clear().map_err(|_| StoreUnavailable)
 }
 
+/// The library entries of the titles that are installed now (debug/signed-out-installed-games-hidden). `installed_games`
+/// (`installed.json`, kept fresh by the watcher) is what says a title is installed; the persisted list only lags it, because
+/// it is written at a refresh. So an entry is kept when its app name is in `installed_games`, and the in-memory entry (the
+/// current one) stands in for the stored one when the library has loaded it. A title with neither entry has nothing to show
+/// and is left out.
+fn installed_library_entries(ctx: &LegendaryCtx) -> Vec<Json> {
+    let stored = get_library(ctx);
+    let state = ctx.library();
+    state
+        .installed_games
+        .keys()
+        .filter_map(|app_name| {
+            state.library.get(app_name).cloned().or_else(|| {
+                stored
+                    .iter()
+                    .find(|game| {
+                        matches!(game, Json::Obj(fields)
+                            if matches!(fields.get("app_name"), Some(Json::Str(name)) if name == app_name))
+                    })
+                    .cloned()
+            })
+        })
+        .collect()
+}
+
+/// `libraryStore.clear()` for a sign-out, then the INSTALLED titles' entries written back (debug/signed-out-installed-games-hidden).
+/// An installed game needs no account to launch and this list is where its title and art live, so a sign-out that emptied the
+/// list left the library nothing to show. The clear still runs first and whole, and every other cache a sign-out empties stays
+/// empty. `Err` is the clear failing (the list may remain), which the caller treats as a sign-out that did not hold; a
+/// write-back that fails after a held clear is [`LibraryKept::WriteBackFailed`] (the list is empty, as before this change).
+pub fn clear_library_keeping_installed(
+    ctx: &LegendaryCtx,
+) -> Result<LibraryKept, StoreUnavailable> {
+    let kept = installed_library_entries(ctx);
+    clear(ctx, LIBRARY)?;
+    if kept.is_empty() {
+        return Ok(LibraryKept::Written);
+    }
+    Ok(match set_library(ctx, kept) {
+        Ok(()) => LibraryKept::Written,
+        Err(_) => LibraryKept::WriteBackFailed,
+    })
+}
+
+/// How [`clear_library_keeping_installed`] ended once the clear held.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LibraryKept {
+    /// The installed titles' entries are in the list (or there were none to write).
+    Written,
+    /// The list was cleared but the installed entries could not be written back: the library has none until the next sign-in.
+    WriteBackFailed,
+}
+
 /// `installStore.get(appName)`: the cached entry, read as `CacheStore.get` reads it. An entry older than six hours
 /// is deleted (both its keys) and reads as absent. `None` too when the store cannot be opened.
 pub fn get_install_info(ctx: &LegendaryCtx, app_name: &str) -> Option<Json> {

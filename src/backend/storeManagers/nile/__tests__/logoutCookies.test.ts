@@ -133,7 +133,9 @@ describe('NileUser.logout(clearDeps) credential cleanup runs first and unconditi
     await expect(NileUser.logout(clearDeps)).resolves.toBeUndefined()
 
     expect(mockConfigStoreDelete).toHaveBeenCalledWith('userData')
-    expect(mockClearCache).toHaveBeenCalledWith(clearDeps, 'nile')
+    expect(mockClearCache).toHaveBeenCalledWith(clearDeps, 'nile', {
+      keepInstalled: true
+    })
   })
 
   it('clears credentials even when the cookie seam clearCookies() rejects', async () => {
@@ -147,7 +149,9 @@ describe('NileUser.logout(clearDeps) credential cleanup runs first and unconditi
     await expect(NileUser.logout(clearDeps)).resolves.toBeUndefined()
 
     expect(mockConfigStoreDelete).toHaveBeenCalledWith('userData')
-    expect(mockClearCache).toHaveBeenCalledWith(clearDeps, 'nile')
+    expect(mockClearCache).toHaveBeenCalledWith(clearDeps, 'nile', {
+      keepInstalled: true
+    })
   })
 
   it('never rejects -- a cookie-side failure must never surface as a rejected logout() promise', async () => {
@@ -182,7 +186,9 @@ describe('NileUser.logout(clearDeps) credential cleanup runs first and unconditi
     await expect(NileUser.logout(clearDeps)).resolves.toBeUndefined()
 
     expect(mockConfigStoreDelete).toHaveBeenCalledWith('userData')
-    expect(mockClearCache).toHaveBeenCalledWith(clearDeps, 'nile')
+    expect(mockClearCache).toHaveBeenCalledWith(clearDeps, 'nile', {
+      keepInstalled: true
+    })
     expect(seam.clearCookies).toHaveBeenCalled()
   })
 })

@@ -818,3 +818,123 @@ async fn cancelled_mid_wipe_closes_the_window_cleans_up_and_releases_within_the_
     let argv: Vec<&Value> = started_runs.iter().map(|c| &c["commandParts"]).collect();
     assert_eq!(argv, [&json!(["auth", "--delete"]), &json!(["cleanup"])]);
 }
+
+// ---------------------------------------------------------------------------------------------------------
+// debug/signed-out-installed-games-hidden: a sign-out keeps the installed titles' library entries
+// ---------------------------------------------------------------------------------------------------------
+
+/// A library entry as a refresh stores it, with the two fields this test cares about.
+fn stored_entry(app_name: &str, is_installed: bool) -> Json {
+    Json::from(json!({
+        "app_name": app_name,
+        "title": format!("Title of {app_name}"),
+        "runner": "legendary",
+        "is_installed": is_installed,
+    }))
+}
+
+fn app_name_of(entry: &Json) -> String {
+    match entry {
+        Json::Obj(fields) => match fields.get("app_name") {
+            Some(Json::Str(name)) => name.clone(),
+            _ => panic!("a library entry without an app_name"),
+        },
+        _ => panic!("a library entry that is not an object"),
+    }
+}
+
+async fn clean_logout_rig() -> Rig {
+    let golden = cases()
+        .into_iter()
+        .find(|(id, _)| id == TRACER)
+        .expect("the tracer case")
+        .1;
+    let input = &golden["input"];
+    build_rig(
+        golden["platform"].as_str().unwrap(),
+        input["userAgentFallback"].as_str().unwrap(),
+        runner_script(input),
+        &input["seam"],
+        None,
+    )
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_sign_out_keeps_the_library_entries_of_the_installed_titles_and_only_those() {
+    let rig = clean_logout_rig().await;
+    // The persisted list a refresh wrote: two owned titles and two installed ones; one of the installed ones
+    // is stored as not installed (the list lags the live install state, written only at a refresh).
+    gamelib_legendary::stores::set_library(
+        &rig.ctx,
+        vec![
+            stored_entry("owned-a", false),
+            stored_entry("installed-a", true),
+            stored_entry("owned-b", false),
+            stored_entry("installed-lagging", false),
+        ],
+    )
+    .unwrap();
+    {
+        let mut state = rig.ctx.library();
+        for name in ["installed-a", "installed-lagging"] {
+            state.installed_games.insert(
+                name.to_string(),
+                Json::from(json!({ "install_path": "/g" })),
+            );
+        }
+        // The loaded entry is the current one and stands in for the stored one.
+        state
+            .library
+            .insert("installed-a".to_string(), stored_entry("installed-a", true));
+    }
+
+    let (result, cleanup) = logout_tracked(&rig.ctx, &host()).await;
+    cleanup.await.unwrap();
+    result.expect("a clean sign-out");
+
+    let kept: Vec<String> = gamelib_legendary::stores::get_library(&rig.ctx)
+        .iter()
+        .map(app_name_of)
+        .collect();
+    assert_eq!(kept, ["installed-a", "installed-lagging"]);
+    // The account and every other cache are gone as before: the library list is the only entry left.
+    let (user_info, expired, entries) = leftovers(&rig.ctx);
+    assert!(!user_info && !expired, "the account must be gone");
+    assert_eq!(entries, 1, "only the library list may hold an entry");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_sign_out_with_no_installed_title_leaves_the_library_list_empty() {
+    let rig = clean_logout_rig().await;
+    gamelib_legendary::stores::set_library(
+        &rig.ctx,
+        vec![
+            stored_entry("owned-a", false),
+            stored_entry("owned-b", false),
+        ],
+    )
+    .unwrap();
+
+    let (result, cleanup) = logout_tracked(&rig.ctx, &host()).await;
+    cleanup.await.unwrap();
+    result.expect("a clean sign-out");
+
+    assert!(gamelib_legendary::stores::get_library(&rig.ctx).is_empty());
+    assert_eq!(leftovers(&rig.ctx), (false, false, 0));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_installed_title_with_no_entry_anywhere_is_left_out_not_invented() {
+    let rig = clean_logout_rig().await;
+    gamelib_legendary::stores::set_library(&rig.ctx, vec![stored_entry("owned-a", false)]).unwrap();
+    rig.ctx.library().installed_games.insert(
+        "installed-without-entry".to_string(),
+        Json::from(json!({ "install_path": "/g" })),
+    );
+
+    let (result, cleanup) = logout_tracked(&rig.ctx, &host()).await;
+    cleanup.await.unwrap();
+    result.expect("a clean sign-out");
+
+    assert!(gamelib_legendary::stores::get_library(&rig.ctx).is_empty());
+}

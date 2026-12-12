@@ -409,7 +409,8 @@ export class GOGUser {
   public static async logout(
     deps: GOGUserDeps & ClearCacheDeps & SignInNoteDeps & GOGLoginSeamDeps
   ) {
-    void clearCache(deps, 'gog')
+    // The installed games' library entries stay (debug/signed-out-installed-games-hidden).
+    void clearCache(deps, 'gog', { keepInstalled: true })
     deps.stores.gog.configStore.clear()
     const { gogdlAuthConfig } = deriveGogPaths(deps.paths)
     if (existsSync(gogdlAuthConfig)) {

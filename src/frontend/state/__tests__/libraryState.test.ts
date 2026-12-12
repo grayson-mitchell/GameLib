@@ -60,6 +60,45 @@ describe('libraryState reverse-bridge actions', () => {
     s.setRefreshing(true)
     expect(useLibraryState.getState().refreshing).toBe(true)
   })
+
+  // debug/signed-out-installed-games-hidden: a sign-out keeps what needs no account.
+  it.each([
+    ['legendary', 'epicLibrary'],
+    ['gog', 'gogLibrary'],
+    ['nile', 'amazonLibrary']
+  ] as const)(
+    "keepInstalledRunnerLibrary(%s) keeps that runner's installed games, drops the rest, and touches no other runner",
+    (runner, key) => {
+      const g = (n: string, installed: boolean) =>
+        ({ app_name: n, is_installed: installed }) as GameInfo
+      useLibraryState.setState({
+        epicLibrary: [g('e-own', false), g('e-inst', true)],
+        gogLibrary: [g('g-own', false), g('g-inst', true)],
+        amazonLibrary: [g('a-own', false), g('a-inst', true)],
+        steamLibrary: [g('s-own', false), g('s-inst', true)]
+      })
+      useLibraryState.getState().keepInstalledRunnerLibrary(runner)
+      const state = useLibraryState.getState()
+      expect(state[key].map((game) => game.app_name)).toEqual([
+        `${key[0]}-inst`
+      ])
+      for (const other of [
+        'epicLibrary',
+        'gogLibrary',
+        'amazonLibrary',
+        'steamLibrary'
+      ] as const) {
+        if (other !== key) expect(state[other]).toHaveLength(2)
+      }
+    }
+  )
+
+  it('keepInstalledRunnerLibrary on a runner with no library array (sideload) changes nothing', () => {
+    const g = (n: string) => ({ app_name: n, is_installed: false }) as GameInfo
+    useLibraryState.setState({ epicLibrary: [g('e')] })
+    useLibraryState.getState().keepInstalledRunnerLibrary('sideload')
+    expect(useLibraryState.getState().epicLibrary).toHaveLength(1)
+  })
 })
 
 describe('libraryState collections', () => {

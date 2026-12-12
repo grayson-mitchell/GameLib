@@ -596,6 +596,11 @@ export default class GOGLibraryManager implements LibraryManager {
 
   private async refreshPass(): Promise<ExecResult | typeof CACHES_CLEARED> {
     if (!GOGUser.isLoggedIn(this.deps)) {
+      // Signed out, the library cache still lists the installed games a sign-out kept
+      // (debug/signed-out-installed-games-hidden). Their install records need no account, so load the
+      // overlay `getInstallAndGameInfo` and `getListOfGames` put on those entries; without it a restart
+      // while signed out would show them as not installed.
+      this.refreshInstalled()
       return this.defaultExecResult
     }
     this.refreshInstalled()

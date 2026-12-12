@@ -65,6 +65,13 @@ export interface LibraryState {
   setSteamMetadataSyncing: (syncing: boolean) => void
   setSteamSyncStatus: (status: SteamSyncStatus) => void
   resetRunnerLibrary: (runner: Runner) => void
+  /**
+   * debug/signed-out-installed-games-hidden: a sign-out's counterpart of `resetRunnerLibrary`. Empties the
+   * runner's array of everything but its installed games, which need no account (the Steam sign-out
+   * already does this inline). The backend keeps the same entries in the persisted cache the array
+   * follows, so the two agree.
+   */
+  keepInstalledRunnerLibrary: (runner: Runner) => void
   setRefreshing: (value: boolean) => void
 
   epicLibrary: GameInfo[]
@@ -213,6 +220,19 @@ const loadSteamLibrary = (
 const loadSideloadedLibrary = (
   overrides: Record<string, GameOverride> = currentOverrides()
 ): GameInfo[] => applyGameOverrides(sideloadLibrary.get('games', []), overrides)
+
+/** The library array each store-backed runner owns. A runner with no entry has no array to reset. */
+const RUNNER_LIBRARY_KEY: Partial<
+  Record<
+    Runner,
+    'epicLibrary' | 'gogLibrary' | 'amazonLibrary' | 'steamLibrary'
+  >
+> = {
+  legendary: 'epicLibrary',
+  gog: 'gogLibrary',
+  nile: 'amazonLibrary',
+  steam: 'steamLibrary'
+}
 
 /** Upserts a batch: one copy, O(n + k) via an index map. */
 const upsertManyByAppName = (
@@ -540,20 +560,14 @@ const useLibraryStateRaw = create<LibraryState>()(
       setSteamSyncStatus: (status) => set({ steamSyncStatus: status }),
 
       resetRunnerLibrary: (runner) => {
-        const key = (
-          {
-            legendary: 'epicLibrary',
-            gog: 'gogLibrary',
-            nile: 'amazonLibrary',
-            steam: 'steamLibrary'
-          } as Partial<
-            Record<
-              Runner,
-              'epicLibrary' | 'gogLibrary' | 'amazonLibrary' | 'steamLibrary'
-            >
-          >
-        )[runner]
+        const key = RUNNER_LIBRARY_KEY[runner]
         if (key) set({ [key]: [] })
+      },
+      keepInstalledRunnerLibrary: (runner) => {
+        const key = RUNNER_LIBRARY_KEY[runner]
+        if (!key) return
+        const installed = get()[key].filter((game) => game.is_installed)
+        set({ [key]: installed })
       },
       setRefreshing: (value) => set({ refreshing: value }),
 

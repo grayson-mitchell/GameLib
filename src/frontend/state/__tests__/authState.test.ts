@@ -344,6 +344,9 @@ describe('authState login/logout actions', () => {
       resetRunnerLibrary: (r) => {
         libraryCalls.push(['reset', r])
       },
+      keepInstalledRunnerLibrary: (r) => {
+        libraryCalls.push(['keepInstalled', r])
+      },
       setRefreshing: (v) => {
         libraryCalls.push(['refreshing', v])
       }
@@ -392,13 +395,13 @@ describe('authState login/logout actions', () => {
     expect(libraryCalls).toEqual([])
   })
 
-  it('epicLogout toggles refreshing around the call and clears identity', async () => {
+  it('epicLogout toggles refreshing around the call, clears identity and keeps the installed games', async () => {
     useAuthState.setState({ epicUsername: 'epicName' })
     await useAuthState.getState().epicLogout()
     expect(useAuthState.getState().epicUsername).toBeNull()
     expect(libraryCalls).toEqual([
       ['refreshing', true],
-      ['reset', 'legendary'],
+      ['keepInstalled', 'legendary'],
       ['refreshing', false]
     ])
   })
@@ -412,7 +415,7 @@ describe('authState login/logout actions', () => {
     expect(useAuthState.getState().epicUsername).toBeNull()
     expect(libraryCalls).toEqual([
       ['refreshing', true],
-      ['reset', 'legendary'],
+      ['keepInstalled', 'legendary'],
       ['refreshing', false]
     ])
   })
@@ -423,7 +426,7 @@ describe('authState login/logout actions', () => {
     await useAuthState.getState().gogLogout()
     expect(useAuthState.getState().gogUsername).toBeNull()
     expect(order).toEqual(['authGOG:tok', 'storage:category=all', 'logoutGOG'])
-    expect(libraryCalls.slice(-1)).toEqual([['reset', 'gog']])
+    expect(libraryCalls.slice(-1)).toEqual([['keepInstalled', 'gog']])
   })
 
   it('amazonLogin, getAmazonLoginData and amazonLogout (clears both fields)', async () => {
@@ -439,7 +442,7 @@ describe('authState login/logout actions', () => {
     expect(useAuthState.getState().amazonUserId).toBeNull()
     expect(useAuthState.getState().amazonUsername).toBeNull()
     expect(libraryCalls[0]).toEqual(['reset', 'nile'])
-    expect(libraryCalls.slice(-1)).toEqual([['reset', 'nile']])
+    expect(libraryCalls.slice(-1)).toEqual([['keepInstalled', 'nile']])
   })
 
   it('steamLogin sets identity and refreshes in the background', async () => {
