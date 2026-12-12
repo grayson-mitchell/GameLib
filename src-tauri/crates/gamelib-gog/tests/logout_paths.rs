@@ -401,3 +401,92 @@ async fn off_macos_there_is_no_cookie_step() {
     assert_signed_out(&env);
     assert!(window.calls().is_empty());
 }
+
+/// Delta `gog-logout-cleanup-runs-every-step` (T-92-84): an `auth.json` that cannot be removed (here a non-empty directory)
+/// does not skip the credential cache, the frame, the config clear or the cookie step; it is answered after them.
+#[tokio::test]
+async fn an_auth_json_that_cannot_be_removed_is_answered_after_every_other_step_ran() {
+    let window = Window::full_jar();
+    let env = env(true, Some(window.clone()));
+    sign_in(&env);
+    let auth_json = &env.ctx.paths.auth_json;
+    std::fs::remove_file(auth_json).unwrap();
+    std::fs::create_dir_all(auth_json).unwrap();
+    std::fs::write(auth_json.join("kept"), b"x").unwrap();
+
+    let answer = dispatch("gog_logout", &[], &env.ctx).await;
+
+    assert_eq!(answer, Err("gog_logout:credentials-remain".to_string()));
+    assert!(auth_json.exists(), "the account file is known to remain");
+    assert!(!credentials::is_fresh(&env.ctx));
+    assert!(store(&env.ctx, GogStore::Config)
+        .unwrap()
+        .snapshot()
+        .is_empty());
+    assert!(cache(&env.ctx, GogCache::ApiInfo)
+        .unwrap()
+        .entries()
+        .is_empty());
+    assert_eq!(signed_out_frames(&env), 1);
+    assert_eq!(window.calls(), ["cookiesForDomain", "clearCookies"]);
+}
+
+/// A config store that cannot be emptied (a file that is not JSON, which the host opens read-only and never overwrites)
+/// does not skip `auth.json`, the credential cache, the frame or the cookie step; it is answered `store-unavailable`.
+#[tokio::test]
+async fn a_config_store_that_cannot_be_emptied_is_answered_after_every_other_step_ran() {
+    let window = Window::full_jar();
+    let env = env(true, Some(window.clone()));
+    let ctx = &env.ctx;
+    std::fs::create_dir_all(&ctx.paths.store_dir).unwrap();
+    std::fs::write(ctx.paths.store_dir.join("config.json"), b"not json").unwrap();
+    std::fs::write(&ctx.paths.auth_json, br#"{"placeholder":true}"#).unwrap();
+    cache(ctx, GogCache::ApiInfo)
+        .unwrap()
+        .set("seeded", Json::from(json!({})))
+        .unwrap();
+    let fresh = parsed::credentials(r#"{"access_token": "t", "expires_in": 3600, "user_id": "1"}"#)
+        .unwrap();
+    credentials::seed_from_login(ctx, &fresh);
+
+    let answer = dispatch("gog_logout", &[], ctx).await;
+
+    assert_eq!(answer, Err("gog_logout:store-unavailable".to_string()));
+    assert!(!ctx.paths.auth_json.exists());
+    assert!(!credentials::is_fresh(ctx));
+    assert!(cache(ctx, GogCache::ApiInfo).unwrap().entries().is_empty());
+    assert_eq!(signed_out_frames(&env), 1);
+    assert_eq!(window.calls(), ["cookiesForDomain", "clearCookies"]);
+    assert_eq!(
+        std::fs::read(ctx.paths.store_dir.join("config.json")).unwrap(),
+        b"not json",
+        "the unreadable file was not overwritten"
+    );
+}
+
+/// A cache file that is not JSON cannot be emptied: the other caches, the config store, `auth.json` and the credential cache
+/// still are, and the answer is `store-unavailable`.
+#[tokio::test]
+async fn a_cache_that_cannot_be_emptied_does_not_skip_the_rest() {
+    let window = Window::full_jar();
+    let env = env(true, Some(window.clone()));
+    sign_in(&env);
+    let ctx = &env.ctx;
+    cache(ctx, GogCache::InstallInfo)
+        .unwrap()
+        .set("seeded", Json::from(json!({})))
+        .unwrap();
+    // The host's own handle on the cache file still works; only a cache that is unreadable when opened cannot be cleared.
+    let broken = ctx.launch.engine.paths.user_data.join("store_cache");
+    std::fs::write(broken.join("gog_achievements.json"), b"not json").unwrap();
+
+    let answer = dispatch("gog_logout", &[], ctx).await;
+
+    assert_eq!(answer, Err("gog_logout:store-unavailable".to_string()));
+    assert_signed_out(&env);
+    assert!(cache(ctx, GogCache::InstallInfo)
+        .unwrap()
+        .entries()
+        .is_empty());
+    assert_eq!(window.calls(), ["cookiesForDomain", "clearCookies"]);
+}

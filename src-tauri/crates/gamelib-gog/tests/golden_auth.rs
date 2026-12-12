@@ -90,6 +90,7 @@ const PARSE_FAILURE_CASES: &[&str] = &[
 ];
 /// The deltas `golden/auth/deltas.json` names; the file holds exactly these.
 const DELTAS: &[&str] = &[
+    "gog-logout-cleanup-runs-every-step",
     "gog-logout-cookie-failure-answers-error",
     "gog-logout-error-fixed-words",
     "gog-login-parse-failure-logs-length-only",
