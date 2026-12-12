@@ -488,6 +488,18 @@ impl GogRunner for ScriptedRunner {
             }
             let observe = args.observe;
             let subcommand = args.command_parts.get(2).cloned().unwrap_or_default();
+            // `gogdl save-sync` prints the timestamp it reached and the caller stores it as `<app>.<name>`: the store has no
+            // callback, so the replay notes the write where the run that earned it ends (the hooks family's timeline has it).
+            let stored_key = (subcommand == "save-sync")
+                .then(|| {
+                    let at = args.command_parts.iter().position(|p| p == "--name")?;
+                    Some(format!(
+                        "{}.{}",
+                        args.command_parts.get(4)?,
+                        args.command_parts.get(at + 1)?
+                    ))
+                })
+                .flatten();
             self.recorded.event(format!("runner {subcommand}"));
             self.calls.lock().unwrap().push(args);
             // A launch no recording scripted (a difference's launch, which the TS never reached) exits cleanly, as the oracle's
@@ -569,6 +581,9 @@ impl GogRunner for ScriptedRunner {
                         "stderr": stderr,
                         "fullCommand": "<REDACTED_BY_RUST>",
                     }));
+                    if let Some(key) = stored_key.filter(|_| !stdout.is_empty()) {
+                        self.recorded.event(format!("store.syncStore.set {key}"));
+                    }
                     ExecResult {
                         stdout,
                         stderr,
