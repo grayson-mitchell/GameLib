@@ -37,7 +37,7 @@ use gamelib_gog::library::overlay::refresh_installed;
 use gamelib_gog::parse::output::{login, Login};
 use gamelib_gog::runner::{GogRunner, SeamFuture};
 use gamelib_gog::saves::save_path::{default_gog_save_paths, expand_path_variables, SaveWine};
-use gamelib_gog::saves::sync_saves::sync_saves;
+use gamelib_gog::saves::sync_saves::{is_sync_flag, sync_saves};
 use gamelib_gog::saves::{PathFlavor, SaveLocation, SavePorts};
 use gamelib_gog::stores::{cache, store, GogCache, GogStore};
 use gamelib_gog::testing::{
@@ -90,6 +90,16 @@ const DELTAS: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "gog-save-path-logs-no-path",
+        &[
+            "path--darwin--disabled",
+            "path--darwin--manifest-v1",
+            "path--darwin--no-client-id",
+            "path--darwin--no-install-path",
+            "path--darwin--remote-config-failure",
+        ],
+    ),
+    (
         "gog-save-path-manifest-parse-failure-logs-no-excerpt",
         &["path--darwin--default-malformed-manifest"],
     ),
@@ -109,39 +119,111 @@ fn in_delta(key: &str, name: &str) -> bool {
 // The expected case
 // ---------------------------------------------------------------------------------------------------------
 
-/// The recording with the deltas applied.
-fn expected_case(name: &str, golden: &Value) -> Value {
-    let mut case = golden.clone();
-    // `gog-sync-saves-arg-is-a-closed-set`: a direction outside the four is refused before anything runs (credentials included),
-    // where the TS passed it to gogdl.
-    if in_delta("gog-sync-saves-arg-is-a-closed-set", name) {
-        case["result"] = Value::Null;
-        case["threw"] = json!("gog_sync_saves:bad-args");
-        case["runnerCalls"] = json!([]);
-        case["log"] = json!([]);
-        case["stores"] = json!({ "before": {}, "after": {} });
-    }
-    let lines = case["log"].as_array_mut().expect("log");
-    for line in lines.iter_mut() {
-        let text = line[2].as_str().unwrap_or_default().to_string();
-        // 92-15 `gog-credentials-parse-failure-logs-length-only`: the scripted failing `gogdl auth` printed nothing.
-        if text == "Error getting GOG credentials: Unexpected end of JSON input" {
-            line[2] = json!("Error getting GOG credentials: stdoutLength: 0");
-        }
-        if in_delta(
-            "gog-save-path-remote-config-failure-line-names-the-axios-category",
-            name,
-        ) && text.starts_with("Failed to get remote config information for ")
+/// One delta's change to the expected case.
+type Transform = fn(&mut Value);
+
+/// Each delta key and the one transform that applies it to a case it names.
+const TRANSFORMS: &[(&str, Transform)] = &[
+    (
+        "gog-save-path-documents-read-by-the-caller",
+        documents_read_by_the_caller,
+    ),
+    ("gog-sync-saves-arg-is-a-closed-set", closed_set),
+    ("gog-save-path-logs-no-path", logs_no_path),
+    (
+        "gog-save-path-manifest-parse-failure-logs-no-excerpt",
+        manifest_excerpt,
+    ),
+    (
+        "gog-save-path-remote-config-failure-line-names-the-axios-category",
+        axios_category,
+    ),
+];
+
+/// The two calls the caller makes (the shell-folder read and `reg.exe`) are not Rust's.
+fn documents_read_by_the_caller(case: &mut Value) {
+    for facet in ["rust", "regExe"] {
+        if case[facet]
+            .as_array()
+            .is_some_and(|calls| !calls.is_empty())
         {
+            case[facet] = json!([]);
+        }
+    }
+}
+
+/// A direction outside the four is refused before anything runs (credentials included), where the TS passed it to gogdl.
+fn closed_set(case: &mut Value) {
+    // Only a sync with a direction outside the four (a path case has none).
+    if !case["input"]["args"]["arg"]
+        .as_str()
+        .is_some_and(|arg| !is_sync_flag(arg))
+    {
+        return;
+    }
+    case["result"] = Value::Null;
+    case["threw"] = json!("gog_sync_saves:bad-args");
+    case["runnerCalls"] = json!([]);
+    case["log"] = json!([]);
+    case["stores"] = json!({ "before": {}, "after": {} });
+}
+
+/// The fixed text of the line a title with no remote locations or no install folder logs: what is missing, never a value.
+fn missing_line(remote_missing: bool, path_missing: bool) -> &'static str {
+    match (remote_missing, path_missing) {
+        (true, true) => "Cannot resolve the save paths of 1313144493: the save locations and the install path are undefined",
+        (true, false) => "Cannot resolve the save paths of 1313144493: the save locations are undefined",
+        _ => "Cannot resolve the save paths of 1313144493: the install path is undefined",
+    }
+}
+
+/// The missing-locations line carries what is missing and not the install folder or the locations.
+fn logs_no_path(case: &mut Value) {
+    for line in case["log"].as_array_mut().expect("log").iter_mut() {
+        let text = line[2].as_str().unwrap_or_default().to_string();
+        if text.starts_with("gog_save_location/install_path undefined.") {
+            let remote_missing = text.contains("gog_save_location =  undefined ");
+            let path_missing = text.ends_with("install_path =  undefined");
+            line[2] = json!(missing_line(remote_missing, path_missing));
+        }
+    }
+}
+
+/// The parse failure of a manifest is logged without V8's excerpt.
+fn manifest_excerpt(case: &mut Value) {
+    for line in case["log"].as_array_mut().expect("log").iter_mut() {
+        let text = line[2].as_str().unwrap_or_default().to_string();
+        if let Some((head, _)) = text.split_once("falling back to info file: ") {
+            line[2] = json!(format!("{head}falling back to info file"));
+        }
+    }
+}
+
+/// The failed remote-config request is logged with axios's class name in front of its message.
+fn axios_category(case: &mut Value) {
+    for line in case["log"].as_array_mut().expect("log").iter_mut() {
+        let text = line[2].as_str().unwrap_or_default().to_string();
+        if text.starts_with("Failed to get remote config information for ") {
             line[2] = json!(text.replace(
                 " : Request failed with",
                 " : AxiosError: Request failed with"
             ));
         }
-        if in_delta("gog-save-path-manifest-parse-failure-logs-no-excerpt", name) {
-            if let Some((head, _)) = text.split_once("falling back to info file: ") {
-                line[2] = json!(format!("{head}falling back to info file"));
-            }
+    }
+}
+
+/// The recording with the deltas applied.
+fn expected_case(name: &str, golden: &Value) -> Value {
+    let mut case = golden.clone();
+    for (key, transform) in TRANSFORMS {
+        if in_delta(key, name) {
+            transform(&mut case);
+        }
+    }
+    // 92-15 `gog-credentials-parse-failure-logs-length-only` (`golden/auth`): the scripted failing `gogdl auth` printed nothing.
+    for line in case["log"].as_array_mut().expect("log").iter_mut() {
+        if line[2] == json!("Error getting GOG credentials: Unexpected end of JSON input") {
+            line[2] = json!("Error getting GOG credentials: stdoutLength: 0");
         }
     }
     case
@@ -1254,4 +1336,68 @@ async fn a_direction_outside_the_four_is_refused_before_credentials_and_before_a
             "{arg:?}: nothing is stored"
         );
     }
+}
+
+/// Every delta key is applied by exactly one transform, to exactly the cases it names.
+#[test]
+fn each_delta_key_is_applied_by_one_transform_to_the_cases_it_names() {
+    let cases = golden_cases(FAMILY);
+    assert_eq!(TRANSFORMS.len(), DELTAS.len(), "one transform per key");
+    for (key, names) in DELTAS {
+        let transforms: Vec<&Transform> = TRANSFORMS
+            .iter()
+            .filter(|(k, _)| k == key)
+            .map(|(_, f)| f)
+            .collect();
+        assert_eq!(transforms.len(), 1, "{key}: exactly one transform");
+        let mut changed: Vec<&str> = cases
+            .iter()
+            .filter(|(_, golden)| {
+                let mut edited = golden.clone();
+                transforms[0](&mut edited);
+                edited != *golden
+            })
+            .map(|(name, _)| name.as_str())
+            .collect();
+        changed.sort_unstable();
+        let mut named: Vec<&str> = names.to_vec();
+        named.sort_unstable();
+        assert_eq!(
+            changed, named,
+            "{key}: the transform changes the cases it names, and only them"
+        );
+    }
+}
+
+/// Quirk (b): no log line of a save-path or sync run holds the profile, the install folder, a resolved location or a `winepath`
+/// answer (T-92-117; the runner's own command line is 92-14's sanitizer's).
+#[tokio::test(start_paused = true)]
+async fn no_save_log_line_carries_a_path() {
+    let mut checked = 0;
+    for (name, golden) in golden_cases(FAMILY) {
+        let case = expected_case(&name, &golden);
+        let world = build_world(&name, &case).unwrap();
+        let driven = drive(&world, &name, &case).await.unwrap();
+        let home = world.roots.home.to_string_lossy().into_owned();
+        let mut secrets = vec![home.clone(), format!("{home}/Games")];
+        for location in driven.result.as_array().into_iter().flatten() {
+            let text = location["location"].as_str().unwrap_or_default();
+            if !text.is_empty() {
+                secrets.push(world.roots.expand(text));
+            }
+        }
+        for line in world.recorder.lines.lock().unwrap().iter() {
+            for secret in &secrets {
+                assert!(
+                    !line.2.contains(secret.as_str()),
+                    "{name}: a log line carries a path: {line:?}"
+                );
+            }
+            checked += 1;
+        }
+    }
+    assert!(
+        checked >= 20,
+        "the lines of every case were read: {checked}"
+    );
 }

@@ -5,7 +5,7 @@
 //! existed, 92-12, D-13):
 //!
 //! 1. the title's save locations come from [`get_save_sync_location`] (the remote-config GET, which happens before the install
-//!    folder is checked); no answer, or no install folder, logs one error line and answers `[]`;
+//!    folder is checked); no answer, or no install folder, logs one error line (what is missing, never a value) and answers `[]`;
 //! 2. a title whose remote config lists no location gets the `__default` one (Galaxy's own storage folder for its client id);
 //! 3. the variable map: `<?INSTALL?>` is the install folder, the Windows-style variables stay `%NAME%` text for the expansion
 //!    below, `<?DOCUMENTS?>` is `%USERPROFILE%\Documents` for a title run through Wine and, for a native one, the folder the
@@ -30,7 +30,7 @@ use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::prepare::wine_path::{get_wine_path, PathVariant};
 use gamelib_launch::runner::call_runner::RunnerHost;
 use gamelib_log::{Level, Prefix};
-use gamelib_store::json::{to_compact_bytes, Json};
+use gamelib_store::json::Json;
 use gamelib_wine::wine_cmd::env::{EnvSnapshot, GameSettingsView};
 use gamelib_wine::wine_cmd::WineHost;
 use serde_json::Value;
@@ -424,7 +424,7 @@ fn native_path(
                 ctx,
                 Prefix::Gog,
                 Level::Warning,
-                &format!("Failed to run `realpath` on \"{absolute}\" ({app_name})"),
+                &realpath_failed_line(app_name),
             ),
         }
     }
@@ -526,7 +526,11 @@ pub async fn default_gog_save_paths(
             ctx,
             Prefix::General,
             Level::Error,
-            &missing_line(remote.as_ref(), install_path.as_deref()),
+            &missing_line(
+                app_name,
+                remote.is_none(),
+                install_path.as_deref().map_or(true, str::is_empty),
+            ),
         );
         return Ok(Vec::new());
     };
@@ -628,16 +632,20 @@ fn default_location(ctx: &GogCtx, app_name: &str, windows: bool) -> SaveLocation
     }
 }
 
-/// The error line of a title with no remote save locations or no install folder (the TS `logError` of its two values).
-fn missing_line(remote: Option<&Json>, install_path: Option<&str>) -> String {
-    let locations = remote.map_or_else(
-        || "undefined".to_string(),
-        |list| String::from_utf8_lossy(&to_compact_bytes(list)).into_owned(),
-    );
-    format!(
-        "gog_save_location/install_path undefined. gog_save_location =  {locations} install_path =  {}",
-        install_path.unwrap_or("undefined")
-    )
+/// The error line of a title with no remote save locations or no install folder: what is missing, never the install folder or the
+/// locations (quirk (b): the TS line carried both values, `gog-save-path-logs-no-path`).
+fn missing_line(app_name: &str, remote_missing: bool, path_missing: bool) -> String {
+    let what = match (remote_missing, path_missing) {
+        (true, true) => "the save locations and the install path are",
+        (true, false) => "the save locations are",
+        _ => "the install path is",
+    };
+    format!("Cannot resolve the save paths of {app_name}: {what} undefined")
+}
+
+/// The warning for a location that exists but whose real path could not be read: the title, never the path (quirk (b)).
+fn realpath_failed_line(app_name: &str) -> String {
+    format!("Failed to run `realpath` on a save location of {app_name}")
 }
 
 #[cfg(test)]
@@ -750,6 +758,27 @@ mod tests {
         ] {
             assert_eq!(win32_normalize(input), want, "{input:?}");
         }
+    }
+
+    /// Quirk (b): the two lines this module writes about a missing input name the title and what is missing, whatever the values.
+    #[test]
+    fn the_missing_and_realpath_lines_name_no_value() {
+        assert_eq!(
+            missing_line("1313144493", true, false),
+            "Cannot resolve the save paths of 1313144493: the save locations are undefined"
+        );
+        assert_eq!(
+            missing_line("1313144493", false, true),
+            "Cannot resolve the save paths of 1313144493: the install path is undefined"
+        );
+        assert_eq!(
+            missing_line("1313144493", true, true),
+            "Cannot resolve the save paths of 1313144493: the save locations and the install path are undefined"
+        );
+        assert_eq!(
+            realpath_failed_line("1313144493"),
+            "Failed to run `realpath` on a save location of 1313144493"
+        );
     }
 
     #[test]
