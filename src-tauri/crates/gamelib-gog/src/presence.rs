@@ -34,17 +34,27 @@ use tokio_util::sync::CancellationToken;
 use crate::auth::{credentials, user};
 use crate::ctx::GogCtx;
 use crate::http::{presence_delete_request, presence_post_request, send, Accept, PresencePayload};
-use crate::{decode, OpSlice, RouteFuture};
+use crate::library::reads::is_plain_app_name;
+use crate::{achievements, decode, playtime, OpSlice, RouteFuture};
 
 pub const SLICE: OpSlice = OpSlice {
     module: "presence",
     ops: &[],
     cli_only_ops: &[
+        "gog_achievements",
+        "gog_achievements_clear",
+        "gog_playtime_drain",
+        "gog_playtime_get",
+        "gog_playtime_update",
         "gog_presence_delete",
         "gog_presence_set",
         "gog_presence_setting_changed",
     ],
     runner_host_ops: &[
+        "gog_achievements",
+        "gog_playtime_drain",
+        "gog_playtime_get",
+        "gog_playtime_update",
         "gog_presence_delete",
         "gog_presence_set",
         "gog_presence_setting_changed",
@@ -62,6 +72,7 @@ pub const REGISTRANT: &str = "gog-presence";
 #[derive(Debug, Default, Clone, Copy)]
 struct Owed {
     presence: bool,
+    playtime_drain: bool,
 }
 
 #[derive(Debug, Default)]
@@ -122,6 +133,20 @@ impl PresenceState {
     /// Whether a presence set is owed to the online transition (for a test to read).
     pub fn presence_owed(&self) -> bool {
         self.lock().owed.presence
+    }
+
+    /// A playtime drain is owed to the online transition (`runOnceWhenOnline(syncQueuedPlaytime)`).
+    pub(crate) fn owe_playtime_drain(&self) {
+        self.lock().owed.playtime_drain = true;
+    }
+
+    fn take_owed_playtime_drain(&self) -> bool {
+        std::mem::take(&mut self.lock().owed.playtime_drain)
+    }
+
+    /// Whether a playtime drain is owed to the online transition (for a test to read).
+    pub fn playtime_drain_owed(&self) -> bool {
+        self.lock().owed.playtime_drain
     }
 }
 
@@ -300,10 +325,13 @@ pub async fn set_when_online(ctx: &GogCtx, host: &RunnerHost) {
     }
 }
 
-/// The online transition: pays what the boot owed (the presence set). Each is paid once.
+/// The online transition: pays what the boot owed (the presence set, the queued playtime drain). Each is paid once.
 pub async fn on_online(ctx: &GogCtx, host: &RunnerHost) {
     if ctx.presence().take_owed_presence() {
         set_presence(ctx, host).await;
+    }
+    if ctx.presence().take_owed_playtime_drain() {
+        playtime::drain(ctx, host).await;
     }
 }
 
@@ -313,6 +341,15 @@ pub async fn quit_drain(ctx: &GogCtx, host: &RunnerHost, bound: Duration) -> boo
     timeout(bound, delete_presence(ctx, host, false))
         .await
         .is_err()
+}
+
+/// An app name that becomes part of a URL: a plain name, or the fixed `<op>:bad-args` (the name is never echoed).
+fn plain(op: &str, app_name: &str) -> Result<(), String> {
+    if is_plain_app_name(app_name) {
+        Ok(())
+    } else {
+        Err(format!("{op}:bad-args"))
+    }
 }
 
 /// An op whose arguments are `[x?, host]`: the missing first argument becomes `null`, so the strict decode sees two.
@@ -334,7 +371,7 @@ pub fn route<'a>(op: &'a str, args: &'a [Value], ctx: &'a GogCtx) -> RouteFuture
                 let args = &padded[..];
                 let (app_name, host) = decode::<(Option<String>, RunnerHost)>(op, args)?;
                 match app_name {
-                    Some(app) if crate::library::reads::is_plain_app_name(&app) => {
+                    Some(app) if is_plain_app_name(&app) => {
                         hook_set_presence(ctx, &host, &app).await
                     }
                     Some(_) => return Err(format!("{op}:bad-args")),
@@ -356,7 +393,69 @@ pub fn route<'a>(op: &'a str, args: &'a [Value], ctx: &'a GogCtx) -> RouteFuture
                 setting_changed(ctx, &host, disabled).await;
                 Ok(Value::Null)
             }
+            // `updateGOGPlaytime(start, end)`: `[appName, startIso, endIso, host]`. Answers null; a time that is not a date is the
+            // fixed `failed`.
+            "gog_playtime_update" => {
+                let (app_name, start, end, host) =
+                    decode::<(String, String, String, RunnerHost)>(op, args)?;
+                plain(op, &app_name)?;
+                match playtime::update_gog_playtime(ctx, &host, &app_name, &start, &end).await {
+                    Ok(()) => Ok(Value::Null),
+                    Err(category) => Err(format!("{op}:{category}")),
+                }
+            }
+            // `syncQueuedPlaytime`: `[host]`. Answers null whatever the drain did.
+            "gog_playtime_drain" => {
+                let (host,) = decode::<(RunnerHost,)>(op, args)?;
+                playtime::drain(ctx, &host).await;
+                Ok(Value::Null)
+            }
+            // `getGOGPlaytime`: `[appName, host]`. Answers the total played (`time_sum`), or null.
+            "gog_playtime_get" => {
+                let (app_name, host) = decode::<(String, RunnerHost)>(op, args)?;
+                plain(op, &app_name)?;
+                Ok(playtime::get_playtime(ctx, &host, &app_name)
+                    .await
+                    .unwrap_or(Value::Null))
+            }
+            // `getAchievements(lang)`: `[appName, lang?, host]`. Answers GOG's list, `[]` when there is none.
+            "gog_achievements" => {
+                let padded = pad_middle(args, op)?;
+                let args = &padded[..];
+                let (app_name, lang, host) =
+                    decode::<(String, Option<String>, RunnerHost)>(op, args)?;
+                plain(op, &app_name)?;
+                Ok(
+                    achievements::achievements(ctx, &host, &app_name, lang.as_deref())
+                        .await
+                        .to_value(),
+                )
+            }
+            // `clearAchievementCache(appName)`, or the whole cache with no app: `[appName?]`. Answers null.
+            "gog_achievements_clear" => {
+                let padded = if args.is_empty() {
+                    vec![Value::Null]
+                } else {
+                    args.to_vec()
+                };
+                let args = &padded[..];
+                let (app_name,) = decode::<(Option<String>,)>(op, args)?;
+                if let Some(app) = &app_name {
+                    plain(op, app)?;
+                }
+                achievements::clear(ctx, app_name.as_deref());
+                Ok(Value::Null)
+            }
             _ => Err(format!("{op}:unrouted")),
         }
     })
+}
+
+/// `[app, host]` or `[app, lang, host]`: the left-out middle argument becomes `null`.
+fn pad_middle(args: &[Value], op: &str) -> Result<Vec<Value>, String> {
+    match args {
+        [app, host] => Ok(vec![app.clone(), Value::Null, host.clone()]),
+        [app, lang, host] => Ok(vec![app.clone(), lang.clone(), host.clone()]),
+        _ => Err(format!("{op}:bad-args")),
+    }
 }
