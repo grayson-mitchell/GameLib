@@ -40,7 +40,8 @@ const LAUNCH_FLOOR: usize = 56;
 /// The tracer case: the native mac launch.
 const TRACER: &str = "launch--darwin--native";
 /// The differences `deltas.json` names; the file holds exactly these.
-const DELTAS: [&str; 4] = [
+const DELTAS: [&str; 5] = [
+    "gog-comet-redacts-tokens-across-chunks",
     "gog-redmod-success-launches-the-game",
     "gog-launch-prefix-log-names-no-path",
     "gog-comet-disabled-log-is-not-observed",
@@ -58,6 +59,7 @@ fn apply_deltas(id: &str, expected: &mut Value) {
     delta_comet_disabled_log(id, expected);
     delta_run_error_text(id, expected);
     delta_redmod_success(id, expected);
+    delta_comet_split_token(id, expected);
 }
 
 /// The general log names no path (Prohibition 1): the line says what happened to the prefix, not where.
@@ -108,6 +110,14 @@ fn delta_run_error_text(id: &str, expected: &mut Value) {
                 *entry = json!(format!("writer ERROR Error: {RUN_ERROR_TEXT}"));
             }
         }
+    }
+}
+
+/// D-13 (b): a token cut across two chunks is redacted whole. The first piece is held until the second arrives, so the text
+/// before the token is written alone and the rest follows with the token replaced.
+fn delta_comet_split_token(id: &str, expected: &mut Value) {
+    if id == "launch--darwin--comet-token-split-across-chunks" {
+        expected["comet"]["lines"] = json!(["access=", "<redacted> end\n"]);
     }
 }
 
@@ -604,7 +614,8 @@ async fn an_edited_case_fails_each_comparison() {
 /// Each named difference is applied to the case it names, and to no other: the rewrite changes the golden.
 #[test]
 fn every_delta_changes_the_case_it_names_and_only_that_one() {
-    const DELTA_CASES: [&str; 5] = [
+    const DELTA_CASES: [&str; 6] = [
+        "launch--darwin--comet-token-split-across-chunks",
         "cyberpunk--darwin--redmod-stderr-success-quirk",
         "setup--darwin--prefix-updated",
         "setup--darwin--engine-refused",

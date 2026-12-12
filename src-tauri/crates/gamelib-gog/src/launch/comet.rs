@@ -63,14 +63,45 @@ pub fn redact_secrets(text: &str, secrets: &[String]) -> String {
     out
 }
 
+/// How much of the end of `text` could still become the start of a secret: the longest tail that is a proper prefix of one (at
+/// most the longest secret less one byte), on a character boundary.
+fn held_tail(text: &str, secrets: &[String]) -> usize {
+    let longest = secrets.iter().map(String::len).max().unwrap_or(0);
+    for (at, _) in text.char_indices() {
+        let tail = &text[at..];
+        if tail.len() >= longest {
+            continue;
+        }
+        if secrets
+            .iter()
+            .any(|secret| secret.len() > tail.len() && secret.starts_with(tail))
+        {
+            return tail.len();
+        }
+    }
+    0
+}
+
+struct SinkState {
+    /// Whether the next write is the log's first (it carries the rotation).
+    first: bool,
+    /// Per pipe, the tail of what arrived that may be the start of a token a later chunk finishes.
+    held: [String; 2],
+}
+
 /// What comet's output goes through on its way to the `comet` runner log (`getRunnerLogWriter('comet', { disableLogs })`):
-/// the secrets are replaced, and a disabled log (the global `disableLogs`) sends nothing. The first write carries the
-/// log's rotation.
+/// the secrets are replaced, and a disabled log (the global `disableLogs`) sends nothing. The first write carries the log's
+/// rotation.
+///
+/// A token can arrive in two chunks (a pipe cuts where it likes), so each pipe keeps back the tail of its text that could still
+/// become the start of a token ([`held_tail`]: at most the longest token less one byte) and joins it to the next chunk before the
+/// replacement; whatever is still held when comet stops is written by [`CometSink::flush`]. The TS replaced inside each chunk
+/// alone, so a token cut in two reached the log in two pieces (`gog-comet-redacts-tokens-across-chunks`, D-13 (b)).
 pub struct CometSink {
     log: Arc<dyn LaunchLogSink>,
     secrets: Vec<String>,
     disabled: bool,
-    first: Mutex<bool>,
+    state: Mutex<SinkState>,
 }
 
 impl CometSink {
@@ -79,7 +110,10 @@ impl CometSink {
             log,
             secrets,
             disabled,
-            first: Mutex::new(true),
+            state: Mutex::new(SinkState {
+                first: true,
+                held: [String::new(), String::new()],
+            }),
         }
     }
 
@@ -96,7 +130,8 @@ impl CometSink {
         }) else {
             return;
         };
-        let rotate = std::mem::take(&mut *self.first.lock().unwrap_or_else(|e| e.into_inner()));
+        let rotate =
+            std::mem::take(&mut self.state.lock().unwrap_or_else(|e| e.into_inner()).first);
         self.log.submit(vec![TargetBatch {
             target,
             rotate,
@@ -104,13 +139,32 @@ impl CometSink {
         }]);
     }
 
-    /// Writes what the sink still holds. Called once, when comet has stopped.
-    pub fn flush(&self) {}
+    /// Writes what each pipe still holds. Called once, when comet has stopped.
+    pub fn flush(&self) {
+        let held: Vec<String> = {
+            let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            state.held.iter_mut().map(std::mem::take).collect()
+        };
+        for text in held {
+            self.write(&text);
+        }
+    }
 }
 
 impl OutputSink for CometSink {
-    fn chunk(&self, _pipe: Pipe, text: &str) {
-        self.write(&redact_secrets(text, &self.secrets));
+    fn chunk(&self, pipe: Pipe, text: &str) {
+        let slot = usize::from(pipe == Pipe::Stderr);
+        let ready = {
+            let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            let mut buffer = std::mem::take(&mut state.held[slot]);
+            buffer.push_str(text);
+            let redacted = redact_secrets(&buffer, &self.secrets);
+            let keep = held_tail(&redacted, &self.secrets);
+            let at = redacted.len() - keep;
+            state.held[slot] = redacted[at..].to_string();
+            redacted[..at].to_string()
+        };
+        self.write(&ready);
     }
 }
 
@@ -270,5 +324,110 @@ impl<'a> Comet<'a> {
             let _ = tokio::time::timeout(COMET_STOP_BOUND, &mut self.run).await;
         }
         self.sink.flush();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(Default)]
+    struct Lines(Mutex<Vec<String>>);
+
+    impl LaunchLogSink for Lines {
+        fn stamp(&self) -> (u64, i32) {
+            (0, 0)
+        }
+
+        fn submit(&self, batches: Vec<TargetBatch>) {
+            for batch in batches {
+                for entry in batch.entries {
+                    if let Entry::Raw(text) = entry {
+                        self.0.lock().unwrap().push(text);
+                    }
+                }
+            }
+        }
+
+        fn general(&self, _prefix: Prefix, _level: Level, _msg: &str) {}
+    }
+
+    const ACCESS: &str = "planted-access-token-0123456789";
+    const REFRESH: &str = "planted-refresh-token-9876543210";
+
+    fn sink() -> (Arc<Lines>, CometSink) {
+        let lines = Arc::new(Lines::default());
+        let sink = CometSink::new(
+            lines.clone(),
+            vec![ACCESS.to_string(), REFRESH.to_string()],
+            false,
+        );
+        (lines, sink)
+    }
+
+    fn written(lines: &Lines) -> String {
+        lines.0.lock().unwrap().concat()
+    }
+
+    #[test]
+    fn a_token_cut_in_two_never_reaches_the_log_in_pieces() {
+        for at in 1..ACCESS.len() {
+            let (lines, sink) = sink();
+            sink.chunk(Pipe::Stdout, &format!("access={}", &ACCESS[..at]));
+            // The first piece, held back, is not in the log yet.
+            assert_eq!(written(&lines), "access=", "cut at {at}");
+            sink.chunk(Pipe::Stdout, &format!("{} end\n", &ACCESS[at..]));
+            sink.flush();
+            assert_eq!(written(&lines), "access=<redacted> end\n", "cut at {at}");
+        }
+    }
+
+    #[test]
+    fn a_token_cut_in_three_is_redacted_and_the_text_around_it_is_kept() {
+        let (lines, sink) = sink();
+        sink.chunk(Pipe::Stderr, "x ");
+        sink.chunk(Pipe::Stderr, &REFRESH[..6]);
+        sink.chunk(Pipe::Stderr, &REFRESH[6..20]);
+        sink.chunk(Pipe::Stderr, &format!("{} y", &REFRESH[20..]));
+        sink.flush();
+        assert_eq!(written(&lines), "x <redacted> y");
+    }
+
+    #[test]
+    fn a_tail_that_never_becomes_a_token_is_written_when_comet_stops() {
+        let (lines, sink) = sink();
+        sink.chunk(Pipe::Stdout, "ends like a token: planted-acc");
+        assert_eq!(written(&lines), "ends like a token: ");
+        sink.flush();
+        assert_eq!(written(&lines), "ends like a token: planted-acc");
+    }
+
+    #[test]
+    fn the_two_pipes_keep_their_tails_apart() {
+        let (lines, sink) = sink();
+        sink.chunk(Pipe::Stdout, &ACCESS[..10]);
+        sink.chunk(Pipe::Stderr, &ACCESS[10..]);
+        sink.flush();
+        // Neither pipe held a whole token, so both halves are written as they are (and neither is a secret by itself).
+        assert!(!written(&lines).contains("<redacted>"));
+    }
+
+    #[test]
+    fn text_with_multibyte_characters_is_held_on_a_character_boundary() {
+        let (lines, sink) = sink();
+        sink.chunk(Pipe::Stdout, "caf\u{e9} \u{1f3ae} ");
+        sink.chunk(Pipe::Stdout, &ACCESS[..5]);
+        sink.chunk(Pipe::Stdout, &ACCESS[5..]);
+        sink.flush();
+        assert_eq!(written(&lines), "caf\u{e9} \u{1f3ae} <redacted>");
+    }
+
+    #[test]
+    fn a_disabled_log_writes_nothing_and_keeps_nothing() {
+        let lines = Arc::new(Lines::default());
+        let sink = CometSink::new(lines.clone(), vec![ACCESS.to_string()], true);
+        sink.chunk(Pipe::Stdout, ACCESS);
+        sink.flush();
+        assert!(written(&lines).is_empty());
     }
 }
