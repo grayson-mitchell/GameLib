@@ -42,7 +42,10 @@ const LIBRARY_CORE_FLOOR: usize = 32;
 const PENDING_DELTAS: &[(&str, &str)] = &[];
 
 /// The deltas `golden/library/deltas.json` names; the file holds exactly these.
-const DELTAS: &[&str] = &["gog-library-log-no-response-body"];
+const DELTAS: &[&str] = &[
+    "gog-gamesdb-404-keeps-cached-entry",
+    "gog-library-log-no-response-body",
+];
 
 /// Delta `gog-library-log-no-response-body` (T-92-90): the cases whose recorded logs quote a gamesdb response body. The TS wrote
 /// `Was not able to get GamesDB data for <id> <error.response?.data>` (`[object Object]` for a JSON body); Rust writes the
@@ -626,6 +629,110 @@ async fn golden_library_replays_every_92_18_case_at_the_floor() {
 #[test]
 fn pending_deltas_is_empty() {
     assert!(PENDING_DELTAS.is_empty(), "{PENDING_DELTAS:?}");
+}
+
+/// The persisted entry of Alpha (`libraryOf` of the recorder) under another title, so a kept entry is told from a fetched one.
+fn cached_alpha() -> Value {
+    json!({
+        "runner": "gog", "developer": "Oracle Studio", "app_name": "1000000001", "folder_name": "",
+        "install": { "is_dlc": false }, "is_installed": false, "title": "Cached Alpha", "canRunOffline": true
+    })
+}
+
+/// Delta `gog-gamesdb-404-keeps-cached-entry`: with Alpha cached, the 404 case writes the cached Alpha and the fetched Beta, in
+/// the order GOG listed them, and neither retries nor waits; with nothing cached the game is absent, as the recording has it.
+#[tokio::test(start_paused = true)]
+async fn a_gamesdb_404_keeps_the_cached_entry() {
+    let (name, mut case) = golden_cases("library")
+        .into_iter()
+        .find(|(name, _)| name == "refresh--darwin--gamesdb-404")
+        .expect("the 404 case");
+    case["input"]["seed"]["library"] = json!([cached_alpha()]);
+    let rig = library_golden::build_rig(&name, &case).expect("the rig");
+    let answer = dispatch("gog_refresh", &rig.refresh_args(), &rig.ctx)
+        .await
+        .expect("the refresh answers");
+    assert_eq!(answer, json!({ "stderr": "", "stdout": "" }));
+    rig.replay
+        .finish()
+        .expect("exactly the recorded requests: no retry of the 404");
+    let games = cache(&rig.ctx, GogCache::Library)
+        .unwrap()
+        .get_opt("games")
+        .expect("the library was written")
+        .to_value();
+    let titles: Vec<&str> = games
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|g| g["title"].as_str().unwrap_or_default())
+        .collect();
+    assert_eq!(
+        titles,
+        [
+            "Galaxy Common Redistributables",
+            "Cached Alpha",
+            "Oracle Beta"
+        ]
+    );
+    assert!(
+        !rig.trace
+            .all()
+            .iter()
+            .any(|event| event.starts_with("sleep")),
+        "a 404 is not retried"
+    );
+    let retries = rig
+        .recorder
+        .lines
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|l| l.text.starts_with("Error getting gamesdb data"))
+        .count();
+    assert_eq!(retries, 0);
+}
+
+/// A 404 for the only game counts toward the all-fail check: the cached library is kept and nothing is written.
+#[tokio::test(start_paused = true)]
+async fn a_gamesdb_404_for_every_game_keeps_the_cached_library_byte_for_byte() {
+    let (name, mut case) = golden_cases("library")
+        .into_iter()
+        .find(|(name, _)| name == "refresh--darwin--gamesdb-404")
+        .expect("the 404 case");
+    case["input"]["seed"]["library"] = json!([cached_alpha()]);
+    // Only Alpha is listed, and GOG says it is gone.
+    let exchanges = case["http"].as_array_mut().unwrap();
+    exchanges.truncate(2);
+    exchanges[0]["response"]["body"] = json!(
+        r#"{"items":[{"platform_id":"gog","external_id":"1000000001","certificate":"<TOKEN>"}]}"#
+    );
+    let rig = library_golden::build_rig(&name, &case).expect("the rig");
+    let file = rig
+        .ctx
+        .launch
+        .engine
+        .paths
+        .user_data
+        .join("store_cache/gog_library.json");
+    let before = std::fs::read(&file).expect("the seeded library file");
+    dispatch("gog_refresh", &rig.refresh_args(), &rig.ctx)
+        .await
+        .expect("the refresh answers");
+    rig.replay.finish().expect("the recorded requests");
+    assert_eq!(
+        std::fs::read(&file).unwrap(),
+        before,
+        "the library file is as it was"
+    );
+    assert!(rig
+        .recorder
+        .lines
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|l| l.text
+            == "Could not get data for any of the 1 GOG games, keeping the cached library"));
 }
 
 /// The delta names exactly the cases whose recorded logs quote a gamesdb response body, so it cannot hide a difference it does

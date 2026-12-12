@@ -451,8 +451,10 @@ async fn pass(
             .await;
             let data = match answer {
                 Ok(GamesdbAnswer::Data(data)) => Some(data),
-                // Quirk (a): a 404 counts as fetched, and the game is dropped from the list.
-                Ok(GamesdbAnswer::NotFound) => None,
+                // Delta `gog-gamesdb-404-keeps-cached-entry` (quirk (a) of 92-09): a 404 is a failed fetch, not a game that is
+                // gone. It is counted for the all-fail check, the cached entry is kept, and it is not retried (GOG's answer is
+                // the answer). The TS counted it as fetched and so dropped the game from the written library.
+                Ok(GamesdbAnswer::NotFound) => break,
                 Err(_) => {
                     retries -= 1;
                     log(
