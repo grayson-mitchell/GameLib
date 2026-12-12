@@ -4,17 +4,17 @@ milestone: v0.11
 milestone_name: Node Sidecar Retirement
 current_phase: "96.4"
 current_phase_name: Bridge launch cutover, TS deletion and live gate
-status: executing
-stopped_at: Completed 96.4-17-PLAN.md
-last_updated: "2026-12-12T19:05:07.964Z"
+status: verifying
+stopped_at: Completed 96.4-18-PLAN.md
+last_updated: "2026-12-12T19:52:59.608Z"
 last_activity: 2026-12-12
 last_activity_desc: Phase 96.4 execution started
-state_head: 68eac33f358a6838430a88efcfa0dd75f88d3e38
+state_head: 018e3f1bf6a638b5fd45bb52c448a6d8b4666e6a
 progress:
   total_phases: 38
   completed_phases: 28
   total_plans: 761
-  completed_plans: 725
+  completed_plans: 726
   percent: 74
 ---
 
@@ -78,7 +78,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 Phase: 96.4 (Bridge launch cutover, TS deletion and live gate) — EXECUTING
 Plan: 18 of 18
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-12 — Phase 96.4 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 74%)
 
@@ -976,6 +976,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 96.4 P15 | not tracked | 2 tasks | 10 files |
 | Phase 96.4 P16 | not tracked | 2 tasks | 3 files |
 | Phase 96.4 P17 | not tracked | 3 tasks | 5 files |
+| Phase 96.4 P18 | not tracked | 3 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -2319,6 +2320,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 96.4]: 96.4-15: exit_stop takes a quit kill only from a bridged record whose bottle is exactly GameLibSteamBridge-<appId>, never GameLibSteam, with a prefix ending in that name; the registry also refuses a kill on a bottled record or a superseded generation; the -k pass gets at most half the drain bound
 - [Phase 96.4]: 96.4-16: the quit-port wiring is checked behaviourally (a kill handed to the session context's quit_wineserver reaches a real spawn), and WINEPREFIX is set last from QuitKill::prefix
 - [Phase 96.4]: 96.4-17: the bottled launch stops the pre-flight probe's leftover non-msync wineserver before spawning the msync launcher (bottled route only, msync stays on); confirmed live on XCOM 200510
+- [Phase 96.4]: PD-02 decided on live observation (96.4-18 item 16): keep SpawnClass::Game, a bottled game outlives a GameLib quit
 
 ### Pending Todos
 
@@ -2778,8 +2780,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-12T19:04:48.533Z
-Stopped at: Completed 96.4-17-PLAN.md
+Last session: 2026-12-12T19:52:40.495Z
+Stopped at: Completed 96.4-18-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
