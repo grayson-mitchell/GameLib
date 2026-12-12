@@ -9,8 +9,20 @@
 //! **What the wine spawn is.** The command parts are `[<bottle's steam.exe>, -silent, -applaunch, <appId>]`, `wait` false
 //! (the Play never waits for the game), `proton_verb` `run`, the prefix check skipped (the Steam bottle is not a
 //! per-game bottle, so the check would refuse it; the TypeScript passed `skipPrefixCheckIKnowWhatImDoing`), no start
-//! folder and no wine log. The settings are the bottle's own ([`super::facts::settings`]): CrossOver's wine, because the
-//! bottle was created by `cxbottle` and only CrossOver's own engine can be dispatched into it.
+//! folder. The settings are the bottle's own ([`super::facts::settings`]): CrossOver's wine, because the bottle was
+//! created by `cxbottle` and only CrossOver's own engine can be dispatched into it.
+//!
+//! **The wine log (96.4-12, review WR-01).** The launcher's output is kept in `<steam_support_path>/logs/
+//! bottled-<appId>.wine.log` ([`bottled_wine_log_path`]): one file per app, emptied at each Play so it holds the latest
+//! launch only, created 0600 and capped by the shell's `BoundedWineLog`, the directory 0700. A symlink or a non-regular
+//! file at that path, or a directory that cannot be made, means no log for that launch, never a failed Play.
+//!
+//! **The launcher's exit is watched (96.4-12, review WR-02).** A wine launch that wine refuses (`wine-not-run`) or whose
+//! task ends without running (`wine-task-ended`) ends the session record and stops the monitor with its one `done`, so
+//! the record does not wait in `[bottle-waiting]` for a game that was never started. An exit code alone never ends the
+//! record: `-applaunch` may hand the launch to a running Steam client and exit, and the monitor owns the game's
+//! lifetime. The watcher holds no shutdown registrant (the launcher may be the Steam client, running for hours) and ends
+//! at once on the shutdown token.
 //!
 //! **The launcher is never a kill target (PD-12).** `-silent` makes `steam.exe` come up in the tray when this call is
 //! what starts the client, so the wine child may BE the Steam client. The spawn's pid sink therefore records nothing:
@@ -42,9 +54,10 @@
 //!
 //! Secret hygiene (T-28-04): a log line names an appId and a word, never a path, a command or a setting.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use gamelib_core::process::BoxFuture;
 use gamelib_steaminstall::bridge_facts::bottle_dir;
 use gamelib_wine::wine_cmd::env::GameSettingsView;
 use serde_json::Value;
@@ -52,8 +65,10 @@ use serde_json::Value;
 use super::waiting::WaitingSpec;
 use super::{facts, BottledCtx};
 use crate::ops::{NOT_READY, SHUTTING_DOWN};
-use crate::session::monitor::{start_monitor, MonitorEvents, MonitorSpec, StopReason};
-use crate::session::ports::{PidSink, WineLaunchSpec, WineSpawnClass};
+use crate::session::monitor::{
+    start_monitor, MonitorEvents, MonitorHandle, MonitorSpec, StopReason,
+};
+use crate::session::ports::{PidSink, WineExit, WineLaunchSpec, WineSpawnClass};
 use crate::session::registry::{Generation, Registry};
 use crate::session::SessionCtx;
 
@@ -246,6 +261,13 @@ pub fn dispatch_with(
         return BottledAnswer::Error(dispatch_failed("session-ended"));
     }
 
+    // The launcher's output is kept in the bounded per-app wine log (WR-01), so the next failed Play leaves a trace.
+    let wine_log = prepare_wine_log(&bottled.steam_support_path, app_id);
+    if wine_log.is_some() {
+        log::info!(
+            "Steam bottled: launch {app_id}: the launcher's output is kept in the bottled wine log"
+        );
+    }
     let record_nothing: PidSink = Arc::new(|_pid| {});
     let spec = WineLaunchSpec {
         app_id: app_id.to_string(),
@@ -261,7 +283,7 @@ pub fn dispatch_with(
         wait: false,
         proton_verb: "run",
         skip_prefix_check: true,
-        wine_log: None,
+        wine_log,
         forward_shim_trace: false,
         pid_sink: record_nothing,
         // PD-02, decided 2026-12-12 (96.4-02): keep `Game`. This is an operator preference, not TypeScript parity: the
@@ -278,8 +300,9 @@ pub fn dispatch_with(
     };
     match session.wine.spawn(spec) {
         Ok(child) => {
-            // Nothing waits on the launcher: the monitor owns the game's lifetime, and `steam.exe` may outlive the call.
-            drop(child);
+            // The call never waits on the launcher: the monitor owns the game's lifetime, and `steam.exe` may outlive
+            // the call. Only a launch wine refused ends the record (WR-02); a code alone is logged.
+            watch_launcher_exit(session, app_id, generation, monitor.clone(), child.exit);
             if monitor.is_none() {
                 // Nothing would ever end the record, and an unwatched game is not a session GameLib tracks.
                 session.registry.end_if_current(app_id, generation);
@@ -298,6 +321,119 @@ pub fn dispatch_with(
             session.registry.end_if_current(app_id, generation);
             BottledAnswer::Error(dispatch_failed(&word))
         }
+    }
+}
+
+/// The bottled wine log of an app: `<steam_support_path>/logs/bottled-<appId>.wine.log`. `None` for an empty or relative
+/// support path (a context nobody filled) or an appId that is not one to ten ASCII digits. Built from the appId's digits
+/// only, so the name cannot step out of the directory.
+pub(crate) fn bottled_wine_log_path(steam_support_path: &Path, app_id: &str) -> Option<PathBuf> {
+    let digits = (1..=10).contains(&app_id.len()) && app_id.bytes().all(|b| b.is_ascii_digit());
+    if !digits || !steam_support_path.is_absolute() {
+        return None;
+    }
+    Some(
+        steam_support_path
+            .join("logs")
+            .join(format!("bottled-{app_id}.wine.log")),
+    )
+}
+
+/// Makes the bottled wine log ready for one Play and answers the path to pass the spawn, or `None` for no log this
+/// launch (T-96.4-32). The `logs` directory is created 0700 when missing and never followed when it is a symlink; an
+/// existing regular file is emptied so the log holds the latest launch only; a symlink or any other non-regular file is
+/// left untouched. A failure at any step is `None`, never a failed Play. The log lines name the appId only (T-28-04).
+fn prepare_wine_log(steam_support_path: &Path, app_id: &str) -> Option<String> {
+    let path = bottled_wine_log_path(steam_support_path, app_id)?;
+    let dir = path.parent()?;
+    match std::fs::symlink_metadata(dir) {
+        Ok(meta) if meta.is_dir() => {}
+        Ok(_) => {
+            log::warn!("Steam bottled: launch {app_id}: the bottled log directory is not a directory; no wine log for this launch");
+            return None;
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            let mut builder = std::fs::DirBuilder::new();
+            builder.recursive(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::DirBuilderExt;
+                builder.mode(0o700);
+            }
+            if builder.create(dir).is_err() {
+                log::warn!("Steam bottled: launch {app_id}: the bottled log directory could not be made; no wine log for this launch");
+                return None;
+            }
+        }
+        Err(_) => return None,
+    }
+    match std::fs::symlink_metadata(&path) {
+        Ok(meta) if meta.is_file() => {
+            let emptied = std::fs::OpenOptions::new()
+                .write(true)
+                .truncate(true)
+                .open(&path)
+                .is_ok();
+            if !emptied {
+                log::warn!("Steam bottled: launch {app_id}: the last bottled wine log could not be emptied; no wine log for this launch");
+                return None;
+            }
+        }
+        Ok(_) => {
+            log::warn!("Steam bottled: launch {app_id}: the bottled wine log is not a regular file; no wine log for this launch");
+            return None;
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(_) => return None,
+    }
+    Some(path.to_string_lossy().into_owned())
+}
+
+/// Watches the launcher's exit on the session runtime (96.4-12, review WR-02). A refused launch (an exit with an error
+/// word) stops the monitor, which sends its one `done`, and ends the record; any other exit is logged and changes
+/// nothing, because `-applaunch` may hand off to a running Steam and exit while the game starts. It holds no
+/// `Registrant` (the launcher may be the Steam client, running for hours, and would stall every quit) and returns at once
+/// on the shutdown token. The record's end is generation-checked, so a newer Play's record is never ended by it.
+fn watch_launcher_exit(
+    session: &Arc<SessionCtx>,
+    app_id: &str,
+    generation: Generation,
+    monitor: Option<MonitorHandle>,
+    exit: BoxFuture<WineExit>,
+) {
+    let registry = session.registry.clone();
+    let token = session.shutdown.token();
+    let id = app_id.to_string();
+    let watch = async move {
+        let ended = tokio::select! {
+            () = token.cancelled() => return,
+            ended = exit => ended,
+        };
+        match (ended.error, ended.code) {
+            (Some(word), _) => {
+                log::warn!("Steam bottled: launch {id}: the wine launcher did not run ({word})");
+                if let Some(handle) = monitor {
+                    handle.stop();
+                }
+                registry.end_if_current(&id, generation);
+            }
+            (None, Some(0)) => {
+                log::info!("Steam bottled: launch {id}: the wine launcher exited with code 0");
+            }
+            (None, Some(code)) => {
+                log::warn!("Steam bottled: launch {id}: the wine launcher exited with code {code}");
+            }
+            (None, None) => {
+                log::info!(
+                    "Steam bottled: launch {id}: the wine launcher ended without an exit code"
+                );
+            }
+        }
+    };
+    if crate::session::runtime::spawn_joined(watch).is_err() {
+        log::warn!(
+            "Steam bottled: launch {app_id}: the session runtime is unavailable, the launcher's exit is not watched"
+        );
     }
 }
 
@@ -400,6 +536,10 @@ mod tests {
         listing: Mutex<String>,
         /// Every titled dialog: `(appId, kind, title, bodyKey, reasonKey)`.
         titled: Mutex<Vec<Titled>>,
+        /// How the next spawned child ends: `None` is a child whose exit never resolves.
+        exit_script: Mutex<Option<WineExit>>,
+        /// Held by every pending exit future, so its strong count says whether the watcher's task has ended.
+        pending_guard: Arc<()>,
     }
 
     struct WineSpec {
@@ -410,6 +550,7 @@ mod tests {
         skip: bool,
         folder: String,
         has_log: bool,
+        log_path: Option<String>,
     }
 
     impl Log {
@@ -492,8 +633,19 @@ mod tests {
                 skip: spec.skip_prefix_check,
                 folder: spec.start_folder.clone(),
                 has_log: spec.wine_log.is_some() || spec.forward_shim_trace,
+                log_path: spec.wine_log.clone(),
             });
-            let exit: BoxFuture<WineExit> = Box::pin(std::future::pending());
+            let scripted = self.exit_script.lock().unwrap().clone();
+            let exit: BoxFuture<WineExit> = match scripted {
+                Some(ended) => Box::pin(async move { ended }),
+                None => {
+                    let hold = self.pending_guard.clone();
+                    Box::pin(async move {
+                        let _hold = hold;
+                        std::future::pending::<WineExit>().await
+                    })
+                }
+            };
             Ok(WineChild { exit })
         }
     }
@@ -546,6 +698,15 @@ mod tests {
     }
 
     fn world(install_path: Option<&str>, ready: bool) -> World {
+        build_world(install_path, ready, false)
+    }
+
+    /// [`world`] with the support directory filled in (`<home>/steam_store`), as the shell's boot fills it.
+    fn world_with_support(install_path: Option<&str>, ready: bool) -> World {
+        build_world(install_path, ready, true)
+    }
+
+    fn build_world(install_path: Option<&str>, ready: bool, with_support: bool) -> World {
         let home = tempfile::tempdir().unwrap();
         let bottle = bottle_dir(home.path(), "GameLibSteam");
         if ready {
@@ -578,11 +739,14 @@ mod tests {
                     .display()
             )
         });
-        let bottled = BottledCtx::new(shutdown, home.path().to_path_buf())
+        let mut bottled = BottledCtx::new(shutdown, home.path().to_path_buf())
             .with_config(Arc::new(Row))
             .with_library(Arc::new(Library(installed)))
             .with_global(Arc::new(Global))
             .with_crossover(Arc::new(NoCx));
+        if with_support {
+            bottled = bottled.with_steam_support_path(home.path().join("steam_store"));
+        }
         World {
             home,
             log,
@@ -652,6 +816,170 @@ mod tests {
         settle().await;
         let spec = w.log.spawn.lock().unwrap().take().expect("one spawn");
         assert_eq!(spec.class, WineSpawnClass::Game);
+    }
+
+    fn support_logs(w: &World) -> std::path::PathBuf {
+        w.home.path().join("steam_store").join("logs")
+    }
+
+    #[test]
+    fn the_wine_log_path_needs_an_absolute_support_dir_and_a_digit_app_id() {
+        let support = std::path::Path::new("/support");
+        assert_eq!(
+            bottled_wine_log_path(support, "200510"),
+            Some(PathBuf::from("/support/logs/bottled-200510.wine.log"))
+        );
+        assert_eq!(
+            bottled_wine_log_path(std::path::Path::new(""), "200510"),
+            None
+        );
+        assert_eq!(
+            bottled_wine_log_path(std::path::Path::new("rel"), "200510"),
+            None
+        );
+        for bad in ["", "abc", "../1", "20 0", "12345678901"] {
+            assert_eq!(bottled_wine_log_path(support, bad), None, "{bad:?}");
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_bottled_play_passes_its_wine_log_path_and_empties_the_last_launchs_log() {
+        let w = world_with_support(Some("Fixture Game"), true);
+        let logs = support_logs(&w);
+        std::fs::create_dir_all(&logs).unwrap();
+        let file = logs.join("bottled-200510.wine.log");
+        std::fs::write(&file, "the last launch's output").unwrap();
+
+        assert_eq!(play_with(&w.session, &w.bottled, "200510"), Ok(true));
+        settle().await;
+
+        let spec = w.log.spawn.lock().unwrap().take().expect("one spawn");
+        assert_eq!(
+            spec.log_path.as_deref(),
+            Some(file.to_string_lossy().as_ref()),
+            "the spec names the per-app bottled log"
+        );
+        assert_eq!(
+            std::fs::metadata(&file).unwrap().len(),
+            0,
+            "the log holds the latest launch only"
+        );
+
+        // A support directory with no `logs` yet gets one (0700 on unix).
+        let fresh = world_with_support(Some("Fixture Game"), true);
+        assert_eq!(
+            play_with(&fresh.session, &fresh.bottled, "200510"),
+            Ok(true)
+        );
+        settle().await;
+        assert!(support_logs(&fresh).is_dir());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(support_logs(&fresh))
+                .unwrap()
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o777, 0o700);
+        }
+        let _ = held_but_the_raise(&w);
+        let _ = held_but_the_raise(&fresh);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn with_no_support_dir_the_play_runs_without_a_wine_log() {
+        let w = world(Some("Fixture Game"), true);
+        assert_eq!(play_with(&w.session, &w.bottled, "200510"), Ok(true));
+        settle().await;
+        let spec = w.log.spawn.lock().unwrap().take().expect("one spawn");
+        assert_eq!(spec.log_path, None);
+        let _ = held_but_the_raise(&w);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test(start_paused = true)]
+    async fn a_symlinked_wine_log_is_not_followed_and_the_play_runs_without_a_log() {
+        let w = world_with_support(Some("Fixture Game"), true);
+        let logs = support_logs(&w);
+        std::fs::create_dir_all(&logs).unwrap();
+        let elsewhere = w.home.path().join("not-a-log.txt");
+        std::fs::write(&elsewhere, "keep me").unwrap();
+        std::os::unix::fs::symlink(&elsewhere, logs.join("bottled-200510.wine.log")).unwrap();
+
+        assert_eq!(play_with(&w.session, &w.bottled, "200510"), Ok(true));
+        settle().await;
+
+        let spec = w.log.spawn.lock().unwrap().take().expect("one spawn");
+        assert_eq!(spec.log_path, None, "no log for this launch");
+        assert_eq!(
+            std::fs::read_to_string(&elsewhere).unwrap(),
+            "keep me",
+            "the symlink's target is untouched"
+        );
+        let _ = held_but_the_raise(&w);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_refused_wine_launch_ends_the_record_and_sends_one_done() {
+        for word in ["wine-not-run", "wine-task-ended"] {
+            let w = world(Some("Fixture Game"), true);
+            *w.log.exit_script.lock().unwrap() = Some(WineExit {
+                code: None,
+                error: Some(word.to_string()),
+            });
+            assert_eq!(
+                dispatch_with(&w.session, &w.bottled, "200510"),
+                BottledAnswer::Done
+            );
+            settle().await;
+
+            assert_eq!(w.session.registry.phase("200510"), None, "{word}");
+            let dones = w.log.events().iter().filter(|e| *e == "frame done").count();
+            assert_eq!(dones, 1, "{word}: exactly one terminal done");
+            assert!(held_but_the_raise(&w).is_empty(), "{word}");
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_non_zero_launcher_exit_is_logged_and_keeps_the_record() {
+        for code in [Some(1), Some(0), None] {
+            let w = world(Some("Fixture Game"), true);
+            *w.log.exit_script.lock().unwrap() = Some(WineExit { code, error: None });
+            assert_eq!(play_with(&w.session, &w.bottled, "200510"), Ok(true));
+            settle().await;
+
+            assert_eq!(
+                w.session.registry.phase("200510"),
+                Some(Phase::Starting),
+                "{code:?}: a hand-off to a running Steam may exit and the record stays"
+            );
+            assert!(
+                !w.log.events().contains(&"frame done".to_string()),
+                "{code:?}"
+            );
+            let _ = held_but_the_raise(&w);
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_exit_watcher_ends_on_the_shutdown_token() {
+        let w = world(Some("Fixture Game"), true);
+        assert_eq!(play_with(&w.session, &w.bottled, "200510"), Ok(true));
+        settle().await;
+        assert_eq!(
+            Arc::strong_count(&w.log.pending_guard),
+            2,
+            "the watcher holds the pending exit"
+        );
+
+        w.session.shutdown.token().cancel();
+        settle().await;
+        assert_eq!(
+            Arc::strong_count(&w.log.pending_guard),
+            1,
+            "the watcher's task ended on the token"
+        );
+        let _ = held_but_the_raise(&w);
     }
 
     /// The CrossOver-required dialog: kind `crossover-required-bottled`, the game's title, the bottled body, and the
