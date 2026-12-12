@@ -78,6 +78,7 @@ const PENDING_DELTAS: &[(&str, &str)] = &[("presence--set--failure-network", "lo
 const DELTAS: &[&str] = &[
     "gog-playtime-drain-offline-skips-post",
     "gog-playtime-lock-expires",
+    "gog-playtime-queue-never-expires",
 ];
 
 /// The two cases of delta `gog-playtime-drain-offline-skips-post`: Rust posts nothing for a session it finds offline.
@@ -1387,4 +1388,44 @@ async fn the_boot_clears_a_lock_of_any_age() {
     assert!(!cache(&rig.ctx, GogCache::PlaytimeSyncQueue)
         .unwrap()
         .has("lock"));
+}
+
+/// Delta `gog-playtime-queue-never-expires`: a session queued more than the lifespan ago is still drained, and one appended to
+/// an old queue keeps the sessions already in it.
+#[tokio::test(start_paused = true)]
+async fn a_queue_older_than_the_lifespan_still_drains() {
+    let case = one_session_case(false);
+    let rig = rig_of(&case);
+    age(&rig, LIFESPAN_MIN + 1, &case, false);
+    assert_eq!(
+        playtime::drain(&rig.ctx, &rig.host).await,
+        playtime::DrainEnd::Finished
+    );
+    rig.replay.finish().unwrap();
+    assert_eq!(rig.queue_state().unwrap()["queue"], json!([]));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_session_appended_to_an_old_queue_keeps_the_sessions_in_it() {
+    let case = one_session_case(false);
+    let rig = rig_of(&case);
+    rig.ctx.launch.engine.set_online(false);
+    age(&rig, LIFESPAN_MIN + 1, &case, false);
+    playtime::update_gog_playtime(
+        &rig.ctx,
+        &rig.host,
+        APP,
+        "2026-12-11T11:50:00.000Z",
+        "2026-12-11T11:52:30.000Z",
+    )
+    .await
+    .unwrap();
+    let queue = cache(&rig.ctx, GogCache::PlaytimeSyncQueue).unwrap();
+    let items = queue
+        .entries()
+        .into_iter()
+        .find_map(|(key, value)| (key == GALAXY).then_some(value.to_value()))
+        .unwrap();
+    assert_eq!(items.as_array().map(Vec::len), Some(2), "{items}");
+    assert_eq!(items[0]["appName"], APP);
 }

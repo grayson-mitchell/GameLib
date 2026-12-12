@@ -81,12 +81,21 @@ fn session_item(session_date: i64, time: i64, app_name: &str) -> Json {
     Json::Obj(item)
 }
 
-/// The queue under a user: `playtimeSyncQueue.get(galaxyUserId, [])`, an array.
+/// The queue under a user, an array. Delta `gog-playtime-queue-never-expires`: the TS read it with `playtimeSyncQueue.get(
+/// galaxyUserId, [])`, and `CacheStore.get` deletes a key older than the cache's 360 minutes and answers the fallback, so a session
+/// queued while offline and not posted within six hours was lost (and so was everything queued with it, the whole array being one
+/// key). The queue is user data, not a cache: it is read through `entries()`, which applies no lifespan, by the drain and by the
+/// append alike.
 fn read_queue(queue: &CacheView, galaxy: &str) -> Vec<Json> {
-    match queue.get(galaxy, empty_array()) {
-        Json::Arr(items) => items,
-        _ => Vec::new(),
-    }
+    queue
+        .entries()
+        .into_iter()
+        .find_map(|(key, value)| (key == galaxy).then_some(value))
+        .and_then(|value| match value {
+            Json::Arr(items) => Some(items),
+            _ => None,
+        })
+        .unwrap_or_default()
 }
 
 /// `alreadySetData.push(item); set(galaxyUserId, alreadySetData)`.
