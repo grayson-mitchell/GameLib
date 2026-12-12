@@ -1,6 +1,7 @@
 //! The rig of the Rust replay of `golden/launch` (92-10 recorded it from the real `GOGGame.launch`, `getCyberpunkMods` and
 //! `setCyberpunkModConfig`, D-13): one case in, a world seeded the way the oracle's `launchRig` seeded it, and the recorders
-//! around it. `golden_launch.rs` (92-24) drives every case over it; 92-26 extends this rig for `golden/hooks`.
+//! around it. `golden_launch.rs` (92-24) drives every case over it; `golden_hooks.rs` (92-26) drives `golden/hooks` over the same
+//! world through [`RigSource`], the test `LaunchSource` of `GogHooks`.
 //!
 //! **The world.** A fake profile under a canonical temp root; the library game and its installed record from the case's `game`
 //! (the folder is created unless the case says it is gone); the global settings from `settings`; the stored user from `user`;
@@ -33,6 +34,7 @@ use gamelib_gog::launch::steps::{
     log_prefix_updated, prefix_updated_hook, CommandOutput, GameLogWriter, GamelibLaunchSteps,
     LaunchError, LaunchHosts, LaunchSteps, PrepareResult, WineCommandRequest, WinePrepareResult,
 };
+use gamelib_gog::launch::LaunchSource;
 use gamelib_gog::library::overlay::refresh_installed;
 use gamelib_gog::library::LibraryEvent;
 use gamelib_gog::runner::{GogRunner, SeamFuture};
@@ -847,6 +849,12 @@ impl LaunchSteps for ScriptedLaunchSteps {
         game_info: &'a Value,
     ) -> SeamFuture<'a, Result<PrepareResult, LaunchError>> {
         Box::pin(async move {
+            // The one case the hooks family recorded with a rejection in the launch's settings step: `launch_settings` answers a
+            // value (it cannot fail), so the first step that can fail is where the replay stands the rejection (the exception
+            // path itself is `launch::launch`'s, replayed by `golden/launch`).
+            if self.case_name == "launch--darwin--exception" {
+                return Err(LaunchError::new("Error: synthetic engine settings failure"));
+            }
             self.call(
                 "prepareLaunch",
                 json!({
@@ -1306,10 +1314,13 @@ pub fn build_world(
         comet_unregistered: Mutex::new(false),
         comet_killed: Mutex::new(false),
         comet_deaf: std::sync::atomic::AtomicBool::new(false),
-        break_gogdl_after_auth: input["quirk"]
+        // A run the TS rejected: `golden/launch`'s quirk (c), and the hooks family's `sync_saves--*--throws-*` (the save-sync
+        // call rejects after `auth` answered).
+        break_gogdl_after_auth: (input["quirk"]
             .as_str()
-            .filter(|q| q.starts_with("(c)"))
-            .map(|_| bundled_gogdl(&public, platform)),
+            .is_some_and(|q| q.starts_with("(c)"))
+            || (name.starts_with("sync_saves--") && name.contains("--throws-")))
+        .then(|| bundled_gogdl(&public, platform)),
     });
     let ctx = GogCtx::new(launch, paths, platform).with_runner(runner.clone());
 
@@ -1523,5 +1534,50 @@ pub fn without_nulls(value: Value) -> Value {
         ),
         Value::Array(items) => Value::Array(items.into_iter().map(without_nulls).collect()),
         other => other,
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The hooks' source
+// ---------------------------------------------------------------------------------------------------------
+
+/// What the shell hands `GogHooks` (`LaunchSource`), over a case's world: its context (the caller may have given it another
+/// `Http`), the process hosts, the scripted launcher steps and `isCLINoGui`.
+pub struct RigSource {
+    pub ctx: Arc<GogCtx>,
+    pub hosts: LaunchHosts,
+    pub steps: Arc<ScriptedLaunchSteps>,
+    pub cli_no_gui: bool,
+}
+
+impl RigSource {
+    pub fn new(world: &World, ctx: GogCtx, cli_no_gui: bool) -> RigSource {
+        RigSource {
+            ctx: Arc::new(ctx),
+            hosts: LaunchHosts {
+                runner: world.host.clone(),
+                ..LaunchHosts::default()
+            },
+            steps: world.steps.clone(),
+            cli_no_gui,
+        }
+    }
+}
+
+impl LaunchSource for RigSource {
+    fn ctx(&self) -> Option<Arc<GogCtx>> {
+        Some(self.ctx.clone())
+    }
+
+    fn hosts(&self) -> LaunchHosts {
+        self.hosts.clone()
+    }
+
+    fn cli_no_gui(&self) -> bool {
+        self.cli_no_gui
+    }
+
+    fn steps(&self, _ctx: &Arc<GogCtx>, _hosts: LaunchHosts) -> Arc<dyn LaunchSteps> {
+        self.steps.clone()
     }
 }

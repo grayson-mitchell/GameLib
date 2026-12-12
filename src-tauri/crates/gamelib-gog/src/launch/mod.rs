@@ -15,17 +15,21 @@
 //! a log the manager already rotated.
 //!
 //! The `launch` ops of this slice are CLI-only (D-20): a name goes in `cli_only_ops` until 92.1 gives it an app channel and
-//! moves it to `ops`. `GogHooks` (the `ManagerHooks` implementation) is 92-26's: it creates `launch/hooks.rs` and adds its
-//! `mod` line here.
+//! moves it to `ops`. [`GogHooks`] (92-26, the `ManagerHooks` implementation over [`launch`] and the presence, playtime, saves
+//! and uninstall functions) is in [`hooks`]; the two reads the funnel asks before a launch, [`game_title`] and
+//! [`launch_facts`], sit here beside the launch.
 
 pub mod argv;
 pub mod comet;
+pub mod hooks;
 pub mod redmod;
 pub mod steps;
 
 use std::path::Path;
 use std::sync::Arc;
 
+use gamelib_engine::config::global_settings;
+use gamelib_engine::jsutil::js_truthy;
 use gamelib_engine::key::engine_key_for;
 use gamelib_launch::builders::wrappers::join as shlex_join;
 use gamelib_launch::runner::call_runner::RunnerHost;
@@ -35,6 +39,7 @@ use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
 pub use argv::{launch_argv, reconcile_known_fix, ArgvInputs, KnownFix, LaunchArguments, Resolved};
+pub use hooks::{launch_request, GogHooks, LaunchSource};
 pub use steps::{
     GameLogWriter, GamelibLaunchSteps, LaunchError, LaunchHosts, LaunchSteps, PrepareResult,
     WinePrepareResult,
@@ -163,6 +168,77 @@ fn dialog_launch_aborted(ctx: &GogCtx, message: &str) {
 
 fn text_of<'a>(info: &'a Value, key: &str) -> Option<&'a str> {
     info.get(key).and_then(Value::as_str)
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// What the funnel asks before a launch
+// ---------------------------------------------------------------------------------------------------------
+
+/// `resolveTitleForGame(game, appName)`: the library's title for the app, the app name when the library has none (an unknown
+/// app is the one `Could not get game info` line `getGameInfo` writes).
+pub fn game_title(ctx: &GogCtx, app_name: &str) -> String {
+    let info = game_info_or_stub(ctx, app_name);
+    match text_of(&info.to_value(), "title") {
+        Some(title) if !title.is_empty() => title.to_string(),
+        _ => app_name.to_string(),
+    }
+}
+
+/// What the funnel asks before a launch (`launch_facts`): the game's entry, its stored settings, whether it is native, the
+/// four global flags the funnel reads and whether the process runs without a window.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LaunchFacts {
+    pub game_info: Value,
+    pub settings: Value,
+    pub is_native: bool,
+    pub minimize_on_launch: bool,
+    pub no_tray_icon: bool,
+    pub disable_logs: bool,
+    pub disable_playtime_sync: bool,
+    pub cli_no_gui: bool,
+}
+
+impl LaunchFacts {
+    /// The shape the funnel's `launch_facts` reply has on the wire.
+    pub fn to_value(&self) -> Value {
+        json!({
+            "gameInfo": self.game_info,
+            "settings": self.settings,
+            "isNative": self.is_native,
+            "global": {
+                "minimizeOnLaunch": self.minimize_on_launch,
+                "noTrayIcon": self.no_tray_icon,
+                "disableLogs": self.disable_logs,
+                "disablePlaytimeSync": self.disable_playtime_sync,
+            },
+            "cliNoGui": self.cli_no_gui,
+        })
+    }
+}
+
+/// `answerFunnelHook`'s `launch_facts` arm: `getGameInfo`, `getSettings`, `isNative` (which reads the entry again) and the
+/// global settings, in that order.
+pub fn launch_facts(
+    ctx: &GogCtx,
+    steps: &dyn LaunchSteps,
+    app_name: &str,
+    cli_no_gui: bool,
+) -> LaunchFacts {
+    let game_info = game_info_or_stub(ctx, app_name).to_value();
+    let settings = steps.game_settings(app_name);
+    let native = is_native(ctx, app_name);
+    let global = global_settings(&ctx.launch.engine);
+    let flag = |key: &str| global.get(key).is_some_and(js_truthy);
+    LaunchFacts {
+        game_info,
+        settings,
+        is_native: native,
+        minimize_on_launch: flag("minimizeOnLaunch"),
+        no_tray_icon: flag("noTrayIcon"),
+        disable_logs: flag("disableLogs"),
+        disable_playtime_sync: flag("disablePlaytimeSync"),
+        cli_no_gui,
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------

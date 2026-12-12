@@ -1,8 +1,8 @@
-//! The GOG launch over the real stub process (92-24, D-13, D-17): `launch::launch` for a native mac game runs gogdl as a Game
-//! (`SpawnClass::Game`: the user's own process, which outlives GameLib's helpers) and answers launched.
+//! The GOG launch over the real stub process (92-24, 92-26, D-13, D-17): `launch::launch` for a native mac game runs gogdl as a
+//! Game (`SpawnClass::Game`: the user's own process, which outlives GameLib's helpers) and answers launched, directly (92-24's
+//! tracer) and through `GogHooks::launch`, the funnel's entry (92-26's).
 //!
-//! The tracer builds a [`LaunchRequest`] directly (the hook that wraps it is 92-26's) and awaits `launch::launch` over the
-//! production steps. gogdl is the stub binary: the transcript it replays is picked through the game's own settings env
+//! The first tracer builds a [`LaunchRequest`] directly and awaits `launch::launch` over the production steps. gogdl is the stub binary: the transcript it replays is picked through the game's own settings env
 //! (`enviromentOptions`, which the production `setupEnvVars` hands the run), so the case reaches the child the way a user's
 //! environment variable would. A recording runner sits over the production seam and keeps what each call was handed.
 #![cfg(feature = "harness")]
@@ -17,9 +17,13 @@ use gamelib_core::clock::SystemClock;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform as EnginePlatform};
 use gamelib_engine::testing::RecordingEmitter;
+use gamelib_gog::auth::credentials;
 use gamelib_gog::ctx::{GogCtx, GogPaths, Platform};
-use gamelib_gog::launch::{self, GamelibLaunchSteps, LaunchHosts, LaunchRequest};
+use gamelib_gog::launch::{
+    self, GamelibLaunchSteps, GogHooks, LaunchHosts, LaunchRequest, LaunchSource,
+};
 use gamelib_gog::library::overlay::refresh_installed;
+use gamelib_gog::parse::output::{login, Login};
 use gamelib_gog::runner::{CallRunnerSeam, GogRunner, SeamFuture};
 use gamelib_gog::stores::{cache, store, GogCache, GogStore};
 use gamelib_gog::testing::golden_dir;
@@ -27,8 +31,13 @@ use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
 use gamelib_info::http::ReqwestHttp;
 use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_launch::ctx::LaunchCtx;
-use gamelib_launch::runner::call_runner::{ExecResult, RunnerCallArgs, RunnerHost, SpawnClassArg};
+use gamelib_launch::funnel::log::{LogHandOffWire, LogTargetWire};
+use gamelib_launch::hooks::{HookError, LaunchHookArgs, ManagerHooks};
+use gamelib_launch::runner::call_runner::{
+    abort_run, ExecResult, RunnerCallArgs, RunnerHost, SpawnClassArg,
+};
 use gamelib_launch::runner::stream::{LaunchLogSink, LogHandOff, OutputSink};
+use gamelib_launch::runner::RunnerName;
 use gamelib_log::frame::FrameTarget;
 use gamelib_log::{Level, Prefix, TargetBatch};
 use gamelib_store::host::StoreHost;
@@ -77,27 +86,73 @@ impl GogRunner for Recording {
     }
 }
 
+/// What the stub does as the game.
+#[derive(Clone, Copy)]
+enum GameCase {
+    /// The synthetic clean exit the golden recorded (D-05): the real capture's own exit is the sandbox failure of the machine it
+    /// was taken on.
+    CleanExit,
+    /// An exit with an error.
+    Fails,
+    /// Runs until it is killed.
+    Held,
+}
+
+/// A case directory the stub replays (nothing printed) and then holds until it is killed.
+fn held_case(dir: &std::path::Path, name: &str) -> PathBuf {
+    let case = dir.join(name);
+    std::fs::create_dir_all(&case).unwrap();
+    std::fs::write(case.join("chunks.json"), "[]").unwrap();
+    std::fs::write(
+        case.join("meta.json"),
+        json!({ "hold": true, "exit": { "code": 0, "signal": null } }).to_string(),
+    )
+    .unwrap();
+    case
+}
+
 struct World {
     home: FakeHome,
     ctx: GogCtx,
     runner: Arc<Recording>,
     lines: Arc<Lines>,
     record: PathBuf,
+    /// What the stub, run as comet, is told (host env: the case and the file it notes its pid in), when comet is on.
+    comet_env: Vec<(String, String)>,
+    comet_spawns: PathBuf,
+    game_spawns: PathBuf,
 }
 
 fn world(platform_dir: &str) -> World {
+    let _ = platform_dir;
+    world_with(GameCase::CleanExit, false)
+}
+
+/// A world whose game is `game`; with `comet` on, the stored user and cached credentials comet needs are there and the stub is
+/// the comet binary too. The comet case rides the host env (the process's), the game's own the game's settings env, a later
+/// source: so the same stub binary is two different processes.
+fn world_with(game: GameCase, comet: bool) -> World {
     let home = FakeHome::new("gog-launch-");
     let root = home.root().to_path_buf();
-    // The user's alternative binary: what `getGOGdlBin` reads first.
+    // The user's alternative binaries: what `getGOGdlBin` and `getCometBin` read first.
     std::fs::write(
         root.join("config.json"),
-        json!({ "version": "v0", "defaultSettings": { "altGogdlBin": common::STUB } }).to_string(),
+        json!({
+            "version": "v0",
+            "defaultSettings": { "altGogdlBin": common::STUB, "altCometBin": common::STUB },
+        })
+        .to_string(),
     )
     .unwrap();
     let record = root.join("record.json");
-    // The game's own settings: the stub's case and record file ride the settings env. The case is the synthetic clean exit
-    // the golden recorded (D-05): the real capture's own exit is the sandbox failure of the machine it was taken on.
-    let case = common::scripted_case(&root, "launch-exits-cleanly", "", "", 0);
+    let comet_spawns = root.join("comet-spawns.txt");
+    let game_spawns = root.join("game-spawns.txt");
+    // The game's own settings: the stub's case, record file and spawn file ride the settings env.
+    let case = match game {
+        GameCase::CleanExit => common::scripted_case(&root, "launch-exits-cleanly", "", "", 0),
+        GameCase::Fails => common::scripted_case(&root, "launch-fails", "", "boom\n", 1),
+        GameCase::Held => held_case(&root, "launch-held"),
+    };
     std::fs::create_dir_all(root.join("GamesConfig")).unwrap();
     std::fs::write(
         root.join("GamesConfig").join(format!("{APP}.json")),
@@ -107,13 +162,29 @@ fn world(platform_dir: &str) -> World {
                 "enviromentOptions": [
                     { "key": "GAMELIB_GOG_STUB_CASE", "value": case.to_string_lossy() },
                     { "key": "GAMELIB_GOG_STUB_RECORD", "value": record.to_string_lossy() },
+                    { "key": "GAMELIB_GOG_STUB_SPAWNS", "value": game_spawns.to_string_lossy() },
                 ],
             },
         })
         .to_string(),
     )
     .unwrap();
-    let _ = platform_dir;
+    let comet_env = if comet {
+        vec![
+            (
+                "GAMELIB_GOG_STUB_CASE".to_string(),
+                held_case(&root, "comet-held")
+                    .to_string_lossy()
+                    .into_owned(),
+            ),
+            (
+                "GAMELIB_GOG_STUB_SPAWNS".to_string(),
+                comet_spawns.to_string_lossy().into_owned(),
+            ),
+        ]
+    } else {
+        Vec::new()
+    };
     let emitter = Arc::new(RecordingEmitter::new());
     let lines = Arc::new(Lines::default());
     let engine = Arc::new(
@@ -166,13 +237,20 @@ fn world(platform_dir: &str) -> World {
         Platform::Mac,
     )
     .with_runner(runner.clone());
-    World {
+    let world = World {
         home,
         ctx,
         runner,
         lines,
         record,
+        comet_env,
+        comet_spawns,
+        game_spawns,
+    };
+    if comet {
+        world.seed_comet_user();
     }
+    world
 }
 
 impl World {
@@ -218,6 +296,36 @@ impl World {
         refresh_installed(&self.ctx);
     }
 
+    /// The stored user (comet's `--username`) and the cached credentials (comet's tokens): no `gogdl auth` runs.
+    fn seed_comet_user(&self) {
+        store(&self.ctx, GogStore::Config)
+            .unwrap()
+            .set(
+                "userData",
+                Json::from(json!({
+                    "userId": "gamelib-stub-user",
+                    "username": "gamelib-stub-name",
+                    "galaxyUserId": "gamelib-stub-user",
+                })),
+            )
+            .unwrap();
+        let Login::Accepted(data) = login(
+            r#"{"access_token": "gamelib-stub-access", "refresh_token": "gamelib-stub-refresh", "user_id": "gamelib-stub-user", "expires_in": 3600}"#,
+        ) else {
+            panic!("the credentials text is accepted");
+        };
+        credentials::seed_from_login(&self.ctx, &data);
+    }
+
+    /// The pids a stub spawn file names, in order.
+    fn pids(file: &std::path::Path) -> Vec<u32> {
+        std::fs::read_to_string(file)
+            .unwrap_or_default()
+            .lines()
+            .filter_map(|line| line.trim().parse().ok())
+            .collect()
+    }
+
     fn request(&self) -> LaunchRequest {
         let mut env: std::collections::BTreeMap<String, String> = self
             .home
@@ -230,6 +338,7 @@ impl World {
                 env.insert(key.to_string(), value);
             }
         }
+        env.extend(self.comet_env.iter().cloned());
         LaunchRequest {
             app_name: APP.to_string(),
             launch_arguments: None,
@@ -342,4 +451,221 @@ async fn a_launch_whose_options_do_not_split_runs_nothing() {
     let outcome = launch::launch(&world.ctx, &world.steps(), request).await;
     assert!(!outcome.launched);
     assert!(world.runner.calls.lock().unwrap().is_empty(), "nothing ran");
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// GogHooks (92-26)
+// ---------------------------------------------------------------------------------------------------------
+
+/// What the shell would hand `GogHooks`: this world's context, the process hosts and the steps the production way.
+struct Source {
+    ctx: Arc<GogCtx>,
+    hosts: LaunchHosts,
+}
+
+impl LaunchSource for Source {
+    fn ctx(&self) -> Option<Arc<GogCtx>> {
+        Some(self.ctx.clone())
+    }
+
+    fn hosts(&self) -> LaunchHosts {
+        self.hosts.clone()
+    }
+
+    fn cli_no_gui(&self) -> bool {
+        false
+    }
+}
+
+/// The `launch` frame the funnel sends for `app`.
+fn hook_args(app: &str) -> LaunchHookArgs {
+    LaunchHookArgs {
+        launch_arguments: None,
+        args: None,
+        skip_version_check: None,
+        log: LogHandOffWire {
+            target: LogTargetWire {
+                kind: "game",
+                app_name: app.to_string(),
+                runner: "gog",
+                log_type: "launch",
+            },
+            disabled: false,
+            rotate: true,
+        },
+    }
+}
+
+impl World {
+    fn hooks(&self) -> GogHooks {
+        GogHooks::new(Arc::new(Source {
+            ctx: Arc::new(self.ctx.clone()),
+            hosts: self.steps_hosts(),
+        }))
+    }
+
+    fn steps_hosts(&self) -> LaunchHosts {
+        LaunchHosts {
+            runner: self.request().host,
+            ..LaunchHosts::default()
+        }
+    }
+}
+
+/// The tracer of 92-26: the funnel's entry, `GogHooks::launch`, composes the same launch over the stub: a Game spawn, its exit,
+/// `{ launched: true }`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn tracer_gog_hooks_launch_runs_gogdl_as_a_game_and_answers_launched() {
+    let world = world("darwin");
+    world.seed_native_game();
+    let reply = world
+        .hooks()
+        .launch(RunnerName::Gog, APP, hook_args(APP))
+        .await
+        .unwrap_or_else(|e| panic!("the hook failed ({}): {}", e.0, world.logged()));
+
+    let calls = world.runner.calls.lock().unwrap().clone();
+    assert_eq!(calls.len(), 1, "one gogdl call: {}", world.logged());
+    let class = match calls[0].spawn_class {
+        SpawnClassArg::Game => "game",
+        SpawnClassArg::Helper => "helper",
+    };
+    println!(
+        "tracer gog hooks launch launched={} class={class}",
+        reply.launched
+    );
+    assert!(reply.launched, "{}", world.logged());
+    assert!(reply.rotated, "the launch log took the rotation");
+    assert_eq!(class, "game");
+    assert_eq!(calls[0].command_parts, golden_argv(&world));
+}
+
+/// T-92-144: an app name that starts with `-` is refused before any launch runs, so it never reaches gogdl as an option; no
+/// error text crosses, and another runner's name is `unavailable`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_dash_name_is_failed_before_anything_runs_and_another_runner_is_unavailable() {
+    let world = world("darwin");
+    world.seed_native_game();
+    let hooks = world.hooks();
+    for name in ["--version", "-x", ""] {
+        let answer = hooks
+            .launch(RunnerName::Gog, name, hook_args(name))
+            .await
+            .map(|_| ());
+        assert_eq!(answer, Err(HookError("failed")), "{name:?}");
+    }
+    let other = hooks
+        .launch(RunnerName::Legendary, APP, hook_args(APP))
+        .await
+        .map(|_| ());
+    assert_eq!(other, Err(HookError("unavailable")));
+    assert!(world.runner.calls.lock().unwrap().is_empty(), "nothing ran");
+    assert!(world.logged().is_empty(), "no line: {}", world.logged());
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Comet and the game's end (T-92-136, D-17)
+// ---------------------------------------------------------------------------------------------------------
+
+/// Waits for `file` to name `count` pids and answers them.
+async fn wait_for_pids(file: &std::path::Path, count: usize) -> Vec<u32> {
+    let waited = std::time::Instant::now();
+    loop {
+        let pids = World::pids(file);
+        if pids.len() >= count {
+            return pids;
+        }
+        assert!(
+            waited.elapsed() < std::time::Duration::from_secs(30),
+            "the stub never started"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+}
+
+/// Waits for `pid` to be gone.
+async fn wait_gone(pid: u32, what: &str) {
+    let waited = std::time::Instant::now();
+    while common::pid_alive(pid) {
+        assert!(
+            waited.elapsed() < std::time::Duration::from_secs(10),
+            "{what} (pid {pid}) is still running"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+}
+
+/// D-17: comet is a helper of this launch. When the game exits, comet's process is gone.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn comet_pid_is_gone_when_the_game_exits() {
+    let world = world_with(GameCase::CleanExit, true);
+    world.seed_native_game();
+    let reply = world
+        .hooks()
+        .launch(RunnerName::Gog, APP, hook_args(APP))
+        .await
+        .unwrap_or_else(|e| panic!("the hook failed ({}): {}", e.0, world.logged()));
+    assert!(reply.launched, "{}", world.logged());
+    assert!(
+        world.logged().contains("Launching Comet!"),
+        "{}",
+        world.logged()
+    );
+    let comet = wait_for_pids(&world.comet_spawns, 1).await;
+    assert_eq!(comet.len(), 1, "one comet");
+    let game = wait_for_pids(&world.game_spawns, 1).await;
+    assert_ne!(comet[0], game[0], "comet and the game are two processes");
+    wait_gone(comet[0], "comet").await;
+    wait_gone(game[0], "the game").await;
+}
+
+/// D-17: and when the game errors.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn comet_pid_is_gone_when_the_game_errors() {
+    let world = world_with(GameCase::Fails, true);
+    world.seed_native_game();
+    let reply = world
+        .hooks()
+        .launch(RunnerName::Gog, APP, hook_args(APP))
+        .await
+        .unwrap_or_else(|e| panic!("the hook failed ({}): {}", e.0, world.logged()));
+    assert!(!reply.launched, "a game that errors did not launch");
+    let comet = wait_for_pids(&world.comet_spawns, 1).await;
+    let game = wait_for_pids(&world.game_spawns, 1).await;
+    wait_gone(comet[0], "comet").await;
+    wait_gone(game[0], "the game").await;
+}
+
+/// `abort_run(app)` ends a held game through `kill_game_tree`; the launch answers `true` (an abort is the user ending the game,
+/// not a failed launch) and comet goes with it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn run_abort_ends_a_held_game_and_the_launch_answers_launched() {
+    let world = world_with(GameCase::Held, true);
+    world.seed_native_game();
+    let hooks = Arc::new(world.hooks());
+    let launch = tokio::spawn({
+        let hooks = hooks.clone();
+        async move { hooks.launch(RunnerName::Gog, APP, hook_args(APP)).await }
+    });
+    let game = wait_for_pids(&world.game_spawns, 1).await;
+    let comet = wait_for_pids(&world.comet_spawns, 1).await;
+    assert!(common::pid_alive(game[0]), "the held game is running");
+    assert!(common::pid_alive(comet[0]), "comet is running");
+    // A game is in the tracked registry, not the helper abort table: `abort_run` is the one call for a run of either class, and it
+    // ends the game's tree through its own handle (`kill_game_tree`). It is registered a moment after the spawn: ask until it
+    // answers.
+    let waited = std::time::Instant::now();
+    while !abort_run(&world.ctx.launch, APP).await {
+        assert!(
+            waited.elapsed() < std::time::Duration::from_secs(10),
+            "the game's run is never registered under its app name (launch finished: {}): {}",
+            launch.is_finished(),
+            world.logged()
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    let reply = launch.await.unwrap().unwrap();
+    assert!(reply.launched, "{}", world.logged());
+    wait_gone(game[0], "the held game").await;
+    wait_gone(comet[0], "comet").await;
 }
