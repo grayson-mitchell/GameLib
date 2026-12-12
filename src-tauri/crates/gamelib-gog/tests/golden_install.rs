@@ -77,6 +77,7 @@ const DELTAS: &[(&str, &[&str])] = &[
     ),
     ("gog-update-clears-the-resume-baseline", &[]),
     ("gog-install-language-defaults-to-en-us", &[]),
+    ("gog-update-dlc-uninstallers-scanned-in-name-order", &[]),
 ];
 
 /// The recorded case as Rust is expected to answer it: the recording with each fix of this plan that names the case applied
