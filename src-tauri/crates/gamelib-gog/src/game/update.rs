@@ -38,7 +38,7 @@ use crate::library::reads::{game_info_or_stub, installers_of, product_api};
 use crate::library::updates::meta_response;
 use crate::library::write_installed;
 use crate::parse::progress::Action;
-use crate::progress_sink::ProgressSink;
+use crate::progress_sink::{clear_baseline, ProgressSink};
 use crate::redist::{required_redist_list, update_redist, RedistStatus};
 use crate::runner::{run_gogdl, RunOptions};
 use crate::setup::{
@@ -338,8 +338,11 @@ async fn update_claimed(
             &format!("Failed to update {app}: {error}"),
         );
         send_game_status(ctx, app, "done");
+        clear_baseline(ctx, app);
         return Ok(Status::error(None));
     }
+    // A run that ended is no pause: its baseline is spent (`gog-update-clears-the-resume-baseline`).
+    clear_baseline(ctx, app);
 
     let mut list = match store(ctx, GogStore::Installed)
         .ok()

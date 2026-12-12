@@ -75,6 +75,7 @@ const DELTAS: &[(&str, &[&str])] = &[
         "gog-update-keeps-the-installed-branch",
         &["update--darwin--installed-dlcs-kept"],
     ),
+    ("gog-update-clears-the-resume-baseline", &[]),
 ];
 
 /// The recorded case as Rust is expected to answer it: the recording with each fix of this plan that names the case applied
@@ -1026,4 +1027,29 @@ async fn an_app_in_flight_is_refused_and_two_apps_run_side_by_side() {
     // The claim was given back: the app is installed again (the run is open now and fails at once).
     let third = install(&ctx, &host, &capture, &ports).await;
     assert_eq!(third, failed);
+}
+
+/// A finished update and a failed one clear the resume baseline the run folded (`gog-update-clears-the-resume-baseline`): the
+/// baseline belongs to a pause and its resume, and an update that ran to its end is neither (an aborted one keeps it, as an
+/// aborted install does: `install_stub.rs`).
+#[tokio::test(start_paused = true)]
+async fn a_finished_or_failed_update_clears_the_resume_baseline() {
+    use gamelib_gog::progress_sink::progress_for;
+    let name = "update--darwin--capture-title";
+    let golden = golden_cases_in(&golden_dir("install"))
+        .into_iter()
+        .find(|(n, _)| n == name)
+        .unwrap()
+        .1;
+    // Finished.
+    let world = build_world(name, &golden).unwrap();
+    assert_eq!(drive(&world, name, &golden).await, Ok(Status::done()));
+    assert_eq!(progress_for(&world.ctx).baseline(world.app), None);
+
+    // Failed: the same output, then the exit.
+    let mut failing = golden.clone();
+    failing["reply"][1]["exit"]["code"] = json!(1);
+    let world = build_world(name, &failing).unwrap();
+    assert_eq!(drive(&world, name, &failing).await, Ok(Status::error(None)));
+    assert_eq!(progress_for(&world.ctx).baseline(world.app), None);
 }
