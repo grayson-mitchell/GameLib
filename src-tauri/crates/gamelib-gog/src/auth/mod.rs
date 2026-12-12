@@ -7,7 +7,8 @@
 //!
 //! 92-15 owns the credentials, the sign-in verdict and the user details: [`credentials`] (the TTL cache and the one
 //! `gogdl auth` in flight), [`probe`] (the verdict classifier and the bounded capture) and [`user`] (`isLoggedIn`, the
-//! stored account and `users.gog.com`). 92-17 adds sign-in and sign-out beside them.
+//! stored account and `users.gog.com`). 92-17 adds sign-in ([`login`]) and the `gogSignInChanged` one-way frame
+//! ([`frame`]), and sign-out beside them.
 //!
 //! **No op answers a credential.** `gog_credentials` says whether credentials are present and what the run concluded
 //! about the session; the token never leaves [`credentials`] except to the code that calls GOG with it.
@@ -22,8 +23,13 @@ use crate::ctx::GogCtx;
 use crate::{decode, OpSlice, RouteFuture};
 
 pub mod credentials;
+pub mod frame;
+pub mod login;
 pub mod probe;
 pub mod user;
+
+pub use frame::{send_sign_in_change, sign_in_payload, GogSignInChange, GOG_SIGN_IN_FRAME_CHANNEL};
+pub use login::{login, LoginOutcome, LOGIN_ABORT_ID};
 
 pub const SLICE: OpSlice = OpSlice {
     module: "auth",
@@ -31,12 +37,14 @@ pub const SLICE: OpSlice = OpSlice {
     cli_only_ops: &[
         "gog_credentials",
         "gog_is_logged_in",
+        "gog_login",
         "gog_probe_session",
         "gog_user_details",
         "gog_user_details_refresh",
     ],
     runner_host_ops: &[
         "gog_credentials",
+        "gog_login",
         "gog_probe_session",
         "gog_user_details_refresh",
     ],
@@ -95,6 +103,15 @@ pub fn route<'a>(op: &'a str, args: &'a [Value], ctx: &'a GogCtx) -> RouteFuture
                     "verdict": got.verdict,
                     "epoch": epoch,
                 }))
+            }
+            // `authGOG` -> `GOGUser.login(code)`: `gogdl auth --code <code>`, then the stores, the `signedIn` frame, the
+            // credential cache and the account. Arguments `[code, host]`, `code` as the renderer sent it: only a
+            // non-empty string is a code, anything else is an `error` answer (never `bad-args`, so the TS guard's answer
+            // is kept). Answers `{status: "done" | "error", data?}`. The code is in argv only and never in an answer.
+            "gog_login" => {
+                let (code, host) = decode::<(Value, RunnerHost)>(op, args)?;
+                let outcome = login::login(ctx, &host, &code).await;
+                serde_json::to_value(outcome).map_err(|_| format!("{op}:failed"))
             }
             // The stored account (`configStore.get_nodefault('userData')`), or `null`. No arguments.
             "gog_user_details" => {
