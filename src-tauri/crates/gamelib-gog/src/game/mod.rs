@@ -5,8 +5,8 @@
 //! each list sorted and `gog_`-prefixed, and add its `"gog_..." => {` arm to [`route`]. Nothing outside this module
 //! changes: `lib.rs` already lists [`SLICE`], and `tests/scaffold.rs` checks the lists against the arms.
 //!
-//! 92-21 fills `install` and `update` (`GOGGame.install`, `GOGGame.update`); 92-23 adds repair, import, move and uninstall
-//! and reuses what this module holds: [`Status`], [`InstallPorts`], [`log_writer`], [`send_game_status`], [`disk_size`] and
+//! 92-21 fills `install` and `update` (`GOGGame.install`, `GOGGame.update`); 92-23 adds uninstall and force-uninstall (then repair, import and
+//! move) and reuses what this module holds: [`Status`], [`InstallPorts`], [`log_writer`], [`send_game_status`], [`disk_size`] and
 //! the argument decoders. Every flow answers a [`Status`] (the TS `{ status, error? }`) or an `Err(text)` where the TS
 //! rejected: the text is the op's fixed failure (`<op>:failed`), never an OS message, a path or an input.
 //!
@@ -14,11 +14,14 @@
 //! them after the op answers (`gog-install-post-steps-run-in-ts`).
 
 pub mod install;
+pub mod keep_saves;
+pub mod uninstall;
 pub mod update;
 
 use std::path::Path;
 use std::sync::Arc;
 
+use gamelib_launch::move_install::LaunchMover;
 use gamelib_launch::runner::call_runner::RunnerHost;
 use gamelib_launch::runner::spawn_async::{spawn_async, SpawnAsyncArgs};
 use gamelib_launch::runner::stream::{LogHandOff, NullSink};
@@ -32,12 +35,18 @@ use crate::library::reads::is_plain_app_name;
 use crate::runner::SeamFuture;
 use crate::setup::{GamelibSetupSteps, SetupSteps};
 use crate::{decode, OpSlice, RouteFuture};
+use uninstall::RemovalInputs;
 
 pub const SLICE: OpSlice = OpSlice {
     module: "game",
     ops: &[],
-    cli_only_ops: &["gog_install", "gog_update"],
-    runner_host_ops: &["gog_install", "gog_update"],
+    cli_only_ops: &[
+        "gog_force_uninstall",
+        "gog_install",
+        "gog_uninstall",
+        "gog_update",
+    ],
+    runner_host_ops: &["gog_install", "gog_uninstall", "gog_update"],
     route,
 };
 
@@ -312,6 +321,27 @@ pub fn decode_update(
     Ok((app, overwrites, host))
 }
 
+/// `gog_uninstall`'s second argument (`RemoveArgs`): whether the game's Wine prefix goes too.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RemoveArgs {
+    #[serde(default)]
+    pub should_remove_prefix: bool,
+}
+
+/// `[appName, {shouldRemovePrefix}, removal, RunnerHost]`, strictly.
+pub fn decode_uninstall(
+    op: &str,
+    args: &[Value],
+) -> Result<(String, RemoveArgs, RemovalInputs, RunnerHost), String> {
+    let (app, remove, removal, host) =
+        decode::<(String, RemoveArgs, RemovalInputs, RunnerHost)>(op, args)?;
+    if !is_plain_app_name(&app) {
+        return Err(format!("{op}:bad-args"));
+    }
+    Ok((app, remove, removal, host))
+}
+
 /// Answers this slice's ops. A name no arm routes answers the fixed `<op>:unrouted`.
 pub fn route<'a>(op: &'a str, args: &'a [Value], ctx: &'a GogCtx) -> RouteFuture<'a> {
     Box::pin(async move {
@@ -333,6 +363,32 @@ pub fn route<'a>(op: &'a str, args: &'a [Value], ctx: &'a GogCtx) -> RouteFuture
                 update::update(ctx, &host, &app, overwrites.as_ref(), &ports)
                     .await
                     .map(|status| status.to_value())
+            }
+            // `GOGGame.uninstall`. Arguments `[appName, {shouldRemovePrefix}, removal, RunnerHost]`, `removal` being `{knownInstalls,
+            // protectedRoots, knownTitles}` (D-20: the facade's census until 92.2). Answers `{stdout, stderr, refused? | failed?}`.
+            "gog_uninstall" => {
+                let (app, remove, removal, host) = decode_uninstall(op, args)?;
+                let ports = InstallPorts::production(ctx, &host);
+                let mover = LaunchMover::new(ctx.launch.clone());
+                uninstall::uninstall(
+                    ctx,
+                    &app,
+                    remove.should_remove_prefix,
+                    &removal,
+                    &mover,
+                    &ports,
+                )
+                .await
+            }
+            // `GOGGame.forceUninstall`. Arguments `[appName]`: the entry leaves `installed.json`, no file is deleted.
+            "gog_force_uninstall" => {
+                let (app,) = decode::<(String,)>(op, args)?;
+                if !is_plain_app_name(&app) {
+                    return Err(format!("{op}:bad-args"));
+                }
+                uninstall::force_uninstall(ctx, &app)
+                    .await
+                    .map(|()| Value::Null)
             }
             _ => Err(format!("{op}:unrouted")),
         }
