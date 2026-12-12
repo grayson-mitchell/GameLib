@@ -74,15 +74,22 @@ const OWNED_BY_92_15: &[&str] = &[
 ];
 /// The prefixes 92-17 replays (sign-in, its channels, sign-out): 92-17 empties this list.
 const OWNED_BY_92_17: &[&str] = &["login--", "channel--", "logout--"];
-/// The 92-15 cases whose recorded logs hold a JSON parse error text, where the TS logged V8's quoted excerpt of
-/// gogdl's stdout and Rust logs the length only (T-92-72). Held out of the log comparison until the delta lands.
-const PENDING_DELTAS: &[&str] = &[
+/// A difference held out of the replay until its delta is written: none (the parse-failure line is now a named delta,
+/// [`PARSE_FAILURE_CASES`]).
+const PENDING_DELTAS: &[&str] = &[];
+/// Delta `gog-credentials-parse-failure-logs-length-only` (T-92-72): the 92-15 cases whose recorded logs hold a JSON
+/// parse error text. The TS logged `String(error)`, which V8 writes with an excerpt of gogdl's stdout (a token exchange);
+/// Rust logs `Error getting GOG credentials: stdoutLength: <N>`, N being the UTF-16 length of the stdout it parsed.
+const PARSE_FAILURE_CASES: &[&str] = &[
     "credentials--darwin--unparseable-stdout",
     "probe--darwin--aborted",
     "probe--darwin--runner-error",
 ];
 /// The deltas `golden/auth/deltas.json` names; the file holds exactly these.
-const DELTAS: &[&str] = &["gog-http-bare-axios-bounded"];
+const DELTAS: &[&str] = &[
+    "gog-credentials-parse-failure-logs-length-only",
+    "gog-http-bare-axios-bounded",
+];
 /// The one case that signs out while the fetch is in flight: the sign-out half is 92-17's.
 const SIGN_OUT_CASE: &str = "probe--darwin--sign-out-while-in-flight";
 /// The two lines the sign-in flow logs (92-17's), which the cache-hit case's hand-run login step does not.
@@ -915,7 +922,12 @@ async fn replay_case(name: &str, case: &Value) -> Result<(), String> {
     let clock = Arc::new(FixedClock::new(CLOCK_START));
     let recorder = Arc::new(Recorder::default());
     let online = !name.ends_with("--offline");
-    let runner = ScriptRunner::new(replies_of(name, case)?);
+    let replies = replies_of(name, case)?;
+    let stdout_lengths: Vec<usize> = replies
+        .iter()
+        .map(|reply| reply.stdout().encode_utf16().count())
+        .collect();
+    let runner = ScriptRunner::new(replies);
     let http_dir = root.path().join("http");
     std::fs::create_dir_all(&http_dir).map_err(|e| e.to_string())?;
     let replay = replay_of(name, case, &http_dir)?;
@@ -1113,24 +1125,34 @@ async fn replay_case(name: &str, case: &Value) -> Result<(), String> {
         })
         .filter(|(_, _, text)| !LOGIN_FLOW_LINES.contains(&text.as_str()))
         .collect();
-    let pending = PENDING_DELTAS.contains(&name);
-    let (got_logs, want_logs): (Vec<_>, Vec<_>) = if pending {
-        // The TS line quotes V8's excerpt of gogdl's stdout; Rust logs the length. Held out, each side by its own
-        // marker, until the delta names it.
+    if PENDING_DELTAS.contains(&name) {
         println!("pending delta: {name}");
-        (
-            got_logs
-                .into_iter()
-                .filter(|(_, _, t)| !t.starts_with("Error getting GOG credentials: stdoutLength: "))
-                .collect(),
-            want_logs
-                .into_iter()
-                .filter(|(_, _, t)| !t.contains("<JSON_PARSE_ERROR"))
-                .collect(),
-        )
-    } else {
-        (got_logs, want_logs)
-    };
+    }
+    // Delta `gog-credentials-parse-failure-logs-length-only`: the recorded line quotes V8's excerpt of gogdl's stdout;
+    // Rust's says how long that stdout was. The length is read from the scripted reply, not from Rust's own line.
+    let named = PARSE_FAILURE_CASES.contains(&name);
+    let mut lengths = stdout_lengths.iter();
+    let want_logs: Vec<(String, String, String)> = want_logs
+        .into_iter()
+        .map(|(level, prefix, text)| {
+            if !text.contains("<JSON_PARSE_ERROR") {
+                return Ok((level, prefix, text));
+            }
+            if !named {
+                return Err(format!(
+                    "{name}: logs: a parse error line that no delta names: {text}"
+                ));
+            }
+            let length = lengths
+                .next()
+                .ok_or_else(|| format!("{name}: logs: a parse error line with no run behind it"))?;
+            Ok((
+                level,
+                prefix,
+                format!("Error getting GOG credentials: stdoutLength: {length}"),
+            ))
+        })
+        .collect::<Result<_, String>>()?;
     same(name, "logs", json!(got_logs), json!(want_logs))?;
     Ok(())
 }
@@ -1204,9 +1226,10 @@ async fn golden_auth_replays_at_parity_for_credentials_probe_user_details_and_is
     assert_floor("golden/auth replay", compared, AUTH_REPLAY_FLOOR);
 }
 
-/// The pending set is exactly the 92-15 cases whose recording holds a JSON parse error text.
+/// The delta names exactly the 92-15 cases whose recording holds a JSON parse error text, so it cannot hide a
+/// difference it does not name (and an unnamed case with such a line fails the replay).
 #[test]
-fn pending_deltas_are_the_cases_whose_recorded_logs_hold_a_parse_error() {
+fn the_parse_failure_delta_names_the_cases_whose_recorded_logs_hold_a_parse_error() {
     let found: Vec<String> = golden_cases("auth")
         .into_iter()
         .filter(|(name, case)| {
@@ -1219,7 +1242,13 @@ fn pending_deltas_are_the_cases_whose_recorded_logs_hold_a_parse_error() {
         })
         .map(|(name, _)| name)
         .collect();
-    assert_eq!(found, PENDING_DELTAS);
+    assert_eq!(found, PARSE_FAILURE_CASES);
+}
+
+/// Nothing is held out of the replay: every difference is a named delta with its reason.
+#[test]
+fn pending_deltas_is_empty() {
+    assert!(PENDING_DELTAS.is_empty(), "{PENDING_DELTAS:?}");
 }
 
 /// `deltas.json` holds exactly the deltas this file names, each with a reason.
@@ -1340,4 +1369,40 @@ async fn a_case_with_one_field_edited_fails_naming_the_case_and_the_field() {
         let err = replay_cases(&copies).await.expect_err(field);
         assert!(err.contains(name) && err.contains(field), "{field}: {err}");
     }
+}
+
+/// A parse error line in a case no delta names fails the replay: the delta cannot hide what it does not name.
+#[tokio::test]
+async fn a_parse_error_line_in_an_unnamed_case_fails() {
+    let (_, mut case) = golden_cases("auth")
+        .into_iter()
+        .find(|(name, _)| name == "probe--darwin--aborted")
+        .expect("the aborted case");
+    case["case"] = json!("probe--darwin--aborted-unnamed");
+    let err = replay_case("probe--darwin--aborted-unnamed", &case)
+        .await
+        .expect_err("no delta names it");
+    assert!(err.contains("no delta names"), "{err}");
+}
+
+/// The delta reads the length from the scripted stdout: a case whose recorded stdout is longer or shorter has another.
+#[tokio::test]
+async fn the_parse_failure_length_is_the_length_of_the_stdout_parsed() {
+    let (_, mut case) = golden_cases("auth")
+        .into_iter()
+        .find(|(name, _)| name == "credentials--darwin--unparseable-stdout")
+        .expect("the unparseable case");
+    // `access_token=<TOKEN>` is 20 units; a longer stdout is a longer length, and the recorded line still names the delta.
+    assert!(
+        replay_case("credentials--darwin--unparseable-stdout", &case)
+            .await
+            .is_ok()
+    );
+    case["reply"][0]["chunks"][0]["text"] = json!("access_token=<TOKEN> and more\n");
+    case["delivered"][0][0] = json!("access_token=<TOKEN> and more\n");
+    assert!(
+        replay_case("credentials--darwin--unparseable-stdout", &case)
+            .await
+            .is_ok()
+    );
 }
