@@ -105,6 +105,35 @@ pub fn spawn_helper_tokio(
     Ok((child, HelperGuard::new(pid)))
 }
 
+/// How one command of `run_exit_helpers` ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExitHelperEnd {
+    /// The leader ended by itself: its exit code, `None` when a signal ended it.
+    Exited(Option<i32>),
+    /// Still running when the poll deadline passed; it and its whole group were ended.
+    Overran,
+    /// The command could not be started.
+    SpawnFailed,
+}
+
+/// One command's answer from `run_exit_helpers`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ExitHelperRun {
+    /// `None` when the command could not be started.
+    pub pid: Option<u32>,
+    pub end: ExitHelperEnd,
+}
+
+/// RED stub: replaced by the real runner in the GREEN commit.
+pub fn run_exit_helpers(
+    cmds: Vec<Command>,
+    label: &'static str,
+    bound: std::time::Duration,
+) -> Vec<ExitHelperRun> {
+    let _ = (cmds, label, bound);
+    Vec::new()
+}
+
 /// Spawns `cmd` as a `SpawnClass::Game`: the user's process, which outlives GameLib.
 ///
 /// stdin is null; stdout and stderr go to null, or are appended to `log`. Never a pipe back to
