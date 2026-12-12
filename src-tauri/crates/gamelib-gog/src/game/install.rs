@@ -42,6 +42,9 @@ use crate::stores::{store, GogStore};
 /// The fixed text of an install the TS would have thrown out of (its rejection).
 pub const FAILED: &str = "gog_install:failed";
 
+/// The line and the answer of a finished download whose game has no folder name (so no install folder to record).
+const FOLDER_UNDEFINED: &str = "game info folder is undefined in GOG install";
+
 /// The language gogdl is asked for when the caller named none.
 const DEFAULT_LANGUAGE: &str = "en-US";
 
@@ -159,12 +162,9 @@ pub async fn install(
     let folder = match game.get("folder_name") {
         Some(Json::Str(name)) if !name.is_empty() => name.clone(),
         _ => {
-            log(
-                ctx,
-                Level::Error,
-                "game info folder is undefined in GOG install",
-            );
-            return Ok(Status::error(None));
+            log(ctx, Level::Error, FOLDER_UNDEFINED);
+            // The answer says why (`gog-install-folder-name-error-says-why`): the TS answered an error with no text.
+            return Ok(Status::error(Some(FOLDER_UNDEFINED.to_string())));
         }
     };
     let install_path = join_path(windows_paths, &args.path, &folder);

@@ -58,13 +58,17 @@ use serde_json::{json, Map, Value};
 const INSTALL_FAMILY_FLOOR: usize = 25;
 
 /// The delta keys of `golden/install/deltas.json` this file holds, with the cases each names (`None`: a fact of every case).
-/// The file holds these keys and the three of 92-16 (`gog-required-redist-sorted-scan`, `gog-setup-bus-events-are-sidecar-frames`).
+/// The file holds these keys and the two of 92-16 (`gog-required-redist-sorted-scan`, `gog-setup-bus-events-are-sidecar-frames`).
 const DELTAS: &[(&str, &[&str])] = &[
     ("gog-install-post-steps-run-in-ts", &[]),
     ("gog-progress-bus-events-are-sidecar-frames", &[]),
     (
         "gog-update-abort-answers-abort",
         &["update--darwin--aborted"],
+    ),
+    (
+        "gog-install-folder-name-error-says-why",
+        &["install--darwin--folder-name-empty"],
     ),
 ];
 
@@ -80,6 +84,13 @@ fn expected_case(name: &str, golden: &Value) -> Value {
     // `gog-update-abort-answers-abort`: the run the user ended answers `abort`, the TS answered `done`.
     if named("gog-update-abort-answers-abort") {
         case["result"]["returned"] = json!({ "status": "abort" });
+    }
+    // `gog-install-folder-name-error-says-why`: the answer carries the line the TS only logged.
+    if named("gog-install-folder-name-error-says-why") {
+        case["result"]["returned"] = json!({
+            "status": "error",
+            "error": "game info folder is undefined in GOG install"
+        });
     }
     case
 }
