@@ -24,6 +24,9 @@
  *
  * 96-26 (2026-12-10): rows still scheduled for 96 moved to 96.4, the 96 family's final-deletion sub-phase
  * (D-05), as an upper bound; 96.1 to 96.3 pull a row forward when they delete it (the ROADMAP split rule).
+ *
+ * 96.4-04 (2026-12-12): the last 96.4 glue rows re-dated by last caller (D-964-01): `checkWineBeforeLaunch` 92 (the GOG
+ * and Nile setups), `createRustWindowRaiser` 98 (96.4-03); both glue allow-lists dropped 96.4.
  */
 import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
 import {
@@ -475,7 +478,9 @@ const INTERIM_GLUE: readonly SurvivorRow[] = [
   {
     file: 'src/backend/launchAdapters.ts',
     name: 'checkWineBeforeLaunch',
-    deletedBy: 96.4
+    // 96.4-04 (D-03, D-964-01): 96.4 -> 92. The importer pass finds storeManagers/gog/setup.ts and nile/setup.ts, the GOG and
+    // Nile setups, whose launchers (92) are its last callers; no Steam caller is left.
+    deletedBy: 92
   },
   {
     file: 'src/backend/knownFixLaunchReply.ts',
@@ -500,8 +505,11 @@ const INTERIM_GLUE_FILES = [
   'src/backend/knownFixLaunchReply.ts'
 ] as const
 
-/** The phases that may delete an interim glue name: the launchers (92), the Steam bottle provisioning (96.4, from 96-26 on), the bridge (97). */
-const INTERIM_GLUE_DELETED_BY: readonly number[] = [92, 96.4, 97]
+/**
+ * The phases that may delete an interim glue name: the launchers (92) and the bridge (97). 96.4-04: 96.4 left the list
+ * with its last glue row (`checkWineBeforeLaunch`, re-dated to 92), so a planted 96.4 is reported.
+ */
+const INTERIM_GLUE_DELETED_BY: readonly number[] = [92, 97]
 
 /**
  * 88.1-19, D-25 and ROADMAP 88.1 SC3: with 88.1-17 and 88.1-18 the slice's TS is gone, so what is left is a named
@@ -540,7 +548,7 @@ describe('buildersSurvivors', () => {
     ).toEqual({ unscheduled: [], orphaned: [] })
   })
 
-  it('every interim glue row names a deletion phase of 92, 96.4 or 97, and none is also a schedule row', () => {
+  it('every interim glue row names a deletion phase of 92 or 97, and none is also a schedule row', () => {
     expect(
       INTERIM_GLUE.filter(
         (r) => !INTERIM_GLUE_DELETED_BY.includes(r.deletedBy)
@@ -598,7 +606,7 @@ describe('buildersSurvivors', () => {
       ).toEqual({ unscheduled: [], orphaned: [`${reply}#gone`] })
     })
 
-    it('self-test: a planted row due in 88.1 is found, and a glue phase outside 92, 96.4 and 97 is found', () => {
+    it('self-test: a planted row due in 88.1 is found, and a glue phase outside 92 and 97 (96.4 included) is found', () => {
       const due = [glue(adapters, 'a', 88.1), glue(reply, 'b', 97)]
       expect(rowsDueIn(due, 88.1).map((r) => r.name)).toEqual(['a'])
       expect(
@@ -606,6 +614,12 @@ describe('buildersSurvivors', () => {
           .filter((r) => !INTERIM_GLUE_DELETED_BY.includes(r.deletedBy))
           .map((r) => r.name)
       ).toEqual(['a'])
+      // 96.4-04: 96.4 is no longer an allowed phase, so a planted 96.4 glue row is reported.
+      expect(
+        [glue(adapters, 'c', 96.4), glue(reply, 'b', 97)]
+          .filter((r) => !INTERIM_GLUE_DELETED_BY.includes(r.deletedBy))
+          .map((r) => r.name)
+      ).toEqual(['c'])
     })
   })
 })
@@ -1211,9 +1225,11 @@ const LAUNCH_GLUE: readonly GlueRow[] = [
   {
     file: 'src/backend/launchAdapters.ts',
     exports: ['checkWineBeforeLaunch'],
-    deletedBy: 96.4,
+    // 96.4-04 (D-03, D-964-01): 96.4 -> 92, with its interim glue row. The importer pass finds storeManagers/gog/setup.ts and
+    // nile/setup.ts only.
+    deletedBy: 92,
     reason:
-      'The check-wine adapter over checkWineBeforeLaunchRust; the Steam bottle provisioning behind it moves in 96.'
+      'The check-wine adapter over checkWineBeforeLaunchRust; the GOG and Nile setups call it until their launchers move (92), and no Steam caller is left.'
   },
   {
     file: 'src/backend/launchBuilderReply.ts',
@@ -1274,10 +1290,10 @@ const LAUNCH_GLUE_ONLY_FILES: readonly string[] = LAUNCH_GLUE_FILES.filter(
 )
 
 /**
- * The phases that may delete launch glue: the managers (92), the bottle lifecycle (96.4, 96-26), the bridge (97), the deep link and
- * `frontendReady` (98). 90.2-25: 90.2 left the set with its one glue row, the Steam dispatch's flights glue.
+ * The phases that may delete launch glue: the managers (92), the bridge (97), the deep link and `frontendReady` (98).
+ * 96.4-04: 96.4 left the list with its last glue rows (`checkWineBeforeLaunch` to 92, `createRustWindowRaiser` to 98). 90.2-25: 90.2 left the set with its one glue row, the Steam dispatch's flights glue.
  */
-const LAUNCH_GLUE_DELETED_BY: readonly number[] = [92, 96.4, 97, 98]
+const LAUNCH_GLUE_DELETED_BY: readonly number[] = [92, 97, 98]
 
 /** The TS Phase 88 deleted, one path per deleted module family; each slice's own describe holds its whole list. */
 const PHASE_88_DELETED_TS: readonly string[] = [
@@ -1374,7 +1390,7 @@ describe('launchSurvivors', () => {
     })
   })
 
-  it('every glue row is in a listed file, gives a reason and names a deletion phase from 92, 96.4, 97 or 98', () => {
+  it('every glue row is in a listed file, gives a reason and names a deletion phase from 92, 97 or 98', () => {
     expect(
       strayGlueFiles(LAUNCH_GLUE, LAUNCH_GLUE_FILES).map((g) => g.file)
     ).toEqual([])
