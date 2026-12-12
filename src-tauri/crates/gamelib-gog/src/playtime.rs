@@ -254,8 +254,12 @@ pub async fn drain(ctx: &GogCtx, host: &RunnerHost) -> DrainEnd {
         if token.is_cancelled() {
             return DrainEnd::Cancelled;
         }
+        // Delta `gog-playtime-drain-offline-skips-post` (quirk e): an offline session joins `failed` once and is not posted. The TS
+        // pushed it and then posted it anyway, so a session posted while the connection flickered stayed queued and was sent
+        // again, and a run offline throughout pushed each session twice and asked for credentials each time.
         if !ctx.launch.engine.is_online() {
             failed.push(session.clone());
+            continue;
         }
         let response = tokio::select! {
             biased;

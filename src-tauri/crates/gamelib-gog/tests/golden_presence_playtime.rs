@@ -72,13 +72,63 @@ const ORACLE_VERSION: &str = "0.0.0-oracle";
 const ACHIEVEMENTS_FILE: &str = "store_cache/gog_achievements.json";
 
 /// A difference held out of the replay until its delta is written: the case and the facet it skips. Empty when the plan is done.
-const PENDING_DELTAS: &[(&str, &str)] = &[
-    ("playtime--drain--offline-flicker", "all"),
-    ("presence--set--failure-network", "log"),
-];
+const PENDING_DELTAS: &[(&str, &str)] = &[("presence--set--failure-network", "log")];
 
 /// The deltas `golden/presence_playtime/deltas.json` names; the file holds exactly these.
-const DELTAS: &[&str] = &[];
+const DELTAS: &[&str] = &["gog-playtime-drain-offline-skips-post"];
+
+/// The two cases of delta `gog-playtime-drain-offline-skips-post`: Rust posts nothing for a session it finds offline.
+const OFFLINE_SKIPS_POST: &[&str] = &[
+    "playtime--drain--offline-flicker",
+    "playtime--drain--offline-throughout",
+];
+
+/// The recorded exchanges Rust does not make (the TS made them, a delta says why).
+fn ts_only_of(name: &str) -> &'static [&'static str] {
+    match name {
+        "playtime--drain--offline-flicker" => &["ex-1"],
+        _ => &[],
+    }
+}
+
+/// The case as Rust is expected to differ from it: each delta's change to what the recording says, in one place.
+fn with_deltas(name: &str, case: &Value) -> Value {
+    let mut case = case.clone();
+    if OFFLINE_SKIPS_POST.contains(&name) {
+        // Delta `gog-playtime-drain-offline-skips-post`: no POST is made, so no `http` event; and a session found offline joins
+        // `failed` once (the recording has it twice), asks for no credentials and logs no failure.
+        let kept: Vec<Value> = case["timeline"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|e| !e.as_str().is_some_and(|e| e.starts_with("http ")))
+            .cloned()
+            .collect();
+        if name == "playtime--drain--offline-throughout" {
+            let once: Vec<Value> = {
+                let mut seen: Vec<Value> = Vec::new();
+                for item in case["result"]["queue"].as_array().into_iter().flatten() {
+                    if !seen.contains(item) {
+                        seen.push(item.clone());
+                    }
+                }
+                seen
+            };
+            case["result"]["queue"] = json!(once);
+            case["log"] = json!([[
+                "info",
+                "Gog",
+                "Finished posting sessions to gameplay.gog.com failed: 2"
+            ]]);
+            case["timeline"] = json!(["log info"]);
+            // The queue ends as it began, so the file is not rewritten with different bytes.
+            case["stores"] = json!({ "before": {}, "after": {} });
+        } else {
+            case["timeline"] = json!(kept);
+        }
+    }
+    case
+}
 
 fn pending(name: &str, facet: &str) -> bool {
     PENDING_DELTAS
@@ -268,7 +318,12 @@ struct Rig {
 
 /// The exchanges of a case as a `Replay` reads them: each recorded body in a file beside the list. The recorded payload's oracle
 /// version is Rust's (see the file's header).
-fn replay_of(name: &str, case: &Value, dir: &Path) -> Result<Arc<Replay>, String> {
+fn replay_of(
+    name: &str,
+    case: &Value,
+    dir: &Path,
+    ts_only: &[&str],
+) -> Result<Arc<Replay>, String> {
     let mut exchanges = Vec::new();
     for exchange in case["http"]
         .as_array()
@@ -299,7 +354,7 @@ fn replay_of(name: &str, case: &Value, dir: &Path) -> Result<Arc<Replay>, String
     )
     .map_err(|e| e.to_string())?;
     Replay::from_case(dir)
-        .map(Arc::new)
+        .map(|replay| Arc::new(replay.with_ts_only(ts_only)))
         .map_err(|e| format!("{name}: http: {e}"))
 }
 
@@ -420,7 +475,7 @@ fn build_rig(name: &str, case: &Value, ordered: &Json) -> Result<Rig, String> {
     });
     let http_dir = root.path().join("http");
     std::fs::create_dir_all(&http_dir).map_err(|e| e.to_string())?;
-    let replay = replay_of(name, case, &http_dir)?;
+    let replay = replay_of(name, case, &http_dir, ts_only_of(name))?;
     let tracing: Arc<dyn Http> = Arc::new(TracingHttp {
         inner: replay.clone(),
         trace: trace.clone(),
@@ -909,6 +964,13 @@ async fn drive(rig: &Rig, name: &str, case: &Value) -> Result<Driven, String> {
             }
             done(Value::Null)
         }
+        // The TS dropped the connection for one check; Rust reads the connection once per session, so the drain runs offline.
+        "playtime--drain--offline-flicker" => {
+            rig.trace.note("offline for one check");
+            ctx.launch.engine.set_online(false);
+            playtime::drain(ctx, host).await;
+            done(rig.queue_state()?)
+        }
         "playtime--drain--sync-when-online" | "playtime--drain--sync-when-online-disabled" => {
             if playtime::drain_when_online(ctx, host).await {
                 rig.register();
@@ -1010,7 +1072,8 @@ fn recorded_store(which: &str, file: &str, ordered: &Json) -> Json {
         .unwrap_or(Json::Null)
 }
 
-async fn replay_case(name: &str, case: &Value) -> Result<(), String> {
+async fn replay_case(name: &str, recorded: &Value) -> Result<(), String> {
+    let case = &with_deltas(name, recorded);
     // The recorded stores with their keys in the recording's order; an edited case (the proof a comparison can fail) has none.
     let ordered = std::fs::read(golden_dir(FAMILY).join(format!("{name}.json")))
         .ok()
