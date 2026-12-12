@@ -40,7 +40,8 @@ const LAUNCH_FLOOR: usize = 56;
 /// The tracer case: the native mac launch.
 const TRACER: &str = "launch--darwin--native";
 /// The differences `deltas.json` names; the file holds exactly these.
-const DELTAS: [&str; 3] = [
+const DELTAS: [&str; 4] = [
+    "gog-redmod-success-launches-the-game",
     "gog-launch-prefix-log-names-no-path",
     "gog-comet-disabled-log-is-not-observed",
     "gog-launch-runner-rejection-text-is-fixed",
@@ -50,48 +51,94 @@ const DELTAS: [&str; 3] = [
 // Deltas
 // ---------------------------------------------------------------------------------------------------------
 
-/// What the golden expects after the named differences: each rewrite is one case's, documented in `deltas.json`.
+/// What the golden expects after the named differences: each rewrite is one case's, documented in `deltas.json`. A case can be
+/// named by more than one difference; each one is its own function.
 fn apply_deltas(id: &str, expected: &mut Value) {
-    match id {
-        // The general log names no path (Prohibition 1): the line says what happened to the prefix, not where.
-        "setup--darwin--prefix-updated" | "setup--darwin--engine-refused" => {
-            expected["logs"][0]["text"] = json!("Created/Updated Wineprefix");
-        }
-        // A disabled comet log sends nothing, so nothing observes the lines the TS writer was handed and dropped.
-        "launch--darwin--comet-disable-logs" => {
-            expected["comet"]["lines"] = json!([]);
-            let removed: Vec<usize> = expected["timeline"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .enumerate()
-                .filter(|(_, entry)| entry.as_str() == Some("comet log"))
-                .map(|(at, _)| at)
-                .collect();
-            if let Some(items) = expected["timeline"].as_array_mut() {
-                items.retain(|entry| entry.as_str() != Some("comet log"));
-            }
-            for log in expected["logs"].as_array_mut().into_iter().flatten() {
-                let step = log["step"].as_u64().unwrap_or(0) as usize;
-                let before = removed.iter().filter(|at| **at < step).count();
-                log["step"] = json!(step - before);
-            }
-        }
-        // The TS logged the JavaScript error a rejected run threw; the launch logs the fixed text of the failure (a run that cannot
-        // start answers `RunError`, whose text never names a path or an argument).
-        "launch--darwin--comet-runner-throws" => {
-            expected["logs"][1]["text"] = json!(format!("Error: {RUN_ERROR_TEXT}"));
-            expected["writerLines"][1]["text"] = json!(format!("Error: {RUN_ERROR_TEXT}"));
-            if let Some(items) = expected["timeline"].as_array_mut() {
-                for entry in items {
-                    if entry.as_str() == Some("writer ERROR Error: synthetic runner rejection") {
-                        *entry = json!(format!("writer ERROR Error: {RUN_ERROR_TEXT}"));
-                    }
-                }
-            }
-        }
-        _ => {}
+    delta_prefix_log(id, expected);
+    delta_comet_disabled_log(id, expected);
+    delta_run_error_text(id, expected);
+    delta_redmod_success(id, expected);
+}
+
+/// The general log names no path (Prohibition 1): the line says what happened to the prefix, not where.
+fn delta_prefix_log(id: &str, expected: &mut Value) {
+    if matches!(
+        id,
+        "setup--darwin--prefix-updated" | "setup--darwin--engine-refused"
+    ) {
+        expected["logs"][0]["text"] = json!("Created/Updated Wineprefix");
     }
+}
+
+/// A disabled comet log sends nothing, so nothing observes the lines the TS writer was handed and dropped.
+fn delta_comet_disabled_log(id: &str, expected: &mut Value) {
+    if id != "launch--darwin--comet-disable-logs" {
+        return;
+    }
+    expected["comet"]["lines"] = json!([]);
+    let removed: Vec<usize> = expected["timeline"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .enumerate()
+        .filter(|(_, entry)| entry.as_str() == Some("comet log"))
+        .map(|(at, _)| at)
+        .collect();
+    if let Some(items) = expected["timeline"].as_array_mut() {
+        items.retain(|entry| entry.as_str() != Some("comet log"));
+    }
+    for log in expected["logs"].as_array_mut().into_iter().flatten() {
+        let step = log["step"].as_u64().unwrap_or(0) as usize;
+        let before = removed.iter().filter(|at| **at < step).count();
+        log["step"] = json!(step - before);
+    }
+}
+
+/// The TS logged the JavaScript error a rejected run threw; the launch logs the fixed text of the failure (a run that cannot
+/// start answers `RunError`, whose text never names a path or an argument).
+fn delta_run_error_text(id: &str, expected: &mut Value) {
+    if id != "launch--darwin--comet-runner-throws" {
+        return;
+    }
+    expected["logs"][1]["text"] = json!(format!("Error: {RUN_ERROR_TEXT}"));
+    expected["writerLines"][1]["text"] = json!(format!("Error: {RUN_ERROR_TEXT}"));
+    if let Some(items) = expected["timeline"].as_array_mut() {
+        for entry in items {
+            if entry.as_str() == Some("writer ERROR Error: synthetic runner rejection") {
+                *entry = json!(format!("writer ERROR Error: {RUN_ERROR_TEXT}"));
+            }
+        }
+    }
+}
+
+/// D-13 (a): a deploy whose stderr holds `deploy has succeeded` worked, so the game starts: the case is the launch of
+/// `cyberpunk--darwin--redmod-deploy` (the same gogdl call, `--prefer-task 0` and all) after the deploy's own lines, with no
+/// failure dialog.
+fn delta_redmod_success(id: &str, expected: &mut Value) {
+    if id != "cyberpunk--darwin--redmod-stderr-success-quirk" {
+        return;
+    }
+    let (_, launched) = case_named("cyberpunk--darwin--redmod-deploy");
+    expected["runnerCalls"] = launched["runnerCalls"].clone();
+    expected["delivered"] = json!([[]]);
+    expected["result"]["execResults"] = launched["result"]["execResults"].clone();
+    expected["dialogs"] = json!([]);
+    expected["statusUpdates"] = launched["statusUpdates"].clone();
+    expected["comet"]["writer"] = json!({ "runner": "comet" });
+    let upto = expected["timeline"]
+        .as_array()
+        .and_then(|items| items.iter().position(|e| e.as_str() == Some("writer raw")))
+        .expect("the deploy's log write is on the timeline");
+    let mut timeline: Vec<Value> = expected["timeline"].as_array().unwrap()[..=upto].to_vec();
+    timeline.extend(
+        [
+            "frontend gameStatusUpdate playing",
+            "runner launch",
+            "flushLogForwarder",
+        ]
+        .map(|e| json!(e)),
+    );
+    expected["timeline"] = Value::Array(timeline);
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -557,7 +604,8 @@ async fn an_edited_case_fails_each_comparison() {
 /// Each named difference is applied to the case it names, and to no other: the rewrite changes the golden.
 #[test]
 fn every_delta_changes_the_case_it_names_and_only_that_one() {
-    const DELTA_CASES: [&str; 4] = [
+    const DELTA_CASES: [&str; 5] = [
+        "cyberpunk--darwin--redmod-stderr-success-quirk",
         "setup--darwin--prefix-updated",
         "setup--darwin--engine-refused",
         "launch--darwin--comet-disable-logs",
@@ -658,4 +706,45 @@ async fn the_two_redmod_ops_answer_and_refuse_bad_arguments() {
         .await,
         Ok(Value::Null)
     );
+}
+
+/// D-13 (a): a deploy that failed shows the dialog, answers `false` and starts no game (the TS answered `true` here and went on
+/// for a deploy that worked); the deploy's own output is in the game's log either way.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_failed_redmod_deploy_shows_the_dialog_answers_false_and_starts_no_game() {
+    let (id, mut golden) = case_named("cyberpunk--darwin--redmod-stderr-success-quirk");
+    golden["input"]["deploy"] = json!({ "stdout": "", "stderr": "ERROR: could not deploy\n" });
+    let world = build_world(&id, &golden, Sentinels::default(), None).unwrap();
+    let answer = run_entry(&world, &golden).await.unwrap();
+    assert_eq!(answer["launched"], json!(false));
+    assert!(world.runner.calls.lock().unwrap().is_empty(), "gogdl ran");
+    let dialogs = values(&world.recorded.dialogs);
+    assert_eq!(dialogs[0]["title"], json!("Mod deploy failed"));
+    assert!(values(&world.recorded.status_updates)
+        .as_array()
+        .unwrap()
+        .is_empty());
+    assert!(values(&world.recorded.writer_lines)
+        .to_string()
+        .contains("could not deploy"));
+}
+
+/// A deploy that exited with an error fails even with nothing on stderr; the success line is the only stderr that is not a failure.
+#[test]
+fn a_redmod_deploy_is_judged_by_its_exit_and_its_stderr() {
+    use gamelib_gog::launch::redmod::deploy_failed;
+    use gamelib_gog::launch::steps::CommandOutput;
+    let out = |stdout: &str, stderr: &str, code: Option<i32>| CommandOutput {
+        stdout: stdout.to_string(),
+        stderr: stderr.to_string(),
+        code,
+    };
+    assert!(deploy_failed(&out("", "", Some(3))));
+    assert!(deploy_failed(&out("", "REDmod: boom\n", None)));
+    assert!(!deploy_failed(&out("done", "", None)));
+    assert!(!deploy_failed(&out(
+        "",
+        "REDmod: deploy has succeeded\n",
+        Some(0)
+    )));
 }

@@ -5,7 +5,8 @@
 //! -reportProgress -root <install> -mod <name> ...` runs first: on Windows the program itself (a `spawnAsync` in the tool's
 //! folder, Helper class), elsewhere through Wine in the game's own prefix (`-root` is then the Wine path of the install
 //! folder). The mods it loads are the configured ones that are installed; none configured loads every installed one, in name
-//! order. The tool's output is written to the game's own launch log; a deploy that fails stops the launch with a dialog.
+//! order. The tool's output is written to the game's own launch log; a deploy that fails stops the launch with a dialog and the
+//! answer `false`.
 //! gogdl is then run for the REDmod launcher task (`--prefer-task 0`, see [`super::argv`]).
 
 use std::path::Path;
@@ -84,10 +85,15 @@ pub enum Deploy {
     Stop(bool),
 }
 
-/// What the tool's output says about the deploy. The TS read `deploy has succeeded` in stderr as a failure
-/// (`gog-redmod-success-launches-the-game`, D-13 (a)).
-fn failed(output: &CommandOutput) -> bool {
-    output.stderr.contains("deploy has succeeded")
+/// The line REDmod prints to stderr when the deploy worked.
+const DEPLOY_SUCCEEDED: &str = "deploy has succeeded";
+
+/// Whether the deploy failed: the tool exited with an error, or said something on stderr that is not its success line. The TS read
+/// the success line as the failure (`gog-redmod-success-launches-the-game`, D-13 (a)): a deploy that worked showed the failure
+/// dialog and started no game, and one that failed went on to start it.
+pub fn deploy_failed(output: &CommandOutput) -> bool {
+    output.code.is_some_and(|code| code != 0)
+        || (!output.stderr.trim().is_empty() && !output.stderr.contains(DEPLOY_SUCCEEDED))
 }
 
 /// The REDmod deploy of a modded launch (`games.ts:850-930`).
@@ -163,7 +169,7 @@ pub async fn deploy(
         "\nMods deploy log:\n{}\n\n{}\n\n\n",
         output.stdout, output.stderr
     ));
-    if failed(&output) {
+    if deploy_failed(&output) {
         show_error_dialog(
             ctx,
             "Mod deploy failed",
@@ -172,7 +178,7 @@ pub async fn deploy(
                 output.stdout, output.stderr
             ),
         );
-        return Ok(Deploy::Stop(true));
+        return Ok(Deploy::Stop(false));
     }
     Ok(Deploy::Continue { prefer_task: true })
 }

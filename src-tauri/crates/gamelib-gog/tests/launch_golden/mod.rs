@@ -486,7 +486,15 @@ impl GogRunner for ScriptedRunner {
             let subcommand = args.command_parts.get(2).cloned().unwrap_or_default();
             self.recorded.event(format!("runner {subcommand}"));
             self.calls.lock().unwrap().push(args);
-            let reply = self.replies.lock().unwrap().pop_front();
+            // A launch no recording scripted (a difference's launch, which the TS never reached) exits cleanly, as the oracle's
+            // `GAME_EXITED` reply does.
+            let reply = self.replies.lock().unwrap().pop_front().or_else(|| {
+                (subcommand == "launch").then(|| Reply {
+                    chunks: Vec::new(),
+                    code: Some(0),
+                    abort: false,
+                })
+            });
             let Some(reply) = reply else {
                 return ExecResult {
                     stdout: String::new(),
