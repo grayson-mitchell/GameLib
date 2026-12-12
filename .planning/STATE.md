@@ -4,17 +4,17 @@ milestone: v0.11
 milestone_name: Node Sidecar Retirement
 current_phase: "96.4"
 current_phase_name: Bridge launch cutover, TS deletion and live gate
-status: verifying
-stopped_at: Completed 96.4-11-PLAN.md
-last_updated: "2026-12-12T07:50:35.106Z"
+status: executing
+stopped_at: Completed 96.4-12-PLAN.md
+last_updated: "2026-12-12T08:58:38.765Z"
 last_activity: 2026-12-12
 last_activity_desc: Phase 96.4 execution started
-state_head: a764be203af9e14b920b95cd1b421f39c1deb1c1
+state_head: 0e6eb65f1b3ae32f0eab72b890096e509ba72ff3
 progress:
   total_phases: 38
   completed_phases: 28
   total_plans: 761
-  completed_plans: 719
+  completed_plans: 720
   percent: 74
 ---
 
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 96.4 (Bridge launch cutover, TS deletion and live gate) — READY TO EXECUTE
-Plan: 11 of 11
-Status: Gate not issue-free (8 pass, 3 issue, 6 blocked of 17); STM-04 Pending; open gaps 96.4-08-G1, 96.4-09-G1, 96.4-10-G1 for /gsd-plan-phase 96.4 --gaps
-Last activity: 2026-12-12 — Plan 96.4-11 close-out complete
+Phase: 96.4 (Bridge launch cutover, TS deletion and live gate) — EXECUTING
+Plan: 13 of 18
+Status: Ready to execute
+Last activity: 2026-12-12 — Phase 96.4 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 74%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -970,6 +970,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 96.4 P09 | not tracked | 3 tasks | 1 files |
 | Phase 96.4 P10 | not tracked | 3 tasks | 2 files |
 | Phase 96.4 P11 | not tracked | 3 tasks | 6 files |
+| Phase 96.4 P12 | not tracked | 2 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -2304,6 +2305,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 96.4]: 96.4-11: eleven orphaned rustInvoke channels retired end to end, RUST_INVOKE_CHANNELS 286 -> 275; three retirement todos moved to completed; the 2026-11-21 SIGKILL todo stays pending (item 12: a SIGKILL leaves a bridged game running, against D-07)
 - [Phase 96.4]: 96.4-11: Phase 97 SC4's "all remaining bridge TypeScript" excludes the router-layer drivers dated 98 (D-964-01); 97 deletes the launch-head rows only
 - [Phase 96.4]: 96.4-11: the live gate is not issue-free (8 pass, 3 issue, 6 blocked of 17), so STM-04 stays Pending; open gaps 96.4-08-G1, 96.4-09-G1 and 96.4-10-G1 go to /gsd-plan-phase 96.4 --gaps
+- [Phase 96.4]: 96.4-12: a bottled launcher exit code alone never ends the record (-applaunch may hand off to a running Steam); only wine-not-run / wine-task-ended do, and the exit watcher holds no registrant.
 
 ### Pending Todos
 
@@ -2763,8 +2765,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-12T06:49:20.220Z
-Stopped at: Completed 96.4-11-PLAN.md
+Last session: 2026-12-12T08:58:20.183Z
+Stopped at: Completed 96.4-12-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.

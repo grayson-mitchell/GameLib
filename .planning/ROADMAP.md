@@ -2433,7 +2433,7 @@ Plans:
   2. The bridge launch and bottle TypeScript with no caller left is deleted with its eleven orphaned rustInvoke channels, every remaining row is dated 97 or 98 by its last caller (D-964-01/02; no row stays dated 96.4), and the port-complete gates' DELETED and FORBIDDEN lists are final; what remains is the 97 launch head and the 98 router layer, each export a schedule row tagged with the phase that deletes it
   3. The live gate also covers bottled Steam (96.3 OD-C, operator decision 2026-12-11). XCOM (200510, CEG) relaunches through bottled Steam to `playing` and `done`. The Setup dialog on the already-provisioned `GameLibSteam` bottle short-circuits with no reinstall. Stop terminates the bottled game's own pids while `steam.exe` and the wineserver keep running (OD-B). A GameLib quit with a bottled game running is observed and recorded (OD-D), on a build that still has the TS bottled launch (any commit before 96.3-03, e.g. `dbd87be4ff`) and on the gate build; it decides 96.3's provisional PD-02 (bottled wine spawned as `SpawnClass::Game`, so the game and the bottle's `steam.exe` outlive GameLib): if the TS build's quit ended the bottled game or `steam.exe`, or the operator prefers that a quit end them, the bottled spawn flips to `SpawnClass::Helper` (one value in `bottled/launch.rs`) and the quit is re-observed. Uninstalling a real install, or a fresh provision, is an owed item that needs the operator's consent.
 
-**Plans:** 11/18 plans executed (planning decisions 2026-12-12, D-964-01..06: OD-D first on a `dbd87be4ff` worktree, then the PD-02 decision, then the deletions and the re-dating census, one atomic IPC plan for the eleven orphaned channels, the gates final with the battery green, and the live gate on that final tree; the install and maintenance drivers are re-dated to 98, not ported. Gap closure planned 2026-12-12, D-964-07..11: 96.4-12 to 96.4-18 in 6 waves for gaps 96.4-09-G1 and 96.4-10-G1, the five review findings, and the re-gate)
+**Plans:** 12/18 plans executed (planning decisions 2026-12-12, D-964-01..06: OD-D first on a `dbd87be4ff` worktree, then the PD-02 decision, then the deletions and the re-dating census, one atomic IPC plan for the eleven orphaned channels, the gates final with the battery green, and the live gate on that final tree; the install and maintenance drivers are re-dated to 98, not ported. Gap closure planned 2026-12-12, D-964-07..11: 96.4-12 to 96.4-18 in 6 waves for gaps 96.4-09-G1 and 96.4-10-G1, the five review findings, and the re-gate)
 
 Plans:
 **Wave 1**
@@ -2470,7 +2470,7 @@ Plans:
 **Gap closure (planned 2026-12-12)**
 
 **Wave 1**
-- [ ] 96.4-12-PLAN.md — Bottled launch observability: a bounded per-app wine log and the launcher's exit consumed (review WR-01, WR-02); IN-01..03 fixed, all five review rows dispositioned
+- [x] 96.4-12-PLAN.md — Bottled launch observability: a bounded per-app wine log and the launcher's exit consumed (review WR-01, WR-02); IN-01..03 fixed, all five review rows dispositioned
 - [ ] 96.4-13-PLAN.md — D-964-07..11 recorded, SC1 and SC3 amended, UAT items 1, 2, 8, 9, 10, 13, 16 re-shaped for the re-gate, the probe sees the overlay and Mac Steam's tracking, the Planet Crafter freeze filed as a todo
 
 **Wave 2** *(blocked on Wave 1 completion)*
