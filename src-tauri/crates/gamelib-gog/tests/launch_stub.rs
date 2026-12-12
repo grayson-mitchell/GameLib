@@ -583,6 +583,18 @@ async fn wait_for_pids(file: &std::path::Path, count: usize) -> Vec<u32> {
     }
 }
 
+/// Ends a stub process when dropped, so a test that fails with a held game running leaves nothing behind.
+struct KillOnDrop(u32);
+
+impl Drop for KillOnDrop {
+    fn drop(&mut self) {
+        let _ = std::process::Command::new("kill")
+            .args(["-KILL", &self.0.to_string()])
+            .stderr(std::process::Stdio::null())
+            .status();
+    }
+}
+
 /// Waits for `pid` to be gone.
 async fn wait_gone(pid: u32, what: &str) {
     let waited = std::time::Instant::now();
@@ -649,6 +661,7 @@ async fn run_abort_ends_a_held_game_and_the_launch_answers_launched() {
     });
     let game = wait_for_pids(&world.game_spawns, 1).await;
     let comet = wait_for_pids(&world.comet_spawns, 1).await;
+    let _cleanup = (KillOnDrop(game[0]), KillOnDrop(comet[0]));
     assert!(common::pid_alive(game[0]), "the held game is running");
     assert!(common::pid_alive(comet[0]), "comet is running");
     // A game is in the tracked registry, not the helper abort table: `abort_run` is the one call for a run of either class, and it
