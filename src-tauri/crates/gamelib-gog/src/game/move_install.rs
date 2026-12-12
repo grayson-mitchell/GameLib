@@ -12,6 +12,10 @@
 //! caller's protected roots and the home floor. A caller that could not read the census sends `knownInstalls: null` and the
 //! delete is refused (the move still answers done, as the TS ignored `rm`'s result). No log line names a folder
 //! (`gog-move-logs-name-no-path`).
+//!
+//! When the new path cannot be recorded (the game left the library or the installed list while the files moved) the files are
+//! moved back through the same mover and the op answers an error (`gog-move-undoes-when-the-record-fails`): a move never leaves
+//! the files where the record does not point. The TS logged the failure and answered done with the files in the new folder.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -62,6 +66,16 @@ pub enum RecordFailure {
     NoGameData,
     /// The game has no record in `installed.json`.
     NotInstalled,
+}
+
+impl RecordFailure {
+    /// The fixed words of a failure, for the answer and the log (no path, no title).
+    pub fn text(self) -> &'static str {
+        match self {
+            RecordFailure::NoGameData => "the game is not in the library",
+            RecordFailure::NotInstalled => "the game is not in the installed list",
+        }
+    }
 }
 
 /// `GOGLibrary.changeGameInstallPath(appName, newInstallPath)`: the installed record and the library entry point at the new
@@ -220,8 +234,11 @@ async fn move_claimed(
         }
         MoveOutcome::Done { install_path } => install_path,
     };
-    // The record is `changeGameInstallPath`'s: it logs what it could not do and answers nothing, so the move is done either way.
-    let _ = record_install_path(ctx, app, &installed_at);
+    // The new path could not be recorded: the files go back, and the answer says so (`gog-move-undoes-when-the-record-fails`).
+    if let Err(failure) = record_install_path(ctx, app, &installed_at) {
+        let old = old_install_path.as_deref().unwrap_or_default();
+        return Ok(undo_move(ctx, mover, &sink, &input, (old, &installed_at), failure).await);
+    }
 
     let prefix_exists = settings
         .get("winePrefix")
@@ -247,4 +264,90 @@ async fn run_setup(ctx: &GogCtx, app: &str, ports: &InstallPorts) -> Result<(), 
         .await
         .map(|_| ())
         .map_err(|_| FAILED.to_string())
+}
+
+/// The folder `path` lies in, as the platform writes it (Node's `dirname`): the last separator and what follows are cut, a
+/// root stays a root.
+fn parent_of(windows: bool, path: &str) -> String {
+    let is_sep = |c: char| c == '/' || (windows && c == '\\');
+    let trimmed = path.trim_end_matches(is_sep);
+    match trimmed.rfind(is_sep) {
+        None => ".".to_string(),
+        Some(0) => trimmed[..1].to_string(),
+        Some(at) if windows && trimmed[..at].ends_with(':') => trimmed[..=at].to_string(),
+        Some(at) => trimmed[..at].to_string(),
+    }
+}
+
+/// The new path could not be recorded: the files go back to `old` through the same mover (the new folder is now the source,
+/// and the old folder's parent the chosen folder), and the answer is an error. When the files cannot be moved back either, the
+/// answer names both folders so the user knows where they are (it is the caller's; no log line carries them).
+async fn undo_move(
+    ctx: &GogCtx,
+    mover: &dyn MoveSpawner,
+    sink: &Arc<dyn MoveSink>,
+    forward: &MoveInput<'_>,
+    (old, new): (&str, &str),
+    failure: RecordFailure,
+) -> Status {
+    let back_parent = parent_of(ctx.platform == Platform::Windows, old);
+    let back = MoveInput {
+        app_name: forward.app_name,
+        runner: forward.runner,
+        title: forward.title,
+        install_path: Some(new),
+        new_install_path: &back_parent,
+        guard: forward.guard,
+    };
+    let result = run_mover(ctx, mover, sink, &back).await;
+    let title = forward.title;
+    let why = failure.text();
+    match result {
+        Ok(MoveOutcome::Done { .. }) => {
+            log(
+                ctx,
+                Level::Error,
+                &format!(
+                    "Error moving {title} to <path> GOG could not record the new install path; the files were moved back"
+                ),
+            );
+            Status::error(Some(format!(
+                "Could not record the new install path ({why}); the files are back in the old folder"
+            )))
+        }
+        failed => {
+            let cause = match failed {
+                Ok(MoveOutcome::Error { error }) => error,
+                Err(text) => text,
+                Ok(MoveOutcome::Done { .. }) => String::new(),
+            };
+            let scrubbed = scrub_paths(&cause, &[old, new, back_parent.as_str()]);
+            log(
+                ctx,
+                Level::Error,
+                &format!(
+                    "Error moving {title} to <path> GOG could not record the new install path and the files could not be moved back: {scrubbed}"
+                ),
+            );
+            Status::error(Some(format!(
+                "Could not record the new install path ({why}) and could not move the files back: they are in {new} (the old folder was {old})"
+            )))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parent_of;
+
+    #[test]
+    fn the_parent_is_the_folder_the_install_lies_in() {
+        assert_eq!(parent_of(false, "/g/games/Game.app"), "/g/games");
+        assert_eq!(parent_of(false, "/g/games/Game.app/"), "/g/games");
+        assert_eq!(parent_of(false, "/Game.app"), "/");
+        assert_eq!(parent_of(false, "Game.app"), ".");
+        assert_eq!(parent_of(true, "C:\\Games\\Game"), "C:\\Games");
+        assert_eq!(parent_of(true, "C:\\Game"), "C:\\");
+        assert_eq!(parent_of(true, "C:/Games/Game"), "C:/Games");
+    }
 }

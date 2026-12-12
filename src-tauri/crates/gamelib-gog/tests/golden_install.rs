@@ -51,13 +51,14 @@ use gamelib_gog::game::{InstallArgs, Status, UpdateOverwrites};
 use gamelib_gog::parse::progress::{Action, ProgressState, ResumeBaselines};
 use gamelib_gog::stores::{store, GogStore};
 use gamelib_gog::testing::{assert_floor, golden_cases_in, golden_dir};
-use gamelib_launch::move_install::scripted::MoveCall;
+use gamelib_launch::move_install::scripted::{MoveCall, ScriptedMover, ScriptedRun};
 use gamelib_launch::move_install::scrub_paths;
+use gamelib_launch::move_install::{MoveFuture, MoveSpawner, OnData, RunOutcome, StartFailure};
 use gamelib_launch::runner::call_runner::{join_path, RunnerCallArgs};
 use gamelib_launch::runner::sanitize::LogSanitizer;
 use install_golden::{
-    build_world, english, layout_of, owner_of, replies_of, set_mode, Owner, Roots, World,
-    ACCESS_SENTINEL, BRANCH_SENTINEL, MAC_FOLDER, REFRESH_SENTINEL,
+    build_world, english, layout_of, owner_of, replies_of, set_mode, LifecycleMover, Owner, Roots,
+    World, ACCESS_SENTINEL, BRANCH_SENTINEL, MAC_FOLDER, REFRESH_SENTINEL,
 };
 use serde_json::{json, Map, Value};
 
@@ -1159,6 +1160,7 @@ const LIFECYCLE_DELTAS: &[(&str, &[&str])] = &[
         ],
     ),
     ("gog-lifecycle-refuses-an-app-in-flight", &[]),
+    ("gog-move-undoes-when-the-record-fails", &[]),
     (
         "gog-uninstall-logs-name-no-path",
         &[
@@ -2151,5 +2153,188 @@ async fn every_lifecycle_op_refuses_an_app_in_flight() {
     assert_eq!(
         uninstall(&ctx, app, false, &removal, &*world.mover, &ports).await,
         Err("gog_uninstall:failed".to_string())
+    );
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// A move whose record fails (`gog-move-undoes-when-the-record-fails`)
+// ---------------------------------------------------------------------------------------------------------
+
+/// A mover that makes the game leave `installed.json` as the forward move ends: a force-uninstall racing the move, so the new path
+/// has no record to be written to.
+struct RaceMover<'a> {
+    inner: &'a LifecycleMover,
+    ctx: gamelib_gog::ctx::GogCtx,
+    app: &'static str,
+    dropped: std::sync::atomic::AtomicBool,
+}
+
+impl MoveSpawner for RaceMover<'_> {
+    fn probe<'a>(
+        &'a self,
+        command: &'a str,
+        args: &'a [String],
+        timeout: std::time::Duration,
+    ) -> MoveFuture<'a, Result<RunOutcome, StartFailure>> {
+        self.inner.probe(command, args, timeout)
+    }
+
+    fn spawn<'a>(
+        &'a self,
+        command: &'a str,
+        args: &'a [String],
+        on_data: Option<OnData>,
+    ) -> MoveFuture<'a, Result<RunOutcome, StartFailure>> {
+        Box::pin(async move {
+            let outcome = self.inner.spawn(command, args, on_data).await;
+            if !self.dropped.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                gamelib_gog::game::uninstall::force_uninstall(&self.ctx, self.app)
+                    .await
+                    .unwrap();
+            }
+            outcome
+        })
+    }
+
+    fn check_removal<'a>(
+        &'a self,
+        request: &'a gamelib_safety::wire::Request,
+    ) -> MoveFuture<'a, gamelib_safety::wire::Reply> {
+        self.inner.check_removal(request)
+    }
+
+    fn remove_tree<'a>(
+        &'a self,
+        request: &'a gamelib_safety::wire::Request,
+    ) -> MoveFuture<'a, gamelib_safety::wire::RemoveReply> {
+        self.inner.remove_tree(request)
+    }
+}
+
+/// A move whose new path cannot be recorded (the game left the installed list as the files moved) moves the files back through
+/// the same mover and answers an error: the files are never left where the record does not point. The TS logged the failure and
+/// answered done.
+#[tokio::test(start_paused = true)]
+async fn a_failed_record_moves_the_files_back_and_answers_an_error() {
+    use gamelib_core::process::Pipe;
+    let name = "move--darwin--gnu-rsync";
+    let case = golden_cases_in(&golden_dir("install"))
+        .into_iter()
+        .find(|(n, _)| n == name)
+        .unwrap()
+        .1;
+    let world = build_world(name, &case).unwrap();
+    let gnu = || {
+        ScriptedRun::exiting(Some(0)).with_chunks(vec![(
+            Pipe::Stdout,
+            "rsync  version 3.2.7  protocol version 31".to_string(),
+        )])
+    };
+    // The move and the move back: each probes rsync and runs it.
+    let scripted = ScriptedMover::new()
+        .probing(gnu())
+        .spawning(ScriptedRun::exiting(Some(0)))
+        .probing(gnu())
+        .spawning(ScriptedRun::exiting(Some(0)));
+    let lifecycle = LifecycleMover::new(world.recorder.clone(), scripted, &json!({})).unwrap();
+    let mover = RaceMover {
+        inner: &lifecycle,
+        ctx: world.ctx.clone(),
+        app: world.app,
+        dropped: std::sync::atomic::AtomicBool::new(false),
+    };
+    let removal = removal_of(&world);
+    let old = world
+        .roots
+        .expand("<HOME>/Games/Hero_of_the_Kingdom_TLT3.app");
+    let base = world.roots.expand("<HOME>/moved");
+    let new = format!("{base}/{MAC_FOLDER}");
+
+    let answer = move_install(
+        &world.ctx,
+        world.app,
+        &base,
+        &removal,
+        &mover,
+        &world.ports(),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(
+        answer,
+        Status::error(Some(
+            "Could not record the new install path (the game is not in the installed list); the files are back in the old folder"
+                .to_string()
+        ))
+    );
+    let flags = [
+        "--archive",
+        "--compress",
+        "--no-human-readable",
+        "--remove-source-files",
+        "--info=name,progress",
+    ];
+    let rsync = |from: &str, to: &str| {
+        let mut args: Vec<String> = flags.iter().map(ToString::to_string).collect();
+        args.push(format!("{from}/"));
+        args.push(to.to_string());
+        MoveCall::Spawn {
+            command: "rsync".to_string(),
+            args,
+        }
+    };
+    let probe = MoveCall::Probe {
+        command: "rsync".to_string(),
+        args: vec!["--version".to_string()],
+        timeout_ms: 5000,
+    };
+    // The files go back to the old folder's parent: the move's source is the new folder.
+    assert_eq!(
+        lifecycle.process_calls(),
+        vec![probe.clone(), rsync(&old, &new), probe, rsync(&new, &old)]
+    );
+    let asked: Vec<String> = lifecycle
+        .safety
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(call, request)| {
+            format!(
+                "{call} {}",
+                request["targets"][0]["path"].as_str().unwrap_or_default()
+            )
+        })
+        .collect();
+    assert_eq!(
+        asked,
+        vec![
+            format!("safety_check_removal {old}"),
+            format!("safety_remove_tree {old}"),
+            format!("safety_check_removal {new}"),
+            format!("safety_remove_tree {new}"),
+        ],
+        "each copy's source folder goes through the guard"
+    );
+    let logged: Vec<String> = world
+        .recorder
+        .lines
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(_, _, text)| text.clone())
+        .collect();
+    assert!(
+        logged.contains(
+            &"Error moving Capture Title to <path> GOG could not record the new install path; the files were moved back"
+                .to_string()
+        ),
+        "{logged:?}"
+    );
+    assert!(
+        logged
+            .iter()
+            .all(|line| !line.contains(&old) && !line.contains(&base)),
+        "no line names a folder: {logged:?}"
     );
 }
