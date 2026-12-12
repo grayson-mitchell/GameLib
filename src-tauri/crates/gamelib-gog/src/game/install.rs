@@ -17,6 +17,7 @@ use gamelib_launch::runner::call_runner::{join_path, ExecResult, RunnerHost};
 use gamelib_log::{Level, Prefix};
 use gamelib_store::json::Json;
 
+use super::update::linux_installer_version;
 use super::{
     disk_size, file_size_text, gog_platform, log_writer, run_settings, InstallArgs, InstallPorts,
     Status,
@@ -32,6 +33,10 @@ use crate::library::write_installed;
 use crate::parse::progress::Action;
 use crate::progress_sink::{clear_baseline, ProgressSink};
 use crate::runner::{run_gogdl, RunOptions};
+use crate::setup::{
+    setup, withdraw_install_after_setup_failure, SetupGameInfo, SetupInstall, SetupRequest,
+    SETUP_NOT_RUN_ERROR,
+};
 use crate::stores::{store, GogStore};
 
 /// The fixed text of an install the TS would have thrown out of (its rejection).
@@ -62,9 +67,8 @@ pub async fn install(
     args: &InstallArgs,
     ports: &InstallPorts,
 ) -> Result<Status, String> {
-    let _ = ports;
     let app = args.app_name.as_str();
-    let windows_host = ctx.platform == Platform::Windows;
+    let windows_paths = ports.windows_paths;
     let settings = run_settings(ctx);
     let password = password_of(ctx, app);
     let platform = gog_platform(&args.platform_to_install).ok_or_else(|| FAILED.to_string())?;
@@ -87,7 +91,7 @@ pub async fn install(
         platform: platform.to_string(),
         path: args.path.clone(),
         support: join_path(
-            windows_host,
+            windows_paths,
             &ctx.paths.gog_support_path.to_string_lossy(),
             app,
         ),
@@ -146,6 +150,11 @@ pub async fn install(
     };
     let game = game_info_or_stub(ctx, app);
     let is_linux_native = platform == "linux";
+    let additional = if is_linux_native {
+        linux_installer_version(ctx, app).await
+    } else {
+        None
+    };
 
     let folder = match game.get("folder_name") {
         Some(Json::Str(name)) if !name.is_empty() => name.clone(),
@@ -158,7 +167,7 @@ pub async fn install(
             return Ok(Status::error(None));
         }
     };
-    let install_path = join_path(windows_host, &args.path, &folder);
+    let install_path = join_path(windows_paths, &args.path, &folder);
     let on_disk = match disk_size(Path::new(&install_path)).await {
         Ok(bytes) => bytes,
         Err(_) => {
@@ -179,7 +188,7 @@ pub async fn install(
         ("is_dlc", Some(Json::Bool(false))),
         (
             "version",
-            info.get("game").and_then(|g| g.get("version")).cloned(),
+            additional.or_else(|| info.get("game").and_then(|g| g.get("version")).cloned()),
         ),
         ("appName", Some(Json::Str(app.to_string()))),
         (
@@ -221,8 +230,70 @@ pub async fn install(
         Some(Json::Arr(list)) => list,
         _ => Vec::new(),
     };
-    list.push(installed);
+    list.push(installed.clone());
     write_installed(ctx, list);
     refresh_installed(ctx);
+
+    if ctx.platform == Platform::Windows {
+        log(
+            ctx,
+            Level::Info,
+            "Windows os, running setup instructions on install",
+        );
+        let record = installed.to_value();
+        let mut game_value = game_info_or_stub(ctx, app).to_value();
+        game_value["install"] = record.clone();
+        let request = SetupRequest {
+            app_name: app.to_string(),
+            game_info: serde_json::from_value::<SetupGameInfo>(game_value).ok(),
+            install_info: serde_json::from_value::<SetupInstall>(record).ok(),
+            install_redist: true,
+            windows_paths,
+        };
+        let failed = match setup(ctx, &*ports.steps, &*ports.elevated, request).await {
+            Ok(outcome) => outcome.failed_elevated_steps,
+            Err(error) => {
+                let title = match game.get("title") {
+                    Some(Json::Str(title)) => title.clone(),
+                    _ => "undefined".to_string(),
+                };
+                log(
+                    ctx,
+                    Level::Warning,
+                    &format!(
+                        "Failed to run setup instructions on install for {title} Error: {}",
+                        error.category()
+                    ),
+                );
+                0
+            }
+        };
+        if failed > 0 {
+            let mut game_value = game_info_or_stub(ctx, app).to_value();
+            withdraw_install_after_setup_failure(ctx, app, &mut game_value, failed);
+            // The in-memory installed map follows the store the withdrawal wrote.
+            refresh_installed(ctx);
+            return Ok(Status::error(Some(SETUP_NOT_RUN_ERROR.to_string())));
+        }
+    } else if is_linux_native {
+        run_post_install(ctx, ports, &install_path).await;
+    }
     Ok(Status::done())
+}
+
+/// `support/postinst.sh` of a native Linux install, when the install has one (the TS `existsSync` then `spawnAsync`). A
+/// script that cannot be started is one fixed line; its exit code is not read. Neither line names the path.
+pub(crate) async fn run_post_install(ctx: &GogCtx, ports: &InstallPorts, install_path: &str) {
+    let script = join_path(false, install_path, "support/postinst.sh");
+    if !Path::new(&script).exists() {
+        return;
+    }
+    log(ctx, Level::Info, "Running the Linux installer script");
+    if ports.post_install.run(&script).await.is_err() {
+        log(
+            ctx,
+            Level::Error,
+            "Failed to run the Linux installer script",
+        );
+    }
 }

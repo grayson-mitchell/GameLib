@@ -14,6 +14,7 @@
 //! them after the op answers (`gog-install-post-steps-run-in-ts`).
 
 pub mod install;
+pub mod update;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -25,7 +26,7 @@ use gamelib_log::frame::FrameTarget;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
-use crate::ctx::GogCtx;
+use crate::ctx::{GogCtx, Platform};
 use crate::elevation::{ElevatedSpawn, SpawnAsyncElevation};
 use crate::library::reads::is_plain_app_name;
 use crate::runner::SeamFuture;
@@ -211,6 +212,9 @@ pub struct InstallPorts {
     pub steps: Arc<dyn SetupSteps>,
     pub elevated: Arc<dyn ElevatedSpawn>,
     pub post_install: Arc<dyn PostInstall>,
+    /// Whether paths are joined as Windows paths (`path.win32.join`): the host platform. A replay of a recording made with
+    /// POSIX paths on a Windows platform sets it false.
+    pub windows_paths: bool,
 }
 
 impl InstallPorts {
@@ -222,6 +226,7 @@ impl InstallPorts {
             post_install: Arc::new(SpawnPostInstall {
                 launch: ctx.launch.clone(),
             }),
+            windows_paths: ctx.platform == Platform::Windows,
         }
     }
 }
@@ -322,9 +327,12 @@ pub fn route<'a>(op: &'a str, args: &'a [Value], ctx: &'a GogCtx) -> RouteFuture
             }
             // `GOGGame.update`. Arguments `[appName, {build?, branch?, language?, dlcs?, dependencies?}?, RunnerHost]`.
             "gog_update" => {
-                let (_app, _overwrites, _host): (String, Option<UpdateOverwrites>, RunnerHost) =
+                let (app, overwrites, host): (String, Option<UpdateOverwrites>, RunnerHost) =
                     decode_update(op, args)?;
-                Err(format!("{op}:unrouted"))
+                let ports = InstallPorts::production(ctx, &host);
+                update::update(ctx, &host, &app, overwrites.as_ref(), &ports)
+                    .await
+                    .map(|status| status.to_value())
             }
             _ => Err(format!("{op}:unrouted")),
         }
