@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "96.4"
 current_phase_name: Bridge launch cutover, TS deletion and live gate
 status: executing
-stopped_at: Phase 96.3 complete (UAT + security verified)
-last_updated: "2026-12-11T20:27:55.204Z"
+stopped_at: Completed 96.4-01-PLAN.md
+last_updated: "2026-12-12T00:22:10.460Z"
 last_activity: 2026-12-12
-last_activity_desc: Phase 96.4 planned (11 plans, 10 waves)
-state_head: a136d24191c42fe52dedc12f1b346b01d1bd6e6a
+last_activity_desc: Phase 96.4 execution started
+state_head: 16e9c0e2f77f104ab13ac7b4530580cda7fb29d3
 progress:
   total_phases: 38
   completed_phases: 28
   total_plans: 754
-  completed_plans: 708
+  completed_plans: 709
   percent: 74
 ---
 
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 96.4 (Bridge launch cutover, TS deletion and live gate) — READY TO EXECUTE
-Plan: Not started
+Phase: 96.4 (Bridge launch cutover, TS deletion and live gate) — EXECUTING
+Plan: 2 of 11
 Status: Ready to execute
-Last activity: 2026-12-12 — Phase 96.4 planned (11 plans, 10 waves; checker passed after 1 revision)
+Last activity: 2026-12-12 — Phase 96.4 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 74%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -959,6 +959,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 96.3 P19 | ~75min | 3 tasks | 9 files |
 | Phase 96.3 P20 | 70 min | 2 tasks | 5 files |
 | Phase 96.3 P21 | 15min | 2 tasks | 2 files |
+| Phase 96.4 P01 | n/a | 3 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -2277,6 +2278,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 96.3]: 96.3-20: steamBottleStatus derives provisioned from facts::is_ready or a stored true and heals the row once (never false); the heal lives in the shell handler so bottled::facts stays pure
 - [Phase 96.3]: 96.3-20: CR-01 shared-bottle refusal compares with eq_ignore_ascii_case (ASCII only), matching PD-10; non-ASCII folding accepted as T-96.3-48
 - [Phase 96.3]: 96.3-21: steamBottleStatus answers provisioned from facts::is_ready alone; the stored flag stays only the heal marker (G-96.3-4 / WR-07)
+- [Phase 96.4]: 96.4-01: OD-D item 1 recorded blocked (TS build at dbd87be4ff never started bottled Steam; no survivor set). PD-02 in 96.4-02 is decided on research evidence with the gap stated; STM-04 not complete.
 
 ### Pending Todos
 
@@ -2735,8 +2737,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-11T18:07:01.213Z
-Stopped at: Completed 96.3-21-PLAN.md
+Last session: 2026-12-12T00:21:49.533Z
+Stopped at: Completed 96.4-01-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
