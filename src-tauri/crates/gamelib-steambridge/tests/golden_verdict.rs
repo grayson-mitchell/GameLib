@@ -50,9 +50,9 @@ use std::sync::Mutex;
 use common::{load_family, report, Case, Step};
 use gamelib_steambridge::ports::BridgeStore;
 use gamelib_steambridge::verdict::{
-    read_bridge_mode_verdict, read_bridge_verdict, set_launch_target, set_steam_api_prescreen,
-    set_user_route, write_drm_verdict, write_mode_verdict, write_scan_verdict, BridgeMode,
-    LaunchTarget, SteamApi, UserRoute, VerdictDrm,
+    read_bridge_mode_verdict, read_bridge_verdict, set_identity_fallback, set_launch_target,
+    set_steam_api_prescreen, set_user_route, write_drm_verdict, write_mode_verdict,
+    write_scan_verdict, BridgeMode, LaunchTarget, SteamApi, UserRoute, VerdictDrm,
 };
 use serde_json::{json, Map, Value};
 
@@ -60,13 +60,12 @@ use serde_json::{json, Map, Value};
 const VERDICT_FLOOR: usize = 27;
 
 /// The writers with no Rust twin yet (see the module doc), and the steps the family records for them.
-const DEFERRED_OPS: [&str; 4] = [
+const DEFERRED_OPS: [&str; 3] = [
     "clearBridgeScanVerdict",
     "setBridgeNoticeAcknowledged",
     "markBridgeLimitedNoticeShown",
-    "setBridgeIdentityFallback",
 ];
-const DEFERRED_STEPS: usize = 10;
+const DEFERRED_STEPS: usize = 8;
 
 /// The cases replayed as a documented delta from the recording (`verdict/deltas.json`).
 const DELTAS: [&str; 2] = [
@@ -323,7 +322,8 @@ fn replay(case: &Case) -> Outcome {
             | "setBridgeSteamApiPrescreen"
             | "setBridgeUserRoute"
             | "writeBridgeDrmVerdict"
-            | "writeBridgeModeVerdict" => {
+            | "writeBridgeModeVerdict"
+            | "setBridgeIdentityFallback" => {
                 let id = input["appId"].as_str().unwrap_or_default();
                 let before = store.entry(&app);
                 let written = match step.op() {
@@ -338,6 +338,13 @@ fn replay(case: &Case) -> Outcome {
                     "writeBridgeDrmVerdict" => {
                         write_drm_verdict(&store, id, enum_input::<VerdictDrm>(&input["drm"]))
                     }
+                    "setBridgeIdentityFallback" => set_identity_fallback(
+                        &store,
+                        id,
+                        input["identityFallback"]
+                            .as_bool()
+                            .expect("a recorded identityFallback flag"),
+                    ),
                     _ => {
                         let mode: BridgeMode = enum_input(&input["mode"]).expect("mode");
                         write_mode_verdict(&store, id, mode)

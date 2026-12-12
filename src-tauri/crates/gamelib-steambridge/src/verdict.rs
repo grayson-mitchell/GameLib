@@ -486,6 +486,27 @@ pub fn write_mode_verdict(
     })
 }
 
+/// `setBridgeIdentityFallback` (D-51-04): records whether the bridge helper fell back to AppID 480
+/// identity-only for this game, as `.bridge.identityFallback` (a boolean, `false` is stored as `false`).
+///
+/// The write is the `.bridge` sub-record only (Pitfall 5). A value already stored makes no write, where the
+/// TypeScript rewrote the entry (the stored record is identical, so only the write count differs; no
+/// recorded step sets a value already held). An app with no entry answers `Ok(false)` and a non-numeric
+/// app id writes nothing (see [`write_scan_verdict`]).
+pub fn set_identity_fallback(
+    store: &dyn BridgeStore,
+    app_id: &str,
+    identity_fallback: bool,
+) -> Result<bool, String> {
+    write_bridge_record(store, "setBridgeIdentityFallback", app_id, |record| {
+        record.insert(
+            "identityFallback".to_string(),
+            Value::Bool(identity_fallback),
+        );
+        Ok(())
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -822,6 +843,40 @@ mod tests {
         assert_eq!(set_user_route(&bare, "70", None), Ok(false));
         assert_eq!(bare.entry("70"), Some(json!({ "mac_arch": "64" })));
         assert_eq!(bare.writes(), 0);
+    }
+
+    #[test]
+    fn set_identity_fallback_writes_the_flag_once_and_only_in_the_bridge_record() {
+        let store = Entries::with(
+            "70",
+            json!({ "mac_arch": "64", "bridge": { "steamApi": "x86" } }),
+        );
+        assert_eq!(set_identity_fallback(&store, "70", true), Ok(true));
+        assert_eq!(
+            store.entry("70"),
+            Some(json!({
+                "mac_arch": "64",
+                "bridge": { "steamApi": "x86", "identityFallback": true }
+            }))
+        );
+        assert_eq!(store.writes(), 1);
+        // The same value again changes nothing: no write.
+        assert_eq!(set_identity_fallback(&store, "70", true), Ok(true));
+        assert_eq!(store.writes(), 1);
+        // `false` is a stored value, not a removal.
+        assert_eq!(set_identity_fallback(&store, "70", false), Ok(true));
+        assert_eq!(
+            store
+                .entry("70")
+                .map(|e| e["bridge"]["identityFallback"].clone()),
+            Some(json!(false))
+        );
+        assert_eq!(store.writes(), 2);
+        // A non-numeric id and an app with no entry write nothing.
+        assert_eq!(set_identity_fallback(&store, "7x", true), Ok(false));
+        assert_eq!(set_identity_fallback(&store, "71", true), Ok(false));
+        assert_eq!(store.entry("71"), None);
+        assert_eq!(store.writes(), 2);
     }
 
     #[test]
