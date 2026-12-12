@@ -6,7 +6,8 @@
 //! answer is cached and returned.
 //!
 //! **The branch password** is a [`Secret`] throughout: it reaches `gogdl` after `--password` (the runner redacts that value in
-//! its own log) and the cache key, and nothing else (T-92-97).
+//! its own log) and nothing else (T-92-97). The cache key does not carry it (delta
+//! `gog-install-info-key-omits-branch-password`); setting a password drops the app's cached install info instead.
 //!
 //! `gogdl info` has no idle bound (Decision 5): the TS had none, and `guarded` ends the op at exit.
 
@@ -26,7 +27,7 @@ use super::reads::{num_json, number_or_zero, object_of};
 use super::refresh::{self, RefreshEnd, RefreshOptions};
 use super::{app_name_of, is_online, log, stored_games, write_failed, LibraryEvent};
 use crate::auth::user;
-use crate::command::{GogdlCommand, InfoArgs, Secret};
+use crate::command::{GogdlCommand, InfoArgs};
 use crate::ctx::GogCtx;
 use crate::mirror::{self, Change};
 use crate::parse::output::{self, InstallInfo};
@@ -43,18 +44,18 @@ pub struct InstallOptions {
     pub build: Option<String>,
 }
 
-/// The key an install info is cached under: `${appName}_${platform}_${branch}_${build}_${password}`, `undefined` for no build.
+/// The key an install info is cached under: `${appName}_${platform}_${branch}_${build}_`, `undefined` for no build. The TS key
+/// ended with the branch password; this one ends where an empty password would (so a key without a password is the same text
+/// it always was) and holds none (delta `gog-install-info-key-omits-branch-password`).
 pub fn install_info_key(
     app_name: &str,
     platform: &str,
     branch: &str,
     build: Option<&str>,
-    password: Option<&Secret>,
 ) -> String {
     format!(
-        "{app_name}_{platform}_{branch}_{}_{}",
-        build.unwrap_or("undefined"),
-        password.map_or("", Secret::expose)
+        "{app_name}_{platform}_{branch}_{}_",
+        build.unwrap_or("undefined")
     )
 }
 
@@ -198,7 +199,7 @@ pub async fn install_info_for(
     }
 
     let password = password_of(ctx, app_name);
-    let key = install_info_key(app_name, &platform, branch, build, password.as_ref());
+    let key = install_info_key(app_name, &platform, branch, build);
 
     if let Some(cached) = cache(ctx, GogCache::InstallInfo)
         .ok()

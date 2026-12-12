@@ -48,9 +48,21 @@ const PENDING_DELTAS: &[(&str, &str)] = &[
 const DELTAS: &[&str] = &[
     "gog-gamesdb-404-keeps-cached-entry",
     "gog-install-and-game-info-reads-a-copy",
+    "gog-install-info-key-omits-branch-password",
     "gog-library-log-no-response-body",
     "gog-library-reconciles-install-state-and-marks-missing-folder",
 ];
+
+/// Delta `gog-install-info-key-omits-branch-password` (quirk (d) of 92-09): the cases whose recorded install-info key ends with
+/// the branch password. The TS key was `${app}_${platform}_${branch}_${build}_${password}`; Rust's ends where an empty password
+/// would, so the recorded key is expected without its `<TOKEN>`.
+const KEY_CASES: &[&str] = &["install-info--darwin--private-branch-password"];
+
+/// The recorded store-write event of an install-info key.
+const INSTALL_INFO_SET: &str = "store.installInfoStore.set ";
+
+/// The password the recording shows as a placeholder.
+const PASSWORD_SHOWN: &str = "<TOKEN>";
 
 /// Delta `gog-library-reconciles-install-state-and-marks-missing-folder` (D-09): the 92-19 cases that seed an installed record
 /// whose install folder the case does not create. Each logs the one Warning when the overlay loads and the game becomes
@@ -460,8 +472,43 @@ fn missing_folder_warnings(name: &str, case: &Value, expected: &mut Expect) -> R
     Ok(())
 }
 
+/// Delta `gog-install-info-key-omits-branch-password`: a recorded install-info key that ends with the password is expected
+/// without it, in the write event of the timeline and in the persisted cache (`store.after`). A key with a password in a case no
+/// delta names fails.
+fn key_omits_the_password(name: &str, expected: &mut Expect) -> Result<(), String> {
+    let named = KEY_CASES.contains(&name);
+    for event in &mut expected.timeline {
+        let Some(key) = event.strip_prefix(INSTALL_INFO_SET) else {
+            continue;
+        };
+        if let Some(without) = key.strip_suffix(PASSWORD_SHOWN) {
+            if !named {
+                return Err(format!(
+                    "{name}: timeline: a key with a password that no delta names: {key}"
+                ));
+            }
+            *event = format!("{INSTALL_INFO_SET}{without}");
+        }
+    }
+    if let Some(entries) = expected.store_after["installInfo"].as_object_mut() {
+        let renamed: Map<String, Value> = std::mem::take(entries)
+            .into_iter()
+            .map(|(key, value)| {
+                let key = match key.strip_suffix(PASSWORD_SHOWN) {
+                    Some(without) if named => without.to_string(),
+                    _ => key,
+                };
+                (key, value)
+            })
+            .collect();
+        *entries = renamed;
+    }
+    Ok(())
+}
+
 /// What a case is expected to show, with the deltas applied.
 fn expect(name: &str, case: &Value, expected: &mut Expect) -> Result<(), String> {
+    key_omits_the_password(name, expected)?;
     missing_folder_warnings(name, case, expected)?;
     with_claimed_records(case, expected);
     for (pending, facet) in PENDING_DELTAS {
@@ -700,7 +747,7 @@ fn planted_rig(name: &str) -> (Rig, Value) {
     )
 }
 
-/// The planted password reaches `gogdl` after `--password` and is in no log, no answer and no error (T-92-97).
+/// The planted password reaches `gogdl` after `--password` and is in no log, no answer, no error and no cache key (T-92-97).
 #[tokio::test(start_paused = true)]
 async fn a_planted_branch_password_is_only_in_the_argv_and_the_password_answer() {
     // A successful info run, an unparseable one and a failed one: the three ways the TS logged around the run.
@@ -729,6 +776,12 @@ async fn a_planted_branch_password_is_only_in_the_argv_and_the_password_answer()
         assert!(!shown.contains(PLANTED), "{name}: the answer: {shown}");
         let written = everything_written(&rig);
         assert!(!written.contains(PLANTED), "{name}: written: {written}");
+        // Nor is it in the cache key or the install info cached under it.
+        let cached = format!(
+            "{:?}",
+            cache(&rig.ctx, GogCache::InstallInfo).unwrap().entries()
+        );
+        assert!(!cached.contains(PLANTED), "{name}: cached: {cached}");
         // The runner was handed it, once, after `--password`.
         let calls = rig.runner.calls();
         let argv = &calls[0].command_parts;
@@ -1094,4 +1147,112 @@ async fn an_app_name_that_is_not_a_plain_segment_writes_no_manifest() {
         6
     );
     assert!(lines.iter().all(|l| !l.text.contains("escape")));
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Delta `gog-install-info-key-omits-branch-password`
+// ---------------------------------------------------------------------------------------------------------
+
+/// The delta names exactly the cases whose recorded key ends with the password.
+#[test]
+fn the_key_delta_names_the_cases_whose_recorded_key_holds_a_password() {
+    let found: Vec<String> = read_cases()
+        .into_iter()
+        .filter(|(_, case)| {
+            case["timeline"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .any(|event| event.starts_with(INSTALL_INFO_SET) && event.ends_with(PASSWORD_SHOWN))
+        })
+        .map(|(name, _)| name)
+        .collect();
+    assert_eq!(found, KEY_CASES);
+}
+
+/// The written key holds no password and no `<TOKEN>` (the builds query and the `info` argv keep it: gogdl and GOG need it), and
+/// is the key a read without a password has always had.
+#[tokio::test(start_paused = true)]
+async fn install_info_key_holds_no_password() {
+    use gamelib_gog::library::install_info::install_info_key;
+    assert_eq!(
+        install_info_key(GAME_A, "windows", "null", None),
+        "1000000001_windows_null_undefined_"
+    );
+    assert_eq!(
+        install_info_key(GAME_A, "osx", "beta", Some("4242")),
+        "1000000001_osx_beta_4242_"
+    );
+    // Through a run: the key written under a planted password is the key of no password.
+    let (rig, _) = planted_rig("install-info--darwin--private-branch-password");
+    dispatch(
+        "gog_install_info",
+        &[json!(GAME_A), json!("windows"), Value::Null, host_arg()],
+        &rig.ctx,
+    )
+    .await
+    .expect("answers");
+    let keys: Vec<String> = cache(&rig.ctx, GogCache::InstallInfo)
+        .unwrap()
+        .entries()
+        .into_iter()
+        .map(|(key, _)| key)
+        .collect();
+    assert_eq!(keys, ["1000000001_windows_null_undefined_"]);
+    let argv = &rig.runner.calls()[0].command_parts;
+    assert!(
+        argv.iter().any(|w| w == PLANTED),
+        "gogdl is still given the password"
+    );
+}
+
+/// A set password drops the app's cached install info and no other app's, so the next read runs `info` again.
+#[tokio::test(start_paused = true)]
+async fn a_set_password_drops_the_apps_cached_install_info_so_the_next_read_runs_info() {
+    let (name, case) = golden_cases("library")
+        .into_iter()
+        .find(|(name, _)| name == "install-info--darwin--cache-hit")
+        .expect("the cache-hit case");
+    let mut case = case;
+    // Two apps' keys: one of the case's app, one of another whose name starts with the same digits.
+    let cached = case["input"]["seed"]["installInfo"]["1000000001_windows_null_undefined_"].clone();
+    case["input"]["seed"]["installInfo"]["10000000011_windows_null_undefined_"] = cached.clone();
+    case["input"]["seed"]["installInfo"]["1000000002_windows_null_undefined_"] = cached;
+    let rig = library_golden::build_rig(&name, &case).expect("the rig");
+    let keys = |rig: &Rig| -> Vec<String> {
+        cache(&rig.ctx, GogCache::InstallInfo)
+            .unwrap()
+            .entries()
+            .into_iter()
+            .map(|(key, _)| key)
+            .collect()
+    };
+    assert_eq!(keys(&rig).len(), 3);
+    // A hit: nothing runs.
+    let args = [json!(GAME_A), json!("windows"), Value::Null, host_arg()];
+    dispatch("gog_install_info", &args, &rig.ctx)
+        .await
+        .expect("hit");
+    assert!(rig.runner.calls().is_empty());
+    dispatch(
+        "gog_branch_password_set",
+        &[json!(GAME_A), json!("another-password")],
+        &rig.ctx,
+    )
+    .await
+    .expect("stored");
+    assert_eq!(
+        keys(&rig),
+        [
+            "10000000011_windows_null_undefined_",
+            "1000000002_windows_null_undefined_"
+        ]
+    );
+    // The next read is a miss: it runs `gogdl info` (the case scripts no reply, so the run ends with nothing printed).
+    let answer = dispatch("gog_install_info", &args, &rig.ctx)
+        .await
+        .expect("miss");
+    assert_eq!(answer, Value::Null);
+    assert_eq!(rig.runner.calls().len(), 1, "the miss ran gogdl info once");
 }

@@ -41,7 +41,7 @@ const LIBRARY_CORE_FLOOR: usize = 32;
 /// done.
 const PENDING_DELTAS: &[(&str, &str)] = &[];
 
-/// The deltas `golden/library/deltas.json` names; the file holds exactly these.
+/// The deltas `golden/library/deltas.json` names for this replay (the file also holds 92-19's).
 const DELTAS: &[&str] = &[
     "gog-gamesdb-404-keeps-cached-entry",
     "gog-install-and-game-info-reads-a-copy",
@@ -1037,14 +1037,22 @@ fn deltas_json_names_exactly_the_deltas_this_file_names() {
     let bytes = std::fs::read(golden_dir("library").join("deltas.json")).expect("deltas.json");
     let file: Value = serde_json::from_slice(&bytes).expect("deltas.json is JSON");
     let file = file.as_object().expect("deltas.json is an object");
+    // 92-19 adds its own keys to this file (`golden_library_reads.rs` pins the whole set), so this replay holds that every delta
+    // it names is there, and that every key it does not name belongs to 92-19.
     let mut keys: Vec<&str> = file.keys().map(String::as_str).collect();
     keys.sort_unstable();
-    let mut want = DELTAS.to_vec();
-    want.sort_unstable();
-    assert_eq!(
-        keys, want,
-        "deltas.json and the replay name the same deltas"
-    );
+    for wanted in DELTAS {
+        assert!(
+            keys.contains(wanted),
+            "deltas.json names {wanted}, which this replay uses"
+        );
+    }
+    for key in &keys {
+        assert!(
+            DELTAS.contains(key) || key.starts_with("gog-"),
+            "{key}: a key of no replay"
+        );
+    }
     for (key, reason) in file {
         assert!(
             reason.as_str().is_some_and(|r| r.len() > 40),

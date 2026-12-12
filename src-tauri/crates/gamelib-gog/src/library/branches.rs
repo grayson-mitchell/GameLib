@@ -2,9 +2,9 @@
 //! `setBranchPassword`).
 //!
 //! **The password is a [`Secret`] from the moment it leaves the store.** Its `Debug` is `<redacted>`; the text is reached by
-//! [`Secret::expose`] in exactly four places: the builds request's query, the `--password` of `gogdl info` (92-19's install
-//! info), the install-info cache key and [`branch_password`], the one op that answers it (D-21: the renderer's branch field).
-//! It is in no log line and no error.
+//! [`Secret::expose`] in exactly three places: the builds request's query (GOG needs it there), the `--password` of `gogdl info`
+//! (92-19's install info) and [`branch_password`], the one op that answers it (D-21: the renderer's branch field). It is in no
+//! log line, no error and no cache key (delta `gog-install-info-key-omits-branch-password`).
 //!
 //! **A token is a parameter, never an op argument** (Decision 3): `get_builds` takes the access token its caller already
 //! fetched through `auth::credentials::get`.
@@ -15,7 +15,7 @@ use super::{write_failed, LibraryEvent};
 use crate::command::Secret;
 use crate::ctx::GogCtx;
 use crate::http::{builds_request, send, Accept, GogHttpError};
-use crate::stores::{store, GogStore};
+use crate::stores::{cache, store, GogCache, GogStore};
 
 /// `privateBranchesStore.get(appName, '')`: the stored password of a game, `None` for none (an empty one is none, as the TS
 /// tested `.length`).
@@ -57,7 +57,9 @@ pub fn branch_password(ctx: &GogCtx, app_name: &str) -> String {
     password_of(ctx, app_name).map_or_else(String::new, |secret| secret.expose().to_string())
 }
 
-/// `GOGGame.setBranchPassword`: stores the password (an empty one is stored as the empty text, which reads as none).
+/// `GOGGame.setBranchPassword`: stores the password (an empty one is stored as the empty text, which reads as none), and drops the
+/// install info this app has cached: the key no longer carries the password, so the info `gogdl` answered under the old one
+/// would otherwise be served for the new one (delta `gog-install-info-key-omits-branch-password`). The next read runs `info`.
 pub fn set_branch_password(ctx: &GogCtx, app_name: &str, password: &Secret) {
     let written = store(ctx, GogStore::PrivateBranches)
         .ok()
@@ -73,4 +75,19 @@ pub fn set_branch_password(ctx: &GogCtx, app_name: &str, password: &Secret) {
         "privateBranchesStore",
         app_name.to_string(),
     ));
+    drop_cached_install_info(ctx, app_name);
+}
+
+/// Removes every install info cached for `app_name` (its keys start with `<app>_`; another app's, whose name only begins with
+/// these characters, does not: `1_` is not `10_`).
+fn drop_cached_install_info(ctx: &GogCtx, app_name: &str) {
+    let Ok(view) = cache(ctx, GogCache::InstallInfo) else {
+        return;
+    };
+    let prefix = format!("{app_name}_");
+    for (key, _) in view.entries() {
+        if key.starts_with(&prefix) && view.delete(&key).is_err() {
+            write_failed(ctx, "the install info");
+        }
+    }
 }
