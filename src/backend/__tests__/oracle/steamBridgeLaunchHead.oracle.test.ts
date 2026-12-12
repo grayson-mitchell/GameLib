@@ -25,7 +25,7 @@
  * `GAMELIB_WRITE_STEAMBRIDGE_GOLDEN=1` records from the TypeScript (write mode exists here, never from Rust); the default
  * run recomputes and compares byte for byte.
  */
-import { dirname } from 'path'
+import { dirname, join } from 'path'
 import { launchBridgeGame } from 'backend/storeManagers/steam/gameBridgeLaunchGate'
 import { launchBridgeWithoutSteam } from 'backend/storeManagers/steam/bridge/directLaunchBridge'
 import type { BridgeLaunchOptions } from 'backend/storeManagers/steam/gameBridgeLaunch'
@@ -81,7 +81,7 @@ const MODE = steamBridgeGoldenMode()
  * The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The recorded count is the
  * floor.
  */
-const LAUNCH_HEAD_FLOOR = 27
+const LAUNCH_HEAD_FLOOR = 49
 
 /** The flight Rust adopted for a without-Steam route, and the one its Steam fallback hands back (32 lowercase hex). */
 const FLIGHT_ADOPTED = 'f1'.repeat(16)
@@ -234,6 +234,39 @@ const rejects = (message: string) => (): never => {
 
 /** An exe whose text carries a SteamStub `.bind` section and no CEG marker: the DRM-mode arm. */
 const BIND_EXE = 'MZ launch fixture exe .bind\n'
+
+/** Where the built-in engine's binaries live under the fake HOME: the selection is refused unless both exist on disk. */
+const BUILTIN_ENGINE_REL =
+  'Library/Application Support/GameLib/engines/wine-staging'
+
+/** The built-in engine's two binaries as seeded files (text: nothing runs them). */
+const BUILTIN_ENGINE_FILES = {
+  [`${BUILTIN_ENGINE_REL}/bin/wine`]: 'wine fixture\n',
+  [`${BUILTIN_ENGINE_REL}/bin/wineserver`]: 'wineserver fixture\n'
+}
+
+/**
+ * The engine decision when CrossOver is missing and the pinned built-in engine (Wine-Staging) is installed under `home`:
+ * the fallback engine the 87 owed check 56b-1 launches on.
+ */
+const builtinDecision = (home: string) => ({
+  kind: 'use',
+  selection: {
+    kind: 'pinned',
+    pinId: 'wine-staging-fixture',
+    reason: 'cx-missing',
+    wineBin: join(home, BUILTIN_ENGINE_REL, 'bin', 'wine'),
+    wineserverBin: join(home, BUILTIN_ENGINE_REL, 'bin', 'wineserver'),
+    label: 'Wine-Staging (fixture)',
+    version: '11.0',
+    dxvk: { dir: join(home, BUILTIN_ENGINE_REL, 'dxvk'), version: '2.5.3' }
+  },
+  preflight: { kind: 'missing' },
+  pin: null,
+  needsDownload: false,
+  override: 'automatic',
+  logLines: ['engine=wine-staging 11.0 (CrossOver missing)']
+})
 
 /** The direct-launch verdict of a plain title: it applies, with one launch argument. */
 const DIRECT_APPLIES: DirectVerdict = {
@@ -473,6 +506,226 @@ const CASES: HeadCase[] = [
       }
     }),
     calls: [{ op: 'withoutSteamRoute', once: false }]
+  },
+  // ---- the settings, the known fixes and the per-game env as they reach the payload ----
+  {
+    // A per-game key replaces a same-named (case-insensitive) global entry once; every other global entry stays.
+    id: ID('per-game-env-replaces-a-global-entry'),
+    tag: 'none',
+    script: {
+      settings: {
+        enviromentOptions: [
+          { key: 'WINEESYNC', value: '1' },
+          { key: 'KEEP_ME', value: 'yes' }
+        ]
+      }
+    },
+    gameEnv: [{ key: 'wineesync', value: '0' }]
+  },
+  {
+    id: ID('known-fix-env-and-launch-args'),
+    tag: 'none',
+    knownFix: {
+      envVariables: { CX_GRAPHICS_BACKEND: 'dxvk' },
+      launchArgs: ['-skipintro', '-windowed']
+    }
+  },
+  {
+    id: ID('known-fix-exe-override-applied'),
+    tag: 'none',
+    bottle: { files: { 'bin/Alternate.exe': 'MZ alternate exe\n' } },
+    knownFix: { exeOverride: 'bin/Alternate.exe', launchArgs: ['-safe'] }
+  },
+  {
+    id: ID('known-fix-exe-override-missing-ignored'),
+    tag: 'none',
+    knownFix: { exeOverride: 'missing/Nowhere.exe' }
+  },
+  {
+    // The tier-2 profile's `shimFeatures` become the helper's `fixLines`; a key the cfg does not know is dropped.
+    id: ID('known-fix-shim-lines-in-helper'),
+    tag: 'none',
+    knownFixProfile: {
+      shimFeatures: {
+        'wgl.hideExtensions': ['WGL_ARB_create_context*'],
+        'not.a.feature': ['dropped']
+      }
+    }
+  },
+  {
+    // The verbs install through the Rust winetricks channel, behind a `winetricks` status frame.
+    id: ID('known-fix-winetricks-verb'),
+    tag: 'none',
+    knownFix: { winetricks: ['vcrun2022'] },
+    rust: () => ({ wine_winetricks_install: ['installed'] })
+  },
+  {
+    // A `runInPrefix` entry runs in the bottle through the command runner, behind a `redist` status frame.
+    id: ID('known-fix-run-in-prefix-runs-a-wine-command'),
+    tag: 'none',
+    bottle: { files: { 'redist/setup.exe': 'MZ redist setup\n' } },
+    knownFix: { runInPrefix: ['redist/setup.exe'] }
+  },
+  {
+    // The measured per-title DLL override (Overlooting's nvapi64): one `reg add` through the command runner.
+    id: ID('dll-override-overlooting'),
+    tag: 'none',
+    script: { appId: '3410180' }
+  },
+  // ---- the connectivity reading and the stored launch target ----
+  {
+    // Offline reaches the exe resolve (which reads the stored target in Rust) and the payload.
+    id: ID('offline-uses-stored-target'),
+    tag: 'none',
+    script: { offline: true }
+  },
+  {
+    // The title's stored working directory, contained in its install root, is the start folder of the payload.
+    id: ID('launch-target-working-dir-is-the-start-folder'),
+    tag: 'none',
+    bottle: { files: { 'bin/readme.txt': 'bin\n' } },
+    bridgeVerdict: () => ({
+      launchTarget: {
+        executable: 'LaunchFixture.exe',
+        installdir: 'Launch Fixture Game',
+        workingdir: 'bin'
+      }
+    })
+  },
+  {
+    // A working directory that escapes the install root is ignored: the start folder is the install root.
+    id: ID('launch-target-unsafe-working-dir-uses-the-install-root'),
+    tag: 'none',
+    bridgeVerdict: () => ({
+      launchTarget: {
+        executable: 'LaunchFixture.exe',
+        installdir: 'Launch Fixture Game',
+        workingdir: '../../..'
+      }
+    })
+  },
+  // ---- the engine selection ----
+  {
+    // CrossOver is missing and the built-in engine is installed: it is selected, the bottle is prepared for it and
+    // the player is told once with a toast.
+    id: ID('engine-builtin-when-crossover-missing'),
+    tag: 'builtin-engine-selection',
+    extraFiles: BUILTIN_ENGINE_FILES,
+    rust: (ctx) => ({
+      engine_decide_launch: builtinDecision(ctx.home),
+      engine_preflight_crossover: { kind: 'missing' },
+      engine_is_crossover_missing: true
+    })
+  },
+  {
+    // Offline with CrossOver missing and the pinned engine not on disk: nothing can start, so the head refuses
+    // before the engine decision is asked for.
+    id: ID('engine-offline-crossover-missing-refused'),
+    tag: 'builtin-engine-selection',
+    script: { offline: true },
+    rust: () => ({ engine_is_crossover_missing: true })
+  },
+  {
+    id: ID('engine-override-unavailable'),
+    tag: 'builtin-engine-selection',
+    rust: () => ({
+      engine_decide_launch: {
+        kind: 'unavailable',
+        override: 'pinned',
+        detail: 'the pinned engine is not installed'
+      }
+    })
+  },
+  {
+    // The decision names a built-in engine whose binaries are not on disk: the selection is rejected.
+    id: ID('engine-selection-rejected'),
+    tag: 'builtin-engine-selection',
+    rust: (ctx) => ({
+      engine_decide_launch: builtinDecision(ctx.home),
+      engine_preflight_crossover: { kind: 'missing' },
+      engine_is_crossover_missing: true
+    })
+  },
+  {
+    id: ID('engine-prepare-shared-bottle'),
+    tag: 'builtin-engine-selection',
+    rust: () => ({
+      engine_bottle_prepare: {
+        ok: false,
+        reason: 'shared-bottle',
+        detail: 'the bottle is the shared bridge bottle'
+      }
+    })
+  },
+  {
+    id: ID('engine-prepare-bottle-busy'),
+    tag: 'builtin-engine-selection',
+    rust: () => ({
+      engine_bottle_prepare: {
+        ok: false,
+        reason: 'bottle-busy',
+        detail: 'another game is running in this bottle'
+      }
+    })
+  },
+  {
+    id: ID('engine-prepare-marker-newer'),
+    tag: 'builtin-engine-selection',
+    rust: () => ({
+      engine_bottle_prepare: {
+        ok: false,
+        reason: 'marker-newer',
+        detail: 'the bottle marker is from a newer GameLib'
+      }
+    })
+  },
+  {
+    // Any other reason refuses with no dialog: the selection is dropped and the Play ends.
+    id: ID('engine-prepare-other-reason-refuses-silently'),
+    tag: 'builtin-engine-selection',
+    rust: () => ({
+      engine_bottle_prepare: {
+        ok: false,
+        reason: 'switch-failed',
+        detail: 'the engine switch failed'
+      }
+    })
+  },
+  {
+    // Never start on CrossOver over DXVK-macOS DLLs: a restore that failed refuses the launch.
+    id: ID('engine-crossover-restore-dxvk-failed'),
+    tag: 'builtin-engine-selection',
+    rust: () => ({
+      engine_bottle_prepare: {
+        ok: false,
+        reason: 'dxvk-failed',
+        detail: 'the DXVK restore failed'
+      }
+    })
+  },
+  {
+    // The built-in engine is best-effort: missing DXVK degrades Direct3D but is not a launch blocker.
+    id: ID('engine-builtin-dxvk-failed-continues'),
+    tag: 'builtin-engine-selection',
+    extraFiles: BUILTIN_ENGINE_FILES,
+    rust: (ctx) => ({
+      engine_decide_launch: builtinDecision(ctx.home),
+      engine_preflight_crossover: { kind: 'missing' },
+      engine_is_crossover_missing: true,
+      engine_bottle_prepare: {
+        ok: false,
+        reason: 'dxvk-failed',
+        detail: 'the DXVK setup failed'
+      }
+    })
+  },
+  {
+    // A refused record must not stop a launch that is otherwise ready.
+    id: ID('engine-record-decision-rejects-still-launches'),
+    tag: 'builtin-engine-selection',
+    rust: () => ({
+      engine_state_record_decision: rejects('engine:record-refused scripted')
+    })
   }
 ]
 

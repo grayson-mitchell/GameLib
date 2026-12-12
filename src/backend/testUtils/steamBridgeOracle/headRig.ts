@@ -53,7 +53,7 @@ const FIXTURE_WINE: WineInstallation = {
 }
 
 /** The per-game bottle name of an app. */
-export const headBottleNameOf = (appId: string): string =>
+const headBottleNameOf = (appId: string): string =>
   `GameLibSteamBridge-${appId}`
 
 /** `<HOME>/Library/Application Support/CrossOver/Bottles`: where the per-game bottles live. */
@@ -61,7 +61,7 @@ const bottlesRootOf = (home: string): string =>
   join(home, 'Library', 'Application Support', 'CrossOver', 'Bottles')
 
 /** A recorded `runWineCommand`: a known-fix verb, a registry write. The launch's own wine spawn is the op's. */
-export interface RecordedWineCommand {
+interface RecordedWineCommand {
   commandParts: string[]
   startFolder: string | null
   wait: boolean | null
@@ -77,7 +77,7 @@ export interface RecordedWineCommand {
 }
 
 /** A recorded `drmLaunchSetup`: the input the head hands the DRM-mode setup (97.1's). */
-export interface RecordedDrmSetup {
+interface RecordedDrmSetup {
   appId: string
   appFolder: string
   bottleName: string
