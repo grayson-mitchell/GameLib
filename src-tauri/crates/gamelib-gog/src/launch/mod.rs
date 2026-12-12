@@ -342,6 +342,9 @@ async fn launch_inner(
     // A run that cannot begin (no gogdl to start) leaves the launch log's rotation with the writer: the hand-off to a run claims it
     // only for a run that starts.
     if let Err(error) = crate::runner::resolve_gogdl_bin(ctx) {
+        if let Some(running) = comet {
+            running.stop().await;
+        }
         return Err(LaunchError::new(format!("Error: {}", error.text())));
     }
     let title = text_of(&game_info, "title").unwrap_or_default().to_string();
@@ -367,16 +370,11 @@ async fn launch_inner(
         Some(running) => running.alongside(game).await,
         None => game.await,
     };
-    let result = match run {
-        Ok(result) => {
-            if let Some(running) = comet {
-                running.stop().await;
-            }
-            result
-        }
-        Err(error) => return Err(LaunchError::new(format!("Error: {}", error.text()))),
-    };
-
+    // Comet is stopped when the run settles, however it settles (D-17): an answer, or a run that could not go on.
+    if let Some(running) = comet {
+        running.stop().await;
+    }
+    let result = run.map_err(|error| LaunchError::new(format!("Error: {}", error.text())))?;
     if result.abort.unwrap_or(false) {
         return Ok(true);
     }

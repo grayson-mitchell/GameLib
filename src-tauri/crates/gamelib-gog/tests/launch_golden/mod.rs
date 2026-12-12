@@ -448,6 +448,8 @@ pub struct ScriptedRunner {
     comet_stop: tokio::sync::Notify,
     pub comet_unregistered: Mutex<bool>,
     pub comet_killed: Mutex<bool>,
+    /// A comet that ignores the stop it is told (the bound test).
+    pub comet_deaf: std::sync::atomic::AtomicBool,
     /// A case whose run the TS rejected (`runRunnerCommand` threw): once `auth` has answered, the bundled gogdl is gone, so the
     /// launch cannot even start and `run_gogdl` fails the way the production runner fails a run it cannot begin.
     break_gogdl_after_auth: Option<PathBuf>,
@@ -580,6 +582,9 @@ impl GogRunner for ScriptedRunner {
     fn abort_run(&self, _launch: &LaunchCtx, abort_id: &str) -> bool {
         if abort_id != "gog-comet" {
             return false;
+        }
+        if self.comet_deaf.load(std::sync::atomic::Ordering::SeqCst) {
+            return true;
         }
         self.recorded.event("comet unregister");
         self.recorded.event("comet kill");
@@ -1300,6 +1305,7 @@ pub fn build_world(
         comet_stop: tokio::sync::Notify::new(),
         comet_unregistered: Mutex::new(false),
         comet_killed: Mutex::new(false),
+        comet_deaf: std::sync::atomic::AtomicBool::new(false),
         break_gogdl_after_auth: input["quirk"]
             .as_str()
             .filter(|q| q.starts_with("(c)"))

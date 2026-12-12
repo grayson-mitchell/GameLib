@@ -40,7 +40,8 @@ const LAUNCH_FLOOR: usize = 56;
 /// The tracer case: the native mac launch.
 const TRACER: &str = "launch--darwin--native";
 /// The differences `deltas.json` names; the file holds exactly these.
-const DELTAS: [&str; 5] = [
+const DELTAS: [&str; 6] = [
+    "gog-comet-stopped-on-every-launch-outcome",
     "gog-comet-redacts-tokens-across-chunks",
     "gog-redmod-success-launches-the-game",
     "gog-launch-prefix-log-names-no-path",
@@ -60,6 +61,7 @@ fn apply_deltas(id: &str, expected: &mut Value) {
     delta_run_error_text(id, expected);
     delta_redmod_success(id, expected);
     delta_comet_split_token(id, expected);
+    delta_comet_stopped(id, expected);
 }
 
 /// The general log names no path (Prohibition 1): the line says what happened to the prefix, not where.
@@ -111,6 +113,35 @@ fn delta_run_error_text(id: &str, expected: &mut Value) {
             }
         }
     }
+}
+
+/// D-13 (c): comet is stopped when the run could not go on too. The stop is a `Killing Comet!` line and the abort (the TS
+/// `unregister` and `kill`), before the exception lines.
+fn delta_comet_stopped(id: &str, expected: &mut Value) {
+    if id != "launch--darwin--comet-runner-throws" {
+        return;
+    }
+    expected["comet"]["unregister"] = json!(true);
+    expected["comet"]["kill"] = json!(true);
+    let at = expected["timeline"]
+        .as_array()
+        .and_then(|items| {
+            items
+                .iter()
+                .position(|e| e.as_str().is_some_and(|e| e.starts_with("writer ERROR")))
+        })
+        .expect("the exception is on the timeline");
+    if let Some(items) = expected["timeline"].as_array_mut() {
+        items.insert(at, json!("comet kill"));
+        items.insert(at, json!("comet unregister"));
+    }
+    let logs = expected["logs"].as_array_mut().expect("logs");
+    let last = logs.len() - 1;
+    logs[last]["step"] = json!(at + 2);
+    logs.insert(
+        last,
+        json!({ "step": at, "level": "info", "prefix": "Gog", "text": "Killing Comet!" }),
+    );
 }
 
 /// D-13 (b): a token cut across two chunks is redacted whole. The first piece is held until the second arrives, so the text
@@ -758,4 +789,27 @@ fn a_redmod_deploy_is_judged_by_its_exit_and_its_stderr() {
         "REDmod: deploy has succeeded\n",
         Some(0)
     )));
+}
+
+/// D-17: the stop is bounded. A comet that ignores the stop it is told does not hold the launch past `COMET_STOP_BOUND`.
+#[tokio::test(start_paused = true)]
+async fn a_comet_that_ignores_the_stop_is_waited_for_no_longer_than_the_bound() {
+    use gamelib_gog::launch::comet::COMET_STOP_BOUND;
+    let (id, golden) = case_named("launch--darwin--comet-started");
+    let world = build_world(&id, &golden, Sentinels::default(), None).unwrap();
+    world
+        .runner
+        .comet_deaf
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let started = tokio::time::Instant::now();
+    let answer = run_entry(&world, &golden).await.unwrap();
+    let waited = started.elapsed();
+    assert_eq!(answer["launched"], json!(true));
+    assert!(waited >= COMET_STOP_BOUND, "waited {waited:?}");
+    assert!(
+        waited < COMET_STOP_BOUND + Duration::from_secs(1),
+        "waited {waited:?}"
+    );
+    // Dropping the launch's own future ended the comet run, and nothing is left holding the exit.
+    assert!(world.shutdown.drain(Duration::from_millis(100)).is_empty());
 }
