@@ -11,7 +11,7 @@
 
 use std::sync::Arc;
 
-use gamelib_launch::runner::call_runner::{join_path, RunnerHost};
+use gamelib_launch::runner::call_runner::{claim_abort_id, join_path, RunnerHost};
 use gamelib_launch::runner::stream::NullSink;
 use gamelib_log::Level;
 use gamelib_store::json::Json;
@@ -47,8 +47,19 @@ fn js_text(value: Option<&Json>) -> String {
     }
 }
 
-/// `GOGGame.repair`. Always an answer: a run that could not start is the result's `error` (the fixed text), as an install's.
+/// The fixed text of a repair of an app whose install, update, repair, import, move or uninstall is in flight
+/// (`gog-lifecycle-refuses-an-app-in-flight`).
+pub const ALREADY_RUNNING: &str = "gog_repair:already-running";
+
+/// `GOGGame.repair`. Always an answer, except for an app in flight: a run that could not start is the result's `error` (the fixed
+/// text), as an install's.
 pub async fn repair(ctx: &GogCtx, host: &RunnerHost, app: &str) -> Result<Value, String> {
+    let claim = claim_abort_id(&ctx.launch, app).ok_or_else(|| ALREADY_RUNNING.to_string())?;
+    claim.scope(repair_claimed(ctx, host, app)).await
+}
+
+/// The body of `repair` that runs holding the app's abort claim.
+async fn repair_claimed(ctx: &GogCtx, host: &RunnerHost, app: &str) -> Result<Value, String> {
     let settings = run_settings(ctx);
     let game = game_info_or_stub(ctx, app);
     let install = game.get("install");

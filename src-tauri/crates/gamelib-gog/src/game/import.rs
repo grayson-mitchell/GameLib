@@ -15,7 +15,7 @@
 
 use std::sync::Arc;
 
-use gamelib_launch::runner::call_runner::{ExecResult, RunnerHost};
+use gamelib_launch::runner::call_runner::{claim_abort_id, ExecResult, RunnerHost};
 use gamelib_launch::runner::stream::NullSink;
 use gamelib_log::Level;
 use gamelib_safety::safe_path::lexical_check;
@@ -84,8 +84,25 @@ fn set_or_drop(record: &mut Obj, key: &str, value: Option<Json>) {
     }
 }
 
-/// `GOGGame.importGame(folderPath)`. `Err` is a bad folder argument or where the TS rejected (a fixed text).
+/// The fixed text of an import of an app whose install, update, repair, import, move or uninstall is in flight
+/// (`gog-lifecycle-refuses-an-app-in-flight`).
+pub const ALREADY_RUNNING: &str = "gog_import:already-running";
+
+/// `GOGGame.importGame(folderPath)`. `Err` is a bad folder argument, an app in flight or where the TS rejected (a fixed text).
 pub async fn import_game(
+    ctx: &GogCtx,
+    host: &RunnerHost,
+    app: &str,
+    folder_path: &str,
+) -> Result<Value, String> {
+    let claim = claim_abort_id(&ctx.launch, app).ok_or_else(|| ALREADY_RUNNING.to_string())?;
+    claim
+        .scope(import_claimed(ctx, host, app, folder_path))
+        .await
+}
+
+/// The body of `import_game` that runs holding the app's abort claim.
+async fn import_claimed(
     ctx: &GogCtx,
     host: &RunnerHost,
     app: &str,

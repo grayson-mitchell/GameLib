@@ -24,7 +24,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use gamelib_launch::move_install::{Known, MoveSpawner, Tri};
-use gamelib_launch::runner::call_runner::join_path;
+use gamelib_launch::runner::call_runner::{claim_abort_id, join_path};
 use gamelib_log::{Level, Prefix};
 use gamelib_safety::wire::{Item, Outcome, Reason, Request, Target, TargetKind};
 use gamelib_store::json::Json;
@@ -48,6 +48,10 @@ use crate::stores::{store, GogStore};
 /// The fixed text of an uninstall the TS would have thrown out of: a game that is not installed, a record with no folder, a
 /// spawn that could not start.
 pub const FAILED: &str = "gog_uninstall:failed";
+
+/// The fixed text of an uninstall of an app whose install, update, repair, import, move or uninstall is in flight
+/// (`gog-lifecycle-refuses-an-app-in-flight`).
+pub const ALREADY_RUNNING: &str = "gog_uninstall:already-running";
 
 /// What the caller knows that this crate does not (D-20: until 92.2's Rust census the facade passes it): the cross-store
 /// install census, the protected roots and the titles of the games in the census, for a refusal notice that names the other
@@ -358,6 +362,30 @@ fn kept_save_locations(
 /// elevated launch that could not start, or the shutdown that ended the wait for the permission notice. A refusal or a failed
 /// delete is not an error: it is the answer (`{stdout, stderr: <reason>, refused | failed: true}`) with the notice sent.
 pub async fn uninstall(
+    ctx: &GogCtx,
+    app: &str,
+    should_remove_prefix: bool,
+    inputs: &RemovalInputs,
+    safety: &dyn MoveSpawner,
+    ports: &InstallPorts,
+) -> Result<Value, String> {
+    // One op per app: the claim is taken before anything is read and held to the end, so a second uninstall, an install or an update
+    // of the app answers the fixed text instead of racing the first (`gog-lifecycle-refuses-an-app-in-flight`).
+    let claim = claim_abort_id(&ctx.launch, app).ok_or_else(|| ALREADY_RUNNING.to_string())?;
+    claim
+        .scope(uninstall_claimed(
+            ctx,
+            app,
+            should_remove_prefix,
+            inputs,
+            safety,
+            ports,
+        ))
+        .await
+}
+
+/// The body of `uninstall` that runs holding the app's abort claim.
+async fn uninstall_claimed(
     ctx: &GogCtx,
     app: &str,
     should_remove_prefix: bool,

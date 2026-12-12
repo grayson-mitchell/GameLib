@@ -20,7 +20,7 @@ use gamelib_launch::move_install::{
     move_on_unix, move_on_windows, scrub_paths, MoveInput, MoveOutcome, MoveSink, MoveSpawner,
     RemovalGuard, PROGRESS_UPDATE,
 };
-use gamelib_launch::runner::call_runner::join_path;
+use gamelib_launch::runner::call_runner::{claim_abort_id, join_path};
 use gamelib_log::{Level, Prefix};
 use gamelib_store::json::Json;
 use serde_json::Value;
@@ -134,9 +134,35 @@ async fn run_mover(
     .map_err(|_| COULD_NOT_START.to_string())
 }
 
+/// The fixed text of a move of an app whose install, update, repair, import, move or uninstall is in flight
+/// (`gog-lifecycle-refuses-an-app-in-flight`).
+pub const ALREADY_RUNNING: &str = "gog_move_install:already-running";
+
 /// `GOGGame.moveInstall(newInstallPath)`: `new_install_path` is the parent folder the files move into. `Err` is where the TS
-/// rejected (a fixed text); the files may then have moved.
+/// rejected (a fixed text), or the app is in flight; the files may then have moved.
 pub async fn move_install(
+    ctx: &GogCtx,
+    app: &str,
+    new_install_path: &str,
+    inputs: &RemovalInputs,
+    mover: &dyn MoveSpawner,
+    ports: &InstallPorts,
+) -> Result<Status, String> {
+    let claim = claim_abort_id(&ctx.launch, app).ok_or_else(|| ALREADY_RUNNING.to_string())?;
+    claim
+        .scope(move_claimed(
+            ctx,
+            app,
+            new_install_path,
+            inputs,
+            mover,
+            ports,
+        ))
+        .await
+}
+
+/// The body of `move_install` that runs holding the app's abort claim.
+async fn move_claimed(
     ctx: &GogCtx,
     app: &str,
     new_install_path: &str,

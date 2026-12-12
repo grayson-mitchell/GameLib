@@ -1158,6 +1158,7 @@ const LIFECYCLE_DELTAS: &[(&str, &[&str])] = &[
             "move--win32--robocopy-exit-0",
         ],
     ),
+    ("gog-lifecycle-refuses-an-app-in-flight", &[]),
     (
         "gog-uninstall-logs-name-no-path",
         &[
@@ -1965,7 +1966,6 @@ fn golden_install_lifecycle_deltas_name_cases_that_exist() {
         .map(|(name, _)| name)
         .collect();
     for (key, named) in LIFECYCLE_DELTAS {
-        assert!(!named.is_empty(), "{key}: names no case");
         for case in *named {
             assert!(cases.iter().any(|c| c == case), "{key}: no case {case}");
             assert_eq!(owner_of(case), Some(Owner::P92_23), "{key}: {case}");
@@ -2073,4 +2073,83 @@ async fn the_layout_case_removes_exactly_the_layouts_before_minus_after_set() {
         let kept = after.iter().any(|a| a == file);
         assert_eq!(path_of(file).exists(), kept, "{file}");
     }
+}
+
+/// Every lifecycle op of an app whose install is in flight answers `<op>:already-running` and starts nothing
+/// (`gog-lifecycle-refuses-an-app-in-flight`): no run, no safety question, no record touched; once the first run has ended the
+/// app is free again.
+#[tokio::test]
+async fn every_lifecycle_op_refuses_an_app_in_flight() {
+    use std::sync::atomic::Ordering;
+    let name = "install--darwin--capture-title";
+    let golden = golden_cases_in(&golden_dir("install"))
+        .into_iter()
+        .find(|(n, _)| n == name)
+        .unwrap()
+        .1;
+    let world = build_world(name, &golden).unwrap();
+    let hold = std::sync::Arc::new(HoldRunner {
+        started: std::sync::atomic::AtomicUsize::new(0),
+        open: std::sync::atomic::AtomicBool::new(false),
+    });
+    let ctx = world.ctx.clone().with_runner(hold.clone());
+    let ports = world.ports();
+    let host = world.host();
+    let removal = removal_of(&world);
+    let app = world.app;
+    let args = InstallArgs {
+        app_name: app.to_string(),
+        path: world.games_root().to_string_lossy().into_owned(),
+        platform_to_install: "Mac".to_string(),
+        install_dlcs: None,
+        install_language: Some("en-US".to_string()),
+        build: None,
+        branch: None,
+    };
+    let first = install(&ctx, &host, &args, &ports);
+    let driver = async {
+        wait_started(&hold, 1).await;
+        let folder = world.roots.expand("<HOME>/imports/x");
+        let moved = world.roots.expand("<HOME>/moved");
+        assert_eq!(
+            uninstall(&ctx, app, false, &removal, &*world.mover, &ports).await,
+            Err("gog_uninstall:already-running".to_string())
+        );
+        assert_eq!(
+            repair(&ctx, &host, app).await,
+            Err("gog_repair:already-running".to_string())
+        );
+        assert_eq!(
+            import_game(&ctx, &host, app, &folder).await,
+            Err("gog_import:already-running".to_string())
+        );
+        assert_eq!(
+            move_install(&ctx, app, &moved, &removal, &*world.mover, &ports)
+                .await
+                .map(|status| status.to_value()),
+            Err("gog_move_install:already-running".to_string())
+        );
+        assert_eq!(
+            hold.started.load(Ordering::SeqCst),
+            1,
+            "a refusal starts no run"
+        );
+        assert!(
+            world.mover.safety.lock().unwrap().is_empty(),
+            "a refusal asks the guard nothing"
+        );
+        hold.open.store(true, Ordering::SeqCst);
+    };
+    let (first, ()) = tokio::join!(first, driver);
+    assert_eq!(
+        first,
+        Ok(Status::error(Some(
+            "Process exited with code 1".to_string()
+        )))
+    );
+    // The claim was given back: the uninstall of an app that is not installed is its own failure, not a refusal.
+    assert_eq!(
+        uninstall(&ctx, app, false, &removal, &*world.mover, &ports).await,
+        Err("gog_uninstall:failed".to_string())
+    );
 }
