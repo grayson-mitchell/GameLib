@@ -27,12 +27,16 @@
 //! Never panics and never returns an error: a kill or reap the engine refuses is a warn line inside the session end.
 //! Secret hygiene (T-28-04): a log line names the mode, the bottle and the app id, never a path.
 
+use std::path::Path;
+
 use gamelib_steaminstall::bridge_facts::{bottle_dir, bridge_bottle_name_for};
 use serde_json::{json, Value};
 
 use super::guard::{self, GuardRefusal};
-use super::session_end::{kill_and_reap, SessionEnd};
+use super::session_end::{kill_and_reap, wineserver_choice, SessionEnd};
 use super::{BottleCtx, BottleFacts};
+use crate::ports::BridgeEngine;
+use crate::session::ports::QuitKill;
 
 /// What Stop answered.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -87,6 +91,45 @@ fn session_bottle(
     bottle_exists(ctx, &name).then_some(name)
 }
 
+/// The session end the user's Stop runs for `bottle_name` (already through the guard): the DRM runner's wineserver, else
+/// the registered engine's, else CrossOver's, no hint and no bound. One builder, so the Stop and the quit's launch-time
+/// resolution ([`quit_kill_for`]) read the same facts the same way (D-964-07, Pitfall 6).
+pub(crate) fn stop_session_end<'a>(
+    app_id: &'a str,
+    bottle_name: &'a str,
+    facts: &'a BottleFacts,
+) -> SessionEnd<'a> {
+    SessionEnd {
+        app_id,
+        bottle_name,
+        drm_runner_bin_dir: named(facts.drm_runner_bin_dir.as_deref()),
+        registered_wineserver: named(facts.registered_wineserver_bin.as_deref()),
+        engine_hint: None,
+        hint_wine_bins: &facts.hint_wine_bins,
+        timeout_ms: None,
+    }
+}
+
+/// What a quit runs to end `app_id`'s per-game bottle (D-964-07): the wineserver and environment the user's Stop would
+/// choose for these `facts` (the same guard, the same [`stop_session_end`], the same [`wineserver_choice`]) and the
+/// bottle's directory under `user_home` as the `WINEPREFIX`. Called while the launch runs, on a plain OS thread, because
+/// the choice can be an engine op (`engine_cx_resolve_bin_dir`) and the exit drain may make none. `None` when the guard
+/// refuses the bottle or no wineserver can be named. A log line names the app id and never a path.
+pub(crate) fn quit_kill_for(
+    engine: &dyn BridgeEngine,
+    user_home: &Path,
+    app_id: &str,
+    facts: &BottleFacts,
+) -> Option<QuitKill> {
+    let name = guard::per_game_name(app_id, &facts.protected_names, user_home).ok()?;
+    let choice = wineserver_choice(engine, &stop_session_end(app_id, &name, facts))?;
+    Some(QuitKill {
+        wineserver: choice.bin,
+        env: choice.env,
+        prefix: bottle_dir(user_home, &name),
+    })
+}
+
 /// Stops the app's own per-game bottle: `wineserver -k` (the DRM runner's, else the registered engine's, else a usable
 /// hint's, else CrossOver's: `session_end::choose`), then the reap. It stops; it never deletes.
 pub fn stop(ctx: &BottleCtx, app_id: &str, facts: &BottleFacts) -> StopAnswer {
@@ -100,18 +143,7 @@ pub fn stop(ctx: &BottleCtx, app_id: &str, facts: &BottleFacts) -> StopAnswer {
     }
     log::info!("Steam {app_id}: stop: wineserver -k for bottle {name:?}");
     // The answer is `Stopped` whatever the kill answered: the kill is best-effort, as it was in the TypeScript.
-    kill_and_reap(
-        ctx.engine.as_ref(),
-        &SessionEnd {
-            app_id,
-            bottle_name: &name,
-            drm_runner_bin_dir: named(facts.drm_runner_bin_dir.as_deref()),
-            registered_wineserver: named(facts.registered_wineserver_bin.as_deref()),
-            engine_hint: None,
-            hint_wine_bins: &facts.hint_wine_bins,
-            timeout_ms: None,
-        },
-    );
+    kill_and_reap(ctx.engine.as_ref(), &stop_session_end(app_id, &name, facts));
     StopAnswer::Stopped
 }
 
@@ -402,5 +434,136 @@ mod tests {
         assert_eq!(ok.protected_names, ["a"]);
         assert!(ok.drm_runner_bin_dir.is_none());
         assert!(serde_json::from_value::<BottleFacts>(json!({ "protected": [] })).is_err());
+    }
+
+    /// An engine that answers every op with an error: a CrossOver that cannot be found.
+    struct Mute;
+
+    impl BridgeEngine for Mute {
+        fn op(&self, op: &str, _args: Value) -> Result<Value, String> {
+            Err(format!("no answer to {op}"))
+        }
+    }
+
+    fn env_of(kill: &QuitKill) -> Vec<(String, String)> {
+        let mut env = kill.env.clone();
+        env.sort();
+        env
+    }
+
+    #[test]
+    fn the_quit_kill_takes_the_drm_runner_wineserver() {
+        let (home, _ctx, rec) = setup(&[]);
+        let facts = BottleFacts {
+            drm_runner_bin_dir: Some("/x/drm/bin".to_string()),
+            ..BottleFacts::default()
+        };
+        let kill = quit_kill_for(rec.as_ref(), home.path(), "206060", &facts).expect("a kill");
+        assert_eq!(kill.wineserver, "/x/drm/bin/wineserver");
+        assert_eq!(
+            env_of(&kill),
+            [("CX_ROOT".to_string(), "/x/drm".to_string())]
+        );
+        assert_eq!(kill.prefix, bottle_dir(home.path(), OWN));
+        assert!(rec.ops().is_empty(), "the DRM arm asks the engine nothing");
+    }
+
+    #[test]
+    fn the_quit_kill_takes_the_registered_wineserver_as_the_crossover_user() {
+        let (home, _ctx, rec) = setup(&[]);
+        let facts = BottleFacts {
+            registered_wineserver_bin: Some("/e/bin/wineserver".to_string()),
+            ..BottleFacts::default()
+        };
+        let kill = quit_kill_for(rec.as_ref(), home.path(), "206060", &facts).expect("a kill");
+        assert_eq!(kill.wineserver, "/e/bin/wineserver");
+        assert_eq!(
+            env_of(&kill),
+            [("USER".to_string(), "crossover".to_string())]
+        );
+        assert_eq!(kill.prefix, bottle_dir(home.path(), OWN));
+        assert!(rec.ops().is_empty());
+    }
+
+    #[test]
+    fn the_quit_kill_falls_back_to_crossover_and_to_none() {
+        let (home, _ctx, rec) = setup(&[]);
+        let hints = BottleFacts {
+            hint_wine_bins: vec!["/cx/hint/bin/wine".to_string()],
+            ..BottleFacts::default()
+        };
+        let kill = quit_kill_for(rec.as_ref(), home.path(), "206060", &hints).expect("a kill");
+        assert_eq!(kill.wineserver, "/cx/bin/wineserver");
+        assert_eq!(env_of(&kill), [("CX_ROOT".to_string(), "/cx".to_string())]);
+        assert_eq!(rec.ops(), ["engine_cx_resolve_bin_dir"]);
+        assert_eq!(
+            rec.args("engine_cx_resolve_bin_dir")[0],
+            json!({ "hintWineBins": ["/cx/hint/bin/wine"] })
+        );
+
+        assert!(
+            quit_kill_for(&Mute, home.path(), "206060", &BottleFacts::default()).is_none(),
+            "an engine that finds no CrossOver records no quit kill"
+        );
+    }
+
+    #[test]
+    fn a_guarded_bottle_gets_no_quit_kill() {
+        let (home, _ctx, rec) = setup(&[]);
+        let protected = BottleFacts {
+            protected_names: vec![format!(" {OWN} ")],
+            registered_wineserver_bin: Some("/e/bin/wineserver".to_string()),
+            ..BottleFacts::default()
+        };
+        assert!(quit_kill_for(rec.as_ref(), home.path(), "206060", &protected).is_none());
+        assert!(
+            quit_kill_for(
+                rec.as_ref(),
+                home.path(),
+                "not-an-app-id",
+                &BottleFacts::default()
+            )
+            .is_none(),
+            "a non-numeric appId has no per-game bottle"
+        );
+        assert!(rec.ops().is_empty(), "a refusal asks the engine nothing");
+    }
+
+    #[test]
+    fn the_stop_and_the_quit_choose_the_same_wineserver() {
+        let cases = [
+            BottleFacts::default(),
+            BottleFacts {
+                drm_runner_bin_dir: Some("/x/drm/bin".to_string()),
+                registered_wineserver_bin: Some("/e/bin/wineserver".to_string()),
+                ..BottleFacts::default()
+            },
+            BottleFacts {
+                registered_wineserver_bin: Some("/e/bin/wineserver".to_string()),
+                ..BottleFacts::default()
+            },
+            BottleFacts {
+                hint_wine_bins: vec!["/cx/hint/bin/wine".to_string()],
+                ..BottleFacts::default()
+            },
+        ];
+        for facts in cases {
+            let (home, ctx, rec) = setup(&[OWN]);
+            assert_eq!(stop(&ctx, "206060", &facts), StopAnswer::Stopped);
+            let kill = quit_kill_for(rec.as_ref(), home.path(), "206060", &facts).expect("a kill");
+            let stop_kill = &rec.args("engine_bottle_kill_wineserver")[0];
+            assert_eq!(stop_kill["wineserverBin"], json!(kill.wineserver));
+            let stop_env: Vec<(String, String)> = {
+                let mut env: Vec<(String, String)> = stop_kill["extraEnv"]
+                    .as_object()
+                    .unwrap()
+                    .iter()
+                    .map(|(k, v)| (k.clone(), v.as_str().unwrap().to_string()))
+                    .collect();
+                env.sort();
+                env
+            };
+            assert_eq!(stop_env, env_of(&kill));
+        }
     }
 }

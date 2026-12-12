@@ -70,25 +70,51 @@ fn as_crossover_user(bin: &str) -> (String, Map<String, Value>) {
     (bin.to_string(), env)
 }
 
-/// The wineserver to kill with, its environment and the timeout the arm passes (`None`: the engine's cap).
-fn choose(
+/// The wineserver a session end kills with: its binary, the environment it runs with and the timeout the arm passes
+/// (`None`: the engine's cap).
+pub(crate) struct WineserverChoice {
+    pub(crate) bin: String,
+    pub(crate) env: Vec<(String, String)>,
+    pub(crate) timeout_ms: Option<u64>,
+}
+
+impl WineserverChoice {
+    fn new(bin: String, env: Map<String, Value>, timeout_ms: Option<u64>) -> WineserverChoice {
+        // Every value the arms put in the environment is text.
+        let env = env
+            .into_iter()
+            .filter_map(|(key, value)| value.as_str().map(|text| (key, text.to_string())))
+            .collect();
+        WineserverChoice {
+            bin,
+            env,
+            timeout_ms,
+        }
+    }
+}
+
+/// The one chooser of the wineserver a per-game bottle's session end uses (OD-1, Pitfall 6): [`kill_and_reap`] runs it, and
+/// so does the quit's launch-time resolution ([`crate::bottle::stop::quit_kill_for`], D-964-07), so the quit's
+/// `wineserver -k` is exactly the one the user's Stop would run. `None`, with one warn line, when no wineserver can be
+/// named. The arms are the module docs' list, in order.
+pub(crate) fn wineserver_choice(
     engine: &dyn BridgeEngine,
     req: &SessionEnd,
-) -> Option<(String, Map<String, Value>, Option<u64>)> {
+) -> Option<WineserverChoice> {
     let app_id = req.app_id;
     if let Some(dir) = req.drm_runner_bin_dir {
         let (bin, env) = under_cx_root(dir);
-        return Some((bin, env, req.timeout_ms));
+        return Some(WineserverChoice::new(bin, env, req.timeout_ms));
     }
     let engine_timeout = Some(req.timeout_ms.unwrap_or(REGISTERED_KILL_DEFAULT_MS));
     if let Some(bin) = req.registered_wineserver {
         let (bin, env) = as_crossover_user(bin);
-        return Some((bin, env, engine_timeout));
+        return Some(WineserverChoice::new(bin, env, engine_timeout));
     }
     if let Some(bin) = req.engine_hint {
         if Path::new(bin).is_absolute() && Path::new(bin).exists() {
             let (bin, env) = as_crossover_user(bin);
-            return Some((bin, env, engine_timeout));
+            return Some(WineserverChoice::new(bin, env, engine_timeout));
         }
         log::warn!(
             "Steam {app_id}: ignoring an unusable engine wineserver hint at the session end"
@@ -100,7 +126,7 @@ fn choose(
     ) {
         Ok(Value::String(dir)) if !dir.is_empty() => {
             let (bin, env) = under_cx_root(&dir);
-            Some((bin, env, req.timeout_ms))
+            Some(WineserverChoice::new(bin, env, req.timeout_ms))
         }
         _ => {
             log::warn!("Steam {app_id}: no CrossOver install found, skipping wineserver -k");
@@ -113,14 +139,19 @@ fn choose(
 /// end. Never panics; a kill or reap the engine refuses is a warn line and the reap still runs.
 pub fn kill_and_reap(engine: &dyn BridgeEngine, req: &SessionEnd) -> bool {
     let app_id = req.app_id;
-    let killed = match choose(engine, req) {
-        Some((bin, env, timeout)) => {
+    let killed = match wineserver_choice(engine, req) {
+        Some(choice) => {
+            let env: Map<String, Value> = choice
+                .env
+                .into_iter()
+                .map(|(key, value)| (key, json!(value)))
+                .collect();
             let mut args = json!({
                 "bottleName": req.bottle_name,
-                "wineserverBin": bin,
+                "wineserverBin": choice.bin,
                 "extraEnv": env,
             });
-            if let (Some(ms), Some(map)) = (timeout, args.as_object_mut()) {
+            if let (Some(ms), Some(map)) = (choice.timeout_ms, args.as_object_mut()) {
                 map.insert("timeoutMs".to_string(), json!(ms));
             }
             matches!(

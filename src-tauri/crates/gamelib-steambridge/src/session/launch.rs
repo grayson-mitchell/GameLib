@@ -1188,6 +1188,9 @@ mod tail_tests {
         /// The callback the deadline was armed with.
         effect: Mutex<Option<Box<dyn Fn() + Send + Sync>>>,
         specs: Mutex<Vec<WineLaunchSpec>>,
+        /// Whether the spawning generation's record already held its quit kill when the launcher was spawned
+        /// (96.4-15), `None` until a spawn.
+        quit_kill_at_spawn: Mutex<Option<bool>>,
     }
 
     impl Tail {
@@ -1309,12 +1312,21 @@ mod tail_tests {
     impl BridgeEngine for Tail {
         fn op(&self, op: &str, args: Value) -> Result<Value, String> {
             self.note(format!("engine {op} {}", args["bottleName"]));
+            if op == "engine_cx_resolve_bin_dir" {
+                // A CrossOver install, as the quit kill's resolution asks for it (96.4-15).
+                return Ok(json!("/cx/bin"));
+            }
             Ok(json!(true))
         }
     }
 
     impl WineLaunch for Tail {
         fn spawn(&self, spec: WineLaunchSpec) -> Result<WineChild, String> {
+            *self.quit_kill_at_spawn.lock().unwrap() = Some(
+                self.registry
+                    .quit_kill_of(&spec.app_id, spec.generation)
+                    .is_some(),
+            );
             let phase = self.registry.monitor_phase(&spec.app_id);
             self.note(format!(
                 "spawn monitor={} held={} phase={phase:?}",
@@ -1361,6 +1373,7 @@ mod tail_tests {
             in_redist: Mutex::new(None),
             effect: Mutex::new(None),
             specs: Mutex::new(Vec::new()),
+            quit_kill_at_spawn: Mutex::new(None),
         });
         let ctx = base
             .with_platform("darwin")
@@ -1461,6 +1474,36 @@ mod tail_tests {
         );
         clean_up(&ctx, &answer);
         assert!(ctx.shutdown.drain(Duration::ZERO).is_empty());
+    }
+
+    /// 96.4-15, D-964-07: the quit's `wineserver -k` is resolved while the launch runs and sits on the record before the
+    /// wine launcher exists, so a quit at any later moment finds it.
+    #[tokio::test]
+    async fn a_bridged_launch_notes_its_quit_kill_before_the_launcher_spawns() {
+        let (ctx, tail, home, exe, root) = rig();
+        let answer = launch(&ctx, input_with(&exe, Some(&root), |_| {})).await;
+        assert!(answer.started);
+        assert_eq!(
+            *tail.quit_kill_at_spawn.lock().unwrap(),
+            Some(true),
+            "the record held its quit kill when the launcher was spawned"
+        );
+        let generation = answer.generation.expect("a session");
+        let kill = ctx
+            .registry
+            .quit_kill_of(APP, generation)
+            .expect("the kill stays on the record");
+        assert_eq!(kill.wineserver, "/cx/bin/wineserver");
+        assert_eq!(
+            kill.env,
+            [("CX_ROOT".to_string(), "/cx".to_string())],
+            "the Stop's CrossOver arm"
+        );
+        assert_eq!(
+            kill.prefix,
+            bottle_dir(home.path(), "GameLibSteamBridge-206060")
+        );
+        clean_up(&ctx, &answer);
     }
 
     #[tokio::test]
