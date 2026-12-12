@@ -18,8 +18,11 @@
  * extended this same gate as each deleted its own files, and 95.2's lists are complete with 95.2-16 (the lease-held
  * install body, the redist wrapper, the install toast and the TS library flip, and the single-logon crate rule).
  * 95.3 deleted the update, verify and uninstall TypeScript and retired their six channels (95.3-15 to 95.3-20); the
- * 95-family DELETED and FORBIDDEN lists are final with 95.3-20. What remains of the bridge TS is scheduled for 96 and 97
- * in the shim schedules, not here.
+ * 95-family DELETED and FORBIDDEN lists are final with 95.3-20. The 96 family (96 to 96.4) then deleted the helper, bottle
+ * lifecycle, launch session and bottled-Steam TypeScript, retired its channels (96.4-06, eleven) and the four RETIRED
+ * oracle shells (96.4-07); the DELETED and FORBIDDEN lists are final with 96.4-07. What remains is the 97 launch head and
+ * the 98 router layer, each export a schedule row dated 97 or 98 by its last caller (D-964-01/02), not listed here. No
+ * sidecar registration was deletable beyond 96.3-09's five and the retired channels (RESEARCH section E).
  */
 import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'fs'

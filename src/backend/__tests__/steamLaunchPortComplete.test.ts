@@ -439,7 +439,7 @@ describe('steam launch port complete: the detectors can fail (82 D-05)', () => {
  * is still scheduled: the router's rows, the launch shims and replies, and the bridge rows. A row literal is a line
  * `deletedBy: 90.2` on its own (the schedules' self-tests plant theirs inline, `row({ deletedBy: 90.2 })`, which this
  * does not match); the relocation rows are counted in the launch schedule's row tables, the text above its first
- * `describe(`.
+ * `describe(`. The 96.4 census at the end of this file is the 96 family's last row census (96.4-07).
  */
 const ROW_CENSUS_FILES: readonly string[] = [
   'src/backend/__tests__/engineWineShimSchedule.test.ts',
@@ -781,5 +781,83 @@ describe('steam launch port complete: the 96.3 row census (96.3-19, D-03)', () =
     const planted = `${real}\n  {\n    name: 'late',\n    deletedBy: 96.3\n  },\n`
     expect(phase963Rows(planted)).toBe(phase963Rows(real) + 1)
     expect(phase963Rows(planted)).not.toBe(0)
+  })
+})
+
+/**
+ * 96.4-07 (D-964-02, RESEARCH Pitfall 3): the 96.4 row census, the 96 family's last. Sub-phase 96.4 deleted the bridge
+ * launch and bottle TypeScript that had no caller left and re-dated every surviving row by its last caller (97 or 98), so
+ * no schedule row is still `deletedBy: 96.4`. The line-anchored `PHASE_963_ROW` shape misses the inline forms 96.4's
+ * rows took (`deletedBy: NOTICE_DELETED_BY[name] ?? 96.4`, `steamlibBridgeFailed: 96.4,`, `acquireAuthenticated: 96.4,`
+ * map entries, and the schedules' own `row({ deletedBy: 96.4 })` self-test style), so this census counts any property
+ * whose value is 96.4, directly or as a `??` default. Comment lines (`//`, `*`, `/*`) are skipped, `96.40`, `96.41`
+ * and `96` are not 96.4, and a why-string that mentions 96.4 is a quoted value, not a property value. This file is not a
+ * census file, so its own self-test fixtures below do not count.
+ */
+const PHASE_964_ROW = /(?:^|[\s{(,])[\w$]+['"]?: (?:[^\n]*?\?\? )?96\.4(?!\d)/
+
+/** The 96.4 rows in a schedule's text, own-line or inline, comment lines excluded. */
+function phase964Rows(text: string): number {
+  return text.split('\n').filter((line) => {
+    const t = line.trimStart()
+    if (t.startsWith('//') || t.startsWith('*') || t.startsWith('/*')) {
+      return false
+    }
+    return PHASE_964_ROW.test(line)
+  }).length
+}
+
+describe('steam launch port complete: the 96.4 row census (96.4-07, D-964-02)', () => {
+  const texts = ROW_CENSUS_FILES.map((f) => ({
+    f,
+    text: readFileSync(join(ROOT, f), 'utf8')
+  }))
+
+  it('anti-vacuity: every census file is read and holds rows', () => {
+    assertAtOrAboveFloor('row census files', texts.length, 7)
+    for (const { f, text } of texts) {
+      expect({ f, rows: /^\s+deletedBy: \d/m.test(text) }).toEqual({
+        f,
+        rows: true
+      })
+    }
+  })
+
+  it('no schedule row is dated 96.4 in any form: every census file holds none', () => {
+    expect(
+      texts.map(({ f, text }) => ({ f, rows: phase964Rows(text) }))
+    ).toEqual(texts.map(({ f }) => ({ f, rows: 0 })))
+  })
+
+  it('self-test: every row form is counted; 96.40, 96.41, 96, 97, comments and why-strings are not; planted rows are caught', () => {
+    expect(
+      phase964Rows("  {\n    name: 'x',\n    deletedBy: 96.4\n  },\n")
+    ).toBe(1)
+    expect(phase964Rows('    deletedBy: 96.4,\n')).toBe(1)
+    expect(
+      phase964Rows('      deletedBy: NOTICE_DELETED_BY[name] ?? 96.4\n')
+    ).toBe(1)
+    expect(phase964Rows('      steamlibBridgeFailed: 96.4,\n')).toBe(1)
+    expect(phase964Rows('      acquireAuthenticated: 96.4,\n')).toBe(1)
+    expect(phase964Rows('[row({ deletedBy: 96.4 })]')).toBe(1)
+    expect(phase964Rows('    deletedBy: 96.40,\n    deletedBy: 96.41\n')).toBe(
+      0
+    )
+    expect(phase964Rows('    deletedBy: 96,\n    deletedBy: 97\n')).toBe(0)
+    expect(
+      phase964Rows('    deletedBy: 95.1 | 95.2 | 95.3 | 96 | 97 | 98\n')
+    ).toBe(0)
+    expect(phase964Rows('    // re-dated 96.4 -> 98\n')).toBe(0)
+    expect(phase964Rows(' * moved to 96.4\n')).toBe(0)
+    expect(phase964Rows("    why: 'reads it until 96.4',\n")).toBe(0)
+    const services = texts.find((t) =>
+      t.f.endsWith('steamServicesShimSchedule.test.ts')
+    )
+    const real = services?.text ?? ''
+    const ownLine = `${real}\n  {\n    name: 'late',\n    deletedBy: 96.4\n  },\n`
+    const inline = `${real}\nconst late = [row({ deletedBy: 96.4 })]\n`
+    expect(phase964Rows(ownLine)).toBe(phase964Rows(real) + 1)
+    expect(phase964Rows(inline)).toBe(phase964Rows(real) + 1)
+    expect(phase964Rows(ownLine)).not.toBe(0)
   })
 })
