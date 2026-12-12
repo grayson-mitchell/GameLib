@@ -519,6 +519,7 @@ mod tests {
 
     use super::*;
     use crate::bottled::{BottleConfig, BottledLibrary, CrossoverLocator, GlobalSettings};
+    use crate::ports::BridgeEngine;
     use crate::session::ports::{
         ProcessLister, SessionDialogs, SessionLibrary, WineChild, WineExit, WineLaunch,
     };
@@ -534,6 +535,12 @@ mod tests {
         spawn: Mutex<Option<WineSpec>>,
         refuse: Mutex<bool>,
         listing: Mutex<String>,
+        /// The process listing fails (`ps` and the `pgrep` fallback both).
+        listing_fails: Mutex<bool>,
+        /// Every engine op the Play asked, with how many events were noted when it was asked: `(events so far, op, args)`.
+        engine_calls: Mutex<Vec<(usize, String, Value)>>,
+        /// The engine refuses every op.
+        engine_refuses: Mutex<bool>,
         /// Every titled dialog: `(appId, kind, title, bodyKey, reasonKey)`.
         titled: Mutex<Vec<Titled>>,
         /// How the next spawned child ends: `None` is a child whose exit never resolves.
@@ -611,7 +618,28 @@ mod tests {
     impl ProcessLister for Log {
         fn list(&self) -> BoxFuture<Result<String, &'static str>> {
             let text = self.listing.lock().unwrap().clone();
-            Box::pin(async move { Ok(text) })
+            let fails = *self.listing_fails.lock().unwrap();
+            Box::pin(async move {
+                if fails {
+                    Err("listing-unavailable")
+                } else {
+                    Ok(text)
+                }
+            })
+        }
+    }
+
+    impl BridgeEngine for Log {
+        fn op(&self, op: &str, args: Value) -> Result<Value, String> {
+            let seen = self.events.lock().unwrap().len();
+            self.engine_calls
+                .lock()
+                .unwrap()
+                .push((seen, op.to_string(), args));
+            if *self.engine_refuses.lock().unwrap() {
+                return Err("scripted-refused".to_string());
+            }
+            Ok(json!(true))
         }
     }
 
@@ -726,6 +754,7 @@ mod tests {
                 .with_frontend(log.clone())
                 .with_lister(log.clone())
                 .with_wine(log.clone())
+                .with_engine(log.clone())
                 .with_dialogs(log.clone())
                 .with_library(log.clone())
                 .with_user_home(home.path().to_path_buf())
@@ -816,6 +845,105 @@ mod tests {
         settle().await;
         let spec = w.log.spawn.lock().unwrap().take().expect("one spawn");
         assert_eq!(spec.class, WineSpawnClass::Game);
+    }
+
+    /// The kills the Play asked of the engine, as `(events noted before it, args)`.
+    fn kills(w: &World) -> Vec<(usize, Value)> {
+        w.log
+            .engine_calls
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(_, op, _)| op == "engine_bottle_kill_wineserver")
+            .map(|(seen, _, args)| (*seen, args.clone()))
+            .collect()
+    }
+
+    /// 96.4-10-G1 (proven 2026-12-13): the route's pre-flight `wine --demo-status` boots the bottle's wineserver without the
+    /// sync variables and it idles for a few seconds; the launcher then runs with `WINEMSYNC=1` and cannot join it, so it
+    /// exits 1 and starts nothing. With no Windows Steam and no other bottled session in the bottle, the Play stops that
+    /// server after the `launching` frame and before it spawns the launcher.
+    #[tokio::test(start_paused = true)]
+    async fn the_bottled_launch_stops_the_pre_flights_leftover_wineserver_before_it_spawns_the_launcher(
+    ) {
+        let w = world(Some("Fixture Game"), true);
+        assert_eq!(play_with(&w.session, &w.bottled, "200510"), Ok(true));
+        settle().await;
+
+        let asked = kills(&w);
+        assert_eq!(asked.len(), 1, "one kill: {asked:?}");
+        assert_eq!(
+            asked[0].0, 1,
+            "asked after the `launching` frame and before the spawn"
+        );
+        assert_eq!(w.log.events(), vec!["frame launching", "spawn"]);
+        let args = &asked[0].1;
+        assert_eq!(args["bottleName"], json!("GameLibSteam"));
+        assert_eq!(args["wineserverBin"], json!("/cx/wineserver"));
+        assert_eq!(args["extraEnv"], json!({ "CX_ROOT": "/" }));
+        assert!(args["timeoutMs"]
+            .as_u64()
+            .is_some_and(|ms| ms > 0 && ms <= 5_000));
+        assert_eq!(
+            held_but_the_raise(&w),
+            vec!["steambridge-session"],
+            "the kill's own registrant is released"
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_bottled_launch_leaves_the_wineserver_alone_while_windows_steam_runs_in_the_bottle()
+    {
+        let w = world(Some("Fixture Game"), true);
+        *w.log.listing.lock().unwrap() = [
+            "  101 /usr/sbin/cfprefsd agent",
+            "  202 C:\\Program Files (x86)\\Steam\\steam.exe -silent",
+        ]
+        .join("\n");
+        assert_eq!(play_with(&w.session, &w.bottled, "200510"), Ok(true));
+        settle().await;
+
+        assert!(kills(&w).is_empty(), "{:?}", kills(&w));
+        assert_eq!(w.log.events(), vec!["frame launching", "spawn"]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_bottled_launch_leaves_the_wineserver_alone_while_another_bottled_session_is_live()
+    {
+        let w = world(Some("Fixture Game"), true);
+        let other = w
+            .session
+            .registry
+            .begin_bottled(&w.session.shutdown, "999999", "GameLibSteam");
+        assert_eq!(play_with(&w.session, &w.bottled, "200510"), Ok(true));
+        settle().await;
+
+        assert!(kills(&w).is_empty(), "{:?}", kills(&w));
+        assert_eq!(w.log.events(), vec!["frame launching", "spawn"]);
+        assert!(w.session.registry.is_current("999999", other.generation));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_bottled_launch_leaves_the_wineserver_alone_when_it_cannot_tell_whether_steam_runs()
+    {
+        let w = world(Some("Fixture Game"), true);
+        *w.log.listing_fails.lock().unwrap() = true;
+        assert_eq!(play_with(&w.session, &w.bottled, "200510"), Ok(true));
+        settle().await;
+
+        assert!(kills(&w).is_empty(), "{:?}", kills(&w));
+        assert_eq!(w.log.events(), vec!["frame launching", "spawn"]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_bottled_launch_still_spawns_the_launcher_when_the_engine_refuses_the_kill() {
+        let w = world(Some("Fixture Game"), true);
+        *w.log.engine_refuses.lock().unwrap() = true;
+        assert_eq!(play_with(&w.session, &w.bottled, "200510"), Ok(true));
+        settle().await;
+
+        assert_eq!(kills(&w).len(), 1);
+        assert_eq!(w.log.events(), vec!["frame launching", "spawn"]);
     }
 
     fn support_logs(w: &World) -> std::path::PathBuf {
