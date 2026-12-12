@@ -39,14 +39,25 @@ const LIBRARY_CORE_FLOOR: usize = 32;
 
 /// A difference held out of the replay until its delta is written: the case and the facet it skips. Empty when the plan is
 /// done.
-const PENDING_DELTAS: &[(&str, &str)] = &[
-    ("refresh--darwin--all-fetches-fail", "logs"),
-    ("refresh--darwin--partial-fetch-failure", "logs"),
-    ("refresh--darwin--gamesdb-404", "logs"),
-];
+const PENDING_DELTAS: &[(&str, &str)] = &[];
 
 /// The deltas `golden/library/deltas.json` names; the file holds exactly these.
-const DELTAS: &[&str] = &[];
+const DELTAS: &[&str] = &["gog-library-log-no-response-body"];
+
+/// Delta `gog-library-log-no-response-body` (T-92-90): the cases whose recorded logs quote a gamesdb response body. The TS wrote
+/// `Was not able to get GamesDB data for <id> <error.response?.data>` (`[object Object]` for a JSON body); Rust writes the
+/// request's category text where the body was, and never a body.
+const LOG_BODY_CASES: &[&str] = &[
+    "refresh--darwin--all-fetches-fail",
+    "refresh--darwin--gamesdb-404",
+    "refresh--darwin--partial-fetch-failure",
+];
+
+/// The start of the line both log for a failed gamesdb request.
+const GAMESDB_FAILED_LINE: &str = "Was not able to get GamesDB data for ";
+
+/// What the TS wrote after the id: its response body, a JSON object.
+const BODY_TEXT: &str = " [object Object]";
 
 // ---------------------------------------------------------------------------------------------------------
 // The sign-out the recording made from inside a pass
@@ -464,9 +475,49 @@ fn overlay_is_computed(expected: &mut Expect) {
     }
 }
 
+/// Delta `gog-library-log-no-response-body`: each recorded line that quotes a response body is expected with axios's text for
+/// the status the recorded exchange answered (`Request failed with status code <n>`). The status is read from the recording's
+/// own non-2xx gamesdb exchanges, in order, never from Rust's line; a line in a case no delta names fails.
+fn no_response_body(name: &str, case: &Value, expected: &mut Expect) -> Result<(), String> {
+    let mut statuses = case["http"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|exchange| {
+            exchange["request"]["url"]
+                .as_str()
+                .is_some_and(|url| url.contains("gamesdb.gog.com"))
+        })
+        .filter_map(|exchange| exchange["response"]["status"].as_u64())
+        .filter(|status| !(200..300).contains(status));
+    for line in &mut expected.logs {
+        if line.prefix != "ExtraGameInfo" || !line.text.starts_with(GAMESDB_FAILED_LINE) {
+            continue;
+        }
+        if !LOG_BODY_CASES.contains(&name) {
+            return Err(format!(
+                "{name}: logs: a response body line that no delta names: {}",
+                line.text
+            ));
+        }
+        let id = line
+            .text
+            .strip_prefix(GAMESDB_FAILED_LINE)
+            .and_then(|rest| rest.strip_suffix(BODY_TEXT))
+            .ok_or_else(|| format!("{name}: logs: a body line of another shape: {}", line.text))?
+            .to_string();
+        let status = statuses.next().ok_or_else(|| {
+            format!("{name}: logs: a body line with no failed exchange behind it")
+        })?;
+        line.text = format!("{GAMESDB_FAILED_LINE}{id} Request failed with status code {status}");
+    }
+    Ok(())
+}
+
 /// What a case is expected to show, with the deltas applied.
-fn expect(name: &str, _case: &Value, expected: &mut Expect) -> Result<(), String> {
+fn expect(name: &str, case: &Value, expected: &mut Expect) -> Result<(), String> {
     overlay_is_computed(expected);
+    no_response_body(name, case, expected)?;
     for (case, facet) in PENDING_DELTAS {
         if *case == name {
             expected.pending.push(facet);
@@ -571,11 +622,42 @@ async fn golden_library_replays_every_92_18_case_at_the_floor() {
     assert_floor("golden/library core replay", compared, LIBRARY_CORE_FLOOR);
 }
 
-/// Nothing is held out of the replay once the deltas are written.
+/// Nothing is held out of the replay: every difference is a named delta with its reason.
 #[test]
-fn pending_deltas_is_empty_when_the_plan_is_done() {
-    // Task 3 of 92-18 empties it, one delta at a time.
-    println!("pending deltas: {}", PENDING_DELTAS.len());
+fn pending_deltas_is_empty() {
+    assert!(PENDING_DELTAS.is_empty(), "{PENDING_DELTAS:?}");
+}
+
+/// The delta names exactly the cases whose recorded logs quote a gamesdb response body, so it cannot hide a difference it does
+/// not name.
+#[test]
+fn the_log_body_delta_names_the_cases_whose_recorded_logs_quote_a_response_body() {
+    let found: Vec<String> = golden_cases("library")
+        .into_iter()
+        .filter(|(_, case)| {
+            case["logs"].as_array().into_iter().flatten().any(|l| {
+                l["text"]
+                    .as_str()
+                    .is_some_and(|t| t.starts_with(GAMESDB_FAILED_LINE))
+            })
+        })
+        .map(|(name, _)| name)
+        .collect();
+    assert_eq!(found, LOG_BODY_CASES);
+}
+
+/// A body line in a case no delta names fails the replay, and a body is never expected in Rust's own line.
+#[tokio::test(start_paused = true)]
+async fn a_response_body_line_in_an_unnamed_case_fails() {
+    let (_, mut case) = golden_cases("library")
+        .into_iter()
+        .find(|(name, _)| name == "refresh--darwin--gamesdb-404")
+        .expect("the 404 case");
+    case["case"] = json!("refresh--darwin--gamesdb-404-unnamed");
+    let err = replay_case("refresh--darwin--gamesdb-404-unnamed", &case, &hooks())
+        .await
+        .expect_err("no delta names it");
+    assert!(err.contains("no delta names"), "{err}");
 }
 
 #[test]

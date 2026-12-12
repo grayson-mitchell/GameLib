@@ -1,1 +1,3 @@
-{}
+{
+  "gog-library-log-no-response-body": "The TS logged a failed gamesdb request with `logError(['Was not able to get GamesDB data for <id>', error.response?.data], 'ExtraGameInfo')`, and `error.response?.data` is the server's response body: `[object Object]` for a JSON one (which says nothing), or whatever text a server chose to send for another, into `gamelib.log` and an uploaded log (T-92-90). Rust writes `Was not able to get GamesDB data for <id> <axios text>`, the prefix and axios's category text for the failure (`Request failed with status code <n>`, `Network Error`, ...), and never a body, a URL or a header. D-13 fix as you go. Differs on refresh--darwin--all-fetches-fail (16 lines, the status 503 of every try of both games), refresh--darwin--partial-fetch-failure (5 lines, the status 500) and refresh--darwin--gamesdb-404 (1 line, the status 404); every other line, and every other field of these three, equals the recording."
+}
