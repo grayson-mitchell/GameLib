@@ -38,7 +38,6 @@ import {
   RUST_STEAMBRIDGE_CHANNELS,
   RUST_STEAMBRIDGE_HELPER_ENSURE,
   RUST_STEAMBRIDGE_HELPER_HOSTING,
-  RUST_STEAMBRIDGE_HELPER_STOP,
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_INSTALL_FINISH,
   RUST_STEAMBRIDGE_LAUNCH,
@@ -228,8 +227,9 @@ describe('rustInvokeArgs', () => {
     // Phase 91.2 plan 09 (2026-12-10): 278 -> 279, legendary_default_save_path (the save-sync dialog's Epic default path).
     // Phase 91.2 plan 10 (2026-12-10): 279 -> 281, legendary_clear_cache and legendary_cleanup (the Epic cache clear and `legendary cleanup`).
     // 96.3-12 (2026-12-12): 285 -> 286, steambridge_remove_all_copies.
+    // 96.4-06 (2026-12-12): 286 -> 285, steambridge_helper_stop retired (no TS sender since 96.2-20; HELPER_STOP_OP stays for the session's in-process stop).
     // Merge of main into phase/95 (2026-12-11): 256 + 4 (Phase 95-96.2) + 25 (Phase 91.1-91.2) = 285.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(286)
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(285)
   })
 
   it('parses the store-embed wire fixtures', () => {
@@ -1940,20 +1940,8 @@ describe('rustInvokeArgs', () => {
           [{ bottleName: 'GameLibSteamBridge-206060' }, {}]
         ]
       ],
-      // 96-13: the quit dialog's hosting question takes no argument; the per-app stop takes exactly one strict object.
+      // 96-13: the quit dialog's hosting question takes no argument.
       [RUST_STEAMBRIDGE_HELPER_HOSTING, [[]], [[{}], [null], [1], [{}, {}]]],
-      [
-        RUST_STEAMBRIDGE_HELPER_STOP,
-        [[{ appId: '206060' }], [{ appId: 'not-numeric' }]],
-        [
-          [],
-          [{}],
-          [{ appId: 206060 }],
-          [{ appId: '9'.repeat(65) }],
-          [{ appId: '206060', extra: 1 }],
-          [{ appId: '206060' }, {}]
-        ]
-      ],
       // 96-15: a bridged Play's helper readiness takes one strict { appId, offline }; the guard reading and the Play-here kick
       // take one strict { appId }, and the kick's is one to ten digits.
       [

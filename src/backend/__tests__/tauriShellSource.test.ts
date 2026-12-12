@@ -580,8 +580,9 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // Phase 91.2 plan 09 (2026-12-10): 278 -> 279, legendary_default_save_path (the save-sync dialog's Epic default path).
     // Phase 91.2 plan 10 (2026-12-10): 279 -> 281, legendary_clear_cache and legendary_cleanup (the Epic cache clear and `legendary cleanup`).
     // 96.3-12 (2026-12-12): 285 -> 286, steambridge_remove_all_copies.
+    // 96.4-06 (2026-12-12): 286 -> 285, steambridge_helper_stop retired (no TS sender since 96.2-20; HELPER_STOP_OP stays for the session's in-process stop).
     // Merge of main into phase/95 (2026-12-11): 256 + 4 (Phase 95-96.2) + 25 (Phase 91.1-91.2) = 285.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(286)
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(285)
     expect(router).not.toContain('_ =>')
   })
 
@@ -1015,12 +1016,11 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // own depot port under a `de` catalog. NOT ATTEMPTED here: a live rustInvoke round trip (no TS caller until 95.3-16).
       'steambridge_update',
       'steambridge_verify',
-      // 96-13: the native bridge helper's quit-dialog question and per-app stop. PROVEN: `gamelib-steambridge`'s `helper::ops` tests
+      // 96-13: the native bridge helper's quit-dialog question (its per-app stop channel retired in 96.4-06). PROVEN: `gamelib-steambridge`'s `helper::ops` tests
       // hold the registry answers (not-ready before boot, bad-args on any argument, `{ hosting }` following the registry, `{ stopped }`
       // for only the named app), and `steambridge_dispatch::tests` drives each arm's generated and strict decodes and the answers over
       // the installed helper context. NOT ATTEMPTED here: a live rustInvoke round trip (no TS caller until 96-17).
       'steambridge_helper_hosting',
-      'steambridge_helper_stop',
       // 96-15: the rest of the helper on the wire. PROVEN: `gamelib-steambridge`'s `helper::ops` tests hold the ensure shape over a
       // ready helper (status, port and the launch secret), its not-macos and shutting-down words with nothing spawned, a refused
       // spawn's own word, the guard reading's three kinds, the kick's outcomes and `bad-app-id` before any run, and the one

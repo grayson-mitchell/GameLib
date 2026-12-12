@@ -1030,8 +1030,6 @@ export const RUST_STEAMBRIDGE_HELPER_ENSURE =
 /** Rust-side channel name: `steambridge_helper_hosting`. Answers `{ hosting: boolean }`: whether any native bridge helper is registered, the quit dialog's bridged-session question (96-13, SC3, D-07; the TS `hasLive()`). No arguments. Before the shell's boot it answers `steambridge:not-ready`. Default ceiling: a registry read. */
 export const RUST_STEAMBRIDGE_HELPER_HOSTING =
   'steambridge_helper_hosting' as const
-/** Rust-side channel name: `steambridge_helper_stop`. Stops only the named app's native bridge helper (96-13; the TS `stop`) and answers `{ stopped: boolean }`, `false` for an app id with no helper. Args `{ appId }`. Default ceiling: a registry edit and a cancel. */
-export const RUST_STEAMBRIDGE_HELPER_STOP = 'steambridge_helper_stop' as const
 /** Rust-side channel name: `steambridge_install`. Runs the whole bridge install of one game in its own per-game bridge bottle: clears the finalized marker, runs the depot download in process (`os: 'windows'`, the bottle's steamapps as the target, `pollerSource: 'bridge'`, the install args unchanged) and answers the install's result. Args `{ appId, installArgs, bottleSettings?, wineserverBinDir?, redistSkipped?, removal }`: exactly one of `bottleSettings` and `redistSkipped` is sent, and `bottleSettings.wineCrossoverBottle` must be the bottle `bridge_bottle_name_for(appId)` names, so the shared bottle can never be addressed and the bottle is never an argument. Answers `{ result, drmPrefetch }`. A `deferredToSetup` or `abort` result answers as it is; any other non-`done` result marks the app bridge-failed, sets the finalized marker and sends one `gameStatusUpdate` `done`. Off macOS it answers `steambridge_install:not-macos` and touches nothing. One install per app id runs at a time; a second call joins it. Cancellable by app id through `steaminstall_cancel` and by quit. Unbounded ceiling: a depot download plus the 300 s installers outlast the long one. */
 export const RUST_STEAMBRIDGE_INSTALL = 'steambridge_install' as const
 /** Rust-side channel name: `steambridge_install_finish`. Settles an install the op left owed: sends the finalized marker, one `gameStatusUpdate` `done` and the one finished toast, and answers `{ sent: true }`; with nothing owed it sends nothing and answers `{ sent: false }`. Args `{ appId }`. Default ceiling: a marker write, one frame and one toast hand-off. */
@@ -2396,7 +2394,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMBRIDGE_BOTTLE_STOP,
   RUST_STEAMBRIDGE_HELPER_ENSURE,
   RUST_STEAMBRIDGE_HELPER_HOSTING,
-  RUST_STEAMBRIDGE_HELPER_STOP,
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_INSTALL_FINISH,
   RUST_STEAMBRIDGE_LAUNCH,
@@ -2672,8 +2669,8 @@ export const RUST_STEAMLAUNCH_CHANNELS = [
 ] as const
 
 /**
- * Phase 95: the Steam bridge install channels, a subset of {@link RUST_INVOKE_CHANNELS}, sorted. Equal to the crate's
- * `gamelib_steambridge::ops::OPS` (a shell test holds the two equal).
+ * Phase 95: the Steam bridge install channels, a subset of {@link RUST_INVOKE_CHANNELS}, sorted. A subset of the crate's
+ * `gamelib_steambridge::ops::OPS` (a shell test holds that: the ops of the retired channels stay for Rust's in-process callers).
  */
 export const RUST_STEAMBRIDGE_CHANNELS = [
   RUST_STEAMBRIDGE_BOTTLE_DISCARD,
@@ -2683,7 +2680,6 @@ export const RUST_STEAMBRIDGE_CHANNELS = [
   RUST_STEAMBRIDGE_BOTTLE_STOP,
   RUST_STEAMBRIDGE_HELPER_ENSURE,
   RUST_STEAMBRIDGE_HELPER_HOSTING,
-  RUST_STEAMBRIDGE_HELPER_STOP,
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_INSTALL_FINISH,
   RUST_STEAMBRIDGE_LAUNCH,

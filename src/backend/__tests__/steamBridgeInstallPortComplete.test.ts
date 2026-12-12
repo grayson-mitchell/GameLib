@@ -489,7 +489,12 @@ const FORBIDDEN: readonly Forbidden[] = [
     name: 'clearBridgeFailedThisSession',
     re: /\bclearBridgeFailedThisSession\b/
   },
-  { name: 'exitedBeforeStartText', re: /\bexitedBeforeStartText\b/ }
+  { name: 'exitedBeforeStartText', re: /\bexitedBeforeStartText\b/ },
+  // 96.4-06 (D-964-01): the rustInvoke channels with no TS sender, retired end to end; their crate ops stay for Rust's in-process callers. Word-bounded.
+  {
+    name: 'RUST_STEAMBRIDGE_HELPER_STOP',
+    re: /\bRUST_STEAMBRIDGE_HELPER_STOP\b/
+  }
 ]
 
 const KEPT = [

@@ -1946,14 +1946,6 @@ pub(crate) fn rpc_steambridge_helper_hosting(args: &[Value]) -> Result<Value, St
     run_op("steambridge_helper_hosting", args)
 }
 
-/// `steambridge_helper_stop`: stops only `appId`'s native bridge helper and answers `{ stopped }` (96-13), `false` for
-/// an app id with no helper. The generated decode runs first, the crate decodes strictly again (`deny_unknown_fields`,
-/// UTF-16 bound), and only the named app's entry is touched (T-96-28).
-pub(crate) fn rpc_steambridge_helper_stop(args: &[Value]) -> Result<Value, String> {
-    SteambridgeHelperStopArgs::from_args(args)?;
-    run_op("steambridge_helper_stop", args)
-}
-
 /// `steambridge_helper_ensure`: a bridged Play's helper readiness (96-15, D-02, SC1). The generated decode runs first
 /// (a malformed payload is refused before the crate), the crate decodes strictly again and runs the readiness machine
 /// behind a fresh other-session guard. Answers `{ status, ready, port?, error? }`. Before the boot it answers
@@ -2393,14 +2385,21 @@ mod tests {
     }
 
     #[test]
-    fn steambridge_dispatch_ops_equal_the_generated_and_the_ts_channels() {
+    fn steambridge_dispatch_channels_are_the_ts_channels_and_name_crate_ops() {
         let mut generated: Vec<&str> = RustInvokeChannel::ALL
             .iter()
             .map(|c| c.as_str())
             .filter(|name| name.starts_with("steambridge_"))
             .collect();
         generated.sort_unstable();
-        assert_eq!(generated, gamelib_steambridge::ops::OPS);
+        // 96.4-06: a channel may be retired while its op stays for Rust's in-process callers, so the generated
+        // channels are a subset of the crate's ops, not equal to them.
+        assert!(
+            generated
+                .iter()
+                .all(|name| gamelib_steambridge::ops::OPS.contains(name)),
+            "a generated steambridge channel names no crate op"
+        );
         // The TS constants, read from the source.
         let ts = include_str!("../../src/common/types/sidecarTransport.ts");
         let mut declared: Vec<&str> = ts
@@ -2412,7 +2411,7 @@ mod tests {
             .collect();
         declared.sort_unstable();
         declared.dedup();
-        assert_eq!(declared, gamelib_steambridge::ops::OPS);
+        assert_eq!(declared, generated);
     }
 
     #[test]
@@ -3985,40 +3984,6 @@ mod tests {
         );
 
         gamelib_steambridge::session::reset_for_test();
-        gamelib_steambridge::helper::reset_for_test();
-    }
-
-    /// 96-13 (SC3, T-96-28): `steambridge_helper_stop` over the wire from the shell's handler stops only the named
-    /// app's helper, and refuses a planted member or a wrong type with its own word.
-    #[test]
-    fn steambridge_helper_stop_stops_only_the_named_app() {
-        let _turn = turn();
-        gamelib_steambridge::helper::reset_for_test();
-        let home = fictional_home();
-        gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(home.as_path(), json!({}))));
-        let ctx = Arc::new(inert_helper_ctx(
-            None,
-            Path::new("/gamelib-steambridge-test"),
-        ));
-        assert!(gamelib_steambridge::helper::install(ctx.clone()));
-        let target = registered(&ctx, "206060");
-        let other = registered(&ctx, "70");
-        assert_eq!(
-            rpc_steambridge_helper_stop(&[json!({ "appId": "206060" })]),
-            Ok(json!({ "stopped": true }))
-        );
-        assert!(target.stop.is_cancelled() && !other.stop.is_cancelled());
-        assert_eq!(
-            rpc_steambridge_helper_stop(&[json!({ "appId": "206060" })]),
-            Ok(json!({ "stopped": false }))
-        );
-        let bad = Err("steambridge_helper_stop:bad-args".to_string());
-        assert_eq!(rpc_steambridge_helper_stop(&[json!({ "appId": 7 })]), bad);
-        assert_eq!(
-            rpc_steambridge_helper_stop(&[json!({ "appId": "1", "extra": true })]),
-            bad
-        );
-        assert_eq!(rpc_steambridge_helper_stop(&[]), bad);
         gamelib_steambridge::helper::reset_for_test();
     }
 

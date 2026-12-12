@@ -173,7 +173,6 @@ pub(crate) enum RustInvokeChannel {
     SteambridgeBottleStop,
     SteambridgeHelperEnsure,
     SteambridgeHelperHosting,
-    SteambridgeHelperStop,
     SteambridgeInstall,
     SteambridgeInstallFinish,
     SteambridgeLaunch,
@@ -463,7 +462,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteambridgeBottleStop,
         RustInvokeChannel::SteambridgeHelperEnsure,
         RustInvokeChannel::SteambridgeHelperHosting,
-        RustInvokeChannel::SteambridgeHelperStop,
         RustInvokeChannel::SteambridgeInstall,
         RustInvokeChannel::SteambridgeInstallFinish,
         RustInvokeChannel::SteambridgeLaunch,
@@ -753,7 +751,6 @@ impl RustInvokeChannel {
             "steambridge_bottle_stop" => Some(RustInvokeChannel::SteambridgeBottleStop),
             "steambridge_helper_ensure" => Some(RustInvokeChannel::SteambridgeHelperEnsure),
             "steambridge_helper_hosting" => Some(RustInvokeChannel::SteambridgeHelperHosting),
-            "steambridge_helper_stop" => Some(RustInvokeChannel::SteambridgeHelperStop),
             "steambridge_install" => Some(RustInvokeChannel::SteambridgeInstall),
             "steambridge_install_finish" => Some(RustInvokeChannel::SteambridgeInstallFinish),
             "steambridge_launch" => Some(RustInvokeChannel::SteambridgeLaunch),
@@ -1045,7 +1042,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteambridgeBottleStop => "steambridge_bottle_stop",
             RustInvokeChannel::SteambridgeHelperEnsure => "steambridge_helper_ensure",
             RustInvokeChannel::SteambridgeHelperHosting => "steambridge_helper_hosting",
-            RustInvokeChannel::SteambridgeHelperStop => "steambridge_helper_stop",
             RustInvokeChannel::SteambridgeInstall => "steambridge_install",
             RustInvokeChannel::SteambridgeInstallFinish => "steambridge_install_finish",
             RustInvokeChannel::SteambridgeLaunch => "steambridge_launch",
@@ -4608,19 +4604,6 @@ pub(crate) struct SteambridgeHelperHostingArgs;
 impl SteambridgeHelperHostingArgs {
     pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
         Ok(Self)
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteambridgeHelperStopArgs {
-    #[serde(rename = "appId")]
-    pub(crate) app_id: String,
-}
-
-impl SteambridgeHelperStopArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steambridge_helper_stop:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steambridge_helper_stop:bad-args".to_string())
     }
 }
 

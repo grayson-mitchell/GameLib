@@ -206,7 +206,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::SteambridgeBottleStop => rpc_steambridge_bottle_stop(args),
         RustInvokeChannel::SteambridgeHelperEnsure => rpc_steambridge_helper_ensure(args),
         RustInvokeChannel::SteambridgeHelperHosting => rpc_steambridge_helper_hosting(args),
-        RustInvokeChannel::SteambridgeHelperStop => rpc_steambridge_helper_stop(args),
         RustInvokeChannel::SteambridgeInstall => rpc_steambridge_install(args),
         RustInvokeChannel::SteambridgeInstallFinish => rpc_steambridge_install_finish(args),
         RustInvokeChannel::SteambridgeLaunch => rpc_steambridge_launch(args),

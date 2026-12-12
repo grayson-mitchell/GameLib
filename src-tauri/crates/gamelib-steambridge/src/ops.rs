@@ -40,7 +40,9 @@ use crate::redist::{self, RedistInstallArgs};
 use crate::session::ops::{self as session_ops, LAUNCH_OP, SESSION_PHASE_OP, SESSION_STOP_OP};
 
 /// Every op, sorted: the `steambridge_*` rustInvoke channels (`RUST_STEAMBRIDGE_*` in
-/// `sidecarTransport.ts`), one for one.
+/// `sidecarTransport.ts`) are a subset. A channel retired for lack of a TypeScript sender (96.4-06:
+/// `steambridge_helper_stop`, `steambridge_helper_ensure`, `steambridge_redist_install`) keeps its op here for Rust's
+/// in-process callers.
 pub const OPS: &[&str] = &[
     "steambridge_bottle_discard",
     "steambridge_bottle_provision",
