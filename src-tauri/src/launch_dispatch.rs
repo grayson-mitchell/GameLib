@@ -1062,47 +1062,6 @@ pub(crate) fn rpc_launch_run(args: &[Value]) -> Result<Value, String> {
     launch_run_over(launch_ctx(), args, funnel_host)
 }
 
-/// The body of the `launch_flight_begin` arm over a given context: the generated decode (`[{ runner, appName }]`) and an arity
-/// check first, so a bad call is rejected the same fixed `<op>:bad-args` literal before and after the install and never echoes the
-/// sidecar's value, then the crate, which decodes the object strictly again, bounds both names and decides lead or join under the
-/// flight table's one lock.
-fn flight_begin_over(ctx: Option<&Arc<LaunchCtx>>, args: &[Value]) -> Result<Value, String> {
-    LaunchFlightBeginArgs::from_args(args)?;
-    if args.len() != 1 {
-        return Err("launch_flight_begin:bad-args".to_string());
-    }
-    rpc_launch_op(ctx, "launch_flight_begin", args)
-}
-
-/// The `launch_flight_begin` `rustInvoke` arm (88.3-11, D-04, D-19): a leader outside the Rust funnel (the TS Steam dispatch until
-/// 90.2) asks to lead `<runner>:<appName>` in the one single-flight table. It answers `{ lead: <flightId> }` or `{ join: <joinId> }`. A
-/// lookup under one lock, so the sidecar keeps it inside the 60 s `RUST_INVOKE_TIMEOUT_MS`. There is no sidecar fallback: before
-/// [`install`] the answer is `launch_flight_begin:not-ready`.
-pub(crate) fn rpc_launch_flight_begin(args: &[Value]) -> Result<Value, String> {
-    flight_begin_over(launch_ctx(), args)
-}
-
-/// The body of the `launch_flight_wait` arm over a given context: the generated decode (`[{ joinId }]`) and an arity check first
-/// (the fixed `<op>:bad-args` literal), then the crate, which waits for the flight the named join belongs to on the context's
-/// shutdown token (the shell's own).
-fn flight_wait_over(ctx: Option<&Arc<LaunchCtx>>, args: &[Value]) -> Result<Value, String> {
-    LaunchFlightWaitArgs::from_args(args)?;
-    if args.len() != 1 {
-        return Err("launch_flight_wait:bad-args".to_string());
-    }
-    rpc_launch_op(ctx, "launch_flight_wait", args)
-}
-
-/// The `launch_flight_wait` `rustInvoke` arm (88.3-11, D-04, D-19): the joiner half. It takes the join id a `launch_flight_begin`
-/// answered (88.3 WR-13), waits for the leader of the flight that begin joined, a Rust funnel launch or a sidecar leader, and
-/// answers the leader's settled value, or the word `abandoned` when the leader ended without one, was released at sidecar EOF or the
-/// id holds no join. It waits on the dispatcher's worker thread for this one request (never the reply thread)
-/// for the whole dispatch of the leader, so the sidecar lists the channel as unbounded (`UNBOUNDED_RUST_CHANNELS`); the crate's
-/// `guarded` registrant, the leader's settle, [`release_sidecar_flights`] and the shutdown token end it.
-pub(crate) fn rpc_launch_flight_wait(args: &[Value]) -> Result<Value, String> {
-    flight_wait_over(launch_ctx(), args)
-}
-
 /// The body of the `launch_flight_end` arm over a given context: the generated decode (`[{ flightId, result }]`) and an arity check
 /// first (the fixed `<op>:bad-args` literal), then the crate, which refuses a flight id of the wrong shape and releases nothing for
 /// one it did not mint.
@@ -3603,6 +3562,16 @@ mod tests {
         json!({ "runner": "steam", "appName": "480" })
     }
 
+    /// 96.4-06: the flight begin and wait channels are retired (the sidecar never sends them; `FunnelFlights` runs the same ops in
+    /// process), so these tests reach the ops through the crate's own dispatch over a given context.
+    fn flight_begin_over(ctx: Option<&Arc<LaunchCtx>>, args: &[Value]) -> Result<Value, String> {
+        rpc_launch_op(ctx, "launch_flight_begin", args)
+    }
+
+    fn flight_wait_over(ctx: Option<&Arc<LaunchCtx>>, args: &[Value]) -> Result<Value, String> {
+        rpc_launch_op(ctx, "launch_flight_wait", args)
+    }
+
     #[test]
     fn flight_begin_then_end_releases() {
         let home = FakeHome::new("launch-shell-");
@@ -3756,38 +3725,6 @@ mod tests {
             Err("launch_flight_end:not-ready".to_string())
         );
 
-        let wrong_key: Vec<Vec<Value>> = vec![
-            vec![],
-            vec![json!(secret)],
-            vec![json!({})],
-            vec![json!({ "runner": secret })],
-            vec![json!({ "appName": secret })],
-            vec![json!({ "runner": 1, "appName": secret })],
-            vec![flight_key(), json!(secret)],
-        ];
-        for args in &wrong_key {
-            for ctx in [None, Some(&ctx)] {
-                let err = flight_begin_over(ctx, args).unwrap_err();
-                assert_eq!(err, "launch_flight_begin:bad-args", "{args:?}");
-                assert!(!err.contains(secret), "{args:?}");
-            }
-        }
-        let wrong_wait: Vec<Vec<Value>> = vec![
-            vec![],
-            vec![json!(secret)],
-            vec![json!({})],
-            vec![json!({ "joinId": 7 })],
-            // The key is no longer a wait's argument (88.3 WR-13): a wait is bound to its join, not to a key.
-            vec![flight_key()],
-            vec![json!({ "joinId": "a".repeat(32) }), json!(secret)],
-        ];
-        for args in &wrong_wait {
-            for ctx in [None, Some(&ctx)] {
-                let err = flight_wait_over(ctx, args).unwrap_err();
-                assert_eq!(err, "launch_flight_wait:bad-args", "{args:?}");
-                assert!(!err.contains(secret), "{args:?}");
-            }
-        }
         // An unknown key and a name the crate bounds (empty, a path separator) are the crate's to refuse, which needs the context.
         for bad in [
             json!({ "runner": "steam", "appName": "1", "extra": secret }),

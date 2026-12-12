@@ -7,20 +7,19 @@
 //! token and request-code replies and the install-root guard, with the ported tests
 //! (`gamelib-steaminstall/tests/host.rs`). The `gamelib-depot` ops stay for the CLI and that host.
 //!
-//! Two handlers remain: `steam_api_pin_resolve` (the macOS bridge helper's pinned
-//! libsteam_api.dylib, unrelated to depot jobs) and the sidecar-EOF cancel of every registered
-//! depot job, which now cancels the in-process ones.
+//! Two functions remain: the in-process pin resolver (the macOS bridge helper's pinned
+//! libsteam_api.dylib, unrelated to depot jobs; its `steam_api_pin_resolve` rustInvoke channel retired in 96.4-06, no
+//! TS sender) and the sidecar-EOF cancel of every registered depot job, which now cancels the in-process ones.
 //!
 //! Nothing here formats a job, event, token or argument into a log line (T-28-04 / T-73-46).
 
 use super::*;
 
-/// `steam_api_pin_resolve` (quick 261117-ubb): resolves the pinned libsteam_api.dylib the macOS
-/// bridge helper loads. macOS only: every other platform answers `unsupported` without touching the
-/// network or the filesystem. The cache and Steam-client paths are derived here from `HOME`; the
-/// sidecar never hands over a path. Blocking (a cold fetch), so it runs on the dispatch worker.
-pub(crate) fn rpc_steam_api_pin_resolve(args: &[Value]) -> Result<Value, String> {
-    SteamApiPinResolveArgs::from_args(args)?;
+/// Resolves the pinned libsteam_api.dylib the macOS bridge helper loads (quick 261117-ubb; an in-process function since
+/// 96.4-06, when its rustInvoke channel retired). macOS only: every other platform answers `unsupported` without touching
+/// the network or the filesystem. The cache and Steam-client paths are derived here from `HOME`; nothing hands over a
+/// path. Blocking (a cold fetch), so the helper context calls it from its own worker.
+pub(crate) fn resolve_steam_api_pin() -> Result<Value, String> {
     #[cfg(not(target_os = "macos"))]
     {
         serde_json::to_value(gamelib_depot::steam_api_pin::Resolution::unsupported(

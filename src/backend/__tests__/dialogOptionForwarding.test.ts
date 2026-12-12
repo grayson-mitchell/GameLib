@@ -280,17 +280,15 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // Phase 88.3 plan 06: launch_run is one whole Play through the Rust launch funnel; it answers when the game's process is over, which
     // can be hours (the TS launch it replaces had no timeout). The funnel's registrant and the shutdown end it. Not a dialog channel.
     'RUST_LAUNCH_RUN',
-    // Phase 88.3 plan 11: launch_flight_wait is the joiner half of the one Rust single-flight table; it waits for the whole dispatch of the
-    // leader it joined (a game session can be hours), and ends on the leader's settle, on the release at sidecar EOF or on the shutdown.
-    // launch_flight_begin and launch_flight_end are lookups under one lock and stay bounded. Not dialog channels.
-    'RUST_LAUNCH_FLIGHT_WAIT',
+    // Phase 88.3 plan 11: launch_flight_end is a lookup under one lock and stays bounded. (96.4-06: launch_flight_begin and
+    // launch_flight_wait, the joiner half, retired with no TS sender; the funnel runs them in process.) Not dialog channels.
     // Phase 88.3 plan 13 (WR-08): launch_window_raise runs osascript with no time limit of its own, because a first run waits on the
     // Automation consent prompt for as long as the person takes; the shutdown token ends it. Not a dialog channel.
     'RUST_LAUNCH_WINDOW_RAISE',
     // Phase 90.1 plan 19 (2026-12-04, Headline 11): the long Steam install ops run a whole download, a depot verify, a Steam-side
     // uninstall or verify, a MoveApp or a redist download, as depot_job_run did. Each holds a registrant and a shutdown watch,
-    // steaminstall_cancel ends it and sidecar EOF cancels every one. Not dialog channels.
-    'RUST_STEAMINSTALL_INSTALL',
+    // steaminstall_cancel ends it and sidecar EOF cancels every one. Not dialog channels. (96.4-06: steaminstall_install itself
+    // retired as a channel; its op runs in process under the steamlaunch and steambridge channels below.)
     'RUST_STEAMINSTALL_RESUME',
     'RUST_STEAMINSTALL_UPDATE_NATIVE',
     'RUST_STEAMINSTALL_UNINSTALL_NATIVE',
@@ -462,13 +460,15 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
   test('every steamlaunch_* channel wrapping an unbounded steaminstall_* op is unbounded and not long', () => {
     const WRAPS: ReadonlyArray<{
       channel: string
-      op: string
+      /** The wrapped op's channel constant, or `null` once that channel retired (the op still runs in process). */
+      op: string | null
       rustFile: string
       call: RegExp
     }> = [
       {
         channel: 'RUST_STEAMLAUNCH_INSTALL',
-        op: 'RUST_STEAMINSTALL_INSTALL',
+        // 96.4-06: steaminstall_install is no channel any more; the route still runs its op in process (checked below).
+        op: null,
         rustFile: 'install_route.rs',
         call: /ctx\s*\.install\s*\.install\(/
       },
@@ -509,7 +509,7 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
         rustFile,
         wraps: true
       })
-      expect(members).toContain(op)
+      if (op !== null) expect(members).toContain(op)
       expect(members).toContain(channel)
       expect(longMembers).not.toContain(channel)
     }
@@ -535,7 +535,6 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
       file: 'prod.rs (SteaminstallDepot)',
       wrapped: true
     })
-    expect(members).toContain('RUST_STEAMINSTALL_INSTALL')
     expect(members).toContain('RUST_STEAMBRIDGE_INSTALL')
     const longMatch = code.match(
       /const LONG_RUST_CHANNELS[^=]*=\s*\[([\s\S]*?)\]/

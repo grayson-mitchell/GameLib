@@ -108,7 +108,6 @@ import {
   RUST_STEAMINSTALL_DETECT_UPDATES,
   RUST_STEAMINSTALL_HANDOFF,
   RUST_STEAMINSTALL_HELPER_REQUEST,
-  RUST_STEAMINSTALL_INSTALL,
   RUST_STEAMINSTALL_LIBRARY_TARGETS,
   RUST_STEAMINSTALL_PRESCREEN,
   RUST_STEAMINSTALL_QUEUE_HEAD_INSTALLED,
@@ -148,7 +147,6 @@ import {
   RUST_STEAMCM_SESSION_RELEASE,
   RUST_STEAMCM_STORE_APPDETAILS,
   RUST_STEAMCM_STORE_ENRICH,
-  RUST_STEAM_API_PIN_RESOLVE,
   RUST_WINE_DISCOVER_ALTERNATIVES,
   RUST_WINE_DISCOVER_CROSSOVER,
   RUST_WINE_DXVK_INSTALL_REMOVE,
@@ -206,9 +204,7 @@ import {
   RUST_LAUNCH_GAMES_LIST,
   RUST_LAUNCH_ASK_FORCE_UNINSTALL,
   RUST_LAUNCH_RUN,
-  RUST_LAUNCH_FLIGHT_BEGIN,
   RUST_LAUNCH_FLIGHT_END,
-  RUST_LAUNCH_FLIGHT_WAIT,
   RUST_LAUNCH_READOPTED_ANNOUNCE,
   RUST_LAUNCH_WINDOW_RAISE,
   RUST_LEGENDARY_LIBRARY_INIT,
@@ -261,7 +257,6 @@ import {
   RUST_STEAMFILES_READ_INSTALLSCRIPT,
   RUST_STEAMFILES_READ_LIBRARY_FOLDERS,
   RUST_STEAMFILES_READ_LOCALCONFIG_BETA_KEY,
-  RUST_STEAMFILES_READ_LOGINUSERS_OFFLINE_MODE,
   RUST_STEAMFILES_READ_RUNNING_APP_ID,
   RUST_STEAMFILES_SCAN_ACFS,
   RUST_STEAMFILES_SHORTCUTS_APPLY,
@@ -870,7 +865,6 @@ export const rustInvokeArgs = {
   [RUST_STEAMFILES_READ_INSTALLSCRIPT]: pathArg,
   [RUST_STEAMFILES_READ_LIBRARY_FOLDERS]: pathArg,
   [RUST_STEAMFILES_READ_LOCALCONFIG_BETA_KEY]: pathAppArg,
-  [RUST_STEAMFILES_READ_LOGINUSERS_OFFLINE_MODE]: pathArg,
   [RUST_STEAMFILES_READ_RUNNING_APP_ID]: pathArg,
   [RUST_STEAMFILES_SCAN_ACFS]: dirsArg,
   [RUST_STEAMFILES_SHORTCUTS_APPLY]: applyArg,
@@ -1079,19 +1073,6 @@ export const rustInvokeArgs = {
       .strict()
   ]),
   // ---- Steam install ops (Phase 90.1, 90.1-19). One strict object each; the crate re-decodes strictly.
-  [RUST_STEAMINSTALL_INSTALL]: z.tuple([
-    z
-      .object({
-        appId: steaminstallAppId,
-        os: z.enum(['macos', 'windows', 'linux']),
-        targetSteamappsDirOverride: steaminstallOptPath,
-        // 96.3-17 (D-04, D-17): the bridge word alone. The bottled install is Rust's own route (`install_bottle`, which
-        // reaches the install crate in process and never runs this decoder), and the last TS sender of `bottle` is gone.
-        pollerSource: z.enum(['bridge']).nullish(),
-        installArgs: steaminstallInstallArgs.optional()
-      })
-      .strict()
-  ]),
   [RUST_STEAMINSTALL_HANDOFF]: z.tuple([
     z
       .object({
@@ -1877,7 +1858,6 @@ export const rustInvokeArgs = {
   [RUST_WINDOWS_SHELL_FOLDER_READ]: z.tuple([
     z.object({ name: z.enum(['Desktop', 'Personal']) }).strict()
   ]),
-  [RUST_STEAM_API_PIN_RESOLVE]: empty,
   // Phase 87 (SVC-02, 87-20): the wine-manager op. The releases-info check takes the ReleasesInfo object, of
   // which the crate reads the five feed stamps (an unknown key is ignored there, as in the TS).
   [RUST_WINE_RELEASES_INFO_READY]: z.tuple([
@@ -2324,17 +2304,9 @@ export const rustInvokeArgs = {
       })
       .strict()
   ]),
-  // Phase 88.3 (SVC-03, 88.3-11, D-04, D-19): a leader outside the funnel leads, joins and ends flights in the one Rust single-flight
-  // table. `launch_flight_begin` takes `[{ runner, appName }]`, one strict object: the key is two plain strings the crate bounds (it is a
-  // runner name or `steam`, never a path). `launch_flight_wait` takes `[{ joinId }]`, the opaque id a `begin` that joined answered
-  // (88.3 WR-13: the join is bound to its flight by the id, never by the key). `launch_flight_end` takes `[{ flightId, result }]`, the
-  // opaque id Rust minted and the value every joiner receives (opaque to the generated decode, `x-rust-value`).
-  [RUST_LAUNCH_FLIGHT_BEGIN]: z.tuple([
-    z.object({ runner: z.string(), appName: z.string() }).strict()
-  ]),
-  [RUST_LAUNCH_FLIGHT_WAIT]: z.tuple([
-    z.object({ joinId: z.string() }).strict()
-  ]),
+  // Phase 88.3 (SVC-03, 88.3-11, D-04, D-19): a leader outside the funnel ends a flight in the one Rust single-flight table.
+  // `launch_flight_end` takes `[{ flightId, result }]`, the opaque id Rust minted and the value every joiner receives (opaque to
+  // the generated decode, `x-rust-value`). The begin and wait channels retired in 96.4-06 (the funnel runs them in process).
   [RUST_LAUNCH_FLIGHT_END]: z.tuple([
     z
       .object({

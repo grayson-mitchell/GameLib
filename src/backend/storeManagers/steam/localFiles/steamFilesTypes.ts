@@ -12,7 +12,6 @@ import type {
   RUST_STEAMFILES_READ_INSTALLSCRIPT,
   RUST_STEAMFILES_READ_LIBRARY_FOLDERS,
   RUST_STEAMFILES_READ_LOCALCONFIG_BETA_KEY,
-  RUST_STEAMFILES_READ_LOGINUSERS_OFFLINE_MODE,
   RUST_STEAMFILES_READ_RUNNING_APP_ID,
   RUST_STEAMFILES_SCAN_ACFS,
   RUST_STEAMFILES_SHORTCUTS_APPLY,
@@ -108,11 +107,6 @@ export interface LibraryFoldersResult {
 
 interface RunningAppIdResult {
   runningAppId: number
-}
-
-/** `null`: file missing or unparseable, or no user could be picked. */
-interface LoginUsersOfflineModeResult {
-  wantsOfflineMode: boolean | null
 }
 
 interface LocalConfigBetaKeyResult {
@@ -213,10 +207,6 @@ interface SteamFilesShapes {
   [RUST_STEAMFILES_READ_LOCALCONFIG_BETA_KEY]: {
     args: { path: string; appId: string }
     result: LocalConfigBetaKeyResult
-  }
-  [RUST_STEAMFILES_READ_LOGINUSERS_OFFLINE_MODE]: {
-    args: PathArgs
-    result: LoginUsersOfflineModeResult
   }
   [RUST_STEAMFILES_READ_RUNNING_APP_ID]: {
     args: PathArgs

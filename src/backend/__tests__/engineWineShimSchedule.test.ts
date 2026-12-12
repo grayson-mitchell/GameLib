@@ -1310,7 +1310,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     deletedBy: 98
   },
   // 88.3-18 (D-04, SC4): the one launch single-flight table is Rust's (88.3-11); the TS Steam dispatch joins it through three
-  // typed calls, `RUST_LAUNCH_FLIGHT_BEGIN`, `_WAIT` and `_END`, reached only through the glue `createRustLaunchFlights` (the boot's
+  // typed calls, the `launch_flight_begin`, `_wait` and `_end` channels (the first two retired in 96.4-06), reached only through the glue `createRustLaunchFlights` (the boot's
   // `appRuntime.launchFlights`). Its three Steam callers are `dispatchSteamLaunch`, `dispatchSteamLaunchWithoutSteamOnce` and
   // `restartSteamNowForAdoption`; 90.2 moves the Steam dispatch into Rust, the phase that deletes the shims and the glue. The glue is
   // the same kind as `createRustWindowRaiser`: a twin of the TS table's `singleFlightLaunch` call shape, pinned by

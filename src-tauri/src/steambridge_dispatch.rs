@@ -685,7 +685,7 @@ fn helper_ctx_over(
         probe: Arc::new(TcpHelperProbe),
         clock: Arc::new(SystemHelperClock::new(shutdown.clone())),
         pin: Arc::new(ShellSteamApiPin(Arc::new(PinCore::new(
-            Arc::new(|| depot_dispatch::rpc_steam_api_pin_resolve(&[])),
+            Arc::new(depot_dispatch::resolve_steam_api_pin),
             cfg!(target_os = "macos"),
             STEAM_API_PIN_WAIT,
             shutdown.clone(),

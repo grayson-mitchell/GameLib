@@ -514,6 +514,26 @@ const FORBIDDEN: readonly Forbidden[] = [
   {
     name: 'RUST_ENGINE_LEDGER_MARK_STOPPED',
     re: /\bRUST_ENGINE_LEDGER_MARK_STOPPED\b/
+  },
+  {
+    name: 'RUST_STEAMINSTALL_INSTALL',
+    re: /\bRUST_STEAMINSTALL_INSTALL\b/
+  },
+  {
+    name: 'RUST_STEAM_API_PIN_RESOLVE',
+    re: /\bRUST_STEAM_API_PIN_RESOLVE\b/
+  },
+  {
+    name: 'RUST_STEAMFILES_READ_LOGINUSERS_OFFLINE_MODE',
+    re: /\bRUST_STEAMFILES_READ_LOGINUSERS_OFFLINE_MODE\b/
+  },
+  {
+    name: 'RUST_LAUNCH_FLIGHT_BEGIN',
+    re: /\bRUST_LAUNCH_FLIGHT_BEGIN\b/
+  },
+  {
+    name: 'RUST_LAUNCH_FLIGHT_WAIT',
+    re: /\bRUST_LAUNCH_FLIGHT_WAIT\b/
   }
 ]
 

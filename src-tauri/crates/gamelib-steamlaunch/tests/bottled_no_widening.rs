@@ -24,9 +24,10 @@
 //!    own decode, `PollerSource::Bottle` in steaminstall's `install.rs`).
 //! 3. [`check_bottle_mode`]: the literal `"bottle"` sits inside the argument list of an `uninstall_native(` call exactly
 //!    once, in `uninstall_route.rs`, so no other call site passes the bottle mode.
-//! 4. [`check_decoders`]: a TS channel reaches Rust only through the shell, which check 2 scans, and the two strict
-//!    decoders the TS-facing ops run first refuse the bottle words: neither generated enum in `ipc_contract.rs`
-//!    (`SteaminstallInstallArgsPollerSource`, `SteaminstallUninstallNativeArgsMode`) holds `"bottle"` (PD-05, D-17). The
+//! 4. [`check_decoders`]: a TS channel reaches Rust only through the shell, which check 2 scans, and the strict decoder
+//!    the TS-facing uninstall runs first refuses the bottle word: the generated enum in `ipc_contract.rs`
+//!    (`SteaminstallUninstallNativeArgsMode`) does not hold `"bottle"` (PD-05, D-17). The install's decoder
+//!    (`SteaminstallInstallArgsPollerSource`) left with its channel in 96.4-06; it is checked only if it returns. The
 //!    in-process route path never runs those decoders (it decodes with the crate's own `UninstallMode` and
 //!    `PollerSource`), so narrowing them does not touch it. A new `bottle` word in either enum fails here.
 //!
@@ -229,6 +230,13 @@ const BOTTLE_MODE_CALLER: &str = "crates/gamelib-steamlaunch/src/uninstall_route
 
 /// The two generated decoders a TS channel runs first, and the file that holds them.
 const GENERATED_CONTRACT: &str = "src/ipc_contract.rs";
+/// The one strict decoder a TS channel still runs first: it must be in the contract.
+const REQUIRED_DECODER_ENUMS: [&str; 1] = ["SteaminstallUninstallNativeArgsMode"];
+/// 96.4-06 retired the `steaminstall_install` channel, and its decoder with it. A channel that came back would bring the enum
+/// back, so it is checked when present and its absence is the expected state.
+const OPTIONAL_DECODER_ENUMS: [&str; 1] = ["SteaminstallInstallArgsPollerSource"];
+/// Both names, for the planted-variant self-test.
+#[cfg(test)]
 const STRICT_DECODER_ENUMS: [&str; 2] = [
     "SteaminstallInstallArgsPollerSource",
     "SteaminstallUninstallNativeArgsMode",
@@ -415,10 +423,13 @@ fn enum_body<'a>(contract: &'a str, name: &str) -> Option<&'a str> {
     Some(&rest[..end])
 }
 
-/// Neither strict decoder a TS channel runs first holds `"bottle"` (PD-05, D-17). Both enums must be there: a contract
-/// that renamed or moved one is not a pass.
+/// No strict decoder a TS channel runs first holds `"bottle"` (PD-05, D-17). The uninstall's enum must be there: a contract
+/// that renamed or moved it is not a pass. The install's enum left with its channel (96.4-06); if it is back it is checked too.
 fn check_decoders(contract: &str) -> Result<(), String> {
-    for name in STRICT_DECODER_ENUMS {
+    let optional_present = OPTIONAL_DECODER_ENUMS
+        .iter()
+        .filter(|name| enum_body(contract, name).is_some());
+    for name in REQUIRED_DECODER_ENUMS.iter().chain(optional_present) {
         let Some(body) = enum_body(contract, name) else {
             return Err(format!(
                 "`enum {name}` is not in the generated contract: the decoder check reads nothing"
@@ -545,7 +556,7 @@ fn the_bottle_mode_is_passed_to_uninstall_native_only_by_the_uninstall_route() {
 }
 
 #[test]
-fn neither_strict_decoder_a_ts_channel_runs_holds_the_bottle_word() {
+fn no_strict_decoder_a_ts_channel_runs_holds_the_bottle_word() {
     let sources = walked_sources();
     let contract = sources
         .iter()

@@ -82,7 +82,6 @@ pub(crate) enum RustInvokeChannel {
     SteamfilesReadInstallscript,
     SteamfilesReadLibraryFolders,
     SteamfilesReadLocalconfigBetaKey,
-    SteamfilesReadLoginusersOfflineMode,
     SteamfilesReadRunningAppId,
     SteamfilesScanAcfs,
     SteamfilesShortcutsApply,
@@ -95,7 +94,6 @@ pub(crate) enum RustInvokeChannel {
     SteamcmSessionRelease,
     SteamcmStoreAppdetails,
     SteamcmStoreEnrich,
-    SteamApiPinResolve,
     SteampollAcfEnumerateCopies,
     SteampollAcfFindOtherManifests,
     SteampollAcfReadState,
@@ -140,7 +138,6 @@ pub(crate) enum RustInvokeChannel {
     SteamsvcNoteAuthTrigger,
     SteamsvcNoteRefreshTrigger,
     SteamsvcRefresh,
-    SteaminstallInstall,
     SteaminstallHandoff,
     SteaminstallCancel,
     SteaminstallResume,
@@ -264,8 +261,6 @@ pub(crate) enum RustInvokeChannel {
     LaunchGamesList,
     LaunchAskForceUninstall,
     LaunchRun,
-    LaunchFlightBegin,
-    LaunchFlightWait,
     LaunchFlightEnd,
     LaunchReadoptedAnnounce,
     LaunchWindowRaise,
@@ -366,7 +361,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteamfilesReadInstallscript,
         RustInvokeChannel::SteamfilesReadLibraryFolders,
         RustInvokeChannel::SteamfilesReadLocalconfigBetaKey,
-        RustInvokeChannel::SteamfilesReadLoginusersOfflineMode,
         RustInvokeChannel::SteamfilesReadRunningAppId,
         RustInvokeChannel::SteamfilesScanAcfs,
         RustInvokeChannel::SteamfilesShortcutsApply,
@@ -379,7 +373,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteamcmSessionRelease,
         RustInvokeChannel::SteamcmStoreAppdetails,
         RustInvokeChannel::SteamcmStoreEnrich,
-        RustInvokeChannel::SteamApiPinResolve,
         RustInvokeChannel::SteampollAcfEnumerateCopies,
         RustInvokeChannel::SteampollAcfFindOtherManifests,
         RustInvokeChannel::SteampollAcfReadState,
@@ -424,7 +417,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteamsvcNoteAuthTrigger,
         RustInvokeChannel::SteamsvcNoteRefreshTrigger,
         RustInvokeChannel::SteamsvcRefresh,
-        RustInvokeChannel::SteaminstallInstall,
         RustInvokeChannel::SteaminstallHandoff,
         RustInvokeChannel::SteaminstallCancel,
         RustInvokeChannel::SteaminstallResume,
@@ -548,8 +540,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::LaunchGamesList,
         RustInvokeChannel::LaunchAskForceUninstall,
         RustInvokeChannel::LaunchRun,
-        RustInvokeChannel::LaunchFlightBegin,
-        RustInvokeChannel::LaunchFlightWait,
         RustInvokeChannel::LaunchFlightEnd,
         RustInvokeChannel::LaunchReadoptedAnnounce,
         RustInvokeChannel::LaunchWindowRaise,
@@ -650,7 +640,6 @@ impl RustInvokeChannel {
             "steamfiles_read_installscript" => Some(RustInvokeChannel::SteamfilesReadInstallscript),
             "steamfiles_read_library_folders" => Some(RustInvokeChannel::SteamfilesReadLibraryFolders),
             "steamfiles_read_localconfig_beta_key" => Some(RustInvokeChannel::SteamfilesReadLocalconfigBetaKey),
-            "steamfiles_read_loginusers_offline_mode" => Some(RustInvokeChannel::SteamfilesReadLoginusersOfflineMode),
             "steamfiles_read_running_app_id" => Some(RustInvokeChannel::SteamfilesReadRunningAppId),
             "steamfiles_scan_acfs" => Some(RustInvokeChannel::SteamfilesScanAcfs),
             "steamfiles_shortcuts_apply" => Some(RustInvokeChannel::SteamfilesShortcutsApply),
@@ -663,7 +652,6 @@ impl RustInvokeChannel {
             "steamcm_session_release" => Some(RustInvokeChannel::SteamcmSessionRelease),
             "steamcm_store_appdetails" => Some(RustInvokeChannel::SteamcmStoreAppdetails),
             "steamcm_store_enrich" => Some(RustInvokeChannel::SteamcmStoreEnrich),
-            "steam_api_pin_resolve" => Some(RustInvokeChannel::SteamApiPinResolve),
             "steampoll_acf_enumerate_copies" => Some(RustInvokeChannel::SteampollAcfEnumerateCopies),
             "steampoll_acf_find_other_manifests" => Some(RustInvokeChannel::SteampollAcfFindOtherManifests),
             "steampoll_acf_read_state" => Some(RustInvokeChannel::SteampollAcfReadState),
@@ -708,7 +696,6 @@ impl RustInvokeChannel {
             "steamsvc_note_auth_trigger" => Some(RustInvokeChannel::SteamsvcNoteAuthTrigger),
             "steamsvc_note_refresh_trigger" => Some(RustInvokeChannel::SteamsvcNoteRefreshTrigger),
             "steamsvc_refresh" => Some(RustInvokeChannel::SteamsvcRefresh),
-            "steaminstall_install" => Some(RustInvokeChannel::SteaminstallInstall),
             "steaminstall_handoff" => Some(RustInvokeChannel::SteaminstallHandoff),
             "steaminstall_cancel" => Some(RustInvokeChannel::SteaminstallCancel),
             "steaminstall_resume" => Some(RustInvokeChannel::SteaminstallResume),
@@ -832,8 +819,6 @@ impl RustInvokeChannel {
             "launch_games_list" => Some(RustInvokeChannel::LaunchGamesList),
             "launch_ask_force_uninstall" => Some(RustInvokeChannel::LaunchAskForceUninstall),
             "launch_run" => Some(RustInvokeChannel::LaunchRun),
-            "launch_flight_begin" => Some(RustInvokeChannel::LaunchFlightBegin),
-            "launch_flight_wait" => Some(RustInvokeChannel::LaunchFlightWait),
             "launch_flight_end" => Some(RustInvokeChannel::LaunchFlightEnd),
             "launch_readopted_announce" => Some(RustInvokeChannel::LaunchReadoptedAnnounce),
             "launch_window_raise" => Some(RustInvokeChannel::LaunchWindowRaise),
@@ -936,7 +921,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteamfilesReadInstallscript => "steamfiles_read_installscript",
             RustInvokeChannel::SteamfilesReadLibraryFolders => "steamfiles_read_library_folders",
             RustInvokeChannel::SteamfilesReadLocalconfigBetaKey => "steamfiles_read_localconfig_beta_key",
-            RustInvokeChannel::SteamfilesReadLoginusersOfflineMode => "steamfiles_read_loginusers_offline_mode",
             RustInvokeChannel::SteamfilesReadRunningAppId => "steamfiles_read_running_app_id",
             RustInvokeChannel::SteamfilesScanAcfs => "steamfiles_scan_acfs",
             RustInvokeChannel::SteamfilesShortcutsApply => "steamfiles_shortcuts_apply",
@@ -949,7 +933,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteamcmSessionRelease => "steamcm_session_release",
             RustInvokeChannel::SteamcmStoreAppdetails => "steamcm_store_appdetails",
             RustInvokeChannel::SteamcmStoreEnrich => "steamcm_store_enrich",
-            RustInvokeChannel::SteamApiPinResolve => "steam_api_pin_resolve",
             RustInvokeChannel::SteampollAcfEnumerateCopies => "steampoll_acf_enumerate_copies",
             RustInvokeChannel::SteampollAcfFindOtherManifests => "steampoll_acf_find_other_manifests",
             RustInvokeChannel::SteampollAcfReadState => "steampoll_acf_read_state",
@@ -994,7 +977,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteamsvcNoteAuthTrigger => "steamsvc_note_auth_trigger",
             RustInvokeChannel::SteamsvcNoteRefreshTrigger => "steamsvc_note_refresh_trigger",
             RustInvokeChannel::SteamsvcRefresh => "steamsvc_refresh",
-            RustInvokeChannel::SteaminstallInstall => "steaminstall_install",
             RustInvokeChannel::SteaminstallHandoff => "steaminstall_handoff",
             RustInvokeChannel::SteaminstallCancel => "steaminstall_cancel",
             RustInvokeChannel::SteaminstallResume => "steaminstall_resume",
@@ -1118,8 +1100,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::LaunchGamesList => "launch_games_list",
             RustInvokeChannel::LaunchAskForceUninstall => "launch_ask_force_uninstall",
             RustInvokeChannel::LaunchRun => "launch_run",
-            RustInvokeChannel::LaunchFlightBegin => "launch_flight_begin",
-            RustInvokeChannel::LaunchFlightWait => "launch_flight_wait",
             RustInvokeChannel::LaunchFlightEnd => "launch_flight_end",
             RustInvokeChannel::LaunchReadoptedAnnounce => "launch_readopted_announce",
             RustInvokeChannel::LaunchWindowRaise => "launch_window_raise",
@@ -2460,18 +2440,6 @@ impl SteamfilesReadLocalconfigBetaKeyArgs {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteamfilesReadLoginusersOfflineModeArgs {
-    pub(crate) path: String,
-}
-
-impl SteamfilesReadLoginusersOfflineModeArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steamfiles_read_loginusers_offline_mode:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steamfiles_read_loginusers_offline_mode:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
 pub(crate) struct SteamfilesReadRunningAppIdArgs {
     pub(crate) path: String,
 }
@@ -2646,15 +2614,6 @@ impl SteamcmStoreEnrichArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "steamcm_store_enrich:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "steamcm_store_enrich:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct SteamApiPinResolveArgs;
-
-impl SteamApiPinResolveArgs {
-    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
-        Ok(Self)
     }
 }
 
@@ -3590,57 +3549,6 @@ impl SteamsvcRefreshArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "steamsvc_refresh:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "steamsvc_refresh:bad-args".to_string())
-    }
-}
-
-#[derive(Clone, Deserialize)]
-pub(crate) struct SteaminstallInstallArgs {
-    #[serde(rename = "appId")]
-    pub(crate) app_id: String,
-    pub(crate) os: SteaminstallInstallArgsOs,
-    #[serde(rename = "targetSteamappsDirOverride")]
-    #[serde(default)]
-    pub(crate) target_steamapps_dir_override: Option<String>,
-    #[serde(rename = "pollerSource")]
-    #[serde(default)]
-    pub(crate) poller_source: Option<SteaminstallInstallArgsPollerSource>,
-    #[serde(rename = "installArgs")]
-    #[serde(default)]
-    pub(crate) install_args: Option<Value>,
-}
-
-impl std::fmt::Debug for SteaminstallInstallArgs {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SteaminstallInstallArgs")
-            .field("app_id", &self.app_id)
-            .field("os", &self.os)
-            .field("target_steamapps_dir_override", &"<redacted>")
-            .field("poller_source", &self.poller_source)
-            .field("install_args", &"<redacted>")
-            .finish()
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum SteaminstallInstallArgsOs {
-    #[serde(rename = "macos")]
-    Macos,
-    #[serde(rename = "windows")]
-    Windows,
-    #[serde(rename = "linux")]
-    Linux,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum SteaminstallInstallArgsPollerSource {
-    #[serde(rename = "bridge")]
-    Bridge,
-}
-
-impl SteaminstallInstallArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steaminstall_install:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steaminstall_install:bad-args".to_string())
     }
 }
 
@@ -6582,33 +6490,6 @@ impl LaunchRunArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "launch_run:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "launch_run:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct LaunchFlightBeginArgs {
-    pub(crate) runner: String,
-    #[serde(rename = "appName")]
-    pub(crate) app_name: String,
-}
-
-impl LaunchFlightBeginArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "launch_flight_begin:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "launch_flight_begin:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct LaunchFlightWaitArgs {
-    #[serde(rename = "joinId")]
-    pub(crate) join_id: String,
-}
-
-impl LaunchFlightWaitArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "launch_flight_wait:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "launch_flight_wait:bad-args".to_string())
     }
 }
 

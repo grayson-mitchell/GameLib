@@ -158,7 +158,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
   // 90.1-21 (D-23, D-07): the steaminstall shim layer. Each deletedBy is the phase of the row's LAST TS caller, from the
   // 90.1-03 census; `usedBy` on a shim row names the intended callers (not checked, only a survivor's is).
   // 96.4-03: `steaminstallInstall` is deleted (no caller since 96.3-17, whose `installDepotDownload` was its last); its channel
-  // `RUST_STEAMINSTALL_INSTALL` retires in 96.4-06.
+  // (`steaminstall_install`) retired in 96.4-06.
   {
     shape: 'shim',
     name: 'steaminstallCancel',

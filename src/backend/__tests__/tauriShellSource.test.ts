@@ -582,8 +582,9 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 96.3-12 (2026-12-12): 285 -> 286, steambridge_remove_all_copies.
     // 96.4-06 (2026-12-12): 286 -> 285, steambridge_helper_stop retired (no TS sender since 96.2-20; HELPER_STOP_OP stays for the session's in-process stop).
     // 96.4-06 (2026-12-12): 285 -> 280, steambridge_helper_ensure, steambridge_redist_install, engine_bottle_reap_survivors, engine_ledger_mark_running and engine_ledger_mark_stopped retired (their crate ops stay for the in-process session, launch and lifecycle).
+    // 96.4-06 (2026-12-12): 280 -> 275, steaminstall_install, steam_api_pin_resolve, steamfiles_read_loginusers_offline_mode, launch_flight_begin and launch_flight_wait retired (their ops stay: the install route, the bridge helper's pin resolver, the bridge launch's offline read and the funnel's flights run them in process).
     // Merge of main into phase/95 (2026-12-11): 256 + 4 (Phase 95-96.2) + 25 (Phase 91.1-91.2) = 285.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(280)
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(275)
     expect(router).not.toContain('_ =>')
   })
 
@@ -859,7 +860,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'steamfiles_read_installscript',
       'steamfiles_read_library_folders',
       'steamfiles_read_localconfig_beta_key',
-      'steamfiles_read_loginusers_offline_mode',
       'steamfiles_read_running_app_id',
       'steamfiles_scan_acfs',
       'steamfiles_shortcuts_apply',
@@ -936,7 +936,7 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'steamsvc_session_acquire',
       'steamsvc_session_acquire_open',
       // Phase 90.2 plan 26 (2026-12-05): steamsvc_ensure_client_ready is retired with its uncalled shim; the gate runs in
-      // process inside steaminstall_install and steaminstall_handoff.
+      // process inside steaminstall_handoff (and the install op the steamlaunch and steambridge routes run).
       'steamsvc_note_auth_trigger',
       'steamsvc_note_refresh_trigger',
       'steamsvc_refresh',
@@ -947,7 +947,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'steaminstall_detect_updates',
       'steaminstall_handoff',
       'steaminstall_helper_request',
-      'steaminstall_install',
       'steaminstall_library_targets',
       'steaminstall_prescreen',
       'steaminstall_queue_head_installed',
@@ -1057,10 +1056,9 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'steambridge_session_phase',
       'steambridge_session_stop',
 
-      // Quick 261117-ubb -- the pinned libsteam_api.dylib resolver (macOS bridge helper).
-      // PROVEN: `gamelib_depot::steam_api_pin` tests (cache, snapshot, CDN, every integrity failure).
-      // NOT ATTEMPTED here: a live rustInvoke round trip (the operator's live gate).
-      'steam_api_pin_resolve',
+      // Quick 261117-ubb -- the pinned libsteam_api.dylib resolver (macOS bridge helper). Its `steam_api_pin_resolve` channel retired
+      // in 96.4-06 (no TS sender); the helper context calls `depot_dispatch::resolve_steam_api_pin` in process, and
+      // `gamelib_depot::steam_api_pin` tests hold the cache, snapshot, CDN and every integrity failure.
 
       // Phase 86 plan 08 -- recent games, pass-through arms into the Tauri-free `gamelib-info`
       // crate. PROVEN: `golden_recent.rs` replays every 86-04 TS golden against the crate's op, and
@@ -1300,11 +1298,10 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // Phase 88.3 plan 06: one Play through the Rust launch funnel (`launch_run`, `RUST_LAUNCH_RUN`). PROVEN: `launch_dispatch::tests` drives the arm's decode, not-ready, the fixed bad-args and a full
       // run (native game, scripted manager hooks) that answers `{ status: 'done' }` after `launch_facts` and `launch`; `gamelib-launch`'s `funnel.rs` replays golden/funnel against the crate.
       'launch_run',
-      // Phase 88.3 plan 11: a leader outside the funnel leads, joins and ends a flight in the one Rust single-flight table (`launchFlightBegin`, `launchFlightWait` and
-      // `launchFlightEnd` shims arrive with 88.3-18). PROVEN: `launch_dispatch::tests` drives each arm's decode, not-ready and the fixed bad-args, a begin then end that
-      // releases the key, a joiner answered the leader's value and one answered `abandoned` after the sidecar-EOF release; `gamelib-launch`'s `single_flight.rs` drives the crate.
-      'launch_flight_begin',
-      'launch_flight_wait',
+      // Phase 88.3 plan 11: a leader outside the funnel ends a flight in the one Rust single-flight table (the begin and wait channels
+      // retired in 96.4-06; the funnel runs those ops in process). PROVEN: `launch_dispatch::tests` drives the end arm's decode,
+      // not-ready and the fixed bad-args, and a begin then end that releases the key, a joiner answered the leader's value and one
+      // answered `abandoned` after the sidecar-EOF release through the crate ops; `gamelib-launch`'s `single_flight.rs` drives the crate.
       'launch_flight_end',
       // Phase 88.3 plan 12: the announcement of the games the shell re-adopted at boot (`announceReadoptedGames`, called from the sidecar's `frontendReady` on every delivery).
       // PROVEN: `launch_dispatch::tests` drives the arm's not-ready and fixed bad-args and, over a real surviving game, the boot scan, the announce answering 1 with a `playing` push, `launch_games_running` reading

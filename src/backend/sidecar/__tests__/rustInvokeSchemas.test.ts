@@ -17,9 +17,7 @@ import {
   RUST_INFO_WIKI_CACHE_CLEAR,
   RUST_INFO_WIKI_GET,
   RUST_INVOKE_CHANNELS,
-  RUST_LAUNCH_FLIGHT_BEGIN,
   RUST_LAUNCH_FLIGHT_END,
-  RUST_LAUNCH_FLIGHT_WAIT,
   RUST_LAUNCH_GAMES_LIST,
   RUST_LAUNCH_READOPTED_ANNOUNCE,
   RUST_LAUNCH_RUN,
@@ -67,7 +65,6 @@ import {
   RUST_STEAMINSTALL_DETECT_UPDATES,
   RUST_STEAMINSTALL_HANDOFF,
   RUST_STEAMINSTALL_HELPER_REQUEST,
-  RUST_STEAMINSTALL_INSTALL,
   RUST_STEAMINSTALL_LIBRARY_TARGETS,
   RUST_STEAMINSTALL_PRESCREEN,
   RUST_STEAMINSTALL_QUEUE_HEAD_INSTALLED,
@@ -227,8 +224,9 @@ describe('rustInvokeArgs', () => {
     // 96.3-12 (2026-12-12): 285 -> 286, steambridge_remove_all_copies.
     // 96.4-06 (2026-12-12): 286 -> 285, steambridge_helper_stop retired (no TS sender since 96.2-20; HELPER_STOP_OP stays for the session's in-process stop).
     // 96.4-06 (2026-12-12): 285 -> 280, steambridge_helper_ensure, steambridge_redist_install, engine_bottle_reap_survivors, engine_ledger_mark_running and engine_ledger_mark_stopped retired (their crate ops stay for the in-process session, launch and lifecycle).
+    // 96.4-06 (2026-12-12): 280 -> 275, steaminstall_install, steam_api_pin_resolve, steamfiles_read_loginusers_offline_mode, launch_flight_begin and launch_flight_wait retired (their ops stay: the install route, the bridge helper's pin resolver, the bridge launch's offline read and the funnel's flights run them in process).
     // Merge of main into phase/95 (2026-12-11): 256 + 4 (Phase 95-96.2) + 25 (Phase 91.1-91.2) = 285.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(280)
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(275)
   })
 
   it('parses the store-embed wire fixtures', () => {
@@ -324,42 +322,7 @@ describe('rustInvokeArgs', () => {
     }
   })
 
-  it('accepts the launch_flight_* keys, the wait join id and the end message and rejects drift (Phase 88.3 plan 11)', () => {
-    const key = { runner: 'steam', appName: '480' }
-    const begin = rustInvokeArgs[RUST_LAUNCH_FLIGHT_BEGIN]
-    expect(begin.safeParse([key]).success).toBe(true)
-    expect(
-      begin.safeParse([{ runner: 'legendary', appName: 'alpha' }]).success
-    ).toBe(true)
-    for (const bad of [
-      [],
-      [{}],
-      [{ runner: 'steam' }],
-      [{ appName: '480' }],
-      [{ ...key, runner: 7 }],
-      [{ ...key, appName: 480 }],
-      [{ ...key, extra: 1 }],
-      ['steam:480'],
-      [key, {}]
-    ]) {
-      expect(begin.safeParse(bad).success).toBe(false)
-    }
-    // The wait names the join a begin answered (88.3 WR-13), never a key.
-    const wait = rustInvokeArgs[RUST_LAUNCH_FLIGHT_WAIT]
-    const joinId = 'b'.repeat(32)
-    expect(wait.safeParse([{ joinId }]).success).toBe(true)
-    for (const bad of [
-      [],
-      [{}],
-      [{ joinId: 7 }],
-      [{ joinId, extra: 1 }],
-      [key],
-      [{ ...key, joinId }],
-      [joinId],
-      [{ joinId }, {}]
-    ]) {
-      expect(wait.safeParse(bad).success).toBe(false)
-    }
+  it('accepts the launch_flight_end message and rejects drift (Phase 88.3 plan 11; begin and wait retired in 96.4-06)', () => {
     const end = rustInvokeArgs[RUST_LAUNCH_FLIGHT_END]
     const flightId = 'a'.repeat(32)
     for (const result of [true, false, null, 'done', { status: 'done' }, 3]) {
@@ -900,65 +863,9 @@ describe('rustInvokeArgs', () => {
       }
     })
 
-    it('steaminstall_install takes the app, the OS and the optional target, source and install args', () => {
-      const schema = rustInvokeArgs[RUST_STEAMINSTALL_INSTALL]
-      expect(schema.safeParse([{ appId: '70', os: 'macos' }]).success).toBe(
-        true
-      )
-      expect(
-        schema.safeParse([
-          {
-            appId: '70',
-            os: 'windows',
-            targetSteamappsDirOverride: '/b/steamapps',
-            pollerSource: 'bridge',
-            installArgs: { path: '/lib', steamOptInDlc: ['71'] }
-          }
-        ]).success
-      ).toBe(true)
-      for (const ok of [null, undefined]) {
-        expect(
-          schema.safeParse([{ appId: '70', os: 'macos', pollerSource: ok }])
-            .success
-        ).toBe(true)
-      }
-      for (const bad of [
-        [],
-        [{}],
-        [{ appId: '70' }],
-        [{ appId: '70', os: 'amiga' }],
-        [{ appId: '70', os: 'macos', extra: 1 }],
-        [{ appId: '7'.repeat(65), os: 'macos' }],
-        [{ appId: '70', os: 'macos', pollerSource: 'native' }],
-        // 96.3-17 (D-04, PD-05): no TS channel names the bottled install.
-        [{ appId: '70', os: 'macos', pollerSource: 'bottle' }],
-        [
-          {
-            appId: '70',
-            os: 'macos',
-            targetSteamappsDirOverride: 'x'.repeat(65537)
-          }
-        ]
-      ]) {
-        expect(schema.safeParse(bad).success).toBe(false)
-      }
-    })
-
-    it('counts a bound in UTF-16 units, as the crate does', () => {
-      const schema = rustInvokeArgs[RUST_STEAMINSTALL_INSTALL]
-      // 32 astral characters are 64 UTF-16 units: at the appId bound. One more unit is over it.
-      const atBound = '\u{1F600}'.repeat(32)
-      expect(schema.safeParse([{ appId: atBound, os: 'macos' }]).success).toBe(
-        true
-      )
-      expect(
-        schema.safeParse([{ appId: `${atBound}x`, os: 'macos' }]).success
-      ).toBe(false)
-    })
-
-    // 95.1-20: 23 -> 22, steaminstall_shared_redist retired. 95.3-20: 22 -> 17, the five update and verify channels retired.
-    it('has seventeen channels', () => {
-      expect(RUST_STEAMINSTALL_CHANNELS).toHaveLength(17)
+    // 95.1-20: 23 -> 22, steaminstall_shared_redist retired. 95.3-20: 22 -> 17, the five update and verify channels retired. 96.4-06: 17 -> 16, steaminstall_install retired.
+    it('has sixteen channels', () => {
+      expect(RUST_STEAMINSTALL_CHANNELS).toHaveLength(16)
     })
 
     const opts = {
@@ -1085,20 +992,10 @@ describe('rustInvokeArgs', () => {
       }
     )
 
-    it('has a case for every channel but steaminstall_install, which has its own', () => {
-      expect(
-        [...CASES.map(([channel]) => channel), RUST_STEAMINSTALL_INSTALL].sort()
-      ).toEqual([...RUST_STEAMINSTALL_CHANNELS])
-    })
-
-    it('marks every path member x-secret, so the generated Args redact it', () => {
-      const schema = inputSchema(RUST_STEAMINSTALL_INSTALL)
-      const json = JSON.parse(schema) as {
-        prefixItems: [{ properties: Record<string, Record<string, unknown>> }]
-      }
-      const props = json.prefixItems[0].properties
-      expect(props.targetSteamappsDirOverride?.['x-secret']).toBe(true)
-      expect(props.installArgs?.['x-secret']).toBe(true)
+    it('has a case for every channel', () => {
+      expect(CASES.map(([channel]) => channel).sort()).toEqual([
+        ...RUST_STEAMINSTALL_CHANNELS
+      ])
     })
   })
 

@@ -582,17 +582,6 @@ export const RUST_STEAMFILES_READ_LOCALCONFIG_BETA_KEY =
   'steamfiles_read_localconfig_beta_key' as const
 
 /**
- * Rust-side channel name: steamfiles op `steamfiles_read_loginusers_offline_mode` (bridged-launch-while-signed-out
- * fix), a pass-through to the Tauri-free `gamelib-steamfiles` crate (the same dispatch `gamelib-steamfiles-cli` uses).
- *
- * Takes ONE object arg (`{ path }`); paths in, typed result out. Resolves the most recent user's `WantsOfflineMode`
- * from Steam's `config/loginusers.vdf`. Bad args reject `steamfiles_read_loginusers_offline_mode:bad-args`; unreadable
- * or unparseable files RESOLVE with a typed result.
- */
-export const RUST_STEAMFILES_READ_LOGINUSERS_OFFLINE_MODE =
-  'steamfiles_read_loginusers_offline_mode' as const
-
-/**
  * Rust-side channel name: Phase 75 steamfiles op `steamfiles_read_running_app_id`, a pass-through to the
  * Tauri-free `gamelib-steamfiles` crate (the same dispatch `gamelib-steamfiles-cli` uses).
  *
@@ -903,16 +892,7 @@ export const RUST_STEAMSVC_NOTE_REFRESH_TRIGGER =
 /** Rust-side channel name: `steamsvc_refresh`. One whole Steam Refresh in Rust. Args `{ roots, inFlight }`; answers `{ exec }`. */
 export const RUST_STEAMSVC_REFRESH = 'steamsvc_refresh' as const
 
-/**
- * Phase 90.1 (90.1-19): the Steam install, update, uninstall, verify and depot ops, answered in-process by the shell over
- * `gamelib-steaminstall` (no Node round trip for any job). Each takes one strict object; none takes or returns a token, a
- * depot key, a manifest request code or a CDN URL. Rust-side channel name: `steaminstall_install`. A native depot install
- * (the setting-ON route). Args `{ appId, os, targetSteamappsDirOverride?, pollerSource?, installArgs? }`; answers
- * `{ result, handoff? }`. Unbounded: it runs the whole download.
- */
-export const RUST_STEAMINSTALL_INSTALL = 'steaminstall_install' as const
-
-/** Rust-side channel name: `steaminstall_handoff`. The setting-OFF hand-off to Steam (client-ready gate, InstallApp or `steam://install`, then the delegated poll). Args `{ appId, experimentalInstallApp?, path? }`; answers `{ result }`. Long ceiling. */
+/** Phase 90.1 (90.1-19): the Steam install, update, uninstall, verify and depot ops, answered in-process by the shell over `gamelib-steaminstall` (no Node round trip for any job). Each takes one strict object; none takes or returns a token, a depot key, a manifest request code or a CDN URL. (`steaminstall_install` retired as a channel in 96.4-06: the native install route and the bridge install run its op in process.) Rust-side channel name: `steaminstall_handoff`. The setting-OFF hand-off to Steam (client-ready gate, InstallApp or `steam://install`, then the delegated poll). Args `{ appId, experimentalInstallApp?, path? }`; answers `{ result }`. Long ceiling. */
 export const RUST_STEAMINSTALL_HANDOFF = 'steaminstall_handoff' as const
 
 /** Rust-side channel name: `steaminstall_cancel`. Cancels the app's native install run and any cancellable op of the app (`SteamGame.stop()`; fire-and-forget from the abort listener). Args `{ appId }`; answers whether anything was in flight. */
@@ -1802,23 +1782,6 @@ export const RUST_LAUNCH_ASK_FORCE_UNINSTALL =
  */
 export const RUST_LAUNCH_RUN = 'launch_run' as const
 /**
- * Phase 88.3 (SVC-03, 88.3-11, D-04, D-19): a leader outside the Rust launch funnel (the TS Steam dispatch until 90.2) leads or joins
- * the one single-flight table. `launch_flight_begin` takes `[{ runner, appName }]` and answers `{ lead: <flightId> }` when the caller
- * now leads the key and must end it, or `{ join: <joinId> }` when a launch of the key is already in flight (decided under the table's one
- * lock, so two callers never both lead). The flight id and the join id are opaque values Rust minted; neither is a key. A lookup, so the channel stays
- * inside the 60 s bound.
- */
-export const RUST_LAUNCH_FLIGHT_BEGIN = 'launch_flight_begin' as const
-/**
- * Phase 88.3 (SVC-03, 88.3-11, D-04, D-19): the joiner half. `launch_flight_wait` takes `[{ joinId }]`, the id a `launch_flight_begin`
- * that joined answered, and waits for the leader of the flight that begin joined, whoever it is (a Rust funnel launch or a sidecar
- * leader), answering the leader's settled value, or the word `abandoned` when the leader ended without one, was released because the
- * sidecar went away, or the id holds no join (already waited on, dropped, never minted: the id binds the join to its flight, so no other
- * flight's value is ever handed over, 88.3 WR-13). The app shutdown rejects it with `launch_flight_wait:shutdown`. A joiner waits for the whole dispatch, which can take as
- * long as a launch does, so the channel is unbounded (`UNBOUNDED_RUST_CHANNELS`).
- */
-export const RUST_LAUNCH_FLIGHT_WAIT = 'launch_flight_wait' as const
-/**
  * Phase 88.3 (SVC-03, 88.3-11, D-04, D-19): `launch_flight_end` takes `[{ flightId, result }]`, settles the flight the id leads (every
  * joiner receives `result`) and releases the key, answering `true`; an id Rust does not hold (forged, already ended, released at
  * sidecar EOF) releases nothing and answers `false`. A lookup, so the channel stays inside the 60 s bound.
@@ -1993,19 +1956,6 @@ export const RUST_ENGINE_STATE_PUBLISH_OVERLAY_NOTICE =
   'engine_state_publish_overlay_notice' as const
 export const RUST_ENGINE_STATE_PUBLISH_OVERLAY_EXIT_NOTICE =
   'engine_state_publish_overlay_exit_notice' as const
-
-/**
- * Rust-side channel name: quick 261117-ubb. Resolves the pinned, Valve-signed `libsteam_api.dylib`
- * the macOS bridge helper loads: the GameLib cache, else a snapshot of the Steam client's own copy
- * when it already hashes to the pin, else a fetch from Valve's client-update CDN (sha2vz, VZ decode,
- * dylib sha256 and Valve team-ID checks before it is cached). Args: none (the shell derives every
- * path from `HOME` itself). Resolves `{ source: 'cached' | 'snapshot' | 'fetched' | 'unpinned' |
- * 'unsupported', path: string | null, pinSha256, steamUser, detail: string | null }`; `path` is set
- * only for cached/snapshot/fetched. macOS only: every other platform answers `unsupported` without
- * touching the network or the filesystem. Bounded at 50 s on the Rust side (connect 10 s, request
- * 45 s), under the sidecar's 60 s `RUST_INVOKE_TIMEOUT_MS`.
- */
-export const RUST_STEAM_API_PIN_RESOLVE = 'steam_api_pin_resolve' as const
 
 /**
  * Rust-side channel name: open a fail-closed child `WebviewWindow` on any https URL
@@ -2292,7 +2242,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMFILES_READ_INSTALLSCRIPT,
   RUST_STEAMFILES_READ_LIBRARY_FOLDERS,
   RUST_STEAMFILES_READ_LOCALCONFIG_BETA_KEY,
-  RUST_STEAMFILES_READ_LOGINUSERS_OFFLINE_MODE,
   RUST_STEAMFILES_READ_RUNNING_APP_ID,
   RUST_STEAMFILES_SCAN_ACFS,
   RUST_STEAMFILES_SHORTCUTS_APPLY,
@@ -2305,7 +2254,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMCM_SESSION_RELEASE,
   RUST_STEAMCM_STORE_APPDETAILS,
   RUST_STEAMCM_STORE_ENRICH,
-  RUST_STEAM_API_PIN_RESOLVE,
   RUST_STEAMPOLL_ACF_ENUMERATE_COPIES,
   RUST_STEAMPOLL_ACF_FIND_OTHER_MANIFESTS,
   RUST_STEAMPOLL_ACF_READ_STATE,
@@ -2350,7 +2298,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMSVC_NOTE_AUTH_TRIGGER,
   RUST_STEAMSVC_NOTE_REFRESH_TRIGGER,
   RUST_STEAMSVC_REFRESH,
-  RUST_STEAMINSTALL_INSTALL,
   RUST_STEAMINSTALL_HANDOFF,
   RUST_STEAMINSTALL_CANCEL,
   RUST_STEAMINSTALL_RESUME,
@@ -2474,8 +2421,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_LAUNCH_GAMES_LIST,
   RUST_LAUNCH_ASK_FORCE_UNINSTALL,
   RUST_LAUNCH_RUN,
-  RUST_LAUNCH_FLIGHT_BEGIN,
-  RUST_LAUNCH_FLIGHT_WAIT,
   RUST_LAUNCH_FLIGHT_END,
   RUST_LAUNCH_READOPTED_ANNOUNCE,
   RUST_LAUNCH_WINDOW_RAISE,
@@ -2543,7 +2488,6 @@ export const RUST_STEAMFILES_CHANNELS = [
   RUST_STEAMFILES_READ_INSTALLSCRIPT,
   RUST_STEAMFILES_READ_LIBRARY_FOLDERS,
   RUST_STEAMFILES_READ_LOCALCONFIG_BETA_KEY,
-  RUST_STEAMFILES_READ_LOGINUSERS_OFFLINE_MODE,
   RUST_STEAMFILES_READ_RUNNING_APP_ID,
   RUST_STEAMFILES_SCAN_ACFS,
   RUST_STEAMFILES_SHORTCUTS_APPLY,
@@ -2622,7 +2566,6 @@ export const RUST_STEAMINSTALL_CHANNELS = [
   RUST_STEAMINSTALL_DETECT_UPDATES,
   RUST_STEAMINSTALL_HANDOFF,
   RUST_STEAMINSTALL_HELPER_REQUEST,
-  RUST_STEAMINSTALL_INSTALL,
   RUST_STEAMINSTALL_LIBRARY_TARGETS,
   RUST_STEAMINSTALL_PRESCREEN,
   RUST_STEAMINSTALL_QUEUE_HEAD_INSTALLED,

@@ -100,9 +100,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::SteamfilesReadLocalconfigBetaKey => {
             rpc_steamfiles_read_localconfig_beta_key(args)
         }
-        RustInvokeChannel::SteamfilesReadLoginusersOfflineMode => {
-            rpc_steamfiles_read_loginusers_offline_mode(args)
-        }
         RustInvokeChannel::SteamfilesReadRunningAppId => rpc_steamfiles_read_running_app_id(args),
         RustInvokeChannel::SteamfilesScanAcfs => rpc_steamfiles_scan_acfs(args),
         RustInvokeChannel::SteamfilesShortcutsApply => rpc_steamfiles_shortcuts_apply(args),
@@ -159,7 +156,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::SteamsvcNoteAuthTrigger => rpc_steamsvc_note_auth_trigger(args),
         RustInvokeChannel::SteamsvcNoteRefreshTrigger => rpc_steamsvc_note_refresh_trigger(args),
         RustInvokeChannel::SteamsvcRefresh => rpc_steamsvc_refresh(args),
-        RustInvokeChannel::SteaminstallInstall => rpc_steaminstall_install(args),
         RustInvokeChannel::SteaminstallHandoff => rpc_steaminstall_handoff(args),
         RustInvokeChannel::SteaminstallCancel => rpc_steaminstall_cancel(args),
         RustInvokeChannel::SteaminstallResume => rpc_steaminstall_resume(args),
@@ -240,7 +236,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::InfoUmuGet => rpc_info_umu_get(args),
         RustInvokeChannel::InfoWikiGet => rpc_info_wiki_get(args),
         RustInvokeChannel::InfoWikiCacheClear => rpc_info_wiki_cache_clear(args),
-        RustInvokeChannel::SteamApiPinResolve => rpc_steam_api_pin_resolve(args),
         RustInvokeChannel::StoreEmbedOpen => rpc_store_embed_open(args, app),
         RustInvokeChannel::StoreEmbedSetBounds => rpc_store_embed_set_bounds(args, app),
         RustInvokeChannel::StoreEmbedHide => rpc_store_embed_hide(args, app),
@@ -369,8 +364,6 @@ pub(crate) fn dispatch_rust_channel(
             launch_dispatch::rpc_launch_check_wine_before_launch(args)
         }
         RustInvokeChannel::LaunchRun => launch_dispatch::rpc_launch_run(args),
-        RustInvokeChannel::LaunchFlightBegin => launch_dispatch::rpc_launch_flight_begin(args),
-        RustInvokeChannel::LaunchFlightWait => launch_dispatch::rpc_launch_flight_wait(args),
         RustInvokeChannel::LaunchFlightEnd => launch_dispatch::rpc_launch_flight_end(args),
         RustInvokeChannel::LaunchReadoptedAnnounce => {
             launch_dispatch::rpc_launch_readopted_announce(args)
