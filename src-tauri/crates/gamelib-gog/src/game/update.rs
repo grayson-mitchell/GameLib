@@ -16,7 +16,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use gamelib_launch::runner::call_runner::{join_path, RunnerHost};
+use gamelib_launch::runner::call_runner::{claim_abort_id, join_path, RunnerHost};
 use gamelib_log::Level;
 use gamelib_store::json::{Json, Obj};
 use regex::Regex;
@@ -153,8 +153,27 @@ fn set_or_drop(record: &mut Obj, key: &str, value: Option<Json>) {
     }
 }
 
-/// `GOGGame.update`. `Err` is where the TS rejected (a fixed text: no path, input or OS message).
+/// The fixed text of an update of an app whose install or update is in flight (`gog-install-refuses-an-app-in-flight`).
+pub const ALREADY_RUNNING: &str = "gog_update:already-running";
+
+/// `GOGGame.update`. `Err` is where the TS rejected (a fixed text: no path, input or OS message), or the install or update
+/// of the app is already in flight.
 pub async fn update(
+    ctx: &GogCtx,
+    host: &RunnerHost,
+    app: &str,
+    overwrites: Option<&UpdateOverwrites>,
+    ports: &InstallPorts,
+) -> Result<Status, String> {
+    // The abort id is claimed for the whole op, as an install claims it.
+    let claim = claim_abort_id(&ctx.launch, app).ok_or_else(|| ALREADY_RUNNING.to_string())?;
+    claim
+        .scope(update_claimed(ctx, host, app, overwrites, ports))
+        .await
+}
+
+/// The body of `update` that runs holding the app's abort claim.
+async fn update_claimed(
     ctx: &GogCtx,
     host: &RunnerHost,
     app: &str,

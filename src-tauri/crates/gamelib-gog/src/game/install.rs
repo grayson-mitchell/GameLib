@@ -13,7 +13,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use gamelib_launch::runner::call_runner::{join_path, ExecResult, RunnerHost};
+use gamelib_launch::runner::call_runner::{claim_abort_id, join_path, ExecResult, RunnerHost};
 use gamelib_log::{Level, Prefix};
 use gamelib_store::json::Json;
 
@@ -63,8 +63,28 @@ pub(crate) fn failed_run(text: &str) -> ExecResult {
     }
 }
 
-/// `GOGGame.install`. `Err` is where the TS rejected (a fixed text: no path, input or OS message).
+/// The fixed text of an install of an app whose install or update is in flight (`gog-install-refuses-an-app-in-flight`).
+pub const ALREADY_RUNNING: &str = "gog_install:already-running";
+
+/// `GOGGame.install`. `Err` is where the TS rejected (a fixed text: no path, input or OS message), or the install or update
+/// of the app is already in flight.
 pub async fn install(
+    ctx: &GogCtx,
+    host: &RunnerHost,
+    args: &InstallArgs,
+    ports: &InstallPorts,
+) -> Result<Status, String> {
+    // One run per app: the claim is taken before the first run and held to the end of the op, so a second install or an
+    // update of the app answers the fixed text instead of registering over the first run (one cancel by the app name then
+    // ends only the later run). The op's own runs (the download, the install info) register under the app name; a read of the
+    // same app made from anywhere else while this op is in flight does not.
+    let claim =
+        claim_abort_id(&ctx.launch, &args.app_name).ok_or_else(|| ALREADY_RUNNING.to_string())?;
+    claim.scope(install_claimed(ctx, host, args, ports)).await
+}
+
+/// The body of `install` that runs holding the app's abort claim.
+async fn install_claimed(
     ctx: &GogCtx,
     host: &RunnerHost,
     args: &InstallArgs,

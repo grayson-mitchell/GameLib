@@ -70,6 +70,7 @@ const DELTAS: &[(&str, &[&str])] = &[
         "gog-install-folder-name-error-says-why",
         &["install--darwin--folder-name-empty"],
     ),
+    ("gog-install-refuses-an-app-in-flight", &[]),
 ];
 
 /// The recorded case as Rust is expected to answer it: the recording with each fix of this plan that names the case applied
@@ -894,4 +895,120 @@ async fn golden_install_replay_of_an_edited_copy_fails_naming_the_case_and_the_f
             .expect_err("an edited case replays");
         assert!(error.starts_with(&format!("{name}: {facet}")), "{error}");
     }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// An app in flight (`gog-install-refuses-an-app-in-flight`)
+// ---------------------------------------------------------------------------------------------------------
+
+/// A runner that answers `auth` at once and holds every other run until it is opened, then fails it.
+struct HoldRunner {
+    started: std::sync::atomic::AtomicUsize,
+    open: std::sync::atomic::AtomicBool,
+}
+
+impl gamelib_gog::runner::GogRunner for HoldRunner {
+    fn run<'a>(
+        &'a self,
+        args: RunnerCallArgs,
+        _host: &'a gamelib_launch::runner::call_runner::RunnerHost,
+        _sink: std::sync::Arc<dyn gamelib_launch::runner::stream::OutputSink>,
+    ) -> gamelib_gog::runner::SeamFuture<'a, gamelib_launch::runner::call_runner::ExecResult> {
+        use std::sync::atomic::Ordering;
+        Box::pin(async move {
+            let done = |stdout: &str, error: Option<&str>| {
+                gamelib_launch::runner::call_runner::ExecResult {
+                    stdout: stdout.to_string(),
+                    stderr: String::new(),
+                    full_command: String::new(),
+                    error: error.map(str::to_string),
+                    abort: None,
+                }
+            };
+            if args.command_parts.get(2).map(String::as_str) == Some("auth") {
+                return done(
+                    r#"{"access_token":"t","expires_in":3600,"token_type":"bearer","scope":"","session_id":"s","refresh_token":"r","user_id":"u","loginType":0}"#,
+                    None,
+                );
+            }
+            self.started.fetch_add(1, Ordering::SeqCst);
+            while !self.open.load(Ordering::SeqCst) {
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            }
+            done("", Some("Process exited with code 1"))
+        })
+    }
+}
+
+/// Waits until `n` runs have started on the runner.
+async fn wait_started(hold: &HoldRunner, n: usize) {
+    for _ in 0..2000 {
+        if hold.started.load(std::sync::atomic::Ordering::SeqCst) >= n {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    panic!("{n} runs never started");
+}
+
+/// An install or update of an app whose install or update is in flight answers `<op>:already-running` and starts no run; two
+/// apps run side by side; once the first run has ended the app can be installed again (the claim is given back).
+#[tokio::test]
+async fn an_app_in_flight_is_refused_and_two_apps_run_side_by_side() {
+    use std::sync::atomic::Ordering;
+    let golden = golden_cases_in(&golden_dir("install"))
+        .into_iter()
+        .find(|(name, _)| name == "install--darwin--capture-title")
+        .unwrap()
+        .1;
+    let world = build_world("install--darwin--capture-title", &golden).unwrap();
+    let hold = std::sync::Arc::new(HoldRunner {
+        started: std::sync::atomic::AtomicUsize::new(0),
+        open: std::sync::atomic::AtomicBool::new(false),
+    });
+    let ctx = world.ctx.clone().with_runner(hold.clone());
+    let ports = world.ports();
+    let host = world.host();
+    let args = |app: &str| InstallArgs {
+        app_name: app.to_string(),
+        path: world.games_root().to_string_lossy().into_owned(),
+        platform_to_install: "Mac".to_string(),
+        install_dlcs: None,
+        install_language: Some("en-US".to_string()),
+        build: None,
+        branch: None,
+    };
+    let capture = args("1313144493");
+    let bloody = args("1542190742");
+    let first = install(&ctx, &host, &capture, &ports);
+    let driver = async {
+        wait_started(&hold, 1).await;
+        // The same app: an install and an update are both refused, and neither starts a run.
+        let again = install(&ctx, &host, &capture, &ports).await;
+        assert_eq!(again, Err("gog_install:already-running".to_string()));
+        let updated = update(&ctx, &host, "1313144493", None, &ports).await;
+        assert_eq!(updated, Err("gog_update:already-running".to_string()));
+        assert_eq!(
+            hold.started.load(Ordering::SeqCst),
+            1,
+            "a refusal starts no run"
+        );
+        // Another app runs beside it.
+        let other = install(&ctx, &host, &bloody, &ports);
+        let release = async {
+            wait_started(&hold, 2).await;
+            hold.open.store(true, Ordering::SeqCst);
+        };
+        let (other, ()) = tokio::join!(other, release);
+        other
+    };
+    let (first, other) = tokio::join!(first, driver);
+    let failed = Ok(Status::error(Some(
+        "Process exited with code 1".to_string(),
+    )));
+    assert_eq!(first, failed);
+    assert_eq!(other, failed);
+    // The claim was given back: the app is installed again (the run is open now and fails at once).
+    let third = install(&ctx, &host, &capture, &ports).await;
+    assert_eq!(third, failed);
 }
