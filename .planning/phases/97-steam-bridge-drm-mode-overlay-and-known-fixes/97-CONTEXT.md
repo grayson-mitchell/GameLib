@@ -170,6 +170,35 @@ Out of scope:
 - `2026-12-11-steam-route-non-drm-reasons-still-route-to-bottled-steam.md`: non-DRM reasons route to
   bottled Steam. Fixed by D-12.
 
+### Planning-time decisions (operator, 2026-12-13, after 97-RESEARCH.md)
+- **D-13 (split approved):** D-01's measure came to about 26 to 33 plans. The family is 97 (Wave 0
+  recorders, the four missing verdict writers, the D-10/D-12 route and direct-launch changes as
+  documented deltas, known fixes, per-game env and settings, TCP engine selection, head notices, the
+  connectivity check, a dark Rust launch head for the TCP, no-steam-api, withheld and without-Steam
+  arms, and D-11), then 97.1 (the shared clone core and DRM mode), 97.2 (the overlay and session
+  reactions) and 97.3 (the in-process `PlayTerminals::bridge_launch` cutover, deletion, final gates, the
+  live gate). They run in strict sequence. Nothing before 97.3 is wired live, because overlay is
+  default-on for every darwin TCP launch.
+- **D-14 (update gate stays a TS pre-step, research option A):** The pre-launch update gate needs the
+  TS download queue's facts and `addToQueue`, and Rust never calls TS. It stays a TS pre-step in the 98
+  router, called only when `steamlaunch_launch_route` answers a bridge route and before
+  `steamlaunch_play`. Re-date `gateBridgeLaunchOnUpdate`, `steaminstallUpdatePromptPlan/Answer` and their
+  parsers to 93, the queue's phase. ROADMAP SC4 is amended to match, as D-964-02 did.
+- **D-15 (DRM prefetch is its own Rust op):** A dedicated `steambridge_drm_prefetch` op replaces
+  `runBridgeDrmPrefetch` for the 98 install and maintenance drivers. It does not fold into
+  `steambridge_install`/`_update`, so the `install_flow`/`update_flow` goldens stay untouched. Each driver
+  gets a three-line edit to call its shim, and the plan that lands the op carries those edits as tasks.
+  `liveLaunchPhase` callers call `steambridgeSessionPhase` directly.
+- **D-16 (D-10(b): drop the stale reason):** On the user-forced-bridge row, `knownBadReason` is dropped.
+  The player chose explicitly, and `notice_required` is already false. The launch log still records "the
+  user forced the bridge". `route--row4-ceg-user-forced-bridge-falls-to-row6` is re-recorded as a
+  documented delta.
+- Research's recommendations for its open questions 4 (follow D-12; keep `fallbackAvailable: true` for
+  `bridge-launch-failed` and `win64-no-shim`, stated in one line in the plan), 6 (a per-app
+  `RunnerRegistry` on the head context) and 7 (the census moves to Rust through a `drm_evidence` CLI op;
+  `drmTrace.ts` is deleted in 97.3) are accepted as the defaults. A plan may deviate only with code
+  evidence, and says so.
+
 </decisions>
 
 <canonical_refs>

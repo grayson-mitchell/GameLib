@@ -699,6 +699,21 @@
       "status": "in_progress"
     },
     {
+      "number": "97.1",
+      "name": "Steam bridge clone core and DRM mode in Rust",
+      "status": "pending"
+    },
+    {
+      "number": "97.2",
+      "name": "Steam bridge overlay and session reactions in Rust",
+      "status": "pending"
+    },
+    {
+      "number": "97.3",
+      "name": "Steam bridge cutover, TS deletion and live gate",
+      "status": "pending"
+    },
+    {
       "number": "98",
       "name": "Shell cutover",
       "status": "pending"
@@ -721,8 +736,8 @@
   ],
   "next": {
     "command": "/gsd-progress --next",
-    "label": "Advance to the next step (verify)",
-    "reason": "Phase 58 of 63 · 74% · ready to verify"
+    "label": "Advance to the next step (plan phase 97)",
+    "reason": "Phase 59 of 66 — needs a plan"
   },
-  "updated_at": "2026-12-13T10:55:00.000Z"
+  "updated_at": "2026-12-12T22:37:21.771Z"
 }

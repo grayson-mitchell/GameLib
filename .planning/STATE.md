@@ -6,16 +6,16 @@ current_phase: 97
 current_phase_name: Steam bridge DRM mode, overlay and known fixes
 status: planning
 stopped_at: Phase 97 context gathered
-last_updated: "2026-12-12T21:49:15.432Z"
+last_updated: "2026-12-12T22:39:17.017Z"
 last_activity: 2026-12-13
 last_activity_desc: Phase 96.4 complete; 97 ready to plan
-state_head: 817352f30896117dfbaeafc80742fce2572da6e5
+state_head: 510360a4e77fe614a80a259ef52381a6aa29dae5
 progress:
-  total_phases: 38
+  total_phases: 41
   completed_phases: 29
   total_plans: 761
   completed_plans: 726
-  percent: 76
+  percent: 71
 ---
 
 # Project State
@@ -80,7 +80,7 @@ Phase: 97 (Steam bridge DRM mode, overlay and known fixes) — READY TO PLAN
 Plan: Not started
 Status: Ready to plan
 Last activity: 2026-12-13 — Phase 96.4 complete (UAT 17 pass + 2 skipped, VERIFICATION passed, SECURITY threats_open: 0)
-Progress: [███████████████████░] 334/344 plans ([████████░░] 76%)
+Progress: [███████████████████░] 334/344 plans ([███████░░░] 71%)
 
 ## Native-Install Arc Phase Map (21–25)
 
@@ -1029,6 +1029,9 @@ Entries for phases before 44 live in STATE-HISTORY.md § Roadmap Evolution archi
 - Phase 66.4 inserted after Phase 66.3: Split from Phase 66.3 at plan time (2026-11-11, D-66.3-04): long tail, census-to-test flip, poller revive, live macOS smoke + Windows UAT
 - Phase 91.2 inserted after Phase 91.1: Epic stub cut-over, TS deletion and the live gate — split from 91.1 at plan time (D-09), operator-approved 2026-12-08
 - Phase 95.1, 95.2, 95.3 inserted after Phase 95: split from 95 at plan time (D-05, ~39 plans at full depth), operator-approved 2026-12-08; 95.1 = shared-redist runner and per-game bridge bottle removal, 95.2 = bridge install op, 95.3 = update/verify/uninstall, final deletion and the live gate
+- Phase 97.1 inserted after Phase 97: D-01 split of Phase 97 (97-CONTEXT.md D-13)
+- Phase 97.2 inserted after Phase 97: D-01 split of Phase 97 (97-CONTEXT.md D-13)
+- Phase 97.3 inserted after Phase 97: D-01 split of Phase 97 (97-CONTEXT.md D-13)
 
 ### Decisions
 

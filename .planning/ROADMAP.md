@@ -216,7 +216,10 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 96.2: Bridge launch session in Rust** — completed 2026-12-11
 - [x] **Phase 96.3: Bottled Steam fallback in Rust** — completed 2026-12-12
 - [x] **Phase 96.4: Bridge launch cutover, TS deletion and live gate** — completed 2026-12-13
-- [ ] **Phase 97: Steam bridge DRM mode, overlay and known fixes** — not planned
+- [ ] **Phase 97: Steam bridge DRM mode, overlay and known fixes** — split 2026-12-13 into 97 / 97.1 / 97.2 / 97.3 (`97-CONTEXT.md` D-01; the sub-phases share the CONTEXT, and 97.3 runs the live gate)
+- [ ] **Phase 97.1: Steam bridge clone core and DRM mode in Rust**
+- [ ] **Phase 97.2: Steam bridge overlay and session reactions in Rust**
+- [ ] **Phase 97.3: Steam bridge cutover, TS deletion and live gate**
 - [ ] **Phase 98: Shell cutover** — not planned
 - [ ] **Phase 99: Sidecar deletion** — not planned
 - [ ] **Phase 100: Game page without the ⋮ menu**
@@ -2490,20 +2493,65 @@ Plans:
 
 ### Phase 97: Steam bridge DRM mode, overlay and known fixes
 
-**Goal**: DRM mode, the in-game overlay and per-game fixes for bridged games run in Rust.
+**Goal**: The bridge launch head, the route verdict and per-game known fixes run in Rust, built dark behind goldens (first of four sub-phases; DRM mode, the overlay and per-game fixes for bridged games run in Rust by the end of 97.3).
 **Requirements**: STM-05
 **Depends on**: Phase 96.4
 **Research flag**: Needs deeper research (DRM boundary rules apply)
+**Split (D-01, approved 2026-12-13)**: Split at plan time into 97 / 97.1 / 97.2 / 97.3, which run in strict sequence and share `97-CONTEXT.md`. Everything before 97.3 is built dark and proven by goldens and Rust integration tests; Play flips to the Rust bridge head once, in 97.3, which also runs the one live gate. Rows whose callers outlive a sub-phase carry the sub-phase that deletes them as `deletedBy`.
 **Success Criteria** (what must be TRUE):
-  1. Grim Dawn, Raft and Ranch Simulator launch and stay bridge-verified
-  2. The Shift+Tab Steam overlay opens in a bridged game
-  3. A DRM-mode launch works with the same lsteamclient game-process trace as before
-  4. Bridge known fixes apply per game, and all remaining bridge TypeScript and its registrations are deleted in this phase
+  1. The four verdict writers with no Rust twin and the D-10/D-12 route and direct-launch changes run in Rust; each changed case is a documented delta (the TS recorders were deleted in 90.2-25), and a user-forced bridge no longer carries a stale `knownBadReason` (D-10(b))
+  2. Bridge known fixes (shim cfg lines, DLL overrides, GameMaker probe, launch args and exe override, per-game env and settings) apply per game in Rust, matching their goldens, proven on a title that ships a bundled fix
+  3. A Rust launch head assembles the launch op's inputs for the TCP, no-steam-api, withheld and without-Steam arms, with the wine log confined (D-11); the pre-launch update gate stays a TS pre-step in the 98 router and its rows are re-dated to 93 (D-14)
 
 **Plans:** 0 plans
 
 Plans:
 - [ ] TBD (run /gsd-plan-phase 97 to break down)
+
+### Phase 97.1: Steam bridge clone core and DRM mode in Rust (INSERTED)
+
+**Goal**: The shared runner clone core and DRM mode run in Rust, dark behind goldens.
+**Requirements**: STM-05
+**Depends on**: Phase 97
+**Success Criteria** (what must be TRUE):
+  1. One clone core with a DRM and an overlay policy (ntdll patch, entitlements, signing) replaces the TS clone builders
+  2. DRM setup (Valve client fetch within the DRM boundary, `lsteamclient` component, stage, restore, registry, DRM env, anchor and trace) runs in Rust and writes the same `[bridge-drm]` and `bridge drm [<appid>]:` lines, and the census reads them through a Rust `drm_evidence` op
+  3. A dedicated `steambridge_drm_prefetch` op replaces `runBridgeDrmPrefetch` for the 98 install and maintenance drivers (D-15)
+
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 97.1 to break down)
+
+### Phase 97.2: Steam bridge overlay and session reactions in Rust (INSERTED)
+
+**Goal**: The Shift+Tab Steam overlay preparation and the bridge session reactions run in Rust, dark behind goldens.
+**Requirements**: STM-05
+**Depends on**: Phase 97.1
+**Success Criteria** (what must be TRUE):
+  1. Overlay policy, paths, tokens, notice, attach watch and wine log sink run in Rust, for the TCP clone and the DRM clone
+  2. Session reactions move into the Rust session effects, matching their goldens
+
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 97.2 to break down)
+
+### Phase 97.3: Steam bridge cutover, TS deletion and live gate (INSERTED)
+
+**Goal**: Play launches bridged games through the Rust head, the remaining bridge TypeScript and its registrations are deleted, and the DRM titles pass live.
+**Requirements**: STM-05
+**Depends on**: Phase 97.2
+**Success Criteria** (what must be TRUE):
+  1. Grim Dawn, Raft and Ranch Simulator launch and stay bridge-verified (live gate)
+  2. The Shift+Tab Steam overlay opens in a bridged game
+  3. A DRM-mode launch works with the same lsteamclient game-process trace as before
+  4. Play calls the bridge in process (`PlayTerminals::bridge_launch`); `Handoff`, the flight id, `launch_flight_end`, the `steamBridgeSessionEvent` frame and their registrations are retired; all remaining bridge TypeScript dated 97 is deleted, except the update-gate rows re-dated to 93 and the router-layer rows dated 98 (D-14, D-03)
+
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 97.3 to break down)
 
 ### Phase 98: Shell cutover
 
