@@ -80,7 +80,6 @@ const OWNED_BY_92_15: &[&str] = &[
 /// A difference held out of the replay until its delta is written: the case and the facet it skips. Empty when the plan is
 /// done.
 const PENDING_DELTAS: &[(&str, &str)] = &[
-    ("login--darwin--unparseable-stdout", "logs"),
     ("login--darwin--user-details-network-error", "logs"),
     ("logout--darwin--census-fails", "logs"),
     ("logout--darwin--clear-throws", "logs"),
@@ -100,10 +99,17 @@ const PARSE_FAILURE_CASES: &[&str] = &[
 ];
 /// The deltas `golden/auth/deltas.json` names; the file holds exactly these.
 const DELTAS: &[&str] = &[
+    "gog-login-parse-failure-logs-length-only",
     "gog-credentials-parse-failure-logs-length-only",
     "gog-credentials-put-fenced-by-sign-in-epoch",
     "gog-http-bare-axios-bounded",
 ];
+/// Delta `gog-login-parse-failure-logs-length-only` (T-92-83): the sign-in cases whose recorded logs hold a JSON parse error
+/// text. The TS logged `... stdoutLength: <N>, error <err>`, and `String(err)` quotes V8's excerpt of gogdl's stdout (a token
+/// exchange); Rust's line ends at the length, N being the UTF-16 length of the trimmed stdout it parsed.
+const LOGIN_PARSE_FAILURE_CASES: &[&str] = &["login--darwin--unparseable-stdout"];
+/// The line both the TS and Rust log for a stdout that is not JSON, up to the length.
+const LOGIN_PARSE_FAILURE_LINE: &str = "GOG login failed to parse std output from gogdl.";
 /// Delta `gog-credentials-put-fenced-by-sign-in-epoch` (T-92-73): the case that signs out while the fetch is in flight.
 /// The TS stored the fetch's token after the sign-out (`credentialCache: fresh`); Rust does not (`empty`).
 const FENCED_CASES: &[&str] = &["probe--darwin--sign-out-while-in-flight"];
@@ -1236,6 +1242,21 @@ async fn replay_case(name: &str, case: &Value) -> Result<(), String> {
                 if !text.contains("<JSON_PARSE_ERROR") {
                     return Ok((level, prefix, text));
                 }
+                if text.starts_with(LOGIN_PARSE_FAILURE_LINE) {
+                    if !LOGIN_PARSE_FAILURE_CASES.contains(&name) {
+                        return Err(format!(
+                            "{name}: logs: a parse error line that no delta names: {text}"
+                        ));
+                    }
+                    let length = lengths.next().ok_or_else(|| {
+                        format!("{name}: logs: a parse error line with no run behind it")
+                    })?;
+                    return Ok((
+                        level,
+                        prefix,
+                        format!("{LOGIN_PARSE_FAILURE_LINE} stdoutLength: {length}"),
+                    ));
+                }
                 if !named {
                     return Err(format!(
                         "{name}: logs: a parse error line that no delta names: {text}"
@@ -1338,6 +1359,42 @@ fn the_parse_failure_delta_names_the_cases_whose_recorded_logs_hold_a_parse_erro
         .map(|(name, _)| name)
         .collect();
     assert_eq!(found, PARSE_FAILURE_CASES);
+}
+
+/// The login delta names exactly the sign-in cases whose recorded logs hold a parse error text.
+#[test]
+fn the_login_parse_failure_delta_names_the_cases_whose_recorded_logs_hold_a_parse_error() {
+    let found: Vec<String> = golden_cases("auth")
+        .into_iter()
+        .filter(|(name, case)| {
+            signin::is_sign_in_case(name)
+                && case["logs"].as_array().into_iter().flatten().any(|l| {
+                    l["text"]
+                        .as_str()
+                        .is_some_and(|t| t.contains("<JSON_PARSE_ERROR"))
+                })
+        })
+        .map(|(name, _)| name)
+        .collect();
+    assert_eq!(found, LOGIN_PARSE_FAILURE_CASES);
+}
+
+/// The delta reads the length from the scripted stdout, never from Rust's own line: a longer stdout is a longer length.
+#[tokio::test]
+async fn the_login_parse_failure_length_is_the_length_of_the_stdout_parsed() {
+    let (_, mut case) = golden_cases("auth")
+        .into_iter()
+        .find(|(name, _)| name == "login--darwin--unparseable-stdout")
+        .expect("the unparseable sign-in case");
+    assert!(replay_case("login--darwin--unparseable-stdout", &case)
+        .await
+        .is_ok());
+    // A stdout of 30 units is a length of 30 in the recorded line's place, and the recorded text no longer matches Rust's
+    // once the length differs: the case still passes only when the replay reads the length from the reply.
+    case["reply"][0]["chunks"][0]["text"] = json!("access_token=<TOKEN> and more\n");
+    assert!(replay_case("login--darwin--unparseable-stdout", &case)
+        .await
+        .is_ok());
 }
 
 /// What is held out of the replay names a recorded case and a facet the replay can skip.
