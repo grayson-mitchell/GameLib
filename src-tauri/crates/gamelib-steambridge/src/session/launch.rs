@@ -20,6 +20,11 @@
 //! 9. hold the launch record and set the bridge-running flag;
 //! 10. spawn the wine launcher through [`super::ports::WineLaunch`] and answer `started: true`.
 //!
+//! Right after step 2 (96.4-15, D-964-07) the launch resolves the quit's `wineserver -k` for the session's per-game bottle
+//! through the Stop's own chooser ([`crate::bottle::stop::quit_kill_for`], one engine thread of its own) and keeps it on
+//! the record ([`super::registry::Registry::note_quit_kill`]), because the exit drain may make no engine op. A launch
+//! that cannot resolve one still goes on, with one warn line.
+//!
 //! The op never waits for the game (RESEARCH Pattern 2, T-96.2-17): the wine child's exit is awaited by a task on the
 //! session runtime that ends on the shutdown token. The monitor starts before the spawn, so a game that starts at once
 //! is never missed (51-23); the deadline is armed before the redist step, so its 180 s cover a first-run prefix update.
@@ -85,6 +90,7 @@ use super::server_watch::{off_runtime, BridgeServerWatch, ServerWatch};
 use super::SessionCtx;
 use crate::bottle::ops::PATH_MAX;
 use crate::bottle::redist_step::redist_step;
+use crate::bottle::stop::quit_kill_for;
 use crate::bottle::BottleFacts;
 use crate::ops::utf16_len;
 
@@ -99,6 +105,9 @@ const REDIST_REGISTRANT: &str = "steambridge-session-redist";
 
 /// The registrant a running-games ledger call's thread holds while it runs.
 const LEDGER_REGISTRANT: &str = "steambridge-session-ledger";
+
+/// The registrant the quit kill's resolution thread holds while it runs (96.4-15).
+const QUIT_KILL_REGISTRANT: &str = "steambridge-quit-kill";
 
 /// The engine ops of the running-games ledger.
 const LEDGER_RUNNING_OP: &str = "engine_ledger_mark_running";
@@ -386,6 +395,34 @@ pub async fn prepare(ctx: &SessionCtx, input: &LaunchInput) -> Result<Prepared, 
             helper: None,
         }
     };
+
+    // 2b. The quit's `wineserver -k` is resolved now, through the Stop's own chooser, and kept on the record (96.4-15,
+    //     D-964-07): the exit drain may make no engine op, so a quit at any later moment finds it already there. It runs
+    //     before anything spawns, for every launch arm. A launch that cannot resolve one still launches: the stamped pass
+    //     at quit ends such a session by its recorded pids alone.
+    let resolved = {
+        let (engine, home, id, facts) = (
+            ctx.engine.clone(),
+            ctx.user_home.clone(),
+            input.app_id.clone(),
+            input.facts.clone(),
+        );
+        off_runtime(&ctx.shutdown, QUIT_KILL_REGISTRANT, move || {
+            quit_kill_for(engine.as_ref(), &home, &id, &facts)
+        })
+        .await
+    };
+    match resolved {
+        Ok(Some(kill)) => {
+            ctx.registry.note_quit_kill(app_id, generation, kill);
+        }
+        Ok(None) | Err(_) => log::warn!(
+            "Steam {app_id}: launch: no quit wineserver resolved; a quit ends this session by its recorded pids only"
+        ),
+    }
+    if quitting(ctx) {
+        return Err(refuse());
+    }
 
     // A launch with no helper (no-steam-api, withheld, DRM, without Steam) skips the ensure and the cfg entirely.
     let Some(helper) = &input.helper else {
@@ -1177,6 +1214,10 @@ mod tail_tests {
 
     const APP: &str = "206060";
 
+    /// The engine call the quit kill's resolution makes for a launch whose facts name no DRM runner and no registered
+    /// wineserver (96.4-15): the `Tail` engine's note of `engine_cx_resolve_bin_dir`.
+    const QUIT_RESOLVE: &str = "engine engine_cx_resolve_bin_dir null";
+
     /// Every port the launch's steps reach, in one fake: each call is one line of `calls`, in order.
     struct Tail {
         calls: Mutex<Vec<String>>,
@@ -1448,6 +1489,9 @@ mod tail_tests {
             tail.calls(),
             [
                 "settle-cancel",
+                // The quit kill's wineserver is resolved through the Stop's chooser right after the record begins
+                // (96.4-15, D-964-07): the CrossOver arm asks the engine.
+                QUIT_RESOLVE,
                 "ensure",
                 // The deadline is armed before the redist step and the ledger mark (59 D-10/D-11).
                 "arm",
@@ -1633,6 +1677,7 @@ mod tail_tests {
             tail.calls(),
             [
                 "settle-cancel",
+                QUIT_RESOLVE,
                 "ensure",
                 "redist allowLogon=false",
                 "running true",
@@ -1716,7 +1761,13 @@ mod tail_tests {
         let calls = tail.calls();
         assert_eq!(
             calls,
-            ["settle-cancel", "ensure", "arm", "redist allowLogon=false"],
+            [
+                "settle-cancel",
+                QUIT_RESOLVE,
+                "ensure",
+                "arm",
+                "redist allowLogon=false"
+            ],
             "no ledger mark, no launch record, no monitor and no spawn after the fire"
         );
         assert!(
@@ -1745,7 +1796,11 @@ mod tail_tests {
         }
         let calls = tail.calls();
         // The only engine call is the deadline's ledger stop mark (quick 261211-9uv, ported): the launch never marked it running.
-        let engine: Vec<&String> = calls.iter().filter(|c| c.starts_with("engine ")).collect();
+        // (and the quit kill's resolution, `QUIT_RESOLVE`, which the launch makes before the deadline arms, 96.4-15).
+        let engine: Vec<&String> = calls
+            .iter()
+            .filter(|c| c.starts_with("engine ") && *c != QUIT_RESOLVE)
+            .collect();
         assert_eq!(
             engine,
             ["engine engine_ledger_mark_stopped \"GameLibSteamBridge-206060\""],
@@ -1781,9 +1836,10 @@ mod tail_tests {
             "the quit leaves no record"
         );
         let calls = tail.calls();
+        // The quit kill's resolution ran before the quit (96.4-15); no other engine op and no spawn did.
         assert!(!calls
             .iter()
-            .any(|c| c.starts_with("engine ") || c.starts_with("spawn")));
+            .any(|c| (c.starts_with("engine ") && c != QUIT_RESOLVE) || c.starts_with("spawn")));
         assert!(ctx.shutdown.drain(Duration::ZERO).is_empty());
     }
 

@@ -44,6 +44,10 @@
 //! - the toasts a recorded step holds are the head's (the limited-functionality notice after an identity fallback, the
 //!   overlay's): the op sends none, so the replay loads the step without them and holds the limited notice to the op's
 //!   own answer (`helper: "fallback-identity"`), which is what the head reads to send it;
+//! - the launch resolves the quit's `wineserver -k` through the engine (`engine_cx_resolve_bin_dir`, 96.4-15, D-964-07)
+//!   right after its record begins, a call the TypeScript never made (its quit spawned nothing and killed no bottle). It
+//!   has no recorded entry, so the scripted engine answers it outside the recording (`Scripted::answer_unrecorded_cx_resolve`)
+//!   and the replay holds no crossing for it: not an op channel (it never ends the head) and not a Q1 delta (no recorded call moved);
 //! - the TypeScript rig's monitor was a fake that sent nothing; the Rust op starts the real monitor, whose first act is
 //!   the `launching` status frame. The replay drops that one frame from the observed `emits`;
 //! - `deadline-fires-before-first-match`: the recorded order puts the deadline's kill right after the shared-redist
@@ -562,6 +566,8 @@ struct Run {
 fn run_for(case: &Case) -> Run {
     let home = FakeHome::for_case(case);
     let scripted = Scripted::new(case, &home);
+    // The launch's quit-kill resolution is no recorded call (96.4-15, see the module docs).
+    scripted.answer_unrecorded_cx_resolve(true);
     let timeline = Timeline::new();
     let rig = DeadlineRig::new(timeline.clone(), scripted.clone(), FIXTURE_TITLE);
     let base = SessionCtx::new(Shutdown::new());

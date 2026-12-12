@@ -580,6 +580,10 @@ pub struct Scripted {
     /// Whether a `engine_bottle_kill_wineserver` that omits `timeoutMs` is held to a recorded `null` bound
     /// (96.1-03: the TypeScript Stop spawned `wineserver -k` unbounded, the engine caps an omitted bound).
     omitted_kill_bound_is_null: AtomicBool,
+    /// Whether an `engine_cx_resolve_bin_dir` the recording holds no entry for is answered here, outside the
+    /// recording (96.4-15, D-964-07): the launch resolves the quit's `wineserver -k` through the engine, a call the
+    /// TypeScript never made. Opt-in, so a family that records the op is still held to it.
+    answers_unrecorded_cx_resolve: AtomicBool,
     /// Every `engine_*` op the Rust made, in order, with its arguments as made (96.1-03): the bottle replay
     /// holds the kill/reap order and the bottle names to this, not to the recording.
     engine_log: Mutex<Vec<(String, Value)>>,
@@ -624,6 +628,7 @@ impl Scripted {
                 .flat_map(Step::notifies)
                 .find_map(|n| n["title"].as_str().map(str::to_string)),
             omitted_kill_bound_is_null: AtomicBool::new(false),
+            answers_unrecorded_cx_resolve: AtomicBool::new(false),
             engine_log: Mutex::new(Vec::new()),
             engine_caps_unbounded: AtomicBool::new(false),
             create_hook: Mutex::new(None),
@@ -771,6 +776,14 @@ impl Scripted {
     /// step it has named.
     pub fn omitted_kill_bound_is_null(&self, on: bool) {
         self.omitted_kill_bound_is_null.store(on, Ordering::SeqCst);
+    }
+
+    /// Answers an `engine_cx_resolve_bin_dir` that the recording holds no next entry for with a CrossOver bin
+    /// directory, outside the recording and the engine log (96.4-15, D-964-07: the launch's quit-kill resolution, which
+    /// the TypeScript never made). A resolve the recording does hold is still replayed from it.
+    pub fn answer_unrecorded_cx_resolve(&self, on: bool) {
+        self.answers_unrecorded_cx_resolve
+            .store(on, Ordering::SeqCst);
     }
 
     /// Every engine op the Rust made since the last call, in order, with its arguments as made. Clears the log.
@@ -1299,6 +1312,12 @@ impl BridgeEngine for Scripted {
     /// asks `engine_bottle_kill_wineserver`. The call is held to that spawn (the binary, `-k`, the bound) and
     /// answers as the TypeScript read the spawn: it ran to an exit unless its code was null.
     fn op(&self, op: &str, args: Value) -> Result<Value, String> {
+        if op == "engine_cx_resolve_bin_dir"
+            && self.answers_unrecorded_cx_resolve.load(Ordering::SeqCst)
+            && self.next_channel().as_deref() != Some(op)
+        {
+            return Ok(json!("/cx/bin"));
+        }
         locked(&self.engine_log).push((op.to_string(), args.clone()));
         if op == "engine_bottle_kill_wineserver" && self.next_channel().as_deref() != Some(op) {
             let bin = args["wineserverBin"].as_str().unwrap_or_default();
