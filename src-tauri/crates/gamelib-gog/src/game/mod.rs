@@ -4,21 +4,329 @@
 //! To add an op, put its name in `cli_only_ops` (and in `runner_host_ops` when its arguments end in the runner host),
 //! each list sorted and `gog_`-prefixed, and add its `"gog_..." => {` arm to [`route`]. Nothing outside this module
 //! changes: `lib.rs` already lists [`SLICE`], and `tests/scaffold.rs` checks the lists against the arms.
+//!
+//! 92-21 fills `install` and `update` (`GOGGame.install`, `GOGGame.update`); 92-23 adds repair, import, move and uninstall
+//! and reuses what this module holds: [`Status`], [`InstallPorts`], [`log_writer`], [`send_game_status`], [`disk_size`] and
+//! the argument decoders. Every flow answers a [`Status`] (the TS `{ status, error? }`) or an `Err(text)` where the TS
+//! rejected: the text is the op's fixed failure (`<op>:failed`), never an OS message, a path or an input.
+//!
+//! **Left in TS** (Decision 3, TS-owned state): `addShortcuts` and `checkInstalledMacArch` after a done install. 92.1 runs
+//! them after the op answers (`gog-install-post-steps-run-in-ts`).
 
-use serde_json::Value;
+pub mod install;
+
+use std::path::Path;
+use std::sync::Arc;
+
+use gamelib_launch::runner::call_runner::RunnerHost;
+use gamelib_launch::runner::spawn_async::{spawn_async, SpawnAsyncArgs};
+use gamelib_launch::runner::stream::{LogHandOff, NullSink};
+use gamelib_log::frame::FrameTarget;
+use serde::Deserialize;
+use serde_json::{json, Map, Value};
 
 use crate::ctx::GogCtx;
-use crate::{OpSlice, RouteFuture};
+use crate::elevation::{ElevatedSpawn, SpawnAsyncElevation};
+use crate::library::reads::is_plain_app_name;
+use crate::runner::SeamFuture;
+use crate::setup::{GamelibSetupSteps, SetupSteps};
+use crate::{decode, OpSlice, RouteFuture};
 
 pub const SLICE: OpSlice = OpSlice {
     module: "game",
     ops: &[],
-    cli_only_ops: &[],
-    runner_host_ops: &[],
+    cli_only_ops: &["gog_install", "gog_update"],
+    runner_host_ops: &["gog_install", "gog_update"],
     route,
 };
 
-/// Answers this slice's ops. No op is routed yet: every name answers the fixed `<op>:unrouted`.
-pub fn route<'a>(op: &'a str, _args: &'a [Value], _ctx: &'a GogCtx) -> RouteFuture<'a> {
-    Box::pin(async move { Err(format!("{op}:unrouted")) })
+/// What a flow resolves to: the TS `{ status: 'done' | 'error' | 'abort', error?: string }`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Status {
+    pub status: &'static str,
+    pub error: Option<String>,
+}
+
+impl Status {
+    pub fn done() -> Status {
+        Status {
+            status: "done",
+            error: None,
+        }
+    }
+
+    pub fn abort() -> Status {
+        Status {
+            status: "abort",
+            error: None,
+        }
+    }
+
+    pub fn error(error: Option<String>) -> Status {
+        Status {
+            status: "error",
+            error,
+        }
+    }
+
+    /// The object the op answers: `error` is absent unless the TS set it.
+    pub fn to_value(&self) -> Value {
+        let mut out = Map::new();
+        out.insert("status".into(), Value::from(self.status));
+        if let Some(error) = &self.error {
+            out.insert("error".into(), Value::from(error.clone()));
+        }
+        Value::Object(out)
+    }
+}
+
+/// `createGameLogWriter(app, 'gog', kind, { disableLogs, verboseLogs: false })` as the runner is handed it: the typed
+/// target and the writer's switch. `rotate` is whether the writer still owes its rotation: the first run of a flow.
+pub fn log_writer(app_name: &str, kind: &str, disabled: bool, rotate: bool) -> LogHandOff {
+    LogHandOff {
+        target: FrameTarget {
+            kind: "game".to_string(),
+            app_name: Some(app_name.to_string()),
+            runner: Some("gog".to_string()),
+            log_type: Some(kind.to_string()),
+        },
+        disabled,
+        rotate: rotate && !disabled,
+    }
+}
+
+/// `sendGameStatusUpdate`: the renderer's `gameStatusUpdate`. The TS also emitted it on the backend bus, which nothing but a
+/// test listens to.
+pub fn send_game_status(ctx: &GogCtx, app_name: &str, status: &str) {
+    ctx.emitter().emit(
+        "gameStatusUpdate",
+        vec![json!({ "appName": app_name, "runner": "gog", "status": status })],
+    );
+}
+
+/// JS truthiness of a settings value.
+fn truthy(value: Option<&Value>) -> bool {
+    match value {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(b)) => *b,
+        Some(Value::Number(n)) => n.as_f64().is_some_and(|n| n != 0.0 && !n.is_nan()),
+        Some(Value::String(s)) => !s.is_empty(),
+        Some(Value::Array(_) | Value::Object(_)) => true,
+    }
+}
+
+/// What a download reads from the global settings (`config.getSettings()`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct RunSettings {
+    /// `maxWorkers`: the TS `maxWorkers ? [...] : []` read of it; a count that is not a number adds nothing.
+    pub max_workers: Option<f64>,
+    pub disable_logs: bool,
+}
+
+/// Reads the two settings a download uses.
+pub fn run_settings(ctx: &GogCtx) -> RunSettings {
+    let settings = gamelib_engine::config::global_settings(&ctx.launch.engine);
+    RunSettings {
+        max_workers: settings
+            .get("maxWorkers")
+            .and_then(Value::as_f64)
+            .filter(|n| *n != 0.0 && !n.is_nan()),
+        disable_logs: truthy(settings.get("disableLogs")),
+    }
+}
+
+/// `getPathDiskSize`: the bytes of every file under `path` (a symbolic link counts 0, a folder only what it holds), walked
+/// by `lstat`. Yields to the runtime now and then, so a large install does not hold a worker for the whole walk and an
+/// exit that begins during it is seen. `Err` is a path that cannot be read (the TS `lstat` rejected).
+pub async fn disk_size(path: &Path) -> std::io::Result<u64> {
+    let mut total: u64 = 0;
+    let mut stack = vec![path.to_path_buf()];
+    let mut seen: u32 = 0;
+    while let Some(next) = stack.pop() {
+        let meta = std::fs::symlink_metadata(&next)?;
+        if meta.file_type().is_symlink() {
+            continue;
+        }
+        if meta.is_dir() {
+            for entry in std::fs::read_dir(&next)? {
+                stack.push(entry?.path());
+            }
+        } else {
+            total += meta.len();
+        }
+        seen += 1;
+        if seen % 512 == 0 {
+            tokio::task::yield_now().await;
+        }
+    }
+    Ok(total)
+}
+
+/// `getFileSize(bytes)`: `filesize(bytes, { base: 2 })`.
+pub fn file_size_text(bytes: u64) -> String {
+    gamelib_info::sysinfo::format::filesize(bytes as f64, true)
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The ports of an install
+// ---------------------------------------------------------------------------------------------------------
+
+/// Runs a Linux installer's `support/postinst.sh` (the TS `spawnAsync(installer, [])`). `Err` is a script that could not be
+/// started; its exit code is not read, as the TS did not.
+pub trait PostInstall: Send + Sync {
+    fn run<'a>(&'a self, script: &'a str) -> SeamFuture<'a, Result<(), ()>>;
+}
+
+/// The production [`PostInstall`]: `gamelib_launch`'s `spawn_async` (a Helper with its own shutdown registrant, ended by
+/// the token), never a spawn of this crate's own.
+pub struct SpawnPostInstall {
+    launch: Arc<gamelib_launch::ctx::LaunchCtx>,
+}
+
+impl PostInstall for SpawnPostInstall {
+    fn run<'a>(&'a self, script: &'a str) -> SeamFuture<'a, Result<(), ()>> {
+        Box::pin(async move {
+            let args = SpawnAsyncArgs {
+                stream_id: String::new(),
+                command: script.to_string(),
+                args: Vec::new(),
+                cwd: None,
+                env: None,
+                timeout_ms: None,
+                windows_hide: false,
+                observe: false,
+            };
+            spawn_async(&self.launch, args, Arc::new(NullSink))
+                .await
+                .map(|_| ())
+                .map_err(|_| ())
+        })
+    }
+}
+
+/// What an install or update asks of the machine around it, one port each, so a test scripts them (the shape of
+/// `golden_setup.rs`): the Wine and engine side of `setup`, the elevated launch, and the Linux post-install script.
+#[derive(Clone)]
+pub struct InstallPorts {
+    pub steps: Arc<dyn SetupSteps>,
+    pub elevated: Arc<dyn ElevatedSpawn>,
+    pub post_install: Arc<dyn PostInstall>,
+}
+
+impl InstallPorts {
+    /// The ports `gog_setup` builds, and the post-install spawn.
+    pub fn production(ctx: &GogCtx, host: &RunnerHost) -> InstallPorts {
+        InstallPorts {
+            steps: Arc::new(GamelibSetupSteps::new(ctx.clone(), host)),
+            elevated: Arc::new(SpawnAsyncElevation::new(ctx.launch.clone())),
+            post_install: Arc::new(SpawnPostInstall {
+                launch: ctx.launch.clone(),
+            }),
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The arguments
+// ---------------------------------------------------------------------------------------------------------
+
+/// `gog_install`'s first argument (`InstallArgs` as the download queue passes it, less what only other stores read).
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct InstallArgs {
+    pub app_name: String,
+    /// The base path gogdl installs under.
+    pub path: String,
+    /// `Mac`, `Windows` or `Linux` (any case; `osx` is `Mac`).
+    pub platform_to_install: String,
+    #[serde(default)]
+    pub install_dlcs: Option<Vec<String>>,
+    #[serde(default)]
+    pub install_language: Option<String>,
+    #[serde(default)]
+    pub build: Option<String>,
+    #[serde(default)]
+    pub branch: Option<String>,
+}
+
+/// `gog_update`'s overwrites object (`updateOverwrites`). `unattended` is not an argument: GOG never prompts there.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UpdateOverwrites {
+    #[serde(default)]
+    pub build: Option<String>,
+    #[serde(default)]
+    pub branch: Option<String>,
+    #[serde(default)]
+    pub language: Option<String>,
+    #[serde(default)]
+    pub dlcs: Option<Vec<String>>,
+    #[serde(default)]
+    pub dependencies: Option<Vec<String>>,
+}
+
+/// `installPlatform` as gogdl names it: `Mac` is `osx`, the others are lower-cased. `None` for a word that is none of the
+/// three.
+pub fn gog_platform(platform_to_install: &str) -> Option<&'static str> {
+    match platform_to_install.to_lowercase().as_str() {
+        "mac" | "osx" => Some("osx"),
+        "windows" => Some("windows"),
+        "linux" => Some("linux"),
+        _ => None,
+    }
+}
+
+/// `[{appName, path, platformToInstall, ...}, RunnerHost]`, strictly: a bad app name, an empty path or a platform that is
+/// none of the three is the fixed `<op>:bad-args`.
+pub fn decode_install(op: &str, args: &[Value]) -> Result<(InstallArgs, RunnerHost), String> {
+    let (install, host) = decode::<(InstallArgs, RunnerHost)>(op, args)?;
+    if !is_plain_app_name(&install.app_name)
+        || install.path.is_empty()
+        || gog_platform(&install.platform_to_install).is_none()
+    {
+        return Err(format!("{op}:bad-args"));
+    }
+    Ok((install, host))
+}
+
+/// `[appName, overwrites?, RunnerHost]`: the overwrites may be `null` or left out.
+pub fn decode_update(
+    op: &str,
+    args: &[Value],
+) -> Result<(String, Option<UpdateOverwrites>, RunnerHost), String> {
+    let (app, overwrites, host) = match args {
+        [_, _] => {
+            let (app, host) = decode::<(String, RunnerHost)>(op, args)?;
+            (app, None, host)
+        }
+        _ => decode::<(String, Option<UpdateOverwrites>, RunnerHost)>(op, args)?,
+    };
+    if !is_plain_app_name(&app) {
+        return Err(format!("{op}:bad-args"));
+    }
+    Ok((app, overwrites, host))
+}
+
+/// Answers this slice's ops. A name no arm routes answers the fixed `<op>:unrouted`.
+pub fn route<'a>(op: &'a str, args: &'a [Value], ctx: &'a GogCtx) -> RouteFuture<'a> {
+    Box::pin(async move {
+        match op {
+            // `GOGGame.install`. Arguments `[{appName, path, platformToInstall, installDlcs?, installLanguage?, build?, branch?},
+            // RunnerHost]`. Answers `{status, error?}`; an error is the fixed `gog_install:failed` (or `:already-running`).
+            "gog_install" => {
+                let (install_args, host): (InstallArgs, RunnerHost) = decode_install(op, args)?;
+                let ports = InstallPorts::production(ctx, &host);
+                install::install(ctx, &host, &install_args, &ports)
+                    .await
+                    .map(|status| status.to_value())
+            }
+            // `GOGGame.update`. Arguments `[appName, {build?, branch?, language?, dlcs?, dependencies?}?, RunnerHost]`.
+            "gog_update" => {
+                let (_app, _overwrites, _host): (String, Option<UpdateOverwrites>, RunnerHost) =
+                    decode_update(op, args)?;
+                Err(format!("{op}:unrouted"))
+            }
+            _ => Err(format!("{op}:unrouted")),
+        }
+    })
 }
