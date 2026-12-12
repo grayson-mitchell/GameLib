@@ -731,9 +731,6 @@ const AUTH_CACHED: RunnerScriptStep = {
   reply: { transcript: 'auth-cached' }
 }
 
-/** The app names of the real capture, in the order the galaxy page lists them. */
-const REAL_GAMES = [BLOODY_HELL, BALRUM] as const
-
 /** A library entry as `gogToUnifiedInfo` writes it, with the install data a persisted entry never carries left out. */
 function libraryEntry(
   appName: string,
@@ -993,8 +990,6 @@ const bothGames = [
   AUTH_STEP,
   galaxyStep([galaxyItem(GAME_A), galaxyItem(GAME_B)])
 ] as const
-
-const SEED_AB: Seed = { library: [libraryOf(GAME_A), libraryOf(GAME_B)] }
 
 const FOLDER_A = 'Oracle Alpha'
 const INSTALLED_A = installedEntry(GAME_A, FOLDER_A, 'windows')
