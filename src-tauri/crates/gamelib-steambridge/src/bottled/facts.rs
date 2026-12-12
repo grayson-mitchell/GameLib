@@ -120,6 +120,57 @@ pub fn settings(
     }
 }
 
+/// The wineserver of the engine a bottled Play runs the launcher with, as `engine_bottle_kill_wineserver` takes it (the
+/// bin directory's `wineserver` and `CX_ROOT`, the bin directory's parent), and the CrossOver bottle it serves.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WineserverTarget {
+    /// The CrossOver bottle the launcher is dispatched into (`wineCrossoverBottle`).
+    pub bottle: String,
+    /// `<engine bin dir>/wineserver`.
+    pub bin: String,
+    /// `CX_ROOT`: the engine bin directory's parent.
+    pub cx_root: String,
+}
+
+/// The wineserver of the composed settings' CrossOver engine, `None` when the engine is not a CrossOver with an absolute
+/// bin that has a bin directory and a root above it, or the bottle name is not one [`sanitize_bottle_name`] keeps. The
+/// server that matters is the one the launcher is about to join, so it is derived from the very engine the spawn uses
+/// (96.4-10-G1), never from a second lookup.
+pub fn wineserver_target(settings: &Value) -> Option<WineserverTarget> {
+    let wine = settings.get("wineVersion").filter(|w| is_crossover(w))?;
+    let bin = Path::new(wine.get("bin")?.as_str()?);
+    if !bin.is_absolute() {
+        return None;
+    }
+    let bin_dir = bin.parent()?;
+    let cx_root = bin_dir.parent()?;
+    let bottle = settings.get("wineCrossoverBottle")?.as_str()?;
+    if sanitize_bottle_name(bottle) != Some(bottle) {
+        return None;
+    }
+    Some(WineserverTarget {
+        bottle: bottle.to_string(),
+        bin: bin_dir.join("wineserver").to_string_lossy().into_owned(),
+        cx_root: cx_root.to_string_lossy().into_owned(),
+    })
+}
+
+/// Whether a process listing (`ps -axo pid=,command=`, one process per line) holds Windows Steam's client: a command
+/// that names a `steam.exe` program, on a path or alone (not `steamwebhelper.exe`, not `SteamSetup.exe`, not a name that
+/// merely ends in it). Any such process counts, in whichever bottle: a false yes only leaves the bottle's wineserver
+/// alone, which is the safe side.
+pub fn lists_steam_client(listing: &str) -> bool {
+    listing.lines().any(|line| {
+        let lower = line.to_ascii_lowercase();
+        lower.match_indices("steam.exe").any(|(at, word)| {
+            let before = lower[..at].chars().next_back();
+            let after = lower[at + word.len()..].chars().next();
+            before.is_none_or(|c| matches!(c, '\\' | '/' | ' ' | '"' | '\''))
+                && after.is_none_or(|c| c.is_whitespace() || matches!(c, '"' | '\''))
+        })
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::HashMap;
@@ -346,5 +397,79 @@ mod tests {
             "no engine at all"
         );
         assert_eq!(none.settings["wineCrossoverBottle"], "GameLibSteam");
+    }
+
+    #[test]
+    fn the_wineserver_target_is_the_crossover_engines_own_server_and_root() {
+        let settings = json!({
+            "wineVersion": wine("crossover", "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine"),
+            "wineCrossoverBottle": "GameLibSteam",
+        });
+        assert_eq!(
+            wineserver_target(&settings),
+            Some(WineserverTarget {
+                bottle: "GameLibSteam".to_string(),
+                bin: "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver"
+                    .to_string(),
+                cx_root: "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver".to_string(),
+            })
+        );
+    }
+
+    #[test]
+    fn no_wineserver_target_for_an_engine_or_bottle_that_is_not_safe_to_name() {
+        let target = |kind: &str, bin: &str, bottle: &str| {
+            wineserver_target(&json!({
+                "wineVersion": wine(kind, bin),
+                "wineCrossoverBottle": bottle,
+            }))
+        };
+        assert!(target("crossover", "/cx/bin/wine", "GameLibSteam").is_some());
+        assert!(
+            target("wine", "/cx/bin/wine", "GameLibSteam").is_none(),
+            "not CrossOver"
+        );
+        assert!(
+            target("crossover", "bin/wine", "GameLibSteam").is_none(),
+            "relative bin"
+        );
+        assert!(
+            target("crossover", "/wine", "GameLibSteam").is_none(),
+            "no root above the bin dir"
+        );
+        assert!(
+            target("crossover", "/cx/bin/wine", "../Other").is_none(),
+            "a name that would change"
+        );
+        assert!(target("crossover", "/cx/bin/wine", "").is_none());
+        assert!(wineserver_target(&json!({ "wineCrossoverBottle": "GameLibSteam" })).is_none());
+        assert!(
+            wineserver_target(&json!({ "wineVersion": wine("crossover", "/cx/bin/wine") }))
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn the_steam_client_is_found_by_its_program_name_only() {
+        assert!(lists_steam_client(
+            "  202 C:\\Program Files (x86)\\Steam\\steam.exe -silent"
+        ));
+        assert!(lists_steam_client(
+            "1 /x/wine64-preloader /b/drive_c/Program Files (x86)/Steam/steam.exe -silent"
+        ));
+        assert!(lists_steam_client("1 STEAM.EXE"));
+        assert!(lists_steam_client("9 /usr/bin/wine \"/b/Steam/steam.exe\""));
+        assert!(lists_steam_client(
+            "1 /sbin/launchd\n202 C:\\Steam\\steam.exe"
+        ));
+        assert!(!lists_steam_client(""));
+        assert!(!lists_steam_client(
+            "1 /sbin/launchd\n2 C:\\Steam\\steamwebhelper.exe -lang en"
+        ));
+        assert!(!lists_steam_client("3 C:\\Steam\\SteamSetup.exe"));
+        assert!(!lists_steam_client("4 C:\\Games\\mysteam.exe"));
+        assert!(!lists_steam_client(
+            "5 /Applications/Steam.app/Contents/MacOS/steam_osx"
+        ));
     }
 }

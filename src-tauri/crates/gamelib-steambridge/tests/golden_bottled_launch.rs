@@ -8,7 +8,14 @@
 //! installer raise. There is no list of cases left for later: the replay fails when a recorded case is not in
 //! [`REPLAYED`], when a listed case is not recorded, and when the steps replayed are not the steps recorded
 //! ([`STEPS_TOTAL`], [`STEPS_REPLAYED`]). [`DELTAS`] names the cases whose replay differs from the recording and
-//! `bottled_launch/deltas.json` records why; none differs.
+//! `bottled_launch/deltas.json` records why. Six differ by one poll (96.4-17, gap 96.4-10-G1): see the next paragraph.
+//!
+//! **The one delta (96.4-17).** Just before it spawns the launcher, the Rust Play lists the processes once to see whether
+//! Windows Steam runs (it stops the bottle's leftover wineserver only when none does, `bottled::launch::
+//! stop_leftover_server`). The TypeScript did nothing there, so every `play` step that reaches the spawn makes one poll
+//! more than it recorded. The replay scripts that one listing (empty: no Windows Steam) and holds the step to the
+//! recorded polls plus that one; every other member of the step is held exactly as recorded. The engine behind the stop
+//! is the context's own no-op one here, so no kill is asked.
 //!
 //! **How a step is held.** The unit is the recorded STEP, on a current-thread tokio runtime with a paused clock. A `play`
 //! step calls the Rust launch; an `installer` step starts the installer raise loop (the install flow's caller is a later
@@ -92,8 +99,16 @@ const STEPS_TOTAL: usize = 24;
 /// The steps replayed: every one.
 const STEPS_REPLAYED: usize = 24;
 
-/// The cases replayed as a documented delta from the recording (`bottled_launch/deltas.json`): none.
-const DELTAS: [&str; 0] = [];
+/// The cases replayed as a documented delta from the recording (`bottled_launch/deltas.json`): the six whose `play` step
+/// reaches the launcher spawn, so it makes the one extra listing of the leftover-server stop (96.4-17).
+const DELTAS: [&str; 6] = [
+    "custom-bottle-name",
+    "launch-plays-and-ends",
+    "no-install-path-launches-without-monitor",
+    "raise-hits-then-reraises",
+    "raise-misses-and-hides",
+    "wine-command-rejects-stops-monitor",
+];
 
 /// One cadence of the monitor.
 const TICK_MS: u64 = 1500;
@@ -251,6 +266,9 @@ struct Rig {
     row: Arc<Row>,
     timeline: Arc<Timeline>,
     lister: Arc<ScriptedLister>,
+    /// The launch's own listings the replay scripted (the delta of the module doc), one per `play` step that reached the
+    /// launcher spawn.
+    stop_listings: usize,
 }
 
 impl Rig {
@@ -300,6 +318,7 @@ impl Rig {
             row,
             timeline,
             lister,
+            stop_listings: 0,
         }
     }
 }
@@ -396,6 +415,8 @@ async fn replay_step(case: &str, index: usize, step: &Step, rig: &mut Rig) -> Ve
     rig.lister.take_calls();
     rig.lister.take_unscripted();
     *locked(&rig.timeline.unscripted) = 0;
+    // The listing the Play makes of its own before the launcher spawns (the delta of the module doc).
+    let mut own_listing = false;
 
     // The osascript answers this step scripts, in the order the raise loop asks for them.
     for answer in input["osascript"].as_array().into_iter().flatten() {
@@ -410,6 +431,11 @@ async fn replay_step(case: &str, index: usize, step: &Step, rig: &mut Rig) -> Ve
             let app = input["appId"].as_str().unwrap_or_default();
             let recorded = step.result()["answer"].clone();
             *locked(&rig.timeline.refuse) = recorded_refusal(&recorded);
+            own_listing = recorded_events(step).iter().any(|e| e["kind"] == "wine");
+            if own_listing {
+                rig.lister.push_text(String::new());
+                rig.stop_listings += 1;
+            }
             let answered = answer_json(&dispatch_with(&rig.session, &rig.bottled, app));
             let want = without_js_error_prefix(&recorded);
             if answered != want {
@@ -457,10 +483,12 @@ async fn replay_step(case: &str, index: usize, step: &Step, rig: &mut Rig) -> Ve
 
     // The polls: one per recorded `ps` event, none unscripted, none left over.
     let polls = rig.lister.take_calls();
-    if polls != recorded_polls(step) {
+    let wanted = recorded_polls(step) + usize::from(own_listing);
+    if polls != wanted {
         found.push(format!(
-            "{at}: the monitor polled {polls} time(s), the recording holds {}",
-            recorded_polls(step)
+            "{at}: the monitor polled {polls} time(s), the recording holds {} and the launch's own listing {}",
+            recorded_polls(step),
+            usize::from(own_listing)
         ));
     }
     if rig.lister.take_unscripted() != 0 || rig.lister.pending() != 0 {
@@ -506,8 +534,15 @@ async fn replay_step(case: &str, index: usize, step: &Step, rig: &mut Rig) -> Ve
     found
 }
 
+/// What a replayed case answers: the ops replayed, and whether any step made the launch's own extra listing (the delta).
+#[derive(Debug)]
+struct Replayed {
+    ops: Vec<String>,
+    delta: bool,
+}
+
 /// Replays one case on its own paused current-thread runtime. `Ok` carries the ops replayed.
-fn replay_case(case: &Case) -> Result<Vec<String>, Vec<String>> {
+fn replay_case(case: &Case) -> Result<Replayed, Vec<String>> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_time()
         .start_paused(true)
@@ -524,7 +559,10 @@ fn replay_case(case: &Case) -> Result<Vec<String>, Vec<String>> {
         // Nothing the monitor left running speaks into the next case.
         stop_all_monitors(&rig.session);
         if found.is_empty() {
-            Ok(ops)
+            Ok(Replayed {
+                ops,
+                delta: rig.stop_listings > 0,
+            })
         } else {
             Err(found)
         }
@@ -569,8 +607,9 @@ fn every_recorded_case_is_replayed() {
 #[test]
 fn the_bottled_launch_goldens_replay_through_the_rust_launch() {
     let (cases, manifest) = load_family(FAMILY).expect("the bottled_launch family loads");
-    // A case is replayed as a documented delta only when a step is treated differently from its recording: none is.
-    let deltas: Vec<&str> = Vec::new();
+    // A case is replayed as a documented delta only when a step is treated differently from its recording: the ones
+    // whose `play` step makes the launch's own listing.
+    let mut deltas: Vec<&str> = Vec::new();
 
     let mut failures: Vec<String> = Vec::new();
     let mut cases_replayed = 0;
@@ -578,7 +617,12 @@ fn the_bottled_launch_goldens_replay_through_the_rust_launch() {
     for case in &cases {
         cases_replayed += 1;
         match replay_case(case) {
-            Ok(ops) => steps += ops.len(),
+            Ok(done) => {
+                steps += done.ops.len();
+                if done.delta {
+                    deltas.push(case.id.strip_prefix(&id_of("")).unwrap_or(&case.id));
+                }
+            }
             Err(found) => failures.extend(found),
         }
     }
@@ -593,7 +637,13 @@ fn the_bottled_launch_goldens_replay_through_the_rust_launch() {
         REPLAYED.len(),
         "every listed case was found"
     );
-    assert_eq!(deltas, DELTAS, "the delta is exactly the documented cases");
+    deltas.sort_unstable();
+    let mut documented = DELTAS.to_vec();
+    documented.sort_unstable();
+    assert_eq!(
+        deltas, documented,
+        "the delta is exactly the documented cases"
+    );
     assert_eq!(steps, STEPS_REPLAYED, "replayed steps");
     assert_eq!(
         steps, STEPS_TOTAL,

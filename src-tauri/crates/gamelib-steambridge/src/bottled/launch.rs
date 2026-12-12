@@ -24,6 +24,16 @@
 //! lifetime. The watcher holds no shutdown registrant (the launcher may be the Steam client, running for hours) and ends
 //! at once on the shutdown token.
 //!
+//! **The pre-flight's leftover wineserver is stopped (96.4-17, gap 96.4-10-G1).** The route's CrossOver pre-flight
+//! (`wine --demo-status`, run under `CX_BOTTLE=GameLibSteam` with no sync variables) boots the bottle's wineserver, which
+//! then idles for a few seconds. The launcher below runs with `WINEMSYNC=1` (the global `enableMsync`), and an msync wine
+//! cannot join a server that is not msync: it exits 1 and starts nothing, silently. So, just before the spawn,
+//! [`stop_leftover_server`] runs `wineserver -k` for the Steam bottle through `engine_bottle_kill_wineserver` (the
+//! precedent is `prepare_left_server_warm` in `gamelib-engine`, `7806116fd`), and **only** when nothing else uses that
+//! server: no `steam.exe` is listed (a running Windows Steam would die with it), no other bottled session is live (its
+//! Steam may still be starting, with no `steam.exe` to see yet), and the listing could be read at all. Msync stays on. The
+//! stop is the bottled route's own; the bridged route and the shared wine builders are untouched.
+//!
 //! **The launcher is never a kill target (PD-12).** `-silent` makes `steam.exe` come up in the tray when this call is
 //! what starts the client, so the wine child may BE the Steam client. The spawn's pid sink therefore records nothing:
 //! no pid of a bottled session is ever signalled, by Stop or by the quit ([`crate::session::stop::exit_stop`]).
@@ -56,11 +66,12 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use gamelib_core::process::BoxFuture;
 use gamelib_steaminstall::bridge_facts::bottle_dir;
 use gamelib_wine::wine_cmd::env::GameSettingsView;
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use super::waiting::WaitingSpec;
 use super::{facts, BottledCtx};
@@ -69,7 +80,7 @@ use crate::session::monitor::{
     start_monitor, MonitorEvents, MonitorHandle, MonitorSpec, StopReason,
 };
 use crate::session::ports::{PidSink, WineExit, WineLaunchSpec, WineSpawnClass};
-use crate::session::registry::{Generation, Registry};
+use crate::session::registry::{Generation, Kind, Registry};
 use crate::session::SessionCtx;
 
 /// Now as Unix milliseconds (the TypeScript's `Date.now()`). A clock before 1970 reads as 0.
@@ -192,6 +203,7 @@ pub fn dispatch_with(
     };
 
     let composed = facts::settings(&*bottled.global, &*bottled.config, &*bottled.crossover);
+    let wineserver = facts::wineserver_target(&composed.settings);
     if let Some(wine) = composed.corrected_wine {
         // The TypeScript getter persisted this on read; the Play is where it is written now.
         if bottled.config.set("wineVersion", wine).is_err() {
@@ -268,6 +280,9 @@ pub fn dispatch_with(
             "Steam bottled: launch {app_id}: the launcher's output is kept in the bottled wine log"
         );
     }
+    // 96.4-10-G1: the pre-flight's non-msync wineserver must be gone before the msync launcher starts.
+    stop_leftover_server(session, bottled, app_id, wineserver);
+
     let record_nothing: PidSink = Arc::new(|_pid| {});
     let spec = WineLaunchSpec {
         app_id: app_id.to_string(),
@@ -321,6 +336,128 @@ pub fn dispatch_with(
             session.registry.end_if_current(app_id, generation);
             BottledAnswer::Error(dispatch_failed(&word))
         }
+    }
+}
+
+/// The registrant a leftover-server stop holds while its listing and kill are in flight.
+const LEFTOVER_REGISTRANT: &str = "steambridge-bottled-leftover";
+/// How long the Steam-client listing may take before the stop gives up on it and leaves the server alone.
+const LISTING_BOUND: Duration = Duration::from_millis(2_000);
+/// The `wineserver -k` bound handed to the engine. It is `-k` on a server that is idling, so it ends at once; the bound
+/// only keeps a stuck one inside the exit budget.
+const KILL_BOUND_MS: u64 = 3_000;
+/// How long the Play waits for the stop in all: both bounds and a margin.
+const STOP_WAIT: Duration = Duration::from_millis(2_000 + KILL_BOUND_MS + 1_000);
+
+/// What one leftover-server stop did (a word in the log, never a path).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Leftover {
+    /// `wineserver -k` ran to its end.
+    Stopped,
+    /// The engine refused the kill or it did not end.
+    KillFailed,
+    /// Windows Steam is running: its server is in use.
+    SteamRunning,
+    /// The process listing could not be read, so nothing proves the server is idle.
+    ListingUnavailable,
+    /// The quit began.
+    ShuttingDown,
+}
+
+/// `true` while a bottled session other than `app_id`'s is live. A bottled session that has a monitor is in the monitor
+/// map under its appId; the map also holds bridged sessions, which run in their own per-game bottles, so only the ones
+/// the registry knows as bottled count.
+fn other_bottled_session_live(session: &SessionCtx, app_id: &str) -> bool {
+    let ids: Vec<String> = session
+        .monitors
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .keys()
+        .filter(|id| id.as_str() != app_id)
+        .cloned()
+        .collect();
+    ids.iter()
+        .any(|id| session.registry.kind_of(id) == Some(Kind::Bottled))
+}
+
+/// Stops the Steam bottle's leftover wineserver before the launcher spawns (96.4-17, gap 96.4-10-G1; see the module doc).
+/// Never fails the Play: every outcome other than a stop is a log line and the launcher spawns as before. The listing and
+/// the engine op run on a plain OS thread of their own (the engine's string ops answer `wrong-thread` on a runtime thread,
+/// `crate::session::runtime`), holding a shutdown registrant, and the Play waits for them at most [`STOP_WAIT`].
+fn stop_leftover_server(
+    session: &Arc<SessionCtx>,
+    bottled: &BottledCtx,
+    app_id: &str,
+    target: Option<facts::WineserverTarget>,
+) {
+    let Some(target) = target else {
+        log::info!("Steam bottled: launch {app_id}: no CrossOver wineserver to name, none stopped");
+        return;
+    };
+    if other_bottled_session_live(session, app_id) {
+        log::info!("Steam bottled: launch {app_id}: another bottled session is live, the bottle's wineserver is left alone");
+        return;
+    }
+    let token = session.shutdown.token();
+    if token.is_cancelled() {
+        return;
+    }
+    let registrant = bottled.shutdown.register(LEFTOVER_REGISTRANT);
+    let lister = session.lister.clone();
+    let engine = session.engine.clone();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let started = std::thread::Builder::new()
+        .name("steambridge-bottled-leftover".into())
+        .spawn(move || {
+            let held = registrant;
+            let ran = (|| {
+                let runtime = crate::session::runtime::runtime().ok()?;
+                let listing = runtime
+                    .block_on(async { tokio::time::timeout(LISTING_BOUND, lister.list()).await });
+                let Ok(Ok(listing)) = listing else {
+                    return Some(Leftover::ListingUnavailable);
+                };
+                if facts::lists_steam_client(&listing) {
+                    return Some(Leftover::SteamRunning);
+                }
+                if token.is_cancelled() {
+                    return Some(Leftover::ShuttingDown);
+                }
+                let args = json!({
+                    "bottleName": target.bottle,
+                    "wineserverBin": target.bin,
+                    "extraEnv": { "CX_ROOT": target.cx_root },
+                    "timeoutMs": KILL_BOUND_MS,
+                });
+                Some(match engine.op("engine_bottle_kill_wineserver", args) {
+                    Ok(Value::Bool(true)) => Leftover::Stopped,
+                    _ => Leftover::KillFailed,
+                })
+            })();
+            drop(held);
+            let _ = tx.send(ran);
+        });
+    if started.is_err() {
+        log::warn!("Steam bottled: launch {app_id}: the leftover wineserver stop could not start, the launcher spawns anyway");
+        return;
+    }
+    match rx.recv_timeout(STOP_WAIT) {
+        Ok(Some(Leftover::Stopped)) => log::info!(
+            "Steam bottled: launch {app_id}: stopped the pre-flight's leftover wineserver before the launcher"
+        ),
+        Ok(Some(Leftover::SteamRunning)) => log::info!(
+            "Steam bottled: launch {app_id}: Windows Steam is running, the bottle's wineserver is left alone"
+        ),
+        Ok(Some(Leftover::ListingUnavailable)) => log::warn!(
+            "Steam bottled: launch {app_id}: the process listing was unavailable, the bottle's wineserver is left alone"
+        ),
+        Ok(Some(Leftover::KillFailed)) => log::warn!(
+            "Steam bottled: launch {app_id}: the leftover wineserver was not stopped, the launcher spawns anyway"
+        ),
+        Ok(Some(Leftover::ShuttingDown)) => {}
+        Ok(None) | Err(_) => log::warn!(
+            "Steam bottled: launch {app_id}: the leftover wineserver stop did not finish, the launcher spawns anyway"
+        ),
     }
 }
 
@@ -911,16 +1048,21 @@ mod tests {
     async fn the_bottled_launch_leaves_the_wineserver_alone_while_another_bottled_session_is_live()
     {
         let w = world(Some("Fixture Game"), true);
-        let other = w
-            .session
-            .registry
-            .begin_bottled(&w.session.shutdown, "999999", "GameLibSteam");
+        // The first Play stops the server (nothing else is live); its session stays live (monitor attached).
+        assert_eq!(play_with(&w.session, &w.bottled, "999999"), Ok(true));
+        settle().await;
+        assert_eq!(kills(&w).len(), 1);
+
         assert_eq!(play_with(&w.session, &w.bottled, "200510"), Ok(true));
         settle().await;
 
-        assert!(kills(&w).is_empty(), "{:?}", kills(&w));
-        assert_eq!(w.log.events(), vec!["frame launching", "spawn"]);
-        assert!(w.session.registry.is_current("999999", other.generation));
+        assert_eq!(
+            kills(&w).len(),
+            1,
+            "the second Play asked no kill: {:?}",
+            kills(&w)
+        );
+        assert_eq!(w.session.registry.kind_of("999999"), Some(Kind::Bottled));
     }
 
     #[tokio::test(start_paused = true)]
