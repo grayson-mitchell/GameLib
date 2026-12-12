@@ -44,6 +44,7 @@ const PENDING_DELTAS: &[(&str, &str)] = &[];
 /// The deltas `golden/library/deltas.json` names; the file holds exactly these.
 const DELTAS: &[&str] = &[
     "gog-gamesdb-404-keeps-cached-entry",
+    "gog-install-and-game-info-reads-a-copy",
     "gog-library-log-no-response-body",
 ];
 
@@ -629,6 +630,71 @@ async fn golden_library_replays_every_92_18_case_at_the_floor() {
 #[test]
 fn pending_deltas_is_empty() {
     assert!(PENDING_DELTAS.is_empty(), "{PENDING_DELTAS:?}");
+}
+
+/// Delta `gog-install-and-game-info-reads-a-copy` (quirk (c) of 92-09): a read answers a copy. Whatever the caller does to the
+/// answer, the persisted list, its file and the in-memory library are as the read found them, and the next read is the same.
+#[tokio::test(start_paused = true)]
+async fn reading_install_info_never_mutates_the_library_cache() {
+    let (name, case) = golden_cases("library")
+        .into_iter()
+        .find(|(name, _)| name == "overlay--darwin--install-and-game-info-mutates-cache")
+        .expect("the quirk (c) case");
+    let rig = library_golden::build_rig(&name, &case).expect("the rig");
+    let ctx = &rig.ctx;
+    let file = ctx
+        .launch
+        .engine
+        .paths
+        .user_data
+        .join("store_cache/gog_library.json");
+    let before = std::fs::read(&file).expect("the seeded library file");
+    let stored_before = cache(ctx, GogCache::Library).unwrap().get_opt("games");
+    gamelib_gog::library::overlay::refresh_installed(ctx);
+
+    let first = gamelib_gog::library::overlay::install_and_game_info(ctx, "1000000001")
+        .expect("the installed game");
+    assert_eq!(
+        first.get("is_installed"),
+        Some(&Json::Bool(true)),
+        "the answer carries the overlay"
+    );
+    assert!(first
+        .get("install")
+        .and_then(|i| i.get("install_path"))
+        .is_some());
+
+    // The caller changes what it was given.
+    let mut mine = first.clone();
+    if let Json::Obj(fields) = &mut mine {
+        fields.insert_js("title", Json::Str("Changed".to_string()));
+        fields.insert_js("is_installed", Json::Bool(false));
+        fields.remove("install");
+    }
+    assert_ne!(mine, first);
+
+    let second = gamelib_gog::library::overlay::install_and_game_info(ctx, "1000000001").unwrap();
+    assert_eq!(second, first, "the next read is the first read again");
+    let via_game_info = gamelib_gog::library::overlay::game_info(ctx, "1000000001").unwrap();
+    assert_eq!(via_game_info, first);
+
+    let stored = cache(ctx, GogCache::Library).unwrap().get_opt("games");
+    assert_eq!(
+        stored, stored_before,
+        "the persisted list carries no install field"
+    );
+    let entry = stored.unwrap();
+    let entry = &entry.as_array().unwrap()[0];
+    assert_eq!(entry.get("is_installed"), Some(&Json::Bool(false)));
+    assert_eq!(
+        std::fs::read(&file).unwrap(),
+        before,
+        "the library file is byte for byte as it was"
+    );
+    assert!(
+        ctx.library().lock().library.is_empty(),
+        "a read of the persisted list adds nothing to the in-memory library"
+    );
 }
 
 /// The persisted entry of Alpha (`libraryOf` of the recorder) under another title, so a kept entry is told from a fetched one.
