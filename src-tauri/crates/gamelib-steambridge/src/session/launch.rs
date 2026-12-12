@@ -1787,12 +1787,17 @@ mod tail_tests {
         }));
         let answer = launch(&ctx, input_with(&exe, Some(&root), |_| {})).await;
         assert!(!answer.started);
-        // The effects are a task of the session runtime: let them run.
-        for _ in 0..16 {
-            if ctx.registry.live_app_ids().is_empty() {
+        // The effects are a task of the session runtime: let them run. The record ends before
+        // the effects' last step (the didnt-start dialog) is made, so wait for both, bounded by
+        // wall time rather than a fixed count of yield rounds (which raced the dialog).
+        let waited = std::time::Instant::now();
+        while waited.elapsed() < Duration::from_secs(5) {
+            let dialog_made = tail.calls().iter().any(|c| c == "dialog didnt-start");
+            if dialog_made && ctx.registry.live_app_ids().is_empty() {
                 break;
             }
             settle().await;
+            std::thread::sleep(Duration::from_millis(1));
         }
         let calls = tail.calls();
         // The only engine call is the deadline's ledger stop mark (quick 261211-9uv, ported): the launch never marked it running.
