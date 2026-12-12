@@ -1,0 +1,606 @@
+//! `getDefaultGogSavePaths` (`save_sync.ts` 51-196): the folders a GOG title's cloud saves sync, resolved from GOG's remote
+//! config for the install's platform.
+//!
+//! The steps, in the TS order (each is pinned by a `golden/saves` `path--` case, recorded from the TS before this module
+//! existed, 92-12, D-13):
+//!
+//! 1. the title's save locations come from [`get_save_sync_location`] (the remote-config GET, which happens before the install
+//!    folder is checked); no answer, or no install folder, logs one error line and answers `[]`;
+//! 2. a title whose remote config lists no location gets the `__default` one (Galaxy's own storage folder for its client id);
+//! 3. the variable map: `<?INSTALL?>` is the install folder, the Windows-style variables stay `%NAME%` text for the expansion
+//!    below, `<?DOCUMENTS?>` is `%USERPROFILE%\Documents` for a title run through Wine and, for a native one, the folder the
+//!    caller read (Decision 3: the crate reads no environment and no registry, so the shell hands it in);
+//! 4. per location: an already-defined non-empty path is kept as it is; a known variable with no folder (an unreadable Windows
+//!    Documents) leaves the location **out** with a warning (never a guess: the list can reach `gogdl save-sync` verbatim);
+//!    an unknown variable is inserted literally with a warning;
+//! 5. the path is resolved: through `winepath` for a title that is not native (Wine already resolves links, so no realpath),
+//!    otherwise [`expand_path_variables`], a trim, a normalize and the real path of one that exists.
+//!
+//! No shell is run and no environment is read here: `$VAR`, `${VAR}`, `%VAR%` and a leading `~` expand from the runner host
+//! the op was handed (threat T-92-116), and nothing else is interpreted. The JavaScript `replace` of a variable's text honours
+//! the string patterns `$&`, `` $` `` and `$'` in the replacement; this port writes the replacement literally.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::sync::Arc;
+
+use gamelib_engine::config::{game_settings, SettingsFacts};
+use gamelib_launch::ctx::LaunchCtx;
+use gamelib_launch::prepare::wine_path::{get_wine_path, PathVariant};
+use gamelib_launch::runner::call_runner::RunnerHost;
+use gamelib_log::{Level, Prefix};
+use gamelib_store::json::{to_compact_bytes, Json};
+use gamelib_wine::wine_cmd::env::{EnvSnapshot, GameSettingsView};
+use gamelib_wine::wine_cmd::WineHost;
+use serde_json::Value;
+
+use super::{SaveLocation, SavePorts};
+use crate::ctx::GogCtx;
+use crate::library::gamesdb::get_save_sync_location;
+use crate::library::log;
+use crate::library::reads::{game_info_or_stub, is_native};
+use crate::parse::js;
+use crate::runner::SeamFuture;
+
+/// The fixed text of an op that could not finish where the TS rejected (a remote config it could not read, a `winepath` that
+/// threw): never an OS text, a path or an input.
+pub const FAILED: &str = "gog_default_save_paths:failed";
+
+/// What `commandRunner.getWinePath` answers for a title that is not native (`variant` unix). A failure is the TS rejecting
+/// (`Err`); the production port never fails: an empty `winepath` answer is `Ok("")` with the launch crate's own fixed line.
+pub trait SaveWine: Send + Sync {
+    fn wine_path<'a>(
+        &'a self,
+        app_name: &'a str,
+        path: &'a str,
+        host: &'a RunnerHost,
+    ) -> SeamFuture<'a, Result<String, ()>>;
+}
+
+/// The production [`SaveWine`]: the launch crate's `get_wine_path` over the title's own settings.
+pub struct LaunchSaveWine {
+    launch: Arc<LaunchCtx>,
+}
+
+impl LaunchSaveWine {
+    pub fn new(launch: Arc<LaunchCtx>) -> LaunchSaveWine {
+        LaunchSaveWine { launch }
+    }
+
+    /// `game.getSettings()` as the wine crate reads it.
+    fn settings(&self, app_name: &str) -> Result<GameSettingsView, ()> {
+        let settings = game_settings(&self.launch.engine, &SettingsFacts::default(), app_name);
+        serde_json::from_value(Value::Object(settings)).map_err(|_| ())
+    }
+}
+
+/// The Darwin kernel release a toolkit is checked against (`validWine` compares it to 23); `None` off macOS or when `uname`
+/// fails.
+#[cfg(target_os = "macos")]
+fn darwin_release() -> Option<String> {
+    // SAFETY: `uname` fills the zeroed struct it is given; `release` is a NUL-terminated C string.
+    let mut info: libc::utsname = unsafe { std::mem::zeroed() };
+    if unsafe { libc::uname(&mut info) } != 0 {
+        return None;
+    }
+    let release = unsafe { std::ffi::CStr::from_ptr(info.release.as_ptr()) };
+    Some(release.to_string_lossy().into_owned())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn darwin_release() -> Option<String> {
+    None
+}
+
+/// The process facts the wine builders read: the runner host's environment and, on macOS, the Darwin release.
+fn wine_host(host: &RunnerHost) -> WineHost {
+    WineHost {
+        env: EnvSnapshot::new(host.env.clone()),
+        darwin_release: darwin_release(),
+        ..WineHost::default()
+    }
+}
+
+impl SaveWine for LaunchSaveWine {
+    fn wine_path<'a>(
+        &'a self,
+        app_name: &'a str,
+        path: &'a str,
+        host: &'a RunnerHost,
+    ) -> SeamFuture<'a, Result<String, ()>> {
+        Box::pin(async move {
+            let settings = self.settings(app_name)?;
+            Ok(get_wine_path(
+                &self.launch,
+                &settings,
+                path,
+                PathVariant::Unix,
+                &wine_host(host),
+            )
+            .await)
+        })
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Variable expansion and path normalizing
+// ---------------------------------------------------------------------------------------------------------
+
+/// Expands the variables `echo` used to expand, without a shell: on Windows `%VAR%` (names compared without regard to case,
+/// an unknown one stays literal, as `cmd` left it), elsewhere `$VAR` and `${VAR}` (an unset one is `''`, as `sh` did) and a
+/// leading `~` or `~/`. Nothing else is interpreted, so `$(...)`, backticks, `;`, `&` and `|` stay literal.
+pub fn expand_path_variables(
+    path: &str,
+    windows: bool,
+    env: &BTreeMap<String, String>,
+    home: &str,
+) -> String {
+    if windows {
+        return expand_percent(path, env);
+    }
+    let expanded = expand_dollar(path, env);
+    match expanded.strip_prefix('~') {
+        Some(rest) if rest.is_empty() || rest.starts_with('/') => format!("{home}{rest}"),
+        _ => expanded,
+    }
+}
+
+/// `path.replace(/%([^%]+)%/g, (match, name) => lookup(name) ?? match)`.
+fn expand_percent(path: &str, env: &BTreeMap<String, String>) -> String {
+    let chars: Vec<char> = path.chars().collect();
+    let mut out = String::with_capacity(path.len());
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '%' {
+            let mut k = i + 1;
+            while k < chars.len() && chars[k] != '%' {
+                k += 1;
+            }
+            if k > i + 1 && k < chars.len() {
+                let name: String = chars[i + 1..k].iter().collect();
+                let wanted = name.to_uppercase();
+                match env.iter().find(|(key, _)| key.to_uppercase() == wanted) {
+                    Some((_, value)) => out.push_str(value),
+                    None => out.extend(&chars[i..=k]),
+                }
+                i = k + 1;
+                continue;
+            }
+        }
+        out.push(chars[i]);
+        i += 1;
+    }
+    out
+}
+
+fn is_ident_start(c: char) -> bool {
+    c.is_ascii_alphabetic() || c == '_'
+}
+
+fn is_ident(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_'
+}
+
+/// `path.replace(/\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))/g, (_, braced, bare) => env[braced ?? bare] ?? '')`.
+fn expand_dollar(path: &str, env: &BTreeMap<String, String>) -> String {
+    let chars: Vec<char> = path.chars().collect();
+    let mut out = String::with_capacity(path.len());
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '$' {
+            // `${NAME}`
+            if chars.get(i + 1) == Some(&'{')
+                && chars.get(i + 2).is_some_and(|c| is_ident_start(*c))
+            {
+                let mut k = i + 3;
+                while k < chars.len() && is_ident(chars[k]) {
+                    k += 1;
+                }
+                if chars.get(k) == Some(&'}') {
+                    let name: String = chars[i + 2..k].iter().collect();
+                    out.push_str(env.get(&name).map_or("", String::as_str));
+                    i = k + 1;
+                    continue;
+                }
+            }
+            // `$NAME`
+            if chars.get(i + 1).is_some_and(|c| is_ident_start(*c)) {
+                let mut k = i + 2;
+                while k < chars.len() && is_ident(chars[k]) {
+                    k += 1;
+                }
+                let name: String = chars[i + 1..k].iter().collect();
+                out.push_str(env.get(&name).map_or("", String::as_str));
+                i = k;
+                continue;
+            }
+        }
+        out.push(chars[i]);
+        i += 1;
+    }
+    out
+}
+
+fn is_sep(c: char) -> bool {
+    c == '/' || c == '\\'
+}
+
+/// Node's `normalizeString` for `path.win32`: `.` and `..` segments folded, separators `\`.
+fn normalize_segments(path: &[char], allow_above_root: bool) -> String {
+    let mut res: Vec<char> = Vec::new();
+    let mut last_segment_length: usize = 0;
+    let mut last_slash: isize = -1;
+    let mut dots: isize = 0;
+    let mut code: char = '\0';
+    let mut i: usize = 0;
+    while i <= path.len() {
+        if i < path.len() {
+            code = path[i];
+        } else if is_sep(code) {
+            break;
+        } else {
+            code = '/';
+        }
+        let idx = i as isize;
+        if is_sep(code) {
+            if last_slash == idx - 1 || dots == 1 {
+                // A doubled separator or a `.` segment: nothing.
+            } else if dots == 2 {
+                let ends_dotdot =
+                    res.len() >= 2 && res[res.len() - 1] == '.' && res[res.len() - 2] == '.';
+                if res.len() < 2 || last_segment_length != 2 || !ends_dotdot {
+                    if res.len() > 2 {
+                        match res.iter().rposition(|c| *c == '\\') {
+                            None => {
+                                res.clear();
+                                last_segment_length = 0;
+                            }
+                            Some(at) => {
+                                res.truncate(at);
+                                last_segment_length = match res.iter().rposition(|c| *c == '\\') {
+                                    None => res.len(),
+                                    Some(prev) => res.len() - 1 - prev,
+                                };
+                            }
+                        }
+                        last_slash = idx;
+                        dots = 0;
+                        i += 1;
+                        continue;
+                    } else if !res.is_empty() {
+                        res.clear();
+                        last_segment_length = 0;
+                        last_slash = idx;
+                        dots = 0;
+                        i += 1;
+                        continue;
+                    }
+                }
+                if allow_above_root {
+                    if !res.is_empty() {
+                        res.push('\\');
+                    }
+                    res.extend(['.', '.']);
+                    last_segment_length = 2;
+                }
+            } else {
+                let segment = &path[(last_slash + 1) as usize..i];
+                if !res.is_empty() {
+                    res.push('\\');
+                }
+                res.extend_from_slice(segment);
+                last_segment_length = (idx - last_slash - 1) as usize;
+            }
+            last_slash = idx;
+            dots = 0;
+        } else if code == '.' && dots != -1 {
+            dots += 1;
+        } else {
+            dots = -1;
+        }
+        i += 1;
+    }
+    res.into_iter().collect()
+}
+
+/// Node's `path.win32.normalize`.
+fn win32_normalize(path: &str) -> String {
+    let chars: Vec<char> = path.chars().collect();
+    let len = chars.len();
+    if len == 0 {
+        return ".".to_string();
+    }
+    if len == 1 {
+        return if is_sep(chars[0]) {
+            "\\".to_string()
+        } else {
+            path.to_string()
+        };
+    }
+    let mut root_end = 0usize;
+    let mut device: Option<String> = None;
+    let mut absolute = false;
+    if is_sep(chars[0]) {
+        absolute = true;
+        if is_sep(chars[1]) {
+            // A possible UNC root: `\\server\share`.
+            let mut j = 2usize;
+            let mut last = j;
+            while j < len && !is_sep(chars[j]) {
+                j += 1;
+            }
+            if j < len && j != last {
+                let first_part: String = chars[last..j].iter().collect();
+                last = j;
+                while j < len && is_sep(chars[j]) {
+                    j += 1;
+                }
+                if j < len && j != last {
+                    last = j;
+                    while j < len && !is_sep(chars[j]) {
+                        j += 1;
+                    }
+                    let share: String = chars[last..j].iter().collect();
+                    if j == len {
+                        return format!("\\\\{first_part}\\{share}\\");
+                    }
+                    if j != last {
+                        device = Some(format!("\\\\{first_part}\\{share}"));
+                        root_end = j;
+                    }
+                }
+            }
+        } else {
+            root_end = 1;
+        }
+    } else if chars[0].is_ascii_alphabetic() && chars[1] == ':' {
+        device = Some(chars[..2].iter().collect());
+        root_end = 2;
+        if len > 2 && is_sep(chars[2]) {
+            absolute = true;
+            root_end = 3;
+        }
+    }
+    let mut tail = if root_end < len {
+        normalize_segments(&chars[root_end..], !absolute)
+    } else {
+        String::new()
+    };
+    if tail.is_empty() && !absolute {
+        tail = ".".to_string();
+    }
+    if !tail.is_empty() && is_sep(chars[len - 1]) {
+        tail.push('\\');
+    }
+    match device {
+        None if absolute => format!("\\{tail}"),
+        None => tail,
+        Some(device) if absolute => format!("{device}\\{tail}"),
+        Some(device) => format!("{device}{tail}"),
+    }
+}
+
+/// `path.normalize` for the host's path style.
+fn normalize(path: &str, windows_paths: bool) -> String {
+    if windows_paths {
+        win32_normalize(path)
+    } else {
+        gamelib_engine::jsutil::path_join(&[path])
+    }
+}
+
+/// The real path of one that exists, without the Windows verbatim prefix (`realpathSync`). `Err` is a path that exists but
+/// whose real path could not be read.
+fn real_path(path: &str) -> Result<String, ()> {
+    let real = std::fs::canonicalize(path).map_err(|_| ())?;
+    Ok(gamelib_safety::safe_path::strip_verbatim_prefix(
+        &real.to_string_lossy(),
+    ))
+}
+
+/// `getShellPath` then the realpath of an existing path (`save_sync.ts` 175-190): the expansion, a trim, a normalize.
+fn native_path(
+    ctx: &GogCtx,
+    app_name: &str,
+    text: &str,
+    host: &RunnerHost,
+    ports: &SavePorts,
+) -> String {
+    let home = ctx
+        .launch
+        .engine
+        .paths
+        .user_home
+        .to_string_lossy()
+        .into_owned();
+    let expanded = expand_path_variables(text, ports.flavor.windows, &host.env, &home);
+    let mut absolute = normalize(js::trim(&expanded), ports.flavor.windows_paths);
+    if Path::new(&absolute).exists() {
+        match real_path(&absolute) {
+            Ok(real) => absolute = real,
+            Err(()) => log(
+                ctx,
+                Prefix::Gog,
+                Level::Warning,
+                &format!("Failed to run `realpath` on \"{absolute}\" ({app_name})"),
+            ),
+        }
+    }
+    absolute
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The save locations
+// ---------------------------------------------------------------------------------------------------------
+
+/// What a `<?NAME?>` variable resolves to.
+enum Variable {
+    /// Not one of the seven GOG names.
+    Unknown,
+    /// A known name whose folder could not be resolved (the native Windows Documents).
+    Unresolved,
+    Value(String),
+}
+
+/// `gogVariableMap[name]`.
+fn variable(name: &str, install_path: &str, native: bool, documents: Option<&str>) -> Variable {
+    let text = |value: &str| Variable::Value(value.to_string());
+    match name {
+        "INSTALL" => text(install_path),
+        "SAVED_GAMES" => text("%USERPROFILE%/Saved Games"),
+        "APPLICATION_DATA_LOCAL" => text("%LOCALAPPDATA%"),
+        "APPLICATION_DATA_LOCAL_LOW" => text("%APPDATA%\\..\\LocalLow"),
+        "APPLICATION_DATA_ROAMING" => text("%APPDATA%"),
+        "APPLICATION_SUPPORT" => text("$HOME/Library/Application Support"),
+        "DOCUMENTS" if !native => text("%USERPROFILE%\\Documents"),
+        "DOCUMENTS" => documents.map_or(Variable::Unresolved, text),
+        _ => Variable::Unknown,
+    }
+}
+
+/// `text.matchAll(/<\?(\w+)\?>/g)`: each match's text and variable name, in order (`\w` is the ASCII word class).
+fn variables_of(text: &str) -> Vec<(String, String)> {
+    let chars: Vec<char> = text.chars().collect();
+    let mut found = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '<' && chars.get(i + 1) == Some(&'?') {
+            let mut k = i + 2;
+            while k < chars.len() && is_ident(chars[k]) {
+                k += 1;
+            }
+            if k > i + 2 && chars.get(k) == Some(&'?') && chars.get(k + 1) == Some(&'>') {
+                found.push((
+                    chars[i..k + 2].iter().collect(),
+                    chars[i + 2..k].iter().collect(),
+                ));
+                i = k + 2;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    found
+}
+
+/// The save locations remote config lists, as a list of [`SaveLocation`]s. `None` is a list that is not one (an entry that
+/// is not a name and a location): the TS threw there.
+fn locations_of(list: &Json) -> Option<Vec<SaveLocation>> {
+    list.as_array()?
+        .iter()
+        .map(|entry| {
+            Some(SaveLocation {
+                name: entry.get("name")?.as_str()?.to_string(),
+                location: entry.get("location")?.as_str()?.to_string(),
+            })
+        })
+        .collect()
+}
+
+/// `getDefaultGogSavePaths(deps, appName, alreadyDefinedGogSaves)`. `Err` is where the TS rejected: a remote config whose
+/// locations are not a list of names and paths (the op's fixed text).
+pub async fn default_gog_save_paths(
+    ctx: &GogCtx,
+    host: &RunnerHost,
+    app_name: &str,
+    already_defined: &[SaveLocation],
+    ports: &SavePorts,
+) -> Result<Vec<SaveLocation>, String> {
+    let game = game_info_or_stub(ctx, app_name);
+    let install = game
+        .get("install")
+        .cloned()
+        .unwrap_or_else(|| Json::Obj(Default::default()));
+    let remote = get_save_sync_location(ctx, app_name, &install).await;
+    let install_path = install
+        .get("install_path")
+        .and_then(Json::as_str)
+        .map(str::to_string);
+    let (Some(remote), Some(install_path)) = (
+        remote.as_ref(),
+        install_path.as_deref().filter(|p| !p.is_empty()),
+    ) else {
+        log(
+            ctx,
+            Prefix::General,
+            Level::Error,
+            &missing_line(remote.as_ref(), install_path.as_deref()),
+        );
+        return Ok(Vec::new());
+    };
+    let mut locations = locations_of(remote).ok_or_else(|| FAILED.to_string())?;
+
+    let native = is_native(ctx, app_name);
+    let documents = ports.documents.as_deref();
+    let mut resolved: Vec<SaveLocation> = Vec::new();
+    for location in locations.drain(..) {
+        // If a location with the same name already has a path set, skip doing all this work.
+        if let Some(kept) = already_defined
+            .iter()
+            .find(|defined| defined.name == location.name)
+            .filter(|defined| !defined.location.is_empty())
+        {
+            resolved.push(kept.clone());
+            continue;
+        }
+        let matches = variables_of(&location.location);
+        // A known variable whose folder could not be resolved leaves the location out.
+        if let Some((_, unresolved)) = matches.iter().find(|(_, name)| {
+            matches!(
+                variable(name, install_path, native, documents),
+                Variable::Unresolved
+            )
+        }) {
+            log(
+                ctx,
+                Prefix::Gog,
+                Level::Warning,
+                &format!(
+                    "Leaving out save location \"{}\": the Windows Documents folder (<?{unresolved}?>) could not be read from the registry (User Shell Folders \"Personal\"), so it was not guessed",
+                    location.name
+                ),
+            );
+            continue;
+        }
+        let mut without_variables = location.location.clone();
+        for (matched, name) in &matches {
+            let value = match variable(name, install_path, native, documents) {
+                Variable::Value(value) => Some(value),
+                _ => None,
+            };
+            if value.as_deref().map_or(true, str::is_empty) {
+                log(
+                    ctx,
+                    Prefix::Gog,
+                    Level::Warning,
+                    &format!(
+                        "Unknown save path variable: {name}, inserting variable itself into save path. User will have to manually correct the path"
+                    ),
+                );
+            }
+            without_variables =
+                without_variables.replacen(matched.as_str(), value.as_deref().unwrap_or(name), 1);
+        }
+        // Path now contains no more GOG-defined variables, but might still contain Windows (%NAME%) or Unix ($NAME) ones.
+        if !native {
+            return Err(FAILED.to_string());
+        }
+        resolved.push(SaveLocation {
+            name: location.name.clone(),
+            location: native_path(ctx, app_name, &without_variables, host, ports),
+        });
+    }
+    Ok(resolved)
+}
+
+/// The error line of a title with no remote save locations or no install folder (the TS `logError` of its two values).
+fn missing_line(remote: Option<&Json>, install_path: Option<&str>) -> String {
+    let locations = remote.map_or_else(
+        || "undefined".to_string(),
+        |list| String::from_utf8_lossy(&to_compact_bytes(list)).into_owned(),
+    );
+    format!(
+        "gog_save_location/install_path undefined. gog_save_location =  {locations} install_path =  {}",
+        install_path.unwrap_or("undefined")
+    )
+}
