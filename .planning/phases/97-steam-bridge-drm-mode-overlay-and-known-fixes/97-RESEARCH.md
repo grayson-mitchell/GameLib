@@ -532,29 +532,39 @@ Binding on every plan [CITED: `bridge-steam-drm.md` Requirements; CONTEXT carrie
 - **Abnormal-exit notice:** a game seen and then gone within 30 s of start (`OVERLAY_ABNORMAL_EXIT_WINDOW_MS = 30_000`), non-zero or unknown wrapper code, with a 3 s wrapper grace (`OVERLAY_EXIT_GRACE_MS = 3000`); text pointer to Run > Steam overlay; never retries, never changes settings.
 - **Out of reach:** non-GPU 2D titles (SDL 1.2 windib/GDI) never attach (Valve's renderer hooks only GPU presents); not a regression.
 
-## Open Questions
+## Open Questions (RESOLVED)
+
+All questions were resolved at plan time on 2026-12-13. The answers are recorded in `97-CONTEXT.md` (Planning-time decisions, D-13 to D-16) and in the ROADMAP 97-family sections.
 
 1. **Where does the pre-launch update gate run? (BLOCKING for the head plan)**
+   - **RESOLVED (D-14):** Option A. The gate stays a TS pre-step in the 98 router, its rows are re-dated to 93, and ROADMAP SC4 is amended (it now sits in 97.3 SC4).
    - What we know: the gate needs (a) queue facts only the TS queue holds and (b) a queue add on "Update now"; Rust never calls TS; Phase 93 (download manager) is not planned; Rust's `steaminstall_update_prompt_plan/answer` already decide, TS only shows the dialog and queues. The dedupe of in-flight native installs is also TS state.
    - What's unclear: whether the operator accepts a TS step in front of Play.
    - Options: **(A, recommended)** keep the gate as a TS pre-step in the 98 router, called only when `steamlaunch_launch_route` answers a bridge route, then `steamlaunch_play`; re-date `gateBridgeLaunchOnUpdate`, `steaminstallUpdatePromptPlan/Answer` and their parsers to 93 (the queue's phase) and amend SC4's "all remaining bridge TypeScript" the way D-964-02 did. **(B)** Rust runs the dialog (Rust `dialogs` exists) and sends a one-way frame `steamBridgeQueueUpdate` for the add, and treats the queue facts as unknown (never blocks on missing facts); this is a new sidecar handler that 93 then replaces, and it silently drops the "already queued/running" guard. **(C)** ship the head with the gate answering "launch" (a silent behaviour loss; not recommended).
    - Recommendation: **A**, operator confirms before `/gsd-plan-phase`.
 
 2. **What replaces `runBridgeDrmPrefetch` and `liveLaunchPhase` for the 98 drivers?**
+   - **RESOLVED (D-15):** a dedicated `steambridge_drm_prefetch` op, plus the three-line driver edits. `liveLaunchPhase` callers call `steambridgeSessionPhase` directly. This is owned by 97.1 (97.1 SC3).
    - What we know: both drivers call `runBridgeDrmPrefetch` after Rust's install/update answer `drmPrefetch`; `bridgeMaintenanceDriver.ts` and `steamEngineDeps.ts` call `liveLaunchPhase`; the drivers stay 98 (D-964-01, D-03).
    - Recommendation: a dedicated Rust op `steambridge_drm_prefetch` (smaller blast radius than folding the download into `steambridge_install`/`_update` and re-recording `install_flow`/`update_flow`), and a three-line edit in each driver to call its shim (progress frames `drm-setup` come from Rust). `liveLaunchPhase` has no logic of its own, so the drivers call `steambridgeSessionPhase` directly (the shim row stays 98). The planner records both edits as carry-forward tasks in the receiving PLAN.md (token-economy rule).
 
 3. **SC4 wording versus D-03.** STATE already records that SC4 "excludes the router-layer drivers dated 98" [VERIFIED: STATE.md 96.4-11 decision line]. Also note the **ROADMAP Phase 98 success criteria never name the Steam router or the drivers** (`steamRouter.ts`, `bridgeInstallDriver.ts`, `bridgeMaintenanceDriver.ts`, `installFlight.ts`, `bottleInstallRoute.ts`, the session-shim holders): nobody is currently tasked with deleting them. Flag for the ROADMAP owner; not a 97 task.
+   - **RESOLVED (D-14, ROADMAP):** SC4 moved to 97.3 SC4 and was amended. It excludes the update-gate rows re-dated to 93 and the router-layer rows dated 98. That Phase 98's criteria never name the Steam router and drivers stays a ROADMAP-owner note, not a 97 task.
 
 4. **`FailedThisSession` and `fallbackAvailable`.** The 96.3 UAT decision (2026-12-12) was "a notice that offers the bottle (the user chooses), not an automatic reroute"; D-12 (2026-12-13, later, locked) says "retries the bridge and shows the bridge's own failure notice". Both agree nothing goes to bottled Steam silently. Recommendation: follow D-12, keep `steamBridgeSetupRequired` `fallbackAvailable: true` for `bridge-launch-failed` and `win64-no-shim` so the user may still choose the bottle (the existing "Try the bridge anyway" / fallback UI), and have the plan state it in one line. Confirm in the plan, not as a blocker.
+   - **RESOLVED (accepted default, CONTEXT planning-time decisions):** follow D-12 and keep `fallbackAvailable: true` for `bridge-launch-failed` and `win64-no-shim`. This is stated in 97-08.
 
 5. **D-10(b), which to pick: drop the stale `knownBadReason` or show the notice.** Recommendation: **drop it** on the user-forced-bridge row. Why: `knownBadReason` is non-null only on rows after row 4, and row 4 returns first unless `user_route == Bridge`; row 6 (`UserForcedBridge`; row 5 `Win64NoShim` also carries it, and D-12 changes that row anyway) is the row that carries it for a CEG title, with `notice_required: false` (`route.rs:552, 587-594`) [VERIFIED]. The UI shows the known-bad line only when `payload.knownBadReason !== null && payload.reason !== 'known-bad'` (`SteamBridgeRouteNotice.ts:134`), so on a forced bridge a stale reason produces a "this will not work" line next to a notice the player already dismissed. The player explicitly chose; nagging again contradicts D-51-11 ("honoured"). The launch still logs "the user forced the bridge -- continuing" for CEG (`persistBridgeDrmSignal`), so the evidence trail stays. Re-record `route--row4-ceg-user-forced-bridge-falls-to-row6` as a delta.
+   - **RESOLVED (D-16):** drop it. The re-recording is a documented delta in 97-04.
 
 6. **Where the per-app runner state lives in Rust.** TS keeps `DrmBridgeRunners` (an in-memory map `appId -> {kind: 'drm'|'overlay', runner}`) read by `getBridgeBottleSettings`. Recommendation: a field on the head's context (a `RunnerRegistry` beside `Registry`), cleared when the session ends, not in the session record (a TCP launch swaps a stale DRM runner out before the session begins, `hadDrmRunner` logic). Plan-time decision for the head plan.
+   - **RESOLVED (accepted default):** a `RunnerRegistry` on the head context, in 97-09.
 
 7. **Does the census move to Rust now?** Recommendation: **yes**, move the DRM trace grammar and anchor parser to `drm/trace.rs` (the Rust session becomes both the writer of `[bridge-drm]` and `bridge drm [<appid>]:` lines and, through a `gamelib-steambridge-cli drm_evidence` op, their only reader), re-point `meta/bridgeCensus.ts` (it already shells out to the steambridge CLI for coverage), and delete `drmTrace.ts` in 97.3. A TS copy kept "only for the census" would be the one remaining 97 file with no owner in 98/99. Cost: one CLI op and a `drm_log_contract.rs` test.
+   - **RESOLVED (accepted default):** yes. The `drm_evidence` CLI op is in 97.1, and `drmTrace.ts` is deleted in 97.3.
 
 8. **DRM Valve unzip.** Assumption A5: `unzip_entry_named` handles the `bins_win64.zip.<sha1>` layout and the three hostile fixtures; if it cannot refuse a symlink entry, spawn `/usr/bin/unzip` through `gamelib-proc` (Helper) as D-09 permits.
+   - **RESOLVED (deferred to 97.1):** the A5 check, with the `/usr/bin/unzip` fallback through `gamelib-proc` (Helper) permitted by D-09, belongs to 97.1's Valve-client plan. No 97 plan depends on it.
 
 ## Assumptions Log
 
