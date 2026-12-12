@@ -919,9 +919,9 @@ describe('singleFlightPortComplete', () => {
  * it, and the golden and its Rust replay (`gamelib-launch/tests/golden_window_raise.rs`) stay on purpose: they are what the
  * Rust raise is held to.
  *
- * `windowsExeNameFromCommand`, which the Steam bottle monitor still calls, is not deleted: it moved to `launchrust/raise.ts` as a
- * scheduled twin (`deletedBy: 96.4`) pinned by the golden's name vectors in `raise.shims.test.ts`, and the `WineWindowRaiser` type
- * comes from the same file everywhere.
+ * `windowsExeNameFromCommand`, which the Steam bottle monitor called, moved to `launchrust/raise.ts` as a scheduled twin; it had no
+ * caller left once the monitor was deleted (96.3-16) and 96.4-03 deleted it (the Rust `windows_exe_name_from_command` and the
+ * golden's name vectors are the contract). The `WineWindowRaiser` type comes from `raise.ts` everywhere.
  *
  * `forbiddenIdentifiers` is `createWineWindowRaiser`, checked with `git grep -w` on 2026-11-28: only the deleted files and
  * `testAbortRegistry.ts` (rewritten here as a recording fake) named it. `WindowRaiseDeps` is not listed: `launchrust/raise.ts`
@@ -1196,9 +1196,10 @@ const LAUNCH_GLUE: readonly GlueRow[] = [
   {
     file: 'src/backend/launchrust/raise.ts',
     exports: ['createRustWindowRaiser'],
-    deletedBy: 96.4,
+    // 96.4-03 (D-03): 96.4 -> 98, with its schedule row. The importer pass finds sidecar/bootstrap.ts only.
+    deletedBy: 98,
     reason:
-      'The boot window raiser the bottle monitor, the bottled-Steam launch and the common launch call through services.windowRaiser; they move with the bottle lifecycle in 96.'
+      'The boot window raiser that sidecar/bootstrap.ts builds; the bottle monitor and the bottled-Steam launch that called it through services.windowRaiser are gone (96.3-16), so it leaves with the sidecar boot in 98.'
   },
   {
     file: 'src/backend/launchAdapters.ts',
@@ -1349,11 +1350,12 @@ describe('launchSurvivors', () => {
   const shimRows = SCHEDULE.filter((r) => shimFiles.includes(r.file))
   const glueExports = flattenGlue(LAUNCH_GLUE)
 
-  it('anti-vacuity: 12 shim files are read, 48 rows are scheduled in them, and the glue table names 17 exports in 7 files', () => {
+  it('anti-vacuity: 12 shim files are read, 47 rows are scheduled in them, and the glue table names 17 exports in 7 files', () => {
     // 11 files under launchrust/ plus enginewine/launch.ts; 51 schedule rows in them and 18 glue exports, measured on 2026-11-28.
     // 90.2-25: 48 rows and 17 glue exports (launchFlightBegin, launchFlightWait and createRustLaunchFlights are deleted).
     assertAtOrAboveFloor('launch shim files', shimFiles.length, 12)
-    assertAtOrAboveFloor('launch shim schedule rows', shimRows.length, 48)
+    // 96.4-03: 47 rows (`raiseWineWindow` and `windowsExeNameFromCommand` are deleted; `createRustWindowRaiser` is re-dated to 98).
+    assertAtOrAboveFloor('launch shim schedule rows', shimRows.length, 47)
     assertAtOrAboveFloor('launch glue exports', glueExports.length, 17)
     assertAtOrAboveFloor(
       'launch glue files',

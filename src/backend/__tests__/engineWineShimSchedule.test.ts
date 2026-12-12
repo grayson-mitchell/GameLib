@@ -1303,37 +1303,19 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: FLIGHTS_SHIM_IMPORTERS,
     deletedBy: 97
   },
-  // 88.3-13 (D-19, D-21): the Wine window raiser. `raiseWineWindow` is the one typed `RUST_LAUNCH_WINDOW_RAISE` call; its glue,
-  // `createRustWindowRaiser`, is the raiser the boot's 'abort-registry' step builds (`bootstrap.ts`) and the bottle monitor, the
-  // bottled-Steam launch and the common launch call through `services.windowRaiser`. `services/types.ts` imports the interface.
-  // The glue is a twin of the TS raiser's call shape (`raise(deps, opts)`, never rejects), pinned by `raise.shims.test.ts`. Their last
-  // callers move with the bottle lifecycle in Phase 96, which deletes both.
-  {
-    name: 'raiseWineWindow',
-    file: 'src/backend/launchrust/raise.ts',
-    shape: 'shim',
-    channel: 'RUST_LAUNCH_WINDOW_RAISE',
-    callers: RAISE_SHIM_IMPORTERS,
-    deletedBy: 96.4
-  },
+  // 88.3-13 (D-19, D-21): the Wine window raiser. `createRustWindowRaiser` is the raiser the boot's 'abort-registry' step builds
+  // (`bootstrap.ts`); `services/types.ts` imports the interface. The glue is a twin of the TS raiser's call shape (`raise(deps, opts)`,
+  // never rejects), pinned by `raise.shims.test.ts`.
+  // 96.4-03 (D-03, D-964-01): 96.4 -> 98; the importer pass finds sidecar/bootstrap.ts only. 96.4-03 also deleted `raiseWineWindow`
+  // (inlined into the raiser) and `windowsExeNameFromCommand` (no caller; its Rust twin and the golden are the contract).
   {
     name: 'createRustWindowRaiser',
     file: 'src/backend/launchrust/raise.ts',
     shape: 'twin',
     vectors: 'src/backend/launchrust/__tests__/raise.shims.test.ts',
     callers: RAISE_SHIM_IMPORTERS,
-    deletedBy: 96.4
-  },
-  // 88.3-20 (D-24): `windowsExeNameFromCommand`, moved here unchanged from the deleted `utils/wineWindowRaise.ts`. The Steam bottle
-  // monitor calls it inline to name a bottle's Windows process, so it cannot be an async shim; `raise.shims.test.ts` replays the
-  // name vectors of `golden/window_raise` against it. It leaves with the bottle lifecycle in Phase 96.
-  {
-    name: 'windowsExeNameFromCommand',
-    file: 'src/backend/launchrust/raise.ts',
-    shape: 'twin',
-    vectors: 'src/backend/launchrust/__tests__/raise.shims.test.ts',
-    callers: RAISE_SHIM_IMPORTERS,
-    deletedBy: 96.4
+    // Its last caller is the sidecar boot (`sidecar/bootstrap.ts`), which phase 98 cuts over.
+    deletedBy: 98
   },
   // 88-13 (87 D-24): the synchronous known-fix twins, for callers 88 cannot make async. The launcher's `installFixes`
   // and `getKnownFixesEnvVariables` read the tier-1 fix inline until 88.1-17 deleted them; the Steam bridge keeps its own

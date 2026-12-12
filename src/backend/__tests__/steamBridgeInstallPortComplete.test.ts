@@ -474,7 +474,13 @@ const FORBIDDEN: readonly Forbidden[] = [
   { name: 'recordGameRunning', re: /\brecordGameRunning\b/ },
   { name: 'recordGameStopped', re: /\brecordGameStopped\b/ },
   { name: 'markGameRunning', re: /\bmarkGameRunning\b/ },
-  { name: 'markGameStopped', re: /\bmarkGameStopped\b/ }
+  { name: 'markGameStopped', re: /\bmarkGameStopped\b/ },
+  // 96.4-03 (D-964-01): the raise twin. `raiseWineWindow` and `WindowRaiseRequest` were inlined into `createRustWindowRaiser` (the
+  // one call, its caller sidecar/bootstrap.ts); `windowsExeNameFromCommand` had no caller (the Rust twin and the golden are the
+  // contract). Word-bounded; no other local thing carries these names.
+  { name: 'raiseWineWindow', re: /\braiseWineWindow\b/ },
+  { name: 'WindowRaiseRequest', re: /\bWindowRaiseRequest\b/ },
+  { name: 'windowsExeNameFromCommand', re: /\bwindowsExeNameFromCommand\b/ }
 ]
 
 const KEPT = [
