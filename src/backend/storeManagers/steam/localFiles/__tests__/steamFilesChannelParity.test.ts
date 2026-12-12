@@ -34,6 +34,9 @@ function extractConst(source: string, name: string): string[] {
 
 const OPS = extractConst(libRs, 'OPS')
 const CLI_ONLY = extractConst(libRs, 'CLI_ONLY_OPS')
+// 96.4-06: ops whose rustInvoke channel was retired because no TS sender was left; the op stays in OPS for Rust's own
+// in-process callers (the same shape as the steambridge and steaminstall ops-equality tests).
+const RETIRED_CHANNEL_OPS = ['steamfiles_read_loginusers_offline_mode']
 
 describe('steamfiles channel parity (P75-F)', () => {
   it('anti-vacuity: OPS extraction found the ops', () => {
@@ -41,9 +44,20 @@ describe('steamfiles channel parity (P75-F)', () => {
     expect(CLI_ONLY.length).toBeGreaterThanOrEqual(1)
   })
 
-  it('channels equal OPS minus CLI_ONLY_OPS', () => {
-    const expected = OPS.filter((o) => !CLI_ONLY.includes(o)).sort()
+  it('channels equal OPS minus CLI_ONLY_OPS minus the retired-channel ops', () => {
+    const expected = OPS.filter(
+      (o) => !CLI_ONLY.includes(o) && !RETIRED_CHANNEL_OPS.includes(o)
+    ).sort()
     expect([...RUST_STEAMFILES_CHANNELS].sort()).toEqual(expected)
+  })
+
+  it('a retired-channel op stays a crate op and has no channel', () => {
+    for (const op of RETIRED_CHANNEL_OPS) {
+      expect(OPS).toContain(op)
+      expect((RUST_STEAMFILES_CHANNELS as readonly string[]).includes(op)).toBe(
+        false
+      )
+    }
   })
 
   it('every shell steamfiles arm validates via its generated Args then passes straight to gamelib_steamfiles::dispatch', () => {
