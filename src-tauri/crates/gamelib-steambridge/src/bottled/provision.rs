@@ -337,6 +337,8 @@ async fn run(
 
     // (3) Idempotent short-circuit: the bottle is FULLY ready (conf and steam.exe).
     if ready {
+        // A literal: no path, setting, bottle name or engine location (T-28-04). Positive evidence for UAT item 13.
+        log::info!("Steam bottled: setup: already provisioned, nothing installed");
         return ProvisionAnswer::done();
     }
 
@@ -420,8 +422,9 @@ async fn run(
         wine_log: None,
         forward_shim_trace: false,
         pid_sink: record_nothing,
-        // The installer is what the user is clicking through, and it starts the client that stays: it must outlive GameLib
-        // the way a bottled Play's launcher does (PD-02, provisional until 96.4's OD-D quit observation).
+        // The installer is what the user is clicking through, and it starts the Windows Steam client that stays, so it is
+        // a Game spawn and outlives GameLib. That is its own reason and independent of PD-02, which was decided
+        // separately for the Play launcher (96.4-02, `launch.rs`); a Play launcher flip would not move this value.
         spawn_class: WineSpawnClass::Game,
     };
     match session.wine.spawn(spec) {
@@ -973,6 +976,35 @@ mod tests {
         assert_eq!(
             rig.journal.lines()[3..],
             ["row bottleName", "row wineCrossoverBottle"]
+        );
+    }
+
+    #[test]
+    fn a_setup_on_a_ready_bottle_logs_already_provisioned_once_and_starts_nothing() {
+        use crate::helper::test_ports::{capture_logs, captured_here, clear_captured_here};
+        capture_logs();
+        let rig = rig(cx_global(), Vec::new(), false);
+        let dir = gamelib_steaminstall::bridge_facts::bottle_dir(rig.home.path(), "GameLibSteam");
+        fs::create_dir_all(dir.join("drive_c/Program Files (x86)/Steam")).unwrap();
+        fs::write(dir.join("cxbottle.conf"), "[Bottle]\n").unwrap();
+        fs::write(
+            dir.join("drive_c/Program Files (x86)/Steam/steam.exe"),
+            "MZ",
+        )
+        .unwrap();
+        // `block_on` is a current-thread runtime, so the setup logs on this thread and only its own lines are seen.
+        clear_captured_here();
+        assert_eq!(run_setup(&rig, args(None, None)), ProvisionAnswer::done());
+        assert!(locked(&rig.wine.specs).is_empty(), "nothing was spawned");
+        let logged = captured_here();
+        assert_eq!(
+            logged
+                .iter()
+                .filter(|l| l.as_str()
+                    == "Steam bottled: setup: already provisioned, nothing installed")
+                .count(),
+            1,
+            "{logged:?}"
         );
     }
 

@@ -644,6 +644,13 @@ static CAPTURE: Capture = Capture;
 static CAPTURED: Mutex<Vec<(log::Level, String)>> = Mutex::new(Vec::new());
 static INSTALL: Once = Once::new();
 
+thread_local! {
+    /// The lines this thread logged since `clear_captured_here`. The global `CAPTURED` is shared by parallel tests, so a
+    /// test that counts a literal line (one every test of a kind writes) reads this view instead. A test whose code
+    /// logs on the test's own thread (a current-thread runtime) sees exactly its own lines.
+    static CAPTURED_HERE: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
 impl log::Log for Capture {
     fn enabled(&self, _: &log::Metadata<'_>) -> bool {
         true
@@ -651,6 +658,7 @@ impl log::Log for Capture {
 
     fn log(&self, record: &log::Record<'_>) {
         locked(&CAPTURED).push((record.level(), record.args().to_string()));
+        CAPTURED_HERE.with(|here| here.borrow_mut().push(record.args().to_string()));
     }
 
     fn flush(&self) {}
@@ -662,6 +670,16 @@ pub fn capture_logs() {
         let _ = log::set_logger(&CAPTURE);
         log::set_max_level(log::LevelFilter::Trace);
     });
+}
+
+/// Forgets the lines this thread logged so far (see `CAPTURED_HERE`).
+pub fn clear_captured_here() {
+    CAPTURED_HERE.with(|here| here.borrow_mut().clear());
+}
+
+/// The lines this thread logged since `clear_captured_here`, in order.
+pub fn captured_here() -> Vec<String> {
+    CAPTURED_HERE.with(|here| here.borrow().clone())
 }
 
 /// Every log line captured so far, with its level.
