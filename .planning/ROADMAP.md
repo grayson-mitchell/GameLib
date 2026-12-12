@@ -1791,7 +1791,7 @@ Plans:
   2. Discord rich presence is absent by the recorded operator decision, not by accident: a gate test fails if a Discord client or toggle returns (D-08)
   3. `92.2-HUMAN-UAT.md` (the one operator gate, D-02) is written before any 92 code
 
-**Plans:** 18/26 plans executed (planned 2026-12-11, 14 waves into 15 after the 92-24/92-26 split; chunked, `92-PLAN-OUTLINE.md`; handoff to 92.1/92.2 is written by 92-25)
+**Plans:** 19/26 plans executed (planned 2026-12-11, 14 waves into 15 after the 92-24/92-26 split; chunked, `92-PLAN-OUTLINE.md`; handoff to 92.1/92.2 is written by 92-25)
 
 Plans:
 - [x] 92-01-PLAN.md (the 92.2 gate contract, written before any 92 code)
@@ -1812,6 +1812,7 @@ Plans:
 - [x] 92-16-PLAN.md (Rust GOG Windows elevation, setup and redistributables: one shared PowerShell escaper, UTF-16-bounded `-EncodedCommand` batches, the notice lead and retry question ending on shutdown, `golden/elevation` at 349 vectors and every `setup--`/`redist--` case replayed; ops `gog_setup` and `gog_redist_queue_element`)
 - [x] 92-17-PLAN.md (Rust GOG sign-in and sign-out: `gog_login` over stub `gogdl auth --code` with the `gogSignInChanged` frame, `gog_logout` in the TS order under a shutdown registrant with the macOS cookie wipe, `golden/auth` replayed whole at 49 cases; five named deltas)
 - [x] 92-18-PLAN.md (Rust GOG library core: the single-flight refresh (one flight, at most three passes, a clear generation read through a host barrier, one batch write), the installed overlay computed at every read, frame and push, and `mirror.rs` as the one commit point for the 92.1 mirror; `golden/library` replayed at 32 cases; four named deltas, D-09 last)
+- [x] 92-19-PLAN.md (Rust GOG library reads: `gog_install_info` runs `gogdl info` once and caches it under a key that no longer holds the branch password, builds and the private branch password as a `Secret`, update checks, the pinned flag, the offline-installer check at the head of `load_local` and the gogdl manifest restore 92-20's boot reuses; `golden/library` replayed at 47 more cases; four named deltas)
 - [ ] 92-02..92-26 (see `92-PLAN-OUTLINE.md`; 92-24 launch and 92-26 hooks are the split of the original 92-24; 92-25 closes the phase)
 
 ### Phase 92.1: GOG cut-over and TS deletion (INSERTED)
