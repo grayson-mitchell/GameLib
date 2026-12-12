@@ -211,9 +211,12 @@ impl Drop for LockGuard {
     }
 }
 
-/// Whether a drain holds the queue right now (`playtimeSyncQueue.has('lock')`).
+/// Whether a drain holds the queue right now. Delta `gog-playtime-lock-expires`: the TS asked `playtimeSyncQueue.has('lock')`, which
+/// has no expiry check (the `CacheStore` only expires a key inside `get()`), so a `lock` left by a sync that died stayed for
+/// good and the queue was never drained again; here the lock is a cache entry with the cache's own lifespan (360 minutes) and
+/// an older one no longer blocks.
 fn lock_held(queue: &CacheView) -> bool {
-    queue.has("lock")
+    queue.get_opt("lock").is_some()
 }
 
 /// The queue of a user as the drain reads it.
@@ -289,7 +292,8 @@ pub fn clear_stranded_lock(ctx: &GogCtx) {
     let Some(queue) = queue_cache(ctx) else {
         return;
     };
-    if !lock_held(&queue) {
+    // Whatever its age: a boot has no sync in flight, so any lock is stranded.
+    if !queue.has("lock") {
         return;
     }
     if queue.delete("lock").is_err() {

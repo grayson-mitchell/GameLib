@@ -75,7 +75,10 @@ const ACHIEVEMENTS_FILE: &str = "store_cache/gog_achievements.json";
 const PENDING_DELTAS: &[(&str, &str)] = &[("presence--set--failure-network", "log")];
 
 /// The deltas `golden/presence_playtime/deltas.json` names; the file holds exactly these.
-const DELTAS: &[&str] = &["gog-playtime-drain-offline-skips-post"];
+const DELTAS: &[&str] = &[
+    "gog-playtime-drain-offline-skips-post",
+    "gog-playtime-lock-expires",
+];
 
 /// The two cases of delta `gog-playtime-drain-offline-skips-post`: Rust posts nothing for a session it finds offline.
 const OFFLINE_SKIPS_POST: &[&str] = &[
@@ -310,6 +313,7 @@ struct Rig {
     recorder: Arc<Recorder>,
     replay: Arc<Replay>,
     runner: Arc<Script>,
+    clock: Arc<FixedClock>,
     roots: Roots,
     user_data: PathBuf,
     app_folder: PathBuf,
@@ -461,6 +465,7 @@ fn build_rig(name: &str, case: &Value, ordered: &Json) -> Result<Rig, String> {
         trace: trace.clone(),
     });
     let clock = Arc::new(FixedClock::new(CLOCK_START));
+    let rig_clock = clock.clone();
     let shutdown = Shutdown::new();
     let online = seed["online"] != false;
     let replies: VecDeque<i64> = case["reply"]
@@ -544,6 +549,7 @@ fn build_rig(name: &str, case: &Value, ordered: &Json) -> Result<Rig, String> {
         recorder,
         replay,
         runner,
+        clock: rig_clock,
         roots,
         user_data,
         app_folder: app,
@@ -1296,4 +1302,89 @@ async fn a_one_field_edit_fails_naming_the_case_and_the_field() {
         ["time"] = json!(6);
     let error = replay_case(name, &edited).await.unwrap_err();
     assert!(error.contains(name) && error.contains("stores"), "{error}");
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The deltas no recording shows
+// ---------------------------------------------------------------------------------------------------------
+
+/// The minutes a cache entry lives (`gog_playtime_sync_queue`, the default of `CacheStore`).
+const LIFESPAN_MIN: u64 = 360;
+
+/// A drain case of one queued session, one 201 exchange and (when `lock`) a lock, built from `playtime--drain--all-posted`
+/// and `playtime--drain--lock-held`.
+fn one_session_case(lock: bool) -> Value {
+    let cases = golden_cases(FAMILY);
+    let posted = cases
+        .iter()
+        .find(|(n, _)| n == "playtime--drain--all-posted")
+        .map(|(_, c)| c.clone())
+        .unwrap();
+    let mut case = posted;
+    let first = case["input"]["queue"][0].clone();
+    case["input"]["queue"] = json!([first]);
+    case["input"]["lock"] = json!(lock);
+    let exchange = case["http"][0].clone();
+    case["http"] = json!([exchange]);
+    case
+}
+
+fn rig_of(case: &Value) -> Rig {
+    build_rig("unit", case, &Json::from(case.clone())).unwrap()
+}
+
+/// Moves time on by `minutes` and gives the session back its queue and the sign-in its credentials, as a run that has gone on
+/// for that long would have: only the entry under test is as old as the clock says.
+fn age(rig: &Rig, minutes: u64, case: &Value, requeue: bool) {
+    rig.clock.advance(minutes * 60_000);
+    seed_credentials(&rig.ctx).unwrap();
+    if requeue {
+        cache(&rig.ctx, GogCache::PlaytimeSyncQueue)
+            .unwrap()
+            .set(GALAXY, Json::from(case["input"]["queue"].clone()))
+            .unwrap();
+    }
+}
+
+/// Delta `gog-playtime-lock-expires`: a lock older than the cache's lifespan no longer blocks the drain, and a younger one does.
+#[tokio::test(start_paused = true)]
+async fn a_lock_older_than_the_lifespan_no_longer_blocks_the_drain() {
+    let case = one_session_case(true);
+
+    let young = rig_of(&case);
+    age(&young, LIFESPAN_MIN - 1, &case, true);
+    assert_eq!(
+        playtime::drain(&young.ctx, &young.host).await,
+        playtime::DrainEnd::Skipped
+    );
+    assert!(cache(&young.ctx, GogCache::PlaytimeSyncQueue)
+        .unwrap()
+        .has("lock"));
+
+    let old = rig_of(&case);
+    age(&old, LIFESPAN_MIN + 1, &case, true);
+    assert_eq!(
+        playtime::drain(&old.ctx, &old.host).await,
+        playtime::DrainEnd::Finished
+    );
+    old.replay.finish().unwrap();
+    assert!(!cache(&old.ctx, GogCache::PlaytimeSyncQueue)
+        .unwrap()
+        .has("lock"));
+    assert_eq!(
+        old.queue_state().unwrap(),
+        json!({ "queue": [], "lock": false })
+    );
+}
+
+/// The boot clears a lock whatever its age: `clearStrandedPlaytimeSyncLock` has no sync in flight to protect.
+#[tokio::test(start_paused = true)]
+async fn the_boot_clears_a_lock_of_any_age() {
+    let case = one_session_case(true);
+    let rig = rig_of(&case);
+    age(&rig, LIFESPAN_MIN + 1, &case, true);
+    playtime::clear_stranded_lock(&rig.ctx);
+    assert!(!cache(&rig.ctx, GogCache::PlaytimeSyncQueue)
+        .unwrap()
+        .has("lock"));
 }
