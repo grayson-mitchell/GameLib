@@ -19,6 +19,9 @@
  *
  * 96-26 (2026-12-10): rows still scheduled for 96 moved to 96.4, the 96 family's final-deletion sub-phase
  * (D-05), as an upper bound; 96.1 to 96.3 pull a row forward when they delete it (the ROADMAP split rule).
+ *
+ * 96.4-04 (2026-12-12): the remaining 96.4 rows re-dated by last caller (D-964-01): install and maintenance drivers 98,
+ * launch-head rows 97; no row is dated 96.4.
  */
 import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
 import { RUST_STEAMLAUNCH_CHANNELS } from 'common/types/sidecarTransport'
@@ -485,22 +488,26 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'installBridgeGame',
     file: `${STEAM_DIR}/bridgeInstallDriver.ts`,
     from: `${STEAM_DIR}/gameInstallBridge.ts`,
-    why: 'the TS half of the bridge install: the sign-in lease, the per-game bottle, the engine settings and removal facts, the Rust install op, the DRM tail and the owed finish; bottle provisioning stays TS until 96 (D-02)',
+    why: "the TS half of the bridge install: the sign-in lease, the per-game bottle, the engine settings and removal facts, the Rust install op, the DRM tail and the owed finish; its last caller is bottleInstallRoute.ts (the router's install member), so 98 cuts it over and it is not ported in 96.4 (D-964-01)",
     // bridgeInstallState.ts names it as the caller tag of persistBridgeDrmSignal.
     usedBy: [
       `${STEAM_DIR}/bottleInstallRoute.ts`,
       `${STEAM_DIR}/bridgeInstallState.ts`
     ],
-    deletedBy: 96.4
+    // 96.4-04 (D-03, D-964-01): 96.4 -> 98. The importer pass finds bottleInstallRoute.ts (the router install member) and bridgeInstallState.ts (a caller tag).
+    // The router (98) is the last caller.
+    deletedBy: 98
   },
   {
     shape: 'relocated',
     name: 'resolveInstallEngineSettings',
     file: `${STEAM_DIR}/bridgeInstallDriver.ts`,
     from: `${STEAM_DIR}/gameInstallBridge.ts`,
-    why: "the engine settings a bridge install runs its bottle steps with (the CrossOver bottle's settings, a fallback for a fresh non-CrossOver bottle, or the launch decision for an existing one); the maintenance driver decides the update's and the verify's redist engine with it before the op (95.3-14, OD-B), and bottle provisioning stays TS until 96 (D-02)",
+    why: "the engine settings a bridge install runs its bottle steps with (the CrossOver bottle's settings, a fallback for a fresh non-CrossOver bottle, or the launch decision for an existing one); the maintenance driver decides the update's and the verify's redist engine with it before the op (95.3-14, OD-B), and its last caller is bridgeMaintenanceDriver.ts, which 98 cuts over (D-964-01)",
     usedBy: [`${STEAM_DIR}/bridgeMaintenanceDriver.ts`],
-    deletedBy: 96.4
+    // 96.4-04 (D-03, D-964-01): 96.4 -> 98. The importer pass finds bridgeMaintenanceDriver.ts.
+    // The maintenance driver (98) is the last caller.
+    deletedBy: 98
   },
   // 95.2-15: the install itself, over the Rust op: the settings, the facts, the joined flight, the tail and the finish.
   // Exported so the driver's test can drive it without a provisioning run; `installBridgeGame` is its one caller. The body
@@ -510,10 +517,12 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'runBridgeInstallFlight',
     file: `${STEAM_DIR}/bridgeInstallDriver.ts`,
     from: `${STEAM_DIR}/gameInstallBridge.ts`,
-    why: 'the bridge install over steambridge_install: the redist engine settings (OD-B) and the removal facts (OD-C) as arguments, one joined flight that runs the op, the DRM tail its drmPrefetch answer asks for and the owed finish in a finally; installBridgeGame calls it in the same file, and it is exported for the driver test, which drives it without a provisioning run',
+    why: 'the bridge install over steambridge_install: the redist engine settings (OD-B) and the removal facts (OD-C) as arguments, one joined flight that runs the op, the DRM tail its drmPrefetch answer asks for and the owed finish in a finally; installBridgeGame calls it in the same file, and it is exported for the driver test, which drives it without a provisioning run; it has no other caller, so it dies with installBridgeGame (98, D-964-01)',
     usedBy: [],
     testSeam: true,
-    deletedBy: 96.4
+    // 96.4-04 (D-03, D-964-01): 96.4 -> 98. The importer pass finds no non-test caller (a test seam); its in-file caller is installBridgeGame.
+    // It dies with installBridgeGame (98).
+    deletedBy: 98
   },
   // 95.3-14: two install-driver helpers the maintenance drivers share (the removal facts are the one `bridgeRemovalFacts`
   // read with its fallback; the DRM runner's bin dir is read the same way for every redist pass).
@@ -522,18 +531,22 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'removalFactsFor',
     file: `${STEAM_DIR}/bridgeInstallDriver.ts`,
     from: `${STEAM_DIR}/gameInstallBridge.ts`,
-    why: "the facts the bridge bottle removal's guard decides on, from the one bridgeRemovalFacts with a read failure falling back to unreadable known installs (null), which Rust refuses; the install driver sends them as `removal` and the maintenance driver sends the same to the uninstall",
+    why: "the facts the bridge bottle removal's guard decides on, from the one bridgeRemovalFacts with a read failure falling back to unreadable known installs (null), which Rust refuses; the install driver sends them as `removal` and the maintenance driver sends the same to the uninstall; its last caller is bridgeMaintenanceDriver.ts, which 98 cuts over (D-964-01)",
     usedBy: [`${STEAM_DIR}/bridgeMaintenanceDriver.ts`],
-    deletedBy: 96.4
+    // 96.4-04 (D-03, D-964-01): 96.4 -> 98. The importer pass finds bridgeMaintenanceDriver.ts.
+    // The maintenance driver (98) is the last caller.
+    deletedBy: 98
   },
   {
     shape: 'relocated',
     name: 'drmWineserverBinDir',
     file: `${STEAM_DIR}/bridgeInstallDriver.ts`,
     from: `${STEAM_DIR}/gameInstallBridge.ts`,
-    why: "a registered DRM runner's bin dir, so an op's redist pass can end that runner's wineserver; the install driver and the maintenance driver's update and verify send it beside the engine settings",
+    why: "a registered DRM runner's bin dir, so an op's redist pass can end that runner's wineserver; the install driver and the maintenance driver's update and verify send it beside the engine settings; its last caller is bridgeMaintenanceDriver.ts, which 98 cuts over (D-964-01)",
     usedBy: [`${STEAM_DIR}/bridgeMaintenanceDriver.ts`],
-    deletedBy: 96.4
+    // 96.4-04 (D-03, D-964-01): 96.4 -> 98. The importer pass finds bridgeMaintenanceDriver.ts.
+    // The maintenance driver (98) is the last caller.
+    deletedBy: 98
   },
   // 95.3-14: the three maintenance drivers, one per op (OD-A), each wired by its cutover plan and deleted with the bridge
   // path in 96. Each replaces the TS flow it is named for: the keep-TS-only-state half of it, over the Rust op.
@@ -542,27 +555,33 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'driveBridgeUninstall',
     file: `${STEAM_DIR}/bridgeMaintenanceDriver.ts`,
     from: `${STEAM_DIR}/uninstallBridge.ts`,
-    why: 'the bridge uninstall over steambridge_uninstall: the removal facts and the observation facts as arguments, the removal-refusal and uninstall-failed notices (OD-F) on the typed outcome; replaced uninstallBridgeGame, which 95.3-15 deleted when it cut the router over',
+    why: 'the bridge uninstall over steambridge_uninstall: the removal facts and the observation facts as arguments, the removal-refusal and uninstall-failed notices (OD-F) on the typed outcome; replaced uninstallBridgeGame, which 95.3-15 deleted when it cut the router over; its last caller is the uninstall member of the router, which 98 cuts over (D-964-01)',
     usedBy: [ROUTER],
-    deletedBy: 96.4
+    // 96.4-04 (D-03, D-964-01): 96.4 -> 98. The importer pass finds router/steamRouter.ts (the uninstall member).
+    // The router (98) is the last caller.
+    deletedBy: 98
   },
   {
     shape: 'relocated',
     name: 'driveBridgeVerify',
     file: `${STEAM_DIR}/bridgeMaintenanceDriver.ts`,
     from: `${STEAM_DIR}/verifyBridge.ts`,
-    why: 'the bridge verify over steambridge_verify: running and busy as the driver read them from the monitors and the in-flight table, the engine settings (OD-B), the in-flight entry, the abort signal and the DRM tail; a verified answer says whether anything was repaired; replaced verifyBridgeGame, which 95.3-16 deleted when it cut the repair over',
+    why: "the bridge verify over steambridge_verify: running and busy as the driver read them from the monitors and the in-flight table, the engine settings (OD-B), the in-flight entry, the abort signal and the DRM tail; a verified answer says whether anything was repaired; replaced verifyBridgeGame, which 95.3-16 deleted when it cut the repair over; its last caller is gameMaintenance.ts's repair (imported by the router), which 98 cuts over (D-964-01)",
     usedBy: [`${STEAM_DIR}/gameMaintenance.ts`],
-    deletedBy: 96.4
+    // 96.4-04 (D-03, D-964-01): 96.4 -> 98. The importer pass finds gameMaintenance.ts (repair), which the router imports.
+    // The router and its callee gameMaintenance.ts (98) are the last callers.
+    deletedBy: 98
   },
   {
     shape: 'relocated',
     name: 'driveBridgeUpdate',
     file: `${STEAM_DIR}/bridgeMaintenanceDriver.ts`,
     from: `${STEAM_DIR}/updateBridge.ts`,
-    why: "the bridge update over steambridge_update, with updateBridgeAnswer's rules: an opt-in DLC change runs with Rust's ids and never unattended, an unattended run records its attempt first (CR-02), a live update is joined and the queue's live abort signal reused, and the owed finish is sent in a finally after the DRM tail; replaced updateBridgeGame and updateBridgeAnswer, which 95.3-17 deleted when it cut the router over",
+    why: "the bridge update over steambridge_update, with updateBridgeAnswer's rules: an opt-in DLC change runs with Rust's ids and never unattended, an unattended run records its attempt first (CR-02), a live update is joined and the queue's live abort signal reused, and the owed finish is sent in a finally after the DRM tail; replaced updateBridgeGame and updateBridgeAnswer, which 95.3-17 deleted when it cut the router over; its last caller is the router's update member, which 98 cuts over (D-964-01)",
     usedBy: [ROUTER],
-    deletedBy: 96.4
+    // 96.4-04 (D-03, D-964-01): 96.4 -> 98. The importer pass finds router/steamRouter.ts (the update member).
+    // The router (98) is the last caller.
+    deletedBy: 98
   },
   // 96.3-13 (PD-08): the demoted native orphan's removal, exported so the router's install runs it before it asks Rust
   // (the bottled terminal runs in Rust now). Its removal needs the TS-only removal reads (90.2-19), so it stays TS.
@@ -1256,7 +1275,8 @@ const ROUTER_BRANCHES: readonly RouterBranch[] = [
     // 95.3-17: the update's bridge arm over the Rust op; it replaced `updateBridgeAnswer` (bridgeUpdateRoute.ts, deleted).
     name: 'driveBridgeUpdate',
     file: `${STEAM_DIR}/bridgeMaintenanceDriver.ts`,
-    deletedBy: 96.4
+    // 96.4-04 (D-03, D-964-01): 96.4 -> 98 with its schedule row. The importer pass finds router/steamRouter.ts.
+    deletedBy: 98
   },
   {
     // 96.3-18: re-dated 96.4 -> 98 with its schedule row (its last caller is the router, which 98 cuts over).
@@ -1281,7 +1301,8 @@ const ROUTER_BRANCHES: readonly RouterBranch[] = [
     // 95.3-15: the uninstall's bridge arm over the Rust op; it replaced `uninstallBridgeGame` (uninstallBridge.ts, deleted).
     name: 'driveBridgeUninstall',
     file: `${STEAM_DIR}/bridgeMaintenanceDriver.ts`,
-    deletedBy: 96.4
+    // 96.4-04 (D-03, D-964-01): 96.4 -> 98 with its schedule row. The importer pass finds router/steamRouter.ts.
+    deletedBy: 98
   }
   // 96.3-11: `requestBottleSetupForUninstall` and `uninstallBottleGameDirectly` are no longer router branches: the
   // uninstall route answers `{ result }` or the bridge route, and the bottled uninstall runs in Rust.
