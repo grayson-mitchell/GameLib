@@ -88,8 +88,12 @@ const PARSE_FAILURE_CASES: &[&str] = &[
 /// The deltas `golden/auth/deltas.json` names; the file holds exactly these.
 const DELTAS: &[&str] = &[
     "gog-credentials-parse-failure-logs-length-only",
+    "gog-credentials-put-fenced-by-sign-in-epoch",
     "gog-http-bare-axios-bounded",
 ];
+/// Delta `gog-credentials-put-fenced-by-sign-in-epoch` (T-92-73): the case that signs out while the fetch is in flight.
+/// The TS stored the fetch's token after the sign-out (`credentialCache: fresh`); Rust does not (`empty`).
+const FENCED_CASES: &[&str] = &["probe--darwin--sign-out-while-in-flight"];
 /// The one case that signs out while the fetch is in flight: the sign-out half is 92-17's.
 const SIGN_OUT_CASE: &str = "probe--darwin--sign-out-while-in-flight";
 /// The two lines the sign-in flow logs (92-17's), which the cache-hit case's hand-run login step does not.
@@ -1030,6 +1034,19 @@ async fn replay_case(name: &str, case: &Value) -> Result<(), String> {
         json!(epoch_start == epoch_end),
         want_epoch["isCurrentAtEnd"].clone(),
     )?;
+    let recorded_cache = case["store"]["after"]["credentialCache"].clone();
+    let want_cache = if FENCED_CASES.contains(&name) {
+        // The delta's premise is in the recording: the TS stored the signed-out token again.
+        same(
+            name,
+            "store.after.credentialCache",
+            json!("fresh"),
+            recorded_cache,
+        )?;
+        json!("empty")
+    } else {
+        recorded_cache
+    };
     same(
         name,
         "store.after.credentialCache",
@@ -1038,7 +1055,7 @@ async fn replay_case(name: &str, case: &Value) -> Result<(), String> {
         } else {
             "empty"
         }),
-        case["store"]["after"]["credentialCache"].clone(),
+        want_cache,
     )?;
 
     // The facets only the sign-out case owns are 92-17's; every other case records none of them.

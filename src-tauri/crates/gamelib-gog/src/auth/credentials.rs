@@ -5,6 +5,10 @@
 //! while `now - fetchedAt < expires_in * 1000 - 60000` (milliseconds). An `expires_in` that is not a number is never
 //! fresh. Offline, nothing is spawned: the answer is the TS warning and an `unknown` verdict.
 //!
+//! **Sign-out.** A fetch remembers the sign-in epoch it began under and stores its token only if that is still the epoch
+//! (delta `gog-credentials-put-fenced-by-sign-in-epoch`): a sign-out or a sign-in while it runs fences it, and its
+//! callers are still answered with what it fetched.
+//!
 //! **Single flight.** Every caller that finds the cache stale joins the one fetch in flight or starts it. The fetch is a
 //! spawned task, not a part of the first caller's future, so a caller that is dropped (an op cancelled by shutdown, a
 //! client that went away) leaves the joiners answered. The task holds a `gog-credentials` [`Shutdown`] registrant for
@@ -148,15 +152,22 @@ pub fn epoch(ctx: &GogCtx) -> u64 {
     ctx.auth().epoch.load(Ordering::SeqCst)
 }
 
-/// `put`: stores `credentials` as fetched now.
-fn put(ctx: &GogCtx, credentials: GogCredentials) {
+/// `put`, fenced by the sign-in epoch (delta `gog-credentials-put-fenced-by-sign-in-epoch`, T-92-73): stores
+/// `credentials` as fetched now only if the epoch is still the one the fetch began under. The TS `clear()` left the fetch
+/// in flight and the fetch then stored its token, so a signed-out token was cached again (and a token a login had just
+/// seeded was overwritten by an older one). The check and the write are one critical section with `clear` and
+/// `seed_from_login`, which move the epoch under the same lock.
+fn put_fenced(ctx: &GogCtx, credentials: GogCredentials, epoch_at_start: u64) {
     let mut cache = lock(&ctx.auth().cache);
+    if ctx.auth().epoch.load(Ordering::SeqCst) != epoch_at_start {
+        return;
+    }
     cache.credentials = Some(credentials);
     cache.fetched_at = now_ms(ctx);
 }
 
 /// `GOGUser.logout`'s `gogRuntime.credentials.clear()`: drops the cache and moves the epoch. A fetch already in flight is
-/// left alone, as in the TS.
+/// left alone, as in the TS, and ends without storing its token (it began under an older epoch).
 pub fn clear(ctx: &GogCtx) {
     let mut cache = lock(&ctx.auth().cache);
     cache.credentials = None;
@@ -220,7 +231,7 @@ enum Joined {
 /// and a second one is never started beside it (the fetch puts before it clears its slot).
 fn join_or_start(ctx: &GogCtx, host: &RunnerHost) -> Joined {
     let auth = ctx.auth();
-    let (id, tx, rx) = {
+    let (id, epoch_at_start, tx, rx) = {
         let mut slot = lock(&auth.flight);
         if let Some(credentials) = fresh_at(&lock(&auth.cache), now_ms(ctx)) {
             return Joined::Fresh(credentials);
@@ -231,9 +242,10 @@ fn join_or_start(ctx: &GogCtx, host: &RunnerHost) -> Joined {
         let (tx, rx) = watch::channel(None);
         let id = auth.flights_started.fetch_add(1, Ordering::SeqCst) + 1;
         *slot = Some(Flight { id, rx: rx.clone() });
-        (id, tx, rx)
+        // The epoch the fetch begins under, read with the slot taken: a `clear` or a sign-in after this fences it.
+        (id, auth.epoch.load(Ordering::SeqCst), tx, rx)
     };
-    tokio::spawn(fetch(ctx.clone(), host.clone(), id, tx));
+    tokio::spawn(fetch(ctx.clone(), host.clone(), id, epoch_at_start, tx));
     Joined::Wait(rx)
 }
 
@@ -294,6 +306,7 @@ async fn fetch(
     ctx: GogCtx,
     host: RunnerHost,
     id: u64,
+    epoch_at_start: u64,
     tx: watch::Sender<Option<CredentialsWithVerdict>>,
 ) {
     let _registrant = ctx.shutdown().register("gog-credentials");
@@ -301,12 +314,16 @@ async fn fetch(
         ctx: ctx.clone(),
         id,
     };
-    let answer = spawn_credentials_with_verdict(&ctx, &host).await;
+    let answer = spawn_credentials_with_verdict(&ctx, &host, epoch_at_start).await;
     let _ = tx.send(Some(answer));
 }
 
 /// `spawnCredentialsWithVerdict`: `gogdl auth` once, its output captured for the classifier and never logged.
-async fn spawn_credentials_with_verdict(ctx: &GogCtx, host: &RunnerHost) -> CredentialsWithVerdict {
+async fn spawn_credentials_with_verdict(
+    ctx: &GogCtx,
+    host: &RunnerHost,
+    epoch_at_start: u64,
+) -> CredentialsWithVerdict {
     // Captured output, never `ExecResult.stderr`, and never logged: gogdl's stdout is a token-exchange object. The
     // runner masks it in its own log through the `GogAuth` sanitizer, which `run_gogdl` names for this command.
     let capture = Arc::new(Capture::default());
@@ -337,7 +354,7 @@ async fn spawn_credentials_with_verdict(ctx: &GogCtx, host: &RunnerHost) -> Cred
     let credentials = match output::json_parse(&stdout) {
         Ok(value) if output::is_truthy(&value) => {
             let credentials = GogCredentials { value };
-            put(ctx, credentials.clone());
+            put_fenced(ctx, credentials.clone(), epoch_at_start);
             Some(credentials)
         }
         // `null` (the stored session is gone) and the other falsy values are not credentials.

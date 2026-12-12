@@ -360,3 +360,147 @@ async fn the_refresh_op_offline_answers_null_and_spawns_nothing() {
         log.all()
     );
 }
+
+// ---------------------------------------------------------------------------------------------------------
+// A sign-out or a sign-in while the fetch is in flight (delta `gog-credentials-put-fenced-by-sign-in-epoch`, T-92-73)
+// ---------------------------------------------------------------------------------------------------------
+
+/// A runner that holds each `gogdl auth` until the test releases it, then answers `stdout`. It spawns nothing: the
+/// fetch is real, the process is not.
+struct HeldRunner {
+    entered: std::sync::atomic::AtomicUsize,
+    release: tokio::sync::Notify,
+    stdout: String,
+}
+
+impl HeldRunner {
+    fn new(stdout: &str) -> Arc<HeldRunner> {
+        Arc::new(HeldRunner {
+            entered: std::sync::atomic::AtomicUsize::new(0),
+            release: tokio::sync::Notify::new(),
+            stdout: stdout.to_string(),
+        })
+    }
+
+    fn entered(&self) -> usize {
+        self.entered.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// Waits until `n` runs have begun.
+    async fn until_entered(&self, n: usize) {
+        let waited = std::time::Instant::now();
+        while self.entered() < n {
+            assert!(
+                waited.elapsed() < Duration::from_secs(30),
+                "the fetch never began"
+            );
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    }
+}
+
+impl gamelib_gog::runner::GogRunner for HeldRunner {
+    fn run<'a>(
+        &'a self,
+        _args: gamelib_launch::runner::call_runner::RunnerCallArgs,
+        _host: &'a RunnerHost,
+        sink: Arc<dyn gamelib_launch::runner::stream::OutputSink>,
+    ) -> gamelib_gog::runner::SeamFuture<'a, gamelib_launch::runner::call_runner::ExecResult> {
+        Box::pin(async move {
+            sink.chunk(gamelib_core::process::Pipe::Stdout, &self.stdout);
+            self.entered
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            self.release.notified().await;
+            gamelib_launch::runner::call_runner::ExecResult {
+                stdout: self.stdout.trim().to_string(),
+                stderr: String::new(),
+                full_command: String::new(),
+                error: None,
+                abort: None,
+            }
+        })
+    }
+}
+
+const FETCHED: &str = r#"{"access_token": "fetch-token", "user_id": "9", "expires_in": 3600}"#;
+
+/// A sign-out while the fetch runs: the caller still gets the fetch's answer, and the cache stays empty (the TS stored
+/// the signed-out token again).
+#[tokio::test]
+async fn a_clear_mid_fetch_leaves_the_cache_empty_and_the_waiter_answered() {
+    let rig = Rig::new();
+    let held = HeldRunner::new(FETCHED);
+    let ctx = rig.ctx.clone().with_runner(held.clone());
+    let host = RunnerHost::default();
+
+    let waiter = {
+        let (ctx, host) = (ctx.clone(), host.clone());
+        tokio::spawn(async move { get_with_verdict(&ctx, &host).await })
+    };
+    held.until_entered(1).await;
+    credentials::clear(&ctx);
+    held.release.notify_one();
+    let answer = waiter.await.unwrap();
+
+    assert_eq!(
+        answer.verdict,
+        gamelib_gog::auth::probe::ProbeVerdict::Healthy
+    );
+    assert_eq!(
+        answer.credentials.as_ref().and_then(|c| c.access_token()),
+        Some("fetch-token"),
+        "the waiter has what the fetch fetched"
+    );
+    assert!(
+        !credentials::is_fresh(&ctx),
+        "the signed-out token was not stored"
+    );
+    assert_eq!(credentials::epoch(&ctx), 1);
+    // The next caller fetches again.
+    held.release.notify_one();
+    get_with_verdict(&ctx, &host).await;
+    assert_eq!(held.entered(), 2);
+    assert!(
+        credentials::is_fresh(&ctx),
+        "a fetch begun after the sign-out is stored"
+    );
+}
+
+/// A sign-in while the fetch runs: the credentials the login seeded stay, the older fetch does not overwrite them, and
+/// the waiter is still answered with the fetch's own.
+#[tokio::test]
+async fn a_login_seed_mid_fetch_keeps_the_logins_credentials() {
+    use gamelib_gog::parse::output::{login, Login};
+
+    let rig = Rig::new();
+    let held = HeldRunner::new(FETCHED);
+    let ctx = rig.ctx.clone().with_runner(held.clone());
+    let host = RunnerHost::default();
+
+    let waiter = {
+        let (ctx, host) = (ctx.clone(), host.clone());
+        tokio::spawn(async move { get_with_verdict(&ctx, &host).await })
+    };
+    held.until_entered(1).await;
+    let Login::Accepted(data) = login(
+        r#"{"access_token": "login-token", "refresh_token": "r", "user_id": "7", "expires_in": 3600}"#,
+    ) else {
+        panic!("the login text is accepted");
+    };
+    credentials::seed_from_login(&ctx, &data);
+    held.release.notify_one();
+    let answer = waiter.await.unwrap();
+
+    assert_eq!(
+        answer.credentials.as_ref().and_then(|c| c.access_token()),
+        Some("fetch-token")
+    );
+    // The cache answers with the login's, and no second fetch is made for it.
+    let cached = credentials::get(&ctx, &host).await;
+    assert_eq!(
+        cached.as_ref().and_then(|c| c.access_token()),
+        Some("login-token")
+    );
+    assert_eq!(held.entered(), 1);
+    assert_eq!(credentials::epoch(&ctx), 1);
+}
