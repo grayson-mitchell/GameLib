@@ -377,6 +377,17 @@ pub async fn drive(
     }))
 }
 
+/// The cases whose cookie wipe failed or removed nothing from a jar that held cookies (delta
+/// `gog-logout-cookie-failure-answers-error`): the TS resolved, Rust answers [`COOKIES_REMAIN`].
+pub const COOKIE_FAILURE_CASES: &[&str] = &[
+    "logout--darwin--clear-removes-nothing",
+    "logout--darwin--clear-throws",
+    "logout--darwin--seam-missing",
+];
+
+/// What the op answers for a wipe that did not hold.
+pub const COOKIES_REMAIN: &str = "gog_logout:cookies-remain";
+
 /// The cases whose recorded logs hold a JavaScript `Error` text of the seam or the wiki clear (delta
 /// `gog-logout-error-fixed-words`).
 pub const FIXED_WORD_CASES: &[&str] = &[

@@ -79,12 +79,7 @@ const OWNED_BY_92_15: &[&str] = &[
 ];
 /// A difference held out of the replay until its delta is written: the case and the facet it skips. Empty when the plan is
 /// done.
-const PENDING_DELTAS: &[(&str, &str)] = &[
-    ("login--darwin--user-details-network-error", "logs"),
-    ("logout--darwin--clear-throws", "result"),
-    ("logout--darwin--clear-removes-nothing", "result"),
-    ("logout--darwin--seam-missing", "result"),
-];
+const PENDING_DELTAS: &[(&str, &str)] = &[("login--darwin--user-details-network-error", "logs")];
 /// Delta `gog-credentials-parse-failure-logs-length-only` (T-92-72): the 92-15 cases whose recorded logs hold a JSON
 /// parse error text. The TS logged `String(error)`, which V8 writes with an excerpt of gogdl's stdout (a token exchange);
 /// Rust logs `Error getting GOG credentials: stdoutLength: <N>`, N being the UTF-16 length of the stdout it parsed.
@@ -95,6 +90,7 @@ const PARSE_FAILURE_CASES: &[&str] = &[
 ];
 /// The deltas `golden/auth/deltas.json` names; the file holds exactly these.
 const DELTAS: &[&str] = &[
+    "gog-logout-cookie-failure-answers-error",
     "gog-logout-error-fixed-words",
     "gog-login-parse-failure-logs-length-only",
     "gog-credentials-parse-failure-logs-length-only",
@@ -1081,12 +1077,14 @@ async fn replay_case(name: &str, case: &Value) -> Result<(), String> {
 
     // The result, and the verdicts of a case that calls more than one verdict-returning method.
     if !pending(name, "result") {
-        same(
-            name,
-            "result",
-            strip_nulls(&driven.result),
-            strip_nulls(&case["result"]),
-        )?;
+        // Delta `gog-logout-cookie-failure-answers-error`: the TS resolved null; Rust answers the failure.
+        let want_result = if signin::COOKIE_FAILURE_CASES.contains(&name) {
+            same(name, "result", Value::Null, case["result"].clone())?;
+            json!(signin::COOKIES_REMAIN)
+        } else {
+            strip_nulls(&case["result"])
+        };
+        same(name, "result", strip_nulls(&driven.result), want_result)?;
     }
     same(
         name,

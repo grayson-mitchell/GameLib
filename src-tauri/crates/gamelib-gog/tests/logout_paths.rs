@@ -37,16 +37,25 @@ use gamelib_wine::ctx::WineCtx;
 use serde_json::{json, Value};
 use tokio::sync::Notify;
 
-/// A window whose calls are recorded and whose census is either held for ever or a full jar.
+/// A window whose calls are recorded and whose census is held for ever or answers as scripted: a count, or the seam's
+/// rejection (`None`).
 struct Window {
     hold_census: Option<Arc<Notify>>,
+    census: Option<u64>,
+    clear: Option<u64>,
     calls: Mutex<Vec<String>>,
 }
 
 impl Window {
     fn full_jar() -> Arc<Window> {
+        Window::scripted(Some(3), Some(3))
+    }
+
+    fn scripted(census: Option<u64>, clear: Option<u64>) -> Arc<Window> {
         Arc::new(Window {
             hold_census: None,
+            census,
+            clear,
             calls: Mutex::new(Vec::new()),
         })
     }
@@ -54,6 +63,8 @@ impl Window {
     fn held(reached: Arc<Notify>) -> Arc<Window> {
         Arc::new(Window {
             hold_census: Some(reached),
+            census: Some(3),
+            clear: Some(3),
             calls: Mutex::new(Vec::new()),
         })
     }
@@ -100,12 +111,17 @@ impl LoginWindow for Window {
                 reached.notify_one();
                 Box::pin(std::future::pending())
             }
-            None => Box::pin(async {
-                Ok(CookieRead {
-                    total: 3,
-                    matched: Vec::new(),
+            None => {
+                let census = self.census;
+                Box::pin(async move {
+                    census
+                        .map(|total| CookieRead {
+                            total,
+                            matched: Vec::new(),
+                        })
+                        .ok_or(LoginWindowError("failed"))
                 })
-            }),
+            }
         }
     }
 
@@ -122,7 +138,8 @@ impl LoginWindow for Window {
     fn clear_cookies(&self, label: String, _domain: String) -> LoginFuture<u64> {
         assert_eq!(label, COOKIE_CLEAR_NO_WINDOW_LABEL);
         self.note("clearCookies");
-        Box::pin(async { Ok(3) })
+        let clear = self.clear;
+        Box::pin(async move { clear.ok_or(LoginWindowError("failed")) })
     }
 
     fn clear_storage(
@@ -333,4 +350,54 @@ async fn the_op_answers_null_and_takes_no_arguments() {
         Err("gog_logout:bad-args".to_string())
     );
     assert_eq!(dispatch("gog_logout", &[], &env.ctx).await, Ok(Value::Null));
+}
+
+/// Delta `gog-logout-cookie-failure-answers-error` (T-92-85): a wipe that failed, or removed nothing from a jar that held
+/// cookies, is answered after the credential side ran; a failed census alone, and a clean jar, are not failures.
+#[tokio::test]
+async fn a_cookie_wipe_that_did_not_hold_is_answered_after_the_cleanup() {
+    for (census, clear, want) in [
+        (Some(3), None, Err("gog_logout:cookies-remain")),
+        (Some(3), Some(0), Err("gog_logout:cookies-remain")),
+        (None, Some(3), Ok(())),
+        (Some(0), Some(0), Ok(())),
+        (Some(3), Some(3), Ok(())),
+    ] {
+        let window = Window::scripted(census, clear);
+        let env = env(true, Some(window.clone()));
+        sign_in(&env);
+
+        let answer = dispatch("gog_logout", &[], &env.ctx).await;
+
+        let want = want.map(|()| Value::Null).map_err(str::to_string);
+        assert_eq!(answer, want, "census {census:?}, clear {clear:?}");
+        assert_signed_out(&env);
+        assert_eq!(signed_out_frames(&env), 1);
+    }
+}
+
+/// No login window on macOS leaves the embed's cookies unreachable: answered, with the credential side done.
+#[tokio::test]
+async fn no_login_window_on_macos_answers_cookies_remain_after_the_cleanup() {
+    let env = env(true, None);
+    sign_in(&env);
+
+    assert_eq!(
+        dispatch("gog_logout", &[], &env.ctx).await,
+        Err("gog_logout:cookies-remain".to_string())
+    );
+    assert_signed_out(&env);
+}
+
+/// Off macOS there is no cookie step and no window call, whatever the window would do.
+#[tokio::test]
+async fn off_macos_there_is_no_cookie_step() {
+    let window = Window::scripted(None, None);
+    let mut env = env(true, Some(window.clone()));
+    env.ctx.platform = Platform::Linux;
+    sign_in(&env);
+
+    assert_eq!(dispatch("gog_logout", &[], &env.ctx).await, Ok(Value::Null));
+    assert_signed_out(&env);
+    assert!(window.calls().is_empty());
 }
