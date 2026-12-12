@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "96.4"
 current_phase_name: Bridge launch cutover, TS deletion and live gate
 status: executing
-stopped_at: Completed 96.4-16-PLAN.md
-last_updated: "2026-12-12T12:37:17.506Z"
+stopped_at: Completed 96.4-17-PLAN.md
+last_updated: "2026-12-12T19:05:07.964Z"
 last_activity: 2026-12-12
 last_activity_desc: Phase 96.4 execution started
-state_head: 7b296c111221014cd6c29bedcb825034b716fc5e
+state_head: 68eac33f358a6838430a88efcfa0dd75f88d3e38
 progress:
   total_phases: 38
   completed_phases: 28
   total_plans: 761
-  completed_plans: 724
+  completed_plans: 725
   percent: 74
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 96.4 (Bridge launch cutover, TS deletion and live gate) — EXECUTING
-Plan: 17 of 18
+Plan: 18 of 18
 Status: Ready to execute
 Last activity: 2026-12-12 — Phase 96.4 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 74%)
@@ -975,6 +975,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 96.4 P14 | not tracked | 2 tasks | 3 files |
 | Phase 96.4 P15 | not tracked | 2 tasks | 10 files |
 | Phase 96.4 P16 | not tracked | 2 tasks | 3 files |
+| Phase 96.4 P17 | not tracked | 3 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -2317,6 +2318,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 96.4]: 96.4-15: the quit's wineserver -k uses the Stop's own chooser (session_end::wineserver_choice), resolved at launch off the runtime and kept on the record, because an exit drain may make no engine op
 - [Phase 96.4]: 96.4-15: exit_stop takes a quit kill only from a bridged record whose bottle is exactly GameLibSteamBridge-<appId>, never GameLibSteam, with a prefix ending in that name; the registry also refuses a kill on a bottled record or a superseded generation; the -k pass gets at most half the drain bound
 - [Phase 96.4]: 96.4-16: the quit-port wiring is checked behaviourally (a kill handed to the session context's quit_wineserver reaches a real spawn), and WINEPREFIX is set last from QuitKill::prefix
+- [Phase 96.4]: 96.4-17: the bottled launch stops the pre-flight probe's leftover non-msync wineserver before spawning the msync launcher (bottled route only, msync stays on); confirmed live on XCOM 200510
 
 ### Pending Todos
 
@@ -2776,8 +2778,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-12T12:36:59.111Z
-Stopped at: Completed 96.4-16-PLAN.md
+Last session: 2026-12-12T19:04:48.533Z
+Stopped at: Completed 96.4-17-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
