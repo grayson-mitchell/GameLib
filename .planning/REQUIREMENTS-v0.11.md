@@ -33,7 +33,7 @@ Every requirement below is a "still works after the port" guarantee unless it sa
 - [x] **STM-01**: Steam library state, game sessions and update detection run in Rust; the Phase 80 state-event handler and the `polls=ts` fallback are deleted
 - [ ] **STM-02**: Steam install, uninstall, update, launch, sign-in, redeem and Mac Steam adoption work with no TypeScript Steam services left
 - [x] **STM-03**: Bridge install (import scan, shim placement, shared redistributables) runs in Rust
-- [ ] **STM-04**: Bridge launch and bottle lifecycle run in Rust; every bridge-verified title stays bridge-verified
+- [x] **STM-04**: Bridge launch and bottle lifecycle run in Rust; every bridge-verified title stays bridge-verified
 - [ ] **STM-05**: DRM mode, the Shift+Tab overlay and bridge known fixes run in Rust; Grim Dawn, Raft and Ranch Simulator stay bridge-verified
 
 ### Other stores
@@ -86,7 +86,7 @@ Every requirement below is a "still works after the port" guarantee unless it sa
 | SVC-04 | Phase 94 | Complete |
 | SVC-05 | Phase 94 | Complete |
 | STM-03 | Phase 95 | Complete |
-| STM-04 | Phase 96 | Pending |
+| STM-04 | Phase 96.4 | Complete |
 | STM-05 | Phase 97 | Pending |
 | RET-01 | Phase 98 | Pending |
 | RET-04 | Phase 98 | Pending |
