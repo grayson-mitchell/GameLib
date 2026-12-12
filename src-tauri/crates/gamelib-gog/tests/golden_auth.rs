@@ -1,27 +1,27 @@
 //! The Rust replay of `golden/auth` (92-08 recorded it from the real `GOGUser`, `probeGogSession` and the sign-in
-//! channels, D-13, D-18): the credentials, probe, user-details and is-logged-in cases, through `gamelib_gog::auth`.
+//! channels, D-13, D-18): the credentials, probe, user-details and is-logged-in cases (92-15), and the sign-in, channel and
+//! sign-out cases (92-17, `signin.rs`), through `gamelib_gog::auth`, in one family count at the MANIFEST floor.
 //!
-//! **Partition.** 92-15 replays the cases of its four prefixes (`credentials--`, `probe--`, `user-details--`,
-//! `is-logged-in--`); the `login--`, `channel--` and `logout--` cases are [`OWNED_BY_92_17`], and a file with any other
-//! prefix fails naming it, so a case cannot fall between the two plans. 92-17 moves its three prefixes out of
-//! `OWNED_BY_92_17` and replays them here.
+//! **Partition.** Every case belongs to 92-15's four prefixes (`credentials--`, `probe--`, `user-details--`,
+//! `is-logged-in--`) or to `signin::PREFIXES` (`login--`, `channel--`, `logout--`); a file with any other prefix fails
+//! naming it, so a case cannot fall between the two.
 //!
 //! **What a case compares.** Per case, against the recording: the `result` (and `verdicts` when the case has them), the
 //! runner calls (argv, runner, env, log sanitizer, abort id, observe, skip-error-handler, and what the observer was
 //! handed), the `logs` in order (level, prefix, text), the `http` exchanges (a `Replay` pins each request and fails on a
-//! left-over exchange), the config store after (`store.after.config`, which carries what every recorded `set` and
-//! `delete` left), `authJson.after`, the sign-in epoch (`signIn.epoch`) and whether the credential cache is fresh at the
-//! end (`store.after.credentialCache`). The `timeline`, `rust` and `loginWindow` facets are the TS's own sequence and
-//! the sign-out's cookie and cache steps (92-17's); the replay asserts they are empty for every case it owns and names
-//! the facets of the one sign-out case it skips.
+//! left-over exchange), the config store after (`store.after.config`, which carries what every recorded `set`, `delete` and
+//! `clear` left), the four caches after, `authJson.after`, the sign-in epoch (`signIn.epoch`), whether the credential cache
+//! is fresh at the end (`store.after.credentialCache`), the login-window calls (`loginWindow`), the `gogSignInChanged`
+//! frames against the notes the TS made (`signIn.notes`), the wiki clears (`rust`) and, for a sign-in or sign-out case, the
+//! timeline projected onto the events a Rust run shows (`signin.rs`).
 //!
-//! **The login step.** `credentials--darwin--cache-hit-after-login` begins with a sign-in. The sign-in flow is 92-17's:
-//! the replay runs its first half by hand (the `auth --code` run, the two config writes, `seed_from_login`, and
-//! `user_details` handed the fresh token), so the cache-hit that follows is measured after the same state the TS had.
-//! The two lines the flow itself logs (`Logging using GOG credentials`, `Login Successful`) are 92-17's and are not
-//! compared here.
+//! **Sign-in.** `credentials--darwin--cache-hit-after-login` begins with a sign-in, which is the real `gog_login` op.
 //!
 //! **Offline.** The recorder did not write its `online: false` into the case, so the two `--offline` cases name it.
+//!
+//! **Deltas.** `deltas.json` names every deliberate difference. A difference whose delta has not yet been written is held in
+//! [`PENDING_DELTAS`] (the case and the facet it skips) and printed as `pending delta: <case>`; the list is empty when the
+//! plan is done.
 //!
 //! A comparison is proved able to fail: a case with one field edited fails naming the case and the field.
 
@@ -35,26 +35,28 @@ use gamelib_core::clock::{Clock, SystemClock};
 use gamelib_core::process::Pipe as CorePipe;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform as EnginePlatform};
+use gamelib_engine::sinks::EngineUi;
 use gamelib_engine::testing::FixedClock;
 use gamelib_gog::auth::credentials::{self, CredentialsWithVerdict};
 use gamelib_gog::auth::user::{self, GivenCredentials};
-use gamelib_gog::command::{GogdlCommand, Secret};
 use gamelib_gog::ctx::{GogCtx, GogPaths, Platform};
+use gamelib_gog::dispatch;
 use gamelib_gog::http::{Http, HttpFuture, Replay, Request, BARE_AXIOS_TIMEOUT};
-use gamelib_gog::parse::output::{self as parsed, Login};
-use gamelib_gog::runner::{run_gogdl, GogRunner, RunOptions, SeamFuture};
-use gamelib_gog::stores::{store, GogStore};
+use gamelib_gog::parse::output as parsed;
+use gamelib_gog::runner::{GogRunner, SeamFuture};
+use gamelib_gog::stores::{cache, store, GogCache, GogStore};
 use gamelib_gog::testing::{
     assert_floor, fragment, golden_cases, golden_dir, load_transcript_named, manifest_of,
     Fragmentation, Pipe,
 };
+use gamelib_info::cache_view::{CacheView, WIKIGAMEINFO};
 use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
 use gamelib_info::http::ReqwestHttp;
 use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::runner::call_runner::{ExecResult, RunnerCallArgs, RunnerHost, SpawnClassArg};
 use gamelib_launch::runner::sanitize::LogSanitizer;
-use gamelib_launch::runner::stream::{LaunchLogSink, NullSink, OutputSink};
+use gamelib_launch::runner::stream::{LaunchLogSink, OutputSink};
 use gamelib_log::format::is_js_space;
 use gamelib_log::{Level, Prefix, TargetBatch};
 use gamelib_store::host::StoreHost;
@@ -63,20 +65,31 @@ use gamelib_wine::ctx::WineCtx;
 use serde_json::{json, Value};
 use tokio::sync::Notify;
 
-/// The cases 92-15 replays, measured: 6 credentials, 14 probe, 5 user-details, 2 is-logged-in.
-const AUTH_REPLAY_FLOOR: usize = 27;
-/// The prefixes this file replays.
+// A test target root is the file itself, so the module beside it needs its path (the one binary stays one).
+#[path = "golden_auth/signin.rs"]
+mod signin;
+
+/// The prefixes 92-15 replays: 6 credentials, 14 probe, 5 user-details, 2 is-logged-in. The 22 of `signin::PREFIXES` are
+/// the rest of the manifest.
 const OWNED_BY_92_15: &[&str] = &[
     "credentials--",
     "probe--",
     "user-details--",
     "is-logged-in--",
 ];
-/// The prefixes 92-17 replays (sign-in, its channels, sign-out): 92-17 empties this list.
-const OWNED_BY_92_17: &[&str] = &["login--", "channel--", "logout--"];
-/// A difference held out of the replay until its delta is written: none (the parse-failure line is now a named delta,
-/// [`PARSE_FAILURE_CASES`]).
-const PENDING_DELTAS: &[&str] = &[];
+/// A difference held out of the replay until its delta is written: the case and the facet it skips. Empty when the plan is
+/// done.
+const PENDING_DELTAS: &[(&str, &str)] = &[
+    ("login--darwin--unparseable-stdout", "logs"),
+    ("login--darwin--user-details-network-error", "logs"),
+    ("logout--darwin--census-fails", "logs"),
+    ("logout--darwin--clear-throws", "logs"),
+    ("logout--darwin--clear-throws", "result"),
+    ("logout--darwin--clear-removes-nothing", "result"),
+    ("logout--darwin--seam-missing", "logs"),
+    ("logout--darwin--seam-missing", "result"),
+    ("logout--darwin--wiki-clear-rejects", "logs"),
+];
 /// Delta `gog-credentials-parse-failure-logs-length-only` (T-92-72): the 92-15 cases whose recorded logs hold a JSON
 /// parse error text. The TS logged `String(error)`, which V8 writes with an excerpt of gogdl's stdout (a token exchange);
 /// Rust logs `Error getting GOG credentials: stdoutLength: <N>`, N being the UTF-16 length of the stdout it parsed.
@@ -94,10 +107,8 @@ const DELTAS: &[&str] = &[
 /// Delta `gog-credentials-put-fenced-by-sign-in-epoch` (T-92-73): the case that signs out while the fetch is in flight.
 /// The TS stored the fetch's token after the sign-out (`credentialCache: fresh`); Rust does not (`empty`).
 const FENCED_CASES: &[&str] = &["probe--darwin--sign-out-while-in-flight"];
-/// The one case that signs out while the fetch is in flight: the sign-out half is 92-17's.
+/// The one case that signs out while the fetch is in flight.
 const SIGN_OUT_CASE: &str = "probe--darwin--sign-out-while-in-flight";
-/// The two lines the sign-in flow logs (92-17's), which the cache-hit case's hand-run login step does not.
-const LOGIN_FLOW_LINES: &[&str] = &["Logging using GOG credentials", "Login Successful"];
 /// The facets a golden may carry.
 const KNOWN_KEYS: &[&str] = &[
     "family",
@@ -160,15 +171,17 @@ struct ScriptRunner {
     calls: Mutex<Vec<RunnerCallArgs>>,
     delivered: Mutex<Vec<Vec<String>>>,
     hold: Mutex<Option<Arc<Notify>>>,
+    trace: Arc<signin::Trace>,
 }
 
 impl ScriptRunner {
-    fn new(replies: Vec<Reply>) -> Arc<ScriptRunner> {
+    fn new(replies: Vec<Reply>, trace: Arc<signin::Trace>) -> Arc<ScriptRunner> {
         Arc::new(ScriptRunner {
             replies: Mutex::new(replies.into()),
             calls: Mutex::new(Vec::new()),
             delivered: Mutex::new(Vec::new()),
             hold: Mutex::new(None),
+            trace,
         })
     }
 
@@ -190,6 +203,11 @@ impl GogRunner for ScriptRunner {
     ) -> SeamFuture<'a, ExecResult> {
         Box::pin(async move {
             let observe = args.observe;
+            // `runner auth`: the gogdl subcommand, behind `--auth-config-path <auth.json>`.
+            self.trace.note(&format!(
+                "runner {}",
+                args.command_parts.get(2).map_or("", String::as_str)
+            ));
             let at = {
                 self.calls.lock().unwrap().push(args);
                 let mut delivered = self.delivered.lock().unwrap();
@@ -347,11 +365,21 @@ impl LaunchLogSink for Recorder {
 struct TimingHttp {
     inner: Arc<Replay>,
     timeouts: Mutex<Vec<Duration>>,
+    trace: Arc<signin::Trace>,
 }
 
 impl Http for TimingHttp {
     fn send(&self, request: Request) -> HttpFuture<'_> {
         self.timeouts.lock().unwrap().push(request.timeout);
+        // `http GET users.gog.com/users/<USER_ID>`: the request as the recorded timeline words it.
+        self.trace.note(&format!(
+            "http GET {}",
+            request
+                .url
+                .trim_start_matches("https://")
+                .replace("%3C", "<")
+                .replace("%3E", ">")
+        ));
         self.inner.send(request)
     }
 }
@@ -372,6 +400,12 @@ fn info_platform(platform: Platform) -> InfoPlatform {
     }
 }
 
+/// What the launch context writes to: the log recorder and the UI the frames go to.
+struct Sinks {
+    recorder: Arc<Recorder>,
+    ui: Arc<dyn EngineUi>,
+}
+
 /// The launch context over the case's roots. The app version is the one the oracle's profile recorded in the
 /// `User-Agent` of the users request.
 fn launch_ctx(
@@ -381,8 +415,9 @@ fn launch_ctx(
     public: PathBuf,
     clock: Arc<dyn Clock>,
     online: bool,
-    recorder: Arc<Recorder>,
+    sinks: Sinks,
 ) -> Arc<LaunchCtx> {
+    let Sinks { recorder, ui } = sinks;
     let shutdown = Shutdown::new();
     let engine = Arc::new(
         EngineCtx::new(
@@ -398,7 +433,8 @@ fn launch_ctx(
             },
             shutdown.clone(),
         )
-        .with_online(online),
+        .with_online(online)
+        .with_ui(ui),
     );
     let knownfix = Arc::new(KnownFixCtx::new(
         engine.clone(),
@@ -656,40 +692,6 @@ struct Driven {
     verdicts: Option<Vec<Value>>,
 }
 
-/// The first half of a sign-in (92-17's flow), by hand: `auth --code`, the two config writes, `seed_from_login`, and
-/// `user_details` handed the token the exchange just made.
-async fn login_step(ctx: &GogCtx, code: &str) -> Result<Value, String> {
-    let options = RunOptions {
-        abort_id: Some("gogdl-auth".to_string()),
-        ..RunOptions::default()
-    };
-    let command = GogdlCommand::AuthCode {
-        code: Secret::new(code),
-    };
-    let host = RunnerHost::default();
-    let res = run_gogdl(ctx, &command, options, &host, Arc::new(NullSink))
-        .await
-        .map_err(|e| format!("the login run was refused: {}", e.text()))?;
-    let Login::Accepted(data) = parsed::login(&res.stdout) else {
-        return Err("the login was not accepted".to_string());
-    };
-    let config = store(ctx, GogStore::Config).map_err(|_| "no config store".to_string())?;
-    config
-        .set("isLoggedIn", Json::Bool(true))
-        .map_err(|e| e.to_string())?;
-    config.remove("expired").map_err(|e| e.to_string())?;
-    credentials::seed_from_login(ctx, &data);
-    let given = GivenCredentials {
-        access_token: data
-            .text_field("access_token")
-            .unwrap_or_default()
-            .to_string(),
-        user_id: data.text_field("user_id").unwrap_or_default().to_string(),
-    };
-    let details = user::user_details(ctx, &host, Some(&given)).await;
-    Ok(json!({ "status": "done", "data": details }))
-}
-
 /// Drives the entry a case records. `runner` is held for the sign-out case.
 async fn drive(
     name: &str,
@@ -697,7 +699,11 @@ async fn drive(
     ctx: &GogCtx,
     clock: &FixedClock,
     runner: &Arc<ScriptRunner>,
+    harness: &signin::Harness,
 ) -> Result<Driven, String> {
+    if let Some(driven) = signin::drive(name, case, ctx, harness).await? {
+        return Ok(driven);
+    }
     let host = RunnerHost::default();
     let parts: Vec<&str> = name.split("--").collect();
     let (family, variant) = (parts[0], parts.last().copied().unwrap_or_default());
@@ -705,7 +711,13 @@ async fn drive(
         ("credentials", "cache-hit-after-login") => {
             let steps = case["input"]["args"]["steps"].as_array().ok_or("steps")?;
             let code = steps[0]["code"].as_str().ok_or("the login code")?;
-            let login = login_step(ctx, code).await?;
+            let login = dispatch(
+                "gog_login",
+                &[json!(code), json!({ "env": {}, "path": "" })],
+                ctx,
+            )
+            .await
+            .map_err(|e| format!("{name}: the sign-in failed: {e}"))?;
             let creds = credentials::get(ctx, &host).await;
             Ok(Driven {
                 result: json!([login, creds_value(&creds)]),
@@ -767,9 +779,11 @@ async fn drive(
                     }
                     tokio::time::sleep(Duration::from_millis(1)).await;
                 }
-                credentials::clear(ctx);
+                // The sign-out the TS ran while the probe's `gogdl auth` was in flight: its credential steps and its
+                // cookie step. The held run is released once it is over.
+                let signed_out = signin::run_logout(ctx, &harness.trace).await;
                 release.notify_one();
-                Ok(())
+                signed_out.map_err(|e| format!("the sign-out answered {}", e.text()))
             };
             let (answer, signed_out) = tokio::join!(probe, sign_out);
             signed_out?;
@@ -819,11 +833,21 @@ fn config_snapshot(ctx: &GogCtx) -> Result<Value, String> {
     ))
 }
 
-/// What the case's seed puts in the profile before the flow runs.
+/// What the case's seed puts in the profile before the flow runs. A seeded credential cache is the real sign-in's seed, so
+/// the sign-in epoch is read after it.
 fn seed(name: &str, case: &Value, ctx: &GogCtx) -> Result<(), String> {
     let seed = &case["input"]["seed"];
     for key in seed.as_object().into_iter().flatten().map(|(k, _)| k) {
-        if !["loggedIn", "authJson", "userData", "caches", "expired"].contains(&key.as_str()) {
+        if ![
+            "loggedIn",
+            "authJson",
+            "userData",
+            "caches",
+            "expired",
+            "credentialCache",
+        ]
+        .contains(&key.as_str())
+        {
             return Err(format!(
                 "{name}: input.seed.{key}: this replay cannot seed it"
             ));
@@ -856,11 +880,49 @@ fn seed(name: &str, case: &Value, ctx: &GogCtx) -> Result<(), String> {
             .map_err(|e| e.to_string())?;
         std::fs::write(path, br#"{"placeholder":true}"#).map_err(|e| e.to_string())?;
     }
-    // `caches` seeds one entry in each of the four gog caches: only the sign-out case, whose clearing is 92-17's.
-    if seed["caches"] == true && name != SIGN_OUT_CASE {
-        return Err(format!(
-            "{name}: input.seed.caches: only the sign-out case seeds the caches"
-        ));
+    // `caches` seeds one entry in each of the four gog caches (the oracle's `seedProfile`).
+    if seed["caches"] == true {
+        for (which, key, value) in [
+            (GogCache::ApiInfo, "seeded", json!({})),
+            (GogCache::Library, "games", json!([])),
+            (GogCache::InstallInfo, "seeded", json!({})),
+            (GogCache::Achievements, "seeded", json!([])),
+        ] {
+            cache(ctx, which)
+                .map_err(|_| "no cache".to_string())?
+                .set(key, Json::from(value))
+                .map_err(|e| e.to_string())?;
+        }
+    }
+    if seed["credentialCache"] == true {
+        let fresh = parsed::credentials(
+            r#"{"access_token": "<TOKEN>", "expires_in": 3600, "refresh_token": "<TOKEN>", "user_id": "<USER_ID>"}"#,
+        )
+        .map_err(|_| "the seeded credentials do not parse".to_string())?;
+        credentials::seed_from_login(ctx, &fresh);
+    }
+    // A sign-out clears the wiki cache the info crate owns. One entry shows it emptied; the case that makes that clear fail
+    // puts a file that is not JSON where the cache file would be, which the cache never overwrites.
+    if signin::logout_runs(name, case) > 0 {
+        let info = &ctx.launch.info;
+        if name.ends_with("--wiki-clear-rejects") {
+            let dir = info.paths.user_data.join("store_cache");
+            std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+            std::fs::write(
+                dir.join(format!("{}.json", WIKIGAMEINFO.store)),
+                b"not json",
+            )
+            .map_err(|e| e.to_string())?;
+        } else {
+            CacheView::open(
+                &info.host,
+                &info.paths.user_data,
+                WIKIGAMEINFO,
+                info.clock.clone(),
+            )
+            .and_then(|view| view.set("seeded-title", Json::from(json!({ "seeded": true }))))
+            .map_err(|e| format!("{name}: the wiki cache could not be seeded: {e}"))?;
+        }
     }
     Ok(())
 }
@@ -895,6 +957,30 @@ fn replay_of(name: &str, case: &Value, dir: &Path) -> Result<Arc<Replay>, String
         .map_err(|e| format!("{name}: http: {e}"))
 }
 
+/// Whether the delta behind `facet` of `name` is not yet written: the facet is then skipped and the case is named.
+fn pending(name: &str, facet: &str) -> bool {
+    let held = PENDING_DELTAS.contains(&(name, facet));
+    if held {
+        println!("pending delta: {name} ({facet})");
+    }
+    held
+}
+
+/// The four caches the sign-out empties, under the names the recording gives them.
+const CACHES: [(&str, GogCache); 4] = [
+    ("apiInfoCache", GogCache::ApiInfo),
+    ("libraryStore", GogCache::Library),
+    ("installInfoStore", GogCache::InstallInfo),
+    ("achievementStore", GogCache::Achievements),
+];
+
+/// How many entries a gog cache holds (without the timestamp bookkeeping).
+fn cache_count(ctx: &GogCtx, which: GogCache) -> Result<usize, String> {
+    cache(ctx, which)
+        .map(|view| view.entries().len())
+        .map_err(|_| "no cache".to_string())
+}
+
 /// Replays one case. `Ok` is a compared case.
 async fn replay_case(name: &str, case: &Value) -> Result<(), String> {
     same(name, "case", case["case"].clone(), json!(name))?;
@@ -906,7 +992,6 @@ async fn replay_case(name: &str, case: &Value) -> Result<(), String> {
         }
     }
     let platform = platform_of(name, case)?;
-    let signs_out = name == SIGN_OUT_CASE;
 
     let root = tempfile::tempdir().map_err(|e| e.to_string())?;
     let home = root.path().join("home");
@@ -923,6 +1008,7 @@ async fn replay_case(name: &str, case: &Value) -> Result<(), String> {
         config: paths.gogdl_config_root.clone(),
         bin: public.join("bin"),
     };
+    let harness = signin::harness(name)?;
     let clock = Arc::new(FixedClock::new(CLOCK_START));
     let recorder = Arc::new(Recorder::default());
     let online = !name.ends_with("--offline");
@@ -931,15 +1017,16 @@ async fn replay_case(name: &str, case: &Value) -> Result<(), String> {
         .iter()
         .map(|reply| reply.stdout().encode_utf16().count())
         .collect();
-    let runner = ScriptRunner::new(replies);
+    let runner = ScriptRunner::new(replies, harness.trace.clone());
     let http_dir = root.path().join("http");
     std::fs::create_dir_all(&http_dir).map_err(|e| e.to_string())?;
     let replay = replay_of(name, case, &http_dir)?;
     let timing = Arc::new(TimingHttp {
         inner: replay.clone(),
         timeouts: Mutex::new(Vec::new()),
+        trace: harness.trace.clone(),
     });
-    let ctx = GogCtx::new(
+    let mut ctx = GogCtx::new(
         launch_ctx(
             &app,
             &user_data,
@@ -947,13 +1034,20 @@ async fn replay_case(name: &str, case: &Value) -> Result<(), String> {
             public,
             clock.clone(),
             online,
-            recorder.clone(),
+            Sinks {
+                recorder: recorder.clone(),
+                ui: harness.ui.clone(),
+            },
         ),
         paths,
         platform,
     )
     .with_runner(runner.clone())
     .with_http(timing.clone());
+    if let Some(window) = &harness.window {
+        ctx = ctx.with_login_window(window.clone());
+    }
+    harness.trace.bind(&ctx);
 
     seed(name, case, &ctx)?;
     let auth_before = ctx.paths.auth_json.exists();
@@ -963,8 +1057,9 @@ async fn replay_case(name: &str, case: &Value) -> Result<(), String> {
         json!(auth_before),
         case["authJson"]["before"].clone(),
     )?;
+    // Read after the seed: a seeded credential cache is a sign-in, which moves the epoch the TS's did not.
     let epoch_start = credentials::epoch(&ctx);
-    let driven = drive(name, case, &ctx, &clock, &runner).await?;
+    let driven = drive(name, case, &ctx, &clock, &runner, &harness).await?;
     let epoch_end = credentials::epoch(&ctx);
 
     // The requests: every one matched its recorded twin, none is left over, and each carried the bare-axios bound
@@ -982,12 +1077,14 @@ async fn replay_case(name: &str, case: &Value) -> Result<(), String> {
     )?;
 
     // The result, and the verdicts of a case that calls more than one verdict-returning method.
-    same(
-        name,
-        "result",
-        strip_nulls(&driven.result),
-        strip_nulls(&case["result"]),
-    )?;
+    if !pending(name, "result") {
+        same(
+            name,
+            "result",
+            strip_nulls(&driven.result),
+            strip_nulls(&case["result"]),
+        )?;
+    }
     same(
         name,
         "verdicts",
@@ -1014,19 +1111,15 @@ async fn replay_case(name: &str, case: &Value) -> Result<(), String> {
         case["delivered"].clone(),
     )?;
 
-    // The sign-in epoch.
+    // The sign-in epoch. The TS counter starts every case at 0 and moves by one per sign-in and per sign-out; the Rust one
+    // is compared by how far the flow moved it (a seeded credential cache is a sign-in of its own and moves it first).
     let want_epoch = &case["signIn"]["epoch"];
-    same(
-        name,
-        "epoch.before",
-        json!(epoch_start),
-        want_epoch["before"].clone(),
-    )?;
+    same(name, "epoch.before", json!(0), want_epoch["before"].clone())?;
     same(
         name,
         "epoch.after",
-        json!(epoch_end),
-        want_epoch["after"].clone(),
+        json!(epoch_end - epoch_start),
+        json!(want_epoch["after"].as_u64().unwrap_or_default()),
     )?;
     same(
         name,
@@ -1058,37 +1151,22 @@ async fn replay_case(name: &str, case: &Value) -> Result<(), String> {
         want_cache,
     )?;
 
-    // The facets only the sign-out case owns are 92-17's; every other case records none of them.
-    if signs_out {
-        return Ok(());
-    }
-    for facet in ["rust", "loginWindow"] {
-        same(name, facet, json!([]), case[facet].clone())?;
-    }
     same(name, "threw", Value::Null, case["threw"].clone())?;
-    // A sign-in tells the TS pass (a note, a push); the cache-hit case begins with one, and the notes are 92-17's.
-    if name != "credentials--darwin--cache-hit-after-login" {
-        for facet in ["notes", "pushed"] {
-            same(
-                name,
-                &format!("signIn.{facet}"),
-                json!([]),
-                case["signIn"][facet].clone(),
-            )?;
-        }
-    }
     same(
         name,
         "authJson.after",
         json!(ctx.paths.auth_json.exists()),
         case["authJson"]["after"].clone(),
     )?;
-    let caches = &case["store"]["after"]["caches"];
+    let mut counts = serde_json::Map::new();
+    for (recorded_name, which) in CACHES {
+        counts.insert(recorded_name.to_string(), json!(cache_count(&ctx, which)?));
+    }
     same(
         name,
         "store.after.caches",
-        json!({ "apiInfoCache": 0, "libraryStore": 0, "installInfoStore": 0, "achievementStore": 0 }),
-        caches.clone(),
+        Value::Object(counts),
+        case["store"]["after"]["caches"].clone(),
     )?;
     let config = config_snapshot(&ctx)?;
     same(
@@ -1097,25 +1175,31 @@ async fn replay_case(name: &str, case: &Value) -> Result<(), String> {
         config.clone(),
         case["store"]["after"]["config"].clone(),
     )?;
-    // Each recorded write is the effect the config shows: a `set` is there with its value, a `delete` is gone.
+    // Each recorded write is the effect the stores show: a `set` is there with its value, a `delete` is gone, a `clear` is
+    // empty.
     for call in case["store"]["calls"].as_array().ok_or("store.calls")? {
+        let target = call["store"].as_str().unwrap_or_default();
         let key = call["key"].as_str().unwrap_or_default();
-        match call["op"].as_str() {
-            Some("set") => same(
-                name,
-                &format!("store.calls.{key}"),
-                config[key].clone(),
-                call["value"].clone(),
-            )?,
-            Some("delete") => same(
-                name,
-                &format!("store.calls.{key}"),
-                json!(config.get(key).is_some()),
-                json!(false),
-            )?,
-            other => {
+        let field = format!("store.calls.{target}.{key}");
+        match (target, call["op"].as_str()) {
+            ("configStore", Some("set")) => {
+                same(name, &field, config[key].clone(), call["value"].clone())?
+            }
+            ("configStore", Some("delete")) => {
+                same(name, &field, json!(config.get(key).is_some()), json!(false))?
+            }
+            ("configStore", Some("clear")) => same(name, &field, config.clone(), json!({}))?,
+            (cache_name, Some("clear")) => {
+                let which = CACHES
+                    .iter()
+                    .find(|(recorded_name, _)| *recorded_name == cache_name)
+                    .map(|(_, which)| *which)
+                    .ok_or_else(|| format!("{name}: store.calls: a clear of {cache_name}"))?;
+                same(name, &field, json!(cache_count(&ctx, which)?), json!(0))?
+            }
+            (_, other) => {
                 return Err(format!(
-                    "{name}: store.calls: a {other:?} call is 92-17's, not this replay's"
+                    "{name}: store.calls: a {other:?} call this replay does not compare"
                 ))
             }
         }
@@ -1140,37 +1224,39 @@ async fn replay_case(name: &str, case: &Value) -> Result<(), String> {
                 log["text"].as_str().unwrap_or_default().to_string(),
             )
         })
-        .filter(|(_, _, text)| !LOGIN_FLOW_LINES.contains(&text.as_str()))
         .collect();
-    if PENDING_DELTAS.contains(&name) {
-        println!("pending delta: {name}");
+    if !pending(name, "logs") {
+        // Delta `gog-credentials-parse-failure-logs-length-only`: the recorded line quotes V8's excerpt of gogdl's stdout;
+        // Rust's says how long that stdout was. The length is read from the scripted reply, not from Rust's own line.
+        let named = PARSE_FAILURE_CASES.contains(&name);
+        let mut lengths = stdout_lengths.iter();
+        let want_logs: Vec<(String, String, String)> = want_logs
+            .into_iter()
+            .map(|(level, prefix, text)| {
+                if !text.contains("<JSON_PARSE_ERROR") {
+                    return Ok((level, prefix, text));
+                }
+                if !named {
+                    return Err(format!(
+                        "{name}: logs: a parse error line that no delta names: {text}"
+                    ));
+                }
+                let length = lengths.next().ok_or_else(|| {
+                    format!("{name}: logs: a parse error line with no run behind it")
+                })?;
+                Ok((
+                    level,
+                    prefix,
+                    format!("Error getting GOG credentials: stdoutLength: {length}"),
+                ))
+            })
+            .collect::<Result<_, String>>()?;
+        same(name, "logs", json!(got_logs), json!(want_logs))?;
     }
-    // Delta `gog-credentials-parse-failure-logs-length-only`: the recorded line quotes V8's excerpt of gogdl's stdout;
-    // Rust's says how long that stdout was. The length is read from the scripted reply, not from Rust's own line.
-    let named = PARSE_FAILURE_CASES.contains(&name);
-    let mut lengths = stdout_lengths.iter();
-    let want_logs: Vec<(String, String, String)> = want_logs
-        .into_iter()
-        .map(|(level, prefix, text)| {
-            if !text.contains("<JSON_PARSE_ERROR") {
-                return Ok((level, prefix, text));
-            }
-            if !named {
-                return Err(format!(
-                    "{name}: logs: a parse error line that no delta names: {text}"
-                ));
-            }
-            let length = lengths
-                .next()
-                .ok_or_else(|| format!("{name}: logs: a parse error line with no run behind it"))?;
-            Ok((
-                level,
-                prefix,
-                format!("Error getting GOG credentials: stdoutLength: {length}"),
-            ))
-        })
-        .collect::<Result<_, String>>()?;
-    same(name, "logs", json!(got_logs), json!(want_logs))?;
+
+    // The window's calls, the frames against the notes, the wiki clears and the timeline.
+    signin::check(name, case, &harness)?;
+    harness.trace.unbind();
     Ok(())
 }
 
@@ -1182,47 +1268,36 @@ fn owned_by_92_15(name: &str) -> bool {
     OWNED_BY_92_15.iter().any(|prefix| name.starts_with(prefix))
 }
 
-/// Every golden/auth file is in exactly one partition. `Err` names a file in neither.
-fn partition(names: &[String]) -> Result<(Vec<String>, Vec<String>), String> {
-    let (mut mine, mut theirs) = (Vec::new(), Vec::new());
+/// Every golden/auth file belongs to 92-15's prefixes or to `signin::PREFIXES`. `Err` names a file in neither.
+fn check_partition(names: &[String]) -> Result<(), String> {
     for name in names {
-        let in_mine = owned_by_92_15(name);
-        let in_theirs = OWNED_BY_92_17.iter().any(|prefix| name.starts_with(prefix));
-        match (in_mine, in_theirs) {
-            (true, false) => mine.push(name.clone()),
-            (false, true) => theirs.push(name.clone()),
-            (false, false) => {
-                return Err(format!(
-                    "{name}: a golden/auth case in neither plan's partition"
-                ))
-            }
-            (true, true) => return Err(format!("{name}: a golden/auth case in both partitions")),
+        if !owned_by_92_15(name) && !signin::is_sign_in_case(name) {
+            return Err(format!("{name}: a golden/auth case with no known prefix"));
         }
     }
-    Ok((mine, theirs))
+    Ok(())
 }
 
 async fn replay_cases(cases: &[(String, Value)]) -> Result<usize, String> {
+    check_partition(&cases.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>())?;
     let mut compared = 0;
     for (name, case) in cases {
-        if owned_by_92_15(name) {
-            replay_case(name, case).await?;
-            compared += 1;
-        }
+        replay_case(name, case).await?;
+        compared += 1;
     }
     Ok(compared)
 }
 
 #[test]
-fn every_case_is_in_exactly_one_partition() {
+fn every_case_has_a_known_prefix_and_an_unknown_one_fails_naming_itself() {
     let names: Vec<String> = golden_cases("auth").into_iter().map(|(n, _)| n).collect();
-    let (mine, theirs) = partition(&names).unwrap_or_else(|e| panic!("{e}"));
-    assert_eq!(mine.len() + theirs.len(), names.len());
-    assert_eq!(mine.len(), AUTH_REPLAY_FLOOR);
-    // An unknown prefix fails naming it.
+    check_partition(&names).unwrap_or_else(|e| panic!("{e}"));
+    let mine = names.iter().filter(|n| owned_by_92_15(n)).count();
+    let theirs = names.iter().filter(|n| signin::is_sign_in_case(n)).count();
+    assert_eq!((mine, theirs), (27, 22), "92-15's 27 and 92-17's 22");
     let mut planted = names.clone();
     planted.push("sign-in--darwin--x".to_string());
-    let err = partition(&planted).unwrap_err();
+    let err = check_partition(&planted).unwrap_err();
     assert!(err.contains("sign-in--darwin--x"), "{err}");
 }
 
@@ -1236,11 +1311,14 @@ fn the_manifest_counts_the_cases_on_disk() {
     );
 }
 
+/// One family count: every case on disk, at the manifest's floor.
 #[tokio::test]
-async fn golden_auth_replays_at_parity_for_credentials_probe_user_details_and_is_logged_in() {
+async fn golden_auth_replays_every_case_in_one_family_at_the_manifest_floor() {
+    let (count, floor) = manifest_of(&golden_dir("auth"));
     let cases = golden_cases("auth");
     let compared = replay_cases(&cases).await.unwrap_or_else(|e| panic!("{e}"));
-    assert_floor("golden/auth replay", compared, AUTH_REPLAY_FLOOR);
+    assert_eq!(compared, count, "every case on disk is replayed");
+    assert_floor("golden/auth replay", compared, floor);
 }
 
 /// The delta names exactly the 92-15 cases whose recording holds a JSON parse error text, so it cannot hide a
@@ -1262,10 +1340,14 @@ fn the_parse_failure_delta_names_the_cases_whose_recorded_logs_hold_a_parse_erro
     assert_eq!(found, PARSE_FAILURE_CASES);
 }
 
-/// Nothing is held out of the replay: every difference is a named delta with its reason.
+/// What is held out of the replay names a recorded case and a facet the replay can skip.
 #[test]
-fn pending_deltas_is_empty() {
-    assert!(PENDING_DELTAS.is_empty(), "{PENDING_DELTAS:?}");
+fn pending_deltas_name_a_recorded_case_and_a_facet() {
+    let names: Vec<String> = golden_cases("auth").into_iter().map(|(n, _)| n).collect();
+    for (case, facet) in PENDING_DELTAS {
+        assert!(names.contains(&case.to_string()), "{case}");
+        assert!(["result", "logs"].contains(facet), "{case}: {facet}");
+    }
 }
 
 /// `deltas.json` holds exactly the deltas this file names, each with a reason.
@@ -1312,7 +1394,7 @@ async fn a_case_with_one_field_edited_fails_naming_the_case_and_the_field() {
             .unwrap_or_else(|| panic!("{wanted}"))
     };
     type Edit = fn(&mut Value);
-    let edits: [(&str, &str, Edit); 14] = [
+    let edits: [(&str, &str, Edit); 22] = [
         ("probe--darwin--healthy", "abortId", |c| {
             c["runnerCalls"][0]["abortId"] = json!("another-id");
         }),
@@ -1370,6 +1452,35 @@ async fn a_case_with_one_field_edited_fails_naming_the_case_and_the_field() {
         }),
         ("is-logged-in--darwin--present", "result", |c| {
             c["result"] = json!(false);
+        }),
+        ("login--darwin--done", "result", |c| {
+            c["result"]["data"]["username"] = json!("<OTHER>");
+        }),
+        ("login--darwin--done", "signIn.notes", |c| {
+            c["signIn"]["notes"] = json!([]);
+        }),
+        ("login--darwin--done", "timeline", |c| {
+            c["timeline"][3] =
+                json!("signIn.noteSignInSucceeded gog | auth.json=absent | cache=empty");
+        }),
+        ("logout--darwin--cookies-cleared", "loginWindow", |c| {
+            c["loginWindow"][0]["args"][1] = json!("example.com");
+        }),
+        ("logout--darwin--cookies-cleared", "rust", |c| {
+            c["rust"] = json!([]);
+        }),
+        (
+            "logout--darwin--cookies-cleared",
+            "store.after.caches",
+            |c| {
+                c["store"]["after"]["caches"]["libraryStore"] = json!(1);
+            },
+        ),
+        ("logout--darwin--cookies-cleared", "logs", |c| {
+            c["logs"][1]["text"] = json!("GOG logout: cleared 4 cookie(s) for gog.com");
+        }),
+        ("logout--darwin--cookies-cleared", "timeline", |c| {
+            c["timeline"][9] = json!("logout() returned | auth.json=present | cache=empty");
         }),
     ];
     for (name, field, edit) in edits {

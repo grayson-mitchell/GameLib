@@ -25,11 +25,13 @@ use crate::{decode, OpSlice, RouteFuture};
 pub mod credentials;
 pub mod frame;
 pub mod login;
+pub mod logout;
 pub mod probe;
 pub mod user;
 
 pub use frame::{send_sign_in_change, sign_in_payload, GogSignInChange, GOG_SIGN_IN_FRAME_CHANNEL};
 pub use login::{login, LoginOutcome, LOGIN_ABORT_ID};
+pub use logout::{logout, LogoutError, GOG_COOKIE_HOSTS};
 
 pub const SLICE: OpSlice = OpSlice {
     module: "auth",
@@ -38,6 +40,7 @@ pub const SLICE: OpSlice = OpSlice {
         "gog_credentials",
         "gog_is_logged_in",
         "gog_login",
+        "gog_logout",
         "gog_probe_session",
         "gog_user_details",
         "gog_user_details_refresh",
@@ -112,6 +115,23 @@ pub fn route<'a>(op: &'a str, args: &'a [Value], ctx: &'a GogCtx) -> RouteFuture
                 let (code, host) = decode::<(Value, RunnerHost)>(op, args)?;
                 let outcome = login::login(ctx, &host, &code).await;
                 serde_json::to_value(outcome).map_err(|_| format!("{op}:failed"))
+            }
+            // `logoutGOG` -> `GOGUser.logout()`: every credential step first with nothing awaited, then the macOS cookie
+            // wipe through the shell's login window. No arguments. Answers `null`, `gog_logout:cookies-remain` for a wipe
+            // that failed or removed nothing from a jar that held cookies, `gog_logout:credentials-remain` for an
+            // `auth.json` that is still there, `gog_logout:store-unavailable` for a store that could not be emptied (each
+            // after the whole cleanup ran) and `gog_logout:cancelled` for a shutdown mid-wipe. The sign-out runs in a task
+            // of its own holding its own `gog-logout` registrant, so the guard's shutdown race does not drop it before the
+            // credential side ran (`legendary_logout`).
+            "gog_logout" => {
+                no_args(op, args)?;
+                let ctx = ctx.clone();
+                let task = tokio::spawn(async move { logout::logout(&ctx).await });
+                match task.await {
+                    Ok(Ok(())) => Ok(Value::Null),
+                    Ok(Err(error)) => Err(error.text()),
+                    Err(_) => Err(format!("{op}:panic")),
+                }
             }
             // The stored account (`configStore.get_nodefault('userData')`), or `null`. No arguments.
             "gog_user_details" => {
