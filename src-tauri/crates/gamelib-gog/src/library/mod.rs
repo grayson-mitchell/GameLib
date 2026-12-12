@@ -7,8 +7,10 @@
 //!
 //! 92-18 owns the in-memory library ([`LibraryState`]), the single-flight refresh ([`refresh`]), the installed overlay
 //! ([`overlay`]), the gamesdb and galaxy reads ([`gamesdb`]) and the `goggame-*.info` reader ([`info_file`]); every write goes
-//! through [`crate::mirror::commit`]. 92-19 adds the library reads (install info, updates, builds, branches, extra info) beside
-//! them, in files of its own.
+//! through [`crate::mirror::commit`]. 92-19 adds the library reads beside them, in files of its own: install info
+//! ([`install_info`]), builds, branches and the private branch password ([`branches`]), update checks and the pinned flag
+//! ([`updates`]), the small reads ([`reads`]), the offline-installer check ([`offline_installer`]) and the gogdl manifest
+//! restore ([`manifest`]).
 
 use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -21,30 +23,55 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::command::GogdlCommand;
+use crate::command::Secret;
 use crate::ctx::GogCtx;
 use crate::mirror::{self, Change};
 use crate::runner::{run_gogdl, RunOptions};
 use crate::stores::{cache, store, GogCache, GogStore};
 use crate::{decode, OpSlice, RouteFuture};
 
+pub mod branches;
 pub mod gamesdb;
 pub mod info_file;
+pub mod install_info;
+pub mod manifest;
+pub mod offline_installer;
 pub mod overlay;
+pub mod reads;
 pub mod refresh;
+pub mod updates;
 
 pub const SLICE: OpSlice = OpSlice {
     module: "library",
     ops: &[],
     cli_only_ops: &[
         "gog_apply_mac_arch",
+        "gog_branch_password_get",
+        "gog_branch_password_set",
+        "gog_change_pinned_status",
+        "gog_check_offline_installer",
+        "gog_executable",
+        "gog_extra_info",
         "gog_game_info",
         "gog_games_list",
+        "gog_install_info",
+        "gog_is_native",
+        "gog_launch_options",
         "gog_library_snapshot",
+        "gog_linux_installer_languages",
+        "gog_list_updateable",
+        "gog_product_api",
         "gog_refresh",
         "gog_refresh_installed",
         "gog_version",
     ],
-    runner_host_ops: &["gog_refresh", "gog_version"],
+    runner_host_ops: &[
+        "gog_check_offline_installer",
+        "gog_install_info",
+        "gog_list_updateable",
+        "gog_refresh",
+        "gog_version",
+    ],
     route,
 };
 
@@ -67,6 +94,8 @@ pub enum LibraryEvent {
     Sleep(u64),
     /// A write to a store: the TS store's name and the key.
     StoreSet(&'static str, &'static str),
+    /// A write to a store under a key only the call knows (an install-info key, an app name): the store's name and the key.
+    StoreSetKeyed(&'static str, String),
 }
 
 type Observer = Arc<dyn Fn(&LibraryEvent) + Send + Sync>;
@@ -202,11 +231,6 @@ pub(crate) fn is_online(ctx: &GogCtx) -> bool {
     ctx.launch.engine.is_online()
 }
 
-/// `checkForOfflineInstallerChanges(appName)`, called at the head of each installed game's load (library.ts:465-467) when the
-/// app is online. 92-19 ports it into a file of its own and replaces this body; it changes nothing in 92-18's cases (their
-/// installed games either have no folder or a current one).
-async fn check_for_offline_installer_changes(_ctx: &GogCtx, _host: &RunnerHost, _app_name: &str) {}
-
 /// `loadLocalLibrary`: every persisted game becomes the in-memory entry of its name (the overlay is computed on read, so the
 /// entry is the persisted one), and the installed list is written back from the installed map (an entry with no app name is
 /// dropped there, as the TS did). Called by a refresh pass with the pass's `change`; the caller commits it.
@@ -217,7 +241,8 @@ pub(crate) async fn load_local(ctx: &GogCtx, host: &RunnerHost, change: &mut Cha
         };
         let installed = ctx.library().lock().installed_games.contains_key(&name);
         if installed && is_online(ctx) {
-            check_for_offline_installer_changes(ctx, host, &name).await;
+            // library.ts:465-467: the game may have been changed outside GameLib; the check is its own file (92-19).
+            offline_installer::check_into(ctx, host, &name, change).await;
         }
         ctx.library().lock().set_game(change, &name, game);
     }
@@ -259,6 +284,44 @@ fn no_args(op: &str, args: &[Value]) -> Result<(), String> {
     } else {
         Err(format!("{op}:bad-args"))
     }
+}
+
+/// The length of `text` in UTF-16 code units, what a JavaScript `string.length` counts.
+fn utf16_len(text: &str) -> usize {
+    text.encode_utf16().count()
+}
+
+/// The renderer's `nonEmptyString(max)`: at least one and at most `max` UTF-16 units.
+fn is_non_empty_string(text: &str, max: usize) -> bool {
+    let length = utf16_len(text);
+    length >= 1 && length <= max
+}
+
+/// An app name that becomes part of a URL, a path or an argv: a plain name, or the fixed `<op>:bad-args` (the name is never
+/// echoed).
+fn plain_app_name(op: &str, app_name: &str) -> Result<(), String> {
+    if reads::is_plain_app_name(app_name) {
+        Ok(())
+    } else {
+        Err(format!("{op}:bad-args"))
+    }
+}
+
+/// An op whose arguments end in the runner host and whose middle ones may be left out: the missing ones become `null`, so the
+/// strict decode sees `[app, platform, options, host]`. Fewer than two or more than four is `bad-args`.
+fn pad_host_args(args: &[Value], op: &str) -> Result<Vec<Value>, String> {
+    if !(2..=4).contains(&args.len()) {
+        return Err(format!("{op}:bad-args"));
+    }
+    let mut padded = args.to_vec();
+    let Some(host) = padded.pop() else {
+        return Err(format!("{op}:bad-args"));
+    };
+    while padded.len() < 3 {
+        padded.push(Value::Null);
+    }
+    padded.push(host);
+    Ok(padded)
 }
 
 /// What a refresh answers: the TS `defaultExecResult`, whatever the pass did.
@@ -314,6 +377,120 @@ pub fn route<'a>(op: &'a str, args: &'a [Value], ctx: &'a GogCtx) -> RouteFuture
             "gog_library_snapshot" => {
                 no_args(op, args)?;
                 Ok(mirror::snapshot(ctx).to_value())
+            }
+            // `getInstallInfo(appName, installPlatform?, { branch?, build? }?)`: the install info of a game from `gogdl info`,
+            // cached. Arguments `[appName, platform?, options?, host]` (a missing middle one is `null`). Answers the info, or
+            // null when it cannot be had. The branch password is never an argument and never in the answer.
+            "gog_install_info" => {
+                let padded = pad_host_args(args, op)?;
+                let args = &padded[..];
+                let (app_name, platform, options, host) = decode::<(
+                    String,
+                    Option<String>,
+                    Option<install_info::InstallOptions>,
+                    RunnerHost,
+                )>(op, args)?;
+                plain_app_name(op, &app_name)?;
+                Ok(install_info::install_info(
+                    ctx,
+                    &host,
+                    &app_name,
+                    platform.as_deref(),
+                    options.as_ref(),
+                )
+                .await
+                .map_or(Value::Null, |info| info.to_value()))
+            }
+            // `listUpdateableGames`: the app names with an update. Arguments `[host]`.
+            "gog_list_updateable" => {
+                let (host,) = decode::<(RunnerHost,)>(op, args)?;
+                match updates::list_updateable(ctx, &host).await {
+                    Ok(names) => Ok(Value::Array(names.into_iter().map(Value::String).collect())),
+                    Err(_) => Err(format!("{op}:builds-unavailable")),
+                }
+            }
+            // `changeVersionPinnedStatus(appName, status)`: answers null.
+            "gog_change_pinned_status" => {
+                let (app_name, status) = decode::<(String, bool)>(op, args)?;
+                plain_app_name(op, &app_name)?;
+                updates::change_pinned_status(ctx, &app_name, status);
+                Ok(Value::Null)
+            }
+            // `getBranchPassword`: the stored password, `""` for none. The one op that answers a password (D-21).
+            "gog_branch_password_get" => {
+                let (app_name,) = decode::<(String,)>(op, args)?;
+                if !is_non_empty_string(&app_name, 4096) {
+                    return Err(format!("{op}:bad-args"));
+                }
+                Ok(Value::String(branches::branch_password(ctx, &app_name)))
+            }
+            // `setBranchPassword(appName, password)`: the app name is a non-empty string, the password at most 1024 units
+            // (the renderer's schema); anything else is the fixed `bad-args` and nothing is stored. Answers null.
+            "gog_branch_password_set" => {
+                let (app_name, password) = decode::<(String, String)>(op, args)?;
+                if !is_non_empty_string(&app_name, 4096) || utf16_len(&password) > 1024 {
+                    return Err(format!("{op}:bad-args"));
+                }
+                branches::set_branch_password(ctx, &app_name, &Secret::new(password));
+                Ok(Value::Null)
+            }
+            // `GOGGame.isNative`: whether this host runs the installed game natively.
+            "gog_is_native" => {
+                let (app_name,) = decode::<(String,)>(op, args)?;
+                plain_app_name(op, &app_name)?;
+                Ok(Value::Bool(reads::is_native(ctx, &app_name)))
+            }
+            // `getLaunchOptions(appName)`: `[{ name, parameters }]`, empty with fewer than two.
+            "gog_launch_options" => {
+                let (app_name,) = decode::<(String,)>(op, args)?;
+                plain_app_name(op, &app_name)?;
+                Ok(Value::Array(
+                    reads::launch_options(ctx, &app_name)
+                        .iter()
+                        .map(Json::to_value)
+                        .collect(),
+                ))
+            }
+            // `getExecutable(appName)`: the primary play task's path; the error is the text the TS threw.
+            "gog_executable" => {
+                let (app_name,) = decode::<(String,)>(op, args)?;
+                plain_app_name(op, &app_name)?;
+                reads::executable(ctx, &app_name).map(Value::String)
+            }
+            // `getProductApi(appName, expand)`: `{ status, data }`, or null for any failure. The token is a parameter of the
+            // function, never an argument here.
+            "gog_product_api" => {
+                let (app_name, expand) = decode::<(String, Vec<String>)>(op, args)?;
+                plain_app_name(op, &app_name)?;
+                let expand: Vec<&str> = expand.iter().map(String::as_str).collect();
+                Ok(reads::product_api(ctx, &app_name, &expand, None)
+                    .await
+                    .map_or(Value::Null, |response| response.to_json().to_value()))
+            }
+            // `getLinuxInstallersLanguages(appName)`: the Linux installers' languages, `["en-US"]` when GOG did not answer.
+            "gog_linux_installer_languages" => {
+                let (app_name,) = decode::<(String,)>(op, args)?;
+                plain_app_name(op, &app_name)?;
+                Ok(Value::Array(
+                    reads::linux_installer_languages(ctx, &app_name)
+                        .await
+                        .iter()
+                        .map(Json::to_value)
+                        .collect(),
+                ))
+            }
+            // `checkForOfflineInstallerChanges(appName)`: arguments `[appName, host]`; answers null.
+            "gog_check_offline_installer" => {
+                let (app_name, host) = decode::<(String, RunnerHost)>(op, args)?;
+                plain_app_name(op, &app_name)?;
+                offline_installer::check_for_offline_installer_changes(ctx, &host, &app_name).await;
+                Ok(Value::Null)
+            }
+            // `GOGGame.getExtraInfo`: `{ about, reqs, releaseDate?, storeUrl?, changelog? }`.
+            "gog_extra_info" => {
+                let (app_name,) = decode::<(String,)>(op, args)?;
+                plain_app_name(op, &app_name)?;
+                Ok(reads::extra_info(ctx, &app_name).await.to_value())
             }
             // `getGogdlVersion`: `gogdl --version`, under the abort id `gogdl-version`. Arguments `[host]`. Answers
             // gogdl's trimmed stdout, or `"invalid"` when the run failed or could not start (no binary, a refusal).

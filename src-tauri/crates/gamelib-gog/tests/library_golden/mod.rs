@@ -42,7 +42,7 @@ use gamelib_gog::http::{Http, HttpFuture, Method, Replay, Request};
 use gamelib_gog::library::LibraryEvent;
 use gamelib_gog::runner::{GogRunner, SeamFuture};
 use gamelib_gog::stores::{cache, store, GogCache, GogStore};
-use gamelib_gog::testing::{fragment, load_transcript_named, Fragmentation, Pipe};
+use gamelib_gog::testing::{fragment, golden_dir, load_transcript_named, Fragmentation, Pipe};
 use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
 use gamelib_info::http::ReqwestHttp;
 use gamelib_knownfix::ctx::KnownFixCtx;
@@ -53,7 +53,7 @@ use gamelib_launch::runner::stream::{LaunchLogSink, OutputSink};
 use gamelib_log::format::is_js_space;
 use gamelib_log::{Entry, Level, Prefix, TargetBatch};
 use gamelib_store::host::StoreHost;
-use gamelib_store::json::Json;
+use gamelib_store::json::{parse as parse_ordered, to_compact_bytes, Json, Obj as JsonObj};
 use gamelib_wine::ctx::WineCtx;
 use serde_json::{json, Map, Value};
 
@@ -669,6 +669,31 @@ fn write_bundled_gogdl(public: &Path, platform: Platform) {
     std::fs::write(dir.join(file), b"").unwrap();
 }
 
+/// Standard base64 (RFC 4648, padding optional) decoded, for the recordings of a binary body.
+pub fn base64_decode(text: &str) -> Result<Vec<u8>, String> {
+    let mut out = Vec::with_capacity(text.len() / 4 * 3);
+    let (mut bits, mut have) = (0u32, 0u32);
+    for byte in text.bytes().filter(|b| !b.is_ascii_whitespace()) {
+        let value = match byte {
+            b'A'..=b'Z' => byte - b'A',
+            b'a'..=b'z' => byte - b'a' + 26,
+            b'0'..=b'9' => byte - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            b'=' => break,
+            other => return Err(format!("a base64 body holds the byte {other}")),
+        };
+        bits = (bits << 6) | u32::from(value);
+        have += 6;
+        if have >= 8 {
+            have -= 8;
+            out.push((bits >> have) as u8);
+            bits &= (1 << have) - 1;
+        }
+    }
+    Ok(out)
+}
+
 /// The exchanges of a case as a `Replay` reads them: each recorded body in a file beside the list.
 fn replay_of(name: &str, case: &Value, dir: &Path) -> Result<Arc<Replay>, String> {
     let mut exchanges = Vec::new();
@@ -678,12 +703,16 @@ fn replay_of(name: &str, case: &Value, dir: &Path) -> Result<Arc<Replay>, String
     {
         let mut item = exchange.clone();
         let id = exchange["id"].as_str().ok_or("an exchange id")?;
-        if exchange["response"]["bodyBase64"].is_string() {
-            return Err(format!(
-                "{name}: a base64 body: this replay reads text bodies only (92-19 extends it)"
-            ));
-        }
-        if let Some(body) = exchange["response"]["body"].as_str() {
+        if let Some(encoded) = exchange["response"]["bodyBase64"].as_str() {
+            // A binary body (a gen-2 manifest is zlib data): its bytes in a file beside the list.
+            let file = format!("{id}.body");
+            std::fs::write(dir.join(&file), base64_decode(encoded)?).map_err(|e| e.to_string())?;
+            item["response"]["bodyFile"] = json!(file);
+            item["response"]
+                .as_object_mut()
+                .ok_or("response")?
+                .remove("bodyBase64");
+        } else if let Some(body) = exchange["response"]["body"].as_str() {
             let file = format!("{id}.body");
             std::fs::write(dir.join(&file), body).map_err(|e| e.to_string())?;
             item["response"]["bodyFile"] = json!(file);
@@ -775,6 +804,9 @@ fn observer(
             LibraryEvent::BatchDiscard => trace.note("store.apiInfoCache.discard"),
             LibraryEvent::Sleep(ms) => trace.note(format!("sleep {ms}")),
             LibraryEvent::StoreSet(store, key) => trace.note(format!("store.{store}.set {key}")),
+            LibraryEvent::StoreSetKeyed(store, key) => {
+                trace.note(format!("store.{store}.set {key}"));
+            }
         }
         if matches!(event, LibraryEvent::BatchSet(_)) {
             let seen = batch_sets.fetch_add(1, Ordering::SeqCst) + 1;
@@ -786,6 +818,35 @@ fn observer(
             }
         }
     })
+}
+
+/// The seeded file `path` of the case file `name` with its keys in the order the recording wrote them: the case is loaded as a
+/// `serde_json::Value` (sorted keys), which would reorder a manifest a replay rewrites and so change its bytes.
+fn ordered_seed_file(name: &str, path: &str) -> Option<Json> {
+    let file = golden_dir("library").join(format!("{name}.json"));
+    let document = parse_ordered(&std::fs::read(file).ok()?).ok()?;
+    document
+        .get("input")?
+        .get("seed")?
+        .get("files")?
+        .get(path)
+        .cloned()
+}
+
+/// `value` with the roots' placeholders replaced by the real roots in every string.
+fn expand_json(roots: &Roots, value: &Json) -> Json {
+    match value {
+        Json::Str(text) => Json::Str(roots.expand(text)),
+        Json::Arr(items) => Json::Arr(items.iter().map(|v| expand_json(roots, v)).collect()),
+        Json::Obj(members) => {
+            let mut out = JsonObj::new();
+            for (key, member) in members.iter() {
+                out.insert_js(key.clone(), expand_json(roots, member));
+            }
+            Json::Obj(out)
+        }
+        other => other.clone(),
+    }
 }
 
 /// What a case's seed puts in the profile before the flow runs (the oracle's `seedProfile`).
@@ -828,9 +889,13 @@ fn seed(name: &str, case: &Value, rig: &Rig) -> Result<(), String> {
             .map_err(|e| e.to_string())?;
         let text = match content {
             Value::String(text) => text.clone(),
-            other => {
-                serde_json::to_string(&roots.expand_value(other)).map_err(|e| e.to_string())?
-            }
+            other => match ordered_seed_file(name, path) {
+                Some(ordered) => String::from_utf8(to_compact_bytes(&expand_json(roots, &ordered)))
+                    .map_err(|e| e.to_string())?,
+                None => {
+                    serde_json::to_string(&roots.expand_value(other)).map_err(|e| e.to_string())?
+                }
+            },
         };
         std::fs::write(&target, text).map_err(|e| e.to_string())?;
     }
@@ -852,16 +917,17 @@ fn seed(name: &str, case: &Value, rig: &Rig) -> Result<(), String> {
             .set(key, Json::from(value.clone()))
             .map_err(|e| e.to_string())?;
     }
-    if seed["installInfo"]
-        .as_object()
-        .is_some_and(|o| !o.is_empty())
-        || seed["privateBranches"]
-            .as_object()
-            .is_some_and(|o| !o.is_empty())
-    {
-        return Err(format!(
-            "{name}: install info and private branches are 92-19's to seed"
-        ));
+    for (key, value) in seed["installInfo"].as_object().into_iter().flatten() {
+        cache(ctx, GogCache::InstallInfo)
+            .map_err(|_| "no install info cache")?
+            .set(key, Json::from(roots.expand_value(value)))
+            .map_err(|e| e.to_string())?;
+    }
+    for (app, password) in seed["privateBranches"].as_object().into_iter().flatten() {
+        store(ctx, GogStore::PrivateBranches)
+            .map_err(|_| "no private branches store")?
+            .set(app, Json::from(password.clone()))
+            .map_err(|e| e.to_string())?;
     }
     if let Some(memory) = seed.get("memoryLibrary").and_then(Value::as_array) {
         let mut state = ctx.library().lock();
@@ -875,11 +941,22 @@ fn seed(name: &str, case: &Value, rig: &Rig) -> Result<(), String> {
     Ok(())
 }
 
-/// Whether a case runs online: the recorder's `online` was not written into the golden, but a case that reaches gogdl (a
-/// scripted reply) is online, the signed-out refresh is online (it never asks), and every other case ran offline.
+/// Whether a case runs online: the recorder's `online` was not written into the golden, but a 92-18 case that reaches gogdl (a
+/// scripted reply) is online, the signed-out refresh is online (it never asks), and every other 92-18 case ran offline.
 fn online_of(name: &str, replies: usize) -> bool {
+    // 92-19's reads were recorded online unless the case says so (the recorder's default was online).
+    if owner_of(name) == Some(Owner::P92_19) {
+        return !OFFLINE_92_19.contains(&name);
+    }
     replies > 0 || name == "refresh--darwin--signed-out"
 }
+
+/// The 92-19 cases recorded with the app offline.
+pub const OFFLINE_92_19: &[&str] = &[
+    "install-info--darwin--offline-cached",
+    "install-info--darwin--offline-no-cache",
+    "updates--darwin--offline",
+];
 
 /// The `Rig` of a case, seeded, with the recorders bound.
 pub fn build_rig(name: &str, case: &Value) -> Result<Rig, String> {
