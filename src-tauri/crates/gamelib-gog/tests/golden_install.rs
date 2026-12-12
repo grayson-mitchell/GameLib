@@ -76,6 +76,7 @@ const DELTAS: &[(&str, &[&str])] = &[
         &["update--darwin--installed-dlcs-kept"],
     ),
     ("gog-update-clears-the-resume-baseline", &[]),
+    ("gog-install-language-defaults-to-en-us", &[]),
 ];
 
 /// The recorded case as Rust is expected to answer it: the recording with each fix of this plan that names the case applied
@@ -1052,4 +1053,37 @@ async fn a_finished_or_failed_update_clears_the_resume_baseline() {
     let world = build_world(name, &failing).unwrap();
     assert_eq!(drive(&world, name, &failing).await, Ok(Status::error(None)));
     assert_eq!(progress_for(&world.ctx).baseline(world.app), None);
+}
+
+/// An install that names no language asks gogdl for `en-US` and records it (`gog-install-language-defaults-to-en-us`): the TS
+/// handed gogdl the text `undefined`.
+#[tokio::test(start_paused = true)]
+async fn an_install_with_no_language_asks_for_en_us() {
+    let name = "install--darwin--capture-title";
+    let mut golden = golden_cases_in(&golden_dir("install"))
+        .into_iter()
+        .find(|(n, _)| n == name)
+        .unwrap()
+        .1;
+    golden["input"]
+        .as_object_mut()
+        .unwrap()
+        .remove("installLanguage");
+    let world = build_world(name, &golden).unwrap();
+    assert_eq!(drive(&world, name, &golden).await, Ok(Status::done()));
+    let calls = world.runner.calls.lock().unwrap().clone();
+    let download = calls
+        .iter()
+        .find(|c| c.command_parts.get(2).map(String::as_str) == Some("download"))
+        .expect("a download ran");
+    let Ok(GogdlCommand::Download(args)) = argv_decode::decode(name, &download.command_parts[2..])
+    else {
+        panic!("not a download");
+    };
+    assert_eq!(args.lang, "en-US");
+    let installed = store(&world.ctx, GogStore::Installed)
+        .unwrap()
+        .get("installed");
+    let record = installed.unwrap().to_value();
+    assert_eq!(record[0]["language"], json!("en-US"));
 }
