@@ -18,7 +18,7 @@
 //!   recording's two timeline markers are not Rust's.
 //! - `gog-progress-bus-events-are-sidecar-frames`: the TS emitted `progressUpdate-<app>` on its backend bus; Rust sends the same
 //!   payload as one `gogProgress` frame, compared here to equal the `progressUpdate` it goes with.
-//! - the fixes of Task 3 (each its own key, below), and the parser's own deltas (`golden/parsers/deltas.json`, read through
+//! - the fixes of Task 3 (each its own key, in [`DELTAS`] with the cases it names, applied by [`expected_case`]), and the parser's own deltas (`golden/parsers/deltas.json`, read through
 //!   `parser_deltas`): a case whose real transcript a parser delta names is compared to what the parser sends over that same
 //!   transcript, not to the TS recording.
 //!
@@ -62,7 +62,27 @@ const INSTALL_FAMILY_FLOOR: usize = 25;
 const DELTAS: &[(&str, &[&str])] = &[
     ("gog-install-post-steps-run-in-ts", &[]),
     ("gog-progress-bus-events-are-sidecar-frames", &[]),
+    (
+        "gog-update-abort-answers-abort",
+        &["update--darwin--aborted"],
+    ),
 ];
+
+/// The recorded case as Rust is expected to answer it: the recording with each fix of this plan that names the case applied
+/// (D-13, fix as you go; every other case, and every other facet of these, still equals the recording).
+fn expected_case(name: &str, golden: &Value) -> Value {
+    let mut case = golden.clone();
+    let named = |key: &str| {
+        DELTAS
+            .iter()
+            .any(|(k, cases)| *k == key && cases.contains(&name))
+    };
+    // `gog-update-abort-answers-abort`: the run the user ended answers `abort`, the TS answered `done`.
+    if named("gog-update-abort-answers-abort") {
+        case["result"]["returned"] = json!({ "status": "abort" });
+    }
+    case
+}
 
 /// The two timeline markers of the TS-owned post steps.
 const TS_ONLY_EVENTS: &[&str] = &["game.addShortcuts", "macArch.checkInstalledMacArch"];
@@ -415,7 +435,8 @@ fn recorded_timeline(
 }
 
 /// One case.
-async fn replay_case(name: &str, case: &Value) -> Result<(), String> {
+async fn replay_case(name: &str, golden: &Value) -> Result<(), String> {
+    let case = &expected_case(name, golden);
     let world = build_world(name, case)?;
     let status = drive(&world, name, case).await;
     let roots = &world.roots;

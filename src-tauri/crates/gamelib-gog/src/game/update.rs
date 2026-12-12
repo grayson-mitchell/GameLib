@@ -3,8 +3,8 @@
 //! uninstallers, and `setup` (without the redistributables) or the Linux post-install script after it.
 //!
 //! The run goes under the app name's abort id, observed, with the per-game `update` log writer. A run that failed answers
-//! `error` after a `done` status update; an aborted run answers `done` (quirk (a) of 92-11, fixed in this plan's Task 3 under
-//! `gog-update-abort-answers-abort`). The `gog-redist` entry is not a game: its update downloads the required
+//! `error` after a `done` status update; an aborted run answers `abort` (quirk (a) of 92-11, delta
+//! `gog-update-abort-answers-abort`: the TS answered `done`). The `gog-redist` entry is not a game: its update downloads the required
 //! redistributables through [`crate::redist::update_redist`] with its own progress sink.
 //!
 //! **DLC removal** reads the install folder for `unins[0-9]{3}\.ini` files (unanchored, as the TS pattern was; scanned in name
@@ -303,9 +303,11 @@ pub async fn update(
     progress.finish();
     let res = res.unwrap_or_else(|e| failed_run(e.text()));
 
-    // Quirk (a): an aborted update answers `done`.
+    // The abort is read before the error (`gog-update-abort-answers-abort`): the run the user ended answers `abort`, as an
+    // aborted install does, so the download manager does not mark an update it never finished as done. The resume baseline
+    // stays, for the resume.
     if res.abort == Some(true) {
-        return Ok(Status::done());
+        return Ok(Status::abort());
     }
     if let Some(error) = res.error {
         log(
