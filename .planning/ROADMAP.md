@@ -1791,7 +1791,7 @@ Plans:
   2. Discord rich presence is absent by the recorded operator decision, not by accident: a gate test fails if a Discord client or toggle returns (D-08)
   3. `92.2-HUMAN-UAT.md` (the one operator gate, D-02) is written before any 92 code
 
-**Plans:** 23/26 plans executed (planned 2026-12-11, 14 waves into 15 after the 92-24/92-26 split; chunked, `92-PLAN-OUTLINE.md`; handoff to 92.1/92.2 is written by 92-25)
+**Plans:** 24/26 plans executed (planned 2026-12-11, 14 waves into 15 after the 92-24/92-26 split; chunked, `92-PLAN-OUTLINE.md`; handoff to 92.1/92.2 is written by 92-25)
 
 Plans:
 - [x] 92-01-PLAN.md (the 92.2 gate contract, written before any 92 code)
@@ -1817,6 +1817,7 @@ Plans:
 - [x] 92-21-PLAN.md (Rust GOG install and update: `gog_install` and `gog_update` run gogdl under a per-app abort claim with progress sent as `progressUpdate` and `gogProgress` frames over a resume baseline that survives an abort, the install record written and the installed map refreshed, Windows setup with the withdrawal of a failed one, DLC uninstallers and the `gog-redist` entry; `golden/install` `install--` and `update--` replayed at 25 of 25; nine named deltas, an install in flight shut down inside the exit budget)
 - [x] 92-22-PLAN.md (Rust GOG cloud saves: `gog_default_save_paths` resolves remote-config save templates without a shell (a native path through `$VAR`, `${VAR}`, `%VAR%`, `~` and the real path, a Wine title through `winepath`, a Windows Documents the caller could not read left out) and `gog_sync_saves` runs one gogdl `save-sync` per location and stores the timestamp it printed; `golden/saves` replayed at 61 of 61; six named deltas, the owed quirks fixed after parity: a closed set of four sync directions, no path in a log line, no locations for a native Linux build)
 - [x] 92-23-PLAN.md (Rust GOG repair, import, move, uninstall and force-uninstall: `gog_uninstall` removes the install and support folders through `gamelib-safety` (a refusal, an unknown verdict or a census that could not be read changes nothing) around the save folders it keeps, `gog_repair`, `gog_import` (another product's folder refused before any write) and `gog_move_install` (the shared mover, the old folder removed through the guard); `golden/install` `repair--`, `import--`, `move--` and `uninstall--` replayed at 32 of 32; seven named deltas, a repair in flight shut down inside the exit budget)
+- [x] 92-24-PLAN.md (Rust GOG launch: `launch::launch` runs a game through gogdl as a Game in the TS order, comet beside it as a Helper holding a `gog-comet` registrant and stopped however the run ends, the Cyberpunk REDmod deploy and the two CLI-only REDmod ops; `golden/launch` replayed at 56 of 56 with seven named deltas, the four D-13 fixes one commit and key each)
 - [ ] 92-02..92-26 (see `92-PLAN-OUTLINE.md`; 92-24 launch and 92-26 hooks are the split of the original 92-24; 92-25 closes the phase)
 
 ### Phase 92.1: GOG cut-over and TS deletion (INSERTED)
