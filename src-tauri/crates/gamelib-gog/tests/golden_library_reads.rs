@@ -38,8 +38,6 @@ const LIBRARY_READS_FLOOR: usize = 47;
 /// A difference held out of the replay until its delta is written: the case and the facet it skips. Empty when the plan is
 /// done.
 const PENDING_DELTAS: &[(&str, &str)] = &[
-    // The TS logged the JS parse error of gogdl's stdout (`<JSON_PARSE_ERROR excerpt=yes>`); Rust logs the stdout's length.
-    ("install-info--darwin--unparseable-stdout", "logs"),
     // The TS logged the Node connection error naming the host and port (`connect ECONNREFUSED oracle.invalid:443`).
     ("updates--darwin--cdn-error-is-304", "logs"),
 ];
@@ -49,10 +47,20 @@ const DELTAS: &[&str] = &[
     "gog-gamesdb-404-keeps-cached-entry",
     "gog-install-and-game-info-reads-a-copy",
     "gog-install-info-key-omits-branch-password",
+    "gog-install-info-parse-failure-logs-length-only",
     "gog-library-log-no-response-body",
     "gog-library-reconciles-install-state-and-marks-missing-folder",
     "gog-linux-update-unknown-is-not-an-update",
 ];
+
+/// Delta `gog-install-info-parse-failure-logs-length-only`: the cases whose recorded log holds the JS parse error of gogdl's
+/// stdout. The TS wrote `Error when parsing JSON file on getInstallInfo <error>` and V8's `SyntaxError` quotes the start of the
+/// text it could not parse (`<JSON_PARSE_ERROR excerpt=yes>` in the recording); Rust writes `stdoutLength: <N>`, the UTF-16
+/// length of the stdout it parsed, as 92-15 does for `gogdl auth`.
+const PARSE_FAILURE_CASES: &[&str] = &["install-info--darwin--unparseable-stdout"];
+
+/// The start of the line both write for an unparseable `gogdl info` stdout.
+const PARSE_FAILURE_LINE: &str = "Error when parsing JSON file on getInstallInfo ";
 
 /// Delta `gog-linux-update-unknown-is-not-an-update` (quirk (e) of 92-09): the cases where the recording lists a Linux install as
 /// updateable because GOG's product answer failed or listed no Linux installer.
@@ -527,8 +535,49 @@ fn unknown_is_not_an_update(name: &str, expected: &mut Expect) {
     }
 }
 
+/// The UTF-16 length of the trimmed stdout the case's `index`th scripted reply prints (what the runner hands the parser).
+fn scripted_stdout_length(case: &Value, index: usize) -> Option<usize> {
+    let chunks = case["reply"][index]["chunks"].as_array()?;
+    let text: String = chunks
+        .iter()
+        .filter(|chunk| chunk["pipe"] == "stdout")
+        .filter_map(|chunk| chunk["text"].as_str())
+        .collect();
+    Some(
+        text.trim_matches(gamelib_log::format::is_js_space)
+            .encode_utf16()
+            .count(),
+    )
+}
+
+/// Delta `gog-install-info-parse-failure-logs-length-only`: each recorded parse-error line is expected as the length of the
+/// scripted stdout, read from the case's own reply, never from Rust's line. A parse-error line in a case no delta names fails.
+fn parse_failure_logs_length_only(
+    name: &str,
+    case: &Value,
+    expected: &mut Expect,
+) -> Result<(), String> {
+    for line in &mut expected.logs {
+        if !line.text.starts_with(PARSE_FAILURE_LINE) || !line.text.contains("<JSON_PARSE_ERROR") {
+            continue;
+        }
+        if !PARSE_FAILURE_CASES.contains(&name) {
+            return Err(format!(
+                "{name}: logs: a parse error line that no delta names: {}",
+                line.text
+            ));
+        }
+        let length = scripted_stdout_length(case, 0).ok_or_else(|| {
+            format!("{name}: logs: a parse error line with no scripted stdout behind it")
+        })?;
+        line.text = format!("{PARSE_FAILURE_LINE}stdoutLength: {length}");
+    }
+    Ok(())
+}
+
 /// What a case is expected to show, with the deltas applied.
 fn expect(name: &str, case: &Value, expected: &mut Expect) -> Result<(), String> {
+    parse_failure_logs_length_only(name, case, expected)?;
     unknown_is_not_an_update(name, expected);
     key_omits_the_password(name, expected)?;
     missing_folder_warnings(name, case, expected)?;
@@ -1356,4 +1405,64 @@ async fn a_linux_install_is_updateable_only_when_the_installer_version_differs()
         .await
         .expect("answers");
     assert_eq!(answer, json!([]));
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Delta `gog-install-info-parse-failure-logs-length-only`
+// ---------------------------------------------------------------------------------------------------------
+
+/// The delta names exactly the cases whose recorded logs hold a JS parse error of the install info.
+#[test]
+fn the_parse_failure_delta_names_the_cases_whose_recorded_logs_hold_a_parse_error() {
+    let found: Vec<String> = read_cases()
+        .into_iter()
+        .filter(|(_, case)| {
+            case["logs"].as_array().into_iter().flatten().any(|l| {
+                l["text"].as_str().is_some_and(|t| {
+                    t.starts_with(PARSE_FAILURE_LINE) && t.contains("<JSON_PARSE_ERROR")
+                })
+            })
+        })
+        .map(|(name, _)| name)
+        .collect();
+    assert_eq!(found, PARSE_FAILURE_CASES);
+}
+
+/// The length comes from the scripted stdout: a longer stdout is a longer length, and no text of it is in the line.
+#[tokio::test(start_paused = true)]
+async fn the_parse_failure_line_carries_the_length_of_the_stdout_and_none_of_its_text() {
+    let name = "install-info--darwin--unparseable-stdout";
+    let (_, case) = golden_cases("library")
+        .into_iter()
+        .find(|(n, _)| n == name)
+        .expect("the case");
+    let mut longer = case.clone();
+    longer["reply"][0]["chunks"][0]["text"] =
+        json!("{\"access_token\": \"leaky-secret-text\" and more\n");
+    let rig = library_golden::build_rig(name, &longer).expect("the rig");
+    dispatch(
+        "gog_install_info",
+        &[json!(GAME_A), json!("windows"), Value::Null, host_arg()],
+        &rig.ctx,
+    )
+    .await
+    .expect("answers");
+    let written = everything_written(&rig);
+    assert!(!written.contains("leaky-secret-text"), "{written}");
+    assert!(
+        written.contains("Error when parsing JSON file on getInstallInfo stdoutLength: 45"),
+        "{written}"
+    );
+    // The replay of the edited case expects that length (so the expectation follows the reply, not Rust's line).
+    replay_case(
+        name,
+        &{
+            let mut edited = longer.clone();
+            edited["runnerCalls"] = case["runnerCalls"].clone();
+            edited
+        },
+        &hooks(),
+    )
+    .await
+    .unwrap_or_else(|e| panic!("{e}"));
 }
