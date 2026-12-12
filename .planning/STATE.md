@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "96.4"
 current_phase_name: Bridge launch cutover, TS deletion and live gate
 status: executing
-stopped_at: Completed 96.4-04-PLAN.md
-last_updated: "2026-12-12T01:05:05.150Z"
+stopped_at: Completed 96.4-05-PLAN.md
+last_updated: "2026-12-12T01:14:18.640Z"
 last_activity: 2026-12-12
 last_activity_desc: Phase 96.4 execution started
-state_head: 0565c9e693b21f65b7fae03d605df6707e62972a
+state_head: 8aacaeea4de444ff1af69a6fed871b33e3b1831d
 progress:
   total_phases: 38
   completed_phases: 28
   total_plans: 754
-  completed_plans: 712
+  completed_plans: 713
   percent: 74
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 96.4 (Bridge launch cutover, TS deletion and live gate) — EXECUTING
-Plan: 5 of 11
+Plan: 6 of 11
 Status: Ready to execute
 Last activity: 2026-12-12 — Phase 96.4 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 74%)
@@ -963,6 +963,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 96.4 P02 | not tracked | 3 tasks | 4 files |
 | Phase 96.4 P03 | not tracked | 3 tasks | 21 files |
 | Phase 96.4 P04 | 25 min | 3 tasks | 3 files |
+| Phase 96.4 P05 | not tracked | 3 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -2742,8 +2743,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-12T01:04:46.732Z
-Stopped at: Completed 96.4-04-PLAN.md
+Last session: 2026-12-12T01:14:00.446Z
+Stopped at: Completed 96.4-05-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.

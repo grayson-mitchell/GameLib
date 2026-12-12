@@ -2433,7 +2433,7 @@ Plans:
   2. The bridge launch and bottle TypeScript and their sidecar registrations and channels are deleted, and the port-complete gates' DELETED and FORBIDDEN lists are final; only the thin 97/98-tagged shims remain
   3. The live gate also covers bottled Steam (96.3 OD-C, operator decision 2026-12-11). XCOM (200510, CEG) relaunches through bottled Steam to `playing` and `done`. The Setup dialog on the already-provisioned `GameLibSteam` bottle short-circuits with no reinstall. Stop terminates the bottled game's own pids while `steam.exe` and the wineserver keep running (OD-B). A GameLib quit with a bottled game running is observed and recorded (OD-D), on a build that still has the TS bottled launch (any commit before 96.3-03, e.g. `dbd87be4ff`) and on the gate build; it decides 96.3's provisional PD-02 (bottled wine spawned as `SpawnClass::Game`, so the game and the bottle's `steam.exe` outlive GameLib): if the TS build's quit ended the bottled game or `steam.exe`, or the operator prefers that a quit end them, the bottled spawn flips to `SpawnClass::Helper` (one value in `bottled/launch.rs`) and the quit is re-observed. Uninstalling a real install, or a fresh provision, is an owed item that needs the operator's consent.
 
-**Plans:** 4/11 plans executed in 10 waves (planning decisions 2026-12-12, D-964-01..06: OD-D first on a `dbd87be4ff` worktree, then the PD-02 decision, then the deletions and the re-dating census, one atomic IPC plan for the eleven orphaned channels, the gates final with the battery green, and the live gate on that final tree; the install and maintenance drivers are re-dated to 98, not ported)
+**Plans:** 5/11 plans executed in 10 waves (planning decisions 2026-12-12, D-964-01..06: OD-D first on a `dbd87be4ff` worktree, then the PD-02 decision, then the deletions and the re-dating census, one atomic IPC plan for the eleven orphaned channels, the gates final with the battery green, and the live gate on that final tree; the install and maintenance drivers are re-dated to 98, not ported)
 
 Plans:
 **Wave 1**
@@ -2447,7 +2447,7 @@ Plans:
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [x] 96.4-04-PLAN.md — Launch, library and glue rows re-dated 97/98/92; 96.4 out of the union, the notice default and the glue allow-lists
-- [ ] 96.4-05-PLAN.md — Services and enginewine rows re-dated by per-symbol last caller (97/98)
+- [x] 96.4-05-PLAN.md — Services and enginewine rows re-dated by per-symbol last caller (97/98)
 
 **Wave 5** *(blocked on Wave 4 completion)*
 - [ ] 96.4-06-PLAN.md — Eleven orphaned rustInvoke channels retired end to end (286 -> 275), crate ops kept; the pin resolver in process; the clippy ratchet green
