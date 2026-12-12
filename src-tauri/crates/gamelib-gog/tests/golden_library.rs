@@ -26,7 +26,7 @@ use gamelib_core::login_window::{
 };
 use gamelib_gog::dispatch;
 use gamelib_gog::library::refresh::{self, RefreshEnd, RefreshOptions};
-use gamelib_gog::stores::{cache, GogCache};
+use gamelib_gog::stores::{cache, store, GogCache, GogStore};
 use gamelib_gog::testing::{assert_floor, golden_cases, golden_dir, manifest_of};
 use gamelib_store::json::Json;
 use library_golden::{
@@ -46,7 +46,32 @@ const DELTAS: &[&str] = &[
     "gog-gamesdb-404-keeps-cached-entry",
     "gog-install-and-game-info-reads-a-copy",
     "gog-library-log-no-response-body",
+    "gog-library-reconciles-install-state-and-marks-missing-folder",
 ];
+
+/// Delta `gog-library-reconciles-install-state-and-marks-missing-folder` (D-09): the cases that seed an installed game whose
+/// install folder the case does not create. Each logs the one Warning when the overlay loads and the game becomes missing, which
+/// the recording (made before the mark) does not hold. The two `premise: D-09` cases are the ones the recorder wrote the BEFORE
+/// behaviour for (Bloody Hell's folder is `Bloody Hell x` on disk); the other ten were recorded with an installed game whose
+/// folder is not there at all (the real-exchange refresh cases seed Balrum and Bloody Hell that way). The third
+/// `premise: D-09` case, `offline-installer--darwin--missing-folder-skipped`, is 92-19's to replay under this key.
+const D09_CASES: &[&str] = &[
+    "mac-arch--darwin--cached-and-stored",
+    "overlay--darwin--appname-missing-dropped",
+    "overlay--darwin--folder-name-empty-survives-refresh",
+    "overlay--darwin--getgameinfo-falls-back-to-store",
+    "overlay--darwin--install-and-game-info-mutates-cache",
+    "overlay--darwin--missing-install-folder-refresh",
+    "overlay--darwin--missing-install-folder",
+    "overlay--darwin--numeric-id-installed",
+    "refresh--darwin--offline",
+    "refresh--darwin--single-pass",
+    "refresh--linux--single-pass",
+    "refresh--win32--single-pass",
+];
+
+/// The Warning the overlay writes when an installed game becomes missing, up to the app name.
+const MISSING_FOLDER_LINE: &str = "gog library: install folder missing for ";
 
 /// Delta `gog-library-log-no-response-body` (T-92-90): the cases whose recorded logs quote a gamesdb response body. The TS wrote
 /// `Was not able to get GamesDB data for <id> <error.response?.data>` (`[object Object]` for a JSON body); Rust writes the
@@ -518,10 +543,64 @@ fn no_response_body(name: &str, case: &Value, expected: &mut Expect) -> Result<(
     Ok(())
 }
 
+/// The installed records a case seeds whose folder the case does not create (`dirs`, or a file under it), by app name, once each.
+fn seeded_missing_folders(case: &Value) -> Vec<String> {
+    let seed = &case["input"]["seed"];
+    let dirs: Vec<&str> = seed["dirs"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    let files: Vec<&str> = seed["files"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(path, _)| path.as_str())
+        .collect();
+    let mut seen: Vec<String> = Vec::new();
+    for record in seed["installed"].as_array().into_iter().flatten() {
+        let Some(app) = record["appName"].as_str().filter(|a| !a.is_empty()) else {
+            continue;
+        };
+        let Some(path) = record["install_path"].as_str().filter(|p| !p.is_empty()) else {
+            continue;
+        };
+        let exists = dirs.contains(&path)
+            || files
+                .iter()
+                .any(|file| file.starts_with(&format!("{path}/")));
+        if !exists && !seen.iter().any(|s| s == app) {
+            seen.push(app.to_string());
+        }
+    }
+    seen
+}
+
+/// Delta `gog-library-reconciles-install-state-and-marks-missing-folder`: every installed record the case seeds whose folder the
+/// case does not create is one Warning Rust writes (once, when it becomes missing) beyond the recording's lines. A case
+/// that seeds one and is not named by the delta fails.
+fn missing_folder_warnings(name: &str, case: &Value, expected: &mut Expect) -> Result<(), String> {
+    for app in seeded_missing_folders(case) {
+        if !D09_CASES.contains(&name) {
+            return Err(format!(
+                "{name}: logs: an installed game with no folder that no delta names: {app}"
+            ));
+        }
+        expected.extra_logs.push((
+            "warning".to_string(),
+            "Gog".to_string(),
+            format!("{MISSING_FOLDER_LINE}{app}"),
+        ));
+    }
+    Ok(())
+}
+
 /// What a case is expected to show, with the deltas applied.
 fn expect(name: &str, case: &Value, expected: &mut Expect) -> Result<(), String> {
     overlay_is_computed(expected);
     no_response_body(name, case, expected)?;
+    missing_folder_warnings(name, case, expected)?;
     for (case, facet) in PENDING_DELTAS {
         if *case == name {
             expected.pending.push(facet);
@@ -630,6 +709,126 @@ async fn golden_library_replays_every_92_18_case_at_the_floor() {
 #[test]
 fn pending_deltas_is_empty() {
     assert!(PENDING_DELTAS.is_empty(), "{PENDING_DELTAS:?}");
+}
+
+/// D-09: the cases `D09_CASES` names are exactly the ones that seed an installed record with no folder behind it.
+#[test]
+fn the_d09_delta_names_the_cases_that_seed_an_installed_game_with_no_folder() {
+    let found: Vec<String> = golden_cases("library")
+        .into_iter()
+        .filter(|(name, _)| owner_of(name) == Some(Owner::P92_18))
+        .filter(|(_, case)| !seeded_missing_folders(case).is_empty())
+        .map(|(name, _)| name)
+        .collect();
+    assert_eq!(found, D09_CASES);
+}
+
+/// D-09, the Bloody Hell case: the game reads installed with the path its record has, the record and the path are untouched,
+/// it is in `missingInstallFolders` (the snapshot and the frame), and the Warning is written once however often the overlay loads.
+#[tokio::test(start_paused = true)]
+async fn a_missing_install_folder_is_marked_and_nothing_else_moves() {
+    let (name, case) = golden_cases("library")
+        .into_iter()
+        .find(|(name, _)| name == "overlay--darwin--missing-install-folder")
+        .expect("the D-09 case");
+    let rig = library_golden::build_rig(&name, &case).expect("the rig");
+    let ctx = &rig.ctx;
+    let record_before = store(ctx, GogStore::Installed)
+        .unwrap()
+        .get("installed")
+        .unwrap();
+    drive(&rig, &name, &case).await.expect("the case drives");
+    gamelib_gog::library::overlay::refresh_installed(ctx);
+    gamelib_gog::library::overlay::refresh_installed(ctx);
+
+    let snapshot = gamelib_gog::mirror::snapshot(ctx);
+    assert_eq!(snapshot.missing_install_folders, ["1542190742"]);
+    let game = gamelib_gog::library::overlay::game_info(ctx, "1542190742").expect("the game");
+    assert_eq!(game.get("is_installed"), Some(&Json::Bool(true)));
+    let path = game
+        .get("install")
+        .and_then(|install| install.get("install_path"))
+        .and_then(Json::as_str)
+        .expect("the recorded path");
+    assert!(path.ends_with("Games/GameLib/Bloody Hell"), "{path}");
+    assert!(!std::path::Path::new(path).exists());
+    assert_eq!(
+        store(ctx, GogStore::Installed)
+            .unwrap()
+            .get("installed")
+            .unwrap(),
+        record_before,
+        "the record is kept as the file has it, path included"
+    );
+    let warnings = rig
+        .recorder
+        .lines
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|l| l.text == "gog library: install folder missing for 1542190742")
+        .count();
+    assert_eq!(
+        warnings, 1,
+        "one Warning when it became missing, not one per load"
+    );
+}
+
+/// D-09, the other way: a persisted entry that still says installed with no record reads not installed, and the redistributables
+/// entry, which has no record by design, keeps reading installed.
+#[tokio::test(start_paused = true)]
+async fn a_stale_installed_flag_with_no_record_reads_not_installed() {
+    let (name, mut case) = golden_cases("library")
+        .into_iter()
+        .find(|(name, _)| name == "overlay--darwin--missing-install-folder")
+        .expect("the D-09 case");
+    let mut stale = cached_alpha();
+    stale["is_installed"] = json!(true);
+    stale["install"] = json!({ "is_dlc": false, "install_path": "/gone", "platform": "windows" });
+    let mut dlc = cached_alpha();
+    dlc["app_name"] = json!("1000000009");
+    dlc["is_installed"] = json!(true);
+    dlc["install"] = json!({ "is_dlc": true });
+    let redist = json!({
+        "app_name": "gog-redist", "runner": "gog", "title": "Galaxy Common Redistributables",
+        "install": { "is_dlc": true }, "is_installed": true
+    });
+    case["input"]["seed"]["library"] = json!([stale, dlc, redist]);
+    let rig = library_golden::build_rig(&name, &case).expect("the rig");
+    gamelib_gog::library::overlay::refresh_installed(&rig.ctx);
+    let list = gamelib_gog::library::overlay::games_list(&rig.ctx);
+    let by_name = |app: &str| {
+        list.iter()
+            .find(|g| g.get("app_name").and_then(Json::as_str) == Some(app))
+            .unwrap_or_else(|| panic!("{app}"))
+            .to_value()
+    };
+    let alpha = by_name("1000000001");
+    assert_eq!(alpha["is_installed"], false);
+    assert_eq!(
+        alpha["install"],
+        json!({ "is_dlc": false }),
+        "no install data of a game that is not installed"
+    );
+    let dlc = by_name("1000000009");
+    assert_eq!(dlc["is_installed"], false);
+    assert_eq!(
+        dlc["install"],
+        json!({ "is_dlc": true }),
+        "a DLC stays a DLC"
+    );
+    let redist = by_name("gog-redist");
+    assert_eq!(redist["is_installed"], true);
+    assert_eq!(redist["install"], json!({ "is_dlc": true }));
+    // The persisted list is not rewritten.
+    let stored = cache(&rig.ctx, GogCache::Library)
+        .unwrap()
+        .get_opt("games")
+        .unwrap();
+    assert_eq!(
+        stored.as_array().unwrap()[0].get("is_installed"),
+        Some(&Json::Bool(true))
+    );
 }
 
 /// Delta `gog-install-and-game-info-reads-a-copy` (quirk (c) of 92-09): a read answers a copy. Whatever the caller does to the

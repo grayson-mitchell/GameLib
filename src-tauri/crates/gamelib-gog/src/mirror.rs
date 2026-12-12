@@ -13,6 +13,9 @@
 //!   whole `installed.json` entry), `removed*` are app names;
 //! - `full: true` means the frame is the whole picture and the mirror replaces what it holds.
 //!
+//! `missingInstallFolders` (D-09) is the app names of the installed games whose install folder is not on disk, the whole set:
+//! a full frame and the snapshot always carry it, an incremental frame carries it when the set moved.
+//!
 //! An installed entry that is not a JSON object is left out of frames and the snapshot (the strict mirror schema cannot admit it,
 //! and one such entry must not get the whole frame refused).
 //!
@@ -67,6 +70,8 @@ pub(crate) struct Change {
     /// Installed entries added or replaced.
     pub installed: Vec<String>,
     pub removed_installed: Vec<String>,
+    /// D-09: the set of installed games whose folder is missing changed, so the frame carries it.
+    pub missing: bool,
     /// The write moved things an incremental frame cannot say (the installed map's order): send the whole picture.
     pub full: bool,
 }
@@ -95,6 +100,7 @@ impl Change {
             && self.removed_games.is_empty()
             && self.installed.is_empty()
             && self.removed_installed.is_empty()
+            && !self.missing
             && !self.full
     }
 }
@@ -111,6 +117,9 @@ pub struct GogMirrorFrame {
     pub installed: Vec<(String, Json)>,
     pub removed_games: Vec<String>,
     pub removed_installed: Vec<String>,
+    /// D-09: the app names of the installed games whose folder is missing, the whole set. A full frame always carries it; an
+    /// incremental one carries it when the set moved.
+    pub missing_install_folders: Option<Vec<String>>,
 }
 
 /// An installed pair on the wire.
@@ -142,6 +151,9 @@ impl GogMirrorFrame {
             "removedInstalled".to_string(),
             json!(self.removed_installed),
         );
+        if let Some(missing) = &self.missing_install_folders {
+            m.insert("missingInstallFolders".to_string(), json!(missing));
+        }
         Value::Object(m)
     }
 }
@@ -152,6 +164,8 @@ pub struct GogSnapshot {
     pub rev: u64,
     pub games: Vec<Json>,
     pub installed: Vec<(String, Json)>,
+    /// D-09: the installed games whose install folder is not on disk.
+    pub missing_install_folders: Vec<String>,
 }
 
 impl GogSnapshot {
@@ -164,6 +178,7 @@ impl GogSnapshot {
                 .iter()
                 .map(|(name, info)| installed_value(name, info))
                 .collect::<Vec<_>>(),
+            "missingInstallFolders": self.missing_install_folders,
         })
     }
 }
@@ -196,6 +211,7 @@ fn full_frame(state: &LibraryInner) -> GogMirrorFrame {
             .collect(),
         removed_games: Vec::new(),
         removed_installed: Vec::new(),
+        missing_install_folders: Some(state.missing.iter().cloned().collect()),
     }
 }
 
@@ -215,6 +231,9 @@ fn frame_of(state: &LibraryInner, change: &Change) -> GogMirrorFrame {
         installed: installed_pairs(state, &change.installed),
         removed_games: change.removed_games.clone(),
         removed_installed: change.removed_installed.clone(),
+        missing_install_folders: change
+            .missing
+            .then(|| state.missing.iter().cloned().collect()),
     }
 }
 
@@ -428,6 +447,7 @@ pub fn snapshot(ctx: &GogCtx) -> GogSnapshot {
             .iter()
             .filter_map(|(name, info)| Some((name.clone(), installed_entry(info)?)))
             .collect(),
+        missing_install_folders: state.missing.iter().cloned().collect(),
     }
 }
 

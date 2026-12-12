@@ -38,3 +38,20 @@ No code defect. `gog_library.json` never stores install state (every installed G
 state is overlaid from `installed.json` at read time. Racine was missing from the library because it was on the hidden-games list
 (the user hid it during testing). Bloody Hell's folder was renamed by hand to `Bloody Hell x`, the reverse of what is written
 above. The remaining gap (no load-time mark for a missing install folder) is Phase 92 plan 92-18 Task 3, which closes this todo.
+
+## 92-18 (2026-12-12)
+
+The Rust GOG library (`gamelib-gog`, `library/overlay.rs`) reconciles install state with `installed.json` and the disk, as the
+deltas.json key `gog-library-reconciles-install-state-and-marks-missing-folder` in `golden/library`, in the commit
+`fix(92-18): GOG library reconciles install state with installed.json and marks a missing folder (D-09, delta)`:
+
+- the installed overlay is computed at every read, mirror frame and push, never stored, so a read is never older than the
+  installed map (the Racine live observation was an overlay/push timing problem, not persisted data);
+- an entry that still says `is_installed: true` with no `installed.json` record reads not installed;
+- an installed record whose `install_path` is not on disk is marked missing: `LibraryInner.missing`, the mirror frame key
+  `missingInstallFolders` (always on a full frame and the snapshot; on an incremental frame when the set moved), and one Warning
+  `gog library: install folder missing for <appName>` when it becomes missing. The path is never rewritten and the record is
+  kept (Bloody Hell's folder was renamed by hand, so the record is right and the mark is what the renderer shows, D-14).
+
+Closed by 92.1 once the Rust library serves the app: the TS `GogLibraryMirror` reads `missingInstallFolders`, and the live proof
+is gate item 3 of 92.2.

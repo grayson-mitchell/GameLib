@@ -43,7 +43,7 @@ use super::gamesdb::{
     get_galaxy_library, get_gamesdb_data, get_save_sync_location, gog_to_unified_info, Batch,
     GamesdbAnswer, RETRY_SLEEP,
 };
-use super::overlay::{object, refresh_installed_inner};
+use super::overlay::{object, refresh_installed_inner, REDIST_APP_NAME};
 use super::{
     app_name_of, is_online, load_local, log, stored_games, write_failed, LibraryEvent, LibraryState,
 };
@@ -266,7 +266,7 @@ async fn moved_since(ctx: &GogCtx, at: &Generation) -> bool {
 /// The `gog-redist` entry every refresh adds (`redistGameInfo`).
 fn redist_entry() -> Json {
     object(vec![
-        ("app_name", Json::Str("gog-redist".to_string())),
+        ("app_name", Json::Str(REDIST_APP_NAME.to_string())),
         ("runner", Json::Str("gog".to_string())),
         ("title", Json::Str("Galaxy Common Redistributables".to_string())),
         ("canRunOffline", Json::Bool(true)),
@@ -377,7 +377,7 @@ async fn pass(
     load_local(ctx, host, change).await;
     ctx.library()
         .lock()
-        .set_game(change, "gog-redist", redist_entry());
+        .set_game(change, REDIST_APP_NAME, redist_entry());
 
     if !is_online(ctx) {
         return PassEnd::Done;

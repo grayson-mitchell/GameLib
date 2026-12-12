@@ -16,7 +16,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use gamelib_launch::runner::call_runner::RunnerHost;
 use gamelib_log::{Level, Prefix};
 use gamelib_store::json::Json;
-use indexmap::IndexMap;
+use indexmap::{IndexMap, IndexSet};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -133,6 +133,9 @@ pub struct LibraryInner {
     pub library: IndexMap<String, Json>,
     /// `installedGames`: the `installed.json` entries that name an app, in file order.
     pub installed_games: IndexMap<String, Json>,
+    /// D-09: the installed games whose install folder is not on disk, by app name. Their entries are kept as the file has them
+    /// (the path is never rewritten); the renderer's `isGameAvailable` state shows them (D-14).
+    pub missing: IndexSet<String>,
 }
 
 impl LibraryInner {

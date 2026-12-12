@@ -26,8 +26,8 @@ const BOUND: Duration = Duration::from_secs(10);
 fn installed_entry(app: &str, version: &str) -> Value {
     json!({
         "appName": app,
-        "install_path": "/games/alpha",
-        "executable": "/games/alpha",
+        "install_path": std::env::temp_dir().to_string_lossy(),
+        "executable": std::env::temp_dir().to_string_lossy(),
         "install_size": "1.00 GB",
         "is_dlc": false,
         "version": version,
@@ -128,10 +128,95 @@ fn a_frame_has_exactly_the_pinned_keys() {
         ]
     );
     assert_eq!(keys(&frame["installed"][0]), ["appName", "info"]);
+    // D-09: the missing-folder set rides a full frame and the snapshot always, an incremental frame only when it moved.
     assert_eq!(
         keys(&snapshot(&q.ctx).to_value()),
-        ["games", "installed", "rev"]
+        ["games", "installed", "missingInstallFolders", "rev"]
     );
+    resend_full(&q.ctx);
+    assert!(wait_idle(&q.ctx, BOUND));
+    let full = &ui.library_frames()[1];
+    assert_eq!(full["full"], true);
+    assert_eq!(
+        keys(full),
+        [
+            "full",
+            "games",
+            "installed",
+            "missingInstallFolders",
+            "removedGames",
+            "removedInstalled",
+            "rev"
+        ]
+    );
+    assert_eq!(full["missingInstallFolders"], json!([]));
+}
+
+fn logged(q: &Quick, text: &str) -> usize {
+    q.recorder
+        .lines
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|l| l.text == text)
+        .count()
+}
+
+#[test]
+fn a_missing_install_folder_rides_a_full_frame_and_any_frame_where_it_moved() {
+    let (q, ui) = with_ui();
+    let gone = q.root.path().join("gone");
+    let record = |version: &str| {
+        let mut entry = installed_entry("1000000001", version);
+        entry["install_path"] = json!(gone.to_string_lossy());
+        entry
+    };
+    let warning = "gog library: install folder missing for 1000000001";
+
+    set_installed(&q, vec![record("1.0")]);
+    overlay::refresh_installed(&q.ctx);
+    assert!(wait_idle(&q.ctx, BOUND));
+    let frames = ui.library_frames();
+    assert_eq!(frames[0]["missingInstallFolders"], json!(["1000000001"]));
+    assert_eq!(logged(&q, warning), 1, "one Warning when it became missing");
+
+    // The record changes and the set does not: the frame leaves the key out, and nothing is logged again.
+    set_installed(&q, vec![record("2.0")]);
+    overlay::refresh_installed(&q.ctx);
+    assert!(wait_idle(&q.ctx, BOUND));
+    let frames = ui.library_frames();
+    assert!(
+        frames[1].get("missingInstallFolders").is_none(),
+        "{}",
+        frames[1]
+    );
+    assert_eq!(logged(&q, warning), 1);
+    // The record is kept as the file has it.
+    assert_eq!(
+        frames[1]["installed"][0]["info"]["install_path"],
+        gone.to_string_lossy().as_ref()
+    );
+
+    // The folder comes back: only the set moved, and the frame says so.
+    std::fs::create_dir_all(&gone).unwrap();
+    overlay::refresh_installed(&q.ctx);
+    assert!(wait_idle(&q.ctx, BOUND));
+    let frames = ui.library_frames();
+    assert_eq!(frames.len(), 3);
+    assert_eq!(frames[2]["missingInstallFolders"], json!([]));
+    assert_eq!(frames[2]["installed"], json!([]));
+    assert_eq!(frames[2]["games"], json!([]));
+
+    // It goes again: a second Warning, because it became missing a second time.
+    std::fs::remove_dir_all(&gone).unwrap();
+    overlay::refresh_installed(&q.ctx);
+    assert!(wait_idle(&q.ctx, BOUND));
+    assert_eq!(
+        ui.library_frames()[3]["missingInstallFolders"],
+        json!(["1000000001"])
+    );
+    assert_eq!(logged(&q, warning), 2);
+    assert_eq!(snapshot(&q.ctx).missing_install_folders, ["1000000001"]);
 }
 
 #[test]
@@ -148,7 +233,10 @@ fn a_frame_carries_the_installed_overlay_and_app_name_stays_a_string() {
     let frame = &ui.library_frames()[0];
     // The library entry was not touched by the install, but the game the frame names is the one a read answers.
     assert_eq!(frame["games"][0]["is_installed"], true);
-    assert_eq!(frame["games"][0]["install"]["install_path"], "/games/alpha");
+    assert_eq!(
+        frame["games"][0]["install"]["install_path"],
+        std::env::temp_dir().to_string_lossy().as_ref()
+    );
     assert!(frame["games"][0]["app_name"].is_string());
     assert!(frame["installed"][0]["appName"].is_string());
     let snap = snapshot(&q.ctx).to_value();

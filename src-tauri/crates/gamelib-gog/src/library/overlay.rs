@@ -7,27 +7,64 @@
 //! push, from the installed map as it is then ([`overlay_entry`]). A read never mutates what it reads: each answer is a copy
 //! (quirk (c) of 92-09, where `getInstallAndGameInfo` set the install fields on the object it was handed).
 //!
+//! **Install state is reconciled with `installed.json` both ways, and with the disk (D-09, delta
+//! `gog-library-reconciles-install-state-and-marks-missing-folder`).** A game with an installed record reads installed with that
+//! record; a persisted entry that still says `is_installed: true` with no record reads not installed; and an installed game whose
+//! install folder is not on disk is marked missing (`LibraryInner::missing`, the frame key `missingInstallFolders`) with one
+//! Warning when it becomes missing. The path is never rewritten and the record is never dropped: a folder renamed by hand (the
+//! Bloody Hell case) is the user's to move back or to uninstall, and the mark is what the renderer shows (D-14).
+//!
 //! `appName` stays a string: an `installed.json` entry is keyed by its `appName` and the answer carries the entry as the file has it.
 
+use gamelib_log::{Level, Prefix};
 use gamelib_store::json::{Json, Obj};
-use indexmap::IndexMap;
+use indexmap::{IndexMap, IndexSet};
 
-use super::{app_name_of, stored_games, write_failed, LibraryEvent, LibraryInner};
+use super::info_file::is_truthy;
+use super::{app_name_of, log, stored_games, write_failed, LibraryEvent, LibraryInner};
 use crate::ctx::GogCtx;
 use crate::mirror::{self, order_survives, Change};
 use crate::stores::{cache, store, GogCache, GogStore};
 
-/// `{ ...entry, install: <installed info>, is_installed: true }` when the game is installed, else a copy of `entry`.
+/// The entry every refresh adds for GOG's redistributables: installed by definition, with no `installed.json` record.
+pub const REDIST_APP_NAME: &str = "gog-redist";
+
+/// `{ ...entry, install: <installed info>, is_installed: true }` when the game is installed; a copy of `entry` that reads not
+/// installed (`is_installed: false`, `install: { is_dlc }`) when the entry still says installed and no record backs it (D-09);
+/// else a copy of `entry`. The redistributables entry is installed without a record and is left as it is.
 pub fn overlay_entry(entry: &Json, installed: &IndexMap<String, Json>) -> Json {
     let mut out = entry.clone();
     let Some(name) = app_name_of(entry) else {
         return out;
     };
-    if let (Some(info), Json::Obj(fields)) = (installed.get(name), &mut out) {
-        fields.insert_js("install", info.clone());
-        fields.insert_js("is_installed", Json::Bool(true));
+    let Json::Obj(fields) = &mut out else {
+        return out;
+    };
+    match installed.get(name) {
+        Some(info) => {
+            fields.insert_js("install", info.clone());
+            fields.insert_js("is_installed", Json::Bool(true));
+        }
+        None if name != REDIST_APP_NAME && entry.get("is_installed").is_some_and(is_truthy) => {
+            let dlc = entry
+                .get("install")
+                .and_then(|install| install.get("is_dlc"))
+                .is_some_and(is_truthy);
+            fields.insert_js("is_installed", Json::Bool(false));
+            fields.insert_js("install", object(vec![("is_dlc", Json::Bool(dlc))]));
+        }
+        None => {}
     }
     out
+}
+
+/// Whether the install folder of an installed record is on disk. A record with no path (or none that is text) names no folder,
+/// so there is none to be missing.
+fn install_folder_missing(info: &Json) -> bool {
+    info.get("install_path")
+        .and_then(Json::as_str)
+        .filter(|path| !path.is_empty())
+        .is_some_and(|path| !std::path::Path::new(path).exists())
 }
 
 /// The key an `installed.json` entry has in the installed map: its `appName` when that is a non-empty string or a number
@@ -83,6 +120,32 @@ pub(crate) fn refresh_installed_inner(ctx: &GogCtx, state: &mut LibraryInner, ch
     if !order_survives(&old_keys, &new_keys) {
         change.full = true;
     }
+    mark_missing_folders(ctx, state, change);
+}
+
+/// D-09: the installed games whose install folder is not on disk. A game that becomes missing is one Warning, never one per
+/// load; a game whose folder is back, or whose record is gone, leaves the set.
+fn mark_missing_folders(ctx: &GogCtx, state: &mut LibraryInner, change: &mut Change) {
+    let next: IndexSet<String> = state
+        .installed_games
+        .iter()
+        .filter(|(_, info)| install_folder_missing(info))
+        .map(|(name, _)| name.clone())
+        .collect();
+    for name in &next {
+        if !state.missing.contains(name) {
+            log(
+                ctx,
+                Prefix::Gog,
+                Level::Warning,
+                &format!("gog library: install folder missing for {name}"),
+            );
+        }
+    }
+    if next != state.missing {
+        change.missing = true;
+    }
+    state.missing = next;
 }
 
 /// `refreshInstalled()`: loads `installed.json` into the installed map and sends the frame of what moved.
