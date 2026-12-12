@@ -3,6 +3,9 @@
 //!
 //! The steps, in the TS order (every one is pinned by a `golden/saves` `sync--` case, 92-12, D-13):
 //!
+//! 0. the direction word is one of the four [`SYNC_FLAGS`] and nothing else, checked before anything runs (quirk (d) fixed:
+//!    the TS passed any string of up to 64 characters to gogdl as one argv word, `golden/saves/deltas.json`,
+//!    `gog-sync-saves-arg-is-a-closed-set`);
 //! 1. no location list answers `Unable to sync saves, gogSaves is undefined`; no credentials, `Unable to sync saves, no
 //!    credentials`; a title with no install platform, `Unable to sync saves, game info not found` (these are answers, not
 //!    errors, as the TS returned them);
@@ -55,13 +58,17 @@ impl OutputSink for Collect {
     }
 }
 
-/// The direction word of a sync as the argv carries it: `None` is the empty word the TS pushed and the runner dropped. `Err`
-/// is a word the argv cannot express.
-fn flag_of(arg: &str) -> Result<Option<SaveSyncFlag>, ()> {
-    if arg.is_empty() {
-        return Ok(None);
-    }
-    SaveSyncFlag::from_word(arg).map(Some).ok_or(())
+/// The four directions gogdl's `save-sync` takes, the words the renderer's sync select sends (`syncDirection` in `runnerMisc.ts`).
+pub const SYNC_FLAGS: [&str; 4] = [
+    "--skip-upload",
+    "--skip-download",
+    "--force-download",
+    "--force-upload",
+];
+
+/// Whether `arg` is one of the [`SYNC_FLAGS`] and nothing else: not the empty word, no other flag, no word with a space.
+pub fn is_sync_flag(arg: &str) -> bool {
+    SYNC_FLAGS.contains(&arg)
 }
 
 /// The title as the library holds it (`gameInfo.title`), and the platform it is installed for.
@@ -82,7 +89,7 @@ fn title_and_platform(ctx: &GogCtx, app_name: &str) -> (String, Option<String>) 
 }
 
 /// `GOGGame.syncSaves(arg, path, gogSaves)`. `locations` is `None` when the caller has none (the TS `undefined`). `Err` is where
-/// the TS rejected: a run that could not start, or a direction the argv cannot express (a fixed text).
+/// the TS rejected: a run that could not start (a fixed text), or a direction outside [`SYNC_FLAGS`] (`<op>:bad-args`).
 pub async fn sync_saves(
     ctx: &GogCtx,
     host: &RunnerHost,
@@ -90,10 +97,13 @@ pub async fn sync_saves(
     arg: &str,
     locations: Option<&[SaveLocation]>,
 ) -> Result<String, String> {
+    let flag = is_sync_flag(arg)
+        .then(|| SaveSyncFlag::from_word(arg))
+        .flatten()
+        .ok_or_else(|| BAD_ARGS.to_string())?;
     let Some(locations) = locations else {
         return Ok("Unable to sync saves, gogSaves is undefined".to_string());
     };
-    let flag = flag_of(arg).map_err(|()| BAD_ARGS.to_string())?;
     if credentials::get(ctx, host).await.is_none() {
         return Ok("Unable to sync saves, no credentials".to_string());
     }
@@ -117,7 +127,7 @@ pub async fn sync_saves(
             os: platform.clone(),
             ts,
             name: location.name.clone(),
-            flag,
+            flag: Some(flag),
         });
         log(
             ctx,
@@ -176,4 +186,45 @@ pub fn forget_timestamps(ctx: &GogCtx, app_name: &str) -> bool {
         .ok()
         .and_then(|file| file.remove(app_name).ok())
         .unwrap_or(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_sync_directions_are_the_four_gogdl_reads() {
+        assert_eq!(
+            SYNC_FLAGS,
+            [
+                "--skip-upload",
+                "--skip-download",
+                "--force-download",
+                "--force-upload"
+            ]
+        );
+        for flag in SaveSyncFlag::ALL {
+            assert!(is_sync_flag(flag.flag()), "{flag:?}");
+        }
+        assert_eq!(SYNC_FLAGS.len(), SaveSyncFlag::ALL.len());
+    }
+
+    #[test]
+    fn nothing_but_a_direction_is_a_sync_flag() {
+        for arg in [
+            "",
+            " ",
+            "--skip-upload ",
+            " --skip-upload",
+            "--skip-upload --anything-at-all",
+            "--accept-path",
+            "--SKIP-UPLOAD",
+            "skip-upload",
+            "--skip-upload\n",
+            "-y",
+            "--",
+        ] {
+            assert!(!is_sync_flag(arg), "{arg:?}");
+        }
+    }
 }

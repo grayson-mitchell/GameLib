@@ -82,6 +82,14 @@ const DELTAS: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "gog-sync-saves-arg-is-a-closed-set",
+        &[
+            "sync--darwin--any-arg",
+            "sync--darwin--conflict",
+            "sync--darwin--empty-arg",
+        ],
+    ),
+    (
         "gog-save-path-manifest-parse-failure-logs-no-excerpt",
         &["path--darwin--default-malformed-manifest"],
     ),
@@ -90,10 +98,6 @@ const DELTAS: &[(&str, &[&str])] = &[
         &["path--darwin--remote-config-failure"],
     ),
 ];
-
-/// A case whose direction word the argv cannot say at parity: it is replayed with `--skip-upload` (the first word of the
-/// recorded one) and the same word in the recorded call, so every other facet is compared (92-13 `SaveSyncFlag`).
-const PARITY_UNEXPRESSIBLE: &[&str] = &["sync--darwin--any-arg"];
 
 fn in_delta(key: &str, name: &str) -> bool {
     DELTAS
@@ -108,11 +112,14 @@ fn in_delta(key: &str, name: &str) -> bool {
 /// The recording with the deltas applied.
 fn expected_case(name: &str, golden: &Value) -> Value {
     let mut case = golden.clone();
-    if PARITY_UNEXPRESSIBLE.contains(&name) {
-        let words = case["runnerCalls"][0]["commandParts"]
-            .as_array_mut()
-            .expect("the save-sync call");
-        *words.last_mut().expect("a direction word") = json!("--skip-upload");
+    // `gog-sync-saves-arg-is-a-closed-set`: a direction outside the four is refused before anything runs (credentials included),
+    // where the TS passed it to gogdl.
+    if in_delta("gog-sync-saves-arg-is-a-closed-set", name) {
+        case["result"] = Value::Null;
+        case["threw"] = json!("gog_sync_saves:bad-args");
+        case["runnerCalls"] = json!([]);
+        case["log"] = json!([]);
+        case["stores"] = json!({ "before": {}, "after": {} });
     }
     let lines = case["log"].as_array_mut().expect("log");
     for line in lines.iter_mut() {
@@ -866,11 +873,6 @@ async fn drive(world: &World, name: &str, case: &Value) -> Result<Driven, String
             let locations =
                 (!args["gogSaves"].is_null()).then(|| locations_of(world, &args["gogSaves"]));
             let arg = args["arg"].as_str().ok_or("arg")?;
-            let arg = if PARITY_UNEXPRESSIBLE.contains(&name) {
-                "--skip-upload"
-            } else {
-                arg
-            };
             match sync_saves(&world.ctx, &host, app, arg, locations.as_deref()).await {
                 Ok(text) => Ok(Driven {
                     result: Value::String(world.roots.normalise(&text)),
@@ -1217,4 +1219,39 @@ async fn a_corrupt_timestamps_file_is_survived_and_never_overwritten() {
             ),
         ]
     );
+}
+
+/// `gog-sync-saves-arg-is-a-closed-set`: the refusal comes before the credentials, so a title with none asks gogdl for nothing.
+#[tokio::test(start_paused = true)]
+async fn a_direction_outside_the_four_is_refused_before_credentials_and_before_a_run() {
+    let name = "sync--darwin--no-credentials";
+    let mut case = golden_cases(FAMILY)
+        .into_iter()
+        .find(|(n, _)| n == name)
+        .expect("the no-credentials case")
+        .1;
+    for arg in [
+        "",
+        "--anything-at-all",
+        "--skip-upload --force-upload",
+        "--accept-path",
+    ] {
+        case["input"]["args"]["arg"] = json!(arg);
+        let world = build_world(name, &case).unwrap();
+        let driven = drive(&world, name, &case).await.unwrap();
+        assert!(driven.threw, "{arg:?} is refused");
+        assert!(
+            world.runner.calls.lock().unwrap().is_empty(),
+            "{arg:?}: not even `gogdl auth` runs"
+        );
+        assert!(
+            world.recorder.lines.lock().unwrap().is_empty(),
+            "{arg:?}: nothing is logged"
+        );
+        assert_eq!(
+            timestamps_of(&world),
+            Value::Null,
+            "{arg:?}: nothing is stored"
+        );
+    }
 }

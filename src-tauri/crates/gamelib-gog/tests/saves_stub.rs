@@ -325,6 +325,14 @@ async fn a_bad_call_spawns_nothing_and_echoes_nothing() {
             json!({ "appName": APP, "arg": "--skip-upload", "locations": [location], "extra": 1 }),
         ),
         (
+            "gog_sync_saves",
+            json!({ "appName": APP, "arg": "--anything-at-all", "locations": [location] }),
+        ),
+        (
+            "gog_sync_saves",
+            json!({ "appName": APP, "arg": "", "locations": [location] }),
+        ),
+        (
             "gog_default_save_paths",
             json!({ "appName": planted, "alreadyDefined": [] }),
         ),

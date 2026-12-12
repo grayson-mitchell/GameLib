@@ -10,7 +10,8 @@
 //!   Documents folder (the registry on Windows, the known folder elsewhere) because this crate reads no environment, and
 //!   passes `null` when it could not.
 //! - `gog_sync_saves` (`GOGGame.syncSaves`, [`sync_saves`]): `[{appName, arg, locations}, RunnerHost]` answers the text gogdl
-//!   printed, or one of the three fixed answers. `locations` may be `null` (the TS `undefined`).
+//!   printed, or one of the three fixed answers. `locations` may be `null` (the TS `undefined`). `arg` is one of the four
+//!   [`sync_saves::SYNC_FLAGS`] and is checked before anything runs.
 //!
 //! A bad argument is the fixed `<op>:bad-args`, which never echoes what was sent; the limits are the renderer channel's
 //! (`runnerMisc.ts`: a name up to 4096 characters, a path up to 4096 with no NUL, up to 1024 locations).
@@ -138,7 +139,7 @@ pub fn decode_paths(op: &str, args: &[Value]) -> Result<(PathsArgs, RunnerHost),
 pub fn decode_sync(op: &str, args: &[Value]) -> Result<(SyncArgs, RunnerHost), String> {
     let (sync, host) = decode::<(SyncArgs, RunnerHost)>(op, args)?;
     if !is_plain_app_name(&sync.app_name)
-        || gamelib_engine::jsutil::utf16_len(&sync.arg) > 64
+        || !sync_saves::is_sync_flag(&sync.arg)
         || !sync.locations.as_deref().map_or(true, valid_locations)
     {
         return Err(format!("{op}:bad-args"));
