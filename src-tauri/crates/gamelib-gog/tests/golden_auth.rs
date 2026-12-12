@@ -79,7 +79,7 @@ const OWNED_BY_92_15: &[&str] = &[
 ];
 /// A difference held out of the replay until its delta is written: the case and the facet it skips. Empty when the plan is
 /// done.
-const PENDING_DELTAS: &[(&str, &str)] = &[("login--darwin--user-details-network-error", "logs")];
+const PENDING_DELTAS: &[(&str, &str)] = &[];
 /// Delta `gog-credentials-parse-failure-logs-length-only` (T-92-72): the 92-15 cases whose recorded logs hold a JSON
 /// parse error text. The TS logged `String(error)`, which V8 writes with an excerpt of gogdl's stdout (a token exchange);
 /// Rust logs `Error getting GOG credentials: stdoutLength: <N>`, N being the UTF-16 length of the stdout it parsed.
@@ -90,6 +90,7 @@ const PARSE_FAILURE_CASES: &[&str] = &[
 ];
 /// The deltas `golden/auth/deltas.json` names; the file holds exactly these.
 const DELTAS: &[&str] = &[
+    "gog-http-transport-error-fixed-category",
     "gog-logout-cleanup-runs-every-step",
     "gog-logout-cookie-failure-answers-error",
     "gog-logout-error-fixed-words",
@@ -104,6 +105,13 @@ const DELTAS: &[&str] = &[
 const LOGIN_PARSE_FAILURE_CASES: &[&str] = &["login--darwin--unparseable-stdout"];
 /// The line both the TS and Rust log for a stdout that is not JSON, up to the length.
 const LOGIN_PARSE_FAILURE_LINE: &str = "GOG login failed to parse std output from gogdl.";
+/// Delta `gog-http-transport-error-fixed-category`: the sign-in case whose `users.gog.com` request got no response. The TS
+/// logged the transport's own message (a connect error naming a host and a port); Rust logs axios's category text.
+const TRANSPORT_ERROR_CASES: &[&str] = &["login--darwin--user-details-network-error"];
+/// The line both log for a lookup that failed, up to the error's text.
+const LOGIN_INFO_ERROR_LINE: &str = "Error getting login information AxiosError: ";
+/// What Rust logs for a request with no response.
+const NETWORK_ERROR_TEXT: &str = "Network Error";
 /// Delta `gog-credentials-put-fenced-by-sign-in-epoch` (T-92-73): the case that signs out while the fetch is in flight.
 /// The TS stored the fetch's token after the sign-out (`credentialCache: fresh`); Rust does not (`empty`).
 const FENCED_CASES: &[&str] = &["probe--darwin--sign-out-while-in-flight"];
@@ -1271,6 +1279,26 @@ async fn replay_case(name: &str, case: &Value) -> Result<(), String> {
         // Delta `gog-logout-error-fixed-words`: the seam's fixed word for a JavaScript error text, and the wiki warning's
         // text and place.
         let want_logs = signin::fixed_word_logs(name, want_logs)?;
+        // Delta `gog-http-transport-error-fixed-category`: the transport's own text is axios's category text.
+        let want_logs: Vec<(String, String, String)> = want_logs
+            .into_iter()
+            .map(|(level, prefix, text)| {
+                let transport = text
+                    .strip_prefix(LOGIN_INFO_ERROR_LINE)
+                    .filter(|tail| tail.starts_with("connect "));
+                match transport {
+                    None => Ok((level, prefix, text)),
+                    Some(_) if TRANSPORT_ERROR_CASES.contains(&name) => Ok((
+                        level,
+                        prefix,
+                        format!("{LOGIN_INFO_ERROR_LINE}{NETWORK_ERROR_TEXT}"),
+                    )),
+                    Some(_) => Err(format!(
+                        "{name}: logs: a transport error text that no delta names: {text}"
+                    )),
+                }
+            })
+            .collect::<Result<_, String>>()?;
         same(name, "logs", json!(got_logs), json!(want_logs))?;
     }
 
@@ -1444,14 +1472,28 @@ async fn a_js_error_text_in_an_unnamed_sign_out_case_fails() {
     assert_eq!(moved[1].2, "Logging user out");
 }
 
-/// What is held out of the replay names a recorded case and a facet the replay can skip.
+/// The transport-error delta names exactly the cases whose recorded logs hold a transport error text.
 #[test]
-fn pending_deltas_name_a_recorded_case_and_a_facet() {
-    let names: Vec<String> = golden_cases("auth").into_iter().map(|(n, _)| n).collect();
-    for (case, facet) in PENDING_DELTAS {
-        assert!(names.contains(&case.to_string()), "{case}");
-        assert!(["result", "logs"].contains(facet), "{case}: {facet}");
-    }
+fn the_transport_error_delta_names_the_cases_whose_recorded_logs_hold_a_connect_error() {
+    let found: Vec<String> = golden_cases("auth")
+        .into_iter()
+        .filter(|(_, case)| {
+            case["logs"].as_array().into_iter().flatten().any(|l| {
+                l["text"].as_str().is_some_and(|t| {
+                    t.strip_prefix(LOGIN_INFO_ERROR_LINE)
+                        .is_some_and(|tail| tail.starts_with("connect "))
+                })
+            })
+        })
+        .map(|(name, _)| name)
+        .collect();
+    assert_eq!(found, TRANSPORT_ERROR_CASES);
+}
+
+/// Nothing is held out of the replay: every difference is a named delta with its reason.
+#[test]
+fn pending_deltas_is_empty() {
+    assert!(PENDING_DELTAS.is_empty(), "{PENDING_DELTAS:?}");
 }
 
 /// `deltas.json` holds exactly the deltas this file names, each with a reason.
