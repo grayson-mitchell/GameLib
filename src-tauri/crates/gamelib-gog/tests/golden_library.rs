@@ -27,7 +27,7 @@ use gamelib_core::login_window::{
 use gamelib_gog::dispatch;
 use gamelib_gog::library::refresh::{self, RefreshEnd, RefreshOptions};
 use gamelib_gog::stores::{cache, GogCache};
-use gamelib_gog::testing::{golden_cases, golden_dir, manifest_of};
+use gamelib_gog::testing::{assert_floor, golden_cases, golden_dir, manifest_of};
 use gamelib_store::json::Json;
 use library_golden::{
     owner_of, replay_case, BoxFut, CaseHooks, Driven, Expect, Owner, Rig, PREFIXES_92_18,
@@ -486,6 +486,13 @@ fn hooks() -> CaseHooks {
 // The tests
 // ---------------------------------------------------------------------------------------------------------
 
+fn core_cases() -> Vec<(String, Value)> {
+    golden_cases("library")
+        .into_iter()
+        .filter(|(name, _)| owner_of(name) == Some(Owner::P92_18))
+        .collect()
+}
+
 /// Every golden/library file has one owner, and the three owners' counts total the manifest.
 fn check_partition(names: &[String]) -> Result<(usize, usize, usize), String> {
     let mut counts = (0, 0, 0);
@@ -549,6 +556,21 @@ async fn tracer_gog_refresh_over_the_real_exchanges_writes_the_library_once_and_
     println!("tracer {name} frames={}", report.frames);
 }
 
+/// One family count: every 92-18 case, at the floor.
+#[tokio::test(start_paused = true)]
+async fn golden_library_replays_every_92_18_case_at_the_floor() {
+    let cases = core_cases();
+    let mut compared = 0;
+    for (name, case) in &cases {
+        replay_case(name, case, &hooks())
+            .await
+            .unwrap_or_else(|e| panic!("{e}"));
+        compared += 1;
+    }
+    assert_eq!(compared, cases.len());
+    assert_floor("golden/library core replay", compared, LIBRARY_CORE_FLOOR);
+}
+
 /// Nothing is held out of the replay once the deltas are written.
 #[test]
 fn pending_deltas_is_empty_when_the_plan_is_done() {
@@ -574,5 +596,80 @@ fn deltas_json_names_exactly_the_deltas_this_file_names() {
             reason.as_str().is_some_and(|r| r.len() > 40),
             "{key}: a delta carries its reason"
         );
+    }
+}
+
+/// 82 D-05: the comparison is proved able to fail. A copy of a case with one field edited fails naming the case and the
+/// field, for each facet the replay compares.
+#[tokio::test(start_paused = true)]
+async fn a_case_with_one_field_edited_fails_naming_the_case_and_the_field() {
+    let cases = golden_cases("library");
+    let find = |wanted: &str| {
+        cases
+            .iter()
+            .find(|(name, _)| name == wanted)
+            .map(|(_, case)| case.clone())
+            .unwrap_or_else(|| panic!("{wanted}"))
+    };
+    type Edit = fn(&mut Value);
+    let edits: [(&str, &str, Edit); 14] = [
+        ("refresh--darwin--single-pass", "result", |c| {
+            c["result"] = json!({ "stderr": "x", "stdout": "" });
+        }),
+        ("refresh--darwin--single-pass", "runnerCalls", |c| {
+            c["runnerCalls"][0]["commandParts"][2] = json!("auth-other");
+        }),
+        ("refresh--darwin--single-pass", "timeline", |c| {
+            c["timeline"][3] = json!("store.apiInfoCache.commit");
+        }),
+        ("refresh--darwin--single-pass", "logs", |c| {
+            c["logs"][0]["text"] = json!("Getting the GOG library");
+        }),
+        ("refresh--darwin--single-pass", "http", |c| {
+            c["http"][1]["request"]["url"] =
+                json!("https://gamesdb.gog.com/platforms/gog/external_releases/1");
+        }),
+        ("refresh--darwin--single-pass", "runnerLog", |c| {
+            c["runnerLog"][0] = json!("gog: Games List:\n\nTotal: 0\n");
+        }),
+        ("refresh--darwin--single-pass", "store.after", |c| {
+            c["store"]["after"]["apiInfoCache"] = json!({});
+        }),
+        ("refresh--darwin--single-pass", "memory", |c| {
+            c["memory"]["library"][0]["title"] = json!("Other");
+        }),
+        ("refresh--darwin--all-fetches-fail", "sleeps", |c| {
+            c["sleeps"][0] = json!(1000);
+        }),
+        ("refresh--darwin--race", "extra", |c| {
+            c["extra"] = json!({});
+        }),
+        ("mac-arch--darwin--cached-and-stored", "emits", |c| {
+            c["emits"][0]["payload"]["mac_arch"] = json!("32");
+        }),
+        ("overlay--darwin--numeric-id-installed", "result", |c| {
+            c["result"][2]["result"][0]["title"] = json!("Other");
+        }),
+        (
+            "overlay--darwin--install-and-game-info-mutates-cache",
+            "extra",
+            |c| {
+                c["extra"]["storeAfterFirstCall"][0]["is_installed"] = json!(true);
+            },
+        ),
+        ("refresh--darwin--single-pass", "store.before", |c| {
+            c["store"]["before"]["installed"] = json!([]);
+        }),
+    ];
+    for (name, field, edit) in edits {
+        let original = find(name);
+        // The unedited copy replays.
+        replay_case(name, &original, &hooks())
+            .await
+            .unwrap_or_else(|e| panic!("{e}"));
+        let mut copy = original;
+        edit(&mut copy);
+        let err = replay_case(name, &copy, &hooks()).await.expect_err(field);
+        assert!(err.contains(name) && err.contains(field), "{field}: {err}");
     }
 }
