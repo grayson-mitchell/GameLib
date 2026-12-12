@@ -54,6 +54,9 @@
  *
  * 96-26 (2026-12-10): rows still scheduled for 96 moved to 96.4, the 96 family's final-deletion sub-phase
  * (D-05), as an upper bound; 96.1 to 96.3 pull a row forward when they delete it (the ROADMAP split rule).
+ *
+ * 96.4-04 (2026-12-12): the remaining 96.4 rows re-dated by last caller (D-964-01): the three session-mirror shims 97
+ * (the launch head's session state), `bridgeLaunchesInFlight` 98 (its maintenance-driver caller); no row is dated 96.4.
  */
 import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
 import {
@@ -251,19 +254,23 @@ const SCHEDULE: readonly ScheduleRow[] = [
     helper: 'callAndApplyFlag',
     channel: 'RUST_STEAMLIB_BRIDGE_FAILED',
     usedBy: [SESSION_FILE],
-    deletedBy: 96.4
+    // 96.4-04 (D-03, D-964-01): 96.4 -> 97. The importer pass finds gameSessionState.ts (its sync into the session mirror)
+    // and mirror/sessionShims.ts, both in the launch head's session state; the launch head (97) is the last caller.
+    deletedBy: 97
   },
   // 90.2-07 (ruling 5, D-17), 96.2-22: the owner's TS bridge-running set mirrors `bridgeLaunchesInFlight` alone, written by
   // `syncBridgeRunning` (gameSessionState.ts) after each table change so the Rust Mac Steam restart check reads it without a
   // Rust-to-TS call, beside Rust's own session set (96.2-10). Each push applies no reply (the mirror holds nothing of it).
-  // Both go with the bridge launch, which writes the table: 96.
+  // Both go with the bridge launch head, which writes the table: 97.
   {
     name: 'steamlibBridgeRunningSet',
     file: SESSION_SHIMS,
     shape: 'push-shim',
     channel: 'RUST_STEAMLIB_BRIDGE_RUNNING',
     usedBy: [SESSION_FILE],
-    deletedBy: 96.4
+    // 96.4-04 (D-03, D-964-01): 96.4 -> 97. The importer pass finds gameSessionState.ts (its sync into the session mirror)
+    // and mirror/sessionShims.ts, both in the launch head's session state; the launch head (97) is the last caller.
+    deletedBy: 97
   },
   {
     name: 'steamlibBridgeRunningClear',
@@ -271,7 +278,9 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'push-shim',
     channel: 'RUST_STEAMLIB_BRIDGE_RUNNING',
     usedBy: [SESSION_FILE],
-    deletedBy: 96.4
+    // 96.4-04 (D-03, D-964-01): 96.4 -> 97. The importer pass finds gameSessionState.ts (its sync into the session mirror)
+    // and mirror/sessionShims.ts, both in the launch head's session state; the launch head (97) is the last caller.
+    deletedBy: 97
   },
   // 89-19 (D-03 group 3, D-24, D-31): the update-state cache is the owner's. `detectSteamUpdates` keeps the ACF read, the
   // one batched PICS call and the Steam-process probe, asks the owner which apps the call must name
@@ -336,8 +345,10 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: SESSION_FILE,
     shape: 'survivor',
     member: true,
-    why: 'a bridge launch from Play until the wine spawn settles; the launch is Phase 96 TS',
-    deletedBy: 96.4
+    why: 'a bridge launch from Play until the wine spawn settles; its last caller is bridgeMaintenanceDriver.ts, which outlives the launch head and goes with the router (98)',
+    // 96.4-04 (D-03, D-964-01): 96.4 -> 98. The importer pass finds gameBridgeLaunchGate.ts (97), gameSessionState.ts and
+    // bridgeMaintenanceDriver.ts; the maintenance driver (98) is the last caller.
+    deletedBy: 98
   },
   {
     name: 'bottleSettles',
@@ -840,7 +851,8 @@ describe('steamLibShimSchedule', () => {
     ])
     // 2026-12-10 (95.3-18): steamlibUpdateInvalidate is deleted (95.3-17 removed its last caller; the channel retires in 95.3-20).
     expect(Object.fromEntries(rows.map((r) => [r.name, r.deletedBy]))).toEqual({
-      steamlibBridgeFailed: 96.4,
+      // 96.4-04: 96.4 -> 97, the launch head's session state is the last caller.
+      steamlibBridgeFailed: 97,
       // 90.2-14 (D-07): the router's forceUninstall (ruling 4, 98); the i386 listener's consumer (96); moveNative.ts's
       // reconcile collaborator (ruling 7, 101).
       steamlibInstallClear: 98,
@@ -864,8 +876,9 @@ describe('steamLibShimSchedule', () => {
     expect(Object.fromEntries(rows.map((r) => [r.name, r.deletedBy]))).toEqual({
       // 95-04 (D-06): 101, the phase of the member whose writes it pushes (nativeInstallsInFlight); its readers outlive 98.
       steamlibSessionNative: 101,
-      steamlibBridgeRunningSet: 96.4,
-      steamlibBridgeRunningClear: 96.4
+      // 96.4-04: 96.4 -> 97, with the launch head that writes the table.
+      steamlibBridgeRunningSet: 97,
+      steamlibBridgeRunningClear: 97
     })
   })
 
@@ -897,10 +910,11 @@ describe('steamLibShimSchedule', () => {
   it('both session shims have a schedule row with their re-scheduled deletedBy (89-18, re-scheduled 90-03, D-07)', () => {
     const expected: Record<string, number> = {
       steamlibSessionNative: 101,
-      steamlibBridgeFailed: 96.4,
+      // 96.4-04: 96.4 -> 97, the launch head's session state is the last caller.
+      steamlibBridgeFailed: 97,
       // 90.2-07 (ruling 5).
-      steamlibBridgeRunningSet: 96.4,
-      steamlibBridgeRunningClear: 96.4
+      steamlibBridgeRunningSet: 97,
+      steamlibBridgeRunningClear: 97
     }
     for (const [name, deletedBy] of Object.entries(expected)) {
       const row = SCHEDULE.find((r) => r.name === name)

@@ -114,12 +114,17 @@ const NOTICE_USERS = {
   // session's (96.2-05).
 } satisfies Record<string, readonly string[]>
 /**
- * The phase that deletes each H6 notice row (default 96.4). `maybeNotifyBridgeLimited` and `selectLaunchEngine` are 97:
- * the head (`gameBridgeWineLaunch.ts`) shows the first after the op answers, and the second stays in the TypeScript head
- * on purpose (96.2 plan-time decision Q3: engine selection is 97's, not an oversight of the cutover).
+ * The phase that deletes each H6 notice row, one explicit entry per notice (no default; 96.4-04 made the Record complete
+ * so a new notice cannot inherit a date). All five are 97: every caller is in the launch head (`gameBridgeWineLaunch.ts`,
+ * `gameBridgeLaunch.ts`, `bridgeLaunchRoute.ts`, `bridgeSessionReactions.ts`, `drm/drmModeLaunch.ts`). `maybeNotifyBridgeLimited`
+ * is shown by the head after the op answers, and `selectLaunchEngine` stays in the TypeScript head on purpose (96.2
+ * plan-time decision Q3: engine selection is 97's, not an oversight of the cutover).
  */
-const NOTICE_DELETED_BY: Partial<Record<keyof typeof NOTICE_USERS, number>> = {
+const NOTICE_DELETED_BY: Record<keyof typeof NOTICE_USERS, number> = {
   maybeNotifyBridgeLimited: 97,
+  maybeNotifyDrmModeFailed: 97,
+  sendLaunchDone: 97,
+  notifyCrossoverRequired: 97,
   selectLaunchEngine: 97
 }
 /** The non-test files naming each moved DRM mode export, at 90.2-16. */
@@ -335,10 +340,11 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'gateBridgeLaunchOnUpdate',
     file: `${BRIDGE_DIR}/bridgeLaunchUpdateGate.ts`,
     from: `${STEAM_DIR}/launchUpdateGate.ts`,
-    why: "the bridge pre-launch update gate's TS half (the notice, the three-button dialog and the queue add); the bridge launch branch calls it before launchBridgeGame until 96 ports that branch",
+    why: "the bridge pre-launch update gate's TS half (the notice, the three-button dialog and the queue add); the bridge launch branch calls it before launchBridgeGame until the launch head is ported (97); its one caller is bridgeLaunchRoute.ts",
     // 90.2-16: gameLaunch.ts's bottle-eligible branch moved into bridgeLaunchRoute.ts, which calls it now.
     usedBy: [`${BRIDGE_DIR}/bridgeLaunchRoute.ts`],
-    deletedBy: 96.4
+    // 96.4-04 (D-03, D-964-01): 96.4 -> 97. The importer pass finds bridgeLaunchRoute.ts, the launch head's route, which 97 ports.
+    deletedBy: 97
   },
   // H6 (90.2-16): the bridge launch notices and the TCP engine choice, moved unchanged out of gameLaunch.ts. Their callers
   // are the bridge launch and its wine launch (96) and games.ts (sendLaunchDone, until the router's stop replaces it).
@@ -373,7 +379,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
       from: `${STEAM_DIR}/gameLaunch.ts`,
       why,
       usedBy: NOTICE_USERS[name],
-      deletedBy: NOTICE_DELETED_BY[name] ?? 96.4
+      deletedBy: NOTICE_DELETED_BY[name]
     })
   ),
   // H6 (90.2-16): the steamclient-layer DRM mode launch, moved unchanged out of gameLaunch.ts (97). (The DRM wrapper scan
@@ -906,9 +912,12 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'handleSetSteamBridgeUserRoute',
     file: `${BRIDGE_DIR}/bridgeInstallForm.ts`,
     from: `${STEAM_DIR}/installFormIpc.ts`,
-    why: "the setSteamBridgeUserRoute channel: the user's bridge or bottle override and the notice acknowledgement, validated (T-51-30)",
+    why: "the setSteamBridgeUserRoute channel: the user's bridge or bottle override and the notice acknowledgement, validated (T-51-30); its one caller is the setSteamBridgeUserRoute registration, which goes with the verdict store (97)",
     usedBy: [`src/backend/sidecar/steamAuthFlowRegistration.ts`],
-    deletedBy: 96.4
+    // 96.4-04 (D-03, D-964-01): 96.4 -> 97. The importer pass finds one caller, the setSteamBridgeUserRoute registration in
+    // sidecar/steamAuthFlowRegistration.ts; the channel writes the verdict store 97 owns (RESEARCH section E), so the
+    // registration and this row go with the verdict store, not with the sidecar's boot glue (98).
+    deletedBy: 97
   },
   // 90.2-24 (SC3, D-04): the Steam Game itself. LibraryManager.getGame answers it; it goes with getGame (98). The D-04
   // source gate below holds it thin.
@@ -1240,7 +1249,7 @@ interface RouterBranch {
   /** Its repo-relative file. */
   file: string
   /** The bridge phase that ports it away (95.1 to 95.3 shared-redist, install, update/verify/uninstall, 96 launch and bottle lifecycle, 97 DRM/overlay, 98 the router's own cutover). */
-  deletedBy: 95.1 | 95.2 | 95.3 | 96 | 96.4 | 97 | 98
+  deletedBy: 95.1 | 95.2 | 95.3 | 96 | 97 | 98
 }
 
 /**
