@@ -1,13 +1,47 @@
-//! The `launch` op slice: the launch option and launch ops (owned by 92-24 and 92-26). In 92 every op here is CLI-only (D-20): a name goes in
-//! `cli_only_ops` until 92.1 gives it an app channel and moves it to `ops`.
+//! The GOG launch (92-24, D-17, D-13, D-14, D-12a, D-20): `GOGGame.launch` (`games.ts:668-1025`) in Rust, over the launcher
+//! steps of [`steps`], the argv of [`argv`] and gogdl as a `SpawnClass::Game` process (D-05: the game outlives GameLib's
+//! helpers).
 //!
-//! To add an op, put its name in `cli_only_ops` (and in `runner_host_ops` when its arguments end in the runner host),
-//! each list sorted and `gog_`-prefixed, and add its `"gog_..." => {` arm to [`route`]. Nothing outside this module
-//! changes: `lib.rs` already lists [`SLICE`], and `tests/scaffold.rs` checks the lists against the arms.
+//! `launch` composes the run in the TS order: the per-game settings the engine overlays, the folder check, the store
+//! prepare step, the known fix, the environment (the process's, then the wrapper env, the settings env, the known-fix env
+//! and the wine prepare env, a later source winning), the wrappers, the wine or umu flags, the argv, the `playing` status
+//! and the run.
+//!
+//! A step that fails (the TS threw) is the launch's exception path, not a refusal: the error is logged once in the general
+//! log and twice in the game's own launch log (`An exception occurred when launching the game:`, then the error), and the
+//! launch answers `false`. The general log line carries no path (Prohibition 1); the game's own log may.
+//!
+//! The answer is `{ launched, rotated }`: `rotated` is whether this writer took the rotation, so the funnel never rotates
+//! a log the manager already rotated.
+//!
+//! The `launch` ops of this slice are CLI-only (D-20): a name goes in `cli_only_ops` until 92.1 gives it an app channel and
+//! moves it to `ops`. `GogHooks` (the `ManagerHooks` implementation) is 92-26's: it creates `launch/hooks.rs` and adds its
+//! `mod` line here.
 
-use serde_json::Value;
+pub mod argv;
+pub mod steps;
 
-use crate::ctx::GogCtx;
+use std::path::Path;
+use std::sync::Arc;
+
+use gamelib_engine::key::engine_key_for;
+use gamelib_launch::builders::wrappers::join as shlex_join;
+use gamelib_launch::runner::call_runner::RunnerHost;
+use gamelib_launch::runner::stream::{LogHandOff, NullSink};
+use gamelib_log::{Level, Prefix};
+use serde_json::{json, Map, Value};
+
+pub use argv::{launch_argv, ArgvInputs, KnownFix, LaunchArguments};
+pub use steps::{
+    GameLogWriter, GamelibLaunchSteps, LaunchError, LaunchHosts, LaunchSteps, PrepareResult,
+    WinePrepareResult,
+};
+
+use crate::command::GogdlCommand;
+use crate::ctx::{GogCtx, Platform};
+use crate::game::send_game_status;
+use crate::library::reads::{game_info_or_stub, is_native};
+use crate::runner::{run_gogdl, RunOptions};
 use crate::{OpSlice, RouteFuture};
 
 pub const SLICE: OpSlice = OpSlice {
@@ -21,4 +55,266 @@ pub const SLICE: OpSlice = OpSlice {
 /// Answers this slice's ops. No op is routed yet: every name answers the fixed `<op>:unrouted`.
 pub fn route<'a>(op: &'a str, _args: &'a [Value], _ctx: &'a GogCtx) -> RouteFuture<'a> {
     Box::pin(async move { Err(format!("{op}:unrouted")) })
+}
+
+/// What a funnel `launch` call carries (the shell's own frame), with the process facts the crate may not read itself.
+#[derive(Debug, Clone)]
+pub struct LaunchRequest {
+    pub app_name: String,
+    pub launch_arguments: Option<LaunchArguments>,
+    /// The arguments the caller passed, verbatim.
+    pub args: Vec<String>,
+    /// `isCLINoGui`: the process was started with `--no-gui`.
+    pub no_gui: bool,
+    /// The log hand-off the funnel sent: the target, the writer's switch and whether the rotation is still owed.
+    pub log: LogHandOff,
+    /// The process environment (`process.env`) and `PATH`.
+    pub host: RunnerHost,
+}
+
+/// `{ launched, rotated }`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LaunchOutcome {
+    pub launched: bool,
+    pub rotated: bool,
+}
+
+impl LaunchOutcome {
+    pub fn to_value(self) -> Value {
+        json!({ "launched": self.launched, "rotated": self.rotated })
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Small helpers
+// ---------------------------------------------------------------------------------------------------------
+
+fn log_gog(ctx: &GogCtx, level: Level, text: &str) {
+    ctx.launch.log_sink.general(Prefix::Gog, level, text);
+}
+
+/// Sets `env[key]`, keeping the position an earlier assignment gave the key (a JS object spread).
+fn upsert(env: &mut Vec<(String, String)>, key: String, value: String) {
+    match env.iter_mut().find(|(k, _)| *k == key) {
+        Some(entry) => entry.1 = value,
+        None => env.push((key, value)),
+    }
+}
+
+fn merge(env: &mut Vec<(String, String)>, more: Vec<(String, String)>) {
+    for (key, value) in more {
+        upsert(env, key, value);
+    }
+}
+
+/// `showDialogBoxModalAuto(deps, { title, message, type: 'ERROR' })`: the main window is raised, then the in-app dialog is
+/// sent with no buttons and no acknowledgement id. A context with no UI (the CLI) shows nothing.
+pub(crate) fn show_error_dialog(ctx: &GogCtx, title: &str, message: &str) {
+    let Some(ui) = ctx.launch.engine.ui.as_deref() else {
+        return;
+    };
+    ui.raise_main_window();
+    ui.show_dialog(title, message, "ERROR", "");
+}
+
+/// `t('box.error.launchAborted', 'Launch aborted')` and the dialog of a launch that was refused for `message`.
+fn dialog_launch_aborted(ctx: &GogCtx, message: &str) {
+    let title = ctx.launch.engine.i18n.t(
+        "box.error.launchAborted",
+        "Launch aborted",
+        &Map::<String, Value>::new(),
+    );
+    show_error_dialog(ctx, &title, message);
+}
+
+fn text_of<'a>(info: &'a Value, key: &str) -> Option<&'a str> {
+    info.get(key).and_then(Value::as_str)
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The launch
+// ---------------------------------------------------------------------------------------------------------
+
+/// `GOGGame.launch` behind the funnel's `launch` arm: the launch, with a throw out of it logged and answered `false`.
+pub async fn launch(
+    ctx: &GogCtx,
+    steps: &dyn LaunchSteps,
+    request: LaunchRequest,
+) -> LaunchOutcome {
+    let writer = GameLogWriter::from_hand_off(ctx.launch.log_sink.clone(), &request.log);
+    let launched = match launch_inner(ctx, steps, &request, &writer).await {
+        Ok(launched) => launched,
+        Err(error) => {
+            ctx.launch
+                .log_sink
+                .general(Prefix::Backend, Level::Error, &error.general);
+            writer.error("An exception occurred when launching the game:");
+            writer.error(&error.writer);
+            false
+        }
+    };
+    LaunchOutcome {
+        launched,
+        rotated: writer.rotation_claimed(),
+    }
+}
+
+async fn launch_inner(
+    ctx: &GogCtx,
+    steps: &dyn LaunchSteps,
+    request: &LaunchRequest,
+    writer: &GameLogWriter,
+) -> Result<bool, LaunchError> {
+    let app_name = request.app_name.as_str();
+
+    let first = game_info_or_stub(ctx, app_name).to_value();
+    let stored = steps.game_settings(app_name);
+    let key = engine_key_for(text_of(&first, "runner").unwrap_or_default(), app_name);
+    let settings = steps.launch_settings(key.as_deref(), &stored);
+    let game_info = game_info_or_stub(ctx, app_name).to_value();
+
+    let install = &game_info["install"];
+    let install_path = install["install_path"].as_str().filter(|p| !p.is_empty());
+    let platform = install["platform"].as_str().filter(|p| !p.is_empty());
+    let (Some(install_path), Some(platform)) = (install_path, platform) else {
+        return Ok(false);
+    };
+    if !Path::new(install_path).exists() {
+        // The folder-missing prompt (88.2-22): the user is asked whether to drop the record.
+        steps.ask_force_uninstall(app_name).await;
+        return Ok(false);
+    }
+
+    let prepared = steps.prepare_launch(&settings, writer, &game_info).await?;
+    if !prepared.success {
+        writer.error(&format!(
+            "Launch aborted: {}",
+            prepared.failure_reason.as_deref().unwrap_or("undefined")
+        ));
+        dialog_launch_aborted(ctx, prepared.failure_reason.as_deref().unwrap_or_default());
+        return Ok(false);
+    }
+
+    // Known-fix launchArgs / exeOverride (quick 261029-mbl).
+    let reply = steps
+        .known_fix_launch_overrides(app_name, Some(install_path))
+        .await;
+    let known_fix = argv::settle_known_fix(ctx, app_name, reply);
+
+    // The environment: the launcher's own sources, a later one winning. What the run is handed is what the launcher added
+    // (the process's own variables reach the child through the host).
+    let mut added: Vec<(String, String)> = Vec::new();
+    merge(&mut added, steps.wrapper_env(app_name).await?);
+    if ctx.platform != Platform::Windows {
+        merge(&mut added, steps.env(&settings, Some(install_path)).await?);
+    }
+    merge(&mut added, steps.known_fix_env(app_name).await?);
+
+    let wrappers = steps
+        .wrappers(
+            &settings,
+            prepared.mango_hud_command.as_deref(),
+            prepared.game_mode_bin.as_deref(),
+            prepared.game_scope_command.as_deref(),
+        )
+        .await?;
+    let wrapper_text = shlex_join(wrappers.iter().map(String::as_str));
+    let mut wine_flags: Vec<String> = if wrappers.is_empty() {
+        Vec::new()
+    } else {
+        vec!["--wrapper".to_string(), wrapper_text.clone()]
+    };
+
+    if !is_native(ctx, app_name) {
+        // -> We're using Wine/Proton on Linux or CX on Mac
+        let wine = steps.prepare_wine_launch(app_name, writer).await?;
+        if !wine.success {
+            writer.error(&format!(
+                "Launch aborted: {}",
+                wine.failure_reason.as_deref().unwrap_or("undefined")
+            ));
+            if let Some(reason) = wine.failure_reason.as_deref().filter(|r| !r.is_empty()) {
+                dialog_launch_aborted(ctx, reason);
+            }
+            return Ok(false);
+        }
+        merge(&mut added, wine.env_vars);
+
+        if steps.umu_supported(&settings) {
+            let umu_id = match steps.umu_id(app_name).await {
+                Ok(id) => id,
+                Err(error) => {
+                    ctx.launch.log_sink.general(
+                        Prefix::Backend,
+                        Level::Warning,
+                        &format!(
+                            "umu id lookup for {app_name} failed, launching without GAMEID: {}",
+                            error.general
+                        ),
+                    );
+                    None
+                }
+            };
+            if let Some(id) = umu_id.filter(|id| !id.is_empty()) {
+                upsert(&mut added, "GAMEID".into(), id);
+            }
+        }
+
+        wine_flags = steps.wine_flags(&settings, &wrapper_text)?;
+    }
+
+    let mods_enabled = install["cyberpunk"]["modsEnabled"]
+        .as_bool()
+        .unwrap_or(false);
+    let launch_argv = argv::launch_argv(
+        ctx,
+        ArgvInputs {
+            app_name,
+            install_path,
+            platform,
+            mods_enabled,
+            launch_arguments: request.launch_arguments.as_ref(),
+            settings: &settings,
+            known_fix,
+            wine_flags,
+            caller_args: &request.args,
+        },
+    );
+    // Launch options that do not split are refused before anything runs (T-92-133): the lexer's fixed text.
+    if let Err(refusal) = GogdlCommand::Launch(launch_argv.clone()).to_argv() {
+        log_gog(ctx, Level::Error, &refusal.log_line());
+        return Err(LaunchError::new(format!("Error: {}", refusal.message())));
+    }
+
+    send_game_status(ctx, app_name, "playing");
+
+    let title = text_of(&game_info, "title").unwrap_or_default().to_string();
+    let command = GogdlCommand::Launch(launch_argv);
+    let result = run_gogdl(
+        ctx,
+        &command,
+        RunOptions {
+            abort_id: Some(app_name.to_string()),
+            log_message_prefix: Some(format!("Launching {title}")),
+            log_targets: writer.hand_off().into_iter().collect(),
+            observe: false,
+            skip_error_handler: false,
+            env: added,
+            wrappers,
+            // A game runs until the user ends it: no silence bound.
+            idle_timeout: None,
+        },
+        &request.host,
+        Arc::new(NullSink),
+    )
+    .await
+    .map_err(|error| LaunchError::new(format!("Error: {}", error.text())))?;
+
+    if result.abort.unwrap_or(false) {
+        return Ok(true);
+    }
+    if let Some(error) = &result.error {
+        log_gog(ctx, Level::Error, &format!("Error launching game: {error}"));
+    }
+    Ok(result.error.is_none())
 }

@@ -70,6 +70,11 @@ impl GogCredentials {
         self.text_field("access_token")
     }
 
+    /// `credentials.refresh_token`. Never log it (comet's argv, 92-24).
+    pub fn refresh_token(&self) -> Option<&str> {
+        self.text_field("refresh_token")
+    }
+
     /// `credentials.user_id`.
     pub fn user_id(&self) -> Option<&str> {
         self.text_field("user_id")
