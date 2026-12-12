@@ -72,13 +72,14 @@ const ORACLE_VERSION: &str = "0.0.0-oracle";
 const ACHIEVEMENTS_FILE: &str = "store_cache/gog_achievements.json";
 
 /// A difference held out of the replay until its delta is written: the case and the facet it skips. Empty when the plan is done.
-const PENDING_DELTAS: &[(&str, &str)] = &[("presence--set--failure-network", "log")];
+const PENDING_DELTAS: &[(&str, &str)] = &[];
 
 /// The deltas `golden/presence_playtime/deltas.json` names; the file holds exactly these.
 const DELTAS: &[&str] = &[
     "gog-playtime-drain-offline-skips-post",
     "gog-playtime-lock-expires",
     "gog-playtime-queue-never-expires",
+    "gog-presence-playtime-failure-logs-status-only",
 ];
 
 /// The two cases of delta `gog-playtime-drain-offline-skips-post`: Rust posts nothing for a session it finds offline.
@@ -1049,6 +1050,17 @@ fn expected_logs(case: &Value) -> Result<Vec<LogEntry>, String> {
     Ok(recorded_logs(case)?
         .into_iter()
         .map(|(level, prefix, text)| {
+            // Delta `gog-presence-playtime-failure-logs-status-only`: the TS logged the transport's own message for a request with
+            // no response (`connect ECONNREFUSED oracle.invalid:443`); Rust logs axios's category for it, as it does for a status.
+            if text.starts_with("Failed to set gog presence connect ")
+                && text.contains("ECONNREFUSED")
+            {
+                return (
+                    level,
+                    prefix,
+                    "Failed to set gog presence Network Error".to_string(),
+                );
+            }
             if text == "Error getting GOG credentials: Unexpected end of JSON input" {
                 return (
                     level,
