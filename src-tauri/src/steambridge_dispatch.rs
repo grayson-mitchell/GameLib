@@ -1476,6 +1476,20 @@ impl gamelib_steambridge::session::ports::GameKiller for ProcGameKiller {
     }
 }
 
+/// The shell's [`gamelib_steambridge::session::ports::QuitWineserver`] (96.4-16, D-964-07): the quit's per-bottle
+/// `wineserver -k`. Stub until the tracer's GREEN step.
+struct ShellQuitWineserver;
+
+impl gamelib_steambridge::session::ports::QuitWineserver for ShellQuitWineserver {
+    fn kill_all(
+        &self,
+        _kills: Vec<gamelib_steambridge::session::ports::QuitKill>,
+        _bound: Duration,
+    ) -> usize {
+        0
+    }
+}
+
 /// The count and the waker of the task waiting for a plain OS thread's count.
 type CountSlot = Mutex<(Option<usize>, Option<std::task::Waker>)>;
 
@@ -4596,6 +4610,123 @@ mod session_tests {
                 BottleFacts::default(),
             )
             .generation
+    }
+
+    /// A kill whose wineserver is a stand-in script running `body`, in a bottle directory under `root`.
+    #[cfg(unix)]
+    fn quit_kill(
+        root: &Path,
+        name: &str,
+        env: Vec<(String, String)>,
+        body: &str,
+    ) -> gamelib_steambridge::session::ports::QuitKill {
+        let wineserver = root.join(format!("wineserver-{name}"));
+        script(&wineserver, body);
+        gamelib_steambridge::session::ports::QuitKill {
+            wineserver: wineserver.to_string_lossy().into_owned(),
+            env,
+            prefix: root.join("Bottles").join(name),
+        }
+    }
+
+    /// 96.4-16 (D-964-07, T-96.4-47): the quit's kill runs `<wineserver> -k` in the bottle's own prefix, the
+    /// session's extra environment kept and a `WINEPREFIX` in it replaced by the bottle's directory.
+    #[cfg(unix)]
+    #[test]
+    fn steambridge_quit_wineserver_runs_k_with_the_bottle_prefix() {
+        use gamelib_steambridge::session::ports::QuitWineserver;
+        let home = FakeHome::new("steambridge-quit-k-");
+        let root = home.root().to_path_buf();
+        let out = root.join("seen.txt");
+        let kill = quit_kill(
+            &root,
+            "GameLibSteamBridge-206060",
+            vec![
+                ("CX_ROOT".to_string(), "/x".to_string()),
+                ("WINEPREFIX".to_string(), "/wrong".to_string()),
+            ],
+            &format!(
+                "echo \"$*\" > '{o}'\necho \"WINEPREFIX=$WINEPREFIX\" >> '{o}'\necho \"CX_ROOT=$CX_ROOT\" >> '{o}'\n",
+                o = out.display()
+            ),
+        );
+        let prefix = kill.prefix.clone();
+        let ran = ShellQuitWineserver.kill_all(vec![kill], Duration::from_secs(2));
+        assert_eq!(ran, 1, "the kill ran to an exit");
+        let seen = std::fs::read_to_string(&out).expect("the stand-in wrote its facts");
+        let lines: Vec<&str> = seen.lines().collect();
+        assert_eq!(lines[0], "-k", "the argv is exactly -k");
+        assert_eq!(lines[1], format!("WINEPREFIX={}", prefix.display()));
+        assert_eq!(lines[2], "CX_ROOT=/x");
+    }
+
+    /// 96.4-16: two bottles' kills run at once, not one after the other.
+    #[cfg(unix)]
+    #[test]
+    fn steambridge_quit_wineserver_runs_every_bottle_at_once() {
+        use gamelib_steambridge::session::ports::QuitWineserver;
+        let home = FakeHome::new("steambridge-quit-par-");
+        let root = home.root().to_path_buf();
+        let kills = vec![
+            quit_kill(&root, "GameLibSteamBridge-1", vec![], "sleep 0.4\n"),
+            quit_kill(&root, "GameLibSteamBridge-2", vec![], "sleep 0.4\n"),
+        ];
+        let started = Instant::now();
+        let ran = ShellQuitWineserver.kill_all(kills, Duration::from_secs(2));
+        let took = started.elapsed();
+        assert_eq!(ran, 2, "both kills ran to an exit");
+        assert!(
+            took < Duration::from_millis(1000),
+            "the kills ran at once, took {took:?}"
+        );
+    }
+
+    /// 96.4-16: a wineserver that never ends is abandoned at the bound, and the call answers what ended.
+    #[cfg(unix)]
+    #[test]
+    fn steambridge_quit_wineserver_stays_inside_its_bound() {
+        use gamelib_steambridge::session::ports::QuitWineserver;
+        let home = FakeHome::new("steambridge-quit-bound-");
+        let root = home.root().to_path_buf();
+        let kills = vec![quit_kill(
+            &root,
+            "GameLibSteamBridge-3",
+            vec![],
+            "sleep 30\n",
+        )];
+        let started = Instant::now();
+        let ran = ShellQuitWineserver.kill_all(kills, Duration::from_millis(400));
+        let took = started.elapsed();
+        assert_eq!(ran, 0, "an overrun is not a run to an exit");
+        assert!(
+            took < Duration::from_millis(650),
+            "the call stayed inside its bound, took {took:?}"
+        );
+    }
+
+    /// 96.4-16: the production session context carries this port, not the do-nothing default: a kill handed to the
+    /// context's own `quit_wineserver` reaches a real spawn.
+    #[cfg(unix)]
+    #[test]
+    fn steambridge_quit_wineserver_is_installed_in_the_session_context() {
+        let home = FakeHome::new("steambridge-quit-wired-");
+        let root = home.root().to_path_buf();
+        let out = root.join("wired.txt");
+        let kill = quit_kill(
+            &root,
+            "GameLibSteamBridge-4",
+            vec![],
+            &format!("echo ran > '{}'\n", out.display()),
+        );
+        let ctx = session_ctx_over(
+            Arc::new(Silent),
+            Path::new("/gamelib-steambridge-test-no-such-home"),
+        );
+        let ran = ctx
+            .quit_wineserver
+            .kill_all(vec![kill], Duration::from_secs(2));
+        assert_eq!(ran, 1, "the context's port ran the kill");
+        assert!(out.exists(), "the stand-in wineserver was spawned");
     }
 
     /// 96.2-10 (D-07, T-96.2-22, T-96.2-23): the boot builds the session context over a home that does not exist
