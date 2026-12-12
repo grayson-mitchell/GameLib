@@ -33,7 +33,8 @@ pub struct MetaResponse {
     pub etag: Option<String>,
 }
 
-/// The answer of the Linux installer check.
+/// The answer of the Linux installer check. Only [`LinuxInstaller::Differs`] is an update: the TS counted an unanswered check
+/// (`false`) as one (delta `gog-linux-update-unknown-is-not-an-update`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LinuxInstaller {
     /// GOG's Linux installer has the version the install has.
@@ -167,10 +168,11 @@ pub async fn list_updateable(
             continue;
         }
         let platform = game.get("platform").and_then(Json::as_str);
-        // Linux installs are checked against the installer's version.
+        // Linux installs are checked against the installer's version. GOG not answering, or listing no Linux installer, is not
+        // an update (delta `gog-linux-update-unknown-is-not-an-update`).
         if platform == Some("linux") {
             let check = check_for_linux_installer_update(ctx, &app_name, game.get("version")).await;
-            if check != LinuxInstaller::Current {
+            if check == LinuxInstaller::Differs {
                 updateable.push(app_name);
             }
             continue;

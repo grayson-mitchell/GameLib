@@ -51,7 +51,12 @@ const DELTAS: &[&str] = &[
     "gog-install-info-key-omits-branch-password",
     "gog-library-log-no-response-body",
     "gog-library-reconciles-install-state-and-marks-missing-folder",
+    "gog-linux-update-unknown-is-not-an-update",
 ];
+
+/// Delta `gog-linux-update-unknown-is-not-an-update` (quirk (e) of 92-09): the cases where the recording lists a Linux install as
+/// updateable because GOG's product answer failed or listed no Linux installer.
+const LINUX_UNKNOWN_CASES: &[&str] = &["updates--darwin--linux-no-product-api"];
 
 /// Delta `gog-install-info-key-omits-branch-password` (quirk (d) of 92-09): the cases whose recorded install-info key ends with
 /// the branch password. The TS key was `${app}_${platform}_${branch}_${build}_${password}`; Rust's ends where an empty password
@@ -506,8 +511,25 @@ fn key_omits_the_password(name: &str, expected: &mut Expect) -> Result<(), Strin
     Ok(())
 }
 
+/// Delta `gog-linux-update-unknown-is-not-an-update`: the Linux install the recording lists as updateable on no answer is
+/// expected not listed, and the count line says so.
+fn unknown_is_not_an_update(name: &str, expected: &mut Expect) {
+    if !LINUX_UNKNOWN_CASES.contains(&name) {
+        return;
+    }
+    let listed = expected.result.as_array().map_or(0, Vec::len);
+    expected.result = json!([]);
+    let recorded = format!("Found {listed} game(s) to update");
+    for line in &mut expected.logs {
+        if line.text == recorded {
+            line.text = "Found 0 game(s) to update".to_string();
+        }
+    }
+}
+
 /// What a case is expected to show, with the deltas applied.
 fn expect(name: &str, case: &Value, expected: &mut Expect) -> Result<(), String> {
+    unknown_is_not_an_update(name, expected);
     key_omits_the_password(name, expected)?;
     missing_folder_warnings(name, case, expected)?;
     with_claimed_records(case, expected);
@@ -1255,4 +1277,83 @@ async fn a_set_password_drops_the_apps_cached_install_info_so_the_next_read_runs
         .expect("miss");
     assert_eq!(answer, Value::Null);
     assert_eq!(rig.runner.calls().len(), 1, "the miss ran gogdl info once");
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Delta `gog-linux-update-unknown-is-not-an-update`
+// ---------------------------------------------------------------------------------------------------------
+
+/// The delta names the cases whose recorded result lists a Linux install whose product answer did not say it differs: the
+/// installed platform is `linux` and the product request did not answer 200 with a Linux installer.
+#[test]
+fn the_linux_delta_names_the_cases_that_list_an_install_on_no_answer() {
+    let found: Vec<String> = read_cases()
+        .into_iter()
+        .filter(|(name, _)| name.starts_with("updates--"))
+        .filter(|(_, case)| {
+            let linux = case["input"]["seed"]["installed"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .any(|record| record["platform"] == "linux");
+            let answered_with_a_linux_installer =
+                case["http"].as_array().into_iter().flatten().any(|e| {
+                    e["response"]["status"] == 200
+                        && e["response"]["body"].as_str().is_some_and(|body| {
+                            body.contains("\"os\":\"linux\"") || body.contains("\"os\": \"linux\"")
+                        })
+                });
+            linux
+                && !answered_with_a_linux_installer
+                && case["result"].as_array().is_some_and(|r| !r.is_empty())
+        })
+        .map(|(name, _)| name)
+        .collect();
+    assert_eq!(found, LINUX_UNKNOWN_CASES);
+}
+
+/// A Linux install is updateable only when GOG's Linux installer has another version: no answer and no Linux installer are not
+/// updates, the same version is not, another version is.
+#[tokio::test(start_paused = true)]
+async fn a_linux_install_is_updateable_only_when_the_installer_version_differs() {
+    let (name, case) = golden_cases("library")
+        .into_iter()
+        .find(|(name, _)| name == "updates--darwin--linux-installer-new")
+        .expect("the case");
+    let installers = |list: &str| json!(format!("{{\"downloads\":{{\"installers\":[{list}]}}}}"));
+    let linux = |version: &str| {
+        format!("{{\"os\":\"linux\",\"version\":\"{version}\",\"language\":\"en-US\"}}")
+    };
+    let windows = "{\"os\":\"windows\",\"version\":\"1.0\",\"language\":\"en-US\"}".to_string();
+    let answers = [
+        (installers(&linux("1.0")), false),
+        (installers(&linux("2.0")), true),
+        (installers(&windows), false),
+        (installers(""), false),
+        (json!("not json"), false),
+    ];
+    for (body, updateable) in answers {
+        let mut case = case.clone();
+        case["http"][0]["response"]["body"] = body.clone();
+        let rig = library_golden::build_rig(&name, &case).expect("the rig");
+        refresh_installed(&rig.ctx);
+        let answer = dispatch("gog_list_updateable", &[host_arg()], &rig.ctx)
+            .await
+            .expect("answers");
+        let expected = if updateable {
+            json!([GAME_A])
+        } else {
+            json!([])
+        };
+        assert_eq!(answer, expected, "{body}");
+    }
+    // No answer at all (the request fails).
+    let mut failed = case.clone();
+    failed["http"][0]["response"]["status"] = json!(500);
+    let rig = library_golden::build_rig(&name, &failed).expect("the rig");
+    refresh_installed(&rig.ctx);
+    let answer = dispatch("gog_list_updateable", &[host_arg()], &rig.ctx)
+        .await
+        .expect("answers");
+    assert_eq!(answer, json!([]));
 }
