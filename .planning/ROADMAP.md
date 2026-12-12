@@ -2506,16 +2506,29 @@ Plans:
 **Plans:** 11 plans
 
 Plans:
+**Wave 1**
 - [ ] 97-01-PLAN.md — Record the TS launch head (`launch_head` family) over a rebuilt rig, led by one TCP Play
-- [ ] 97-02-PLAN.md — Record the known fixes (bundled-fix proof), the head notices and the direct-launch bridge arm
 - [ ] 97-03-PLAN.md — The four missing verdict writers in Rust; the verdict family replays with nothing deferred
 - [ ] 97-04-PLAN.md — D-12, D-16 and D-10(c) in `route.rs` as documented deltas, with `bottled_no_widening.rs` narrowed
 - [ ] 97-05-PLAN.md — D-11: Rust-built, confined, O_NOFOLLOW wine logs and the own-bottle check; the `head` module
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 97-02-PLAN.md — Record the known fixes (bundled-fix proof), the head notices and the direct-launch bridge arm
+
+**Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 97-06-PLAN.md — The direct-launch bridge arm in Rust (dark) and the D-10(a) game-folder `installPath`
 - [ ] 97-07-PLAN.md — The per-game known-fix applier in Rust, held to `known_fixes`
+
+**Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 97-08-PLAN.md — The head notices and the G25 fresh connectivity check in Rust
+
+**Wave 5** *(blocked on Wave 4 completion)*
 - [ ] 97-09-PLAN.md — TCP engine selection, the bridge bottle settings and the per-app RunnerRegistry in Rust
+
+**Wave 6** *(blocked on Wave 5 completion)*
 - [ ] 97-10-PLAN.md — The dark `head::run` for the TCP-plain, no-steam-api, withheld and without-Steam arms
+
+**Wave 7** *(blocked on Wave 6 completion)*
 - [ ] 97-11-PLAN.md — Shutdown and log-hygiene tests, D-14 re-dating to 93, the row census, the validation map
 
 ### Phase 97.1: Steam bridge clone core and DRM mode in Rust (INSERTED)

@@ -4,16 +4,16 @@ milestone: v0.11
 milestone_name: Node Sidecar Retirement
 current_phase: 97
 current_phase_name: Steam bridge DRM mode, overlay and known fixes
-status: planning
-stopped_at: Phase 97 context gathered
-last_updated: "2026-12-12T22:39:17.017Z"
+status: executing
+stopped_at: Phase 97 planned (11 plans, 7 waves)
+last_updated: "2026-12-12T23:17:55.399Z"
 last_activity: 2026-12-13
-last_activity_desc: Phase 96.4 complete; 97 ready to plan
-state_head: 510360a4e77fe614a80a259ef52381a6aa29dae5
+last_activity_desc: Phase 97 planned and split into 97/97.1/97.2/97.3; 97 ready to execute
+state_head: 86096e01cb2fe687608e3f7499ab3481e5edc12e
 progress:
   total_phases: 41
   completed_phases: 29
-  total_plans: 761
+  total_plans: 772
   completed_plans: 726
   percent: 71
 ---
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 97 (Steam bridge DRM mode, overlay and known fixes) — READY TO PLAN
+Phase: 97 (Steam bridge DRM mode, overlay and known fixes) — READY TO EXECUTE
 Plan: Not started
-Status: Ready to plan
-Last activity: 2026-12-13 — Phase 96.4 complete (UAT 17 pass + 2 skipped, VERIFICATION passed, SECURITY threats_open: 0)
+Status: Ready to execute
+Last activity: 2026-12-13 — Phase 97 planned: 11 plans in 7 waves (split into 97/97.1/97.2/97.3, D-13)
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 71%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -2324,6 +2324,9 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 96.4]: 96.4-16: the quit-port wiring is checked behaviourally (a kill handed to the session context's quit_wineserver reaches a real spawn), and WINEPREFIX is set last from QuitKill::prefix
 - [Phase 96.4]: 96.4-17: the bottled launch stops the pre-flight probe's leftover non-msync wineserver before spawning the msync launcher (bottled route only, msync stays on); confirmed live on XCOM 200510
 - [Phase 96.4]: PD-02 decided on live observation (96.4-18 item 16): keep SpawnClass::Game, a bottled game outlives a GameLib quit
+- [Phase 97]: D-13: Phase 97 split at plan time into 97 / 97.1 / 97.2 / 97.3 (strict sequence, shared 97-CONTEXT.md). Everything before 97.3 is dark; Play flips once, in 97.3, which runs the live gate
+- [Phase 97]: D-14: the pre-launch update gate stays a TS pre-step in the 98 router, with rows re-dated to 93 (97.3 SC4 amended). D-15: a dedicated steambridge_drm_prefetch op (97.1). D-16: drop the stale knownBadReason on a user-forced bridge (delta)
+- [Phase 97]: decision-coverage override (operator, 2026-12-13): 97's 11 plans do not cite D-04, D-05 (97.3 live gate) or D-08 (97.1 ntdll allowlist). They are owned by those sub-phases and stay tracked in the shared CONTEXT
 
 ### Pending Todos
 
@@ -2784,8 +2787,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 ## Session Continuity
 
 Last session: 2026-12-12T21:48:44.948Z
-Stopped at: Phase 97 context gathered
-Resume file: .planning/phases/97-steam-bridge-drm-mode-overlay-and-known-fixes/97-CONTEXT.md
+Stopped at: Phase 97 planned (11 plans, 7 waves; checker passed)
+Resume file: .planning/phases/97-steam-bridge-drm-mode-overlay-and-known-fixes/97-01-PLAN.md
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
 
