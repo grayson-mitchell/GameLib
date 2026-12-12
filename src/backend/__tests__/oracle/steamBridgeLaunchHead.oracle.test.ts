@@ -25,7 +25,9 @@
  * `GAMELIB_WRITE_STEAMBRIDGE_GOLDEN=1` records from the TypeScript (write mode exists here, never from Rust); the default
  * run recomputes and compares byte for byte.
  */
+import { dirname } from 'path'
 import { launchBridgeGame } from 'backend/storeManagers/steam/gameBridgeLaunchGate'
+import { launchBridgeWithoutSteam } from 'backend/storeManagers/steam/bridge/directLaunchBridge'
 import type { BridgeLaunchOptions } from 'backend/storeManagers/steam/gameBridgeLaunch'
 import { engineSelectionView } from 'backend/enginewine/selectionView'
 import { logError, logInfo, logWarning } from 'backend/logger'
@@ -50,6 +52,7 @@ import {
   headExePath,
   scriptHeadScans,
   seedBridgeVerdictStore,
+  seedDirectLaunchVerdict,
   seedGameEnv,
   seedHeadBottle,
   seedKnownFix,
@@ -78,7 +81,11 @@ const MODE = steamBridgeGoldenMode()
  * The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The recorded count is the
  * floor.
  */
-const LAUNCH_HEAD_FLOOR = 1
+const LAUNCH_HEAD_FLOOR = 27
+
+/** The flight Rust adopted for a without-Steam route, and the one its Steam fallback hands back (32 lowercase hex). */
+const FLIGHT_ADOPTED = 'f1'.repeat(16)
+const FLIGHT_HANDED_BACK = 'f2'.repeat(16)
 
 const OTHER_SESSION_SWITCH = 'GAMELIB_STEAM_OTHER_SESSION_CHECK'
 
@@ -91,7 +98,15 @@ interface CaseContext {
 }
 
 /** One thing a case does with the head. */
-type HeadCall = { op: 'play'; opts?: BridgeLaunchOptions }
+type HeadCall =
+  | { op: 'play'; opts?: BridgeLaunchOptions }
+  /** Two Plays of the same app before the first settles: the second joins the first (G26). */
+  | { op: 'playTwice' }
+  /** The `bridge-without-steam` route Rust hands the TS head, over the case's `directVerdict`. */
+  | { op: 'withoutSteamRoute'; once: boolean }
+
+/** The scripted "Launch without Steam" verdict: its cache record, so no probe runs. */
+type DirectVerdict = Parameters<typeof seedDirectLaunchVerdict>[2]['verdict']
 
 interface HeadCase {
   id: string
@@ -110,6 +125,8 @@ interface HeadCase {
   gameEnv?: Array<{ key: string; value: string }>
   /** The persisted `bridge` verdict of the app's Steam metadata entry. */
   bridgeVerdict?: (ctx: CaseContext) => Record<string, unknown>
+  /** The cached "Launch without Steam" verdict (stored for the app, so the verdict reads it instead of probing). */
+  directVerdict?: DirectVerdict
   /** What the head does, in order. Default one plain Play. */
   calls?: HeadCall[]
   /** Rust channel replies, by name: a value, or a function of the request args (it may throw). Win over the defaults. */
@@ -168,11 +185,294 @@ const CROSSOVER_DECISION = {
   logLines: ['engine=crossover 24.0.2']
 }
 
+/** The placement of a shim that was already in place (no verdict, nothing to persist). */
+const PLACED_ALREADY = (shimPath: string) => ({
+  status: 'already-placed',
+  shimPath,
+  drmWrapper: 'none',
+  drm: null,
+  exeArch: 'x86'
+})
+
+/** The placement of a title that imports nothing from `steam_api(64).dll`: the launch goes direct. */
+const NO_STEAM_API = {
+  status: 'no-steam-api',
+  verdict: CLEAN_VERDICT,
+  exeArch: 'x86',
+  drmWrapper: 'none',
+  drm: null
+}
+
+/** The placement of a title whose coverage gaps withhold the shim: the launch goes direct. */
+const WITHHELD = {
+  status: 'withheld',
+  restored: [],
+  verdict: {
+    ...CLEAN_VERDICT,
+    status: 'miss',
+    missingSymbols: ['SteamFriends016'],
+    stubbedInterfaces: ['SteamFriends']
+  },
+  exeArch: 'x86',
+  drmWrapper: 'none',
+  drm: null
+}
+
+/** A Steam CEG title: the placement carries the markers, the head refuses it. */
+const CEG_PLACEMENT = (shimPath: string) => ({
+  ...PLACED_ALREADY(shimPath),
+  drm: { kind: 'ceg', markers: ['STEAM_SPLIT_GUID'] }
+})
+
+/** The op's answer for a game that started. */
+const LAUNCH_STARTED = { started: true, generation: 1, helper: 'ready' }
+
+/** Throws, so a scripted channel rejects. */
+const rejects = (message: string) => (): never => {
+  throw new Error(message)
+}
+
+/** An exe whose text carries a SteamStub `.bind` section and no CEG marker: the DRM-mode arm. */
+const BIND_EXE = 'MZ launch fixture exe .bind\n'
+
+/** The direct-launch verdict of a plain title: it applies, with one launch argument. */
+const DIRECT_APPLIES: DirectVerdict = {
+  applies: true,
+  kind: 'bridge',
+  warning: 'none',
+  launch: { args: ['-windowed'] }
+}
+
+/** A direct-launch verdict that does not apply: a Steam DRM title. */
+const DIRECT_STEAM_DRM: DirectVerdict = { applies: false, reason: 'steam-drm' }
+
 const CASES: HeadCase[] = [
   // ---- the tracer: one TCP Play from the settle cancel to the launch op's payload ----
   {
     id: ID('tcp-plain-plays'),
     tag: 'launch-verified-relaunch'
+  },
+  // ---- the exe is not resolved ----
+  {
+    id: ID('exe-not-resolved'),
+    tag: 'none',
+    noBottle: true,
+    rust: () => ({ steambridge_resolve_launch_exe: { exe: null } })
+  },
+  {
+    id: ID('exe-not-resolved-when-the-resolver-rejects'),
+    tag: 'none',
+    noBottle: true,
+    rust: () => ({
+      steambridge_resolve_launch_exe: rejects('steambridge:not-ready scripted')
+    })
+  },
+  // ---- the bottle or the exe is not on disk ----
+  {
+    id: ID('bridge-not-installed'),
+    tag: 'none',
+    noBottle: true,
+    rust: (ctx) => ({ steambridge_resolve_launch_exe: { exe: ctx.exePath } })
+  },
+  {
+    id: ID('bridge-not-installed-exe-gone'),
+    tag: 'none',
+    bottle: { omitExe: true }
+  },
+  // ---- the shim cannot be placed ----
+  {
+    id: ID('win64-no-shim'),
+    tag: 'none',
+    rust: () => ({
+      steambridge_place_shim: { status: 'shim-not-built', arch: 'x64' }
+    })
+  },
+  {
+    id: ID('shim-not-built-x86-reads-as-refresh-failed'),
+    tag: 'none',
+    rust: () => ({
+      steambridge_place_shim: { status: 'shim-not-built', arch: 'x86' }
+    })
+  },
+  {
+    id: ID('shim-refresh-failed'),
+    tag: 'none',
+    rust: () => ({
+      steambridge_place_shim: {
+        status: 'error',
+        error: 'could not write the shim'
+      }
+    })
+  },
+  {
+    id: ID('shim-reply-malformed-reads-as-refresh-failed'),
+    tag: 'none',
+    rust: () => ({ steambridge_place_shim: { status: 'whatever' } })
+  },
+  // ---- Steam CEG ----
+  {
+    id: ID('ceg-refused'),
+    tag: 'ceg-dead-end',
+    rust: (ctx) => ({ steambridge_place_shim: CEG_PLACEMENT(ctx.shimPath) })
+  },
+  {
+    id: ID('ceg-user-forced-bridge-proceeds'),
+    tag: 'none',
+    bridgeVerdict: () => ({ userRoute: 'bridge' }),
+    rust: (ctx) => ({ steambridge_place_shim: CEG_PLACEMENT(ctx.shimPath) })
+  },
+  // ---- direct launches: no helper in the payload ----
+  {
+    id: ID('no-steam-api-direct'),
+    tag: 'none',
+    rust: () => ({ steambridge_place_shim: NO_STEAM_API })
+  },
+  {
+    id: ID('withheld-direct'),
+    tag: 'none',
+    rust: () => ({ steambridge_place_shim: WITHHELD })
+  },
+  // ---- the verdict the placement carries, and the one the head already holds ----
+  {
+    // The fresh verdict is written to the app's stored bridge record, and its interface versions ride in the payload.
+    id: ID('placed-persists-scan-verdict'),
+    tag: 'none',
+    rust: (ctx) => ({
+      steambridge_place_shim: PLACED_WITH_VERDICT(ctx.shimPath)
+    })
+  },
+  {
+    // A coverage miss no longer aborts the launch: the shim was placed anyway, once per arch, and the op gets every path.
+    id: ID('placed-miss-launches-with-every-shim-path'),
+    tag: 'none',
+    rust: (ctx) => ({
+      steambridge_place_shim: {
+        status: 'placed-miss',
+        shimPaths: [
+          ctx.shimPath,
+          ctx.shimPath.replace('steam_api.dll', 'steam_api64.dll')
+        ],
+        verdict: {
+          ...CLEAN_VERDICT,
+          status: 'miss',
+          missingSymbols: ['SteamFriends016'],
+          interfaceVersions: { SteamFriends: 'SteamFriends016' }
+        },
+        exeArch: 'x86',
+        drmWrapper: 'none',
+        drm: null
+      }
+    })
+  },
+  {
+    // No verdict comes back, so the stored scan's pool (and its fingerprints, which the place request carries) is the
+    // only source of the payload's interface versions.
+    id: ID('already-placed-reuses-persisted-versions'),
+    tag: 'none',
+    bridgeVerdict: () => ({
+      scan: {
+        ...CLEAN_VERDICT,
+        interfaceVersions: { SteamUser: 'SteamUser019' },
+        originalFingerprints: {
+          'steam_api.dll.gamelib-orig': { size: 1024, sha1: 'a'.repeat(40) }
+        }
+      }
+    }),
+    rust: (ctx) => ({ steambridge_place_shim: PLACED_ALREADY(ctx.shimPath) })
+  },
+  {
+    // A stored scan that says SteamStub, a fresh placement that says none and carries no verdict: the stored scan is
+    // rewritten without its drmWrapper.
+    id: ID('stale-steamstub-cleared'),
+    tag: 'none',
+    bridgeVerdict: () => ({
+      scan: { ...CLEAN_VERDICT, drmWrapper: 'steamstub' }
+    }),
+    rust: (ctx) => ({ steambridge_place_shim: PLACED_ALREADY(ctx.shimPath) })
+  },
+  // ---- the in-flight join and the head's answers when the op does not start ----
+  {
+    id: ID('in-flight-join'),
+    tag: 'none',
+    calls: [{ op: 'playTwice' }]
+  },
+  {
+    id: ID('op-not-started'),
+    tag: 'none',
+    rust: () => ({ steambridge_launch: { started: false } })
+  },
+  {
+    // A rejected op narrows to "not started" and says nothing: no setup frame, no failed mark (the head's own catch is
+    // for a head step that throws, the next case).
+    id: ID('op-rejects'),
+    tag: 'none',
+    rust: () => ({
+      steambridge_launch: rejects('steambridge_launch:bad-args scripted')
+    })
+  },
+  {
+    id: ID('head-step-throws-reports-launch-failed'),
+    tag: 'none',
+    script: { factsReadThrows: true }
+  },
+  // ---- DRM mode (97.1's): only that the arm was taken and what it was handed ----
+  {
+    id: ID('drm-arm-taken'),
+    tag: 'none',
+    bottle: { exe: BIND_EXE },
+    script: {
+      drmSetup: {
+        status: 'error',
+        step: 'component-missing',
+        cause: 'scripted: the DRM-mode setup is 97.1'
+      }
+    }
+  },
+  // ---- without Steam: the route Rust hands the head ----
+  {
+    id: ID('without-steam-applies'),
+    tag: 'none',
+    directVerdict: DIRECT_APPLIES,
+    calls: [{ op: 'withoutSteamRoute', once: false }]
+  },
+  {
+    // The cached verdict says it applies, but the exe carries `.bind`: the launch itself finds the DRM late.
+    id: ID('without-steam-late-drm-falls-back'),
+    tag: 'none',
+    bottle: { exe: BIND_EXE },
+    directVerdict: DIRECT_APPLIES,
+    rust: () => ({ steamlaunch_play: true }),
+    calls: [{ op: 'withoutSteamRoute', once: false }]
+  },
+  {
+    id: ID('without-steam-once-does-not-qualify'),
+    tag: 'none',
+    directVerdict: DIRECT_STEAM_DRM,
+    calls: [{ op: 'withoutSteamRoute', once: true }]
+  },
+  {
+    id: ID('without-steam-verdict-does-not-apply-uses-steam'),
+    tag: 'none',
+    directVerdict: DIRECT_STEAM_DRM,
+    rust: () => ({ steamlaunch_play: true }),
+    calls: [{ op: 'withoutSteamRoute', once: false }]
+  },
+  {
+    // The Steam launch answers with a flight handed back to the TS bridge branch: `runRoute` takes it.
+    id: ID('without-steam-fallback-hands-back-a-route'),
+    tag: 'none',
+    directVerdict: DIRECT_STEAM_DRM,
+    rust: () => ({
+      steamlaunch_play: {
+        route: {
+          kind: 'bridge',
+          bottle: 'GameLibSteamBridge-206060',
+          retryAfterFailure: false
+        },
+        flightId: FLIGHT_HANDED_BACK
+      }
+    }),
+    calls: [{ op: 'withoutSteamRoute', once: false }]
   }
 ]
 
@@ -205,14 +505,11 @@ function scriptDefaults(p: SteamBridgeOracleProfile, ctx: CaseContext): void {
   p.scriptRust('engine_is_crossover_missing', false)
   p.scriptRust('engine_preflight_crossover', CROSSOVER_DECISION.preflight)
   p.scriptRust('engine_selection_clear', null)
+  p.scriptRust('engine_bottle_reconcile_marker', 'crossover')
   // The runner check a TCP launch makes ends the bottle's old wineserver session first: nothing was running.
   p.scriptRust('steambridge_bottle_stop', { killed: true })
   // The launch op: started, generation 1, the helper ready.
-  p.scriptRust('steambridge_launch', {
-    started: true,
-    generation: 1,
-    helper: 'ready'
-  })
+  p.scriptRust('steambridge_launch', LAUNCH_STARTED)
 }
 
 /** The `{ level, message }` list of the logger mock's calls since the last take, in call order across the three levels. */
@@ -296,9 +593,18 @@ async function runCase(
       appId,
       home: p.home
     }
-    const storeSeed: Record<string, unknown> = def.bridgeVerdict
-      ? seedBridgeVerdictStore(p, appId, def.bridgeVerdict(ctx))
-      : {}
+    const storeSeed: Record<string, unknown> = {
+      ...(def.bridgeVerdict
+        ? seedBridgeVerdictStore(p, appId, def.bridgeVerdict(ctx))
+        : {}),
+      ...(def.directVerdict
+        ? seedDirectLaunchVerdict(p, appId, {
+            installPath: dirname(exePath),
+            buildid: '1234567',
+            verdict: def.directVerdict
+          })
+        : {})
+    }
     // The stores' own files are part of the seeded tree, not of the first step.
     seedProfileFiles(p, {})
     scriptDefaults(p, ctx)
@@ -313,31 +619,100 @@ async function runCase(
     )
 
     const steps: GoldenStep[] = []
-    for (const call of def.calls ?? [{ op: 'play' as const }]) {
-      const answer = await launchBridgeGame(rig.handle, call.opts)
-      await settleTails()
-      const step = recordStep(
-        p,
-        call.op,
-        {
-          appId,
-          offline: def.script?.offline === true,
-          opts: call.opts ?? null
-        },
-        {}
+    /** What a step recorded of the head's own books: the app's stored bridge record after the call. */
+    const bridgeRecord = (): unknown =>
+      JSON.parse(
+        JSON.stringify(
+          p.stores.steam.steamMetadataStore.get(appId)?.bridge ?? null
+        )
       )
+    /** Closes one step: what the profile recorded, the op's payload lifted out, and the head's own bookkeeping. */
+    const closeStep = (
+      op: string,
+      input: Record<string, unknown>,
+      result: Record<string, unknown>
+    ): void => {
+      const step = recordStep(p, op, input, {})
       const launched = step.rust.find(
         (entry) => entry.channel === 'steambridge_launch'
       )
       step.result = {
-        answer,
+        ...result,
         launchInput: launched ? (launched.args[0] ?? null) : null,
         wineCommands: rig.takeWineCommands(),
         drmSetups: rig.takeDrmSetups(),
         windowRaises: rig.takeWindowRaises(),
+        bridgeRecord: bridgeRecord(),
         logs: logs.take()
       }
       steps.push(step)
+    }
+
+    for (const call of def.calls ?? [{ op: 'play' as const }]) {
+      if (call.op === 'play') {
+        const answer = await launchBridgeGame(rig.handle, call.opts)
+        await settleTails()
+        closeStep(
+          'play',
+          {
+            appId,
+            offline: def.script?.offline === true,
+            opts: call.opts ?? null
+          },
+          { answer }
+        )
+      } else if (call.op === 'playTwice') {
+        // The first Play is held in the launch op; the second, for the same app, arrives while it is pending.
+        let release: () => void = () => undefined
+        const gate = new Promise<void>((resolve) => {
+          release = resolve
+        })
+        p.scriptRust('steambridge_launch', async () => {
+          await gate
+          return LAUNCH_STARTED
+        })
+        const first = launchBridgeGame(rig.handle)
+        await settleTails()
+        const second = launchBridgeGame(rig.handle)
+        await settleTails()
+        release()
+        const answers = await Promise.all([first, second])
+        await settleTails()
+        closeStep(
+          'playTwice',
+          { appId, offline: false, plays: 2 },
+          { answers, sameRun: first === second }
+        )
+      } else {
+        const gameDir = dirname(exePath)
+        const route = {
+          kind: 'bridge-without-steam' as const,
+          input: {
+            appId,
+            host: 'darwin' as const,
+            kind: 'bridge' as const,
+            installPath: gameDir,
+            buildid: '1234567'
+          },
+          once: call.once
+        }
+        const handedBack: unknown[] = []
+        const answer = await launchBridgeWithoutSteam(
+          rig.handle,
+          route,
+          FLIGHT_ADOPTED,
+          (next) => {
+            handedBack.push(next)
+            return Promise.resolve(true)
+          }
+        )
+        await settleTails()
+        closeStep(
+          'withoutSteamRoute',
+          { appId, route, flightId: FLIGHT_ADOPTED },
+          { answer, runRouteCalls: handedBack }
+        )
+      }
     }
     return {
       seed: {

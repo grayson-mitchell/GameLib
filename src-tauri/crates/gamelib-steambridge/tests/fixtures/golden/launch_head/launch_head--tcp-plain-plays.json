@@ -99,6 +99,22 @@
           }
         ],
         "windowRaises": 0,
+        "bridgeRecord": {
+          "mode": "tcp",
+          "scan": {
+            "status": "clean",
+            "arch": "x86",
+            "missingSymbols": [],
+            "interfaceVersions": {
+              "SteamUser": "SteamUser019",
+              "SteamUtils": "SteamUtils008"
+            },
+            "stubbedInterfaces": [],
+            "shimExportSetVersion": "53858936e3f3",
+            "scannedAt": "2026-11-29T12:00:00.000Z"
+          },
+          "identityFallback": false
+        },
         "logs": [
           {
             "level": "info",

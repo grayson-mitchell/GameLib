@@ -111,6 +111,11 @@ export interface HeadScript {
     | { status: 'error'; step: string; cause: string }
   /** What the head's wine commands answer, by order (default `code 0`). */
   wine?: (parts: readonly string[], index: number) => WineAnswer
+  /**
+   * The bottle facts the op payload carries cannot be read: `persistedWineBins` throws when `bridgeBottleFacts` asks for
+   * it (and only then), so a head step throws after the engine is chosen and before the op is called.
+   */
+  factsReadThrows?: boolean
 }
 
 export interface HeadRig {
@@ -398,6 +403,23 @@ const reducedSettings = (
   }))
 })
 
+/** `bottle`, or a copy whose `persistedWineBins` throws for the launch facts read (`bridgeBottleFacts`) only. */
+function withFactsRead(
+  bottle: ManagerDeps['steamBottle'],
+  throwsForFacts: boolean
+): ManagerDeps['steamBottle'] {
+  if (!throwsForFacts) return bottle
+  return {
+    ...bottle,
+    persistedWineBins: () => {
+      if ((new Error().stack ?? '').includes('bridgeBottleFacts')) {
+        throw new Error('scripted: the bottle facts could not be read')
+      }
+      return bottle.persistedWineBins()
+    }
+  }
+}
+
 /**
  * The `SteamGameHandle` a bridged Play's head runs over: the profile's scripted Rust seam, its stores and paths, a
  * scripted command runner and the scripted connectivity answer (`connectivity` is the test's own mock of
@@ -505,7 +527,10 @@ export function createHeadRig(
     } as ManagerDeps['notifications'],
     onlineMonitor: createTestOnlineMonitor({ online: script.offline !== true }),
     steamSession: createTestSteamSession(profile.rustDeps),
-    steamBottle: createTestSteamBottle({ stores, config, paths }),
+    steamBottle: withFactsRead(
+      createTestSteamBottle({ stores, config, paths }),
+      script.factsReadThrows === true
+    ),
     steamProcesses: {
       drm: {
         drmLaunchSetup: (arg: RecordedDrmSetup) => {
