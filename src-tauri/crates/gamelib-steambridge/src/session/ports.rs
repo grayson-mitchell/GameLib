@@ -210,9 +210,9 @@ pub trait RedistRun: Send + Sync + 'static {
 /// `Helper` (the bridged launcher) is a child GameLib runs for its own purposes: its own process group, a `ChildSet`
 /// entry and a reaper, so it stops with GameLib. `Game` is for what must outlive GameLib. The bottled launcher
 /// (`-applaunch`, which starts the bottle's `steam.exe` or hands the request to one already running, and through it the
-/// game) is `Game` on plan-time decision PD-02, which is PROVISIONAL: it rests on RESEARCH A1 (LOW confidence, never
-/// observed) that a GameLib quit does not end the TypeScript's bottled launch today. 96.4's OD-D quit observation
-/// (ROADMAP 96.4 SC3) confirms or flips it to `Helper`.
+/// game) is `Game` on PD-02, decided 2026-12-12 in 96.4-02 by operator preference: a game outlives the launcher that
+/// started it under every other launcher, so a bottled game started from GameLib survives a GameLib quit. The decision
+/// is not TypeScript parity (the OD-D quit observation of the TS build was blocked, and its code default was `Helper`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WineSpawnClass {
     /// Stops with GameLib (the bridged launcher, D-07).
@@ -249,8 +249,8 @@ pub struct WineLaunchSpec {
     /// records it on the session as [`super::registry::PidKind::WineChild`], which is what lets a quit end exactly this
     /// process.
     pub pid_sink: PidSink,
-    /// The spawn class the launcher is started in: `Helper` for a bridged game, `Game` for the bottled launcher
-    /// (PD-02, provisional until 96.4's OD-D quit observation).
+    /// The spawn class the launcher is started in: `Helper` for a bridged game (D-07, stops with GameLib), `Game` for
+    /// the bottled launcher (PD-02, decided 2026-12-12 in 96.4-02: a bottled game outlives a GameLib quit).
     pub spawn_class: WineSpawnClass,
 }
 

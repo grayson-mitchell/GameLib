@@ -311,6 +311,7 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  * the whole dispatch of the leader it joined (a Steam launch or a game session), which can be hours. It ends when the leader settles,
  * when the leader's flight is released because the sidecar went away (the shell answers `abandoned` to every joiner at sidecar EOF)
  * and on the shutdown token. `launch_flight_begin` and `launch_flight_end` are lookups under one lock and stay bounded.
+ * (96.4-06: retired; the funnel runs the begin and wait in process.)
  *
  * Twenty-ninth (Phase 88.3, 88.3-13, WR-08 of the 88.3 review): `launch_window_raise` runs `osascript` as a Helper with no time limit of its
  * own, by design: a first run waits on the Automation consent prompt for as long as the person takes. Its loop is bounded (at most 12 attempts
@@ -325,7 +326,7 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  *
  * Thirty-first (Phase 90.2, 90.2-20): `steamlaunch_play` and `steamlaunch_launch_without_steam_once` lead or join the one
  * Steam flight. A joiner waits for the leader's whole dispatch, which can hand the flight to the TS bridge arm for as long
- * as a bridge launch takes, as `launch_flight_wait` does; a leader can wait out a Restart Steam now (its 30 s quit wait)
+ * as a bridge launch takes, as the funnel's in-process wait does; a leader can wait out a Restart Steam now (its 30 s quit wait)
  * and the Play gate. The TS dispatch they replace had no timeout. Each op holds a Rust registrant and runs on the current
  * sidecar session, which sidecar EOF cancels, so none outlives the sidecar. Not dialog channels.
  *

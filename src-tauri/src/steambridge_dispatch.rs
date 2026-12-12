@@ -805,8 +805,9 @@ impl gamelib_launch::runner::stream::OutputSink for WineOutput {
 
 /// [`WineLaunch`] over `gamelib-launch`'s launch variant of the wine command (96.2-10, D-06, D-07): the bridged wine
 /// launcher is started from data as a `SpawnClass::Helper` child (its own process group, a `ChildSet` entry and a reaper,
-/// so it stops with GameLib; never the `Game` class, which would outlive it), on the session runtime, and never waited
-/// for by the launch: the future the spawn returns is the exit. The command is the input's parts exactly (T-96.2-16): no
+/// so it stops with GameLib, D-07), the bottled one as a `SpawnClass::Game` child (PD-02, decided 2026-12-12 in 96.4-02:
+/// a bottled game outlives a GameLib quit), on the session runtime, and never waited for by the launch: the future the
+/// spawn returns is the exit. The command is the input's parts exactly (T-96.2-16): no
 /// shell, no argv built from anything else. The prefix check is skipped (the bottle is the app's own) and the run does not
 /// wait for the wineserver (`wait` is false).
 ///
@@ -836,8 +837,7 @@ impl ShellWineLaunch {
 }
 
 /// The launch variant's spawn class of a session's [`WineSpawnClass`] (96.3-03, D-07, PD-02): the bridged launcher is
-/// a `Helper` (stops with GameLib), the bottled one a `Game` (outlives it; provisional until 96.4's OD-D quit
-/// observation).
+/// a `Helper` (stops with GameLib, D-07), the bottled one a `Game` (outlives it; PD-02, decided 2026-12-12 in 96.4-02).
 fn spawn_class_arg(class: WineSpawnClass) -> gamelib_launch::runner::call_runner::SpawnClassArg {
     use gamelib_launch::runner::call_runner::SpawnClassArg;
     match class {

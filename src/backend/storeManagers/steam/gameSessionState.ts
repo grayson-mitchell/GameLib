@@ -199,7 +199,7 @@ class TokenedInFlightMap extends Map<string, NativeInstallEntry> {
 async function settleBridgeFailed(
   deps: RustInvokeDeps & SteamLibraryStateDeps,
   appId: string,
-  op: 'mark' | 'clear'
+  op: 'mark'
 ): Promise<void> {
   try {
     await steamlibBridgeFailed(deps, appId, op)
