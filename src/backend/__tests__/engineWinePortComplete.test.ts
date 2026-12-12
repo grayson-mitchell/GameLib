@@ -673,7 +673,7 @@ describe('noRollbackFlag', () => {
  * shape, wiring); `deletedBy` is held to 88..98 for every row but is not part of the key, because a later plan may move a
  * deleting phase to the latest phase among a row's callers without changing what survives.
  *
- * 59 rows (78 until 88.1-15, 73 until 88.1-17, 69 until 88.1-19, 68 until 88.2-24, 63 from 96.1-09, 60 from 96.2-20, 59 from 96.3-15) and two wiring helpers. The plan's table named 70; the 87-56a and 87-56b splits added five rows the plan was
+ * 59 rows (78 until 88.1-15, 73 until 88.1-17, 69 until 88.1-19, 68 until 88.2-24, 63 from 96.1-09, 60 from 96.2-20, 59 from 96.3-15, 57 from 96.4-03) and two wiring helpers. The plan's table named 70; the 87-56a and 87-56b splits added five rows the plan was
  * written before (`resolveEngineToolSettings`, `resolveNonCrossoverEngine`, `ensureFallbackEngine`, `crossoverBinDirSync`,
  * `parseEngineOverride`), and two rows were created by plans 87-42 (`cancelFallbackBottle`, a bottles shim) and 87-54
  * (`bridgeDeadlines`, the D-24 view over the bridge deadline callbacks) that the plan's table did not list. Plan 87-70
@@ -687,7 +687,9 @@ describe('noRollbackFlag', () => {
  * `removeBridgeBottle`, the one-call shim of the bridge bottle removal op (`deletedBy: 96`), 67 to 68. Plan 96.1-09 (OD-2)
  * deleted the five bottle shims that existed only for the TS bridge provision (the fallback creation and its cancel, the
  * created-bottle removal and the two creation markers), 68 to 63. Plan 96.3-15 deleted `requestBottleReap` with its last
- * caller (`bridgeBottleReap.ts`), 60 to 59.
+ * caller (`bridgeBottleReap.ts`), 60 to 59. Plan 96.4-03 deleted `markGameRunning` and `markGameStopped`, the dead engine-ledger
+ * recorders (their only caller was `recordGameRunning` and `recordGameStopped`, which had none; the crate op stays for the
+ * launch op's in-process ledger mark), 59 to 57.
  */
 type ScheduleShape = (typeof SCHEDULE)[number]['shape']
 
@@ -765,8 +767,6 @@ const EXPECTED_SURVIVORS: readonly Survivor[] = [
     // `steam/bridgeBottleLifecycle.ts`. Scheduled with `deletedBy: 96`.
     'removeBridgeBottle',
     'reconcileBottleEngineMarker',
-    'markGameRunning',
-    'markGameStopped',
     'clearEngineSelection'
   ]),
   {
@@ -924,13 +924,13 @@ describe('engineWineSurvivors', () => {
       !f.path.startsWith('src/backend/testUtils/')
   )
 
-  it('the table holds 59 rows, two of them naming a wiring helper (anti-vacuity)', () => {
+  it('the table holds 57 rows, two of them naming a wiring helper (anti-vacuity)', () => {
     assertAtOrAboveFloor(
       'EXPECTED_SURVIVORS rows',
       EXPECTED_SURVIVORS.length,
-      59
+      57
     )
-    expect(EXPECTED_SURVIVORS).toHaveLength(59)
+    expect(EXPECTED_SURVIVORS).toHaveLength(57)
     expect(
       EXPECTED_SURVIVORS.filter((r) => r.wiring).map((r) => r.name)
     ).toEqual(['toggleDXVK', 'engineSelectionView'])
@@ -1021,11 +1021,12 @@ describe('engineWineSurvivors', () => {
   it('every requestRustInvoke call on a RUST_ENGINE_ or RUST_WINE_ channel sits in a survivor file', () => {
     const calls = findRustCalls(productionBackend, CHANNEL_PREFIXES)
     // 40 until 96.3-15 deleted `requestBottleReap`, whose one call this walk counted (39 measured then). A floor follows a
-    // deletion, never a gate that would pass without it.
+    // deletion, never a gate that would pass without it. 37 from 96.4-03, which deleted `markGameRunning` and
+    // `markGameStopped`, one call each (37 measured then).
     assertAtOrAboveFloor(
       'engineWineSurvivors engine and wine channel calls',
       calls.length,
-      39
+      37
     )
     expect(
       calls.filter((c) => !survivorFiles.includes(c.path)).map((c) => c.path)

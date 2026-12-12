@@ -467,7 +467,14 @@ const FORBIDDEN: readonly Forbidden[] = [
   {
     name: 'RUST_ENGINE_BOTTLE_RECORD_CROSSOVER',
     re: /\bRUST_ENGINE_BOTTLE_RECORD_CROSSOVER\b/
-  }
+  },
+  // 96.4-03 (D-964-01): the dead engine-ledger chain. No production caller since the 96.2 launch op marks the ledger in
+  // process (session/stop.rs LEDGER_STOPPED_OP); the crate op stays, the rustInvoke channels retire in 96.4-06.
+  // Word-bounded; no other local thing carries these names.
+  { name: 'recordGameRunning', re: /\brecordGameRunning\b/ },
+  { name: 'recordGameStopped', re: /\brecordGameStopped\b/ },
+  { name: 'markGameRunning', re: /\bmarkGameRunning\b/ },
+  { name: 'markGameStopped', re: /\bmarkGameStopped\b/ }
 ]
 
 const KEPT = [

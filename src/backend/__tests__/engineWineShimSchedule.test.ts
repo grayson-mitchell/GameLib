@@ -440,22 +440,6 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     deletedBy: 96.4
   },
   {
-    name: 'markGameRunning',
-    file: 'src/backend/enginewine/bottles.ts',
-    shape: 'shim',
-    channel: 'RUST_ENGINE_LEDGER_MARK_RUNNING',
-    callers: BOTTLES_SHIM_IMPORTERS,
-    deletedBy: 96.4
-  },
-  {
-    name: 'markGameStopped',
-    file: 'src/backend/enginewine/bottles.ts',
-    shape: 'shim',
-    channel: 'RUST_ENGINE_LEDGER_MARK_STOPPED',
-    callers: BOTTLES_SHIM_IMPORTERS,
-    deletedBy: 96.4
-  },
-  {
     name: 'clearEngineSelection',
     file: 'src/backend/enginewine/bottles.ts',
     shape: 'shim',

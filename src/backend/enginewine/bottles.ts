@@ -7,16 +7,14 @@ import {
   RUST_ENGINE_BOTTLE_RECONCILE_MARKER,
   RUST_ENGINE_BOTTLE_REMOVE_BRIDGE,
   RUST_ENGINE_BOTTLE_REMOVE_PER_GAME,
-  RUST_ENGINE_LEDGER_MARK_RUNNING,
-  RUST_ENGINE_LEDGER_MARK_STOPPED,
   RUST_ENGINE_SELECTION_CLEAR
 } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
 /**
  * The engine's bottle, ledger and marker operations live in Rust (Phase 87, `gamelib-engine` `bottles`): the engine
- * switch (the wineserver stop, DXVK, the marker through the version gate, every refusal), the guarded removal, the
- * running-games ledger and the selection registry. The shims in this file are the only TS path to them, kept so the
+ * switch (the wineserver stop, DXVK, the marker through the version gate, every refusal), the guarded removal and the
+ * selection registry (the running-games ledger's two recorders left in 96.4-03: the launch op marks it in process). The shims in this file are the only TS path to them, kept so the
  * Steam bridge and the still-TS engine decision and launch step keep their call shape until the phases that own them
  * call Rust directly. Each body is one returned typed call (D-06): everything the TS callbacks used to supply
  * (`getMonitorPhase`, `ownBottleName`, `crossoverSettings`, `crossoverHealthy`) is resolved by the caller into a
@@ -164,28 +162,6 @@ export async function reconcileBottleEngineMarker(
 ): Promise<unknown> {
   return deps.requestRustInvoke(RUST_ENGINE_BOTTLE_RECONCILE_MARKER, [
     { bottleName }
-  ])
-}
-
-/** Records a game running in a bottle in Rust's ledger, which the switch reads. Resolves `false` for what it refuses. */
-export async function markGameRunning(
-  deps: RustInvokeDeps,
-  bottleName: string,
-  key: string
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_ENGINE_LEDGER_MARK_RUNNING, [
-    { bottleName, key }
-  ])
-}
-
-/** Drops a game from Rust's ledger; harmless for one that is not recorded. Resolves `null`. */
-export async function markGameStopped(
-  deps: RustInvokeDeps,
-  bottleName: string,
-  key: string
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_ENGINE_LEDGER_MARK_STOPPED, [
-    { bottleName, key }
   ])
 }
 

@@ -7,8 +7,6 @@ import {
   RUST_ENGINE_BOTTLE_KILL_WINESERVER,
   RUST_ENGINE_BOTTLE_PREPARE,
   RUST_ENGINE_BOTTLE_RECONCILE_MARKER,
-  RUST_ENGINE_LEDGER_MARK_RUNNING,
-  RUST_ENGINE_LEDGER_MARK_STOPPED,
   RUST_ENGINE_SELECTION_CLEAR
 } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
@@ -16,8 +14,6 @@ import type { EngineSelection } from 'common/types/engine'
 import {
   clearEngineSelection,
   killBottleWineServerWith,
-  markGameRunning,
-  markGameStopped,
   prepareBottleForEngine,
   reconcileBottleEngineMarker
 } from '../bottles'
@@ -99,18 +95,6 @@ describe('the other bottle, ledger and selection shims', () => {
       (d: RustInvokeDeps) => reconcileBottleEngineMarker(d, 'GameLib-gog-1'),
       RUST_ENGINE_BOTTLE_RECONCILE_MARKER,
       { bottleName: 'GameLib-gog-1' }
-    ],
-    [
-      'markGameRunning',
-      (d: RustInvokeDeps) => markGameRunning(d, 'GameLib-gog-1', 'gog:1'),
-      RUST_ENGINE_LEDGER_MARK_RUNNING,
-      { bottleName: 'GameLib-gog-1', key: 'gog:1' }
-    ],
-    [
-      'markGameStopped',
-      (d: RustInvokeDeps) => markGameStopped(d, 'GameLib-gog-1', 'gog:1'),
-      RUST_ENGINE_LEDGER_MARK_STOPPED,
-      { bottleName: 'GameLib-gog-1', key: 'gog:1' }
     ],
     [
       'clearEngineSelection',

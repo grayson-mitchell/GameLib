@@ -1,16 +1,12 @@
 /**
- * The Steam launch's writes to Rust's engine state (87-42, 87-56b): the ledger's answer is Rust's, the selection is
- * validated here and written to the view the synchronous reads share, and a Rust write that fails is logged and never
- * stops the launch's cleanup.
+ * The Steam launch's writes to the engine selection (87-42, 87-56b): the selection is validated here and written to the
+ * view the synchronous reads share, and a Rust write that fails is logged and never stops the launch's cleanup. The
+ * ledger recorders left in 96.4-03.
  */
 import { mkdtempSync, rmSync, writeFileSync } from 'graceful-fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import {
-  RUST_ENGINE_LEDGER_MARK_RUNNING,
-  RUST_ENGINE_LEDGER_MARK_STOPPED,
-  RUST_ENGINE_SELECTION_CLEAR
-} from 'common/types/sidecarTransport'
+import { RUST_ENGINE_SELECTION_CLEAR } from 'common/types/sidecarTransport'
 import type {
   EngineSelection,
   NonCrossoverSelection
@@ -20,8 +16,6 @@ import { engineSelectionView } from 'backend/enginewine/selectionView'
 import * as logger from 'backend/logger'
 import {
   dropEngineSelection,
-  recordGameRunning,
-  recordGameStopped,
   setSteamEngineSelection
 } from '../engine/engineSync'
 
@@ -55,56 +49,13 @@ describe('engineSync', () => {
   })
   afterEach(() => jest.restoreAllMocks())
 
-  it('answers what Rust answers for a running game', async () => {
-    const yes = transport(true)
-    expect(await recordGameRunning(yes.rust, 'GameLib-steam-620', '620')).toBe(
-      true
-    )
-    expect(yes.calls).toEqual([
-      [
-        RUST_ENGINE_LEDGER_MARK_RUNNING,
-        { bottleName: 'GameLib-steam-620', key: '620' }
-      ]
-    ])
-    // Rust refuses what the ledger refuses; the answer stands even for a name the fallback rule would accept.
-    const no = transport(false)
-    expect(await recordGameRunning(no.rust, 'GameLib-steam-620', '620')).toBe(
-      false
-    )
-    expect(warned).not.toHaveBeenCalled()
-  })
-
-  it('on a failed call answers the ledger rule: an unsafe bottle or a non-Steam key is still refused', async () => {
-    const down = transport(true, true)
-    expect(await recordGameRunning(down.rust, 'GameLib-steam-620', '620')).toBe(
-      true
-    )
-    expect(await recordGameRunning(down.rust, 'a/b', '620')).toBe(false)
-    expect(await recordGameRunning(down.rust, 'GameLib-gog-1', 'gog:1')).toBe(
-      false
-    )
-    expect(await recordGameRunning(down.rust, '..', '620')).toBe(false)
-    expect(warned).toHaveBeenCalledTimes(4)
-  })
-
-  it('an unreadable reply is logged and answered by the ledger rule', async () => {
-    const odd = transport({ marked: true })
-    expect(await recordGameRunning(odd.rust, 'GameLib-steam-620', '620')).toBe(
-      true
-    )
-    expect(await recordGameRunning(odd.rust, 'a/b', '620')).toBe(false)
-    expect(warned).toHaveBeenCalledTimes(2)
-  })
-
-  it('drops a stopped game in Rust and a selection from the view and Rust', async () => {
+  it('drops a selection from the view and Rust', async () => {
     const { rust, calls } = transport()
-    await recordGameStopped(rust, 'GameLib-steam-620', '620')
     expect(setSteamEngineSelection('620', CX)).toBe(true)
     expect(engineSelectionView.get('620')).toEqual(CX)
     await dropEngineSelection(rust, '620')
     expect(engineSelectionView.get('620')).toBeUndefined()
     expect(calls.map(([channel]) => channel)).toEqual([
-      RUST_ENGINE_LEDGER_MARK_STOPPED,
       RUST_ENGINE_SELECTION_CLEAR
     ])
   })
@@ -113,9 +64,8 @@ describe('engineSync', () => {
     const { rust } = transport(true, true)
     setSteamEngineSelection('620', CX)
     await dropEngineSelection(rust, '620')
-    await recordGameStopped(rust, 'GameLib-steam-620', '620')
     expect(engineSelectionView.get('620')).toBeUndefined()
-    expect(warned).toHaveBeenCalledTimes(2)
+    expect(warned).toHaveBeenCalledTimes(1)
   })
 })
 
