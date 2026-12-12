@@ -31,3 +31,10 @@ and the engine log in Phase 87 and to track the rest as todos, so this is delibe
 Find which writer updates `gog_library.json` after an install and why it left Racine as not installed, and decide whether the
 library should reconcile against `installed.json` and the disk on load. Check the Bloody Hell path against the folder name
 (a trailing character) before assuming a code defect.
+
+## Debug 2026-12-12 (`.planning/debug/resolved/gog-install-state-vs-disk.md`)
+
+No code defect. `gog_library.json` never stores install state (every installed GOG title reads `is_installed: False`); installed
+state is overlaid from `installed.json` at read time. Racine was missing from the library because it was on the hidden-games list
+(the user hid it during testing). Bloody Hell's folder was renamed by hand to `Bloody Hell x`, the reverse of what is written
+above. The remaining gap (no load-time mark for a missing install folder) is Phase 92 plan 92-18 Task 3, which closes this todo.
