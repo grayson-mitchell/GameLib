@@ -63,15 +63,22 @@ struct ModConfigArgs {
     mods_to_load: Vec<String>,
 }
 
+/// An op that takes no arguments: anything sent is the fixed `<op>:bad-args`.
+fn no_args(op: &str, args: &[Value]) -> Result<(), String> {
+    if args.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("{op}:bad-args"))
+    }
+}
+
 /// Answers this slice's ops: the two REDmod ops the facade moves to `ops` in 92.1 (`getAvailableCyberpunkMods` and
 /// `setCyberpunkModConfig` are TS-owned until then). An argument that is not the shape is the fixed `<op>:bad-args`.
 pub fn route<'a>(op: &'a str, args: &'a [Value], ctx: &'a GogCtx) -> RouteFuture<'a> {
     Box::pin(async move {
         match op {
             "gog_cyberpunk_mods" => {
-                if !args.is_empty() {
-                    return Err(format!("{op}:bad-args"));
-                }
+                no_args(op, args)?;
                 Ok(json!(redmod::cyberpunk_mods(ctx)))
             }
             "gog_set_cyberpunk_mod_config" => {
