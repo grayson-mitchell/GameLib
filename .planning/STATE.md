@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "96.4"
 current_phase_name: Bridge launch cutover, TS deletion and live gate
 status: executing
-stopped_at: Completed 96.4-14-PLAN.md
-last_updated: "2026-12-12T09:13:48.727Z"
+stopped_at: Completed 96.4-15-PLAN.md
+last_updated: "2026-12-12T12:28:52.170Z"
 last_activity: 2026-12-12
 last_activity_desc: Phase 96.4 execution started
-state_head: d5674219cd2b5270dc22ab2d09e6e0b41b42fe24
+state_head: 94dc3faf350559acb1c7d586c2a55201971d644c
 progress:
   total_phases: 38
   completed_phases: 28
   total_plans: 761
-  completed_plans: 722
+  completed_plans: 723
   percent: 74
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 96.4 (Bridge launch cutover, TS deletion and live gate) — EXECUTING
-Plan: 15 of 18
+Plan: 16 of 18
 Status: Ready to execute
 Last activity: 2026-12-12 — Phase 96.4 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 74%)
@@ -973,6 +973,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 96.4 P12 | not tracked | 2 tasks | 6 files |
 | Phase 96.4 P13 | not tracked | 3 tasks | 5 files |
 | Phase 96.4 P14 | not tracked | 2 tasks | 3 files |
+| Phase 96.4 P15 | not tracked | 2 tasks | 10 files |
 
 ## Accumulated Context
 
@@ -2312,6 +2313,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 96.4]: D-964-08/09/10: lib test is SC3 Setup evidence; item 10 keeps only Cmd+Q during the Steam wait; 96.4-08-G1 deferred as a todo
 - [Phase 96.4]: D-964-11: TS-build OD-D observation dropped (shares 96.4-10-G1); PD-02 decided on the gate-build observation (item 16)
 - [Phase 96.4]: 96.4-14: run_exit_helpers owns its Child and registers the pid only; an overrunner ends through terminate_one with one std Child::kill as a bounded last resort; a leader that ends on its own is unregistered (Windows Job closes with kill-on-close)
+- [Phase 96.4]: 96.4-15: the quit's wineserver -k uses the Stop's own chooser (session_end::wineserver_choice), resolved at launch off the runtime and kept on the record, because an exit drain may make no engine op
+- [Phase 96.4]: 96.4-15: exit_stop takes a quit kill only from a bridged record whose bottle is exactly GameLibSteamBridge-<appId>, never GameLibSteam, with a prefix ending in that name; the registry also refuses a kill on a bottled record or a superseded generation; the -k pass gets at most half the drain bound
 
 ### Pending Todos
 
@@ -2771,8 +2774,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-12T09:13:30.329Z
-Stopped at: Completed 96.4-14-PLAN.md
+Last session: 2026-12-12T12:28:33.235Z
+Stopped at: Completed 96.4-15-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
