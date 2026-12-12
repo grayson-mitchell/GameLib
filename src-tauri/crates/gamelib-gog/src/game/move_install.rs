@@ -1,0 +1,224 @@
+//! `GOGGame.moveInstall` (games.ts 1027-1059) over `GOGLibrary.changeGameInstallPath` (library.ts 1092-1153): the runner-agnostic
+//! mover of `gamelib-launch` (`move_on_unix`, `move_on_windows`) over this title, then the record of the new path.
+//!
+//! The title's recorded install path and the parent folder the caller chose go to the mover (rsync with `mv -f` as the
+//! fallback, or robocopy). A move that failed answers `{ status: 'error', error }` and logs `Error moving <title> to <path>
+//! <error>`; one that worked records the new path ([`record_install_path`]: the installed record and the library entry) and,
+//! for a Windows build on a host that can run it, runs `setup` again without the redistributables (games.ts:1052-1057). The
+//! renderer is sent `progressUpdate` messages with status `moving` while rsync or robocopy runs.
+//!
+//! **The old folder is removed through `gamelib-safety`**, not `rm -rf` (`gog-move-old-folder-delete-through-safety`): what the
+//! request sees is the caller's census joined with the GOG installs this crate holds ([`super::uninstall::joined_known`]), the
+//! caller's protected roots and the home floor. A caller that could not read the census sends `knownInstalls: null` and the
+//! delete is refused (the move still answers done, as the TS ignored `rm`'s result). No log line names a folder
+//! (`gog-move-logs-name-no-path`).
+
+use std::path::Path;
+use std::sync::Arc;
+
+use gamelib_launch::move_install::{
+    move_on_unix, move_on_windows, scrub_paths, MoveInput, MoveOutcome, MoveSink, MoveSpawner,
+    RemovalGuard, PROGRESS_UPDATE,
+};
+use gamelib_launch::runner::call_runner::join_path;
+use gamelib_log::{Level, Prefix};
+use gamelib_store::json::Json;
+use serde_json::Value;
+
+use super::install::log;
+use super::uninstall::{installed_list, is_app, joined_known, protected_roots, RemovalInputs};
+use super::{InstallPorts, Status};
+use crate::ctx::{GogCtx, Platform};
+use crate::library::overlay::{game_info, refresh_installed};
+use crate::library::reads::game_info_or_stub;
+use crate::library::write_installed;
+use crate::setup::{setup, SetupGameInfo, SetupInstall, SetupRequest};
+
+/// The fixed text of a move the TS would have thrown out of: a `setup` that could not run after the files moved.
+pub const FAILED: &str = "gog_move_install:failed";
+
+/// The fixed text of an rsync, mv or robocopy that could not be started (the TS rejected with the OS's text).
+pub const COULD_NOT_START: &str = "gog_move_install:could-not-start";
+
+/// The mover's log lines and renderer messages, written through the context.
+struct CtxMoveSink {
+    ctx: GogCtx,
+}
+
+impl MoveSink for CtxMoveSink {
+    fn log(&self, level: Level, prefix: Prefix, text: &str) {
+        self.ctx.launch.log_sink.general(prefix, level, text);
+    }
+
+    fn progress(&self, payload: Value) {
+        self.ctx.emitter().emit(PROGRESS_UPDATE, vec![payload]);
+    }
+}
+
+/// Why the new install path could not be recorded (`changeGameInstallPath` logged and returned).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecordFailure {
+    /// The library holds no entry (or no folder name) for the game.
+    NoGameData,
+    /// The game has no record in `installed.json`.
+    NotInstalled,
+}
+
+/// `GOGLibrary.changeGameInstallPath(appName, newInstallPath)`: the installed record and the library entry point at the new
+/// folder. On a Mac install the game's own folder name is appended unless the path already ends with it (D-35-19-16): the
+/// caller that hands the raw parent the user picked (a directory picker cannot select a `.app`) and the mover, which has
+/// already completed the path, both get a path that ends with the folder name.
+pub fn record_install_path(
+    ctx: &GogCtx,
+    app: &str,
+    new_install_path: &str,
+) -> Result<(), RecordFailure> {
+    let cached = game_info(ctx, app);
+    let folder = cached
+        .as_ref()
+        .and_then(|game| game.get("folder_name"))
+        .and_then(Json::as_str)
+        .filter(|name| !name.is_empty())
+        .map(str::to_string);
+    let (Some(cached), Some(folder)) = (cached, folder) else {
+        log(
+            ctx,
+            Level::Error,
+            "Changing game install path failed: Game data couldn't be found",
+        );
+        return Err(RecordFailure::NoGameData);
+    };
+    let mut list = installed_list(ctx);
+    let Some(at) = list.iter().position(|record| is_app(record, app)) else {
+        log(
+            ctx,
+            Level::Error,
+            &format!("Changing game install path failed: {app} not in installed store"),
+        );
+        return Err(RecordFailure::NotInstalled);
+    };
+    let platform_is_mac = cached
+        .get("install")
+        .and_then(|install| install.get("platform"))
+        .and_then(Json::as_str)
+        == Some("osx")
+        || list[at].get("platform").and_then(Json::as_str) == Some("osx");
+    let ends_with_folder = Path::new(new_install_path)
+        .file_name()
+        .is_some_and(|name| name.to_string_lossy() == folder);
+    let path = if platform_is_mac && !ends_with_folder {
+        join_path(false, new_install_path, &folder)
+    } else {
+        new_install_path.to_string()
+    };
+    if let Json::Obj(record) = &mut list[at] {
+        record.insert_js("install_path", Json::Str(path));
+    }
+    write_installed(ctx, list);
+    refresh_installed(ctx);
+    Ok(())
+}
+
+/// One run of the platform's mover.
+async fn run_mover(
+    ctx: &GogCtx,
+    mover: &dyn MoveSpawner,
+    sink: &Arc<dyn MoveSink>,
+    input: &MoveInput<'_>,
+) -> Result<MoveOutcome, String> {
+    if ctx.platform == Platform::Windows {
+        move_on_windows(mover, sink, input).await
+    } else {
+        move_on_unix(mover, sink, input).await
+    }
+    .map_err(|_| COULD_NOT_START.to_string())
+}
+
+/// `GOGGame.moveInstall(newInstallPath)`: `new_install_path` is the parent folder the files move into. `Err` is where the TS
+/// rejected (a fixed text); the files may then have moved.
+pub async fn move_install(
+    ctx: &GogCtx,
+    app: &str,
+    new_install_path: &str,
+    inputs: &RemovalInputs,
+    mover: &dyn MoveSpawner,
+    ports: &InstallPorts,
+) -> Result<Status, String> {
+    let game = game_info_or_stub(ctx, app);
+    let title = match game.get("title") {
+        Some(Json::Str(title)) => title.clone(),
+        _ => String::new(),
+    };
+    let old_install_path = game
+        .get("install")
+        .and_then(|install| install.get("install_path"))
+        .and_then(Json::as_str)
+        .map(str::to_string);
+    let was_windows_build = game
+        .get("install")
+        .and_then(|install| install.get("platform"))
+        .and_then(Json::as_str)
+        == Some("windows");
+    let settings = ports.steps.game_settings(app);
+    log(ctx, Level::Info, &format!("Moving {title} to <path>"));
+
+    // What the delete may not take: the user's home, the app's own folder, the other installs the caller knows. The mover adds
+    // the destination and the folder the user chose.
+    let guard = RemovalGuard {
+        self_key: format!("gog:{app}"),
+        known_installs: joined_known(ctx, app, &inputs.known_installs),
+        protected_roots: protected_roots(ctx, &inputs.protected_roots),
+        trust_root: None,
+    };
+    let input = MoveInput {
+        app_name: app,
+        runner: "gog",
+        title: &title,
+        install_path: old_install_path.as_deref(),
+        new_install_path,
+        guard: &guard,
+    };
+    let sink: Arc<dyn MoveSink> = Arc::new(CtxMoveSink { ctx: ctx.clone() });
+    let outcome = run_mover(ctx, mover, &sink, &input).await?;
+
+    let installed_at = match outcome {
+        MoveOutcome::Error { error } => {
+            let old = old_install_path.as_deref().unwrap_or_default();
+            let scrubbed = scrub_paths(&error, &[old, new_install_path]);
+            log(
+                ctx,
+                Level::Error,
+                &format!("Error moving {title} to <path> {scrubbed}"),
+            );
+            return Ok(Status::error(Some(error)));
+        }
+        MoveOutcome::Done { install_path } => install_path,
+    };
+    // The record is `changeGameInstallPath`'s: it logs what it could not do and answers nothing, so the move is done either way.
+    let _ = record_install_path(ctx, app, &installed_at);
+
+    let prefix_exists = settings
+        .get("winePrefix")
+        .and_then(Value::as_str)
+        .is_some_and(|prefix| !prefix.is_empty() && Path::new(prefix).exists());
+    if was_windows_build && (ctx.platform == Platform::Windows || prefix_exists) {
+        run_setup(ctx, app, ports).await?;
+    }
+    Ok(Status::done())
+}
+
+/// `setup(deps, id, undefined, false)`: the setup of the moved install, without the redistributables.
+async fn run_setup(ctx: &GogCtx, app: &str, ports: &InstallPorts) -> Result<(), String> {
+    let game_value = game_info_or_stub(ctx, app).to_value();
+    let request = SetupRequest {
+        app_name: app.to_string(),
+        game_info: serde_json::from_value::<SetupGameInfo>(game_value.clone()).ok(),
+        install_info: serde_json::from_value::<SetupInstall>(game_value["install"].clone()).ok(),
+        install_redist: false,
+        windows_paths: ports.windows_paths,
+    };
+    setup(ctx, &*ports.steps, &*ports.elevated, request)
+        .await
+        .map(|_| ())
+        .map_err(|_| FAILED.to_string())
+}

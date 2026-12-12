@@ -53,14 +53,14 @@ pub const FAILED: &str = "gog_update:failed";
 /// The language gogdl is asked for when neither the caller nor the install names one.
 const DEFAULT_LANGUAGE: &str = "en-US";
 
-fn text_of(value: Option<&Json>) -> Option<String> {
+pub(crate) fn text_of(value: Option<&Json>) -> Option<String> {
     match value {
         Some(Json::Str(text)) if !text.is_empty() => Some(text.clone()),
         _ => None,
     }
 }
 
-fn string_list(value: Option<&Json>) -> Vec<String> {
+pub(crate) fn string_list(value: Option<&Json>) -> Vec<String> {
     value
         .and_then(Json::as_array)
         .unwrap_or(&[])
@@ -69,7 +69,7 @@ fn string_list(value: Option<&Json>) -> Vec<String> {
         .collect()
 }
 
-fn is_truthy(value: Option<&Json>) -> bool {
+pub(crate) fn is_truthy(value: Option<&Json>) -> bool {
     match value {
         None | Some(Json::Null) => false,
         Some(Json::Bool(b)) => *b,

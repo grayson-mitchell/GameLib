@@ -5,16 +5,19 @@
 //! each list sorted and `gog_`-prefixed, and add its `"gog_..." => {` arm to [`route`]. Nothing outside this module
 //! changes: `lib.rs` already lists [`SLICE`], and `tests/scaffold.rs` checks the lists against the arms.
 //!
-//! 92-21 fills `install` and `update` (`GOGGame.install`, `GOGGame.update`); 92-23 adds uninstall and force-uninstall (then repair, import and
-//! move) and reuses what this module holds: [`Status`], [`InstallPorts`], [`log_writer`], [`send_game_status`], [`disk_size`] and
+//! 92-21 fills `install` and `update` (`GOGGame.install`, `GOGGame.update`); 92-23 adds repair, import, move and uninstall
+//! and reuses what this module holds: [`Status`], [`InstallPorts`], [`log_writer`], [`send_game_status`], [`disk_size`] and
 //! the argument decoders. Every flow answers a [`Status`] (the TS `{ status, error? }`) or an `Err(text)` where the TS
 //! rejected: the text is the op's fixed failure (`<op>:failed`), never an OS message, a path or an input.
 //!
 //! **Left in TS** (Decision 3, TS-owned state): `addShortcuts` and `checkInstalledMacArch` after a done install. 92.1 runs
 //! them after the op answers (`gog-install-post-steps-run-in-ts`).
 
+pub mod import;
 pub mod install;
 pub mod keep_saves;
+pub mod move_install;
+pub mod repair;
 pub mod uninstall;
 pub mod update;
 
@@ -42,11 +45,21 @@ pub const SLICE: OpSlice = OpSlice {
     ops: &[],
     cli_only_ops: &[
         "gog_force_uninstall",
+        "gog_import",
         "gog_install",
+        "gog_move_install",
+        "gog_repair",
         "gog_uninstall",
         "gog_update",
     ],
-    runner_host_ops: &["gog_install", "gog_uninstall", "gog_update"],
+    runner_host_ops: &[
+        "gog_import",
+        "gog_install",
+        "gog_move_install",
+        "gog_repair",
+        "gog_uninstall",
+        "gog_update",
+    ],
     route,
 };
 
@@ -342,6 +355,37 @@ pub fn decode_uninstall(
     Ok((app, remove, removal, host))
 }
 
+/// `[appName, RunnerHost]`, strictly (`gog_repair`).
+pub fn decode_app_host(op: &str, args: &[Value]) -> Result<(String, RunnerHost), String> {
+    let (app, host) = decode::<(String, RunnerHost)>(op, args)?;
+    if !is_plain_app_name(&app) {
+        return Err(format!("{op}:bad-args"));
+    }
+    Ok((app, host))
+}
+
+/// `[appName, folderPath, RunnerHost]`, strictly (`gog_import`): the folder is checked again by the op.
+pub fn decode_import(op: &str, args: &[Value]) -> Result<(String, String, RunnerHost), String> {
+    let (app, folder, host) = decode::<(String, String, RunnerHost)>(op, args)?;
+    if !is_plain_app_name(&app) || folder.is_empty() {
+        return Err(format!("{op}:bad-args"));
+    }
+    Ok((app, folder, host))
+}
+
+/// `[appName, newInstallPath, removal, RunnerHost]`, strictly (`gog_move_install`).
+pub fn decode_move(
+    op: &str,
+    args: &[Value],
+) -> Result<(String, String, RemovalInputs, RunnerHost), String> {
+    let (app, new_path, removal, host) =
+        decode::<(String, String, RemovalInputs, RunnerHost)>(op, args)?;
+    if !is_plain_app_name(&app) || new_path.is_empty() {
+        return Err(format!("{op}:bad-args"));
+    }
+    Ok((app, new_path, removal, host))
+}
+
 /// Answers this slice's ops. A name no arm routes answers the fixed `<op>:unrouted`.
 pub fn route<'a>(op: &'a str, args: &'a [Value], ctx: &'a GogCtx) -> RouteFuture<'a> {
     Box::pin(async move {
@@ -367,7 +411,8 @@ pub fn route<'a>(op: &'a str, args: &'a [Value], ctx: &'a GogCtx) -> RouteFuture
             // `GOGGame.uninstall`. Arguments `[appName, {shouldRemovePrefix}, removal, RunnerHost]`, `removal` being `{knownInstalls,
             // protectedRoots, knownTitles}` (D-20: the facade's census until 92.2). Answers `{stdout, stderr, refused? | failed?}`.
             "gog_uninstall" => {
-                let (app, remove, removal, host) = decode_uninstall(op, args)?;
+                let (app, remove, removal, host): (String, RemoveArgs, RemovalInputs, RunnerHost) =
+                    decode_uninstall(op, args)?;
                 let ports = InstallPorts::production(ctx, &host);
                 let mover = LaunchMover::new(ctx.launch.clone());
                 uninstall::uninstall(
@@ -389,6 +434,27 @@ pub fn route<'a>(op: &'a str, args: &'a [Value], ctx: &'a GogCtx) -> RouteFuture
                 uninstall::force_uninstall(ctx, &app)
                     .await
                     .map(|()| Value::Null)
+            }
+            // `GOGGame.repair`. Arguments `[appName, RunnerHost]`. Answers the run's `ExecResult`.
+            "gog_repair" => {
+                let (app, host): (String, RunnerHost) = decode_app_host(op, args)?;
+                repair::repair(ctx, &host, &app).await
+            }
+            // `GOGGame.importGame`. Arguments `[appName, folderPath, RunnerHost]`. Answers the run's `ExecResult` (`error` set for
+            // a refused or failed import) and `redistQueue` when the redistributables need an update.
+            "gog_import" => {
+                let (app, folder, host): (String, String, RunnerHost) = decode_import(op, args)?;
+                import::import_game(ctx, &host, &app, &folder).await
+            }
+            // `GOGGame.moveInstall`. Arguments `[appName, newInstallPath, removal, RunnerHost]`. Answers `{status, error?}`.
+            "gog_move_install" => {
+                let (app, new_path, removal, host): (String, String, RemovalInputs, RunnerHost) =
+                    decode_move(op, args)?;
+                let ports = InstallPorts::production(ctx, &host);
+                let mover = LaunchMover::new(ctx.launch.clone());
+                move_install::move_install(ctx, &app, &new_path, &removal, &mover, &ports)
+                    .await
+                    .map(|status| status.to_value())
             }
             _ => Err(format!("{op}:unrouted")),
         }
