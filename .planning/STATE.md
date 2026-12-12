@@ -2,17 +2,17 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: "96.4"
-current_phase_name: Bridge launch cutover, TS deletion and live gate
-status: verifying
-stopped_at: Completed 96.4-18-PLAN.md
-last_updated: "2026-12-12T19:52:59.608Z"
-last_activity: 2026-12-12
-last_activity_desc: Phase 96.4 execution started
+current_phase: "97"
+current_phase_name: Steam bridge DRM mode, overlay and known fixes
+status: planning
+stopped_at: Phase 96.4 complete (UAT + security verified)
+last_updated: "2026-12-13T10:55:00.000Z"
+last_activity: 2026-12-13
+last_activity_desc: Phase 96.4 complete; 97 ready to plan
 state_head: 018e3f1bf6a638b5fd45bb52c448a6d8b4666e6a
 progress:
   total_phases: 38
-  completed_phases: 28
+  completed_phases: 29
   total_plans: 761
   completed_plans: 726
   percent: 74
@@ -25,7 +25,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-09)
 
 **Core value:** One launcher that manages your entire game library across Epic, GOG, Amazon, and Steam — without needing to open Steam, Epic, or GOG separately.
-**Current focus:** Phase 96.4 — Bridge launch cutover, TS deletion and live gate
+**Current focus:** Phase 97 — Steam bridge DRM mode, overlay and known fixes
 
 > **Version renumber (2026-07-20):** the whole project was renumbered from the
 > inflated `v1.x` planning labels to `0.x` to reflect pre-release status (map:
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 96.4 (Bridge launch cutover, TS deletion and live gate) — EXECUTING
-Plan: 18 of 18
-Status: Phase complete — ready for verification
-Last activity: 2026-12-12 — Phase 96.4 execution started
+Phase: 97 (Steam bridge DRM mode, overlay and known fixes) — READY TO PLAN
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-13 — Phase 96.4 complete (UAT 17 pass + 2 skipped, VERIFICATION passed, SECURITY threats_open: 0)
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 74%)
 
 ## Native-Install Arc Phase Map (21–25)

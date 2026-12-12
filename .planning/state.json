@@ -691,12 +691,12 @@
     {
       "number": "96.4",
       "name": "Bridge launch cutover, TS deletion and live gate",
-      "status": "in_progress"
+      "status": "complete"
     },
     {
       "number": "97",
       "name": "Steam bridge DRM mode, overlay and known fixes",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "98",
@@ -724,5 +724,5 @@
     "label": "Advance to the next step (verify)",
     "reason": "Phase 58 of 63 · 74% · ready to verify"
   },
-  "updated_at": "2026-12-12T19:51:31.640Z"
+  "updated_at": "2026-12-13T10:55:00.000Z"
 }
