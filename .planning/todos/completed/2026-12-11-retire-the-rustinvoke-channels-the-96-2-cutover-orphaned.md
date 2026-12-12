@@ -76,3 +76,10 @@ Retire it with the other four, by the same checklist: delete the shim and its `s
 constant and its list memberships, the zod tuple, the generated contract variant and the dispatch arm, lower the
 channel-count pins, and add `RUST_STEAMINSTALL_INSTALL` to a FORBIDDEN list. Keep the crate op: Rust's install route runs it in
 process.
+
+## Resolution
+
+2026-12-12: Retired in 96.4-06 with the family's channel retirement (D-964-01): `steambridge_helper_ensure`,
+`steambridge_redist_install`, `steambridge_helper_stop`, `engine_bottle_reap_survivors` and `steaminstall_install` (plus
+`engine_ledger_mark_running` and `engine_ledger_mark_stopped`, which the same pass found orphaned). Crate ops kept for Rust's
+in-process callers; constants FORBIDDEN in `steamBridgeInstallPortComplete.test.ts`; `RUST_INVOKE_CHANNELS` 286 -> 275.

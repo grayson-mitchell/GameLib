@@ -29,3 +29,10 @@ channel-count tests lowered by two. Keep `gamelib_depot::steam_api_pin::resolve`
 helper ports call them in process, so the `rpc_*` handlers go only if the ports are rewired to the crate functions
 first (the ports reach the pin through `depot_dispatch::rpc_steam_api_pin_resolve` today). Do it in 96.4 with the
 family's channel retirement (D-05).
+
+## Resolution
+
+2026-12-12: Retired in 96.4-06 with the family's channel retirement (D-964-01): `steam_api_pin_resolve` and
+`steamfiles_read_loginusers_offline_mode`. The pin resolver became the plain in-process `depot_dispatch::resolve_steam_api_pin`
+before its handler went, so the bridge helper keeps its pinned `libsteam_api.dylib`; crate ops kept for Rust's in-process
+callers; constants FORBIDDEN in `steamBridgeInstallPortComplete.test.ts`; `RUST_INVOKE_CHANNELS` 286 -> 275.

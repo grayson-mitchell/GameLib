@@ -38,3 +38,9 @@ zod tuples, the generated contract entry, the `rust_dispatch.rs` arms and the `r
 arms 250 -> 248). Keep the `gamelib-launch` crate ops `launch_flight_begin` / `launch_flight_wait` and their
 `single_flight.rs` tests if an in-process caller still uses them; drop them only if none does. Do it as a quick task
 after 90.2 closes, or with Phase 97's `launch_flight_end` retirement at the latest.
+
+## Resolution
+
+2026-12-12: Retired in 96.4-06 with the family's channel retirement (D-964-01): `launch_flight_begin` and `launch_flight_wait`.
+Crate ops kept for Rust's in-process callers (`FunnelFlights` in `gamelib-steamlaunch`); `launch_flight_end` stays for Phase 97;
+constants FORBIDDEN in `steamBridgeInstallPortComplete.test.ts`; `RUST_INVOKE_CHANNELS` 286 -> 275.
