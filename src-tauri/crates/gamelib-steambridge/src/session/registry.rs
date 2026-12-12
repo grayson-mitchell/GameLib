@@ -569,13 +569,22 @@ impl Registry {
 
     /// Keeps the quit kill on `generation`'s record (96.4-15, D-964-07). `false`, and nothing stored, for a generation
     /// that is not current and for a bottled record: only a bridged session's per-game bottle is ever `wineserver -k`'d.
-    pub fn note_quit_kill(&self, _app_id: &str, _generation: Generation, _kill: QuitKill) -> bool {
-        false
+    pub fn note_quit_kill(&self, app_id: &str, generation: Generation, kill: QuitKill) -> bool {
+        match self.lock().get_mut(app_id) {
+            Some(r) if r.generation == generation && r.kind == Kind::Bridged => {
+                r.quit_kill = Some(kill);
+                true
+            }
+            _ => false,
+        }
     }
 
     /// The quit kill on `generation`'s record, `None` when none is noted or the generation is not current.
-    pub fn quit_kill_of(&self, _app_id: &str, _generation: Generation) -> Option<QuitKill> {
-        None
+    pub fn quit_kill_of(&self, app_id: &str, generation: Generation) -> Option<QuitKill> {
+        self.lock()
+            .get(app_id)
+            .filter(|r| r.generation == generation)
+            .and_then(|r| r.quit_kill.clone())
     }
 
     /// Marks the launch deadline armed on `generation`'s record. The selection label seen at arm time travels in the

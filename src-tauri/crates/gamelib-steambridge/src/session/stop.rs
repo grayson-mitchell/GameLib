@@ -52,13 +52,18 @@
 //! `ledger_mark`, which runs it off the runtime the same way, so this future can run on any thread, runtime or none.
 //!
 //! **The quit** ([`exit_stop`], 96.2-13, D-07): GameLib quitting stops every bridged game with it. The exit drain runs
-//! after the global shutdown token is already cancelled, so nothing may be spawned (`gamelib-proc` starts no run once the
-//! token is cancelled, Pitfall 1) and no engine op, no 96.1 stop family call and no port is made. The drain signals the
-//! stamped pids the sessions recorded (the wine launcher, the wineserver, the matched game processes) in one concurrent
+//! after the global shutdown token is already cancelled, so no `ProcSpec` run may be started (`gamelib-proc` starts no
+//! run once the token is cancelled, Pitfall 1) and no engine op or 96.1 stop family call is made. The drain spawns
+//! nothing itself and calls **one port**, [`super::ports::QuitWineserver`] (96.4-15, D-964-07): `wineserver -k` in each
+//! bridged session's own per-game bottle, with the wineserver and environment the Stop would choose, resolved while the
+//! launch ran and kept on the record ([`super::registry::SessionRecord::quit_kill`]). That supersedes Pitfall 8 and
+//! 96.2 Q8's "the quit spawns nothing" for per-game bridge bottles only: without it the bottle's Wine system processes
+//! outlive the stamped wineserver and Mac Steam keeps counting the app as running (gap 96.4-09-G1). Then the drain signals
+//! the stamped pids the sessions recorded (the wine launcher, the wineserver, the matched game processes) in one concurrent
 //! pass through `gamelib_proc::kill_tree::terminate_stamped_pids`, which signals one pid and only while its start-time
 //! stamp is the recorded one, and ends every record so no `steambridge-session` registrant is left to stall the quit.
-//! **A bottled session (96.3-02, OD-D, RESEARCH A1) is ended as a record but never signalled**: the drain takes every
-//! record ([`super::registry::Registry::take_all`], both kinds) and signals only the stamped pids of
+//! **A bottled session (96.3-02, OD-D, RESEARCH A1) is ended as a record but never signalled and never `-k`'d**: the drain
+//! takes every record ([`super::registry::Registry::take_all`], both kinds) and signals only the stamped pids of
 //! [`super::registry::Kind::Bridged`] records. A bottled game and the Windows Steam client beside it live in the shared
 //! `GameLibSteam` bottle and are not GameLib's to end at quit; the bottle is never stopped here either.
 //!
@@ -73,8 +78,10 @@ use gamelib_steaminstall::bridge_facts::bridge_bottle_name_for;
 
 use super::launch::{ledger_mark, LEDGER_STOPPED_OP};
 use super::monitor::{monitor_phase, stop_all_monitors, stop_monitor};
-use super::registry::{Kind, PidKind};
+use super::ports::QuitKill;
+use super::registry::{Ended, Kind, PidKind};
 use super::SessionCtx;
+use crate::bottle::guard::STEAM_BOTTLE_DEFAULT_NAME;
 use crate::bottle::stop::StopAnswer;
 
 /// The registrant a Stop holds while it runs.
@@ -224,21 +231,30 @@ async fn stop_bottled(ctx: &SessionCtx, app_id: &str) -> StopOutcome {
 /// The quit's stop of every bridged session (96.2-13, D-07, SC3): `true` when it overran `bound`, so the drain holds
 /// itself open and the deadline line names it.
 ///
-/// Called from the exit drain, on its own thread, after the app-wide token was cancelled. **It spawns nothing and calls no
-/// port**: no engine op (the engine's own drains are ending), no `ctx.bottle` or `ctx.helper` call, none of the 96.1 stop
-/// family (each would spawn a process the cancelled token refuses, Pitfall 1), and it sends no frame, shows no dialog,
-/// schedules no settle and marks no failure (Pitfall 3). What it does:
+/// Called from the exit drain, on its own thread, after the app-wide token was cancelled. **It spawns nothing itself and
+/// calls one port** (D-964-07, gap 96.4-09-G1): [`super::ports::QuitWineserver::kill_all`], the quit's per-bottle
+/// `wineserver -k` of the bridged sessions' own per-game bottles. It makes no engine op (the engine's own drains are
+/// ending: the wineserver to run was resolved at launch and sits on the record), calls no `ctx.bottle` or `ctx.helper`
+/// and none of the 96.1 stop family (each would spawn a process the cancelled token refuses, Pitfall 1), and it sends no
+/// frame, shows no dialog, schedules no settle and marks no failure (Pitfall 3). What it does:
 ///
 /// 1. every monitor is ended silently (no `done`, no `on_stopped`), bottled monitors too;
 /// 2. every session record, bridged and bottled, is taken, which drops its registrant: a late exit reaction of the wine
 ///    launcher finds no current session and does nothing, and no `steambridge-session` registrant is left to stall the
 ///    quit. With no record it returns `false` and touches nothing;
-/// 3. the stamped pids the **bridged** records held, deduplicated and across all bridged sessions, are ended in **one** concurrent pass
-///    (SIGTERM, a grace of at most half the bound, then SIGKILL of what is still ours). A pid that is gone answers `Gone`,
+/// 3. **`wineserver -k` runs in each bridged record's own per-game bottle**, through the port, in at most half the
+///    bound and before anything is signalled: the stamped pass ends the wineserver, and a bottle whose wineserver is gone
+///    never ends its seven Wine system processes, which Mac Steam keeps counting as the running app. A kill is taken only
+///    from a [`Kind::Bridged`] record whose bottle is exactly `GameLibSteamBridge-<its appId>` (never `GameLibSteam`) and
+///    whose kill's prefix ends in that bottle name; a bottled record and a record without a kill contribute none (OD-D,
+///    PD-02, T-96.4-42). This supersedes Pitfall 8 and 96.2 Q8's "the quit spawns nothing" for per-game bridge bottles
+///    only;
+/// 4. the stamped pids the **bridged** records held, deduplicated and across all bridged sessions, are ended in **one** concurrent pass
+///    (SIGTERM, a grace of at most half of what is left of the bound, then SIGKILL of what is still ours). A pid that is gone answers `Gone`,
 ///    one that was reused answers `NotOurs` and pid 0 or 1 is `Refused`: nothing is signalled for any of them. No process
 ///    group and no tree is touched, so another game's pids are never in reach.
 ///
-/// The one line it logs names counts only.
+/// The two lines it logs name counts only.
 pub fn exit_stop(ctx: &SessionCtx, bound: Duration) -> bool {
     let began = Instant::now();
     // The drain ends every record, so "nothing to do" is "no record of either kind".
@@ -248,11 +264,15 @@ pub fn exit_stop(ctx: &SessionCtx, bound: Duration) -> bool {
     }
     stop_all_monitors(ctx);
     let mut targets: Vec<StampedPid> = Vec::new();
+    let mut kills: Vec<QuitKill> = Vec::new();
     let (mut bridged, mut bottled) = (0usize, 0usize);
     for record in records {
         match record.kind {
             Kind::Bridged => {
                 bridged += 1;
+                if let Some(kill) = own_bottle_kill(&record) {
+                    kills.push(kill);
+                }
                 for session_pid in record.pids {
                     if !targets.contains(&session_pid.pid) {
                         targets.push(session_pid.pid);
@@ -263,14 +283,41 @@ pub fn exit_stop(ctx: &SessionCtx, bound: Duration) -> bool {
             Kind::Bottled => bottled += 1,
         }
     }
-    // The drain's token is already cancelled, so the grace must not end on it (`|| false`): half the bound at most, which
-    // leaves the other half for the force-kill and the rest of the quit.
-    let outcomes = terminate_stamped_pids(&targets, bound / 2, &|| false);
+    // The bottle goes first: its wineserver ends with the stamped pass below, and `-k` needs it alive to reach the
+    // bottle's other processes. At most half the bound, so the stamped pass keeps the rest.
+    if !kills.is_empty() {
+        let asked = kills.len();
+        let ran = ctx.quit_wineserver.kill_all(kills, bound / 2);
+        log::info!(
+            "Steam bridge: quit: wineserver -k ran to an exit in {ran} of {asked} per-game bridge bottle(s)"
+        );
+    }
+    // The drain's token is already cancelled, so the grace must not end on it (`|| false`): half of what is left of the
+    // bound at most, which leaves the other half for the force-kill and the rest of the quit.
+    let outcomes =
+        terminate_stamped_pids(&targets, bound.saturating_sub(began.elapsed()) / 2, &|| {
+            false
+        });
     log::info!(
         "Steam bridge: quit: ended {bridged} bridged session(s) and {bottled} bottled session(s), signalled {} recorded process(es)",
         outcomes.len()
     );
     began.elapsed() >= bound
+}
+
+/// The quit kill of a taken [`Kind::Bridged`] record, only when it is for the app's own per-game bottle (T-96.4-42): the
+/// record's bottle is exactly `GameLibSteamBridge-<appId>`, is not the shared Steam bottle, and the kill's prefix ends in
+/// that bottle name. Anything else has no kill here, whatever the record carries.
+fn own_bottle_kill(record: &Ended) -> Option<QuitKill> {
+    let kill = record.quit_kill.as_ref()?;
+    let own = bridge_bottle_name_for(&record.app_id)?;
+    if record.bottle_name != own
+        || record.bottle_name == STEAM_BOTTLE_DEFAULT_NAME
+        || !kill.prefix.ends_with(&own)
+    {
+        return None;
+    }
+    Some(kill.clone())
 }
 
 #[cfg(test)]
