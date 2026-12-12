@@ -1,12 +1,21 @@
 //! The quit's stop with real stand-in processes (96.2-13, D-07; moved out of `session/stop.rs` at the wave 12
 //! post-merge gate, because the crate's source may not spawn a process: only its tests may).
 //!
-//! `exit_stop` signals the stamped pids the sessions recorded, in one concurrent pass, and ends every record. These two
+//! `exit_stop` signals the stamped pids the sessions recorded, in one concurrent pass, and ends every record. These
 //! proofs need real processes to signal, so they live here, over the crate's public API only: one that only the recorded,
 //! correctly stamped pids of every session are ended (a bystander and a reused pid are left alone, and no port is called),
 //! and one that three sessions' SIGTERM-proof targets are all ended inside one grace, not three.
+//!
+//! 96.4-15 (D-964-07, gap 96.4-09-G1) adds the quit's one port call: `wineserver -k` in each bridged session's own
+//! per-game bottle, before the stamped pass. Four proofs on real processes: the kill runs in each record's prefix while
+//! that session's wineserver is still alive, a bottled or foreign-bottle record is never handed to the port, a record
+//! without a quit kill is still signalled, and a hung `wineserver -k` cannot take the drain past its bound. The test port
+//! builds the commands itself and runs them through `gamelib_proc::spawn::run_exit_helpers`, as the production port does
+//! (96.4-16); the fake wineserver is a shell script run as `/bin/sh <script> -k`, so no exec bit is raced by another
+//! test's fork (ETXTBSY).
 #![cfg(unix)]
 
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -20,7 +29,7 @@ use gamelib_steambridge::session::monitor::{
     monitor_phase, start_monitor, MonitorEvents, MonitorSpec, StopReason,
 };
 use gamelib_steambridge::session::ports::{
-    BottleControl, EnsureAnswer, HelperControl, SessionLibrary,
+    BottleControl, EnsureAnswer, HelperControl, QuitKill, QuitWineserver, SessionLibrary,
 };
 use gamelib_steambridge::session::registry::{Generation, PidKind, SessionPid};
 use gamelib_steambridge::session::stop::exit_stop;
@@ -387,4 +396,323 @@ async fn the_exit_stop_ends_a_bottled_record_and_monitor_but_signals_only_the_br
         p.child.kill().unwrap();
         p.child.wait().unwrap();
     }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 96.4-15: the quit's per-bottle `wineserver -k` (D-964-07)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/// A test port that records the prefix of every kill it is handed and runs nothing.
+#[derive(Default)]
+struct RecordingQuit {
+    seen: Mutex<Vec<PathBuf>>,
+    calls: Mutex<usize>,
+}
+
+impl QuitWineserver for RecordingQuit {
+    fn kill_all(&self, kills: Vec<QuitKill>, _bound: Duration) -> usize {
+        *self.calls.lock().unwrap() += 1;
+        let mut seen = self.seen.lock().unwrap();
+        seen.extend(kills.iter().map(|k| k.prefix.clone()));
+        kills.len()
+    }
+}
+
+/// A test port that runs every kill for real, as the production port does: one `Command` per kill, through
+/// `run_exit_helpers`. The fake wineserver is the kill's `wineserver` path run by `/bin/sh` with the argv `-k`.
+struct RealQuit;
+
+impl QuitWineserver for RealQuit {
+    fn kill_all(&self, kills: Vec<QuitKill>, bound: Duration) -> usize {
+        let commands: Vec<Command> = kills
+            .iter()
+            .map(|kill| {
+                let mut command = Command::new("/bin/sh");
+                command
+                    .arg(&kill.wineserver)
+                    .arg("-k")
+                    .env("WINEPREFIX", &kill.prefix);
+                for (key, value) in &kill.env {
+                    command.env(key, value);
+                }
+                command
+            })
+            .collect();
+        gamelib_proc::spawn::run_exit_helpers(commands, "steambridge-quit-wineserver-test", bound)
+            .iter()
+            .filter(|run| matches!(run.end, gamelib_proc::spawn::ExitHelperEnd::Exited(_)))
+            .count()
+    }
+}
+
+fn ctx_with_quit(probe: &Arc<Probe>, quit: Arc<dyn QuitWineserver>) -> Arc<SessionCtx> {
+    let ctx = ctx_over(probe);
+    Arc::new((*ctx).clone().with_quit_wineserver(quit))
+}
+
+/// The per-game prefix of `app_id` under `home`, as the Stop's chooser derives it.
+fn prefix_of(home: &Path, app_id: &str) -> PathBuf {
+    home.join("Library/Application Support/CrossOver/Bottles")
+        .join(format!("GameLibSteamBridge-{app_id}"))
+}
+
+/// A fake wineserver: appends `<argv> WINEPREFIX=<prefix> alive=<yes|no>` to `$OUT_FILE`, where `alive` says whether
+/// `$STAND_IN_PID` (the session's stand-in wineserver) is still there, then sleeps `$SLEEP` seconds when set.
+fn fake_wineserver(dir: &Path) -> PathBuf {
+    let script = dir.join("wineserver");
+    std::fs::write(
+        &script,
+        "#!/bin/sh\n\
+         if kill -0 \"$STAND_IN_PID\" 2>/dev/null; then a=yes; else a=no; fi\n\
+         echo \"$* WINEPREFIX=$WINEPREFIX alive=$a\" >> \"$OUT_FILE\"\n\
+         if [ -n \"$SLEEP\" ]; then exec sleep \"$SLEEP\"; fi\n",
+    )
+    .unwrap();
+    script
+}
+
+fn kill_for(
+    script: &Path,
+    out: &Path,
+    prefix: PathBuf,
+    stand_in: Option<&StandIn>,
+    sleep: Option<&str>,
+) -> QuitKill {
+    let mut env = vec![("OUT_FILE".to_string(), out.to_string_lossy().into_owned())];
+    if let Some(who) = stand_in {
+        env.push(("STAND_IN_PID".to_string(), who.stamped.pid.to_string()));
+    }
+    if let Some(seconds) = sleep {
+        env.push(("SLEEP".to_string(), seconds.to_string()));
+    }
+    QuitKill {
+        wineserver: script.to_string_lossy().into_owned(),
+        env,
+        prefix,
+    }
+}
+
+fn note(ctx: &SessionCtx, app_id: &str, generation: Generation, kill: QuitKill) {
+    assert!(
+        ctx.registry.note_quit_kill(app_id, generation, kill),
+        "the quit kill of {app_id} was refused"
+    );
+}
+
+#[tokio::test]
+async fn the_quit_runs_wineserver_k_in_each_bridged_per_game_bottle_before_the_stamped_pass() {
+    let probe = Probe::new();
+    let ctx = ctx_with_quit(&probe, Arc::new(RealQuit));
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("home");
+    let out = dir.path().join("out.txt");
+    let script = fake_wineserver(dir.path());
+
+    let first = begin(&ctx, "206060", "GameLibSteamBridge-206060", true);
+    let second = begin(&ctx, "1284190", "GameLibSteamBridge-1284190", true);
+    let server_a = stand_in(false);
+    let server_b = stand_in(false);
+    record(&ctx, "206060", first, PidKind::WineServer, &server_a);
+    record(&ctx, "1284190", second, PidKind::WineServer, &server_b);
+    note(
+        &ctx,
+        "206060",
+        first,
+        kill_for(
+            &script,
+            &out,
+            prefix_of(&home, "206060"),
+            Some(&server_a),
+            None,
+        ),
+    );
+    note(
+        &ctx,
+        "1284190",
+        second,
+        kill_for(
+            &script,
+            &out,
+            prefix_of(&home, "1284190"),
+            Some(&server_b),
+            None,
+        ),
+    );
+
+    let bound = Duration::from_secs(3);
+    assert!(!exit_stop(&ctx, bound), "no overrun");
+
+    let mut lines: Vec<String> = std::fs::read_to_string(&out)
+        .expect("the fake wineserver ran")
+        .lines()
+        .map(str::to_string)
+        .collect();
+    lines.sort();
+    let mut expected = vec![
+        format!(
+            "-k WINEPREFIX={} alive=yes",
+            prefix_of(&home, "1284190").display()
+        ),
+        format!(
+            "-k WINEPREFIX={} alive=yes",
+            prefix_of(&home, "206060").display()
+        ),
+    ];
+    expected.sort();
+    assert_eq!(
+        lines, expected,
+        "-k ran exactly once per bottle, in that bottle's prefix, while that session's wineserver was still alive"
+    );
+    let until = Instant::now() + Duration::from_secs(2);
+    while [&server_a, &server_b].into_iter().any(alive) && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(
+        !alive(&server_a),
+        "the stamped pass then ended the wineserver stand-in"
+    );
+    assert!(!alive(&server_b));
+    assert!(!ctx.registry.has_live(), "every record is ended");
+    for mut who in [server_a, server_b] {
+        who.child.wait().unwrap();
+    }
+}
+
+#[tokio::test]
+async fn the_quit_never_runs_wineserver_k_for_a_bottled_record_or_a_foreign_bottle() {
+    let probe = Probe::new();
+    let recording = Arc::new(RecordingQuit::default());
+    let ctx = ctx_with_quit(&probe, recording.clone());
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("home");
+    let out = dir.path().join("out.txt");
+    let script = fake_wineserver(dir.path());
+
+    // The one legitimate record.
+    let own = begin(&ctx, "1284190", "GameLibSteamBridge-1284190", true);
+    note(
+        &ctx,
+        "1284190",
+        own,
+        kill_for(&script, &out, prefix_of(&home, "1284190"), None, None),
+    );
+    // A bottled record: no kill can be noted on it at all.
+    let bottled = ctx
+        .registry
+        .begin_bottled(&ctx.shutdown, "200510", "GameLibSteam")
+        .generation;
+    assert!(
+        !ctx.registry.note_quit_kill(
+            "200510",
+            bottled,
+            kill_for(&script, &out, home.join("shared"), None, None)
+        ),
+        "a bottled record keeps no quit kill"
+    );
+    // A bridged record in another app's bottle, and one in the shared Steam bottle: each carries a kill the drain
+    // must refuse (T-96.4-42).
+    let foreign = begin(&ctx, "206060", "GameLibSteamBridge-999", true);
+    note(
+        &ctx,
+        "206060",
+        foreign,
+        kill_for(&script, &out, prefix_of(&home, "999"), None, None),
+    );
+    let shared = begin(&ctx, "2060600", "GameLibSteam", true);
+    note(
+        &ctx,
+        "2060600",
+        shared,
+        kill_for(
+            &script,
+            &out,
+            home.join("Library/Application Support/CrossOver/Bottles/GameLibSteam"),
+            None,
+            None,
+        ),
+    );
+    // A record whose bottle name is right but whose kill names another prefix.
+    let wrong_prefix = begin(&ctx, "3000", "GameLibSteamBridge-3000", true);
+    note(
+        &ctx,
+        "3000",
+        wrong_prefix,
+        kill_for(&script, &out, prefix_of(&home, "999"), None, None),
+    );
+
+    let bound = Duration::from_secs(3);
+    assert!(!exit_stop(&ctx, bound), "no overrun");
+
+    assert_eq!(
+        *recording.seen.lock().unwrap(),
+        vec![prefix_of(&home, "1284190")],
+        "only the app's own per-game bottle reaches the port"
+    );
+    assert_eq!(*recording.calls.lock().unwrap(), 1);
+    assert!(!out.exists(), "the recording port ran nothing");
+}
+
+#[tokio::test]
+async fn a_bridged_record_without_a_quit_kill_is_still_signalled() {
+    let probe = Probe::new();
+    let recording = Arc::new(RecordingQuit::default());
+    let ctx = ctx_with_quit(&probe, recording.clone());
+    let generation = begin(&ctx, "206060", "GameLibSteamBridge-206060", true);
+    let game = stand_in(false);
+    record(&ctx, "206060", generation, PidKind::Game, &game);
+
+    let bound = Duration::from_secs(3);
+    assert!(!exit_stop(&ctx, bound), "no overrun");
+
+    assert_eq!(
+        *recording.calls.lock().unwrap(),
+        0,
+        "no kill to run, so the port is not called"
+    );
+    let until = Instant::now() + Duration::from_secs(2);
+    while alive(&game) && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(!alive(&game), "its stamped pid was still signalled");
+    let mut game = game;
+    game.child.wait().unwrap();
+}
+
+#[tokio::test]
+async fn the_quit_stays_inside_its_bound_when_wineserver_k_hangs() {
+    let probe = Probe::new();
+    let ctx = ctx_with_quit(&probe, Arc::new(RealQuit));
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("home");
+    let out = dir.path().join("out.txt");
+    let script = fake_wineserver(dir.path());
+    let generation = begin(&ctx, "206060", "GameLibSteamBridge-206060", true);
+    let game = stand_in(false);
+    record(&ctx, "206060", generation, PidKind::Game, &game);
+    note(
+        &ctx,
+        "206060",
+        generation,
+        kill_for(&script, &out, prefix_of(&home, "206060"), None, Some("30")),
+    );
+
+    let bound = Duration::from_millis(1200);
+    let began = Instant::now();
+    let overran = exit_stop(&ctx, bound);
+    let elapsed = began.elapsed();
+    assert!(
+        elapsed < bound + Duration::from_millis(250),
+        "a hung wineserver -k took the drain {elapsed:?}"
+    );
+    assert!(!overran, "{elapsed:?}");
+    let until = Instant::now() + Duration::from_secs(2);
+    while alive(&game) && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(
+        !alive(&game),
+        "the stamped pass still ran after the hung -k"
+    );
+    let mut game = game;
+    game.child.wait().unwrap();
 }

@@ -101,6 +101,8 @@ pub struct SessionCtx {
     pub sidecar: Arc<dyn ports::SidecarFrames>,
     /// Ends the game processes of a bottled session on Stop (96.3-06, OD-B).
     pub killer: Arc<dyn ports::GameKiller>,
+    /// The quit's per-bottle `wineserver -k` (96.4-15, D-964-07): called by the exit drain only.
+    pub quit_wineserver: Arc<dyn ports::QuitWineserver>,
 }
 
 impl SessionCtx {
@@ -127,6 +129,7 @@ impl SessionCtx {
             wine: Arc::new(ports::NoWineLaunch),
             sidecar: Arc::new(ports::NoSidecarFrames),
             killer: Arc::new(ports::NoGameKiller),
+            quit_wineserver: Arc::new(ports::NoQuitWineserver),
         }
     }
 
@@ -232,6 +235,15 @@ impl SessionCtx {
     /// The `killer` a bottled Stop ends the game's processes with.
     pub fn with_killer(mut self, killer: Arc<dyn ports::GameKiller>) -> SessionCtx {
         self.killer = killer;
+        self
+    }
+
+    /// The `quit_wineserver` the exit drain ends each per-game bottle with.
+    pub fn with_quit_wineserver(
+        mut self,
+        quit_wineserver: Arc<dyn ports::QuitWineserver>,
+    ) -> SessionCtx {
+        self.quit_wineserver = quit_wineserver;
         self
     }
 

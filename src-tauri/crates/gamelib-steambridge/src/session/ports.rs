@@ -26,7 +26,9 @@
 //! filled has a lister that fails by name, so a monitor started on it gives up after
 //! [`crate::session::monitor::MAX_CONSECUTIVE_LISTING_FAILURES`] polls instead of watching nothing silently.
 
+use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use gamelib_core::process::BoxFuture;
 use gamelib_engine::launch::deadline::CancelReason;
@@ -146,6 +148,41 @@ pub trait GameKiller: Send + Sync + 'static {
     /// Ends exactly `pids`, politely and then by force for what is still ours after the grace. Answers how many were
     /// signalled (a pid already gone, reused or refused is not).
     fn terminate(&self, pids: Vec<StampedPid>) -> BoxFuture<usize>;
+}
+
+/// What a quit runs to end one bridged session's whole per-game bottle (D-964-07, gap 96.4-09-G1): the wineserver the
+/// user's Stop would choose for that session, the environment it runs with and the bottle's directory. Resolved while
+/// the launch runs ([`crate::bottle::stop::quit_kill_for`]) and kept on the session's record, because an exit drain
+/// may make no engine op. It derives no formatting trait (T-28-04): it holds paths.
+#[derive(Clone)]
+pub struct QuitKill {
+    /// The wineserver binary, absolute.
+    pub wineserver: String,
+    /// The environment the Stop's chooser pairs with that wineserver (`CX_ROOT` or `USER`).
+    pub env: Vec<(String, String)>,
+    /// The per-game bottle's directory: the `WINEPREFIX` the kill runs in.
+    pub prefix: PathBuf,
+}
+
+/// The quit's per-bottle `wineserver -k` (D-964-07, superseding 96.2's "the quit drain spawns nothing" for per-game
+/// bridge bottles only).
+///
+/// Called only from the exit drain's own thread, synchronous. The production port (96.4-16) runs `<wineserver> -k` with
+/// `WINEPREFIX` set to the kill's `prefix` for every kill concurrently through `gamelib_proc::spawn::run_exit_helpers`
+/// inside `bound`. It is never an engine op and never the session runtime: the drain runs after the shutdown token is
+/// cancelled and may make neither.
+pub trait QuitWineserver: Send + Sync + 'static {
+    /// Runs every kill inside `bound` and answers how many ran to an exit.
+    fn kill_all(&self, kills: Vec<QuitKill>, bound: Duration) -> usize;
+}
+
+/// The quit wineserver of a context nobody filled: runs nothing.
+pub(crate) struct NoQuitWineserver;
+
+impl QuitWineserver for NoQuitWineserver {
+    fn kill_all(&self, _kills: Vec<QuitKill>, _bound: Duration) -> usize {
+        0
+    }
 }
 
 /// The per-game state a session reads and writes: the bridge-running flag, the game's title, the engine selection

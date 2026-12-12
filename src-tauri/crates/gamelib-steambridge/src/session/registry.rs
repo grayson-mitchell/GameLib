@@ -37,6 +37,7 @@ use tokio::time::Instant;
 
 use crate::bottle::BottleFacts;
 use crate::session::monitor::MonitorHandle;
+use crate::session::ports::QuitKill;
 
 /// The name every live session holds on the app-wide shutdown.
 const REGISTRANT_NAME: &str = "steambridge-session";
@@ -181,6 +182,9 @@ pub struct SessionRecord {
     /// it must end (the bottle, the helper, the flag) from a monitor alone ([`Registry::hold_launch_record`],
     /// [`Registry::release_launch_record`]).
     pub launch_held: bool,
+    /// What the quit runs to end this session's whole per-game bottle (96.4-15, D-964-07): `None` until the launch
+    /// resolved it, and always `None` for a bottled record.
+    pub quit_kill: Option<QuitKill>,
     /// When the record began: the zero of every time the session reports.
     began_at: Instant,
     /// What the session learned as it went.
@@ -200,6 +204,8 @@ pub struct Ended {
     pub pids: Vec<SessionPid>,
     /// The record held the launch ([`SessionRecord::launch_held`]) when it was taken.
     pub launch_held: bool,
+    /// The quit kill the session carried ([`SessionRecord::quit_kill`]).
+    pub quit_kill: Option<QuitKill>,
     /// The launch deadline had fired for the session when its record was taken.
     pub deadline_fired: bool,
     /// What the session learned as it went.
@@ -282,6 +288,7 @@ impl Registry {
             deadline_armed: false,
             deadline_fired: false,
             launch_held: false,
+            quit_kill: None,
             began_at: Instant::now(),
             notes: SessionNotes::default(),
             _registrant: registrant,
@@ -560,6 +567,17 @@ impl Registry {
             .map(|r| r.facts.clone())
     }
 
+    /// Keeps the quit kill on `generation`'s record (96.4-15, D-964-07). `false`, and nothing stored, for a generation
+    /// that is not current and for a bottled record: only a bridged session's per-game bottle is ever `wineserver -k`'d.
+    pub fn note_quit_kill(&self, _app_id: &str, _generation: Generation, _kill: QuitKill) -> bool {
+        false
+    }
+
+    /// The quit kill on `generation`'s record, `None` when none is noted or the generation is not current.
+    pub fn quit_kill_of(&self, _app_id: &str, _generation: Generation) -> Option<QuitKill> {
+        None
+    }
+
     /// Marks the launch deadline armed on `generation`'s record. The selection label seen at arm time travels in the
     /// deadline's own effect, not on the record.
     /// `false`, and nothing changed, when the generation is not current.
@@ -639,6 +657,7 @@ fn into_ended(record: SessionRecord) -> Ended {
         facts,
         pids,
         launch_held,
+        quit_kill,
         deadline_fired,
         notes,
         _registrant,
@@ -653,6 +672,7 @@ fn into_ended(record: SessionRecord) -> Ended {
         facts,
         pids,
         launch_held,
+        quit_kill,
         deadline_fired,
         notes,
         ended_ms,
@@ -1057,5 +1077,55 @@ mod tests {
             "no registrant outlived the take"
         );
         assert!(reg.take_all().is_empty(), "a second take finds nothing");
+    }
+
+    fn quit_kill(tag: &str) -> QuitKill {
+        QuitKill {
+            wineserver: format!("/engines/{tag}/wineserver"),
+            env: vec![("USER".to_string(), "crossover".to_string())],
+            prefix: std::path::PathBuf::from(format!("/bottles/GameLibSteamBridge-{tag}")),
+        }
+    }
+
+    #[test]
+    fn a_quit_kill_is_kept_for_the_current_generation_of_a_bridged_record_and_leaves_with_it() {
+        let shutdown = Shutdown::new();
+        let reg = Registry::new();
+        let g = begin(&reg, &shutdown, "206060").generation;
+        assert!(reg.quit_kill_of("206060", g).is_none(), "none until noted");
+        assert!(reg.note_quit_kill("206060", g, quit_kill("206060")));
+        let kept = reg.quit_kill_of("206060", g).expect("kept");
+        assert_eq!(kept.wineserver, "/engines/206060/wineserver");
+        let ended = reg.end_if_current("206060", g).expect("ended");
+        assert_eq!(
+            ended.quit_kill.map(|k| k.wineserver),
+            Some("/engines/206060/wineserver".to_string()),
+            "the taken record carries it to the drain"
+        );
+    }
+
+    #[test]
+    fn a_quit_kill_is_refused_for_a_superseded_generation_and_a_bottled_record() {
+        let shutdown = Shutdown::new();
+        let reg = Registry::new();
+        let old = begin(&reg, &shutdown, "206060").generation;
+        let new = begin(&reg, &shutdown, "206060").generation;
+        assert!(
+            !reg.note_quit_kill("206060", old, quit_kill("old")),
+            "a superseded generation's late note is refused"
+        );
+        assert!(
+            reg.quit_kill_of("206060", new).is_none(),
+            "and stores nothing on its successor"
+        );
+        assert!(reg.quit_kill_of("206060", old).is_none());
+
+        let bottled = begin_bottled(&reg, &shutdown, "200510").generation;
+        assert!(!reg.note_quit_kill("200510", bottled, quit_kill("200510")));
+        assert!(reg.quit_kill_of("200510", bottled).is_none());
+        assert!(
+            !reg.note_quit_kill("999", new, quit_kill("999")),
+            "no record, no note"
+        );
     }
 }
