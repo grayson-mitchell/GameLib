@@ -90,6 +90,10 @@ const DELTAS: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "gog-linux-native-builds-have-no-save-locations",
+        &["path--linux--native"],
+    ),
+    (
         "gog-save-path-logs-no-path",
         &[
             "path--darwin--disabled",
@@ -129,6 +133,10 @@ const TRANSFORMS: &[(&str, Transform)] = &[
         documents_read_by_the_caller,
     ),
     ("gog-sync-saves-arg-is-a-closed-set", closed_set),
+    (
+        "gog-linux-native-builds-have-no-save-locations",
+        linux_has_no_locations,
+    ),
     ("gog-save-path-logs-no-path", logs_no_path),
     (
         "gog-save-path-manifest-parse-failure-logs-no-excerpt",
@@ -166,6 +174,20 @@ fn closed_set(case: &mut Value) {
     case["runnerCalls"] = json!([]);
     case["log"] = json!([]);
     case["stores"] = json!({ "before": {}, "after": {} });
+}
+
+/// A build installed for Linux answers no locations with one fixed Info line, and asks remote config for nothing.
+fn linux_has_no_locations(case: &mut Value) {
+    if case["input"]["seed"]["game"]["platform"] != json!("linux") {
+        return;
+    }
+    case["result"] = json!([]);
+    case["http"] = json!([]);
+    case["log"] = json!([[
+        "info",
+        "Gog",
+        "GOG has no Linux client, so 1313144493 has no cloud-save locations"
+    ]]);
 }
 
 /// The fixed text of the line a title with no remote locations or no install folder logs: what is missing, never a value.

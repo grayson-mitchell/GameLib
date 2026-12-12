@@ -4,6 +4,8 @@
 //! The steps, in the TS order (each is pinned by a `golden/saves` `path--` case, recorded from the TS before this module
 //! existed, 92-12, D-13):
 //!
+//! 0. a build installed for Linux answers `[]` with one fixed Info line, before anything is asked (quirk (c) fixed: Galaxy has no
+//!    Linux client, and the TS read the Windows locations for it);
 //! 1. the title's save locations come from [`get_save_sync_location`] (the remote-config GET, which happens before the install
 //!    folder is checked); no answer, or no install folder, logs one error line (what is missing, never a value) and answers `[]`;
 //! 2. a title whose remote config lists no location gets the `__default` one (Galaxy's own storage folder for its client id);
@@ -513,6 +515,12 @@ pub async fn default_gog_save_paths(
         .get("install")
         .cloned()
         .unwrap_or_else(|| Json::Obj(Default::default()));
+    // Galaxy has no Linux client, so a native Linux build has no cloud-save locations: the TS asked for the Windows ones and
+    // synced a junk relative folder (`%LOCALAPPDATA%` stays literal on Linux), `gog-linux-native-builds-have-no-save-locations`.
+    if install.get("platform").and_then(Json::as_str) == Some("linux") {
+        log(ctx, Prefix::Gog, Level::Info, &linux_line(app_name));
+        return Ok(Vec::new());
+    }
     let remote = get_save_sync_location(ctx, app_name, &install).await;
     let install_path = install
         .get("install_path")
@@ -641,6 +649,11 @@ fn missing_line(app_name: &str, remote_missing: bool, path_missing: bool) -> Str
         _ => "the install path is",
     };
     format!("Cannot resolve the save paths of {app_name}: {what} undefined")
+}
+
+/// The line a native Linux build logs instead of looking for save locations.
+fn linux_line(app_name: &str) -> String {
+    format!("GOG has no Linux client, so {app_name} has no cloud-save locations")
 }
 
 /// The warning for a location that exists but whose real path could not be read: the title, never the path (quirk (b)).
@@ -778,6 +791,14 @@ mod tests {
         assert_eq!(
             realpath_failed_line("1313144493"),
             "Failed to run `realpath` on a save location of 1313144493"
+        );
+    }
+
+    #[test]
+    fn the_linux_line_names_the_title_only() {
+        assert_eq!(
+            linux_line("1313144493"),
+            "GOG has no Linux client, so 1313144493 has no cloud-save locations"
         );
     }
 
