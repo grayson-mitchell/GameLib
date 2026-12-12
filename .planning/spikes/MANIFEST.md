@@ -720,11 +720,11 @@ macOS first-exec scanning (`syspolicyd`). This line measures that.
 
 ### Requirements (Idea G)
 
-- **Do not attribute slow cargo runs to first-exec scanning** (098: about 0.55 s per 49 MB binary).
+- **Slow cargo test runs here are exec stalls behind a saturated `syspolicyd`, not per-binary cost** (098: 0.55 s idle, ~1 min stalls under load, 0.1 s rerun later).
 
 ### Spikes (Idea G)
 
 | # | Name | Type | Validates | Verdict | Tags |
 |---|------|------|-----------|---------|------|
-| 098 | macos-first-exec-assessment | standard | Given freshly linked cargo test binaries, when first executed, then OS assessment costs enough to explain multi-minute `cargo test` runs | ✗ INVALIDATED (about 0.55 s per 49 MB binary, about 20 s for 37) | macos, cargo, test-speed |
+| 098 | macos-first-exec-assessment | standard | Given freshly linked cargo test binaries, when first executed, then OS assessment costs enough to explain multi-minute `cargo test` runs | ◐ PARTIAL (0.55 s per binary when idle; 50-70 s stalls when syspolicyd is saturated, same binary 0.1 s later) | macos, cargo, test-speed |
 
