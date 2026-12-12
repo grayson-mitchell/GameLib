@@ -11,7 +11,7 @@
 
 use std::path::Path;
 
-use gamelib_log::{Level, Prefix};
+use gamelib_log::Level;
 use gamelib_store::json::Json;
 use serde_json::{json, Value};
 
@@ -130,8 +130,8 @@ pub async fn deploy(
         .cloned()
         .collect();
     if mods_to_load.is_empty() && !available.is_empty() {
-        ctx.launch.log_sink.general(
-            Prefix::General,
+        log_gog(
+            ctx,
             Level::Warning,
             "No mods selected to load, loading all in alphabetic order",
         );
@@ -164,7 +164,8 @@ pub async fn deploy(
             })
             .await?
     };
-    log_gog(ctx, Level::Info, &output.stdout);
+    // The tool's output is the game's own log (`gog-redmod-logs-to-the-game-log-under-gog`, D-13 (d)): the TS also wrote its stdout
+    // into `gamelib.log`, where nothing else of a game's output goes.
     writer.raw(&format!(
         "\nMods deploy log:\n{}\n\n{}\n\n\n",
         output.stdout, output.stderr

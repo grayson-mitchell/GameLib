@@ -40,7 +40,8 @@ const LAUNCH_FLOOR: usize = 56;
 /// The tracer case: the native mac launch.
 const TRACER: &str = "launch--darwin--native";
 /// The differences `deltas.json` names; the file holds exactly these.
-const DELTAS: [&str; 6] = [
+const DELTAS: [&str; 7] = [
+    "gog-redmod-logs-to-the-game-log-under-gog",
     "gog-comet-stopped-on-every-launch-outcome",
     "gog-comet-redacts-tokens-across-chunks",
     "gog-redmod-success-launches-the-game",
@@ -62,6 +63,7 @@ fn apply_deltas(id: &str, expected: &mut Value) {
     delta_redmod_success(id, expected);
     delta_comet_split_token(id, expected);
     delta_comet_stopped(id, expected);
+    delta_redmod_log(id, expected);
 }
 
 /// The general log names no path (Prohibition 1): the line says what happened to the prefix, not where.
@@ -111,6 +113,34 @@ fn delta_run_error_text(id: &str, expected: &mut Value) {
             if entry.as_str() == Some("writer ERROR Error: synthetic runner rejection") {
                 *entry = json!(format!("writer ERROR Error: {RUN_ERROR_TEXT}"));
             }
+        }
+    }
+}
+
+/// D-13 (d): REDmod's output is the game's own log. The TS also wrote its stdout into `gamelib.log` at Info under `Gog`, and the
+/// `No mods selected` warning without the `Gog` prefix every other line of the launch carries.
+fn delta_redmod_log(id: &str, expected: &mut Value) {
+    if !id.starts_with("cyberpunk--") || expected["input"].get("deploy").is_none() {
+        return;
+    }
+    let stdout = expected["input"]["deploy"]["stdout"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    let Some(logs) = expected["logs"].as_array_mut() else {
+        return;
+    };
+    logs.retain(|log| {
+        !(log["level"] == json!("info")
+            && log["prefix"] == json!("Gog")
+            && log["text"] == json!(stdout))
+    });
+    for log in logs {
+        if log["text"]
+            .as_str()
+            .is_some_and(|t| t.starts_with("No mods selected"))
+        {
+            log["prefix"] = json!("Gog");
         }
     }
 }
@@ -645,7 +675,10 @@ async fn an_edited_case_fails_each_comparison() {
 /// Each named difference is applied to the case it names, and to no other: the rewrite changes the golden.
 #[test]
 fn every_delta_changes_the_case_it_names_and_only_that_one() {
-    const DELTA_CASES: [&str; 6] = [
+    const DELTA_CASES: [&str; 9] = [
+        "cyberpunk--darwin--redmod-deploy",
+        "cyberpunk--win32--redmod-deploy",
+        "cyberpunk--darwin--redmod-none-selected-loads-all",
         "launch--darwin--comet-token-split-across-chunks",
         "cyberpunk--darwin--redmod-stderr-success-quirk",
         "setup--darwin--prefix-updated",
@@ -812,4 +845,19 @@ async fn a_comet_that_ignores_the_stop_is_waited_for_no_longer_than_the_bound() 
     );
     // Dropping the launch's own future ended the comet run, and nothing is left holding the exit.
     assert!(world.shutdown.drain(Duration::from_millis(100)).is_empty());
+}
+
+/// D-13 (d): what REDmod prints is in the game's own launch log and in no line of `gamelib.log`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn redmod_output_is_in_the_game_log_and_not_in_the_general_log() {
+    let (id, mut golden) = case_named("cyberpunk--darwin--redmod-deploy");
+    golden["input"]["deploy"] =
+        json!({ "stdout": "REDMOD-OUT-MARKER stdout\n", "stderr": "REDMOD-ERR-MARKER\n" });
+    let world = build_world(&id, &golden, Sentinels::default(), None).unwrap();
+    run_entry(&world, &golden).await.unwrap();
+    let general = values(&world.recorded.logs).to_string();
+    assert!(!general.contains("REDMOD-OUT-MARKER"), "{general}");
+    assert!(!general.contains("REDMOD-ERR-MARKER"), "{general}");
+    let game_log = values(&world.recorded.writer_lines).to_string();
+    assert!(game_log.contains("REDMOD-OUT-MARKER") && game_log.contains("REDMOD-ERR-MARKER"));
 }
