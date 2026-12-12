@@ -638,8 +638,11 @@ impl Opener for BackgroundSteamOpener {
 /// The `steambridge` exit drain (96.2-13, D-07, SC3): a quit stops every running bridged game with it. Runs
 /// `session::stop::exit_stop` over the installed session context inside `bound`, and answers `true` when it overran, so the
 /// drain holds itself open and the deadline line names `steambridge`. `false` at once before the boot installed the
-/// context and with no live session. **Spawns nothing**: the global token is already cancelled when a drain runs, so a
-/// spawn would never start (a source gate pins this body free of any spawn, command, sleep, timed receive or engine op).
+/// context and with no live session. **The drain body spawns nothing itself**: the global token is already cancelled
+/// when a drain runs, so a `ProcSpec` spawn would never start (a source gate pins this body free of any spawn, command,
+/// sleep, timed receive or engine op). `exit_stop` runs the quit's per-bottle `wineserver -k` through the session
+/// context's quit port ([`ShellQuitWineserver`], `gamelib_proc::spawn::run_exit_helpers`, D-964-07), then signals the
+/// stamped pids.
 pub(crate) fn steambridge_exit_drain(bound: Duration) -> bool {
     match gamelib_steambridge::session::current() {
         Some(ctx) => gamelib_steambridge::session::stop::exit_stop(&ctx, bound),
@@ -1477,16 +1480,42 @@ impl gamelib_steambridge::session::ports::GameKiller for ProcGameKiller {
 }
 
 /// The shell's [`gamelib_steambridge::session::ports::QuitWineserver`] (96.4-16, D-964-07): the quit's per-bottle
-/// `wineserver -k`. Stub until the tracer's GREEN step.
+/// `wineserver -k` in each bridged per-game bottle.
+///
+/// Called only from the exit drain, through `session::stop::exit_stop` (`ctx.quit_wineserver`). Every kill is one plain
+/// `std::process::Command` handed to `gamelib_proc::spawn::run_exit_helpers` (label `steambridge-quit-wineserver`),
+/// which runs them concurrently as `SpawnClass::Helper` children inside `bound`, holds a shutdown registrant for the
+/// call and never reads the token. It is deliberately not a `ProcSpec` run (refused once the token is cancelled, which
+/// it is when a drain runs) and not a bare child spawn.
+///
+/// The child inherits GameLib's environment (the declared real-profile arm of the two-profile rule, as the engine's
+/// `kill_bottle_wineserver` does); only the kill's extra environment and `WINEPREFIX` are set. `WINEPREFIX` is set last
+/// from the kill's `prefix`, replacing any `WINEPREFIX` in the extra environment, so the kill can only reach the bottle
+/// the session's record names (T-96.4-47). No path is logged.
 struct ShellQuitWineserver;
 
 impl gamelib_steambridge::session::ports::QuitWineserver for ShellQuitWineserver {
     fn kill_all(
         &self,
-        _kills: Vec<gamelib_steambridge::session::ports::QuitKill>,
-        _bound: Duration,
+        kills: Vec<gamelib_steambridge::session::ports::QuitKill>,
+        bound: Duration,
     ) -> usize {
-        0
+        let cmds: Vec<std::process::Command> = kills
+            .iter()
+            .map(|kill| {
+                let mut cmd = std::process::Command::new(&kill.wineserver);
+                cmd.arg("-k");
+                for (key, value) in kill.env.iter().filter(|(key, _)| key != "WINEPREFIX") {
+                    cmd.env(key, value);
+                }
+                cmd.env("WINEPREFIX", &kill.prefix);
+                cmd
+            })
+            .collect();
+        gamelib_proc::spawn::run_exit_helpers(cmds, "steambridge-quit-wineserver", bound)
+            .iter()
+            .filter(|run| matches!(run.end, gamelib_proc::spawn::ExitHelperEnd::Exited(_)))
+            .count()
     }
 }
 
@@ -1752,6 +1781,7 @@ fn session_ctx_over(frontend: Arc<dyn Frontend>, home: &Path) -> SessionCtx {
         .with_wine(Arc::new(ShellWineLaunch::production()))
         .with_sidecar(Arc::new(ShellSidecarFrames))
         .with_killer(Arc::new(ProcGameKiller::production()))
+        .with_quit_wineserver(Arc::new(ShellQuitWineserver))
 }
 
 /// The session context over the shell's production ports. Plain handles only; see [`session_ctx_over`].
