@@ -36,7 +36,6 @@ import {
   RUST_STEAMBRIDGE_BOTTLE_SETTLE,
   RUST_STEAMBRIDGE_BOTTLE_STOP,
   RUST_STEAMBRIDGE_CHANNELS,
-  RUST_STEAMBRIDGE_HELPER_ENSURE,
   RUST_STEAMBRIDGE_HELPER_HOSTING,
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_INSTALL_FINISH,
@@ -44,7 +43,6 @@ import {
   RUST_STEAMBRIDGE_OTHER_SESSION,
   RUST_STEAMBRIDGE_PLACE_SHIM,
   RUST_STEAMBRIDGE_PLAY_HERE,
-  RUST_STEAMBRIDGE_REDIST_INSTALL,
   RUST_STEAMBRIDGE_REMOVE_ALL_COPIES,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_STEAMBRIDGE_SESSION_PHASE,
@@ -228,8 +226,9 @@ describe('rustInvokeArgs', () => {
     // Phase 91.2 plan 10 (2026-12-10): 279 -> 281, legendary_clear_cache and legendary_cleanup (the Epic cache clear and `legendary cleanup`).
     // 96.3-12 (2026-12-12): 285 -> 286, steambridge_remove_all_copies.
     // 96.4-06 (2026-12-12): 286 -> 285, steambridge_helper_stop retired (no TS sender since 96.2-20; HELPER_STOP_OP stays for the session's in-process stop).
+    // 96.4-06 (2026-12-12): 285 -> 280, steambridge_helper_ensure, steambridge_redist_install, engine_bottle_reap_survivors, engine_ledger_mark_running and engine_ledger_mark_stopped retired (their crate ops stay for the in-process session, launch and lifecycle).
     // Merge of main into phase/95 (2026-12-11): 256 + 4 (Phase 95-96.2) + 25 (Phase 91.1-91.2) = 285.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(285)
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(280)
   })
 
   it('parses the store-embed wire fixtures', () => {
@@ -1480,52 +1479,6 @@ describe('rustInvokeArgs', () => {
           [{ appId: '1000000' }, {}]
         ]
       ],
-      [
-        RUST_STEAMBRIDGE_REDIST_INSTALL,
-        [
-          [
-            {
-              appId: '1000000',
-              bottleSettings: {
-                wineCrossoverBottle: 'GameLibSteamBridge-1000000'
-              }
-            }
-          ],
-          [
-            {
-              appId: '1000000',
-              bottleSettings: {},
-              allowLogon: true,
-              wineserverBinDir: '/opt/cx/bin'
-            }
-          ],
-          // Looser than the crate: a non-numeric app id and any bottle reach the crate's own refusal.
-          [{ appId: 'not-numeric', bottleSettings: { a: 1 } }]
-        ],
-        [
-          [],
-          [{}],
-          [{ appId: '1000000' }],
-          [{ bottleSettings: {} }],
-          [{ appId: 1000000, bottleSettings: {} }],
-          [{ appId: '1000000', bottleSettings: null }],
-          [{ appId: '1000000', bottleSettings: [] }],
-          [{ appId: '1000000', bottleSettings: 'GameLibSteamBridge-1000000' }],
-          [{ appId: '1000000', bottleSettings: {}, allowLogon: 'yes' }],
-          [{ appId: '1000000', bottleSettings: {}, wineserverBinDir: 5 }],
-          [
-            {
-              appId: '1000000',
-              bottleSettings: {},
-              wineserverBinDir: '/'.padEnd(4098, 'a')
-            }
-          ],
-          [{ appId: '9'.repeat(65), bottleSettings: {} }],
-          // The strict object: an unknown member, a planted bottle name among them, is refused.
-          [{ appId: '1000000', bottleSettings: {}, bottleName: 'x' }],
-          [{ appId: '1000000', bottleSettings: {} }, {}]
-        ]
-      ],
       // 96.1-06: the bottle stop family takes one strict object whose members depend on the mode in the crate (the schema
       // holds the shapes and bounds), and the exit settle takes one strict { action, appId, bottleName?, delayMs? }.
       [
@@ -1942,26 +1895,7 @@ describe('rustInvokeArgs', () => {
       ],
       // 96-13: the quit dialog's hosting question takes no argument.
       [RUST_STEAMBRIDGE_HELPER_HOSTING, [[]], [[{}], [null], [1], [{}, {}]]],
-      // 96-15: a bridged Play's helper readiness takes one strict { appId, offline }; the guard reading and the Play-here kick
-      // take one strict { appId }, and the kick's is one to ten digits.
-      [
-        RUST_STEAMBRIDGE_HELPER_ENSURE,
-        [
-          [{ appId: '206060', offline: false }],
-          [{ appId: '206060', offline: true }]
-        ],
-        [
-          [],
-          [{}],
-          [{ appId: '206060' }],
-          [{ offline: false }],
-          [{ appId: 206060, offline: false }],
-          [{ appId: '206060', offline: 'no' }],
-          [{ appId: '9'.repeat(65), offline: false }],
-          [{ appId: '206060', offline: false, extra: 1 }],
-          [{ appId: '206060', offline: false }, {}]
-        ]
-      ],
+      // 96-15: the guard reading and the Play-here kick take one strict { appId }, and the kick's is one to ten digits.
       [
         RUST_STEAMBRIDGE_OTHER_SESSION,
         [[{ appId: '206060' }], [{ appId: 'not-numeric' }]],

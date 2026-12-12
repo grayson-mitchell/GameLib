@@ -171,7 +171,6 @@ pub(crate) enum RustInvokeChannel {
     SteambridgeBottleProvisionCancel,
     SteambridgeBottleSettle,
     SteambridgeBottleStop,
-    SteambridgeHelperEnsure,
     SteambridgeHelperHosting,
     SteambridgeInstall,
     SteambridgeInstallFinish,
@@ -179,7 +178,6 @@ pub(crate) enum RustInvokeChannel {
     SteambridgeOtherSession,
     SteambridgePlaceShim,
     SteambridgePlayHere,
-    SteambridgeRedistInstall,
     SteambridgeRemoveAllCopies,
     SteambridgeResolveLaunchExe,
     SteambridgeSessionPhase,
@@ -216,12 +214,9 @@ pub(crate) enum RustInvokeChannel {
     EngineSetOnline,
     EngineBottlePrepare,
     EngineBottleKillWineserver,
-    EngineBottleReapSurvivors,
     EngineBottleRemoveBridge,
     EngineBottleRemovePerGame,
     EngineBottleReconcileMarker,
-    EngineLedgerMarkRunning,
-    EngineLedgerMarkStopped,
     EngineSelectionClear,
     EngineLaunchSelect,
     EngineLaunchEnd,
@@ -460,7 +455,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteambridgeBottleProvisionCancel,
         RustInvokeChannel::SteambridgeBottleSettle,
         RustInvokeChannel::SteambridgeBottleStop,
-        RustInvokeChannel::SteambridgeHelperEnsure,
         RustInvokeChannel::SteambridgeHelperHosting,
         RustInvokeChannel::SteambridgeInstall,
         RustInvokeChannel::SteambridgeInstallFinish,
@@ -468,7 +462,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteambridgeOtherSession,
         RustInvokeChannel::SteambridgePlaceShim,
         RustInvokeChannel::SteambridgePlayHere,
-        RustInvokeChannel::SteambridgeRedistInstall,
         RustInvokeChannel::SteambridgeRemoveAllCopies,
         RustInvokeChannel::SteambridgeResolveLaunchExe,
         RustInvokeChannel::SteambridgeSessionPhase,
@@ -505,12 +498,9 @@ impl RustInvokeChannel {
         RustInvokeChannel::EngineSetOnline,
         RustInvokeChannel::EngineBottlePrepare,
         RustInvokeChannel::EngineBottleKillWineserver,
-        RustInvokeChannel::EngineBottleReapSurvivors,
         RustInvokeChannel::EngineBottleRemoveBridge,
         RustInvokeChannel::EngineBottleRemovePerGame,
         RustInvokeChannel::EngineBottleReconcileMarker,
-        RustInvokeChannel::EngineLedgerMarkRunning,
-        RustInvokeChannel::EngineLedgerMarkStopped,
         RustInvokeChannel::EngineSelectionClear,
         RustInvokeChannel::EngineLaunchSelect,
         RustInvokeChannel::EngineLaunchEnd,
@@ -749,7 +739,6 @@ impl RustInvokeChannel {
             "steambridge_bottle_provision_cancel" => Some(RustInvokeChannel::SteambridgeBottleProvisionCancel),
             "steambridge_bottle_settle" => Some(RustInvokeChannel::SteambridgeBottleSettle),
             "steambridge_bottle_stop" => Some(RustInvokeChannel::SteambridgeBottleStop),
-            "steambridge_helper_ensure" => Some(RustInvokeChannel::SteambridgeHelperEnsure),
             "steambridge_helper_hosting" => Some(RustInvokeChannel::SteambridgeHelperHosting),
             "steambridge_install" => Some(RustInvokeChannel::SteambridgeInstall),
             "steambridge_install_finish" => Some(RustInvokeChannel::SteambridgeInstallFinish),
@@ -757,7 +746,6 @@ impl RustInvokeChannel {
             "steambridge_other_session" => Some(RustInvokeChannel::SteambridgeOtherSession),
             "steambridge_place_shim" => Some(RustInvokeChannel::SteambridgePlaceShim),
             "steambridge_play_here" => Some(RustInvokeChannel::SteambridgePlayHere),
-            "steambridge_redist_install" => Some(RustInvokeChannel::SteambridgeRedistInstall),
             "steambridge_remove_all_copies" => Some(RustInvokeChannel::SteambridgeRemoveAllCopies),
             "steambridge_resolve_launch_exe" => Some(RustInvokeChannel::SteambridgeResolveLaunchExe),
             "steambridge_session_phase" => Some(RustInvokeChannel::SteambridgeSessionPhase),
@@ -794,12 +782,9 @@ impl RustInvokeChannel {
             "engine_set_online" => Some(RustInvokeChannel::EngineSetOnline),
             "engine_bottle_prepare" => Some(RustInvokeChannel::EngineBottlePrepare),
             "engine_bottle_kill_wineserver" => Some(RustInvokeChannel::EngineBottleKillWineserver),
-            "engine_bottle_reap_survivors" => Some(RustInvokeChannel::EngineBottleReapSurvivors),
             "engine_bottle_remove_bridge" => Some(RustInvokeChannel::EngineBottleRemoveBridge),
             "engine_bottle_remove_per_game" => Some(RustInvokeChannel::EngineBottleRemovePerGame),
             "engine_bottle_reconcile_marker" => Some(RustInvokeChannel::EngineBottleReconcileMarker),
-            "engine_ledger_mark_running" => Some(RustInvokeChannel::EngineLedgerMarkRunning),
-            "engine_ledger_mark_stopped" => Some(RustInvokeChannel::EngineLedgerMarkStopped),
             "engine_selection_clear" => Some(RustInvokeChannel::EngineSelectionClear),
             "engine_launch_select" => Some(RustInvokeChannel::EngineLaunchSelect),
             "engine_launch_end" => Some(RustInvokeChannel::EngineLaunchEnd),
@@ -1040,7 +1025,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteambridgeBottleProvisionCancel => "steambridge_bottle_provision_cancel",
             RustInvokeChannel::SteambridgeBottleSettle => "steambridge_bottle_settle",
             RustInvokeChannel::SteambridgeBottleStop => "steambridge_bottle_stop",
-            RustInvokeChannel::SteambridgeHelperEnsure => "steambridge_helper_ensure",
             RustInvokeChannel::SteambridgeHelperHosting => "steambridge_helper_hosting",
             RustInvokeChannel::SteambridgeInstall => "steambridge_install",
             RustInvokeChannel::SteambridgeInstallFinish => "steambridge_install_finish",
@@ -1048,7 +1032,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteambridgeOtherSession => "steambridge_other_session",
             RustInvokeChannel::SteambridgePlaceShim => "steambridge_place_shim",
             RustInvokeChannel::SteambridgePlayHere => "steambridge_play_here",
-            RustInvokeChannel::SteambridgeRedistInstall => "steambridge_redist_install",
             RustInvokeChannel::SteambridgeRemoveAllCopies => "steambridge_remove_all_copies",
             RustInvokeChannel::SteambridgeResolveLaunchExe => "steambridge_resolve_launch_exe",
             RustInvokeChannel::SteambridgeSessionPhase => "steambridge_session_phase",
@@ -1085,12 +1068,9 @@ impl RustInvokeChannel {
             RustInvokeChannel::EngineSetOnline => "engine_set_online",
             RustInvokeChannel::EngineBottlePrepare => "engine_bottle_prepare",
             RustInvokeChannel::EngineBottleKillWineserver => "engine_bottle_kill_wineserver",
-            RustInvokeChannel::EngineBottleReapSurvivors => "engine_bottle_reap_survivors",
             RustInvokeChannel::EngineBottleRemoveBridge => "engine_bottle_remove_bridge",
             RustInvokeChannel::EngineBottleRemovePerGame => "engine_bottle_remove_per_game",
             RustInvokeChannel::EngineBottleReconcileMarker => "engine_bottle_reconcile_marker",
-            RustInvokeChannel::EngineLedgerMarkRunning => "engine_ledger_mark_running",
-            RustInvokeChannel::EngineLedgerMarkStopped => "engine_ledger_mark_stopped",
             RustInvokeChannel::EngineSelectionClear => "engine_selection_clear",
             RustInvokeChannel::EngineLaunchSelect => "engine_launch_select",
             RustInvokeChannel::EngineLaunchEnd => "engine_launch_end",
@@ -4584,20 +4564,6 @@ impl SteambridgeBottleStopArgs {
     }
 }
 
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteambridgeHelperEnsureArgs {
-    #[serde(rename = "appId")]
-    pub(crate) app_id: String,
-    pub(crate) offline: bool,
-}
-
-impl SteambridgeHelperEnsureArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steambridge_helper_ensure:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steambridge_helper_ensure:bad-args".to_string())
-    }
-}
-
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct SteambridgeHelperHostingArgs;
 
@@ -4845,38 +4811,6 @@ impl SteambridgePlayHereArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "steambridge_play_here:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "steambridge_play_here:bad-args".to_string())
-    }
-}
-
-#[derive(Clone, Deserialize)]
-pub(crate) struct SteambridgeRedistInstallArgs {
-    #[serde(rename = "appId")]
-    pub(crate) app_id: String,
-    #[serde(rename = "bottleSettings")]
-    pub(crate) bottle_settings: Value,
-    #[serde(rename = "allowLogon")]
-    #[serde(default)]
-    pub(crate) allow_logon: Option<bool>,
-    #[serde(rename = "wineserverBinDir")]
-    #[serde(default)]
-    pub(crate) wineserver_bin_dir: Option<String>,
-}
-
-impl std::fmt::Debug for SteambridgeRedistInstallArgs {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SteambridgeRedistInstallArgs")
-            .field("app_id", &self.app_id)
-            .field("bottle_settings", &"<redacted>")
-            .field("allow_logon", &self.allow_logon)
-            .field("wineserver_bin_dir", &"<redacted>")
-            .finish()
-    }
-}
-
-impl SteambridgeRedistInstallArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steambridge_redist_install:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steambridge_redist_install:bad-args".to_string())
     }
 }
 
@@ -5509,18 +5443,6 @@ impl EngineBottleKillWineserverArgs {
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct EngineBottleReapSurvivorsArgs {
-    pub(crate) request: Value,
-}
-
-impl EngineBottleReapSurvivorsArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let request = serde_json::from_value(args.first().ok_or_else(|| "engine_bottle_reap_survivors:bad-args".to_string())?.clone()).map_err(|_| "engine_bottle_reap_survivors:bad-args".to_string())?;
-        Ok(Self { request })
-    }
-}
-
-#[derive(Debug, Clone)]
 pub(crate) struct EngineBottleRemoveBridgeArgs {
     pub(crate) request: Value,
 }
@@ -5552,30 +5474,6 @@ pub(crate) struct EngineBottleReconcileMarkerArgs {
 impl EngineBottleReconcileMarkerArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let request = serde_json::from_value(args.first().ok_or_else(|| "engine_bottle_reconcile_marker:bad-args".to_string())?.clone()).map_err(|_| "engine_bottle_reconcile_marker:bad-args".to_string())?;
-        Ok(Self { request })
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct EngineLedgerMarkRunningArgs {
-    pub(crate) request: Value,
-}
-
-impl EngineLedgerMarkRunningArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let request = serde_json::from_value(args.first().ok_or_else(|| "engine_ledger_mark_running:bad-args".to_string())?.clone()).map_err(|_| "engine_ledger_mark_running:bad-args".to_string())?;
-        Ok(Self { request })
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct EngineLedgerMarkStoppedArgs {
-    pub(crate) request: Value,
-}
-
-impl EngineLedgerMarkStoppedArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let request = serde_json::from_value(args.first().ok_or_else(|| "engine_ledger_mark_stopped:bad-args".to_string())?.clone()).map_err(|_| "engine_ledger_mark_stopped:bad-args".to_string())?;
         Ok(Self { request })
     }
 }

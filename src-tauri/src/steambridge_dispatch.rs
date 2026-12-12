@@ -1182,10 +1182,17 @@ impl gamelib_steambridge::bottled::BottleConfig for ShellBottleConfig {
     }
 }
 
+/// A shell handler: one argument list in, the op's answer or its refusal word out.
+#[cfg(test)]
+type RpcHandler = fn(&[Value]) -> Result<Value, String>;
+
+/// Reads one library entry (by app id) as JSON.
+type BottledEntryFn = Box<dyn Fn(&str) -> Option<Value> + Send + Sync>;
+
 /// [`gamelib_steambridge::bottled::BottledLibrary`] over the owner's library entry: `install.install_path`, the way
 /// [`gamelib_steambridge::prod::OwnerSessionLibrary`] reads the title. `entry` answers the entry as JSON.
 struct ShellBottledLibrary {
-    entry: Box<dyn Fn(&str) -> Option<Value> + Send + Sync>,
+    entry: BottledEntryFn,
 }
 
 impl ShellBottledLibrary {
@@ -1946,17 +1953,6 @@ pub(crate) fn rpc_steambridge_helper_hosting(args: &[Value]) -> Result<Value, St
     run_op("steambridge_helper_hosting", args)
 }
 
-/// `steambridge_helper_ensure`: a bridged Play's helper readiness (96-15, D-02, SC1). The generated decode runs first
-/// (a malformed payload is refused before the crate), the crate decodes strictly again and runs the readiness machine
-/// behind a fresh other-session guard. Answers `{ status, ready, port?, error? }`. Before the boot it answers
-/// `steambridge:not-ready`; off macOS `steambridge_helper_ensure:not-macos`; once shutdown began
-/// `steambridge:shutting-down`. The answer holds no launch secret (T-96-34: the session ensures in process and Rust writes
-/// the cfg), and only the channel and one outcome word are logged (`run_op`), never the answer.
-pub(crate) fn rpc_steambridge_helper_ensure(args: &[Value]) -> Result<Value, String> {
-    SteambridgeHelperEnsureArgs::from_args(args)?;
-    run_op("steambridge_helper_ensure", args)
-}
-
 /// `steambridge_other_session`: one fresh other-session guard reading for the DRM-mode launch's check (96-15, the
 /// correction to D-02). Answers `{ kind: 'playing', otherAppId } | { kind: 'clear' } | { kind: 'unknown', reason }`.
 /// The generated decode runs first and the crate decodes strictly again. Before the boot it answers
@@ -1998,15 +1994,6 @@ pub(crate) fn rpc_steambridge_install_finish(args: &[Value]) -> Result<Value, St
 pub(crate) fn rpc_steambridge_place_shim(args: &[Value]) -> Result<Value, String> {
     SteambridgePlaceShimArgs::from_args(args)?;
     run_op("steambridge_place_shim", args)
-}
-
-/// `steambridge_redist_install`: runs a game's shared redistributable pass in its own per-game bridge bottle
-/// (95.1-07) and answers `{ status, installed, failed }`. The generated decode runs first (the shape zod sent);
-/// the crate decodes strictly again, refuses any bottle other than the one the numeric app id names, answers
-/// `skipped` off macOS, and registers the run for `steaminstall_cancel` and a quit.
-pub(crate) fn rpc_steambridge_redist_install(args: &[Value]) -> Result<Value, String> {
-    SteambridgeRedistInstallArgs::from_args(args)?;
-    run_op("steambridge_redist_install", args)
 }
 
 /// `steambridge_resolve_launch_exe`: a bridge title's Windows launch executable, from its stored
@@ -2619,6 +2606,17 @@ mod tests {
         );
     }
 
+    /// 96.4-06: the redist pass's wire channel is retired; the op still runs in process (the bridge install and launch
+    /// call it), so these tests reach it through the crate's own dispatch, the entry the shell's handlers used.
+    fn redist_op(args: &[Value]) -> Result<Value, String> {
+        run_op("steambridge_redist_install", args)
+    }
+
+    /// 96.4-06: as [`redist_op`], for the helper readiness (the launch op ensures the helper in process).
+    fn helper_ensure_op(args: &[Value]) -> Result<Value, String> {
+        run_op("steambridge_helper_ensure", args)
+    }
+
     fn redist_call(app_id: &str) -> Vec<Value> {
         vec![json!({
             "appId": app_id,
@@ -2631,7 +2629,7 @@ mod tests {
         let _turn = turn();
         gamelib_steambridge::redist::reset_for_test();
         assert_eq!(
-            rpc_steambridge_redist_install(&redist_call("70")),
+            redist_op(&redist_call("70")),
             Err(gamelib_steambridge::ops::NOT_READY.to_string())
         );
         // With the bridge context installed but no redist context the op still answers not-ready.
@@ -2640,7 +2638,7 @@ mod tests {
             json!({}),
         )));
         assert_eq!(
-            rpc_steambridge_redist_install(&redist_call("70")),
+            redist_op(&redist_call("70")),
             Err(gamelib_steambridge::ops::NOT_READY.to_string())
         );
     }
@@ -2660,28 +2658,22 @@ mod tests {
             "bottleSettings": { "wineCrossoverBottle": "GameLibSteamBridge-70" }
         });
         // The generated decode refuses a missing member and a wrong type...
-        assert_eq!(rpc_steambridge_redist_install(&[]), Err(bad.clone()));
+        assert_eq!(redist_op(&[]), Err(bad.clone()));
+        assert_eq!(redist_op(&[json!({ "appId": "70" })]), Err(bad.clone()));
         assert_eq!(
-            rpc_steambridge_redist_install(&[json!({ "appId": "70" })]),
-            Err(bad.clone())
-        );
-        assert_eq!(
-            rpc_steambridge_redist_install(&[json!({ "appId": 70, "bottleSettings": {} })]),
+            redist_op(&[json!({ "appId": 70, "bottleSettings": {} })]),
             Err(bad.clone())
         );
         // ...and the crate's strict decode and entry rules refuse what the generated one tolerates: an
         // unknown member, a relative bin dir, and a bottle other than the one the app id names.
         let mut planted = good.clone();
         planted["bottleName"] = json!("GameLibSteamBridge-71");
-        assert_eq!(rpc_steambridge_redist_install(&[planted]), Err(bad.clone()));
+        assert_eq!(redist_op(&[planted]), Err(bad.clone()));
         let mut relative = good.clone();
         relative["wineserverBinDir"] = json!("relative/bin");
+        assert_eq!(redist_op(&[relative]), Err(bad.clone()));
         assert_eq!(
-            rpc_steambridge_redist_install(&[relative]),
-            Err(bad.clone())
-        );
-        assert_eq!(
-            rpc_steambridge_redist_install(&[json!({
+            redist_op(&[json!({
                 "appId": "70",
                 "bottleSettings": { "wineCrossoverBottle": "GameLibSteamBridge" }
             })]),
@@ -3321,7 +3313,7 @@ mod tests {
             home.root(),
             home.root(),
         )));
-        let out = rpc_steambridge_redist_install(&redist_call("1000000")).expect("answered");
+        let out = redist_op(&redist_call("1000000")).expect("answered");
         gamelib_steambridge::redist::reset_for_test();
         let status = if cfg!(target_os = "macos") {
             "settled"
@@ -3466,7 +3458,7 @@ mod tests {
             vec![json!({ "appId": 7, "offline": false })],
             vec![json!({ "appId": "1", "offline": false, "extra": true })],
         ] {
-            let refused = rpc_steambridge_helper_ensure(&args);
+            let refused = helper_ensure_op(&args);
             assert!(refused.is_err(), "{args:?}");
             assert_ne!(
                 refused, not_ready,
@@ -3474,7 +3466,7 @@ mod tests {
             );
         }
         assert_eq!(
-            rpc_steambridge_helper_ensure(&[json!({ "appId": "206060", "offline": false })]),
+            helper_ensure_op(&[json!({ "appId": "206060", "offline": false })]),
             not_ready,
             "before the helper context is installed"
         );
@@ -3482,7 +3474,7 @@ mod tests {
         ctx.platform = "linux";
         assert!(gamelib_steambridge::helper::install(Arc::new(ctx)));
         assert_eq!(
-            rpc_steambridge_helper_ensure(&[json!({ "appId": "206060", "offline": false })]),
+            helper_ensure_op(&[json!({ "appId": "206060", "offline": false })]),
             Err("steambridge_helper_ensure:not-macos".to_string())
         );
         gamelib_steambridge::helper::reset_for_test();
@@ -3498,7 +3490,7 @@ mod tests {
         let home = fictional_home();
         gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(home.as_path(), json!({}))));
         let not_ready = Err(gamelib_steambridge::ops::NOT_READY.to_string());
-        let handlers: [(&str, fn(&[Value]) -> Result<Value, String>); 2] = [
+        let handlers: [(&str, RpcHandler); 2] = [
             ("steambridge_other_session", rpc_steambridge_other_session),
             ("steambridge_play_here", rpc_steambridge_play_here),
         ];

@@ -581,8 +581,9 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // Phase 91.2 plan 10 (2026-12-10): 279 -> 281, legendary_clear_cache and legendary_cleanup (the Epic cache clear and `legendary cleanup`).
     // 96.3-12 (2026-12-12): 285 -> 286, steambridge_remove_all_copies.
     // 96.4-06 (2026-12-12): 286 -> 285, steambridge_helper_stop retired (no TS sender since 96.2-20; HELPER_STOP_OP stays for the session's in-process stop).
+    // 96.4-06 (2026-12-12): 285 -> 280, steambridge_helper_ensure, steambridge_redist_install, engine_bottle_reap_survivors, engine_ledger_mark_running and engine_ledger_mark_stopped retired (their crate ops stay for the in-process session, launch and lifecycle).
     // Merge of main into phase/95 (2026-12-11): 256 + 4 (Phase 95-96.2) + 25 (Phase 91.1-91.2) = 285.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(285)
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(280)
     expect(router).not.toContain('_ =>')
   })
 
@@ -980,12 +981,7 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // built shim copied, the original kept as .gamelib-orig); `gamelib-steambridge`'s golden_place replays all 83 recorded
       // placements. NOT ATTEMPTED here: a live rustInvoke round trip (no TS caller until 95-13).
       'steambridge_place_shim',
-      // 95.1-07: the shared redist pass of one per-game bridge bottle. PROVEN: `steambridge_dispatch::tests` drives the arm's
-      // generated and strict decodes (an unknown member, a relative bin dir and any bottle but the app id's own), the
-      // not-ready answer and the settled fast path over a seeded ledger; `gamelib-steambridge`'s redist tests hold the entry
-      // rules, the cancel registration and the per-bottle ledger lock. NOT ATTEMPTED here: the download and the installers
-      // (95.1-12) and a live rustInvoke round trip (no TS caller until 95.1-17).
-      'steambridge_redist_install',
+      // 95.1-07: the shared redist pass's own channel retired in 96.4-06 (the bridge install and launch run it in process).
       // 95.2-06: the whole bridge install of one game and its owed finish. PROVEN: `steambridge_dispatch::tests` drives each
       // arm's generated and strict decodes (an unknown member, another bottle, both or neither of settings and skip reason, a
       // relative bin dir), the not-ready and not-macos answers and the finish's `{ sent: false }`; `gamelib-steambridge`'s install
@@ -1021,13 +1017,12 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // for only the named app), and `steambridge_dispatch::tests` drives each arm's generated and strict decodes and the answers over
       // the installed helper context. NOT ATTEMPTED here: a live rustInvoke round trip (no TS caller until 96-17).
       'steambridge_helper_hosting',
-      // 96-15: the rest of the helper on the wire. PROVEN: `gamelib-steambridge`'s `helper::ops` tests hold the ensure shape over a
-      // ready helper (status, port and the launch secret), its not-macos and shutting-down words with nothing spawned, a refused
-      // spawn's own word, the guard reading's three kinds, the kick's outcomes and `bad-app-id` before any run, and the one
+      // 96-15: the rest of the helper on the wire (the ensure's channel retired in 96.4-06). PROVEN: `gamelib-steambridge`'s `helper::ops` tests hold
+      // the ensure shape over a ready helper (status, port and the launch secret), its not-macos and shutting-down words with nothing
+      // spawned, a refused spawn's own word, the guard reading's three kinds, the kick's outcomes and `bad-app-id` before any run, and the one
       // caller of the kick; `golden_helper_ready` and `golden_other_session` replay the recorded cases through the same machine;
       // `steambridge_dispatch::tests` drives each arm's generated and strict decodes and the answers over the installed helper
       // context. NOT ATTEMPTED here: a live rustInvoke round trip (no TS caller until 96-17).
-      'steambridge_helper_ensure',
       'steambridge_other_session',
       'steambridge_play_here',
       // 96.1-06: the bridge bottle lifecycle's stop family and exit settle. PROVEN: `gamelib-steambridge`'s `bottle::ops` tests
@@ -1185,14 +1180,12 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // Phase 87 plan 42 -- the bottle, ledger and selection ops. PROVEN: `engine_dispatch::tests` drives each arm's
       // one-object decode (a fixed bad-args literal, not-ready before install) and the registry's change frame;
       // `gamelib-engine`'s own tests drive the ops (strict arguments, the ledger, the quiet selection clear).
+      // 96.4-06 retired the survivor reap and the two ledger marks (no TS sender; the session and launch ops run them in process).
       // 96.1-09 retired the five bridge-only ones (the fallback creation and its cancel, the created-bottle removal and the two
       // creation markers); their engine ops stay in `gamelib-engine` for the in-process bridge engine. The callers are the shims in `enginewine/bottles.ts` and the bridge and engine files that use them.
       'engine_bottle_prepare',
       'engine_bottle_kill_wineserver',
-      'engine_bottle_reap_survivors',
       'engine_bottle_reconcile_marker',
-      'engine_ledger_mark_running',
-      'engine_ledger_mark_stopped',
       'engine_selection_clear',
 
       // Phase 87 plan 52 -- the launch-time engine step. PROVEN: `engine_dispatch::tests` drives each arm's one-object

@@ -204,7 +204,6 @@ pub(crate) fn dispatch_rust_channel(
         }
         RustInvokeChannel::SteambridgeBottleSettle => rpc_steambridge_bottle_settle(args),
         RustInvokeChannel::SteambridgeBottleStop => rpc_steambridge_bottle_stop(args),
-        RustInvokeChannel::SteambridgeHelperEnsure => rpc_steambridge_helper_ensure(args),
         RustInvokeChannel::SteambridgeHelperHosting => rpc_steambridge_helper_hosting(args),
         RustInvokeChannel::SteambridgeInstall => rpc_steambridge_install(args),
         RustInvokeChannel::SteambridgeInstallFinish => rpc_steambridge_install_finish(args),
@@ -212,7 +211,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::SteambridgeOtherSession => rpc_steambridge_other_session(args),
         RustInvokeChannel::SteambridgePlayHere => rpc_steambridge_play_here(args),
         RustInvokeChannel::SteambridgePlaceShim => rpc_steambridge_place_shim(args),
-        RustInvokeChannel::SteambridgeRedistInstall => rpc_steambridge_redist_install(args),
         RustInvokeChannel::SteambridgeRemoveAllCopies => rpc_steambridge_remove_all_copies(args),
         RustInvokeChannel::SteambridgeResolveLaunchExe => rpc_steambridge_resolve_launch_exe(args),
         RustInvokeChannel::SteambridgeSessionPhase => rpc_steambridge_session_phase(args),
@@ -286,9 +284,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::EngineBottleKillWineserver => {
             engine_dispatch::rpc_bottle_kill_wineserver(args)
         }
-        RustInvokeChannel::EngineBottleReapSurvivors => {
-            engine_dispatch::rpc_bottle_reap_survivors(args)
-        }
         RustInvokeChannel::EngineBottleRemoveBridge => {
             engine_dispatch::rpc_bottle_remove_bridge(args)
         }
@@ -297,12 +292,6 @@ pub(crate) fn dispatch_rust_channel(
         }
         RustInvokeChannel::EngineBottleReconcileMarker => {
             engine_dispatch::rpc_bottle_reconcile_marker(args)
-        }
-        RustInvokeChannel::EngineLedgerMarkRunning => {
-            engine_dispatch::rpc_ledger_mark_running(args)
-        }
-        RustInvokeChannel::EngineLedgerMarkStopped => {
-            engine_dispatch::rpc_ledger_mark_stopped(args)
         }
         RustInvokeChannel::EngineSelectionClear => engine_dispatch::rpc_selection_clear(args),
         RustInvokeChannel::EngineLaunchSelect => engine_dispatch::rpc_launch_select(args),

@@ -411,7 +411,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     deletedBy: 98
   },
   // 96.3-15: `requestBottleReap` (the one-call shim of the reap op) went with its last caller, `bridgeBottleReap.ts`, and the
-  // setup it served; the Rust lifecycle reaps in process. The op itself, `engine_bottle_reap_survivors`, has no TS caller left.
+  // setup it served; the Rust lifecycle reaps in process. The op itself, `engine_bottle_reap_survivors`, lost its channel in 96.4-06.
   // 87-70 (F5, the user's 2026-11-24 gap decision 5): the non-Steam uninstall removes a game's own per-game bottle
   // through the crate op. Its one caller is `utils/uninstaller.ts` `removePrefix`, which serves every non-Steam
   // runner; no ROADMAP section names that file (Phase 91 ports Epic and Phase 92 GOG, Amazon and sideload, each as

@@ -1024,9 +1024,6 @@ export const RUST_STEAMBRIDGE_BOTTLE_SETTLE =
   'steambridge_bottle_settle' as const
 /** Rust-side channel name: `steambridge_bottle_stop`. The stop family of one app's own per-game bridge bottle (96.1-06; callers: 96.2 for `stop` and `kill`, 97 for `end` and `end-with`): `mode` `'stop'` is the user's Stop (`wineserver -k`, then the reap) and answers `{ status: 'stopped' | 'absent' | 'refused', error? }`; `'kill'` is the deadline kill, `'end'` the end-of-session kill with an optional CrossOver wineserver hint and `'end-with'` the same with an explicit runner; those three answer `{ killed: boolean }`. Args `{ appId, mode, bottleName?, timeoutMs?, engineHint?, runnerBinDir?, facts }`: `timeoutMs` is required for every mode but `'stop'` (at most 300000), `bottleName` only for `'end'` and `'end-with'`, `engineHint` only for `'end'`, `runnerBinDir` only for `'end-with'`; `facts` is `{ protectedNames, drmRunnerBinDir, registeredWineserverBin, hintWineBins }`, the inputs the TS read from its own stores. The bottle is derived from the numeric `appId`, never an argument: a `bottleName` is only checked against it. Before the shell's boot it answers `steambridge:not-ready`, once shutdown began `steambridge:shutting-down`. Default ceiling: a kill is capped at 15 s plus a 2 s reap grace. */
 export const RUST_STEAMBRIDGE_BOTTLE_STOP = 'steambridge_bottle_stop' as const
-/** Rust-side channel name: `steambridge_helper_ensure`. The helper readiness of a bridged Play (96-15, D-02, SC1): runs the readiness machine behind a fresh other-session guard and answers the ensure shape `{ status, ready, port?, secret?, error? }`. The `secret` member is the per-spawn launch secret the TS cfg write needs until 96.2 moves that write into Rust; never log the answer. Args `{ appId, offline }`. Off macOS it answers `steambridge_helper_ensure:not-macos` and spawns nothing; once shutdown began, or if it begins mid-wait, `steambridge:shutting-down`; if the appId's helper is stopped mid-wait (the user's Stop, or every helper at the sidecar's end) `steambridge:stopped`, with nothing spawned or registered after the stop; a refused spawn answers its own `helper:*` word. Long ceiling: a Steam-wait hold alone may run 60 s plus the last READY wait; Rust bounds every step and ends on shutdown, so the ceiling only ends a lost reply. */
-export const RUST_STEAMBRIDGE_HELPER_ENSURE =
-  'steambridge_helper_ensure' as const
 /** Rust-side channel name: `steambridge_helper_hosting`. Answers `{ hosting: boolean }`: whether any native bridge helper is registered, the quit dialog's bridged-session question (96-13, SC3, D-07; the TS `hasLive()`). No arguments. Before the shell's boot it answers `steambridge:not-ready`. Default ceiling: a registry read. */
 export const RUST_STEAMBRIDGE_HELPER_HOSTING =
   'steambridge_helper_hosting' as const
@@ -1044,9 +1041,6 @@ export const RUST_STEAMBRIDGE_OTHER_SESSION =
 export const RUST_STEAMBRIDGE_PLACE_SHIM = 'steambridge_place_shim' as const
 /** Rust-side channel name: `steambridge_play_here`. The Play-here dialog's kick of the other device's Steam session (96-15, the correction to D-02; its caller is the 98-owned `steamPlayHere` registration): answers `{ ok: true, outcome: 'cleared' | 'already-clear' } | { ok: false, reason }`. Args `{ appId }`, one to ten digits; the kick is account-wide and nothing is launched. The one channel that can kick. Default ceiling: the helper's own bound is 15 s. */
 export const RUST_STEAMBRIDGE_PLAY_HERE = 'steambridge_play_here' as const
-/** Rust-side channel name: `steambridge_redist_install`. Runs a game's shared redistributable pass in its own per-game bridge bottle (95.1-07 puts the op on the wire with its entry rules and the settled fast path; the download and the installers follow in 95.1-12). Args `{ appId, bottleSettings, allowLogon?, wineserverBinDir? }`; `bottleSettings.wineCrossoverBottle` must be the bottle `bridge_bottle_name_for(appId)` names, so the shared bottle can never be addressed. Answers `{ status: 'settled' | 'unsettled' | 'offline' | 'skipped' | 'cancelled', installed: string[], failed: string[] }`. Off macOS it answers `skipped` and touches nothing. Cancellable by app id through `steaminstall_cancel` and by quit. Unbounded ceiling: several 300 s installers plus a download outlast the long one. */
-export const RUST_STEAMBRIDGE_REDIST_INSTALL =
-  'steambridge_redist_install' as const
 /** Rust-side channel name: `steambridge_remove_all_copies`. The remove-all-copies sweep of one Steam title (96.3-12): enumerates every install copy the app has (the native Steam folder, the shared GameLibSteam bottle and its own per-game bridge bottle), then for each, in order, the safety pre-check over the TS-gathered facts, the copy's removal and, for a bridge copy that names this app's own `GameLibSteamBridge-<appId>`, that bottle through the engine's guarded removal, and ends with the owner's one `uninstall_observe` on `native`. One copy refusing or failing never stops the others. Args `{ appName, removal, observe }`: `removal` is the guard facts (`knownInstalls`, `selfKey`, `protectedRoots`, `protectedNames`; `knownInstalls: null` stays unknown and the safety check refuses on it), `observe` is `{ roots, bridgeAuthoritative }` with the poll roots every copy's ops use (a `bottle` or `bridge` copy whose root is `null` is refused); the bottle is never an argument. Answers `{ removed, refused, error? }`: a non-numeric `appName` answers `error: 'invalid appId'` and calls nothing, a failed closing observe answers the counts so far with `error: 'sweep failed'`. A bridge bottle the engine refuses is left in place and the copy still counts removed. A sweep takes the app's uninstall flight: beside an uninstall or sweep of the same app it answers `steambridge_uninstall:busy`. Not macOS-only: a native copy is swept on every platform. Unbounded ceiling: a sweep deletes whole install folders in turn (Rust bounds each step). */
 export const RUST_STEAMBRIDGE_REMOVE_ALL_COPIES =
   'steambridge_remove_all_copies' as const
@@ -1375,27 +1369,22 @@ export const RUST_ENGINE_SET_ONLINE = 'engine_set_online' as const
  * in-memory map. 96.1-09: the fallback creation, its cancel, the created-bottle removal and the two creation markers are
  * not TS-facing any more (the bridge provision is `steambridge_bottle_provision`); their engine ops stay in
  * `gamelib-engine` for the in-process bridge engine.
- * `engine_selection_clear` and the two `engine_ledger_*` ops write the registry and the running-games ledger the
- * switch reads. Reply shapes: prepare `{ok, changed, selection?}` or `{ok: false, reason, detail}`; the stop, the
- * removal, the clear and the mark-running a boolean; the reconcile `'crossover' | 'pinned' | null`; the mark-stopped `null`. The per-game removal (87-70)
+ * `engine_selection_clear` writes the registry the switch reads. 96.4-06: the survivor reap and the two `engine_ledger_*`
+ * marks are not TS-facing any more (no sender since 96.2); their engine ops stay for the in-process launch and session. Reply
+ * shapes: prepare `{ok, changed, selection?}` or `{ok: false, reason, detail}`; the stop, the removal and the clear a
+ * boolean; the reconcile `'crossover' | 'pinned' | null`. The per-game removal (87-70)
  * takes `{runner, appName, stored, knownInstalls, selfKey, protectedRoots}` and answers
  * `{outcome: 'removed' | 'not-bottle-backed' | 'refused' | 'failed', reason?, otherKey?}`.
  */
 export const RUST_ENGINE_BOTTLE_PREPARE = 'engine_bottle_prepare' as const
 export const RUST_ENGINE_BOTTLE_KILL_WINESERVER =
   'engine_bottle_kill_wineserver' as const
-export const RUST_ENGINE_BOTTLE_REAP_SURVIVORS =
-  'engine_bottle_reap_survivors' as const
 export const RUST_ENGINE_BOTTLE_REMOVE_BRIDGE =
   'engine_bottle_remove_bridge' as const
 export const RUST_ENGINE_BOTTLE_REMOVE_PER_GAME =
   'engine_bottle_remove_per_game' as const
 export const RUST_ENGINE_BOTTLE_RECONCILE_MARKER =
   'engine_bottle_reconcile_marker' as const
-export const RUST_ENGINE_LEDGER_MARK_RUNNING =
-  'engine_ledger_mark_running' as const
-export const RUST_ENGINE_LEDGER_MARK_STOPPED =
-  'engine_ledger_mark_stopped' as const
 export const RUST_ENGINE_SELECTION_CLEAR = 'engine_selection_clear' as const
 
 /**
@@ -2392,7 +2381,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL,
   RUST_STEAMBRIDGE_BOTTLE_SETTLE,
   RUST_STEAMBRIDGE_BOTTLE_STOP,
-  RUST_STEAMBRIDGE_HELPER_ENSURE,
   RUST_STEAMBRIDGE_HELPER_HOSTING,
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_INSTALL_FINISH,
@@ -2400,7 +2388,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMBRIDGE_OTHER_SESSION,
   RUST_STEAMBRIDGE_PLACE_SHIM,
   RUST_STEAMBRIDGE_PLAY_HERE,
-  RUST_STEAMBRIDGE_REDIST_INSTALL,
   RUST_STEAMBRIDGE_REMOVE_ALL_COPIES,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_STEAMBRIDGE_SESSION_PHASE,
@@ -2437,12 +2424,9 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_ENGINE_SET_ONLINE,
   RUST_ENGINE_BOTTLE_PREPARE,
   RUST_ENGINE_BOTTLE_KILL_WINESERVER,
-  RUST_ENGINE_BOTTLE_REAP_SURVIVORS,
   RUST_ENGINE_BOTTLE_REMOVE_BRIDGE,
   RUST_ENGINE_BOTTLE_REMOVE_PER_GAME,
   RUST_ENGINE_BOTTLE_RECONCILE_MARKER,
-  RUST_ENGINE_LEDGER_MARK_RUNNING,
-  RUST_ENGINE_LEDGER_MARK_STOPPED,
   RUST_ENGINE_SELECTION_CLEAR,
   RUST_ENGINE_LAUNCH_SELECT,
   RUST_ENGINE_LAUNCH_END,
@@ -2678,7 +2662,6 @@ export const RUST_STEAMBRIDGE_CHANNELS = [
   RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL,
   RUST_STEAMBRIDGE_BOTTLE_SETTLE,
   RUST_STEAMBRIDGE_BOTTLE_STOP,
-  RUST_STEAMBRIDGE_HELPER_ENSURE,
   RUST_STEAMBRIDGE_HELPER_HOSTING,
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_INSTALL_FINISH,
@@ -2686,7 +2669,6 @@ export const RUST_STEAMBRIDGE_CHANNELS = [
   RUST_STEAMBRIDGE_OTHER_SESSION,
   RUST_STEAMBRIDGE_PLACE_SHIM,
   RUST_STEAMBRIDGE_PLAY_HERE,
-  RUST_STEAMBRIDGE_REDIST_INSTALL,
   RUST_STEAMBRIDGE_REMOVE_ALL_COPIES,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_STEAMBRIDGE_SESSION_PHASE,

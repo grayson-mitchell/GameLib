@@ -100,11 +100,9 @@ import {
   RUST_STEAMINSTALL_DETECT_UPDATES,
   RUST_ENGINE_BOTTLE_REMOVE_BRIDGE,
   RUST_STEAMBRIDGE_BOTTLE_PROVISION,
-  RUST_STEAMBRIDGE_HELPER_ENSURE,
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_LAUNCH,
   RUST_STEAMBRIDGE_PLACE_SHIM,
-  RUST_STEAMBRIDGE_REDIST_INSTALL,
   RUST_STEAMBRIDGE_REMOVE_ALL_COPIES,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_STEAMBRIDGE_UNINSTALL,
@@ -370,6 +368,7 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  * the shared depots, then several installers of up to 300 s each, one after another. Together they outlast the 10-minute LONG
  * ceiling, so a finite one would reject on the TS side while Rust carried on. The run registers with the cancel table
  * (`steaminstall_cancel` by app id reaches it) and holds a shutdown registrant, so a quit ends it. Not a dialog channel.
+ * (96.4-06: the channel is retired; the bridge install and launch run the pass in process.)
  *
  * Fortieth (Phase 95.2, 95.2-06): `steambridge_install` runs the whole bridge install of one game: the depot download in
  * process, then (95.2-07 onward) the shim placement and the shared redist pass, whose installers run up to 300 s each. Together
@@ -447,7 +446,6 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_STEAMINSTALL_SELECT_FILES,
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_LAUNCH,
-  RUST_STEAMBRIDGE_REDIST_INSTALL,
   RUST_STEAMBRIDGE_REMOVE_ALL_COPIES,
   RUST_STEAMBRIDGE_UPDATE,
   RUST_STEAMBRIDGE_VERIFY,
@@ -520,6 +518,7 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
  * 96-15 adds `steambridge_helper_ensure`: a bridged Play's helper readiness can hold up to 60 s for Steam plus the last
  * READY wait; Rust bounds each step and ends on shutdown, and the ceiling only ends a lost reply. (`steambridge_other_session`
  * and `steambridge_play_here` stay on the default ceiling: their own bounds are 12 s and 15 s.)
+ * (96.4-06: `steambridge_helper_ensure` is retired; the launch op runs the readiness in process.)
  *
  * 96.1-07 adds `steambridge_bottle_provision`: a bottle create runs up to the engine's 120 s cap (the built-in engine's wineboot
  * longer). Rust bounds the create, ends it on `steambridge_bottle_provision_cancel` and on the app shutdown token; the ceiling
@@ -540,7 +539,6 @@ const LONG_RUST_CHANNELS: readonly string[] = [
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_STEAMBRIDGE_PLACE_SHIM,
   RUST_STEAMBRIDGE_UNINSTALL,
-  RUST_STEAMBRIDGE_HELPER_ENSURE,
   RUST_STEAMBRIDGE_BOTTLE_PROVISION,
   RUST_ENGINE_BOTTLE_REMOVE_BRIDGE
 ]

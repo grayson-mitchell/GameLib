@@ -15,18 +15,14 @@ import type { SteamCrossoverLocator } from '../storeManagers/steam/bottle'
 import { crossoverHintWineBins } from '../storeManagers/steam/engine/crossoverBinDir'
 import {
   RUST_ENGINE_CX_RESOLVE_BIN_DIR,
-  RUST_ENGINE_LEDGER_MARK_RUNNING,
-  RUST_ENGINE_LEDGER_MARK_STOPPED,
   RUST_ENGINE_SELECTION_CLEAR
 } from 'common/types/sidecarTransport'
 
-/** A transport that answers the ledger and selection ops and the CrossOver lookup and refuses every other channel. */
+/** A transport that answers the selection clear and the CrossOver lookup and refuses every other channel. */
 const okBottleGateTransport: RustInvokeDeps['requestRustInvoke'] = (
   channel
 ) => {
-  // 87-42: Rust's ledger and selection clear answer as an empty Rust state would.
-  if (channel === RUST_ENGINE_LEDGER_MARK_RUNNING) return Promise.resolve(true)
-  if (channel === RUST_ENGINE_LEDGER_MARK_STOPPED) return Promise.resolve(null)
+  // 87-42: Rust's selection clear answers as an empty Rust state would.
   if (channel === RUST_ENGINE_SELECTION_CLEAR) return Promise.resolve(false)
   // 87-55: Rust's CrossOver lookup answers as a machine with no CrossOver would.
   if (channel === RUST_ENGINE_CX_RESOLVE_BIN_DIR) return Promise.resolve(null)

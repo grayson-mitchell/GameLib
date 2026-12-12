@@ -300,10 +300,7 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // 95.3-20: RUST_STEAMINSTALL_DOWNLOAD_DEPOTS and RUST_STEAMINSTALL_VERIFY are retired; steambridge_update and steambridge_verify run
     // the depot jobs in process and carry the unbounded ceiling below.
     // 95.1-20: RUST_STEAMINSTALL_SHARED_REDIST is retired; the bridge runner downloads in process.
-    // 95.1-07 (A4): steambridge_redist_install downloads the shared depots and then runs several installers of up to 300 s each,
-    // so the whole pass outlasts the 10-minute long ceiling. It registers with the cancel table and holds a shutdown registrant.
-    // Not a dialog channel.
-    'RUST_STEAMBRIDGE_REDIST_INSTALL',
+    // 96.4-06: steambridge_redist_install is retired (the bridge install and launch run the pass in process).
     // 95.2-06: steambridge_install runs the whole bridge install (the in-process depot download, and from 95.2-07 the shim
     // placement and the redist pass with its 300 s installers), so it outlasts the 10-minute long ceiling. It registers with the
     // cancel table, holds a shutdown registrant and runs one install per app id. Not a dialog channel.
@@ -418,15 +415,13 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // and place_shim walks up to 512 PEs and writes, so both outlast the generic 60 s cap.
     // 95.3-07: steambridge_uninstall runs the per-game removal (stops the wineserver, the capped cxbottle, deletes the tree, which
     // can be gigabytes), so it outlasts the generic 60 s cap too. Rust bounds each step; the ceiling only ends a lost reply.
-    // 96-15: steambridge_helper_ensure can hold up to 60 s for Steam plus the last READY wait; Rust bounds each step and ends on
-    // shutdown, so it is long and not unbounded.
+    // 96.4-06: steambridge_helper_ensure is retired (the launch op ensures the helper in process).
     // 96.1-07: steambridge_bottle_provision runs a bottle create (the engine's 120 s cap, the built-in engine's wineboot longer);
     // Rust bounds it and ends it on a cancel or the shutdown token, so it is long and not unbounded.
     const STEAMBRIDGE = [
       'RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE',
       'RUST_STEAMBRIDGE_PLACE_SHIM',
       'RUST_STEAMBRIDGE_UNINSTALL',
-      'RUST_STEAMBRIDGE_HELPER_ENSURE',
       'RUST_STEAMBRIDGE_BOTTLE_PROVISION'
     ]
     // 95.1-14: a Steam game's per-game bridge bottle removal stops the wineserver, runs the capped cxbottle and deletes
@@ -567,10 +562,6 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // 96.2-11: the launch runs the helper's Steam wait and the redist installers, so it is an unbounded member and not long.
     expect(members).toContain('RUST_STEAMBRIDGE_LAUNCH')
     expect(longMembers).not.toContain('RUST_STEAMBRIDGE_LAUNCH')
-    // 96-15: the helper ensure is long and not unbounded; the guard reading and the Play-here kick are on the default
-    // ceiling (their own bounds are 12 s and 15 s), so they are neither.
-    expect(longMembers).toContain('RUST_STEAMBRIDGE_HELPER_ENSURE')
-    expect(members).not.toContain('RUST_STEAMBRIDGE_HELPER_ENSURE')
     // 96.1-07: the provision is long and not unbounded; its cancel marks a flag and asks the engine to end its create, and the
     // discard runs one capped removal, so both stay on the default ceiling.
     expect(longMembers).toContain('RUST_STEAMBRIDGE_BOTTLE_PROVISION')

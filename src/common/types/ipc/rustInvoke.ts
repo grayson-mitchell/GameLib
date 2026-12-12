@@ -80,7 +80,6 @@ import {
   RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL,
   RUST_STEAMBRIDGE_BOTTLE_SETTLE,
   RUST_STEAMBRIDGE_BOTTLE_STOP,
-  RUST_STEAMBRIDGE_HELPER_ENSURE,
   RUST_STEAMBRIDGE_HELPER_HOSTING,
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_INSTALL_FINISH,
@@ -88,7 +87,6 @@ import {
   RUST_STEAMBRIDGE_OTHER_SESSION,
   RUST_STEAMBRIDGE_PLACE_SHIM,
   RUST_STEAMBRIDGE_PLAY_HERE,
-  RUST_STEAMBRIDGE_REDIST_INSTALL,
   RUST_STEAMBRIDGE_REMOVE_ALL_COPIES,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_STEAMBRIDGE_SESSION_PHASE,
@@ -163,12 +161,9 @@ import {
   RUST_ENGINE_SET_ONLINE,
   RUST_ENGINE_BOTTLE_PREPARE,
   RUST_ENGINE_BOTTLE_KILL_WINESERVER,
-  RUST_ENGINE_BOTTLE_REAP_SURVIVORS,
   RUST_ENGINE_BOTTLE_REMOVE_BRIDGE,
   RUST_ENGINE_BOTTLE_REMOVE_PER_GAME,
   RUST_ENGINE_BOTTLE_RECONCILE_MARKER,
-  RUST_ENGINE_LEDGER_MARK_RUNNING,
-  RUST_ENGINE_LEDGER_MARK_STOPPED,
   RUST_ENGINE_SELECTION_CLEAR,
   RUST_ENGINE_LAUNCH_SELECT,
   RUST_ENGINE_LAUNCH_END,
@@ -1374,13 +1369,6 @@ export const rustInvokeArgs = {
   ]),
   // Phase 96 (96-13): the quit dialog's bridged-session question. No arguments; answers `{ hosting }`.
   [RUST_STEAMBRIDGE_HELPER_HOSTING]: z.tuple([]),
-  // Phase 96 (96-15): a bridged Play's helper readiness. `appId` is bounded text (the crate re-decodes it strictly and
-  // the readiness machine refuses a non-numeric one with its own status); `offline` is the Play's own connectivity
-  // reading. Answers `{ status, ready, port?, secret?, error? }`; `secret` is the per-spawn launch secret the TS cfg write
-  // needs until 96.2 moves that write into Rust.
-  [RUST_STEAMBRIDGE_HELPER_ENSURE]: z.tuple([
-    z.object({ appId: steamsvcText(64), offline: z.boolean() }).strict()
-  ]),
   // Phase 96.2 (96.2-11): a bridged Play, from the inputs the TypeScript head prepared (D-06; the crate's `LaunchInput`, whose
   // strict decode and `within_bounds` run again). Every list is capped with the crate's constants (`SHIM_PATHS_MAX` 8,
   // `FIX_LINES_MAX` 64, `INTERFACE_VERSIONS_MAX` 64, `COMMAND_PARTS_MAX` 256, `OVERLAY_LINES_MAX` 64) and every string is bounded
@@ -1562,36 +1550,6 @@ export const rustInvokeArgs = {
           })
           .optional(),
         gameInstallRoot: steamsvcText(4096)
-          .optional()
-          .meta({ 'x-secret': true })
-      })
-      .strict()
-  ]),
-  // Phase 95.1 (95.1-07): the shared redistributable pass of one per-game bridge bottle. `appId` is bounded text (the
-  // crate answers a non-numeric one `bad-args`); `bottleSettings` is opaque to the generated decode (`x-rust-value`,
-  // `x-secret`: it can carry paths) and the crate checks it is an object whose `wineCrossoverBottle` is exactly the bottle
-  // `bridge_bottle_name_for(appId)` names, so the bare shared bottle can never be addressed. `wineserverBinDir` is a path
-  // the crate checks absolute and NUL-free. `.strict()`: an unknown member is refused.
-  [RUST_STEAMBRIDGE_REDIST_INSTALL]: z.tuple([
-    z
-      .object({
-        appId: steamsvcText(64),
-        bottleSettings: z
-          .unknown()
-          .refine(
-            (value) =>
-              typeof value === 'object' &&
-              value !== null &&
-              !Array.isArray(value),
-            'bottleSettings must be an object'
-          )
-          .meta({
-            title: 'bottleSettings',
-            'x-rust-value': true,
-            'x-secret': true
-          }),
-        allowLogon: z.boolean().optional(),
-        wineserverBinDir: steamsvcText(4096)
           .optional()
           .meta({ 'x-secret': true })
       })
@@ -1984,12 +1942,9 @@ export const rustInvokeArgs = {
   // checked there, T-87-82).
   [RUST_ENGINE_BOTTLE_PREPARE]: engineOpRequest,
   [RUST_ENGINE_BOTTLE_KILL_WINESERVER]: engineOpRequest,
-  [RUST_ENGINE_BOTTLE_REAP_SURVIVORS]: engineOpRequest,
   [RUST_ENGINE_BOTTLE_REMOVE_BRIDGE]: engineOpRequest,
   [RUST_ENGINE_BOTTLE_REMOVE_PER_GAME]: engineOpRequest,
   [RUST_ENGINE_BOTTLE_RECONCILE_MARKER]: engineOpRequest,
-  [RUST_ENGINE_LEDGER_MARK_RUNNING]: engineOpRequest,
-  [RUST_ENGINE_LEDGER_MARK_STOPPED]: engineOpRequest,
   [RUST_ENGINE_SELECTION_CLEAR]: engineOpRequest,
   // Phase 87 (SVC-02, 87-52): the launch-time engine step of a non-Steam launch. One object each, decoded strictly by
   // the crate (every request struct denies unknown fields; the runner, app name and title are length-bounded there and
