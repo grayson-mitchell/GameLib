@@ -81,13 +81,9 @@ const OWNED_BY_92_15: &[&str] = &[
 /// done.
 const PENDING_DELTAS: &[(&str, &str)] = &[
     ("login--darwin--user-details-network-error", "logs"),
-    ("logout--darwin--census-fails", "logs"),
-    ("logout--darwin--clear-throws", "logs"),
     ("logout--darwin--clear-throws", "result"),
     ("logout--darwin--clear-removes-nothing", "result"),
-    ("logout--darwin--seam-missing", "logs"),
     ("logout--darwin--seam-missing", "result"),
-    ("logout--darwin--wiki-clear-rejects", "logs"),
 ];
 /// Delta `gog-credentials-parse-failure-logs-length-only` (T-92-72): the 92-15 cases whose recorded logs hold a JSON
 /// parse error text. The TS logged `String(error)`, which V8 writes with an excerpt of gogdl's stdout (a token exchange);
@@ -99,6 +95,7 @@ const PARSE_FAILURE_CASES: &[&str] = &[
 ];
 /// The deltas `golden/auth/deltas.json` names; the file holds exactly these.
 const DELTAS: &[&str] = &[
+    "gog-logout-error-fixed-words",
     "gog-login-parse-failure-logs-length-only",
     "gog-credentials-parse-failure-logs-length-only",
     "gog-credentials-put-fenced-by-sign-in-epoch",
@@ -1272,6 +1269,9 @@ async fn replay_case(name: &str, case: &Value) -> Result<(), String> {
                 ))
             })
             .collect::<Result<_, String>>()?;
+        // Delta `gog-logout-error-fixed-words`: the seam's fixed word for a JavaScript error text, and the wiki warning's
+        // text and place.
+        let want_logs = signin::fixed_word_logs(name, want_logs)?;
         same(name, "logs", json!(got_logs), json!(want_logs))?;
     }
 
@@ -1395,6 +1395,54 @@ async fn the_login_parse_failure_length_is_the_length_of_the_stdout_parsed() {
     assert!(replay_case("login--darwin--unparseable-stdout", &case)
         .await
         .is_ok());
+}
+
+/// The fixed-word delta names exactly the sign-out cases whose recorded logs hold a JavaScript error text.
+#[test]
+fn the_fixed_word_delta_names_the_cases_whose_recorded_logs_hold_a_js_error() {
+    let found: Vec<String> = golden_cases("auth")
+        .into_iter()
+        .filter(|(_, case)| {
+            case["logs"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .any(|l| l["text"].as_str().is_some_and(signin::is_js_error_log))
+        })
+        .map(|(name, _)| name)
+        .collect();
+    assert_eq!(found, signin::FIXED_WORD_CASES);
+}
+
+/// A JavaScript error text in a case the delta does not name fails the replay, and the wiki line moves to the front.
+#[tokio::test]
+async fn a_js_error_text_in_an_unnamed_sign_out_case_fails() {
+    let hidden = vec![(
+        "warning".to_string(),
+        "Gog".to_string(),
+        "GOG logout: cookie clear failed: Error: clear unavailable".to_string(),
+    )];
+    let err = signin::fixed_word_logs("logout--darwin--cookies-cleared", hidden)
+        .expect_err("no delta names it");
+    assert!(err.contains("no delta names"), "{err}");
+
+    let moved = signin::fixed_word_logs(
+        "logout--darwin--wiki-clear-rejects",
+        vec![
+            ("info".into(), "Gog".into(), "Logging user out".into()),
+            (
+                "warning".into(),
+                "Backend".into(),
+                "Could not clear the wiki game info cache: Error: x".into(),
+            ),
+        ],
+    )
+    .unwrap();
+    assert_eq!(
+        moved[0].2,
+        "Could not clear the wiki game info cache: info_wiki_cache_clear:store-unavailable"
+    );
+    assert_eq!(moved[1].2, "Logging user out");
 }
 
 /// What is held out of the replay names a recorded case and a facet the replay can skip.

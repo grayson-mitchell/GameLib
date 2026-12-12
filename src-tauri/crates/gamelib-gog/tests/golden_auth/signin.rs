@@ -377,6 +377,73 @@ pub async fn drive(
     }))
 }
 
+/// The cases whose recorded logs hold a JavaScript `Error` text of the seam or the wiki clear (delta
+/// `gog-logout-error-fixed-words`).
+pub const FIXED_WORD_CASES: &[&str] = &[
+    "logout--darwin--census-fails",
+    "logout--darwin--clear-throws",
+    "logout--darwin--seam-missing",
+    "logout--darwin--wiki-clear-rejects",
+];
+
+/// The wiki warning's lead, and the fixed text Rust's wiki clear gives for a cache file that is not JSON.
+const WIKI_LINE: &str = "Could not clear the wiki game info cache: ";
+const WIKI_FIXED_TAIL: &str = "info_wiki_cache_clear:store-unavailable";
+/// The seam warnings' leads.
+const SEAM_LINES: [&str; 2] = [
+    "GOG logout: cookie census failed for gog.com: ",
+    "GOG logout: cookie clear failed: ",
+];
+
+/// Whether a recorded log line is the JavaScript text of an error the sign-out met.
+pub fn is_js_error_log(text: &str) -> bool {
+    (SEAM_LINES.iter().any(|lead| text.starts_with(lead)) || text.starts_with(WIKI_LINE))
+        && text.contains("Error: ")
+}
+
+/// A recorded seam warning in the words Rust logs once the seam's fixed word replaces the JavaScript error.
+pub fn fixed_word_log(text: &str) -> String {
+    for lead in SEAM_LINES {
+        if text.starts_with(lead) {
+            let word = if text.contains("getLoginWindowSeamOrThrow()") {
+                "no-window"
+            } else {
+                SEAM_FIXED_WORD
+            };
+            return format!("{lead}{word}");
+        }
+    }
+    text.to_string()
+}
+
+/// The recorded logs of `name` as Rust writes them (delta `gog-logout-error-fixed-words`): each seam warning carries the
+/// seam's fixed word, and the wiki warning carries the wiki op's fixed text and comes first. A JavaScript error text in a case
+/// no delta names fails.
+pub fn fixed_word_logs(
+    name: &str,
+    logs: Vec<(String, String, String)>,
+) -> Result<Vec<(String, String, String)>, String> {
+    if !FIXED_WORD_CASES.contains(&name) {
+        return match logs.iter().find(|(_, _, text)| is_js_error_log(text)) {
+            Some((_, _, text)) => Err(format!(
+                "{name}: logs: a JavaScript error text that no delta names: {text}"
+            )),
+            None => Ok(logs),
+        };
+    }
+    let mut wiki = None;
+    let mut out = Vec::new();
+    for (level, prefix, text) in logs {
+        if text.starts_with(WIKI_LINE) {
+            wiki = Some((level, prefix, format!("{WIKI_LINE}{WIKI_FIXED_TAIL}")));
+        } else {
+            out.push((level, prefix, fixed_word_log(&text)));
+        }
+    }
+    out.splice(0..0, wiki);
+    Ok(out)
+}
+
 // ---------------------------------------------------------------------------------------------------------
 // The facets only a sign-in or a sign-out has
 // ---------------------------------------------------------------------------------------------------------
