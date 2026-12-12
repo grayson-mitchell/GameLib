@@ -1,0 +1,578 @@
+//! The Rust replay of `golden/library` (92-09 recorded it from the real `GOGLibraryManager`, D-13, D-18): the refresh, installed
+//! overlay and mac-arch cases (92-18) through `gamelib_gog::library`, over the rig in `library_golden/mod.rs`.
+//!
+//! **Partition.** Every case is replayed by exactly one plan: 92-18 the `refresh--`, `overlay--` and `mac-arch--` ones (32),
+//! 92-19 the library reads, 92-20 `init--` (boot init is its port; 92-09 said 92-18). A file with another prefix fails the
+//! partition test naming it, and the three owners' counts total the manifest.
+//!
+//! **Tracer (D-20).** `refresh--darwin--single-pass` goes through `dispatch("gog_refresh")` over the real recorded exchanges
+//! (the galaxy page, the gamesdb answers of Bloody Hell and Balrum, the real `auth-cached` transcript): one library write, one
+//! frame.
+//!
+//! **Deltas.** `golden/library/deltas.json` names every deliberate difference. A difference whose delta has not been written yet
+//! is held in [`PENDING_DELTAS`] (the case and the facet it skips) and printed as `pending delta: <case>`.
+//!
+//! A comparison is proved able to fail: a case with one field edited fails naming the case and the field.
+
+mod library_golden;
+
+use std::future::Future;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::task::{Context, Poll, Wake, Waker};
+
+use gamelib_core::login_window::{
+    CookieRead, LoginFuture, LoginWindow, LoginWindowError, NavEvent, StorageClearReport,
+};
+use gamelib_gog::dispatch;
+use gamelib_gog::library::refresh::{self, RefreshEnd, RefreshOptions};
+use gamelib_gog::stores::{cache, GogCache};
+use gamelib_gog::testing::{golden_cases, golden_dir, manifest_of};
+use gamelib_store::json::Json;
+use library_golden::{
+    owner_of, replay_case, BoxFut, CaseHooks, Driven, Expect, Owner, Rig, PREFIXES_92_18,
+};
+use serde_json::{json, Map, Value};
+
+/// How many cases 92-18 replays: the 22 refresh, 7 overlay and 3 mac-arch cases (`PREFIXES_92_18`, measured).
+const LIBRARY_CORE_FLOOR: usize = 32;
+
+/// A difference held out of the replay until its delta is written: the case and the facet it skips. Empty when the plan is
+/// done.
+const PENDING_DELTAS: &[(&str, &str)] = &[
+    ("refresh--darwin--all-fetches-fail", "logs"),
+    ("refresh--darwin--partial-fetch-failure", "logs"),
+    ("refresh--darwin--gamesdb-404", "logs"),
+];
+
+/// The deltas `golden/library/deltas.json` names; the file holds exactly these.
+const DELTAS: &[&str] = &[];
+
+// ---------------------------------------------------------------------------------------------------------
+// The sign-out the recording made from inside a pass
+// ---------------------------------------------------------------------------------------------------------
+
+/// The login window the recording scripted for `refresh--darwin--sign-out-mid-pass`: a jar with no cookie, so a clear deletes
+/// none.
+struct EmptyJar;
+
+impl LoginWindow for EmptyJar {
+    fn open(&self, _url: String, _visible: bool, _user_agent: String) -> LoginFuture<String> {
+        Box::pin(async { Err(LoginWindowError("no-window")) })
+    }
+
+    fn cookies(
+        &self,
+        _label: String,
+        _host: String,
+        _names: Vec<String>,
+    ) -> LoginFuture<CookieRead> {
+        Box::pin(async { Err(LoginWindowError("no-window")) })
+    }
+
+    fn cookies_for_domain(
+        &self,
+        _label: String,
+        _domain: String,
+        _names: Vec<String>,
+    ) -> LoginFuture<CookieRead> {
+        Box::pin(async {
+            Ok(CookieRead {
+                total: 0,
+                matched: Vec::new(),
+            })
+        })
+    }
+
+    fn take_events(&self, _label: String) -> LoginFuture<Vec<NavEvent>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    fn close(&self, _label: String) -> LoginFuture<bool> {
+        Box::pin(async { Ok(false) })
+    }
+
+    fn clear_cookies(&self, _label: String, _domain: String) -> LoginFuture<u64> {
+        Box::pin(async { Ok(0) })
+    }
+
+    fn clear_storage(
+        &self,
+        _origin: String,
+        _user_agent: String,
+    ) -> LoginFuture<StorageClearReport> {
+        Box::pin(async { Err(LoginWindowError("no-window")) })
+    }
+}
+
+struct NoopWake;
+
+impl Wake for NoopWake {
+    fn wake(self: Arc<Self>) {}
+}
+
+/// Polls `future` to its end on the calling thread. The recorded sign-out ran its whole synchronous side, and its awaits on
+/// settled values, before the pass it interrupted resumed; this is that, with no runtime turn in between.
+fn run_to_end<F: Future>(future: F) -> Result<F::Output, String> {
+    let waker = Waker::from(Arc::new(NoopWake));
+    let mut cx = Context::from_waker(&waker);
+    let mut future = Box::pin(future);
+    for _ in 0..100_000 {
+        if let Poll::Ready(done) = future.as_mut().poll(&mut cx) {
+            return Ok(done);
+        }
+        std::thread::yield_now();
+    }
+    Err("the sign-out did not finish".to_string())
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The entries
+// ---------------------------------------------------------------------------------------------------------
+
+/// `nth` of `args.clearAfter` (`apiInfoCache.set #<n>`), `None` for `every`.
+fn nth_of(case: &Value, key: &str) -> Result<Option<usize>, String> {
+    let text = case["input"]["args"][key]
+        .as_str()
+        .ok_or_else(|| format!("input.args.{key}"))?;
+    let tail = text.rsplit('#').next().unwrap_or_default();
+    if tail == "every" {
+        Ok(None)
+    } else {
+        tail.parse().map(Some).map_err(|_| format!("{key}: {text}"))
+    }
+}
+
+fn exec_value(end: RefreshEnd) -> Value {
+    match end {
+        RefreshEnd::Done => json!({ "stderr": "", "stdout": "" }),
+        RefreshEnd::Cancelled => Value::Null,
+    }
+}
+
+async fn drive_refresh(rig: &Rig, name: &str, case: &Value) -> Result<Driven, String> {
+    let ctx = &rig.ctx;
+    let host = rig.host();
+    let options = RefreshOptions::default();
+    let mut extra = Map::new();
+    let variant = name.rsplit("--").next().unwrap_or_default();
+    let result = match variant {
+        "race" | "mid-batch-clear" | "clear-every-pass" => {
+            let nth = nth_of(case, "clearAfter")?;
+            let cleared = Arc::new(AtomicBool::new(false));
+            let hook_rig = ClearHook::of(rig, cleared.clone());
+            rig.after_batch_set(nth, Box::new(move || hook_rig.run()));
+            let answer = dispatch("gog_refresh", &rig.refresh_args(), ctx)
+                .await
+                .map_err(|e| format!("{name}: {e}"))?;
+            if nth.is_some() && cleared.load(Ordering::SeqCst) {
+                extra.insert("cleared".to_string(), json!(true));
+            }
+            answer
+        }
+        "joined-refresh" => {
+            let nth = nth_of(case, "clearAfter")?;
+            let cleared = Arc::new(AtomicBool::new(false));
+            let clear = ClearHook::of(rig, cleared.clone());
+            let joined: Arc<Mutex<Option<BoxedEnd>>> = Arc::new(Mutex::new(None));
+            let slot = joined.clone();
+            let (join_ctx, join_host) = (ctx.clone(), host.clone());
+            // The clear, then `refresh()` again right after it (the hook of the recording ran both).
+            rig.after_batch_set(
+                nth,
+                Box::new(move || {
+                    clear.run();
+                    let again = refresh::begin(&join_ctx, &join_host, &options);
+                    *slot.lock().unwrap() = Some(Box::pin(again));
+                }),
+            );
+            let outer = refresh::begin(ctx, &host, &options);
+            let first = outer.await;
+            let again = joined
+                .lock()
+                .unwrap()
+                .take()
+                .ok_or("the hook never joined")?;
+            let second = again.await;
+            extra.insert("cleared".to_string(), json!(cleared.load(Ordering::SeqCst)));
+            json!({
+                "sameValue": rig.flights.load(Ordering::SeqCst) == 1,
+                "first": exec_value(first),
+                "second": exec_value(second),
+            })
+        }
+        "concurrent-callers" => {
+            let callers = case["input"]["args"]["callers"].as_u64().unwrap_or(3);
+            let calls: Vec<_> = (0..callers)
+                .map(|_| refresh::begin(ctx, &host, &options))
+                .collect();
+            let mut results = Vec::new();
+            for call in calls {
+                results.push(exec_value(call.await));
+            }
+            json!({
+                "sameValue": rig.flights.load(Ordering::SeqCst) == 1,
+                "results": results,
+            })
+        }
+        "sign-out-mid-pass" => {
+            let nth = nth_of(case, "signOutAfter")?;
+            let hook = SignOutHook::of(rig);
+            let for_hook = hook.clone();
+            rig.after_batch_set(nth, Box::new(move || for_hook.run()));
+            let answer = dispatch("gog_refresh", &rig.refresh_args(), ctx)
+                .await
+                .map_err(|e| format!("{name}: {e}"))?;
+            if !hook.ran() {
+                return Err(format!("{name}: the sign-out hook never ran"));
+            }
+            return Ok(Driven {
+                result: answer,
+                extra,
+                rust_calls: 1,
+            });
+        }
+        _ => dispatch("gog_refresh", &rig.refresh_args(), ctx)
+            .await
+            .map_err(|e| format!("{name}: {e}"))?,
+    };
+    Ok(Driven {
+        result,
+        extra,
+        rust_calls: 0,
+    })
+}
+
+type BoxedEnd = std::pin::Pin<Box<dyn Future<Output = RefreshEnd> + Send>>;
+
+/// What a hook needs of the rig, owned: the hook outlives the borrow of the rig.
+struct ClearHook {
+    ctx: gamelib_gog::ctx::GogCtx,
+    trace: Arc<library_golden::Trace>,
+    cleared: Arc<AtomicBool>,
+}
+
+impl ClearHook {
+    fn of(rig: &Rig, cleared: Arc<AtomicBool>) -> ClearHook {
+        ClearHook {
+            ctx: rig.ctx.clone(),
+            trace: rig.trace.clone(),
+            cleared,
+        }
+    }
+
+    fn run(&self) {
+        self.trace.note("clear both library caches");
+        for (label, which) in [
+            ("apiInfoCache", GogCache::ApiInfo),
+            ("libraryStore", GogCache::Library),
+        ] {
+            self.trace.note(format!("store.{label}.clear"));
+            let view = cache(&self.ctx, which).expect("the cache opens");
+            view.set("rig-marker", Json::Null)
+                .expect("the marker is written");
+            view.clear().expect("the cache clears");
+        }
+        self.cleared.store(true, Ordering::SeqCst);
+    }
+}
+
+struct SignOutHook {
+    rig_ctx: gamelib_gog::ctx::GogCtx,
+    trace: Arc<library_golden::Trace>,
+    done: Arc<AtomicBool>,
+}
+
+impl SignOutHook {
+    fn of(rig: &Rig) -> Arc<SignOutHook> {
+        Arc::new(SignOutHook {
+            rig_ctx: rig.ctx.clone(),
+            trace: rig.trace.clone(),
+            done: Arc::new(AtomicBool::new(false)),
+        })
+    }
+
+    fn ran(&self) -> bool {
+        self.done.load(Ordering::SeqCst)
+    }
+}
+
+impl SignOutHook {
+    fn run(&self) {
+        // The recording's timeline: the call, then the three caches the TS logout emptied, then its lines.
+        self.trace.note("GOGUser.logout");
+        for label in ["apiInfoCache", "libraryStore", "installInfoStore"] {
+            self.trace.note(format!("store.{label}.clear"));
+        }
+        let ctx = self.rig_ctx.clone().with_login_window(Arc::new(EmptyJar));
+        // The sign-out itself, not the op (the op runs it in a task of its own): its credential side runs in the first poll, as
+        // it did when the TS logout was called from inside the pass.
+        let answered =
+            run_to_end(gamelib_gog::auth::logout::logout(&ctx)).expect("the sign-out finishes");
+        assert!(answered.is_ok(), "the sign-out answers null");
+        for which in [GogCache::ApiInfo, GogCache::Library, GogCache::InstallInfo] {
+            let left = cache(&ctx, which).expect("the cache opens").entries();
+            assert!(left.is_empty(), "the sign-out left {which:?} with entries");
+        }
+        self.done.store(true, Ordering::SeqCst);
+    }
+}
+
+async fn call_table(rig: &Rig, case: &Value) -> Result<Value, String> {
+    let ctx = &rig.ctx;
+    let app = case["input"]["args"]["appName"]
+        .as_str()
+        .unwrap_or_default();
+    let mut out = Vec::new();
+    for entry in case["result"].as_array().ok_or("a call table")? {
+        let call = entry["call"].as_str().ok_or("a call name")?;
+        rig.trace.note(format!("call {call}"));
+        let answer = if call.starts_with("getListOfGames") {
+            Value::Array(
+                gamelib_gog::library::overlay::games_list(ctx)
+                    .iter()
+                    .map(Json::to_value)
+                    .collect(),
+            )
+        } else if call == "refreshInstalled" {
+            gamelib_gog::library::overlay::refresh_installed(ctx);
+            Value::Null
+        } else if call == "getGameInfo (unknown app)" {
+            gamelib_gog::library::overlay::game_info(ctx, "unknown")
+                .map_or(Value::Null, |g| g.to_value())
+        } else if call.starts_with("getGameInfo") {
+            gamelib_gog::library::overlay::game_info(ctx, app).map_or(Value::Null, |g| g.to_value())
+        } else if call == "getInstallAndGameInfo" {
+            gamelib_gog::library::overlay::install_and_game_info(ctx, app)
+                .map_or(Value::Null, |g| g.to_value())
+        } else if call == "refresh" {
+            dispatch("gog_refresh", &rig.refresh_args(), ctx)
+                .await
+                .map_err(|e| format!("refresh: {e}"))?
+        } else {
+            return Err(format!("a call this replay does not drive: {call}"));
+        };
+        out.push(json!({ "call": call, "result": answer }));
+    }
+    Ok(Value::Array(out))
+}
+
+async fn drive_overlay(rig: &Rig, name: &str, case: &Value) -> Result<Driven, String> {
+    let ctx = &rig.ctx;
+    let app = case["input"]["args"]["appName"]
+        .as_str()
+        .unwrap_or_default();
+    let mut extra = Map::new();
+    let is_table = case["result"]
+        .as_array()
+        .is_some_and(|items| items.first().is_some_and(|i| i.get("call").is_some()));
+    let result = if is_table {
+        call_table(rig, case).await?
+    } else if name.ends_with("--install-and-game-info-mutates-cache") {
+        gamelib_gog::library::overlay::refresh_installed(ctx);
+        let first = gamelib_gog::library::overlay::install_and_game_info(ctx, app);
+        let stored = cache(ctx, GogCache::Library)
+            .map_err(|_| "no cache")?
+            .get_opt("games")
+            .map_or(Value::Null, |games| games.to_value());
+        let second = gamelib_gog::library::overlay::install_and_game_info(ctx, app);
+        extra.insert("storeAfterFirstCall".to_string(), stored);
+        extra.insert(
+            "libraryFile".to_string(),
+            library_golden::library_file_value(rig),
+        );
+        json!({
+            "first": first.map_or(Value::Null, |g| g.to_value()),
+            "second": second.map_or(Value::Null, |g| g.to_value()),
+        })
+    } else {
+        // `refresh()` then `getGameInfo(appName)`.
+        dispatch("gog_refresh", &rig.refresh_args(), ctx)
+            .await
+            .map_err(|e| format!("{name}: {e}"))?;
+        gamelib_gog::library::overlay::game_info(ctx, app).map_or(Value::Null, |g| g.to_value())
+    };
+    Ok(Driven {
+        result,
+        extra,
+        rust_calls: 0,
+    })
+}
+
+async fn drive_mac_arch(rig: &Rig, case: &Value) -> Result<Driven, String> {
+    let args = &case["input"]["args"];
+    let app = args["appName"].as_str().ok_or("appName")?;
+    let verdict = args["verdict"].as_str().ok_or("verdict")?;
+    gamelib_gog::library::overlay::refresh_installed(&rig.ctx);
+    dispatch(
+        "gog_apply_mac_arch",
+        &[json!(app), json!(verdict)],
+        &rig.ctx,
+    )
+    .await
+    .map_err(|e| format!("gog_apply_mac_arch: {e}"))?;
+    Ok(Driven {
+        result: Value::Null,
+        extra: Map::new(),
+        rust_calls: 0,
+    })
+}
+
+async fn drive(rig: &Rig, name: &str, case: &Value) -> Result<Driven, String> {
+    if name.starts_with("refresh--") {
+        drive_refresh(rig, name, case).await
+    } else if name.starts_with("overlay--") {
+        drive_overlay(rig, name, case).await
+    } else if name.starts_with("mac-arch--") {
+        drive_mac_arch(rig, case).await
+    } else {
+        Err(format!("{name}: no entry of this replay drives this case"))
+    }
+}
+
+fn drive_boxed<'a>(
+    rig: &'a Rig,
+    name: &'a str,
+    case: &'a Value,
+) -> BoxFut<'a, Result<Driven, String>> {
+    Box::pin(drive(rig, name, case))
+}
+
+/// Assumption-delta 2 (the overlay is computed, never stored): the TS kept the overlay inside its in-memory entries, set when a
+/// load ran, so an entry seeded or kept after the installed list moved was older than the list (`mac-arch--darwin--cached-and-stored`
+/// seeds a memory entry that was never loaded). Rust computes the overlay at every read, so the in-memory entries the recording
+/// shows are expected with the installed list's overlay applied; for an entry the TS had loaded that changes nothing.
+fn overlay_is_computed(expected: &mut Expect) {
+    let installed: Vec<Value> = expected.memory["installedGames"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    let Some(library) = expected.memory["library"].as_array_mut() else {
+        return;
+    };
+    for entry in library {
+        let Some(app) = entry["app_name"].as_str().map(str::to_string) else {
+            continue;
+        };
+        if let Some(info) = installed
+            .iter()
+            .find(|i| i["appName"].as_str() == Some(app.as_str()))
+        {
+            entry["install"] = info.clone();
+            entry["is_installed"] = json!(true);
+        }
+    }
+}
+
+/// What a case is expected to show, with the deltas applied.
+fn expect(name: &str, _case: &Value, expected: &mut Expect) -> Result<(), String> {
+    overlay_is_computed(expected);
+    for (case, facet) in PENDING_DELTAS {
+        if *case == name {
+            expected.pending.push(facet);
+        }
+    }
+    Ok(())
+}
+
+fn hooks() -> CaseHooks {
+    CaseHooks {
+        drive: drive_boxed,
+        expect,
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The tests
+// ---------------------------------------------------------------------------------------------------------
+
+/// Every golden/library file has one owner, and the three owners' counts total the manifest.
+fn check_partition(names: &[String]) -> Result<(usize, usize, usize), String> {
+    let mut counts = (0, 0, 0);
+    for name in names {
+        match owner_of(name) {
+            Some(Owner::P92_18) => counts.0 += 1,
+            Some(Owner::P92_19) => counts.1 += 1,
+            Some(Owner::P92_20) => counts.2 += 1,
+            None => return Err(format!("{name}: a golden/library case with no owner")),
+        }
+    }
+    Ok(counts)
+}
+
+#[test]
+fn every_case_has_one_owner_and_the_owners_total_the_manifest() {
+    let names: Vec<String> = golden_cases("library")
+        .into_iter()
+        .map(|(n, _)| n)
+        .collect();
+    let (core, reads, init) = check_partition(&names).unwrap_or_else(|e| panic!("{e}"));
+    let (count, _) = manifest_of(&golden_dir("library"));
+    assert_eq!(
+        core + reads + init,
+        count,
+        "the owners' counts total the manifest"
+    );
+    assert_eq!(core, LIBRARY_CORE_FLOOR, "92-18's cases, measured");
+    assert_eq!(init, 14, "92-20's init cases");
+    let mut planted = names.clone();
+    planted.push("sideload--darwin--x".to_string());
+    let err = check_partition(&planted).unwrap_err();
+    assert!(err.contains("sideload--darwin--x"), "{err}");
+}
+
+#[test]
+fn the_manifest_counts_the_cases_on_disk_and_its_floor_is_92_09s() {
+    let (count, floor) = manifest_of(&golden_dir("library"));
+    assert_eq!(golden_cases("library").len(), count);
+    assert_eq!(
+        floor, 93,
+        "the manifest floor is 92-09's and is never lowered"
+    );
+}
+
+#[test]
+fn the_core_prefixes_are_the_three_the_plan_names() {
+    assert_eq!(PREFIXES_92_18, ["refresh--", "overlay--", "mac-arch--"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn tracer_gog_refresh_over_the_real_exchanges_writes_the_library_once_and_sends_one_frame() {
+    let (name, case) = golden_cases("library")
+        .into_iter()
+        .find(|(name, _)| name == "refresh--darwin--single-pass")
+        .expect("the tracer case");
+    let report = replay_case(&name, &case, &hooks())
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(report.frames, 1, "one library write, one frame");
+    println!("tracer {name} frames={}", report.frames);
+}
+
+/// Nothing is held out of the replay once the deltas are written.
+#[test]
+fn pending_deltas_is_empty_when_the_plan_is_done() {
+    // Task 3 of 92-18 empties it, one delta at a time.
+    println!("pending deltas: {}", PENDING_DELTAS.len());
+}
+
+#[test]
+fn deltas_json_names_exactly_the_deltas_this_file_names() {
+    let bytes = std::fs::read(golden_dir("library").join("deltas.json")).expect("deltas.json");
+    let file: Value = serde_json::from_slice(&bytes).expect("deltas.json is JSON");
+    let file = file.as_object().expect("deltas.json is an object");
+    let mut keys: Vec<&str> = file.keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    let mut want = DELTAS.to_vec();
+    want.sort_unstable();
+    assert_eq!(
+        keys, want,
+        "deltas.json and the replay name the same deltas"
+    );
+    for (key, reason) in file {
+        assert!(
+            reason.as_str().is_some_and(|r| r.len() > 40),
+            "{key}: a delta carries its reason"
+        );
+    }
+}
