@@ -2,9 +2,9 @@
 //! `GOGGame.install` and `GOGGame.update`, D-13, D-15), through `gamelib_gog::game::{install, update}` over the rig in
 //! `install_golden/mod.rs`.
 //!
-//! **The partition.** 92-16 replays `setup--` and `redist--` (`golden_setup.rs`), this plan `install--` and `update--`, 92-23
-//! the rest (it adds its `PREFIXES_92_23` replay to this file and reuses the rig); a case with another prefix fails naming it,
-//! so a case cannot fall between the plans.
+//! **The partition.** 92-16 replays `setup--` and `redist--` (`golden_setup.rs`), 92-21 `install--` and `update--`, 92-23 the rest
+//! (`repair--`, `import--`, `move--`, `uninstall--`: the lifecycle replay at the end of this file, over the same rig); a case with
+//! another prefix fails naming it, so a case cannot fall between the plans.
 //!
 //! **What a case compares**, each against the recording and named in the failure: the answer (`result.returned`); every gogdl
 //! call (the decoded command, so the order of its words is the builder's alone, the runner, the environment, the sanitizer, the
@@ -37,20 +37,27 @@ mod argv_decode;
 mod install_golden;
 mod parser_deltas;
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use gamelib_gog::command::GogdlCommand;
+use gamelib_gog::game::import::import_game;
 use gamelib_gog::game::install::install;
+use gamelib_gog::game::move_install::move_install;
+use gamelib_gog::game::repair::repair;
+use gamelib_gog::game::uninstall::{uninstall, RemovalInputs};
 use gamelib_gog::game::update::update;
 use gamelib_gog::game::{InstallArgs, Status, UpdateOverwrites};
 use gamelib_gog::parse::progress::{Action, ProgressState, ResumeBaselines};
 use gamelib_gog::stores::{store, GogStore};
 use gamelib_gog::testing::{assert_floor, golden_cases_in, golden_dir};
-use gamelib_launch::runner::call_runner::RunnerCallArgs;
+use gamelib_launch::move_install::scripted::MoveCall;
+use gamelib_launch::move_install::scrub_paths;
+use gamelib_launch::runner::call_runner::{join_path, RunnerCallArgs};
 use gamelib_launch::runner::sanitize::LogSanitizer;
 use install_golden::{
-    build_world, english, owner_of, replies_of, Owner, World, ACCESS_SENTINEL, BRANCH_SENTINEL,
-    REFRESH_SENTINEL,
+    build_world, english, layout_of, owner_of, replies_of, set_mode, Owner, Roots, World,
+    ACCESS_SENTINEL, BRANCH_SENTINEL, MAC_FOLDER, REFRESH_SENTINEL,
 };
 use serde_json::{json, Map, Value};
 
@@ -847,6 +854,7 @@ fn golden_install_partition_names_every_file() {
         "the owners together are the manifest's count"
     );
     assert_eq!(counts[1], INSTALL_FAMILY_FLOOR);
+    assert_eq!(counts[2], LIFECYCLE_FLOOR);
 }
 
 /// `deltas.json` holds the keys this file names (and the keys of the other plans' replays), each with a reason.
@@ -855,7 +863,7 @@ fn golden_install_deltas_json_names_the_replay_differences() {
     let bytes = std::fs::read(golden_dir("install").join("deltas.json")).expect("deltas.json");
     let file: Value = serde_json::from_slice(&bytes).expect("deltas.json is JSON");
     let file = file.as_object().expect("deltas.json is an object");
-    for (key, _) in DELTAS {
+    for (key, _) in DELTAS.iter().chain(LIFECYCLE_DELTAS) {
         let reason = file
             .get(*key)
             .and_then(Value::as_str)
@@ -1087,4 +1095,941 @@ async fn an_install_with_no_language_asks_for_en_us() {
         .get("installed");
     let record = installed.unwrap().to_value();
     assert_eq!(record[0]["language"], json!("en-US"));
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The lifecycle family (92-23): repair, import, move and uninstall
+// ---------------------------------------------------------------------------------------------------------
+//
+// The same rig, the other four prefixes. A case runs its entry through `gamelib_gog::game::{repair, import, move_install,
+// uninstall}` over the scripted runner, the scripted ports and the [`install_golden::LifecycleMover`], and compares what the
+// recording holds: the answer, the gogdl calls, the renderer's frames, the `Gog` and `Backend` log lines, `installed.json`, the
+// files, the safety requests, the mover's calls, the Wine calls, the elevated launches, the notices and the ordered timeline.
+//
+// What the recording holds that Rust does not do (the keys of `deltas.json`, [`LIFECYCLE_DELTAS`]):
+// - `gog-lifecycle-post-steps-run-in-ts`: `removeShortcuts`, `removeNonSteamGame`, `addShortcuts` and the redistributables
+//   queue calls are TS-owned (Decision 5): their timeline markers are dropped, and the queue element the TS pushed is what the
+//   import answers as `redistQueue`.
+// - `gog-move-old-folder-delete-through-safety`: each `rm -rf` of the old folder is the safety check and removal of one request;
+//   a robocopy move copies (`/E`, no `/MOVE`, no `/MIR`) and removes the old folder through the same guard after an exit
+//   below 8; and the Windows destination is built with Windows separators.
+// - `gog-move-logs-name-no-path`: a move's log lines name `<path>` where the TS named a folder.
+// - `gog-import-failures-carry-no-runtime-text`: no V8 or HTTP library text in a log line or an answer.
+
+/// What the lifecycle replay compares, measured: the five repair, six import, eight move and thirteen uninstall cases.
+const LIFECYCLE_FLOOR: usize = 32;
+
+/// The delta keys of `golden/install/deltas.json` the lifecycle replay holds, with the cases each names.
+const LIFECYCLE_DELTAS: &[(&str, &[&str])] = &[
+    (
+        "gog-lifecycle-post-steps-run-in-ts",
+        &[
+            "import--darwin--scratch-copy",
+            "uninstall--darwin--capture-title-layout",
+            "uninstall--darwin--keep-saves-around",
+            "uninstall--darwin--keep-saves-root",
+            "uninstall--darwin--keep-saves-template",
+            "uninstall--darwin--unins000-remove-prefix",
+            "uninstall--darwin--unins000-wine",
+            "uninstall--win32--declined",
+            "uninstall--win32--notice-fails",
+            "uninstall--win32--unins000-elevated",
+        ],
+    ),
+    (
+        "gog-move-old-folder-delete-through-safety",
+        &[
+            "move--darwin--gnu-rsync",
+            "move--darwin--openrsync",
+            "move--win32--robocopy",
+            "move--win32--robocopy-exit-0",
+        ],
+    ),
+    (
+        "gog-move-logs-name-no-path",
+        &[
+            "move--darwin--gnu-rsync",
+            "move--darwin--mv-fails",
+            "move--darwin--no-rsync",
+            "move--darwin--openrsync",
+            "move--darwin--probe-times-out",
+            "move--darwin--rsync-partial-transfer",
+            "move--win32--robocopy",
+            "move--win32--robocopy-exit-0",
+        ],
+    ),
+    (
+        "gog-import-failures-carry-no-runtime-text",
+        &["import--darwin--scratch-copy", "import--darwin--unparsable"],
+    ),
+];
+
+/// The markers of the timeline that the TS caller owns after a lifecycle op.
+const TS_POST_STEPS: &[&str] = &[
+    "shortcuts.removeShortcuts",
+    "shortcuts.removeNonSteamGame",
+    "game.addShortcuts",
+    "queue getQueueInformation",
+    "queue addToQueue",
+];
+
+/// The non-floor protected roots the oracle's `protectedRootsFor` recorded (the other four are the home floor).
+const PROTECTED_GIVEN: [&str; 6] = [
+    "<HOME>",
+    "<HOME>/.config/GameLib",
+    "<HOME>/Games/GameLib",
+    "<HOME>/Games/GameLib/Prefixes",
+    "<HOME>/Games/GameLib/Prefixes/default",
+    "<HOME>/Games/GameLib/Prefixes/shared",
+];
+
+fn names_case(key: &str, case: &str) -> bool {
+    LIFECYCLE_DELTAS
+        .iter()
+        .any(|(k, cases)| *k == key && cases.contains(&case))
+}
+
+/// The removal arguments of a case: an empty census that was read, and the oracle's protected roots.
+fn removal_of(world: &World) -> RemovalInputs {
+    RemovalInputs {
+        known_installs: Some(Vec::new()),
+        protected_roots: PROTECTED_GIVEN
+            .iter()
+            .map(|root| world.roots.expand(root))
+            .collect(),
+        known_titles: BTreeMap::new(),
+    }
+}
+
+/// Runs the case's entry over the world.
+async fn drive_lifecycle(world: &World, name: &str, case: &Value) -> Result<Value, String> {
+    let ports = world.ports();
+    let host = world.host();
+    let removal = removal_of(world);
+    let input = &case["input"];
+    let path_of = |key: &str| world.roots.expand(input[key].as_str().unwrap_or_default());
+    match case["entry"].as_str() {
+        Some("GOGGame.uninstall") => {
+            let remove_prefix = input["shouldRemovePrefix"].as_bool().unwrap_or(false);
+            uninstall(
+                &world.ctx,
+                world.app,
+                remove_prefix,
+                &removal,
+                &*world.mover,
+                &ports,
+            )
+            .await
+        }
+        Some("GOGGame.repair") => repair(&world.ctx, &host, world.app).await,
+        Some("GOGGame.importGame") => {
+            import_game(&world.ctx, &host, world.app, &path_of("folderPath")).await
+        }
+        Some("GOGGame.moveInstall") => {
+            let new_path = path_of("newInstallPath");
+            move_install(
+                &world.ctx,
+                world.app,
+                &new_path,
+                &removal,
+                &*world.mover,
+                &ports,
+            )
+            .await
+            .map(|status| status.to_value())
+        }
+        other => Err(format!("{name}: an entry of {other:?}")),
+    }
+}
+
+/// One walk of a folder as the oracle listed it: files with their sizes, a folder that cannot be listed as a leaf of `bytes:
+/// "unreadable"`.
+fn lifecycle_listing(root: &Path) -> Vec<Value> {
+    fn walk(root: &Path, dir: &Path, out: &mut Vec<Value>) {
+        let Ok(read) = std::fs::read_dir(dir) else {
+            let relative = dir.strip_prefix(root).unwrap().to_string_lossy();
+            out.push(json!({ "path": relative.replace('\\', "/"), "bytes": "unreadable" }));
+            return;
+        };
+        let mut names: Vec<String> = read
+            .filter_map(Result::ok)
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        for name in names {
+            let full = dir.join(&name);
+            let meta = std::fs::metadata(&full).unwrap();
+            if meta.is_dir() {
+                walk(root, &full, out);
+            } else {
+                let relative = full.strip_prefix(root).unwrap().to_string_lossy();
+                out.push(json!({ "path": relative.replace('\\', "/"), "bytes": meta.len() }));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    if root.exists() {
+        walk(root, root, &mut out);
+    }
+    out
+}
+
+/// The moved folder's names as the replay compares them: the recorded POSIX destination and its Windows form (the TS ran its
+/// win32 cases with POSIX paths on the oracle's host; Rust builds the destination of a Windows move with Windows separators).
+struct Destination {
+    recorded: String,
+    built: String,
+    /// The same two as the real paths of the case's profile.
+    recorded_real: String,
+    built_real: String,
+}
+
+fn destination_of(name: &str, case: &Value, roots: &Roots) -> Option<Destination> {
+    if !name.starts_with("move--") {
+        return None;
+    }
+    let base = case["input"]["newInstallPath"].as_str()?;
+    let recorded = format!("{base}/{MAC_FOLDER}");
+    let built = if name.starts_with("move--win32--") {
+        join_path(true, base, MAC_FOLDER)
+    } else {
+        recorded.clone()
+    };
+    let recorded_real = roots.expand(&recorded);
+    let built_real = if name.starts_with("move--win32--") {
+        join_path(true, &roots.expand(base), MAC_FOLDER)
+    } else {
+        recorded_real.clone()
+    };
+    Some(Destination {
+        recorded,
+        built,
+        recorded_real,
+        built_real,
+    })
+}
+
+/// A recorded text with the moved folder in its Windows form.
+fn built_text(destination: &Option<Destination>, text: &str) -> String {
+    match destination {
+        Some(d) => text.replace(&d.recorded, &d.built),
+        None => text.to_string(),
+    }
+}
+
+fn built_value(destination: &Option<Destination>, value: &Value) -> Value {
+    match value {
+        Value::String(text) => Value::String(built_text(destination, text)),
+        Value::Array(items) => {
+            Value::Array(items.iter().map(|v| built_value(destination, v)).collect())
+        }
+        Value::Object(map) => Value::Object(
+            map.iter()
+                .map(|(k, v)| (k.clone(), built_value(destination, v)))
+                .collect(),
+        ),
+        other => other.clone(),
+    }
+}
+
+/// Whether the case's robocopy exited below 8 (a copy that worked).
+fn robocopy_worked(case: &Value) -> bool {
+    case["spawns"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|s| s["command"] == "robocopy")
+        .and_then(|s| s["code"].as_i64())
+        .is_some_and(|code| (0..8).contains(&code))
+}
+
+/// The safety request Rust asks about the old folder after a move that worked: one `game-install` target, no known install
+/// (the census was empty and the title's own entry is not a sibling), the oracle's roots, the destination and the folder the
+/// user chose.
+fn move_request(case: &Value, destination: &Destination) -> Value {
+    let old = case["installed"]["before"][0]["install_path"].clone();
+    let mut roots: Vec<Value> = PROTECTED_GIVEN.iter().map(|r| json!(r)).collect();
+    for name in ["Desktop", "Documents", "Downloads", "Applications"] {
+        roots.push(json!(format!("<HOME>/{name}")));
+    }
+    roots.push(json!(destination.built));
+    roots.push(case["input"]["newInstallPath"].clone());
+    json!({
+        "targets": [{ "id": "1313144493", "path": old, "kind": "game-install" }],
+        "knownInstalls": [],
+        "selfKey": "gog:1313144493",
+        "protectedRoots": roots,
+    })
+}
+
+/// The safety calls the replay expects: a recording's own for an uninstall, and for a move the check and the removal of the old
+/// folder where the TS ran `rm -rf` (or robocopy's `/MOVE`).
+fn expected_safety(case: &Value, destination: &Option<Destination>) -> Vec<Value> {
+    if let Some(destination) = destination {
+        let removes = case["spawns"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|s| s["command"] == "rm")
+            || robocopy_worked(case);
+        if !removes {
+            return Vec::new();
+        }
+        let request = move_request(case, destination);
+        return vec![
+            json!(["safety_check_removal", request]),
+            json!(["safety_remove_tree", request]),
+        ];
+    }
+    case["rust"].as_array().cloned().unwrap_or_default()
+}
+
+/// The mover's probe and spawn calls the replay expects, from the recording's: the rsync probe, each rsync, mv or robocopy run
+/// (robocopy copies with `/E`: no `/MOVE`, `/MIR` is `/E`), in the destination's built form.
+fn expected_mover_calls(
+    roots: &Roots,
+    case: &Value,
+    destination: &Option<Destination>,
+) -> Vec<MoveCall> {
+    let words = |value: &Value| -> Vec<String> {
+        value
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|w| {
+                let text = roots.expand(w.as_str().unwrap_or_default());
+                match destination {
+                    Some(d) => text.replace(&d.recorded_real, &d.built_real),
+                    None => text,
+                }
+            })
+            .collect()
+    };
+    let mut calls = Vec::new();
+    for run in case["processRuns"].as_array().into_iter().flatten() {
+        calls.push(MoveCall::Probe {
+            command: run["command"].as_str().unwrap_or_default().to_string(),
+            args: words(&run["args"]),
+            timeout_ms: u128::from(run["options"]["timeoutMs"].as_u64().unwrap_or(0)),
+        });
+    }
+    for spawn in case["spawns"].as_array().into_iter().flatten() {
+        let command = spawn["command"].as_str().unwrap_or_default();
+        if ["powershell", "rm"].contains(&command) {
+            continue;
+        }
+        let mut args = words(&spawn["args"]);
+        if command == "robocopy" {
+            args = args
+                .into_iter()
+                .filter(|a| a != "/MOVE")
+                .map(|a| if a == "/MIR" { "/E".to_string() } else { a })
+                .collect();
+        }
+        calls.push(MoveCall::Spawn {
+            command: command.to_string(),
+            args,
+        });
+    }
+    calls
+}
+
+/// The timeline the replay expects: the recording's with the TS-owned markers and the store `set` markers dropped, a
+/// notification's or a dialog's key as the English it says, and each `rm -rf` the safety check and removal that replace it (a
+/// robocopy that worked is followed by the same two).
+fn lifecycle_timeline(
+    name: &str,
+    case: &Value,
+    title: &str,
+    headless: bool,
+    destination: &Option<Destination>,
+) -> Vec<Value> {
+    let safety = [
+        json!("rust safety_check_removal"),
+        json!("rust safety_remove_tree"),
+    ];
+    let mut out: Vec<Value> = Vec::new();
+    for event in case["timeline"].as_array().into_iter().flatten() {
+        let Some(text) = event.as_str() else { continue };
+        if TS_POST_STEPS.contains(&text) || text.starts_with("store.installedGamesStore.set") {
+            continue;
+        }
+        if headless && text.starts_with("notification ") {
+            continue;
+        }
+        match text {
+            "spawnAsync rm" => out.extend(safety.clone()),
+            "spawnAsync robocopy" => {
+                out.push(event.clone());
+                if robocopy_worked(case) && destination.is_some() {
+                    out.extend(safety.clone());
+                }
+            }
+            _ => out.push(match text.split_once(' ') {
+                Some((kind @ ("notification" | "dialog"), key)) => {
+                    json!(format!("{kind} {}", english(key, title)))
+                }
+                _ => event.clone(),
+            }),
+        }
+    }
+    let _ = name;
+    out
+}
+
+/// A log line's text up to the cause the oracle's HTTP library wrote (`gog-import-failures-carry-no-runtime-text`).
+fn lifecycle_log_text(text: &str) -> String {
+    if text.starts_with("Unable to get data of ") {
+        return text.split(": ").next().unwrap_or(text).to_string();
+    }
+    text.to_string()
+}
+
+/// The `Gog` and `Backend` log lines the replay expects, as `[level, prefix, text]`: a move's lines name `<path>`
+/// (`gog-move-logs-name-no-path`), a robocopy exit of 0 logs the finish where the TS logged an error, an import that could not
+/// parse says so without V8's text, and every other line is the recording's.
+fn expected_lifecycle_logs(
+    name: &str,
+    case: &Value,
+    destination: &Option<Destination>,
+) -> Vec<Value> {
+    let title = case["logs"][0]["text"]
+        .as_str()
+        .and_then(|t| t.strip_prefix("Moving "))
+        .and_then(|t| t.rsplit_once(" to "))
+        .map(|(title, _)| title.to_string());
+    let mut out = Vec::new();
+    for line in case["logs"].as_array().into_iter().flatten() {
+        let prefix = line["prefix"].as_str().unwrap_or_default();
+        if !["Gog", "Backend"].contains(&prefix) {
+            continue;
+        }
+        let mut level = line["level"].as_str().unwrap_or_default().to_string();
+        let mut text = built_text(destination, line["text"].as_str().unwrap_or_default());
+        // The mover's lines name `<path>`; the setup's own line after it names the folder as it runs (not this key's).
+        if let (Some(d), false) = (destination, text.starts_with("Running elevated ")) {
+            let old = case["installed"]["before"][0]["install_path"]
+                .as_str()
+                .unwrap_or_default();
+            let new_base = case["input"]["newInstallPath"].as_str().unwrap_or_default();
+            let origin = format!("{old}/");
+            text = scrub_paths(
+                &text,
+                &[
+                    origin.as_str(),
+                    old,
+                    d.built.as_str(),
+                    d.recorded.as_str(),
+                    new_base,
+                ],
+            );
+            // Robocopy's exit 0: the TS read it as the failure arm.
+            if text == "Error: " && prefix == "Backend" {
+                level = "info".to_string();
+                text = format!("Finished Moving {}", title.clone().unwrap_or_default());
+            }
+        }
+        if name == "import--darwin--unparsable"
+            && text.contains("could not parse gogdl import output: ")
+        {
+            text = text
+                .split("could not parse gogdl import output: ")
+                .next()
+                .map(|head| format!("{head}could not parse gogdl import output"))
+                .unwrap_or(text);
+        }
+        out.push(json!([level, prefix, lifecycle_log_text(&text)]));
+    }
+    out
+}
+
+/// The answer the replay expects: the recording's, with an import that could not parse saying so without V8's text.
+fn expected_returned(name: &str, case: &Value) -> Value {
+    let mut returned = case["result"]["returned"].clone();
+    if name == "import--darwin--unparsable" {
+        returned["error"] =
+            json!("Failed to import 1313144493: could not parse gogdl import output");
+    }
+    returned
+}
+
+/// What the case's `queue` records the TS pushed: the element of its `addToQueue`, if any.
+fn recorded_redist_element(case: &Value) -> Option<Value> {
+    case["queue"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|call| call["call"] == "addToQueue")
+        .map(|call| call["element"].clone())
+}
+
+/// One lifecycle case.
+async fn replay_lifecycle_case(name: &str, golden: &Value) -> Result<(), String> {
+    let world = build_world(name, golden)?;
+    let unreadable = golden["input"]["unreadable"]
+        .as_str()
+        .map(|folder| world.games_root().join(MAC_FOLDER).join(folder));
+    let outcome = lifecycle_compare(name, golden, &world).await;
+    // The folder the case made unreadable is made readable again, so the profile can be removed.
+    if let Some(folder) = unreadable {
+        set_mode(&folder, 0o755);
+    }
+    outcome
+}
+
+async fn lifecycle_compare(name: &str, case: &Value, world: &World) -> Result<(), String> {
+    let roots = &world.roots;
+    let destination = destination_of(name, case, roots);
+    let headless = case["input"]["noticeThrows"].as_bool().unwrap_or(false);
+    let driven = drive_lifecycle(world, name, case).await;
+
+    // The answer.
+    match (&driven, case["threw"].is_null()) {
+        (Err(_), false) => {}
+        (Err(text), true) => return Err(format!("{name}: result: the op rejected with {text}")),
+        (Ok(got), false) => return Err(format!("{name}: result: answered {got}, the TS threw")),
+        (Ok(got), true) => {
+            let mut got = got.clone();
+            let mut redist = None;
+            if let Some(object) = got.as_object_mut() {
+                redist = object.remove("redistQueue");
+                if object.contains_key("fullCommand") {
+                    object.insert("fullCommand".to_string(), json!("<REDACTED_BY_RUST>"));
+                }
+            }
+            same(
+                name,
+                "result",
+                roots.normalise_value(&got),
+                expected_returned(name, case),
+            )?;
+            // The queue element the TS pushed (a TS-owned step) is what the import answers as `redistQueue`.
+            same(
+                name,
+                "redistQueue",
+                redist.map_or(Value::Null, |element| roots.normalise_value(&element)),
+                recorded_redist_element(case).unwrap_or(Value::Null),
+            )?;
+        }
+    }
+
+    // The gogdl calls.
+    let calls = world.runner.calls.lock().unwrap().clone();
+    let recorded_calls = case["runnerCalls"].as_array().ok_or("runnerCalls")?;
+    same(
+        name,
+        "runnerCalls (count)",
+        json!(calls.len()),
+        json!(recorded_calls.len()),
+    )?;
+    for (at, (call, recorded)) in calls.iter().zip(recorded_calls).enumerate() {
+        check_call(name, at, call, recorded, world)?;
+    }
+
+    // The renderer's frames.
+    let frames = world.recorder.frames.lock().unwrap().clone();
+    let merged = |channel: &str, args: &[Value]| {
+        let mut frame = args[0].as_object().cloned().unwrap_or_default();
+        frame.insert("channel".to_string(), json!(channel));
+        Value::Object(frame)
+    };
+    let got_status: Vec<Value> = frames
+        .iter()
+        .filter(|(channel, _)| channel == "progressUpdate" || channel == "gameStatusUpdate")
+        .map(|(channel, args)| merged(channel, args))
+        .collect();
+    same(
+        name,
+        "statusUpdates",
+        Value::Array(got_status),
+        case["statusUpdates"].clone(),
+    )?;
+    let got_bus: Vec<Value> = frames
+        .iter()
+        .filter(|(channel, _)| channel != "progressUpdate" && channel != "gameStatusUpdate")
+        .map(|(channel, args)| json!({ "channel": channel, "args": roots.normalise_value(&Value::Array(args.clone())) }))
+        .collect();
+    same(name, "bus", Value::Array(got_bus), case["bus"].clone())?;
+
+    // The log lines, in order: the `Gog` and `Backend` prefixes (what the recording holds with another prefix is another module's).
+    let got_logs: Vec<Value> = world
+        .recorder
+        .lines
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(_, prefix, _)| prefix == "Gog" || prefix == "Backend")
+        .map(|(level, prefix, text)| {
+            json!([level, prefix, lifecycle_log_text(&roots.normalise(text))])
+        })
+        .collect();
+    same(
+        name,
+        "logs",
+        Value::Array(got_logs),
+        Value::Array(expected_lifecycle_logs(name, case, &destination)),
+    )?;
+
+    // The installed store after.
+    let installed = match store(&world.ctx, GogStore::Installed)
+        .ok()
+        .and_then(|s| s.get("installed"))
+    {
+        Some(list) => roots.normalise_value(&list.to_value()),
+        None => json!([]),
+    };
+    same(
+        name,
+        "installed.after",
+        installed,
+        built_value(&destination, &case["installed"]["after"]),
+    )?;
+
+    // The files: where the TS ran `rm -rf` (a scripted spawn that deleted nothing) or robocopy's `/MOVE` the guard now removes the
+    // old folder for real, and its files are gone.
+    let mut want_files = case["disk"]["install"].clone();
+    if destination.is_some() && !expected_safety(case, &destination).is_empty() {
+        if let Some(files) = want_files.as_array_mut() {
+            files.retain(|file| {
+                !file["path"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .starts_with(&format!("{MAC_FOLDER}/"))
+            });
+        }
+    }
+    same(
+        name,
+        "disk.install",
+        Value::Array(lifecycle_listing(&world.games_root())),
+        want_files,
+    )?;
+    same(
+        name,
+        "disk.gogdlConfig",
+        Value::Array(lifecycle_listing(&world.ctx.paths.gogdl_config_path)),
+        case["disk"]["gogdlConfig"].clone(),
+    )?;
+
+    // The guard: every request it was asked about, with the name of the question.
+    let norm = |value: &Value| without_nulls(roots.normalise_value(value));
+    let got_safety: Vec<Value> = world
+        .mover
+        .safety
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(call, request)| json!([call, norm(request)]))
+        .collect();
+    let want_safety: Vec<Value> = expected_safety(case, &destination)
+        .iter()
+        .map(|call| json!([call[0], norm(&call[1])]).clone())
+        .map(|call| {
+            // A recording's request is `[name, [request]]`; the replay's own is `[name, request]`.
+            match call[1].as_array() {
+                Some(list) if list.len() == 1 => json!([call[0], list[0]]),
+                _ => call,
+            }
+        })
+        .collect();
+    same(
+        name,
+        "safety",
+        Value::Array(got_safety),
+        Value::Array(want_safety),
+    )?;
+
+    // The mover's probe and spawns.
+    same(
+        name,
+        "mover misses",
+        json!(world.mover.misses().len()),
+        json!(0),
+    )?;
+    same(
+        name,
+        "mover unused answers",
+        json!(world.mover.unconsumed()),
+        json!(0),
+    )?;
+    let want_calls = expected_mover_calls(roots, case, &destination);
+    let got_calls = world.mover.process_calls();
+    if got_calls != want_calls {
+        return Err(format!(
+            "{name}: mover calls: got {got_calls:?}, recorded {want_calls:?}"
+        ));
+    }
+
+    // The Wine calls.
+    same(
+        name,
+        "wine",
+        roots.normalise_value(&Value::Array(
+            world.steps.wine_calls.lock().unwrap().clone(),
+        )),
+        case["wine"].clone(),
+    )?;
+
+    // The timeline.
+    let got_timeline: Vec<Value> = world
+        .recorder
+        .timeline
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|e| !e.starts_with("store.installedGamesStore.set"))
+        .map(|e| json!(e))
+        .collect();
+    same(
+        name,
+        "timeline",
+        Value::Array(got_timeline),
+        Value::Array(lifecycle_timeline(
+            name,
+            case,
+            world.title,
+            headless,
+            &destination,
+        )),
+    )?;
+
+    // The elevated launches, the dialogs, the notices and the awaiting-user frames.
+    let want_spawns: Vec<Value> = case["spawns"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|s| s["command"] == "powershell")
+        .map(|s| built_value(&destination, &json!({ "command": s["command"], "args": s["args"], "options": s["options"], "script": s["script"] })))
+        .collect();
+    let got_spawns: Vec<Value> = world
+        .spawn
+        .calls
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(args, cwd)| spawn_value(roots, args, cwd))
+        .collect();
+    same(
+        name,
+        "spawns",
+        Value::Array(got_spawns),
+        Value::Array(want_spawns),
+    )?;
+    let said = |value: &Value| json!(english(value.as_str().unwrap_or_default(), world.title));
+    let got_dialogs: Vec<Value> = world
+        .dialogs
+        .asked
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(title, message, buttons, answer)| {
+            json!({ "title": title, "message": message, "buttons": buttons, "answered": answer })
+        })
+        .collect();
+    let want_dialogs: Vec<Value> = case["dialogs"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|d| {
+            json!({
+                "title": said(&d["title"]),
+                "message": said(&d["message"]),
+                "buttons": d["buttons"].as_array().into_iter().flatten().map(&said).collect::<Vec<_>>(),
+                "answered": d["answered"],
+            })
+        })
+        .collect();
+    same(
+        name,
+        "dialogs",
+        Value::Array(got_dialogs),
+        Value::Array(want_dialogs),
+    )?;
+    let got_notices: Vec<Value> = world
+        .recorder
+        .notices
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(title, body)| json!({ "title": title, "body": body }))
+        .collect();
+    // A notification that threw was never shown: the engine had no UI to show it on.
+    let want_notices: Vec<Value> = case["notifications"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|n| n["throws"] != json!(true))
+        .map(|n| json!({ "title": said(&n["title"]), "body": said(&n["body"]) }))
+        .collect();
+    same(
+        name,
+        "notifications",
+        Value::Array(got_notices),
+        Value::Array(want_notices),
+    )?;
+    let setup_ran = name.starts_with("move--") && !world.spawn.calls.lock().unwrap().is_empty();
+    same(
+        name,
+        "awaiting",
+        json!(world.recorder.awaiting.lock().unwrap().clone()),
+        json!(if setup_ran {
+            vec![true, false]
+        } else {
+            Vec::new()
+        }),
+    )?;
+
+    world
+        .replay
+        .finish()
+        .map_err(|e| format!("{name}: http: {e}"))?;
+    Ok(())
+}
+
+/// Replays every lifecycle case of `dir`; the count compared. Every case runs, so a failure lists all the cases that differ.
+async fn replay_lifecycle_dir(dir: &Path) -> Result<usize, String> {
+    let mut compared = 0;
+    let mut failures = Vec::new();
+    for (name, case) in golden_cases_in(dir) {
+        if owner_of(&name) != Some(Owner::P92_23) {
+            continue;
+        }
+        match replay_lifecycle_case(&name, &case).await {
+            Ok(()) => compared += 1,
+            Err(failure) => failures.push(failure),
+        }
+    }
+    if failures.is_empty() {
+        Ok(compared)
+    } else {
+        Err(failures.join("\n"))
+    }
+}
+
+/// The tracer (D-13): the replayed layout's uninstall through the guard, with every other lifecycle case beside it, at the floor.
+#[tokio::test(start_paused = true)]
+async fn golden_install_replays_every_lifecycle_case_to_the_floor() {
+    let compared = replay_lifecycle_dir(&golden_dir("install"))
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_floor("golden/install lifecycle", compared, LIFECYCLE_FLOOR);
+    assert_eq!(compared, LIFECYCLE_FLOOR, "the floor is the measured count");
+}
+
+/// Every delta of the lifecycle family names cases that exist, and a case a delta names is owned by 92-23.
+#[test]
+fn golden_install_lifecycle_deltas_name_cases_that_exist() {
+    let cases: Vec<String> = golden_cases_in(&golden_dir("install"))
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+    for (key, named) in LIFECYCLE_DELTAS {
+        assert!(!named.is_empty(), "{key}: names no case");
+        for case in *named {
+            assert!(cases.iter().any(|c| c == case), "{key}: no case {case}");
+            assert_eq!(owner_of(case), Some(Owner::P92_23), "{key}: {case}");
+        }
+    }
+    // A case whose timeline holds a TS-owned marker is named by `gog-lifecycle-post-steps-run-in-ts`, and none other is.
+    for (name, case) in golden_cases_in(&golden_dir("install")) {
+        if owner_of(&name) != Some(Owner::P92_23) {
+            continue;
+        }
+        let marked = case["timeline"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .any(|e| TS_POST_STEPS.contains(&e));
+        assert_eq!(
+            marked,
+            names_case("gog-lifecycle-post-steps-run-in-ts", &name),
+            "{name}: the post-steps key and the recording disagree"
+        );
+    }
+}
+
+/// A tempdir copy of a lifecycle case with one recorded field edited fails naming the case and the field.
+#[tokio::test(start_paused = true)]
+async fn golden_install_lifecycle_replay_of_an_edited_copy_fails_naming_the_case_and_the_field() {
+    let source = golden_dir("install");
+    let edits: Vec<EditCase> = vec![
+        (
+            "uninstall--darwin--refused",
+            Box::new(|case| case["result"]["returned"]["stderr"] = json!("another-reason")),
+            "result",
+        ),
+        (
+            "uninstall--darwin--keep-saves-around",
+            Box::new(|case| {
+                case["rust"][1][1][0]["targets"][0]["path"] = json!("<HOME>/elsewhere")
+            }),
+            "safety",
+        ),
+        (
+            "import--darwin--app-id-mismatch",
+            Box::new(|case| case["logs"][0]["text"] = json!("another line")),
+            "logs",
+        ),
+        (
+            "move--darwin--gnu-rsync",
+            Box::new(|case| case["spawns"][0]["args"][0] = json!("--another-flag")),
+            "mover calls",
+        ),
+        (
+            "repair--darwin--capture-title",
+            Box::new(|case| case["runnerCalls"][1]["commandParts"][9] = json!("--path-x")),
+            "runnerCalls",
+        ),
+    ];
+    for (name, edit, facet) in edits {
+        let dir = tempfile::tempdir().unwrap();
+        let mut case: Value =
+            serde_json::from_slice(&std::fs::read(source.join(format!("{name}.json"))).unwrap())
+                .unwrap();
+        edit(&mut case);
+        std::fs::write(
+            dir.path().join(format!("{name}.json")),
+            serde_json::to_vec(&case).unwrap(),
+        )
+        .unwrap();
+        let (_, edited) = golden_cases_in(dir.path())
+            .into_iter()
+            .find(|(n, _)| n == name)
+            .unwrap();
+        let error = replay_lifecycle_case(name, &edited)
+            .await
+            .expect_err("an edited case replays");
+        assert!(error.starts_with(&format!("{name}: {facet}")), "{error}");
+    }
+}
+
+/// The layout case's removal targets and its manifest equal the layout's `before` minus `after`: every file of the layout's
+/// install root went, and the `gogdlConfig` manifest with them.
+#[tokio::test(start_paused = true)]
+async fn the_layout_case_removes_exactly_the_layouts_before_minus_after_set() {
+    let name = "uninstall--darwin--capture-title-layout";
+    let case = golden_cases_in(&golden_dir("install"))
+        .into_iter()
+        .find(|(n, _)| n == name)
+        .unwrap()
+        .1;
+    let world = build_world(name, &case).unwrap();
+    let before = layout_of(&case, "before").unwrap();
+    let after = layout_of(&case, "after").unwrap();
+    assert!(!before.is_empty());
+    let path_of = |file: &Value| {
+        let base = match file["root"].as_str() {
+            Some("install") => world.games_root().join(MAC_FOLDER),
+            _ => world.ctx.paths.gogdl_config_path.clone(),
+        };
+        base.join(file["path"].as_str().unwrap())
+    };
+    assert!(before.iter().all(|f| path_of(f).exists()), "seeded");
+    let answer = drive_lifecycle(&world, name, &case).await.unwrap();
+    assert_eq!(answer, json!({ "stdout": "", "stderr": "" }));
+    for file in &before {
+        let kept = after.iter().any(|a| a == file);
+        assert_eq!(path_of(file).exists(), kept, "{file}");
+    }
 }

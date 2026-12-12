@@ -21,6 +21,7 @@ use std::cmp::Reverse;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use gamelib_core::clock::SystemClock;
 use gamelib_core::emitter::FrontendEmitter;
@@ -44,12 +45,18 @@ use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
 use gamelib_info::http::ReqwestHttp;
 use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_launch::ctx::LaunchCtx;
+use gamelib_launch::move_install::scripted::{MoveCall, ScriptedMover, ScriptedRun};
+use gamelib_launch::move_install::{MoveFuture, MoveSpawner, OnData, RunOutcome, StartFailure};
 use gamelib_launch::prepare::dialogs::LaunchDialogs;
 use gamelib_launch::runner::call_runner::{ExecResult, RunnerCallArgs, RunnerHost};
 use gamelib_launch::runner::spawn_async::SpawnAsyncResult;
 use gamelib_launch::runner::stream::{LaunchLogSink, OutputSink};
 use gamelib_log::format::is_js_space;
 use gamelib_log::{Level, Prefix, TargetBatch};
+use gamelib_safety::remove::{check_removal, remove_tree};
+use gamelib_safety::safe_path::CaseMode;
+use gamelib_safety::tri::Tri;
+use gamelib_safety::wire::{Item, Outcome, Reason, RemoveReply, Reply as SafetyReply, Request};
 use gamelib_store::host::StoreHost;
 use gamelib_store::json::Json;
 use gamelib_wine::ctx::WineCtx;
@@ -100,8 +107,25 @@ pub const BRANCH_SENTINEL: &str = "gamelib-oracle-branch-password";
 pub const ACCESS_SENTINEL: &str = "gamelib-oracle-access-token";
 pub const REFRESH_SENTINEL: &str = "gamelib-oracle-refresh-token";
 
-/// The app a case installs or updates, and its title: the Windows build for the win32 cases and `windows-build`.
+/// The app of the import cases that read a real `gogdl import` transcript, and its title.
+pub const IMPORT_APP: &str = "1769415595";
+pub const IMPORT_TITLE: &str = "Imported Title";
+/// The folder name of the import app's library entry.
+pub const IMPORT_FOLDER: &str = "Balrum.app";
+
+/// The app a case installs or updates, and its title: the Windows build for the win32 cases and `windows-build`. A case of
+/// 92-23 is the capture title's (the win32 ones are the capture title on a Windows platform), except the two imports of a real
+/// transcript, which are Balrum's.
 pub fn app_of(name: &str) -> (&'static str, &'static str) {
+    if owner_of(name) == Some(Owner::P92_23) {
+        return if name.starts_with("import--")
+            && (name.ends_with("scratch-copy") || name.ends_with("empty-folder"))
+        {
+            (IMPORT_APP, IMPORT_TITLE)
+        } else {
+            (APP, TITLE)
+        };
+    }
     if name.contains("--win32--") || name == "install--darwin--windows-build" {
         (WINDOWS_APP, WINDOWS_TITLE)
     } else {
@@ -137,12 +161,18 @@ pub struct Roots {
 
 impl Roots {
     pub fn normalise(&self, text: &str) -> String {
-        let mut pairs = [
-            (self.config.to_string_lossy().into_owned(), "<CONFIG>"),
-            (self.tools.to_string_lossy().into_owned(), "<TOOLS>"),
-            (self.bin.to_string_lossy().into_owned(), "<BIN>"),
-            (self.home.to_string_lossy().into_owned(), "<HOME>"),
-        ];
+        let mut pairs: Vec<(String, &str)> = Vec::new();
+        for (root, placeholder) in [
+            (&self.config, "<CONFIG>"),
+            (&self.tools, "<TOOLS>"),
+            (&self.bin, "<BIN>"),
+            (&self.home, "<HOME>"),
+        ] {
+            let real = root.to_string_lossy().into_owned();
+            // A path the mover or a setup step built with Windows separators names the same folder.
+            pairs.push((real.replace('/', "\\"), placeholder));
+            pairs.push((real, placeholder));
+        }
         pairs.sort_by_key(|(real, _)| Reverse(real.len()));
         let mut out = text.to_string();
         for (real, placeholder) in &pairs {
@@ -503,6 +533,8 @@ pub struct ScriptedSpawn {
     pub recorder: Arc<Recorder>,
     pub codes: Mutex<VecDeque<Value>>,
     pub calls: Mutex<Vec<(Vec<String>, Option<String>)>>,
+    /// What a declined launch printed on stderr (the oracle's was one character, an uninstall's eight).
+    pub declined_stderr: String,
 }
 
 impl ElevatedSpawn for ScriptedSpawn {
@@ -520,7 +552,7 @@ impl ElevatedSpawn for ScriptedSpawn {
                     stderr: if code.as_i64() == Some(0) {
                         String::new()
                     } else {
-                        "x".to_string()
+                        self.declined_stderr.clone()
                     },
                     timed_out: false,
                     aborted: false,
@@ -535,6 +567,12 @@ impl ElevatedSpawn for ScriptedSpawn {
 pub struct ScriptedSteps {
     pub wine: Mutex<Vec<Value>>,
     pub settings: Value,
+    /// A case of 92-23 records its Wine calls as the oracle did (`wine_calls`) and on the timeline.
+    pub lifecycle: bool,
+    pub recorder: Arc<Recorder>,
+    pub wine_calls: Mutex<Vec<Value>>,
+    /// What `winepath -w` answers, in order (then the path itself).
+    pub winepaths: Mutex<VecDeque<String>>,
 }
 
 impl SetupSteps for ScriptedSteps {
@@ -577,7 +615,23 @@ impl SetupSteps for ScriptedSteps {
         path: &'a str,
         _settings: &'a Value,
     ) -> SeamFuture<'a, Result<String, StepFailed>> {
-        Box::pin(async move { Ok(path.to_string()) })
+        Box::pin(async move {
+            if !self.lifecycle {
+                return Ok(path.to_string());
+            }
+            self.recorder.event("wine getWinePath".to_string());
+            let answer = self
+                .winepaths
+                .lock()
+                .unwrap()
+                .pop_front()
+                .unwrap_or_else(|| path.to_string());
+            self.wine_calls
+                .lock()
+                .unwrap()
+                .push(json!({ "call": "getWinePath", "path": path, "answer": answer }));
+            Ok(answer)
+        })
     }
 
     fn run_wine_command<'a>(
@@ -585,6 +639,15 @@ impl SetupSteps for ScriptedSteps {
         command: WineCommand,
     ) -> SeamFuture<'a, Result<(), StepFailed>> {
         Box::pin(async move {
+            if self.lifecycle {
+                self.recorder.event("wine runWineCommand".to_string());
+                self.wine_calls.lock().unwrap().push(json!({
+                    "call": "runWineCommand",
+                    "commandParts": command.command_parts,
+                    "wait": command.wait,
+                    "gameSettingsWine": command.game_settings.get("wineVersion").cloned().unwrap_or(Value::Null),
+                }));
+            }
             self.wine.lock().unwrap().push(json!({
                 "commandParts": command.command_parts,
                 "startFolder": command.start_folder,
@@ -604,6 +667,207 @@ impl PostInstall for NoPostInstall {
 }
 
 // ---------------------------------------------------------------------------------------------------------
+// The mover of the folder ops (92-23)
+// ---------------------------------------------------------------------------------------------------------
+
+/// The safety and process seam of the folder ops. The probe and each spawn are the case's scripted answers (a [`ScriptedMover`]);
+/// a safety check answers the case's scripted refusal, or the real guard's verdict; a removal answers the case's scripted
+/// failure, or really deletes through `gamelib-safety`, so the disk after is the guard's own. A spawn of the move that worked
+/// makes its destination folder (a fake move moves nothing, and the library notes an install folder that is missing).
+pub struct LifecycleMover {
+    recorder: Arc<Recorder>,
+    inner: ScriptedMover,
+    /// `input.safety` `check says no: <reason>`: the install target is refused with this reason.
+    check_no: Option<Reason>,
+    /// `input.safety` `remove answers failed`.
+    remove_failed: bool,
+    /// Every safety call, in order: its wire name and its request.
+    pub safety: Mutex<Vec<(String, Value)>>,
+}
+
+impl LifecycleMover {
+    pub fn new(
+        recorder: Arc<Recorder>,
+        inner: ScriptedMover,
+        input: &Value,
+    ) -> Result<LifecycleMover, String> {
+        let safety = input["safety"].as_str().unwrap_or_default();
+        let check_no = match safety.strip_prefix("check says no: ") {
+            Some(reason) => Some(
+                serde_json::from_value::<Reason>(json!(reason))
+                    .map_err(|e| format!("a reason of {reason:?}: {e}"))?,
+            ),
+            None => None,
+        };
+        Ok(LifecycleMover {
+            recorder,
+            inner,
+            check_no,
+            remove_failed: safety == "remove answers failed",
+            safety: Mutex::new(Vec::new()),
+        })
+    }
+
+    /// The probe and spawn calls the mover made, in order.
+    pub fn process_calls(&self) -> Vec<MoveCall> {
+        self.inner.calls()
+    }
+
+    pub fn misses(&self) -> Vec<MoveCall> {
+        self.inner.misses()
+    }
+
+    pub fn unconsumed(&self) -> usize {
+        self.inner.unconsumed()
+    }
+
+    fn items(request: &Request, verdict_of: impl Fn(&str) -> (Tri, Reason)) -> Vec<Item> {
+        request
+            .targets
+            .iter()
+            .map(|target| {
+                let (verdict, reason) = verdict_of(&target.id);
+                Item {
+                    id: target.id.clone(),
+                    verdict,
+                    reason,
+                    other_key: None,
+                    is_link: false,
+                    absent: false,
+                }
+            })
+            .collect()
+    }
+}
+
+/// The destination folder of a move that worked: the last word of an rsync or mv run, the second of a robocopy run.
+fn destination_of(command: &str, args: &[String]) -> Option<String> {
+    match command {
+        "robocopy" => args.get(1).cloned(),
+        "rsync" | "mv" => args.last().cloned(),
+        _ => None,
+    }
+}
+
+impl MoveSpawner for LifecycleMover {
+    fn probe<'a>(
+        &'a self,
+        command: &'a str,
+        args: &'a [String],
+        timeout: Duration,
+    ) -> MoveFuture<'a, Result<RunOutcome, StartFailure>> {
+        Box::pin(async move {
+            self.recorder
+                .event(format!("process {command} {}", args.join(" ")));
+            self.inner.probe(command, args, timeout).await
+        })
+    }
+
+    fn spawn<'a>(
+        &'a self,
+        command: &'a str,
+        args: &'a [String],
+        on_data: Option<OnData>,
+    ) -> MoveFuture<'a, Result<RunOutcome, StartFailure>> {
+        Box::pin(async move {
+            self.recorder.event(format!("spawnAsync {command}"));
+            let outcome = self.inner.spawn(command, args, on_data).await;
+            let worked = match &outcome {
+                Ok(run) => match command {
+                    "robocopy" => run.code.is_some_and(|code| (0..8).contains(&code)),
+                    _ => run.code == Some(0),
+                },
+                Err(_) => false,
+            };
+            if let (true, Some(destination)) = (worked, destination_of(command, args)) {
+                let _ = std::fs::create_dir_all(destination);
+            }
+            outcome
+        })
+    }
+
+    fn check_removal<'a>(&'a self, request: &'a Request) -> MoveFuture<'a, SafetyReply> {
+        Box::pin(async move {
+            self.recorder.event("rust safety_check_removal".to_string());
+            self.safety.lock().unwrap().push((
+                "safety_check_removal".to_string(),
+                serde_json::to_value(request).unwrap(),
+            ));
+            if let Some(reason) = self.check_no {
+                let items = Self::items(request, |id| {
+                    if id == "install" {
+                        (Tri::No, reason)
+                    } else {
+                        (Tri::Yes, Reason::Ok)
+                    }
+                });
+                return SafetyReply {
+                    overall: Tri::No,
+                    items,
+                };
+            }
+            check_removal(request, CaseMode::Auto)
+        })
+    }
+
+    fn remove_tree<'a>(&'a self, request: &'a Request) -> MoveFuture<'a, RemoveReply> {
+        Box::pin(async move {
+            self.recorder.event("rust safety_remove_tree".to_string());
+            self.safety.lock().unwrap().push((
+                "safety_remove_tree".to_string(),
+                serde_json::to_value(request).unwrap(),
+            ));
+            if self.remove_failed {
+                return RemoveReply {
+                    overall: Tri::Yes,
+                    items: Self::items(request, |_| (Tri::Yes, Reason::Ok)),
+                    outcome: Outcome::Failed,
+                };
+            }
+            remove_tree(request, CaseMode::Auto)
+        })
+    }
+}
+
+/// The probe of a case's `rsync` kind (`input.rsync`), as the oracle scripted it.
+fn probe_run(kind: &str) -> Option<ScriptedRun> {
+    let version = |text: &str| {
+        ScriptedRun::exiting(Some(0)).with_chunks(vec![(CorePipe::Stdout, text.to_string())])
+    };
+    match kind {
+        "GNU" => Some(version("rsync  version 3.2.7  protocol version 31")),
+        "openrsync" => Some(version("openrsync: protocol version 29")),
+        "absent" => Some(ScriptedRun::exiting(Some(127))),
+        "timed out" => Some(ScriptedRun::exiting(Some(0)).timing_out()),
+        _ => None,
+    }
+}
+
+/// The mover of a case: the probe by `input.rsync`, each recorded rsync, mv or robocopy spawn with its recorded exit code (and,
+/// for a failed one, the recorded error as its stderr), the safety answers by `input.safety`.
+pub fn mover_of(recorder: &Arc<Recorder>, case: &Value) -> Result<LifecycleMover, String> {
+    let mut inner = ScriptedMover::new();
+    if let Some(run) = case["input"]["rsync"].as_str().and_then(probe_run) {
+        inner = inner.probing(run);
+    }
+    let error = case["result"]["returned"]["error"].as_str();
+    for spawn in case["spawns"].as_array().into_iter().flatten() {
+        if !["rsync", "mv", "robocopy"].contains(&spawn["command"].as_str().unwrap_or_default()) {
+            continue;
+        }
+        let code = spawn["code"].as_i64().map(|c| c as i32);
+        let mut run = ScriptedRun::exiting(code);
+        if let (Some(error), Some(code)) = (error, code) {
+            if code != 0 && spawn["command"] != "robocopy" {
+                run = run.with_stderr(error);
+            }
+        }
+        inner = inner.spawning(run);
+    }
+    LifecycleMover::new(recorder.clone(), inner, &case["input"])
+}
+
+// ---------------------------------------------------------------------------------------------------------
 // The world
 // ---------------------------------------------------------------------------------------------------------
 
@@ -615,6 +879,7 @@ pub struct World {
     pub dialogs: Arc<Dialogs>,
     pub spawn: Arc<ScriptedSpawn>,
     pub steps: Arc<ScriptedSteps>,
+    pub mover: Arc<LifecycleMover>,
     pub roots: Roots,
     pub platform: Platform,
     pub app: &'static str,
@@ -756,6 +1021,60 @@ fn replay_of(name: &str, case: &Value, dir: &Path) -> Result<Arc<Replay>, String
         .map_err(|e| format!("{name}: http: {e}"))
 }
 
+/// The 92-07 layout a case names (`input.layout`): its `before` or `after` list, else none.
+pub fn layout_of(case: &Value, which: &str) -> Result<Vec<Value>, String> {
+    let Some(layout) = case["input"]["layout"].as_str() else {
+        return Ok(Vec::new());
+    };
+    let path = fixtures_root()
+        .join("layouts")
+        .join(format!("{layout}.json"));
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("{layout}: {e}"))?;
+    let file: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    Ok(file[which].as_array().cloned().unwrap_or_default())
+}
+
+/// The files the oracle's uninstall rig put under the install folder (relative to it), with their text: the recording's
+/// `disk.install` is what was left after, so the files before come from the oracle's rig by the case's name.
+fn uninstall_files(
+    name: &str,
+    case: &Value,
+    _roots: &Roots,
+) -> Result<Vec<(String, String)>, String> {
+    let files = |list: &[(&str, &str)]| -> Vec<(String, String)> {
+        list.iter()
+            .map(|(path, text)| (path.to_string(), text.to_string()))
+            .collect()
+    };
+    let keep_saves = [
+        ("Contents/Info.plist", "plist"),
+        ("Contents/MacOS/game", "x"),
+        ("saves/slot1.sav", "save"),
+        ("data/a.bin", "a"),
+    ];
+    if case["input"]["layout"].is_string() || name.ends_with("--not-installed") {
+        return Ok(Vec::new());
+    }
+    if name.contains("unins000") || name.starts_with("uninstall--win32--") {
+        return Ok(files(&[("unins000.exe", "x"), ("game.exe", "x")]));
+    }
+    let mut seeded = files(&keep_saves);
+    if name.ends_with("keep-saves-unreadable") {
+        seeded.push(("a/b/saves/x.sav".to_string(), "x".to_string()));
+    }
+    Ok(seeded)
+}
+
+/// `chmod` of a folder (unix only: the unreadable-folder case is a unix permission).
+#[cfg(unix)]
+pub fn set_mode(path: &Path, mode: u32) {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+}
+
+#[cfg(not(unix))]
+pub fn set_mode(_path: &Path, _mode: u32) {}
+
 /// The world of one case, seeded.
 pub fn build_world(name: &str, case: &Value) -> Result<World, String> {
     let platform = match case["platform"].as_str() {
@@ -766,7 +1085,8 @@ pub fn build_world(name: &str, case: &Value) -> Result<World, String> {
     };
     let (app, title) = app_of(name);
     let tmp = tempfile::tempdir().map_err(|e| e.to_string())?;
-    let root = tmp.path().to_path_buf();
+    // The canonical path: the guard answers canonical paths, and a recording's placeholders must map back to them.
+    let root = tmp.path().canonicalize().map_err(|e| e.to_string())?;
     let home = root.join("home");
     let app_folder = root.join("app");
     let public = root.join("public");
@@ -805,24 +1125,28 @@ pub fn build_world(name: &str, case: &Value) -> Result<World, String> {
     let recorder = Arc::new(Recorder::default());
     let shutdown = Shutdown::new();
     let clock = Arc::new(FixedClock::new(1_796_990_400_000));
-    let engine = Arc::new(
-        EngineCtx::new(
-            Arc::new(StoreHost::new()),
-            clock,
-            engine_platform(platform),
-            EnginePaths {
-                app_folder: app_folder.clone(),
-                user_data: user_data.clone(),
-                tools_path: roots.tools.clone(),
-                user_home: home.clone(),
-                temp: root.join("temp"),
-            },
-            shutdown.clone(),
-        )
-        .with_emitter(recorder.clone())
-        .with_online(true)
-        .with_ui(recorder.clone()),
-    );
+    // A notice that cannot be shown (the oracle's notification threw) is a headless engine: no UI to ask.
+    let notice_throws = case["input"]["noticeThrows"].as_bool().unwrap_or(false);
+    let engine_ctx = EngineCtx::new(
+        Arc::new(StoreHost::new()),
+        clock,
+        engine_platform(platform),
+        EnginePaths {
+            app_folder: app_folder.clone(),
+            user_data: user_data.clone(),
+            tools_path: roots.tools.clone(),
+            user_home: home.clone(),
+            temp: root.join("temp"),
+        },
+        shutdown.clone(),
+    )
+    .with_emitter(recorder.clone())
+    .with_online(true);
+    let engine = Arc::new(if notice_throws {
+        engine_ctx
+    } else {
+        engine_ctx.with_ui(recorder.clone())
+    });
     let knownfix = Arc::new(KnownFixCtx::new(
         engine.clone(),
         None,
@@ -895,15 +1219,18 @@ pub fn build_world(name: &str, case: &Value) -> Result<World, String> {
         .map(|list| list.iter().map(|r| roots.expand_value(r)).collect())
         .unwrap_or_default();
     let is_update = name.starts_with("update--");
-    let folder_name = if app == WINDOWS_APP {
+    let lifecycle = owner_of(name) == Some(Owner::P92_23);
+    let folder_name = if app == IMPORT_APP {
+        IMPORT_FOLDER
+    } else if app == WINDOWS_APP {
         WINDOWS_TITLE
-    } else if is_update {
+    } else if is_update || lifecycle {
         MAC_FOLDER
     } else {
         TITLE
     };
     let install_record = installed_before.first().cloned();
-    let entry = json!({
+    let mut entry = json!({
         "runner": "gog",
         "app_name": app,
         "title": title,
@@ -914,14 +1241,67 @@ pub fn build_world(name: &str, case: &Value) -> Result<World, String> {
         "is_installed": install_record.is_some(),
         "canRunOffline": false
     });
-    for file in case["disk"]["install"].as_array().into_iter().flatten() {
-        let path = games_root.join(file["path"].as_str().ok_or("a disk path")?);
-        std::fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
-        std::fs::write(
-            &path,
-            vec![0u8; file["bytes"].as_u64().unwrap_or(0) as usize],
+    // The cloud-save templates the library entry holds (`keep-saves-template`).
+    if let Some(templates) = case["input"]["saveLocations"].as_array() {
+        entry["gog_save_location"] = Value::Array(templates.clone());
+    }
+    if lifecycle && name.starts_with("uninstall--") {
+        // What the oracle seeded before the uninstall, which the recording's `disk.install` (the files after) does not hold.
+        for (relative, text) in uninstall_files(name, case, &roots)? {
+            write(&games_root.join(MAC_FOLDER).join(relative), &text);
+        }
+        for file in layout_of(case, "before")? {
+            let base = match file["root"].as_str() {
+                Some("install") => games_root.join(MAC_FOLDER),
+                _ => ctx.paths.gogdl_config_path.clone(),
+            };
+            let relative = file["path"].as_str().ok_or("a layout path")?;
+            write(&base.join(relative), "x");
+        }
+        if let Some(unreadable) = case["input"]["unreadable"].as_str() {
+            set_mode(&games_root.join(MAC_FOLDER).join(unreadable), 0o100);
+        }
+    } else {
+        for file in case["disk"]["install"].as_array().into_iter().flatten() {
+            let path = games_root.join(file["path"].as_str().ok_or("a disk path")?);
+            std::fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
+            std::fs::write(
+                &path,
+                vec![0u8; file["bytes"].as_u64().unwrap_or(0) as usize],
+            )
+            .map_err(|e| e.to_string())?;
+        }
+    }
+    // The prefix an uninstaller runs in.
+    let wine_prefix = (name.contains("unins000-")).then(|| home.join("prefix"));
+    if let Some(prefix) = &wine_prefix {
+        std::fs::create_dir_all(prefix).map_err(|e| e.to_string())?;
+    }
+    // An import imports a folder that is there (its files are gogdl's to read, which the scripted runner stands in for).
+    if name.starts_with("import--") {
+        std::fs::create_dir_all(
+            roots.expand(case["input"]["folderPath"].as_str().unwrap_or_default()),
         )
         .map_err(|e| e.to_string())?;
+    }
+    // The game's own stored settings: its prefix, and the save folders an uninstall keeps (`<INSTALL>` is the install folder).
+    let mut game_settings = json!({});
+    if let Some(prefix) = &wine_prefix {
+        game_settings["winePrefix"] = json!(prefix.to_string_lossy());
+    }
+    if let Some(saves) = case["input"]["gogSaves"].as_array() {
+        let install = games_root.join(MAC_FOLDER).to_string_lossy().into_owned();
+        game_settings["gogSaves"] = Value::Array(
+            saves
+                .iter()
+                .map(|save| {
+                    json!({
+                        "name": save["name"],
+                        "location": save["location"].as_str().unwrap_or_default().replace("<INSTALL>", &install),
+                    })
+                })
+                .collect(),
+        );
     }
     if case["disk"]["gogdlConfig"]
         .as_array()
@@ -958,19 +1338,50 @@ pub fn build_world(name: &str, case: &Value) -> Result<World, String> {
     recorder.sidecar.lock().unwrap().clear();
     recorder.timeline.lock().unwrap().clear();
 
-    let codes = case["input"]["spawnCodes"]
+    let mut codes: Vec<Value> = case["input"]["spawnCodes"]
         .as_array()
         .cloned()
         .unwrap_or_default();
+    if codes.is_empty() && lifecycle {
+        // A move's setup launch (and the elevated runs of an uninstall) answer what the oracle's `spawnAsync` answered.
+        codes = case["spawns"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|s| s["command"] == "powershell")
+            .map(|s| s["code"].clone())
+            .collect();
+    }
+    // `Elevated step exited with code <c> stderrLength=<n>`: a declined launch printed n characters.
+    let declined_stderr = case["logs"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|line| line["text"].as_str())
+        .find_map(|text| text.split_once("stderrLength=")?.1.parse::<usize>().ok())
+        .map_or_else(|| "x".to_string(), |n| "x".repeat(n));
     let spawn = Arc::new(ScriptedSpawn {
         recorder: recorder.clone(),
         codes: Mutex::new(codes.into()),
         calls: Mutex::new(Vec::new()),
+        declined_stderr,
     });
+    let winepaths: VecDeque<String> = case["wine"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|call| call["call"] == "getWinePath")
+        .filter_map(|call| call["answer"].as_str().map(|a| roots.expand(a)))
+        .collect();
     let steps = Arc::new(ScriptedSteps {
         wine: Mutex::new(Vec::new()),
-        settings: json!({}),
+        settings: game_settings,
+        lifecycle,
+        recorder: recorder.clone(),
+        wine_calls: Mutex::new(Vec::new()),
+        winepaths: Mutex::new(winepaths),
     });
+    let mover = Arc::new(mover_of(&recorder, case)?);
     Ok(World {
         ctx,
         recorder,
@@ -979,6 +1390,7 @@ pub fn build_world(name: &str, case: &Value) -> Result<World, String> {
         dialogs,
         spawn,
         steps,
+        mover,
         roots,
         platform,
         app,
