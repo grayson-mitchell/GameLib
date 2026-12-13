@@ -38,6 +38,7 @@ pub mod stores;
 pub mod testing;
 
 use ctx::GogCtx;
+use gamelib_launch::runner::call_runner::RunnerHost;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use std::future::Future;
@@ -45,6 +46,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::pin::Pin;
 use std::sync::OnceLock;
 use std::task::{Context, Poll};
+use std::time::Duration;
 use tokio::runtime::{Builder, Handle, Runtime};
 
 /// A boxed future an op slice's `route` answers with, so the slices share one function-pointer type.
@@ -208,6 +210,19 @@ fn runtime() -> Result<&'static Runtime, String> {
         })
         .as_ref()
         .map_err(Clone::clone)
+}
+
+/// [`presence::quit_drain`] for the shell's exit drain thread (92.1-11, D-17): blocks on the crate's own runtime, inside `bound`
+/// (the drain takes the bound it is handed, Rust shutdown contract rule 3), and answers `true` when the delete overran. Called from
+/// inside a tokio runtime, or when the runtime cannot be built, it runs nothing and answers `false` (nothing is in flight to name).
+pub fn quit_drain_sync(ctx: &GogCtx, host: &RunnerHost, bound: Duration) -> bool {
+    if Handle::try_current().is_ok() {
+        return false;
+    }
+    match runtime() {
+        Ok(runtime) => runtime.block_on(presence::quit_drain(ctx, host, bound)),
+        Err(_) => false,
+    }
 }
 
 /// [`dispatch`] for a plain thread: blocks on the crate's own runtime. Called from inside a tokio

@@ -5886,6 +5886,22 @@ describe('Phase 80 plan 21: steampoll lifecycle wiring', () => {
     expect(body).toContain('ExitBudget::DEFAULT')
   })
 
+  test('handle_exit drains gog-presence within the bound it is handed and holds the drain open on an overrun (Phase 92.1, D-17, T-92.1-27)', () => {
+    const body = readTopLevelFnBody(loadMainRsCode(), 'handle_exit', 5)
+    const gog = body.indexOf('"gog-presence"')
+    expect(gog).toBeGreaterThan(-1)
+    const drain = body.indexOf('gog_dispatch::presence_exit_drain(bound)')
+    expect(drain).toBeGreaterThan(gog)
+    // The drain takes the bound handed to it (one budget) and holds itself open when it overran, so the one
+    // deadline line names `gog-presence`.
+    expect(body.slice(drain, body.indexOf('}),', drain))).toContain(
+      'hold_exit_drain_open()'
+    )
+    expect(drain).toBeLessThan(body.indexOf('let children = |grace'))
+    // A drain of its own, not a wait added to the exit path or to another drain.
+    expect(body.match(/"gog-presence"/g)).toHaveLength(1)
+  })
+
   test('handle_exit marks the Steam services shutting down before the steamcm drain, adding no wait (Phase 90, D-19)', () => {
     const code = loadMainRsCode()
     const body = readTopLevelFnBody(code, 'handle_exit', 5)

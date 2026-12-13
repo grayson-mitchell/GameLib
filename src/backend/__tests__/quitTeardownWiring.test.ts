@@ -316,6 +316,38 @@ describe('Quit handler reads and ends the Rust running-game registry (88.2-19, D
   })
 })
 
+describe("The GOG presence delete at quit is Rust's exit drain (92.1-11, D-17)", () => {
+  test('handle_exit drains gog-presence through presence_exit_drain with the bound it is handed, and holds the drain open on an overrun', () => {
+    const code = loadMainRsCode()
+    const body = extractBracedBlock(code, 'fn handle_exit(')
+    const name = body.indexOf('"gog-presence"')
+    expect(name).toBeGreaterThan(-1)
+    const call = body.indexOf('gog_dispatch::presence_exit_drain(bound)')
+    expect(call).toBeGreaterThan(name)
+    expect(body.slice(call, body.indexOf('}),', call))).toContain(
+      'hold_exit_drain_open()'
+    )
+    // A drain that ends after the children stage began would delete after the sidecar was signalled.
+    expect(call).toBeLessThan(body.indexOf('let children = |grace'))
+  })
+
+  test('the TS quit teardown has no deletePresence dep and bootstrap no longer imports the GOG presence module', () => {
+    const strip = (relative: string) =>
+      stripSourceComments(
+        readFileSync(join(__dirname, '..', relative), 'utf-8')
+      )
+        .split('\n')
+        .filter((line) => !line.trim().startsWith('//'))
+        .map(stripTrailingLineCommentTs)
+        .join('\n')
+    expect(strip('quitHandler.ts')).not.toMatch(/deletePresence/)
+    const bootstrap = strip('sidecar/bootstrap.ts')
+    expect(bootstrap).not.toMatch(/deletePresence/)
+    expect(bootstrap).not.toMatch(/storeManagers\/gog\/presence'/)
+    expect(bootstrap).not.toMatch(/gogPresenceDeps/)
+  })
+})
+
 describe('No stale main.ts before-quit claim survives in src/backend (quick 260907-juv)', () => {
   test('C8: raw source -- the exact phrase does not appear outside a line documenting its own supersession', () => {
     // Raw (UNSTRIPPED) on purpose: the subject under assertion here IS a comment, so

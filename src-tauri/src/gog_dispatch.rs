@@ -620,6 +620,28 @@ pub(crate) fn on_sidecar_ready_gog_over(ctx: Option<&Arc<GogCtx>>) {
     }
 }
 
+/// The `gog-presence` exit drain (92.1-11, D-17, 92-20 first owed line): the quit-time presence DELETE, which the TS quit teardown's
+/// `deletePresence` used to run. It takes the bound `handle_exit` hands it (`ExitBudget::DEFAULT`'s drain budget) and adds no wait
+/// of its own (Rust shutdown contract rule 3): the crate runs the delete under that bound, and a delete still running at it is
+/// dropped, not joined. Answers `true` when it overran, so the drain holds itself open and the deadline line names `gog-presence`.
+/// No context (before [`install`]) answers `false` at once. Runs on the drain's own thread, never inside a runtime.
+pub(crate) fn presence_exit_drain(bound: Duration) -> bool {
+    let host = serde_json::from_value(launch_dispatch::runner_host()).unwrap_or_default();
+    presence_exit_drain_over(gog_ctx(), &host, bound)
+}
+
+/// [`presence_exit_drain`] over a given context and runner host.
+fn presence_exit_drain_over(
+    ctx: Option<&Arc<GogCtx>>,
+    host: &gamelib_launch::runner::call_runner::RunnerHost,
+    bound: Duration,
+) -> bool {
+    match ctx {
+        Some(ctx) => gamelib_gog::quit_drain_sync(ctx, host, bound),
+        None => false,
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -2475,6 +2497,78 @@ pub(crate) mod tests {
             drain < set,
             "the drain comes first, as the TS blocks were ordered"
         );
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // The quit-time presence drain (92.1-11, D-17, T-92.1-27)
+    // ---------------------------------------------------------------------------------------------------------
+
+    #[test]
+    fn gog_dispatch_the_presence_exit_drain_with_no_context_answers_false_at_once() {
+        let started = Instant::now();
+        assert!(!presence_exit_drain_over(
+            None,
+            &RunnerHost::default(),
+            Duration::from_secs(3)
+        ));
+        // The production entry is the same before the install (the process-wide context is unset in a unit test).
+        assert!(!presence_exit_drain(Duration::from_secs(3)));
+        assert!(started.elapsed() < Duration::from_secs(1));
+    }
+
+    /// A signed-in online context: the drain sends the one DELETE and, once it is answered, the drain did not overrun.
+    #[test]
+    fn gog_dispatch_the_presence_exit_drain_sends_one_delete_and_does_not_overrun_an_answered_one()
+    {
+        let home = FakeHome::new("gog-shell-presence-drain-");
+        let http = BootHttp::new(false);
+        let (ctx, _runner) = boot_ctx(&home, None, Platform::Linux, http.clone(), Vec::new(), true);
+        let overran =
+            presence_exit_drain_over(Some(&ctx), &RunnerHost::default(), Duration::from_secs(3));
+        assert!(!overran, "an answered delete is not an overrun");
+        assert_eq!(http.presence_requests(), 1, "one presence DELETE");
+    }
+
+    /// The probe edge (exit budget): a DELETE that never answers ends the drain at its bound, with the overrun answer, so the
+    /// exit still finishes inside the 5 s budget and the deadline line can name `gog-presence`.
+    #[test]
+    fn gog_dispatch_the_presence_exit_drain_over_a_stalled_delete_answers_the_overrun_within_the_bound(
+    ) {
+        let home = FakeHome::new("gog-shell-presence-drain-stall-");
+        let http = BootHttp::new(true);
+        let (ctx, _runner) = boot_ctx(&home, None, Platform::Linux, http.clone(), Vec::new(), true);
+        let bound = Duration::from_millis(300);
+        let started = Instant::now();
+        let overran = presence_exit_drain_over(Some(&ctx), &RunnerHost::default(), bound);
+        let took = started.elapsed();
+        assert!(overran, "a delete that never answers is an overrun");
+        assert_eq!(
+            http.presence_requests(),
+            1,
+            "the delete was sent and stalled"
+        );
+        assert!(took >= bound, "the drain ended before its bound: {took:?}");
+        assert!(
+            took < bound + Duration::from_secs(2),
+            "the drain overstayed its bound: {took:?}"
+        );
+    }
+
+    /// Called from inside a runtime it runs nothing (a runtime thread must not block): the exit drains run on plain threads.
+    #[test]
+    fn gog_dispatch_the_presence_exit_drain_inside_a_runtime_runs_nothing() {
+        let home = FakeHome::new("gog-shell-presence-drain-rt-");
+        let http = BootHttp::new(true);
+        let (ctx, _runner) = boot_ctx(&home, None, Platform::Linux, http.clone(), Vec::new(), true);
+        let overran = tauri::async_runtime::block_on(async {
+            presence_exit_drain_over(
+                Some(&ctx),
+                &RunnerHost::default(),
+                Duration::from_millis(50),
+            )
+        });
+        assert!(!overran);
+        assert_eq!(http.presence_requests(), 0);
     }
 
     /// The production half of this file (the test module cut off).

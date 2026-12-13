@@ -959,7 +959,7 @@ fn hold_exit_drain_open() -> ! {
 ///
 /// 1. Drains, concurrently, each with the drain budget (3.5 s): the depot cancel-and-finalize
 ///    (D-08: the 1026 record lands before any kill), the steamcm owed-record restore and logoff
-///    (Pitfall 1, D-03) and the steampoll stop plus nettop kill (D-07). All finish, or reach the
+///    (Pitfall 1, D-03), the steampoll stop plus nettop kill (D-07) and the GOG presence delete (92.1-11, D-17). All finish, or reach the
 ///    deadline, before the sidecar is signalled, which keeps the old order's intent.
 /// 2. Children, with the time left (at most 1.5 s): the sidecar's process group
 ///    (`shutdown_child`), then every helper in the `ChildSet`.
@@ -1030,6 +1030,17 @@ fn handle_exit(
             "steamlib",
             Box::new(|bound| {
                 if steamlib_exit_flush(bound) {
+                    hold_exit_drain_open();
+                }
+            }),
+        ),
+        // Phase 92.1 (92.1-11, D-17, T-92.1-27): the GOG presence DELETE the TS quit teardown used to run. One budget: the drain
+        // takes the bound it is handed and adds no wait of its own; a delete still running at it holds the drain open so the
+        // deadline line names `gog-presence`.
+        (
+            "gog-presence",
+            Box::new(|bound| {
+                if gog_dispatch::presence_exit_drain(bound) {
                     hold_exit_drain_open();
                 }
             }),

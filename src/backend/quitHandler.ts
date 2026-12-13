@@ -54,7 +54,6 @@ export interface QuitHandlerDeps {
   ): string
   abortAll(): void
   releaseSteam(): Promise<void>
-  deletePresence(): Promise<void>
   exit(): void
 }
 
@@ -266,7 +265,7 @@ export function createQuitHandler(deps: QuitHandlerDeps): QuitHandler {
     // Routed-quit layer: log the CM client off and pay any owed Mac Steam goonline. It must finish
     // before app.exit(), which leads to shutdown_child()'s group SIGTERM within milliseconds.
     await deps.releaseSteam()
-    await deps.deletePresence()
+    // The GOG presence delete is Rust's: the shell's `gog-presence` exit drain runs it inside the one exit budget (92.1-11, D-17).
 
     // Quick task 260907-juv, Layer A: tear down every runner-registered long-lived child
     // (comet, the Steam bridge helper) gracefully before exiting. This is the ONLY quit

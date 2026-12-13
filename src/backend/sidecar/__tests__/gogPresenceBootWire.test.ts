@@ -104,9 +104,9 @@ describe("92.1-10 -- GOG presence is Rust's; the boot keeps only the disableGOGP
     )
     expect(source).not.toMatch(/setGogPresenceWhenOnline/)
     expect(source).not.toMatch(/gogPresence\.setPresence/)
-    // The one TS presence call left is the quit-time delete, which 92.1-11 moves to Rust's exit drain.
-    expect(source.match(/gogPresence\./g)).toHaveLength(1)
-    expect(source).toMatch(/gogPresence\.deletePresence/)
+    // The quit-time delete was the last TS presence call; 92.1-11 moved it to Rust's `gog-presence` exit drain.
+    expect(source).not.toMatch(/gogPresence\./)
+    expect(source).not.toMatch(/deletePresence/)
     expect(source).toMatch(/gogPresenceSettingChanged/)
     expect(source).not.toMatch(/setInterval/)
   })

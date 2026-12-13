@@ -97,10 +97,6 @@ import type { OnlineMonitor } from '../online_monitor'
 import { legendaryIsLoggedIn } from '../legendaryrust/auth'
 import { gogPresenceSettingChanged } from '../gogrust/presenceShims'
 import type { RustInvokeDeps } from '../host/rustInvokeDeps'
-import type { GOGPresenceDeps } from '../storeManagers/gog/presence'
-// 92.1-10: only the quit-time `deletePresence` still uses this binding (92.1-11 moves it to Rust's exit drain). `presence.ts` is already resident in
-// the sidecar bundle (`utils.ts` imports it), so this is a second binding onto an already-resident singleton, not a new module edge.
-import gogPresence from '../storeManagers/gog/presence'
 // Phase 49 plan 08 (R3, A10): the bounded boot sign-in probe pass and its outcomes pull handler.
 // `outcomes.ts` is already resident in the sidecar bundle through the store users' verdict
 // writers; `pass.ts` is new but only composes modules already resident (the five store users and
@@ -358,40 +354,6 @@ interface BootState {
    * transport through host services.
    */
   rpc: SidecarRpc | null
-}
-
-/**
- * The GOG user slice for presence, resolved by getter at call time (R4): the 'gog-presence' step
- * and the quit handler read the boot's stores and managers only when they fire.
- */
-function gogPresenceDeps(state: BootState): GOGPresenceDeps {
-  return {
-    get config() {
-      return requireServices(state).config
-    },
-    get appInfo() {
-      return requireServices(state).appInfo
-    },
-    get onlineMonitor() {
-      return requireServices(state).onlineMonitor
-    },
-    get gogRuntime() {
-      return requireServices(state).gogRuntime
-    },
-    get paths() {
-      return requireServices(state).paths
-    },
-    stores: {
-      get gog() {
-        return requireServices(state).stores.gog
-      }
-    },
-    libraryManagers: {
-      get gog() {
-        return requireServices(state).managers.library.gog
-      }
-    }
-  }
 }
 
 function requireSteamProcesses(state: BootState): SteamProcesses {
@@ -1470,8 +1432,6 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
             releaseSteam: async () => {
               await state.services.steamUser?.releaseForShutdown()
             },
-            deletePresence: () =>
-              gogPresence.deletePresence(gogPresenceDeps(state)),
             exit: () => requireHost(state).appState.exit()
           })
       }
