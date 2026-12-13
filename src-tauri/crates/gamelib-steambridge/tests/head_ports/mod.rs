@@ -21,8 +21,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use gamelib_core::process::BoxFuture;
 use gamelib_engine::sinks::EngineLog;
 use gamelib_i18n::Catalog;
-use gamelib_steambridge::head::notices::notify_line;
-use gamelib_steambridge::head::ports::{KnownFixPorts, NoticePorts, WineRun};
+use gamelib_steambridge::head::notices::{ack_line, notify_line};
+use gamelib_steambridge::head::ports::{AckResult, KnownFixPorts, NoticePorts, WineRun};
 use gamelib_steaminstall::ports::Frontend;
 use serde_json::{json, Map, Value};
 
@@ -221,24 +221,73 @@ impl KnownFixPorts for ReplayKnownFixPorts {
 /// The copy is the catalogue the replay hands in (the shipped English one, or the empty one whose answer is the inline
 /// default); every toast goes to [`Scripted::record_notify`], so its `finish` holds the toasts to the recording, and
 /// every line goes to one ordered list, `(level, line)`, the replay holds to `result.logs`.
+///
+/// The display ack table is the replay's: `new_ack_id` counts `ack-1`, `ack-2`, ... across the case (the recorder's own
+/// spelling), `track_ack` holds the id and its log prefix, and [`ReplayNoticePorts::settle_pending`] settles what the
+/// case settled, after the step, as the recorder did. The `drmNotice` latch is one set per case, the notice counter's
+/// highest value one number, and the library's title the one the case's recorded frame names.
 pub struct ReplayNoticePorts {
     scripted: Arc<Scripted>,
     catalog: Catalog,
+    library_title: String,
     lines: Mutex<Vec<(String, String)>>,
+    raises: Mutex<u32>,
+    acks_issued: Mutex<u32>,
+    pending: Mutex<Vec<(String, String)>>,
+    claimed: Mutex<Vec<String>>,
+    seq_last: Mutex<f64>,
 }
 
 impl ReplayNoticePorts {
-    pub fn new(scripted: Arc<Scripted>, catalog: Catalog) -> ReplayNoticePorts {
+    pub fn new(
+        scripted: Arc<Scripted>,
+        catalog: Catalog,
+        library_title: String,
+    ) -> ReplayNoticePorts {
         ReplayNoticePorts {
             scripted,
             catalog,
+            library_title,
             lines: Mutex::new(Vec::new()),
+            raises: Mutex::new(0),
+            acks_issued: Mutex::new(0),
+            pending: Mutex::new(Vec::new()),
+            claimed: Mutex::new(Vec::new()),
+            seq_last: Mutex::new(0.0),
         }
     }
 
     /// The lines logged since the last take, oldest first.
     pub fn take_logs(&self) -> Vec<(String, String)> {
         std::mem::take(&mut *locked(&self.lines))
+    }
+
+    /// The main-window raises since the last take.
+    pub fn take_raises(&self) -> u32 {
+        std::mem::take(&mut *locked(&self.raises))
+    }
+
+    /// The acks tracked since the last settle, `(ack id, log prefix)`, in the order they were tracked.
+    pub fn pending_acks(&self) -> Vec<(String, String)> {
+        locked(&self.pending).clone()
+    }
+
+    /// Settles the pending ack `ack_id` with `result`, logging the line a settle logs. `false` when none is pending
+    /// under that id.
+    pub fn settle(&self, ack_id: &str, result: AckResult) -> bool {
+        let mut pending = locked(&self.pending);
+        let Some(at) = pending.iter().position(|(id, _)| id == ack_id) else {
+            return false;
+        };
+        let (_, prefix) = pending.remove(at);
+        drop(pending);
+        self.push("info", &ack_line(&prefix, &result));
+        true
+    }
+
+    /// Forgets the acks the case left pending (a recorded `pending` outcome: the 15 s timer never ran).
+    pub fn drop_pending(&self) {
+        locked(&self.pending).clear();
     }
 
     fn push(&self, level: &str, line: &str) {
@@ -262,5 +311,62 @@ impl NoticePorts for ReplayNoticePorts {
     fn notify(&self, title: &str, body: &str) {
         self.scripted.record_notify(title, body);
         self.push("info", &notify_line(title));
+    }
+
+    fn raise_main_window(&self) {
+        *locked(&self.raises) += 1;
+    }
+
+    fn new_ack_id(&self) -> String {
+        let mut issued = locked(&self.acks_issued);
+        *issued += 1;
+        format!("ack-{issued}")
+    }
+
+    fn track_ack(&self, ack_id: &str, line_prefix: &str) {
+        locked(&self.pending).push((ack_id.to_string(), line_prefix.to_string()));
+    }
+
+    fn show_dialog(&self, title: &str, message: &str, ack_id: &str) -> bool {
+        Frontend::emit(
+            &*self.scripted,
+            "showDialog",
+            json!([title, message, "MESSAGE", Value::Null, ack_id]),
+        );
+        true
+    }
+
+    fn claim_drm_notice(&self, key: &str) -> bool {
+        let mut claimed = locked(&self.claimed);
+        if claimed.iter().any(|k| k == key) {
+            return false;
+        }
+        claimed.push(key.to_string());
+        true
+    }
+
+    fn send_frame(&self, channel: &str, payload: Value) {
+        Frontend::emit(&*self.scripted, channel, payload);
+    }
+
+    fn send_status(&self, payload: Value) {
+        Frontend::emit(&*self.scripted, "gameStatusUpdate", payload.clone());
+        Frontend::bus(&*self.scripted, "gameStatusUpdate", payload);
+    }
+
+    fn library_title(&self, _app_id: &str) -> String {
+        self.library_title.clone()
+    }
+
+    fn next_notice_seq(&self) -> Result<Value, String> {
+        self.scripted.take("steampoll_next_notice_seq", Vec::new())
+    }
+
+    fn notice_seq_last(&self) -> f64 {
+        *locked(&self.seq_last)
+    }
+
+    fn set_notice_seq_last(&self, last: f64) {
+        *locked(&self.seq_last) = last;
     }
 }

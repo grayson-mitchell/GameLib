@@ -81,12 +81,44 @@ pub trait KnownFixPorts: Send + Sync {
     fn process_env(&self, key: &str) -> Option<String>;
 }
 
-/// What only the shell owns of the notices' world: the OS toast. [`super::prod::ProdNoticePorts`] adds the catalogue,
-/// the frames and the log around it; 97-10 fills this from the app's own notification service.
+/// How a dialog's display ack settled (`displayAck.ts`): the renderer confirmed the dialog was shown, or the table's
+/// timer ran out first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AckResult {
+    /// The renderer echoed the ack id back after `elapsed_ms`.
+    Confirmed { elapsed_ms: u64 },
+    /// Nothing came back within `timeout_ms`.
+    Unconfirmed { timeout_ms: u64 },
+}
+
+/// What only the shell owns of the notices' world: the OS toast, the main window, the display-ack table, the DRM notice
+/// latch, the library's titles and the notice counter. [`super::prod::ProdNoticePorts`] adds the catalogue, the frames
+/// and the log around it; 97-10 fills this from the app's own services.
 pub trait NoticeHost: Send + Sync {
     /// Hands the toast `title` and `body` to the OS notification service. Best effort: a failure is the host's to log
     /// (the TypeScript's `notify()` logged `was not delivered`), and never reaches the launch.
     fn toast(&self, title: &str, body: &str);
+
+    /// `appState.raiseMainWindow()`: brings GameLib up before a dialog that usually lands while a game is in front.
+    fn raise_main_window(&self);
+
+    /// `appState.raiseMainWindowForInAppDialog()`: re-shows a window GameLib itself hid for a game launch.
+    fn raise_for_in_app_dialog(&self);
+
+    /// `displayAcks.newId()`.
+    fn new_ack_id(&self) -> String;
+
+    /// `displayAcks.track(ackId, settle)`: `on_settle` runs once, when the renderer confirms or the timer runs out.
+    fn track_ack(&self, ack_id: &str, on_settle: Box<dyn FnOnce(AckResult) + Send>);
+
+    /// `steamLaunchRuntime.drmNotice.claim(key)`: `true` the first time `key` is claimed this session.
+    fn claim_drm_notice(&self, key: &str) -> bool;
+
+    /// The library's title of `app_id`; empty when the library does not hold it.
+    fn library_title(&self, app_id: &str) -> String;
+
+    /// `steampoll_next_notice_seq`: the Rust counter's next value, as the op answers it. `Err` is its refusal word.
+    fn next_notice_seq(&self) -> Result<Value, String>;
 }
 
 /// The notices the head sends (`bridgeLaunchNotices.ts`, `gameEngineDialogs.ts`, `bridgeDirectLaunchOutcome.ts`, 97-08).
@@ -108,4 +140,40 @@ pub trait NoticePorts: Send + Sync {
 
     /// The OS toast (`notify`), and the `notify(): "<title>" handed to ...` line it logs.
     fn notify(&self, title: &str, body: &str);
+
+    /// `appState.raiseMainWindow()` (see [`NoticeHost::raise_main_window`]).
+    fn raise_main_window(&self);
+
+    /// `displayAcks.newId()`.
+    fn new_ack_id(&self) -> String;
+
+    /// `displayAcks.track(ackId, ...)`: when the ack settles the port logs
+    /// [`super::notices::ack_line`]`(line_prefix, result)`, at info. A pending ack logs nothing.
+    fn track_ack(&self, ack_id: &str, line_prefix: &str);
+
+    /// `showDialogBoxModalAuto` for a `MESSAGE` dialog: re-shows a hidden window, then sends the `showDialog` frame
+    /// `[title, message, "MESSAGE", null, ack_id]`. Answers whether the frame was handed to the transport (it is not
+    /// proof of display, which is what the ack is for).
+    fn show_dialog(&self, title: &str, message: &str, ack_id: &str) -> bool;
+
+    /// The DRM notice latch (`drmNotice.claim`): `true` the first time `key` is claimed this session.
+    fn claim_drm_notice(&self, key: &str) -> bool;
+
+    /// A frame to the renderer on `channel`, carrying the one object `payload` (`sendFrontendMessage`).
+    fn send_frame(&self, channel: &str, payload: Value);
+
+    /// `sendGameStatusUpdate`: the `gameStatusUpdate` frame, to the renderer and the in-process bus.
+    fn send_status(&self, payload: Value);
+
+    /// The library's title of `app_id`; empty when the library does not hold it.
+    fn library_title(&self, app_id: &str) -> String;
+
+    /// `steampoll_next_notice_seq`, as the op answers it (`Err` is its refusal word).
+    fn next_notice_seq(&self) -> Result<Value, String>;
+
+    /// The highest notice seq handed out this boot (`steamInstallRuntime.noticeSeq.last`), for the fallback.
+    fn notice_seq_last(&self) -> f64;
+
+    /// Records the highest notice seq handed out this boot.
+    fn set_notice_seq_last(&self, last: f64);
 }

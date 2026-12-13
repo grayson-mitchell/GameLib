@@ -17,6 +17,12 @@
 //! - *No fabricated entry.* The TypeScript's writer made a minimal `steam_metadata` entry for an app that had none and
 //!   logged a line saying so; the Rust never creates one (the library owner does, Pitfall 5). The replay seeds the same
 //!   minimal entry, so the stored record compares, and the one recorded line is dropped from the expectation.
+//! - *The counter's refusal word.* A failed `steampoll_next_notice_seq` read was a JavaScript `Error`, so the recorded
+//!   warning prints `Error: <reason>`; the Rust prints `<reason>`. [`rust_line_of`] turns the recorded line into the
+//!   Rust one, never the other way.
+//!
+//! **Not recorded.** The `steamBridgeSetupRequired` frame and the `alreadyLaunching` toast are in no case of this
+//! family; `head::notices` holds them with unit tests against the TypeScript's frame shape (`gameBridgeLaunch.ts`).
 
 mod common;
 mod head_ports;
@@ -25,7 +31,14 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use common::{load_family, report, Case, FakeHome, Scripted, Step};
 use gamelib_i18n::Catalog;
-use gamelib_steambridge::head::notices::notify_bridge_limited;
+use gamelib_steambridge::head::notices::{
+    drm_switch_refusal_text, format_direct_launch_started_line, is_direct_launch_early_exit,
+    notify_bridge_limited, notify_crossover_required, notify_drm_mode_failed,
+    push_direct_launch_notice, report_direct_launch_early_exit, send_launch_done,
+    show_engine_dialog, CrossoverRequiredKind, DirectLaunchKind, DirectLaunchNotice, DrmStep,
+    PreflightKind,
+};
+use gamelib_steambridge::head::ports::AckResult;
 use gamelib_steambridge::ports::BridgeStore;
 use gamelib_steambridge::verdict::{BridgeVerdict, ScanArch, ScanStatus, ScanVerdict};
 use head_ports::ReplayNoticePorts;
@@ -144,6 +157,16 @@ fn verdict_of(raw: &Value) -> Option<BridgeVerdict> {
     Some(verdict)
 }
 
+/// A recorded line as the Rust writes it. The one delta: the TypeScript's failed counter read was an `Error`, whose text
+/// the warning printed after `Error: `; Rust carries the refusal word itself, with no wrapper to name.
+fn rust_line_of(line: &str) -> String {
+    if line.starts_with("SteamGame: notice seq read failed for appId ") {
+        line.replacen(": Error: ", ": ", 1)
+    } else {
+        line.to_string()
+    }
+}
+
 /// The recorded log lines as the Rust writes them (the named deltas applied to the recording, never to the Rust).
 fn want_logs(step: &Step) -> Vec<(String, String)> {
     step.result()["logs"]
@@ -154,7 +177,7 @@ fn want_logs(step: &Step) -> Vec<(String, String)> {
                 .map(|l| {
                     (
                         l["level"].as_str().unwrap_or_default().to_string(),
-                        l["message"].as_str().unwrap_or_default().to_string(),
+                        rust_line_of(l["message"].as_str().unwrap_or_default()),
                     )
                 })
                 // The fabricated-entry line (see the module doc): the Rust never creates the entry.
@@ -165,6 +188,12 @@ fn want_logs(step: &Step) -> Vec<(String, String)> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+/// The word a recorded input names, as the enum the Rust function takes; `Err` is a recording this file cannot read.
+fn drm_step_of(input: &Value) -> Result<DrmStep, String> {
+    let word = input["step"].as_str().unwrap_or_default();
+    DrmStep::from_wire(word).ok_or_else(|| format!("the recorded DRM step {word:?} is not a step"))
 }
 
 /// Runs one step's notice over the ports and answers what it answered; `Err` names a step this file cannot replay.
@@ -182,8 +211,152 @@ fn run_step(step: &Step, ports: &ReplayNoticePorts, store: &MemStore) -> Result<
             );
             Ok(Value::Null)
         }
+        "drmFailed" => {
+            notify_drm_mode_failed(
+                ports,
+                APP,
+                drm_step_of(input)?,
+                input["cause"].as_str().unwrap_or_default(),
+            );
+            Ok(Value::Null)
+        }
+        "crossoverRequired" => {
+            let kind = match input["kind"].as_str() {
+                Some("drm") => CrossoverRequiredKind::Drm,
+                Some("bottled") => CrossoverRequiredKind::Bottled,
+                other => return Err(format!("the recorded kind {other:?} is not a kind")),
+            };
+            // The game's own title is the toast's (`getGameInfo().title`): the seed does not hold it, the recording names it.
+            let title = step.notifies().first().map_or_else(String::new, |n| {
+                n["title"].as_str().unwrap_or_default().to_string()
+            });
+            notify_crossover_required(
+                ports,
+                APP,
+                &title,
+                kind,
+                PreflightKind::from_wire(input["preflight"].as_str().unwrap_or_default()),
+            );
+            Ok(Value::Null)
+        }
+        "launchDone" => {
+            send_launch_done(ports, APP);
+            Ok(Value::Null)
+        }
+        "engineDialog" => {
+            show_engine_dialog(
+                ports,
+                APP,
+                input["title"].as_str().unwrap_or_default(),
+                input["body"].as_str().unwrap_or_default(),
+                input["tag"].as_str().unwrap_or_default(),
+            );
+            Ok(Value::Null)
+        }
+        "refusalText" => {
+            let (body, tag) = drm_switch_refusal_text(
+                ports,
+                input["reason"].as_str().unwrap_or_default(),
+                input["title"].as_str().unwrap_or_default(),
+            );
+            Ok(json!({ "body": body, "tag": tag }))
+        }
+        "directNotice" => {
+            let notice = match input["kind"].as_str() {
+                Some("direct-launch-failed") => DirectLaunchNotice::Failed,
+                Some("direct-launch-needs-steam") => DirectLaunchNotice::NeedsSteam,
+                other => return Err(format!("the recorded notice {other:?} is not a notice")),
+            };
+            push_direct_launch_notice(ports, APP, notice);
+            Ok(Value::Null)
+        }
+        "earlyExit" => {
+            let kind = direct_kind_of(input)?;
+            report_direct_launch_early_exit(
+                ports,
+                APP,
+                kind,
+                input["elapsedMs"].as_u64().unwrap_or_default(),
+            );
+            Ok(Value::Null)
+        }
+        "earlyExitCheck" => {
+            // The recorder spells a number as a string, so `NaN` and `Infinity` survive the JSON.
+            let number = |key: &str| input[key].as_str().unwrap_or_default().parse::<f64>();
+            let (Ok(started), Ok(stopped)) = (number("startedAt"), number("stoppedAt")) else {
+                return Err("the recorded span is not a number".to_string());
+            };
+            Ok(json!(is_direct_launch_early_exit(started, stopped)))
+        }
+        "startedLine" => Ok(json!(format_direct_launch_started_line(
+            APP,
+            direct_kind_of(input)?,
+            input["path"].as_str().unwrap_or_default(),
+        ))),
         other => Err(format!("the op {other} is not replayed here")),
     }
+}
+
+fn direct_kind_of(input: &Value) -> Result<DirectLaunchKind, String> {
+    match input["kind"].as_str() {
+        Some("bridge") => Ok(DirectLaunchKind::Bridge),
+        Some("mac-native") => Ok(DirectLaunchKind::MacNative),
+        other => Err(format!("the recorded route {other:?} is not a route")),
+    }
+}
+
+/// The title the library holds for the case's app: the recording names it in the notice frame it pushed (the seed's
+/// library is `null`, the recorder seeded it through the library state). Empty when no frame names one.
+fn library_title_of(case: &Case) -> String {
+    case.steps()
+        .iter()
+        .flat_map(Step::emits)
+        .filter(|e| e["channel"] == "steamRequestNotice")
+        .find_map(|e| e["args"][0]["title"].as_str().map(str::to_string))
+        .unwrap_or_default()
+}
+
+/// Settles the acks the dialog tracked as the case settled them (`result.acks`), after the step: the recorder's
+/// `confirmed` is 120 ms, its `unconfirmed` the table's 15 s, and a `pending` ack never settles. The ids the Rust
+/// tracked must be the recorded ones, in order.
+fn settle_acks(step: &Step, ports: &ReplayNoticePorts) -> Vec<String> {
+    let mut problems = Vec::new();
+    let recorded: Vec<(String, String)> = step.result()["acks"]
+        .as_array()
+        .map(|acks| {
+            acks.iter()
+                .map(|a| {
+                    (
+                        a["ackId"].as_str().unwrap_or_default().to_string(),
+                        a["outcome"].as_str().unwrap_or_default().to_string(),
+                    )
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let tracked: Vec<String> = ports.pending_acks().into_iter().map(|(id, _)| id).collect();
+    let want: Vec<String> = recorded.iter().map(|(id, _)| id.clone()).collect();
+    if tracked != want {
+        problems.push(format!(
+            "acks: recorded {want:?}, the Rust tracked {tracked:?}"
+        ));
+    }
+    for (id, outcome) in &recorded {
+        let result = match outcome.as_str() {
+            "confirmed" => AckResult::Confirmed { elapsed_ms: 120 },
+            "unconfirmed" => AckResult::Unconfirmed { timeout_ms: 15_000 },
+            "pending" => continue,
+            other => {
+                problems.push(format!(
+                    "the recorded ack outcome {other:?} is not an outcome"
+                ));
+                continue;
+            }
+        };
+        ports.settle(id, result);
+    }
+    ports.drop_pending();
+    problems
 }
 
 /// One step: the problems found, each naming what differs from the recording.
@@ -214,6 +387,15 @@ fn replay_step(
             result["bridgeRecord"]
         ));
     }
+    let raised = u64::from(ports.take_raises());
+    if Some(raised) != result["windowRaises"].as_u64() {
+        problems.push(format!(
+            "windowRaises: recorded {}, the Rust raised {raised}",
+            result["windowRaises"]
+        ));
+    }
+    // The acks settle after the step, as the recorder settled them, so their lines come last.
+    problems.extend(settle_acks(step, ports));
     let want = want_logs(step);
     let got = ports.take_logs();
     if got != want {
@@ -229,7 +411,7 @@ fn replay_step(
 fn replay_case(case: &Case, catalog: Catalog) -> Vec<String> {
     let home = FakeHome::for_case(case);
     let scripted = Scripted::new(case, &home);
-    let ports = ReplayNoticePorts::new(Arc::clone(&scripted), catalog);
+    let ports = ReplayNoticePorts::new(Arc::clone(&scripted), catalog, library_title_of(case));
     let store = MemStore::seeded(case);
     let mut problems = Vec::new();
     for (index, step) in case.steps().iter().enumerate() {
@@ -333,17 +515,14 @@ fn a_clean_verdict_logs_and_notifies_nothing_and_clears_a_stale_fallback() {
     }
 }
 
-/// Every recorded limited-notice case replays. (Task 2 widens this to the whole family.)
+/// Every recorded case replays at the floor, over both catalogues: every notice's copy, frames, toasts, window raises,
+/// display acks, stored record and log lines. The count is held by the loader (no vacuous pass) and by this test's own
+/// floor.
 #[test]
-fn every_limited_case_replays_through_the_rust_notice() {
+fn every_notices_case_replays_through_the_rust_head() {
     let (cases, manifest) = family();
-    let mut replayed = 0;
     let mut problems = Vec::new();
-    for case in cases
-        .iter()
-        .filter(|c| c.steps().iter().all(|s| s.op() == "limited"))
-    {
-        replayed += 1;
+    for case in &cases {
         problems.extend(replay_everywhere(case));
     }
     assert!(
@@ -352,6 +531,97 @@ fn every_limited_case_replays_through_the_rust_notice() {
         problems.len(),
         problems.join("\n")
     );
-    assert!(replayed >= 7, "replayed {replayed} limited cases");
-    report(FAMILY, replayed, manifest.floor);
+    assert!(
+        cases.len() >= NOTICES_FLOOR,
+        "replayed {} cases, below the floor {NOTICES_FLOOR}",
+        cases.len()
+    );
+    report(FAMILY, cases.len(), manifest.floor);
+}
+
+/// Each of the nine DRM steps has its own case: the body names the step's sentence and the unescaped
+/// `Details: <cause>`, the latch claims `<appId>|<step>` once (the second call logs only), and the main window is raised
+/// once for the dialog.
+#[test]
+fn every_drm_step_has_its_own_case_and_claims_once() {
+    let (cases, _) = family();
+    for step in DrmStep::ALL {
+        let case = case_named(&cases, &format!("notices--drm-step-{}", step.as_str()));
+        let problems = replay_everywhere(case);
+        assert!(problems.is_empty(), "{}", problems.join("\n"));
+        let steps = case.steps();
+        assert_eq!(steps.len(), 2, "{}", case.id);
+        assert_eq!(steps[0].notifies().len(), 1);
+        assert!(
+            steps[1].notifies().is_empty(),
+            "the second call claims nothing"
+        );
+        assert_eq!(steps[0].result()["windowRaises"], 1);
+        assert_eq!(steps[1].result()["windowRaises"], 0);
+    }
+}
+
+/// A DRM cause reaches the log as one bounded, whitespace-free token and the body as handed in: the replay of the
+/// recorded hostile cause (newline, tab, a forged `[bridge-drm]` prefix, 200 more characters).
+#[test]
+fn a_hostile_cause_is_one_token_in_the_log_and_verbatim_in_the_body() {
+    let (cases, _) = family();
+    let case = case_named(&cases, "notices--drm-cause-is-normalised-and-tokenised");
+    let problems = replay_everywhere(case);
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    let step = &case.steps()[0];
+    let cause = step.input()["cause"].as_str().unwrap();
+    assert!(cause.contains('\n') && cause.contains('\t'));
+    let body = step.notifies()[0]["body"].as_str().unwrap().to_string();
+    assert!(body.ends_with(&format!("Details: {cause}")));
+    let line = step.result()["logs"][0]["message"].as_str().unwrap();
+    let token = line.split("cause=").nth(1).unwrap();
+    assert!(!token.contains(char::is_whitespace), "{token}");
+}
+
+/// CrossOver required: each of drm and bottled over each of expired, broken and missing, its copy and its tag.
+#[test]
+fn crossover_required_replays_for_both_launches_and_every_preflight() {
+    let (cases, _) = family();
+    for kind in ["drm", "bottled"] {
+        for pre in ["expired", "broken", "missing"] {
+            let case = case_named(&cases, &format!("notices--crossover-required-{kind}-{pre}"));
+            let problems = replay_everywhere(case);
+            assert!(problems.is_empty(), "{}", problems.join("\n"));
+        }
+    }
+}
+
+/// The direct-launch notices: the counter's seq when it answers, and the local midpoint when it cannot (a failure
+/// notice must still reach the player), each with its recorded warning.
+#[test]
+fn the_direct_launch_notice_survives_an_unreadable_counter() {
+    let (cases, _) = family();
+    for id in [
+        "notices--direct-launch-notice-failed",
+        "notices--direct-launch-notice-without-a-library-title",
+        "notices--direct-launch-notice-seq-unavailable-uses-the-local-fallback",
+        "notices--direct-launch-notice-seq-not-a-number-uses-the-local-fallback",
+        "notices--direct-launch-early-exit-pushes-the-needs-steam-notice",
+        "notices--direct-launch-early-exit-window-boundaries",
+        "notices--direct-launch-started-line",
+    ] {
+        let problems = replay_everywhere(case_named(&cases, id));
+        assert!(problems.is_empty(), "{id}: {}", problems.join("\n"));
+    }
+}
+
+/// The engine dialog keeps markup in the title and the body: both are plain text (a toast and a `MESSAGE` frame).
+#[test]
+fn the_engine_dialog_places_markup_unescaped() {
+    let (cases, _) = family();
+    for id in [
+        "notices--engine-dialog-download-failed",
+        "notices--engine-dialog-unconfirmed-keeps-markup-in-the-body",
+        "notices--drm-switch-refusal-texts",
+        "notices--launch-done-sends-the-done-status-each-time",
+    ] {
+        let problems = replay_everywhere(case_named(&cases, id));
+        assert!(problems.is_empty(), "{id}: {}", problems.join("\n"));
+    }
 }

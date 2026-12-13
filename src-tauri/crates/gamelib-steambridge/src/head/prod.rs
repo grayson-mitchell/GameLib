@@ -11,11 +11,12 @@
 //! the app's shutdown token, so a quit ends it. The provider answers the shell's [`KnownFixCtx`] (`None` before it is
 //! installed, which every port reads as the fixed word [`NOT_READY`]).
 //!
-//! Secret hygiene (T-28-04): a failure carries a fixed word, and nothing is logged here.
+//! Secret hygiene (T-28-04): a known-fix failure carries a fixed word and logs nothing here; the notice port logs the
+//! recorded notice lines only, none of which names a path or a setting beyond what the TypeScript's did.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use gamelib_core::process::BoxFuture;
 use gamelib_knownfix::ctx::KnownFixCtx;
@@ -26,6 +27,7 @@ use gamelib_wine::winetricks::install::install;
 use gamelib_wine::winetricks::{is_verb_shape, HostLauncher, Session, Target, ToolSettings};
 use serde_json::{json, Map, Value};
 
+use super::notices;
 use super::ports::{KnownFixPorts, NoticeHost, NoticePorts, WineRun};
 use crate::maintenance::ports::Copies;
 use crate::ports::PeScans;
@@ -196,19 +198,34 @@ impl KnownFixPorts for ProdKnownFixPorts {
     }
 }
 
-/// [`NoticePorts`] over the profile-language catalogue ([`Copies`], `CatalogCopies` in the shell), the `log` facade the
-/// shell bridges into `gamelib.log`, and the shell's own toast ([`NoticeHost`]).
+/// [`NoticePorts`] over the profile-language catalogue ([`Copies`], `CatalogCopies` in the shell), the renderer's
+/// frames ([`Frontend`]), the `log` facade the shell bridges into `gamelib.log`, and the shell's own toast, window,
+/// display-ack table and counters ([`NoticeHost`]).
 ///
 /// Dark until the 97.3 cutover (D-13): the replay (`tests/golden_notices.rs`) holds the notices' functions to the
-/// recording through a scripted port, and this fill is a thin hand-off.
+/// recording through a scripted port, and this fill is a thin hand-off. A frame that finds no live window cannot be
+/// told apart here (`Frontend::emit` answers nothing), so [`NoticePorts::show_dialog`] answers `true`, where the
+/// TypeScript's `sendFrontendMessage` answered `false` for no window; the display ack is what says whether it showed.
 pub struct ProdNoticePorts {
     copies: Arc<dyn Copies>,
+    frontend: Arc<dyn Frontend>,
     host: Arc<dyn NoticeHost>,
+    /// The highest notice seq handed out this boot (`steamInstallRuntime.noticeSeq.last`).
+    seq_last: Mutex<f64>,
 }
 
 impl ProdNoticePorts {
-    pub fn new(copies: Arc<dyn Copies>, host: Arc<dyn NoticeHost>) -> ProdNoticePorts {
-        ProdNoticePorts { copies, host }
+    pub fn new(
+        copies: Arc<dyn Copies>,
+        frontend: Arc<dyn Frontend>,
+        host: Arc<dyn NoticeHost>,
+    ) -> ProdNoticePorts {
+        ProdNoticePorts {
+            copies,
+            frontend,
+            host,
+            seq_last: Mutex::new(0.0),
+        }
     }
 }
 
@@ -228,6 +245,61 @@ impl NoticePorts for ProdNoticePorts {
     fn notify(&self, title: &str, body: &str) {
         self.host.toast(title, body);
         // The TypeScript's `notify()` line: the hand-off is all this can say, a delivery is not observable.
-        log::info!("{}", super::notices::notify_line(title));
+        log::info!("{}", notices::notify_line(title));
+    }
+
+    fn raise_main_window(&self) {
+        self.host.raise_main_window();
+    }
+
+    fn new_ack_id(&self) -> String {
+        self.host.new_ack_id()
+    }
+
+    fn track_ack(&self, ack_id: &str, line_prefix: &str) {
+        let prefix = line_prefix.to_string();
+        self.host.track_ack(
+            ack_id,
+            Box::new(move |result| log::info!("{}", notices::ack_line(&prefix, &result))),
+        );
+    }
+
+    fn show_dialog(&self, title: &str, message: &str, ack_id: &str) -> bool {
+        // Re-show a window GameLib itself hid for a game launch, then send the frame (`showDialogBoxModalAuto`).
+        self.host.raise_for_in_app_dialog();
+        self.frontend.emit(
+            "showDialog",
+            json!([title, message, "MESSAGE", Value::Null, ack_id]),
+        );
+        true
+    }
+
+    fn claim_drm_notice(&self, key: &str) -> bool {
+        self.host.claim_drm_notice(key)
+    }
+
+    fn send_frame(&self, channel: &str, payload: Value) {
+        self.frontend.emit(channel, payload);
+    }
+
+    fn send_status(&self, payload: Value) {
+        self.frontend.emit(STATUS_CHANNEL, payload.clone());
+        self.frontend.bus(STATUS_CHANNEL, payload);
+    }
+
+    fn library_title(&self, app_id: &str) -> String {
+        self.host.library_title(app_id)
+    }
+
+    fn next_notice_seq(&self) -> Result<Value, String> {
+        self.host.next_notice_seq()
+    }
+
+    fn notice_seq_last(&self) -> f64 {
+        *self.seq_last.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn set_notice_seq_last(&self, last: f64) {
+        *self.seq_last.lock().unwrap_or_else(|e| e.into_inner()) = last;
     }
 }
