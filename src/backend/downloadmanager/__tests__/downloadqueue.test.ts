@@ -144,9 +144,17 @@ jest.mock('../../utils', () => ({
 // 260905-luf suite below) exercise the same fallback chain the real
 // function implements, without pulling in downloadmanager/utils.ts's
 // Electron-only imports.
+//
+// 92.1-14: `gogPaths` (a pure path join, kept as a plain function so `resetMocks` leaves it alone) and `createGogRedistElement`
+// (the Rust-built redist element) are this module's GOG seams; the real ones are pinned in utils.test.ts.
 jest.mock('../utils', () => ({
   installQueueElement: jest.fn(),
   updateQueueElement: jest.fn(),
+  createGogRedistElement: jest.fn(),
+  gogPaths: () => ({
+    gogdlConfigPath: '/mock/gogdl-config',
+    gogRedistPath: '/mock/gog-redist'
+  }),
   resolveGameTitle: resolveGameTitleMock
 }))
 
@@ -161,20 +169,12 @@ jest.mock('i18next', () => ({
   default: { t: (_key: string, fallback = '') => fallback }
 }))
 
-jest.mock('backend/storeManagers/gog/redist', () => ({
-  createRedistDMQueueElement: jest.fn()
-}))
-
 jest.mock('backend/storeManagers/steam/gameRequirements', () => ({
   getSteamInstallSize: jest.fn().mockResolvedValue('20 GB')
 }))
 
 jest.mock('fs', () => ({
   existsSync: jest.fn().mockReturnValue(true)
-}))
-
-jest.mock('backend/storeManagers/gog/constants', () => ({
-  deriveGogPaths: () => ({ gogRedistPath: '/mock/gog-redist' })
 }))
 
 import type { DMQueueElement } from 'common/types'
@@ -1213,5 +1213,97 @@ describe('downloadqueue.ts — 66.1-11: boot service, no import-time effects', (
 
     expect(first.getQueueInformation().state).toBe('paused')
     expect(second.getQueueInformation().state).toBe('idle')
+  })
+})
+
+describe('downloadqueue.ts — 92.1-14: the GOG redist element comes from Rust', () => {
+  beforeEach(() => {
+    jest.resetModules()
+    jest.clearAllMocks()
+    for (const key of Object.keys(__store)) delete __store[key]
+  })
+
+  function gogInstallElement(): DMQueueElement {
+    return {
+      ...makeQueueElement('1207658930'),
+      params: {
+        appName: '1207658930',
+        runner: 'gog',
+        path: '/mock/install/path',
+        platformToInstall: 'Windows',
+        gameInfo: { app_name: '1207658930', runner: 'gog' } as never
+      }
+    }
+  }
+
+  async function queueWith(installInfo: unknown) {
+    const { createDownloadQueue } = await import('../downloadqueue')
+    const { installQueueElement, updateQueueElement, createGogRedistElement } =
+      await import('../utils')
+    // The idle kick inside addToQueue starts the head; an install that never settles keeps it from running on after the test.
+    ;(installQueueElement as jest.Mock).mockReturnValue(new Promise(() => {}))
+    ;(updateQueueElement as jest.Mock).mockReturnValue(new Promise(() => {}))
+    ;(createGogRedistElement as jest.Mock).mockResolvedValue({
+      type: 'update',
+      params: { appName: 'gog-redist', runner: 'gog' }
+    })
+    const queue = createDownloadQueue({
+      sendFrontendMessage,
+      stores: {
+        downloadManager: { downloadManager: memoryStore },
+        steam: {}
+      } as never,
+      managers: {
+        library: {
+          gog: {
+            getGameInfo: () => ({}),
+            getInstallInfo: () => Promise.resolve(installInfo)
+          }
+        }
+      } as never,
+      onlineMonitor: { isOnline: () => true, onConnectivityChange: jest.fn() },
+      ...hostSlices
+    })
+    queue.start()
+    return { queue, createGogRedistElement }
+  }
+
+  it('a Windows GOG install whose manifest lists dependencies queues the element Rust answered, with the dependencies set', async () => {
+    const { queue, createGogRedistElement } = await queueWith({
+      manifest: { download_size: 1024, dependencies: ['ISI', 'MSVC2019'] }
+    })
+    __store.queue = []
+    __store.finished = []
+
+    await queue.addToQueue(gogInstallElement())
+
+    expect(createGogRedistElement).toHaveBeenCalledTimes(1)
+    const sent = sendFrontendMessage.mock.calls.find(
+      ([channel]) => channel === 'changedDMQueueInformation'
+    )
+    const [, elements] = defined(sent, 'queue frame') as [
+      string,
+      DMQueueElement[]
+    ]
+    expect(elements.map((element) => element.params.appName)).toEqual([
+      'gog-redist',
+      '1207658930'
+    ])
+    expect(defined(elements[0], 'redist element').params.dependencies).toEqual([
+      'ISI',
+      'MSVC2019'
+    ])
+  })
+
+  it('a manifest with no dependencies, and the redist folder already there, asks Rust for nothing', async () => {
+    const { queue, createGogRedistElement } = await queueWith({
+      manifest: { download_size: 1024, dependencies: [] }
+    })
+    __store.queue = []
+    __store.finished = []
+
+    await queue.addToQueue(gogInstallElement())
+
+    expect(createGogRedistElement).not.toHaveBeenCalled()
   })
 })

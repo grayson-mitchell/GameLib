@@ -2,7 +2,6 @@ import { isStore } from 'common/storeCapabilities'
 import type { ClearCacheDeps } from 'backend/utils'
 import type { Stores } from 'backend/services/types'
 import { clearWikiGameInfoCache } from 'backend/info/wiki'
-import { legendaryClearCache } from 'backend/legendaryrust/cacheShims'
 import { LogPrefix, logWarning } from 'backend/logger'
 
 /**
@@ -12,7 +11,7 @@ import { LogPrefix, logWarning } from 'backend/logger'
  * this file with it.
  */
 export type LegacyClearCacheDeps = Omit<ClearCacheDeps, 'stores'> & {
-  stores: Pick<Stores, 'gog' | 'nile'>
+  stores: Pick<Stores, 'gog'>
 }
 
 interface LegacyClearCacheOptions {
@@ -28,58 +27,29 @@ function installedGogLibrary(gog: LegacyClearCacheDeps['stores']['gog']) {
     .filter((game) => installed.has(game.app_name))
 }
 
-function installedNileLibrary(nile: LegacyClearCacheDeps['stores']['nile']) {
-  return nile.libraryStore
-    .get('library', [])
-    .filter((game) => game.is_installed)
-}
-
 export function legacyClearCache(
   deps: LegacyClearCacheDeps,
-  library?: 'gog' | 'legendary' | 'nile',
+  library: 'gog',
   options: LegacyClearCacheOptions = {}
 ): Promise<void> {
-  const { gog, nile } = deps.stores
-  const rustClears: Promise<void>[] = []
-  rustClears.push(
-    clearWikiGameInfoCache(deps).then(
-      () => undefined,
-      (error: unknown) => {
-        logWarning(
-          ['Could not clear the wiki game info cache:', error],
-          LogPrefix.Backend
-        )
-      }
-    )
-  )
-  if (isStore(library, 'gog') || !library) {
-    const keptGog = options.keepInstalled ? installedGogLibrary(gog) : []
-    gog.apiInfoCache.clear()
-    gog.libraryStore.clear()
-    if (keptGog.length > 0) gog.libraryStore.set('games', keptGog)
-    gog.installInfoStore.clear()
-    gog.achievementStore.clear()
-  }
-  if (isStore(library, 'legendary') || !library) {
-    rustClears.push(
-      legendaryClearCache(deps, 'all').then(
-        () => undefined,
-        (error: unknown) => {
-          logWarning(
-            ['Could not clear the Epic caches:', error],
-            LogPrefix.Backend
-          )
-        }
+  const { gog } = deps.stores
+  const wiki = clearWikiGameInfoCache(deps).then(
+    () => undefined,
+    (error: unknown) => {
+      logWarning(
+        ['Could not clear the wiki game info cache:', error],
+        LogPrefix.Backend
       )
-    )
-  }
-  if (isStore(library, 'nile') || !library) {
-    const keptNile = options.keepInstalled ? installedNileLibrary(nile) : []
-    nile.installStore.clear()
-    nile.libraryStore.clear()
-    if (keptNile.length > 0) nile.libraryStore.set('library', keptNile)
-  }
-  return Promise.all(rustClears).then(() => undefined)
+    }
+  )
+  if (!isStore(library, 'gog')) throw new Error('legacyClearCache: gog only')
+  const keptGog = options.keepInstalled ? installedGogLibrary(gog) : []
+  gog.apiInfoCache.clear()
+  gog.libraryStore.clear()
+  if (keptGog.length > 0) gog.libraryStore.set('games', keptGog)
+  gog.installInfoStore.clear()
+  gog.achievementStore.clear()
+  return wiki
 }
 
 export function legacyClearAchievementCache(
