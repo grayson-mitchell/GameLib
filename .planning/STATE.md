@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "92.1"
 current_phase_name: GOG cut-over and TS deletion
 status: executing
-stopped_at: Completed 92.1-07-PLAN.md
-last_updated: "2026-12-13T08:26:20.018Z"
+stopped_at: Completed 92.1-08-PLAN.md
+last_updated: "2026-12-13T09:21:46.263Z"
 last_activity: 2026-12-13
 last_activity_desc: Phase 92.1 execution started
-state_head: d7ff61b3783c08d8f90d60ed97b41b96c90e76cf
+state_head: ea0d497b4bf708250e503838d4858f3cf1cecf9b
 progress:
   total_phases: 31
   completed_phases: 25
   total_plans: 612
-  completed_plans: 584
+  completed_plans: 585
   percent: 81
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 92.1 (GOG cut-over and TS deletion) — EXECUTING
-Plan: 8 of 18
+Plan: 9 of 18
 Status: Ready to execute
 Last activity: 2026-12-13 — Phase 92.1 execution started
 Progress: [███████████████████░] 334/344 plans ([████████░░] 81%)
@@ -810,6 +810,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 92.1 P05 | 55 min | 2 tasks | 10 files |
 | Phase 92.1 P06 | 45min | 3 tasks | 14 files |
 | Phase 92.1 P07 | 30min | 3 tasks | 8 files |
+| Phase 92.1 P08 | 70 min | 3 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -1935,6 +1936,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 92.1]: isNative reads getGameInfo before the platform checks so a mirror miss logs its one line on every host, as the TS did
 - [Phase 92.1]: changeGameInstallPath warns and changes nothing: Rust has no GOG op that records a changed install path (todo filed)
 - [Phase 92.1]: Member-surface guard carries PENDING_MEMBER_CALLERS for five caller rows owned by 92.1-09, 92.1-10 and 92.1-14; a stale row is not an error
+- [Phase 92.1]: 92.1-08: GOG boot task takes its probe, sweep delay and bound as parameters (boot_with); boot() passes the production values, so the 20 s wait, the 45 s bound and the token cut are tested in milliseconds
+- [Phase 92.1]: 92.1-08: tokio declared as a direct shell dependency for the boot task (already in the tree, no new crate name in Cargo.lock)
 
 ### Pending Todos
 
@@ -2391,8 +2394,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-13T08:25:59.534Z
-Stopped at: Completed 92.1-07-PLAN.md
+Last session: 2026-12-13T09:20:55.284Z
+Stopped at: Completed 92.1-08-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
