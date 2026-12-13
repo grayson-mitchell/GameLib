@@ -972,6 +972,19 @@ impl Scripted {
         None
     }
 
+    /// How many frames, bus events, opens and toasts the Rust has sent in the current step (97-11: the head's quit test holds
+    /// that none follows the cancel).
+    pub fn sent_count(&self) -> usize {
+        let st = locked(&self.state);
+        st.emits.len() + st.bus.len() + st.opens.len() + st.notifies.len()
+    }
+
+    /// How many of the step's recorded `rust` entries are still waiting for their call (97-11: a head that made a port
+    /// call after the cancel would have taken one, or recorded a problem).
+    pub fn recorded_left(&self) -> usize {
+        locked(&self.state).rust.len()
+    }
+
     /// What went wrong so far in this step, one line per problem.
     pub fn problems(&self) -> Vec<String> {
         locked(&self.state).problems.clone()

@@ -32,12 +32,24 @@
 //! - an app id that is not a Steam app id (one to ten digits) is refused at the gate with no side effect, where the
 //!   TypeScript threw out of `getBridgeBottleSettings`.
 //!
-//! Secret hygiene (T-28-04): a log line names an app id, a status word or a fixed word, never a path.
+//! **The shutdown contract (97-11, T-97-25).** A run holds a `steambridge-head` registrant on the context's shutdown (the
+//! shell fills `bridge.shutdown` with `gamelib_core::shutdown::global()`, as every `steambridge-*` registrant is) from the
+//! moment it is admitted until it settles, and watches that shutdown's token on every await it makes: a quit drops the
+//! in-flight steps, the owner's slot answers its joiners "not started", and the run ends with no frame, toast, dialog or port
+//! call after the cancel (the session's own rule, Pitfall 3). A run asked after the quit began is refused with one fixed log
+//! line and calls no port. The run spawns nothing itself: every child under it is a `gamelib-wine` or `gamelib-engine` helper
+//! run (`SpawnClass::Helper`), and the launch op that began a session holds that session's own registrant, so a quit after
+//! the op started is the session's exit stop, not the head's. The run adds no wait to the exit path: the cancel ends it where
+//! it stands.
+//!
+//! Secret hygiene (T-28-04): a log line names an app id, a status word or a fixed word, never a path, a setting value or the
+//! user's home (`head_log_hygiene.rs` plants each and finds none).
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use gamelib_core::shutdown::Shutdown;
 use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_wine::wine_cmd::env::GameSettingsView;
 use serde_json::{Map, Value};
@@ -69,6 +81,10 @@ use crate::verdict::{
     read_bridge_verdict, write_drm_verdict, write_mode_verdict, write_scan_verdict, BridgeMode,
     BridgeVerdict, UserRoute, VerdictDrm,
 };
+
+/// The name a run holds on the app's shutdown while it is in flight (the `steambridge-*` naming of the crate's other
+/// registrants).
+const REGISTRANT: &str = "steambridge-head";
 
 /// The most digits of a Steam app id.
 const APP_ID_DIGITS_MAX: usize = 10;
@@ -247,17 +263,40 @@ pub async fn run(ctx: &Arc<HeadCtx>, app_id: &str, opts: HeadOptions) -> HeadOut
             .warn("SteamGame: a bridge launch was asked for an id that is not a Steam app id");
         return HeadOutcome::NotStarted;
     }
+    // The Rust shutdown contract: the registrant is taken before the token is read, so a drain that begins in between is
+    // either seen here (and refuses the run) or waits for this run's registrant.
+    let shutdown: &Shutdown = &ctx.bridge.shutdown;
+    let _in_flight = shutdown.register(REGISTRANT);
+    let quit = shutdown.token();
+    if quit.is_cancelled() {
+        ctx.notices
+            .info("SteamGame: a bridge launch was not started: GameLib is quitting");
+        return HeadOutcome::NotStarted;
+    }
     let slot = match ctx.in_flight.enter(app_id) {
         Entered::Joined(rx) => {
             ctx.notices.info(&format!(
                 "SteamGame: appId {app_id} bridge launch already in progress; joining it instead of starting a second (G26)"
             ));
             notify_already_launching(&*ctx.notices, &title_of(ctx, app_id));
-            return wait_for(rx).await;
+            return tokio::select! {
+                biased;
+                () = quit.cancelled() => HeadOutcome::NotStarted,
+                outcome = wait_for(rx) => outcome,
+            };
         }
         Entered::Owner(slot) => slot,
     };
-    let outcome = gate(ctx, app_id, &opts).await;
+    // A quit drops the gate where it stands: nothing it was waiting on is waited for, and nothing is sent after the cancel. The
+    // slot answers the joiners "not started" and releases the app.
+    let outcome = tokio::select! {
+        biased;
+        () = quit.cancelled() => {
+            slot.settle(HeadOutcome::NotStarted);
+            return HeadOutcome::NotStarted;
+        }
+        outcome = gate(ctx, app_id, &opts) => outcome,
+    };
     slot.settle(outcome.clone());
     // `syncBridgeRunning` after the run: the flag follows the live session, which a started launch has.
     ctx.ops.set_running(app_id, ctx.ops.session_live(app_id));
@@ -419,9 +458,9 @@ async fn body(ctx: &HeadCtx, app_id: &str, opts: &HeadOptions) -> HeadOutcome {
             send_launch_done(notices, app_id);
             return HeadOutcome::NotStarted;
         }
-        EngineChoice::Failed(word) => {
+        EngineChoice::Failed(_) => {
             send_launch_done(notices, app_id);
-            report_launch_failure(ctx, app_id, opts, &word).await;
+            report_launch_failure(ctx, app_id, opts, "the engine selection failed").await;
             return HeadOutcome::NotStarted;
         }
     }
@@ -960,9 +999,11 @@ struct Fire {
 }
 
 /// `reportLaunchFailure`: a failed head step. A direct-launch failure must not poison the bridge route for this session.
-async fn report_launch_failure(ctx: &HeadCtx, app_id: &str, opts: &HeadOptions, word: &str) {
+///
+/// `step` is one of this module's own fixed words (never the port's error text, which may carry a path: T-28-04).
+async fn report_launch_failure(ctx: &HeadCtx, app_id: &str, opts: &HeadOptions, step: &str) {
     ctx.notices.warn(&format!(
-        "SteamGame: bridge launch failed for appId {app_id}: {word}"
+        "SteamGame: bridge launch failed for appId {app_id}: {step}"
     ));
     if opts.without_steam.is_some() {
         push_direct_launch_notice(&*ctx.notices, app_id, DirectLaunchNotice::Failed);
@@ -1048,9 +1089,9 @@ async fn fire(ctx: &HeadCtx, app_id: &str, opts: &HeadOptions, fire: Fire) -> He
     // A head step that fails before the op began a session: only the engine selection the head registered is left to drop.
     let facts = match ctx.ops.bottle_facts(app_id) {
         Ok(facts) => facts,
-        Err(word) => {
+        Err(_) => {
             drop_selection(ctx, app_id).await;
-            report_launch_failure(ctx, app_id, opts, &word).await;
+            report_launch_failure(ctx, app_id, opts, "the bottle facts could not be read").await;
             return HeadOutcome::NotStarted;
         }
     };

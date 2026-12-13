@@ -686,6 +686,10 @@ pub fn launch_input_problems(
 pub struct HeadSwitches {
     pub yield_in_settle: AtomicBool,
     pub facts_unreadable: AtomicBool,
+    /// The launch op never answers (97-11): the head's quit test holds a run in the op's place.
+    pub hang_in_launch: AtomicBool,
+    /// How many times the head reached the launch op.
+    pub launch_calls: std::sync::atomic::AtomicU32,
 }
 
 /// The scripted [`HeadOps`].
@@ -863,6 +867,10 @@ impl HeadOps for ReplayHeadOps {
     fn launch(&self, parts: LaunchParts) -> BoxFuture<LaunchAnswer> {
         let built = parts.to_value();
         locked(&self.launched).push(built.clone());
+        self.switches.launch_calls.fetch_add(1, Ordering::SeqCst);
+        if self.switches.hang_in_launch.load(Ordering::SeqCst) {
+            return Box::pin(std::future::pending());
+        }
         // The recorded payload is held by the replay's own rule (the recording keeps the `false` flags the view omits), and
         // the entry is then taken with its own arguments, which answers the recorded reply.
         let reply = match self.scripted.next_args() {
