@@ -103,7 +103,7 @@ fn word_hits(text: &str, token: &str) -> Vec<usize> {
 // ---------------------------------------------------------------------------------------------
 
 /// The reasons that may answer `Route::Bottle` through `to(...)` (D-04, narrowed by D-12 in 97-04).
-const BOTTLE_REASONS: [&str; 3] = ["UserForcedBottle", "KnownBad", "Win64NoShim"];
+const BOTTLE_REASONS: [&str; 2] = ["UserForcedBottle", "KnownBad"];
 
 /// The pinned shape of `route.rs`'s non-test code. `Err` names what differs.
 fn check(route_source: &str) -> Result<(), String> {
@@ -588,7 +588,7 @@ fn bridge(input: &Input) -> Verdict {
         return to(Route::Bottle, RouteReason::KnownBad, k, Vec::new(), false);
     }
     if d {
-        return to(Route::Bottle, RouteReason::Win64NoShim, k, m, false);
+        return to(Route::Bridge, RouteReason::Win64NoShim, k, m, false);
     }
     to(Route::Bridge, RouteReason::Clean, None, Vec::new(), false)
 }

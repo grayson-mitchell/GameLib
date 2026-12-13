@@ -495,16 +495,22 @@ fn acknowledged(verdict: Option<&BridgeVerdict>, reason: RouteReason) -> bool {
 /// 6 user-forced bridge, 7 an uncovered scan miss, 8 seed, 9 no steam_api, 10 a clean scan, 11 pending scan.
 /// D-12 (97-04) changed two things: row 2 answers the bridge (retried, with its own failure notice) and is
 /// checked after rows 3 and 4, so the player's bottle choice and CEG still answer first; row 5 answers the
-/// bridge too. The bottle answers left are 3 (the player's choice) and 4 (CEG).
+/// bridge too. The bottle answers left are 3 (the player's choice) and 4 (CEG). D-16: a user-forced bridge
+/// carries no `known_bad_reason` on any row.
 pub fn resolve_bridge_route(input: &BridgeRouteInput) -> RouteVerdict {
     let verdict = input.verdict.as_ref();
     let user_route = verdict.and_then(|v| v.user_route);
-    let known_bad_reason =
-        if verdict.and_then(|v| v.drm) == Some(VerdictDrm::Ceg) || input.known_fix_ceg {
-            Some(KnownBadReason::DrmWrapped)
-        } else {
-            None
-        };
+    // D-16 (97-04): a user-forced bridge carries no known-bad reason on any row it reaches. The player chose
+    // explicitly (`notice_required` is already false there) and the launch log still records the forced bridge
+    // (`persistBridgeDrmSignal`), so the stale `drm-wrapped` reason is dropped. Row 4 fires only when the bridge
+    // was not forced, so it keeps `drm-wrapped`.
+    let known_bad_reason = if user_route != Some(UserRoute::Bridge)
+        && (verdict.and_then(|v| v.drm) == Some(VerdictDrm::Ceg) || input.known_fix_ceg)
+    {
+        Some(KnownBadReason::DrmWrapped)
+    } else {
+        None
+    };
     let shared = RouteVerdict {
         stubbed_interfaces: verdict
             .and_then(|v| v.scan.as_ref())
@@ -542,8 +548,7 @@ pub fn resolve_bridge_route(input: &BridgeRouteInput) -> RouteVerdict {
         );
     }
     // 4.
-    if known_bad_reason == Some(KnownBadReason::DrmWrapped) && user_route != Some(UserRoute::Bridge)
-    {
+    if known_bad_reason == Some(KnownBadReason::DrmWrapped) {
         return to(
             Route::Bottle,
             RouteReason::KnownBad,
@@ -579,9 +584,12 @@ pub fn resolve_bridge_route(input: &BridgeRouteInput) -> RouteVerdict {
         // 95-07 (todo 2026-12-05): the answer names only what the shim still lacks. The TypeScript passed the
         // whole stored miss list through, covered symbols included; `route--row5-x64-scan-miss-carries-symbols`
         // is a documented delta (`route/deltas.json`).
+        // D-12 (97-04): the answer is the bridge, not the bottle. The install shows the one-time notice naming
+        // the missing symbols and the launch fails at placement with the head's `win64-no-shim` frame
+        // (`fallbackAvailable: true`), so the player may still choose the bottle; nothing reroutes silently.
         let still_missing = scan.map_or_else(Vec::new, |s| uncovered(s.arch, &missing));
         return to(
-            Route::Bottle,
+            Route::Bridge,
             RouteReason::Win64NoShim,
             known_bad_reason,
             still_missing,
@@ -856,7 +864,13 @@ pub fn bottle_eligibility_verdict(
             .unwrap_or_else(|| DEFAULT_STEAM_BOTTLE.to_string())),
     );
     if eligible {
-        let verdict = bridge_route_verdict(ctx, host, enricher, &json!(app_id), None);
+        // D-10(c) (97-04): an eligible answer must not nest a not-eligible verdict. A copy forced to Windows
+        // through the bottle is eligible by that choice, so the nested verdict is read with the same choice.
+        let forced = json!(true);
+        let windows_build_chosen =
+            is_forced_windows_via_bottle(is_mac(ctx), cached.as_ref()).then_some(&forced);
+        let verdict =
+            bridge_route_verdict(ctx, host, enricher, &json!(app_id), windows_build_chosen);
         out.insert("bridgeRoute".into(), verdict.to_json());
     }
     Value::Object(out)
@@ -1423,6 +1437,59 @@ mod tests {
         assert_eq!(verdict.reason, Some(RouteReason::KnownBad));
         assert_eq!(verdict.known_bad_reason, Some(KnownBadReason::DrmWrapped));
         assert!(verdict.notice_required);
+    }
+
+    /// D-12 (97-04), row 5: a 64-bit title without the 64-bit shim goes to the bridge with the missing symbols
+    /// and the one-time notice, not to the bottle.
+    #[test]
+    fn route_win64_without_the_shim_answers_the_bridge() {
+        let mut input = eligible_input(Some(BridgeVerdict {
+            steam_api: Some(SteamApi::X64),
+            ..BridgeVerdict::default()
+        }));
+        input.win64_shim_present = false;
+        let verdict = resolve_bridge_route(&input);
+        assert_eq!(verdict.route, Route::Bridge);
+        assert_eq!(verdict.reason, Some(RouteReason::Win64NoShim));
+        assert!(verdict.notice_required);
+
+        // The notice is owed once: an acknowledged one is not owed again.
+        let mut acknowledged = input.clone();
+        if let Some(stored) = acknowledged.verdict.as_mut() {
+            stored.notice_acknowledged_for = Some("win64-no-shim".to_string());
+        }
+        assert!(!resolve_bridge_route(&acknowledged).notice_required);
+    }
+
+    /// D-16 (97-04): a user-forced bridge carries no known-bad reason, over CEG or over a missing 64-bit shim,
+    /// while an unforced CEG title still answers the bottle with `drm-wrapped`.
+    #[test]
+    fn route_user_forced_bridge_carries_no_known_bad_reason() {
+        let forced_ceg =
+            eligible_input(Some(stored(Some(UserRoute::Bridge), Some(VerdictDrm::Ceg))));
+        let verdict = resolve_bridge_route(&forced_ceg);
+        assert_eq!(verdict.route, Route::Bridge);
+        assert_eq!(verdict.reason, Some(RouteReason::UserForcedBridge));
+        assert_eq!(verdict.known_bad_reason, None);
+        assert!(!verdict.notice_required);
+
+        let mut forced_no_shim = eligible_input(Some(BridgeVerdict {
+            steam_api: Some(SteamApi::X64),
+            ..stored(Some(UserRoute::Bridge), Some(VerdictDrm::Ceg))
+        }));
+        forced_no_shim.win64_shim_present = false;
+        let verdict = resolve_bridge_route(&forced_no_shim);
+        assert_eq!(verdict.reason, Some(RouteReason::Win64NoShim));
+        assert_eq!(verdict.known_bad_reason, None);
+
+        let mut known_fix = eligible_input(Some(stored(Some(UserRoute::Bridge), None)));
+        known_fix.known_fix_ceg = true;
+        assert_eq!(resolve_bridge_route(&known_fix).known_bad_reason, None);
+
+        let unforced = eligible_input(Some(stored(None, Some(VerdictDrm::Ceg))));
+        let verdict = resolve_bridge_route(&unforced);
+        assert_eq!(verdict.route, Route::Bottle);
+        assert_eq!(verdict.known_bad_reason, Some(KnownBadReason::DrmWrapped));
     }
 
     /// Quick 261206-boy: the crate's one u32 appId predicate.

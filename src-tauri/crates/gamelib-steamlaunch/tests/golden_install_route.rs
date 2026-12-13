@@ -18,8 +18,9 @@
 //!
 //! Cases replayed as documented deltas (97-04, `route/deltas.json`, the table [`DELTAS`]): [`expected_case`] derives
 //! the expected step from the recording, never by hand, and an id in the table with no derivation panics. The
-//! recorder was deleted in 90.2-25, so a case is never re-recorded. D-12 changed the verdict's failed-this-session row
-//! to answer the bridge; no recorded install case reaches that row, so the table starts with no install case in it.
+//! recorder was deleted in 90.2-25, so a case is never re-recorded. D-12 (97-04) made the win64-no-shim row answer the
+//! bridge, so the one install case that reaches it, `route--install-prescreen-x64-no-shim-notice`, names the bridge in
+//! its notice. No recorded install case reaches the failed-this-session row.
 //!
 //! The route world (the `steam_metadata` entries the owner reads and the route writes, the `seedKnownFix`
 //! effect, the in-flight fetch, the Steam bottle facts and the prescreen lease) is the one
@@ -77,7 +78,10 @@ struct Delta {
 }
 
 /// The install-route cases the replay expects differently from their recordings.
-const DELTAS: &[Delta] = &[];
+const DELTAS: &[Delta] = &[Delta {
+    id: common::INSTALL_PRESCREEN_X64_NOTICE,
+    quick: "97-04",
+}];
 
 /// The one app every adoption case is about.
 const ADOPTION_APP: &str = "900200";
@@ -824,13 +828,16 @@ fn route_answer(terminal: Option<Value>, emits: Vec<Value>, forced: bool, own: V
 /// The case the replay expects: the case itself, except for a [`DELTAS`] case, derived from its recording
 /// (see the module doc). A case in [`DELTAS`] with no derivation here panics.
 fn expected_case(case: &GoldenCase) -> GoldenCase {
-    if let Some(delta) = DELTAS.iter().find(|d| d.id == case.case) {
-        panic!(
-            "{} is in DELTAS (97-04 {}) but expected_case has no derivation for it",
-            delta.id, delta.quick
-        );
+    let mut expected = case.clone();
+    if DELTAS.iter().any(|d| d.id == case.case) {
+        match case.case.as_str() {
+            common::INSTALL_PRESCREEN_X64_NOTICE => {
+                common::derive_install_prescreen_x64_notice(&mut expected)
+            }
+            other => panic!("{other} is in DELTAS but expected_case has no derivation for it"),
+        }
     }
-    case.clone()
+    expected
 }
 
 /// Replays one `route` case's `install-route` or `uninstall-route` steps (every other op is
@@ -1143,6 +1150,31 @@ fn adoption_cases(prefix: &str) -> Vec<GoldenCase> {
         .into_iter()
         .filter(|c| c.case.starts_with(prefix))
         .collect()
+}
+
+/// Every [`DELTAS`] case is a recorded `install-route` case with a reason in `route/deltas.json` that names its plan.
+/// (`golden_route.rs` holds the other half: `deltas.json` names exactly the cases its own table replays.)
+#[test]
+fn every_install_route_delta_is_recorded_and_has_a_reason() {
+    let text = fs::read_to_string(golden_root().join("route").join("deltas.json"))
+        .expect("route/deltas.json exists");
+    let deltas: Value = serde_json::from_str(&text).expect("deltas.json is JSON");
+    let recorded = route_cases("install-route");
+    for delta in DELTAS {
+        let why = deltas[delta.id].as_str().unwrap_or_default();
+        assert!(!why.trim().is_empty(), "{}: the reason is empty", delta.id);
+        assert!(
+            why.contains(delta.quick),
+            "{}: the reason names no plan {}",
+            delta.id,
+            delta.quick
+        );
+        assert!(
+            recorded.iter().any(|c| c.case == delta.id),
+            "{}: no recorded install-route case has this id",
+            delta.id
+        );
+    }
 }
 
 /// The tracer: a native depot install with a manifest, Steam running and not adopted, so the tail

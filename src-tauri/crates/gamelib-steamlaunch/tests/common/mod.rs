@@ -157,6 +157,36 @@ pub struct GoldenStep {
     pub at_ms: u64,
 }
 
+/// The id of the `route` case [`derive_install_prescreen_x64_notice`] derives.
+pub const INSTALL_PRESCREEN_X64_NOTICE: &str = "route--install-prescreen-x64-no-shim-notice";
+
+/// D-12 (97-04), the one `install-route` case whose recording the win64-no-shim row changes: the notice an x64 title
+/// without the 64-bit shim owes names the bridge, not the bottle, as its route, in the answer's `notice` and in the
+/// frame sent. Both are the recorded notice with `route` patched, after asserting the recorded shape; nothing else
+/// in the step differs. Shared by `golden_route.rs` and `golden_install_route.rs`, which both replay the case.
+pub fn derive_install_prescreen_x64_notice(case: &mut GoldenCase) {
+    let id = INSTALL_PRESCREEN_X64_NOTICE;
+    assert_eq!(case.case, id, "the case this delta derives");
+    assert_eq!(case.steps.len(), 1, "{id}: the steps this delta derives");
+    let step = &mut case.steps[0];
+    assert_eq!(step.op, "install-route", "{id}: the recorded op");
+    let notice = &mut step.result["answer"]["notice"];
+    assert_eq!(
+        notice["reason"], "win64-no-shim",
+        "{id}: the recorded reason"
+    );
+    assert_eq!(notice["route"], "bottle", "{id}: the recorded notice route");
+    notice["route"] = json!("bridge");
+    assert_eq!(step.emits.len(), 1, "{id}: the recorded frames");
+    let frame = &mut step.emits[0];
+    assert_eq!(frame.channel, "steamBridgeRouteNotice", "{id}: the frame");
+    assert_eq!(
+        frame.args[0]["route"], "bottle",
+        "{id}: the recorded frame's route"
+    );
+    frame.args[0]["route"] = json!("bridge");
+}
+
 /// A rustInvoke call the TS made and what it answered: `reply`, or `reject` when it rejected.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
