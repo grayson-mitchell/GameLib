@@ -1,0 +1,380 @@
+{
+  "family": "drm_stage",
+  "case": "drm_stage--old-stage-logs-are-pruned-to-eight-an-app-and-nothing-else-is-touched",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1/drive_c/Program Files (x86)/Steam/steamapps/common/Grim Dawn/Game.exe": "MZ-exe",
+      "Library/Application Support/GameLib/steam-bridge/drm/valve-client/1761084000/steamclient64.dll": "MZ-valve-steamclient64.dll",
+      "Library/Application Support/GameLib/steam-bridge/drm/valve-client/1761084000/tier0_s64.dll": "MZ-valve-tier0_s64.dll",
+      "Library/Application Support/GameLib/steam-bridge/drm/valve-client/1761084000/vstdlib_s64.dll": "MZ-valve-vstdlib_s64.dll",
+      "Library/Application Support/GameLib/steam-bridge/drm/component/steamclient-layer-cx26.3.0.39832/lsteamclient.dll": "MZ-comp-lsteamclient.dll",
+      "Library/Application Support/GameLib/steam-bridge/drm/component/steamclient-layer-cx26.3.0.39832/steam.exe": "MZ-comp-steam.exe",
+      "Library/Application Support/GameLib/steam-bridge/drm/trace/1-1.stage.wine.log": "old 1",
+      "Library/Application Support/GameLib/steam-bridge/drm/trace/1-2.stage.wine.log": "old 2",
+      "Library/Application Support/GameLib/steam-bridge/drm/trace/1-3.stage.wine.log": "old 3",
+      "Library/Application Support/GameLib/steam-bridge/drm/trace/1-4.stage.wine.log": "old 4",
+      "Library/Application Support/GameLib/steam-bridge/drm/trace/1-5.stage.wine.log": "old 5",
+      "Library/Application Support/GameLib/steam-bridge/drm/trace/1-6.stage.wine.log": "old 6",
+      "Library/Application Support/GameLib/steam-bridge/drm/trace/1-7.stage.wine.log": "old 7",
+      "Library/Application Support/GameLib/steam-bridge/drm/trace/1-8.stage.wine.log": "old 8",
+      "Library/Application Support/GameLib/steam-bridge/drm/trace/1-9.stage.wine.log": "old 9",
+      "Library/Application Support/GameLib/steam-bridge/drm/trace/1-10.stage.wine.log": "old 10",
+      "Library/Application Support/GameLib/steam-bridge/drm/trace/2-1.stage.wine.log": "another app",
+      "Library/Application Support/GameLib/steam-bridge/drm/trace/1-5.wine.log": "a launch wine log",
+      "Library/Application Support/GameLib/steam-bridge/drm/trace/1-5.log": "a launch trace",
+      "Library/Application Support/GameLib/steam-bridge/drm/trace/1-x.stage.wine.log": "not a stage log id"
+    }
+  },
+  "steps": [
+    {
+      "op": "stage_drm_bottle",
+      "input": {
+        "appId": "1",
+        "bottleName": "GameLibSteamBridge-1",
+        "exePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1/drive_c/Program Files (x86)/Steam/steamapps/common/Grim Dawn/Game.exe",
+        "installRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1/drive_c/Program Files (x86)/Steam/steamapps/common/Grim Dawn",
+        "installdir": "Grim Dawn",
+        "valveClientDir": "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/valve-client/1761084000",
+        "componentDir": "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/component/steamclient-layer-cx26.3.0.39832",
+        "extraExeDirs": [],
+        "stageLogDir": "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/trace",
+        "aborted": false,
+        "regTimeoutMs": 20
+      },
+      "result": {
+        "status": "ok",
+        "steamDirHost": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1/drive_c/Program Files (x86)/Steam",
+        "steamDirWin": "C:\\Program Files (x86)\\Steam",
+        "helperHostPath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1/drive_c/Program Files (x86)/Steam/steam.exe",
+        "helperWinPath": "C:\\Program Files (x86)\\Steam\\steam.exe",
+        "steamClient64WinPath": "C:\\Program Files (x86)\\Steam\\steamclient64.dll",
+        "restored": [],
+        "removed": [],
+        "foreignSteamClientLeft": [],
+        "staged": [
+          "steamclient64.dll",
+          "tier0_s64.dll",
+          "vstdlib_s64.dll",
+          "lsteamclient.dll",
+          "steam.exe"
+        ],
+        "registryWritten": true
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "reg",
+            "add",
+            "HKCU\\Software\\Valve\\Steam\\ActiveProcess",
+            "/v",
+            "SteamClientDll64",
+            "/t",
+            "REG_SZ",
+            "/d",
+            "C:\\Program Files (x86)\\Steam\\steamclient64.dll",
+            "/f"
+          ],
+          "timeoutMs": 20,
+          "reply": {
+            "code": 0
+          }
+        },
+        {
+          "argv": [
+            "reg",
+            "add",
+            "HKCU\\Software\\Valve\\Steam\\ActiveProcess",
+            "/v",
+            "Universe",
+            "/t",
+            "REG_SZ",
+            "/d",
+            "Public",
+            "/f"
+          ],
+          "timeoutMs": 20,
+          "reply": {
+            "code": 0
+          }
+        },
+        {
+          "argv": [
+            "reg",
+            "add",
+            "HKCU\\Software\\Valve\\Steam\\ActiveProcess",
+            "/v",
+            "SteamPath",
+            "/t",
+            "REG_SZ",
+            "/d",
+            "C:\\Program Files (x86)\\Steam",
+            "/f"
+          ],
+          "timeoutMs": 20,
+          "reply": {
+            "code": 0
+          }
+        },
+        {
+          "argv": [
+            "reg",
+            "add",
+            "HKCU\\Software\\Valve\\Steam",
+            "/v",
+            "SteamPath",
+            "/t",
+            "REG_SZ",
+            "/d",
+            "C:\\Program Files (x86)\\Steam",
+            "/f"
+          ],
+          "timeoutMs": 20,
+          "reply": {
+            "code": 0
+          }
+        }
+      ],
+      "files": {
+        "created": [
+          "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1/drive_c/Program Files (x86)/Steam/lsteamclient.dll",
+          "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1/drive_c/Program Files (x86)/Steam/steam.exe",
+          "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1/drive_c/Program Files (x86)/Steam/steamclient64.dll",
+          "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1/drive_c/Program Files (x86)/Steam/tier0_s64.dll",
+          "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1/drive_c/Program Files (x86)/Steam/vstdlib_s64.dll",
+          "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/trace/1-1795953600000.stage.wine.log"
+        ],
+        "removed": [
+          "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/trace/1-1.stage.wine.log",
+          "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/trace/1-2.stage.wine.log",
+          "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/trace/1-3.stage.wine.log"
+        ]
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "Library",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/CrossOver",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/CrossOver/Bottles",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1/drive_c",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1/drive_c/Program Files (x86)",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1/drive_c/Program Files (x86)/Steam",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1/drive_c/Program Files (x86)/Steam/lsteamclient.dll",
+          "kind": "file",
+          "size": 24,
+          "sha1": "bacb7fde78d8876a7b62299c2ba81501155207ab"
+        },
+        {
+          "path": "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1/drive_c/Program Files (x86)/Steam/steam.exe",
+          "kind": "file",
+          "size": 17,
+          "sha1": "e117ef0e5011fb0b71e3d40323b86d9d17b9fdc8"
+        },
+        {
+          "path": "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1/drive_c/Program Files (x86)/Steam/steamapps",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1/drive_c/Program Files (x86)/Steam/steamapps/common",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1/drive_c/Program Files (x86)/Steam/steamapps/common/Grim Dawn",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1/drive_c/Program Files (x86)/Steam/steamapps/common/Grim Dawn/Game.exe",
+          "kind": "file",
+          "size": 6,
+          "sha1": "5811fd749d82a5070a20ef670dc8166462f44baa"
+        },
+        {
+          "path": "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1/drive_c/Program Files (x86)/Steam/steamclient64.dll",
+          "kind": "file",
+          "size": 26,
+          "sha1": "dc87f7b346cb66c669cc631343e2a46df700b0f5"
+        },
+        {
+          "path": "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1/drive_c/Program Files (x86)/Steam/tier0_s64.dll",
+          "kind": "file",
+          "size": 22,
+          "sha1": "7fe9eca73ad4f7f0f2082e86d032712f4f432827"
+        },
+        {
+          "path": "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1/drive_c/Program Files (x86)/Steam/vstdlib_s64.dll",
+          "kind": "file",
+          "size": 24,
+          "sha1": "7aa03d52402c36dcdaf5b33aa7a5f630cc9b5c9c"
+        },
+        {
+          "path": "Library/Application Support/GameLib",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/GameLib/steam-bridge",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/GameLib/steam-bridge/drm",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/GameLib/steam-bridge/drm/component",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/GameLib/steam-bridge/drm/component/steamclient-layer-cx26.3.0.39832",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/GameLib/steam-bridge/drm/component/steamclient-layer-cx26.3.0.39832/lsteamclient.dll",
+          "kind": "file",
+          "size": 24,
+          "sha1": "bacb7fde78d8876a7b62299c2ba81501155207ab"
+        },
+        {
+          "path": "Library/Application Support/GameLib/steam-bridge/drm/component/steamclient-layer-cx26.3.0.39832/steam.exe",
+          "kind": "file",
+          "size": 17,
+          "sha1": "e117ef0e5011fb0b71e3d40323b86d9d17b9fdc8"
+        },
+        {
+          "path": "Library/Application Support/GameLib/steam-bridge/drm/trace",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/GameLib/steam-bridge/drm/trace/1-10.stage.wine.log",
+          "kind": "file",
+          "size": 6,
+          "sha1": "f9de199a19e3f2bdf7b6d4ee89881d5d153cc113"
+        },
+        {
+          "path": "Library/Application Support/GameLib/steam-bridge/drm/trace/1-1795953600000.stage.wine.log",
+          "kind": "file",
+          "size": 144,
+          "sha1": "730291b0657dbeea02043f0353861431c79717f4"
+        },
+        {
+          "path": "Library/Application Support/GameLib/steam-bridge/drm/trace/1-4.stage.wine.log",
+          "kind": "file",
+          "size": 5,
+          "sha1": "473ef8dfd19b47c457dfe2a4881dbaaae1545d1a"
+        },
+        {
+          "path": "Library/Application Support/GameLib/steam-bridge/drm/trace/1-5.log",
+          "kind": "file",
+          "size": 14,
+          "sha1": "e96d63968adccbd7d39ea49a51d7920a2fd61af3"
+        },
+        {
+          "path": "Library/Application Support/GameLib/steam-bridge/drm/trace/1-5.stage.wine.log",
+          "kind": "file",
+          "size": 5,
+          "sha1": "405e12126b591ddc382e2bea9e084a4cc06dd3e8"
+        },
+        {
+          "path": "Library/Application Support/GameLib/steam-bridge/drm/trace/1-5.wine.log",
+          "kind": "file",
+          "size": 17,
+          "sha1": "014128d19b9b70ae7c37f424f51922bf33ba48c1"
+        },
+        {
+          "path": "Library/Application Support/GameLib/steam-bridge/drm/trace/1-6.stage.wine.log",
+          "kind": "file",
+          "size": 5,
+          "sha1": "c0ea8136818e8275c590996e69dad56e45af5d28"
+        },
+        {
+          "path": "Library/Application Support/GameLib/steam-bridge/drm/trace/1-7.stage.wine.log",
+          "kind": "file",
+          "size": 5,
+          "sha1": "66a9e28020deb0caec1cf82cbc4d1b8217405c55"
+        },
+        {
+          "path": "Library/Application Support/GameLib/steam-bridge/drm/trace/1-8.stage.wine.log",
+          "kind": "file",
+          "size": 5,
+          "sha1": "c572ee08ed454466b344118e9b70fe221eff52c5"
+        },
+        {
+          "path": "Library/Application Support/GameLib/steam-bridge/drm/trace/1-9.stage.wine.log",
+          "kind": "file",
+          "size": 5,
+          "sha1": "1018a0ae1a397f66731c68ff51de3cc89be3f507"
+        },
+        {
+          "path": "Library/Application Support/GameLib/steam-bridge/drm/trace/1-x.stage.wine.log",
+          "kind": "file",
+          "size": 18,
+          "sha1": "24d52897d5eed7c0cf32aa2ec410ab0ec8068c88"
+        },
+        {
+          "path": "Library/Application Support/GameLib/steam-bridge/drm/trace/2-1.stage.wine.log",
+          "kind": "file",
+          "size": 11,
+          "sha1": "0b3863932f8b1419247eb841f6ceb9ca4ae6538a"
+        },
+        {
+          "path": "Library/Application Support/GameLib/steam-bridge/drm/valve-client",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/GameLib/steam-bridge/drm/valve-client/1761084000",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/GameLib/steam-bridge/drm/valve-client/1761084000/steamclient64.dll",
+          "kind": "file",
+          "size": 26,
+          "sha1": "dc87f7b346cb66c669cc631343e2a46df700b0f5"
+        },
+        {
+          "path": "Library/Application Support/GameLib/steam-bridge/drm/valve-client/1761084000/tier0_s64.dll",
+          "kind": "file",
+          "size": 22,
+          "sha1": "7fe9eca73ad4f7f0f2082e86d032712f4f432827"
+        },
+        {
+          "path": "Library/Application Support/GameLib/steam-bridge/drm/valve-client/1761084000/vstdlib_s64.dll",
+          "kind": "file",
+          "size": 24,
+          "sha1": "7aa03d52402c36dcdaf5b33aa7a5f630cc9b5c9c"
+        }
+      ]
+    }
+  ]
+}

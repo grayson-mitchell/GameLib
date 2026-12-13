@@ -39,6 +39,24 @@
  * scripted codesign reply may carry an `effect` (`append-so`: the run changes the `.so` it was asked to unsign), done to the
  * real file before the reply is given, and recorded with it. A call nobody scripted rejects by name and `finish()` fails the
  * case; so does a scripted reply that was never taken.
+ *
+ * `createStageRig` (97.1-08) is the DRM bottle stage's three seams: the wine `reg add` (`runReg`), the bottle's process
+ * listing (`listBottleProcesses`) and the end of the stage's own session (`endStageSession`). A `reg add` is recorded in the
+ * step's `spawns` as `{ argv, timeoutMs, reply }` with `timeoutMs` the wait the case gave the TypeScript stage (20 ms, not the
+ * production 15 s, so a call that never ends is cheap; the step's input records it as `regTimeoutMs` and the Rust replay
+ * gives its own stage the same bound), the reply `{ code, stderr? }` or `{ timedOut: true }` (the TypeScript's call never
+ * settles, so the stage's own timeout ends it). The listing and the end of the session
+ * are recorded in the step's `rust` list as `stage_list_bottle_processes` (`[bottleDir]`, the list as reply) and
+ * `stage_end_session` (`[{ appId, bottleName, bottleDir }]`). A call nobody scripted rejects by name and `finish()` fails the
+ * case; so does a scripted `reg add` reply that was never taken.
+ *
+ * `scriptDepot` (97.1-08) is the depot select of a missing original (`steaminstall_select_files`): each reply is the op's own
+ * `{ status, files, error? }` with an `effect: { writes }` naming the files the download put under the staged install, done to
+ * the real disk before the reply is given, so a Rust replay can do the same from the golden alone. It is recorded in the
+ * step's `rust` list with the arguments the TypeScript sent and the reply (or `reject`) it was given.
+ *
+ * `seedBinaryFiles` (97.1-08) writes files whose bytes text cannot say (a Phase 52 forwarder carries a UTF-16 marker) and
+ * answers them as hex, for the `seed.config.binary` a Rust replay rebuilds them from.
  */
 import {
   appendFileSync,
@@ -53,8 +71,10 @@ import {
   utimesSync,
   writeFileSync
 } from 'fs'
+import { createHash } from 'crypto'
 import { basename, dirname, isAbsolute, join, relative, sep } from 'path'
 import type { RunTool, RunToolResult, RunnerTool } from 'common/types/engine'
+import type { StageDrmBottleDeps } from 'backend/storeManagers/steam/bridge/drm/stageDrmTypes'
 import type {
   ValveFetchText,
   ValveFetchToFile
@@ -476,6 +496,198 @@ export function createComponentRig(
       if (left > 0) {
         throw new Error(
           `${left} scripted component repl${left === 1 ? 'y was' : 'ies were'} never taken`
+        )
+      }
+    }
+  }
+}
+
+/** What one scripted `reg add` answers. */
+export type StageRegReply =
+  /** The command ran to its end. */
+  | { code: number; stderr?: string }
+  /** The command never ended: the stage's own timeout is what ends the wait. */
+  | { timedOut: true }
+
+/** How long the TypeScript stage waits for one scripted `reg add` that never ends (the production bound is 15 s). */
+export const STAGE_REG_TEST_TIMEOUT_MS = 20
+
+/** The stage's scripted seams of one case. */
+export interface StageRig {
+  runReg: NonNullable<StageDrmBottleDeps['runReg']>
+  listBottleProcesses: NonNullable<StageDrmBottleDeps['listBottleProcesses']>
+  endStageSession: NonNullable<StageDrmBottleDeps['endStageSession']>
+  /** The shortened wait the TypeScript stage is given. */
+  regTimeoutMs: number
+  /** Queues the answer of the next `reg add`. */
+  scriptReg(reply: StageRegReply): void
+  /** Queues the list the next process listing answers (an empty list when none is queued). */
+  scriptProcesses(list: string[]): void
+  /** Fails the case when a call was unscripted or a scripted `reg add` reply was never taken. */
+  finish(): void
+}
+
+/** The rig over `profile`. */
+export function createStageRig(profile: SteamBridgeOracleProfile): StageRig {
+  const regs: StageRegReply[] = []
+  const lists: string[][] = []
+  const unscripted: string[] = []
+  return {
+    regTimeoutMs: STAGE_REG_TEST_TIMEOUT_MS,
+    runReg: async (commandParts) => {
+      const next = regs.shift()
+      if (next === undefined) {
+        unscripted.push(commandParts.join(' '))
+        await profile.runHelper(commandParts, STAGE_REG_TEST_TIMEOUT_MS)
+        throw new Error('unscripted')
+      }
+      profile.scriptSpawn(next)
+      const reply = (await profile.runHelper(
+        commandParts,
+        STAGE_REG_TEST_TIMEOUT_MS
+      )) as StageRegReply
+      if ('timedOut' in reply) return new Promise(() => undefined)
+      return reply
+    },
+    listBottleProcesses: (bottleDir) => {
+      const entry = profile.recordRust('stage_list_bottle_processes', [
+        bottleDir
+      ])
+      const list = lists.shift() ?? []
+      entry.reply = list
+      return Promise.resolve(list)
+    },
+    endStageSession: (args) => {
+      const entry = profile.recordRust('stage_end_session', [args])
+      entry.reply = null
+      return Promise.resolve()
+    },
+    scriptReg: (reply) => {
+      regs.push(reply)
+    },
+    scriptProcesses: (list) => {
+      lists.push(list)
+    },
+    finish: () => {
+      if (unscripted.length > 0) {
+        throw new Error(`unscripted reg add: ${unscripted.join(' | ')}`)
+      }
+      if (regs.length > 0) {
+        throw new Error(
+          `${regs.length} scripted reg add repl${regs.length === 1 ? 'y was' : 'ies were'} never taken`
+        )
+      }
+    }
+  }
+}
+
+/**
+ * Writes files whose bytes are not text (HOME-relative paths) and answers them as hex, as the golden's
+ * `seed.config.binary` holds them. The profile's file baseline is refreshed, so a step's `files.created` counts only what
+ * the step did.
+ */
+export function seedBinaryFiles(
+  profile: SteamBridgeOracleProfile,
+  files: Record<string, Buffer>
+): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const [rel, bytes] of Object.entries(files)) {
+    const file = under(profile.home, rel)
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, bytes)
+    out[rel] = bytes.toString('hex')
+  }
+  seedFiles(profile, {})
+  return out
+}
+
+/** One file a scripted depot select puts under the staged install. */
+export interface DepotFileSpec {
+  /** The depot's own spelling of the path, relative to the install (`Plugins/steam_api64.dll`). */
+  filename: string
+  /** What the staged file holds. */
+  text: string
+  /** The sha1 the reply names; the real sha1 of `text` when absent. */
+  sha1?: string
+  /** The size the reply names; the byte length of `text` when absent. */
+  size?: number
+  /** Whether the file is written at all (a reply may name a file that never landed). Default true. */
+  write?: boolean
+}
+
+/** What one scripted depot select (`steaminstall_select_files`) answers. */
+export type DepotSpec =
+  | {
+      status: 'done' | 'cancelled' | 'error'
+      files?: DepotFileSpec[]
+      error?: string
+    }
+  /** The request is rejected with this word. */
+  | { reject: string }
+
+/** The scripted depot select of one case. */
+export interface DepotRig {
+  /** Fails the case when a request was unscripted or a scripted reply was never taken. */
+  finish(): void
+}
+
+/**
+ * Scripts the profile's `steaminstall_select_files` channel with `specs`, in order. The reply is the op's own shape
+ * (`{ status, files: [{ filename, size, sha1 }], error? }`) with an `effect: { writes: [{ path, text }] }` the recording
+ * keeps: the files the download put under `<targetSteamappsDir>/common/<installdir>/`, done to the real disk before the
+ * reply is given, so a Rust replay does the same from the golden alone. A request nobody scripted is rejected by name.
+ */
+export function scriptDepot(
+  profile: SteamBridgeOracleProfile,
+  specs: DepotSpec[]
+): DepotRig {
+  const queue = [...specs]
+  const unscripted: string[] = []
+  profile.scriptRust('steaminstall_select_files', (args: unknown[]) => {
+    const spec = queue.shift()
+    if (spec === undefined) {
+      unscripted.push(JSON.stringify(args))
+      throw new Error('unscripted depot select')
+    }
+    if ('reject' in spec) throw new Error(spec.reject)
+    const request = args[0] as {
+      opts: { targetSteamappsDir: string; installdir: string }
+    }
+    const root = join(
+      request.opts.targetSteamappsDir,
+      'common',
+      request.opts.installdir
+    )
+    const files = spec.files ?? []
+    const writes: Array<{ path: string; text: string }> = []
+    for (const f of files) {
+      if (f.write === false) continue
+      // The depot may spell a path with backslashes; the file lands where the bridge reads it, with `/` in the effect.
+      const rel = f.filename.replace(/\\/g, '/')
+      const file = join(root, ...rel.split('/'))
+      mkdirSync(dirname(file), { recursive: true })
+      writeFileSync(file, f.text)
+      writes.push({ path: rel, text: f.text })
+    }
+    return {
+      status: spec.status,
+      files: files.map((f) => ({
+        filename: f.filename,
+        size: f.size ?? Buffer.byteLength(f.text),
+        sha1: f.sha1 ?? createHash('sha1').update(f.text).digest('hex')
+      })),
+      ...(spec.error !== undefined ? { error: spec.error } : {}),
+      effect: { writes }
+    }
+  })
+  return {
+    finish: () => {
+      if (unscripted.length > 0) {
+        throw new Error(`unscripted depot select: ${unscripted.join(' | ')}`)
+      }
+      if (queue.length > 0) {
+        throw new Error(
+          `${queue.length} scripted depot repl${queue.length === 1 ? 'y was' : 'ies were'} never taken`
         )
       }
     }

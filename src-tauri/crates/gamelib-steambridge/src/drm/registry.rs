@@ -5,9 +5,10 @@
 //! a machine-wide key. A `HKLM\Software\Valve\Steam` entry would make the Steam client's CEG (the SteamStub's heavier
 //! sibling) run `steam.exe -applaunch` itself, so the four `HKCU` lists are the whole registry surface.
 //!
-//! What is not ported: `runRegArgv` (it spawns `reg add` through wine: 97.1-08's) and `forcedFirstTimeoutMs` (a dev-only
-//! fault injection read from the environment, ignored in a packaged build; 97.1-08 records whether the live gate still
-//! needs it).
+//! What is not ported here: `runRegArgv` (it runs `reg add` through wine: [`super::stage`]'s, over [`super::ports`]) and
+//! `forcedFirstTimeoutMs` (a dev-only fault injection read from the environment, ignored in a packaged build). The second is
+//! not ported at all (97.1-08, assumption A4): no UAT item reads it, and the retry it forced is pinned by recorded
+//! scripted-timeout cases instead.
 //!
 //! Held to the `drm_pure` goldens recorded from the TypeScript, the staging check's parser included.
 

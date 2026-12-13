@@ -22,14 +22,28 @@
 //!   extraction, a re-hash of all six files on every use, the `.so` unsign and the fail-closed `component-missing` and
 //!   `component-verify` arms;
 //! - [`valve_net`] (97.1-06): the production network of that fetch: one `reqwest` client, no redirect, byte caps, a running
-//!   hash, a shutdown registrant and the quit token.
+//!   hash, a shutdown registrant and the quit token;
+//! - [`ports`] (97.1-08): the stage's effect ports: the wine `reg add`, the bottle's processes and the depot select of a
+//!   missing original;
+//! - [`restore`] (97.1-08): the originals put back over every GameLib shim, and the TCP bridge's artifacts removed;
+//! - [`restore_originals`] (97.1-08): the depot download of an original that has no backup, written as `<shim>.gamelib-orig`
+//!   only (`restoreBridgeSteamApiOriginals`);
+//! - [`stage`] (97.1-08): the `bottle-stage` step: restore, clean, copy the five client files in, write the four `HKCU`
+//!   values, bounded and retried once;
+//! - [`stage_log`] (97.1-08): the stage's own wine log, `<appId>-<id>.stage.wine.log`, link-safe, bounded and kept eight to an
+//!   app.
 
 pub mod catalogue;
 pub mod component;
 pub mod env;
 pub mod mode;
 pub mod paths;
+pub mod ports;
 pub mod registry;
+pub mod restore;
+pub mod restore_originals;
+pub mod stage;
+pub mod stage_log;
 pub mod trace;
 pub mod valve_client;
 pub mod valve_net;

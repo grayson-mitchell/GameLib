@@ -857,7 +857,7 @@ pub struct PreparedDrmTrace {
 
 /// `<appId>-<digits>` with the suffix, the name shape retention matches: `Some(id)` for `<app_id>-<1..16 digits>.log` or
 /// `.wine.log`. The `.stage.wine.log` suffix cannot match: `.stage` follows the digits.
-fn retained_launch_id(name: &str, app_id: &str) -> Option<u64> {
+pub(crate) fn retained_launch_id(name: &str, app_id: &str) -> Option<u64> {
     let stem = name.strip_suffix(".log")?;
     let stem = stem.strip_suffix(".wine").unwrap_or(stem);
     let digits = stem.strip_prefix(app_id)?.strip_prefix('-')?;
