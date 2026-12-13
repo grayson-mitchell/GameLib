@@ -9,7 +9,11 @@
 //! patched `lsteamclient` runs inside the game's own process and only writes trace lines; GameLib reads them back.
 //!
 //! Submodules:
+//! - [`mode`] (97.1-03): the `[bridge-drm]` anchor, the `drm-<step>` notice reason and the step error;
+//! - [`env`] (97.1-03): the launch environment and command parts of the one live launch form;
 //! - [`trace`] (97.1-02): the `[drm-trace]` line grammar, the `[bridge-drm]` launch anchor, the evidence the census reads
 //!   out of an app log, the trace-file writer (`prepare_drm_trace_file`) and the relog writer (`relog_drm_trace`).
 
+pub mod env;
+pub mod mode;
 pub mod trace;
