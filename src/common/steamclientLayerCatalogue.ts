@@ -2,13 +2,15 @@
  * GameLib-owned catalogue of the on-demand `lsteamclient` component (Phase 56
  * D-18).
  *
- * The release coordinates and EVERY sum are pinned here, in code that ships in
- * the signed app. They are never fetched. There is one entry per allowlisted
- * CrossOver build. When a rebuild changes any output, the operator re-pins here
- * and in the THIRD-PARTY-NOTICES.md table (56-15).
+ * The release coordinates and EVERY sum are pinned in `steamclientLayerCatalogue.json`
+ * beside this module, in a file that ships in the signed app. They are never fetched.
+ * There is one entry per allowlisted CrossOver build. When a rebuild changes any
+ * output, the operator re-pins there and in the THIRD-PARTY-NOTICES.md table (56-15).
  *
- * Pure data and helpers: no node or electron imports.
+ * Pure data and helpers: no node or electron imports. The JSON import is bundled, not read at run time.
  */
+
+import catalogueJson from './steamclientLayerCatalogue.json'
 
 export type SteamclientLayerFileLicence =
   | 'Steamworks-SDK-License'
@@ -70,67 +72,19 @@ export function steamclientLayerLicenceFor(
   }
 }
 
+/**
+ * The pins live in `steamclientLayerCatalogue.json`, the one file the Rust `gamelib-steambridge` crate compiles in too
+ * (`drm::catalogue`, Phase 97.1-03), so the two sides cannot name different archives. The meta script that builds the
+ * archive reads this module, not the file. `steamclientLayerCatalogue.test.ts` proves this view equals the file.
+ */
+const CATALOGUE_ENTRIES =
+  catalogueJson.entries as ReadonlyArray<SteamclientLayerCatalogueEntry>
+
 export const STEAMCLIENT_LAYER_CATALOGUE: Readonly<
   Record<string, SteamclientLayerCatalogueEntry>
-> = {
-  '26.3.0.39832': {
-    id: 'steamclient-layer-cx26.3.0.39832',
-    crossoverBuild: '26.3.0.39832',
-    platform: { os: 'darwin', arch: 'x86_64', wine: 'crossover' },
-    release: {
-      repo: STEAMCLIENT_LAYER_RELEASE_REPO,
-      tag: 'steamclient-layer-cx26.3.0.39832',
-      asset: 'steamclient-layer-cx26.3.0.39832-p58c.tar.gz'
-    },
-    archiveSha256:
-      '330076c412724b37712da42ea86dadf1990a02476dba83844273c80760ed8a78',
-    archiveSize: 5381345,
-    files: [
-      {
-        path: 'LICENSE.lsteamclient',
-        sha256:
-          '80fda9147f8ee707cd18d1d6d71b307063fa3a02057a7c789de47f7c003510f1',
-        size: 7435,
-        licence: 'licence-text'
-      },
-      {
-        path: 'NOTICE',
-        sha256:
-          '289a650147ae83aff4f8412ac98323ab30720810b84349c37d10503a2c4995a9',
-        size: 4129,
-        licence: 'licence-text'
-      },
-      {
-        path: 'detour-cx26.3.0.39832.bin',
-        sha256:
-          'e35b834408599c45f30b23a6d2bf38acfa5c3df4d15206617c471e23a4a01bfb',
-        size: 832,
-        licence: 'GPL-3.0'
-      },
-      {
-        path: 'lsteamclient.dll',
-        sha256:
-          '667a261bdd18caba863369c02577a917372ef089951bf379b66c99c58f57bad9',
-        size: 33966931,
-        licence: 'Steamworks-SDK-License'
-      },
-      {
-        path: 'lsteamclient.so',
-        sha256:
-          'dd48289787223d9e0f75a97da3cc15aa616faa382741e39a5a433fa5cfa5167d',
-        size: 2388896,
-        licence: 'Steamworks-SDK-License'
-      },
-      {
-        path: 'steam.exe',
-        sha256:
-          '4a67c58a41792e8a784bea7338adaf3d7d3713dc6d20ccaf61895edfdb32e6ba',
-        size: 193536,
-        licence: 'BSD-3-Clause'
-      }
-    ]
-  }
-}
+> = Object.fromEntries(
+  CATALOGUE_ENTRIES.map((entry) => [entry.crossoverBuild, entry])
+)
 
 /** Own-property lookup only, so `__proto__` and `constructor` miss. */
 export function lookupSteamclientLayer(
