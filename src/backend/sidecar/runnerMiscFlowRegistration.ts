@@ -32,7 +32,7 @@
  *
  *   invoke (deps.ipc.handle, 12):
  *     - `getLegendaryVersion`         -> utils/ipc_handler.ts:18 (DONE — plan 34.5-07)
- *     - `getGogdlVersion`             -> utils/ipc_handler.ts:19 (DONE — plan 34.5-07)
+ *     - `getGogdlVersion`             -> native `gog` slice since Phase 92.1 (92.1-04, D-21); no handle here
  *     - `getCometVersion`             -> utils/ipc_handler.ts:20 (DONE — plan 34.5-07; D-04's channel)
  *     - `getNileVersion`              -> utils/ipc_handler.ts:21 (DONE — plan 34.5-07)
  *     - `callTool`                    -> tools/ipc_handler.ts:25 (DONE — plan 34.5-12 Task 1)
@@ -83,7 +83,6 @@ import { isStore } from 'common/storeCapabilities'
 import type { IpcRegistry } from './ipcRegistry'
 import {
   getCometVersion,
-  getGogdlVersion,
   getLegendaryVersion,
   getNileVersion
 } from '../utils/helperBinaries'
@@ -128,7 +127,8 @@ export function registerRunnerMiscFlows(
       paths: deps.paths
     })
   )
-  deps.ipc.handle('getGogdlVersion', () => getGogdlVersion(versionDeps))
+  // Phase 92.1 (92.1-04, D-21): `getGogdlVersion` is a native `gog` channel (the Rust `gog_version`, `gogdl --version` run through the
+  // crate's runner); this module registers no handle for it (one owner, D-12).
   // D-04: `comet` is GOG's Galaxy Communication replacement, gated on
   // `gameInfo.runner === 'gog'` at `launcher.ts:973`.
   deps.ipc.handle('getCometVersion', () =>

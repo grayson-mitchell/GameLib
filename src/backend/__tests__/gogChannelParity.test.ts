@@ -131,10 +131,13 @@ function extractUnbounded(source: string): string[] {
 
 /**
  * The ops of `gamelib-gog`'s `ops` whose app channel is native (not `rustInvoke`), with the plan that gives each its native channel.
- * Such an op has no `RUST_GOG_*` constant, tuple or router arm, by design. Empty in 92.1-01: 92.1-04 (the Linux installer languages
- * and the branch password), 92.1-09 and 92.1-13 add their ops here when they move them from `cli_only_ops` to `ops`.
+ * Such an op has no `RUST_GOG_*` constant, tuple or router arm, by design. Empty in 92.1-01: 92.1-04 adds each op of its five native
+ * channels here (the gogdl version, the Linux installer languages and the branch password), and 92.1-09 and 92.1-13 add theirs, when they
+ * move them from `cli_only_ops` to `ops`.
  */
-const NATIVE_ONLY_OPS: Readonly<Record<string, string>> = {}
+const NATIVE_ONLY_OPS: Readonly<Record<string, string>> = {
+  gog_version: '92.1-04: getGogdlVersion, a native `gog` channel'
+}
 
 /**
  * Ops that stay in `cli_only_ops` by design, with no channel (92.1-02): `gog_setup` runs inside install and launch (the crate calls it, the
@@ -359,10 +362,10 @@ describe('gog channel parity (92.1-01, D-20, D-21)', () => {
 
   it('the crate, the wire names, the tuples and the router arms agree both ways', () => {
     expect(parityProblems(REAL)).toEqual([])
-    // The same comparison as plain set equalities (no native-only op exists yet).
-    expect(Object.keys(NATIVE_ONLY_OPS)).toEqual([])
-    expect([...WIRE.values()].sort()).toEqual([...OPS].sort())
-    expect([...ARMS].sort()).toEqual([...OPS].sort())
+    // The same comparison as plain set equalities: the ops with a channel are the crate's ops less the native-only ones.
+    const withChannel = OPS.filter((op) => !(op in NATIVE_ONLY_OPS)).sort()
+    expect([...WIRE.values()].sort()).toEqual(withChannel)
+    expect([...ARMS].sort()).toEqual(withChannel)
   })
 
   it('every Gog variant of the router is an arm that dispatches its own op (no stray arm)', () => {
@@ -439,7 +442,7 @@ describe('gog channel parity (92.1-01, D-20, D-21)', () => {
       parityProblems({
         ...REAL,
         ops: [...OPS, 'gog_ghost'],
-        nativeOnly: { gog_ghost: '92.1-04' }
+        nativeOnly: { ...NATIVE_ONLY_OPS, gog_ghost: '92.1-04' }
       })
     ).toEqual([])
     expect(

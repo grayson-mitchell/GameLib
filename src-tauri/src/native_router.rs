@@ -18,6 +18,7 @@
 //! `bootErrorSurface` never paints a native rejection as a fatal boot error.
 
 use crate::engine_dispatch;
+use crate::gog_native;
 use crate::humble_dispatch;
 use crate::info_dispatch;
 use crate::ipc_contract::{IPC_INVALID_ARGS, IPC_INVALID_ARGS_MARKER};
@@ -477,6 +478,14 @@ pub(crate) const HUMBLE_SLICE: &str = "humble";
 #[cfg_attr(not(test), allow(dead_code))]
 pub(crate) const LEGENDARY_SLICE: &str = "legendary";
 
+/// The slice that owns the GOG-only channels that need no GOG library state in `nativeChannels.json` (Phase 92.1, 92.1-04,
+/// D-21): `getGogdlVersion`, `getGOGLinuxInstallersLangs`, `getPrivateBranchPassword`, `setPrivateBranchPassword` and
+/// `getGogDiscounts`, answered from Rust over the installed `GogCtx`. Invoke channels only, so it has no send queue (92.1-13
+/// adds the sign-in sends and the FIFO worker with them). Named here, with the other invoke-only slices, for the manifest-slice
+/// test.
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) const GOG_SLICE: &str = "gog";
+
 /// The slice that owns the Steam sign-in, redeem, identity, client-setup and synced-at channels in
 /// `nativeChannels.json` (Phase 90, 90-15): the invoke handlers drive the installed `gamelib-steamsvc` services on
 /// the async runtime (never `block_on`, P-06). It has one send, `logoutSteam`, so it has a FIFO worker too (a sign-out
@@ -777,6 +786,9 @@ impl NativeRouter {
         // `legendary_refresh` (D-51 bounded) and answers `legendary_games_list`; `readConfig('user')` answers the signed-in account's
         // display name or an empty text. The sidecar no longer registers it (one owner, D-12), so nothing there reaches `legendary/user`.
         invoke.insert("readConfig", legendary_native::read_config);
+        // Phase 92.1 (92.1-04, D-21): `gogdl --version`, run by the `gog` slice over the installed `GogCtx` (the crate's `gog_version`, the runner
+        // host appended by the shell). The sidecar no longer registers it (one owner, D-12).
+        invoke.insert("getGogdlVersion", gog_native::get_gogdl_version);
         // Phase 90 (90-15, SC1, D-06): the QR sign-in the renderer's login window drives, run by the `steamsvc`
         // slice over the installed services. The sidecar no longer registers either (one owner, D-06).
         invoke.insert("steamStartQR", steamsvc_dispatch::steam_start_qr);
@@ -1524,6 +1536,36 @@ mod tests {
             }
         }
         assert!(!router.queues.contains_key(LEGENDARY_SLICE));
+    }
+
+    #[test]
+    fn native_manifest_gog_tracer_channel_is_registered_in_the_gog_slice() {
+        let m = manifest();
+        let channels = m["channels"].as_object().expect("channels object");
+        let router = router();
+        let gog: Vec<&str> = channels
+            .iter()
+            .filter(|(_, spec)| spec["slice"] == GOG_SLICE)
+            .map(|(name, _)| name.as_str())
+            .collect();
+        assert_eq!(gog, ["getGogdlVersion"], "{gog:?}");
+        let ctx = router.ctx();
+        let handler = router
+            .invoke_handler("getGogdlVersion")
+            .expect("getGogdlVersion has no handler");
+        assert_eq!(m["channels"]["getGogdlVersion"]["kind"], "invoke");
+        assert!(router.send_validator("getGogdlVersion").is_none());
+        // Every `invalid` vector is rejected with the fixed invalid-args marker, whether or not the context is installed.
+        for args in vectors(&m["channels"]["getGogdlVersion"], "invalid") {
+            let err = run(handler, &ctx, &args).expect_err("an argument is rejected");
+            assert_eq!(tail(&err)["channel"], "getGogdlVersion", "{err}");
+        }
+        // The unit-test shell has no installed GOG context, so a valid call answers the op's fixed not-ready word.
+        for args in vectors(&m["channels"]["getGogdlVersion"], "valid") {
+            let err = run(handler, &ctx, &args).expect_err("no installed context");
+            assert_eq!(err, "gog_version:not-ready");
+        }
+        assert!(!router.queues.contains_key(GOG_SLICE));
     }
 
     #[test]

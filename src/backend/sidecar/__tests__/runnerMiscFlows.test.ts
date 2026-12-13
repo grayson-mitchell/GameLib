@@ -205,13 +205,13 @@ registerRunnerMiscFlows({
 
 // ── Describe 1: Registration kind ──────────────────────────────────────────────────────────────
 
-describe('registration kind — all 10 channels are registered with the correct kind, both directions', () => {
+describe('registration kind — all 9 channels are registered with the correct kind, both directions', () => {
   const VERSION_CHANNELS = [
     'getLegendaryVersion',
-    'getGogdlVersion',
     'getCometVersion',
     'getNileVersion'
   ]
+  // Phase 92.1 Plan 04 (D-21): `getGogdlVersion` is a native `gog` channel, so this module registers it no more.
   // Phase 87 Plans 17 and 18 (D-14): `isRuntimeInstalled` and `downloadRuntime` are native `wine`
   // channels, so this module registers neither.
   // Phase 87 Plan 36 (D-23): `callTool` is a scheduled resolver, so this module registers it no more.
@@ -230,6 +230,14 @@ describe('registration kind — all 10 channels are registered with the correct 
     'REQ-34.5-06 %s is registered as ipcMain.handle, and NOT as ipcMain.on',
     (channel) => {
       expect(handlerRegistry.has(channel)).toBe(true)
+      expect((listenerRegistry.get(channel) ?? []).length).toBe(0)
+    }
+  )
+
+  it.each(['getGogdlVersion'])(
+    'Phase 92.1 (D-21) %s is a native `gog` channel: this module registers no handle for it',
+    (channel) => {
+      expect(handlerRegistry.has(channel)).toBe(false)
       expect((listenerRegistry.get(channel) ?? []).length).toBe(0)
     }
   )
@@ -266,15 +274,15 @@ describe('registration kind — all 10 channels are registered with the correct 
     }
   )
 
-  it('the module is complete: exactly these 10 channels are handle-kind, and no channel from this module is send-kind', () => {
-    const allTen = [
+  it('the module is complete: exactly these 9 channels are handle-kind, and no channel from this module is send-kind', () => {
+    const allNine = [
       ...VERSION_CHANNELS,
       ...OTHER_CHANNELS,
       ...SAVES_SYNC_CHANNELS,
       ...LATE_DISCOVERED_CHANNELS
     ]
-    expect(allTen).toHaveLength(10)
-    for (const channel of allTen) {
+    expect(allNine).toHaveLength(9)
+    for (const channel of allNine) {
       expect(handlerRegistry.has(channel)).toBe(true)
       expect((listenerRegistry.get(channel) ?? []).length).toBe(0)
     }

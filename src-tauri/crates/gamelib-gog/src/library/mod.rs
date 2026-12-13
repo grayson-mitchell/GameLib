@@ -58,6 +58,7 @@ pub const SLICE: OpSlice = OpSlice {
         "gog_product_api",
         "gog_refresh",
         "gog_refresh_installed",
+        "gog_version",
     ],
     cli_only_ops: &[
         "gog_branch_password_get",
@@ -66,7 +67,6 @@ pub const SLICE: OpSlice = OpSlice {
         "gog_games_list",
         "gog_is_native",
         "gog_linux_installer_languages",
-        "gog_version",
     ],
     runner_host_ops: &[
         "gog_check_offline_installer",

@@ -48,19 +48,6 @@ async function getLegendaryVersion(
   return `${version} ${codename}`
 }
 
-async function getGogdlVersion(deps: VersionProbeDeps): Promise<string> {
-  const { stdout, error } = await deps.libraryManagers['gog'].runRunnerCommand(
-    ['--version'],
-    {
-      abortId: 'gogdl-version'
-    }
-  )
-
-  if (error) return 'invalid'
-
-  return stdout
-}
-
 async function getCometVersion(
   deps: ProbeDeps & {
     config: Pick<GlobalConfigSlice, 'getSettings'>
@@ -97,4 +84,4 @@ async function getNileVersion(deps: VersionProbeDeps): Promise<string> {
   return stdout
 }
 
-export { getLegendaryVersion, getGogdlVersion, getNileVersion, getCometVersion }
+export { getLegendaryVersion, getNileVersion, getCometVersion }

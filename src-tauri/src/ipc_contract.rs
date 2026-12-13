@@ -1546,6 +1546,7 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "getGameOverride",
     "getGameSdl",
     "getGamelibFixStatus",
+    "getGogdlVersion",
     "getHeroicVersion",
     "getItadSteamGids",
     "getKnownFixes",

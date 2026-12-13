@@ -124,6 +124,7 @@ mod dialogs;
 mod engine_dispatch;
 mod engine_log;
 mod gog_dispatch;
+mod gog_native;
 mod humble_action_transport;
 mod humble_dispatch;
 mod humble_login;
@@ -2534,6 +2535,7 @@ mod tests {
         "engine_dispatch.rs",
         "engine_log.rs",
         "gog_dispatch.rs",
+        "gog_native.rs",
         "humble_action_transport.rs",
         "humble_dispatch.rs",
         "humble_login.rs",
@@ -2617,6 +2619,7 @@ mod tests {
         include_str!("engine_dispatch.rs"),
         include_str!("engine_log.rs"),
         include_str!("gog_dispatch.rs"),
+        include_str!("gog_native.rs"),
         include_str!("humble_action_transport.rs"),
         include_str!("humble_dispatch.rs"),
         include_str!("humble_login.rs"),

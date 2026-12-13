@@ -358,6 +358,9 @@ export interface NativeAsync {
   // library (idle-bounded, D-51) and answers its game list; `user` answers the signed-in account's display name, or an empty text signed
   // out. Any other argument is rejected with the invalid-args marker.
   readConfig: (configClass: 'library' | 'user') => Promise<GameInfo[] | string>
+  // Phase 92.1 (92.1-04, D-21): the GOG-only channels that need no GOG library state, answered by the Rust `gog` slice over the installed
+  // `GogCtx`. `getGogdlVersion` is the text `gogdl --version` printed, or `invalid` when the run failed or could not start. Takes no argument.
+  getGogdlVersion: () => Promise<string>
   // Phase 90 (90-15, SC1, D-06): the Steam QR sign-in the login window drives, answered by the Rust `steamsvc`
   // slice over the installed `gamelib-steamsvc` services (`SignIn::start_qr` and `poll_qr`). Neither takes an
   // argument. A start is `done` with the challenge to draw, or `error`; a poll is `waiting` (with `challengeUrl`

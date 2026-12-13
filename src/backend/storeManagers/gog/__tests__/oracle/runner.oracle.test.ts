@@ -37,7 +37,7 @@ import type {
   RunnerReply,
   RunnerScriptStep
 } from 'backend/testUtils/gogOracle/scriptedRunner'
-import { getGogdlVersion } from 'backend/utils/helperBinaries'
+import type { VersionProbeDeps } from 'backend/utils/helperBinaries'
 import { GOGUser } from 'backend/storeManagers/gog/user'
 import { updateRedist } from 'backend/storeManagers/gog/redist'
 import type { InstallPlatform } from 'common/types'
@@ -46,6 +46,20 @@ import type {
   GOGCredentials,
   GogInstallPlatform
 } from 'common/types/gog'
+
+/**
+ * `getGogdlVersion` as the sidecar ran it before 92.1-04 made the channel native (the Rust `gog_version`): `gogdl --version` over
+ * the GOG manager's runner, its text, or `invalid` when the run failed. The helper left `utils/helperBinaries` with its sidecar
+ * registration, so the recorded `version` and `alt-bin` cases keep their entry point here until 92.1-16 deletes this harness.
+ */
+async function getGogdlVersion(deps: VersionProbeDeps): Promise<string> {
+  const { stdout, error } = await deps.libraryManagers['gog'].runRunnerCommand(
+    ['--version'],
+    { abortId: 'gogdl-version' }
+  )
+  if (error) return 'invalid'
+  return stdout
+}
 
 const FAMILY = 'runner'
 /** The count of cases this file records; lowering the committed MANIFEST alone cannot weaken the guard. */

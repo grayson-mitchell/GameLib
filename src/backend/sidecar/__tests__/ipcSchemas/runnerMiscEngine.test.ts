@@ -27,7 +27,6 @@ const runnerMiscTable: FixtureTable<typeof runnerMiscAsyncArgs> = {
     ]
   },
   getLegendaryVersion: { valid: [[]], invalid: [['x']] },
-  getGogdlVersion: { valid: [[]], invalid: [['x']] },
   getCometVersion: { valid: [[]], invalid: [['x']] },
   getNileVersion: { valid: [[]], invalid: [['x']] },
   getAchievements: {

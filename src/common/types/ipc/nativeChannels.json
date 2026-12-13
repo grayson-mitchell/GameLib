@@ -3290,6 +3290,14 @@
         [null],
         ["library", "user"]
       ]
+    },
+    "getGogdlVersion": {
+      "kind": "invoke",
+      "slice": "gog",
+      "args": [],
+      "returns": "string",
+      "valid": [[]],
+      "invalid": [[1], ["x"], [null]]
     }
   }
 }

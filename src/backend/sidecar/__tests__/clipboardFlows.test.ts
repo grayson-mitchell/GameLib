@@ -89,7 +89,6 @@ const FOREIGN_CHANNELS = [
   'getSystemInfo',
   'hasExecutable',
   'getLegendaryVersion',
-  'getGogdlVersion',
   'getCometVersion',
   'getNileVersion'
 ]
