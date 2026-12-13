@@ -75,6 +75,7 @@ use gamelib_proc::kill_tree::{signal_stamped_pid, StampedPid, StampedSignal};
 use gamelib_steaminstall::bridge_facts::{bottle_dir, bridge_bottle_name_for};
 use gamelib_wine::wine_cmd::command::MAX_COMMAND_PARTS;
 use gamelib_wine::wine_cmd::env::GameSettingsView;
+use gamelib_wine::wine_cmd::WineKind;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -287,21 +288,33 @@ impl LaunchInput {
 
     /// The input's paths against the places GameLib owns (D-11), which [`LaunchInput::within_bounds`] cannot see because
     /// they depend on the host: the wine log, when there is one, is confined to a GameLib trace root under `app_folder`
-    /// in one of its two name shapes ([`is_confined_wine_log`]), and a non-empty `winePrefix` is the game's own bottle
-    /// folder under `home` ([`bottle_dir`], compared lexically). An empty `winePrefix` passes: the CrossOver arm names its
-    /// bottle, not a prefix. An empty `home` or `app_folder` (a context nobody filled) confines nothing and so refuses
-    /// what depends on it.
+    /// in one of its two name shapes ([`is_confined_wine_log`]), and the `winePrefix` is confined by the wine that reads
+    /// it ([`prefix_confined`]): the game's own bottle folder under `home` on a prefix-reading wine, ignored on CrossOver.
+    /// An empty `home` or `app_folder` (a context nobody filled) confines nothing and so refuses what depends on it.
     pub fn within_paths(&self, home: &Path, app_folder: &Path) -> bool {
         let log_ok = self
             .wine_log
             .as_ref()
             .is_none_or(|w| is_confined_wine_log(app_folder, Path::new(&w.path)));
-        let prefix = self.settings.wine_prefix.as_str();
-        let prefix_ok = prefix.is_empty()
-            || bridge_bottle_name_for(&self.app_id)
-                .is_some_and(|name| Path::new(prefix) == bottle_dir(home, &name));
-        log_ok && prefix_ok
+        log_ok && prefix_confined(&self.settings, &self.app_id, home)
     }
+}
+
+/// Whether the settings' `winePrefix` is confined to the places GameLib owns (D-11), by the wine that reads it.
+///
+/// On the CrossOver wine the prefix is inert: `CX_BOTTLE` selects the bottle (`gamelib-wine` sets no `WINEPREFIX` for
+/// it) and [`LaunchInput::within_bounds`] already pins `wineCrossoverBottle` to the app's own, so any `winePrefix` passes.
+/// That is the shape both heads send on the CrossOver arm, which carries the user's stored global prefix (CR-01). On
+/// every other wine (wine, proton, toolkit) the prefix becomes `WINEPREFIX`, so it must be exactly the game's own bottle
+/// folder under an absolute `home` ([`bottle_dir`], compared lexically); the empty prefix names no bottle and is refused
+/// there too.
+pub fn prefix_confined(settings: &GameSettingsView, app_id: &str, home: &Path) -> bool {
+    if settings.wine_version.kind == WineKind::Crossover {
+        return true;
+    }
+    home.is_absolute()
+        && bridge_bottle_name_for(app_id)
+            .is_some_and(|name| Path::new(&settings.wine_prefix) == bottle_dir(home, &name))
 }
 
 /// Decodes the op's one argument object, strictly and within bounds. A member the type does not name, a missing member,
@@ -2100,8 +2113,10 @@ mod bounds_tests {
         let own = bottle_dir(&home, "GameLibSteamBridge-206060");
         let log =
             crate::head::wine_log::overlay_wine_log_path(&app_folder, "206060", 1_700).unwrap();
-        let input = |prefix: &str, log: Option<&Path>| {
+        // `kind` is the wine type the settings carry: `crossover` ignores the prefix, the others read it.
+        let input = |kind: &str, prefix: &str, log: Option<&Path>| {
             decode_launch_input(&[with(|v| {
+                v["settings"]["wineVersion"]["type"] = json!(kind);
                 v["settings"]["winePrefix"] = json!(prefix);
                 v["wineLog"] = match log {
                     Some(path) => json!({ "path": path.to_string_lossy() }),
@@ -2110,30 +2125,108 @@ mod bounds_tests {
             })])
             .expect("decodes")
         };
-        // The TS-built inputs: a confined log with no prefix or with the bottle's own folder.
-        assert!(input("", Some(&log)).within_paths(&home, &app_folder));
-        assert!(input(&own.to_string_lossy(), Some(&log)).within_paths(&home, &app_folder));
-        assert!(input("", None).within_paths(&home, &app_folder));
+        // The TS-built inputs: a confined log with the bottle's own folder (any wine) or, on CrossOver, any prefix.
+        assert!(input("crossover", "", Some(&log)).within_paths(&home, &app_folder));
+        assert!(input("crossover", "", None).within_paths(&home, &app_folder));
+        assert!(input("wine", &own.to_string_lossy(), Some(&log)).within_paths(&home, &app_folder));
         // A log outside the roots, a relative one, and one when the context has no app folder.
         let outside = dir.path().join("elsewhere.wine.log");
-        assert!(!input("", Some(&outside)).within_paths(&home, &app_folder));
-        assert!(!input("", Some(Path::new("1-2.wine.log"))).within_paths(&home, &app_folder));
-        assert!(!input("", Some(&log)).within_paths(&home, Path::new("")));
-        // A prefix that is not the game's own bottle folder: another bottle, the bottles folder, a traversal.
+        for kind in ["crossover", "wine"] {
+            let prefix = if kind == "wine" {
+                own.to_string_lossy().into_owned()
+            } else {
+                String::new()
+            };
+            assert!(!input(kind, &prefix, Some(&outside)).within_paths(&home, &app_folder));
+            assert!(!input(kind, &prefix, Some(Path::new("1-2.wine.log")))
+                .within_paths(&home, &app_folder));
+            assert!(!input(kind, &prefix, Some(&log)).within_paths(&home, Path::new("")));
+        }
+        // On a prefix-reading wine, a prefix that is not the game's own bottle folder: empty, another bottle, the
+        // bottles folder, a traversal, /tmp.
         let other = bottle_dir(&home, "GameLibSteamBridge-1");
-        for prefix in [
-            other.to_string_lossy().into_owned(),
+        for kind in ["wine", "proton", "toolkit"] {
+            for prefix in [
+                String::new(),
+                other.to_string_lossy().into_owned(),
+                own.parent().unwrap().to_string_lossy().into_owned(),
+                format!("{}/../GameLibSteamBridge-1", own.to_string_lossy()),
+                "/tmp/prefix".to_string(),
+            ] {
+                assert!(
+                    !input(kind, &prefix, Some(&log)).within_paths(&home, &app_folder),
+                    "{kind} {prefix}"
+                );
+            }
+            // An unfilled home refuses even the matching-looking prefix.
+            assert!(
+                !input(kind, &own.to_string_lossy(), None).within_paths(Path::new(""), &app_folder)
+            );
+        }
+    }
+
+    /// The invariant (97-12, assumption delta): over all four wine kinds, a wine that reads the prefix runs only in the
+    /// game's own bottle folder, and the CrossOver wine ignores it (CX_BOTTLE selects the bottle).
+    #[test]
+    fn every_wine_that_reads_the_prefix_must_name_the_games_own_bottle_and_crossover_ignores_it() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let app_folder = dir.path().join("app");
+        let home = dir.path().join("home");
+        let own = bottle_dir(&home, "GameLibSteamBridge-206060");
+        let shared = home.join("Games/GameLib/Prefixes/shared");
+        let custom = dir.path().join("elsewhere/prefix");
+        let foreign = [
+            String::new(),
+            shared.to_string_lossy().into_owned(),
+            custom.to_string_lossy().into_owned(),
+            bottle_dir(&home, "GameLibSteamBridge-1")
+                .to_string_lossy()
+                .into_owned(),
             own.parent().unwrap().to_string_lossy().into_owned(),
             format!("{}/../GameLibSteamBridge-1", own.to_string_lossy()),
             "/tmp/prefix".to_string(),
+        ];
+        for (kind, reads_prefix) in [
+            ("wine", true),
+            ("proton", true),
+            ("toolkit", true),
+            ("crossover", false),
         ] {
-            assert!(
-                !input(&prefix, Some(&log)).within_paths(&home, &app_folder),
-                "{prefix}"
-            );
+            let input = |prefix: &str| {
+                decode_launch_input(&[with(|v| {
+                    v["settings"]["wineVersion"]["type"] = json!(kind);
+                    v["settings"]["winePrefix"] = json!(prefix);
+                    v["wineLog"] = Value::Null;
+                })])
+                .expect("decodes")
+            };
+            // The game's own bottle folder is accepted on every kind.
+            let own_text = own.to_string_lossy();
+            assert!(input(&own_text).within_paths(&home, &app_folder), "{kind}");
+            assert!(prefix_confined(&input(&own_text).settings, "206060", &home));
+            for prefix in &foreign {
+                let settings = input(prefix).settings;
+                let expected = !reads_prefix;
+                assert_eq!(
+                    prefix_confined(&settings, "206060", &home),
+                    expected,
+                    "{kind} {prefix}"
+                );
+                assert_eq!(
+                    input(prefix).within_paths(&home, &app_folder),
+                    expected,
+                    "{kind} {prefix}"
+                );
+            }
         }
-        // An unfilled home refuses any prefix.
-        assert!(!input(&own.to_string_lossy(), None).within_paths(Path::new(""), &app_folder));
+        // A relative home confines nothing on a prefix-reading wine.
+        let settings = decode_launch_input(&[with(|v| {
+            v["settings"]["wineVersion"]["type"] = json!("wine");
+            v["settings"]["winePrefix"] = json!(own.to_string_lossy());
+        })])
+        .expect("decodes")
+        .settings;
+        assert!(!prefix_confined(&settings, "206060", Path::new("")));
     }
 
     #[test]

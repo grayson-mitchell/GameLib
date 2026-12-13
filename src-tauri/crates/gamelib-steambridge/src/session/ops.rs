@@ -512,9 +512,27 @@ mod tests {
         let own = crate::head::wine_log::drm_wine_log_path(&app_folder, "206060", 5).unwrap();
         let own_prefix =
             gamelib_steaminstall::bridge_facts::bottle_dir(&home, "GameLibSteamBridge-206060");
+        let other_prefix =
+            gamelib_steaminstall::bridge_facts::bottle_dir(&home, "GameLibSteamBridge-1");
         let refused = [
             launch_args(|v| v["settings"]["wineCrossoverBottle"] = json!("GameLibSteamBridge-1")),
-            launch_args(|v| v["settings"]["winePrefix"] = json!("/tmp/other-prefix")),
+            // On a prefix-reading wine the prefix must be the game's own bottle folder (on CrossOver it is inert).
+            launch_args(|v| {
+                v["settings"]["wineVersion"]["type"] = json!("wine");
+                v["settings"]["winePrefix"] = json!("/tmp/other-prefix");
+            }),
+            launch_args(|v| v["settings"]["wineVersion"]["type"] = json!("wine")),
+            launch_args(|v| {
+                v["settings"]["wineVersion"]["type"] = json!("proton");
+                v["settings"]["winePrefix"] = json!(other_prefix.to_string_lossy());
+            }),
+            launch_args(|v| {
+                v["settings"]["wineVersion"]["type"] = json!("toolkit");
+                v["settings"]["winePrefix"] = json!(format!(
+                    "{}/../GameLibSteamBridge-1",
+                    own_prefix.to_string_lossy()
+                ));
+            }),
             launch_args(|v| v["wineLog"] = json!({ "path": "/tmp/206060-5.wine.log" })),
             launch_args(|v| {
                 let outside = dir.path().join("206060-5.wine.log");
@@ -533,6 +551,13 @@ mod tests {
         let out = launch_op(&launch_args(|v| {
             v["settings"]["winePrefix"] = json!(own_prefix.to_string_lossy());
             v["wineLog"] = json!({ "path": own.to_string_lossy() });
+        }))
+        .expect("the launch answers");
+        assert_eq!(out["started"], json!(true));
+        // The Staging-fallback and DRM raw shape: a prefix-reading wine whose prefix is the game's own bottle folder.
+        let out = launch_op(&launch_args(|v| {
+            v["settings"]["wineVersion"]["type"] = json!("wine");
+            v["settings"]["winePrefix"] = json!(own_prefix.to_string_lossy());
         }))
         .expect("the launch answers");
         assert_eq!(out["started"], json!(true));
