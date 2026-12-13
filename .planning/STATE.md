@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: 97
 current_phase_name: Steam bridge DRM mode, overlay and known fixes
 status: executing
-stopped_at: Completed 97-01-PLAN.md
-last_updated: "2026-12-12T23:49:20.394Z"
+stopped_at: Completed 97-03-PLAN.md
+last_updated: "2026-12-13T00:05:20.550Z"
 last_activity: 2026-12-13
 last_activity_desc: Phase 97 execution started
-state_head: 7c04593d5b2585bb0e9a854009c2dd7d04e8e518
+state_head: 5bb7658533c98619d0b2f692b9f1f6dca6244e07
 progress:
   total_phases: 41
   completed_phases: 29
   total_plans: 772
-  completed_plans: 727
+  completed_plans: 728
   percent: 71
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 97 (Steam bridge DRM mode, overlay and known fixes) — EXECUTING
-Plan: 2 of 11
+Plan: 3 of 11
 Status: Ready to execute
 Last activity: 2026-12-13 — Phase 97 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 71%)
@@ -978,6 +978,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 96.4 P17 | not tracked | 3 tasks | 5 files |
 | Phase 96.4 P18 | not tracked | 3 tasks | 2 files |
 | Phase 97 P01 | 50min | 3 tasks | 55 files |
+| Phase 97 P03 | 15 min | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -2330,6 +2331,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 97]: decision-coverage override (operator, 2026-12-13): 97's 11 plans do not cite D-04, D-05 (97.3 live gate) or D-08 (97.1 ntdll allowlist). They are owned by those sub-phases and stay tracked in the shared CONTEXT
 - [Phase 97]: 97-01: a rejected steambridge_launch reads as not started and is silent in the TS head; only a head step that throws reports bridge-launch-failed. 97-10 must match the TS or record a delta.
 - [Phase 97]: 97-01: the launch_head recorder mocks backend/connectivityNow and seeds the per-title overlay override off in every case; the overlay goldens are 97.2's.
+- [Phase 97]: 97-03: the four bridge verdict writers write only .bridge; no deltas.json entry (no recorded step differs); mark_limited_notice_shown never fabricates an entry
 
 ### Pending Todos
 
@@ -2789,8 +2791,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-12T23:48:49.994Z
-Stopped at: Completed 97-01-PLAN.md
+Last session: 2026-12-13T00:04:51.309Z
+Stopped at: Completed 97-03-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
