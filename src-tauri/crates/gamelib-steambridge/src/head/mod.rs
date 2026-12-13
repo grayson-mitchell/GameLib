@@ -14,7 +14,10 @@
 //!   parts, the DLL-override table and the per-game env.
 //! - [`notices`] (97-08): every notice the head sends, its copy and the order of its side effects, held to the
 //!   `notices` goldens.
+//! - [`connectivity`] (97-08): the fresh, bounded, fail-open offline check a Play runs (`connectivityNow.ts`), held to
+//!   its TypeScript unit test case for case.
 
+pub mod connectivity;
 pub mod known_fixes;
 pub mod notices;
 pub mod ports;

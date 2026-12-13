@@ -10,9 +10,12 @@
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::time::Duration;
 
 use gamelib_core::process::BoxFuture;
 use serde_json::{Map, Value};
+
+use super::connectivity::{IfaceInfo, MonitorStatus};
 
 /// What one wine command answered: the exit code (`None` when the command did not run, or a signal ended it) and the
 /// stderr it wrote, capped by the wine crate.
@@ -79,6 +82,38 @@ pub trait KnownFixPorts: Send + Sync {
 
     /// `process.env[key]`, for the overlay base values only (T-88-33: never the whole environment).
     fn process_env(&self, key: &str) -> Option<String>;
+}
+
+/// What the fresh connectivity check reaches the world through (`connectivityNow.ts`, 97-08): the monitor's last word,
+/// the machine's interfaces, one DNS lookup, the monitor's recheck hook and the log. [`super::connectivity::check_now`]
+/// holds the rules and the bound; this port only answers.
+pub trait ConnectivityPort: Send + Sync {
+    /// The online monitor's last word (`getConnectivityStatus`).
+    fn status(&self) -> MonitorStatus;
+
+    /// The machine's network interfaces (`os.networkInterfaces`). `Err` is a failed read, which the check answers as
+    /// "not offline" (fail open).
+    fn interfaces(&self) -> Result<Vec<IfaceInfo>, String>;
+
+    /// One DNS lookup of `host`: `Ok` when it resolved, `Err` the failure's code or text. The check bounds the wait, so
+    /// a lookup that never answers is abandoned, not cancelled (an abandoned lookup ends when the OS resolver gives up).
+    fn lookup(&self, host: &str) -> BoxFuture<Result<(), String>>;
+
+    /// The fresh-offline hook (`recheckConnectivity(reason, source)`), called only when the monitor said online. `Err` is
+    /// a hook that failed; the check logs it and keeps its answer.
+    fn on_fresh_offline(&self, reason: &str, source: &str) -> Result<(), String>;
+
+    /// The hosts to probe, in order.
+    fn hosts(&self) -> Vec<String>;
+
+    /// How long the lookups may take before the check calls the answer unknown.
+    fn timeout(&self) -> Duration;
+
+    /// One info line of the log.
+    fn info(&self, line: &str);
+
+    /// One warning line of the log.
+    fn warn(&self, line: &str);
 }
 
 /// How a dialog's display ack settled (`displayAck.ts`): the renderer confirmed the dialog was shown, or the table's
