@@ -42,14 +42,13 @@ use uninstall::RemovalInputs;
 
 pub const SLICE: OpSlice = OpSlice {
     module: "game",
-    ops: &[],
+    ops: &["gog_uninstall"],
     cli_only_ops: &[
         "gog_force_uninstall",
         "gog_import",
         "gog_install",
         "gog_move_install",
         "gog_repair",
-        "gog_uninstall",
         "gog_update",
     ],
     runner_host_ops: &[

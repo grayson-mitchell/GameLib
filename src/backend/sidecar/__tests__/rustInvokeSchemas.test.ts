@@ -187,7 +187,8 @@ describe('rustInvokeArgs', () => {
     // Phase 91.2 plan 10 (2026-12-10): 279 -> 281, legendary_clear_cache and legendary_cleanup (the Epic cache clear and `legendary cleanup`).
     // Phase 92.1 plan 01 (2026-12-13): 281 -> 293, twelve gog_* library channels (library_snapshot, install_info, list_updateable, extra_info,
     // launch_options, refresh, refresh_installed, apply_mac_arch, change_pinned_status, executable, product_api, check_offline_installer).
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(293)
+    // Phase 92.1 plan 02 (2026-12-13): gog_uninstall, the first GOG write channel. PROVEN: gog_dispatch::tests drives the host append, the strict census and the reply after the installed-list frame. 293 -> 294.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(294)
   })
 
   it('parses the store-embed wire fixtures', () => {

@@ -355,7 +355,9 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     'RUST_GOG_REFRESH',
     'RUST_GOG_INSTALL_INFO',
     'RUST_GOG_LIST_UPDATEABLE',
-    'RUST_GOG_CHECK_OFFLINE_INSTALLER'
+    'RUST_GOG_CHECK_OFFLINE_INSTALLER',
+    // Phase 92.1 plan 02 (2026-12-13): gog_uninstall, the first GOG write channel. PROVEN: gog_dispatch::tests drives the host append, the strict census and the reply after the installed-list frame.
+    'RUST_GOG_UNINSTALL'
   ]
 
   test('contains exactly the dialog, depot, Rust CM, safety remove, wine runtime download and wine manager channels', () => {

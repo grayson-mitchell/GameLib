@@ -249,6 +249,7 @@ import {
   RUST_GOG_EXECUTABLE,
   RUST_GOG_PRODUCT_API,
   RUST_GOG_CHECK_OFFLINE_INSTALLER,
+  RUST_GOG_UNINSTALL,
   RUST_LAUNCH_SETUP_ENV_VARS,
   RUST_LAUNCH_SETUP_WINE_ENV_VARS,
   RUST_LAUNCH_SETUP_WRAPPER_ENV_VARS,
@@ -639,6 +640,30 @@ const shortcutSettings = z
 const shortcutSteamArgs = z
   .object({ game: shortcutGame, settings: shortcutSettings })
   .strict()
+
+/** `gog_uninstall`'s second argument (the crate's `RemoveArgs`): whether the game's Wine prefix goes too. */
+const removeArgs = z
+  .object({ shouldRemovePrefix: z.boolean().optional() })
+  .strict()
+  .meta({ title: 'remove' })
+
+/**
+ * The removal census of the GOG ops that delete or move an install (the crate's `RemovalInputs`, 92-23): every other store's installs
+ * (`null` when a store could not be listed, which refuses), the extra protected roots and each census key's title.
+ */
+const gogRemoval = z
+  .object({
+    knownInstalls: z
+      .array(z.object({ key: z.string(), path: z.string() }).strict())
+      .nullable(),
+    protectedRoots: z.array(z.string()).optional(),
+    knownTitles: z
+      .record(z.string(), z.string())
+      .meta({ title: 'knownTitles', 'x-rust-value': true })
+      .optional()
+  })
+  .strict()
+  .meta({ title: 'removal' })
 
 export const rustInvokeArgs = {
   // ---- Keychain
@@ -2152,6 +2177,15 @@ export const rustInvokeArgs = {
   ]),
   [RUST_GOG_CHECK_OFFLINE_INSTALLER]: z.tuple([
     z.string().meta({ title: 'appName' })
+  ]),
+  // Phase 92.1 (STO-02, 92.1-02, D-12, D-20): the Rust GOG write ops. The crate decodes every value strictly again (deny_unknown_fields, the
+  // plain-app-name rule) and answers the fixed `<op>:bad-args`; the shell appends the runner host. `removal` is the census the TS facade passes
+  // until 92.2's Rust one: `knownInstalls: null` is a census that could not be read, which the crate's `gamelib-safety` guard refuses on
+  // (never a delete). `knownTitles` is a key-to-title map, opaque to the generated decode (`x-rust-value`); the crate decodes it as one.
+  [RUST_GOG_UNINSTALL]: z.tuple([
+    z.string().meta({ title: 'appName' }),
+    removeArgs,
+    gogRemoval
   ])
 } satisfies Record<RustInvokeChannel, z.ZodTuple>
 

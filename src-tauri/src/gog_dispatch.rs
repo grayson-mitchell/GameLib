@@ -34,7 +34,7 @@ use crate::ipc_contract::{
     GogApplyMacArchArgs, GogChangePinnedStatusArgs, GogCheckOfflineInstallerArgs,
     GogExecutableArgs, GogExtraInfoArgs, GogInstallInfoArgs, GogLaunchOptionsArgs,
     GogLibrarySnapshotArgs, GogListUpdateableArgs, GogProductApiArgs, GogRefreshArgs,
-    GogRefreshInstalledArgs,
+    GogRefreshInstalledArgs, GogUninstallArgs,
 };
 
 /// The one context, set once by [`install`].
@@ -99,6 +99,7 @@ fn generated_decode(op: &str, args: &[Value]) -> Result<(), String> {
         "gog_executable" => GogExecutableArgs::from_args(args).map(|_| ()),
         "gog_product_api" => GogProductApiArgs::from_args(args).map(|_| ()),
         "gog_check_offline_installer" => GogCheckOfflineInstallerArgs::from_args(args).map(|_| ()),
+        "gog_uninstall" => GogUninstallArgs::from_args(args).map(|_| ()),
         _ => Err([op, ":bad-args"].concat()),
     }
 }
@@ -108,6 +109,7 @@ fn generated_decode(op: &str, args: &[Value]) -> Result<(), String> {
 fn max_args(op: &str) -> usize {
     match op {
         "gog_install_info" => 3,
+        "gog_uninstall" => 3,
         "gog_apply_mac_arch" | "gog_change_pinned_status" | "gog_product_api" => 2,
         "gog_extra_info"
         | "gog_launch_options"
@@ -127,6 +129,7 @@ const LIBRARY_CHANGING_OPS: &[&str] = &[
     "gog_change_pinned_status",
     "gog_refresh",
     "gog_refresh_installed",
+    "gog_uninstall",
 ];
 
 /// The longest a reply waits for the mirror writer to go idle. The writer sends to the sidecar's stdin; a stalled pipe must not
@@ -320,13 +323,47 @@ pub(crate) mod tests {
 
     /// A context over a fake home whose UI is the recording sidecar sink (`before` runs ahead of each frame: a slow or stalled
     /// pipe) and whose log sink is `sink`, with `installed.json` seeded with `apps` (so the first `gog_refresh_installed` gains
-    /// them and queues one frame).
+    /// them and queues one frame). Every record's install folder is the system temp folder, which an op that deletes must never
+    /// be pointed at: [`mirror_ctx_with_records`] takes the records.
     fn mirror_ctx_with_installed(
         home: &FakeHome,
         seen: &SeenFrames,
         sink: &Arc<RecordingLogSink>,
         before: impl Fn() + Send + Sync + 'static,
         apps: &[&str],
+    ) -> Arc<GogCtx> {
+        let folder = std::env::temp_dir().to_string_lossy().into_owned();
+        let records = apps
+            .iter()
+            .map(|app| installed_record(app, &folder))
+            .collect();
+        mirror_ctx_with_records(home, seen, sink, before, records)
+    }
+
+    /// One `installed.json` entry for `app` installed at `folder`.
+    fn installed_record(app: &str, folder: &str) -> Value {
+        json!({
+            "appName": app,
+            "install_path": folder,
+            "executable": folder,
+            "install_size": "1.00 GB",
+            "is_dlc": false,
+            "version": "1.0",
+            "platform": "osx",
+            "buildId": "1",
+            "language": "en-US",
+            "installedDLCs": [],
+            "installedWithDLCs": false
+        })
+    }
+
+    /// [`mirror_ctx_with_installed`] over given `installed.json` records.
+    fn mirror_ctx_with_records(
+        home: &FakeHome,
+        seen: &SeenFrames,
+        sink: &Arc<RecordingLogSink>,
+        before: impl Fn() + Send + Sync + 'static,
+        records: Vec<Value>,
     ) -> Arc<GogCtx> {
         let launch = Arc::try_unwrap(launch_over_with(
             home.root(),
@@ -336,27 +373,9 @@ pub(crate) mod tests {
         .expect("the launch context has one owner")
         .with_log_sink(sink.clone());
         let ctx = Arc::new(build_ctx(Arc::new(launch), Platform::Linux));
-        let entries: Vec<Value> = apps
-            .iter()
-            .map(|app| {
-                json!({
-                    "appName": app,
-                    "install_path": std::env::temp_dir().to_string_lossy(),
-                    "executable": std::env::temp_dir().to_string_lossy(),
-                    "install_size": "1.00 GB",
-                    "is_dlc": false,
-                    "version": "1.0",
-                    "platform": "osx",
-                    "buildId": "1",
-                    "language": "en-US",
-                    "installedDLCs": [],
-                    "installedWithDLCs": false
-                })
-            })
-            .collect();
         store(&ctx, GogStore::Installed)
             .expect("the installed store")
-            .set("installed", Json::from(Value::Array(entries)))
+            .set("installed", Json::from(Value::Array(records)))
             .expect("the write");
         ctx
     }
@@ -536,6 +555,27 @@ pub(crate) mod tests {
                 ],
             ),
         ];
+        let secret_census = json!({ "knownInstalls": secret });
+        let cases: Vec<(&'static str, Vec<Vec<Value>>)> = {
+            let mut cases = cases;
+            cases.push((
+                "gog_uninstall",
+                vec![
+                    vec![],
+                    vec![json!("1")],
+                    vec![json!("1"), json!({})],
+                    vec![json!("1"), json!({}), secret_census],
+                    vec![json!(1), json!({}), json!({ "knownInstalls": null })],
+                    vec![
+                        json!("1"),
+                        json!({}),
+                        json!({ "knownInstalls": null }),
+                        json!(secret),
+                    ],
+                ],
+            ));
+            cases
+        };
         let one_string_ops = [
             "gog_extra_info",
             "gog_launch_options",
@@ -567,6 +607,129 @@ pub(crate) mod tests {
                 }
             }
         }
+    }
+
+    /// `gog_uninstall`'s three arguments as the TS facade sends them: the app, the remove flags and the census (`null` is a census that
+    /// could not be read).
+    fn uninstall_args(app: &str, removal: Value) -> Vec<Value> {
+        vec![json!(app), json!({ "shouldRemovePrefix": false }), removal]
+    }
+
+    #[test]
+    fn gog_dispatch_uninstall_reaches_the_crate_with_the_host_appended_and_the_census_as_sent() {
+        let home = FakeHome::new("gog-shell-uninstall-route-");
+        let ctx = bare_ctx(&home);
+        let sent = uninstall_args("123", json!({ "knownInstalls": null }));
+        // The shell appends the runner host after the three sent arguments.
+        let call = prepare_call(&ctx, "gog_uninstall", &sent, host);
+        assert_eq!(call.len(), 4);
+        assert_eq!(&call[..3], &sent[..]);
+        assert_eq!(call[3], host());
+        // The three sent shapes the contract allows decode, and none is refused by the arity.
+        for removal in [
+            json!({ "knownInstalls": null }),
+            json!({ "knownInstalls": [] }),
+            json!({
+                "knownInstalls": [{ "key": "legendary/a", "path": "/games/a" }],
+                "protectedRoots": ["/games"],
+                "knownTitles": { "legendary/a": "A" }
+            }),
+        ] {
+            let args = uninstall_args("123", removal);
+            assert!(generated_decode("gog_uninstall", &args).is_ok());
+            assert!(args.len() <= max_args("gog_uninstall"));
+        }
+        // Over an installed context the call is the crate's: an app that is not installed is its own fixed `failed`, which is
+        // neither the shell's `bad-args` nor `not-ready`.
+        assert_eq!(
+            rpc_gog_op_over(Some(&ctx), "gog_uninstall", &sent, host).unwrap_err(),
+            "gog_uninstall:failed"
+        );
+        assert_eq!(
+            rpc_gog_op_over(None, "gog_uninstall", &sent, host).unwrap_err(),
+            "gog_uninstall:not-ready"
+        );
+    }
+
+    #[test]
+    fn gog_dispatch_uninstall_refuses_an_extra_member_in_any_object_and_never_echoes_it() {
+        let home = FakeHome::new("gog-shell-uninstall-strict-");
+        let installed = bare_ctx(&home);
+        let secret = "SECRET-uninstall-member-9d";
+        let census = || json!({ "knownInstalls": null });
+        // The generated decode reads the shape and the types; the crate, behind it, refuses a member that is not in the contract
+        // (`deny_unknown_fields`). So a wrong type or a missing census is refused before the install too, and an extra member by
+        // the crate, once the context is there.
+        let wrong_shape: Vec<Vec<Value>> = vec![
+            uninstall_args("123", json!({ "knownInstalls": secret })),
+            // Too few and too many arguments.
+            vec![json!("123"), json!({})],
+            vec![json!("123"), json!({}), census(), json!(secret)],
+            vec![json!(secret), json!({ "shouldRemovePrefix": 1 }), census()],
+        ];
+        let extra_member: Vec<Vec<Value>> = vec![
+            uninstall_args("123", json!({ "knownInstalls": null, "extra": secret })),
+            uninstall_args(
+                "123",
+                json!({ "knownInstalls": [{ "key": "k", "path": "/p", "extra": secret }] }),
+            ),
+            vec![json!("123"), json!({ "extra": secret }), census()],
+            uninstall_args(
+                "123",
+                json!({ "knownInstalls": null, "knownTitles": [secret] }),
+            ),
+        ];
+        for (args, contexts) in wrong_shape
+            .iter()
+            .map(|args| (args, vec![None, Some(&installed)]))
+            .chain(
+                extra_member
+                    .iter()
+                    .map(|args| (args, vec![Some(&installed)])),
+            )
+        {
+            for ctx in contexts {
+                let err = rpc_gog_op_over(ctx, "gog_uninstall", args, host).unwrap_err();
+                assert_eq!(err, "gog_uninstall:bad-args", "{args:?}");
+                assert!(!err.contains(secret), "the answer echoed the input");
+            }
+        }
+    }
+
+    /// An uninstall that deletes an install folder replies only after the library frame it queued is out (`gog_uninstall` is a
+    /// library-changing op). The folder is under the fake home, never a shared one.
+    #[test]
+    fn gog_dispatch_uninstall_replies_after_the_installed_list_frame_was_handed_to_the_ui() {
+        let home = FakeHome::new("gog-shell-uninstall-order-");
+        let folder = home.root().join("Games").join("Uninstall Me");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("data.bin"), b"x").unwrap();
+        let seen: SeenFrames = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::new(RecordingLogSink::default());
+        let ctx = mirror_ctx_with_records(
+            &home,
+            &seen,
+            &sink,
+            || std::thread::sleep(Duration::from_millis(100)),
+            vec![installed_record("1000000009", &folder.to_string_lossy())],
+        );
+        // The installed map holds the game (and that first frame is out) before the uninstall removes it.
+        gamelib_gog::library::overlay::refresh_installed(&ctx);
+        assert!(gamelib_gog::mirror::wait_idle(&ctx, Duration::from_secs(5)));
+        let before = gog_frames(&seen).len();
+        let args = uninstall_args("1000000009", json!({ "knownInstalls": [] }));
+        let answer = rpc_gog_op_over(Some(&ctx), "gog_uninstall", &args, host).unwrap();
+        assert!(
+            answer.get("refused").is_none() && answer.get("failed").is_none(),
+            "the uninstall ran: {answer:?}"
+        );
+        assert!(!folder.exists(), "the install folder was deleted");
+        let frames = gog_frames(&seen);
+        assert!(
+            frames.len() > before,
+            "the frame was out before the reply: {frames:?}"
+        );
+        assert!(LIBRARY_CHANGING_OPS.contains(&"gog_uninstall"));
     }
 
     /// A library-changing op replies only after its frame is out. The sidecar sink is slow (100 ms a frame), so a reply that did not

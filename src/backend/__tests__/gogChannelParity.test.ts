@@ -147,6 +147,8 @@ const NATIVE_ONLY_OPS: Readonly<Record<string, string>> = {}
  *   - executable: reads the game's info file.
  *   - product_api: one bounded HTTP read (the crate bounds the request).
  *   - check_offline_installer: runs gogdl and the network.
+ *   - uninstall (92.1-02): runs the uninstaller (a Windows launch waits for the permission prompt) and deletes the install, with no timeout in
+ *     the TS it replaces.
  */
 const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
   RUST_GOG_LIBRARY_SNAPSHOT: 'bounded',
@@ -160,7 +162,8 @@ const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
   RUST_GOG_CHANGE_PINNED_STATUS: 'bounded',
   RUST_GOG_EXECUTABLE: 'bounded',
   RUST_GOG_PRODUCT_API: 'bounded',
-  RUST_GOG_CHECK_OFFLINE_INSTALLER: 'unbounded'
+  RUST_GOG_CHECK_OFFLINE_INSTALLER: 'unbounded',
+  RUST_GOG_UNINSTALL: 'unbounded'
 }
 
 /** What the four-way comparison finds wrong, as readable lines: empty when the crate, the wire, the tuples and the arms agree. */

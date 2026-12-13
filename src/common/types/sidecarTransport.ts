@@ -2060,6 +2060,10 @@ export const RUST_GOG_PRODUCT_API = 'gog_product_api' as const
  */
 export const RUST_GOG_CHECK_OFFLINE_INSTALLER =
   'gog_check_offline_installer' as const
+/**
+ * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_uninstall` op. It takes `[appName, { shouldRemovePrefix? }, removal]` where `removal` is `{ knownInstalls: [{ key, path }] | null, protectedRoots?: string[], knownTitles?: { [key]: title } }` (the census the TS facade passes until 92.2's Rust census; a `null` census refuses and never deletes) and answers `{ stdout, stderr, refused?: true | failed?: true }`; a refusal means `removalRefusedNotice` was already sent, so the caller sends no second notice. The shell appends the runner host. Rejections: `gog_uninstall:failed | :already-running | :bad-args | :shutdown`. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it deletes the install. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.1 router.
+ */
+export const RUST_GOG_UNINSTALL = 'gog_uninstall' as const
 export const RUST_ENGINE_STATE_RECORD_DECISION =
   'engine_state_record_decision' as const
 export const RUST_ENGINE_STATE_PUBLISH_OVERLAY_NOTICE =
@@ -2592,6 +2596,7 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_GOG_EXECUTABLE,
   RUST_GOG_PRODUCT_API,
   RUST_GOG_CHECK_OFFLINE_INSTALLER,
+  RUST_GOG_UNINSTALL,
   RUST_SHORTCUTS_EXIST,
   RUST_SHORTCUTS_ADD,
   RUST_SHORTCUTS_REMOVE,

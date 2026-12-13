@@ -309,6 +309,7 @@ pub(crate) enum RustInvokeChannel {
     GogExecutable,
     GogProductApi,
     GogCheckOfflineInstaller,
+    GogUninstall,
     ShortcutsExist,
     ShortcutsAdd,
     ShortcutsRemove,
@@ -606,6 +607,7 @@ impl RustInvokeChannel {
         RustInvokeChannel::GogExecutable,
         RustInvokeChannel::GogProductApi,
         RustInvokeChannel::GogCheckOfflineInstaller,
+        RustInvokeChannel::GogUninstall,
         RustInvokeChannel::ShortcutsExist,
         RustInvokeChannel::ShortcutsAdd,
         RustInvokeChannel::ShortcutsRemove,
@@ -903,6 +905,7 @@ impl RustInvokeChannel {
             "gog_executable" => Some(RustInvokeChannel::GogExecutable),
             "gog_product_api" => Some(RustInvokeChannel::GogProductApi),
             "gog_check_offline_installer" => Some(RustInvokeChannel::GogCheckOfflineInstaller),
+            "gog_uninstall" => Some(RustInvokeChannel::GogUninstall),
             "shortcuts_exist" => Some(RustInvokeChannel::ShortcutsExist),
             "shortcuts_add" => Some(RustInvokeChannel::ShortcutsAdd),
             "shortcuts_remove" => Some(RustInvokeChannel::ShortcutsRemove),
@@ -1202,6 +1205,7 @@ impl RustInvokeChannel {
             RustInvokeChannel::GogExecutable => "gog_executable",
             RustInvokeChannel::GogProductApi => "gog_product_api",
             RustInvokeChannel::GogCheckOfflineInstaller => "gog_check_offline_installer",
+            RustInvokeChannel::GogUninstall => "gog_uninstall",
             RustInvokeChannel::ShortcutsExist => "shortcuts_exist",
             RustInvokeChannel::ShortcutsAdd => "shortcuts_add",
             RustInvokeChannel::ShortcutsRemove => "shortcuts_remove",
@@ -7069,6 +7073,47 @@ impl GogCheckOfflineInstallerArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let app_name = serde_json::from_value(args.first().ok_or_else(|| "gog_check_offline_installer:bad-args".to_string())?.clone()).map_err(|_| "gog_check_offline_installer:bad-args".to_string())?;
         Ok(Self { app_name })
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct GogUninstallArgsRemove {
+    #[serde(rename = "shouldRemovePrefix")]
+    #[serde(default)]
+    pub(crate) should_remove_prefix: Option<bool>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct GogUninstallArgsRemovalKnownInstallsItem {
+    pub(crate) key: String,
+    pub(crate) path: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct GogUninstallArgsRemoval {
+    #[serde(rename = "knownInstalls")]
+    pub(crate) known_installs: Option<Vec<GogUninstallArgsRemovalKnownInstallsItem>>,
+    #[serde(rename = "protectedRoots")]
+    #[serde(default)]
+    pub(crate) protected_roots: Option<Vec<String>>,
+    #[serde(rename = "knownTitles")]
+    #[serde(default)]
+    pub(crate) known_titles: Option<Value>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct GogUninstallArgs {
+    pub(crate) app_name: String,
+    pub(crate) remove: GogUninstallArgsRemove,
+    pub(crate) removal: GogUninstallArgsRemoval,
+}
+
+impl GogUninstallArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(args.first().ok_or_else(|| "gog_uninstall:bad-args".to_string())?.clone()).map_err(|_| "gog_uninstall:bad-args".to_string())?;
+        let remove = serde_json::from_value(args.get(1).ok_or_else(|| "gog_uninstall:bad-args".to_string())?.clone()).map_err(|_| "gog_uninstall:bad-args".to_string())?;
+        let removal = serde_json::from_value(args.get(2).ok_or_else(|| "gog_uninstall:bad-args".to_string())?.clone()).map_err(|_| "gog_uninstall:bad-args".to_string())?;
+        Ok(Self { app_name, remove, removal })
     }
 }
 
