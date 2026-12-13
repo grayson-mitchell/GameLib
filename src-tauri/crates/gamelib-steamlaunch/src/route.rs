@@ -490,9 +490,12 @@ fn acknowledged(verdict: Option<&BridgeVerdict>, reason: RouteReason) -> bool {
         .is_some_and(|ack| ack == reason.as_str())
 }
 
-/// `resolveBridgeRoute`: first match wins, in the TS row order (1 not eligible, 2 failed this session,
-/// 3 user-forced bottle, 4 known-bad CEG, 5 win64 without the 64-bit shim, 6 user-forced bridge, 7 an
-/// uncovered scan miss, 8 seed, 9 no steam_api, 10 a clean scan, 11 pending scan).
+/// `resolveBridgeRoute`: first match wins. The rows keep their TS numbers (the golden ids name them): 1 not
+/// eligible, 2 failed this session, 3 user-forced bottle, 4 known-bad CEG, 5 win64 without the 64-bit shim,
+/// 6 user-forced bridge, 7 an uncovered scan miss, 8 seed, 9 no steam_api, 10 a clean scan, 11 pending scan.
+/// D-12 (97-04) changed two things: row 2 answers the bridge (retried, with its own failure notice) and is
+/// checked after rows 3 and 4, so the player's bottle choice and CEG still answer first; row 5 answers the
+/// bridge too. The bottle answers left are 3 (the player's choice) and 4 (CEG).
 pub fn resolve_bridge_route(input: &BridgeRouteInput) -> RouteVerdict {
     let verdict = input.verdict.as_ref();
     let user_route = verdict.and_then(|v| v.user_route);
@@ -528,16 +531,6 @@ pub fn resolve_bridge_route(input: &BridgeRouteInput) -> RouteVerdict {
     if !input.platforms_bottle_eligible {
         return shared;
     }
-    // 2.
-    if input.failed_this_session {
-        return to(
-            Route::Bottle,
-            RouteReason::FailedThisSession,
-            None,
-            Vec::new(),
-            false,
-        );
-    }
     // 3.
     if user_route == Some(UserRoute::Bottle) {
         return to(
@@ -557,6 +550,18 @@ pub fn resolve_bridge_route(input: &BridgeRouteInput) -> RouteVerdict {
             known_bad_reason,
             Vec::new(),
             !acknowledged(verdict, RouteReason::KnownBad),
+        );
+    }
+    // 2, checked here (D-12, 97-04): a title that failed this session goes back to the bridge, which is retried
+    // and shows its own failure notice. It no longer pre-empts rows 3 and 4, so the player's bottle choice and
+    // CEG still answer first, and nothing else reaches bottled Steam.
+    if input.failed_this_session {
+        return to(
+            Route::Bridge,
+            RouteReason::FailedThisSession,
+            None,
+            Vec::new(),
+            false,
         );
     }
     let scan = verdict.and_then(|v| v.scan.as_ref());
@@ -1370,6 +1375,55 @@ mod tests {
     use serde_json::{json, Value};
 
     use super::*;
+
+    /// An input that reaches the rows: bottle-eligible, 32-bit-or-unknown, the 64-bit shim present.
+    fn eligible_input(verdict: Option<BridgeVerdict>) -> BridgeRouteInput {
+        BridgeRouteInput {
+            platforms_bottle_eligible: true,
+            win64_shim_present: true,
+            verdict,
+            ..BridgeRouteInput::default()
+        }
+    }
+
+    fn stored(user_route: Option<UserRoute>, drm: Option<VerdictDrm>) -> BridgeVerdict {
+        BridgeVerdict {
+            user_route,
+            drm,
+            ..BridgeVerdict::default()
+        }
+    }
+
+    /// D-12 (97-04), row 2: a title that failed this session retries the bridge, with no notice owed.
+    #[test]
+    fn route_failed_this_session_retries_the_bridge() {
+        let mut input = eligible_input(None);
+        input.failed_this_session = true;
+        let verdict = resolve_bridge_route(&input);
+        assert_eq!(verdict.route, Route::Bridge);
+        assert_eq!(verdict.reason, Some(RouteReason::FailedThisSession));
+        assert!(!verdict.notice_required);
+        assert_eq!(verdict.known_bad_reason, None);
+    }
+
+    /// D-12 (97-04): the failed-this-session check no longer pre-empts rows 3 and 4. A failed title the
+    /// player forced to the bottle still answers the player's choice, and a failed CEG title answers known-bad.
+    #[test]
+    fn route_failed_this_session_does_not_pre_empt_the_bottle_choice_or_ceg() {
+        let mut forced = eligible_input(Some(stored(Some(UserRoute::Bottle), None)));
+        forced.failed_this_session = true;
+        let verdict = resolve_bridge_route(&forced);
+        assert_eq!(verdict.route, Route::Bottle);
+        assert_eq!(verdict.reason, Some(RouteReason::UserForcedBottle));
+
+        let mut ceg = eligible_input(Some(stored(None, Some(VerdictDrm::Ceg))));
+        ceg.failed_this_session = true;
+        let verdict = resolve_bridge_route(&ceg);
+        assert_eq!(verdict.route, Route::Bottle);
+        assert_eq!(verdict.reason, Some(RouteReason::KnownBad));
+        assert_eq!(verdict.known_bad_reason, Some(KnownBadReason::DrmWrapped));
+        assert!(verdict.notice_required);
+    }
 
     /// Quick 261206-boy: the crate's one u32 appId predicate.
     #[test]

@@ -16,6 +16,11 @@
 //!   op's own, so every recorded `rust` call, spawn and frame is checked, and so are the stored record and
 //!   the page status afterwards.
 //!
+//! Cases replayed as documented deltas (97-04, `route/deltas.json`, the table [`DELTAS`]): [`expected_case`] derives
+//! the expected step from the recording, never by hand, and an id in the table with no derivation panics. The
+//! recorder was deleted in 90.2-25, so a case is never re-recorded. D-12 changed the verdict's failed-this-session row
+//! to answer the bridge; no recorded install case reaches that row, so the table starts with no install case in it.
+//!
 //! The route world (the `steam_metadata` entries the owner reads and the route writes, the `seedKnownFix`
 //! effect, the in-flight fetch, the Steam bottle facts and the prescreen lease) is the one
 //! `golden_route.rs` models, for the same oracle. The catalog renders each error key as itself, as the
@@ -62,6 +67,17 @@ const INSTALL_TAIL_CASES: usize = 7;
 /// The `uninstall-route` cases of `route`, and the `uninstall` cases of `adoption`.
 const UNINSTALL_ROUTE_CASES: usize = 7;
 const UNINSTALL_ADOPTION_CASES: usize = 3;
+
+/// A `route` case replayed against a documented difference from the recording (`route/deltas.json`). The
+/// recording stays as the TypeScript wrote it; [`expected_case`] derives what the replay expects from it.
+struct Delta {
+    id: &'static str,
+    /// The plan whose reason in `deltas.json` names the difference.
+    quick: &'static str,
+}
+
+/// The install-route cases the replay expects differently from their recordings.
+const DELTAS: &[Delta] = &[];
 
 /// The one app every adoption case is about.
 const ADOPTION_APP: &str = "900200";
@@ -805,9 +821,22 @@ fn route_answer(terminal: Option<Value>, emits: Vec<Value>, forced: bool, own: V
     answer
 }
 
+/// The case the replay expects: the case itself, except for a [`DELTAS`] case, derived from its recording
+/// (see the module doc). A case in [`DELTAS`] with no derivation here panics.
+fn expected_case(case: &GoldenCase) -> GoldenCase {
+    if let Some(delta) = DELTAS.iter().find(|d| d.id == case.case) {
+        panic!(
+            "{} is in DELTAS (97-04 {}) but expected_case has no derivation for it",
+            delta.id, delta.quick
+        );
+    }
+    case.clone()
+}
+
 /// Replays one `route` case's `install-route` or `uninstall-route` steps (every other op is
 /// `golden_route.rs`'s).
-fn replay_route_case(case: &GoldenCase) -> Vec<String> {
+fn replay_route_case(recorded: &GoldenCase) -> Vec<String> {
+    let case = &expected_case(recorded);
     let replay = RouteReplay::new(case);
     let scripted = &replay.world.scripted;
     let mut problems = Vec::new();

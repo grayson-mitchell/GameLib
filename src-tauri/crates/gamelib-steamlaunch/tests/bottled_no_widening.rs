@@ -4,13 +4,15 @@
 //! **Why this exists.** Bottled Steam (the Windows Steam client in the shared `GameLibSteam` CrossOver bottle) is a
 //! narrow fallback whose goal is elimination: only Steam DRM (CEG) justifies it, and every other title should run
 //! through the bridge or natively. Porting its launch, install and uninstall to Rust (96.3) must not widen who gets
-//! there. Today four reasons answer `Route::Bottle` (`FailedThisSession`, `UserForcedBottle`, `KnownBad`,
-//! `Win64NoShim`) plus the WR-08 keep-bottled assignment for a title that already has bits in the bottle. That set is
-//! pinned here. Narrowing the two non-DRM reasons is the human-ready todo 96.3-19 files, not this plan's work, so a
-//! change that removes a site is a deliberate edit of this gate, never a silent one.
+//! there. D-12 (97-04) narrowed the two non-DRM reasons: a title that failed this session now retries the bridge
+//! (`FailedThisSession` answers `Route::Bridge`), and a 64-bit title without the 64-bit shim goes to the bridge too
+//! (`Win64NoShim`). What still answers `Route::Bottle` is `UserForcedBottle` (the player's choice), `KnownBad` (CEG, the
+//! one reason that justifies bottled Steam) and the WR-08 keep-bottled assignment for a title that already has bits in
+//! the bottle. That set is pinned here, so a change that adds or removes a site is a deliberate edit of this gate,
+//! never a silent one.
 //!
 //! **Four checks.**
-//! 1. [`check`]: `route.rs` (comments and its test module removed) holds exactly the five `Route::Bottle` sites above,
+//! 1. [`check`]: `route.rs` (comments and its test module removed) holds exactly the `Route::Bottle` sites above,
 //!    one `LaunchRoute::BottledSteam`, one `InstallRoute::Bottle {` and one `UninstallRoute::Bottle`; every other
 //!    source of this crate and of `gamelib-steambridge` holds none of them as an answer.
 //! 2. [`check_callers`]: the reasons above decide which answers are bottled, and this pins the one call site that turns
@@ -31,8 +33,9 @@
 //!    in-process route path never runs those decoders (it decodes with the crate's own `UninstallMode` and
 //!    `PollerSource`), so narrowing them does not touch it. A new `bottle` word in either enum fails here.
 //!
-//! `route.rs` and every file under `tests/fixtures/golden/route` are also byte-identical to the plan-time HEAD, which
-//! the plan's verify block proves with `git diff`; this file proves the shape, that proves the bytes.
+//! The recordings under `tests/fixtures/golden/route` stay byte-identical to what the TypeScript recorded: every case
+//! 97-04 changed is a documented delta (`route/deltas.json`), derived from its recording by the replay, never
+//! re-recorded.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -99,13 +102,8 @@ fn word_hits(text: &str, token: &str) -> Vec<usize> {
 // The widening check
 // ---------------------------------------------------------------------------------------------
 
-/// The reasons that may answer `Route::Bottle` through `to(...)` (D-04).
-const BOTTLE_REASONS: [&str; 4] = [
-    "FailedThisSession",
-    "UserForcedBottle",
-    "KnownBad",
-    "Win64NoShim",
-];
+/// The reasons that may answer `Route::Bottle` through `to(...)` (D-04, narrowed by D-12 in 97-04).
+const BOTTLE_REASONS: [&str; 3] = ["UserForcedBottle", "KnownBad", "Win64NoShim"];
 
 /// The pinned shape of `route.rs`'s non-test code. `Err` names what differs.
 fn check(route_source: &str) -> Result<(), String> {
@@ -501,7 +499,7 @@ fn walked_sources() -> Vec<(String, String)> {
 }
 
 #[test]
-fn route_rs_answers_bottled_steam_for_exactly_the_four_reasons_and_wr_08() {
+fn route_rs_answers_bottled_steam_for_exactly_the_narrowed_reasons_and_wr_08() {
     let route = src_tauri().join("crates/gamelib-steamlaunch/src/route.rs");
     let source = fs::read_to_string(&route).expect("route.rs");
     check(&source).unwrap_or_else(|problem| panic!("{problem}"));
@@ -576,7 +574,7 @@ fn bridge(input: &Input) -> Verdict {
     // Route::Bottle in a comment is not a site.
     if a {
         return to(
-            Route::Bottle,
+            Route::Bridge,
             RouteReason::FailedThisSession,
             None,
             Vec::new(),

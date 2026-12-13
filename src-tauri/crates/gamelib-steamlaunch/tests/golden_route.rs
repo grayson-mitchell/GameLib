@@ -36,6 +36,11 @@
 //! it; the Rust answers only what `gamelib_steambridge::coverage::uncovered` says the x64 shim still lacks.
 //! The expected answer's `missingSymbols` is the recorded list through that same function; the stored
 //! `.bridge` scan (the `metadata` half of the result) is the recording, nothing rewrites it.
+//!
+//! D-12 deltas (97-04): the failed-this-session row no longer answers bottled Steam. Its check moved after the
+//! user-forced-bottle and known-bad CEG rows and it now answers the bridge, so the three `route--row2-*` cases each
+//! differ in `answer` only: the bridge route for a plain failed title, and the answer of row 3 or row 4 (taken from
+//! the recorded seed's acknowledgement, never typed) where those rows now come first.
 
 mod common;
 
@@ -45,7 +50,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use common::{build_ctx, golden_root, load_family_in, report, FakeHome, GoldenCase, Scripted};
+use common::{
+    build_ctx, golden_root, load_family_in, report, FakeHome, GoldenCase, GoldenStep, Scripted,
+};
 use gamelib_steambridge::coverage::uncovered;
 use gamelib_steambridge::verdict::ScanArch;
 use gamelib_steamlaunch::direct::{KnownFixDrm, SteamBottle};
@@ -88,6 +95,18 @@ const DELTAS: &[Delta] = &[
     Delta {
         id: "route--row5-x64-scan-miss-carries-symbols",
         quick: "95-07",
+    },
+    Delta {
+        id: "route--row2-failed-this-session",
+        quick: "97-04",
+    },
+    Delta {
+        id: "route--row2-beats-row3-user-forced-bottle",
+        quick: "97-04",
+    },
+    Delta {
+        id: "route--row2-beats-row4-ceg",
+        quick: "97-04",
     },
 ];
 
@@ -844,6 +863,19 @@ fn rejected_answer() -> Value {
     answer
 }
 
+/// The one recorded step of a `route--row2-*` delta case, after asserting it is the recorded failed-this-session
+/// answer the delta derives from.
+fn row2_step<'a>(case: &'a mut GoldenCase, id: &str) -> &'a mut GoldenStep {
+    assert_eq!(case.steps.len(), 1, "{id}: the steps this delta derives");
+    let step = &mut case.steps[0];
+    assert_eq!(step.op, "bridge-route", "{id}: the recorded op");
+    assert_eq!(
+        step.result["answer"]["reason"], "failed-this-session",
+        "{id}: the recorded reason"
+    );
+    step
+}
+
 /// The case the replay expects: the case itself, except for a [`DELTAS`] case, derived from its recording
 /// (see the module doc).
 fn expected_case(mut case: GoldenCase) -> GoldenCase {
@@ -896,6 +928,40 @@ fn expected_case(mut case: GoldenCase) -> GoldenCase {
                 "{id}: the recording must hold a covered and an uncovered symbol for the delta to mean anything"
             );
             step.result["answer"]["missingSymbols"] = json!(still_missing);
+        }
+        "route--row2-failed-this-session" => {
+            let step = row2_step(&mut case, "route--row2-failed-this-session");
+            assert_eq!(step.result["answer"]["userRoute"], Value::Null);
+            assert_eq!(step.result["answer"]["knownBadReason"], Value::Null);
+            // D-12: the failed title retries the bridge; no other member changes.
+            step.result["answer"]["route"] = json!("bridge");
+        }
+        "route--row2-beats-row3-user-forced-bottle" => {
+            let step = row2_step(&mut case, "route--row2-beats-row3-user-forced-bottle");
+            assert_eq!(step.result["answer"]["userRoute"], "bottle");
+            assert_eq!(step.result["answer"]["route"], "bottle");
+            // D-12: row 3 answers first, as its own reason; the route was already the bottle.
+            step.result["answer"]["reason"] = json!("user-forced-bottle");
+        }
+        "route--row2-beats-row4-ceg" => {
+            let ceg_acknowledged = {
+                let id = "route--row2-beats-row4-ceg";
+                let app_id = case.steps[0].input["appId"]
+                    .as_str()
+                    .unwrap_or_else(|| panic!("{id}: the recorded appId"))
+                    .to_string();
+                case.seed.metadata[app_id.as_str()]["bridge"]["noticeAcknowledgedFor"]
+                    == "known-bad"
+            };
+            let step = row2_step(&mut case, "route--row2-beats-row4-ceg");
+            assert_eq!(step.result["metadata"]["bridge"]["drm"], "ceg");
+            assert_eq!(step.result["answer"]["userRoute"], Value::Null);
+            assert_eq!(step.result["answer"]["route"], "bottle");
+            assert_eq!(step.result["answer"]["noticeRequired"], false);
+            // D-12: row 4 (CEG, the bridge not forced) answers first, with its reason and its owed notice.
+            step.result["answer"]["reason"] = json!("known-bad");
+            step.result["answer"]["knownBadReason"] = json!("drm-wrapped");
+            step.result["answer"]["noticeRequired"] = json!(!ceg_acknowledged);
         }
         other => panic!("{other} is in DELTAS but expected_case has no derivation for it"),
     }
