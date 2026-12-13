@@ -40,7 +40,11 @@
     "src/frontend/state/initStateSubscriptions.ts": 1,
     "src/frontend/state/libraryState.ts": 4,
     "src/backend/testUtils/steamLibrarySeed.ts": 10,
-    "src/backend/testUtils/steamLibOracle/harness.ts": 2
+    "src/backend/testUtils/steamLibOracle/harness.ts": 2,
+    "src/backend/testUtils/gogOracle/harness.ts": 1,
+    "src/backend/testUtils/gogOracle/installRig.ts": 1,
+    "src/backend/testUtils/gogOracle/launchRig.ts": 2,
+    "src/backend/testUtils/gogOracle/sessionRig.ts": 2
   },
   "reasons": {
     "src/frontend/helpers/stores.ts": "Cache stores are typed per store (Legendary/GOG/Steam/Nile library arrays); the helper owns all four member shapes",
@@ -83,6 +87,10 @@
     "src/frontend/state/initStateSubscriptions.ts": "isStore(gameInfo, 'sideload') identity gate; reads no store-only field",
     "src/frontend/state/libraryState.ts": "Routes an upserted game into the gog/legendary/steam library arrays by isStore(info, store), and checks isStore(game, 'legendary') for installing Epic games; scopedRunner checks are identity checks on a runner value",
     "src/backend/testUtils/steamLibrarySeed.ts": "The one test seam that writes the Steam library; its entries are Steam entries",
-    "src/backend/testUtils/steamLibOracle/harness.ts": "Steam library oracle seeds, which the Rust goldens replay as Steam entries"
+    "src/backend/testUtils/steamLibOracle/harness.ts": "Steam library oracle seeds, which the Rust goldens replay as Steam entries",
+    "src/backend/testUtils/gogOracle/harness.ts": "GOG oracle rig (phase 92): builds GogGameInfo library and installed entries to replay the TS goldens; deleted with gogOracle/ in 92.1",
+    "src/backend/testUtils/gogOracle/installRig.ts": "GOG oracle rig (phase 92): builds GogGameInfo library and installed entries to replay the TS goldens; deleted with gogOracle/ in 92.1",
+    "src/backend/testUtils/gogOracle/launchRig.ts": "GOG oracle rig (phase 92): builds GogGameInfo library and installed entries to replay the TS goldens; deleted with gogOracle/ in 92.1",
+    "src/backend/testUtils/gogOracle/sessionRig.ts": "GOG oracle rig (phase 92): builds GogGameInfo library and installed entries to replay the TS goldens; deleted with gogOracle/ in 92.1"
   }
 }
