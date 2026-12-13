@@ -498,13 +498,14 @@ impl gamelib_launch::funnel::shell::FunnelShell for ShellFunnel {
     }
 }
 
-/// The hooks the shell's launch context carries: legendary's five funnel ops answered in Rust, everything else over the
-/// sidecar, looked up per call (91.1-16, D-16; the router and its route table are `legendary_hooks`).
+/// The hooks the shell's launch context carries: legendary's and GOG's five funnel ops answered in Rust, everything else over
+/// the sidecar, looked up per call (91.1-16, 92.1-08, D-16; the router and its route table are `legendary_hooks`).
 fn shell_hooks() -> Arc<dyn gamelib_launch::hooks::ManagerHooks> {
     let sidecar: Arc<dyn gamelib_launch::hooks::ManagerHooks> =
         Arc::new(SidecarManagerHooks::new(Arc::new(sidecar_invoke)));
     Arc::new(RoutedHooks::new(
         legendary_hooks::legendary_hooks(),
+        legendary_hooks::gog_hooks(),
         sidecar,
     ))
 }
