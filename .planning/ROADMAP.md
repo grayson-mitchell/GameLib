@@ -2503,7 +2503,7 @@ Plans:
   2. Bridge known fixes (shim cfg lines, DLL overrides, GameMaker probe, launch args and exe override, per-game env and settings) apply per game in Rust, matching their goldens, proven on a title that ships a bundled fix
   3. A Rust launch head assembles the launch op's inputs for the TCP, no-steam-api, withheld and without-Steam arms, with the wine log confined (D-11); the pre-launch update gate stays a TS pre-step in the 98 router and its rows are re-dated to 93 (D-14)
 
-**Plans:** 9/11 plans executed
+**Plans:** 10/11 plans executed
 
 Plans:
 **Wave 1**
@@ -2526,7 +2526,7 @@ Plans:
 - [x] 97-09-PLAN.md — TCP engine selection, the bridge bottle settings and the per-app RunnerRegistry in Rust
 
 **Wave 6** *(blocked on Wave 5 completion)*
-- [ ] 97-10-PLAN.md — The dark `head::run` for the TCP-plain, no-steam-api, withheld and without-Steam arms
+- [x] 97-10-PLAN.md — The dark `head::run` for the TCP-plain, no-steam-api, withheld and without-Steam arms
 
 **Wave 7** *(blocked on Wave 6 completion)*
 - [ ] 97-11-PLAN.md — Shutdown and log-hygiene tests, D-14 re-dating to 93, the row census, the validation map
