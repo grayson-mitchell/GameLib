@@ -142,7 +142,11 @@ const NATIVE_ONLY_OPS: Readonly<Record<string, string>> = {
     '92.1-04: setPrivateBranchPassword, a native `gog` channel',
   gog_linux_installer_languages:
     '92.1-04: getGOGLinuxInstallersLangs, a native `gog` channel',
-  gog_version: '92.1-04: getGogdlVersion, a native `gog` channel'
+  gog_version: '92.1-04: getGogdlVersion, a native `gog` channel',
+  gog_cyberpunk_mods:
+    '92.1-09: getAvailableCyberpunkMods, a native `gog` channel',
+  gog_set_cyberpunk_mod_config:
+    '92.1-09: setCyberpunkModConfig, a native `gog` channel'
 }
 
 /**

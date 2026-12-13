@@ -3,7 +3,7 @@
  * and 05, D-01/D-03/D-04/D-08, REQ-34.2-01/REQ-34.2-03/REQ-34.2-08/
  * REQ-34.2-09/REQ-34.2-10/REQ-34.2-14).
  *
- * Registers the 14 game-details/settings/override channels (11 invoke + 3
+ * Registers the 12 game-details/settings/override channels (9 invoke + 3
  * send) the game-details page and its settings/override affordances depend
  * on, onto platformApi's `ipcMain` recorder, importing the REAL
  * `backend/gamedetails/dispatch.ts`/`backend/gamedetails/overrides.ts`
@@ -32,9 +32,7 @@
  *     - (Phase 91.2, 91.2-06) `readConfig` is a native `legendary` channel, served by Rust
  *     - (Phase 91.1, 91.1-21) `getGameOverride` is a native `legendary` channel, served by Rust
  *     - (Phase 91.1, 91.1-21) `getGameSdl` is a native `legendary` channel, served by Rust
- *     - `getAvailableCyberpunkMods` -> `gamedetails/dispatch` (`main.ts:1517-1519`)
- *     - `setCyberpunkModConfig` -> `gamedetails/dispatch` (`main.ts:1520-1522`) —
- *       INVOKE despite feeling fire-and-forget
+ *     - (Phase 92.1, 92.1-09) `getAvailableCyberpunkMods` and `setCyberpunkModConfig` are native `gog` channels, served by Rust
  *     - (Phase 86, 86-10) `getGameMetadataOverride` and `getAllGameOverrides` are
  *       native `info` channels, served by Rust from the StoreHost.
  *
@@ -48,9 +46,9 @@
  * A `send` channel registered with `ipcMain.handle` (or the reverse) fails
  * 100% SILENTLY at runtime (Phase 31 Pitfall 2) — every registration below
  * was cross-checked against `main.ts`'s own `addHandler`/`addListener` call
- * for that exact channel before being written. `repair` and
- * `setCyberpunkModConfig` are both `addHandler` in `main.ts` (INVOKE)
- * despite feeling fire-and-forget — do not "correct" them to `ipcMain.on`.
+ * for that exact channel before being written. `repair` is an
+ * `addHandler` in `main.ts` (INVOKE) despite feeling fire-and-forget —
+ * do not "correct" it to `ipcMain.on`.
  * The 3 send channels above were each opened at their cited `main.ts` line
  * and confirmed to be `addListener`, never `addHandler`, before being
  * written: getting the kind wrong here produces NO runtime signal at all —
@@ -112,8 +110,6 @@ import {
   kill,
   repair,
   changeInstallPath,
-  getAvailableCyberpunkMods,
-  setCyberpunkModConfig,
   changeGameVersionPinnedStatus,
   addNewApp
 } from '../gamedetails/dispatch'
@@ -137,7 +133,7 @@ export interface GameDetailsFlowDeps
 }
 
 /**
- * Registers the 14 game-details/settings/override channels (11 invoke + 3
+ * Registers the 12 game-details/settings/override channels (9 invoke + 3
  * send). Called once from `handlers.ts` — this module owns no side effects
  * at import time beyond the imports above; the caller decides when
  * registration onto the handler registry happens.
@@ -217,19 +213,9 @@ export function registerGameDetailsFlows(deps: GameDetailsFlowDeps): void {
   // Phase 91.1 (91.1-21, D-22): `getGameOverride` and `getGameSdl` are native `legendary` channels (the Rust
   // `legendary_game_override` and `legendary_game_sdl`); the sidecar registers no handler for either (one owner, D-12).
 
-  deps.ipc.handle('getAvailableCyberpunkMods', async () =>
-    getAvailableCyberpunkMods(deps)
-  )
-
-  // INVOKE despite feeling fire-and-forget — main.ts:1520 is addHandler.
-  deps.ipc.handle(
-    'setCyberpunkModConfig',
-    async (_event: unknown, ...args: unknown[]) =>
-      setCyberpunkModConfig(
-        deps,
-        args[0] as { enabled: boolean; modsToLoad: string[] }
-      )
-  )
+  // Phase 92.1 (92.1-09, D-21): `getAvailableCyberpunkMods` and `setCyberpunkModConfig` are native `gog` channels (the Rust
+  // `gog_cyberpunk_mods` and `gog_set_cyberpunk_mod_config` over the Rust GOG library); the sidecar registers no handler for either
+  // (one owner, D-12).
 
   // Phase 86 (86-10, D-17): `getGameMetadataOverride` and `getAllGameOverrides` are native `info`
   // channels served by Rust from the StoreHost, so they are no longer registered here and each has

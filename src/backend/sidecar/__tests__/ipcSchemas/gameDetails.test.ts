@@ -114,20 +114,9 @@ const asyncTable: FixtureTable<typeof gameDetailsAsyncArgs> = {
       ['a', 'steam']
     ]
   },
-  getLaunchOptions: { valid: [pair], invalid: [['x'], ['x', 'nope']] },
-  getAvailableCyberpunkMods: { valid: [[]], invalid: [['x']] },
-  setCyberpunkModConfig: {
-    valid: [
-      [{ enabled: true, modsToLoad: ['a', 'b'] }],
-      [{ enabled: false, modsToLoad: [] }]
-    ],
-    invalid: [
-      [{ enabled: true }],
-      [{ enabled: 'yes', modsToLoad: [] }],
-      [{ enabled: true, modsToLoad: [1] }],
-      [{ enabled: true, modsToLoad: [], extra: 1 }]
-    ]
-  }
+  getLaunchOptions: { valid: [pair], invalid: [['x'], ['x', 'nope']] }
+  // Phase 92.1 (92.1-09, D-21): `getAvailableCyberpunkMods` and `setCyberpunkModConfig` are native `gog` channels; their vectors are in
+  // `nativeChannels.json`.
 }
 
 describe('gameDetails IPC schemas', () => {

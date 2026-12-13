@@ -480,7 +480,8 @@ pub(crate) const LEGENDARY_SLICE: &str = "legendary";
 
 /// The slice that owns the GOG-only channels that need no GOG library state in `nativeChannels.json` (Phase 92.1, 92.1-04,
 /// D-21): `getGogdlVersion`, `getGOGLinuxInstallersLangs`, `getPrivateBranchPassword`, `setPrivateBranchPassword` and
-/// `getGogDiscounts`, answered from Rust over the installed `GogCtx`. Invoke channels only, so it has no send queue (92.1-13
+/// `getGogDiscounts`, answered from Rust over the installed `GogCtx`; and (92.1-09) the three that read the Rust GOG library: `syncGOGSaves`,
+/// `getAvailableCyberpunkMods` and `setCyberpunkModConfig`. Invoke channels only, so it has no send queue (92.1-13
 /// adds the sign-in sends and the FIFO worker with them). Named here, with the other invoke-only slices, for the manifest-slice
 /// test.
 #[cfg_attr(not(test), allow(dead_code))]
@@ -809,6 +810,16 @@ impl NativeRouter {
         // Phase 92.1 (92.1-09, D-21): the cloud-save sync, the same slice, over the crate's `gog_sync_saves` (the runner host appended by the
         // shell). The direction word is checked against the crate's closed set before anything runs. The sidecar no longer registers it.
         invoke.insert("syncGOGSaves", gog_native::sync_gog_saves);
+        // Phase 92.1 (92.1-09, D-21): the two Cyberpunk REDmod channels, the same slice, over the crate's `gog_cyberpunk_mods` and
+        // `gog_set_cyberpunk_mod_config` (no runner host) and the Rust GOG library the boot task loads. The sidecar registers neither.
+        invoke.insert(
+            "getAvailableCyberpunkMods",
+            gog_native::get_available_cyberpunk_mods,
+        );
+        invoke.insert(
+            "setCyberpunkModConfig",
+            gog_native::set_cyberpunk_mod_config,
+        );
         // Phase 90 (90-15, SC1, D-06): the QR sign-in the renderer's login window drives, run by the `steamsvc`
         // slice over the installed services. The sidecar no longer registers either (one owner, D-06).
         invoke.insert("steamStartQR", steamsvc_dispatch::steam_start_qr);
@@ -1568,8 +1579,9 @@ mod tests {
             .filter(|(_, spec)| spec["slice"] == GOG_SLICE)
             .map(|(name, _)| name.as_str())
             .collect();
-        // 92.1-04's five GOG-only channels that need no GOG library state, and 92.1-09's `syncGOGSaves` (92.1-13 adds the sign-in pair).
-        assert_eq!(gog.len(), 6, "{gog:?}");
+        // 92.1-04's five GOG-only channels that need no GOG library state, and 92.1-09's three that read the Rust library (`syncGOGSaves` and the
+        // two Cyberpunk REDmod channels; 92.1-13 adds the sign-in pair).
+        assert_eq!(gog.len(), 8, "{gog:?}");
         for name in [
             "getGogdlVersion",
             "getGOGLinuxInstallersLangs",
@@ -1577,6 +1589,8 @@ mod tests {
             "setPrivateBranchPassword",
             "getGogDiscounts",
             "syncGOGSaves",
+            "getAvailableCyberpunkMods",
+            "setCyberpunkModConfig",
         ] {
             assert!(gog.contains(&name), "{gog:?}");
         }

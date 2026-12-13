@@ -367,19 +367,3 @@ export function changeGameVersionPinnedStatus(
 export function addNewApp(deps: GameDetailsDeps, args: SideloadGameInfo): void {
   deps.managers.library['sideload'].addNewApp(args)
 }
-
-export async function getAvailableCyberpunkMods(
-  deps: GameDetailsDeps
-): Promise<string[]> {
-  return deps.managers.library['gog'].getCyberpunkMods()
-}
-
-export async function setCyberpunkModConfig(
-  deps: GameDetailsDeps,
-  props: {
-    enabled: boolean
-    modsToLoad: string[]
-  }
-): Promise<void> {
-  return deps.managers.library['gog'].setCyberpunkModConfig(props)
-}

@@ -1046,13 +1046,9 @@
     {
       "channel": "getAvailableCyberpunkMods",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "string[]"
     },
     {
       "channel": "getCometVersion",
@@ -5960,36 +5956,16 @@
     {
       "channel": "setCyberpunkModConfig",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "enabled": {
-                "type": "boolean"
-              },
-              "modsToLoad": {
-                "maxItems": 4096,
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "maxLength": 4096
-                }
-              }
-            },
-            "required": [
-              "enabled",
-              "modsToLoad"
-            ],
-            "additionalProperties": false
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "config",
+          "type": "{ enabled, modsToLoad }",
+          "strict": true,
+          "note": "`enabled` is a boolean and `modsToLoad` an array of at most 4096 names of at most 4096 UTF-16 units each; any other member answers the invalid-args marker, and nothing is saved"
+        }
+      ],
+      "returns": "void"
     },
     {
       "channel": "setGameMetadataOverride",

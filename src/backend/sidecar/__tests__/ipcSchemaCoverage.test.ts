@@ -179,7 +179,9 @@ describe('IPC schema coverage (D-15)', () => {
     // `humbleRunValidation` died (133 -> 118 registered, the same 9-wide scan-miss margin).
     // 91.1-22 (2026-12-09): the floor 109 -> 95; the Epic sign-in reads, the game overrides, SDL and sync toggle, and the eight EOS overlay
     // invokes went native on the `legendary` slice (118 -> 104 registered, the same 9-wide scan-miss margin).
-    expect(reg.invoke.size).toBeGreaterThan(95)
+    // 92.1-09 (2026-12-13): the floor 95 -> 86; `syncGOGSaves`, `getAvailableCyberpunkMods` and `setCyberpunkModConfig` went native on the `gog`
+    // slice (98 -> 95 registered with the 92.1-04 and 92.1-06 removals counted, the same 9-wide scan-miss margin).
+    expect(reg.invoke.size).toBeGreaterThan(86)
     expect(reg.send.size).toBeGreaterThan(40)
     expect(reg.push.size).toBeGreaterThan(30)
   })

@@ -386,6 +386,14 @@ export interface NativeAsync {
     appName: string,
     arg: SyncDirection
   ) => Promise<string>
+  // `getAvailableCyberpunkMods` is the folders of the installed Cyberpunk 2077's `mods` folder that hold an `info.json`, in name order (`[]`
+  // when the game is not installed). `setCyberpunkModConfig` records whether the REDmod mods are on and which to load in the installed
+  // game's record; the object is strict, so a member other than these two is rejected with the invalid-args marker.
+  getAvailableCyberpunkMods: () => Promise<string[]>
+  setCyberpunkModConfig: (config: {
+    enabled: boolean
+    modsToLoad: string[]
+  }) => Promise<void>
   // Phase 90 (90-15, SC1, D-06): the Steam QR sign-in the login window drives, answered by the Rust `steamsvc`
   // slice over the installed `gamelib-steamsvc` services (`SignIn::start_qr` and `poll_qr`). Neither takes an
   // argument. A start is `done` with the challenge to draw, or `error`; a poll is `waiting` (with `challengeUrl`

@@ -434,12 +434,9 @@ const ALL_13_CHANNELS: [string, unknown[]][] = [
   ['getLaunchOptions', ['app-1', 'legendary']],
   ['kill', ['app-1', 'legendary']],
   ['repair', ['app-1', 'legendary']],
-  [
-    'changeInstallPath',
-    [{ appName: 'app-1', path: '/x', runner: 'legendary' }]
-  ],
-  ['getAvailableCyberpunkMods', []],
-  ['setCyberpunkModConfig', [{ enabled: true, modsToLoad: [] }]]
+  ['changeInstallPath', [{ appName: 'app-1', path: '/x', runner: 'legendary' }]]
+  // Phase 92.1 Plan 09 (D-21): `getAvailableCyberpunkMods` and `setCyberpunkModConfig` are native `gog` channels, so the sidecar
+  // registers neither and they are not in this list.
 ]
 
 describe('sidecar game-details/settings flows (Phase 34.2 Plan 04)', () => {
@@ -693,35 +690,17 @@ describe('sidecar game-details/settings flows (Phase 34.2 Plan 04)', () => {
     }
   )
 
-  it('REQ-34.2-09 getAvailableCyberpunkMods dispatches to the pinned gog manager only', async () => {
-    gogManager.getCyberpunkMods.mockResolvedValue(['mod-a', 'mod-b'])
-
-    const { input, frames } = boot()
-    writeInvoke(input, 'cpm-1', 'getAvailableCyberpunkMods', [])
-    await flush()
-
-    const response = findResponse(frames, 'cpm-1')
-    expect(response?.ok).toBe(true)
-    expect(response?.result).toEqual(['mod-a', 'mod-b'])
-    expect(gogManager.getCyberpunkMods).toHaveBeenCalledTimes(1)
-    expect(legendaryManager.getGame).not.toHaveBeenCalled()
-  })
-
-  it('REQ-34.2-09 setCyberpunkModConfig dispatches to the pinned gog manager only, forwarding props intact', async () => {
-    gogManager.setCyberpunkModConfig.mockResolvedValue(undefined)
-
-    const { input, frames } = boot()
-    writeInvoke(input, 'scmc-1', 'setCyberpunkModConfig', [
-      { enabled: true, modsToLoad: ['mod-a'] }
-    ])
-    await flush()
-
-    expect(findResponse(frames, 'scmc-1')?.ok).toBe(true)
-    expect(gogManager.setCyberpunkModConfig).toHaveBeenCalledWith({
-      enabled: true,
-      modsToLoad: ['mod-a']
-    })
-  })
+  // Phase 92.1 Plan 09 (D-21): the two Cyberpunk REDmod channels are native `gog` channels, answered by the shell over the Rust GOG
+  // library, so the sidecar registers no handler for either and the pinned gog manager is never asked.
+  it.each(['getAvailableCyberpunkMods', 'setCyberpunkModConfig'])(
+    '92.1-09 %s is not registered by the sidecar',
+    (channel) => {
+      boot()
+      expect(handlerRegistry.has(channel)).toBe(false)
+      expect(gogManager.getCyberpunkMods).not.toHaveBeenCalled()
+      expect(gogManager.setCyberpunkModConfig).not.toHaveBeenCalled()
+    }
+  )
 
   // ── F-34.5-G6-10 (34.5-43): getInstallInfo (REQ-34.5-10/REQ-34.5-11/
   // REQ-34.5-13) -- a real preload channel that was registered ONLY on the

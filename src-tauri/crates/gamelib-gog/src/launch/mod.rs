@@ -14,8 +14,8 @@
 //! The answer is `{ launched, rotated }`: `rotated` is whether this writer took the rotation, so the funnel never rotates
 //! a log the manager already rotated.
 //!
-//! The `launch` ops of this slice are CLI-only (D-20): a name goes in `cli_only_ops` until 92.1 gives it an app channel and
-//! moves it to `ops`. [`GogHooks`] (92-26, the `ManagerHooks` implementation over [`launch`] and the presence, playtime, saves
+//! The two REDmod ops of this slice have an app channel since 92.1-09 (`getAvailableCyberpunkMods` and `setCyberpunkModConfig`, the
+//! native `gog` channels), so they are in `ops`. [`GogHooks`] (92-26, the `ManagerHooks` implementation over [`launch`] and the presence, playtime, saves
 //! and uninstall functions) is in [`hooks`]; the two reads the funnel asks before a launch, [`game_title`] and
 //! [`launch_facts`], sit here beside the launch.
 
@@ -54,8 +54,8 @@ use crate::{OpSlice, RouteFuture};
 
 pub const SLICE: OpSlice = OpSlice {
     module: "launch",
-    ops: &[],
-    cli_only_ops: &["gog_cyberpunk_mods", "gog_set_cyberpunk_mod_config"],
+    ops: &["gog_cyberpunk_mods", "gog_set_cyberpunk_mod_config"],
+    cli_only_ops: &[],
     runner_host_ops: &[],
     route,
 };
@@ -77,8 +77,8 @@ fn no_args(op: &str, args: &[Value]) -> Result<(), String> {
     }
 }
 
-/// Answers this slice's ops: the two REDmod ops the facade moves to `ops` in 92.1 (`getAvailableCyberpunkMods` and
-/// `setCyberpunkModConfig` are TS-owned until then). An argument that is not the shape is the fixed `<op>:bad-args`.
+/// Answers this slice's ops: the two REDmod ops (`getAvailableCyberpunkMods` and `setCyberpunkModConfig` are native `gog` channels since
+/// 92.1-09). An argument that is not the shape is the fixed `<op>:bad-args`.
 pub fn route<'a>(op: &'a str, args: &'a [Value], ctx: &'a GogCtx) -> RouteFuture<'a> {
     Box::pin(async move {
         match op {

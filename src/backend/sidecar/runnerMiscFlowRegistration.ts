@@ -98,7 +98,7 @@ import { getDefaultSavePath } from '../save_sync'
 import type { SaveSyncDeps } from '../save_sync'
 
 /**
- * Registers this cluster's 8 invoke-kind channels. Called once from `handlers.ts` — this module
+ * Registers this cluster's 7 invoke-kind channels. Called once from `handlers.ts` — this module
  * owns no side effects at import time; the caller decides when registration onto the handler
  * registry happens.
  *

@@ -39,6 +39,9 @@ const SET_PRIVATE_BRANCH_PASSWORD_NOTE: &str =
     "setPrivateBranchPassword answered on the native path";
 const GET_GOG_DISCOUNTS_NOTE: &str = "getGogDiscounts answered on the native path";
 const SYNC_GOG_SAVES_NOTE: &str = "syncGOGSaves answered on the native path";
+const GET_AVAILABLE_CYBERPUNK_MODS_NOTE: &str =
+    "getAvailableCyberpunkMods answered on the native path";
+const SET_CYBERPUNK_MOD_CONFIG_NOTE: &str = "setCyberpunkModConfig answered on the native path";
 
 /// Whether each channel has logged its note line in this process.
 static GET_GOGDL_VERSION_NOTED: AtomicBool = AtomicBool::new(false);
@@ -47,6 +50,8 @@ static GET_PRIVATE_BRANCH_PASSWORD_NOTED: AtomicBool = AtomicBool::new(false);
 static SET_PRIVATE_BRANCH_PASSWORD_NOTED: AtomicBool = AtomicBool::new(false);
 static GET_GOG_DISCOUNTS_NOTED: AtomicBool = AtomicBool::new(false);
 static SYNC_GOG_SAVES_NOTED: AtomicBool = AtomicBool::new(false);
+static GET_AVAILABLE_CYBERPUNK_MODS_NOTED: AtomicBool = AtomicBool::new(false);
+static SET_CYBERPUNK_MOD_CONFIG_NOTED: AtomicBool = AtomicBool::new(false);
 
 /// The most UTF-16 units a renderer text argument may hold (`nonEmptyString()`'s default bound).
 const TEXT_MAX_UTF16: usize = 4096;
@@ -556,6 +561,116 @@ pub(crate) fn sync_gog_saves(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFu
         gog_ctx().cloned(),
         runner_host,
         &SYNC_GOG_SAVES_NOTED,
+        args,
+    ))
+}
+
+/// The body of the native `getAvailableCyberpunkMods` handler over a given context: the folders of the installed Cyberpunk 2077's `mods`
+/// folder that hold an `info.json`, in name order (`[]` when the game is not installed or has none), through the crate's
+/// `gog_cyberpunk_mods` op over the Rust GOG library. Takes no argument and no runner host.
+async fn available_cyberpunk_mods_over(
+    ctx: Option<Arc<GogCtx>>,
+    args: Vec<Value>,
+) -> Result<Value, String> {
+    parse_no_args("getAvailableCyberpunkMods", &args)?;
+    let ctx = ctx.ok_or_else(|| "gog_cyberpunk_mods:not-ready".to_string())?;
+    gamelib_gog::dispatch("gog_cyberpunk_mods", &[], &ctx).await
+}
+
+/// [`available_cyberpunk_mods_over`] with the D-53 once-per-boot line, over the given once-flag.
+async fn available_cyberpunk_mods_noting(
+    ctx: Option<Arc<GogCtx>>,
+    noted: &AtomicBool,
+    args: Vec<Value>,
+) -> Result<Value, String> {
+    noting_first_answer(
+        ctx.clone(),
+        noted,
+        GET_AVAILABLE_CYBERPUNK_MODS_NOTE,
+        available_cyberpunk_mods_over(ctx, args),
+    )
+    .await
+}
+
+/// The native `getAvailableCyberpunkMods` handler (slice `gog`, D-21): the installed Cyberpunk 2077's REDmod folders.
+pub(crate) fn get_available_cyberpunk_mods(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(available_cyberpunk_mods_noting(
+        gog_ctx().cloned(),
+        &GET_AVAILABLE_CYBERPUNK_MODS_NOTED,
+        args,
+    ))
+}
+
+/// The most mod names a `setCyberpunkModConfig` call may carry (the renderer's schema).
+const MODS_TO_LOAD_MAX: usize = 4096;
+
+/// The argument of `setCyberpunkModConfig`, as `z.tuple([z.strictObject({ enabled: z.boolean(), modsToLoad: z.array(z.string().max(4096))
+/// .max(4096) })])` checked it: one object with exactly the two members. A rejection names a fixed path and the zod code, never a value.
+fn parse_set_cyberpunk_mod_config(args: &[Value]) -> Result<Value, String> {
+    let channel = "setCyberpunkModConfig";
+    let [config] = args else {
+        return Err(if args.len() > 1 {
+            invalid_args(channel, &["(args)"], &["too_big"])
+        } else {
+            invalid_args(channel, &["(args)"], &["invalid_type"])
+        });
+    };
+    let Value::Object(members) = config else {
+        return Err(invalid_args(channel, &["0"], &["invalid_type"]));
+    };
+    if members
+        .keys()
+        .any(|key| key != "enabled" && key != "modsToLoad")
+    {
+        return Err(invalid_args(channel, &["0"], &["unrecognized_keys"]));
+    }
+    let Some(Value::Bool(enabled)) = members.get("enabled") else {
+        return Err(invalid_args(channel, &["0.enabled"], &["invalid_type"]));
+    };
+    let Some(Value::Array(mods)) = members.get("modsToLoad") else {
+        return Err(invalid_args(channel, &["0.modsToLoad"], &["invalid_type"]));
+    };
+    if mods.len() > MODS_TO_LOAD_MAX {
+        return Err(invalid_args(channel, &["0.modsToLoad"], &["too_big"]));
+    }
+    for name in mods {
+        check_text(channel, "0.modsToLoad", name, 0, TEXT_MAX_UTF16)?;
+    }
+    Ok(json!({ "enabled": enabled, "modsToLoad": mods }))
+}
+
+/// The body of the native `setCyberpunkModConfig` handler over a given context: records whether the REDmod mods are switched on and which
+/// to load in the installed Cyberpunk 2077's record (a game that is not installed is left alone), through the crate's
+/// `gog_set_cyberpunk_mod_config` op. An extra member is the fixed invalid-args marker. Answers `null`.
+async fn set_cyberpunk_mod_config_over(
+    ctx: Option<Arc<GogCtx>>,
+    args: Vec<Value>,
+) -> Result<Value, String> {
+    let config = parse_set_cyberpunk_mod_config(&args)?;
+    let ctx = ctx.ok_or_else(|| "gog_set_cyberpunk_mod_config:not-ready".to_string())?;
+    gamelib_gog::dispatch("gog_set_cyberpunk_mod_config", &[config], &ctx).await
+}
+
+/// [`set_cyberpunk_mod_config_over`] with the D-53 once-per-boot line, over the given once-flag.
+async fn set_cyberpunk_mod_config_noting(
+    ctx: Option<Arc<GogCtx>>,
+    noted: &AtomicBool,
+    args: Vec<Value>,
+) -> Result<Value, String> {
+    noting_first_answer(
+        ctx.clone(),
+        noted,
+        SET_CYBERPUNK_MOD_CONFIG_NOTE,
+        set_cyberpunk_mod_config_over(ctx, args),
+    )
+    .await
+}
+
+/// The native `setCyberpunkModConfig` handler (slice `gog`, D-21): saves the installed Cyberpunk 2077's REDmod configuration.
+pub(crate) fn set_cyberpunk_mod_config(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(set_cyberpunk_mod_config_noting(
+        gog_ctx().cloned(),
+        &SET_CYBERPUNK_MOD_CONFIG_NOTED,
         args,
     ))
 }
@@ -1280,6 +1395,113 @@ mod tests {
         assert!(
             lines.iter().all(|l| !l.contains("/home/u")),
             "a log line holds a save location: {lines:?}"
+        );
+    }
+
+    #[test]
+    fn available_cyberpunk_mods_takes_no_argument_and_answers_the_crates_list() {
+        let secret = "SECRET-cyberpunk-argument-52";
+        let home = FakeHome::new("gog-native-cyberpunk-mods-");
+        let sink = Arc::new(RecordingLogSink::default());
+        let ctx = test_ctx(&home, &sink, runner(""), http(""));
+        for installed in [None, Some(Arc::clone(&ctx))] {
+            for args in [
+                vec![json!(secret)],
+                vec![json!({ "x": secret })],
+                vec![json!(1), json!(2)],
+            ] {
+                let err =
+                    block_on(available_cyberpunk_mods_over(installed.clone(), args)).unwrap_err();
+                assert!(err.contains("getAvailableCyberpunkMods"), "{err}");
+                assert!(!err.contains(secret), "{err}");
+            }
+        }
+        assert_eq!(
+            block_on(available_cyberpunk_mods_over(None, vec![])),
+            Err("gog_cyberpunk_mods:not-ready".to_string())
+        );
+        // Over an installed context with no Cyberpunk 2077 installed the crate's list is empty, and the native-path line is logged once.
+        let noted = AtomicBool::new(false);
+        for _ in 0..2 {
+            assert_eq!(
+                block_on(available_cyberpunk_mods_noting(
+                    Some(Arc::clone(&ctx)),
+                    &noted,
+                    vec![]
+                )),
+                Ok(json!([]))
+            );
+        }
+        assert_eq!(
+            *sink.lines.lock().unwrap(),
+            vec![GET_AVAILABLE_CYBERPUNK_MODS_NOTE.to_string()]
+        );
+    }
+
+    #[test]
+    fn set_cyberpunk_mod_config_is_strict_and_answers_null() {
+        let secret = "SECRET-cyberpunk-config-83";
+        let config = || json!({ "enabled": true, "modsToLoad": ["a", "b"] });
+        let bad: Vec<Vec<Value>> = vec![
+            vec![],
+            vec![config(), config()],
+            vec![json!(secret)],
+            vec![json!(null)],
+            vec![json!([])],
+            vec![json!({ "enabled": true })],
+            vec![json!({ "modsToLoad": [] })],
+            vec![json!({ "enabled": "yes", "modsToLoad": [] })],
+            vec![json!({ "enabled": true, "modsToLoad": secret })],
+            vec![json!({ "enabled": true, "modsToLoad": [1] })],
+            vec![json!({ "enabled": true, "modsToLoad": ["x".repeat(4097)] })],
+            vec![json!({ "enabled": true, "modsToLoad": vec!["m"; 4097] })],
+            // An extra member is the invalid-args marker, never a silent drop.
+            vec![json!({ "enabled": true, "modsToLoad": [], "extra": secret })],
+        ];
+        let home = FakeHome::new("gog-native-cyberpunk-config-");
+        let sink = Arc::new(RecordingLogSink::default());
+        let ctx = test_ctx(&home, &sink, runner(""), http(""));
+        for installed in [None, Some(Arc::clone(&ctx))] {
+            for args in &bad {
+                let err = block_on(set_cyberpunk_mod_config_over(
+                    installed.clone(),
+                    args.clone(),
+                ))
+                .unwrap_err();
+                assert!(err.contains("setCyberpunkModConfig"), "{err}");
+                assert!(!err.contains(secret), "{err}");
+            }
+        }
+        assert!(sink.lines.lock().unwrap().is_empty());
+        assert_eq!(
+            block_on(set_cyberpunk_mod_config_over(None, vec![config()])),
+            Err("gog_set_cyberpunk_mod_config:not-ready".to_string())
+        );
+        // The bounds pass: 4096 names of 4096 units, none at all.
+        assert!(parse_set_cyberpunk_mod_config(&[json!({
+            "enabled": false,
+            "modsToLoad": vec!["x".repeat(4096); 4096]
+        })])
+        .is_ok());
+        assert!(
+            parse_set_cyberpunk_mod_config(&[json!({ "enabled": false, "modsToLoad": [] })])
+                .is_ok()
+        );
+        // Over an installed context with no Cyberpunk 2077 installed the crate leaves everything alone and answers null.
+        let noted = AtomicBool::new(false);
+        for _ in 0..2 {
+            assert_eq!(
+                block_on(set_cyberpunk_mod_config_noting(
+                    Some(Arc::clone(&ctx)),
+                    &noted,
+                    vec![config()]
+                )),
+                Ok(Value::Null)
+            );
+        }
+        assert_eq!(
+            *sink.lines.lock().unwrap(),
+            vec![SET_CYBERPUNK_MOD_CONFIG_NOTE.to_string()]
         );
     }
 
