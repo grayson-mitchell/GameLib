@@ -6,10 +6,13 @@
 //! (`gog_branch_password_get` and `_set`) and `getGogDiscounts` the discounts the info crate fetches, with the GOG access token
 //! read from the Rust credentials only when a flag asks for the account filters.
 //!
-//! The slice is invoke-only for now, so it has no FIFO worker (92.1-13 adds the sign-in sends). Each handler validates its arguments
-//! first, so a bad call is rejected the same way before and after the context is installed, then answers `<op>:not-ready` until
-//! [`gog_dispatch::install`] has run. The renderer's arguments never reach a log line or an error: a rejected call is the fixed
-//! invalid-args marker, and the branch password and the discounts token are never logged or echoed (T-92.1-09, T-92.1-10, T-92.1-11).
+//! `authGOG` (92.1-13, D-21) is the sign-in: the authorization code the login window returned goes to the crate's `gog_login` as one
+//! argv word and nothing else, and its `{ status, data? }` answer is passed through.
+//!
+//! Each invoke handler validates its arguments first, so a bad call is rejected the same way before and after the context is
+//! installed, then answers `<op>:not-ready` until [`gog_dispatch::install`] has run. The renderer's arguments never reach a log line or
+//! an error: a rejected call is the fixed invalid-args marker, and the branch password, the discounts token and the authorization code
+//! are never logged or echoed (T-92.1-09, T-92.1-10, T-92.1-11, T-92.1-32).
 
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -42,6 +45,7 @@ const SYNC_GOG_SAVES_NOTE: &str = "syncGOGSaves answered on the native path";
 const GET_AVAILABLE_CYBERPUNK_MODS_NOTE: &str =
     "getAvailableCyberpunkMods answered on the native path";
 const SET_CYBERPUNK_MOD_CONFIG_NOTE: &str = "setCyberpunkModConfig answered on the native path";
+const AUTH_GOG_NOTE: &str = "authGOG answered on the native path";
 
 /// Whether each channel has logged its note line in this process.
 static GET_GOGDL_VERSION_NOTED: AtomicBool = AtomicBool::new(false);
@@ -52,6 +56,7 @@ static GET_GOG_DISCOUNTS_NOTED: AtomicBool = AtomicBool::new(false);
 static SYNC_GOG_SAVES_NOTED: AtomicBool = AtomicBool::new(false);
 static GET_AVAILABLE_CYBERPUNK_MODS_NOTED: AtomicBool = AtomicBool::new(false);
 static SET_CYBERPUNK_MOD_CONFIG_NOTED: AtomicBool = AtomicBool::new(false);
+static AUTH_GOG_NOTED: AtomicBool = AtomicBool::new(false);
 
 /// The most UTF-16 units a renderer text argument may hold (`nonEmptyString()`'s default bound).
 const TEXT_MAX_UTF16: usize = 4096;
@@ -675,6 +680,60 @@ pub(crate) fn set_cyberpunk_mod_config(_ctx: Arc<NativeCtx>, args: Vec<Value>) -
     ))
 }
 
+/// The one argument of `authGOG`, as `z.tuple([nonEmptyString(4096)])` checked it: exactly one non-empty text of at most
+/// [`TEXT_MAX_UTF16`] units. It is an OAuth authorization code, so a rejection names a fixed path and the zod code, never the value.
+fn parse_auth_gog(args: &[Value]) -> Result<&str, String> {
+    let channel = "authGOG";
+    match args {
+        [code] => check_text(channel, "0", code, 1, TEXT_MAX_UTF16),
+        [] => Err(invalid_args(channel, &["(args)"], &["invalid_type"])),
+        _ => Err(invalid_args(channel, &["(args)"], &["too_big"])),
+    }
+}
+
+/// The body of the native `authGOG` handler over a given context and runner host: validates the code, then runs the crate's `gog_login`
+/// (`[code, RunnerHost]`) and answers its `{ status: "done" | "error", data? }` as it is. The code reaches the op and nothing else (it is
+/// argv behind a secret in the crate, T-92.1-32): no log line, answer or error here holds it. An exchange gogdl accepted without a token
+/// and a run that could not start are the op's `{ status: "error" }`, which the renderer reads as a failed sign-in.
+async fn auth_gog_over(
+    ctx: Option<Arc<GogCtx>>,
+    host: impl FnOnce() -> Value,
+    args: Vec<Value>,
+) -> Result<Value, String> {
+    let code = parse_auth_gog(&args)?;
+    let call = [json!(code), host()];
+    let ctx = ctx.ok_or_else(|| "gog_login:not-ready".to_string())?;
+    gamelib_gog::dispatch("gog_login", &call, &ctx).await
+}
+
+/// [`auth_gog_over`] with the D-53 once-per-boot line, logged on the first completed sign-in (`status` is `done`), not on a refused code.
+async fn auth_gog_noting(
+    ctx: Option<Arc<GogCtx>>,
+    host: impl FnOnce() -> Value,
+    noted: &AtomicBool,
+    args: Vec<Value>,
+) -> Result<Value, String> {
+    let result = auth_gog_over(ctx.clone(), host, args).await;
+    if let (Ok(answer), Some(ctx)) = (&result, ctx) {
+        if answer.get("status") == Some(&json!("done")) && !noted.swap(true, Ordering::SeqCst) {
+            ctx.launch
+                .log_sink
+                .general(Prefix::Gog, Level::Info, AUTH_GOG_NOTE);
+        }
+    }
+    result
+}
+
+/// The native `authGOG` handler (slice `gog`, D-21): signs in with the authorization code the login window returned.
+pub(crate) fn auth_gog(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(auth_gog_noting(
+        gog_ctx().cloned(),
+        runner_host,
+        &AUTH_GOG_NOTED,
+        args,
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -690,6 +749,8 @@ mod tests {
     use gamelib_testutil::FakeHome;
     use serde_json::json;
     use tauri::async_runtime::block_on;
+
+    use crate::ipc_contract::IPC_INVALID_ARGS_MARKER;
 
     use crate::gog_dispatch::build_ctx;
     use crate::gog_dispatch::tests::bare_ctx;
@@ -1502,6 +1563,125 @@ mod tests {
         assert_eq!(
             *sink.lines.lock().unwrap(),
             vec![SET_CYBERPUNK_MOD_CONFIG_NOTE.to_string()]
+        );
+    }
+
+    /// The authorization code the sign-in tests send, and the access token the stub gogdl answers. Neither may reach a log line or an answer.
+    const LOGIN_CODE: &str = "code-SECRET-4471";
+    const LOGIN_TOKEN: &str = "token-SECRET-9035";
+
+    /// What `gogdl auth --code` prints for a completed exchange.
+    fn exchange() -> String {
+        format!(
+            "{{\"access_token\": \"{LOGIN_TOKEN}\", \"expires_in\": 3600, \"refresh_token\": \"refresh-{LOGIN_TOKEN}\", \"user_id\": \"42\"}}\n"
+        )
+    }
+
+    #[test]
+    fn auth_gog_validates_first_and_never_echoes_the_code() {
+        let secret = "SECRET-auth-argument-23";
+        let home = FakeHome::new("gog-native-auth-installed-");
+        let installed = bare_ctx(&home);
+        for ctx in [None, Some(Arc::clone(&installed))] {
+            for args in [
+                vec![],
+                vec![json!("")],
+                vec![json!(5)],
+                vec![json!(null)],
+                vec![json!({ "code": secret })],
+                vec![json!(secret), json!(secret)],
+                vec![json!(secret.repeat(1000))],
+            ] {
+                let err = block_on(auth_gog_over(ctx.clone(), never_host, args)).unwrap_err();
+                assert!(err.contains("authGOG"), "{err}");
+                assert!(err.contains(IPC_INVALID_ARGS_MARKER), "{err}");
+                assert!(!err.contains(secret), "{err}");
+            }
+        }
+        assert_eq!(
+            block_on(auth_gog_over(None, host, vec![json!("a-code")])),
+            Err("gog_login:not-ready".to_string())
+        );
+        // 4096 units pass, one more does not; the bound is in UTF-16 units, as zod counts.
+        assert!(parse_auth_gog(&[json!("x".repeat(4096))]).is_ok());
+        assert!(parse_auth_gog(&[json!("x".repeat(4097))]).is_err());
+    }
+
+    #[test]
+    fn auth_gog_over_a_stub_login_answers_done_logs_the_native_path_line_once_and_no_line_holds_the_code(
+    ) {
+        let home = FakeHome::new("gog-native-auth-done-");
+        let sink = Arc::new(RecordingLogSink::default());
+        let fake = runner(&exchange());
+        let ctx = test_ctx(&home, &sink, fake.clone(), http(r#"{"username":"Player"}"#));
+        let noted = AtomicBool::new(false);
+        for _ in 0..2 {
+            let answer = block_on(auth_gog_noting(
+                Some(Arc::clone(&ctx)),
+                host,
+                &noted,
+                vec![json!(LOGIN_CODE)],
+            ))
+            .unwrap();
+            assert_eq!(answer["status"], "done", "{answer}");
+            assert_eq!(answer["data"]["username"], "Player", "{answer}");
+            let text = answer.to_string();
+            assert!(
+                !text.contains(LOGIN_CODE),
+                "the answer holds the code: {text}"
+            );
+            assert!(
+                !text.contains(LOGIN_TOKEN),
+                "the answer holds the token: {text}"
+            );
+        }
+        let lines = sink.lines.lock().unwrap();
+        assert!(
+            lines
+                .iter()
+                .all(|line| !line.contains(LOGIN_CODE) && !line.contains(LOGIN_TOKEN)),
+            "a log line holds the code or the token: {lines:?}"
+        );
+        assert_eq!(
+            lines
+                .iter()
+                .filter(|line| line.as_str() == AUTH_GOG_NOTE)
+                .count(),
+            1,
+            "once per boot, not once per sign-in: {lines:?}"
+        );
+    }
+
+    #[test]
+    fn auth_gog_answers_error_for_an_exchange_without_a_token_and_logs_no_native_path_line() {
+        let home = FakeHome::new("gog-native-auth-error-");
+        let sink = Arc::new(RecordingLogSink::default());
+        // gogdl accepted the code and printed an object holding no access token.
+        let ctx = test_ctx(&home, &sink, runner("{}\n"), http(""));
+        let noted = AtomicBool::new(false);
+        let answer = block_on(auth_gog_noting(
+            Some(Arc::clone(&ctx)),
+            host,
+            &noted,
+            vec![json!(LOGIN_CODE)],
+        ))
+        .unwrap();
+        assert_eq!(answer, json!({ "status": "error" }));
+        // A rejected argument is the marker, and neither it nor the failed sign-in logs the native-path line.
+        assert!(block_on(auth_gog_noting(
+            Some(Arc::clone(&ctx)),
+            never_host,
+            &noted,
+            vec![json!(1)]
+        ))
+        .is_err());
+        let lines = sink.lines.lock().unwrap();
+        assert!(!noted.load(Ordering::SeqCst), "the flag stays unset");
+        assert!(
+            lines
+                .iter()
+                .all(|line| !line.contains(LOGIN_CODE) && line != AUTH_GOG_NOTE),
+            "{lines:?}"
         );
     }
 

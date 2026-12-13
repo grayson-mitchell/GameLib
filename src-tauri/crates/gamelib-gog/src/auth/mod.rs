@@ -1,5 +1,5 @@
 //! The `auth` op slice: GOG sign-in, sign-out and token refresh ops (owned by 92-15 and 92-17). In 92 every op here is CLI-only (D-20): a name goes in
-//! `cli_only_ops` until 92.1 gives it an app channel and moves it to `ops`.
+//! `cli_only_ops` until 92.1 gives it an app channel and moves it to `ops` (92.1-13 moved `gog_login`, the shell's native `authGOG`).
 //!
 //! To add an op, put its name in `cli_only_ops` (and in `runner_host_ops` when its arguments end in the runner host),
 //! each list sorted and `gog_`-prefixed, and add its `"gog_..." => {` arm to [`route`]. Nothing outside this module
@@ -35,11 +35,10 @@ pub use logout::{logout, LogoutError, GOG_COOKIE_HOSTS};
 
 pub const SLICE: OpSlice = OpSlice {
     module: "auth",
-    ops: &["gog_probe_session"],
+    ops: &["gog_login", "gog_probe_session"],
     cli_only_ops: &[
         "gog_credentials",
         "gog_is_logged_in",
-        "gog_login",
         "gog_logout",
         "gog_user_details",
         "gog_user_details_refresh",

@@ -146,7 +146,8 @@ const NATIVE_ONLY_OPS: Readonly<Record<string, string>> = {
   gog_cyberpunk_mods:
     '92.1-09: getAvailableCyberpunkMods, a native `gog` channel',
   gog_set_cyberpunk_mod_config:
-    '92.1-09: setCyberpunkModConfig, a native `gog` channel'
+    '92.1-09: setCyberpunkModConfig, a native `gog` channel',
+  gog_login: '92.1-13: authGOG, a native `gog` channel'
 }
 
 /**

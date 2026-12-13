@@ -10,10 +10,10 @@
  * channels of the `legendary` slice since Phase 91.1 Plan 20, so the module registers three fewer — verified against `main.ts`
  * by 34.5-RESEARCH.md and this plan's own `<interfaces>` block):
  *
- *   invoke (deps.ipc.handle, 7):
+ *   invoke (deps.ipc.handle, 6 since 92.1-13; `authGOG` is native):
  *     - `login`                -> main.ts:877 -> `LegendaryUser.login(sid)`
  *     - `logoutLegendary`      -> main.ts:879 -> `LegendaryUser.logout()`
- *     - `authGOG`              -> main.ts:878 -> `GOGUser.login(code)`
+ *     - `authGOG`              -> native `gog` channel since 92.1-13 (D-21), no longer registered here
  *     - `getAmazonLoginData`   -> main.ts:882 -> `NileUser.getLoginData()`
  *     - `authAmazon`           -> main.ts:883 -> `NileUser.login(data)`
  *     - `getAmazonUserInfo`    -> main.ts:872 -> `NileUser.getUserData()`
@@ -138,7 +138,7 @@ function logSendFailure(channel: string, error: unknown): void {
 }
 
 /**
- * Registers all 8 auth channels (7 invoke + 1 send): Epic's `login`/`logoutLegendary`, GOG's `authGOG`/`logoutGOG`, and Amazon's
+ * Registers the 7 auth channels (6 invoke + 1 send; `authGOG` is native since 92.1-13): Epic's `login`/`logoutLegendary`, GOG's `logoutGOG`, and Amazon's
  * `getAmazonLoginData`/`authAmazon`/`getAmazonUserInfo`/`logoutAmazon`. Called once from
  * `handlers.ts` — this module owns no side effects at import time beyond the imports above; the
  * caller decides when registration onto the handler registry happens.
@@ -213,21 +213,8 @@ export function registerRunnerAuthFlows(deps: RunnerAuthFlowDeps): void {
     }
   })
 
-  // Source: main.ts:878 -> `GOGUser.login(code)`. `code` is a GOG authorization code — same
-  // trust-boundary treatment as `login` above. Rejects a non-string/empty payload WITHOUT calling
-  // `GOGUser.login`, returning the same `{ status: 'error' }` shape `GOGUser.login`'s own
-  // parse-failure paths already use (`gog/user.ts:54-56,61-63`). Never logs the payload value.
-  deps.ipc.handle('authGOG', async (_event: unknown, ...args: unknown[]) => {
-    const code = args[0]
-    if (typeof code !== 'string' || code.length === 0) {
-      logWarning(
-        '[runnerAuthFlowRegistration] authGOG rejected: code must be a non-empty string',
-        LogPrefix.Backend
-      )
-      return { status: 'error' }
-    }
-    return GOGUser.login(userDeps(), code)
-  })
+  // `authGOG` (main.ts:878 -> `GOGUser.login(code)`) is a native `gog` channel since 92.1-13 (D-21): the shell hands the authorization code
+  // to the Rust `gog_login` and the sidecar registers nothing for it.
 
   // Source: main.ts:882 -> `NileUser.getLoginData()`. D-12, corrected: the nile CLI's own
   // credential directory is `nile_config` (`nile/constants.ts:4`, wired via `NILE_CONFIG_PATH` at

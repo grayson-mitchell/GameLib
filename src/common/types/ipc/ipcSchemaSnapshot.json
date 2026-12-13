@@ -470,20 +470,18 @@
     {
       "channel": "authGOG",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "code",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16",
+          "note": "the OAuth authorization code the GOG login window returned: a credential, handed to `gogdl auth --code` and nothing else, never logged or answered"
+        }
+      ],
+      "returns": "{ status: 'done' | 'error', data?: UserData }"
     },
     {
       "channel": "callTool",

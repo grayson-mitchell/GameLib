@@ -87,11 +87,9 @@ jest.mock('backend/logger', () => ({
 // LegendaryUser is deleted, 91.2-14). This suite proves registration + this plan's trust-boundary
 // validation/send-guard, not the runners' own internal logic ─────────────────────────────────────
 
-const mockGOGLogin = jest.fn()
 const mockGOGLogout = jest.fn()
 jest.mock('../../storeManagers/gog/user', () => ({
   GOGUser: {
-    login: (...args: unknown[]) => mockGOGLogin(...args),
     logout: (...args: unknown[]) => mockGOGLogout(...args)
   }
 }))
@@ -147,11 +145,10 @@ const flowDeps = {
 registerRunnerAuthFlows(flowDeps)
 
 // ── Describe 1: Registration kind (bidirectional) ──────────────────────────────────────────────
-describe('registration kind — the 8 sidecar-owned auth channels are registered with the correct kind, both directions', () => {
+describe('registration kind — the 7 sidecar-owned auth channels are registered with the correct kind, both directions', () => {
   const HANDLE_CHANNELS = [
     'login',
     'logoutLegendary',
-    'authGOG',
     'getAmazonLoginData',
     'authAmazon',
     'getAmazonUserInfo',
@@ -174,6 +171,16 @@ describe('registration kind — the 8 sidecar-owned auth channels are registered
       expect(handlerRegistry.has(channel)).toBe(false)
     }
   )
+})
+
+// ── Describe 1a: one owner (92.1-13, D-21, D-12) ───────────────────────────────────────────────
+// GOG's sign-in is answered natively by the shell (`gog` slice of the native router, over the crate's `gog_login`), so the sidecar
+// registers no `authGOG`, as a handler or as a listener. The channel set lives in `nativeChannels.json`.
+describe('92.1-13: the sign-in the Rust gog slice owns is not registered by the sidecar', () => {
+  it('authGOG has no sidecar handler and no sidecar listener', () => {
+    expect(handlerRegistry.has('authGOG')).toBe(false)
+    expect((listenerRegistry.get('authGOG') ?? []).length).toBe(0)
+  })
 })
 
 // ── Describe 1b: one owner (91.1-20, D-22, D-12) ───────────────────────────────────────────────
@@ -214,10 +221,9 @@ describe('T-34.5-18 — the sign-out asymmetry: logoutLegendary and logoutAmazon
   })
 })
 
-// ── Describe 3: Trust-boundary validation (login / authGOG) ───────────────────────────────────
-describe('T-34.5-21/T-34.5-22 — login and authGOG reject a non-string/empty payload at the boundary', () => {
+// ── Describe 3: Trust-boundary validation (login) ──────────────────────────────────────────────
+describe('T-34.5-21/T-34.5-22 — login rejects a non-string/empty payload at the boundary', () => {
   const loginHandler = () => handlerRegistry.get('login')!
-  const authGOGHandler = () => handlerRegistry.get('authGOG')!
 
   it('REQ-34.5-04 login rejects a non-string payload without calling Rust, and never logs the payload value', async () => {
     const secretValue = 'super-secret-sid-value-12345'
@@ -300,32 +306,6 @@ describe('T-34.5-21/T-34.5-22 — login and authGOG reject a non-string/empty pa
     const logged = JSON.stringify((logWarning as jest.Mock).mock.calls)
     expect(logged).toContain('legendary_login:not-ready')
     expect(logged).not.toContain(secretValue)
-  })
-
-  it('REQ-34.5-04 authGOG rejects a non-string payload without invoking GOGUser.login, and never logs the payload value', async () => {
-    const secretValue = 'super-secret-gog-code-67890'
-    const result = await authGOGHandler()(undefined, 12345)
-
-    expect(result).toEqual({ status: 'error' })
-    expect(mockGOGLogin).not.toHaveBeenCalled()
-    for (const call of (logWarning as jest.Mock).mock.calls) {
-      expect(JSON.stringify(call)).not.toContain(secretValue)
-    }
-  })
-
-  it('REQ-34.5-04 authGOG rejects an empty string without invoking GOGUser.login', async () => {
-    const result = await authGOGHandler()(undefined, '')
-
-    expect(result).toEqual({ status: 'error' })
-    expect(mockGOGLogin).not.toHaveBeenCalled()
-  })
-
-  it('REQ-34.5-04 authGOG calls GOGUser.login for a valid non-empty string payload', async () => {
-    mockGOGLogin.mockResolvedValue({ status: 'done', data: undefined })
-
-    await authGOGHandler()(undefined, 'valid-code')
-
-    expect(mockGOGLogin).toHaveBeenCalledWith(expect.anything(), 'valid-code')
   })
 })
 
@@ -461,21 +441,6 @@ describe('T-34.5-18 — logoutGOG never lets a synchronous GOGUser.logout() thro
     ).not.toThrow()
     expect(mockGOGLogout).toHaveBeenCalled()
     expect(logWarning).not.toHaveBeenCalled()
-  })
-})
-
-describe('injected slices reach the user modules', () => {
-  it('authGOG passes the registered deps object contents through', async () => {
-    const expected = expect.objectContaining({
-      stores: flowDeps.stores,
-      libraryManagers: flowDeps.managers.library,
-      requestRustInvoke: flowDeps.requestRustInvoke
-    })
-    await defined(handlerRegistry.get('authGOG'), 'authGOG handler')(
-      {},
-      'a-code'
-    )
-    expect(mockGOGLogin).toHaveBeenCalledWith(expected, 'a-code')
   })
 })
 

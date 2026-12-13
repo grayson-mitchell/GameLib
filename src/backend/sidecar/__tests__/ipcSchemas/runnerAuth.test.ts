@@ -31,7 +31,6 @@ const asyncTable: FixtureTable<typeof runnerAuthAsyncArgs> = {
     valid: [['0123456789abcdef']],
     invalid: [[''], [42], [], ['a', 'b']]
   },
-  authGOG: { valid: [['gog-code']], invalid: [[''], [{ code: 'x' }], []] },
   authAmazon: {
     valid: [[nileData]],
     invalid: [
@@ -63,7 +62,6 @@ describe('runnerAuth IPC schemas', () => {
   // D-10 / T-67-30: a rejection never carries the credential value.
   describe.each([
     ['login', [`${SENTINEL}${'x'.repeat(5000)}`]],
-    ['authGOG', [{ code: SENTINEL }]],
     ['authAmazon', [{ ...nileData, code: SENTINEL, smuggled: SENTINEL }]],
     ['authAmazon', [{ [SENTINEL]: SENTINEL }]]
   ])('%s rejection', (channel, badArgs) => {

@@ -820,6 +820,9 @@ impl NativeRouter {
             "setCyberpunkModConfig",
             gog_native::set_cyberpunk_mod_config,
         );
+        // Phase 92.1 (92.1-13, D-21): the GOG sign-in, the same slice, over the crate's `gog_login` (the authorization code handed over as it
+        // is, the runner host appended by the shell). The code never reaches a log line or an answer. The sidecar no longer registers it.
+        invoke.insert("authGOG", gog_native::auth_gog);
         // Phase 90 (90-15, SC1, D-06): the QR sign-in the renderer's login window drives, run by the `steamsvc`
         // slice over the installed services. The sidecar no longer registers either (one owner, D-06).
         invoke.insert("steamStartQR", steamsvc_dispatch::steam_start_qr);
@@ -1579,9 +1582,9 @@ mod tests {
             .filter(|(_, spec)| spec["slice"] == GOG_SLICE)
             .map(|(name, _)| name.as_str())
             .collect();
-        // 92.1-04's five GOG-only channels that need no GOG library state, and 92.1-09's three that read the Rust library (`syncGOGSaves` and the
-        // two Cyberpunk REDmod channels; 92.1-13 adds the sign-in pair).
-        assert_eq!(gog.len(), 8, "{gog:?}");
+        // 92.1-04's five GOG-only channels that need no GOG library state, 92.1-09's three that read the Rust library (`syncGOGSaves` and the
+        // two Cyberpunk REDmod channels) and 92.1-13's sign-in, `authGOG` (its sign-out send follows).
+        assert_eq!(gog.len(), 9, "{gog:?}");
         for name in [
             "getGogdlVersion",
             "getGOGLinuxInstallersLangs",
@@ -1591,6 +1594,7 @@ mod tests {
             "syncGOGSaves",
             "getAvailableCyberpunkMods",
             "setCyberpunkModConfig",
+            "authGOG",
         ] {
             assert!(gog.contains(&name), "{gog:?}");
         }

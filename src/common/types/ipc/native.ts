@@ -41,7 +41,7 @@ import type {
   SteamUserData
 } from '../steam'
 import type { CatalogLocaleSettings, CatalogProduct } from '../discounts'
-import type { GOGCloudSavesLocation } from '../gog'
+import type { GOGCloudSavesLocation, UserData as GOGUserData } from '../gog'
 import type { GameOverride, SelectiveDownload } from '../legendary'
 import type { StoreSearchDeal, StoreSearchResponse } from '../storeSearch'
 import type { GetLogFileArgs } from './logger'
@@ -394,6 +394,13 @@ export interface NativeAsync {
     enabled: boolean
     modsToLoad: string[]
   }) => Promise<void>
+  // Phase 92.1 (92.1-13, D-21): the GOG sign-in, run by the Rust `gog` slice over the crate's `gog_login`. `code` is the OAuth authorization
+  // code the login window returned (1 to 4096 UTF-16 units; any other argument is rejected with the invalid-args marker). `done` carries
+  // the account when it could be read; `error` is a failed sign-in (a code gogdl refused, an exchange without a token, a run that could not
+  // start). The code never reaches a log line or an answer.
+  authGOG: (
+    code: string
+  ) => Promise<{ status: 'done' | 'error'; data?: GOGUserData }>
   // Phase 90 (90-15, SC1, D-06): the Steam QR sign-in the login window drives, answered by the Rust `steamsvc`
   // slice over the installed `gamelib-steamsvc` services (`SignIn::start_qr` and `poll_qr`). Neither takes an
   // argument. A start is `done` with the challenge to draw, or `error`; a poll is `waiting` (with `challengeUrl`

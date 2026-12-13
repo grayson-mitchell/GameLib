@@ -140,7 +140,8 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   'oauthLoginFlowRegistration.ts': { invoke: 1, send: 0 },
   // Phase 91.1 Plan 20 (D-22): invoke 10 -> 7 -- `isLoggedIn`, `getUserInfo` and `getEpicGamesStatus` are native `legendary`
   // channels.
-  'runnerAuthFlowRegistration.ts': { invoke: 7, send: 1 },
+  // Phase 92.1 Plan 13 (D-21): invoke 7 -> 6 -- `authGOG` is a native `gog` channel.
+  'runnerAuthFlowRegistration.ts': { invoke: 6, send: 1 },
   // Phase 34.6 Plan 10 (2026-08-24): invoke 11 -> 14 -- getAchievements/getDefaultSavePath/
   // getPlaytimeFromRunner ported byte-equivalently from main.ts (D-14); send count unchanged.
   // Phase 87 Plan 17 (D-14): invoke 14 -> 13 -- `isRuntimeInstalled` is a native `wine` channel.
