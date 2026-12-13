@@ -560,7 +560,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // Phase 91.1 plans 21-23 (2026-12-09): 261 -> 278, the seventeen thin-stub channels (the eight read ops, apply_mac_arch, force_uninstall and the six long ops of the thin stub, plus extra_info).
     // Phase 91.2 plan 09 (2026-12-10): 278 -> 279, legendary_default_save_path (the save-sync dialog's Epic default path).
     // Phase 91.2 plan 10 (2026-12-10): 279 -> 281, legendary_clear_cache and legendary_cleanup (the Epic cache clear and `legendary cleanup`).
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(281)
+    // Phase 92.1 plan 01 (2026-12-13): 281 -> 293, the twelve gog_* library channels.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(293)
     expect(router).not.toContain('_ =>')
   })
 
@@ -1257,6 +1258,19 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // Phase 91.2 plan 10: the Epic cache clear and `legendary cleanup` (`legendaryrust/cacheShims.ts`, called by `utils.ts` and `appshell/language.ts`). PROVEN: `legendary_dispatch::tests` drives the clear arm (the closed scope, the stores emptied, no host) and the cleanup arm (the host appended, the logout's abort id, the fixed bad-args), and the crate's `cache_ops.rs` drives both ops over the stand-in binary.
       'legendary_clear_cache',
       'legendary_cleanup',
+      // Phase 92.1 plan 01: the twelve GOG library channels the 92.1 router reaches over `rustInvoke` (`gog_dispatch::rpc_gog_op`). PROVEN: `gog_dispatch::tests` drives the not-ready and fixed bad-args answers of every one, the runner host append, `disableLogs` from the stored setting, the mirror wait before a library-changing reply and the READY resend; `gogChannelParity.test.ts` holds the constants, tuples, arms and the crate's `ops` equal both ways.
+      'gog_library_snapshot',
+      'gog_install_info',
+      'gog_list_updateable',
+      'gog_extra_info',
+      'gog_launch_options',
+      'gog_refresh',
+      'gog_refresh_installed',
+      'gog_apply_mac_arch',
+      'gog_change_pinned_status',
+      'gog_executable',
+      'gog_product_api',
+      'gog_check_offline_installer',
       // Phase 94 plan 11: the shortcut exists check (`shortcutsResolvers.ts` resolver). PROVEN: `shortcuts_dispatch::tests`
       // drives the arm's decode, not-ready and a real exists answer on a FakeHome; `golden_paths.rs` replays the TS goldens.
       'shortcuts_exist',

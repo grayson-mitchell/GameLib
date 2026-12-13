@@ -208,6 +208,21 @@ pub(crate) fn rpc_gog_op(op: &'static str, args: &[Value]) -> Result<Value, Stri
     rpc_gog_op_over(gog_ctx(), op, args, launch_dispatch::runner_host)
 }
 
+/// Sidecar READY (92.1-01, 92-18 owed line): queues one full mirror frame at the library's current `rev`, because every frame sent
+/// before the sidecar existed was dropped. Does nothing without a context. Never blocks: the mirror's writer thread sends it,
+/// through the context's `EngineUi` (the shell's `ShellEngineUi`, whose `send_to_sidecar` writes the sidecar's stdin). The crate's
+/// writer logs `gog library mirror: full frame sent rev=<n> games=<n>` when it hands the frame over.
+pub(crate) fn on_sidecar_ready_gog() {
+    on_sidecar_ready_gog_over(gog_ctx());
+}
+
+/// [`on_sidecar_ready_gog`] over a given context.
+pub(crate) fn on_sidecar_ready_gog_over(ctx: Option<&Arc<GogCtx>>) {
+    if let Some(ctx) = ctx {
+        gamelib_gog::mirror::resend_full(ctx);
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -666,6 +681,68 @@ pub(crate) mod tests {
             *sink.lines.lock().unwrap(),
             vec![MIRROR_WAIT_WARNING.to_string()]
         );
+    }
+
+    /// READY asks for the whole picture again: exactly one `gogLibraryChanged` frame at the library's current `rev`, not one per
+    /// entry, through the context's real sidecar sink (a headless context only bumps `rev`).
+    #[test]
+    fn gog_dispatch_sidecar_ready_resends_one_full_mirror_frame_through_the_contexts_ui() {
+        let home = FakeHome::new("gog-shell-ready-");
+        let seen: SeenFrames = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::new(RecordingLogSink::default());
+        let ctx =
+            mirror_ctx_with_installed(&home, &seen, &sink, || {}, &["1000000001", "1000000002"]);
+        // Before the sidecar existed a library write sent a frame that went nowhere.
+        gamelib_gog::library::overlay::refresh_installed(&ctx);
+        assert!(gamelib_gog::mirror::wait_idle(&ctx, Duration::from_secs(5)));
+        let before = gog_frames(&seen).len();
+
+        on_sidecar_ready_gog_over(Some(&ctx));
+        assert!(gamelib_gog::mirror::wait_idle(&ctx, Duration::from_secs(5)));
+        let frames = gog_frames(&seen);
+        assert_eq!(frames.len(), before + 1, "one frame, not one per entry");
+        let frame = frames.last().unwrap();
+        assert_eq!(frame["full"], json!(true));
+        assert_eq!(frame["games"], json!([]));
+        assert_eq!(frame["installed"].as_array().unwrap().len(), 2);
+        assert_eq!(
+            frame["rev"],
+            gamelib_gog::mirror::snapshot(&ctx).to_value()["rev"],
+            "a full frame at the library's current rev"
+        );
+        // The crate's writer logs the counts of the full frame it handed over.
+        assert!(
+            sink.lines
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|line| line.starts_with(gamelib_gog::mirror::FULL_FRAME_LOG)),
+            "the full frame line was not logged"
+        );
+    }
+
+    /// A READY before `install` (no context): nothing to resend and nothing to panic over.
+    #[test]
+    fn gog_dispatch_sidecar_ready_with_no_context_sends_nothing() {
+        on_sidecar_ready_gog_over(None);
+        // The process-wide context is unset in a unit test, so the production entry is the same no-op.
+        on_sidecar_ready_gog();
+        assert!(gog_ctx().is_none());
+    }
+
+    /// The UI behind the mirror must be a real `send_to_sidecar`, because a headless context only bumps `rev`: the shell's UI writes the
+    /// sidecar's stdin, and the reader thread calls the READY resend. A test cannot spawn the sidecar, so the call sites are pinned in
+    /// the source.
+    #[test]
+    fn gog_dispatch_the_ready_line_resends_and_run_setup_installs_the_context() {
+        let sidecar = include_str!("sidecar.rs");
+        assert!(sidecar.contains("crate::gog_dispatch::on_sidecar_ready_gog();"));
+        let main = include_str!("main.rs");
+        assert!(main.contains("gog_dispatch::install(app.handle());"));
+        let engine = include_str!("engine_dispatch.rs");
+        assert!(engine.contains("sidecar: Box::new(send_frame_to_sidecar),"));
+        let production = production_source();
+        assert!(production.contains("gamelib_gog::mirror::resend_full(ctx)"));
     }
 
     #[test]

@@ -185,7 +185,9 @@ describe('rustInvokeArgs', () => {
     // Phase 91.1 plan 23, long ops: 272 -> 278, repair, uninstall, move_install, import, sync_saves and change_install_path.
     // Phase 91.2 plan 09 (2026-12-10): 278 -> 279, legendary_default_save_path (the save-sync dialog's Epic default path).
     // Phase 91.2 plan 10 (2026-12-10): 279 -> 281, legendary_clear_cache and legendary_cleanup (the Epic cache clear and `legendary cleanup`).
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(281)
+    // Phase 92.1 plan 01 (2026-12-13): 281 -> 293, twelve gog_* library channels (library_snapshot, install_info, list_updateable, extra_info,
+    // launch_options, refresh, refresh_installed, apply_mac_arch, change_pinned_status, executable, product_api, check_offline_installer).
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(293)
   })
 
   it('parses the store-embed wire fixtures', () => {

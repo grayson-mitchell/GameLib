@@ -347,7 +347,15 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // Phase 91.2 plan 10 (research gap 2): legendary_cleanup runs `legendary cleanup`, a runner call the TS ran fire-and-forget with no
     // timeout; Rust bounds its silence (D-51's idle bound) and the app shutdown ends it. Not a dialog channel. legendary_clear_cache
     // stays on the generic bound (three store clears).
-    'RUST_LEGENDARY_CLEANUP'
+    'RUST_LEGENDARY_CLEANUP',
+    // Phase 92.1 plan 01: four long GOG library ops. gog_refresh lists the whole account and loads every game's metadata, gog_install_info
+    // runs `gogdl info` and the GOG network, gog_list_updateable asks GOG for the builds of every installed game, and
+    // gog_check_offline_installer runs gogdl and the network, with no timeout in the TS they replace; the app shutdown ends them. Not
+    // dialog channels. The other eight GOG library channels stay on the generic bound.
+    'RUST_GOG_REFRESH',
+    'RUST_GOG_INSTALL_INFO',
+    'RUST_GOG_LIST_UPDATEABLE',
+    'RUST_GOG_CHECK_OFFLINE_INSTALLER'
   ]
 
   test('contains exactly the dialog, depot, Rust CM, safety remove, wine runtime download and wine manager channels', () => {
