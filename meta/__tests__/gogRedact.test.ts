@@ -324,7 +324,7 @@ describe('parserMatchCounts', () => {
     `${MARKER_REFRESH_FAILURE}`
   ].join('\n')
 
-  it('counts the five games.ts regexes, the resume regex, the marker and a bare null line', () => {
+  it('counts the five progress regexes, the resume regex, the marker and a bare null line', () => {
     expect(parserMatchCounts(progress)).toEqual({
       percent: 1,
       eta: 1,
@@ -359,23 +359,76 @@ describe('parserMatchCounts', () => {
     expect(MARKER_REFRESH_FAILURE).toBe(GOG_REFRESH_CONNECTION_FAILURE_MARKER)
   })
 
-  describe('each regex source equals the TypeScript text', () => {
-    const read = (rel: string) =>
-      readFileSync(join(__dirname, '..', '..', rel), 'utf8')
-    const games = read('src/backend/storeManagers/gog/games.ts')
-    const resume = read('src/backend/storeManagers/gog/resumeProgress.ts')
+  it('the marker equals the one the Rust sign-in probe uses (92.1-16: `auth/probe.rs`)', () => {
+    const probe = readFileSync(
+      join(
+        __dirname,
+        '..',
+        '..',
+        'src-tauri/crates/gamelib-gog/src/auth/probe.rs'
+      ),
+      'utf8'
+    )
+    expect(probe).toContain(
+      `GOG_REFRESH_CONNECTION_FAILURE_MARKER: &str = "${MARKER_REFRESH_FAILURE}"`
+    )
+  })
+
+  // 92.1-16 (92-05 owed line): the TypeScript the regexes were copied from (`gog/games.ts`, `gog/resumeProgress.ts`) is deleted, so
+  // each regex source is pinned against the Rust parser that owns the pattern now, `gamelib-gog/src/parse/progress.rs`.
+  describe('each regex source equals the Rust parser pattern', () => {
+    const rust = readFileSync(
+      join(
+        __dirname,
+        '..',
+        '..',
+        'src-tauri/crates/gamelib-gog/src/parse/progress.rs'
+      ),
+      'utf8'
+    )
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/^\s*\/\/.*$/gm, '')
+
+    /**
+     * The Rust twin of a JS regex source, spelled the way `progress.rs` writes it: `\d` is `[0-9]`, `\.` is `[.]`, `\/` is `/`, `\S` is
+     * the `NON_SPACE` class and a bare `.` is the `DOT` class (Rust's `.` matches a line terminator the JS one does not); a pattern
+     * that names a class is a `format!`, one that does not is a `String::from`.
+     */
+    function rustTwin(source: string): string {
+      let out = ''
+      for (let i = 0; i < source.length; i++) {
+        const c = source.charAt(i)
+        if (c === '\\') {
+          const next = source.charAt(++i)
+          if (next === 'd') out += '[0-9]'
+          else if (next === '.') out += '[.]'
+          else if (next === '/') out += '/'
+          else if (next === 'S') out += '{NON_SPACE}'
+          else if (next === 't') out += '\\\\t'
+          else throw new Error(`no Rust twin for the escape \\${next}`)
+        } else if (c === '.') {
+          out += '{DOT}'
+        } else {
+          out += c
+        }
+      }
+      return out.includes('{') ? `format!("${out}")` : `String::from("${out}")`
+    }
 
     it.each([
-      ['percent', games],
-      ['eta', games],
-      ['bytes', games],
-      ['downSpeed', games],
-      ['diskSpeed', games],
-      ['progressTotals', resume]
-    ] as const)('%s', (name, text) => {
-      const re = PARSER_REGEXES[name]
-      // The capture tool counts with `g`; the TypeScript uses `m` alone. Only the pattern text is compared.
-      expect(text).toContain(`/${re.source}/m`)
+      'percent',
+      'eta',
+      'bytes',
+      'downSpeed',
+      'diskSpeed',
+      'progressTotals'
+    ] as const)('%s', (name) => {
+      // The capture tool counts with `g`; only the pattern text is compared.
+      expect(rust).toContain(rustTwin(PARSER_REGEXES[name].source))
+    })
+
+    it('the translation sees a changed pattern: a planted drift is not found in the Rust source', () => {
+      expect(rust).not.toContain(rustTwin('Progress: (\\d+\\.\\d+) X'))
     })
   })
 })

@@ -311,10 +311,10 @@ export function joinPipe(
 export const MARKER_REFRESH_FAILURE = 'Failed to refresh credentials'
 
 /**
- * The regexes the gogdl parsers apply, as the TypeScript writes them (without the `m` flag the sources carry
- * there; `parserMatchCounts` counts with `gm`). `percent`, `eta`, `bytes`, `downSpeed` and `diskSpeed` are those
- * of `gog/games.ts` `onInstallOrUpdateOutput`; `progressTotals` is `PROGRESS_RE` of `gog/resumeProgress.ts`.
- * 92.1 deletes both TypeScript files and drops the source check in `gogRedact.test.ts` in the same commit.
+ * The regexes the gogdl parsers apply, as the TypeScript wrote them (without the `m` flag the sources carried there;
+ * `parserMatchCounts` counts with `gm`). `percent`, `eta`, `bytes`, `downSpeed` and `diskSpeed` were those of the deleted
+ * `GOGGame.onInstallOrUpdateOutput`; `progressTotals` was `PROGRESS_RE` of the deleted `resumeProgress.ts`. 92.1-16 deleted both
+ * files; `gogRedact.test.ts` pins each source against its Rust twin in `gamelib-gog/src/parse/progress.rs` instead.
  */
 export const PARSER_REGEXES = {
   percent: /Progress: (\d+\.\d+) /,
