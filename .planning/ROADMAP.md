@@ -1833,7 +1833,7 @@ Plans:
   2. The gog TypeScript, `save_sync` and their sidecar registrations are deleted by name behind a port-complete gate test
   3. Schedules, ownership and knip follow the deletion; three-OS CI is green
 
-**Plans:** 9/18 plans executed (planned 2026-12-13; 13 waves; shares `92-CONTEXT.md`; every `## 92.1` line of `92-HANDOFF.md` is landed in a plan and closed by 92.1-18)
+**Plans:** 10/18 plans executed (planned 2026-12-13; 13 waves; shares `92-CONTEXT.md`; every `## 92.1` line of `92-HANDOFF.md` is landed in a plan and closed by 92.1-18)
 
 Plans:
 **Wave 1**
@@ -1860,7 +1860,7 @@ Plans:
 - [x] 92.1-09-PLAN.md — (W7) native syncGOGSaves and the two Cyberpunk REDmod channels
 
 **Wave 8** *(blocked on Wave 7 completion)*
-- [ ] 92.1-10-PLAN.md — (W8) the construction switch to the router; TS GOG boot legs off with their Rust twins on; presence and playtime hooks to Rust
+- [x] 92.1-10-PLAN.md — (W8) the construction switch to the router; TS GOG boot legs off with their Rust twins on; presence and playtime hooks to Rust
 
 **Wave 9** *(blocked on Wave 8 completion)*
 - [ ] 92.1-11-PLAN.md — (W9) the `gog-presence` exit drain, redist and 32-bit hand-offs held to READY, runner-log rotation

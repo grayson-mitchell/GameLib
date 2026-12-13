@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "92.1"
 current_phase_name: GOG cut-over and TS deletion
 status: executing
-stopped_at: Completed 92.1-09-PLAN.md
-last_updated: "2026-12-13T09:58:44.885Z"
+stopped_at: Completed 92.1-10-PLAN.md
+last_updated: "2026-12-13T10:42:35.481Z"
 last_activity: 2026-12-13
 last_activity_desc: Phase 92.1 execution started
-state_head: 2d889a0e56d01bd3d7a844d1c8d9ca90c68d55a5
+state_head: 0771b903565d39d1bd1270338595767473d74195
 progress:
   total_phases: 31
   completed_phases: 25
   total_plans: 612
-  completed_plans: 586
+  completed_plans: 587
   percent: 81
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 92.1 (GOG cut-over and TS deletion) — EXECUTING
-Plan: 10 of 18
+Plan: 11 of 18
 Status: Ready to execute
 Last activity: 2026-12-13 — Phase 92.1 execution started
 Progress: [███████████████████░] 334/344 plans ([████████░░] 81%)
@@ -812,6 +812,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 92.1 P07 | 30min | 3 tasks | 8 files |
 | Phase 92.1 P08 | 70 min | 3 tasks | 6 files |
 | Phase 92.1 P09 | 31 min | 2 tasks | 23 files |
+| Phase 92.1 P10 | 31min | 3 tasks | 19 files |
 
 ## Accumulated Context
 
@@ -1942,6 +1943,9 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 92.1]: syncGOGSaves renderer type takes the four-word SyncDirection union; SyncType removed as dead
 - [Phase 92.1]: native handler argument paths are fixed strings (no list index) because gog_native.rs forbids format!
 - [Phase 92.1]: gog_sync_saves stays a routed op with a wire name; only the two Cyberpunk ops are NATIVE_ONLY in gogChannelParity
+- [Phase 92.1]: 92.1-10: library.gog is the router via one cast to StoreManagers['library']['gog'] so index.ts imports nothing from gog/library; 92.1-16 retypes the slot
+- [Phase 92.1]: 92.1-10: presence::on_online pays the owed playtime drain too, so the online transition has one call and no separate drain
+- [Phase 92.1]: 92.1-10: the three deleted TS boot legs stay in testUtils/gogOracle/bootLegs.ts only for the presence/playtime oracle goldens; 92.1-16 deletes the directory
 
 ### Pending Todos
 
@@ -2398,8 +2402,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-13T09:58:30.544Z
-Stopped at: Completed 92.1-09-PLAN.md
+Last session: 2026-12-13T10:42:19.559Z
+Stopped at: Completed 92.1-10-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
