@@ -41,3 +41,14 @@ Not failures: things the router pair leaves for a later 92.1 plan, found while w
   `dispatch.ts` `getCyberpunkMods` / `setCyberpunkModConfig` (92.1-09), `bootstrap.ts` `syncQueuedPlaytime` (92.1-10), `save_sync.ts`
   `getSaveSyncLocation` / `readInfoFile` (92.1-14; 92.1-16 deletes the file). A row whose call is gone is not an error, so those plans
   need not touch the test; 92.1-16 should delete the constant when it empties.
+
+## Found in 92.1-09 (2026-12-13)
+
+Neither is caused by the three channels this plan moved. Both were red before it started or follow from 92.1-07's router files.
+
+- `pnpm exec jest src/backend/__tests__/humbleShortcutsShimSchedule.test.ts` and `engineWineShimSchedule.test.ts` (which `engineWinePortComplete.test.ts` and
+  `launchPortComplete.test.ts` also run): each fails "every row is imported by exactly its listed callers" because `src/backend/storeManagers/gog/router/gogRouterGame.ts` (92.1-07)
+  imports a scheduled shim file that is not one of its listed callers. The schedule rows want the router named as a caller; that is
+  92.1-10's switch or 92.1-16's deletion to settle.
+- `invokeReturnValueSweep.test.ts` is still red (listed under 92.1-06): it now receives 14 channels total and 7 for runnerMisc, one fewer
+  than before, because `syncGOGSaves` left `runnerMiscFlowRegistration.ts`. Its expected 17 and 10 were stale before this plan.
