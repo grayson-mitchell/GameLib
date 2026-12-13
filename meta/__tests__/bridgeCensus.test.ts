@@ -19,6 +19,7 @@
  */
 
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -32,11 +33,11 @@ import { at } from './fixtures/indexed'
 import {
   type CensusCoverageDeps,
   assertCensusInputs,
-  drmAppLogSegmentFor,
   appLogSegmentFor,
   attributeHelperLines,
   censusAccumulators,
   classifyBridgeEvidence,
+  classifyBridgeLogs,
   classifyMultiplayerEvidence,
   parseMultiplayerArgs,
   parseNetLine,
@@ -51,19 +52,40 @@ import {
   formatCensusMarkdown,
   makeCoverageDeps,
   pickRuntimeSteamApiDll,
+  readDrmEvidence,
   readManifests,
   readPersistedScanArch,
   readPersistedScanVerdict,
   selectCensusExe,
+  sliceAppLogSegment,
   summarizeCensus,
+  type AppLogText,
   type CensusRow
 } from '../bridgeCensus'
-import {
-  MAX_DRM_TRACE_LINE_CHARS,
-  formatDrmTraceLine,
-  type DrmTraceEvent
-} from '../../src/backend/storeManagers/steam/bridge/drm/drmTrace'
-import { replayCli } from './fixtures/steambridgeCliReplay'
+import { resolveSteambridgeCliPath } from '../gamelibSteambridgeCli'
+import { replayCli, replayCliOverFiles } from './fixtures/steambridgeCliReplay'
+
+/** The end-to-end census test needs the built Rust CLI; `pnpm steambridge-cli:build` builds it. */
+const itBuilt = existsSync(resolveSteambridgeCliPath()) ? it : it.skip
+
+/**
+ * Log files on disk for the tests that read DRM evidence (97.1-02): the Rust `drm_evidence` op takes file paths and
+ * sizes, never text, so a test writes its log to a file and names it, as the census does. One directory per run,
+ * removed after; the answers come from the recorded CLI keyed by the files' content (`replayCliOverFiles`).
+ */
+let diskLogDir: string | null = null
+let diskLogCount = 0
+
+function diskLog(name: string, mtimeMs: number, text: string): AppLogText {
+  diskLogDir ??= mkdtempSync(join(tmpdir(), 'gamelib-census-drm-'))
+  const path = join(diskLogDir, `${String(diskLogCount++)}-${name}`)
+  writeFileSync(path, text)
+  return { name, mtimeMs, text, path, size: Buffer.byteLength(text) }
+}
+
+afterAll(() => {
+  if (diskLogDir !== null) rmSync(diskLogDir, { recursive: true, force: true })
+})
 
 /** The coverage dependencies over the recorded CLI answers. */
 const recordedDeps = makeCoverageDeps(replayCli)
@@ -1786,18 +1808,30 @@ describe('56-05: DRM-mode evidence (D-15/D-16)', () => {
   const anchorFor = (id: string) =>
     `${H}[bridge-drm] appId=${id} mode=steamclient-layer crossover=26.3.0.39832 client=1761084000 trace=/Users/a b/Library/Application Support/GameLib/steam-bridge/drm/trace/${id}-1.log`
   const anchor = anchorFor(ID)
-  const ev = (e: Partial<DrmTraceEvent> & Record<string, unknown>): string =>
-    `${H}bridge drm [${ID}]: ${formatDrmTraceLine({
-      appId: ID,
-      pid: 200,
-      role: 'game',
-      event: 'create-interface',
-      iface: 'SteamClient021',
-      ...e
-    } as DrmTraceEvent)}`
+  // The trace line the patched lsteamclient writes and GameLib relogs; the grammar itself is held by the Rust
+  // `drm_trace` golden family, so a line is spelled out here rather than formatted by a second implementation.
+  const ev = (e: {
+    appId?: string
+    pid?: number
+    role?: 'game' | 'helper'
+    event?: 'create-interface' | 'call'
+    iface?: string
+    name?: string
+  }): string => {
+    const {
+      appId = ID,
+      pid = 200,
+      role = 'game',
+      event = 'create-interface'
+    } = e
+    const tail =
+      event === 'create-interface'
+        ? `iface=${e.iface ?? 'SteamClient021'}`
+        : `name=${e.name ?? ''}`
+    return `${H}bridge drm [${ID}]: [drm-trace] appId=${appId} pid=${String(pid)} role=${role} event=${event} ${tail}`
+  }
   const gameCreate = ev({})
-  const gameCall = (name: string, pid = 200) =>
-    ev({ event: 'call', name, pid, iface: undefined })
+  const gameCall = (name: string, pid = 200) => ev({ event: 'call', name, pid })
   const helperCreate = ev({ role: 'helper', pid: 100 })
   const GETID = 'ISteamUser_SteamUser023_GetSteamID'
   const run = (
@@ -1808,12 +1842,13 @@ describe('56-05: DRM-mode evidence (D-15/D-16)', () => {
       drmMode?: boolean
     } = {}
   ) =>
-    classifyBridgeEvidence({
+    classifyBridgeLogs({
       appid: ID,
-      appLogTexts: [lines.join('\n')],
+      files: [diskLog('gamelib.log', 1, lines.join('\n'))],
       gameLogTexts: extra.gameLogTexts ?? [],
       engine: extra.engine,
-      drmMode: extra.drmMode ?? true
+      drmMode: extra.drmMode ?? true,
+      run: replayCliOverFiles
     })
 
   it('verifies anchor + game create-interface + game call beyond init', () => {
@@ -1878,7 +1913,8 @@ describe('56-05: DRM-mode evidence (D-15/D-16)', () => {
   })
 
   it('ignores an over-length trace line', () => {
-    const long = gameCall(GETID) + 'x'.repeat(MAX_DRM_TRACE_LINE_CHARS)
+    // 512 is the grammar's line cap (`MAX_DRM_TRACE_LINE_CHARS`, held by the Rust `drm_trace` family).
+    const long = gameCall(GETID) + 'x'.repeat(512)
     expect(run([anchor, gameCreate, long])).toEqual({
       status: 'unverified',
       detail: 'no game-originated call'
@@ -1942,22 +1978,88 @@ describe('56-05: DRM-mode evidence (D-15/D-16)', () => {
     for (const c of cases) expect(c.detail).not.toContain('/')
   })
 
-  it('drmAppLogSegmentFor slices from the last genuine anchor', () => {
+  it('the DRM segment starts at the last genuine anchor and appends newer files', () => {
     const files = [
-      { name: 'a', mtimeMs: 1, text: `junk\n${anchor}\nold\n${anchor}\nA` },
-      { name: 'b', mtimeMs: 2, text: 'newer' }
+      diskLog('a', 1, `junk\n${anchor}\nold\n${anchor}\nA`),
+      diskLog('b', 2, 'newer')
     ]
-    const seg = drmAppLogSegmentFor(ID, files)!
+    const answer = readDrmEvidence(ID, files, replayCliOverFiles)
+    expect(answer.segment).toEqual({ fileIndex: 0, lineIndex: 3 })
+    const seg = sliceAppLogSegment(files, answer.segment!)
     expect(seg.startsWith(anchor)).toBe(true)
     expect(seg.endsWith('A\nnewer')).toBe(true)
     expect(seg).not.toContain('old')
-    expect(
-      drmAppLogSegmentFor(ID, [{ name: 'c', mtimeMs: 1, text: 'x' }])
-    ).toBeNull()
+    const none = readDrmEvidence(ID, [diskLog('c', 1, 'x')], replayCliOverFiles)
+    expect(none.segment).toBeNull()
+    expect(none.evidence.anchored).toBe(false)
     const forged = `${H}bridge helper [${ID}]: [t] FWD x] ${anchor.slice(H.length)}`
     expect(
-      drmAppLogSegmentFor(ID, [{ name: 'd', mtimeMs: 1, text: forged }])
+      readDrmEvidence(ID, [diskLog('d', 1, forged)], replayCliOverFiles).segment
     ).toBeNull()
+  })
+
+  itBuilt(
+    'drives the real drm_evidence op end to end over a temp log: anchor and relogged role=game events verify',
+    () => {
+      const files = [
+        diskLog(
+          'gamelib.log',
+          1,
+          [anchor, gameCreate, gameCall(GETID), helperCreate].join('\n')
+        )
+      ]
+      // No injected `run`: the census's own CLI path, the real binary.
+      expect(
+        classifyBridgeLogs({
+          appid: ID,
+          files,
+          gameLogTexts: [],
+          drmMode: true
+        })
+      ).toEqual({
+        status: 'verified',
+        detail: 'game call ISteamUser_SteamUser023_GetSteamID'
+      })
+      // The same op, over the same file, carries the multiplayer verdict's evidence.
+      expect(
+        classifyMultiplayerEvidence({
+          appid: ID,
+          drmMode: true,
+          appLogTexts: files
+        })
+      ).toMatchObject({ status: 'unverified', mode: 'drm' })
+    }
+  )
+
+  it('a log held only in memory (no path) is not one the op can read: no anchor', () => {
+    const answer = readDrmEvidence(
+      ID,
+      [{ name: 'm', mtimeMs: 1, text: anchor }],
+      () => {
+        throw new Error('the op must not be called for a file with no path')
+      }
+    )
+    expect(answer.segment).toBeNull()
+    expect(answer.evidence.anchored).toBe(false)
+  })
+
+  it('reads a segment made of text the census read through the op, never through a second grammar', () => {
+    // The HELLO segment arm reads no DRM evidence at all: a HELLO beats an anchor outside DRM mode.
+    const hello = `${H}bridge helper [${ID}]: [2026-10-31T12:00:00Z] HELLO  shim attached appid=${ID} v1`
+    const files = [
+      diskLog('gamelib.log', 1, [hello, anchor, gameCreate].join('\n'))
+    ]
+    expect(
+      classifyBridgeLogs({
+        appid: ID,
+        files,
+        gameLogTexts: [],
+        drmMode: false,
+        run: () => {
+          throw new Error('no DRM op for a HELLO segment')
+        }
+      })
+    ).toEqual({ status: 'unverified', detail: 'no game log found' })
   })
 })
 
@@ -2122,9 +2224,8 @@ describe('58-05: multiplayer evidence (D-08)', () => {
       classifyMultiplayerEvidence({
         appid: ID,
         drmMode: true,
-        appLogTexts: [
-          { name: 'gamelib.log', mtimeMs: 1, text: lines.join('\n') }
-        ]
+        appLogTexts: [diskLog('gamelib.log', 1, lines.join('\n'))],
+        run: replayCliOverFiles
       })
 
     it('verified with 1221 state=3, send and receive', () => {

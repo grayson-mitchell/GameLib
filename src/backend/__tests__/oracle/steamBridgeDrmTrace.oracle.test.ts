@@ -186,10 +186,6 @@ const P = (
 
 const emoji = (n: number): string => '\u{1F600}'.repeat(n)
 
-/** `n` repeats of `unit`, joined by newlines. */
-const rep = (unit: string, n: number): string =>
-  Array.from({ length: n }, () => unit).join('\n')
-
 const OLD_ID_FILES = (
   ids: number[],
   withTwins: number[] = []
@@ -349,9 +345,9 @@ const CASES: TraceCase[] = [
   ]),
   payloads('payload-whitespace-is-the-js-set', [
     '(12:00:00) [INFO]:\t[Steam]:\tbody',
-    '(12:00:00) [INFO]: [Steam]: body',
-    '(12:00:00) [INFO]:　[Steam]:　body',
-    '(12:00:00) [INFO]:​[Steam]: zero-width is not whitespace',
+    '(12:00:00) [INFO]:\u00a0[Steam]:\u00a0body',
+    '(12:00:00) [INFO]:\u3000[Steam]:\u3000body',
+    '(12:00:00) [INFO]:\u200b[Steam]: zero-width is not whitespace',
     '(12:00:00) [INFO]:[Steam]: no space after the level'
   ]),
 
@@ -387,7 +383,7 @@ const CASES: TraceCase[] = [
     `${ANCHOR}\t`,
     `${ANCHOR}\u007f`,
     `${ANCHOR}\u0085`,
-    `${ANCHOR} `
+    `${ANCHOR}\u2028`
   ]),
   anchors('anchor-a-trailing-cr-is-stripped', [`${ANCHOR}\r`, `${ANCHOR}\r\r`]),
   anchors('anchor-trace-length-limits', [

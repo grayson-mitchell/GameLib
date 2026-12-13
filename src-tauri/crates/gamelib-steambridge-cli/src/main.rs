@@ -9,6 +9,9 @@
 //! coverage and reader code install and launch use, so it never carries a second reading of any of them:
 //!
 //! - `coverage_evaluate`: the interface-version pool, the required versions and the shim coverage, in one answer.
+//! - `drm_evidence`: the DRM-mode launch segment and evidence the census reads out of its app logs (97.1-02). It takes
+//!   file paths and sizes, never log text (argv is bounded and the census reads up to 12 logs of 32 MiB), and reads each
+//!   file itself, through the library, `O_NOFOLLOW`, as a regular file, from the trailing bytes ending at the size named.
 //! - `effective_arch`, `interface_versions`: the two PE readers.
 //! - `importer_pes`, `managed_scan`, `runtime_dlls`, `unreal_layout`, `walk_root`: the install-tree walks.
 //! - `managed_partition`, `runtime_lookup`, `shim_exports`: the three small pure questions the classifier asks.
@@ -22,6 +25,10 @@
 use gamelib_steambridge::coverage::{
     evaluate_shim_coverage, resolve_required_interface_versions, select_interface_version_pool,
     uses_runtime_interface_lookup, CoverageInput,
+};
+use gamelib_steambridge::drm::trace::{
+    drm_app_log_segment_for, extract_drm_evidence, read_app_log_tail, score_legacy_p2p_join,
+    segment_text, AppLogText, DrmEvidence, DrmSegment, MAX_APP_LOG_FILES,
 };
 use gamelib_steambridge::originals::read_versions_or_empty;
 use gamelib_steambridge::prod::InProcessScans;
@@ -41,6 +48,7 @@ const USAGE: &str = "usage: gamelib-steambridge-cli --list | <op> <json-object>"
 /// Every op the CLI runs, sorted.
 const CLI_OPS: &[&str] = &[
     "coverage_evaluate",
+    "drm_evidence",
     "effective_arch",
     "importer_pes",
     "interface_versions",
@@ -210,6 +218,80 @@ fn coverage_evaluate(map: &Map<String, Value>) -> Result<Value, String> {
         "missingSymbols": coverage.missing_symbols,
         "stubbedInterfaces": coverage.stubbed_interfaces,
     }))
+}
+
+/// `drm_evidence`: `{ appId, files: [{ path, mtimeMs, size }], from?: { fileIndex, lineIndex } }` ->
+/// `{ segment, evidence, legacyP2p }`.
+///
+/// `files` are the census's `gamelib.log*` files in the order it lists them (at most 12), each an absolute path, the
+/// mtime the census observed and the size it read to. Each file is read here, through the library: opened `O_NOFOLLOW` as
+/// a regular file, the trailing `min(size, 32 MiB)` bytes ending at `size`, decoded lossily. A link, a file that is not
+/// regular, one that vanished or one now shorter than `size` contributes no text (its slot stays, so the indexes the
+/// census holds stay true). Nothing is written and nothing is logged.
+///
+/// `segment` is where the launch segment starts (`{ fileIndex, lineIndex }`, an index into `files`) or `null` when no file
+/// holds an anchor for `appId`; with `from` the segment is `from` itself. `evidence` is the DRM evidence over the segment's
+/// text (empty when there is no segment) and `legacyP2p` the D-08a score over its game P2P events.
+fn drm_evidence(map: &Map<String, Value>) -> Result<Value, String> {
+    let args = Args::new("drm_evidence", map, &["appId", "files", "from"])?;
+    let app_id = args.string("appId")?;
+    if app_id.is_empty() || app_id.len() > 10 || !app_id.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(args.bad());
+    }
+    let listed = args
+        .get("files")
+        .and_then(Value::as_array)
+        .filter(|files| files.len() <= MAX_APP_LOG_FILES)
+        .ok_or_else(|| args.bad())?;
+    let mut files = Vec::with_capacity(listed.len());
+    for entry in listed {
+        let member = entry.as_object().ok_or_else(|| args.bad())?;
+        let member = Args::new("drm_evidence", member, &["path", "mtimeMs", "size"])?;
+        let path = member.path("path")?;
+        let mtime_ms = member
+            .get("mtimeMs")
+            .and_then(Value::as_f64)
+            .filter(|mtime| mtime.is_finite())
+            .ok_or_else(|| args.bad())?;
+        let size = member
+            .get("size")
+            .and_then(Value::as_u64)
+            .ok_or_else(|| args.bad())?;
+        if !path.is_absolute() {
+            return Err(args.bad());
+        }
+        files.push(AppLogText {
+            mtime_ms,
+            text: read_app_log_tail(&path, size).unwrap_or_default(),
+        });
+    }
+    let from = match args.get("from") {
+        None => None,
+        Some(value) => {
+            let at = value.as_object().ok_or_else(|| args.bad())?;
+            let at = Args::new("drm_evidence", at, &["fileIndex", "lineIndex"])?;
+            let index = |key: &str| {
+                at.get(key)
+                    .and_then(Value::as_u64)
+                    .and_then(|n| usize::try_from(n).ok())
+                    .ok_or_else(|| args.bad())
+            };
+            let segment = DrmSegment {
+                file_index: index("fileIndex")?,
+                line_index: index("lineIndex")?,
+            };
+            if segment.file_index >= files.len() {
+                return Err(args.bad());
+            }
+            Some(segment)
+        }
+    };
+    let segment = from.or_else(|| drm_app_log_segment_for(app_id, &files));
+    let evidence = segment.as_ref().map_or_else(DrmEvidence::empty, |at| {
+        extract_drm_evidence(app_id, &segment_text(&files, at))
+    });
+    let legacy_p2p = score_legacy_p2p_join(&evidence.game_p2p);
+    Ok(json!({ "segment": segment, "evidence": evidence, "legacyP2p": legacy_p2p }))
 }
 
 /// `effective_arch`: `{ path }` -> `{ arch }`, `null` for a non-PE or any read error.
@@ -411,6 +493,7 @@ fn run(op: &str, arg: &Value) -> Result<Value, String> {
     };
     match op {
         "coverage_evaluate" => coverage_evaluate(args),
+        "drm_evidence" => drm_evidence(args),
         "effective_arch" => effective_arch(args),
         "importer_pes" => importer_pes(args),
         "interface_versions" => interface_versions(args),

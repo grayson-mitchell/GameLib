@@ -71,17 +71,19 @@
  *
  * Phase 63 (D-01, D-09): the Steam DRM read goes through `gamelibScanCli.ts`.
  *
- * Imports: only `node:*` builtins, the three CLI helpers above, and
- * `drm/drmTrace.ts` (Phase 97, still TypeScript; by relative path, not a
- * `backend/...` alias). It imports none of the TypeScript bridge modules the
- * bridge port deletes (`importParse.ts`, `interfaceVersions.ts`,
- * `shimCoverage.ts`, `managedImports.ts`, the `bridgeScan.ts` walks). This
- * keeps `pnpm bridge-census` (`node meta/runTs.cjs --bundle --platform=node
+ * Imports: only `node:*` builtins and the CLI helpers above. It imports none
+ * of the TypeScript bridge modules the bridge port deletes (`importParse.ts`,
+ * `interfaceVersions.ts`, `shimCoverage.ts`, `managedImports.ts`, the
+ * `bridgeScan.ts` walks), and since 97.1-02 not `drm/drmTrace.ts` either: the
+ * DRM trace grammar is read by the Rust `drm_evidence` op. This keeps
+ * `pnpm bridge-census` (`node meta/runTs.cjs --bundle --platform=node
  * --target=node21 meta/bridgeCensus.ts`) bundleable standalone.
  *
  * Amended Phase 56 (D-15/D-16): a `.bind` title runs in steamclient-layer DRM
  * mode, so its verified evidence is the `[bridge-drm]` anchor plus role=game
- * lsteamclient trace lines, never a HELLO.
+ * lsteamclient trace lines, never a HELLO. 97.1-02: those lines are read by
+ * the `drm_evidence` op, which takes the census's log file paths and sizes
+ * (never log text) and reads each file itself.
  *
  * Repo-relative reads use `process.cwd()`, NOT `__dirname` -- `runTs.cjs`
  * bundles this file into a private `mkdtempSync` tmpdir and runs it from
@@ -98,17 +100,12 @@ import {
   readdirSync,
   readFileSync,
   readSync,
+  realpathSync,
   statSync
 } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 
-import {
-  drmAppLogSegmentFor,
-  extractDrmEvidence,
-  scoreLegacyP2pJoin,
-  type DrmEvidence
-} from '../src/backend/storeManagers/steam/bridge/drm/drmTrace'
 import { assertScanCliPresent, runScanCliSync } from './gamelibScanCli'
 import {
   assertSteamfilesCliPresent,
@@ -120,6 +117,9 @@ import {
   runSteambridgeCliSync,
   type CoverageEvaluateArgs,
   type CoverageEvaluateResult,
+  type DrmEvidence,
+  type DrmEvidenceResult,
+  type DrmSegmentLocation,
   type ParsedBridgeVerdict,
   type SteambridgeCliArgsFor,
   type SteambridgeCliOp,
@@ -897,6 +897,18 @@ function hasHello(appid: string, text: string): boolean {
   return attributeHelperLines(appid, text).some((l) => hello.test(l))
 }
 
+/** One app-log file: its name, its mtime and its tail text. A file the census
+ * read from disk also carries its absolute `path` and the `size` its read
+ * observed: the Rust `drm_evidence` op re-reads the file from those (97.1-02),
+ * never from the text. */
+export interface AppLogText {
+  name: string
+  mtimeMs: number
+  text: string
+  path?: string
+  size?: number
+}
+
 /** 53-11 + 53-18: app-log evidence for `appid` comes from a single launch.
  * Takes the newest file holding a genuine HELLO (a `bridge helper [<appid>]:`
  * line whose payload starts with the HELLO, WR-01) and returns its text from
@@ -905,14 +917,24 @@ function hasHello(appid: string, text: string): boolean {
  * gamelib.log rotation is still read; null when no file has a HELLO. Pure. */
 export function appLogSegmentFor(
   appid: string,
-  files: Array<{ name: string; mtimeMs: number; text: string }>
+  files: AppLogText[]
 ): string | null {
+  const at = appLogSegmentLocation(appid, files)
+  return at === null ? null : sliceAppLogSegment(files, at)
+}
+
+/** Where `appLogSegmentFor`'s segment starts: the file (an index into `files`
+ * as given) and the line of its last genuine HELLO. null when no file has one. */
+function appLogSegmentLocation(
+  appid: string,
+  files: AppLogText[]
+): DrmSegmentLocation | null {
   if (!/^\d+$/.test(appid)) return null
   const hello = helloRegex(appid)
   const sorted = [...files].sort((a, b) => b.mtimeMs - a.mtimeMs)
   for (const f of sorted) {
     let last = -1
-    let offset = 0
+    let index = 0
     for (const line of f.text.split('\n')) {
       const m = HELPER_PREFIX.exec(line)
       if (
@@ -920,22 +942,35 @@ export function appLogSegmentFor(
         m[1] === appid &&
         hello.test(line.slice(m.index + m[0].length))
       ) {
-        last = offset
+        last = index
       }
-      offset += line.length + 1
+      index++
     }
-    if (last < 0) continue
-    const newer = files
-      .filter((o) => o.mtimeMs > f.mtimeMs)
-      .sort((x, y) => x.mtimeMs - y.mtimeMs)
-    let out = f.text.slice(last)
-    for (const o of newer) {
-      if (!out.endsWith('\n')) out += '\n'
-      out += o.text
-    }
-    return out
+    if (last >= 0) return { fileIndex: files.indexOf(f), lineIndex: last }
   }
   return null
+}
+
+/** The text of a segment: the located file from its line, then (WR-06) the full
+ * text of every newer file in ascending mtime order, so evidence written after
+ * a gamelib.log rotation is still read. The census's slice of a location; the
+ * `drm_evidence` op answers the DRM locations (Rust `drm::trace::segment_text`
+ * is the same rule). */
+export function sliceAppLogSegment(
+  files: AppLogText[],
+  at: DrmSegmentLocation
+): string {
+  const f = files[at.fileIndex]
+  if (f === undefined) return ''
+  const newer = files
+    .filter((o) => o.mtimeMs > f.mtimeMs)
+    .sort((x, y) => x.mtimeMs - y.mtimeMs)
+  let out = f.text.split('\n').slice(at.lineIndex).join('\n')
+  for (const o of newer) {
+    if (!out.endsWith('\n')) out += '\n'
+    out += o.text
+  }
+  return out
 }
 
 /** Identity calls: a game that really initialised Steam asks who it is. */
@@ -1021,10 +1056,6 @@ function findNover(appid: string, appLogTexts: string[]): string | null {
   return null
 }
 
-// Phase 56 (D-15): the DRM analogue of `appLogSegmentFor` lives beside the DRM grammar it parses (97.1-02 moved it there
-// so the oracle keeps a TypeScript reference); re-exported so the census's own callers and tests are unchanged.
-export { drmAppLogSegmentFor }
-
 /** Phase 56 (D-16): a failure in the game's own log, DRM branch only. */
 function findDrmGameLogFailure(gameLogTexts: string[]): BridgeEvidence | null {
   if (gameLogTexts.some((t) => UE_INIT_FAILED.some((re) => re.test(t)))) {
@@ -1054,32 +1085,12 @@ function findDrmGameLogFailure(gameLogTexts: string[]): BridgeEvidence | null {
 
 /** Phase 56 (D-15/D-16): DRM-mode verdict. No detail ever carries the
  * anchor's trace path (T-51-39). */
-function classifyDrmEvidence(input: {
-  appid: string
-  appLogTexts: string[]
+function classifyDrmEvidence(
+  ev: DrmEvidence,
   gameLogTexts: string[]
-}): BridgeEvidence {
-  const ev: DrmEvidence = {
-    anchored: false,
-    gameInterfaces: [],
-    gameCalls: [],
-    gameCallbacks: [],
-    gameLobbyEnterOk: false,
-    gameConnStates: [],
-    gameP2p: [],
-    helperEvents: 0,
-    pidConflict: false
-  }
-  const ifaces = new Set<string>()
-  const calls = new Set<string>()
-  for (const t of input.appLogTexts) {
-    const e = extractDrmEvidence(input.appid, t)
-    ev.anchored = ev.anchored || e.anchored
-    e.gameInterfaces.forEach((i) => ifaces.add(i))
-    e.gameCalls.forEach((c) => calls.add(c))
-    ev.helperEvents += e.helperEvents
-    ev.pidConflict = ev.pidConflict || e.pidConflict
-  }
+): BridgeEvidence {
+  const ifaces = new Set<string>(ev.gameInterfaces)
+  const calls = new Set<string>(ev.gameCalls)
   if (!ev.anchored)
     return { status: 'unverified', detail: 'no DRM-mode anchor' }
   if (ev.pidConflict) {
@@ -1092,7 +1103,7 @@ function classifyDrmEvidence(input: {
         ev.helperEvents > 0 ? 'helper-only trace' : 'no game create-interface'
     }
   }
-  const failure = findDrmGameLogFailure(input.gameLogTexts)
+  const failure = findDrmGameLogFailure(gameLogTexts)
   if (failure) return failure
   // D-16 "a call beyond init": ISteamClient_* is pipe/user/accessor plumbing
   // that SteamAPI_Init itself performs, and SetMinidumpSteamID never counts.
@@ -1106,7 +1117,7 @@ function classifyDrmEvidence(input: {
       counting[0]
     return { status: 'verified', detail: `game call ${pick}` }
   }
-  if (input.gameLogTexts.some((t) => UE_INIT_OK.test(t))) {
+  if (gameLogTexts.some((t) => UE_INIT_OK.test(t))) {
     return { status: 'verified', detail: 'game log init' }
   }
   return { status: 'unverified', detail: 'no game-originated call' }
@@ -1144,18 +1155,21 @@ export function classifyBridgeEvidence(input: {
   initOnlyImports?: boolean
   /** Phase 56 D-12: the row launches in steamclient-layer DRM mode. */
   drmMode?: boolean
+  /** The DRM evidence over the segment in `appLogTexts` (97.1-02: the Rust
+   * `drm_evidence` op's answer, never read from text here). Absent reads as
+   * no anchor and no event. */
+  drmEvidence?: DrmEvidence
 }): BridgeEvidence {
   if (!/^\d+$/.test(input.appid)) {
     return { status: 'unverified', detail: 'no HELLO' }
   }
+  const drmEvidence = input.drmEvidence ?? emptyDrmEvidence()
   if (
     input.drmMode === true ||
     (!input.appLogTexts.some((t) => hasHello(input.appid, t)) &&
-      input.appLogTexts.some(
-        (t) => extractDrmEvidence(input.appid, t).anchored
-      ))
+      drmEvidence.anchored)
   ) {
-    return classifyDrmEvidence(input)
+    return classifyDrmEvidence(drmEvidence, input.gameLogTexts)
   }
   if (!input.appLogTexts.some((t) => hasHello(input.appid, t))) {
     return { status: 'unverified', detail: 'no HELLO' }
@@ -1542,8 +1556,13 @@ function readTexts(paths: string[]): string[] {
 }
 
 /** Reads at most the last `maxBytes` of a regular file (ranged read, never an
- * unbounded readFileSync). Null when unreadable. */
-function readTail(path: string, maxBytes: number): string | null {
+ * unbounded readFileSync) and answers it with the `size` it read up to: the
+ * Rust `drm_evidence` op re-reads the same bytes from that size. Null when
+ * unreadable. */
+function readTail(
+  path: string,
+  maxBytes: number
+): { text: string; size: number } | null {
   let fd: number | undefined
   try {
     const size = statSync(path).size
@@ -1551,7 +1570,7 @@ function readTail(path: string, maxBytes: number): string | null {
     const buf = Buffer.alloc(len)
     fd = openSync(path, 'r')
     readSync(fd, buf, 0, len, size - len)
-    return buf.toString('utf-8')
+    return { text: buf.toString('utf-8'), size }
   } catch {
     return null
   } finally {
@@ -1566,10 +1585,14 @@ function findAppLogs(): {
   names: string[]
   texts: string[]
   mtimes: number[]
+  paths: string[]
+  sizes: number[]
 } {
   const names: string[] = []
   const texts: string[] = []
   const mtimes: number[] = []
+  const paths: string[] = []
+  const sizes: number[] = []
   try {
     const found: Array<{ name: string; mtime: number }> = []
     for (const name of readdirSync(APP_LOG_DIR)) {
@@ -1585,17 +1608,20 @@ function findAppLogs(): {
     }
     found.sort((a, b) => b.mtime - a.mtime)
     for (const f of found.slice(0, MAX_APP_LOGS)) {
-      const text = readTail(join(APP_LOG_DIR, f.name), MAX_APP_LOG_BYTES)
-      if (text !== null) {
+      const path = join(APP_LOG_DIR, f.name)
+      const read = readTail(path, MAX_APP_LOG_BYTES)
+      if (read !== null) {
         names.push(f.name)
-        texts.push(text)
+        texts.push(read.text)
         mtimes.push(f.mtime)
+        paths.push(path)
+        sizes.push(read.size)
       }
     }
   } catch {
     // no log directory
   }
-  return { names, texts, mtimes }
+  return { names, texts, mtimes, paths, sizes }
 }
 
 function crossoverAppData(bottleDir: string, ...rest: string[]): string {
@@ -1695,10 +1721,103 @@ function engineLogPaths(engine: CensusEngine, bottleDir: string): string[] {
 
 /** Only a per-game `GameLibSteamBridge-<appId>` bottle can attribute a
  * Player.log to one title; shared bottles read 'unverified'. */
-interface AppLogFile {
-  name: string
-  mtimeMs: number
-  text: string
+type AppLogFile = AppLogText
+
+const NO_P2P_SCORE = {
+  request: false,
+  accepted: false,
+  send: false,
+  read: false,
+  complete: false
+}
+
+/** What no anchor and no event reads as. */
+function emptyDrmEvidence(): DrmEvidence {
+  return {
+    anchored: false,
+    gameInterfaces: [],
+    gameCalls: [],
+    gameCallbacks: [],
+    gameLobbyEnterOk: false,
+    gameConnStates: [],
+    gameP2p: [],
+    helperEvents: 0,
+    pidConflict: false
+  }
+}
+
+/** The DRM segment and evidence for `appid` over `files`, answered by the Rust
+ * `drm_evidence` op (97.1-02). The op takes paths and sizes, never text: it
+ * reads each file itself, so a file listed without its `path` and `size` (one
+ * a test built in memory) is not a log it can read and the answer is empty.
+ * With no `run` a transport failure is logged, counted and read as empty, as
+ * every census call to the CLI is (`bridgeCli`); an injected `run` is called
+ * as is, so a test never reads an unrecorded answer as "no anchor". */
+export function readDrmEvidence(
+  appid: string,
+  files: AppLogText[],
+  run?: SteambridgeCliRun,
+  from?: DrmSegmentLocation
+): DrmEvidenceResult {
+  const empty: DrmEvidenceResult = {
+    segment: null,
+    evidence: emptyDrmEvidence(),
+    legacyP2p: { ...NO_P2P_SCORE }
+  }
+  if (!/^\d+$/.test(appid)) return empty
+  const named: Array<{ path: string; mtimeMs: number; size: number }> = []
+  for (const f of files) {
+    if (f.path === undefined || f.size === undefined) return empty
+    named.push({ path: f.path, mtimeMs: f.mtimeMs, size: f.size })
+  }
+  const args = { appId: appid, files: named, ...(from ? { from } : {}) }
+  return run
+    ? run('drm_evidence', args)
+    : bridgeCli('drm_evidence', args, 'app logs', empty)
+}
+
+/**
+ * The census's reading of one title's app logs and game logs: finds the launch
+ * segment (the HELLO segment, else the DRM anchor segment; with `drmMode` only
+ * the DRM one), asks the Rust `drm_evidence` op for the DRM evidence over the
+ * DRM segment, and classifies. The HELLO segment is read without the op: a
+ * HELLO segment is by construction one where `hasHello` holds, and the DRM
+ * branch is then never entered unless `drmMode` says so.
+ */
+export function classifyBridgeLogs(input: {
+  appid: string
+  files: AppLogFile[]
+  gameLogTexts: string[]
+  engine?: CensusEngine
+  initOnlyImports?: boolean
+  drmMode?: boolean
+  run?: SteambridgeCliRun
+}): BridgeEvidence {
+  let segment: string | null = null
+  let drmEvidence: DrmEvidence | undefined
+  const drmSegment = (): void => {
+    const answer = readDrmEvidence(input.appid, input.files, input.run)
+    if (answer.segment !== null) {
+      segment = sliceAppLogSegment(input.files, answer.segment)
+    }
+    drmEvidence = answer.evidence
+  }
+  if (input.drmMode === true) {
+    drmSegment()
+  } else {
+    const hello = appLogSegmentLocation(input.appid, input.files)
+    if (hello !== null) segment = sliceAppLogSegment(input.files, hello)
+    else drmSegment()
+  }
+  return classifyBridgeEvidence({
+    appid: input.appid,
+    appLogTexts: segment === null ? [] : [segment],
+    engine: input.engine,
+    initOnlyImports: input.initOnlyImports,
+    drmMode: input.drmMode,
+    drmEvidence,
+    gameLogTexts: input.gameLogTexts
+  })
 }
 
 function collectEvidence(
@@ -1711,13 +1830,9 @@ function collectEvidence(
   if (entry.bottleName !== `GameLibSteamBridge-${entry.appid}`) {
     return { status: 'unverified', detail: 'no per-game bridge bottle' }
   }
-  const segment = drmMode
-    ? drmAppLogSegmentFor(entry.appid, appLogFiles)
-    : (appLogSegmentFor(entry.appid, appLogFiles) ??
-      drmAppLogSegmentFor(entry.appid, appLogFiles))
-  return classifyBridgeEvidence({
+  return classifyBridgeLogs({
     appid: entry.appid,
-    appLogTexts: segment === null ? [] : [segment],
+    files: appLogFiles,
     engine,
     initOnlyImports,
     drmMode,
@@ -2261,7 +2376,9 @@ export function runCensus(): CensusRow[] {
   const appLogTexts: AppLogFile[] = appLogs.texts.map((text, i) => ({
     name: parallelAt(appLogs.names, i, 'appLogs.names'),
     mtimeMs: parallelAt(appLogs.mtimes, i, 'appLogs.mtimes'),
-    text
+    text,
+    path: parallelAt(appLogs.paths, i, 'appLogs.paths'),
+    size: parallelAt(appLogs.sizes, i, 'appLogs.sizes')
   }))
   lastLogsRead = appLogs.names
   const seen = new Map<string, ManifestEntry>()
@@ -2387,7 +2504,9 @@ function missingDetail(join: boolean, send: boolean, recv: boolean): string {
 export function classifyMultiplayerEvidence(input: {
   appid: string
   drmMode: boolean
-  appLogTexts: Array<{ name: string; mtimeMs: number; text: string }>
+  appLogTexts: AppLogText[]
+  /** The CLI the `drm_evidence` op runs through (a test's; default the real one). */
+  run?: SteambridgeCliRun
 }): MultiplayerVerdict {
   const mode: 'tcp' | 'drm' = input.drmMode ? 'drm' : 'tcp'
   const base = {
@@ -2401,11 +2520,11 @@ export function classifyMultiplayerEvidence(input: {
     oversize: 0
   }
   if (input.drmMode) {
-    const segment = drmAppLogSegmentFor(input.appid, input.appLogTexts)
-    if (segment === null) {
+    const answer = readDrmEvidence(input.appid, input.appLogTexts, input.run)
+    if (answer.segment === null) {
       return { ...base, status: 'unverified', detail: 'no DRM-mode anchor' }
     }
-    const e = extractDrmEvidence(input.appid, segment)
+    const e = answer.evidence
     if (!e.anchored) {
       return { ...base, status: 'unverified', detail: 'no DRM-mode anchor' }
     }
@@ -2423,7 +2542,7 @@ export function classifyMultiplayerEvidence(input: {
       !standardJoin &&
       !e.gameCallbacks.includes(504) &&
       !e.gameCallbacks.includes(1221)
-    const p2p = legacyP2p ? scoreLegacyP2pJoin(e.gameP2p) : null
+    const p2p = legacyP2p ? answer.legacyP2p : null
     const join = standardJoin || (p2p?.complete ?? false)
     const send = e.gameCalls.some((c) =>
       DRM_SEND_SUFFIXES.some((s) => c.endsWith(s))
@@ -2540,6 +2659,8 @@ function readExplicitLog(path: string): {
   names: string[]
   texts: string[]
   mtimes: number[]
+  paths: string[]
+  sizes: number[]
 } {
   let st
   try {
@@ -2556,12 +2677,21 @@ function readExplicitLog(path: string): {
     console.error('bridge-census: --log file exceeds the size cap')
     process.exit(2)
   }
-  const text = readTail(path, MAX_APP_LOG_BYTES)
-  if (text === null) {
+  const read = readTail(path, MAX_APP_LOG_BYTES)
+  if (read === null) {
     console.error('bridge-census: --log file is not readable')
     process.exit(2)
   }
-  return { names: [basename(path)], texts: [text], mtimes: [st.mtimeMs] }
+  // The `drm_evidence` op wants an absolute path and never follows a link
+  // (the read above did): name the file it really is.
+  const real = realpathSync(path)
+  return {
+    names: [basename(path)],
+    texts: [read.text],
+    mtimes: [st.mtimeMs],
+    paths: [real],
+    sizes: [read.size]
+  }
 }
 
 function main(): void {
@@ -2580,7 +2710,9 @@ function main(): void {
       appLogTexts: logs.texts.map((text, i) => ({
         name: parallelAt(logs.names, i, 'logs.names'),
         mtimeMs: parallelAt(logs.mtimes, i, 'logs.mtimes'),
-        text
+        text,
+        path: parallelAt(logs.paths, i, 'logs.paths'),
+        size: parallelAt(logs.sizes, i, 'logs.sizes')
       }))
     })
     if (process.argv.includes('--json')) {

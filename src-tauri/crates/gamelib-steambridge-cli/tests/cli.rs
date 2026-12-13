@@ -59,7 +59,7 @@ fn list_prints_the_ops_sorted() {
     assert_eq!(out.status.code(), Some(0));
     assert_eq!(
         String::from_utf8_lossy(&out.stdout).trim(),
-        r#"["coverage_evaluate","effective_arch","importer_pes","interface_versions","managed_partition","managed_scan","runtime_dlls","runtime_lookup","shim_exports","unreal_layout","verdict_parse","walk_root"]"#
+        r#"["coverage_evaluate","drm_evidence","effective_arch","importer_pes","interface_versions","managed_partition","managed_scan","runtime_dlls","runtime_lookup","shim_exports","unreal_layout","verdict_parse","walk_root"]"#
     );
 }
 
@@ -379,6 +379,10 @@ fn every_op_refuses_an_unknown_member_a_missing_one_and_a_wrong_type() {
             "coverage_evaluate",
             json!({ "arch": "x86", "symbols": [], "pool": {} }),
         ),
+        (
+            "drm_evidence",
+            json!({ "appId": "1", "files": [{ "path": "/x", "mtimeMs": 1, "size": 0 }] }),
+        ),
         ("effective_arch", json!({ "path": "/x" })),
         (
             "importer_pes",
@@ -450,5 +454,223 @@ fn usage_errors_exit_64() {
     assert_eq!(
         cli().arg("--bogus").output().unwrap().status.code(),
         Some(64)
+    );
+}
+
+// ---------------------------------------------------------------------------------------------
+// drm_evidence (97.1-02)
+// ---------------------------------------------------------------------------------------------
+
+const LOG_HEADER: &str = "(12:00:00) [INFO]:    [Steam]:        ";
+const ANCHOR: &str = "[bridge-drm] appId=219990 mode=steamclient-layer crossover=26.3.0.39832 client=1761084000 trace=/g/a b/219990-1.log";
+
+fn relog(tail: &str) -> String {
+    format!("{LOG_HEADER}bridge drm [219990]: [drm-trace] appId=219990 {tail}")
+}
+
+/// One census file as the op names it: the path, an mtime and the size on disk.
+fn named(path: &Path, mtime_ms: u64) -> Value {
+    let size = fs::metadata(path).unwrap().len();
+    json!({ "path": text(path), "mtimeMs": mtime_ms, "size": size })
+}
+
+/// Two logs: the older holds the launch anchor and a game create-interface, the newer a game call and a helper line.
+fn two_logs() -> (tempfile::TempDir, PathBuf, PathBuf) {
+    let tmp = tempfile::tempdir().unwrap();
+    let older = tmp.path().join("gamelib.log.1");
+    let newer = tmp.path().join("gamelib.log");
+    let old_text = [
+        format!("{LOG_HEADER}{ANCHOR}"),
+        relog("pid=200 role=game event=create-interface iface=SteamClient021"),
+    ]
+    .join("\n");
+    let new_text = [
+        relog("pid=200 role=game event=call name=ISteamUser_SteamUser023_GetSteamID"),
+        relog("pid=100 role=helper event=create-interface iface=SteamClient021"),
+    ]
+    .join("\n");
+    write(&older, old_text.as_bytes());
+    write(&newer, new_text.as_bytes());
+    (tmp, older, newer)
+}
+
+#[test]
+fn drm_evidence_answers_the_segment_and_the_evidence_over_the_named_files() {
+    let (_tmp, older, newer) = two_logs();
+    let files = json!([named(&newer, 20), named(&older, 10)]);
+    let answer = ok("drm_evidence", json!({ "appId": "219990", "files": files }));
+    // The anchor is in the second file as named (index 1), on its first line; the newer file is appended.
+    assert_eq!(answer["segment"], json!({ "fileIndex": 1, "lineIndex": 0 }));
+    let evidence = &answer["evidence"];
+    assert_eq!(evidence["anchored"], true);
+    assert_eq!(evidence["gameInterfaces"], json!(["SteamClient021"]));
+    assert_eq!(
+        evidence["gameCalls"],
+        json!(["ISteamUser_SteamUser023_GetSteamID"])
+    );
+    assert_eq!(evidence["helperEvents"], 1);
+    assert_eq!(evidence["pidConflict"], false);
+    assert_eq!(
+        answer["legacyP2p"],
+        json!({ "request": false, "accepted": false, "send": false, "read": false, "complete": false })
+    );
+}
+
+#[test]
+fn drm_evidence_from_a_segment_reads_the_evidence_starting_there() {
+    let (_tmp, older, newer) = two_logs();
+    let files = json!([named(&newer, 20), named(&older, 10)]);
+    // Starting at the newer file alone (no anchor in its text): nothing is anchored.
+    let answer = ok(
+        "drm_evidence",
+        json!({ "appId": "219990", "files": files, "from": { "fileIndex": 0, "lineIndex": 0 } }),
+    );
+    assert_eq!(answer["segment"], json!({ "fileIndex": 0, "lineIndex": 0 }));
+    assert_eq!(answer["evidence"]["anchored"], false);
+    // Starting at the anchor is what the locator answers.
+    let at_anchor = ok(
+        "drm_evidence",
+        json!({ "appId": "219990", "files": files, "from": { "fileIndex": 1, "lineIndex": 0 } }),
+    );
+    let located = ok("drm_evidence", json!({ "appId": "219990", "files": files }));
+    assert_eq!(at_anchor, located);
+}
+
+#[test]
+fn drm_evidence_without_an_anchor_is_an_empty_answer() {
+    let (_tmp, older, newer) = two_logs();
+    let files = json!([named(&newer, 20), named(&older, 10)]);
+    let answer = ok("drm_evidence", json!({ "appId": "1", "files": files }));
+    assert_eq!(answer["segment"], Value::Null);
+    assert_eq!(answer["evidence"]["anchored"], false);
+    assert_eq!(answer["evidence"]["gameCalls"], json!([]));
+    let none = ok("drm_evidence", json!({ "appId": "219990", "files": [] }));
+    assert_eq!(none["segment"], Value::Null);
+}
+
+#[test]
+fn drm_evidence_reads_the_tail_ending_at_the_size_named() {
+    let tmp = tempfile::tempdir().unwrap();
+    let log = tmp.path().join("gamelib.log");
+    let body = format!(
+        "{LOG_HEADER}{ANCHOR}\n{}\n{}\n",
+        relog("pid=200 role=game event=create-interface iface=SteamClient021"),
+        relog("pid=200 role=game event=call name=after_the_observed_size")
+    );
+    write(&log, body.as_bytes());
+    // The census observed the file up to the end of the create-interface line: the call line is not read.
+    let observed = body.find("after_the_observed_size").unwrap();
+    let observed = body[..observed].rfind('\n').unwrap() as u64;
+    let files = json!([{ "path": text(&log), "mtimeMs": 1, "size": observed }]);
+    let answer = ok("drm_evidence", json!({ "appId": "219990", "files": files }));
+    assert_eq!(answer["evidence"]["gameCalls"], json!([]));
+    assert_eq!(
+        answer["evidence"]["gameInterfaces"],
+        json!(["SteamClient021"])
+    );
+    // A file now shorter than the size named contributes no text.
+    let longer = json!([{ "path": text(&log), "mtimeMs": 1, "size": body.len() as u64 + 1 }]);
+    let answer = ok(
+        "drm_evidence",
+        json!({ "appId": "219990", "files": longer }),
+    );
+    assert_eq!(answer["segment"], Value::Null);
+}
+
+#[test]
+fn drm_evidence_refuses_a_bad_argument_with_the_fixed_word() {
+    let (_tmp, older, _newer) = two_logs();
+    let file = named(&older, 10);
+    // A non-digit, empty or over-long appId.
+    for app_id in ["", "abc", "21999x", "12345678901"] {
+        refused(
+            "drm_evidence",
+            json!({ "appId": app_id, "files": [file.clone()] }),
+        );
+    }
+    // A relative path.
+    refused(
+        "drm_evidence",
+        json!({ "appId": "1", "files": [{ "path": "gamelib.log", "mtimeMs": 1, "size": 0 }] }),
+    );
+    refused(
+        "drm_evidence",
+        json!({ "appId": "1", "files": [{ "path": "", "mtimeMs": 1, "size": 0 }] }),
+    );
+    // More than 12 files.
+    let many: Vec<Value> = (0..13).map(|_| file.clone()).collect();
+    refused("drm_evidence", json!({ "appId": "1", "files": many }));
+    let twelve: Vec<Value> = (0..12).map(|_| file.clone()).collect();
+    ok("drm_evidence", json!({ "appId": "1", "files": twelve }));
+    // An unknown member of a file, a missing one, a wrong type, a negative size.
+    refused(
+        "drm_evidence",
+        json!({ "appId": "1", "files": [{ "path": "/x", "mtimeMs": 1, "size": 0, "name": "x" }] }),
+    );
+    refused(
+        "drm_evidence",
+        json!({ "appId": "1", "files": [{ "path": "/x", "mtimeMs": 1 }] }),
+    );
+    refused(
+        "drm_evidence",
+        json!({ "appId": "1", "files": [{ "path": "/x", "mtimeMs": "1", "size": 0 }] }),
+    );
+    refused(
+        "drm_evidence",
+        json!({ "appId": "1", "files": [{ "path": "/x", "mtimeMs": 1, "size": -1 }] }),
+    );
+    refused("drm_evidence", json!({ "appId": "1", "files": ["/x"] }));
+    // A `from` past the files, with an unknown member, or of the wrong type.
+    for from in [
+        json!({ "fileIndex": 1, "lineIndex": 0 }),
+        json!({ "fileIndex": 0, "lineIndex": 0, "x": 1 }),
+        json!({ "fileIndex": 0 }),
+        json!({ "fileIndex": -1, "lineIndex": 0 }),
+        json!(3),
+    ] {
+        refused(
+            "drm_evidence",
+            json!({ "appId": "1", "files": [file.clone()], "from": from }),
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn drm_evidence_never_follows_a_link_and_reads_no_directory() {
+    let (tmp, older, newer) = two_logs();
+    let link = tmp.path().join("gamelib.log.2");
+    std::os::unix::fs::symlink(&older, &link).unwrap();
+    let dir = tmp.path().join("gamelib.log.3");
+    fs::create_dir(&dir).unwrap();
+    let size = fs::metadata(&older).unwrap().len();
+    // The link points at the log that holds the anchor; the op must not read through it.
+    let files = json!([
+        { "path": text(&link), "mtimeMs": 30, "size": size },
+        { "path": text(&dir), "mtimeMs": 25, "size": 0 },
+        named(&newer, 20),
+    ]);
+    let answer = ok("drm_evidence", json!({ "appId": "219990", "files": files }));
+    assert_eq!(answer["segment"], Value::Null, "{answer}");
+    // And it never printed a path.
+    assert!(!answer.to_string().contains(&text(tmp.path())));
+}
+
+#[test]
+fn drm_evidence_writes_nothing() {
+    let (tmp, older, newer) = two_logs();
+    let before: Vec<(PathBuf, Vec<u8>)> = [&older, &newer]
+        .iter()
+        .map(|p| ((*p).clone(), fs::read(p).unwrap()))
+        .collect();
+    let files = json!([named(&newer, 20), named(&older, 10)]);
+    ok("drm_evidence", json!({ "appId": "219990", "files": files }));
+    for (path, bytes) in before {
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+    }
+    assert_eq!(
+        fs::read_dir(tmp.path()).unwrap().count(),
+        2,
+        "no file was created beside the logs"
     );
 }

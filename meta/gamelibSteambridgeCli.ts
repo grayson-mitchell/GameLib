@@ -87,9 +87,67 @@ export interface ParsedBridgeVerdict {
   [member: string]: unknown
 }
 
+/** One legacy-P2P evidence event (Phase 58 D-08a): a game-role 1202 / accept / send / read that names a peer. */
+interface DrmP2pEvent {
+  /** Order of the line among the game's trace events (ascending, from 1). */
+  seq: number
+  kind: 'request' | 'accept' | 'send' | 'read'
+  peer: string
+  bytes?: number
+  ok?: boolean
+}
+
+/** What the census reads out of one app-log segment (`drm::trace::DrmEvidence`, the field names of `drmTrace.ts`). */
+export interface DrmEvidence {
+  anchored: boolean
+  gameInterfaces: string[]
+  gameCalls: string[]
+  gameCallbacks: number[]
+  gameLobbyEnterOk: boolean
+  gameConnStates: number[]
+  /** D-08a: ordered game-role 1202 / accept / send / read events that name a peer. */
+  gameP2p: DrmP2pEvent[]
+  helperEvents: number
+  pidConflict: boolean
+}
+
+/** The flags of the best candidate peer of the legacy-P2P join (`drm::trace::LegacyP2pScore`). */
+interface LegacyP2pScore {
+  request: boolean
+  accepted: boolean
+  send: boolean
+  read: boolean
+  complete: boolean
+}
+
+/** Where a DRM launch segment starts: an index into the files as given, and the line of the last anchor in that file. */
+export interface DrmSegmentLocation {
+  fileIndex: number
+  lineIndex: number
+}
+
+/**
+ * `drm_evidence`'s arguments: the census's app-log files (at most 12, absolute paths, the mtime it observed and the size
+ * it read to), never log text. The op reads each file itself, `O_NOFOLLOW`, as a regular file, from the trailing bytes
+ * ending at `size`. `from` starts the segment at a location instead of locating it.
+ */
+interface DrmEvidenceArgs {
+  appId: string
+  files: Array<{ path: string; mtimeMs: number; size: number }>
+  from?: DrmSegmentLocation
+}
+
+/** `drm_evidence`'s answer: the segment (`null` when no file holds an anchor), the evidence over it, and the P2P score. */
+export interface DrmEvidenceResult {
+  segment: DrmSegmentLocation | null
+  evidence: DrmEvidence
+  legacyP2p: LegacyP2pScore
+}
+
 /** Every CLI op: `[arguments, answer]`. */
 interface SteambridgeCliContract {
   coverage_evaluate: [CoverageEvaluateArgs, CoverageEvaluateResult]
+  drm_evidence: [DrmEvidenceArgs, DrmEvidenceResult]
   effective_arch: [{ path: string }, { arch: Arch | null }]
   importer_pes: [
     {

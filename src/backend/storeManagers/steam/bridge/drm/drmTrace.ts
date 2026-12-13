@@ -29,8 +29,8 @@ const MAX_DRM_ANCHOR_CHARS = 1280
 
 type DrmTraceRole = 'game' | 'helper'
 
-// Exported for meta/bridgeCensus.ts, which lints under tsconfig.meta.json --
-// outside ts-prune's tsconfig.json project, so its import is invisible here.
+// Exported for the 97.1-02 oracle recorder (`steamBridgeDrmTrace.oracle.test.ts`): the census no longer
+// imports this module, it reads the DRM trace through the Rust `drm_evidence` op.
 export type DrmTraceEvent = {
   appId: string
   pid: number
@@ -54,7 +54,7 @@ type DrmP2pOp =
   | { op: 'accept'; peer: string; ok: 0 | 1 }
   | { op: 'send' | 'read'; peer: string; bytes: number }
 
-// Exported for meta/bridgeCensus.ts; see DrmTraceEvent.
+// Exported for the oracle recorder; see DrmTraceEvent.
 export interface DrmP2pEvent {
   /** Order of the line among the game's trace events (ascending). */
   seq: number
@@ -72,8 +72,7 @@ interface DrmLaunchAnchor {
   trace: string
 }
 
-// Exported for meta/bridgeCensus.ts; see DrmTraceEvent.
-export interface DrmEvidence {
+interface DrmEvidence {
   anchored: boolean
   gameInterfaces: string[]
   gameCalls: string[]
@@ -451,7 +450,7 @@ export function drmAppLogSegmentFor(
  * the best candidate peer (most clauses met) so a failure can say which clause
  * is missing. The peer is never returned: callers print fixed phrases only.
  */
-// Exported for meta/bridgeCensus.ts; see DrmTraceEvent.
+// Exported for the oracle recorder; see DrmTraceEvent.
 export function scoreLegacyP2pJoin(events: DrmP2pEvent[]): {
   request: boolean
   accepted: boolean
