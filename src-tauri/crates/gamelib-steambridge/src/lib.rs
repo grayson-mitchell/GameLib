@@ -26,6 +26,9 @@ extern crate self as gamelib_steambridge;
 pub mod bottle;
 /// Bottled Steam in Rust: the narrow CEG-only fallback of D-04, over the 96.2 session machinery (Phase 96.3, STM-04).
 pub mod bottled;
+/// The bridge's one clone core: the DRM and overlay policies over a clone of the installed CrossOver, built dark behind
+/// goldens (Phase 97.1, D-07). Its first parts are the ntdll patch table (the CrossOver allowlist, D-08) and the patch.
+pub mod clone;
 /// Shim coverage and interface-version resolution (95-07), over the generated tables.
 pub mod coverage;
 /// The DRM stamp on a placement result: SteamStub wrapper, CEG markers and the effective arch (95-10).

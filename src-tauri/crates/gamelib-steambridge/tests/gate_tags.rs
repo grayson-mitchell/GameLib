@@ -24,9 +24,9 @@ use common::{load_family_in, print_line, GOLDEN_ROOT};
 /// and the per-game bridge bottle removal family `bottle_remove` (95.1-05), plus the bridge install flow
 /// `install_flow` (95.2-01), plus the bridge update flow `update_flow` (95.3-01), plus the bridge verify flow
 /// `verify_flow` and the bridge uninstall flow `uninstall_flow` (95.3-04), plus the native helper's wire codec
-/// `helper_protocol` (96-01), plus the helper spawn, line handling, relay and registry `helper_spawn` (96-03), plus the helper readiness machine `helper_ready` (96-05), plus the other-session guard and "Play here" kick `other_session` (96-09), plus the per-game bridge bottle lifecycle `bottle_lifecycle` (96-11), plus the bridged Play's launch body `launch_flow` (96-20), plus the bridged session's process monitor and headless watch `session_monitor` (96-23), plus the bottled-Steam launch `bottled_launch` (96.3-01), plus the bottled-Steam process monitor with its waiting-for-Steam state `bottled_monitor` (96.3-05), plus the bottle facts the TS twin keeps `bottled_facts` (96.3-05), plus the bottled-Steam setup `bottled_provision` (96.3-07), plus the bridge launch head `launch_head` (97-01), plus the bridge known fixes `known_fixes` (97-02), plus the head notices `notices` (97-02), plus the direct-launch bridge arm `direct_bridge_verdict` (97-02).
+/// `helper_protocol` (96-01), plus the helper spawn, line handling, relay and registry `helper_spawn` (96-03), plus the helper readiness machine `helper_ready` (96-05), plus the other-session guard and "Play here" kick `other_session` (96-09), plus the per-game bridge bottle lifecycle `bottle_lifecycle` (96-11), plus the bridged Play's launch body `launch_flow` (96-20), plus the bridged session's process monitor and headless watch `session_monitor` (96-23), plus the bottled-Steam launch `bottled_launch` (96.3-01), plus the bottled-Steam process monitor with its waiting-for-Steam state `bottled_monitor` (96.3-05), plus the bottle facts the TS twin keeps `bottled_facts` (96.3-05), plus the bottled-Steam setup `bottled_provision` (96.3-07), plus the bridge launch head `launch_head` (97-01), plus the bridge known fixes `known_fixes` (97-02), plus the head notices `notices` (97-02), plus the direct-launch bridge arm `direct_bridge_verdict` (97-02), plus the ntdll patch vectors `drm_ntdll` (97.1-01).
 /// A family added later must be named here too.
-const FAMILIES: [&str; 29] = [
+const FAMILIES: [&str; 30] = [
     "bottle_lifecycle",
     "bottle_remove",
     "bottled_facts",
@@ -35,6 +35,7 @@ const FAMILIES: [&str; 29] = [
     "bottled_provision",
     "coverage",
     "direct_bridge_verdict",
+    "drm_ntdll",
     "helper_protocol",
     "helper_ready",
     "helper_spawn",
