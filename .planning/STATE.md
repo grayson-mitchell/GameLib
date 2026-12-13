@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "97.1"
 current_phase_name: Steam bridge clone core and DRM mode in Rust
 status: executing
-stopped_at: Completed 97.1-06-PLAN.md
-last_updated: "2026-12-13T15:03:29.853Z"
+stopped_at: Completed 97.1-07-PLAN.md
+last_updated: "2026-12-13T15:36:41.179Z"
 last_activity: 2026-12-13
 last_activity_desc: Phase 97.1 execution started
-state_head: a13c231298b5bfb4a0a384e2d7cbbe4a0cba2f18
+state_head: 89eb8762ef013b711cc1d3ac6a4878e5c7b745ef
 progress:
   total_phases: 41
   completed_phases: 30
   total_plans: 785
-  completed_plans: 744
+  completed_plans: 745
   percent: 73
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 97.1 (Steam bridge clone core and DRM mode in Rust) — EXECUTING
-Plan: 7 of 12
+Plan: 8 of 12
 Status: Ready to execute
 Last activity: 2026-12-13 — Phase 97.1 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 73%)
@@ -995,6 +995,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 97.1 P04 | 47min | 3 tasks | 19 files |
 | Phase 97.1 P05 | 45min | 3 tasks | 68 files |
 | Phase 97.1 P06 | 40 min | 3 tasks | 22 files |
+| Phase 97.1 P07 | 30 min | 2 tasks | 37 files |
 
 ## Accumulated Context
 
@@ -2386,6 +2387,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 97.1]: 97.1-05: RunnerFlights owns the boot's Signer and the single-flight map; one RunnerFlights is shared by every CloneCtx of a boot — the TypeScript's per-boot flights state held both; plist sequence numbers stay unique across concurrent builds
 - [Phase 97.1]: 97.1-06: the Valve client reads its zip in process (zip_listing plus exact-name extraction in gamelib-depot); no unzip spawn, no zip crate
 - [Phase 97.1]: 97.1-06: ValveNet is the network port; network errors are fixed NetCode words, Cancelled stops the base loop; the install hashes the bytes it reads, not the streamer's hash
+- [Phase 97.1]: 97.1-07: the lsteamclient unsign is the TypeScript's one codesign --remove-signature (exit 0, then a re-hash), with no -dv probe: the recording is the oracle, the plan prose was not
+- [Phase 97.1]: 97.1-07: ComponentFlights is one per process, owned by the setup context (97.1-09); an install that fetches holds a steambridge-drm registrant, a cache hit holds none, and a quit leaves no component dir
 
 ### Pending Todos
 
@@ -2846,8 +2849,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-13T15:03:04.333Z
-Stopped at: Completed 97.1-06-PLAN.md
+Last session: 2026-12-13T15:36:21.074Z
+Stopped at: Completed 97.1-07-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
