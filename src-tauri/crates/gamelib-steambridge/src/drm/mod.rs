@@ -1,0 +1,15 @@
+//! The DRM mode in Rust (Phase 97.1, D-13): the steamclient-layer launch, its trace and its census evidence.
+//!
+//! The DRM mode runs a Windows Steam game whose binary carries Steam's own wrapper against a patched `lsteamclient`
+//! and a Valve client the bridge fetches, with no GameLib shim in the game. It was built in TypeScript (Phases 56 and 58)
+//! and 97.1 moves it here, held at every step to goldens recorded from the TypeScript (record before port, 95 D-03).
+//! Built dark until 97.3: nothing calls any of this live yet.
+//!
+//! The DRM boundary: nothing in this module edits a game exe, decrypts DRM or answers Steam's private protocol. The
+//! patched `lsteamclient` runs inside the game's own process and only writes trace lines; GameLib reads them back.
+//!
+//! Submodules:
+//! - [`trace`] (97.1-02): the `[drm-trace]` line grammar, the `[bridge-drm]` launch anchor, the evidence the census reads
+//!   out of an app log, the trace-file writer (`prepare_drm_trace_file`) and the relog writer (`relog_drm_trace`).
+
+pub mod trace;

@@ -31,6 +31,9 @@ pub mod bottled;
 pub mod clone;
 /// Shim coverage and interface-version resolution (95-07), over the generated tables.
 pub mod coverage;
+/// The DRM mode in Rust, built dark behind goldens (Phase 97.1, D-13): its first submodule is the trace grammar the census
+/// reads (97.1-02).
+pub mod drm;
 /// The DRM stamp on a placement result: SteamStub wrapper, CEG markers and the effective arch (95-10).
 pub mod drm_stamp;
 /// The bridge ops' one per-app flight table (95.3-06).
