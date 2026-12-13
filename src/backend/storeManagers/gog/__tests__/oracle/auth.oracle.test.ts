@@ -510,6 +510,49 @@ const PLATFORMS: readonly OraclePlatform[] = ['darwin', 'linux', 'win32']
 type ChannelHandler = (...args: unknown[]) => unknown
 
 /**
+ * The two GOG channels `registerRunnerAuthFlows` no longer registers (92.1-13: `authGOG` and `logoutGOG` are native `gog` channels),
+ * registered here with the bodies the sidecar had, so this recorder keeps replaying what the TypeScript did until 92.1-16 deletes it
+ * (the `buildOracleLaunchHooks` precedent, 92.1-12). The guard's warning and the send's failure line are the removed ones, word for
+ * word, so the recorded logs do not move.
+ */
+function registerRemovedGogChannels(
+  handlers: Map<string, ChannelHandler>,
+  listeners: Map<string, ChannelHandler>,
+  deps: RunCtx['deps']
+): void {
+  handlers.set('authGOG', async (_event: unknown, ...args: unknown[]) => {
+    const code = args[0]
+    if (typeof code !== 'string' || code.length === 0) {
+      logger.logWarning(
+        '[runnerAuthFlowRegistration] authGOG rejected: code must be a non-empty string',
+        logger.LogPrefix.Backend
+      )
+      return { status: 'error' }
+    }
+    return GOGUser.login(deps, code)
+  })
+  const logSendFailure = (error: unknown): void => {
+    logger.logWarning(
+      [
+        '[runnerAuthFlowRegistration] logoutGOG failed:',
+        error instanceof Error ? error.message : String(error)
+      ],
+      logger.LogPrefix.Backend
+    )
+  }
+  listeners.set('logoutGOG', () => {
+    try {
+      const result: unknown = GOGUser.logout(deps)
+      if (result && typeof (result as Promise<void>).catch === 'function') {
+        ;(result as Promise<void>).catch(logSendFailure)
+      }
+    } catch (error) {
+      logSendFailure(error)
+    }
+  })
+}
+
+/**
  * Registers the real auth channels over an ipc that records `handle` and `on`. The deps hold only the slots
  * the GOG arm reads (the others, `notifications` included, throw `unexpected <slot>` when read).
  */
@@ -547,6 +590,7 @@ function registerChannels(ctx: RunCtx): {
     }
   })
   registerRunnerAuthFlows(strict as unknown as RunnerAuthFlowDeps)
+  registerRemovedGogChannels(handlers, listeners, d)
   const pick =
     (from: Map<string, ChannelHandler>) =>
     (channel: string): ChannelHandler => {
