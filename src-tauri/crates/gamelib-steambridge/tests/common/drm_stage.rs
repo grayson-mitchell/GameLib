@@ -453,6 +453,29 @@ impl DepotSelectPort for ScriptedDepot {
 /// `result.cause` of an error answer, or the step is skipped when the Rust answers with a different status).
 pub type Deltas = [(&'static str, &'static str)];
 
+/// The stage cases whose recorded cause carried wine's stderr (`... failed code=1 stderr=boom`), each with the bare cause
+/// the Rust answers instead: `reg add {name} failed code={n}` (WR-04, T-97.1-49, 97.1-13). Wine prints bottle and prefix
+/// paths on stderr, and the cause is logged at warn twice and emitted as the `[bridge-notice]` cause token, so the stderr
+/// goes to the private stage wine log only. A delta is never a re-record: no fixture holds these causes.
+///
+/// The stage golden and the log-hygiene test replay the recorded cases through this one table, so they hold the Rust to
+/// the same answer.
+pub const STAGE_CASE_DELTAS: [(&str, &str); 3] = [
+    (
+        "drm_stage--a-failing-reg-add-is-a-bottle-stage-error",
+        "reg add SteamClientDll64 failed code=1",
+    ),
+    // Its 200-character stderr never appears in the cause now, which makes the case a regression pin.
+    (
+        "drm_stage--a-failing-reg-add-reports-only-the-first-hundred-and-twenty-characters",
+        "reg add SteamClientDll64 failed code=5",
+    ),
+    (
+        "drm_stage--a-failing-second-value-is-not-retried-and-ends-no-session",
+        "reg add Universe failed code=1",
+    ),
+];
+
 fn delta_cause(deltas: &Deltas, case: &str) -> Option<&'static str> {
     deltas
         .iter()

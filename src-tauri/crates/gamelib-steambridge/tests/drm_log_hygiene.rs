@@ -7,7 +7,11 @@
 //! - **the setup and the prefetch**: every recorded `drm_setup` case (every failure arm of the setup, the success and every
 //!   prefetch arm) through `run_setup` and `ensure_downloads` over the recorded scripted sub-steps, with a notice port that logs
 //!   what the production one logs;
-//! - **the stage**: every recorded `drm_stage` case through the real bottle stage;
+//! - **the stage**: every recorded `drm_stage` case through the real bottle stage, held to the stage golden's named deltas
+//!   (`STAGE_CASE_DELTAS`: wine's stderr is no part of a cause, WR-04); then the failing `reg add` case once more with a
+//!   hostile stderr (a `/Users` path, the tool-output marker, the HOME marker), through the stage and then through
+//!   `notify_drm_mode_failed` as `setup::fail` sends it, so neither the warn line nor the `[bridge-notice]` cause token can
+//!   carry it;
 //! - **the Valve client**: every refusal of its network (each transport code, a manifest body that is not a manifest and carries a
 //!   planted path and URL) and an invalid app folder, over a fake HOME whose path holds a marker word;
 //! - **the component**: a failed fetch, an archive that is not the pinned one (planted text), an unknown and an invalid build;
@@ -35,6 +39,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, Once};
 
 use common::drm_setup::{args_of, downloads_input_of, ScriptedSteps};
+use common::drm_stage::STAGE_CASE_DELTAS;
 use common::{load_family_in, GOLDEN_ROOT};
 use gamelib_core::process::BoxFuture;
 use gamelib_core::shutdown::Shutdown;
@@ -48,7 +53,7 @@ use gamelib_steambridge::drm::component::{
 };
 use gamelib_steambridge::drm::env::{build_drm_launch_environment, DrmEnvInput};
 use gamelib_steambridge::drm::launch::{prepare_drm_launch, report_stop, DrmLaunchPorts};
-use gamelib_steambridge::drm::mode::{format_bridge_drm_anchor, BridgeDrmAnchorFields};
+use gamelib_steambridge::drm::mode::{format_bridge_drm_anchor, BridgeDrmAnchorFields, DrmStep};
 use gamelib_steambridge::drm::paths::build_drm_paths;
 use gamelib_steambridge::drm::setup::{
     ensure_downloads, run_setup, DrmSetupCtx, DrmSetupResult, SetupFlights,
@@ -56,6 +61,7 @@ use gamelib_steambridge::drm::setup::{
 use gamelib_steambridge::drm::valve_client::{
     ensure_valve_client, Downloaded, NetCode, ValveClientFlights, ValveNet,
 };
+use gamelib_steambridge::head::notices::notify_drm_mode_failed;
 use gamelib_steambridge::head::ports::{DrmSetupArgs as HeadArgs, NoticePorts};
 use gamelib_steambridge::head::settings::RunnerRegistry;
 use serde_json::{Map, Value};
@@ -359,15 +365,45 @@ fn drive_recorded_setups(rt: &tokio::runtime::Runtime) -> usize {
     ran
 }
 
-/// Every recorded `drm_stage` case through the real bottle stage.
+/// Every recorded `drm_stage` case through the real bottle stage, held to the same named deltas the stage golden is (wine's
+/// stderr is not part of a cause: WR-04).
 fn drive_recorded_stages() -> usize {
     let (cases, _) = load_family_in(&golden_root(), "drm_stage").expect("the drm_stage family");
     let mut steps = 0;
     for case in &cases {
-        steps += common::drm_stage::replay_case(case, &[])
+        steps += common::drm_stage::replay_case(case, &STAGE_CASE_DELTAS)
             .unwrap_or_else(|found| panic!("a recorded stage case differs: {}", found.join("; ")));
     }
     steps
+}
+
+/// WR-04, T-97.1-49: a stage whose `reg add` fails with a hostile stderr (a `/Users` path, the tool-output marker and the
+/// HOME marker, shaped like wine's configuration-directory line, all inside the first 120 characters the old code kept),
+/// replayed through the real stage and then through the notice the setup sends. The replay holds the Rust's cause equal to
+/// the delta's bare cause, so a stderr that reached the cause fails here; the captured lines are scanned for the rest.
+fn drive_hostile_stage_stderr() {
+    let (cases, _) = load_family_in(&golden_root(), "drm_stage").expect("the drm_stage family");
+    let id = "drm_stage--a-failing-reg-add-is-a-bottle-stage-error";
+    let mut case = cases
+        .into_iter()
+        .find(|c| c.id == id)
+        .expect("the recorded failing reg add case");
+    let hostile =
+        format!("{PLANT_PATH} {STDERR} {HOME_MARKER} wine: created the configuration directory");
+    case.value["steps"][0]["spawns"][0]["reply"]["stderr"] = Value::String(hostile);
+    common::drm_stage::replay_case(&case, &STAGE_CASE_DELTAS).unwrap_or_else(|found| {
+        panic!(
+            "the stage's cause is not the bare one: {}",
+            found.join("; ")
+        )
+    });
+    let cause = STAGE_CASE_DELTAS
+        .iter()
+        .find(|(case_id, _)| *case_id == id)
+        .map(|(_, cause)| *cause)
+        .expect("the delta of the failing reg add case");
+    // The path `setup::fail` takes with the stage's cause.
+    notify_drm_mode_failed(&LogNotices::default(), "7777", DrmStep::BottleStage, cause);
 }
 
 fn drive_valve(rt: &tokio::runtime::Runtime, app_folder: &Path) {
@@ -588,6 +624,8 @@ fn no_drm_log_line_carries_a_path_a_url_or_a_value_beyond_the_anchors_trace() {
     let stages = drive_recorded_stages();
     assert!(stages > 0);
     at = mark("recorded stage", at);
+    drive_hostile_stage_stderr();
+    at = mark("hostile stage stderr", at);
     drive_valve(&rt, &app_folder);
     at = mark("Valve client", at);
     drive_component(&rt, &app_folder);
@@ -605,6 +643,7 @@ fn no_drm_log_line_carries_a_path_a_url_or_a_value_beyond_the_anchors_trace() {
     for needle in [
         "drm prefetch: appId",
         "[bridge-notice] appId=",
+        "[bridge-notice] appId=7777 reason=drm-bottle-stage",
         "valve client:",
         "steamclient-layer:",
         "clone core:",
@@ -668,7 +707,9 @@ fn the_check_goes_red_for_a_leak_and_spares_only_the_anchors_trace() {
 }
 
 /// The words a log call's own arguments may not name: they are paths, directories, URLs or the home.
-const BANNED_ARGUMENT_WORDS: [&str; 14] = [
+const BANNED_ARGUMENT_WORDS: [&str; 15] = [
+    // Wine's stderr holds bottle and prefix paths (WR-04): it reaches the private stage wine log only, never a log call.
+    "stderr",
     "path",
     "dir",
     "url",

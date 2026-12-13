@@ -491,7 +491,10 @@ async fn log_timeout_listing(
 }
 
 /// `runRegArgv`: the `reg add` lists in order, each bounded; the first failure ends the run with its cause, `None` when all
-/// four were written. What the wine session printed goes to the stage log, once each command has ended.
+/// four were written. What the wine session printed, stderr included, goes to the stage log once each command has ended
+/// and never into a cause: wine prints bottle and prefix paths there, and the cause is logged at warn here and in
+/// `setup::fail` and emitted as the `[bridge-notice]` cause token (T-28-04, WR-04). A failed command's cause is its name
+/// and exit code only.
 async fn run_reg_argv(
     ctx: &StageCtx<'_>,
     target: &BottleTarget,
@@ -511,18 +514,12 @@ async fn run_reg_argv(
                     ctx.reg_timeout_ms
                 ));
             }
-            RegAddOutcome::Done {
-                code,
-                stderr,
-                output,
-            } => {
+            RegAddOutcome::Done { code, output, .. } => {
+                // The session's whole output, stderr included, goes to the private stage wine log and nowhere else.
                 sink_write(sink, &output);
                 if code != Some(0) {
                     let code = code.map_or_else(|| "null".to_string(), |c| c.to_string());
-                    let head: String = stderr.chars().take(120).collect();
-                    return Some(format!(
-                        "reg add {value_name} failed code={code} stderr={head}"
-                    ));
+                    return Some(format!("reg add {value_name} failed code={code}"));
                 }
             }
         }
@@ -738,6 +735,59 @@ mod tests {
         );
         // ...and released at the answer.
         assert!(shutdown.drain(Duration::ZERO).is_empty());
+    }
+
+    /// A wine port whose every `reg add` fails with code 1, a stderr (longer than the 120 characters the cause used to
+    /// carry) and an output both holding a home-path-shaped text.
+    struct FailingWine {
+        text: String,
+    }
+
+    impl WineRegPort for FailingWine {
+        fn reg_add(&self, _: BottleTarget, _: Vec<String>, _: u64) -> BoxFuture<RegAddOutcome> {
+            let text = self.text.clone();
+            Box::pin(async move {
+                RegAddOutcome::Done {
+                    code: Some(1),
+                    stderr: text.clone(),
+                    output: text,
+                }
+            })
+        }
+    }
+
+    #[test]
+    fn a_failed_reg_add_answers_its_code_and_none_of_wines_stderr() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(dir.path()).unwrap();
+        let bottle = root.join("Bottles/GameLibSteamBridge-1");
+        let mut stage_input = input(&root, "1", "GameLibSteamBridge-1", bottle);
+        let logs = root.join("stage-logs");
+        stage_input.stage_log_dir = Some(logs.clone());
+        let shutdown = Shutdown::new();
+        let text = format!(
+            "wine: created the configuration directory '/Users/someone/Library/Bottles/GameLibSteamBridge-1' {}",
+            "x".repeat(200)
+        );
+        let wine = FailingWine { text: text.clone() };
+        let cancel = CancellationToken::new();
+        let clock = || 0u64;
+        let ctx = StageCtx::new(&wine, &NoProcs, &NoDepot, &cancel, &shutdown, &clock);
+        let answer = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap()
+            .block_on(stage_drm_bottle(&ctx, &stage_input))
+            .expect_err("the reg add failed");
+        assert_eq!(answer.step, DrmStep::BottleStage);
+        assert_eq!(answer.cause, "reg add SteamClientDll64 failed code=1");
+        // The text is in the private stage wine log, and only there.
+        let written: Vec<String> = fs::read_dir(&logs)
+            .unwrap()
+            .flatten()
+            .map(|e| fs::read_to_string(e.path()).unwrap())
+            .collect();
+        assert_eq!(written.len(), 1, "one stage wine log");
+        assert!(written[0].contains(&text), "the log holds wine's output");
     }
 
     #[test]
