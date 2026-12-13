@@ -587,7 +587,10 @@ async fn drm_arm(
             exe: resolved.exe.clone(),
             settings: ready.settings.clone(),
             arm: FireArm::Drm(ready),
-            offline: resolved.offline,
+            // The TypeScript's DRM launch passed no `offline` to the op (`launchDrmModeGame`), so its payload said `false`
+            // offline or not. The op reads the flag only to ensure a bridge helper, which a DRM launch does not have, so it
+            // is inert here, and the recorded payload is kept to the byte.
+            offline: false,
         },
     )
     .await;
@@ -1086,13 +1089,13 @@ struct DrmFire {
 ///
 /// `Err` is the TypeScript's own cause word (a field the environment refused), which the caller reports as `bottle-stage`.
 fn drm_fire(
-    ctx: &HeadCtx,
+    notices: &dyn NoticePorts,
+    app_folder: &Path,
     app_id: &str,
     ready: &DrmReady,
     mut launch_settings: GameSettingsView,
     wine_debug: Option<&str>,
 ) -> Result<DrmFire, &'static str> {
-    let notices = &*ctx.notices;
     // One runner per bottle (D-11): a known fix must not swap it back.
     if launch_settings.wine_version.bin != ready.settings.wine_version.bin {
         notices.warn(&format!(
@@ -1127,7 +1130,7 @@ fn drm_fire(
         ready.helper_win_path, ready.crossover, ready.client, ready.launch_form
     ));
     // The wine log's path is the head's: beside the trace file, sharing its stamp (Pitfall 3), under the confined trace root.
-    let wine_log = drm_wine_log_path(&ctx.app_folder, app_id, ready.launch_id)
+    let wine_log = drm_wine_log_path(app_folder, app_id, ready.launch_id)
         .map(|path| path.to_string_lossy().into_owned());
     if wine_log.is_some() {
         notices.info(&format!(
@@ -1216,7 +1219,14 @@ async fn fire(ctx: &HeadCtx, app_id: &str, opts: &HeadOptions, fire: Fire) -> He
         }
         FireArm::Drm(ready) => {
             let wine_debug = std::env::var(DRM_WINEDEBUG_ENV).ok();
-            match drm_fire(ctx, app_id, &ready, launch_settings, wine_debug.as_deref()) {
+            match drm_fire(
+                notices,
+                &ctx.app_folder,
+                app_id,
+                &ready,
+                launch_settings,
+                wine_debug.as_deref(),
+            ) {
                 Ok(drm) => Armed {
                     settings: drm.settings,
                     helper: None,
@@ -1382,6 +1392,216 @@ mod tests {
         );
         assert_eq!(ok.status, "shim-not-built");
         assert_eq!(ok.drm, Some(None));
+    }
+
+    /// A [`NoticePorts`] that keeps the info lines and says nothing else.
+    #[derive(Default)]
+    struct Lines(Mutex<Vec<String>>);
+
+    impl NoticePorts for Lines {
+        fn copy(&self, _: &str, d: &str, _: &Map<String, Value>) -> String {
+            d.to_string()
+        }
+        fn info(&self, line: &str) {
+            locked(&self.0).push(line.to_string());
+        }
+        fn warn(&self, line: &str) {
+            locked(&self.0).push(line.to_string());
+        }
+        fn notify(&self, _: &str, _: &str) {}
+        fn raise_main_window(&self) {}
+        fn new_ack_id(&self) -> String {
+            String::new()
+        }
+        fn track_ack(&self, _: &str, _: &str) {}
+        fn show_dialog(&self, _: &str, _: &str, _: &str) -> bool {
+            true
+        }
+        fn claim_drm_notice(&self, _: &str) -> bool {
+            true
+        }
+        fn send_frame(&self, _: &str, _: Value) {}
+        fn send_status(&self, _: Value) {}
+        fn library_title(&self, _: &str) -> String {
+            String::new()
+        }
+        fn next_notice_seq(&self) -> Result<Value, String> {
+            Err(String::new())
+        }
+        fn notice_seq_last(&self) -> f64 {
+            0.0
+        }
+        fn set_notice_seq_last(&self, _: f64) {}
+    }
+
+    fn settings_on(wine: &str, prefix: &str) -> GameSettingsView {
+        serde_json::from_value(json!({
+            "wineVersion": { "bin": wine, "name": "wine", "type": "crossover" },
+            "wineCrossoverBottle": "GameLibSteamBridge-206060",
+            "winePrefix": prefix,
+            "enviromentOptions": [{ "key": "FROM_USER", "value": "1" }],
+        }))
+        .expect("settings decode")
+    }
+
+    fn drm_ready() -> DrmReady {
+        DrmReady {
+            settings: settings_on("/runner/CrossOver/bin/wine", "/runner/prefix"),
+            anchor_line: "[bridge-drm] appId=206060".to_string(),
+            trace_file: PathBuf::from("/app/steam-bridge/drm/trace/206060-77.log"),
+            launch_id: 77,
+            helper_win_path: "C:\\Program Files (x86)\\Steam\\steam.exe".to_string(),
+            game_win_path: "C:\\Game\\game.exe".to_string(),
+            mac_steam_client_dir: PathBuf::from("/mac/Steam/Contents/MacOS"),
+            launch_form: "bin/wine+CX_BOTTLE".to_string(),
+            steam_dir_host: PathBuf::from("/bottle/drive_c/Program Files (x86)/Steam"),
+            windows_dll_dir: "/runner/lib/wine/x86_64-windows".to_string(),
+            unix_dll_dir: "/runner/lib/wine/x86_64-unix".to_string(),
+            crossover: "26.3.0.39832".to_string(),
+            client: "1761084000".to_string(),
+        }
+    }
+
+    fn env_of(settings: &GameSettingsView, key: &str) -> Option<String> {
+        settings
+            .environment_options
+            .iter()
+            .find(|entry| entry.key == key)
+            .map(|entry| entry.value.clone())
+    }
+
+    #[test]
+    fn a_known_fix_that_swaps_the_runner_is_put_back_on_the_drm_runner() {
+        let notices = Lines::default();
+        let swapped = settings_on("/other/wine", "/other/prefix");
+        let fired = drm_fire(
+            &notices,
+            Path::new("/app"),
+            "206060",
+            &drm_ready(),
+            swapped,
+            None,
+        )
+        .expect("the DRM environment builds");
+        assert_eq!(
+            fired.settings.wine_version.bin,
+            "/runner/CrossOver/bin/wine"
+        );
+        assert_eq!(fired.settings.wine_prefix, "/runner/prefix");
+        // The user's own entries stay, and the DRM ones are in.
+        assert_eq!(env_of(&fired.settings, "FROM_USER").as_deref(), Some("1"));
+        assert_eq!(
+            env_of(&fired.settings, "SteamAppId").as_deref(),
+            Some("206060")
+        );
+        assert!(locked(&notices.0)
+            .iter()
+            .any(|line| line.contains("restoring the DRM clone runner (D-11)")));
+    }
+
+    #[test]
+    fn the_runner_a_fix_left_alone_is_not_rewritten_or_reported() {
+        let notices = Lines::default();
+        let same = settings_on("/runner/CrossOver/bin/wine", "/kept/prefix");
+        let fired = drm_fire(
+            &notices,
+            Path::new("/app"),
+            "206060",
+            &drm_ready(),
+            same,
+            None,
+        )
+        .expect("builds");
+        assert_eq!(fired.settings.wine_prefix, "/kept/prefix");
+        assert!(!locked(&notices.0)
+            .iter()
+            .any(|line| line.contains("restoring")));
+    }
+
+    #[test]
+    fn winedebug_comes_only_from_an_allowlisted_value() {
+        let notices = Lines::default();
+        let with = |value: Option<&str>| {
+            drm_fire(
+                &notices,
+                Path::new("/app"),
+                "206060",
+                &drm_ready(),
+                settings_on("/runner/CrossOver/bin/wine", ""),
+                value,
+            )
+            .expect("builds")
+        };
+        let allowed = with(Some("+loaddll,err+all"));
+        assert_eq!(
+            env_of(&allowed.settings, "WINEDEBUG").as_deref(),
+            Some("+loaddll,err+all")
+        );
+        for refused in ["$(reboot)", "+all;rm", "a b", ""] {
+            assert_eq!(
+                env_of(&with(Some(refused)).settings, "WINEDEBUG"),
+                None,
+                "{refused:?}"
+            );
+        }
+        assert_eq!(env_of(&with(None).settings, "WINEDEBUG"), None);
+    }
+
+    #[test]
+    fn the_wine_log_sits_beside_the_trace_file_with_its_stamp_and_the_lines_come_in_order() {
+        let notices = Lines::default();
+        let fired = drm_fire(
+            &notices,
+            Path::new("/app"),
+            "206060",
+            &drm_ready(),
+            settings_on("/runner/CrossOver/bin/wine", ""),
+            None,
+        )
+        .expect("builds");
+        assert_eq!(
+            fired.wine_log.as_deref(),
+            Some("/app/steam-bridge/drm/trace/206060-77.wine.log")
+        );
+        assert_eq!(
+            fired.command_parts,
+            vec![
+                "--dll=steamclient=n;steamclient64=n;lsteamclient=b".to_string(),
+                "C:\\Program Files (x86)\\Steam\\steam.exe".to_string(),
+                "C:\\Game\\game.exe".to_string(),
+            ]
+        );
+        let lines = locked(&notices.0).clone();
+        let anchor = lines
+            .iter()
+            .position(|l| l == "[bridge-drm] appId=206060")
+            .expect("the anchor is logged");
+        let launching = lines
+            .iter()
+            .position(|l| l.contains("in steamclient-layer DRM mode (helper="))
+            .expect("the DRM launch line is logged");
+        assert!(anchor < launching);
+        // T-28-04: no line names a path of the user's machine but the anchor, which is the byte contract.
+        assert!(lines
+            .iter()
+            .filter(|l| *l != "[bridge-drm] appId=206060")
+            .all(|l| !l.contains("/app/") && !l.contains("/mac/")));
+    }
+
+    #[test]
+    fn a_field_the_environment_refuses_is_the_typescripts_own_cause() {
+        let notices = Lines::default();
+        let mut ready = drm_ready();
+        ready.trace_file = PathBuf::from("relative.log");
+        let refused = drm_fire(
+            &notices,
+            Path::new("/app"),
+            "206060",
+            &ready,
+            settings_on("/runner/CrossOver/bin/wine", ""),
+            None,
+        );
+        assert_eq!(refused.err(), Some("invalid DRM launch input: traceFile"));
     }
 
     #[tokio::test]

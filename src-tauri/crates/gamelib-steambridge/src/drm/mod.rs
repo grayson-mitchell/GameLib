@@ -37,6 +37,8 @@
 //!   `ensure_downloads` half the install-time prefetch runs;
 //! - [`steps`] (97.1-09): the sub-steps of the setup as one port, and the production filling that composes the modules above;
 //! - [`mac_steam`] (97.1-09): the `pgrep -x steam_osx` probe, a helper-class spawn;
+//! - [`preflight`] (97.1-10): the DRM arm's preflight before the setup: the marker reconcile, the offline pre-check, the
+//!   CrossOver-only pre-flight and the bottle's return to CrossOver, each refusal with its notice;
 //! - [`launch`] (97.1-10): the launch preparation after the setup: Mac Steam's dylib check, the trace file, the anchor and the
 //!   `C:\` paths, answering the [`crate::head::ports::DrmReady`] the head's one fire step starts.
 
@@ -48,6 +50,7 @@ pub mod mac_steam;
 pub mod mode;
 pub mod paths;
 pub mod ports;
+pub mod preflight;
 pub mod registry;
 pub mod restore;
 pub mod restore_originals;

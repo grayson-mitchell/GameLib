@@ -311,6 +311,16 @@ pub trait EnginePorts: Send + Sync {
 
     /// `dropEngineSelection` (`engine_selection_clear`): the registry's selection for `app_id`, gone.
     fn clear_selection(&self, app_id: &str) -> BoxFuture<Result<(), String>>;
+
+    /// `reconcileBottleEngineMarker` (`engine_bottle_reconcile_marker`, 97.1-10): persists the bottle's engine marker before
+    /// CrossOver's demo-status probe adds a timestamp to `cxbottle.conf`, so a Staging bottle is never read as CrossOver.
+    /// Only the DRM arm's preflight calls it. The reply (`crossover`, `pinned` or null) is not read.
+    fn reconcile_marker(&self, bottle: &str) -> BoxFuture<Result<Value, String>>;
+
+    /// `preflightCrossover` (`engine_preflight_crossover`, 97.1-10): CrossOver's health for `request`
+    /// (`{ bottleName, hintWineBins }`). The reply is `{ kind: 'healthy' | 'expired' | 'broken' | 'missing', .. }`. Only the DRM
+    /// arm's preflight calls it (the TCP arm's decision carries its own).
+    fn preflight_crossover(&self, request: Value) -> BoxFuture<Result<Value, String>>;
 }
 
 /// What the bridge bottle settings are composed from (`getBridgeBottleSettings`, 97-09).

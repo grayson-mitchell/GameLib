@@ -13,6 +13,7 @@
 
 use std::path::{Path, PathBuf};
 
+use gamelib_core::process::BoxFuture;
 use gamelib_steaminstall::bridge_facts::bottle_dir;
 use gamelib_wine::wine_cmd::env::GameSettingsView;
 
@@ -20,10 +21,11 @@ use super::env::{drm_bottle_win_path, MAC_STEAM_CLIENT_SUBPATH};
 use super::mode::{drm_step_error, format_bridge_drm_anchor, BridgeDrmAnchorFields, DrmStepError};
 use super::setup::DrmLaunchReady;
 use super::trace::prepare_drm_trace_file;
-use crate::head::notices::DrmStep;
-use crate::head::ports::{DrmReady, DrmSetupArgs};
+use crate::head::notices::{notify_drm_mode_failed, setup_required, DrmStep, SetupReason};
+use crate::head::ports::{DrmReady, DrmSetupArgs, NoticePorts};
 
-/// What the launch preparation reads of the machine: GameLib's own home, the one existence check and the clock.
+/// What the launch preparation reads of the machine: GameLib's own home, the one existence check, the clock and the
+/// other-session guard.
 pub trait DrmLaunchPorts: Send + Sync {
     /// The user's home, which Mac Steam's client directory and the game's bottle sit under.
     fn user_home(&self) -> PathBuf;
@@ -33,6 +35,41 @@ pub trait DrmLaunchPorts: Send + Sync {
 
     /// The launch's start in milliseconds (`Date.now()`): the trace file's and the wine log's shared stamp.
     fn now_ms(&self) -> u64;
+
+    /// `steambridge_other_session` (96-17): whether a signed-in Mac Steam says another session of the account is playing now.
+    /// Only a positive `playing` reading is `true`: an unreadable or failed reading answers `false`, as the TypeScript's guard
+    /// did.
+    fn other_session_playing(&self, app_id: &str) -> BoxFuture<bool>;
+}
+
+/// Why the launch preparation stopped.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DrmLaunchStop {
+    /// Another session of the account is playing: Steam would refuse this launch's session.
+    OtherSession,
+    /// A step failed: the step and its cause.
+    Failed(DrmStepError),
+}
+
+impl From<DrmStepError> for DrmLaunchStop {
+    fn from(error: DrmStepError) -> DrmLaunchStop {
+        DrmLaunchStop::Failed(error)
+    }
+}
+
+/// Sends the notice of a stop (`otherSessionBlocksDrmLaunch` and `maybeNotifyDrmModeFailed`). A player is playing elsewhere:
+/// the `steamBridgeSetupRequired` frame with `reason: 'other-session-playing'` and `fallbackAvailable: false` (the bottle
+/// would only fight the other client; D-12: nothing reroutes to bottled Steam). Any other stop is a `drm-<step>` notice. Neither
+/// marks the bridge failed. The terminal `done` is the caller's.
+pub fn report_stop(notices: &dyn NoticePorts, app_id: &str, stop: &DrmLaunchStop) {
+    match stop {
+        DrmLaunchStop::OtherSession => {
+            setup_required(notices, app_id, SetupReason::OtherSessionPlaying);
+        }
+        DrmLaunchStop::Failed(error) => {
+            notify_drm_mode_failed(notices, app_id, error.step, &error.cause);
+        }
+    }
 }
 
 /// The directory that holds Mac Steam's `steamclient.dylib`, under `user_home`.
@@ -52,14 +89,17 @@ fn settings_of(ready: &DrmLaunchReady) -> Result<GameSettingsView, DrmStepError>
         .map_err(|_| bottle_stage("DRM bottle settings are unreadable"))
 }
 
-/// `launchDrmModeGame` up to the wine launch: every check in the TypeScript's order, then the [`DrmReady`] the fire step
-/// starts. The error is the step and cause the seam reports (`steam-not-running` for the missing dylib, `bottle-stage` for
-/// the trace file, the anchor and the `C:\` path).
+/// The other-session guard and `launchDrmModeGame` up to the wine launch: every check in the TypeScript's order, then the
+/// [`DrmReady`] the fire step starts. The stop is the other-session guard, or the step and cause the seam reports
+/// (`steam-not-running` for the missing dylib, `bottle-stage` for the trace file, the anchor and the `C:\` path).
 pub async fn prepare_drm_launch(
     ports: &dyn DrmLaunchPorts,
     ready: &DrmLaunchReady,
     args: &DrmSetupArgs,
-) -> Result<DrmReady, DrmStepError> {
+) -> Result<DrmReady, DrmLaunchStop> {
+    if ports.other_session_playing(&args.app_id).await {
+        return Err(DrmLaunchStop::OtherSession);
+    }
     let home = ports.user_home();
     let mac_dir = mac_steam_client_dir(&home);
     if !ports.file_exists(&mac_dir.join("steamclient.dylib")) {
@@ -69,7 +109,8 @@ pub async fn prepare_drm_launch(
                 "Mac Steam's steamclient.dylib was not found in {}",
                 mac_dir.display()
             ),
-        ));
+        )
+        .into());
     }
     let trace = prepare_drm_trace_file(&args.app_folder, &args.app_id, ports.now_ms())
         .map_err(bottle_stage)?;

@@ -163,6 +163,16 @@ impl EnginePorts for Fake {
         let reply = self.clear.clone();
         Box::pin(async move { reply })
     }
+
+    fn reconcile_marker(&self, _bottle: &str) -> BoxFuture<Result<Value, String>> {
+        self.call("reconcile");
+        Box::pin(async { Ok(Value::Null) })
+    }
+
+    fn preflight_crossover(&self, _request: Value) -> BoxFuture<Result<Value, String>> {
+        self.call("preflight");
+        Box::pin(async { Ok(json!({ "kind": "healthy" })) })
+    }
 }
 
 impl SettingsSource for Fake {

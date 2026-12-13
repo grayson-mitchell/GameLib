@@ -10,10 +10,15 @@
 //! (`launch_input_problems`: it must decode through `decode_launch_input`, stay within GameLib's own paths and equal the
 //! recorded payload).
 //!
-//! **The seam's skips (Task 1).** The calls the TypeScript made between the DRM arm's hand-off and the launch (the marker
-//! reconcile, the CrossOver preflight, the session phase, the bottle prepare and the other-session read) are the seam's
-//! preflight: this replay takes them out of the recording without holding to them until the preflight is ported
-//! (`drm::preflight`, Task 2).
+//! **The seam.** The calls the TypeScript made between the DRM arm's hand-off and the launch (the marker reconcile, the offline
+//! pre-check's CrossOver lookup, the CrossOver preflight, the session phase, the bottle prepare and the other-session read)
+//! are the seam's: the preflight (`drm::preflight`) and the launch preparation (`drm::launch`) make them, and the replay holds
+//! each to the recording in order with its arguments. Every refusal's notice, frames and window raise are held the same way.
+//!
+//! **The terminal `done`.** A launch that did not start sends one `{status: 'done'}` (WR-01), except a setup failure: the
+//! setup ends the card's status itself and only when a `drm-setup` progress frame went out (IN-01), and these cases fail
+//! before any is sent, so the recording holds none. No DRM case marks the bridge failed or sends the bottled-Steam
+//! reroute (D-12).
 //!
 //! The two things only the DRM arm adds to the one fire step are held here: the anchor and the DRM launch line are logged
 //! before the op, and the trace file reaches the op's input as `LaunchParts::drm_trace` (97.2's session reactions relog it).
@@ -36,13 +41,18 @@ use common::drm_setup::ScriptedSteps;
 use common::{load_family, report, Case, Step, BASE_MS};
 use gamelib_core::process::BoxFuture;
 use gamelib_core::shutdown::Shutdown;
-use gamelib_steambridge::drm::launch::{prepare_drm_launch, DrmLaunchPorts};
+use gamelib_steambridge::drm::launch::{
+    prepare_drm_launch, report_stop, DrmLaunchPorts, DrmLaunchStop,
+};
+use gamelib_steambridge::drm::mode::drm_step_error;
+use gamelib_steambridge::drm::preflight::{run_preflight, PreflightOutcome, PreflightPorts};
 use gamelib_steambridge::drm::setup::{run_setup, DrmSetupCtx, DrmSetupResult, SetupFlights};
 use gamelib_steambridge::drm_stamp::Wrapper;
+use gamelib_steambridge::head::notices::{send_launch_done, DrmStep};
 use gamelib_steambridge::head::ports::{DrmPrepared, DrmSeam, DrmSetupArgs};
 use gamelib_steambridge::head::run::{run, HeadOptions, HeadOutcome};
 use gamelib_steambridge::head::settings::RunnerRegistry;
-use head_ports::{ReplayNoticePorts, DRM_SEAM_CHANNELS};
+use head_ports::{ReplayEngine, ReplayNoticePorts, ReplaySettings};
 use head_rig::{rig_with, Rig, SeamInputs};
 use serde_json::{json, Value};
 
@@ -50,7 +60,7 @@ const FAMILY: &str = "drm_launch";
 
 /// The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The recorded count of the
 /// family: every case is replayed.
-const DRM_LAUNCH_FLOOR: usize = 1;
+const DRM_LAUNCH_FLOOR: usize = 17;
 
 /// The tracer: one DRM-mode Play from the head's DRM arm through the seam and the fire step to the launch op's input.
 const TRACER: &str = "drm_launch--grim-dawn-shape-plays";
@@ -72,9 +82,11 @@ fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 // The seam
 // ---------------------------------------------------------------------------------------------
 
-/// What the launch preparation reads of the machine, over the case's fake HOME and the recorded clock.
+/// What the launch preparation reads of the machine, over the case's fake HOME, the recorded clock and the recorded
+/// other-session reading.
 struct ReplayLaunchPorts {
     home: PathBuf,
+    scripted: Arc<common::Scripted>,
 }
 
 impl DrmLaunchPorts for ReplayLaunchPorts {
@@ -89,6 +101,16 @@ impl DrmLaunchPorts for ReplayLaunchPorts {
     fn now_ms(&self) -> u64 {
         BASE_MS
     }
+
+    fn other_session_playing(&self, app_id: &str) -> BoxFuture<bool> {
+        let reply = self.scripted.take(
+            "steambridge_other_session",
+            vec![json!({ "appId": app_id })],
+        );
+        // Only a positive `playing` reading blocks; a rejected or unreadable one does not.
+        let playing = reply.is_ok_and(|reply| reply["kind"] == json!("playing"));
+        Box::pin(async move { playing })
+    }
 }
 
 /// The DRM seam of the replay: the Rust setup over the case's scripted sub-steps, then the launch preparation.
@@ -98,10 +120,11 @@ struct ScriptedSetupSeam {
 
 /// What a `prepare` future owns (a [`BoxFuture`] is `'static`).
 struct Inner {
-    scripted: Arc<common::Scripted>,
     script: Value,
     runners: Arc<RunnerRegistry>,
     notices: Arc<ReplayNoticePorts>,
+    engine: Arc<ReplayEngine>,
+    settings: Arc<ReplaySettings>,
     ports: ReplayLaunchPorts,
     flights: SetupFlights,
     shutdown: Shutdown,
@@ -115,12 +138,14 @@ impl ScriptedSetupSeam {
         script["bottleSettings"] = config["bottleSettings"].clone();
         ScriptedSetupSeam {
             inner: Arc::new(Inner {
-                scripted: inputs.scripted.clone(),
                 script,
                 runners: inputs.runners.clone(),
                 notices: inputs.notices.clone(),
+                engine: inputs.engine.clone(),
+                settings: inputs.settings.clone(),
                 ports: ReplayLaunchPorts {
                     home: inputs.home.path().to_path_buf(),
+                    scripted: inputs.scripted.clone(),
                 },
                 flights: SetupFlights::new(),
                 shutdown: Shutdown::new(),
@@ -153,7 +178,9 @@ impl DrmSeam for ScriptedSetupSeam {
     fn prepare(&self, args: DrmSetupArgs) -> BoxFuture<DrmPrepared> {
         let text = |p: &std::path::Path| json!(p.to_string_lossy());
         let inner = self.inner.clone();
-        locked(&inner.seen).push(json!({
+        // What the TypeScript recorded of its `drmLaunchSetup` call: the setup's input, which only a launch the preflight let
+        // through reached.
+        let setup_call = json!({
             "appId": args.app_id,
             "appFolder": text(&args.app_folder),
             "bottleName": args.bottle_name,
@@ -163,17 +190,25 @@ impl DrmSeam for ScriptedSetupSeam {
             "drmWrapper": args.drm_wrapper.map_or("none", Wrapper::as_str),
             "cegMarkers": args.ceg_markers,
             "drmExe": text(&args.drm_exe),
-        }));
-        // The preflight's recorded calls are the seam's, and not held to yet.
-        for channel in DRM_SEAM_CHANNELS {
-            inner.scripted.take_internal(channel);
-        }
-        inner.scripted.take_internal("steambridge_other_session");
+        });
         Box::pin(async move {
+            let notices = &*inner.notices;
+            // The preflight: every refusal sent its notice; the terminal `done` is sent here, once.
+            let preflight = PreflightPorts {
+                engine: &*inner.engine,
+                notices,
+                settings: &*inner.settings,
+                runners: &inner.runners,
+            };
+            if run_preflight(&preflight, &args).await == PreflightOutcome::Refused {
+                send_launch_done(notices, &args.app_id);
+                return DrmPrepared::NotStarted;
+            }
+            locked(&inner.seen).push(setup_call);
             let steps = ScriptedSteps::new(&inner.script);
             let ctx = DrmSetupCtx {
                 steps: &steps,
-                notices: &*inner.notices,
+                notices,
                 runners: &inner.runners,
                 flights: &inner.flights,
                 shutdown: &inner.shutdown,
@@ -182,9 +217,14 @@ impl DrmSeam for ScriptedSetupSeam {
                 DrmSetupResult::Ready(ready) => {
                     match prepare_drm_launch(&inner.ports, &ready, &args).await {
                         Ok(ready) => DrmPrepared::Ready(Box::new(ready)),
-                        Err(_) => DrmPrepared::NotStarted,
+                        Err(stop) => {
+                            report_stop(notices, &args.app_id, &stop);
+                            send_launch_done(notices, &args.app_id);
+                            DrmPrepared::NotStarted
+                        }
                     }
                 }
+                // A failure sent its own notice and, when progress went out, its one `done`.
                 _ => DrmPrepared::NotStarted,
             }
         })
@@ -378,4 +418,224 @@ fn every_drm_launch_case_replays_through_the_rust_head() {
     );
     assert!(manifest.floor <= DRM_LAUNCH_FLOOR);
     report("drm_launch", all.len(), DRM_LAUNCH_FLOOR);
+}
+
+/// The recorded `done` statuses of a step.
+fn done_count(step: &Step) -> usize {
+    step.emits()
+        .iter()
+        .filter(|frame| {
+            frame["channel"] == json!("gameStatusUpdate")
+                && frame["args"][0]["status"] == json!("done")
+        })
+        .count()
+}
+
+/// Every pre-launch refusal sends the terminal `done` exactly once and a launch that started sends none; a setup failure
+/// sends its own notice and no second `done` (its progress was never sent). No DRM case marks the bridge failed (D-12).
+#[test]
+fn every_refusal_sends_done_exactly_once_and_nothing_marks_the_bridge_failed() {
+    let mut checked = 0;
+    for case in cases() {
+        let step = case.steps().remove(0);
+        let started = step.result()["answer"].as_bool() == Some(true);
+        let setup_failure = case.id.contains("--setup-fails-");
+        let want = usize::from(!started && !setup_failure);
+        assert_eq!(
+            done_count(&step),
+            want,
+            "{}: the recorded `done` count",
+            case.id
+        );
+        assert!(
+            step.rust()
+                .iter()
+                .all(|e| e["channel"] != json!("steamlib_bridge_failed")),
+            "{}: a DRM refusal never marks the bridge failed",
+            case.id
+        );
+        // The replay holds the same count: its frames are compared with the recording's by `finish`.
+        let replayed = replay(&case);
+        assert!(
+            replayed.problems.is_empty(),
+            "{}: {:?}",
+            case.id,
+            replayed.problems
+        );
+        assert_eq!(replayed.outcome.started(), started, "{}", case.id);
+        if !started {
+            assert!(
+                replayed.launched.is_empty(),
+                "{}: the op was never reached",
+                case.id
+            );
+        }
+        checked += 1;
+    }
+    assert!(checked >= DRM_LAUNCH_FLOOR);
+}
+
+/// An unreadable other-session reading is not a block: only a positive `playing` is.
+#[test]
+fn only_a_positive_other_session_reading_blocks_the_launch() {
+    let all = cases();
+    let playing = all
+        .iter()
+        .find(|c| c.id == "drm_launch--other-session-playing")
+        .expect("recorded");
+    let unknown = all
+        .iter()
+        .find(|c| c.id == "drm_launch--other-session-unknown-still-plays")
+        .expect("recorded");
+    let blocked = replay(playing);
+    assert!(blocked.problems.is_empty(), "{:?}", blocked.problems);
+    assert_eq!(blocked.outcome, HeadOutcome::NotStarted);
+    let frame = playing.steps().remove(0).emits();
+    assert_eq!(
+        frame[0]["args"][0]["reason"],
+        json!("other-session-playing")
+    );
+    assert_eq!(frame[0]["args"][0]["fallbackAvailable"], json!(false));
+    let open = replay(unknown);
+    assert!(open.problems.is_empty(), "{:?}", open.problems);
+    assert!(open.outcome.started());
+}
+
+// ---------------------------------------------------------------------------------------------
+// The refusals no recording can hold
+// ---------------------------------------------------------------------------------------------
+
+/// Ports over a real directory with nothing scripted: the dylib is there, no other session plays.
+struct PlainPorts {
+    home: PathBuf,
+    other_session: bool,
+}
+
+impl DrmLaunchPorts for PlainPorts {
+    fn user_home(&self) -> PathBuf {
+        self.home.clone()
+    }
+    fn file_exists(&self, _path: &std::path::Path) -> bool {
+        true
+    }
+    fn now_ms(&self) -> u64 {
+        BASE_MS
+    }
+    fn other_session_playing(&self, _app_id: &str) -> BoxFuture<bool> {
+        let playing = self.other_session;
+        Box::pin(async move { playing })
+    }
+}
+
+/// The tracer's ready value, built by the Rust setup over the recorded script, and the args the head handed the seam, with
+/// `app_folder` and `exe_path` of the caller's choosing.
+fn ready_and_args(
+    app_folder: PathBuf,
+    exe_path: PathBuf,
+) -> (
+    gamelib_steambridge::drm::setup::DrmLaunchReady,
+    DrmSetupArgs,
+) {
+    let all = cases();
+    let tracer = all.iter().find(|c| c.id == TRACER).expect("recorded");
+    let config = tracer.seed_config().cloned().unwrap_or(Value::Null);
+    let mut script = config["setupScript"].clone();
+    script["bottleSettings"] = config["bottleSettings"].clone();
+    let args = DrmSetupArgs {
+        app_id: "206060".to_string(),
+        app_folder,
+        bottle_name: "GameLibSteamBridge-206060".to_string(),
+        exe_path,
+        install_root: PathBuf::from("/g"),
+        installdir: "g".to_string(),
+        drm_wrapper: Some(Wrapper::Steamstub),
+        ceg_markers: Vec::new(),
+        drm_exe: PathBuf::from("/g/game.exe"),
+        offline: false,
+    };
+    let steps = ScriptedSteps::new(&script);
+    let notices = common::drm_setup::RecordingNotices::default();
+    let runners = RunnerRegistry::new();
+    let flights = SetupFlights::new();
+    let shutdown = Shutdown::new();
+    let ctx = DrmSetupCtx {
+        steps: &steps,
+        notices: &notices,
+        runners: &runners,
+        flights: &flights,
+        shutdown: &shutdown,
+    };
+    match block_on(run_setup(&ctx, &setup_args_of(&args))) {
+        DrmSetupResult::Ready(ready) => (*ready, args),
+        other => panic!("the recorded setup is ready: {other:?}"),
+    }
+}
+
+/// A trace root that is a file, not a directory, stops the launch at `bottle-stage` with a fixed word (never an OS message
+/// or a path): the TypeScript's cause was `String(error)`.
+#[test]
+fn a_trace_root_that_is_not_a_directory_stops_the_launch_at_bottle_stage() {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    let app_folder = dir.path().join("GameLib");
+    std::fs::create_dir_all(app_folder.join("steam-bridge/drm")).expect("the drm dir");
+    std::fs::write(app_folder.join("steam-bridge/drm/trace"), "a file").expect("a file");
+    let (ready, args) = ready_and_args(app_folder, dir.path().join("g.exe"));
+    let ports = PlainPorts {
+        home: dir.path().to_path_buf(),
+        other_session: false,
+    };
+    let stop = block_on(prepare_drm_launch(&ports, &ready, &args))
+        .err()
+        .expect("the launch stops");
+    let DrmLaunchStop::Failed(error) = stop else {
+        panic!("a step failed, not the other-session guard");
+    };
+    assert_eq!(error.step, DrmStep::BottleStage);
+    assert!(
+        !error.cause.contains(dir.path().to_str().expect("utf-8")),
+        "the cause names no path: {}",
+        error.cause
+    );
+}
+
+/// An exe outside the bottle's `drive_c` has no `C:\` path: `bottle-stage`, as the TypeScript's `drmBottleWinPath` refused.
+#[test]
+fn an_exe_outside_the_bottle_stops_the_launch_at_bottle_stage() {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    let app_folder = dir.path().join("GameLib");
+    let (ready, args) = ready_and_args(app_folder, dir.path().join("elsewhere/g.exe"));
+    let ports = PlainPorts {
+        home: dir.path().to_path_buf(),
+        other_session: false,
+    };
+    let stop = block_on(prepare_drm_launch(&ports, &ready, &args))
+        .err()
+        .expect("the launch stops");
+    assert_eq!(
+        stop,
+        DrmLaunchStop::Failed(drm_step_error(
+            DrmStep::BottleStage,
+            "game exe is not under the bottle's drive_c"
+        ))
+    );
+}
+
+/// A positive other-session reading stops the launch before anything is read or made on disk.
+#[test]
+fn the_other_session_guard_runs_before_the_trace_file_is_made() {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    let app_folder = dir.path().join("GameLib");
+    let (ready, args) = ready_and_args(app_folder.clone(), dir.path().join("g.exe"));
+    let ports = PlainPorts {
+        home: dir.path().to_path_buf(),
+        other_session: true,
+    };
+    let stop = block_on(prepare_drm_launch(&ports, &ready, &args))
+        .err()
+        .expect("the launch stops");
+    assert_eq!(stop, DrmLaunchStop::OtherSession);
+    assert!(
+        !app_folder.join("steam-bridge/drm/trace").exists(),
+        "no trace root was made for a launch that did not go on"
+    );
 }

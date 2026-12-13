@@ -745,6 +745,20 @@ impl EnginePorts for ProdEnginePorts {
                 .map(|_| ())
         })
     }
+
+    fn reconcile_marker(&self, bottle: &str) -> BoxFuture<Result<Value, String>> {
+        let ctx = (self.engine)();
+        let request = json!({ "bottleName": bottle });
+        Box::pin(engine_op(ctx, "engine_bottle_reconcile_marker", request))
+    }
+
+    fn preflight_crossover(&self, request: Value) -> BoxFuture<Result<Value, String>> {
+        Box::pin(engine_op(
+            (self.engine)(),
+            "engine_preflight_crossover",
+            request,
+        ))
+    }
 }
 
 /// [`SettingsSource`] over the engine context: the global config the Rust launch path already reads

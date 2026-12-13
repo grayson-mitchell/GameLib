@@ -587,6 +587,21 @@ impl EnginePorts for ReplayEngine {
         self.ctx.registry.clear_engine_selection_quiet(None, app_id);
         Box::pin(async move { reply.map(|_| ()) })
     }
+
+    fn reconcile_marker(&self, bottle: &str) -> BoxFuture<Result<Value, String>> {
+        let reply = self.scripted.take(
+            "engine_bottle_reconcile_marker",
+            vec![json!({ "bottleName": bottle })],
+        );
+        Box::pin(async move { reply })
+    }
+
+    fn preflight_crossover(&self, request: Value) -> BoxFuture<Result<Value, String>> {
+        let reply = self
+            .scripted
+            .take("engine_preflight_crossover", vec![request]);
+        Box::pin(async move { reply })
+    }
 }
 
 /// A [`SettingsSource`] over the recorded global settings and CrossOver wine, and the production registry and fallback

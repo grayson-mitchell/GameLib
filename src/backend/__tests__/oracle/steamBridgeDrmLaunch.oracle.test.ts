@@ -70,7 +70,7 @@ const MODE = steamBridgeGoldenMode()
  * The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The recorded count is the
  * floor.
  */
-const DRM_LAUNCH_FLOOR = 1
+const DRM_LAUNCH_FLOOR = 17
 
 const OTHER_SESSION_SWITCH = 'GAMELIB_STEAM_OTHER_SESSION_CHECK'
 
@@ -89,6 +89,8 @@ interface DrmLaunchCase {
   /** The setup the `drmLaunchSetup` call answers. Default: a ready setup with every default spelled out. */
   setup?: DrmLaunchScript
   bottle?: HeadBottleOptions
+  /** Files under the fake HOME outside the game's folder (path relative to `<HOME>`, content). */
+  extraFiles?: Record<string, string>
   /** Leave Mac Steam's `steamclient.dylib` out of the fake HOME. */
   noDylib?: boolean
   /** Rust channel replies, by name: a value, or a function of the request args (it may throw). Win over the defaults. */
@@ -99,6 +101,9 @@ const ID = (name: string): string => `drm_launch--${name}`
 
 /** An exe whose text carries a SteamStub `.bind` section and no CEG marker: the DRM-mode arm. */
 const BIND_EXE = 'MZ launch fixture exe .bind\n'
+
+/** The app's own bridge bottle, under the fake HOME. */
+const BOTTLE_REL = `Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-${HEAD_APP}`
 
 const CROSSOVER_SELECTION = {
   kind: 'crossover',
@@ -118,12 +123,163 @@ const HEALTHY_PREFLIGHT = {
 /** The op's answer for a game that started: a DRM launch has no helper of GameLib's, so the member is absent. */
 const LAUNCH_STARTED = { started: true, generation: 1 }
 
+/** A setup whose one sub-step fails with `step` and `cause` (no progress frame: nothing was fetched or cloned first). */
+const failing = (
+  part: 'component' | 'valve' | 'stage',
+  step: string,
+  cause: string
+): DrmLaunchScript => ({
+  setup: setupScriptWithDefaults({ [part]: { error: { step, cause } } }),
+  answer: { status: 'error', step, cause }
+})
+
+/** The pre-flight CrossOver answers when it is not healthy. */
+const NOT_HEALTHY = (kind: string) => () => ({
+  engine_preflight_crossover: { kind }
+})
+
+/** The bottle prepare's refusal for `reason`. */
+const SWITCH_REFUSED = (reason: string) => () => ({
+  engine_bottle_prepare: {
+    ok: false,
+    reason,
+    detail: `scripted: ${reason}`
+  }
+})
+
 const CASES: DrmLaunchCase[] = [
   // ---- the tracer: one DRM-mode Play from the head's DRM arm to the launch op's payload ----
   {
     id: ID('grim-dawn-shape-plays'),
     tag: 'drm-mode-launch',
     bottle: { exe: BIND_EXE }
+  },
+  // ---- the preflight's refusals: each sends the terminal `done` once ----
+  {
+    // Offline, the bottle was set up by the built-in engine (a non-CrossOver marker and its DXVK-macOS) whose pin is not on
+    // disk: returning it to CrossOver would need a download. The override is `crossover` here, so a missing CrossOver alone
+    // never refuses.
+    id: ID('offline-restore-needs-an-absent-pin-refused'),
+    tag: 'none',
+    bottle: { exe: BIND_EXE },
+    script: { offline: true },
+    extraFiles: {
+      [`${BOTTLE_REL}/.gamelib-engine.json`]: `${JSON.stringify({
+        kind: 'pinned',
+        id: 'wine-staging-fixture',
+        wineserverBin: '/fixed/staging/bin/wineserver',
+        version: 1
+      })}\n`,
+      [`${BOTTLE_REL}/current_dxvk-macOS`]: '2.5.3\n'
+    },
+    rust: () => ({ engine_is_crossover_missing: false })
+  },
+  {
+    // Offline, but the bottle is on CrossOver already: nothing to download, so the launch goes on.
+    id: ID('offline-on-crossover-plays'),
+    tag: 'none',
+    bottle: { exe: BIND_EXE },
+    script: { offline: true },
+    rust: () => ({ engine_is_crossover_missing: false })
+  },
+  {
+    id: ID('crossover-expired-needs-crossover'),
+    tag: 'none',
+    bottle: { exe: BIND_EXE },
+    rust: NOT_HEALTHY('expired')
+  },
+  {
+    id: ID('crossover-missing-needs-crossover'),
+    tag: 'none',
+    bottle: { exe: BIND_EXE },
+    rust: NOT_HEALTHY('missing')
+  },
+  {
+    id: ID('switch-refused-marker-newer'),
+    tag: 'none',
+    bottle: { exe: BIND_EXE },
+    rust: SWITCH_REFUSED('marker-newer')
+  },
+  {
+    id: ID('switch-refused-shared-bottle'),
+    tag: 'none',
+    bottle: { exe: BIND_EXE },
+    rust: SWITCH_REFUSED('shared-bottle')
+  },
+  {
+    id: ID('switch-refused-dxvk-failed'),
+    tag: 'none',
+    bottle: { exe: BIND_EXE },
+    rust: SWITCH_REFUSED('dxvk-failed')
+  },
+  {
+    id: ID('switch-refused-other-reason'),
+    tag: 'none',
+    bottle: { exe: BIND_EXE },
+    rust: SWITCH_REFUSED('game-running')
+  },
+  // ---- the setup's failures: its own notice, no failed mark, no second `done` ----
+  {
+    id: ID('setup-fails-mac-steam-not-running'),
+    tag: 'none',
+    bottle: { exe: BIND_EXE },
+    setup: {
+      setup: setupScriptWithDefaults({ steam: false }),
+      answer: {
+        status: 'error',
+        step: 'steam-not-running',
+        cause: 'Mac Steam is not running'
+      }
+    }
+  },
+  {
+    id: ID('setup-fails-component-missing'),
+    tag: 'none',
+    bottle: { exe: BIND_EXE },
+    setup: failing('component', 'component-missing', 'scripted: no component')
+  },
+  {
+    id: ID('setup-fails-valve-fetch'),
+    tag: 'none',
+    bottle: { exe: BIND_EXE },
+    setup: failing('valve', 'valve-fetch', 'scripted: no Valve client')
+  },
+  {
+    id: ID('setup-fails-bottle-stage'),
+    tag: 'none',
+    bottle: { exe: BIND_EXE },
+    setup: failing('stage', 'bottle-stage', 'scripted: the stage failed')
+  },
+  // ---- the launch preparation's refusals ----
+  {
+    id: ID('other-session-playing'),
+    tag: 'none',
+    bottle: { exe: BIND_EXE },
+    rust: () => ({
+      steambridge_other_session: { kind: 'playing', otherAppId: 440 }
+    })
+  },
+  {
+    // An unreadable reading is not a block: only a positive `playing` is.
+    id: ID('other-session-unknown-still-plays'),
+    tag: 'none',
+    bottle: { exe: BIND_EXE },
+    rust: () => ({
+      steambridge_other_session: { kind: 'unknown', reason: 'signed-out' }
+    })
+  },
+  {
+    id: ID('mac-steam-dylib-missing'),
+    tag: 'none',
+    bottle: { exe: BIND_EXE },
+    noDylib: true
+  },
+  {
+    // The anchor refuses a CrossOver build that is not a build.
+    id: ID('invalid-anchor-fields'),
+    tag: 'none',
+    bottle: { exe: BIND_EXE },
+    setup: { setup: setupScriptWithDefaults({ crossover: { build: 'bad' } }) }
   }
 ]
 
@@ -227,6 +383,7 @@ async function runCase(
     const appId = def.script?.appId ?? HEAD_APP
     const seeded = seedHeadBottle(p, appId, def.bottle)
     const dylibSeed = def.noDylib ? {} : seedMacSteamDylib(p)
+    const extraSeed = seedProfileFiles(p, def.extraFiles ?? {})
     // The user's own `off` keeps the overlay (97.2's) out of every case.
     const overlaySeed = seedOverlayOverride(p, appId, 'off')
     const exePath = headExePath(p, appId)
@@ -267,7 +424,7 @@ async function runCase(
       logs: logs.take()
     }
     return {
-      seed: { ...seeded.seed, ...dylibSeed, ...overlaySeed },
+      seed: { ...seeded.seed, ...dylibSeed, ...extraSeed, ...overlaySeed },
       config: {
         setupScript: setup.setup,
         bottleSettings: ready?.bottleSettings ?? null,

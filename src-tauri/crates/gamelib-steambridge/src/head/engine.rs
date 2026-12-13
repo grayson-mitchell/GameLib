@@ -264,7 +264,7 @@ fn decision_from(reply: &Value) -> Result<Decision, String> {
 }
 
 /// The bottle prepare's answer (`PrepareOutcome`).
-enum Prepared {
+pub(crate) enum Prepared {
     Ok { changed: bool },
     Refused { reason: String, detail: String },
 }
@@ -290,7 +290,7 @@ const NO_RESTORE_SOURCE: &str = "no DXVK source to restore";
 /// restore to CrossOver whose DXVK source is the pinned engine answers `dxvk-failed` ("no DXVK source to restore")
 /// before it stops, installs or writes anything, so the bottle and its marker are exactly as they were; the pin is
 /// made available and the call is made once more. A refusal stands otherwise.
-async fn prepare_bottle(
+pub(crate) async fn prepare_bottle(
     engine: &dyn EnginePorts,
     request: &Value,
     selection: &EngineSelection,
@@ -338,7 +338,7 @@ fn refuse(
 }
 
 /// The "could not download the built-in engine" copy (`gamelib:steam.engine.downloadFailed`).
-fn download_failed_text(notices: &dyn NoticePorts, reason: &str) -> String {
+pub(crate) fn download_failed_text(notices: &dyn NoticePorts, reason: &str) -> String {
     let mut params = Map::new();
     params.insert("reason".to_string(), Value::String(reason.to_string()));
     notices.copy(
