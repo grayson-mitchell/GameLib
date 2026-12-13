@@ -3,7 +3,7 @@ phase: "97"
 slug: "steam-bridge-drm-mode-overlay-and-known-fixes"
 # status lifecycle: draft (seeded by plan-phase) → validated (set by validate-phase §6)
 # audit-milestone §5.5 distinguishes NOT-VALIDATED (draft) from PARTIAL (validated + nyquist_compliant: false) (#2117)
-status: draft
+status: validated
 nyquist_compliant: true
 wave_0_complete: true
 created: "2026-12-13"
@@ -127,3 +127,11 @@ All 97 behaviors have automated verification. The manual and live items belong t
 - [x] `nyquist_compliant: true` set in frontmatter
 
 **Approval:** 97-11 closed sub-phase 97 on 2026-12-13; `status` stays `draft` for `/gsd-validate-phase` to set.
+
+## Validation Audit 2026-12-13
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 0 |
