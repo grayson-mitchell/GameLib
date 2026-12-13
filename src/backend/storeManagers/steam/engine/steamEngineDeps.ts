@@ -21,8 +21,8 @@ import {
 import type { BridgeBottleDeps } from '../bridgeBottle'
 import { steamWineToolsBottle } from '../bridgeWineTools'
 import { readBridgeVerdict } from '../bridge/bridgeVerdict'
-import { liveLaunchPhase } from '../bridge/livePhase'
-import type { LivePhaseDeps } from '../bridge/livePhase'
+import { steambridgeSessionPhase } from '../session/bridgeShims'
+import { parseSessionPhaseReply } from '../session/bridgeReplies'
 import type { SteamStoresDeps } from '../library/installRoot'
 import { readStoredTitleConfig } from '../titleSettings'
 
@@ -48,17 +48,22 @@ export function readSteamEngineOverride(
  * set, and a game that may be running must get exactly that (96.2 WR-02, fail closed).
  */
 async function guardedMonitorPhase(
-  services: LivePhaseDeps,
+  services: RustInvokeDeps,
   appId: string
 ): Promise<MonitorPhase | null> {
-  const phase = await liveLaunchPhase(services, appId)
+  // 97.1-12 (D-15): the caller holds Steam appIds only (every caller passes a `SteamGameHandle`'s), so `livePhase.ts`'s
+  // non-Steam guard has no case here and Rust is asked directly.
+  const phase = await steambridgeSessionPhase(services, { appId }).then(
+    parseSessionPhaseReply,
+    parseSessionPhaseReply
+  )
   return phase === 'unknown' ? 'running' : phase
 }
 
 /**
  * The facts the Rust engine decision takes as values (87-54, D-03): what the TS decision's deps held as callbacks.
  * `override` is the title's stored override unvalidated (Rust parses the closed grammar), `monitorPhase` the live launch
- * phase for the title now (`liveLaunchPhase`: a bottled-Steam monitor's, else the Rust bridged session's), and `hintWineBins` the persisted wine binaries the CrossOver lookup starts from.
+ * phase for the title now (`steambridge_session_phase`: the Rust session registry's), and `hintWineBins` the persisted wine binaries the CrossOver lookup starts from.
  * The field names are the request's, so a caller spreads them next to its own `key` and `bottleName`.
  */
 export interface SteamEngineFacts {
@@ -93,7 +98,7 @@ export function steamWineBinHints(services: {
 
 /**
  * The facts the Rust engine switch takes as values (87-42): what the TS switch's deps held as callbacks.
- * `monitorPhase` (the live launch phase, `liveLaunchPhase`) and `ownBottle` are read now, `crossoverSettings` only when the switch is to CrossOver (the one
+ * `monitorPhase` (the live launch phase, `steambridge_session_phase`) and `ownBottle` are read now, `crossoverSettings` only when the switch is to CrossOver (the one
  * case that runs a restore through it; it reads the registered selection, which the caller has set for `appId`), and
  * `fallbackSettings` is the global game settings the DXVK step builds over.
  */

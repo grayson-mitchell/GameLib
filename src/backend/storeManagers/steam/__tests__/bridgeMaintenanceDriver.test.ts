@@ -9,6 +9,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { RequestRustInvoke } from 'backend/host'
+import * as logger from 'backend/logger'
 import { initHeadless } from 'backend/logger'
 import { createTestAppPaths } from 'backend/testUtils/testAppPaths'
 import { createTestGlobalConfig } from 'backend/testUtils/testConfig'
@@ -43,8 +44,8 @@ type Answer = unknown
 
 interface HarnessOptions {
   otherGames?: GameInfo[]
-  /** Replaces the DRM tail's download; the default resolves. */
-  prefetch?: (args: unknown) => Promise<void>
+  /** Replaces the prefetch op's answer (`steambridge_drm_prefetch`, 97.1-12); the default answers `{ status: 'ok' }`. */
+  prefetch?: (args: unknown) => Promise<unknown>
   /** A registered DRM runner's bin dir. */
   drmRunnerBinDir?: string
   /** The phase the Rust bridged session answers (`steambridge_session_phase`); the default is no session. */
@@ -78,8 +79,15 @@ function makeHarness(
   const prefetches: unknown[] = []
   const phaseAsks: unknown[][] = []
   const requestRustInvoke = ((channel: string, args: unknown[]) => {
-    // 96.2-18: the running check asks Rust for the bridged session's phase (`liveLaunchPhase`). It is answered here and kept
-    // out of `calls` and `events`, which hold the op channels the cases pin; `phaseAsks` records it.
+    // 97.1-12 (D-15): the DRM tail asks Rust's prefetch op. It is answered here and kept out of `calls`; the tail is one
+    // `'tail'` event in `events` and its args in `prefetches`.
+    if (channel === 'steambridge_drm_prefetch') {
+      events.push('tail')
+      prefetches.push(args[0])
+      return options.prefetch?.(args[0]) ?? Promise.resolve({ status: 'ok' })
+    }
+    // 96.2-18: the running check asks Rust for the bridged session's phase (`steambridge_session_phase`). It is answered here
+    // and kept out of `calls` and `events`, which hold the op channels the cases pin; `phaseAsks` records it.
     if (channel === 'steambridge_session_phase') {
       phaseAsks.push(args)
       if (options.sessionPhaseRejects) {
@@ -122,16 +130,7 @@ function makeHarness(
     requestRustInvoke,
     sendFrontendMessage: ((name: string, payload: unknown) => {
       sent.push([name, payload])
-    }) as ManagerDeps['sendFrontendMessage'],
-    steamProcesses: {
-      drm: {
-        prefetchDrmDownloads: (args: unknown) => {
-          events.push('tail')
-          prefetches.push(args)
-          return options.prefetch?.(args) ?? Promise.resolve()
-        }
-      }
-    } as unknown as ManagerDeps['steamProcesses']
+    }) as ManagerDeps['sendFrontendMessage']
   })
   if (options.drmRunnerBinDir !== undefined) {
     const binDir = options.drmRunnerBinDir
@@ -797,9 +796,8 @@ describe('bridgeMaintenanceDriver.driveBridgeUpdate', () => {
     expect(h.deps.aborts.has(APP_ID)).toBe(false)
   })
 
-  it('a SteamStub drmPrefetch runs the tail between the op and the finish', async () => {
+  it('a SteamStub drmPrefetch runs the prefetch op once between the op and the finish', async () => {
     h = makeHarness(updateOk(STEAMSTUB))
-    ;(h.deps.paths as unknown as { appFolder: string }).appFolder = '/app'
 
     const result = await driveBridgeUpdate(h.game, USER, engineOf().collab)
 
@@ -810,13 +808,37 @@ describe('bridgeMaintenanceDriver.driveBridgeUpdate', () => {
       'steambridge_install_finish'
     ])
     expect(h.prefetches).toEqual([
-      {
-        appId: APP_ID,
-        appFolder: '/app',
-        drmWrapper: 'steamstub',
-        cegMarkers: ['.bind']
-      }
+      { appId: APP_ID, drmWrapper: 'steamstub', cegMarkers: ['.bind'] }
     ])
+  })
+
+  it('a prefetch that answers error is one warning and the update still sends the finish and answers its result', async () => {
+    const warn = jest
+      .spyOn(logger, 'logWarning')
+      .mockImplementation(() => undefined)
+    try {
+      h = makeHarness(updateOk(STEAMSTUB), {
+        prefetch: () =>
+          Promise.resolve({
+            status: 'error',
+            step: 'component',
+            cause: 'cdn down'
+          })
+      })
+
+      await expect(
+        driveBridgeUpdate(h.game, USER, engineOf().collab)
+      ).resolves.toEqual(DONE)
+      expect(h.events).toEqual([
+        'steambridge_update',
+        'tail',
+        'steambridge_install_finish'
+      ])
+      expect(warn).toHaveBeenCalledTimes(1)
+      expect(JSON.stringify(warn.mock.calls[0])).toContain('component')
+    } finally {
+      warn.mockRestore()
+    }
   })
 
   it('a throwing tail still sends the finish and answers the update result', async () => {
@@ -1255,18 +1277,12 @@ describe('bridgeMaintenanceDriver.driveBridgeVerify', () => {
     'a drmPrefetch answer runs the tail before the %s outcome is mapped',
     async (_outcome, reply) => {
       h = makeHarness({ steambridge_verify: reply })
-      ;(h.deps.paths as unknown as { appFolder: string }).appFolder = '/app'
 
       await driveBridgeVerify(h.game, engineOf().collab).catch(() => undefined)
 
       expect(h.events).toEqual(['steambridge_verify', 'tail'])
       expect(h.prefetches).toEqual([
-        {
-          appId: APP_ID,
-          appFolder: '/app',
-          drmWrapper: 'steamstub',
-          cegMarkers: ['.bind']
-        }
+        { appId: APP_ID, drmWrapper: 'steamstub', cegMarkers: ['.bind'] }
       ])
     }
   )

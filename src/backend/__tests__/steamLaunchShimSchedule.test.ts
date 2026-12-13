@@ -411,21 +411,9 @@ const SCHEDULE: readonly ScheduleRow[] = [
       deletedBy: 97
     })
   ),
-  // 95.2-13 (D-03): the DRM download of a bridge install and update; Rust answers drmPrefetch (the detect and the mode
-  // write are Rust's) and the install and maintenance drivers run only the download. Its DRM prefetch call moved out of
-  // gameLaunch.ts (90.2-16), so `from` names that origin.
-  {
-    shape: 'relocated',
-    name: 'runBridgeDrmPrefetch',
-    file: `${BRIDGE_DIR}/drm/drmModeLaunch.ts`,
-    from: `${STEAM_DIR}/gameLaunch.ts`,
-    why: "the one prefetchDrmDownloads call of a bridge install's DRM tail, run from the drmPrefetch answer Rust's install returns (and, since 95.3-14, the update's and the verify's); the detect and the mode write are Rust's, so this is the whole TS half",
-    usedBy: [
-      `${STEAM_DIR}/bridgeInstallDriver.ts`,
-      `${STEAM_DIR}/bridgeMaintenanceDriver.ts`
-    ],
-    deletedBy: 97
-  },
+  // 97.1-12 (D-03, D-15): the DRM prefetch's TS half and its row are gone. The importer pass (raw, comments intact) found
+  // only the two 98 drivers, which now call the `steambridge_drm_prefetch` op through `steambridgeDrmPrefetch`
+  // (`steamServicesShimSchedule.test.ts`).
   // H6 (90.2-16): gameLaunchOverlay.ts, moved whole to bridge/overlay/launchOverlay.ts; the bridge overlay ports in 97.
   ...(
     [
@@ -854,18 +842,15 @@ const SCHEDULE: readonly ScheduleRow[] = [
     deletedBy: 97.3
   },
   // 96.2-18 (Pitfall 8): the one awaited answer to "which phase is this app's launch in", covering both monitors (the TS
-  // bottled-Steam one until 96.3, Rust's bridged session). New code; its callers are the engine facts of the 97 head, the
-  // maintenance driver's running check and the handed route's single-flight guard. The engine facts are its latest caller (97).
+  // bottled-Steam one until 96.3, Rust's bridged session). New code; its callers were the engine facts of the 97 head, the
+  // maintenance driver's running check and the handed route's single-flight guard. 97.1-12 (D-15) took the first two to
+  // `steambridgeSessionPhase` directly (both hold Steam appIds only), so the handed route's guard is its one caller left (97).
   {
     shape: 'residue',
     name: 'liveLaunchPhase',
     file: `${BRIDGE_DIR}/livePhase.ts`,
-    why: "answers a live bottled-Steam monitor's phase, else Rust's session phase, so no TS reader sees null for a live bridged session (Pitfall 8); the engine facts, the maintenance driver and the handed route's single-flight guard await it",
-    usedBy: [
-      `${STEAM_DIR}/bridgeMaintenanceDriver.ts`,
-      `${STEAM_DIR}/engine/steamEngineDeps.ts`,
-      `${BRIDGE_DIR}/bridgeLaunchRoute.ts`
-    ],
+    why: "answers a live bottled-Steam monitor's phase, else Rust's session phase, so no TS reader sees null for a live bridged session (Pitfall 8); the handed route's single-flight guard awaits it",
+    usedBy: [`${BRIDGE_DIR}/bridgeLaunchRoute.ts`],
     deletedBy: 97
   },
   // 96.3-18 (D-03, D-06): the two log helpers `bottleLaunchSignals.ts` keeps after 96.3-16 deleted the bottled launch and monitor

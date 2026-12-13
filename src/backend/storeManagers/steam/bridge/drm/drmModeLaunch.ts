@@ -1,9 +1,9 @@
 /**
- * The steamclient-layer DRM mode launch and the DRM prefetch at install and update (H6, 90.2-16), moved unchanged out of
- * `gameLaunch.ts`, which 90.2 deletes (D-08). `gameLaunch.ts` lifted them out of SteamGame in 62-07 (D-06 mechanical
- * lift: this -> steamGame). Phase 97 deletes this file when the bridge DRM mode ports.
+ * The steamclient-layer DRM mode launch (H6, 90.2-16), moved unchanged out of `gameLaunch.ts`, which 90.2 deletes (D-08).
+ * `gameLaunch.ts` lifted it out of SteamGame in 62-07 (D-06 mechanical lift: this -> steamGame). The install-time DRM
+ * prefetch left in 97.1-12 (D-15): it is the Rust op `steambridge_drm_prefetch`. The 97.3 cutover deletes this file when the
+ * bridge DRM mode ports.
  */
-import { createRustRunTool } from '../../engine/rustRunTool'
 import { existsSync } from 'graceful-fs'
 import { join } from 'node:path'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
@@ -27,35 +27,6 @@ import {
   overlayProbeArg,
   resolveLaunchOverlay
 } from '../overlay/launchOverlay'
-
-/**
- * The DRM download of a bridge install and of a bridge update (95.2-13, D-03): the one `prefetchDrmDownloads` call. The
- * detect (the wrapper and the CEG markers) and the mode write moved to Rust (95.2 install, 95.3 update and verify), which
- * answers `drmPrefetch`; the install driver and the maintenance driver call this with it, so TS runs only the download.
- * Deleted with this file in 97.
- */
-export async function runBridgeDrmPrefetch(
-  steamGame: SteamGameHandle,
-  prefetch: { drmWrapper: 'steamstub'; cegMarkers: string[] }
-): Promise<void> {
-  await steamGame.deps.steamProcesses.drm.prefetchDrmDownloads(
-    {
-      appId: steamGame.appId,
-      appFolder: steamGame.deps.paths.appFolder,
-      drmWrapper: prefetch.drmWrapper,
-      cegMarkers: prefetch.cegMarkers
-    },
-    {
-      runTool: createRustRunTool(steamGame.deps),
-      runner: steamGame.deps.runner,
-      sendFrontendMessage: steamGame.deps.sendFrontendMessage,
-      appRuntime: steamGame.deps.appRuntime,
-      requestRustInvoke: steamGame.deps.requestRustInvoke,
-      paths: steamGame.deps.paths,
-      bridgeRuntime: steamGame.deps.bridgeRuntime
-    }
-  )
-}
 
 /**
  * Reads the launch exe's CEG markers through the path-based scanner (Rust

@@ -1047,17 +1047,28 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'steambridgeSessionPhase',
     file: `${SESSION_DIR}/bridgeShims.ts`,
     channel: 'RUST_STEAMBRIDGE_SESSION_PHASE',
-    why: "asks Rust which phase one app's bridged session is in (the registry is the one record, Pitfall 8); the TS readers of the launch phase await it through liveLaunchPhase (bridge/livePhase.ts) from 96.2-18 on, and the engine facts of the 97 head (engine/steamEngineDeps.ts) are its latest caller",
-    usedBy: [`${STEAM_DIR}/bridge/livePhase.ts`],
-    deletedBy: 97
+    why: "asks Rust which phase one app's bridged session is in (the registry is the one record, Pitfall 8); the handed route's guard awaits it through liveLaunchPhase (bridge/livePhase.ts) from 96.2-18 on, and since 97.1-12 (D-15) the maintenance driver's running check and the engine facts (engine/steamEngineDeps.ts) call it directly",
+    usedBy: [
+      `${STEAM_DIR}/bridge/livePhase.ts`,
+      `${STEAM_DIR}/bridgeMaintenanceDriver.ts`,
+      `${STEAM_DIR}/engine/steamEngineDeps.ts`
+    ],
+    // 97.1-12 (D-01, D-03): 97 -> 98. The importer pass finds livePhase.ts (97), bridgeMaintenanceDriver.ts (98) and
+    // engine/steamEngineDeps.ts, which bridgeInstallDriver.ts (98) imports; the last caller's phase is 98.
+    deletedBy: 98
   },
   {
     shape: 'survivor',
     name: 'parseSessionPhaseReply',
     file: `${SESSION_DIR}/bridgeReplies.ts`,
-    why: 'narrows steambridge_session_phase to starting, running or null, reading an unreadable answer as unknown with one word logged (never as nothing live: the readers are guards that fail closed); liveLaunchPhase (bridge/livePhase.ts) reads it from 96.2-18 until 97',
-    usedBy: [`${STEAM_DIR}/bridge/livePhase.ts`],
-    deletedBy: 97
+    why: 'narrows steambridge_session_phase to starting, running or null, reading an unreadable answer as unknown with one word logged (never as nothing live: the readers are guards that fail closed); liveLaunchPhase (bridge/livePhase.ts) reads it from 96.2-18, and since 97.1-12 (D-15) the maintenance driver and the engine facts read it directly',
+    usedBy: [
+      `${STEAM_DIR}/bridge/livePhase.ts`,
+      `${STEAM_DIR}/bridgeMaintenanceDriver.ts`,
+      `${STEAM_DIR}/engine/steamEngineDeps.ts`
+    ],
+    // 97.1-12 (D-01, D-03): 97 -> 98, as the shim above.
+    deletedBy: 98
   },
   {
     shape: 'shim',
@@ -1094,22 +1105,28 @@ const SCHEDULE: readonly ScheduleRow[] = [
     deletedBy: 98
   },
   // 97.1-12 (D-15): the DRM mode's install-time warm-up is its own op (97.1-11), and the two 98 drivers call it in place of
-  // runBridgeDrmPrefetch. Both rows take the drivers' phase, 98.
+  // the TS prefetch. Both rows take the drivers' phase, 98.
   {
     shape: 'shim',
     name: 'steambridgeDrmPrefetch',
     file: `${SESSION_DIR}/bridgeShims.ts`,
     channel: 'RUST_STEAMBRIDGE_DRM_PREFETCH',
-    why: "the DRM mode's install-time warm-up in Rust (the CrossOver allowlist, the runner, the Steam client component and the Valve client), its own op beside install and update; the bridge install driver is its caller, and the maintenance driver joins it (97.1-12 task 2), both until 98",
-    usedBy: [`${STEAM_DIR}/bridgeInstallDriver.ts`],
+    why: "the DRM mode's install-time warm-up in Rust (the CrossOver allowlist, the runner, the Steam client component and the Valve client), its own op beside install and update; the bridge install driver and the maintenance driver (the DRM tail after an update or a verify) call it, both until 98",
+    usedBy: [
+      `${STEAM_DIR}/bridgeInstallDriver.ts`,
+      `${STEAM_DIR}/bridgeMaintenanceDriver.ts`
+    ],
     deletedBy: 98
   },
   {
     shape: 'survivor',
     name: 'parseDrmPrefetchReply',
     file: `${SESSION_DIR}/bridgeReplies.ts`,
-    why: 'narrows steambridge_drm_prefetch to ok, not-applicable or error, reading an unreadable answer or a rejection as an error with one fixed word logged (never as ok); the bridge install driver reads it, and the maintenance driver joins it (97.1-12 task 2), both until 98',
-    usedBy: [`${STEAM_DIR}/bridgeInstallDriver.ts`],
+    why: 'narrows steambridge_drm_prefetch to ok, not-applicable or error, reading an unreadable answer or a rejection as an error with one fixed word logged (never as ok); the bridge install driver and the maintenance driver read it, both until 98',
+    usedBy: [
+      `${STEAM_DIR}/bridgeInstallDriver.ts`,
+      `${STEAM_DIR}/bridgeMaintenanceDriver.ts`
+    ],
     deletedBy: 98
   },
   // 96.1-08: the stop family's one shim (D-03). The TS shapes ride one channel; each survivor adapter below carries its

@@ -19,7 +19,7 @@
  *   and Rust's `track_op` is still lost (todo `2026-12-04-steam-cancel-before-op-registers-is-lost-in-rust`, `ready:
  *   blocked`): the owner kept that window open, and nothing here claims it fixed;
  * - the join over a live run of the same app (an update joins, T-23-12; a verify refuses through `busy`) and the DRM tail
- *   (D-03): Rust answers `drmPrefetch` and TS only runs the Valve-component download, whatever the outcome;
+ *   (D-03): Rust answers `drmPrefetch` and TS only asks the prefetch op (`steambridge_drm_prefetch`) to run the downloads, whatever the outcome;
  * - the notices (OD-F): a refusal runs `refuseWithRemovalNotice(.., 'remove-bottle')` and a failure `failUninstall`,
  *   which own the notice and its `seq` (`steampoll_next_notice_seq`), so the frames the frontend dedupes on are unchanged;
  *   the auto-update attempt marker (CR-02) is recorded before an unattended update runs.
@@ -35,20 +35,20 @@ import { sendGameStatusUpdate } from 'backend/utils'
 import type { SteamGameHandle } from './router/steamGameHandle'
 import { noteAutoUpdateAttempt } from './autoUpdateAttempts'
 import { bridgeBottleNameFor } from './bridgeBottle'
-import { runBridgeDrmPrefetch } from './bridge/drm/drmModeLaunch'
 import {
   drmWineserverBinDir,
   removalFactsFor,
   resolveInstallEngineSettings
 } from './bridgeInstallDriver'
 import { runJoinedInstallFlight } from './installFlight'
-import { liveLaunchPhase } from './bridge/livePhase'
 import { isBridgeAuthoritativeForInstallState } from './library/installRoot'
 import { pollRootsFor } from './pollRust/rustSteamPoll'
 import { refuseWithRemovalNotice } from './safeSteamRemove'
 import { noticeSeq } from './noticeSeq'
 import {
+  steambridgeDrmPrefetch,
   steambridgeInstallFinish,
+  steambridgeSessionPhase,
   steambridgeUninstall,
   steambridgeUpdate,
   steambridgeVerify
@@ -57,7 +57,9 @@ import {
   parseBridgeUninstallReply,
   parseBridgeUpdateReply,
   parseBridgeVerifyReply,
+  parseDrmPrefetchReply,
   parseInstallFinishReply,
+  parseSessionPhaseReply,
   type BridgeDrmPrefetch,
   type BridgeInstallReply
 } from './session/bridgeReplies'
@@ -119,14 +121,20 @@ const defaultCollaborators: MaintenanceCollaborators = {
 }
 
 /**
- * True while a launch of the bridge game is live (`liveLaunchPhase`: a bottled-Steam monitor's phase or the Rust bridged
- * session's, 96.2-18) or a bridge launch is in flight (`isBridgeGameRunning`). An `'unknown'` phase (Rust could not answer)
- * counts as running: verify and update refuse rather than run on a tree a live game may hold (96.2 WR-02).
+ * True while a launch of the bridge game is live (`steambridge_session_phase`: the Rust session registry's phase, 96.2-18)
+ * or a bridge launch is in flight (`isBridgeGameRunning`). An `'unknown'` phase (Rust could not answer) counts as running:
+ * verify and update refuse rather than run on a tree a live game may hold (96.2 WR-02).
  */
 async function bridgeGameRunning(steamGame: SteamGameHandle): Promise<boolean> {
   const { deps, appId } = steamGame
+  // 97.1-12 (D-15): this driver holds Steam appIds only, so `livePhase.ts`'s non-Steam guard has no case here and Rust is
+  // asked directly.
+  const phase = await steambridgeSessionPhase(deps, { appId }).then(
+    parseSessionPhaseReply,
+    parseSessionPhaseReply
+  )
   return (
-    (await liveLaunchPhase(deps, appId)) !== null ||
+    phase !== null ||
     deps.steamSession.gameSession.bridgeLaunchesInFlight.has(appId)
   )
 }
@@ -178,12 +186,26 @@ async function runDrmTail(
   prefetch: BridgeDrmPrefetch
 ): Promise<void> {
   if (!prefetch) return
-  await runBridgeDrmPrefetch(steamGame, prefetch).catch((error: unknown) => {
-    logWarning(
-      `SteamGame: the DRM prefetch after a bridge maintenance op failed for appId ${steamGame.appId}: ${String(error)}`,
-      LogPrefix.Steam
-    )
+  await steambridgeDrmPrefetch(steamGame.deps, {
+    appId: steamGame.appId,
+    drmWrapper: prefetch.drmWrapper,
+    cegMarkers: prefetch.cegMarkers
   })
+    .then(parseDrmPrefetchReply, parseDrmPrefetchReply)
+    .then((reply) => {
+      if (reply.status === 'error') {
+        logWarning(
+          `SteamGame: the DRM prefetch after a bridge maintenance op stopped for appId ${steamGame.appId} (${reply.step ?? 'no step'})`,
+          LogPrefix.Steam
+        )
+      }
+    })
+    .catch((error: unknown) => {
+      logWarning(
+        `SteamGame: the DRM prefetch after a bridge maintenance op failed for appId ${steamGame.appId}: ${rejectionWord(error)}`,
+        LogPrefix.Steam
+      )
+    })
 }
 
 /** Registers a cancel listener on a signal: an abort sends `steaminstall_cancel` by app id, never awaited. */
