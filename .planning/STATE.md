@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: 97
 current_phase_name: Steam bridge DRM mode, overlay and known fixes
 status: executing
-stopped_at: Completed 97-07-PLAN.md
-last_updated: "2026-12-13T02:08:48.962Z"
+stopped_at: Completed 97-08-PLAN.md
+last_updated: "2026-12-13T02:45:55.865Z"
 last_activity: 2026-12-13
 last_activity_desc: Phase 97 execution started
-state_head: f4c189bacccf1b0b6fcb65b2cfe7c5bc6e5c4df6
+state_head: bb3d3f33df8218991790aa25a8e1e93a1dd52852
 progress:
   total_phases: 41
   completed_phases: 29
   total_plans: 772
-  completed_plans: 733
+  completed_plans: 734
   percent: 71
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 97 (Steam bridge DRM mode, overlay and known fixes) — EXECUTING
-Plan: 8 of 11
+Plan: 9 of 11
 Status: Ready to execute
 Last activity: 2026-12-13 — Phase 97 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 71%)
@@ -984,6 +984,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 97 P02 | 55min | 3 tasks | 12 files |
 | Phase 97 P06 | 85 min | 2 tasks | 7 files |
 | Phase 97 P07 | 35 min | 2 tasks | 6 files |
+| Phase 97 P08 | 75 min | 3 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -2349,6 +2350,9 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 97]: 97-06 D5: the real Rust PE scan agrees with the recording except the ceg-markers case, whose recorded PE is appended ASCII rather than a CEG resource; named as a finding (CEG_FIXTURE), not patched, filed as a pending todo
 - [Phase 97]: 97-07: tier-1 envVariables and shimFeatures are walked key-sorted (the reader hands a fix on as a serde_json::Value), the replay names the two recorded cases whose order differs — preserve_order is off workspace-wide; distinct env keys are independent in the wine environment; same order gamelib-launch known_fix_env has always had
 - [Phase 97]: 97-07: the known-fix applier takes the KnownFixCtx for its log as well as the fix layers, and the production fill reaches the registry and overlay ops through gamelib_knownfix::dispatch — a port carries no log; dispatch holds the knownfix shutdown registrant and the shutdown race (T-97-17)
+- [Phase 97]: 97-08: setup_required decides fallbackAvailable by reason (true for bridge-launch-failed and win64-no-shim, false for other-session-playing): Research Open Question 4 accepted default, D-12
+- [Phase 97]: 97-08: the engine online flag cannot say a definite offline (false = offline or not yet probed), so ProdConnectivity maps false to Unknown and the OS check decides (CR-01); 97-10 needs a three-state feed to restore the monitor short-circuit
+- [Phase 97]: 97-08: the DRM dialog body carries the cause as handed in (the golden); the caller normalises it with notices::normalise_cause and only the log line tokenises and cuts it at 160 UTF-16 units
 
 ### Pending Todos
 
@@ -2808,8 +2812,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-13T02:08:27.438Z
-Stopped at: Completed 97-07-PLAN.md
+Last session: 2026-12-13T02:45:34.290Z
+Stopped at: Completed 97-08-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
