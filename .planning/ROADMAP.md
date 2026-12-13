@@ -2503,7 +2503,7 @@ Plans:
   2. Bridge known fixes (shim cfg lines, DLL overrides, GameMaker probe, launch args and exe override, per-game env and settings) apply per game in Rust, matching their goldens, proven on a title that ships a bundled fix
   3. A Rust launch head assembles the launch op's inputs for the TCP, no-steam-api, withheld and without-Steam arms, with the wine log confined (D-11); the pre-launch update gate stays a TS pre-step in the 98 router and its rows are re-dated to 93 (D-14)
 
-**Plans:** 11/12 plans executed
+**Plans:** 12/12 plans executed
 
 Plans:
 **Wave 1**
@@ -2532,7 +2532,7 @@ Plans:
 - [x] 97-11-PLAN.md — Shutdown and log-hygiene tests, D-14 re-dating to 93, the row census, the validation map
 
 **Gap closure** *(CR-01 from `97-VERIFICATION.md`)*
-- [ ] 97-12-PLAN.md — D-11 prefix check scoped to wines that read the prefix (the CrossOver global-prefix Play starts again), WR-01 in the Rust head, a live macOS Play, WR-02/WR-03 carried to 97.3
+- [x] 97-12-PLAN.md — D-11 prefix check scoped to wines that read the prefix (the CrossOver global-prefix Play starts again), WR-01 in the Rust head, a live macOS Play, WR-02/WR-03 carried to 97.3
 
 ### Phase 97.1: Steam bridge clone core and DRM mode in Rust (INSERTED)
 

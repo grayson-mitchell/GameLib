@@ -4,17 +4,17 @@ milestone: v0.11
 milestone_name: Node Sidecar Retirement
 current_phase: 97
 current_phase_name: Steam bridge DRM mode, overlay and known fixes
-status: executing
-stopped_at: Completed 97-11-PLAN.md
-last_updated: "2026-12-13T07:35:57.692Z"
+status: verifying
+stopped_at: Completed 97-12-PLAN.md
+last_updated: "2026-12-13T08:22:15.135Z"
 last_activity: 2026-12-13
-last_activity_desc: Phase 97 gap closure planned (97-12, CR-01)
-state_head: 118acb1fbaf64aeb702d1f3a7593cfcb29bb7631
+last_activity_desc: Phase 97 execution started
+state_head: 2d51fab207ab4ad9356624cd96158e00417629cb
 progress:
   total_phases: 41
   completed_phases: 29
   total_plans: 773
-  completed_plans: 737
+  completed_plans: 738
   percent: 71
 ---
 
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 97 (Steam bridge DRM mode, overlay and known fixes) — READY TO EXECUTE
-Plan: 12 of 12 (gap closure 97-12 ready; 11 executed)
-Status: Ready to execute
-Last activity: 2026-12-13 — Phase 97 gap closure planned (97-12, CR-01)
+Phase: 97 (Steam bridge DRM mode, overlay and known fixes) — EXECUTING
+Plan: 12 of 12
+Status: Phase complete — ready for verification
+Last activity: 2026-12-13 — Phase 97 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 71%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -988,6 +988,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 97 P09 | 50 min | 3 tasks | 9 files |
 | Phase 97 P10 | n/a | 3 tasks | 9 files |
 | Phase 97 P11 | 92 min | 3 tasks | 14 files |
+| Phase 97 P12 | single session plus live checkpoint | 3 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -2364,6 +2365,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 97]: 97-10: HeadNoticeHost fills NoticeHost (ack table, DRM latch) but the 15 s ack timer is 97.3's; the head logs no exe path for a direct launch (T-28-04); ProdSettingsSource::global_settings is config.json defaultSettings, 97.3's live gate must compare composed settings against the TypeScript
 - [Phase 97]: 97-11: head::run takes its steambridge-head registrant on ctx.bridge.shutdown (global() in the shell), refuses a run after the cancel, and sends and calls nothing after it; a failed head step logs a fixed word, never a port's error text
 - [Phase 97]: 97-11: 17 ported rows dated 97.3, five update-gate rows dated 93 (D-14); 11 known-fix and glue rows keep 97 because knownFixSurvivors, buildersSurvivors and launchSurvivors refuse 97.3 and gates are not widened; 4 rows wait for 97.1/97.2/97.3 (todo and ROADMAP 97.3 carry-forward)
+- [Phase 97]: 97-12: narrow the D-11 prefix check to wines that read winePrefix (CrossOver ignores it); no TypeScript change, D-13 held
 
 ### Pending Todos
 
@@ -2824,8 +2826,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-13T05:55:41.380Z
-Stopped at: Completed 97-11-PLAN.md
+Last session: 2026-12-13T08:21:53.604Z
+Stopped at: Completed 97-12-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
