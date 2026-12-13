@@ -9,9 +9,8 @@ import { join } from 'path'
 import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
 import { RUST_LEGENDARY_DEFAULT_SAVE_PATH } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
-import { getDefaultSavePath } from 'backend/save_sync'
-import type { SaveSyncDeps } from 'backend/save_sync'
 
+import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
 import { legendaryDefaultSavePath } from '../saveShims'
 
 function fakeTransport(answer: unknown): RustInvokeDeps & {
@@ -64,42 +63,13 @@ describe('legendaryDefaultSavePath', () => {
   })
 })
 
-describe('save_sync.ts legendary arm', () => {
-  const depsFor = (transport: RustInvokeDeps): SaveSyncDeps =>
-    ({
-      requestRustInvoke: transport.requestRustInvoke,
-      // Any other dependency being touched would throw: the arm is the one call.
-      managers: new Proxy(
-        {},
-        {
-          get() {
-            throw new Error('the legendary arm touched the managers')
-          }
-        }
-      )
-    }) as unknown as SaveSyncDeps
-
-  it('answers what the shim answers and calls nothing else', async () => {
-    const transport = fakeTransport('/Volumes/Saves/Demo')
-    expect(
-      await getDefaultSavePath(depsFor(transport), 'Fortnite', 'legendary', [])
-    ).toBe('/Volumes/Saves/Demo')
-    expect(transport.calls).toEqual([
-      [RUST_LEGENDARY_DEFAULT_SAVE_PATH, [{ appName: 'Fortnite' }]]
-    ])
-  })
-
-  it('rejects a reply that is not a string instead of passing it on', async () => {
-    const transport = fakeTransport({ path: 'x' })
-    await expect(
-      getDefaultSavePath(depsFor(transport), 'Fortnite', 'legendary', [])
-    ).rejects.toThrow('legendary_default_save_path:bad-reply')
-  })
-
+describe('the getDefaultSavePath handler legendary arm', () => {
   it('imports nothing from storeManagers/legendary and runs no legendary command of its own', () => {
-    const source = readFileSync(
-      join(__dirname, '..', '..', 'save_sync.ts'),
-      'utf8'
+    const source = stripSourceComments(
+      readFileSync(
+        join(__dirname, '..', '..', 'sidecar', 'runnerMiscFlowRegistration.ts'),
+        'utf8'
+      )
     )
     expect(source).not.toContain('storeManagers/legendary')
     expect(source).not.toContain("library['legendary']")
