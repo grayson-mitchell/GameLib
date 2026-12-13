@@ -19,26 +19,14 @@
  *     - `getAmazonUserInfo`    -> main.ts:872 -> `NileUser.getUserData()`
  *     - `logoutAmazon`         -> main.ts:884 -> `NileUser.logout()`
  *
- *   send (deps.ipc.on, 1):
- *     - `logoutGOG` -> main.ts:880 SEND -> `GOGUser.logout()`. A `send` channel's rejection
- *       reaches NO caller (no reject, no timeout, no console line to the renderer) —
- *       `sidecar-send-channels-fail-silently` project memory. `GOGUser.logout()` gained a D-15
- *       cookie-clear step (Phase 40 plan 04, T-40-04-07) and with it an `async` keyword, but
- *       every line before its first `await` — all of the credential-side cleanup — still runs
- *       SYNCHRONOUSLY the instant the function is called (JS's own run-to-first-await
- *       semantics), so the listener body below keeps its synchronous try/catch AND additionally
- *       chains `.catch()` onto the returned promise: the sync try/catch alone would miss a
- *       genuine async rejection (which surfaces only via the promise, never as a thrown
- *       exception at the call site), while `.catch()` alone would miss a synchronously-throwing
- *       mock/implementation (the exact shape `__tests__/runnerAuthFlows.test.ts` T-34.5-18 pins).
- *       Both defences are load-bearing; neither subsumes the other. This is the phase's only
- *       Repudiation surface (T-34.5-18); the asymmetry (Legendary and Amazon's sign-outs are
- *       handle-kind while GOG's is send-kind) is inherited Electron behaviour, deliberately
- *       preserved, and cross-checked in both directions by `__tests__/runnerAuthFlows.test.ts`.
+ *   send (deps.ipc.on, 0 since 92.1-13): `logoutGOG` (main.ts:880 SEND -> `GOGUser.logout()`) is a native `gog` channel, a send of
+ *   the Rust `gog` slice on its own FIFO worker (G-30-01), no longer registered here. The asymmetry T-34.5-18 pinned (Legendary and
+ *   Amazon's sign-outs handle-kind, GOG's send-kind) is kept: the Rust send is still fire-and-forget, and a failed sign-out is one
+ *   fixed log line there.
  *
  * Curated-import rule (inherited from every prior slice's D-08 -> D-09 -> D-04 -> D-14 -> D-02
  * lineage): the cluster plan that fills this module in imports the underlying logic modules
- * directly (`storeManagers/legendary/user`, `storeManagers/gog/user`, `storeManagers/nile/user`),
+ * directly (`storeManagers/nile/user` now; the legendary and gog users run in Rust),
  * and NEVER `main.ts` or any `ipc_handler.ts` file — those double-register these same channels onto
  * Electron's real `ipcMain` via `backend/ipc`'s `addHandler`/`addListener`, an Electron-only path
  * this sidecar's curated import graph must never reach.
@@ -69,7 +57,6 @@ import type { Notifications } from '../host/notifications'
 import type { OnlineMonitor } from '../online_monitor'
 import type { AppInfo } from '../process/context'
 import type { IpcRegistry } from './ipcRegistry'
-import { GOGUser } from '../storeManagers/gog/user'
 import { NileUser } from '../storeManagers/nile/user'
 import { legendaryLogin, legendaryLogout } from '../legendaryrust/auth'
 import { logWarning, LogPrefix } from '../logger'
@@ -127,18 +114,8 @@ function rustFailureWord(error: unknown, op: string): string {
   return new RegExp(`^${op}:[a-z-]+$`).test(message) ? message : 'unknown'
 }
 
-function logSendFailure(channel: string, error: unknown): void {
-  logWarning(
-    [
-      `[runnerAuthFlowRegistration] ${channel} failed:`,
-      error instanceof Error ? error.message : String(error)
-    ],
-    LogPrefix.Backend
-  )
-}
-
 /**
- * Registers the 7 auth channels (6 invoke + 1 send; `authGOG` is native since 92.1-13): Epic's `login`/`logoutLegendary`, GOG's `logoutGOG`, and Amazon's
+ * Registers the 6 auth channels (all invoke; `authGOG` and `logoutGOG` are native `gog` channels since 92.1-13): Epic's `login`/`logoutLegendary` and Amazon's
  * `getAmazonLoginData`/`authAmazon`/`getAmazonUserInfo`/`logoutAmazon`. Called once from
  * `handlers.ts` — this module owns no side effects at import time beyond the imports above; the
  * caller decides when registration onto the handler registry happens.
@@ -271,7 +248,7 @@ export function registerRunnerAuthFlows(deps: RunnerAuthFlowDeps): void {
   })
 
   // Source: main.ts:884 -> `NileUser.logout()`. Unchanged body — `NileUser.logout()`
-  // (`nile/user.ts`) is `deps.ipc.handle`-kind, so unlike `logoutGOG` below its returned promise
+  // (`nile/user.ts`) is `deps.ipc.handle`-kind, so its returned promise
   // is already awaited/propagated by the handle mechanism itself; no extra `.catch()` wiring is
   // needed here for a rejection to reach the caller. Amazon cookies landing in the app-wide jar
   // was the INHERITED, previously-accepted T-34.4.1-47 residual (T-34.5-37, `accept`) — that
@@ -284,27 +261,7 @@ export function registerRunnerAuthFlows(deps: RunnerAuthFlowDeps): void {
     return NileUser.logout(userDeps())
   })
 
-  // Source: main.ts:880 -> `addListener('logoutGOG', () => GOGUser.logout())` — the phase's
-  // Repudiation surface (T-34.5-18). `deps.ipc.on`, NEVER `deps.ipc.handle`. `GOGUser.logout()`
-  // gained a D-15 cookie-clear step (Phase 40 plan 04, T-40-04-07) and now returns a promise, but
-  // every line before its first `await` (all of its credential-side cleanup) still runs
-  // synchronously the instant it is called — see the header docblock's `logoutGOG` entry for the
-  // full reasoning. This body therefore keeps its original synchronous try/catch (covers a
-  // synchronously-throwing implementation/mock — the exact shape
-  // `__tests__/runnerAuthFlows.test.ts` T-34.5-18 pins) AND additionally chains `.catch()` onto
-  // the call's return value when it looks like a promise (covers a genuine async rejection,
-  // which a synchronous try/catch cannot observe). Never awaited here — this stays a fire-and-
-  // forget `send` channel by design, exactly as before.
-  deps.ipc.on('logoutGOG', () => {
-    try {
-      const result: unknown = GOGUser.logout(userDeps())
-      if (result && typeof (result as Promise<void>).catch === 'function') {
-        ;(result as Promise<void>).catch((error) => {
-          logSendFailure('logoutGOG', error)
-        })
-      }
-    } catch (error) {
-      logSendFailure('logoutGOG', error)
-    }
-  })
+  // `logoutGOG` (main.ts:880 SEND -> `GOGUser.logout()`) is a native `gog` channel since 92.1-13 (D-21): a send of the Rust `gog`
+  // slice, run on the slice's FIFO worker over the crate's `gog_logout`, which logs a fixed line for each error answer. The sidecar
+  // registers no GOG-only channel.
 }

@@ -11,14 +11,12 @@
  * before any import runs (project memory: `tests-clobbering-real-steam-store.md`, "`afterAll`
  * is not a safety net").
  *
- * `../../storeManagers/legendary/user`, `../../storeManagers/gog/user`, and
- * `../../storeManagers/nile/user` are factory-mocked (not automocked) so
- * `LegendaryUser.login`/`GOGUser.login`/`GOGUser.logout`/`NileUser.login` are directly
- * controllable `jest.fn()`s — this suite proves *registration and the trust-boundary
- * validation/send-guard this plan adds*, not `LegendaryUser`/`GOGUser`/`NileUser`'s own internal
- * logic (covered by `storeManagers/legendary/__tests__/user.test.ts` and any future GOG/Nile
- * equivalent). `backend/logger` is factory-mocked so the validation-rejection and `logoutGOG`
- * failure paths (both of which log) never touch the real, uninitialized `heroicLogWriter`.
+ * `../../storeManagers/nile/user` is factory-mocked (not automocked) so `NileUser.login` and
+ * `NileUser.logout` are directly controllable `jest.fn()`s — this suite proves *registration and
+ * the trust-boundary validation this plan adds*, not `NileUser`'s own internal logic. (Since
+ * 92.1-13 GOG's sign-in and sign-out are native `gog` channels, so the sidecar mocks no GOG user;
+ * the Epic sign-in and sign-out are Rust's too, 91.1-12.) `backend/logger` is factory-mocked so
+ * the validation-rejection paths (which log) never touch the real, uninitialized `heroicLogWriter`.
  *
  * Plan 10 additionally imports `matchOAuthRedirect` from the REAL (unmocked) `../oauthLoginCapture`
  * — a pure module with no seam/logger side effects requiring a mock — to prove the integration
@@ -82,19 +80,7 @@ jest.mock('backend/logger', () => ({
   }
 }))
 
-// ── GOGUser — factory-mocked so login/logout are directly controllable and assertable (Epic's
-// login and logout are Rust's, `legendary_login` and `legendary_logout`, since 91.1-12; the TypeScript
-// LegendaryUser is deleted, 91.2-14). This suite proves registration + this plan's trust-boundary
-// validation/send-guard, not the runners' own internal logic ─────────────────────────────────────
-
-const mockGOGLogout = jest.fn()
-jest.mock('../../storeManagers/gog/user', () => ({
-  GOGUser: {
-    logout: (...args: unknown[]) => mockGOGLogout(...args)
-  }
-}))
-
-// ── NileUser (Amazon) — factory-mocked, mirrors LegendaryUser/GOGUser above (Plan 10) ──────────
+// ── NileUser (Amazon) — factory-mocked so login/logout are directly controllable and assertable (Plan 10) ──────────
 const mockNileLogin = jest.fn()
 const mockNileLogout = jest.fn()
 const mockNileGetLoginData = jest.fn()
@@ -123,7 +109,7 @@ import { matchOAuthRedirect } from '../oauthLoginCapture'
 
 // ── Registered ONCE for this whole file (not per-test) — handlerRegistry/listenerRegistry are
 // module-scope maps; calling registerRunnerAuthFlows() more than once would stack a duplicate
-// listener onto logoutGOG (humbleLoginFlows.test.ts's own convention/warning, and the exact
+// listener onto a channel (humbleLoginFlows.test.ts's own convention/warning, and the exact
 // hazard this plan's own idempotence guard in runnerAuthFlowRegistration.ts now also protects
 // against independently) ─────────────────────────────────────────────────────────────────────────
 const ipc = createIpcRegistry()
@@ -145,7 +131,7 @@ const flowDeps = {
 registerRunnerAuthFlows(flowDeps)
 
 // ── Describe 1: Registration kind (bidirectional) ──────────────────────────────────────────────
-describe('registration kind — the 7 sidecar-owned auth channels are registered with the correct kind, both directions', () => {
+describe('registration kind — the 6 sidecar-owned auth channels are registered with the correct kind, both directions', () => {
   const HANDLE_CHANNELS = [
     'login',
     'logoutLegendary',
@@ -154,7 +140,6 @@ describe('registration kind — the 7 sidecar-owned auth channels are registered
     'getAmazonUserInfo',
     'logoutAmazon'
   ]
-  const SEND_CHANNELS = ['logoutGOG']
 
   it.each(HANDLE_CHANNELS)(
     'REQ-34.5-04 %s is registered as ipcMain.handle, and NOT as ipcMain.on',
@@ -163,24 +148,20 @@ describe('registration kind — the 7 sidecar-owned auth channels are registered
       expect((listenerRegistry.get(channel) ?? []).length).toBe(0)
     }
   )
-
-  it.each(SEND_CHANNELS)(
-    'REQ-34.5-04 %s is registered as ipcMain.on, and NOT as ipcMain.handle',
-    (channel) => {
-      expect((listenerRegistry.get(channel) ?? []).length).toBe(1)
-      expect(handlerRegistry.has(channel)).toBe(false)
-    }
-  )
 })
 
 // ── Describe 1a: one owner (92.1-13, D-21, D-12) ───────────────────────────────────────────────
-// GOG's sign-in is answered natively by the shell (`gog` slice of the native router, over the crate's `gog_login`), so the sidecar
-// registers no `authGOG`, as a handler or as a listener. The channel set lives in `nativeChannels.json`.
-describe('92.1-13: the sign-in the Rust gog slice owns is not registered by the sidecar', () => {
-  it('authGOG has no sidecar handler and no sidecar listener', () => {
-    expect(handlerRegistry.has('authGOG')).toBe(false)
-    expect((listenerRegistry.get('authGOG') ?? []).length).toBe(0)
-  })
+// GOG's sign-in and sign-out are answered natively by the shell (`gog` slice of the native router, over the crate's `gog_login` and
+// `gog_logout`), so the sidecar registers neither `authGOG` nor `logoutGOG`, as a handler or as a listener. The channel set lives in
+// `nativeChannels.json`.
+describe('92.1-13: the channels the Rust gog slice owns are not registered by the sidecar', () => {
+  it.each(['authGOG', 'logoutGOG'])(
+    '%s has no sidecar handler and no sidecar listener',
+    (channel) => {
+      expect(handlerRegistry.has(channel)).toBe(false)
+      expect((listenerRegistry.get(channel) ?? []).length).toBe(0)
+    }
+  )
 })
 
 // ── Describe 1b: one owner (91.1-20, D-22, D-12) ───────────────────────────────────────────────
@@ -202,22 +183,14 @@ describe('91.1-20: the channels the Rust legendary slice owns are not registered
   )
 })
 
-// ── Describe 2: The send/handle asymmetry itself ───────────────────────────────────────────────
-describe('T-34.5-18 — the sign-out asymmetry: logoutLegendary and logoutAmazon are handle-kind, logoutGOG is send-kind', () => {
-  it('REQ-34.5-04 a regression that "tidied" logoutGOG into handle-kind (or the reverse for logoutLegendary/logoutAmazon) must fail this suite', () => {
-    // Three sign-outs, three runners — now all provable at once, since plan 10 completes the
-    // cluster: logoutLegendary and logoutAmazon are handle-kind siblings, and only GOG's is
-    // send-kind. This is inherited Electron behaviour, deliberately preserved (main.ts:879
-    // `addHandler('logoutLegendary', ...)` and main.ts:884 `addHandler('logoutAmazon', ...)` vs
-    // main.ts:880 `addListener('logoutGOG', ...)`), not an inconsistency to "fix".
+// ── Describe 2: The sign-outs ──────────────────────────────────────────────────────────────────
+describe('T-34.5-18 — logoutLegendary and logoutAmazon are handle-kind (logoutGOG is a native send since 92.1-13)', () => {
+  it('REQ-34.5-04 a regression that "tidied" either sidecar sign-out into listen-kind must fail this suite', () => {
     expect(handlerRegistry.has('logoutLegendary')).toBe(true)
     expect((listenerRegistry.get('logoutLegendary') ?? []).length).toBe(0)
 
     expect(handlerRegistry.has('logoutAmazon')).toBe(true)
     expect((listenerRegistry.get('logoutAmazon') ?? []).length).toBe(0)
-
-    expect(handlerRegistry.has('logoutGOG')).toBe(false)
-    expect((listenerRegistry.get('logoutGOG') ?? []).length).toBe(1)
   })
 })
 
@@ -414,38 +387,8 @@ describe('T-34.5-34 — the nile host anchor and the authAmazon mint are only me
   })
 })
 
-// ── Describe 4: logoutGOG's fire-and-forget guard (T-34.5-18) ─────────────────────────────────
-describe('T-34.5-18 — logoutGOG never lets a synchronous GOGUser.logout() throw escape the listener', () => {
-  it('REQ-34.5-04 a synchronously-throwing GOGUser.logout() does not escape the registered listener, and a failure is logged', () => {
-    mockGOGLogout.mockImplementation(() => {
-      throw new Error('gogdl auth --delete failed')
-    })
-
-    const listeners = listenerRegistry.get('logoutGOG') ?? []
-    expect(listeners.length).toBe(1)
-
-    expect(() =>
-      defined(listeners[0], 'logoutGOG listener')(undefined)
-    ).not.toThrow()
-    expect(mockGOGLogout).toHaveBeenCalled()
-    expect(logWarning).toHaveBeenCalled()
-  })
-
-  it('REQ-34.5-04 a healthy GOGUser.logout() runs without any failure log', () => {
-    mockGOGLogout.mockImplementation(() => undefined)
-    ;(logWarning as jest.Mock).mockClear()
-
-    const listeners = listenerRegistry.get('logoutGOG') ?? []
-    expect(() =>
-      defined(listeners[0], 'logoutGOG listener')(undefined)
-    ).not.toThrow()
-    expect(mockGOGLogout).toHaveBeenCalled()
-    expect(logWarning).not.toHaveBeenCalled()
-  })
-})
-
 describe('86-27: the sign-outs carry the Rust transport so clearCache empties the wiki cache', () => {
-  it('86-27 logoutAmazon and logoutGOG pass the registered requestRustInvoke to the user modules', async () => {
+  it('86-27 logoutAmazon passes the registered requestRustInvoke to the user module', async () => {
     const carries = expect.objectContaining({
       requestRustInvoke: flowDeps.requestRustInvoke
     })
@@ -454,13 +397,6 @@ describe('86-27: the sign-outs carry the Rust transport so clearCache empties th
       'logoutAmazon handler'
     )({})
     expect(mockNileLogout).toHaveBeenLastCalledWith(carries)
-
-    mockGOGLogout.mockImplementation(() => undefined)
-    defined(
-      listenerRegistry.get('logoutGOG')?.[0],
-      'logoutGOG listener'
-    )(undefined)
-    expect(mockGOGLogout).toHaveBeenLastCalledWith(carries)
   })
 })
 

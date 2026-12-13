@@ -1638,6 +1638,7 @@ pub(crate) const NATIVE_SEND_CHANNELS: &[&str] = &[
     "humbleStopLogin",
     "logError",
     "logInfo",
+    "logoutGOG",
     "logoutSteam",
     "openExternalUrl",
     "showLogFileInFolder",

@@ -1,7 +1,4 @@
-import {
-  runnerAuthAsyncArgs,
-  runnerAuthSyncArgs
-} from 'common/types/ipc/runnerAuth'
+import { runnerAuthAsyncArgs } from 'common/types/ipc/runnerAuth'
 import {
   expectFixtureCoverage,
   roundTrip,
@@ -17,10 +14,6 @@ const nileData = {
   code_verifier: 'verifier',
   serial: 'serial-1',
   client_id: 'client-1'
-}
-
-const syncTable: FixtureTable<typeof runnerAuthSyncArgs> = {
-  logoutGOG: { valid: [[]], invalid: [['extra']] }
 }
 
 const noArgs = { valid: [[]], invalid: [['extra']] }
@@ -47,10 +40,8 @@ const asyncTable: FixtureTable<typeof runnerAuthAsyncArgs> = {
 
 describe('runnerAuth IPC schemas', () => {
   it('has a fixture for every channel', () => {
-    expectFixtureCoverage(runnerAuthSyncArgs, syncTable)
     expectFixtureCoverage(runnerAuthAsyncArgs, asyncTable)
   })
-  runFixtureTable(runnerAuthSyncArgs, syncTable)
   runFixtureTable(runnerAuthAsyncArgs, asyncTable)
 
   it('bounds an oversized token', () => {

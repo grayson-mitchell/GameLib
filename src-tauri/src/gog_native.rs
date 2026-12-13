@@ -7,7 +7,10 @@
 //! read from the Rust credentials only when a flag asks for the account filters.
 //!
 //! `authGOG` (92.1-13, D-21) is the sign-in: the authorization code the login window returned goes to the crate's `gog_login` as one
-//! argv word and nothing else, and its `{ status, data? }` answer is passed through.
+//! argv word and nothing else, and its `{ status, data? }` answer is passed through. `logoutGOG` is the one send of the slice, so the
+//! slice has a FIFO worker (G-30-01: the renderer fires it and awaits nothing): it runs the crate's `gog_logout` to the end on that
+//! worker, so a second sign-out waits for the first, and logs one fixed line for each error answer (T-91.1-26: a sign-out that left
+//! cookies or credentials behind is never silent).
 //!
 //! Each invoke handler validates its arguments first, so a bad call is rejected the same way before and after the context is
 //! installed, then answers `<op>:not-ready` until [`gog_dispatch::install`] has run. The renderer's arguments never reach a log line or
@@ -46,6 +49,7 @@ const GET_AVAILABLE_CYBERPUNK_MODS_NOTE: &str =
     "getAvailableCyberpunkMods answered on the native path";
 const SET_CYBERPUNK_MOD_CONFIG_NOTE: &str = "setCyberpunkModConfig answered on the native path";
 const AUTH_GOG_NOTE: &str = "authGOG answered on the native path";
+const LOGOUT_GOG_NOTE: &str = "logoutGOG answered on the native path";
 
 /// Whether each channel has logged its note line in this process.
 static GET_GOGDL_VERSION_NOTED: AtomicBool = AtomicBool::new(false);
@@ -57,6 +61,7 @@ static SYNC_GOG_SAVES_NOTED: AtomicBool = AtomicBool::new(false);
 static GET_AVAILABLE_CYBERPUNK_MODS_NOTED: AtomicBool = AtomicBool::new(false);
 static SET_CYBERPUNK_MOD_CONFIG_NOTED: AtomicBool = AtomicBool::new(false);
 static AUTH_GOG_NOTED: AtomicBool = AtomicBool::new(false);
+static LOGOUT_GOG_NOTED: AtomicBool = AtomicBool::new(false);
 
 /// The most UTF-16 units a renderer text argument may hold (`nonEmptyString()`'s default bound).
 const TEXT_MAX_UTF16: usize = 4096;
@@ -734,6 +739,46 @@ pub(crate) fn auth_gog(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
     ))
 }
 
+/// The fixed line each error answer of `gog_logout` leaves in the log, with its level: the word and nothing else (no cookie, host
+/// count or path). A word the crate does not name (a shutdown, a panic) is `failed`.
+fn logout_error_line(answer: &str) -> (Level, &'static str) {
+    match answer {
+        "gog_logout:cookies-remain" => (Level::Error, "GOG logout: cookies-remain"),
+        "gog_logout:credentials-remain" => (Level::Error, "GOG logout: credentials-remain"),
+        "gog_logout:store-unavailable" => (Level::Error, "GOG logout: store-unavailable"),
+        "gog_logout:cancelled" => (Level::Warning, "GOG logout: cancelled"),
+        _ => (Level::Error, "GOG logout: failed"),
+    }
+}
+
+/// The body of the native `logoutGOG` send over a given context: runs the crate's `gog_logout` (no argument, no runner host) to the end
+/// on the calling thread, which is the gog slice's worker, so a second sign-out waits for the first. The answer is dropped, as a send has
+/// no reply: an error answer is one fixed line ([`logout_error_line`], T-91.1-26) and the first sign-out that completes cleanly logs
+/// the D-53 line. A call before the context is installed is the fixed `gog_logout:not-ready` the worker logs by channel only.
+fn logout_gog_over(ctx: Option<Arc<GogCtx>>, noted: &AtomicBool) -> Result<(), String> {
+    let ctx = ctx.ok_or_else(|| "gog_logout:not-ready".to_string())?;
+    // The worker is a plain thread, so the runtime can be driven from it; the op runs its own task holding its own registrant.
+    match tauri::async_runtime::block_on(gamelib_gog::dispatch("gog_logout", &[], &ctx)) {
+        Ok(_) => {
+            if !noted.swap(true, Ordering::SeqCst) {
+                ctx.launch
+                    .log_sink
+                    .general(Prefix::Gog, Level::Info, LOGOUT_GOG_NOTE);
+            }
+        }
+        Err(answer) => {
+            let (level, line) = logout_error_line(&answer);
+            ctx.launch.log_sink.general(Prefix::Gog, level, line);
+        }
+    }
+    Ok(())
+}
+
+/// The native `logoutGOG` send (slice `gog`, D-21; G-30-01: a send, never an invoke): signs out of GOG on the slice's FIFO worker.
+pub(crate) fn logout_gog() -> Result<(), String> {
+    logout_gog_over(gog_ctx().cloned(), &LOGOUT_GOG_NOTED)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -830,6 +875,17 @@ mod tests {
         runner: Arc<CountingRunner>,
         http: Arc<FixedHttp>,
     ) -> Arc<GogCtx> {
+        test_ctx_on(Platform::Linux, home, sink, runner, http)
+    }
+
+    /// [`test_ctx`] for a given platform (a Mac context has the cookie step, and no login window here).
+    fn test_ctx_on(
+        platform: Platform,
+        home: &FakeHome,
+        sink: &Arc<RecordingLogSink>,
+        runner: Arc<CountingRunner>,
+        http: Arc<FixedHttp>,
+    ) -> Arc<GogCtx> {
         // The gogdl binary the runner is asked for: the alternative-binary setting names one, so no bundled binary is looked for.
         std::fs::write(
             home.root().join("config.json"),
@@ -842,7 +898,7 @@ mod tests {
             .expect("the launch context has one owner")
             .with_log_sink(sink.clone());
         Arc::new(
-            build_ctx(Arc::new(launch), Platform::Linux)
+            build_ctx(Arc::new(launch), platform)
                 .with_runner(runner)
                 .with_http(http),
         )
@@ -1683,6 +1739,155 @@ mod tests {
                 .all(|line| !line.contains(LOGIN_CODE) && line != AUTH_GOG_NOTE),
             "{lines:?}"
         );
+    }
+
+    #[test]
+    fn logout_gog_signs_out_answers_nothing_and_logs_the_native_path_line_once() {
+        let home = FakeHome::new("gog-native-logout-done-");
+        let sink = Arc::new(RecordingLogSink::default());
+        let ctx = test_ctx(
+            &home,
+            &sink,
+            runner(&exchange()),
+            http(r#"{"username":"Player"}"#),
+        );
+        // Signed in through the native sign-in, so the sign-out has an account to clear.
+        let signed_in = block_on(auth_gog_noting(
+            Some(Arc::clone(&ctx)),
+            host,
+            &AtomicBool::new(false),
+            vec![json!(LOGIN_CODE)],
+        ))
+        .unwrap();
+        assert_eq!(signed_in["status"], "done", "{signed_in}");
+        assert!(gamelib_gog::auth::user::is_logged_in(&ctx));
+        let noted = AtomicBool::new(false);
+        // The send has no reply: `Ok(())`, twice, and the second sign-out of a signed-out account is the same.
+        for _ in 0..2 {
+            assert_eq!(logout_gog_over(Some(Arc::clone(&ctx)), &noted), Ok(()));
+        }
+        assert!(
+            !gamelib_gog::auth::user::is_logged_in(&ctx),
+            "still signed in"
+        );
+        let lines = sink.lines.lock().unwrap();
+        assert_eq!(
+            lines
+                .iter()
+                .filter(|line| line.as_str() == LOGOUT_GOG_NOTE)
+                .count(),
+            1,
+            "once per boot, not once per sign-out: {lines:?}"
+        );
+        assert!(lines.iter().any(|line| line == "Logging user out"));
+        assert!(
+            lines
+                .iter()
+                .all(|line| !line.contains(LOGIN_CODE) && !line.contains(LOGIN_TOKEN)),
+            "a log line holds the code or the token: {lines:?}"
+        );
+    }
+
+    #[test]
+    fn logout_gog_logs_one_fixed_line_for_an_error_answer_and_no_native_path_line() {
+        let home = FakeHome::new("gog-native-logout-error-");
+        let sink = Arc::new(RecordingLogSink::default());
+        // A Mac context with no login window: the cookie wipe cannot start, so the sign-out answers `cookies-remain` after the
+        // credential side ran.
+        let ctx = test_ctx_on(Platform::Mac, &home, &sink, runner(""), http(""));
+        let noted = AtomicBool::new(false);
+        assert_eq!(logout_gog_over(Some(Arc::clone(&ctx)), &noted), Ok(()));
+        let lines = sink.lines.lock().unwrap();
+        assert_eq!(
+            lines
+                .iter()
+                .filter(|line| line.starts_with("GOG logout: cookies-remain"))
+                .collect::<Vec<_>>(),
+            vec!["GOG logout: cookies-remain"],
+            "{lines:?}"
+        );
+        assert!(
+            !lines.iter().any(|line| line == LOGOUT_GOG_NOTE),
+            "{lines:?}"
+        );
+        assert!(!noted.load(Ordering::SeqCst), "the flag stays unset");
+        drop(lines);
+        // Before the context is installed the worker is told the fixed not-ready word and nothing is logged.
+        sink.lines.lock().unwrap().clear();
+        assert_eq!(
+            logout_gog_over(None, &noted),
+            Err("gog_logout:not-ready".to_string())
+        );
+        assert!(sink.lines.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn logout_error_line_is_the_word_alone_for_each_answer_the_crate_names() {
+        for (answer, line) in [
+            ("gog_logout:cookies-remain", "GOG logout: cookies-remain"),
+            (
+                "gog_logout:credentials-remain",
+                "GOG logout: credentials-remain",
+            ),
+            (
+                "gog_logout:store-unavailable",
+                "GOG logout: store-unavailable",
+            ),
+            ("gog_logout:cancelled", "GOG logout: cancelled"),
+            // A shutdown or a panic is no word the crate names; whatever text the answer carries stays out of the log.
+            ("gog_logout:shutdown", "GOG logout: failed"),
+            ("gog_logout:panic", "GOG logout: failed"),
+            (
+                "a path /Users/x/.config and a cookie value",
+                "GOG logout: failed",
+            ),
+        ] {
+            assert_eq!(logout_error_line(answer).1, line, "{answer}");
+        }
+    }
+
+    #[test]
+    fn two_logout_sends_run_in_order_on_the_one_gog_worker() {
+        use crate::native_router::{spawn_slice_worker, NativeSendJob, SendPayload, GOG_SLICE};
+        use gamelib_core::shutdown::Shutdown;
+
+        let sink = Arc::new(RecordingLogSink::default());
+        let first_home = FakeHome::new("gog-native-logout-fifo-1-");
+        let second_home = FakeHome::new("gog-native-logout-fifo-2-");
+        // The first send ends on the error line (a Mac context with no window), the second cleanly (a Linux one, so the native-path line).
+        let contexts = [
+            test_ctx_on(Platform::Mac, &first_home, &sink, runner(""), http("")),
+            test_ctx_on(Platform::Linux, &second_home, &sink, runner(""), http("")),
+        ];
+        let noted = Arc::new(AtomicBool::new(false));
+        let ran = Arc::new(AtomicUsize::new(0));
+        let worker_noted = Arc::clone(&noted);
+        let worker_ran = Arc::clone(&ran);
+        let queue = spawn_slice_worker(GOG_SLICE, Shutdown::new(), move |job| {
+            assert_eq!(job.channel, "logoutGOG");
+            let index = worker_ran.fetch_add(1, Ordering::SeqCst);
+            logout_gog_over(Some(Arc::clone(&contexts[index])), &worker_noted)
+        });
+        for _ in 0..2 {
+            queue
+                .enqueue(NativeSendJob {
+                    channel: "logoutGOG",
+                    payload: SendPayload::GogLogout,
+                })
+                .unwrap();
+        }
+        let start = std::time::Instant::now();
+        while ran.load(Ordering::SeqCst) < 2 || !noted.load(Ordering::SeqCst) {
+            assert!(start.elapsed().as_secs() < 30, "the worker did not finish");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let lines = sink.lines.lock().unwrap();
+        let position = |wanted: &str| lines.iter().position(|line| line == wanted);
+        let (failed, noted_at) = (
+            position("GOG logout: cookies-remain").expect("the first send's error line"),
+            position(LOGOUT_GOG_NOTE).expect("the second send's native-path line"),
+        );
+        assert!(failed < noted_at, "the sends ran out of order: {lines:?}");
     }
 
     #[test]

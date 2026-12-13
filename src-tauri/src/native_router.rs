@@ -220,6 +220,8 @@ pub(crate) enum SendPayload {
     CopySystemInfo,
     /// `logoutSteam` (90-15): no argument; the `steamsvc` slice worker starts the services' sign-out.
     SteamLogout,
+    /// `logoutGOG` (92.1-13): no argument; the `gog` slice worker runs the crate's `gog_logout` to the end.
+    GogLogout,
     /// `humbleDisconnect` (94-29): no argument; the `humble` slice worker wipes the session and the login
     /// webview's storage.
     HumbleDisconnect,
@@ -481,10 +483,8 @@ pub(crate) const LEGENDARY_SLICE: &str = "legendary";
 /// The slice that owns the GOG-only channels that need no GOG library state in `nativeChannels.json` (Phase 92.1, 92.1-04,
 /// D-21): `getGogdlVersion`, `getGOGLinuxInstallersLangs`, `getPrivateBranchPassword`, `setPrivateBranchPassword` and
 /// `getGogDiscounts`, answered from Rust over the installed `GogCtx`; and (92.1-09) the three that read the Rust GOG library: `syncGOGSaves`,
-/// `getAvailableCyberpunkMods` and `setCyberpunkModConfig`. Invoke channels only, so it has no send queue (92.1-13
-/// adds the sign-in sends and the FIFO worker with them). Named here, with the other invoke-only slices, for the manifest-slice
-/// test.
-#[cfg_attr(not(test), allow(dead_code))]
+/// `getAvailableCyberpunkMods` and `setCyberpunkModConfig`; and (92.1-13) the sign-in, `authGOG`. It has one send, `logoutGOG`, so it has a
+/// FIFO worker too (a sign-out waits for the earlier one).
 pub(crate) const GOG_SLICE: &str = "gog";
 
 /// The slice that owns the Steam sign-in, redeem, identity, client-setup and synced-at channels in
@@ -545,6 +545,7 @@ fn run_send_job(ctx: &Arc<NativeCtx>, job: NativeSendJob) -> Result<(), String> 
             Ok(())
         }
         ("logoutSteam", SendPayload::SteamLogout) => steamsvc_dispatch::steam_logout(),
+        ("logoutGOG", SendPayload::GogLogout) => gog_native::logout_gog(),
         ("humbleDisconnect", SendPayload::HumbleDisconnect) => {
             humble_dispatch::disconnect(ctx, Vec::new())
         }
@@ -978,6 +979,22 @@ impl NativeRouter {
                 },
             },
         );
+        // Phase 92.1 (92.1-13, D-21, G-30-01): GOG's "Sign out" is a send of the `gog` slice (the renderer fires it and awaits nothing), never
+        // an invoke: it takes no argument and is queued on the slice's one FIFO worker, which runs the crate's `gog_logout` to the end, so a
+        // second sign-out waits for the first. The sidecar no longer registers it (one owner).
+        send.insert(
+            "logoutGOG",
+            SendRoute {
+                slice: GOG_SLICE,
+                validate: |args| {
+                    if args.is_empty() {
+                        Ok(SendPayload::GogLogout)
+                    } else {
+                        Err("too_big")
+                    }
+                },
+            },
+        );
         // Phase 94 (94-29, D-16): the Humble sign-out and the silent sign-in cancel are sends of the `humble` slice
         // (G-30-01: the renderer fires them and awaits nothing, so an invoke would fail silently). They take no
         // argument and queue on the slice's one FIFO worker. A disconnect runs the crate's synchronous entry point
@@ -1017,6 +1034,7 @@ impl NativeRouter {
             INFO_SLICE,
             STEAMSVC_SLICE,
             HUMBLE_SLICE,
+            GOG_SLICE,
         ] {
             let worker_ctx = Arc::clone(&ctx);
             queues.insert(
@@ -1583,8 +1601,8 @@ mod tests {
             .map(|(name, _)| name.as_str())
             .collect();
         // 92.1-04's five GOG-only channels that need no GOG library state, 92.1-09's three that read the Rust library (`syncGOGSaves` and the
-        // two Cyberpunk REDmod channels) and 92.1-13's sign-in, `authGOG` (its sign-out send follows).
-        assert_eq!(gog.len(), 9, "{gog:?}");
+        // two Cyberpunk REDmod channels) and 92.1-13's sign-in pair: `authGOG` and the `logoutGOG` send.
+        assert_eq!(gog.len(), 10, "{gog:?}");
         for name in [
             "getGogdlVersion",
             "getGOGLinuxInstallersLangs",
@@ -1595,12 +1613,20 @@ mod tests {
             "getAvailableCyberpunkMods",
             "setCyberpunkModConfig",
             "authGOG",
+            "logoutGOG",
         ] {
             assert!(gog.contains(&name), "{gog:?}");
         }
         let ctx = router.ctx();
         for name in gog {
-            // The gog slice is invoke-only for now: a channel in it has an invoke handler, no send route, and the slice has no queue.
+            // The gog slice is invoke-only but for one send, the sign-out (G-30-01), which is why it has a send queue.
+            if name == "logoutGOG" {
+                assert_eq!(m["channels"][name]["kind"], "send", "{name}");
+                assert!(router.send_validator(name).is_some(), "{name}");
+                // A send registered as an invoke fails silently (G-30-01): it must be absent from the invoke map.
+                assert!(router.invoke_handler(name).is_none(), "{name}");
+                continue;
+            }
             assert_eq!(m["channels"][name]["kind"], "invoke", "{name}");
             let handler = router
                 .invoke_handler(name)
@@ -1620,8 +1646,16 @@ mod tests {
                 assert!(err.ends_with(":not-ready"), "{name}: {err}");
             }
         }
-        // No send is registered in the slice yet (92.1-13 adds the sign-in sends and the FIFO worker with them).
-        assert!(!router.queues.contains_key(GOG_SLICE));
+        // The slice's one FIFO worker runs the sign-out send.
+        assert!(router.queues.contains_key(GOG_SLICE));
+        // `logoutGOG`'s own vectors: no argument is valid, anything sent is rejected (answered `Ok`, dropped and logged by name).
+        let validate = router.send_validator("logoutGOG").unwrap();
+        for args in vectors(&m["channels"]["logoutGOG"], "valid") {
+            assert_eq!(validate(&args), Ok(SendPayload::GogLogout));
+        }
+        for args in vectors(&m["channels"]["logoutGOG"], "invalid") {
+            assert!(validate(&args).is_err(), "{args:?}");
+        }
     }
 
     #[test]

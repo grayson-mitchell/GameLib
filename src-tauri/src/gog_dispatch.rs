@@ -836,12 +836,13 @@ pub(crate) mod tests {
 
     /// The ops whose app channel is native (the `gog` slice, `gog_native.rs`): they are in the crate's `ops`, and no `rustInvoke` arm
     /// reaches them. 92.1-04 names the first four; 92.1-09 adds the two Cyberpunk REDmod channels (`gog_native.rs`); 92.1-13 adds the
-    /// sign-in, `authGOG`'s `gog_login`.
+    /// sign-in pair, `authGOG`'s `gog_login` and `logoutGOG`'s `gog_logout`.
     const NATIVE_ONLY_OPS: &[&str] = &[
         "gog_branch_password_get",
         "gog_branch_password_set",
         "gog_cyberpunk_mods",
         "gog_login",
+        "gog_logout",
         "gog_set_cyberpunk_mod_config",
         "gog_linux_installer_languages",
         "gog_version",

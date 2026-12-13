@@ -547,6 +547,10 @@ export interface NativeSync {
   // Phase 90 (90-15, G-30-01): "Sign out of Steam", a send of the Rust `steamsvc` slice: no argument, queued behind
   // an earlier sign-out, started on the async runtime. It awaits nothing and never rejects.
   logoutSteam: () => void
+  // Phase 92.1 (92.1-13, D-21, G-30-01): "Sign out of GOG", a send of the Rust `gog` slice: no argument, queued on the slice's FIFO
+  // worker (a second sign-out waits for the first), run over the crate's `gog_logout`. It awaits nothing and never rejects; a sign-out
+  // that left cookies or credentials behind is one fixed log line.
+  logoutGOG: () => void
   // Phase 94 (94-29, G-30-01): Humble's sign-out and silent sign-in cancel, sends of the Rust `humble` slice: no
   // argument, queued on the slice's FIFO worker (a stop-login sent after a disconnect runs after the wipe). Neither
   // awaits anything or rejects. `humbleStopLogin` is fired when the sign-in route unmounts before a cookie is accepted.
