@@ -1833,7 +1833,7 @@ Plans:
   2. The gog TypeScript, `save_sync` and their sidecar registrations are deleted by name behind a port-complete gate test
   3. Schedules, ownership and knip follow the deletion; three-OS CI is green
 
-**Plans:** 4/18 plans executed (planned 2026-12-13; 13 waves; shares `92-CONTEXT.md`; every `## 92.1` line of `92-HANDOFF.md` is landed in a plan and closed by 92.1-18)
+**Plans:** 5/18 plans executed (planned 2026-12-13; 13 waves; shares `92-CONTEXT.md`; every `## 92.1` line of `92-HANDOFF.md` is landed in a plan and closed by 92.1-18)
 
 Plans:
 **Wave 1**
@@ -1845,7 +1845,7 @@ Plans:
 **Wave 3** *(blocked on Wave 2 completion)*
 - [x] 92.1-03-PLAN.md — (W3) the 28 gogrust TS shims and gogShimSchedule
 - [x] 92.1-04-PLAN.md — (W3) the `gog` native slice: getGogdlVersion, getGOGLinuxInstallersLangs, get/setPrivateBranchPassword, getGogDiscounts (D-21)
-- [ ] 92.1-05-PLAN.md — (W3) the two 92-23 quirks fixed as deltas (import with no install info, elevated log line paths)
+- [x] 92.1-05-PLAN.md — (W3) the two 92-23 quirks fixed as deltas (import with no install info, elevated log line paths)
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 92.1-06-PLAN.md — (W4) TS GogLibraryMirror and the library, progress, awaiting-user and sign-in frame listeners
