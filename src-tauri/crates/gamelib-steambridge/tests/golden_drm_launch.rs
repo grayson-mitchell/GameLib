@@ -41,18 +41,15 @@ use common::drm_setup::ScriptedSteps;
 use common::{load_family, report, Case, Step, BASE_MS};
 use gamelib_core::process::BoxFuture;
 use gamelib_core::shutdown::Shutdown;
-use gamelib_steambridge::drm::launch::{
-    prepare_drm_launch, report_stop, DrmLaunchPorts, DrmLaunchStop,
-};
+use gamelib_steambridge::drm::launch::{prepare_drm_launch, DrmLaunchPorts, DrmLaunchStop};
 use gamelib_steambridge::drm::mode::drm_step_error;
-use gamelib_steambridge::drm::preflight::{run_preflight, PreflightOutcome, PreflightPorts};
+use gamelib_steambridge::drm::seam::{ProdDrmSeam, ProdDrmSeamParts};
 use gamelib_steambridge::drm::setup::{run_setup, DrmSetupCtx, DrmSetupResult, SetupFlights};
 use gamelib_steambridge::drm_stamp::Wrapper;
-use gamelib_steambridge::head::notices::{send_launch_done, DrmStep};
+use gamelib_steambridge::head::notices::DrmStep;
 use gamelib_steambridge::head::ports::{DrmPrepared, DrmSeam, DrmSetupArgs};
 use gamelib_steambridge::head::run::{run, HeadOptions, HeadOutcome};
 use gamelib_steambridge::head::settings::RunnerRegistry;
-use head_ports::{ReplayEngine, ReplayNoticePorts, ReplaySettings};
 use head_rig::{rig_with, Rig, SeamInputs};
 use serde_json::{json, Value};
 
@@ -113,50 +110,49 @@ impl DrmLaunchPorts for ReplayLaunchPorts {
     }
 }
 
-/// The DRM seam of the replay: the Rust setup over the case's scripted sub-steps, then the launch preparation.
-struct ScriptedSetupSeam {
-    inner: Arc<Inner>,
+/// The production seam over the case's scripted pieces: [`ProdDrmSeam`] with the engine, the notices and the settings of the
+/// head rig, the setup's sub-steps scripted below the [`DrmSteps`] port (not the seam), and the launch preparation's ports
+/// over the fake HOME. It records what the head handed it.
+struct RecordingSeam {
+    prod: ProdDrmSeam,
+    /// The scripted sub-steps: the setup reached them only when the preflight let the launch through.
+    steps: Arc<ScriptedSteps>,
+    last: Mutex<Option<Value>>,
 }
 
-/// What a `prepare` future owns (a [`BoxFuture`] is `'static`).
-struct Inner {
-    script: Value,
-    runners: Arc<RunnerRegistry>,
-    notices: Arc<ReplayNoticePorts>,
-    engine: Arc<ReplayEngine>,
-    settings: Arc<ReplaySettings>,
-    ports: ReplayLaunchPorts,
-    flights: SetupFlights,
-    shutdown: Shutdown,
-    seen: Mutex<Vec<Value>>,
-}
-
-impl ScriptedSetupSeam {
-    fn new(inputs: &SeamInputs<'_>, case: &Case) -> ScriptedSetupSeam {
+impl RecordingSeam {
+    fn new(inputs: &SeamInputs<'_>, case: &Case) -> RecordingSeam {
         let config = case.seed_config().cloned().unwrap_or(Value::Null);
         let mut script = config["setupScript"].clone();
         script["bottleSettings"] = config["bottleSettings"].clone();
-        ScriptedSetupSeam {
-            inner: Arc::new(Inner {
-                script,
-                runners: inputs.runners.clone(),
-                notices: inputs.notices.clone(),
-                engine: inputs.engine.clone(),
-                settings: inputs.settings.clone(),
-                ports: ReplayLaunchPorts {
-                    home: inputs.home.path().to_path_buf(),
-                    scripted: inputs.scripted.clone(),
-                },
-                flights: SetupFlights::new(),
-                shutdown: Shutdown::new(),
-                seen: Mutex::new(Vec::new()),
+        let steps = Arc::new(ScriptedSteps::new(&script));
+        let prod = ProdDrmSeam::new(ProdDrmSeamParts {
+            steps: steps.clone(),
+            engine: inputs.engine.clone(),
+            settings: inputs.settings.clone(),
+            notices: inputs.notices.clone(),
+            runners: inputs.runners.clone(),
+            launch: Arc::new(ReplayLaunchPorts {
+                home: inputs.home.path().to_path_buf(),
+                scripted: inputs.scripted.clone(),
             }),
+            shutdown: Shutdown::new(),
+        });
+        RecordingSeam {
+            prod,
+            steps,
+            last: Mutex::new(None),
         }
     }
 
-    /// The setups the head handed the seam, in `drmLaunchSetup`'s input shape.
+    /// The setups the head handed the seam that reached the setup, in `drmLaunchSetup`'s input shape (the TypeScript recorded
+    /// that call only for a launch the preflight let through).
     fn take_seen(&self) -> Vec<Value> {
-        std::mem::take(&mut *locked(&self.inner.seen))
+        let call = locked(&self.last).take();
+        match call {
+            Some(call) if self.steps.call_count() > 0 => vec![call],
+            _ => Vec::new(),
+        }
     }
 }
 
@@ -174,13 +170,10 @@ fn setup_args_of(args: &DrmSetupArgs) -> gamelib_steambridge::drm::setup::DrmSet
     }
 }
 
-impl DrmSeam for ScriptedSetupSeam {
+impl DrmSeam for RecordingSeam {
     fn prepare(&self, args: DrmSetupArgs) -> BoxFuture<DrmPrepared> {
         let text = |p: &std::path::Path| json!(p.to_string_lossy());
-        let inner = self.inner.clone();
-        // What the TypeScript recorded of its `drmLaunchSetup` call: the setup's input, which only a launch the preflight let
-        // through reached.
-        let setup_call = json!({
+        *locked(&self.last) = Some(json!({
             "appId": args.app_id,
             "appFolder": text(&args.app_folder),
             "bottleName": args.bottle_name,
@@ -190,44 +183,8 @@ impl DrmSeam for ScriptedSetupSeam {
             "drmWrapper": args.drm_wrapper.map_or("none", Wrapper::as_str),
             "cegMarkers": args.ceg_markers,
             "drmExe": text(&args.drm_exe),
-        });
-        Box::pin(async move {
-            let notices = &*inner.notices;
-            // The preflight: every refusal sent its notice; the terminal `done` is sent here, once.
-            let preflight = PreflightPorts {
-                engine: &*inner.engine,
-                notices,
-                settings: &*inner.settings,
-                runners: &inner.runners,
-            };
-            if run_preflight(&preflight, &args).await == PreflightOutcome::Refused {
-                send_launch_done(notices, &args.app_id);
-                return DrmPrepared::NotStarted;
-            }
-            locked(&inner.seen).push(setup_call);
-            let steps = ScriptedSteps::new(&inner.script);
-            let ctx = DrmSetupCtx {
-                steps: &steps,
-                notices,
-                runners: &inner.runners,
-                flights: &inner.flights,
-                shutdown: &inner.shutdown,
-            };
-            match run_setup(&ctx, &setup_args_of(&args)).await {
-                DrmSetupResult::Ready(ready) => {
-                    match prepare_drm_launch(&inner.ports, &ready, &args).await {
-                        Ok(ready) => DrmPrepared::Ready(Box::new(ready)),
-                        Err(stop) => {
-                            report_stop(notices, &args.app_id, &stop);
-                            send_launch_done(notices, &args.app_id);
-                            DrmPrepared::NotStarted
-                        }
-                    }
-                }
-                // A failure sent its own notice and, when progress went out, its one `done`.
-                _ => DrmPrepared::NotStarted,
-            }
-        })
+        }));
+        self.prod.prepare(args)
     }
 }
 
@@ -257,9 +214,9 @@ fn lines_of(step: &Step) -> Vec<String> {
 
 /// Runs `case`'s step through `head::run` and holds it to the recording.
 fn replay(case: &Case) -> Replayed {
-    let slot: Mutex<Option<Arc<ScriptedSetupSeam>>> = Mutex::new(None);
+    let slot: Mutex<Option<Arc<RecordingSeam>>> = Mutex::new(None);
     let rig: Rig = rig_with(case, Shutdown::new(), |inputs| {
-        let seam = Arc::new(ScriptedSetupSeam::new(inputs, case));
+        let seam = Arc::new(RecordingSeam::new(inputs, case));
         *locked(&slot) = Some(seam.clone());
         seam
     });
@@ -618,6 +575,46 @@ fn an_exe_outside_the_bottle_stops_the_launch_at_bottle_stage() {
             "game exe is not under the bottle's drive_c"
         ))
     );
+}
+
+/// Every `.rs` file under `dir`, recursively.
+fn rust_files(dir: &std::path::Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            rust_files(&path, out);
+        } else if path.extension().is_some_and(|ext| ext == "rs") {
+            out.push(path);
+        }
+    }
+}
+
+/// D-13: nothing live builds the DRM seam or the head before the 97.3 cutover. The shell and the steamlaunch crate name none of
+/// `ProdDrmSeam`, `HeadCtx` or `head::run`, and Play (`play.rs`) is the file it was.
+#[test]
+fn nothing_live_names_the_drm_seam_or_the_head() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let mut files = Vec::new();
+    rust_files(&root.join("../../src"), &mut files);
+    rust_files(&root.join("../gamelib-steamlaunch/src"), &mut files);
+    assert!(
+        files.len() > 10,
+        "the scan found the shell and steamlaunch sources"
+    );
+    let live: Vec<_> = files
+        .iter()
+        .filter(|path| {
+            std::fs::read_to_string(path).is_ok_and(|text| {
+                text.contains("ProdDrmSeam")
+                    || text.contains("HeadCtx")
+                    || text.contains("head::run")
+            })
+        })
+        .collect();
+    assert!(live.is_empty(), "named live: {live:?}");
 }
 
 /// A positive other-session reading stops the launch before anything is read or made on disk.

@@ -39,6 +39,8 @@
 //! - [`mac_steam`] (97.1-09): the `pgrep -x steam_osx` probe, a helper-class spawn;
 //! - [`preflight`] (97.1-10): the DRM arm's preflight before the setup: the marker reconcile, the offline pre-check, the
 //!   CrossOver-only pre-flight and the bottle's return to CrossOver, each refusal with its notice;
+//! - [`seam`] (97.1-10): `ProdDrmSeam`, the head's two-phase DRM seam: the preflight, the setup and the launch preparation, still
+//!   dark (D-13);
 //! - [`launch`] (97.1-10): the launch preparation after the setup: Mac Steam's dylib check, the trace file, the anchor and the
 //!   `C:\` paths, answering the [`crate::head::ports::DrmReady`] the head's one fire step starts.
 
@@ -54,6 +56,7 @@ pub mod preflight;
 pub mod registry;
 pub mod restore;
 pub mod restore_originals;
+pub mod seam;
 pub mod setup;
 pub mod stage;
 pub mod stage_log;
