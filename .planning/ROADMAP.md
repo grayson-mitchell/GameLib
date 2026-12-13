@@ -2544,7 +2544,7 @@ Plans:
   2. DRM setup (Valve client fetch within the DRM boundary, `lsteamclient` component, stage, restore, registry, DRM env, anchor and trace) runs in Rust and writes the same `[bridge-drm]` and `bridge drm [<appid>]:` lines, and the census reads them through a Rust `drm_evidence` op
   3. A dedicated `steambridge_drm_prefetch` op replaces `runBridgeDrmPrefetch` for the 98 install and maintenance drivers (D-15)
 
-**Plans:** 8/12 plans executed
+**Plans:** 9/12 plans executed
 
 Plans:
 *(strict sequence: each plan adds a golden family to `gate_tags.rs` `FAMILIES` or edits the shared `drm/`/`clone/` module roots and `drmRig.ts`, so no two plans share a wave)*
@@ -2556,7 +2556,7 @@ Plans:
 - [x] 97.1-06-PLAN.md — The Valve client within the DRM boundary: three hosts, bounded streamer, in-process zip listing (D-09)
 - [x] 97.1-07-PLAN.md — The `lsteamclient` component: catalogue-pinned, strict tar, re-hash every use, fail closed (D-09)
 - [x] 97.1-08-PLAN.md — Bottle stage, restore (backup or depot), registry, stage wine log
-- [ ] 97.1-09-PLAN.md — The DRM setup orchestrator, `ensure_downloads`, the Mac Steam Helper probe, the setup's Registrant
+- [x] 97.1-09-PLAN.md — The DRM setup orchestrator, `ensure_downloads`, the Mac Steam Helper probe, the setup's Registrant
 - [ ] 97.1-10-PLAN.md — Two-phase `DrmSeam`, the DRM preflight and launch arms, the fire step's DRM branch, `ProdDrmSeam` (dark)
 - [ ] 97.1-11-PLAN.md — The `steambridge_drm_prefetch` op through its wiring points; DRM log hygiene; the warm-cache run on this Mac
 - [ ] 97.1-12-PLAN.md — The two 98 drivers on the op, `liveLaunchPhase` callers on the Rust shim, `runBridgeDrmPrefetch` deleted, the A5 todo for 97.3
