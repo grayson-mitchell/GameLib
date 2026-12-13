@@ -48,6 +48,9 @@ gamelib-shortcuts = { path = "crates/gamelib-shortcuts" }
 # Phase 83 (FND-04, D-11): spawn classes, the Windows kill-on-close Job, group kill and the
 # SIGKILL reaper (`--gamelib-reaper`, dispatched first in `fn main`). Already pinned in Cargo.lock.
 gamelib-proc = { path = "crates/gamelib-proc" }
+# Phase 92.1 (92.1-08): the GOG boot task's token-aware wait and bounded sweep (`select!`, `sleep`, `timeout`). Declares what the
+# shell's own code now calls; `tokio` is already in the tree (every domain crate pins it), so no new crate name enters Cargo.lock.
+tokio = { version = "1", features = ["time", "macros"] }
 # Phase 63 (D-03): Tauri-free scanner library behind the scan_* rustInvoke arms.
 gamelib-scan = { path = "crates/gamelib-scan" }
 # Phase 82 (D-07): Tauri-free destructive-path safety library behind the safety_* arms.

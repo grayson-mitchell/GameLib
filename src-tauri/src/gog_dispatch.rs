@@ -9,9 +9,26 @@
 //!
 //! One `Arc<GogCtx>` is built in `run_setup` right after the legendary context, over that same `Arc<LaunchCtx>`: a runner
 //! call shares the launch context's abort table and shutdown token, so the TS abort registry's forward to
-//! `launch_runner_abort` ends a Rust gogdl run. Building it spawns nothing and waits on nothing; there is no boot task
-//! here (92.1-08 adds it, so the Rust GOG library does not refresh beside the TypeScript one). An op before [`install`]
-//! answers `<op>:not-ready`.
+//! `launch_runner_abort` ends a Rust gogdl run. Building it spawns nothing and waits on nothing; the boot task
+//! ([`install`] starts it, 92.1-08) is the one thing that runs after it. An op before [`install`] answers `<op>:not-ready`.
+//!
+//! **The boot task (D-17, 92.1-08).** [`install`] starts one bounded task and returns at once. It holds a `gog-boot-task`
+//! registrant, runs `gamelib_gog::boot::init_bounded` (the library load and refresh, with no Mac arch probe) under
+//! [`BOOT_INIT_TIMEOUT`], waits [`SWEEP_DELAY`] (the TS 20 s, so the first screens are not competing with `lipo`) and then
+//! runs the Mac arch sweep over the shell's probe ([`GogShellMacArchProbe`]: `lipo` and `file` through a `gog-mac-arch`
+//! `ProcRunner::helper`, each bounded) under the same bound. Both steps and the wait end with the shutdown token, which
+//! releases the registrants and leaves no partial cache write (the refresh writes both caches once, at the end of a pass).
+//!
+//! **Ordering with the version-change cache clear (D-11).** The renderer's `clearCache` send on a version change lands after
+//! the boot refresh started. The two are serialized by the refresh's clear generation (92-18): a clear landing inside a pass
+//! drops that pass's batch and the flight runs another from what the clear left, at most three passes. A refresh the boot op
+//! started is the library's shared single flight, so it ends with the shutdown token, not with the boot bound: a caller that
+//! joined it is still answered when the boot task is cut.
+//!
+//! **Accepted window until 92.1-10.** The TS GOG library init still runs at sidecar boot beside this one, so a boot may
+//! refresh the GOG library twice (the 91.1-15 precedent); both write through the one `StoreHost`, which serializes them. The
+//! engine starts offline, so this init's online legs (the manifest restore, the redist check, the user reconcile) are owed to
+//! the online transition 92.1-10 wires; until then they run once, in TS.
 //!
 //! What the shell supplies and the crate never reads: the platform (`cfg!(target_os)`), the app folder, user-data folder and
 //! tools path (the launch context's engine paths, which are the ones `appPaths.ts` derives) and, per call, the runner host
@@ -25,7 +42,9 @@
 use super::*;
 
 use gamelib_engine::config as engine_config;
+use gamelib_gog::boot::{self, MacArchProbe, MacArchVerdict};
 use gamelib_gog::ctx::{GogCtx, GogPaths, Platform};
+use gamelib_gog::runner::SeamFuture;
 use gamelib_launch::ctx::LaunchCtx;
 use gamelib_log::{Level, Prefix};
 use serde_json::json;
@@ -81,8 +100,142 @@ pub(crate) fn install(app: &AppHandle) {
     };
     let ctx = build_ctx(Arc::clone(launch), platform())
         .with_login_window(Arc::new(humble_login::ShellLoginWindow::new(app.clone())));
-    // A second call keeps the first context.
-    let _ = GOG_CTX.set(Arc::new(ctx));
+    // A second call keeps the first context, and its boot task.
+    let ctx = Arc::new(ctx);
+    if GOG_CTX.set(Arc::clone(&ctx)).is_err() {
+        return;
+    }
+    // D-17: the Rust library loads and refreshes from boot on. Returns at once; the work is bounded.
+    drop(start_boot(ctx, gamelib_core::shutdown::global().clone()));
+}
+
+/// The whole boot init, and then the Mac arch sweep, each must end inside this (shutdown contract rule 4: boot work is
+/// bounded). It is the legendary library's one bound, shared so the stores cannot drift, and the crate's own
+/// [`boot::BOOT_INIT_TIMEOUT`] (a test holds the two equal). It sits under the sidecar's 60 s cap. A slower disk or a hung tool
+/// loses only the rest of that step, which starts over next boot (a title without a recorded verdict is probed again).
+const BOOT_INIT_TIMEOUT: Duration = gamelib_legendary::library::LIBRARY_INIT_TIMEOUT;
+
+/// The registrant the boot task holds while it runs.
+const BOOT_REGISTRANT: &str = "gog-boot-task";
+
+/// How long the boot task waits after the init before the Mac arch sweep (the TS `scheduleMacArchSweep`'s 20 s, now the shell's,
+/// because the crate's sweep begins at once).
+const SWEEP_DELAY: Duration = Duration::from_secs(20);
+
+/// The Mac arch sweep's probe (the GOG twin of the legendary shell's, 91.1-15): the verdict of one installed native build, over
+/// `lipo -archs` and then `file` on the build's Mach-O files, each spawned through `gamelib-proc` as a `SpawnClass::Helper`
+/// and bounded by `gamelib_steampoll::mac_arch::PROBE_TIMEOUT` (5 s). The locator, the tools and the verdict table are the
+/// Steam path's, the same code the TS `utils/macArch.ts` ran for both stores, so the stores cannot disagree about a binary.
+///
+/// Total: a build with no Mach-O file, a tool that failed or timed out and a verdict table that cannot tell are all `None`,
+/// and a failure is never a `32` (T-18-03-03). At most eight files are probed per title (the locator's cap); the boot task
+/// wraps the whole sweep in [`BOOT_INIT_TIMEOUT`], and a timed-out sweep drops the future, which kills the child in flight.
+struct GogShellMacArchProbe {
+    runner: gamelib_proc::runner::ProcRunner,
+}
+
+impl GogShellMacArchProbe {
+    fn new() -> GogShellMacArchProbe {
+        GogShellMacArchProbe {
+            runner: gamelib_proc::runner::ProcRunner::helper("gog-mac-arch"),
+        }
+    }
+}
+
+impl MacArchProbe for GogShellMacArchProbe {
+    fn verdict<'a>(
+        &'a self,
+        _app_name: &'a str,
+        install_path: &'a str,
+        executable: Option<&'a str>,
+    ) -> SeamFuture<'a, Option<MacArchVerdict>> {
+        Box::pin(async move {
+            let candidates = gamelib_steampoll::mac_arch::locate_macho_candidates(
+                std::path::Path::new(install_path),
+                executable,
+            );
+            // The union over the candidates, as `checkInstalledMacArch` takes it: any 64-bit slice wins.
+            let mut archs: Vec<String> = Vec::new();
+            for candidate in &candidates {
+                archs.extend(
+                    gamelib_steampoll::mac_arch::macho_archs(&self.runner, candidate).await,
+                );
+            }
+            match gamelib_steampoll::mac_arch::verdict_from_archs(&archs)?.as_str() {
+                "32" => Some(MacArchVerdict::Bits32),
+                "64" => Some(MacArchVerdict::Bits64),
+                _ => None,
+            }
+        })
+    }
+}
+
+/// The boot work with its seams given: `probe` is the Mac arch probe (none off a Mac, where there is no native build to
+/// measure), `sweep_delay` is the wait before the sweep and `bound` is what each of the two steps may take. [`boot`] is this
+/// over the production values.
+///
+/// The init runs with no probe (the crate's init would sweep at once). After it, the wait is token-aware: an exit that begins
+/// during it skips the sweep. The sweep runs under [`BOOT_INIT_TIMEOUT`] and the token; a timed-out or cut sweep drops its
+/// future, which kills the probe's child in flight.
+async fn boot_with(
+    ctx: Arc<GogCtx>,
+    shutdown: gamelib_core::shutdown::Shutdown,
+    host: gamelib_launch::runner::call_runner::RunnerHost,
+    probe: Option<Arc<dyn MacArchProbe>>,
+    sweep_delay: Duration,
+    bound: Duration,
+) {
+    let _registrant = shutdown.register(BOOT_REGISTRANT);
+    let token = shutdown.token();
+    if !boot::init_bounded(&ctx, &host, None, bound).await {
+        // The init did not complete: the bound passed or the exit began. The library the refresh wrote is whole (a refresh
+        // writes both caches once, at the end of a pass), and the rest waits for the next boot.
+        shell_eprintln!(
+            "[shell] gog: the boot library init did not finish in {}s; the rest waits for the next boot",
+            bound.as_secs()
+        );
+    }
+    let Some(probe) = probe else {
+        return;
+    };
+    tokio::select! {
+        biased;
+        _ = token.cancelled() => return,
+        _ = tokio::time::sleep(sweep_delay) => {}
+    }
+    tokio::select! {
+        biased;
+        _ = token.cancelled() => {}
+        done = tokio::time::timeout(bound, boot::mac_arch::sweep(&ctx, Some(&*probe))) => {
+            if done.is_err() {
+                shell_eprintln!(
+                    "[shell] gog: the boot Mac arch sweep did not finish in {}s; the rest waits for the next boot",
+                    bound.as_secs()
+                );
+            }
+        }
+    }
+}
+
+/// The probe a context's boot task sweeps with: the real one on a Mac, none elsewhere (only a Mac has a native build to measure).
+fn production_probe(platform: Platform) -> Option<Arc<dyn MacArchProbe>> {
+    (platform == Platform::Mac)
+        .then(|| Arc::new(GogShellMacArchProbe::new()) as Arc<dyn MacArchProbe>)
+}
+
+/// The boot work over the production seams: the process's runner host and [`production_probe`].
+async fn boot(ctx: Arc<GogCtx>, shutdown: gamelib_core::shutdown::Shutdown) {
+    let host = serde_json::from_value(launch_dispatch::runner_host()).unwrap_or_default();
+    let probe = production_probe(ctx.platform);
+    boot_with(ctx, shutdown, host, probe, SWEEP_DELAY, BOOT_INIT_TIMEOUT).await;
+}
+
+/// Starts [`boot`] on the shell's async runtime and returns at once. The handle ends when the work does.
+fn start_boot(
+    ctx: Arc<GogCtx>,
+    shutdown: gamelib_core::shutdown::Shutdown,
+) -> tauri::async_runtime::JoinHandle<()> {
+    tauri::async_runtime::spawn(boot(ctx, shutdown))
 }
 
 /// The generated decode of each channel's own arguments (the contract's strict zod tuples, read as the shell's `from_args`), by
@@ -279,8 +432,16 @@ pub(crate) mod tests {
     use gamelib_store::json::Json;
     use gamelib_testutil::FakeHome;
 
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use gamelib_gog::http::{Http, HttpFuture, Request, Response};
+    use gamelib_gog::runner::GogRunner;
+    use gamelib_gog::stores::{cache, GogCache};
+    use gamelib_launch::runner::call_runner::{ExecResult, RunnerCallArgs, RunnerHost};
+    use gamelib_launch::runner::stream::OutputSink;
+
     use crate::legendary_dispatch::tests::{
-        launch_over, launch_over_with, sidecar_recording_ui_after, SeenFrames,
+        launch_over, launch_over_with, sidecar_recording_ui, sidecar_recording_ui_after, SeenFrames,
     };
 
     /// The ops whose app channel is native (the `gog` slice, `gog_native.rs`): they are in the crate's `ops`, and no `rustInvoke` arm
@@ -1314,6 +1475,454 @@ pub(crate) mod tests {
         // `gog_refresh`'s `disableLogs` is the stored global setting's, and the library-changing ops wait for the mirror writer.
         assert!(source.contains("\"disableLogs\": stored_disable_logs(ctx)"));
         assert!(source.contains("LIBRARY_CHANGING_OPS.contains(&op)"));
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // The boot task (92.1-08, D-17)
+    // ---------------------------------------------------------------------------------------------------------
+
+    /// How long a test waits for a thing that should take milliseconds.
+    const LIMIT: Duration = Duration::from_secs(30);
+
+    /// A runner for a boot test: the `gogdl auth` run answers a token object, every other run fails (no gogdl runs in a unit test).
+    #[derive(Default)]
+    struct BootRunner {
+        runs: AtomicUsize,
+    }
+
+    impl GogRunner for BootRunner {
+        fn run<'a>(
+            &'a self,
+            args: RunnerCallArgs,
+            _host: &'a RunnerHost,
+            _sink: Arc<dyn OutputSink>,
+        ) -> SeamFuture<'a, ExecResult> {
+            Box::pin(async move {
+                self.runs.fetch_add(1, Ordering::SeqCst);
+                let auth = args.command_parts.get(2).map(String::as_str) == Some("auth");
+                ExecResult {
+                    stdout: if auth {
+                        r#"{"access_token":"tok","user_id":"4242","expires_in":3600}"#.to_string()
+                    } else {
+                        String::new()
+                    },
+                    stderr: String::new(),
+                    full_command: String::new(),
+                    error: (!auth).then(|| "no gogdl in a unit test".to_string()),
+                    abort: None,
+                }
+            })
+        }
+    }
+
+    /// GOG as far as a boot refresh asks: a two-game galaxy listing and a gamesdb answer per game; every other URL is a 404. With
+    /// `stall` set, no request ever answers (a refresh that cannot end).
+    struct BootHttp {
+        stall: bool,
+        arrived: AtomicUsize,
+    }
+
+    impl BootHttp {
+        fn new(stall: bool) -> Arc<BootHttp> {
+            Arc::new(BootHttp {
+                stall,
+                arrived: AtomicUsize::new(0),
+            })
+        }
+
+        fn answer(status: u16, body: Value) -> Result<Response, gamelib_gog::http::HttpError> {
+            Ok(Response {
+                status,
+                headers: vec![("etag".to_string(), "W/\"e\"".to_string())],
+                body: serde_json::to_vec(&body).unwrap(),
+            })
+        }
+    }
+
+    impl Http for BootHttp {
+        fn send(&self, request: Request) -> HttpFuture<'_> {
+            Box::pin(async move {
+                self.arrived.fetch_add(1, Ordering::SeqCst);
+                if self.stall {
+                    return std::future::pending().await;
+                }
+                if request.url.contains("galaxy-library") {
+                    return BootHttp::answer(
+                        200,
+                        json!({ "items": [
+                            { "platform_id": "gog", "external_id": "1000000001", "certificate": "c" },
+                            { "platform_id": "gog", "external_id": "1000000002", "certificate": "c" },
+                        ] }),
+                    );
+                }
+                for (id, title) in [("1000000001", "Alpha"), ("1000000002", "Beta")] {
+                    if request.url.contains(id) {
+                        return BootHttp::answer(
+                            200,
+                            json!({
+                                "id": format!("r{id}"), "type": "game", "external_id": id,
+                                "game": { "visible_in_library": true, "developers": [{ "name": "Dev" }],
+                                          "genres": [{ "name": { "*": "Indie" } }], "title": { "*": title } },
+                                "title": { "*": title }, "summary": { "*": "s" },
+                                "supported_operating_systems": []
+                            }),
+                        );
+                    }
+                }
+                BootHttp::answer(404, json!({}))
+            })
+        }
+    }
+
+    /// A boot context over a fake home: the stub runner and HTTP, the recording sidecar UI when `seen` is given, `records` seeded
+    /// into `installed.json`, and the signed-in flag when `signed_in`.
+    fn boot_ctx(
+        home: &FakeHome,
+        seen: Option<&SeenFrames>,
+        platform: Platform,
+        http: Arc<BootHttp>,
+        records: Vec<Value>,
+        signed_in: bool,
+    ) -> (Arc<GogCtx>, Arc<BootRunner>) {
+        // The gogdl binary the runner is asked for: the alternative-binary setting names one, so no bundled binary is looked for.
+        std::fs::write(
+            home.root().join("config.json"),
+            json!({ "version": "v0", "defaultSettings": { "altGogdlBin": "/opt/gogdl/gogdl" } })
+                .to_string(),
+        )
+        .unwrap();
+        let launch = match seen {
+            Some(seen) => launch_over_with(home.root(), Some(sidecar_recording_ui(seen))),
+            None => launch_over(home.root()),
+        };
+        let runner = Arc::new(BootRunner::default());
+        let ctx = Arc::new(
+            build_ctx(launch, platform)
+                .with_runner(runner.clone())
+                .with_http(http),
+        );
+        if signed_in {
+            store(&ctx, GogStore::Config)
+                .expect("the config store")
+                .set("isLoggedIn", Json::Bool(true))
+                .expect("the flag");
+        }
+        if !records.is_empty() {
+            store(&ctx, GogStore::Installed)
+                .expect("the installed store")
+                .set("installed", Json::from(Value::Array(records)))
+                .expect("the write");
+        }
+        (ctx, runner)
+    }
+
+    fn game_names(ctx: &GogCtx) -> Vec<String> {
+        gamelib_gog::mirror::snapshot(ctx)
+            .games
+            .iter()
+            .filter_map(|game| game.get("app_name").and_then(Json::as_str))
+            .map(str::to_string)
+            .collect()
+    }
+
+    /// Waits (on the shell's runtime) until `ready`, or fails the test.
+    async fn until(what: &str, mut ready: impl FnMut() -> bool) {
+        let started = Instant::now();
+        while !ready() {
+            assert!(started.elapsed() < LIMIT, "waited too long for {what}");
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    }
+
+    #[test]
+    fn gog_dispatch_the_boot_bound_is_the_crates_and_the_legendary_librarys() {
+        assert_eq!(BOOT_INIT_TIMEOUT, boot::BOOT_INIT_TIMEOUT);
+        assert_eq!(
+            BOOT_INIT_TIMEOUT,
+            gamelib_legendary::library::LIBRARY_INIT_TIMEOUT
+        );
+        assert_eq!(SWEEP_DELAY, Duration::from_secs(20));
+    }
+
+    /// The tracer: `start_boot` over a stubbed GOG whose library has two games returns at once, the task loads and refreshes the
+    /// library, the snapshot holds both games, and the one full frame the sidecar's READY line asks for carries them.
+    #[test]
+    fn gog_dispatch_boot_loads_a_two_game_library_and_the_full_frame_carries_it() {
+        let home = FakeHome::new("gog-shell-boot-library-");
+        let seen: SeenFrames = Arc::new(Mutex::new(Vec::new()));
+        let (ctx, _runner) = boot_ctx(
+            &home,
+            Some(&seen),
+            Platform::Linux,
+            BootHttp::new(false),
+            Vec::new(),
+            true,
+        );
+
+        let started = Instant::now();
+        let handle = start_boot(Arc::clone(&ctx), ctx.shutdown().clone());
+        assert!(
+            started.elapsed() < Duration::from_secs(1),
+            "start_boot blocked"
+        );
+        tauri::async_runtime::block_on(handle).expect("the boot task ended");
+
+        let names = game_names(&ctx);
+        for expected in ["1000000001", "1000000002"] {
+            assert!(
+                names.iter().any(|name| name == expected),
+                "the library lacks {expected}: {names:?}"
+            );
+        }
+        assert!(gamelib_gog::mirror::wait_idle(&ctx, Duration::from_secs(5)));
+
+        // The sidecar is ready: one full frame, with both games in it.
+        on_sidecar_ready_gog_over(Some(&ctx));
+        assert!(gamelib_gog::mirror::wait_idle(&ctx, Duration::from_secs(5)));
+        let frames = gog_frames(&seen);
+        let full: Vec<&Value> = frames
+            .iter()
+            .filter(|frame| frame["full"] == true)
+            .collect();
+        assert_eq!(full.len(), 1, "one full frame: {frames:?}");
+        let in_frame: Vec<&str> = full[0]["games"]
+            .as_array()
+            .expect("the frame's games")
+            .iter()
+            .filter_map(|game| game["app_name"].as_str())
+            .collect();
+        assert!(in_frame.contains(&"1000000001") && in_frame.contains(&"1000000002"));
+    }
+
+    /// A boot whose init cannot end inside its bound: the task ends at the bound (not later), releases its registrants and
+    /// leaves no library write behind.
+    #[test]
+    fn gog_dispatch_boot_ends_at_its_bound_when_the_init_does_not() {
+        let home = FakeHome::new("gog-shell-boot-bound-");
+        let http = BootHttp::new(true);
+        let (ctx, _runner) = boot_ctx(&home, None, Platform::Linux, http.clone(), Vec::new(), true);
+        let started = Instant::now();
+        tauri::async_runtime::block_on(boot_with(
+            Arc::clone(&ctx),
+            ctx.shutdown().clone(),
+            RunnerHost::default(),
+            None,
+            Duration::ZERO,
+            Duration::from_millis(300),
+        ));
+        assert!(
+            http.arrived.load(Ordering::SeqCst) >= 1,
+            "the refresh never asked"
+        );
+        assert!(started.elapsed() >= Duration::from_millis(300));
+        assert!(
+            started.elapsed() < Duration::from_secs(10),
+            "the bound did not cut the init"
+        );
+        assert_eq!(
+            ctx.shutdown().drain(Duration::from_secs(1)),
+            Vec::<&'static str>::new()
+        );
+        assert!(cache(&ctx, GogCache::Library)
+            .unwrap()
+            .get_opt("games")
+            .is_none());
+    }
+
+    /// Probe edge (shutdown): the token cancelled while the init is held on a request ends the task, and the registrant count
+    /// returns to zero within the exit budget, with no cache write.
+    #[test]
+    fn gog_dispatch_boot_cut_by_the_token_during_a_stalled_init_releases_its_registrants_and_writes_no_cache(
+    ) {
+        let home = FakeHome::new("gog-shell-boot-token-");
+        let http = BootHttp::new(true);
+        let (ctx, _runner) = boot_ctx(&home, None, Platform::Linux, http.clone(), Vec::new(), true);
+        let shutdown = ctx.shutdown().clone();
+        let handle = start_boot(Arc::clone(&ctx), shutdown.clone());
+        tauri::async_runtime::block_on(until("the refresh's first request", || {
+            http.arrived.load(Ordering::SeqCst) >= 1
+        }));
+
+        let budget = gamelib_core::shutdown::ExitBudget::DEFAULT.drain_budget();
+        let drained = Instant::now();
+        // The exit path: cancel the token, then wait for the registrants.
+        assert_eq!(shutdown.drain(budget), Vec::<&'static str>::new());
+        assert!(drained.elapsed() < budget, "the boot held the exit");
+        tauri::async_runtime::block_on(handle).expect("the boot task ended");
+        assert!(cache(&ctx, GogCache::Library)
+            .unwrap()
+            .get_opt("games")
+            .is_none());
+        assert!(cache(&ctx, GogCache::ApiInfo)
+            .unwrap()
+            .get_opt("games")
+            .is_none());
+    }
+
+    /// The sweep waits: on a Mac context with an installed native build, the probe is asked once, no earlier than the delay after the
+    /// boot began, and its verdict is recorded and applied.
+    #[test]
+    fn gog_dispatch_boot_sweeps_no_earlier_than_the_delay() {
+        struct RecordingProbe {
+            asked: Mutex<Vec<(String, Instant)>>,
+        }
+        impl MacArchProbe for RecordingProbe {
+            fn verdict<'a>(
+                &'a self,
+                app_name: &'a str,
+                _install_path: &'a str,
+                _executable: Option<&'a str>,
+            ) -> SeamFuture<'a, Option<MacArchVerdict>> {
+                Box::pin(async move {
+                    self.asked
+                        .lock()
+                        .unwrap()
+                        .push((app_name.to_string(), Instant::now()));
+                    Some(MacArchVerdict::Bits64)
+                })
+            }
+        }
+        let home = FakeHome::new("gog-shell-boot-sweep-");
+        let folder = std::env::temp_dir().to_string_lossy().into_owned();
+        let (ctx, _runner) = boot_ctx(
+            &home,
+            None,
+            Platform::Mac,
+            BootHttp::new(false),
+            vec![installed_record("2000000001", &folder)],
+            false,
+        );
+        let probe = Arc::new(RecordingProbe {
+            asked: Mutex::new(Vec::new()),
+        });
+        let delay = Duration::from_millis(400);
+        let started = Instant::now();
+        tauri::async_runtime::block_on(boot_with(
+            Arc::clone(&ctx),
+            ctx.shutdown().clone(),
+            RunnerHost::default(),
+            Some(probe.clone() as Arc<dyn MacArchProbe>),
+            delay,
+            BOOT_INIT_TIMEOUT,
+        ));
+        let asked = probe.asked.lock().unwrap();
+        assert_eq!(asked.len(), 1, "one installed native build, one probe");
+        assert_eq!(asked[0].0, "2000000001");
+        assert!(
+            asked[0].1.duration_since(started) >= delay,
+            "the sweep began before the delay passed"
+        );
+        assert_eq!(
+            boot::mac_arch::recorded(&ctx, "2000000001").as_deref(),
+            Some("64")
+        );
+    }
+
+    /// The sweep is skipped when the token is cancelled during the wait: the task ends at once, the probe is never asked and no
+    /// registrant is left.
+    #[test]
+    fn gog_dispatch_boot_skips_the_sweep_when_the_token_is_cancelled_during_the_wait() {
+        struct NeverAsked;
+        impl MacArchProbe for NeverAsked {
+            fn verdict<'a>(
+                &'a self,
+                _app_name: &'a str,
+                _install_path: &'a str,
+                _executable: Option<&'a str>,
+            ) -> SeamFuture<'a, Option<MacArchVerdict>> {
+                panic!("the sweep ran after the token was cancelled")
+            }
+        }
+        let home = FakeHome::new("gog-shell-boot-sweep-cancel-");
+        let folder = std::env::temp_dir().to_string_lossy().into_owned();
+        let (ctx, runner) = boot_ctx(
+            &home,
+            None,
+            Platform::Mac,
+            BootHttp::new(false),
+            vec![installed_record("2000000001", &folder)],
+            false,
+        );
+        let shutdown = ctx.shutdown().clone();
+        let started = Instant::now();
+        let task = tauri::async_runtime::spawn(boot_with(
+            Arc::clone(&ctx),
+            shutdown.clone(),
+            RunnerHost::default(),
+            Some(Arc::new(NeverAsked) as Arc<dyn MacArchProbe>),
+            Duration::from_secs(60),
+            BOOT_INIT_TIMEOUT,
+        ));
+        // The init has run once the online leg asked for the credentials; the task is then in its wait.
+        tauri::async_runtime::block_on(async {
+            until("the online leg's auth run", || {
+                runner.runs.load(Ordering::SeqCst) >= 1
+            })
+            .await;
+            tokio::time::sleep(Duration::from_millis(300)).await;
+        });
+        let budget = gamelib_core::shutdown::ExitBudget::DEFAULT.drain_budget();
+        assert_eq!(shutdown.drain(budget), Vec::<&'static str>::new());
+        tauri::async_runtime::block_on(task).expect("the boot task ended");
+        assert!(
+            started.elapsed() < Duration::from_secs(30),
+            "the task waited out the delay"
+        );
+    }
+
+    /// Only a Mac context gets the real probe; another host has no native build to measure.
+    #[test]
+    fn gog_dispatch_only_a_mac_context_gets_the_real_mac_arch_probe() {
+        assert!(production_probe(Platform::Mac).is_some());
+        assert!(production_probe(Platform::Linux).is_none());
+        assert!(production_probe(Platform::Windows).is_none());
+    }
+
+    /// The real probe over real `lipo` and `file` (macOS only): a bundle holding a universal binary is `64`, one holding only an
+    /// i386 slice is `32`, and a bundle with nothing to measure is no verdict, never a `32`.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn gog_dispatch_the_mac_arch_probe_measures_real_mach_o_files() {
+        fn bundle(root: &std::path::Path, bytes: &[u8]) -> String {
+            let macos = root.join("Game.app").join("Contents").join("MacOS");
+            std::fs::create_dir_all(&macos).unwrap();
+            std::fs::write(macos.join("game"), bytes).unwrap();
+            root.to_string_lossy().into_owned()
+        }
+        let home = FakeHome::new("gog-shell-probe-real-");
+        let probe = GogShellMacArchProbe::new();
+        let universal = std::fs::read("/bin/ls").unwrap();
+        // A thin 32-bit Mach-O header: magic, CPU_TYPE_I386, subtype, MH_EXECUTE and empty load commands.
+        let mut i386 = Vec::new();
+        for word in [0xfeed_faceu32, 7, 3, 2, 0, 0, 0] {
+            i386.extend_from_slice(&word.to_le_bytes());
+        }
+        i386.extend_from_slice(&[0u8; 64]);
+        let sixty_four = bundle(&home.root().join("a"), &universal);
+        let thirty_two = bundle(&home.root().join("b"), &i386);
+        let junk = bundle(&home.root().join("c"), b"not a Mach-O file");
+        tauri::async_runtime::block_on(async {
+            assert_eq!(
+                probe.verdict("A", &sixty_four, None).await,
+                Some(MacArchVerdict::Bits64)
+            );
+            assert_eq!(
+                probe.verdict("B", &thirty_two, Some("Game.app")).await,
+                Some(MacArchVerdict::Bits32)
+            );
+            assert_eq!(probe.verdict("C", &junk, None).await, None);
+        });
+    }
+
+    /// The boot task is wired and its fixed lines carry only a number of seconds (T-28-04: no path, token or app name).
+    #[test]
+    fn gog_dispatch_install_starts_one_bounded_boot_task_with_fixed_lines() {
+        let source = production_source();
+        assert!(source.contains("drop(start_boot(ctx, gamelib_core::shutdown::global().clone()));"));
+        assert!(source.contains("boot::init_bounded(&ctx, &host, None, bound)"));
+        assert!(source.contains("\"[shell] gog: the boot library init did not finish in {}s;"));
+        assert!(source.contains("ProcRunner::helper(\"gog-mac-arch\")"));
+        assert!(source.contains("\"gog-boot-task\""));
     }
 
     /// The production half of this file (the test module cut off).
