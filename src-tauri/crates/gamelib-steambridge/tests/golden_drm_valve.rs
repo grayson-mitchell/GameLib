@@ -18,7 +18,7 @@
 //! The TypeScript's `unzip` spawns are not in the recording (the Rust reads the zip in process, so there is no spawn to hold
 //! it to): the tree the extraction leaves is what is compared.
 //!
-//! **Deltas** (`drm_valve/deltas.json`, [`DELTAS`]): where the Rust answers differently from a recording on purpose, the case
+//! **Deltas** ([`DELTAS`], and a `drm_valve/deltas.json` once one exists): where the Rust answers differently from a recording on purpose, the case
 //! is named here and in the file with its reason, and the replay holds the Rust to the delta's own answer. A delta is never
 //! a re-record. None today.
 //!
@@ -49,7 +49,7 @@ const FAMILY: &str = "drm_valve";
 /// family: every case is replayed.
 const DRM_VALVE_FLOOR: usize = 18;
 
-/// The cases the Rust answers differently from on purpose, each with the cause the Rust answers instead (see `deltas.json`).
+/// The cases the Rust answers differently from on purpose, each with the cause the Rust answers instead (none today, so no `deltas.json`).
 const DELTAS: [(&str, &str); 0] = [];
 
 fn golden_root() -> PathBuf {
