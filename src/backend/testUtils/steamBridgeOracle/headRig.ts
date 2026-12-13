@@ -337,6 +337,23 @@ export function seedKnownFix(
 }
 
 /**
+ * Writes the title's tier-1 known fix (`<appId>-steam.json`) or tier-2 profile (`<appId>-steam.profile.json`) into the
+ * remote layer (`<userData>/fixes`, the downloaded one): the layer tier 1 reads last and tier 2 never reads. Returns the
+ * `seed.files` entry a golden holds.
+ */
+export function seedRemoteKnownFix(
+  profile: SteamBridgeOracleProfile,
+  appId: string,
+  kind: 'fix' | 'profile',
+  content: Record<string, unknown>
+): Record<string, string> {
+  const file =
+    kind === 'fix' ? `${appId}-steam.json` : `${appId}-steam.profile.json`
+  const rel = relFromHome(profile, join(headPaths(profile).fixesPath, file))
+  return seedFiles(profile, { [rel]: `${JSON.stringify(content, null, 2)}\n` })
+}
+
+/**
  * Stores `bridge` as the app's persisted bridge verdict (the `bridge` member of its Steam metadata entry: `userRoute`,
  * `scan` with its `interfaceVersions` and `originalFingerprints`, `drmWrapper`, ...). Returns the `seed.stores` member a
  * golden holds (`steam_metadata`). The caller runs `seedFiles(profile, {})` afterwards.

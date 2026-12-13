@@ -1,0 +1,78 @@
+{
+  "family": "known_fixes",
+  "case": "known_fixes--gamemaker-default-without-the-d3d11-import",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "206060"
+    },
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/cxbottle.conf": "[Bottle]\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_206060.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"206060\"\n\t\"installdir\"\t\t\"Launch Fixture Game\"\n\t\"StateFlags\"\t\t\"4\"\n}\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe": "MZ gamemaker runner fixture GR_D3D_Device->CheckMultisampleQualityLevels\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/data.win": "FORM gamemaker data fixture\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "apply",
+      "input": {
+        "appId": "206060",
+        "settings": {
+          "wineVersion": {
+            "bin": "/fixed/crossover/bin/wine",
+            "name": "CrossOver (fixture)",
+            "type": "crossover",
+            "wineserver": "/fixed/crossover/bin/wineserver"
+          },
+          "wineCrossoverBottle": "GameLibSteamBridge-206060",
+          "enviromentOptions": []
+        },
+        "installRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game",
+        "exePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+      },
+      "result": {
+        "answer": {
+          "wineVersion": {
+            "bin": "/fixed/crossover/bin/wine",
+            "name": "CrossOver (fixture)",
+            "type": "crossover",
+            "wineserver": "/fixed/crossover/bin/wineserver"
+          },
+          "wineCrossoverBottle": "GameLibSteamBridge-206060",
+          "enviromentOptions": []
+        },
+        "wineCommands": [],
+        "logs": []
+      },
+      "rust": [
+        {
+          "channel": "scan_pe_imported_dlls",
+          "args": [
+            {
+              "exePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            }
+          ],
+          "reply": {
+            "names": [
+              "KERNEL32.dll"
+            ],
+            "readError": null
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

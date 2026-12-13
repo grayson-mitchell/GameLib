@@ -1,0 +1,78 @@
+{
+  "family": "known_fixes",
+  "case": "known_fixes--bundled-3205720-graphics-backend",
+  "tag": "bridge-known-fix",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "3205720",
+      "bundledLayer": {
+        "dir": "public/fixes",
+        "files": [
+          "3205720-steam.json"
+        ]
+      }
+    },
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-3205720/cxbottle.conf": "[Bottle]\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-3205720/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_3205720.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"3205720\"\n\t\"installdir\"\t\t\"Launch Fixture Game\"\n\t\"StateFlags\"\t\t\"4\"\n}\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-3205720/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe": "MZ launch fixture exe\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "apply",
+      "input": {
+        "appId": "3205720",
+        "settings": {
+          "wineVersion": {
+            "bin": "/fixed/crossover/bin/wine",
+            "name": "CrossOver (fixture)",
+            "type": "crossover",
+            "wineserver": "/fixed/crossover/bin/wineserver"
+          },
+          "wineCrossoverBottle": "GameLibSteamBridge-3205720",
+          "enviromentOptions": []
+        },
+        "installRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-3205720/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game",
+        "exePath": null
+      },
+      "result": {
+        "answer": {
+          "wineVersion": {
+            "bin": "/fixed/crossover/bin/wine",
+            "name": "CrossOver (fixture)",
+            "type": "crossover",
+            "wineserver": "/fixed/crossover/bin/wineserver"
+          },
+          "wineCrossoverBottle": "GameLibSteamBridge-3205720",
+          "enviromentOptions": [
+            {
+              "key": "CX_GRAPHICS_BACKEND",
+              "value": "dxvk"
+            }
+          ]
+        },
+        "wineCommands": [],
+        "logs": [
+          {
+            "level": "info",
+            "message": "Steam 3205720: known-fix env applied: CX_GRAPHICS_BACKEND=dxvk (tier-1)"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

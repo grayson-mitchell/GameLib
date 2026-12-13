@@ -1,0 +1,47 @@
+{
+  "family": "known_fixes",
+  "case": "known_fixes--shim-features-not-a-list-dropped",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "206060"
+    },
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/cxbottle.conf": "[Bottle]\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_206060.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"206060\"\n\t\"installdir\"\t\t\"Launch Fixture Game\"\n\t\"StateFlags\"\t\t\"4\"\n}\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe": "MZ launch fixture exe\n",
+      "Library/Application Support/GameLib/appData/GameLib/fixes/local/206060-steam.profile.json": "{\n  \"shimFeatures\": {\n    \"wgl.hideExtensions\": \"WGL_ARB_create_context*\"\n  }\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "cfgLines",
+      "input": {
+        "appId": "206060"
+      },
+      "result": {
+        "answer": [],
+        "wineCommands": [],
+        "logs": [
+          {
+            "level": "warn",
+            "message": "Steam 206060: invalid wgl.hideExtensions patterns \"WGL_ARB_create_context*\", ignoring the feature"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

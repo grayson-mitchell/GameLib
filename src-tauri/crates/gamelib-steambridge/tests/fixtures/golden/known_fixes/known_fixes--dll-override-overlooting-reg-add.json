@@ -1,0 +1,90 @@
+{
+  "family": "known_fixes",
+  "case": "known_fixes--dll-override-overlooting-reg-add",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "3410180"
+    },
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-3410180/cxbottle.conf": "[Bottle]\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-3410180/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_3410180.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"3410180\"\n\t\"installdir\"\t\t\"Launch Fixture Game\"\n\t\"StateFlags\"\t\t\"4\"\n}\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-3410180/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe": "MZ launch fixture exe\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "dllOverrides",
+      "input": {
+        "appId": "3410180",
+        "settings": {
+          "wineVersion": {
+            "bin": "/fixed/crossover/bin/wine",
+            "name": "CrossOver (fixture)",
+            "type": "crossover",
+            "wineserver": "/fixed/crossover/bin/wineserver"
+          },
+          "wineCrossoverBottle": "GameLibSteamBridge-3410180",
+          "enviromentOptions": []
+        }
+      },
+      "result": {
+        "answer": {
+          "wineVersion": {
+            "bin": "/fixed/crossover/bin/wine",
+            "name": "CrossOver (fixture)",
+            "type": "crossover",
+            "wineserver": "/fixed/crossover/bin/wineserver"
+          },
+          "wineCrossoverBottle": "GameLibSteamBridge-3410180",
+          "enviromentOptions": []
+        },
+        "wineCommands": [
+          {
+            "commandParts": [
+              "reg",
+              "add",
+              "HKEY_CURRENT_USER\\Software\\Wine\\AppDefaults\\Overlooting.exe\\DllOverrides",
+              "/v",
+              "nvapi64",
+              "/t",
+              "REG_SZ",
+              "/d",
+              "",
+              "/f"
+            ],
+            "startFolder": null,
+            "wait": true,
+            "protonVerb": "run",
+            "skipPrefixCheckIKnowWhatImDoing": true,
+            "gameSettings": {
+              "wineVersion": {
+                "bin": "/fixed/crossover/bin/wine",
+                "name": "CrossOver (fixture)",
+                "type": "crossover",
+                "wineserver": "/fixed/crossover/bin/wineserver"
+              },
+              "wineCrossoverBottle": "GameLibSteamBridge-3410180",
+              "winePrefix": null,
+              "env": []
+            }
+          }
+        ],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

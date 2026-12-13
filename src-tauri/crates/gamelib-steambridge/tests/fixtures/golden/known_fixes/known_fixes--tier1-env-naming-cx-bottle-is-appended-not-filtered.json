@@ -1,0 +1,86 @@
+{
+  "family": "known_fixes",
+  "case": "known_fixes--tier1-env-naming-cx-bottle-is-appended-not-filtered",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "206060"
+    },
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/cxbottle.conf": "[Bottle]\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_206060.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"206060\"\n\t\"installdir\"\t\t\"Launch Fixture Game\"\n\t\"StateFlags\"\t\t\"4\"\n}\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe": "MZ launch fixture exe\n",
+      "Library/Application Support/GameLib/appData/GameLib/fixes/local/206060-steam.json": "{\n  \"envVariables\": {\n    \"CX_BOTTLE\": \"Evil\",\n    \"CX_ENV\": \"DXVK_HUD=1\"\n  }\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "apply",
+      "input": {
+        "appId": "206060",
+        "settings": {
+          "wineVersion": {
+            "bin": "/fixed/crossover/bin/wine",
+            "name": "CrossOver (fixture)",
+            "type": "crossover",
+            "wineserver": "/fixed/crossover/bin/wineserver"
+          },
+          "wineCrossoverBottle": "GameLibSteamBridge-206060",
+          "enviromentOptions": [
+            {
+              "key": "CX_BOTTLE",
+              "value": "GameLibSteamBridge-206060"
+            }
+          ]
+        },
+        "installRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game",
+        "exePath": null
+      },
+      "result": {
+        "answer": {
+          "wineVersion": {
+            "bin": "/fixed/crossover/bin/wine",
+            "name": "CrossOver (fixture)",
+            "type": "crossover",
+            "wineserver": "/fixed/crossover/bin/wineserver"
+          },
+          "wineCrossoverBottle": "GameLibSteamBridge-206060",
+          "enviromentOptions": [
+            {
+              "key": "CX_BOTTLE",
+              "value": "GameLibSteamBridge-206060"
+            },
+            {
+              "key": "CX_BOTTLE",
+              "value": "Evil"
+            },
+            {
+              "key": "CX_ENV",
+              "value": "DXVK_HUD=1"
+            }
+          ]
+        },
+        "wineCommands": [],
+        "logs": [
+          {
+            "level": "info",
+            "message": "Steam 206060: known-fix env applied: CX_BOTTLE=Evil (tier-1); CX_ENV=DXVK_HUD=1 (tier-1)"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

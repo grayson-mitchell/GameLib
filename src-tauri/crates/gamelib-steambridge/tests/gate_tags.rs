@@ -24,9 +24,9 @@ use common::{load_family_in, print_line, GOLDEN_ROOT};
 /// and the per-game bridge bottle removal family `bottle_remove` (95.1-05), plus the bridge install flow
 /// `install_flow` (95.2-01), plus the bridge update flow `update_flow` (95.3-01), plus the bridge verify flow
 /// `verify_flow` and the bridge uninstall flow `uninstall_flow` (95.3-04), plus the native helper's wire codec
-/// `helper_protocol` (96-01), plus the helper spawn, line handling, relay and registry `helper_spawn` (96-03), plus the helper readiness machine `helper_ready` (96-05), plus the other-session guard and "Play here" kick `other_session` (96-09), plus the per-game bridge bottle lifecycle `bottle_lifecycle` (96-11), plus the bridged Play's launch body `launch_flow` (96-20), plus the bridged session's process monitor and headless watch `session_monitor` (96-23), plus the bottled-Steam launch `bottled_launch` (96.3-01), plus the bottled-Steam process monitor with its waiting-for-Steam state `bottled_monitor` (96.3-05), plus the bottle facts the TS twin keeps `bottled_facts` (96.3-05), plus the bottled-Steam setup `bottled_provision` (96.3-07), plus the bridge launch head `launch_head` (97-01).
+/// `helper_protocol` (96-01), plus the helper spawn, line handling, relay and registry `helper_spawn` (96-03), plus the helper readiness machine `helper_ready` (96-05), plus the other-session guard and "Play here" kick `other_session` (96-09), plus the per-game bridge bottle lifecycle `bottle_lifecycle` (96-11), plus the bridged Play's launch body `launch_flow` (96-20), plus the bridged session's process monitor and headless watch `session_monitor` (96-23), plus the bottled-Steam launch `bottled_launch` (96.3-01), plus the bottled-Steam process monitor with its waiting-for-Steam state `bottled_monitor` (96.3-05), plus the bottle facts the TS twin keeps `bottled_facts` (96.3-05), plus the bottled-Steam setup `bottled_provision` (96.3-07), plus the bridge launch head `launch_head` (97-01), plus the bridge known fixes `known_fixes` (97-02).
 /// A family added later must be named here too.
-const FAMILIES: [&str; 26] = [
+const FAMILIES: [&str; 27] = [
     "bottle_lifecycle",
     "bottle_remove",
     "bottled_facts",
@@ -38,6 +38,7 @@ const FAMILIES: [&str; 26] = [
     "helper_ready",
     "helper_spawn",
     "install_flow",
+    "known_fixes",
     "launch_exe",
     "launch_flow",
     "launch_head",
@@ -76,8 +77,12 @@ const FAMILIES: [&str; 26] = [
 /// `bottled-setup-reuse` (2, the Setup short-circuit and the payload a second setup reuses) and `bottled-stop` (3,
 /// Stop per OD-B). A floor of 0 would mean a recorder lost its tag; that is a defect to fix, not a floor to lower.
 ///
+/// `bridge-known-fix` (4) is the 97.3 live gate's known-fix item (97-02): a title that ships a bundled fix, applied
+/// by the bridge (Mining Mechs' graphics backend, HOARD's shim feature line, the 3205720 backend and the 284100
+/// registry and GStreamer overlay).
+///
 /// Raising a number is deliberate: a count measured today is a floor only once it is written here.
-const TAG_FLOOR: [(&str, usize); 16] = [
+const TAG_FLOOR: [(&str, usize); 17] = [
     ("verify-clean-repaired", 2),
     ("verified-reinstall", 4),
     ("stop-mid-install", 1),
@@ -94,6 +99,7 @@ const TAG_FLOOR: [(&str, usize); 16] = [
     ("bottled-relaunch", 2),
     ("bottled-setup-reuse", 2),
     ("bottled-stop", 3),
+    ("bridge-known-fix", 4),
 ];
 
 /// One problem per floored tag the census holds too few cases of. A tag the census does not list counts as

@@ -1,0 +1,92 @@
+{
+  "family": "known_fixes",
+  "case": "known_fixes--bundled-hoard-shim-feature-line",
+  "tag": "bridge-known-fix",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "63000",
+      "bundledLayer": {
+        "dir": "public/fixes",
+        "files": [
+          "63000-steam.json",
+          "63000-steam.profile.json"
+        ]
+      }
+    },
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-63000/cxbottle.conf": "[Bottle]\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-63000/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_63000.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"63000\"\n\t\"installdir\"\t\t\"Launch Fixture Game\"\n\t\"StateFlags\"\t\t\"4\"\n}\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-63000/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe": "MZ launch fixture exe\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "cfgLines",
+      "input": {
+        "appId": "63000"
+      },
+      "result": {
+        "answer": [
+          "fix.wgl.hideExtensions=WGL_ARB_create_context*"
+        ],
+        "wineCommands": [],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "apply",
+      "input": {
+        "appId": "63000",
+        "settings": {
+          "wineVersion": {
+            "bin": "/fixed/crossover/bin/wine",
+            "name": "CrossOver (fixture)",
+            "type": "crossover",
+            "wineserver": "/fixed/crossover/bin/wineserver"
+          },
+          "wineCrossoverBottle": "GameLibSteamBridge-63000",
+          "enviromentOptions": []
+        },
+        "installRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-63000/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game",
+        "exePath": null
+      },
+      "result": {
+        "answer": {
+          "wineVersion": {
+            "bin": "/fixed/crossover/bin/wine",
+            "name": "CrossOver (fixture)",
+            "type": "crossover",
+            "wineserver": "/fixed/crossover/bin/wineserver"
+          },
+          "wineCrossoverBottle": "GameLibSteamBridge-63000",
+          "enviromentOptions": []
+        },
+        "wineCommands": [],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}
