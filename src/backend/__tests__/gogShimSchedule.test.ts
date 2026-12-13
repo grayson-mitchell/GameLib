@@ -422,6 +422,24 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     wiring: [HANDLERS_FILE],
     callers: [HANDLERS_FILE],
     deletedBy: 93
+  },
+  // 92.1-11: the GOG boot's two hand-offs. The redistributables one feeds the TypeScript download queue, which Phase 93 ports
+  // (D-12); the 32-bit verdict one feeds the Windows-reinstall offer and its prompt chain, which stay TypeScript until 92.2.
+  {
+    name: 'registerGogRedistQueuedListener',
+    file: MIRROR_FRAMES_FILE,
+    shape: 'listener',
+    wiring: [HANDLERS_FILE],
+    callers: [HANDLERS_FILE],
+    deletedBy: 93
+  },
+  {
+    name: 'registerGogMacArchVerdictListener',
+    file: MIRROR_FRAMES_FILE,
+    shape: 'listener',
+    wiring: [HANDLERS_FILE],
+    callers: [HANDLERS_FILE],
+    deletedBy: 92.2
   }
 ]
 
@@ -674,7 +692,8 @@ describe('gogShimSchedule', () => {
       'gogRedistQueueElement',
       'gogUpdate',
       'registerGogInstallAwaitingUserListener',
-      'registerGogProgressListener'
+      'registerGogProgressListener',
+      'registerGogRedistQueuedListener'
     ])
     expect(byPhase(98)).toEqual([
       'gogAchievementsClear',
@@ -682,7 +701,7 @@ describe('gogShimSchedule', () => {
       'gogPresenceSettingChanged',
       'gogRefresh'
     ])
-    expect(byPhase(92.2)).toHaveLength(SCHEDULE.length - 9)
+    expect(byPhase(92.2)).toHaveLength(SCHEDULE.length - 10)
     expect(byPhase(92.2)).toEqual(
       expect.arrayContaining([
         'gogDefaultSavePaths',
@@ -691,7 +710,7 @@ describe('gogShimSchedule', () => {
         'gogUninstall'
       ])
     )
-    // The 28 channel shims, then the mirror, its pull and the four frame listeners (92.1-06), then the router pair (92.1-07).
+    // The 28 channel shims, then the mirror, its pull and the four frame listeners (92.1-06), then the router pair (92.1-07), then the two hand-off listeners (92.1-11).
     expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(28)
     expect(
       SCHEDULE.filter((r) => r.shape !== 'shim')
@@ -704,7 +723,9 @@ describe('gogShimSchedule', () => {
       'hydrateGogLibraryMirror',
       'registerGogInstallAwaitingUserListener',
       'registerGogLibraryChangedListener',
+      'registerGogMacArchVerdictListener',
       'registerGogProgressListener',
+      'registerGogRedistQueuedListener',
       'registerGogSignInChangedListener'
     ])
   })

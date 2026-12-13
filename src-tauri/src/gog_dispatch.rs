@@ -32,7 +32,9 @@
 //! sidecar's `engine_set_online` arm calls [`on_online_transition`] on each false-to-true change: one bounded task (a `gog-online`
 //! registrant, [`BOOT_INIT_TIMEOUT`]) runs `boot::when_online` when it is owed and `presence::on_online`, which pays the owed presence
 //! set and the owed playtime drain, each once. A second transition while one runs starts nothing. The boot's `redistQueue` element
-//! and its 32-bit verdicts are 92.1-11's hand-offs; this file drops them until then.
+//! and each 32-bit verdict the sweep records go to the sidecar as the one-way frames `gogRedistQueued` and `gogMacArchVerdict`
+//! ([`HandOffs`], 92.1-11): held (bounded) until the sidecar's READY, then sent after the full mirror frame, and sent at once after it.
+//! Their listeners add the redistributables to the download queue and offer the Windows version.
 //!
 //! What the shell supplies and the crate never reads: the platform (`cfg!(target_os)`), the app folder, user-data folder and
 //! tools path (the launch context's engine paths, which are the ones `appPaths.ts` derives) and, per call, the runner host
@@ -196,11 +198,95 @@ struct GateState {
     running: bool,
 }
 
-/// The shell's one record of the boot's owed online legs and of whether a transition task is running. Held beside [`GOG_CTX`]; a unit
+/// The one-way frame that hands the boot's redistributables update (the download-queue element) to the sidecar's download queue
+/// (92.1-11, D-17). Keep in lockstep with `sidecarInternal.ts` (`gogRedistQueued`).
+const REDIST_QUEUED_FRAME: &str = "gogRedistQueued";
+
+/// The one-way frame that hands a native Mac title recorded as 32-bit (`{ appName }`) to the sidecar's Windows-reinstall offer
+/// (92.1-11, D-17). Keep in lockstep with `sidecarInternal.ts` (`gogMacArchVerdict`).
+const MAC_ARCH_VERDICT_FRAME: &str = "gogMacArchVerdict";
+
+/// Most hand-off frames held for the sidecar's READY: a boot produces one redistributables element and at most
+/// `MAX_SWEEP_PROBES` (20) verdicts, so the cap is a bound on memory, not a limit a boot reaches in practice (T-92.1-29).
+const MAX_HELD_HAND_OFFS: usize = 16;
+
+/// The one fixed line logged when the hold is full and its oldest frame is dropped: no title, path or app name.
+const HAND_OFF_DROPPED: &str =
+    "gog hand-off frames: held frames reached the cap, the oldest was dropped";
+
+#[derive(Debug)]
+struct HandOffState {
+    /// The sidecar's READY line arrived: a frame goes out at once.
+    ready: bool,
+    /// Frames produced before READY, in order, for [`HandOffs::release`].
+    held: Vec<(&'static str, Value)>,
+}
+
+/// The boot's two one-way hand-offs to the TypeScript side (92.1-11): they are produced by the boot task, which can finish before
+/// the sidecar exists, and every frame sent before then is dropped (the same gap 91.2-36 closed for the Epic verdicts). So a frame
+/// is held, bounded, until [`on_sidecar_ready_gog`] releases them after the full mirror frame; after READY it goes out at once.
+#[derive(Debug)]
+pub(crate) struct HandOffs {
+    state: Mutex<HandOffState>,
+}
+
+impl HandOffs {
+    const fn new() -> HandOffs {
+        HandOffs {
+            state: Mutex::new(HandOffState {
+                ready: false,
+                held: Vec::new(),
+            }),
+        }
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, HandOffState> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Sends `args` on `channel` through the context's UI once the sidecar is ready, or holds it until then. A context with no UI
+    /// (a CLI run) sends nothing. Never called under a library lock: `send_to_sidecar` can block on a stalled pipe.
+    fn send(&self, ctx: &GogCtx, channel: &'static str, args: Value) {
+        let Some(ui) = ctx.launch.engine.ui.clone() else {
+            return;
+        };
+        let now = {
+            let mut state = self.lock();
+            if state.ready {
+                Some(args)
+            } else {
+                if state.held.len() >= MAX_HELD_HAND_OFFS {
+                    state.held.remove(0);
+                    ctx.launch
+                        .log_sink
+                        .general(Prefix::Gog, Level::Warning, HAND_OFF_DROPPED);
+                }
+                state.held.push((channel, args));
+                None
+            }
+        };
+        if let Some(args) = now {
+            ui.send_to_sidecar(channel, vec![args]);
+        }
+    }
+
+    /// READY: stops holding and takes what was held, in order. Under one lock, so a frame racing the release is either taken here
+    /// or sent at once, never both and never neither.
+    fn release(&self) -> Vec<(&'static str, Value)> {
+        let mut state = self.lock();
+        state.ready = true;
+        std::mem::take(&mut state.held)
+    }
+}
+
+/// The shell's one record of the boot's owed online legs, of whether a transition task is running and of the hand-off frames the boot
+/// produces ([`HandOffs`]). Held beside [`GOG_CTX`]; a unit
 /// test builds its own.
 #[derive(Debug)]
 pub(crate) struct OnlineGate {
     state: Mutex<GateState>,
+    /// The boot's hand-off frames and whether the sidecar is ready for them: one per boot, so it lives with the boot's other record.
+    hand_offs: HandOffs,
 }
 
 impl OnlineGate {
@@ -210,7 +296,12 @@ impl OnlineGate {
                 legs: Legs::Pending,
                 running: false,
             }),
+            hand_offs: HandOffs::new(),
         }
+    }
+
+    fn hand_offs(&self) -> &HandOffs {
+        &self.hand_offs
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, GateState> {
@@ -288,8 +379,9 @@ async fn online_transition(
     let owed = gate.take_owed_legs();
     let finished = within(&shutdown.token(), bound, async {
         if owed {
-            // The `redistQueue` it answers is 92.1-11's hand-off.
-            drop(boot::when_online(&ctx, &host).await);
+            // The `redistQueue` it answers goes to the sidecar's download queue (92.1-11).
+            let answer = boot::when_online(&ctx, &host).await;
+            hand_off_redist(&ctx, gate.hand_offs(), answer.redist_queue);
         }
         presence::on_online(&ctx, &host).await;
     })
@@ -358,11 +450,19 @@ async fn boot_with(
     let token = shutdown.token();
     let outcome = boot::run_bounded(&ctx, &host, None, bound).await;
     match &outcome {
-        Some(done) => gate.record_boot(if done.legs.is_some() {
-            Legs::Done
-        } else {
-            Legs::Owed
-        }),
+        Some(done) => {
+            gate.record_boot(if done.legs.is_some() {
+                Legs::Done
+            } else {
+                Legs::Owed
+            });
+            // The redistributables element the init's online legs answered (92.1-11, D-17).
+            let redist = done
+                .legs
+                .as_ref()
+                .and_then(|legs| legs.redist_queue.clone());
+            hand_off_redist(&ctx, gate.hand_offs(), redist);
+        }
         None => {
             // The init did not complete: the bound passed or the exit began. The library the refresh wrote is whole (a refresh
             // writes both caches once, at the end of a pass), and the rest waits for the next boot.
@@ -398,12 +498,31 @@ async fn boot_with(
         biased;
         _ = token.cancelled() => {}
         done = tokio::time::timeout(bound, boot::mac_arch::sweep(&ctx, Some(&*probe))) => {
-            if done.is_err() {
-                shell_eprintln!(
+            match done {
+                // Each title the sweep recorded as 32-bit offers the Windows version (92.1-11, D-17).
+                Ok(applied) => hand_off_mac_arch(&ctx, gate.hand_offs(), &applied),
+                Err(_) => shell_eprintln!(
                     "[shell] gog: the boot Mac arch sweep did not finish in {}s; the rest waits for the next boot",
                     bound.as_secs()
-                );
+                ),
             }
+        }
+    }
+}
+
+/// Hands the boot's redistributables update (the download-queue element, when one is due) to the sidecar. Nothing is sent for none.
+fn hand_off_redist(ctx: &GogCtx, hand_offs: &HandOffs, element: Option<Value>) {
+    if let Some(element) = element.filter(|element| !element.is_null()) {
+        hand_offs.send(ctx, REDIST_QUEUED_FRAME, element);
+    }
+}
+
+/// Hands each title the sweep recorded as 32-bit to the sidecar's Windows-reinstall offer (`{ appName }`); a 64-bit verdict needs
+/// nothing from the TypeScript side.
+fn hand_off_mac_arch(ctx: &GogCtx, hand_offs: &HandOffs, applied: &[(String, MacArchVerdict)]) {
+    for (app_name, verdict) in applied {
+        if *verdict == MacArchVerdict::Bits32 {
+            hand_offs.send(ctx, MAC_ARCH_VERDICT_FRAME, json!({ "appName": app_name }));
         }
     }
 }
@@ -615,9 +734,38 @@ pub(crate) fn on_sidecar_ready_gog() {
 
 /// [`on_sidecar_ready_gog`] over a given context.
 pub(crate) fn on_sidecar_ready_gog_over(ctx: Option<&Arc<GogCtx>>) {
-    if let Some(ctx) = ctx {
-        gamelib_gog::mirror::resend_full(ctx);
+    drop(on_sidecar_ready_gog_with(ctx, ONLINE_GATE.hand_offs()));
+}
+
+/// [`on_sidecar_ready_gog_over`] over given hand-offs: the full mirror frame is queued, then the hand-off frames the boot produced
+/// before READY go out, in order, once (92.1-11). They go from their own short-lived thread, never the caller's: READY arrives on the
+/// sidecar's stdout reader thread, and a blocking write to the sidecar's stdin there could deadlock against a sidecar blocked writing
+/// stdout. The thread first waits (bounded by [`MIRROR_REPLY_BOUND`]) for the mirror writer to hand the full frame over, so the
+/// listeners find the library before an offer asks for a title. No `Registrant`, on purpose (rule 2 asks for one only for work the
+/// exit must wait for): it sends at most [`MAX_HELD_HAND_OFFS`] one-way frames and ends on its own, and a frame lost at exit costs one
+/// offer or one update check, never a state. It spawns no child. Answers the thread's handle, or `None` when nothing was held, there is
+/// no context or the context has no UI.
+fn on_sidecar_ready_gog_with(
+    ctx: Option<&Arc<GogCtx>>,
+    hand_offs: &HandOffs,
+) -> Option<std::thread::JoinHandle<()>> {
+    let ctx = ctx?;
+    gamelib_gog::mirror::resend_full(ctx);
+    let held = hand_offs.release();
+    if held.is_empty() {
+        return None;
     }
+    let ui = ctx.launch.engine.ui.clone()?;
+    let ctx = Arc::clone(ctx);
+    std::thread::Builder::new()
+        .name("gog-held-frames".to_string())
+        .spawn(move || {
+            gamelib_gog::mirror::wait_idle(&ctx, MIRROR_REPLY_BOUND);
+            for (channel, args) in held {
+                ui.send_to_sidecar(channel, vec![args]);
+            }
+        })
+        .ok()
 }
 
 /// The `gog-presence` exit drain (92.1-11, D-17, 92-20 first owed line): the quit-time presence DELETE, which the TS quit teardown's
@@ -2497,6 +2645,327 @@ pub(crate) mod tests {
             drain < set,
             "the drain comes first, as the TS blocks were ordered"
         );
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // The boot's hand-offs to the sidecar (92.1-11, D-17, T-92.1-28, T-92.1-29)
+    // ---------------------------------------------------------------------------------------------------------
+
+    /// The hand-off frames a recording UI saw, as `(channel, args)`, in order.
+    fn hand_off_frames(seen: &SeenFrames) -> Vec<(String, Value)> {
+        seen.lock()
+            .unwrap()
+            .iter()
+            .filter(|(channel, _)| {
+                channel == REDIST_QUEUED_FRAME || channel == MAC_ARCH_VERDICT_FRAME
+            })
+            .map(|(channel, args)| {
+                (
+                    channel.clone(),
+                    args.first().cloned().unwrap_or(Value::Null),
+                )
+            })
+            .collect()
+    }
+
+    fn channels(seen: &SeenFrames) -> Vec<String> {
+        seen.lock()
+            .unwrap()
+            .iter()
+            .map(|(channel, _)| channel.clone())
+            .collect()
+    }
+
+    /// A frame produced before READY is sent once at READY, after the full mirror frame; one produced after READY is sent at once.
+    #[test]
+    fn gog_dispatch_a_hand_off_before_ready_is_held_and_sent_once_after_the_full_frame_and_one_after_ready_at_once(
+    ) {
+        let home = FakeHome::new("gog-shell-handoff-ready-");
+        let seen: SeenFrames = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::new(RecordingLogSink::default());
+        let ctx = mirror_ctx_with_installed(&home, &seen, &sink, || {}, &[]);
+        let hand_offs = HandOffs::new();
+
+        hand_offs.send(
+            &ctx,
+            REDIST_QUEUED_FRAME,
+            json!({ "params": { "appName": "gog-redist" } }),
+        );
+        hand_offs.send(
+            &ctx,
+            MAC_ARCH_VERDICT_FRAME,
+            json!({ "appName": "2000000001" }),
+        );
+        assert!(
+            hand_off_frames(&seen).is_empty(),
+            "nothing is sent before READY"
+        );
+
+        let thread =
+            on_sidecar_ready_gog_with(Some(&ctx), &hand_offs).expect("two frames were held");
+        thread.join().expect("the sending thread ended");
+        let sent = hand_off_frames(&seen);
+        assert_eq!(
+            sent,
+            vec![
+                (
+                    REDIST_QUEUED_FRAME.to_string(),
+                    json!({ "params": { "appName": "gog-redist" } })
+                ),
+                (
+                    MAC_ARCH_VERDICT_FRAME.to_string(),
+                    json!({ "appName": "2000000001" })
+                ),
+            ],
+            "held frames go out in order, once"
+        );
+        let all = channels(&seen);
+        let full = all
+            .iter()
+            .position(|c| c == "gogLibraryChanged")
+            .expect("the full frame");
+        let first = all
+            .iter()
+            .position(|c| c == REDIST_QUEUED_FRAME)
+            .expect("the redist frame");
+        assert!(
+            full < first,
+            "the full mirror frame precedes the hand-offs: {all:?}"
+        );
+
+        // A second READY finds nothing held; a frame after READY goes out at once.
+        assert!(on_sidecar_ready_gog_with(Some(&ctx), &hand_offs).is_none());
+        assert_eq!(hand_off_frames(&seen).len(), 2);
+        hand_offs.send(
+            &ctx,
+            MAC_ARCH_VERDICT_FRAME,
+            json!({ "appName": "2000000002" }),
+        );
+        let sent = hand_off_frames(&seen);
+        assert_eq!(sent.len(), 3);
+        assert_eq!(sent[2].1, json!({ "appName": "2000000002" }));
+    }
+
+    /// T-92.1-29: the hold is bounded at the cap, the oldest frame is dropped with one fixed line, and the rest keep their order.
+    #[test]
+    fn gog_dispatch_the_hold_is_capped_and_drops_the_oldest_with_one_fixed_line() {
+        let home = FakeHome::new("gog-shell-handoff-cap-");
+        let seen: SeenFrames = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::new(RecordingLogSink::default());
+        let ctx = mirror_ctx_with_installed(&home, &seen, &sink, || {}, &[]);
+        let hand_offs = HandOffs::new();
+        for n in 0..MAX_HELD_HAND_OFFS {
+            hand_offs.send(
+                &ctx,
+                MAC_ARCH_VERDICT_FRAME,
+                json!({ "appName": format!("A{n}") }),
+            );
+        }
+        assert!(
+            !sink
+                .lines
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|l| l == HAND_OFF_DROPPED),
+            "nothing is dropped at the cap"
+        );
+        hand_offs.send(
+            &ctx,
+            MAC_ARCH_VERDICT_FRAME,
+            json!({ "appName": "SECRET-extra" }),
+        );
+        assert_eq!(
+            sink.lines
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|l| *l == HAND_OFF_DROPPED)
+                .count(),
+            1
+        );
+        assert!(
+            !HAND_OFF_DROPPED.contains("A0") && !HAND_OFF_DROPPED.contains("SECRET"),
+            "the line names no app"
+        );
+        let held = hand_offs.release();
+        assert_eq!(held.len(), MAX_HELD_HAND_OFFS);
+        assert_eq!(
+            held[0].1,
+            json!({ "appName": "A1" }),
+            "the oldest was dropped"
+        );
+        assert_eq!(
+            held[MAX_HELD_HAND_OFFS - 1].1,
+            json!({ "appName": "SECRET-extra" })
+        );
+    }
+
+    /// A context with no UI sends and holds nothing (a CLI run); READY with no context does nothing.
+    #[test]
+    fn gog_dispatch_a_context_with_no_ui_holds_nothing_and_ready_with_no_context_does_nothing() {
+        let home = FakeHome::new("gog-shell-handoff-noui-");
+        let ctx = bare_ctx(&home);
+        let hand_offs = HandOffs::new();
+        hand_offs.send(&ctx, MAC_ARCH_VERDICT_FRAME, json!({ "appName": "A" }));
+        assert!(hand_offs.release().is_empty());
+        assert!(on_sidecar_ready_gog_with(None, &hand_offs).is_none());
+    }
+
+    /// An online boot's init answers the redistributables element (no manifest yet, so an update is due) and hands it over: held
+    /// until READY, then sent once, in the shape the download queue takes.
+    #[test]
+    fn gog_dispatch_an_online_boot_hands_the_redist_element_to_the_sidecar_at_ready() {
+        let home = FakeHome::new("gog-shell-handoff-redist-");
+        let seen: SeenFrames = Arc::new(Mutex::new(Vec::new()));
+        let (ctx, _runner) = boot_ctx(
+            &home,
+            Some(&seen),
+            Platform::Linux,
+            BootHttp::new(false),
+            Vec::new(),
+            true,
+        );
+        let gate = leaked_gate();
+        tauri::async_runtime::block_on(async {
+            boot_with(
+                Arc::clone(&ctx),
+                ctx.shutdown().clone(),
+                RunnerHost::default(),
+                None,
+                Duration::ZERO,
+                BOOT_INIT_TIMEOUT,
+                gate,
+            )
+            .await;
+            idle(gate).await;
+        });
+        assert!(hand_off_frames(&seen).is_empty(), "held until READY");
+        let thread =
+            on_sidecar_ready_gog_with(Some(&ctx), gate.hand_offs()).expect("one frame was held");
+        thread.join().expect("the sending thread ended");
+        let sent = hand_off_frames(&seen);
+        assert_eq!(sent.len(), 1, "one redistributables hand-off: {sent:?}");
+        assert_eq!(sent[0].0, REDIST_QUEUED_FRAME);
+        let params = &sent[0].1["params"];
+        assert_eq!(params["appName"], "gog-redist");
+        assert_eq!(params["runner"], "gog");
+        assert_eq!(sent[0].1["type"], "update");
+    }
+
+    /// An offline boot owes its online legs, so the redistributables element is the transition's: nothing before it, one frame after.
+    #[test]
+    fn gog_dispatch_the_online_transition_hands_the_redist_element_over_once() {
+        let home = FakeHome::new("gog-shell-handoff-transition-");
+        let seen: SeenFrames = Arc::new(Mutex::new(Vec::new()));
+        let (ctx, _runner) = boot_ctx(
+            &home,
+            Some(&seen),
+            Platform::Linux,
+            BootHttp::new(false),
+            Vec::new(),
+            true,
+        );
+        ctx.launch.engine.set_online(false);
+        let gate = leaked_gate();
+        tauri::async_runtime::block_on(boot_with(
+            Arc::clone(&ctx),
+            ctx.shutdown().clone(),
+            RunnerHost::default(),
+            None,
+            Duration::ZERO,
+            BOOT_INIT_TIMEOUT,
+            gate,
+        ));
+        assert!(
+            gate.hand_offs().lock().held.is_empty(),
+            "offline: no element yet"
+        );
+        ctx.launch.engine.set_online(true);
+        for _ in 0..2 {
+            let task = start_online_transition(
+                Arc::clone(&ctx),
+                ctx.shutdown().clone(),
+                RunnerHost::default(),
+                gate,
+                BOOT_INIT_TIMEOUT,
+            )
+            .expect("the transition starts");
+            tauri::async_runtime::block_on(task).expect("the transition task ended");
+        }
+        let held = gate.hand_offs().lock().held.clone();
+        assert_eq!(held.len(), 1, "the owed legs ran once: {held:?}");
+        assert_eq!(held[0].0, REDIST_QUEUED_FRAME);
+    }
+
+    /// The sweep's 32-bit verdicts, and only those, are handed over as `{ appName }` (the 64-bit one needs nothing from the TS).
+    #[test]
+    fn gog_dispatch_the_sweep_hands_over_each_32_bit_verdict_by_name_and_no_64_bit_one() {
+        struct ByName;
+        impl MacArchProbe for ByName {
+            fn verdict<'a>(
+                &'a self,
+                app_name: &'a str,
+                _install_path: &'a str,
+                _executable: Option<&'a str>,
+            ) -> SeamFuture<'a, Option<MacArchVerdict>> {
+                Box::pin(async move {
+                    Some(if app_name == "2000000001" {
+                        MacArchVerdict::Bits32
+                    } else {
+                        MacArchVerdict::Bits64
+                    })
+                })
+            }
+        }
+        let home = FakeHome::new("gog-shell-handoff-verdict-");
+        let seen: SeenFrames = Arc::new(Mutex::new(Vec::new()));
+        let folder = std::env::temp_dir().to_string_lossy().into_owned();
+        let (ctx, _runner) = boot_ctx(
+            &home,
+            Some(&seen),
+            Platform::Mac,
+            BootHttp::new(false),
+            vec![
+                installed_record("2000000001", &folder),
+                installed_record("2000000002", &folder),
+            ],
+            false,
+        );
+        let gate = leaked_gate();
+        tauri::async_runtime::block_on(boot_with(
+            Arc::clone(&ctx),
+            ctx.shutdown().clone(),
+            RunnerHost::default(),
+            Some(Arc::new(ByName) as Arc<dyn MacArchProbe>),
+            Duration::ZERO,
+            BOOT_INIT_TIMEOUT,
+            gate,
+        ));
+        // READY after the boot: the held verdict frame goes out; a signed-out boot has no redistributables element.
+        let thread =
+            on_sidecar_ready_gog_with(Some(&ctx), gate.hand_offs()).expect("one frame was held");
+        thread.join().expect("the sending thread ended");
+        assert_eq!(
+            hand_off_frames(&seen),
+            vec![(
+                MAC_ARCH_VERDICT_FRAME.to_string(),
+                json!({ "appName": "2000000001" })
+            )]
+        );
+    }
+
+    #[test]
+    fn gog_dispatch_the_hand_off_channels_and_the_ready_flush_are_the_wired_ones() {
+        let source = production_source();
+        assert_eq!(REDIST_QUEUED_FRAME, "gogRedistQueued");
+        assert_eq!(MAC_ARCH_VERDICT_FRAME, "gogMacArchVerdict");
+        // The READY hook releases the hand-offs after queueing the full frame.
+        let resend = source
+            .find("gamelib_gog::mirror::resend_full(ctx);")
+            .unwrap();
+        let release = source.find("hand_offs.release()").unwrap();
+        assert!(resend < release);
     }
 
     // ---------------------------------------------------------------------------------------------------------

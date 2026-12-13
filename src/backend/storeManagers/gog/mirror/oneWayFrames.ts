@@ -4,6 +4,8 @@ import type { AppRuntime } from 'backend/appRuntime'
 import type { ManagerDeps } from 'backend/services/types'
 import type { IpcRegistry } from 'backend/sidecar/ipcRegistry'
 import { applySignInVerdict } from 'backend/signInProbe/verdict'
+import { offerWindowsReinstall } from 'backend/macArch/recovery'
+import type { DMQueueElement } from 'common/types'
 import type { z } from 'zod'
 import type { gogLibraryChanged } from 'common/types/ipc/sidecarInternal'
 
@@ -125,5 +127,78 @@ export function registerGogSignInChangedListener(
     if (result !== 'latched' && result !== 'cleared') return
     signIn.outcomes.record('gog', outcome)
     signIn.outcomes.publish()
+  })
+}
+
+/** The one line a redistributables frame that fails its schema leaves, with nothing from the frame in it. */
+const GOG_REDIST_QUEUED_FRAME_DROPPED =
+  'gogRedistQueued: dropped a frame that failed its schema'
+
+/** The one line a redistributables element the download queue refused leaves, with nothing from the element or the error in it. */
+const GOG_REDIST_QUEUE_FAILED =
+  'gogRedistQueued: the download queue refused the redistributables update'
+
+/**
+ * `gogRedistQueued` (D-17, Decision 4 of 92-20): the redistributables update Rust's GOG boot found due, as the download-queue
+ * element `createRedistDMQueueElement` built. It is added to the download queue unless an element with the same app name
+ * (`gog-redist`) is already queued, the TS `pushRedistUpdateToQueue` rule. The add is not awaited (the frame has no reply); a
+ * queue that refuses it leaves one fixed line. `manager` is read per frame, because ManagerDeps is built from the services after
+ * the handlers are registered. The listener creates no timer or handle and does nothing at import.
+ */
+export function registerGogRedistQueuedListener(
+  ipc: Pick<IpcRegistry, 'on'>,
+  manager: () => Pick<ManagerDeps, 'getDownloadQueue'>
+): void {
+  ipc.on('gogRedistQueued', (_event: unknown, ...args: unknown[]) => {
+    const parsed = sidecarInternalSendArgs.gogRedistQueued.safeParse(args)
+    if (!parsed.success) {
+      logWarning(GOG_REDIST_QUEUED_FRAME_DROPPED, LogPrefix.Gog)
+      return
+    }
+    // The strict schema holds the element to the shape the download queue's own builder makes; its `gameInfo` is the library's
+    // own entry, which the schema only checks to be an object.
+    const element = parsed.data[0] as unknown as DMQueueElement
+    const queue = manager().getDownloadQueue()
+    const queued = queue
+      .getQueueInformation()
+      .elements.some((e) => e.params.appName === element.params.appName)
+    if (queued) return
+    queue.addToQueue(element).catch(() => {
+      logWarning(GOG_REDIST_QUEUE_FAILED, LogPrefix.Gog)
+    })
+  })
+}
+
+/** The one line a 32-bit verdict frame that fails its schema leaves, with nothing from the frame in it. */
+const GOG_MAC_ARCH_VERDICT_FRAME_DROPPED =
+  'gogMacArchVerdict: dropped a frame that failed its schema'
+
+/**
+ * `gogMacArchVerdict` (D-17, Decision 3 of 92-18): Rust's GOG sweep recorded a native Mac title as 32-bit; queue the "install the
+ * Windows version" offer on the same prompt chain the legendary listener and the TS sweep use (so two offers never stack their
+ * dialogs), never awaited here. Rust owns the verdict (recorded and applied before the frame); a lost frame only costs the offer.
+ * `manager` is read per frame; the listener creates no timer or handle.
+ */
+export function registerGogMacArchVerdictListener(
+  ipc: Pick<IpcRegistry, 'on'>,
+  manager: () => ManagerDeps
+): void {
+  ipc.on('gogMacArchVerdict', (_event: unknown, ...args: unknown[]) => {
+    const parsed = sidecarInternalSendArgs.gogMacArchVerdict.safeParse(args)
+    if (!parsed.success) {
+      logWarning(GOG_MAC_ARCH_VERDICT_FRAME_DROPPED, LogPrefix.Gog)
+      return
+    }
+    const [{ appName }] = parsed.data
+    const deps = manager()
+    let title: string | undefined
+    try {
+      title = deps.libraryManagers.gog.getGameInfo(appName)?.title
+    } catch {
+      title = undefined
+    }
+    deps.miscRuntime.macArchPrompts.enqueue(() =>
+      offerWindowsReinstall(deps, 'gog', appName, title)
+    )
   })
 }

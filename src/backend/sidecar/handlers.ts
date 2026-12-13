@@ -102,6 +102,8 @@ import { registerLegendaryProgressListener } from 'backend/legendaryrust/progres
 import {
   registerGogInstallAwaitingUserListener,
   registerGogLibraryChangedListener,
+  registerGogMacArchVerdictListener,
+  registerGogRedistQueuedListener,
   registerGogSignInChangedListener
 } from 'backend/storeManagers/gog/mirror/oneWayFrames'
 import { registerGogProgressListener } from 'backend/gogrust/progressFrames'
@@ -466,6 +468,15 @@ export function registerHandlers(deps: {
   // A GOG sign-in changed in Rust (92.1-06, D-22): the TS sign-in probe state (the fence, the outcome map and the persisted
   // `expired` flag) follows through one ordered frame until Phase 94 ports its owner. Built per frame, as the Steam one is.
   registerGogSignInChangedListener(ipc, () =>
+    managerDepsFromServices(deps.services)
+  )
+  // The Rust GOG boot's two hand-offs (92.1-11, D-17): the redistributables update it found due goes to the download queue unless
+  // one is queued, and a 32-bit native Mac title to the Windows-reinstall offer, on the prompt chain the Epic one shares. Built per
+  // frame, as the Epic one is; registered once; neither creates a timer or handle.
+  registerGogRedistQueuedListener(ipc, () =>
+    managerDepsFromServices(deps.services)
+  )
+  registerGogMacArchVerdictListener(ipc, () =>
     managerDepsFromServices(deps.services)
   )
   // 91.2-08, D-48 bits32: Rust's sweep tells the TS prompt queue about a 32-bit Mac Epic title. Built per frame (ManagerDeps is

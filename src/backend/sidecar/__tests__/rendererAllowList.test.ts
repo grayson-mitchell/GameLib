@@ -141,7 +141,10 @@ describe('renderer channel allow-list', () => {
       'gogLibraryChanged',
       'gogProgress',
       'gogInstallAwaitingUser',
-      'gogSignInChanged'
+      'gogSignInChanged',
+      // 92.1-11 (T-92.1-28): the renderer cannot forge a GOG redistributables update or a 32-bit verdict.
+      'gogRedistQueued',
+      'gogMacArchVerdict'
     ]) {
       expect(l.has(n)).toBe(false)
     }
@@ -186,7 +189,10 @@ describe('renderer channel allow-list', () => {
       'gogLibraryChanged',
       'gogProgress',
       'gogInstallAwaitingUser',
-      'gogSignInChanged'
+      'gogSignInChanged',
+      // 92.1-11 (T-92.1-28): the renderer cannot forge a GOG redistributables update or a 32-bit verdict.
+      'gogRedistQueued',
+      'gogMacArchVerdict'
     ]) {
       const entry = channelSchemas[name]
       expect(entry?.kind).toBe('send')

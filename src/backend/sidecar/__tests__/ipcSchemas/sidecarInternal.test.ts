@@ -72,6 +72,35 @@ function gogProgressFrame(over: Record<string, unknown> = {}) {
     over
   )
 }
+/** A good `gogRedistQueued` frame payload (`redist::queue_element`), with `over` on the element and `params` on its params (an `undefined` removes a key). */
+function redistElement(
+  over: Record<string, unknown> = {},
+  params: Record<string, unknown> = {}
+) {
+  return withOver(
+    {
+      type: 'update',
+      params: withOver(
+        {
+          appName: 'gog-redist',
+          runner: 'gog',
+          path: '/Users/x/Library/Application Support/gamelib/tools/redist/gog',
+          platformToInstall: 'windows',
+          gameInfo: {
+            app_name: 'gog-redist',
+            title: 'Galaxy Common Redistributables'
+          },
+          size: '?? MB'
+        },
+        params
+      ),
+      addToQueueTime: 1765620000000,
+      startTime: 0,
+      endTime: 0
+    },
+    over
+  )
+}
 /** A good `gogLibraryChanged` frame, with `over` laid on top (an `undefined` value removes the key). */
 function gogLibraryFrame(over: Record<string, unknown> = {}) {
   return withOver(
@@ -863,6 +892,42 @@ const sendTable: FixtureTable<typeof sidecarInternalSendArgs> = {
       [{ kind: 'signedIn', token: 'x' }]
     ]
   },
+  // 92.1-11 (D-17): the GOG boot's redistributables update, the download-queue element Rust builds (`redist::queue_element`)
+  gogRedistQueued: {
+    valid: [
+      [redistElement()],
+      [redistElement({}, { size: '12 MB' })],
+      [redistElement({ addToQueueTime: 0 })]
+    ],
+    invalid: [
+      [],
+      [{}],
+      [redistElement({ type: 'install' })],
+      [redistElement({ extra: 1 })],
+      [redistElement({}, { extra: 1 })],
+      [redistElement({}, { appName: '1207658930' })],
+      [redistElement({}, { runner: 'legendary' })],
+      [redistElement({}, { path: '' })],
+      [redistElement({}, { platformToInstall: 'osx' })],
+      [redistElement({}, { gameInfo: null })],
+      [redistElement({ addToQueueTime: 'now' })],
+      [redistElement({ startTime: undefined })],
+      [redistElement(), 1]
+    ]
+  },
+  // 92.1-11 (D-17): a native Mac GOG title settled on a 32-bit verdict; only the name is sent
+  gogMacArchVerdict: {
+    valid: [[{ appName: '1207658930' }]],
+    invalid: [
+      [],
+      [{}],
+      [{ appName: '' }],
+      [{ appName: 'a'.repeat(257) }],
+      [{ appName: '1207658930', verdict: '32' }],
+      [{ appName: 1207658930 }],
+      [{ appName: '1207658930' }, 1]
+    ]
+  },
   // 85-10 store_dispatch.rs send_mirror_event: one answer per sidecar store frame
   storeMirrorEvent: {
     valid: [
@@ -930,7 +995,7 @@ describe('sidecarInternal schemas', () => {
   runFixtureTable(sidecarInternalInvokeArgs, invokeTable)
   runFixtureTable(sidecarInternalSendArgs, sendTable)
 
-  it('registers the twenty-three channels with the right kind and caller', () => {
+  it('registers the twenty-five channels with the right kind and caller', () => {
     const shell = [
       'health',
       'trayResolveRunner',
@@ -953,7 +1018,9 @@ describe('sidecarInternal schemas', () => {
       'gogLibraryChanged',
       'gogProgress',
       'gogInstallAwaitingUser',
-      'gogSignInChanged'
+      'gogSignInChanged',
+      'gogRedistQueued',
+      'gogMacArchVerdict'
     ]
     for (const k of Object.keys(sidecarInternalInvokeArgs)) {
       expect(defined(channelSchemas[k], k).kind).toBe('invoke')
@@ -975,10 +1042,11 @@ describe('sidecarInternal schemas', () => {
     // 2026-12-08 (91.1-14): 17 -> 18, legendaryLibraryChanged, the Rust Epic library's frame feed.
     // 2026-12-13 (92.1-06): 19 -> 23, gogLibraryChanged, gogProgress, gogInstallAwaitingUser and gogSignInChanged, the
     // Rust GOG frames the sidecar listens for.
+    // 2026-12-13 (92.1-11): 23 -> 25, gogRedistQueued and gogMacArchVerdict, the GOG boot's two hand-offs.
     expect(
       Object.keys(sidecarInternalInvokeArgs).length +
         Object.keys(sidecarInternalSendArgs).length
-    ).toBe(23)
+    ).toBe(25)
   })
 
   it('pins the legendaryLibraryChanged frame keys against the Rust crate', () => {
