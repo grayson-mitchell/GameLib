@@ -4,17 +4,17 @@ milestone: v0.11
 milestone_name: Node Sidecar Retirement
 current_phase: "97.1"
 current_phase_name: Steam bridge clone core and DRM mode in Rust
-status: executing
-stopped_at: Completed 97.1-11-PLAN.md
-last_updated: "2026-12-13T18:53:08.536Z"
+status: verifying
+stopped_at: Completed 97.1-12-PLAN.md
+last_updated: "2026-12-13T20:04:43.784Z"
 last_activity: 2026-12-13
 last_activity_desc: Phase 97.1 execution started
-state_head: 6dc10f8d5eda745b37b4c9a9830daea16f7ac6ea
+state_head: e20f349fdf7684b7d784b4fad19d9b5c91a9328f
 progress:
   total_phases: 41
   completed_phases: 30
   total_plans: 785
-  completed_plans: 749
+  completed_plans: 750
   percent: 73
 ---
 
@@ -78,7 +78,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 Phase: 97.1 (Steam bridge clone core and DRM mode in Rust) — EXECUTING
 Plan: 12 of 12
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-13 — Phase 97.1 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 73%)
 
@@ -1000,6 +1000,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 97.1 P09 | 45 min | 3 tasks | 56 files |
 | Phase 97.1 P10 | 52 min | 3 tasks | 38 files |
 | Phase 97.1 P11 | 40min | 3 tasks | 17 files |
+| Phase 97.1 P12 | 1h 30m | 3 tasks | 14 files |
 
 ## Accumulated Context
 
@@ -2402,6 +2403,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 97.1]: 97.1-11: steambridge_drm_prefetch replies are exactly ok | not-applicable | error; a quit is error with cause 'aborted' and no step
 - [Phase 97.1]: 97.1-11: the Mac Steam dylib stop's cause no longer names Mac Steam's directory, so the notice log line cannot carry the user's home (T-28-04)
 - [Phase 97.1]: 97.1-11: the shell builds the production ProdDrmSteps once on first use over the engine context (prefetch_host_over, build_drm_steps); 97.3's launch seam should take the same value so the flight tables are shared
+- [Phase 97.1]: 97.1-12: steambridgeSessionPhase and parseSessionPhaseReply re-dated 97 to 98 by last caller (bridgeInstallDriver imports steamEngineDeps); liveLaunchPhase stays 97 with bridgeLaunchRoute.ts as its one importer — D-01/D-03: rows follow their last caller
+- [Phase 97.1]: 97.1-12: parseDrmPrefetchReply fails closed to an error with one fixed warning word (never ok); the drivers' prefetch stays catch-wrapped and never fails an install, update or verify — T-97.1-44, T-97.1-45
 
 ### Pending Todos
 
@@ -2862,8 +2865,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-13T18:52:48.792Z
-Stopped at: Completed 97.1-11-PLAN.md
+Last session: 2026-12-13T20:04:24.873Z
+Stopped at: Completed 97.1-12-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
