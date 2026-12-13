@@ -40,6 +40,8 @@ import {
 } from 'backend/launchrust/funnelHooks'
 import { registerLaunchManagerHooks } from 'backend/launchrust/runner'
 import { buildLaunchHooks } from 'backend/storeManagers'
+import gogSetup from 'backend/storeManagers/gog/setup'
+import gogPresence from 'backend/storeManagers/gog/presence'
 import { prepareWineLaunch as prepareWineLaunchAdapter } from 'backend/launchAdapters'
 import { getCometBin } from 'backend/utils'
 import { createScriptedRunner } from 'backend/testUtils/scriptedRunner'
@@ -62,6 +64,37 @@ import {
 } from './harness'
 import { subcommandOf, type RunnerScriptStep } from './scriptedRunner'
 import type { HttpScriptStep } from './scriptedHttp'
+
+/**
+ * `buildLaunchHooks` plus the GOG arm the TypeScript had when the goldens were recorded. 92.1-12 removed that arm from production
+ * (the Rust funnel routes every GOG hook to `GogHooks`, so the sidecar is never asked for them), but the oracles record what the
+ * deployed TypeScript did, so the recorder carries the bodies itself until 92.1-16 deletes it with the TypeScript it drives.
+ */
+export function buildOracleLaunchHooks(
+  deps: ManagerDeps
+): ReturnType<typeof buildLaunchHooks> {
+  return {
+    ...buildLaunchHooks(deps),
+    gog: {
+      prepareLaunch: async (appName) => {
+        await gogSetup(deps, appName)
+        deps.sendFrontendMessage('gameStatusUpdate', {
+          appName,
+          runner: 'gog',
+          status: 'launching'
+        })
+      },
+      setPresence: async (appName) => {
+        gogPresence.setCurrentGame(deps, appName)
+        await gogPresence.setPresence(deps)
+      },
+      clearPresence: async () => {
+        gogPresence.setCurrentGame(deps, '')
+        await gogPresence.setPresence(deps)
+      }
+    }
+  }
+}
 
 type Json = Record<string, unknown>
 
@@ -280,7 +313,7 @@ export interface LaunchRig {
   /** Writes a file into the profile (its folder is made). */
   put(path: string, text: string): void
   exists(path: string): boolean
-  /** `answerFunnelHook` `launch`, through the real `buildLaunchHooks`. */
+  /** `answerFunnelHook` `launch`, through the real `buildLaunchHooks` (with the GOG arm the oracle recorded, `buildOracleLaunchHooks`). */
   launch(input?: LaunchInput): Promise<Outcome>
   /** One `launchManagerCall` through the real `registerLaunchManagerHooks` handler. */
   hook(op: string, payload: unknown): Promise<Outcome>
@@ -545,7 +578,7 @@ async function buildRig(
     requestRustInvoke: ((...args: Parameters<typeof deps.requestRustInvoke>) =>
       deps.requestRustInvoke(...args)) as typeof deps.requestRustInvoke,
     libraryManagers: deps.libraryManagers,
-    launchHooks: buildLaunchHooks(deps),
+    launchHooks: buildOracleLaunchHooks(deps),
     config: deps.config
   }
   const launcher = {
@@ -832,7 +865,7 @@ async function buildRig(
   // --- the funnel ------------------------------------------------------------------------------------
   const funnelDeps = (): FunnelHookDeps => ({
     libraryManagers: deps.libraryManagers,
-    launchHooks: buildLaunchHooks(deps),
+    launchHooks: buildOracleLaunchHooks(deps),
     config: deps.config,
     get gameConfigs() {
       return deps.gameConfigs

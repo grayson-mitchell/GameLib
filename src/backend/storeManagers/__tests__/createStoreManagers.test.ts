@@ -18,6 +18,8 @@ import {
 } from 'backend/testUtils/testServices'
 import type { GameInfo, Runner } from 'common/types'
 import type { Game } from 'common/types/game_manager'
+import { registerLaunchManagerHooks } from 'backend/launchrust/runner'
+import { createIpcRegistry } from 'backend/sidecar/ipcRegistry'
 import { createStoreManagers } from '..'
 import GOGLibraryManager from '../gog/library'
 import { GogRouterGame } from '../gog/router/gogRouterGame'
@@ -169,6 +171,50 @@ describe('createStoreManagers: launch hooks read the injected stores', () => {
   })
 })
 
+describe('createStoreManagers: the GOG launch hooks are Rust (92.1-12)', () => {
+  beforeAll(() => {
+    initHeadless()
+  })
+
+  it('the launch hooks have no gog member: setup and presence are Rust funnel work, routed to GogHooks (92.1-08, 92.1-10)', () => {
+    const built: Built = build()
+    expect(Object.keys(built.launchHooks.gog)).toEqual([])
+    // Every other runner still has its entry, so the table is whole.
+    expect(Object.keys(built.launchHooks).sort()).toEqual([...RUNNERS].sort())
+  })
+
+  it('a launchManagerCall for runner gog that reaches the sidecar anyway answers the fixed false and runs no TypeScript hook', async () => {
+    const built: Built = build()
+    const fakes = createTestServices()
+    const ipc = createIpcRegistry()
+    registerLaunchManagerHooks(ipc, {
+      libraryManagers: built.library,
+      launchHooks: built.launchHooks,
+      config: fakes.config,
+      gameConfigs: fakes.gameConfigs,
+      stores: fakes.stores,
+      isCLINoGui: false
+    })
+    const call = (...args: unknown[]) =>
+      (ipc.getHandler('launchManagerCall') as (...a: unknown[]) => unknown)(
+        undefined,
+        ...args
+      )
+    // The same answer a runner with no such hook gets (the table has no gog member to ask).
+    await expect(
+      call('set_presence', { runner: 'gog', appName: 'some-app' })
+    ).resolves.toBe(false)
+    await expect(call('clear_presence', { runner: 'gog' })).resolves.toBe(false)
+    await expect(
+      call('persist_bottle_wine_version', {
+        runner: 'gog',
+        appName: 'some-app',
+        wine: { bin: '/w/bin/wine', name: 'Wine-Test', type: 'wine' }
+      })
+    ).resolves.toBe(false)
+  })
+})
+
 describe('createStoreManagers: nothing is constructed at import (source gate)', () => {
   const read = (rel: string) =>
     stripSourceComments(readFileSync(join(__dirname, rel), 'utf-8'))
@@ -181,14 +227,13 @@ describe('createStoreManagers: nothing is constructed at import (source gate)', 
     expect(src).toMatch(/export function createStoreManagers/)
   })
 
-  it('storeManagers/index.ts reaches the GOG TypeScript only through the router, the mirror and the two launch-hook modules 92.1-16 deletes (92.1-10)', () => {
+  it('storeManagers/index.ts reaches the GOG TypeScript only through the router and the mirror (92.1-12)', () => {
     const src = read('../index.ts')
     const gogImports = [
       ...src.matchAll(/from 'backend\/storeManagers\/gog\/([^']+)'/g)
     ].map((match) => match[1] ?? '')
-    // The router is the manager. `gog/setup` (prepareLaunch) and `gog/presence` (the sidecar's own hook bodies, which the Rust funnel no
-    // longer calls for a gog launch) are the launch hooks' TS; 92.1-16 deletes both with the rest of the GOG TypeScript.
-    const allowed = ['router/', 'mirror/', 'setup', 'presence']
+    // The router is the manager. The launch hooks' `gog/setup` and `gog/presence` bodies were shown dead and removed in 92.1-12.
+    const allowed = ['router/', 'mirror/']
     const stray = gogImports.filter(
       (path) => !allowed.some((ok) => path === ok || path.startsWith(ok))
     )

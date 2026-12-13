@@ -45,7 +45,7 @@ import {
   syncQueuedPlaytimeWhenOnline
 } from 'backend/testUtils/gogOracle/bootLegs'
 import gogPresence from 'backend/storeManagers/gog/presence'
-import { buildLaunchHooks } from 'backend/storeManagers'
+import { buildOracleLaunchHooks } from 'backend/testUtils/gogOracle/launchRig'
 import { axiosClient, clearAchievementCache, clearCache } from 'backend/utils'
 import { RUST_INFO_WIKI_CACHE_CLEAR } from 'common/types/sidecarTransport'
 import type { GOGAchievement } from 'common/types/gog'
@@ -469,7 +469,7 @@ const PRESENCE_CASES: Case[] = [
     input: { appName: APP },
     http: [post(204)],
     run: async (r) => {
-      await buildLaunchHooks(deps(r)).gog.setPresence?.(APP)
+      await buildOracleLaunchHooks(deps(r)).gog.setPresence?.(APP)
       noteKeepAlive(r)
       return { currentGame: deps(r).gogRuntime.presence.getCurrentGame() }
     },
@@ -480,8 +480,8 @@ const PRESENCE_CASES: Case[] = [
     entry: 'buildLaunchHooks.gog.clearPresence',
     http: [post(204), post(204)],
     run: async (r) => {
-      await buildLaunchHooks(deps(r)).gog.setPresence?.(APP)
-      await buildLaunchHooks(deps(r)).gog.clearPresence?.()
+      await buildOracleLaunchHooks(deps(r)).gog.setPresence?.(APP)
+      await buildOracleLaunchHooks(deps(r)).gog.clearPresence?.()
       noteKeepAlive(r)
       return { currentGame: deps(r).gogRuntime.presence.getCurrentGame() }
     },

@@ -4,9 +4,7 @@ import { LegendaryRouterLibrary } from 'backend/storeManagers/legendary/router/l
 import NileLibraryManager from 'backend/storeManagers/nile/library'
 import SteamLibraryManager from 'backend/storeManagers/steam/library'
 
-import gogSetup from 'backend/storeManagers/gog/setup'
 import nileSetup from 'backend/storeManagers/nile/setup'
-import gogPresence from 'backend/storeManagers/gog/presence'
 import { createLauncher } from 'backend/launchrust/launcher'
 import type { Launcher } from 'backend/launchrust/launcher'
 import type { ManagerDeps, StoreManagers } from 'backend/services/types'
@@ -54,24 +52,9 @@ export function buildLaunchHooks(
 ): Record<Runner, StoreLaunchHooks> {
   const hooks = {
     sideload: {},
-    gog: {
-      prepareLaunch: async (appName) => {
-        await gogSetup(deps, appName)
-        deps.sendFrontendMessage('gameStatusUpdate', {
-          appName,
-          runner: 'gog',
-          status: 'launching'
-        })
-      },
-      setPresence: async (appName) => {
-        gogPresence.setCurrentGame(deps, appName)
-        await gogPresence.setPresence(deps)
-      },
-      clearPresence: async () => {
-        gogPresence.setCurrentGame(deps, '')
-        await gogPresence.setPresence(deps)
-      }
-    },
+    // 92.1-12: GOG's launch is Rust's funnel too. Every method the TS arm answered (setup, presence set and clear) is routed to
+    // `GogHooks` by `RoutedHooks` (92.1-08, 92.1-10), so `launchManagerCall` never asks the sidecar for them with runner gog.
+    gog: {},
     // 91.2-28: Epic's launch is Rust's funnel, which runs the wine prepare, the store setup and the EOS overlay check
     // itself (gamelib-legendary launch/steps.rs); only the expired flag is still read here, for the Rust prepare step.
     legendary: {
