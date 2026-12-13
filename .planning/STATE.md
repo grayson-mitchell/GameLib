@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "97.1"
 current_phase_name: Steam bridge clone core and DRM mode in Rust
 status: executing
-stopped_at: Completed 97.1-03-PLAN.md
-last_updated: "2026-12-13T12:26:30.573Z"
+stopped_at: Completed 97.1-04-PLAN.md
+last_updated: "2026-12-13T13:17:57.465Z"
 last_activity: 2026-12-13
 last_activity_desc: Phase 97.1 execution started
-state_head: aecd1e9f505e60ca833d0106b159c6f79bac4bf7
+state_head: 6753a300bdfe604eecdadba1340694f669a4194b
 progress:
   total_phases: 41
   completed_phases: 30
   total_plans: 785
-  completed_plans: 741
+  completed_plans: 742
   percent: 73
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 97.1 (Steam bridge clone core and DRM mode in Rust) — EXECUTING
-Plan: 4 of 12
+Plan: 5 of 12
 Status: Ready to execute
 Last activity: 2026-12-13 — Phase 97.1 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 73%)
@@ -992,6 +992,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 97.1 P01 | 70min | 3 tasks | 34 files |
 | Phase 97.1 P02 | 220min | 3 tasks | 123 files |
 | Phase 97.1 P03 | 27 min | 3 tasks | 14 files |
+| Phase 97.1 P04 | 47min | 3 tasks | 19 files |
 
 ## Accumulated Context
 
@@ -2375,6 +2376,9 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 97.1]: 97.1-02: Rust drm::trace counts every cap in UTF-16 units (js_len) and writes fixed words, never OS messages, in relog and prepare errors (recorded as the relog-error delta)
 - [Phase 97.1]: 97.1-03: the Rust DRM env builder builds only the live form bin/wine+CX_BOTTLE (dll-option channel, not-needed path channel); the raw WINELOADER+WINEPREFIX arms and the other channels are dead TS (A7) and not ported
 - [Phase 97.1]: 97.1-03: drm::env refuses a helper or game Windows path that is not a C drive path (stricter than the TS, T-97.1-08); the lsteamclient catalogue is one JSON (src/common/steamclientLayerCatalogue.json) read by TS, the meta build and Rust
+- [Phase 97.1]: 97.1-04: clone::Policy states the DRM and overlay difference once (D-07, one method per row plus a module-doc table); detect, verify and sign branch on its methods; unknown CrossOver builds fail closed for DRM (D-08)
+- [Phase 97.1]: 97.1-04: verify_runner takes a VerifyExpect (Drm or Overlay) and reads the TS-written marker by member, so the operator's existing clones verify as source cache (both verified live under GAMELIB_REQUIRE_REAL_CROSSOVER=1); where the TS passed Node's path-carrying error text through, the Rust answers a fixed word and the case is a named delta (T-28-04)
+- [Phase 97.1]: 97.1-04: ProdRunTool holds an Arc<EngineCtx> over gamelib_engine run_tool; ALLOWED_TOOLS stays the five tools, clone/ spawns nothing of its own, and a test refuses pgrep, sh, rm and env through the production port
 
 ### Pending Todos
 
@@ -2835,8 +2839,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-13T12:25:46.859Z
-Stopped at: Completed 97.1-03-PLAN.md
+Last session: 2026-12-13T13:17:38.147Z
+Stopped at: Completed 97.1-04-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
