@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "92.1"
 current_phase_name: GOG cut-over and TS deletion
 status: executing
-stopped_at: Completed 92.1-06-PLAN.md
-last_updated: "2026-12-13T08:06:58.314Z"
+stopped_at: Completed 92.1-07-PLAN.md
+last_updated: "2026-12-13T08:26:20.018Z"
 last_activity: 2026-12-13
 last_activity_desc: Phase 92.1 execution started
-state_head: 0cd1fd334c3dbbbafdc001c83b7869ef981ddde9
+state_head: d7ff61b3783c08d8f90d60ed97b41b96c90e76cf
 progress:
   total_phases: 31
   completed_phases: 25
   total_plans: 612
-  completed_plans: 583
+  completed_plans: 584
   percent: 81
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 92.1 (GOG cut-over and TS deletion) — EXECUTING
-Plan: 7 of 18
+Plan: 8 of 18
 Status: Ready to execute
 Last activity: 2026-12-13 — Phase 92.1 execution started
 Progress: [███████████████████░] 334/344 plans ([████████░░] 81%)
@@ -809,6 +809,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 92.1 P04 | 90min | 3 tasks | 21 files |
 | Phase 92.1 P05 | 55 min | 2 tasks | 10 files |
 | Phase 92.1 P06 | 45min | 3 tasks | 14 files |
+| Phase 92.1 P07 | 30min | 3 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -1930,6 +1931,10 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 92.1]: 92.1-05: a GOG import with no install info answers error 'Failed to import <app>: no install info' and records nothing (delta gog-import-without-install-info-answers-an-error)
 - [Phase 92.1]: 92.1-06: GogLibraryMirror orders by one library rev; delta frames need a newer rev, full frames always win, the boot snapshot applies unless older
 - [Phase 92.1]: 92.1-06: the GOG mirror boot pull is its own boot step 'gog-library-mirror' after rpc-server, not part of 'gog-runtime'
+- [Phase 92.1]: Router has no hasGame: the TS GOG library never had one and no caller asks for it
+- [Phase 92.1]: isNative reads getGameInfo before the platform checks so a mirror miss logs its one line on every host, as the TS did
+- [Phase 92.1]: changeGameInstallPath warns and changes nothing: Rust has no GOG op that records a changed install path (todo filed)
+- [Phase 92.1]: Member-surface guard carries PENDING_MEMBER_CALLERS for five caller rows owned by 92.1-09, 92.1-10 and 92.1-14; a stale row is not an error
 
 ### Pending Todos
 
@@ -2386,8 +2391,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-13T08:06:41.976Z
-Stopped at: Completed 92.1-06-PLAN.md
+Last session: 2026-12-13T08:25:59.534Z
+Stopped at: Completed 92.1-07-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.

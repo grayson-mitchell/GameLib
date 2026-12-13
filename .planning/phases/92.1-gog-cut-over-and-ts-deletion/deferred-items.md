@@ -25,3 +25,19 @@ Both fail on a tree whose changes are confined to the GOG mirror, its listeners 
   plan did not edit.
 - `pnpm exec jest src/backend/storeManagers/steam/bridge/__tests__/helperIntegration.test.ts`: the Steam bridge helper integration suite
   (36 s) fails in the full `src/backend` run.
+
+## Found in 92.1-07 (2026-12-13)
+
+Not failures: things the router pair leaves for a later 92.1 plan, found while writing it.
+
+- `GogRouterLibrary.getExecutable` is async (Rust answers over a channel), where the TS `GOGLibraryManager.getExecutable` was sync.
+  `humbleshortcuts/shortcuts.ts`'s `gogExecutable` (line ~122) returns it unawaited into `gameInput.gogExecutable`, so with the router
+  constructed (92.1-10) the Windows shortcut input would be a Promise. It needs `await` (and `gogExecutable` to become async), but
+  `@typescript-eslint/await-thenable` (recommendedTypeChecked) refuses the `await` while `libraryManagers.gog` is still typed as the sync
+  TS manager, so the edit belongs to 92.1-10 (the switch) or 92.1-16 (the slot's type). The same holds for `refreshInstalled`
+  (`protocol.ts`, called unawaited, now returns a Promise) and `checkForOfflineInstallerChanges` (`engineWineResolvers.ts` already awaits).
+- `changeGameInstallPath` has no Rust op: filed as `.planning/todos/pending/2026-12-13-gog-change-install-path-has-no-rust-op.md`.
+- The member-surface guard in `gogRouter.test.ts` carries `PENDING_MEMBER_CALLERS` for five caller rows the router does not serve:
+  `dispatch.ts` `getCyberpunkMods` / `setCyberpunkModConfig` (92.1-09), `bootstrap.ts` `syncQueuedPlaytime` (92.1-10), `save_sync.ts`
+  `getSaveSyncLocation` / `readInfoFile` (92.1-14; 92.1-16 deletes the file). A row whose call is gone is not an error, so those plans
+  need not touch the test; 92.1-16 should delete the constant when it empties.
