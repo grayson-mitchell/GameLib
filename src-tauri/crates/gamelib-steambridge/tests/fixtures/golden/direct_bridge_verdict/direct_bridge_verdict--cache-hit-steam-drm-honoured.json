@@ -1,0 +1,72 @@
+{
+  "family": "direct_bridge_verdict",
+  "case": "direct_bridge_verdict--cache-hit-steam-drm-honoured",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "206060"
+    },
+    "library": null,
+    "stores": {
+      "steam_direct_launch_verdict": {
+        "206060": {
+          "v": 4,
+          "kind": "bridge",
+          "installPath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game",
+          "buildid": "1234567",
+          "computedAt": 1795953600000,
+          "verdict": {
+            "applies": false,
+            "reason": "steam-drm"
+          }
+        }
+      }
+    },
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/cxbottle.conf": "[Bottle]\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_206060.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"206060\"\n\t\"installdir\"\t\t\"Launch Fixture Game\"\n\t\"StateFlags\"\t\t\"4\"\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "verdict",
+      "input": {
+        "appId": "206060",
+        "host": "darwin",
+        "kind": "bridge",
+        "installPath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game",
+        "buildid": "1234567"
+      },
+      "result": {
+        "answer": {
+          "applies": false,
+          "reason": "steam-drm"
+        },
+        "probes": [],
+        "cache": {
+          "v": 4,
+          "kind": "bridge",
+          "installPath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game",
+          "buildid": "1234567",
+          "computedAt": 1795953600000,
+          "verdict": {
+            "applies": false,
+            "reason": "steam-drm"
+          }
+        },
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}
