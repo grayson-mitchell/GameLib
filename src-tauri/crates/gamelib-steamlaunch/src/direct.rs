@@ -14,10 +14,13 @@
 //! | `noticeSeq.ts` `noticeSeq` | [`NoticeSeq::next`] |
 //! | `machoSteamApi.ts`, `locateMachOBinary` | [`crate::macho`] |
 //!
-//! Ruling 6. Only the Mac-native arm is here. A title whose install lives in a bridge bottle is answered
-//! [`DirectLaunchVerdict::Bridge`]: a hand-off carrying the input the TS bridge arm takes
-//! (`bridge/directLaunchBridge.ts`, 97), which the router passes on. The bridge arm, its probes and its
-//! cache records are not ported and are never read or written here.
+//! Ruling 6, as amended by 97-06. [`direct_launch_verdict`] still answers a title whose install lives in a
+//! bridge bottle [`DirectLaunchVerdict::Bridge`]: a hand-off carrying the input the bridge arm takes, which
+//! the router passes on (D-13: dark). The bridge arm itself is computed here by
+//! [`bridge_direct_launch_verdict`] (`directLaunchVerdictCore.ts` `getBridgeDirectLaunchVerdict`,
+//! `computeBridge`, `readCached`) over the [`BridgeProbes`] port; its production fill is
+//! [`crate::prod::ProdBridgeProbes`]. Nothing calls it live before the 97.3 terminal. The two arms share
+//! one v4 cache reader ([`read_cached`]) and one store rule.
 //!
 //! Ports. What the verdict and the launch need that the frozen `ports.rs` has no port for is a narrow
 //! trait here, bundled in the per-boot [`DirectHost`] the shell builds once (90.2-20), as `stop`'s
@@ -222,13 +225,13 @@ impl Verdict {
     }
 }
 
-/// What the router hands the TS bridge arm (97) for a title installed in a bridge bottle: the
-/// `DirectLaunchInput` it computes its verdict from. Never computed here (ruling 6).
+/// What the router hands the bridge arm for a title installed in a bridge bottle: the `DirectLaunchInput`
+/// [`bridge_direct_launch_verdict`] computes its verdict from.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BridgeHandoff {
     pub app_id: String,
     pub host: String,
-    /// The bridge bottle's `steamapps/common`.
+    /// The bridge bottle's `steamapps/common`. `""` is no install path.
     pub install_path: String,
     /// The bridge ACF's buildid, `""` when it has none.
     pub buildid: String,
@@ -266,6 +269,47 @@ pub struct DirectLaunchInput {
     pub install_path: Option<String>,
     /// The ACF's buildid, `""` when there is none.
     pub buildid: String,
+}
+
+/// What the PE probes found of the Steam DRM on a bridge launch exe (`'steamstub' | 'ceg' | 'none'`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PeDrm {
+    /// A SteamStub `.bind` section.
+    Steamstub,
+    /// CEG markers.
+    Ceg,
+    /// Neither.
+    None,
+}
+
+/// What the import scan found of an exe's Steam API (`'none' | 'steam-api' | 'error'`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PeImports {
+    /// The exe imports no `steam_api(64).dll`.
+    None,
+    /// It imports one.
+    SteamApi,
+    /// The scan could not say.
+    Error,
+}
+
+/// The probes the bridge arm reads (`DirectLaunchBridgeProbes`): the shared known-fix and launch-entry reads
+/// and the bridge-only PE probes. Production fill: [`crate::prod::ProdBridgeProbes`]. Every probe only reads
+/// (DRM boundary), and a probe that cannot tell answers its "unknown" value, never fails.
+pub trait BridgeProbes: Send + Sync {
+    /// `knownFixCeg`: the title's known fix says `drm: "ceg"` (a read failure is "no").
+    fn known_fix_ceg(&self) -> bool;
+    /// `readLaunchEntry`: the PICS launch entry for `os` (`"windows"` here), `None` for no entry.
+    fn read_launch_entry(&self, os: &str) -> Option<LaunchEntry>;
+    /// `resolveBridgeExe`: the launch exe inside the bridge bottle, `None` when it cannot be resolved.
+    fn resolve_bridge_exe(&self) -> Option<PathBuf>;
+    /// `peDrm`: `None` when the exe could not be read or parsed (cannot tell).
+    fn pe_drm(&self, exe: &Path) -> Option<PeDrm>;
+    /// `peImports`.
+    fn pe_imports(&self, exe: &Path) -> PeImports;
+    /// `peSteamApiDlls`: how many `steam_api(64).dll` the install tree holds beside, and for an Unreal
+    /// layout under, the exe.
+    fn pe_steam_api_dlls(&self, exe: &Path) -> usize;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -607,14 +651,25 @@ fn read_pics_launch_entry(
     app_id: &str,
     os: &str,
 ) -> Option<LaunchEntry> {
-    if ctx.network.offline() {
+    read_launch_entry(host.pics.as_ref(), ctx.network.offline(), app_id, os)
+}
+
+/// [`read_pics_launch_entry`] over the ports it needs: the PICS read and whether the network is offline.
+/// The bridge arm's [`crate::prod::ProdBridgeProbes`] reads the launch entry through this too.
+pub fn read_launch_entry(
+    pics: &dyn LaunchPics,
+    offline: bool,
+    app_id: &str,
+    os: &str,
+) -> Option<LaunchEntry> {
+    if offline {
         return None;
     }
     let Ok(app) = app_id.parse::<u32>() else {
         log::warn!("direct-launch: PICS launch read failed for appId {app_id}: not a Steam appId");
         return None;
     };
-    let reply = match host.pics.launch_product_info(app) {
+    let reply = match pics.launch_product_info(app) {
         Ok(reply) => reply?,
         Err(e) => {
             log::warn!("direct-launch: PICS launch read failed for appId {app_id}: {e}");
@@ -629,8 +684,8 @@ fn read_pics_launch_entry(
 }
 
 /// `knownFixSaysCeg`: a read failure is "no" (logged).
-fn known_fix_says_ceg(host: &DirectHost, app_id: &str) -> bool {
-    match host.known_fix.drm(app_id) {
+pub fn known_fix_says_ceg(known_fix: &dyn KnownFixDrm, app_id: &str) -> bool {
+    match known_fix.drm(app_id) {
         Ok(drm) => drm.as_ref().and_then(Value::as_str) == Some("ceg"),
         Err(e) => {
             log::warn!(
@@ -680,7 +735,7 @@ fn compute_mac_native(
     app_id: &str,
     install_path: &str,
 ) -> Verdict {
-    if known_fix_says_ceg(host, app_id) {
+    if known_fix_says_ceg(host.known_fix.as_ref(), app_id) {
         return Verdict::No(Reason::SteamDrm);
     }
     let entry = read_pics_launch_entry(ctx, host, app_id, "macos");
@@ -778,27 +833,79 @@ fn verdict_from_cache(v: &Value, kind: DirectLaunchKind) -> Option<Verdict> {
 }
 
 /// `readCached`: the record for this appId when it is version 4 and was computed for this kind, install
-/// folder and buildid.
+/// folder and buildid. One reader for both arms (T-97-12): a record is answered only for the same kind,
+/// install path and buildid, and only a `steam-drm` "no" is honoured.
 fn read_cached(
     ctx: &LaunchCtx,
-    input: &DirectLaunchInput,
+    app_id: &str,
+    buildid: &str,
     install_path: &str,
     kind: DirectLaunchKind,
 ) -> Option<Verdict> {
     let rec = ctx
         .store
-        .get(LaunchStoreName::DirectLaunchVerdict, &input.app_id)?;
+        .get(LaunchStoreName::DirectLaunchVerdict, app_id)?;
     let rec = rec.as_object()?;
     if rec.get("v")?.as_u64()? != CACHE_VERSION {
         return None;
     }
     if rec.get("kind")?.as_str()? != kind.as_str()
         || rec.get("installPath")?.as_str()? != install_path
-        || rec.get("buildid")?.as_str()? != input.buildid
+        || rec.get("buildid")?.as_str()? != buildid
     {
         return None;
     }
     verdict_from_cache(rec.get("verdict")?, kind)
+}
+
+/// The log line and the store rule both arms share (`getDirectLaunchVerdict`'s tail): the recompute is
+/// logged, and a verdict is stored only when the buildid is known and the verdict is not an `unknown`
+/// warning. A store failure is logged and never fails the verdict.
+fn log_and_store(
+    ctx: &LaunchCtx,
+    app_id: &str,
+    kind: DirectLaunchKind,
+    install_path: &str,
+    buildid: &str,
+    verdict: &Verdict,
+    computed_at: i64,
+) {
+    let shown = match verdict {
+        Verdict::Applies { warning, .. } => format!("applies (warning {})", warning.as_str()),
+        Verdict::No(reason) => reason.as_str().to_string(),
+    };
+    let known = if buildid.is_empty() {
+        "unknown"
+    } else {
+        buildid
+    };
+    log::info!(
+        "direct-launch verdict for appId {app_id} recomputed ({}, buildid {known}): {shown}",
+        kind.as_str()
+    );
+    let cacheable = !matches!(
+        verdict,
+        Verdict::Applies {
+            warning: Warning::Unknown,
+            ..
+        }
+    );
+    if !buildid.is_empty() && cacheable {
+        let record = json!({
+            "v": CACHE_VERSION,
+            "kind": kind.as_str(),
+            "installPath": install_path,
+            "buildid": buildid,
+            "verdict": verdict.to_json(),
+            "computedAt": computed_at,
+        });
+        if let Err(e) = ctx
+            .store
+            .set(LaunchStoreName::DirectLaunchVerdict, app_id, record)
+        {
+            log::warn!("direct-launch verdict for appId {app_id} not cached: {e}");
+        }
+    }
 }
 
 /// The verdict and the input it was computed from.
@@ -838,52 +945,118 @@ fn verdict_and_input(
         };
         return (input, DirectLaunchVerdict::Bridge(handoff));
     }
-    if let Some(cached) = read_cached(ctx, &input, &install_path, kind) {
+    if let Some(cached) = read_cached(ctx, &input.app_id, &input.buildid, &install_path, kind) {
         return (input, DirectLaunchVerdict::Answered(cached));
     }
 
     let verdict = compute_mac_native(ctx, host, app_id, &install_path);
-    let shown = match &verdict {
-        Verdict::Applies { warning, .. } => format!("applies (warning {})", warning.as_str()),
-        Verdict::No(reason) => reason.as_str().to_string(),
-    };
-    let buildid = if input.buildid.is_empty() {
-        "unknown"
-    } else {
-        input.buildid.as_str()
-    };
-    log::info!(
-        "direct-launch verdict for appId {app_id} recomputed ({}, buildid {buildid}): {shown}",
-        kind.as_str()
+    log_and_store(
+        ctx,
+        app_id,
+        kind,
+        &install_path,
+        &input.buildid,
+        &verdict,
+        i64::try_from(ctx.clock.now_ms()).unwrap_or(i64::MAX),
     );
-    let cacheable = !matches!(
-        verdict,
-        Verdict::Applies {
-            warning: Warning::Unknown,
-            ..
-        }
-    );
-    if !input.buildid.is_empty() && cacheable {
-        let record = json!({
-            "v": CACHE_VERSION,
-            "kind": kind.as_str(),
-            "installPath": install_path,
-            "buildid": input.buildid,
-            "verdict": verdict.to_json(),
-            "computedAt": ctx.clock.now_ms(),
-        });
-        if let Err(e) = ctx
-            .store
-            .set(LaunchStoreName::DirectLaunchVerdict, app_id, record)
-        {
-            log::warn!("direct-launch verdict for appId {app_id} not cached: {e}");
-        }
-    }
     (input, DirectLaunchVerdict::Answered(verdict))
 }
 
+// ---------------------------------------------------------------------------------------------
+// The bridge arm (`computeBridge`, `getBridgeDirectLaunchVerdict`)
+// ---------------------------------------------------------------------------------------------
+
+/// `computeBridge`: the known-fix CEG flag, the Windows launch entry's arguments, the launch exe, its Steam
+/// DRM, its Steam API imports and the runtime-loaded Steam API files. Steam DRM is the only result that makes
+/// the setting not apply; an exe or PE the probes could not read applies with the `unknown` warning.
+fn compute_bridge(probes: &dyn BridgeProbes) -> Verdict {
+    if probes.known_fix_ceg() {
+        return Verdict::No(Reason::SteamDrm);
+    }
+    let entry = probes.read_launch_entry("windows");
+    let launch = LaunchPlan {
+        binary_path: None,
+        args: split_launch_arguments(entry.as_ref().map_or("", |e| e.arguments.as_str())),
+        working_dir: None,
+    };
+    let yes = |warning| Verdict::Applies {
+        kind: DirectLaunchKind::Bridge,
+        warning,
+        launch: launch.clone(),
+    };
+    let Some(exe) = probes.resolve_bridge_exe() else {
+        return yes(Warning::Unknown);
+    };
+    match probes.pe_drm(&exe) {
+        None => return yes(Warning::Unknown),
+        Some(PeDrm::Steamstub | PeDrm::Ceg) => return Verdict::No(Reason::SteamDrm),
+        Some(PeDrm::None) => {}
+    }
+    match probes.pe_imports(&exe) {
+        PeImports::Error => return yes(Warning::Unknown),
+        PeImports::SteamApi => return yes(Warning::SteamApi),
+        PeImports::None => {}
+    }
+    if probes.pe_steam_api_dlls(&exe) > 0 {
+        return yes(Warning::SteamApi);
+    }
+    yes(Warning::None)
+}
+
+/// The bridge verdict over `handoff` (`getBridgeDirectLaunchVerdict`): the host and install gates, the v4
+/// cached record, else [`compute_bridge`] over `probes`, stored when it is worth keeping. A probe that
+/// fails (panics) answers `applies` with the `unknown` warning and no arguments, which is never stored.
+/// `now_ms` is the record's `computedAt`. Nothing calls this live before the 97.3 cutover (D-13); detection
+/// only reads (DRM boundary).
+pub fn bridge_direct_launch_verdict(
+    ctx: &LaunchCtx,
+    probes: &dyn BridgeProbes,
+    handoff: &BridgeHandoff,
+    now_ms: i64,
+) -> Verdict {
+    if handoff.host != "darwin" {
+        return Verdict::No(Reason::HostUnsupported);
+    }
+    if handoff.install_path.is_empty() {
+        return Verdict::No(Reason::NotInstalled);
+    }
+    let kind = DirectLaunchKind::Bridge;
+    if let Some(cached) = read_cached(
+        ctx,
+        &handoff.app_id,
+        &handoff.buildid,
+        &handoff.install_path,
+        kind,
+    ) {
+        return cached;
+    }
+    let verdict = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| compute_bridge(probes)))
+        .unwrap_or_else(|_| {
+            log::warn!(
+                "direct-launch verdict for appId {} failed: a probe failed",
+                handoff.app_id
+            );
+            Verdict::Applies {
+                kind,
+                warning: Warning::Unknown,
+                launch: LaunchPlan::default(),
+            }
+        });
+    log_and_store(
+        ctx,
+        &handoff.app_id,
+        kind,
+        &handoff.install_path,
+        &handoff.buildid,
+        &verdict,
+        now_ms,
+    );
+    verdict
+}
+
 /// `getSteamDirectLaunchVerdict`: whether `app_id` can be launched without Steam here, at query and at
-/// launch. A bridge install is answered [`DirectLaunchVerdict::Bridge`], never computed (ruling 6).
+/// launch. A bridge install is answered [`DirectLaunchVerdict::Bridge`] (D-13): its verdict is
+/// [`bridge_direct_launch_verdict`], first called live by the 97.3 terminal.
 pub fn direct_launch_verdict(
     ctx: &LaunchCtx,
     host: &DirectHost,
