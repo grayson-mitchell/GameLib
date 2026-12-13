@@ -20,6 +20,7 @@ import type { GameInfo, Runner } from 'common/types'
 import type { Game } from 'common/types/game_manager'
 import { createStoreManagers } from '..'
 import GOGLibraryManager from '../gog/library'
+import { GogRouterGame } from '../gog/router/gogRouterGame'
 import { GogRouterLibrary } from '../gog/router/gogRouterLibrary'
 import { LegendaryRouterLibrary } from '../legendary/router/legendaryRouterLibrary'
 import NileLibraryManager from '../nile/library'
@@ -100,7 +101,18 @@ describe('createStoreManagers: late-bound map (RESEARCH Pattern B)', () => {
   it('library.gog is the Rust-backed router, not the TS manager (92.1-10)', () => {
     const built: Built = build()
     expect(built.library.gog).toBeInstanceOf(GogRouterLibrary)
+    expect(Object.getPrototypeOf(built.library.gog)).toBe(
+      GogRouterLibrary.prototype
+    )
     expect(built.library.gog).not.toBeInstanceOf(GOGLibraryManager)
+  })
+
+  it('the GOG slot hands out router games: getGame answers a GogRouterGame bound to the same deps', () => {
+    const built: Built = build()
+    const game = built.library.gog.getGame('1207658930') as unknown
+    expect(game).toBeInstanceOf(GogRouterGame)
+    expect((game as GogRouterGame).appName).toBe('1207658930')
+    expect((game as GogRouterGame).deps).toBe(depsOf(built.library.gog))
   })
 
   it('managers reach the launcher that was built beside them', () => {
@@ -167,6 +179,26 @@ describe('createStoreManagers: nothing is constructed at import (source gate)', 
     // Every `new` sits inside a function body (indented), never at column 0.
     expect(src).not.toMatch(/^(const|let|export const)[^\n]*\bnew\s/m)
     expect(src).toMatch(/export function createStoreManagers/)
+  })
+
+  it('storeManagers/index.ts reaches the GOG TypeScript only through the router, the mirror and the two launch-hook modules 92.1-16 deletes (92.1-10)', () => {
+    const src = read('../index.ts')
+    const gogImports = [
+      ...src.matchAll(/from 'backend\/storeManagers\/gog\/([^']+)'/g)
+    ].map((match) => match[1])
+    // The router is the manager. `gog/setup` (prepareLaunch) and `gog/presence` (the sidecar's own hook bodies, which the Rust funnel no
+    // longer calls for a gog launch) are the launch hooks' TS; 92.1-16 deletes both with the rest of the GOG TypeScript.
+    const allowed = ['router/', 'mirror/', 'setup', 'presence']
+    const stray = gogImports.filter(
+      (path) => !allowed.some((ok) => path === ok || path.startsWith(ok))
+    )
+    expect(stray).toEqual([])
+    // The manager class itself, the user module and the games module are never constructed or imported here.
+    expect(gogImports).not.toContain('library')
+    expect(gogImports).not.toContain('user')
+    expect(gogImports).not.toContain('games')
+    expect(gogImports).toContain('router/gogRouterLibrary')
+    expect(src).not.toMatch(/new GOGLibraryManager/)
   })
 
   it("the boot's one monitor goes to the managers only: the launcher holds none, and no second monitor is built (87-63, F1, 88.3-16)", () => {
