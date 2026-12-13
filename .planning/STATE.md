@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "92.1"
 current_phase_name: GOG cut-over and TS deletion
 status: executing
-stopped_at: Completed 92.1-10-PLAN.md
-last_updated: "2026-12-13T10:42:35.481Z"
+stopped_at: Completed 92.1-11-PLAN.md
+last_updated: "2026-12-13T12:10:31.416Z"
 last_activity: 2026-12-13
 last_activity_desc: Phase 92.1 execution started
-state_head: 0771b903565d39d1bd1270338595767473d74195
+state_head: 8f15acb6cac474302a00d97258383500dc9fb8c7
 progress:
   total_phases: 31
   completed_phases: 25
   total_plans: 612
-  completed_plans: 587
+  completed_plans: 588
   percent: 81
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 92.1 (GOG cut-over and TS deletion) — EXECUTING
-Plan: 11 of 18
+Plan: 12 of 18
 Status: Ready to execute
 Last activity: 2026-12-13 — Phase 92.1 execution started
 Progress: [███████████████████░] 334/344 plans ([████████░░] 81%)
@@ -813,6 +813,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 92.1 P08 | 70 min | 3 tasks | 6 files |
 | Phase 92.1 P09 | 31 min | 2 tasks | 23 files |
 | Phase 92.1 P10 | 31min | 3 tasks | 19 files |
+| Phase 92.1 P11 | 81min | 3 tasks | 16 files |
 
 ## Accumulated Context
 
@@ -1946,6 +1947,9 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 92.1]: 92.1-10: library.gog is the router via one cast to StoreManagers['library']['gog'] so index.ts imports nothing from gog/library; 92.1-16 retypes the slot
 - [Phase 92.1]: 92.1-10: presence::on_online pays the owed playtime drain too, so the online transition has one call and no separate drain
 - [Phase 92.1]: 92.1-10: the three deleted TS boot legs stay in testUtils/gogOracle/bootLegs.ts only for the presence/playtime oracle goldens; 92.1-16 deletes the directory
+- [Phase 92.1]: [92.1-11] The boot's hand-off frames (gogRedistQueued, gogMacArchVerdict) are held in a HandOffs record carried by the OnlineGate (cap 16) and flushed by on_sidecar_ready_gog after the full mirror frame, from their own thread
+- [Phase 92.1]: [92.1-11] gamelib-gog exposes quit_drain_sync (its runtime is private); the gog-presence exit drain takes the bound it is handed and holds itself open on an overrun
+- [Phase 92.1]: [92.1-11] The gog runner log rotation is an entry-less rotate:true batch claimed by the boot task before the init, skipped when disableLogs is stored
 
 ### Pending Todos
 
@@ -2402,8 +2406,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-13T10:42:19.559Z
-Stopped at: Completed 92.1-10-PLAN.md
+Last session: 2026-12-13T12:10:17.216Z
+Stopped at: Completed 92.1-11-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.

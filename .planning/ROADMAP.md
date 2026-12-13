@@ -1833,7 +1833,7 @@ Plans:
   2. The gog TypeScript, `save_sync` and their sidecar registrations are deleted by name behind a port-complete gate test
   3. Schedules, ownership and knip follow the deletion; three-OS CI is green
 
-**Plans:** 10/18 plans executed (planned 2026-12-13; 13 waves; shares `92-CONTEXT.md`; every `## 92.1` line of `92-HANDOFF.md` is landed in a plan and closed by 92.1-18)
+**Plans:** 11/18 plans executed (planned 2026-12-13; 13 waves; shares `92-CONTEXT.md`; every `## 92.1` line of `92-HANDOFF.md` is landed in a plan and closed by 92.1-18)
 
 Plans:
 **Wave 1**
@@ -1863,7 +1863,7 @@ Plans:
 - [x] 92.1-10-PLAN.md — (W8) the construction switch to the router; TS GOG boot legs off with their Rust twins on; presence and playtime hooks to Rust
 
 **Wave 9** *(blocked on Wave 8 completion)*
-- [ ] 92.1-11-PLAN.md — (W9) the `gog-presence` exit drain, redist and 32-bit hand-offs held to READY, runner-log rotation
+- [x] 92.1-11-PLAN.md — (W9) the `gog-presence` exit drain, redist and 32-bit hand-offs held to READY, runner-log rotation
 - [ ] 92.1-12-PLAN.md — (W9) probe pass GOG arm over gog_probe_session with the Rust epoch; TS launch hooks' GOG arm removed
 - [ ] 92.1-13-PLAN.md — (W9) native authGOG and logoutGOG (send), the GOG cookie list from the crate
 - [ ] 92.1-14-PLAN.md — (W9) getDefaultSavePath dispatch, clearCache over Rust, the download manager's GOG imports replaced
