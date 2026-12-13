@@ -82,7 +82,8 @@ const SKIP_PATHS = ['src/backend/testUtils']
 // (depot/, depotRust/, depotHostRegistration.ts and 16 named install/update/uninstall files), leaving 437. The floor
 // tracks the tree that plan shrank; it is not lowered to turn a run green.
 // 407 -> 406 at Phase 91.2 plan 91.2-14 (2026-12-10): the Epic TypeScript deletion (about 20 non-test files under storeManagers/legendary and sidecar) left the walk reading 406; the floor tracks the tree that plan shrank.
-const DEFAULT_MIN_BACKEND_FILES = 406
+// 406 -> 405 at Phase 92.1 plan 92.1-17 (2026-12-14): the GOG TypeScript deletion (92.1-16) left the walk reading 405; the floor tracks the tree that plan shrank.
+const DEFAULT_MIN_BACKEND_FILES = 405
 const DEFAULT_MIN_SRC_FILES = 1765
 
 const SECTIONS = ['childProcess', 'jestMock']

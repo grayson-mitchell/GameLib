@@ -41,7 +41,7 @@ export function toPowerShellPathLiteral(path: string): string {
  * each embedded quote is backslash-escaped, and the backslashes that precede a quote, or the
  * closing quote, are doubled.
  */
-export function toWindowsArgument(arg: string): string {
+function toWindowsArgument(arg: string): string {
   if (arg.length === 0) return '""'
   if (!/[\s"]/.test(arg)) return arg
   let result = '"'
