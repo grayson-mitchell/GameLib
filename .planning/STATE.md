@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: "91.2"
-current_phase_name: Epic stub cut-over, TS deletion and the live gate
-status: phase-complete
-stopped_at: Phase 91.2 complete (verified 7/7 after gap round 33-37)
-last_updated: "2026-12-11T18:37:24.030Z"
-last_activity: 2026-12-12
-last_activity_desc: Phase 91.2 complete (re-verified 7/7; gap round 33-37 fixed CR-30, WR-01, WR-02, WR-30, WR-31, WR-60; CI at 5f0bb238a6 red only in the D-49 carve-out); Plan 91.2-24 complete (a done native Mac Epic install refreshes the installed list and checks that one title's arch in Rust, a 32-bit verdict reaching the Windows-reinstall offer; the router's install keeps only shortcuts; one todo closed); Plan 91.2-22 complete (a cancelled Epic update answers abort and a finished one logs Finished updating, no update leaves the title at updating, an import's ERROR lines are newline-joined and a clean import answers no error key; five flows delta keys, four todos closed); Plan 91.2-30 complete (an install or update of an Epic app in flight is refused with the fixed already-running error under an atomic abort-id claim that outlives the retry run, and an EA or Ubisoft installer on Windows records the title only when it exited 0; two flows delta keys, two todos closed); plan 91.2-21 complete (an empty or dotted metadata file name adds no app, installed.json is read as an object only and the installed record wins, an empty releaseInfo keeps its title, a Mac title reads its cloud save folder before install and the store url drops ( ) and |; four library delta keys, four todos closed); plan 91.2-20 complete (the Windows move reads robocopy's exit code by its bits, copies with /E and never purges the destination, and sends bytes and an ETA in its progress; the live Windows check is Phase 99's); plan 91.2-19 complete (a finished install and repair log their end, the MemoryError retry reads the failed run's stderr and carries the Installing prefix); plan 91.2-18 complete (the extra-info slug encoded per segment, a non-text pageSlug refused, the GameLib User-Agent on the store-content GET)
-state_head: 58c749faeb985cbafde00e78057fcd8aff8b7825
+current_phase: "92.1"
+current_phase_name: GOG cut-over and TS deletion
+status: executing
+stopped_at: Completed 92.1-01-PLAN.md
+last_updated: "2026-12-13T03:49:01.877Z"
+last_activity: 2026-12-13
+last_activity_desc: Phase 92.1 execution started
+state_head: b627824b542ca2ea414a82f8fbda6412432ba8f3
 progress:
   total_phases: 31
   completed_phases: 25
-  total_plans: 584
-  completed_plans: 553
-  percent: 77
+  total_plans: 602
+  completed_plans: 578
+  percent: 81
 ---
 
 # Project State
@@ -25,7 +25,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-11-29)
 
 **Core value:** One launcher that manages your entire game library across Epic, GOG, Amazon, and Steam — without needing to open Steam, Epic, or GOG separately.
-**Current focus:** Phase 90.4 — Steam redundant-work and consistency tidy-up
+**Current focus:** Phase 92.1 — GOG cut-over and TS deletion
 
 > **Version renumber (2026-07-20):** the whole project was renumbered from the
 > inflated `v1.x` planning labels to `0.x` to reflect pre-release status (map:
@@ -76,11 +76,11 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 
 ## Current Position
 
-Phase: 91.2 (Epic stub cut-over, TS deletion and the live gate) — COMPLETE
-Plan: 37 of 37 (all executed)
-Status: Phase 91.2 complete; re-verified 7/7 on 2026-12-12 after gap round 33-37 (CR-30 closed; WR-01, WR-02, WR-30, WR-31, WR-60 fixed); STO-01 Complete (live gate 6/6 on signed v0.15.5)
-Last activity: 2026-12-12 — Quick 261212-9us complete (the redundant Humble session-expired toast is gone; the Library signed-out banner remains the only signed-out surface); Phase 91.2 complete (gap round 33-37 pushed at 5f0bb238a6; CI red only in the D-49 carve-out); Plan 91.2-27 complete (the Epic tab renders no EOS overlay install, update and remove panel on macOS, Linux and Windows keep it; the EOS panel todo closed; ships in the next signed build with no gate re-run); Plan 91.2-32 complete (gap closure for the live gate's item 1 on signed v0.15.4, D-39: a null manifest_path in installed.json no longer refuses the Epic library snapshot, the shell's packaged public dir is build/ so the Rust legendary ops and the sign-in probe find the bundled binary, and the boot Epic status check asks the page inside the online monitor's first round instead of answering offline); Plan 91.2-31 complete (the gate contract's 14 CONDITIONAL Required-literal rows plus D-53's five and seven structural rows re-resolved at the build head 1a9c98e22e to emitter file:line in 91.2-VALIDATION.md, five literal rows carrying amended words for plan 26's D-40 edit; 91-HUMAN-UAT.md untouched); Quick 261211-9uv complete (a Stop of a bridge-launched game now ends its engine session once: selection clear and ledger stop, the launch deadline too; Phase 87 owed checks 56b-1 issue, 56b-2, 56b-3, 56c-3 pass recorded, todo closed); Plan 91.2-24 complete (a done native Mac Epic install refreshes the installed list and checks that one title's arch in the Rust install op, a 32-bit verdict reaching the Windows-reinstall offer through the 91.2-08 frame; the router's install keeps only shortcuts and the apply-mac-arch shim is gone; one todo closed); Plan 91.2-23 complete (an Epic move logs under Legendary, puts the files and the record back when legendary cannot record the new path, and its old-folder delete sees every store's installs via a knownInstalls field on the move channel; three move delta keys, two todos closed); Plan 91.2-22 complete (a cancelled Epic update answers abort and a finished one logs Finished updating, no update leaves the title at updating, an import's ERROR lines are newline-joined and a clean import answers no error key; five flows delta keys, four todos closed); Plan 91.2-30 complete (an install or update of an Epic app in flight is refused with the fixed already-running error under an atomic abort-id claim that outlives the retry run, and an EA or Ubisoft installer on Windows records the title only when it exited 0; two flows delta keys, two todos closed); plan 91.2-21 complete (an empty or dotted metadata file name adds no app, installed.json is read as an object only and the installed record wins, an empty releaseInfo keeps its title, a Mac title reads its cloud save folder before install and the store url drops ( ) and |; four library delta keys, four todos closed); plan 91.2-20 complete (the Windows move reads robocopy's exit code by its bits, copies with /E and never purges the destination, and sends bytes and an ETA in its progress; the live Windows check is Phase 99's); plan 91.2-19 complete (a finished install and repair log their end, the MemoryError retry reads the failed run's stderr and carries the Installing prefix); plan 91.2-18 complete (the extra-info slug encoded per segment, a non-text pageSlug refused, the GameLib User-Agent on the store-content GET); plan 91.2-17 complete (the eight legendary progress todos fixed with golden/progress deltas); plan 91.2-15 complete (the six source-text gates agree with the deletion; full jest green; wave H CI equals wave G)
-Progress: [███████████████████░] 334/344 plans ([████████░░] 77%)
+Phase: 92.1 (GOG cut-over and TS deletion) — EXECUTING
+Plan: 2 of 18
+Status: Ready to execute
+Last activity: 2026-12-13 — Phase 92.1 execution started
+Progress: [███████████████████░] 334/344 plans ([████████░░] 81%)
 
 ## Native-Install Arc Phase Map (21–25)
 
@@ -803,6 +803,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 91.2 P35 | 40min | 2 tasks | 4 files |
 | Phase 91.2 P36 | 40min | 2 tasks | 4 files |
 | Phase 91.2 P37 | 2h | 3 tasks | 1 files |
+| Phase 92.1 P01 | 70 min | 3 tasks | 17 files |
 
 ## Accumulated Context
 
@@ -1912,6 +1913,9 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 92]: 92-01: 92.2-HUMAN-UAT.md is the one operator gate, authored before any 92 code; every Required literal is CONDITIONAL with a 92-NN, 92.1 or 92.2 owner and a 92.2 gate plan Task 1 re-check; P3 copies nothing and never touches auth.json or current_user.json
 - [Phase 91.2]: 91.2-34: a runner call registers under a claimed abort id only inside the claim holder's task-local scope; any other run registers under <id>/unclaimed-<serial>, and the idle watch ends a run by the id it registered under (WR-01)
 - [Phase 91.2]: 91.2-35: the Windows move replay adds the safety check and removal from the recorded robocopy exit code inside expected_calls; the case files stay untouched (D-13)
+- [Phase 92.1]: No boot task in gog_dispatch::install: 92.1-08 adds it, so the Rust GOG library does not refresh beside the TypeScript one
+- [Phase 92.1]: Arity of each GOG rustInvoke channel is checked in the shell (max_args) as well as by the generated decode, which ignores a surplus argument
+- [Phase 92.1]: gog_refresh drops the sidecar's argument and sends [{ disableLogs: stored global setting }, host]; gog_install_info's host is appended after the sent arguments
 
 ### Pending Todos
 
@@ -2368,8 +2372,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-11T17:22:53.631Z
-Stopped at: Completed 91.2-37-PLAN.md
+Last session: 2026-12-13T03:48:47.686Z
+Stopped at: Completed 92.1-01-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
