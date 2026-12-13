@@ -9,12 +9,14 @@
 //!
 //! It derives no formatting trait (T-28-04): [`LaunchParts`] holds paths, and so does the input it builds.
 
+use std::path::Path;
+
 use gamelib_wine::wine_cmd::env::GameSettingsView;
 use serde_json::{json, Value};
 
 use super::known_fixes::settings_value;
 use crate::bottle::BottleFacts;
-use crate::session::launch::{decode_launch_input, LaunchInput};
+use crate::session::launch::{decode_launch_input, LaunchInput, LAUNCH_OP};
 
 /// The helper-side parts: only a launch that has a helper has them (`BridgeLaunchHelperParts`).
 pub struct HelperParts {
@@ -115,6 +117,22 @@ pub fn build_launch_input(parts: &LaunchParts) -> Result<LaunchInput, String> {
     decode_launch_input(&[parts.to_value()])
 }
 
+/// The input the op would run for `parts`, with the op's two checks in the op's order: the strict decode
+/// ([`build_launch_input`]) and then the path check ([`LaunchInput::within_paths`]) over the session context's `home` and
+/// `app_folder`. The in-process head refuses exactly what the wire op refuses (WR-01, D-11). `Err` is the op's fixed
+/// `steambridge_launch:bad-args` word for either, never a path (T-28-04).
+pub fn build_confined_launch_input(
+    parts: &LaunchParts,
+    home: &Path,
+    app_folder: &Path,
+) -> Result<LaunchInput, String> {
+    let input = build_launch_input(parts)?;
+    if !input.within_paths(home, app_folder) {
+        return Err(format!("{LAUNCH_OP}:bad-args"));
+    }
+    Ok(input)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -176,6 +194,41 @@ mod tests {
         assert_eq!(
             build_launch_input(&bad).err().as_deref(),
             Some("steambridge_launch:bad-args")
+        );
+    }
+
+    #[test]
+    fn a_confined_input_accepts_a_crossover_global_wine_prefix_and_refuses_a_foreign_one_on_a_prefix_wine(
+    ) {
+        let home = std::path::Path::new("/home/player");
+        let app_folder = std::path::Path::new("/app");
+        let global = home.join("Games/GameLib/Prefixes/shared");
+        let own = gamelib_steaminstall::bridge_facts::bottle_dir(home, "GameLibSteamBridge-206060");
+        let with_wine = |kind: &str, prefix: &std::path::Path| {
+            let mut p = parts();
+            let mut value = settings_value(&p.settings);
+            value["wineVersion"]["type"] = json!(kind);
+            value["winePrefix"] = json!(prefix.to_string_lossy());
+            p.settings = serde_json::from_value(value).expect("settings decode");
+            p
+        };
+        // The stock CrossOver shape with the stored global prefix: the prefix is inert there.
+        assert!(
+            build_confined_launch_input(&with_wine("crossover", &global), home, app_folder).is_ok()
+        );
+        // A prefix-reading wine must name the game's own bottle folder.
+        let bad = Some("steambridge_launch:bad-args".to_string());
+        assert_eq!(
+            build_confined_launch_input(&with_wine("wine", &global), home, app_folder).err(),
+            bad
+        );
+        assert!(build_confined_launch_input(&with_wine("wine", &own), home, app_folder).is_ok());
+        // A wine log outside the trace roots is the same refusal.
+        let mut logged = with_wine("crossover", &global);
+        logged.wine_log = Some("/tmp/206060-5.wine.log".to_string());
+        assert_eq!(
+            build_confined_launch_input(&logged, home, app_folder).err(),
+            bad
         );
     }
 }

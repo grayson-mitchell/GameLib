@@ -2580,6 +2580,8 @@ Plans:
 - `ProdSettingsSource::global_settings` reads `config.json` `defaultSettings`, not the TS merged `getSettings()`: the live gate compares a real profile's composed settings against the TS (`2026-12-13-prod-settings-source-reads-default-settings-not-the-merged-get-settings.md`)
 - `HeadNoticeHost` owns no 15 s display-ack timer (the shell starts it and calls `expire`), and `bottle_facts_of`'s `protectedNames` is empty (`2026-12-13-head-notice-host-owns-no-ack-timer-and-bottle-facts-protected-names-is-empty.md`)
 - The head's engine log lines still format port error text (`2026-12-13-head-engine-log-lines-format-port-error-text-which-may-carry-a-path.md`)
+- `97-REVIEW.md` WR-02: `head/prod.rs` `read_interfaces` ignores `IFF_UP`/`IFF_RUNNING`, so a down interface that keeps an address counts as routable and the G25 `no-interface` refusal is skipped; check both flags before the family match, with a pure-helper test, before the head goes live (carried by 97-12)
+- `97-REVIEW.md` WR-03: `head/prod.rs` `on_fresh_offline` writes the engine's shared online flag from a point-in-time probe with no re-probe, so one false finding makes winetricks, save sync and Epic prepare act offline for the session; make it log-only or trigger the monitor's own re-probe, with a test that a fresh finding leaves `is_online()` unchanged (carried by 97-12)
 
 **Plans:** 0 plans
 

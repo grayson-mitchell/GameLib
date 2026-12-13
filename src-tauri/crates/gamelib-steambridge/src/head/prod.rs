@@ -41,7 +41,7 @@ use serde_json::{json, Map, Value};
 
 use super::connectivity::{IfaceFamily, IfaceInfo, MonitorStatus, FRESH_DNS_CAP_MS, PROBE_HOSTS};
 use super::engine::{engine_state_facts, is_drm_mode_from_verdict};
-use super::input::{build_launch_input, LaunchParts};
+use super::input::{build_confined_launch_input, LaunchParts};
 use super::notices;
 use super::ports::{
     AckResult, ConnectivityPort, EnginePorts, EnsureOutcome, HeadOps, KnownFixPorts, LaunchDrm,
@@ -983,8 +983,11 @@ impl HeadOps for ProdHeadOps {
     fn launch(&self, parts: LaunchParts) -> BoxFuture<LaunchAnswer> {
         let session = self.session.clone();
         Box::pin(async move {
-            // A built input the op's own strict decode refuses is a launch that did not start (the op answered the same).
-            let Ok(input) = build_launch_input(&parts) else {
+            // A built input the op's own decode or path check refuses is a launch that did not start (the op answered
+            // the same, D-11): the same confinement over the session context's home and app folder (WR-01).
+            let Ok(input) =
+                build_confined_launch_input(&parts, &session.user_home, &session.app_folder)
+            else {
                 return LaunchAnswer {
                     started: false,
                     generation: None,
@@ -1131,6 +1134,10 @@ mod head_tests {
     use crate::prod::InProcessScans;
 
     fn ops_over(home: &std::path::Path) -> ProdHeadOps {
+        ops_over_session(home, SessionCtx::new(Shutdown::new()))
+    }
+
+    fn ops_over_session(home: &std::path::Path, session: SessionCtx) -> ProdHeadOps {
         let bridge = BridgeCtx {
             store: MemStore::with_entries(&[]),
             paths: BridgePaths {
@@ -1148,11 +1155,62 @@ mod head_tests {
         }
         ProdHeadOps::new(
             bridge,
-            Arc::new(SessionCtx::new(Shutdown::new())),
+            Arc::new(session),
             || None,
             Arc::new(RunnerRegistry::new()),
             Arc::new(NoFixes),
         )
+    }
+
+    /// WR-01 (97-12): the head's launch runs the op's path check over the session context's home and app folder, so a
+    /// prefix-reading wine with a foreign prefix begins no session, and the stock CrossOver shape with the stored global
+    /// prefix begins one (the default wine port is inert, so the spawn is refused: `started` false, a generation).
+    #[tokio::test]
+    async fn the_head_launch_refuses_what_the_op_refuses_and_starts_the_stock_global_wine_prefix_shape(
+    ) {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let (home, app_folder) = (dir.path().join("home"), dir.path().join("app"));
+        let session = SessionCtx::new(Shutdown::new())
+            .with_user_home(home.clone())
+            .with_app_folder(app_folder);
+        let ops = ops_over_session(&home, session);
+        let parts_with = |kind: &str, prefix: &str| {
+            let settings: gamelib_wine::wine_cmd::env::GameSettingsView =
+                serde_json::from_value(serde_json::json!({
+                    "wineVersion": { "bin": "/cx/wine", "name": "CX", "type": kind, "wineserver": "/cx/wineserver" },
+                    "wineCrossoverBottle": "GameLibSteamBridge-206060",
+                    "winePrefix": prefix,
+                    "enviromentOptions": [],
+                }))
+                .expect("settings decode");
+            LaunchParts {
+                app_id: "206060".to_string(),
+                offline: false,
+                title: "Fixture".to_string(),
+                exe_path: "/g/Game.exe".to_string(),
+                install_root: None,
+                helper: None,
+                settings: settings.clone(),
+                redist_settings: settings,
+                command_parts: vec!["/g/Game.exe".to_string()],
+                start_folder: "/g".to_string(),
+                facts: crate::bottle::BottleFacts::default(),
+                without_steam: None,
+                drm: false,
+                overlay: None,
+                wine_log: None,
+            }
+        };
+        let refused = ops.launch(parts_with("wine", "/tmp/other-prefix")).await;
+        assert!(!refused.started);
+        assert_eq!(refused.generation, None);
+        assert_eq!(ops.session.registry.generation_of("206060"), None);
+        let global = home.join("Games/GameLib/Prefixes/shared");
+        let stock = ops
+            .launch(parts_with("crossover", &global.to_string_lossy()))
+            .await;
+        assert!(!stock.started, "the inert wine port refuses the spawn");
+        assert!(stock.generation.is_some(), "the launch began a session");
     }
 
     #[test]

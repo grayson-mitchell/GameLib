@@ -194,6 +194,36 @@ mod tests {
         })
     }
 
+    /// CR-01 (97-12): the head's own stock settings keep the stored global `winePrefix` (the TypeScript shape, unchanged)
+    /// and pass the launch op's prefix check on the CrossOver wine; with CrossOver's wine absent (the global wine) the
+    /// same prefix is refused (assumption A2, the dev/CI/non-macOS state).
+    #[test]
+    fn the_heads_stock_settings_with_a_stored_global_wine_prefix_pass_the_prefix_check() {
+        let home = std::path::Path::new("/home/player");
+        let shared = home.join("Games/GameLib/Prefixes/shared");
+        let mut global = global();
+        global["winePrefix"] = json!(shared.to_string_lossy());
+        let source = |crossover: Option<Value>| Fixed {
+            global: global.clone(),
+            crossover,
+            engine: None,
+        };
+        let settings =
+            bridge_bottle_settings(&source(Some(crossover())), &RunnerRegistry::new(), "206060")
+                .expect("settings");
+        assert_eq!(settings.wine_prefix, shared.to_string_lossy());
+        assert!(crate::session::launch::prefix_confined(
+            &settings, "206060", home
+        ));
+        let global_wine = bridge_bottle_settings(&source(None), &RunnerRegistry::new(), "206060")
+            .expect("settings");
+        assert!(!crate::session::launch::prefix_confined(
+            &global_wine,
+            "206060",
+            home
+        ));
+    }
+
     fn runner(name: &str) -> RunnerEntry {
         RunnerEntry {
             kind: RunnerKind::Drm,
