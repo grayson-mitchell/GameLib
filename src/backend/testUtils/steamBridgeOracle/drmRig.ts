@@ -138,7 +138,7 @@ export const toolReply = {
 export type CpEffect = 'copy' | 'copy-fresh-mtime' | 'half-copy'
 
 /** The file a `half-copy` leaves in the destination. */
-export const HALF_COPY_FILE = 'half-copied'
+const HALF_COPY_FILE = 'half-copied'
 
 function applyCpEffect(effect: CpEffect, argv: string[]): void {
   const src = argv[argv.length - 2]
@@ -608,7 +608,7 @@ export function seedBinaryFiles(
 }
 
 /** One file a scripted depot select puts under the staged install. */
-export interface DepotFileSpec {
+interface DepotFileSpec {
   /** The depot's own spelling of the path, relative to the install (`Plugins/steam_api64.dll`). */
   filename: string
   /** What the staged file holds. */
@@ -705,50 +705,50 @@ export function scriptDepot(
 // ---------------------------------------------------------------------------------------------
 
 /** A scripted sub-step that answers a step error (`{ status: 'error', step, cause }`). */
-export interface SetupStepError {
+interface SetupStepError {
   step: string
   cause: string
 }
 
 /** A scripted failure; `fetchStart` / `cloneStart` make the dep report its slow part first, as a download that then fails. */
-export interface SetupFailure {
+interface SetupFailure {
   error: SetupStepError
   fetchStart?: boolean
   cloneStart?: boolean
 }
 
 /** A scripted dep that rejects. */
-export interface SetupThrows {
+interface SetupThrows {
   throws: string
 }
 
 /** A sub-step answer: its ok shape, a step error, or a rejection. */
-export type SetupAnswer<T> = T | SetupFailure | SetupThrows
+type SetupAnswer<T> = T | SetupFailure | SetupThrows
 
-export interface SetupCrossover {
+interface SetupCrossover {
   build: string
 }
 
-export interface SetupComponent {
+interface SetupComponent {
   dir: string
   source: 'cache' | 'download'
   fetchStart?: boolean
 }
 
-export interface SetupRunner {
+interface SetupRunner {
   dir: string
   source: 'cache' | 'clone'
   cloneStart?: boolean
 }
 
-export interface SetupValve {
+interface SetupValve {
   dir: string
   version: string
   source: 'cache' | 'download'
   fetchStart?: boolean
 }
 
-export interface SetupStage {
+interface SetupStage {
   ok: Record<string, unknown>
 }
 
@@ -779,9 +779,7 @@ const isFailure = (a: unknown): a is SetupFailure =>
   typeof a === 'object' && a !== null && 'error' in a
 
 /** The bottle settings the scripted `buildBottleSettings` answers for a runner. */
-export function setupBottleSettings(
-  runnerDir: string
-): Record<string, unknown> {
+function setupBottleSettings(runnerDir: string): Record<string, unknown> {
   return {
     wineVersion: {
       bin: `${runnerDir}/CrossOver/bin/wine`,
@@ -792,7 +790,7 @@ export function setupBottleSettings(
 }
 
 /** The stage answer a case that scripts nothing about the stage uses (the ok fields, without `status`). */
-export const SETUP_STAGE_OK: Record<string, unknown> = {
+const SETUP_STAGE_OK: Record<string, unknown> = {
   steamDirHost:
     '/home/tester/bottles/GameLibSteamBridge-1234/drive_c/Program Files (x86)/Steam',
   steamDirWin: 'C:\\Program Files (x86)\\Steam',
@@ -1071,7 +1069,7 @@ export function seedMacSteamDylib(
 }
 
 /** The bottle settings the scripted setup registers for `appId`'s runner: what `buildBottleSettings` answers, in full. */
-export function launchBottleSettings(
+function launchBottleSettings(
   appId: string,
   runnerDir: string
 ): Record<string, unknown> {
