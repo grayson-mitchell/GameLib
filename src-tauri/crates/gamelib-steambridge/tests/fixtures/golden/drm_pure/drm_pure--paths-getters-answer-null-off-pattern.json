@@ -1,0 +1,198 @@
+{
+  "family": "drm_pure",
+  "case": "drm_pure--paths-getters-answer-null-off-pattern",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "build_drm_paths",
+      "input": {
+        "appFolder": "/g/a",
+        "valveClient": [
+          "0",
+          "1761084000",
+          "",
+          "12345678901234567890",
+          "123456789012345678901",
+          "1.2",
+          " 1",
+          "1 ",
+          "1\n",
+          "٣٢",
+          "../1",
+          "a1",
+          "-1"
+        ],
+        "runner": [
+          "26.3.0.39832",
+          "26.3.0",
+          "1.2.3.4.5",
+          "9999.999999.999999",
+          "26.3",
+          "26",
+          "",
+          "26.3.0.39832.1.2",
+          "12345.1.2",
+          "26.3.0\n",
+          " 26.3.0",
+          "../26.3.0",
+          "a.b.c"
+        ],
+        "component": [
+          "steamclient-layer-cx26.3.0.39832",
+          "steamclient-layer-cx1.2.3",
+          "steamclient-layer-cx",
+          "steamclient-layer-cx26.3",
+          "steamclient-layer-26.3.0",
+          "x-steamclient-layer-cx26.3.0",
+          "steamclient-layer-cx26.3.0\n",
+          "../steamclient-layer-cx26.3.0",
+          ""
+        ],
+        "trace": [
+          [
+            "219990",
+            "1700000000000"
+          ],
+          [
+            "1",
+            "1"
+          ],
+          [
+            "1234567890",
+            "1234567890123456"
+          ],
+          [
+            "",
+            "1"
+          ],
+          [
+            "219990",
+            ""
+          ],
+          [
+            "12345678901",
+            "1"
+          ],
+          [
+            "1",
+            "12345678901234567"
+          ],
+          [
+            "a",
+            "1"
+          ],
+          [
+            "1",
+            "b"
+          ],
+          [
+            "1\n",
+            "1"
+          ],
+          [
+            "1",
+            "1\n"
+          ],
+          [
+            "../1",
+            "1"
+          ]
+        ]
+      },
+      "result": {
+        "root": "/g/a/steam-bridge/drm",
+        "valveClientRoot": "/g/a/steam-bridge/drm/valve-client",
+        "runnersRoot": "/g/a/steam-bridge/drm/runners",
+        "componentRoot": "/g/a/steam-bridge/drm/component",
+        "traceRoot": "/g/a/steam-bridge/drm/trace",
+        "valveClientDirs": [
+          "/g/a/steam-bridge/drm/valve-client/0",
+          "/g/a/steam-bridge/drm/valve-client/1761084000",
+          null,
+          "/g/a/steam-bridge/drm/valve-client/12345678901234567890",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "runnerDirs": [
+          "/g/a/steam-bridge/drm/runners/crossover-26.3.0.39832",
+          "/g/a/steam-bridge/drm/runners/crossover-26.3.0",
+          "/g/a/steam-bridge/drm/runners/crossover-1.2.3.4.5",
+          "/g/a/steam-bridge/drm/runners/crossover-9999.999999.999999",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "runnerAppPaths": [
+          "/g/a/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver",
+          "/g/a/steam-bridge/drm/runners/crossover-26.3.0/CrossOver",
+          "/g/a/steam-bridge/drm/runners/crossover-1.2.3.4.5/CrossOver",
+          "/g/a/steam-bridge/drm/runners/crossover-9999.999999.999999/CrossOver",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "componentDirs": [
+          "/g/a/steam-bridge/drm/component/steamclient-layer-cx26.3.0.39832",
+          "/g/a/steam-bridge/drm/component/steamclient-layer-cx1.2.3",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "traceFiles": [
+          "/g/a/steam-bridge/drm/trace/219990-1700000000000.log",
+          "/g/a/steam-bridge/drm/trace/1-1.log",
+          "/g/a/steam-bridge/drm/trace/1234567890-1234567890123456.log",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

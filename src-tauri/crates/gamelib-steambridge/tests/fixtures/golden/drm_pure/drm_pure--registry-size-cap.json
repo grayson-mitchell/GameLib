@@ -1,0 +1,99 @@
+{
+  "family": "drm_pure",
+  "case": "drm_pure--registry-size-cap",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "drm_registry_mismatches_sized",
+      "input": {
+        "chars": 0
+      },
+      "result": [
+        "Software\\\\Valve\\\\Steam\\\\ActiveProcess:SteamClientDll64",
+        "Software\\\\Valve\\\\Steam\\\\ActiveProcess:Universe",
+        "Software\\\\Valve\\\\Steam\\\\ActiveProcess:SteamPath",
+        "Software\\\\Valve\\\\Steam:SteamPath"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_registry_mismatches_sized",
+      "input": {
+        "chars": 1000
+      },
+      "result": [
+        "Software\\\\Valve\\\\Steam\\\\ActiveProcess:SteamClientDll64",
+        "Software\\\\Valve\\\\Steam\\\\ActiveProcess:Universe",
+        "Software\\\\Valve\\\\Steam\\\\ActiveProcess:SteamPath",
+        "Software\\\\Valve\\\\Steam:SteamPath"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_registry_mismatches_sized",
+      "input": {
+        "chars": 67108864
+      },
+      "result": [
+        "Software\\\\Valve\\\\Steam\\\\ActiveProcess:SteamClientDll64",
+        "Software\\\\Valve\\\\Steam\\\\ActiveProcess:Universe",
+        "Software\\\\Valve\\\\Steam\\\\ActiveProcess:SteamPath",
+        "Software\\\\Valve\\\\Steam:SteamPath"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_registry_mismatches_sized",
+      "input": {
+        "chars": 67108865
+      },
+      "result": [
+        "user.reg:unparseable"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

@@ -22,7 +22,7 @@
 mod common;
 
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use common::{load_family_in, report, Case, Step};
 use gamelib_steambridge::drm::env::{
@@ -32,6 +32,15 @@ use gamelib_steambridge::drm::env::{
 use gamelib_steambridge::drm::mode::{
     drm_notice_reason, drm_step_error, format_bridge_drm_anchor, BridgeDrmAnchorFields, DrmStep,
 };
+use gamelib_steambridge::drm::paths::{
+    build_drm_paths, new_drm_launch_id, steamclient_layer_component_id,
+};
+use gamelib_steambridge::drm::registry::{
+    build_drm_registry_commands, drm_registry_mismatches, drm_registry_staged_in_user_reg,
+    is_phase52_forwarder_bytes, DRM_COMPONENT_FILES, DRM_HELPER_WIN, DRM_REG_ADD_RETRIES,
+    DRM_REG_ADD_TIMEOUT_MS, DRM_STEAMCLIENT64_WIN, DRM_STEAM_DIR_SEGMENTS, DRM_STEAM_DIR_WIN,
+    DRM_VALVE_FILES, MAX_USER_REG_BYTES,
+};
 use gamelib_wine::wine_cmd::env::EnvEntry;
 use serde_json::{json, Value};
 
@@ -39,7 +48,7 @@ const FAMILY: &str = "drm_pure";
 
 /// The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The recorded count of the
 /// family: every case is replayed.
-const DRM_PURE_FLOOR: usize = 2;
+const DRM_PURE_FLOOR: usize = 51;
 
 /// The cases the Rust answers differently from on purpose, each with the answer the Rust gives instead (see
 /// `deltas.json`). None yet.
@@ -74,6 +83,50 @@ fn text_list(v: &Value, key: &str) -> Result<Vec<String>, String> {
             item.as_str()
                 .map(str::to_string)
                 .ok_or_else(|| format!("member `{key}` holds a non-text item"))
+        })
+        .collect()
+}
+
+/// Standard base64 (RFC 4648, padded or not), enough for a golden's buffer.
+fn decode_base64(text: &str) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut acc: u32 = 0;
+    let mut bits = 0;
+    for c in text.bytes() {
+        let v = match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => continue,
+        };
+        acc = (acc << 6) | u32::from(v);
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((acc >> bits) as u8);
+            acc &= (1 << bits) - 1;
+        }
+    }
+    out
+}
+
+fn path_json(path: Option<PathBuf>) -> Value {
+    path.map_or(Value::Null, |p| {
+        Value::String(p.to_string_lossy().into_owned())
+    })
+}
+
+/// The probe pairs of a `build_drm_paths` step: `[[appId, launchId], ...]`.
+fn trace_pairs(v: &Value) -> Result<Vec<(String, String)>, String> {
+    v["trace"]
+        .as_array()
+        .ok_or("member `trace` is not a list")?
+        .iter()
+        .map(|pair| match (pair[0].as_str(), pair[1].as_str()) {
+            (Some(a), Some(l)) => Ok((a.to_string(), l.to_string())),
+            _ => Err("a trace probe is not a pair of text".to_string()),
         })
         .collect()
 }
@@ -193,6 +246,91 @@ fn replay_step(case: &str, index: usize, step: &Step) -> Vec<String> {
                 None => result.clone(),
             };
             Ok(differs(&here, "the launch environment", &found, &expected))
+        }
+        "build_drm_paths" => {
+            let found = match build_drm_paths(Path::new(text(input, "appFolder")?)) {
+                None => Value::Null,
+                Some(paths) => {
+                    let each = |key: &str,
+                                get: &dyn Fn(&str) -> Option<PathBuf>|
+                     -> Result<Vec<Value>, String> {
+                        Ok(text_list(input, key)?
+                            .iter()
+                            .map(|v| path_json(get(v)))
+                            .collect())
+                    };
+                    let traces: Vec<Value> = trace_pairs(input)?
+                        .iter()
+                        .map(|(a, l)| path_json(paths.trace_file(a, l)))
+                        .collect();
+                    json!({
+                        "root": path_json(Some(paths.root.clone())),
+                        "valveClientRoot": path_json(Some(paths.valve_client_root.clone())),
+                        "runnersRoot": path_json(Some(paths.runners_root.clone())),
+                        "componentRoot": path_json(Some(paths.component_root.clone())),
+                        "traceRoot": path_json(Some(paths.trace_root.clone())),
+                        "valveClientDirs": each("valveClient", &|v| paths.valve_client_dir(v))?,
+                        "runnerDirs": each("runner", &|b| paths.runner_dir(b))?,
+                        "runnerAppPaths": each("runner", &|b| paths.runner_app_path(b))?,
+                        "componentDirs": each("component", &|i| paths.component_dir(i))?,
+                        "traceFiles": traces,
+                    })
+                }
+            };
+            Ok(differs(&here, "the layout", &found, result))
+        }
+        "steamclient_layer_component_id" => {
+            let found = steamclient_layer_component_id(text(input, "build")?)
+                .map_or(Value::Null, Value::String);
+            Ok(differs(&here, "the component id", &found, result))
+        }
+        "new_drm_launch_id" => {
+            let now = input["now"]
+                .as_f64()
+                .ok_or("member `now` is not a number")?;
+            // A float converts to a `u64` by saturating: a negative time is `0`, as the TypeScript answered.
+            let found = new_drm_launch_id(now as u64);
+            Ok(differs(&here, "the launch id", &json!(found), result))
+        }
+        "drm_registry_constants" => {
+            let found = json!({
+                "steamDirSegments": DRM_STEAM_DIR_SEGMENTS,
+                "steamDirWin": DRM_STEAM_DIR_WIN,
+                "steamclient64Win": DRM_STEAMCLIENT64_WIN,
+                "helperWin": DRM_HELPER_WIN,
+                "valveFiles": DRM_VALVE_FILES,
+                "componentFiles": DRM_COMPONENT_FILES,
+                "regAddTimeoutMs": DRM_REG_ADD_TIMEOUT_MS,
+                "regAddRetries": DRM_REG_ADD_RETRIES,
+                "maxUserRegBytes": MAX_USER_REG_BYTES,
+            });
+            Ok(differs(&here, "the constants", &found, result))
+        }
+        "build_drm_registry_commands" => {
+            let found = json!(build_drm_registry_commands());
+            Ok(differs(&here, "the registry commands", &found, result))
+        }
+        "drm_registry_mismatches" => {
+            let found = json!(drm_registry_mismatches(text(input, "text")?));
+            Ok(differs(&here, "the mismatches", &found, result))
+        }
+        "drm_registry_staged_in_user_reg" => {
+            let found = json!(drm_registry_staged_in_user_reg(text(input, "text")?));
+            Ok(differs(&here, "the staged answer", &found, result))
+        }
+        "drm_registry_mismatches_sized" => {
+            let chars = input["chars"]
+                .as_u64()
+                .ok_or("member `chars` is not a number")?;
+            let body = " ".repeat(usize::try_from(chars).map_err(|_| "chars does not fit")?);
+            let found = json!(drm_registry_mismatches(&body));
+            Ok(differs(&here, "the mismatches", &found, result))
+        }
+        "is_phase52_forwarder_bytes" => {
+            let found = json!(is_phase52_forwarder_bytes(&decode_base64(text(
+                input, "bytes"
+            )?)));
+            Ok(differs(&here, "the marker answer", &found, result))
         }
         other => Err(format!("op `{other}` is not one this replay knows")),
     })();

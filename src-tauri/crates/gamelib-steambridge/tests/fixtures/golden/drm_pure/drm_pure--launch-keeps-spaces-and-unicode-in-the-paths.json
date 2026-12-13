@@ -1,0 +1,85 @@
+{
+  "family": "drm_pure",
+  "case": "drm_pure--launch-keeps-spaces-and-unicode-in-the-paths",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "drm_launch_environment",
+      "input": {
+        "appId": "219990",
+        "traceFile": "/g/a b/é 😀/t.log",
+        "macSteamClientDir": "/h/Library/Application Support/Steam/MacOS",
+        "steamDirHost": "/g/a b/Library/Application Support/GameLib/bottles/GameLibSteamBridge-219990/drive_c/Program Files (x86)/Steam",
+        "windowsDllDir": "/g/a b/Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/lib/wine/x86_64-windows",
+        "unixDllDir": "/g/a b/Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/lib/wine/x86_64-unix",
+        "base": [
+          {
+            "key": "WINEESYNC",
+            "value": "1"
+          },
+          {
+            "key": "MTL_HUD_ENABLED",
+            "value": "0"
+          }
+        ],
+        "wineDebug": null,
+        "helperWinPath": "C:\\Program Files (x86)\\Steam\\steam.exe",
+        "gameWinPath": "C:\\Games\\café 😀\\g.exe"
+      },
+      "result": {
+        "status": "ok",
+        "env": [
+          {
+            "key": "WINEESYNC",
+            "value": "1"
+          },
+          {
+            "key": "MTL_HUD_ENABLED",
+            "value": "0"
+          },
+          {
+            "key": "GAMELIB_DRM_TRACE_FILE",
+            "value": "/g/a b/é 😀/t.log"
+          },
+          {
+            "key": "SteamGameId",
+            "value": "219990"
+          },
+          {
+            "key": "SteamAppId",
+            "value": "219990"
+          },
+          {
+            "key": "STEAM_COMPAT_CLIENT_INSTALL_PATH",
+            "value": "/h/Library/Application Support/Steam/MacOS"
+          }
+        ],
+        "wrapperArgs": [
+          "--dll=steamclient=n;steamclient64=n;lsteamclient=b"
+        ],
+        "commandParts": [
+          "--dll=steamclient=n;steamclient64=n;lsteamclient=b",
+          "C:\\Program Files (x86)\\Steam\\steam.exe",
+          "C:\\Games\\café 😀\\g.exe"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

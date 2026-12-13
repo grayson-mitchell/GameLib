@@ -1,0 +1,86 @@
+{
+  "family": "drm_pure",
+  "case": "drm_pure--bottle-win-path-refuses-a-control-character",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "drm_bottle_win_path",
+      "input": {
+        "bottleDir": "/g/a b/Library/Application Support/GameLib/bottles/GameLibSteamBridge-219990",
+        "hostPath": "/g/a b/Library/Application Support/GameLib/bottles/GameLibSteamBridge-219990/drive_c/a\nb.exe"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_bottle_win_path",
+      "input": {
+        "bottleDir": "/g/a b/Library/Application Support/GameLib/bottles/GameLibSteamBridge-219990",
+        "hostPath": "/g/a b/Library/Application Support/GameLib/bottles/GameLibSteamBridge-219990/drive_c/a\u0000b.exe"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_bottle_win_path",
+      "input": {
+        "bottleDir": "/g/a b/Library/Application Support/GameLib/bottles/GameLibSteamBridge-219990",
+        "hostPath": "/g/a b/Library/Application Support/GameLib/bottles/GameLibSteamBridge-219990/drive_c/ab.exe"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_bottle_win_path",
+      "input": {
+        "bottleDir": "/g/a b/Library/Application Support/GameLib/bottles/GameLibSteamBridge-219990\u0001",
+        "hostPath": "/g/a b/Library/Application Support/GameLib/bottles/GameLibSteamBridge-219990/drive_c/g.exe"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

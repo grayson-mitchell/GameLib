@@ -95,7 +95,7 @@ const MODE = steamBridgeGoldenMode()
  * The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The recorded count is the
  * floor.
  */
-const DRM_PURE_FLOOR = 2
+const DRM_PURE_FLOOR = 51
 
 const ID = (name: string): string => `${FAMILY}--${name}`
 
@@ -226,6 +226,652 @@ const ANCHOR: BridgeDrmAnchorFields = {
   trace: TRACE_FILE
 }
 
+const DRM_STEPS: DrmStep[] = [
+  'steam-not-running',
+  'unsupported-crossover',
+  'component-missing',
+  'component-verify',
+  'runner-clone',
+  'runner-patch',
+  'valve-fetch',
+  'valve-verify',
+  'bottle-stage'
+]
+
+/** A case over anchors, one step per field set. */
+function anchors(
+  name: string,
+  sets: Array<Partial<BridgeDrmAnchorFields>>
+): PureCase {
+  return {
+    id: ID(name),
+    run: (c) => sets.forEach((s) => c.anchor({ ...ANCHOR, ...s }))
+  }
+}
+
+/** A case over launch inputs, one step per input. */
+function launches(name: string, inputs: EnvInput[]): PureCase {
+  return { id: ID(name), run: (c) => inputs.forEach((i) => c.launch(i)) }
+}
+
+const ENV_PATH_FIELDS = [
+  'traceFile',
+  'macSteamClientDir',
+  'steamDirHost',
+  'windowsDllDir',
+  'unixDllDir'
+] as const
+
+const emoji = (n: number): string => '\u{1F600}'.repeat(n)
+
+// A wine user.reg as the staging writes it: section names and values carry every backslash twice.
+const ACTIVE_SECTION = 'Software\\\\Valve\\\\Steam\\\\ActiveProcess'
+const STEAM_SECTION = 'Software\\\\Valve\\\\Steam'
+const DLL_LINE =
+  '"SteamClientDll64"="C:\\\\Program Files (x86)\\\\Steam\\\\steamclient64.dll"'
+const STEAM_PATH_LINE = '"SteamPath"="C:\\\\Program Files (x86)\\\\Steam"'
+const UNIVERSE_LINE = '"Universe"="Public"'
+const userReg = (
+  active: string[] = [DLL_LINE, STEAM_PATH_LINE, UNIVERSE_LINE],
+  steam: string[] = [STEAM_PATH_LINE],
+  activeHeader = `[${ACTIVE_SECTION}] 1700000000`,
+  steamHeader = `[${STEAM_SECTION}] 1700000001`
+): string =>
+  [
+    activeHeader,
+    '#time=1dbf0',
+    ...active,
+    '',
+    steamHeader,
+    '#time=1dbf1',
+    ...steam,
+    ''
+  ].join('\n')
+const STAGED = userReg()
+
+function regCase(name: string, texts: string[]): PureCase {
+  return { id: ID(name), run: (c) => texts.forEach((t) => c.mismatches(t)) }
+}
+
+const DLL_MARKER = Buffer.from('GameLib steamclient forwarder', 'utf16le')
+
+const MORE_CASES: PureCase[] = [
+  // ----- the anchor ---------------------------------------------------------------------------
+  anchors('anchor-field-limits-are-accepted', [
+    { appId: '1234567890' },
+    { crossover: '1.2.3' },
+    { crossover: '1.2.3.4.5' },
+    { crossover: '9999.999999.999999.999999.999999' },
+    { client: '12345678901234567890' },
+    { trace: `/${'a'.repeat(1023)}` },
+    { trace: `/${emoji(511)}` },
+    { trace: '/' }
+  ]),
+  anchors('anchor-allows-what-the-pattern-allows', [
+    { trace: '/a b/c=d e/\u0085/\u2028/é/t.log' },
+    { trace: '/trace=/trace=x' }
+  ]),
+  anchors('anchor-refuses-a-bad-app-id', [
+    { appId: '' },
+    { appId: '12345678901' },
+    { appId: 'abc' },
+    { appId: '12 3' },
+    { appId: '1\n' },
+    { appId: ' 1' },
+    { appId: '\u0663' },
+    { appId: '-1' }
+  ]),
+  anchors('anchor-refuses-a-bad-crossover-build', [
+    { crossover: '' },
+    { crossover: '26' },
+    { crossover: '26.3' },
+    { crossover: '26.3.0.39832.1.2' },
+    { crossover: '12345.1.2' },
+    { crossover: '1.1234567.2' },
+    { crossover: '26.3.0.' },
+    { crossover: 'v26.3.0' },
+    { crossover: '26.3.0\n' },
+    { crossover: '26..0' }
+  ]),
+  anchors('anchor-refuses-a-bad-client', [
+    { client: '' },
+    { client: '123456789012345678901' },
+    { client: 'abc' },
+    { client: '-1' },
+    { client: '1.5' },
+    { client: '1\n' }
+  ]),
+  anchors('anchor-refuses-a-bad-trace-path', [
+    { trace: '' },
+    { trace: 'relative/t.log' },
+    { trace: './t.log' },
+    { trace: ` ${TRACE_FILE}` },
+    { trace: `/${'a'.repeat(1024)}` },
+    { trace: `/${emoji(512)}` },
+    { trace: '/a\nb' },
+    { trace: '/a\rb' },
+    { trace: '/a\tb' },
+    { trace: '/a\u0000b' },
+    { trace: '/a\u001fb' },
+    { trace: '/a\u007fb' }
+  ]),
+
+  // ----- the step error and the notice reason ----------------------------------------------------
+  {
+    id: ID('notice-reason-for-every-step'),
+    run: (c) => DRM_STEPS.forEach((s) => c.noticeReason(s))
+  },
+  {
+    id: ID('step-error-for-every-step'),
+    run: (c) => DRM_STEPS.forEach((s) => c.stepError(s, 'it failed'))
+  },
+  {
+    id: ID('step-error-normalises-the-cause'),
+    run: (c) => {
+      for (const cause of [
+        '',
+        '   ',
+        'a\tb\nc',
+        'a\r\n\r\nb',
+        '\u0001\u007f',
+        '\u00a0 x \ufeff y \u2003',
+        'x'.repeat(200),
+        `${'a'.repeat(158)} b c`,
+        `${'a'.repeat(159)} b`,
+        'caf\u00e9 \u{1F600} ok',
+        '  padded  '
+      ]) {
+        c.stepError('runner-clone', cause)
+      }
+    }
+  },
+
+  // ----- the game's Windows path and WINEDEBUG ---------------------------------------------------
+  {
+    id: ID('bottle-win-path-under-drive-c'),
+    run: (c) => {
+      const dc = `${BOTTLE_DIR}/drive_c`
+      c.bottleWinPath(BOTTLE_DIR, `${dc}/g.exe`)
+      c.bottleWinPath(BOTTLE_DIR, `${dc}/a/b/g.exe`)
+      c.bottleWinPath(BOTTLE_DIR, `${dc}/..x/g.exe`)
+      c.bottleWinPath(BOTTLE_DIR, `${dc}/./a//b/../c/g.exe`)
+      c.bottleWinPath(`${BOTTLE_DIR}/`, `${dc}/Program Files (x86)/G (1)/g.exe`)
+      c.bottleWinPath(BOTTLE_DIR, `${dc}/a\\b/g.exe`)
+      c.bottleWinPath('/', '/drive_c/g.exe')
+      c.bottleWinPath('/b/x', '/b/x/drive_c/\u00e9/\u{1F600}.exe')
+    }
+  },
+  {
+    id: ID('bottle-win-path-refuses-a-path-outside-drive-c'),
+    run: (c) => {
+      const dc = `${BOTTLE_DIR}/drive_c`
+      c.bottleWinPath(BOTTLE_DIR, dc)
+      c.bottleWinPath(BOTTLE_DIR, `${dc}/`)
+      c.bottleWinPath(BOTTLE_DIR, `${dc}/../g.exe`)
+      c.bottleWinPath(BOTTLE_DIR, `${dc}/a/../../g.exe`)
+      c.bottleWinPath(BOTTLE_DIR, `${dc}2/g.exe`)
+      c.bottleWinPath(BOTTLE_DIR, `${dc}x/g.exe`)
+      c.bottleWinPath(BOTTLE_DIR, `${BOTTLE_DIR}/g.exe`)
+      c.bottleWinPath(BOTTLE_DIR, '/g.exe')
+      c.bottleWinPath(BOTTLE_DIR, '/')
+      c.bottleWinPath(BOTTLE_DIR, 'rel/g.exe')
+      c.bottleWinPath(BOTTLE_DIR, '')
+    }
+  },
+  {
+    id: ID('bottle-win-path-refuses-a-control-character'),
+    run: (c) => {
+      const dc = `${BOTTLE_DIR}/drive_c`
+      c.bottleWinPath(BOTTLE_DIR, `${dc}/a\nb.exe`)
+      c.bottleWinPath(BOTTLE_DIR, `${dc}/a\u0000b.exe`)
+      c.bottleWinPath(BOTTLE_DIR, `${dc}/a\u007fb.exe`)
+      c.bottleWinPath(`${BOTTLE_DIR}\u0001`, `${dc}/g.exe`)
+    }
+  },
+  {
+    id: ID('wine-debug-accepts-a-channel-list'),
+    run: (c) => {
+      for (const value of [
+        '+loaddll,-all',
+        'err+all',
+        'a.b_c-d+e,f',
+        'x',
+        'a'.repeat(200)
+      ]) {
+        c.wineDebug(value)
+      }
+    }
+  },
+  {
+    id: ID('wine-debug-ignores-anything-else'),
+    run: (c) => {
+      for (const value of [
+        null,
+        '',
+        'a b',
+        'a;b',
+        "a'b",
+        '$(id)',
+        'a\n',
+        '\u00e9',
+        '+loaddll -all',
+        'a'.repeat(201)
+      ]) {
+        c.wineDebug(value)
+      }
+    }
+  },
+  {
+    id: ID('env-constants'),
+    run: (c) => c.envConstants()
+  },
+
+  // ----- the launch environment ---------------------------------------------------------------
+  launches('launch-wine-debug-is-appended-after-the-base', [
+    withEnv({ wineDebug: '+loaddll,-all' }),
+    withEnv({
+      wineDebug: 'err+all',
+      base: [{ key: 'WINEDEBUG', value: '-all' }, ...ENV.base]
+    })
+  ]),
+  launches('launch-wine-debug-that-is-not-allowlisted-is-left-out', [
+    withEnv({ wineDebug: 'a b' }),
+    withEnv({ wineDebug: '' }),
+    withEnv({ wineDebug: 'a'.repeat(201) })
+  ]),
+  launches('launch-replaces-a-base-key-in-any-case', [
+    withEnv({
+      base: [
+        { key: 'steamappid', value: 'old' },
+        { key: 'STEAMGAMEID', value: 'old' },
+        { key: 'gamelib_drm_trace_file', value: '/old.log' },
+        { key: 'Steam_Compat_Client_Install_Path', value: '/old' },
+        { key: 'KEEP_ME', value: 'x' },
+        { key: 'SteamAppId', value: 'older' }
+      ]
+    })
+  ]),
+  launches('launch-with-an-empty-base', [withEnv({ base: [] })]),
+  launches('launch-merges-overlay-tokens-into-cx-env', [
+    withEnv({ overlayTokens: ["DYLD_INSERT_LIBRARIES='/x/o.dylib'"] }),
+    withEnv({
+      overlayTokens: ["A='1'", "B='two words'"],
+      base: [{ key: 'cx_env', value: "OLD='1'" }, ...ENV.base]
+    }),
+    withEnv({
+      overlayTokens: ["A='1'"],
+      base: [{ key: 'CX_ENV', value: '' }, ...ENV.base]
+    }),
+    withEnv({
+      overlayTokens: ["A='1'"],
+      base: [
+        { key: 'CX_ENV', value: "FIRST='1'" },
+        { key: 'cx_env', value: "SECOND='2'" },
+        ...ENV.base
+      ]
+    }),
+    withEnv({ overlayTokens: [] })
+  ]),
+  launches('launch-overlay-token-quoting', [
+    withEnv({ overlayTokens: ['plain'] }),
+    withEnv({ overlayTokens: ["x'"] }),
+    withEnv({ overlayTokens: ["A=''"] }),
+    withEnv({ overlayTokens: ["A='b'c'"] }),
+    withEnv({ overlayTokens: ["A='b''"] }),
+    withEnv({ overlayTokens: ["'"] }),
+    withEnv({ overlayTokens: ["A='1'", "B='x'y'"] })
+  ]),
+  launches('launch-refuses-a-bad-app-id', [
+    withEnv({ appId: '' }),
+    withEnv({ appId: '12345678901' }),
+    withEnv({ appId: 'x' }),
+    withEnv({ appId: '1 2' }),
+    withEnv({ appId: '1\n' })
+  ]),
+  launches(
+    'launch-refuses-a-relative-path',
+    ENV_PATH_FIELDS.map((field) => withEnv({ [field]: `rel/${field}` }))
+  ),
+  launches(
+    'launch-refuses-a-path-with-a-control-character',
+    ENV_PATH_FIELDS.flatMap((field) => [
+      withEnv({ [field]: '/g/a\nb' }),
+      withEnv({ [field]: '/g/a\u0001b' }),
+      withEnv({ [field]: '/g/a\u007fb' })
+    ])
+  ),
+  launches('launch-refuses-a-colon-in-a-host-directory', [
+    withEnv({ steamDirHost: '/g/a:b' }),
+    withEnv({ windowsDllDir: '/g/a:b' }),
+    withEnv({ unixDllDir: '/g/a:b' }),
+    withEnv({ unixDllDir: '/g/a:b', steamDirHost: '/g/a:c' })
+  ]),
+  launches('launch-allows-a-colon-in-the-trace-and-client-paths', [
+    withEnv({ traceFile: '/g/a:b/t.log', macSteamClientDir: '/g/c:d' })
+  ]),
+  launches('launch-answers-the-first-refusal-in-the-builders-order', [
+    withEnv({ appId: 'x', traceFile: 'rel' }),
+    withEnv({ traceFile: 'rel', macSteamClientDir: 'rel' }),
+    withEnv({ unixDllDir: 'rel', steamDirHost: '/g/a:b' }),
+    withEnv({ windowsDllDir: '/g/a:b', unixDllDir: '/g/a:b' }),
+    withEnv({ overlayTokens: ["A='b'c'"], steamDirHost: '/g/a:b' })
+  ]),
+  launches('launch-keeps-spaces-and-unicode-in-the-paths', [
+    withEnv({
+      traceFile: '/g/a b/\u00e9 \u{1F600}/t.log',
+      macSteamClientDir: '/h/Library/Application Support/Steam/MacOS',
+      gameWinPath: 'C:\\Games\\caf\u00e9 \u{1F600}\\g.exe'
+    })
+  ]),
+
+  // ----- the layout ----------------------------------------------------------------------------
+  {
+    id: ID('paths-for-an-absolute-folder'),
+    run: (c) =>
+      c.paths({
+        appFolder: APP_FOLDER,
+        valveClient: ['1761084000'],
+        runner: ['26.3.0.39832'],
+        component: ['steamclient-layer-cx26.3.0.39832'],
+        trace: [[APP, '1700000000000']]
+      })
+  },
+  {
+    id: ID('paths-resolve-the-folder-as-join-does'),
+    run: (c) => {
+      for (const appFolder of [
+        '/g/a b/',
+        '/g/x/../a//b/./c/',
+        '/',
+        '/..',
+        '/g/..',
+        '//g//a',
+        '/g/a\u007fb',
+        '/g/\u00e9 \u{1F600}'
+      ]) {
+        c.paths({
+          appFolder,
+          valveClient: ['1'],
+          runner: ['1.2.3'],
+          component: ['steamclient-layer-cx1.2.3'],
+          trace: [['1', '1']]
+        })
+      }
+    }
+  },
+  {
+    id: ID('paths-refuse-a-folder-that-is-not-absolute-or-holds-a-control'),
+    run: (c) => {
+      for (const appFolder of [
+        '',
+        'g/a',
+        './g',
+        '../g',
+        ' /g',
+        '/g/\u0001a',
+        '/g/a\nb',
+        '/g/a\tb',
+        '/g/a\u0000b'
+      ]) {
+        c.paths({
+          appFolder,
+          valveClient: ['1'],
+          runner: ['1.2.3'],
+          component: [],
+          trace: []
+        })
+      }
+    }
+  },
+  {
+    id: ID('paths-getters-answer-null-off-pattern'),
+    run: (c) =>
+      c.paths({
+        appFolder: '/g/a',
+        valveClient: [
+          '0',
+          '1761084000',
+          '',
+          '12345678901234567890',
+          '123456789012345678901',
+          '1.2',
+          ' 1',
+          '1 ',
+          '1\n',
+          '\u0663\u0662',
+          '../1',
+          'a1',
+          '-1'
+        ],
+        runner: [
+          '26.3.0.39832',
+          '26.3.0',
+          '1.2.3.4.5',
+          '9999.999999.999999',
+          '26.3',
+          '26',
+          '',
+          '26.3.0.39832.1.2',
+          '12345.1.2',
+          '26.3.0\n',
+          ' 26.3.0',
+          '../26.3.0',
+          'a.b.c'
+        ],
+        component: [
+          'steamclient-layer-cx26.3.0.39832',
+          'steamclient-layer-cx1.2.3',
+          'steamclient-layer-cx',
+          'steamclient-layer-cx26.3',
+          'steamclient-layer-26.3.0',
+          'x-steamclient-layer-cx26.3.0',
+          'steamclient-layer-cx26.3.0\n',
+          '../steamclient-layer-cx26.3.0',
+          ''
+        ],
+        trace: [
+          [APP, '1700000000000'],
+          ['1', '1'],
+          ['1234567890', '1234567890123456'],
+          ['', '1'],
+          [APP, ''],
+          ['12345678901', '1'],
+          ['1', '12345678901234567'],
+          ['a', '1'],
+          ['1', 'b'],
+          ['1\n', '1'],
+          ['1', '1\n'],
+          ['../1', '1']
+        ]
+      })
+  },
+  {
+    id: ID('component-id-for-a-build'),
+    run: (c) => {
+      for (const build of [
+        '26.3.0.39832',
+        '26.3.0',
+        '1.2.3.4.5',
+        '26.3',
+        '26',
+        '',
+        '26.3.0.39832.1.2',
+        '26.3.0.39832\n',
+        ' 26.3.0.39832',
+        'abc'
+      ]) {
+        c.componentId(build)
+      }
+    }
+  },
+  {
+    id: ID('launch-id-is-the-truncated-start-time'),
+    run: (c) => {
+      for (const now of [
+        0, 1, 1700000000000, 1700000000123.9, 0.4, -5, 9007199254740991
+      ]) {
+        c.launchId(now)
+      }
+    }
+  },
+
+  // ----- the registry ---------------------------------------------------------------------------
+  {
+    id: ID('registry-constants'),
+    run: (c) => c.registryConstants()
+  },
+  {
+    id: ID('registry-commands-are-four-hkcu-argvs'),
+    run: (c) => c.registryCommands()
+  },
+  regCase('registry-fully-staged', [STAGED]),
+  regCase('registry-nothing-staged', [
+    '',
+    '   \n\n',
+    'garbage',
+    '[Software\\\\Wine\\\\X] 1\n"a"="b"\n'
+  ]),
+  regCase('registry-steam-path-with-trailing-backslashes', [
+    userReg(undefined, [
+      '"SteamPath"="C:\\\\Program Files (x86)\\\\Steam\\\\"'
+    ]),
+    userReg(
+      [
+        DLL_LINE,
+        '"SteamPath"="C:\\\\Program Files (x86)\\\\Steam\\\\"',
+        UNIVERSE_LINE
+      ],
+      [STEAM_PATH_LINE]
+    ),
+    userReg(undefined, [
+      '"SteamPath"="C:\\\\Program Files (x86)\\\\Steam\\\\\\\\"'
+    ]),
+    userReg(undefined, [
+      '"SteamPath"="C:\\\\Program Files (x86)\\\\Steam\\\\\\"'
+    ]),
+    userReg(undefined, ['"SteamPath"="C:\\\\Program Files (x86)\\\\Steam\\"'])
+  ]),
+  regCase('registry-one-value-wrong', [
+    userReg([DLL_LINE, STEAM_PATH_LINE, '"Universe"="Beta"']),
+    userReg([DLL_LINE, STEAM_PATH_LINE, '"Universe"="public"']),
+    userReg([
+      '"SteamClientDll64"="C:\\\\Program Files (x86)\\\\Steam\\\\other.dll"',
+      STEAM_PATH_LINE,
+      UNIVERSE_LINE
+    ]),
+    userReg(undefined, ['"SteamPath"="C:\\\\Program Files\\\\Steam"']),
+    userReg([DLL_LINE, '"SteamPath"="D:\\\\Steam"', UNIVERSE_LINE])
+  ]),
+  regCase('registry-one-value-missing', [
+    userReg([STEAM_PATH_LINE, UNIVERSE_LINE]),
+    userReg([DLL_LINE, STEAM_PATH_LINE]),
+    userReg([DLL_LINE, UNIVERSE_LINE]),
+    userReg(undefined, [])
+  ]),
+  regCase('registry-steam-path-compares-without-case', [
+    userReg(undefined, ['"SteamPath"="c:\\\\program files (x86)\\\\steam"']),
+    userReg(undefined, ['"SteamPath"="C:\\\\PROGRAM FILES (X86)\\\\STEAM"'])
+  ]),
+  regCase('registry-values-in-the-wrong-section', [
+    STAGED.replace(/Software\\\\Valve/g, 'Software\\\\Wow6432Node\\\\Valve'),
+    STAGED.replace(/Software\\\\Valve/g, 'Machine\\\\Software\\\\Valve'),
+    [DLL_LINE, STEAM_PATH_LINE, UNIVERSE_LINE].join('\n'),
+    `${[DLL_LINE, STEAM_PATH_LINE, UNIVERSE_LINE].join('\n')}\n${STAGED}`
+  ]),
+  regCase('registry-line-endings', [
+    STAGED.replace(/\n/g, '\r\n'),
+    STAGED.replace(/\n/g, '\r'),
+    `${STAGED}\n\n\n`,
+    STAGED.replace(/\n/g, '\n  ')
+  ]),
+  regCase('registry-header-shapes', [
+    userReg(undefined, undefined, `[${ACTIVE_SECTION}]`, `[${STEAM_SECTION}]`),
+    userReg(
+      undefined,
+      undefined,
+      `[${ACTIVE_SECTION}]   1700000000   `,
+      `[${STEAM_SECTION}]\t1`
+    ),
+    userReg(
+      undefined,
+      undefined,
+      `[${ACTIVE_SECTION}] abc`,
+      `[${STEAM_SECTION}] 1`
+    ),
+    userReg(
+      undefined,
+      undefined,
+      `[${ACTIVE_SECTION}]x`,
+      `[${STEAM_SECTION}] 1`
+    ),
+    userReg(
+      undefined,
+      undefined,
+      ` [${ACTIVE_SECTION}] 1`,
+      `[${STEAM_SECTION}] 1`
+    ),
+    userReg(
+      undefined,
+      undefined,
+      `[${ACTIVE_SECTION}] 1 2`,
+      `[${STEAM_SECTION}] 1`
+    ),
+    userReg(
+      undefined,
+      undefined,
+      `[${ACTIVE_SECTION}]] 1`,
+      `[${STEAM_SECTION}] 1`
+    ),
+    userReg(undefined, undefined, '[] 1', '[]')
+  ]),
+  regCase('registry-repeated-sections-merge-and-the-last-value-wins', [
+    `${userReg([DLL_LINE, STEAM_PATH_LINE, '"Universe"="Beta"'])}\n[${ACTIVE_SECTION}] 2\n${UNIVERSE_LINE}\n`,
+    `${STAGED}\n[${ACTIVE_SECTION}] 2\n"Universe"="Beta"\n`,
+    userReg([DLL_LINE, STEAM_PATH_LINE, '"Universe"="Beta"', UNIVERSE_LINE]),
+    userReg([DLL_LINE, STEAM_PATH_LINE, UNIVERSE_LINE, '"Universe"="Beta"'])
+  ]),
+  regCase('registry-value-line-shapes', [
+    userReg([DLL_LINE, STEAM_PATH_LINE, '"Universe"="Public"   ']),
+    userReg([DLL_LINE, STEAM_PATH_LINE, ' "Universe"="Public"']),
+    userReg([DLL_LINE, STEAM_PATH_LINE, '"Universe"=dword:00000001']),
+    userReg([DLL_LINE, STEAM_PATH_LINE, '"Universe"="Pub"lic"']),
+    userReg([DLL_LINE, STEAM_PATH_LINE, '@="Public"', UNIVERSE_LINE]),
+    userReg([DLL_LINE, STEAM_PATH_LINE, '"Universe" = "Public"']),
+    userReg([DLL_LINE, STEAM_PATH_LINE, '"Universe"=""', UNIVERSE_LINE]),
+    userReg([DLL_LINE, STEAM_PATH_LINE, '""="x"', UNIVERSE_LINE])
+  ]),
+  {
+    id: ID('registry-size-cap'),
+    run: (c) => {
+      c.mismatchesSized(0)
+      c.mismatchesSized(1000)
+      c.mismatchesSized(MAX_USER_REG_BYTES)
+      c.mismatchesSized(MAX_USER_REG_BYTES + 1)
+    }
+  },
+  {
+    id: ID('forwarder-marker'),
+    run: (c) => {
+      c.forwarder(DLL_MARKER)
+      c.forwarder(
+        Buffer.concat([Buffer.from('MZ'), Buffer.alloc(300), DLL_MARKER])
+      )
+      c.forwarder(
+        Buffer.concat([
+          Buffer.from('MZ'),
+          Buffer.alloc(301),
+          DLL_MARKER,
+          Buffer.alloc(9)
+        ])
+      )
+      c.forwarder(Buffer.from('GameLib steamclient forwarder', 'utf8'))
+      c.forwarder(DLL_MARKER.subarray(0, DLL_MARKER.length - 2))
+      c.forwarder(Buffer.from('steamclient64.dll\0\0MZ genuine Valve client'))
+      c.forwarder(Buffer.alloc(0))
+    }
+  }
+]
+
 const CASES: PureCase[] = [
   {
     id: ID('launch-environment-for-a-steamstub-title'),
@@ -240,7 +886,8 @@ const CASES: PureCase[] = [
     run: (c) => {
       c.anchor(ANCHOR)
     }
-  }
+  },
+  ...MORE_CASES
 ]
 
 const CASE_IDS = CASES.map((c) => c.id)

@@ -1,0 +1,438 @@
+{
+  "family": "drm_pure",
+  "case": "drm_pure--paths-resolve-the-folder-as-join-does",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "build_drm_paths",
+      "input": {
+        "appFolder": "/g/a b/",
+        "valveClient": [
+          "1"
+        ],
+        "runner": [
+          "1.2.3"
+        ],
+        "component": [
+          "steamclient-layer-cx1.2.3"
+        ],
+        "trace": [
+          [
+            "1",
+            "1"
+          ]
+        ]
+      },
+      "result": {
+        "root": "/g/a b/steam-bridge/drm",
+        "valveClientRoot": "/g/a b/steam-bridge/drm/valve-client",
+        "runnersRoot": "/g/a b/steam-bridge/drm/runners",
+        "componentRoot": "/g/a b/steam-bridge/drm/component",
+        "traceRoot": "/g/a b/steam-bridge/drm/trace",
+        "valveClientDirs": [
+          "/g/a b/steam-bridge/drm/valve-client/1"
+        ],
+        "runnerDirs": [
+          "/g/a b/steam-bridge/drm/runners/crossover-1.2.3"
+        ],
+        "runnerAppPaths": [
+          "/g/a b/steam-bridge/drm/runners/crossover-1.2.3/CrossOver"
+        ],
+        "componentDirs": [
+          "/g/a b/steam-bridge/drm/component/steamclient-layer-cx1.2.3"
+        ],
+        "traceFiles": [
+          "/g/a b/steam-bridge/drm/trace/1-1.log"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_drm_paths",
+      "input": {
+        "appFolder": "/g/x/../a//b/./c/",
+        "valveClient": [
+          "1"
+        ],
+        "runner": [
+          "1.2.3"
+        ],
+        "component": [
+          "steamclient-layer-cx1.2.3"
+        ],
+        "trace": [
+          [
+            "1",
+            "1"
+          ]
+        ]
+      },
+      "result": {
+        "root": "/g/a/b/c/steam-bridge/drm",
+        "valveClientRoot": "/g/a/b/c/steam-bridge/drm/valve-client",
+        "runnersRoot": "/g/a/b/c/steam-bridge/drm/runners",
+        "componentRoot": "/g/a/b/c/steam-bridge/drm/component",
+        "traceRoot": "/g/a/b/c/steam-bridge/drm/trace",
+        "valveClientDirs": [
+          "/g/a/b/c/steam-bridge/drm/valve-client/1"
+        ],
+        "runnerDirs": [
+          "/g/a/b/c/steam-bridge/drm/runners/crossover-1.2.3"
+        ],
+        "runnerAppPaths": [
+          "/g/a/b/c/steam-bridge/drm/runners/crossover-1.2.3/CrossOver"
+        ],
+        "componentDirs": [
+          "/g/a/b/c/steam-bridge/drm/component/steamclient-layer-cx1.2.3"
+        ],
+        "traceFiles": [
+          "/g/a/b/c/steam-bridge/drm/trace/1-1.log"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_drm_paths",
+      "input": {
+        "appFolder": "/",
+        "valveClient": [
+          "1"
+        ],
+        "runner": [
+          "1.2.3"
+        ],
+        "component": [
+          "steamclient-layer-cx1.2.3"
+        ],
+        "trace": [
+          [
+            "1",
+            "1"
+          ]
+        ]
+      },
+      "result": {
+        "root": "/steam-bridge/drm",
+        "valveClientRoot": "/steam-bridge/drm/valve-client",
+        "runnersRoot": "/steam-bridge/drm/runners",
+        "componentRoot": "/steam-bridge/drm/component",
+        "traceRoot": "/steam-bridge/drm/trace",
+        "valveClientDirs": [
+          "/steam-bridge/drm/valve-client/1"
+        ],
+        "runnerDirs": [
+          "/steam-bridge/drm/runners/crossover-1.2.3"
+        ],
+        "runnerAppPaths": [
+          "/steam-bridge/drm/runners/crossover-1.2.3/CrossOver"
+        ],
+        "componentDirs": [
+          "/steam-bridge/drm/component/steamclient-layer-cx1.2.3"
+        ],
+        "traceFiles": [
+          "/steam-bridge/drm/trace/1-1.log"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_drm_paths",
+      "input": {
+        "appFolder": "/..",
+        "valveClient": [
+          "1"
+        ],
+        "runner": [
+          "1.2.3"
+        ],
+        "component": [
+          "steamclient-layer-cx1.2.3"
+        ],
+        "trace": [
+          [
+            "1",
+            "1"
+          ]
+        ]
+      },
+      "result": {
+        "root": "/steam-bridge/drm",
+        "valveClientRoot": "/steam-bridge/drm/valve-client",
+        "runnersRoot": "/steam-bridge/drm/runners",
+        "componentRoot": "/steam-bridge/drm/component",
+        "traceRoot": "/steam-bridge/drm/trace",
+        "valveClientDirs": [
+          "/steam-bridge/drm/valve-client/1"
+        ],
+        "runnerDirs": [
+          "/steam-bridge/drm/runners/crossover-1.2.3"
+        ],
+        "runnerAppPaths": [
+          "/steam-bridge/drm/runners/crossover-1.2.3/CrossOver"
+        ],
+        "componentDirs": [
+          "/steam-bridge/drm/component/steamclient-layer-cx1.2.3"
+        ],
+        "traceFiles": [
+          "/steam-bridge/drm/trace/1-1.log"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_drm_paths",
+      "input": {
+        "appFolder": "/g/..",
+        "valveClient": [
+          "1"
+        ],
+        "runner": [
+          "1.2.3"
+        ],
+        "component": [
+          "steamclient-layer-cx1.2.3"
+        ],
+        "trace": [
+          [
+            "1",
+            "1"
+          ]
+        ]
+      },
+      "result": {
+        "root": "/steam-bridge/drm",
+        "valveClientRoot": "/steam-bridge/drm/valve-client",
+        "runnersRoot": "/steam-bridge/drm/runners",
+        "componentRoot": "/steam-bridge/drm/component",
+        "traceRoot": "/steam-bridge/drm/trace",
+        "valveClientDirs": [
+          "/steam-bridge/drm/valve-client/1"
+        ],
+        "runnerDirs": [
+          "/steam-bridge/drm/runners/crossover-1.2.3"
+        ],
+        "runnerAppPaths": [
+          "/steam-bridge/drm/runners/crossover-1.2.3/CrossOver"
+        ],
+        "componentDirs": [
+          "/steam-bridge/drm/component/steamclient-layer-cx1.2.3"
+        ],
+        "traceFiles": [
+          "/steam-bridge/drm/trace/1-1.log"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_drm_paths",
+      "input": {
+        "appFolder": "//g//a",
+        "valveClient": [
+          "1"
+        ],
+        "runner": [
+          "1.2.3"
+        ],
+        "component": [
+          "steamclient-layer-cx1.2.3"
+        ],
+        "trace": [
+          [
+            "1",
+            "1"
+          ]
+        ]
+      },
+      "result": {
+        "root": "/g/a/steam-bridge/drm",
+        "valveClientRoot": "/g/a/steam-bridge/drm/valve-client",
+        "runnersRoot": "/g/a/steam-bridge/drm/runners",
+        "componentRoot": "/g/a/steam-bridge/drm/component",
+        "traceRoot": "/g/a/steam-bridge/drm/trace",
+        "valveClientDirs": [
+          "/g/a/steam-bridge/drm/valve-client/1"
+        ],
+        "runnerDirs": [
+          "/g/a/steam-bridge/drm/runners/crossover-1.2.3"
+        ],
+        "runnerAppPaths": [
+          "/g/a/steam-bridge/drm/runners/crossover-1.2.3/CrossOver"
+        ],
+        "componentDirs": [
+          "/g/a/steam-bridge/drm/component/steamclient-layer-cx1.2.3"
+        ],
+        "traceFiles": [
+          "/g/a/steam-bridge/drm/trace/1-1.log"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_drm_paths",
+      "input": {
+        "appFolder": "/g/ab",
+        "valveClient": [
+          "1"
+        ],
+        "runner": [
+          "1.2.3"
+        ],
+        "component": [
+          "steamclient-layer-cx1.2.3"
+        ],
+        "trace": [
+          [
+            "1",
+            "1"
+          ]
+        ]
+      },
+      "result": {
+        "root": "/g/ab/steam-bridge/drm",
+        "valveClientRoot": "/g/ab/steam-bridge/drm/valve-client",
+        "runnersRoot": "/g/ab/steam-bridge/drm/runners",
+        "componentRoot": "/g/ab/steam-bridge/drm/component",
+        "traceRoot": "/g/ab/steam-bridge/drm/trace",
+        "valveClientDirs": [
+          "/g/ab/steam-bridge/drm/valve-client/1"
+        ],
+        "runnerDirs": [
+          "/g/ab/steam-bridge/drm/runners/crossover-1.2.3"
+        ],
+        "runnerAppPaths": [
+          "/g/ab/steam-bridge/drm/runners/crossover-1.2.3/CrossOver"
+        ],
+        "componentDirs": [
+          "/g/ab/steam-bridge/drm/component/steamclient-layer-cx1.2.3"
+        ],
+        "traceFiles": [
+          "/g/ab/steam-bridge/drm/trace/1-1.log"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_drm_paths",
+      "input": {
+        "appFolder": "/g/é 😀",
+        "valveClient": [
+          "1"
+        ],
+        "runner": [
+          "1.2.3"
+        ],
+        "component": [
+          "steamclient-layer-cx1.2.3"
+        ],
+        "trace": [
+          [
+            "1",
+            "1"
+          ]
+        ]
+      },
+      "result": {
+        "root": "/g/é 😀/steam-bridge/drm",
+        "valveClientRoot": "/g/é 😀/steam-bridge/drm/valve-client",
+        "runnersRoot": "/g/é 😀/steam-bridge/drm/runners",
+        "componentRoot": "/g/é 😀/steam-bridge/drm/component",
+        "traceRoot": "/g/é 😀/steam-bridge/drm/trace",
+        "valveClientDirs": [
+          "/g/é 😀/steam-bridge/drm/valve-client/1"
+        ],
+        "runnerDirs": [
+          "/g/é 😀/steam-bridge/drm/runners/crossover-1.2.3"
+        ],
+        "runnerAppPaths": [
+          "/g/é 😀/steam-bridge/drm/runners/crossover-1.2.3/CrossOver"
+        ],
+        "componentDirs": [
+          "/g/é 😀/steam-bridge/drm/component/steamclient-layer-cx1.2.3"
+        ],
+        "traceFiles": [
+          "/g/é 😀/steam-bridge/drm/trace/1-1.log"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

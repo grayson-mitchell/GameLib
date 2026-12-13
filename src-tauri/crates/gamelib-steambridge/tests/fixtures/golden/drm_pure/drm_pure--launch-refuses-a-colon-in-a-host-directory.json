@@ -1,0 +1,166 @@
+{
+  "family": "drm_pure",
+  "case": "drm_pure--launch-refuses-a-colon-in-a-host-directory",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "drm_launch_environment",
+      "input": {
+        "appId": "219990",
+        "traceFile": "/g/a b/Library/Application Support/GameLib/steam-bridge/drm/trace/219990-1700000000000.log",
+        "macSteamClientDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS",
+        "steamDirHost": "/g/a:b",
+        "windowsDllDir": "/g/a b/Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/lib/wine/x86_64-windows",
+        "unixDllDir": "/g/a b/Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/lib/wine/x86_64-unix",
+        "base": [
+          {
+            "key": "WINEESYNC",
+            "value": "1"
+          },
+          {
+            "key": "MTL_HUD_ENABLED",
+            "value": "0"
+          }
+        ],
+        "wineDebug": null,
+        "helperWinPath": "C:\\Program Files (x86)\\Steam\\steam.exe",
+        "gameWinPath": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Demo\\Demo.exe"
+      },
+      "result": {
+        "status": "error",
+        "cause": "invalid DRM launch input: steamDirHost"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_launch_environment",
+      "input": {
+        "appId": "219990",
+        "traceFile": "/g/a b/Library/Application Support/GameLib/steam-bridge/drm/trace/219990-1700000000000.log",
+        "macSteamClientDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS",
+        "steamDirHost": "/g/a b/Library/Application Support/GameLib/bottles/GameLibSteamBridge-219990/drive_c/Program Files (x86)/Steam",
+        "windowsDllDir": "/g/a:b",
+        "unixDllDir": "/g/a b/Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/lib/wine/x86_64-unix",
+        "base": [
+          {
+            "key": "WINEESYNC",
+            "value": "1"
+          },
+          {
+            "key": "MTL_HUD_ENABLED",
+            "value": "0"
+          }
+        ],
+        "wineDebug": null,
+        "helperWinPath": "C:\\Program Files (x86)\\Steam\\steam.exe",
+        "gameWinPath": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Demo\\Demo.exe"
+      },
+      "result": {
+        "status": "error",
+        "cause": "invalid DRM launch input: windowsDllDir"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_launch_environment",
+      "input": {
+        "appId": "219990",
+        "traceFile": "/g/a b/Library/Application Support/GameLib/steam-bridge/drm/trace/219990-1700000000000.log",
+        "macSteamClientDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS",
+        "steamDirHost": "/g/a b/Library/Application Support/GameLib/bottles/GameLibSteamBridge-219990/drive_c/Program Files (x86)/Steam",
+        "windowsDllDir": "/g/a b/Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/lib/wine/x86_64-windows",
+        "unixDllDir": "/g/a:b",
+        "base": [
+          {
+            "key": "WINEESYNC",
+            "value": "1"
+          },
+          {
+            "key": "MTL_HUD_ENABLED",
+            "value": "0"
+          }
+        ],
+        "wineDebug": null,
+        "helperWinPath": "C:\\Program Files (x86)\\Steam\\steam.exe",
+        "gameWinPath": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Demo\\Demo.exe"
+      },
+      "result": {
+        "status": "error",
+        "cause": "invalid DRM launch input: unixDllDir"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_launch_environment",
+      "input": {
+        "appId": "219990",
+        "traceFile": "/g/a b/Library/Application Support/GameLib/steam-bridge/drm/trace/219990-1700000000000.log",
+        "macSteamClientDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS",
+        "steamDirHost": "/g/a:c",
+        "windowsDllDir": "/g/a b/Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/lib/wine/x86_64-windows",
+        "unixDllDir": "/g/a:b",
+        "base": [
+          {
+            "key": "WINEESYNC",
+            "value": "1"
+          },
+          {
+            "key": "MTL_HUD_ENABLED",
+            "value": "0"
+          }
+        ],
+        "wineDebug": null,
+        "helperWinPath": "C:\\Program Files (x86)\\Steam\\steam.exe",
+        "gameWinPath": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Demo\\Demo.exe"
+      },
+      "result": {
+        "status": "error",
+        "cause": "invalid DRM launch input: steamDirHost"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

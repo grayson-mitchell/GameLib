@@ -1,0 +1,158 @@
+{
+  "family": "drm_pure",
+  "case": "drm_pure--bottle-win-path-under-drive-c",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "drm_bottle_win_path",
+      "input": {
+        "bottleDir": "/g/a b/Library/Application Support/GameLib/bottles/GameLibSteamBridge-219990",
+        "hostPath": "/g/a b/Library/Application Support/GameLib/bottles/GameLibSteamBridge-219990/drive_c/g.exe"
+      },
+      "result": "C:\\g.exe",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_bottle_win_path",
+      "input": {
+        "bottleDir": "/g/a b/Library/Application Support/GameLib/bottles/GameLibSteamBridge-219990",
+        "hostPath": "/g/a b/Library/Application Support/GameLib/bottles/GameLibSteamBridge-219990/drive_c/a/b/g.exe"
+      },
+      "result": "C:\\a\\b\\g.exe",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_bottle_win_path",
+      "input": {
+        "bottleDir": "/g/a b/Library/Application Support/GameLib/bottles/GameLibSteamBridge-219990",
+        "hostPath": "/g/a b/Library/Application Support/GameLib/bottles/GameLibSteamBridge-219990/drive_c/..x/g.exe"
+      },
+      "result": "C:\\..x\\g.exe",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_bottle_win_path",
+      "input": {
+        "bottleDir": "/g/a b/Library/Application Support/GameLib/bottles/GameLibSteamBridge-219990",
+        "hostPath": "/g/a b/Library/Application Support/GameLib/bottles/GameLibSteamBridge-219990/drive_c/./a//b/../c/g.exe"
+      },
+      "result": "C:\\a\\c\\g.exe",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_bottle_win_path",
+      "input": {
+        "bottleDir": "/g/a b/Library/Application Support/GameLib/bottles/GameLibSteamBridge-219990/",
+        "hostPath": "/g/a b/Library/Application Support/GameLib/bottles/GameLibSteamBridge-219990/drive_c/Program Files (x86)/G (1)/g.exe"
+      },
+      "result": "C:\\Program Files (x86)\\G (1)\\g.exe",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_bottle_win_path",
+      "input": {
+        "bottleDir": "/g/a b/Library/Application Support/GameLib/bottles/GameLibSteamBridge-219990",
+        "hostPath": "/g/a b/Library/Application Support/GameLib/bottles/GameLibSteamBridge-219990/drive_c/a\\b/g.exe"
+      },
+      "result": "C:\\a\\b\\g.exe",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_bottle_win_path",
+      "input": {
+        "bottleDir": "/",
+        "hostPath": "/drive_c/g.exe"
+      },
+      "result": "C:\\g.exe",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_bottle_win_path",
+      "input": {
+        "bottleDir": "/b/x",
+        "hostPath": "/b/x/drive_c/é/😀.exe"
+      },
+      "result": "C:\\é\\😀.exe",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}
