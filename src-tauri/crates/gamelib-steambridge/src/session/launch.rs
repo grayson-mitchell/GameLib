@@ -92,6 +92,7 @@ use crate::bottle::ops::PATH_MAX;
 use crate::bottle::redist_step::redist_step;
 use crate::bottle::stop::quit_kill_for;
 use crate::bottle::BottleFacts;
+use crate::head::wine_log::is_confined_wine_log;
 use crate::ops::utf16_len;
 
 /// The op's channel name, as its `bad-args` answer spells it (the wire arm is 96.2-11).
@@ -257,7 +258,12 @@ impl LaunchInput {
         // A value that cannot be written out is not within any bound.
         let redist_ok = serde_json::to_string(&self.redist_settings)
             .is_ok_and(|text| text.len() <= REDIST_SETTINGS_BYTES_MAX);
+        // Every arm runs in the game's own per-game bottle (the shared bridge bottle is retired): the settings name
+        // `bridge_bottle_name_for(appId)` and no other (D-11).
+        let own_bottle_ok = bridge_bottle_name_for(&self.app_id)
+            .is_some_and(|name| name == settings.wine_crossover_bottle);
         app_id_ok
+            && own_bottle_ok
             && text_ok(&self.title, TITLE_MAX)
             && path_ok(&self.exe_path)
             && self.install_root.as_ref().is_none_or(path_ok)
@@ -277,6 +283,24 @@ impl LaunchInput {
                 .overlay_shim_lines
                 .iter()
                 .all(|l| text_ok(l, FIX_LINE_MAX))
+    }
+
+    /// The input's paths against the places GameLib owns (D-11), which [`LaunchInput::within_bounds`] cannot see because
+    /// they depend on the host: the wine log, when there is one, is confined to a GameLib trace root under `app_folder`
+    /// in one of its two name shapes ([`is_confined_wine_log`]), and a non-empty `winePrefix` is the game's own bottle
+    /// folder under `home` ([`bottle_dir`], compared lexically). An empty `winePrefix` passes: the CrossOver arm names its
+    /// bottle, not a prefix. An empty `home` or `app_folder` (a context nobody filled) confines nothing and so refuses
+    /// what depends on it.
+    pub fn within_paths(&self, home: &Path, app_folder: &Path) -> bool {
+        let log_ok = self
+            .wine_log
+            .as_ref()
+            .is_none_or(|w| is_confined_wine_log(app_folder, Path::new(&w.path)));
+        let prefix = self.settings.wine_prefix.as_str();
+        let prefix_ok = prefix.is_empty()
+            || bridge_bottle_name_for(&self.app_id)
+                .is_some_and(|name| Path::new(prefix) == bottle_dir(home, &name));
+        log_ok && prefix_ok
     }
 }
 
@@ -2037,12 +2061,93 @@ mod bounds_tests {
     }
 
     #[test]
+    fn a_foreign_bottle_is_refused_whatever_the_arm() {
+        // Only `GameLibSteamBridge-<appId>` for this appId is the game's own bottle.
+        for bad in [
+            "GameLibSteamBridge-1",
+            "GameLibSteamBridge-2060600",
+            "GameLibSteamBridge",
+            "Steam",
+            "",
+            "GameLibSteamBridge-206060 ",
+        ] {
+            refused(with(|v| v["settings"]["wineCrossoverBottle"] = json!(bad)));
+            refused(with(|v| {
+                v["settings"]["wineCrossoverBottle"] = json!(bad);
+                v["arms"]["drm"] = json!(true);
+                v["helper"] = Value::Null;
+            }));
+        }
+        refused(with(|v| {
+            v.as_object_mut()
+                .unwrap()
+                .get_mut("settings")
+                .and_then(Value::as_object_mut)
+                .unwrap()
+                .remove("wineCrossoverBottle");
+        }));
+        assert!(decodes(base()));
+    }
+
+    #[test]
+    fn a_wine_log_in_a_trace_root_and_the_games_own_prefix_are_within_paths() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let app_folder = dir.path().join("app");
+        let home = dir.path().join("home");
+        for root in crate::head::wine_log::trace_roots(&app_folder) {
+            std::fs::create_dir_all(root).unwrap();
+        }
+        let own = bottle_dir(&home, "GameLibSteamBridge-206060");
+        let log =
+            crate::head::wine_log::overlay_wine_log_path(&app_folder, "206060", 1_700).unwrap();
+        let input = |prefix: &str, log: Option<&Path>| {
+            decode_launch_input(&[with(|v| {
+                v["settings"]["winePrefix"] = json!(prefix);
+                v["wineLog"] = match log {
+                    Some(path) => json!({ "path": path.to_string_lossy() }),
+                    None => Value::Null,
+                };
+            })])
+            .expect("decodes")
+        };
+        // The TS-built inputs: a confined log with no prefix or with the bottle's own folder.
+        assert!(input("", Some(&log)).within_paths(&home, &app_folder));
+        assert!(input(&own.to_string_lossy(), Some(&log)).within_paths(&home, &app_folder));
+        assert!(input("", None).within_paths(&home, &app_folder));
+        // A log outside the roots, a relative one, and one when the context has no app folder.
+        let outside = dir.path().join("elsewhere.wine.log");
+        assert!(!input("", Some(&outside)).within_paths(&home, &app_folder));
+        assert!(!input("", Some(Path::new("1-2.wine.log"))).within_paths(&home, &app_folder));
+        assert!(!input("", Some(&log)).within_paths(&home, Path::new("")));
+        // A prefix that is not the game's own bottle folder: another bottle, the bottles folder, a traversal.
+        let other = bottle_dir(&home, "GameLibSteamBridge-1");
+        for prefix in [
+            other.to_string_lossy().into_owned(),
+            own.parent().unwrap().to_string_lossy().into_owned(),
+            format!("{}/../GameLibSteamBridge-1", own.to_string_lossy()),
+            "/tmp/prefix".to_string(),
+        ] {
+            assert!(
+                !input(&prefix, Some(&log)).within_paths(&home, &app_folder),
+                "{prefix}"
+            );
+        }
+        // An unfilled home refuses any prefix.
+        assert!(!input(&own.to_string_lossy(), None).within_paths(Path::new(""), &app_folder));
+    }
+
+    #[test]
     fn an_app_id_is_one_to_ten_ascii_digits() {
         for bad in ["", "abc", "20606x", "-1", "1 2", "12345678901", "٣٤٥"] {
             refused(with(|v| v["appId"] = json!(bad)));
         }
-        assert!(decodes(with(|v| v["appId"] = json!("1234567890"))));
-        assert!(decodes(with(|v| v["appId"] = json!("7"))));
+        // The bottle is the app's own, so a well-formed id names its bottle too.
+        for good in ["1234567890", "7"] {
+            assert!(decodes(with(|v| {
+                v["appId"] = json!(good);
+                v["settings"]["wineCrossoverBottle"] = json!(format!("GameLibSteamBridge-{good}"));
+            })));
+        }
     }
 
     #[test]

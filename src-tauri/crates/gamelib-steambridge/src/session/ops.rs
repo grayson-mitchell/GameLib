@@ -105,6 +105,10 @@ fn launch_answer_json(answer: &LaunchAnswer) -> Value {
 pub fn launch_op(args: &[Value]) -> Result<Value, String> {
     let input = decode_launch_input(args)?;
     let ctx = super::current().ok_or_else(|| NOT_READY.to_string())?;
+    // The wine log and the prefix are checked against the places GameLib owns before any session begins (D-11).
+    if !input.within_paths(&ctx.user_home, &ctx.app_folder) {
+        return Err(format!("{LAUNCH_OP}:bad-args"));
+    }
     if ctx.shutdown.token().is_cancelled() {
         return Err(SHUTTING_DOWN.to_string());
     }
@@ -485,6 +489,54 @@ mod tests {
                 assert_eq!(session_stop_op(args), stop_bad, "{args:?}");
             }
         }
+        reset_for_test();
+    }
+
+    #[test]
+    fn a_foreign_bottle_prefix_or_wine_log_answers_bad_args_before_any_session_begins() {
+        let _turn = slot_turn();
+        let shutdown = Shutdown::new();
+        let dir = tempfile::tempdir().expect("temp dir");
+        let (app_folder, home) = (dir.path().join("app"), dir.path().join("home"));
+        for root in crate::head::wine_log::trace_roots(&app_folder) {
+            std::fs::create_dir_all(root).unwrap();
+        }
+        let ctx = Arc::new(
+            SessionCtx::new(shutdown.clone())
+                .with_wine(Arc::new(PendingWine))
+                .with_app_folder(app_folder.clone())
+                .with_user_home(home.clone()),
+        );
+        install_for_test(ctx.clone());
+        let bad = Err("steambridge_launch:bad-args".to_string());
+        let own = crate::head::wine_log::drm_wine_log_path(&app_folder, "206060", 5).unwrap();
+        let own_prefix =
+            gamelib_steaminstall::bridge_facts::bottle_dir(&home, "GameLibSteamBridge-206060");
+        let refused = [
+            launch_args(|v| v["settings"]["wineCrossoverBottle"] = json!("GameLibSteamBridge-1")),
+            launch_args(|v| v["settings"]["winePrefix"] = json!("/tmp/other-prefix")),
+            launch_args(|v| v["wineLog"] = json!({ "path": "/tmp/206060-5.wine.log" })),
+            launch_args(|v| {
+                let outside = dir.path().join("206060-5.wine.log");
+                v["wineLog"] = json!({ "path": outside.to_string_lossy() });
+            }),
+        ];
+        for args in &refused {
+            assert_eq!(launch_op(args), bad, "{args:?}");
+            assert_eq!(
+                ctx.registry.generation_of("206060"),
+                None,
+                "no session began"
+            );
+        }
+        // The TS-built shape: the game's own bottle, its own folder as the prefix, a log in a trace root.
+        let out = launch_op(&launch_args(|v| {
+            v["settings"]["winePrefix"] = json!(own_prefix.to_string_lossy());
+            v["wineLog"] = json!({ "path": own.to_string_lossy() });
+        }))
+        .expect("the launch answers");
+        assert_eq!(out["started"], json!(true));
+        shutdown.token().cancel();
         reset_for_test();
     }
 

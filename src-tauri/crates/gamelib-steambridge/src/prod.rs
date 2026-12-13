@@ -1060,7 +1060,10 @@ pub struct BoundedWineLog {
 
 impl BoundedWineLog {
     /// Opens `path` for appending (created, mode 0600, when missing). `None` for a path that is not absolute, that is a
-    /// symlink or not a regular file, or that cannot be opened.
+    /// symlink or not a regular file, or that cannot be opened. On unix the final component is opened with `O_NOFOLLOW`
+    /// (a link there fails the open, `ELOOP`) and `O_NONBLOCK` (a FIFO there fails or is refused, never waited on), and
+    /// the opened file's own fstat must say regular file: nothing is checked by name first, so there is no window between
+    /// a check and the open (D-11).
     pub fn open(path: &Path) -> Option<BoundedWineLog> {
         BoundedWineLog::open_capped(path, WINE_LOG_MAX_BYTES)
     }
@@ -1070,23 +1073,23 @@ impl BoundedWineLog {
         if !path.is_absolute() {
             return None;
         }
-        let existing = match std::fs::symlink_metadata(path) {
-            Ok(meta) if meta.is_file() => meta.len(),
-            Ok(_) => return None,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => 0,
-            Err(_) => return None,
-        };
         let mut options = std::fs::OpenOptions::new();
         options.append(true).create(true);
         #[cfg(unix)]
         {
             use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
+            options
+                .mode(0o600)
+                .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
         }
         let file = options.open(path).ok()?;
+        let meta = file.metadata().ok()?;
+        if !meta.is_file() {
+            return None;
+        }
         Some(BoundedWineLog {
             file: Some(file),
-            written: existing,
+            written: meta.len(),
             cap,
         })
     }
@@ -1097,6 +1100,11 @@ impl BoundedWineLog {
     /// less the marker), nothing is written: the bound wins over the marker.
     pub fn append(&mut self, text: &str) {
         use std::io::Write;
+        // A file already at or past its cap gets nothing, the marker included: the bound is the file's, not this open's.
+        if self.written >= self.cap {
+            self.file = None;
+            return;
+        }
         let Some(file) = self.file.as_mut() else {
             return;
         };
@@ -1589,6 +1597,66 @@ mod tests {
             BoundedWineLog::open(dir.path()).is_none(),
             "a directory is not a log"
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_planted_symlink_at_the_wine_log_is_never_followed_and_nothing_is_written_through_it() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let target = dir.path().join("outside.txt");
+        std::fs::write(&target, "keep").unwrap();
+        let link = dir.path().join("206060-1.wine.log");
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        assert!(
+            BoundedWineLog::open(&link).is_none(),
+            "the open fails on a link"
+        );
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "keep");
+        // A link to a name that does not exist yet creates nothing at the target either.
+        let missing = dir.path().join("created-through-a-link.txt");
+        let dangling = dir.path().join("206060-2.wine.log");
+        std::os::unix::fs::symlink(&missing, &dangling).unwrap();
+        assert!(BoundedWineLog::open(&dangling).is_none());
+        assert!(!missing.exists(), "no file was created through the link");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_wine_log_that_is_a_directory_or_a_fifo_is_refused_without_waiting() {
+        use std::os::unix::ffi::OsStrExt;
+        use std::os::unix::fs::OpenOptionsExt;
+        let dir = tempfile::tempdir().expect("temp dir");
+        assert!(BoundedWineLog::open(dir.path()).is_none());
+        let fifo = dir.path().join("206060-3.wine.log");
+        let c_path = std::ffi::CString::new(fifo.as_os_str().as_bytes()).unwrap();
+        // SAFETY: `c_path` is a valid NUL-terminated path that outlives the call.
+        assert_eq!(unsafe { libc::mkfifo(c_path.as_ptr(), 0o600) }, 0);
+        // No reader: the non-blocking write-open fails at once instead of waiting for one.
+        assert!(BoundedWineLog::open(&fifo).is_none());
+        // A reader: the open succeeds, and the opened file's own fstat says it is not a regular file.
+        let _reader = std::fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NONBLOCK)
+            .open(&fifo)
+            .expect("a non-blocking reader");
+        assert!(BoundedWineLog::open(&fifo).is_none());
+    }
+
+    #[test]
+    fn a_file_already_past_the_cap_gets_no_marker_and_no_bytes() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("206060-4.overlay.wine.log");
+        std::fs::write(&path, "x".repeat(100)).unwrap();
+        for cap in [100, 60, 1] {
+            let mut log = BoundedWineLog::open_capped(&path, cap).expect("opens");
+            log.append("more");
+            log.append("");
+            assert_eq!(
+                std::fs::read_to_string(&path).unwrap(),
+                "x".repeat(100),
+                "cap {cap}"
+            );
+        }
     }
 
     // -----------------------------------------------------------------------------------------
