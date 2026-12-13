@@ -693,3 +693,353 @@ export function scriptDepot(
     }
   }
 }
+
+// ---------------------------------------------------------------------------------------------
+// The DRM setup rig (97.1-09)
+// ---------------------------------------------------------------------------------------------
+
+/** A scripted sub-step that answers a step error (`{ status: 'error', step, cause }`). */
+export interface SetupStepError {
+  step: string
+  cause: string
+}
+
+/** A scripted failure; `fetchStart` / `cloneStart` make the dep report its slow part first, as a download that then fails. */
+export interface SetupFailure {
+  error: SetupStepError
+  fetchStart?: boolean
+  cloneStart?: boolean
+}
+
+/** A scripted dep that rejects. */
+export interface SetupThrows {
+  throws: string
+}
+
+/** A sub-step answer: its ok shape, a step error, or a rejection. */
+export type SetupAnswer<T> = T | SetupFailure | SetupThrows
+
+export interface SetupCrossover {
+  build: string
+}
+
+export interface SetupComponent {
+  dir: string
+  source: 'cache' | 'download'
+  fetchStart?: boolean
+}
+
+export interface SetupRunner {
+  dir: string
+  source: 'cache' | 'clone'
+  cloneStart?: boolean
+}
+
+export interface SetupValve {
+  dir: string
+  version: string
+  source: 'cache' | 'download'
+  fetchStart?: boolean
+}
+
+export interface SetupStage {
+  ok: Record<string, unknown>
+}
+
+export interface SetupScript {
+  /** Step 1: running (default), not running, or the probe rejects with this message. */
+  steam?: boolean | SetupThrows
+  crossover?: SetupAnswer<SetupCrossover>
+  component?: SetupAnswer<SetupComponent>
+  runner?: SetupAnswer<SetupRunner>
+  valve?: SetupAnswer<SetupValve>
+  /** `buildBottleSettings`: ok (the default) or it rejects with this message. */
+  settings?: SetupThrows
+  /** The stage's answer: the ok fields (without `status`), or a step error. */
+  stage?: SetupAnswer<SetupStage>
+}
+
+export interface SetupRig {
+  /** The `DrmSetupOverrides` the TypeScript setup takes, every step overridden. */
+  deps: Record<string, unknown>
+  /** The runner dir the registry holds now, or null. */
+  registered(): string | null
+}
+
+const isThrows = (a: unknown): a is SetupThrows =>
+  typeof a === 'object' && a !== null && 'throws' in a
+
+const isFailure = (a: unknown): a is SetupFailure =>
+  typeof a === 'object' && a !== null && 'error' in a
+
+/** The bottle settings the scripted `buildBottleSettings` answers for a runner. */
+export function setupBottleSettings(
+  runnerDir: string
+): Record<string, unknown> {
+  return {
+    wineVersion: {
+      bin: `${runnerDir}/CrossOver/bin/wine`,
+      name: 'scripted DRM runner',
+      type: 'crossover'
+    }
+  }
+}
+
+/** The stage answer a case that scripts nothing about the stage uses (the ok fields, without `status`). */
+export const SETUP_STAGE_OK: Record<string, unknown> = {
+  steamDirHost:
+    '/home/tester/bottles/GameLibSteamBridge-1234/drive_c/Program Files (x86)/Steam',
+  steamDirWin: 'C:\\Program Files (x86)\\Steam',
+  helperHostPath:
+    '/home/tester/bottles/GameLibSteamBridge-1234/drive_c/Program Files (x86)/Steam/steam.exe',
+  helperWinPath: 'C:\\Program Files (x86)\\Steam\\steam.exe',
+  steamClient64WinPath: 'C:\\Program Files (x86)\\Steam\\steamclient64.dll',
+  restored: [],
+  removed: [],
+  foreignSteamClientLeft: [],
+  staged: [
+    'steamclient64.dll',
+    'tier0_s64.dll',
+    'vstdlib_s64.dll',
+    'lsteamclient.dll',
+    'steam.exe'
+  ],
+  registryWritten: true
+}
+
+/** The defaults of an unscripted dep: a success with these answers. */
+export const SETUP_DEFAULTS = {
+  build: '26.3.0.39832',
+  componentDir:
+    '/home/tester/GameLib/steam-bridge/drm/component/steamclient-layer-cx26.3.0.39832',
+  runnerDir:
+    '/home/tester/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832',
+  valveDir: '/home/tester/GameLib/steam-bridge/drm/valve-client/1761084000',
+  valveVersion: '1761084000'
+}
+
+/**
+ * `script` with every unscripted sub-step spelled out as the success it answers, so a golden's `input.script` holds the
+ * whole answer of every dep and a Rust replay reads it without knowing a default.
+ */
+export function setupScriptWithDefaults(script: SetupScript): SetupScript {
+  return {
+    steam: true,
+    crossover: { build: SETUP_DEFAULTS.build },
+    component: { dir: SETUP_DEFAULTS.componentDir, source: 'cache' },
+    runner: { dir: SETUP_DEFAULTS.runnerDir, source: 'cache' },
+    valve: {
+      dir: SETUP_DEFAULTS.valveDir,
+      version: SETUP_DEFAULTS.valveVersion,
+      source: 'cache'
+    },
+    stage: { ok: SETUP_STAGE_OK },
+    ...script
+  }
+}
+
+/* eslint-disable @typescript-eslint/require-await -- the scripted deps answer the Promises the TypeScript awaits; none awaits anything itself */
+/**
+ * The DRM setup's sub-steps, scripted (97.1-09). Every dep `drmLaunchSetup` lets a caller override is replaced: each call is
+ * recorded in the step's `rust` list as `drm_setup_<dep>` with the identifying arguments and the scripted reply, in call
+ * order; the status frames go to `emits` as `gameStatusUpdate`; the runner registry is a local value (`registered()`), so a
+ * golden's `registryAfter` is what the TypeScript left registered. A dep a case never scripted answers a success, so a case
+ * names only what it changes. `extra` carries the slices the setup passes through to the stage (never read here).
+ */
+export function createSetupRig(
+  profile: SteamBridgeOracleProfile,
+  script: SetupScript,
+  registeredStart: string | null,
+  extra: Record<string, unknown> = {}
+): SetupRig {
+  let registered = registeredStart
+  const failure = (e: SetupStepError) => ({
+    status: 'error' as const,
+    step: e.step,
+    cause: e.cause
+  })
+  const record = <T>(channel: string, args: unknown[], reply: T): T => {
+    const entry = profile.recordRust(channel, args)
+    entry.reply = reply
+    return reply
+  }
+  const deps = {
+    ...extra,
+    sendStatus: (payload: unknown) => {
+      profile.sendFrontendMessage('gameStatusUpdate', payload)
+    },
+    isMacSteamRunning: async () => {
+      const steam = script.steam ?? true
+      if (typeof steam === 'object') {
+        record('drm_setup_steam_check', [], { throws: steam.throws })
+        throw new Error(steam.throws)
+      }
+      return record('drm_setup_steam_check', [], steam)
+    },
+    detectCrossover: async (input: { appFolder: string }) => {
+      const a = script.crossover ?? { build: SETUP_DEFAULTS.build }
+      if (isThrows(a)) throw new Error(a.throws)
+      const reply = isFailure(a)
+        ? failure(a.error)
+        : { status: 'ok' as const, crossoverBuild: a.build }
+      return record('drm_setup_detect_crossover', [input.appFolder], reply)
+    },
+    ensureComponent: async (
+      input: { appFolder: string; crossoverBuild: string },
+      hooks: { onFetchStart?: () => void }
+    ) => {
+      const a: SetupAnswer<SetupComponent> = script.component ?? {
+        dir: SETUP_DEFAULTS.componentDir,
+        source: 'cache'
+      }
+      if (isThrows(a)) throw new Error(a.throws)
+      if (a && 'fetchStart' in a && a.fetchStart) hooks.onFetchStart?.()
+      const reply = isFailure(a)
+        ? failure(a.error)
+        : { status: 'ok' as const, componentDir: a.dir, source: a.source }
+      return record(
+        'drm_setup_ensure_component',
+        [input.appFolder, input.crossoverBuild],
+        reply
+      )
+    },
+    ensureRunner: async (
+      input: {
+        appFolder: string
+        crossover: { crossoverBuild: string }
+        component: { componentDir: string }
+      },
+      hooks: { onCloneStart?: () => void }
+    ) => {
+      const a: SetupAnswer<SetupRunner> = script.runner ?? {
+        dir: SETUP_DEFAULTS.runnerDir,
+        source: 'cache'
+      }
+      if (isThrows(a)) throw new Error(a.throws)
+      if (a && 'cloneStart' in a && a.cloneStart) hooks.onCloneStart?.()
+      const reply = isFailure(a)
+        ? failure(a.error)
+        : { status: 'ok' as const, runnerDir: a.dir, source: a.source }
+      return record(
+        'drm_setup_ensure_runner',
+        [
+          input.appFolder,
+          input.crossover.crossoverBuild,
+          input.component.componentDir
+        ],
+        reply
+      )
+    },
+    ensureValveClient: async (
+      input: { appFolder: string },
+      hooks: { onFetchStart?: () => void }
+    ) => {
+      const a: SetupAnswer<SetupValve> = script.valve ?? {
+        dir: SETUP_DEFAULTS.valveDir,
+        version: SETUP_DEFAULTS.valveVersion,
+        source: 'cache'
+      }
+      if (isThrows(a)) throw new Error(a.throws)
+      if (a && 'fetchStart' in a && a.fetchStart) hooks.onFetchStart?.()
+      const reply = isFailure(a)
+        ? failure(a.error)
+        : {
+            status: 'ok' as const,
+            clientDir: a.dir,
+            manifestVersion: a.version,
+            source: a.source
+          }
+      return record('drm_setup_ensure_valve_client', [input.appFolder], reply)
+    },
+    buildBottleSettings: (
+      appId: string,
+      runner: { runnerDir: string },
+      form: string
+    ) => {
+      const args = [appId, runner.runnerDir, form]
+      if (script.settings) {
+        record('drm_setup_build_bottle_settings', args, {
+          throws: script.settings.throws
+        })
+        throw new Error(script.settings.throws)
+      }
+      return record(
+        'drm_setup_build_bottle_settings',
+        args,
+        setupBottleSettings(runner.runnerDir)
+      )
+    },
+    getRunner: () =>
+      registered === null ? undefined : { runner: { runnerDir: registered } },
+    registerRunner: (_appId: string, runner: { runnerDir: string }) => {
+      registered = runner.runnerDir
+      return true
+    },
+    clearRunner: () => {
+      registered = null
+    },
+    endBottleSession: async (
+      appId: string,
+      bottleName: string,
+      timeoutMs: number
+    ) =>
+      record(
+        'drm_setup_end_bottle_session',
+        [appId, bottleName, timeoutMs],
+        true
+      ),
+    endStockBottleSession: async (
+      appId: string,
+      bottleName: string,
+      timeoutMs: number
+    ) =>
+      record(
+        'drm_setup_end_stock_bottle_session',
+        [appId, bottleName, timeoutMs],
+        true
+      ),
+    stageBottle: async (input: {
+      appId: string
+      bottleName: string
+      exePath: string
+      installRoot: string
+      installdir: string
+      valveClientDir: string
+      componentDir: string
+      extraExeDirs?: string[]
+      stageLogDir?: string
+      bottleSettings: unknown
+    }) => {
+      const a: SetupAnswer<SetupStage> = script.stage ?? {
+        ok: SETUP_STAGE_OK
+      }
+      if (isThrows(a)) throw new Error(a.throws)
+      const reply = isFailure(a)
+        ? failure(a.error)
+        : { status: 'ok' as const, ...a.ok }
+      return record(
+        'drm_setup_stage_bottle',
+        [
+          {
+            appId: input.appId,
+            bottleName: input.bottleName,
+            exePath: input.exePath,
+            installRoot: input.installRoot,
+            installdir: input.installdir,
+            valveClientDir: input.valveClientDir,
+            componentDir: input.componentDir,
+            extraExeDirs: input.extraExeDirs ?? [],
+            stageLogDir: input.stageLogDir ?? null,
+            bottleSettings: input.bottleSettings
+          }
+        ],
+        reply
+      )
+    }
+  }
+  return {
+    deps,
+    registered: () => registered
+  }
+}
+/* eslint-enable @typescript-eslint/require-await */

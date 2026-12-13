@@ -1,0 +1,252 @@
+{
+  "family": "drm_setup",
+  "case": "drm_setup--ready-all-cached",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "drm_launch_setup",
+      "input": {
+        "appId": "1234",
+        "appFolder": "/home/tester/GameLib",
+        "bottleName": "GameLibSteamBridge-1234",
+        "exePath": "/home/tester/bottles/GameLibSteamBridge-1234/drive_c/Program Files (x86)/Steam/steamapps/common/Grim Dawn/Game.exe",
+        "installRoot": "/home/tester/bottles/GameLibSteamBridge-1234/drive_c/Program Files (x86)/Steam/steamapps/common/Grim Dawn",
+        "installdir": "Grim Dawn",
+        "drmWrapper": "steamstub",
+        "cegMarkers": [],
+        "drmExe": null,
+        "script": {
+          "steam": true,
+          "crossover": {
+            "build": "26.3.0.39832"
+          },
+          "component": {
+            "dir": "/home/tester/GameLib/steam-bridge/drm/component/steamclient-layer-cx26.3.0.39832",
+            "source": "cache"
+          },
+          "runner": {
+            "dir": "/home/tester/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832",
+            "source": "cache"
+          },
+          "valve": {
+            "dir": "/home/tester/GameLib/steam-bridge/drm/valve-client/1761084000",
+            "version": "1761084000",
+            "source": "cache"
+          },
+          "stage": {
+            "ok": {
+              "steamDirHost": "/home/tester/bottles/GameLibSteamBridge-1234/drive_c/Program Files (x86)/Steam",
+              "steamDirWin": "C:\\Program Files (x86)\\Steam",
+              "helperHostPath": "/home/tester/bottles/GameLibSteamBridge-1234/drive_c/Program Files (x86)/Steam/steam.exe",
+              "helperWinPath": "C:\\Program Files (x86)\\Steam\\steam.exe",
+              "steamClient64WinPath": "C:\\Program Files (x86)\\Steam\\steamclient64.dll",
+              "restored": [],
+              "removed": [],
+              "foreignSteamClientLeft": [],
+              "staged": [
+                "steamclient64.dll",
+                "tier0_s64.dll",
+                "vstdlib_s64.dll",
+                "lsteamclient.dll",
+                "steam.exe"
+              ],
+              "registryWritten": true
+            }
+          }
+        },
+        "seedRegistry": null
+      },
+      "result": {
+        "setup": {
+          "status": "ok",
+          "mode": "steamclient-layer",
+          "appId": "1234",
+          "crossover": {
+            "crossoverBuild": "26.3.0.39832"
+          },
+          "component": {
+            "componentDir": "/home/tester/GameLib/steam-bridge/drm/component/steamclient-layer-cx26.3.0.39832",
+            "source": "cache"
+          },
+          "runner": {
+            "runnerDir": "/home/tester/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832",
+            "source": "cache"
+          },
+          "valveClient": {
+            "clientDir": "/home/tester/GameLib/steam-bridge/drm/valve-client/1761084000",
+            "manifestVersion": "1761084000",
+            "source": "cache"
+          },
+          "bottle": {
+            "steamDirHost": "/home/tester/bottles/GameLibSteamBridge-1234/drive_c/Program Files (x86)/Steam",
+            "steamDirWin": "C:\\Program Files (x86)\\Steam",
+            "helperHostPath": "/home/tester/bottles/GameLibSteamBridge-1234/drive_c/Program Files (x86)/Steam/steam.exe",
+            "helperWinPath": "C:\\Program Files (x86)\\Steam\\steam.exe",
+            "steamClient64WinPath": "C:\\Program Files (x86)\\Steam\\steamclient64.dll",
+            "restored": [],
+            "removed": [],
+            "foreignSteamClientLeft": [],
+            "staged": [
+              "steamclient64.dll",
+              "tier0_s64.dll",
+              "vstdlib_s64.dll",
+              "lsteamclient.dll",
+              "steam.exe"
+            ],
+            "registryWritten": true
+          },
+          "bottleSettings": {
+            "wineVersion": {
+              "bin": "/home/tester/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/bin/wine",
+              "name": "scripted DRM runner",
+              "type": "crossover"
+            }
+          },
+          "launchForm": "bin/wine+CX_BOTTLE",
+          "anchor": {
+            "crossover": "26.3.0.39832",
+            "client": "1761084000"
+          },
+          "progressSent": false
+        },
+        "registryAfter": "/home/tester/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832"
+      },
+      "rust": [
+        {
+          "channel": "drm_setup_steam_check",
+          "args": [],
+          "reply": true
+        },
+        {
+          "channel": "drm_setup_detect_crossover",
+          "args": [
+            "/home/tester/GameLib"
+          ],
+          "reply": {
+            "status": "ok",
+            "crossoverBuild": "26.3.0.39832"
+          }
+        },
+        {
+          "channel": "drm_setup_ensure_component",
+          "args": [
+            "/home/tester/GameLib",
+            "26.3.0.39832"
+          ],
+          "reply": {
+            "status": "ok",
+            "componentDir": "/home/tester/GameLib/steam-bridge/drm/component/steamclient-layer-cx26.3.0.39832",
+            "source": "cache"
+          }
+        },
+        {
+          "channel": "drm_setup_ensure_runner",
+          "args": [
+            "/home/tester/GameLib",
+            "26.3.0.39832",
+            "/home/tester/GameLib/steam-bridge/drm/component/steamclient-layer-cx26.3.0.39832"
+          ],
+          "reply": {
+            "status": "ok",
+            "runnerDir": "/home/tester/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832",
+            "source": "cache"
+          }
+        },
+        {
+          "channel": "drm_setup_ensure_valve_client",
+          "args": [
+            "/home/tester/GameLib"
+          ],
+          "reply": {
+            "status": "ok",
+            "clientDir": "/home/tester/GameLib/steam-bridge/drm/valve-client/1761084000",
+            "manifestVersion": "1761084000",
+            "source": "cache"
+          }
+        },
+        {
+          "channel": "drm_setup_build_bottle_settings",
+          "args": [
+            "1234",
+            "/home/tester/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832",
+            "bin/wine+CX_BOTTLE"
+          ],
+          "reply": {
+            "wineVersion": {
+              "bin": "/home/tester/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/bin/wine",
+              "name": "scripted DRM runner",
+              "type": "crossover"
+            }
+          }
+        },
+        {
+          "channel": "drm_setup_end_stock_bottle_session",
+          "args": [
+            "1234",
+            "GameLibSteamBridge-1234",
+            15000
+          ],
+          "reply": true
+        },
+        {
+          "channel": "drm_setup_stage_bottle",
+          "args": [
+            {
+              "appId": "1234",
+              "bottleName": "GameLibSteamBridge-1234",
+              "exePath": "/home/tester/bottles/GameLibSteamBridge-1234/drive_c/Program Files (x86)/Steam/steamapps/common/Grim Dawn/Game.exe",
+              "installRoot": "/home/tester/bottles/GameLibSteamBridge-1234/drive_c/Program Files (x86)/Steam/steamapps/common/Grim Dawn",
+              "installdir": "Grim Dawn",
+              "valveClientDir": "/home/tester/GameLib/steam-bridge/drm/valve-client/1761084000",
+              "componentDir": "/home/tester/GameLib/steam-bridge/drm/component/steamclient-layer-cx26.3.0.39832",
+              "extraExeDirs": [],
+              "stageLogDir": "/home/tester/GameLib/steam-bridge/drm/trace",
+              "bottleSettings": {
+                "wineVersion": {
+                  "bin": "/home/tester/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/bin/wine",
+                  "name": "scripted DRM runner",
+                  "type": "crossover"
+                }
+              }
+            }
+          ],
+          "reply": {
+            "status": "ok",
+            "steamDirHost": "/home/tester/bottles/GameLibSteamBridge-1234/drive_c/Program Files (x86)/Steam",
+            "steamDirWin": "C:\\Program Files (x86)\\Steam",
+            "helperHostPath": "/home/tester/bottles/GameLibSteamBridge-1234/drive_c/Program Files (x86)/Steam/steam.exe",
+            "helperWinPath": "C:\\Program Files (x86)\\Steam\\steam.exe",
+            "steamClient64WinPath": "C:\\Program Files (x86)\\Steam\\steamclient64.dll",
+            "restored": [],
+            "removed": [],
+            "foreignSteamClientLeft": [],
+            "staged": [
+              "steamclient64.dll",
+              "tier0_s64.dll",
+              "vstdlib_s64.dll",
+              "lsteamclient.dll",
+              "steam.exe"
+            ],
+            "registryWritten": true
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

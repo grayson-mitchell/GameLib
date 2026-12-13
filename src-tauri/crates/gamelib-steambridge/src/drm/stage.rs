@@ -93,7 +93,7 @@ pub struct StageCtx<'a> {
     pub shutdown: &'a Shutdown,
     /// The time the stage reads (milliseconds since the epoch): the stage wine log's name and stamps. Production is the
     /// wall clock.
-    pub clock: &'a dyn Fn() -> u64,
+    pub clock: &'a (dyn Fn() -> u64 + Sync),
     /// The bound of one `reg add` ([`DRM_REG_ADD_TIMEOUT_MS`] in production).
     pub reg_timeout_ms: u64,
 }
@@ -106,7 +106,7 @@ impl<'a> StageCtx<'a> {
         depot: &'a dyn DepotSelectPort,
         cancel: &'a CancellationToken,
         shutdown: &'a Shutdown,
-        clock: &'a dyn Fn() -> u64,
+        clock: &'a (dyn Fn() -> u64 + Sync),
     ) -> StageCtx<'a> {
         StageCtx {
             wine,

@@ -31,19 +31,27 @@
 //! - [`stage`] (97.1-08): the `bottle-stage` step: restore, clean, copy the five client files in, write the four `HKCU`
 //!   values, bounded and retried once;
 //! - [`stage_log`] (97.1-08): the stage's own wine log, `<appId>-<id>.stage.wine.log`, link-safe, bounded and kept eight to an
-//!   app.
+//!   app;
+//! - [`setup`] (97.1-09): the setup orchestrator: the TypeScript's step order, its failure arms and their notices, the runner
+//!   registry effects, the wineserver ends, the progress frames, single flight per app and the shutdown contract, plus the
+//!   `ensure_downloads` half the install-time prefetch runs;
+//! - [`steps`] (97.1-09): the sub-steps of the setup as one port, and the production filling that composes the modules above;
+//! - [`mac_steam`] (97.1-09): the `pgrep -x steam_osx` probe, a helper-class spawn.
 
 pub mod catalogue;
 pub mod component;
 pub mod env;
+pub mod mac_steam;
 pub mod mode;
 pub mod paths;
 pub mod ports;
 pub mod registry;
 pub mod restore;
 pub mod restore_originals;
+pub mod setup;
 pub mod stage;
 pub mod stage_log;
+pub mod steps;
 pub mod trace;
 pub mod valve_client;
 pub mod valve_net;

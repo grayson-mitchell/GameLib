@@ -1,0 +1,86 @@
+{
+  "family": "drm_setup",
+  "case": "drm_setup--invalid-app-folder",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "drm_launch_setup",
+      "input": {
+        "appId": "1234",
+        "appFolder": "relative/GameLib",
+        "bottleName": "GameLibSteamBridge-1234",
+        "exePath": "/home/tester/bottles/GameLibSteamBridge-1234/drive_c/Program Files (x86)/Steam/steamapps/common/Grim Dawn/Game.exe",
+        "installRoot": "/home/tester/bottles/GameLibSteamBridge-1234/drive_c/Program Files (x86)/Steam/steamapps/common/Grim Dawn",
+        "installdir": "Grim Dawn",
+        "drmWrapper": "steamstub",
+        "cegMarkers": [],
+        "drmExe": null,
+        "script": {
+          "steam": true,
+          "crossover": {
+            "build": "26.3.0.39832"
+          },
+          "component": {
+            "dir": "/home/tester/GameLib/steam-bridge/drm/component/steamclient-layer-cx26.3.0.39832",
+            "source": "cache"
+          },
+          "runner": {
+            "dir": "/home/tester/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832",
+            "source": "cache"
+          },
+          "valve": {
+            "dir": "/home/tester/GameLib/steam-bridge/drm/valve-client/1761084000",
+            "version": "1761084000",
+            "source": "cache"
+          },
+          "stage": {
+            "ok": {
+              "steamDirHost": "/home/tester/bottles/GameLibSteamBridge-1234/drive_c/Program Files (x86)/Steam",
+              "steamDirWin": "C:\\Program Files (x86)\\Steam",
+              "helperHostPath": "/home/tester/bottles/GameLibSteamBridge-1234/drive_c/Program Files (x86)/Steam/steam.exe",
+              "helperWinPath": "C:\\Program Files (x86)\\Steam\\steam.exe",
+              "steamClient64WinPath": "C:\\Program Files (x86)\\Steam\\steamclient64.dll",
+              "restored": [],
+              "removed": [],
+              "foreignSteamClientLeft": [],
+              "staged": [
+                "steamclient64.dll",
+                "tier0_s64.dll",
+                "vstdlib_s64.dll",
+                "lsteamclient.dll",
+                "steam.exe"
+              ],
+              "registryWritten": true
+            }
+          }
+        },
+        "seedRegistry": "/home/tester/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832"
+      },
+      "result": {
+        "setup": {
+          "status": "error",
+          "step": "bottle-stage",
+          "cause": "invalid launch input: appFolder"
+        },
+        "registryAfter": "/home/tester/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}
