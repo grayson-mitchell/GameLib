@@ -1,4 +1,4 @@
-//! The head's effect ports (97-07; 97-08 to 97-10 extend this file).
+//! The head's effect ports (97-07 and 97-08; 97-09 and 97-10 extend this file).
 //!
 //! A port is what the head reaches the world through: a wine command, a winetricks install, a known-fix op, a PE scan, a
 //! frame for the renderer. The head's decisions sit in plain functions over a port, so a golden replay answers each call
@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use gamelib_core::process::BoxFuture;
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 /// What one wine command answered: the exit code (`None` when the command did not run, or a signal ended it) and the
 /// stderr it wrote, capped by the wine crate.
@@ -79,4 +79,33 @@ pub trait KnownFixPorts: Send + Sync {
 
     /// `process.env[key]`, for the overlay base values only (T-88-33: never the whole environment).
     fn process_env(&self, key: &str) -> Option<String>;
+}
+
+/// What only the shell owns of the notices' world: the OS toast. [`super::prod::ProdNoticePorts`] adds the catalogue,
+/// the frames and the log around it; 97-10 fills this from the app's own notification service.
+pub trait NoticeHost: Send + Sync {
+    /// Hands the toast `title` and `body` to the OS notification service. Best effort: a failure is the host's to log
+    /// (the TypeScript's `notify()` logged `was not delivered`), and never reaches the launch.
+    fn toast(&self, title: &str, body: &str);
+}
+
+/// The notices the head sends (`bridgeLaunchNotices.ts`, `gameEngineDialogs.ts`, `bridgeDirectLaunchOutcome.ts`, 97-08).
+///
+/// A notice is copy a player reads, so the functions in [`super::notices`] build the text and the order of the side
+/// effects, and this port is only what reaches the world: the catalogue, the log, the OS toast. Every method answers
+/// at once and never fails a launch; the production fill is [`super::prod::ProdNoticePorts`].
+pub trait NoticePorts: Send + Sync {
+    /// The catalogue copy `key` as plain text, in the profile's language, with `default` (the inline English) when no
+    /// catalogue holds it. `params` are placed verbatim (`interpolation: { escapeValue: false }`): every head notice
+    /// is an OS toast, a `MESSAGE` frame or a log line, none of which decodes entities (quick 261204-bjt).
+    fn copy(&self, key: &str, default: &str, params: &Map<String, Value>) -> String;
+
+    /// One info line of the bridge's log.
+    fn info(&self, line: &str);
+
+    /// One warning line of the bridge's log.
+    fn warn(&self, line: &str);
+
+    /// The OS toast (`notify`), and the `notify(): "<title>" handed to ...` line it logs.
+    fn notify(&self, title: &str, body: &str);
 }

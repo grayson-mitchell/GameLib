@@ -3,6 +3,7 @@
 //! | Port | Production |
 //! | --- | --- |
 //! | [`KnownFixPorts`] | [`ProdKnownFixPorts`]: gamelib-wine's `run_wine_command` and winetricks install, gamelib-knownfix's `knownfix_apply_registry` and `knownfix_resolve_overlay_env` ops, in process, and the in-process PE scan |
+//! | [`NoticePorts`] | [`ProdNoticePorts`]: the profile-language catalogue, the `log` facade and the shell's own toast |
 //!
 //! No new spawn path: every wine command and every winetricks verb is a gamelib-wine call, which spawns through the wine
 //! context's `proc` seam as `SpawnClass::Helper` (so the `ChildSet` and the exit budget reclaim the child, T-97-17), and
@@ -23,9 +24,10 @@ use gamelib_wine::wine_cmd::command::{run_wine_command, WineCommandArgs};
 use gamelib_wine::wine_cmd::env::GameSettingsView;
 use gamelib_wine::winetricks::install::install;
 use gamelib_wine::winetricks::{is_verb_shape, HostLauncher, Session, Target, ToolSettings};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
-use super::ports::{KnownFixPorts, WineRun};
+use super::ports::{KnownFixPorts, NoticeHost, NoticePorts, WineRun};
+use crate::maintenance::ports::Copies;
 use crate::ports::PeScans;
 
 /// What a port answers when the shell's known-fix context (and with it the wine core) is not installed yet.
@@ -191,5 +193,41 @@ impl KnownFixPorts for ProdKnownFixPorts {
         // The wine host's snapshot of the process environment, which the shell took (this crate reads no variable).
         let ctx = (self.ctx)()?;
         ctx.wine_host.env.get(key).map(str::to_string)
+    }
+}
+
+/// [`NoticePorts`] over the profile-language catalogue ([`Copies`], `CatalogCopies` in the shell), the `log` facade the
+/// shell bridges into `gamelib.log`, and the shell's own toast ([`NoticeHost`]).
+///
+/// Dark until the 97.3 cutover (D-13): the replay (`tests/golden_notices.rs`) holds the notices' functions to the
+/// recording through a scripted port, and this fill is a thin hand-off.
+pub struct ProdNoticePorts {
+    copies: Arc<dyn Copies>,
+    host: Arc<dyn NoticeHost>,
+}
+
+impl ProdNoticePorts {
+    pub fn new(copies: Arc<dyn Copies>, host: Arc<dyn NoticeHost>) -> ProdNoticePorts {
+        ProdNoticePorts { copies, host }
+    }
+}
+
+impl NoticePorts for ProdNoticePorts {
+    fn copy(&self, key: &str, default: &str, params: &Map<String, Value>) -> String {
+        self.copies.t_unescaped(key, default, params)
+    }
+
+    fn info(&self, line: &str) {
+        log::info!("{line}");
+    }
+
+    fn warn(&self, line: &str) {
+        log::warn!("{line}");
+    }
+
+    fn notify(&self, title: &str, body: &str) {
+        self.host.toast(title, body);
+        // The TypeScript's `notify()` line: the hand-off is all this can say, a delivery is not observable.
+        log::info!("{}", super::notices::notify_line(title));
     }
 }

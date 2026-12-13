@@ -12,8 +12,11 @@
 //! - [`known_fixes`] (97-07): the per-game known-fix applier: tier-1 env, winetricks verbs and `runInPrefix`, the tier-2
 //!   registry and dllOverrides, the GStreamer overlays, the GameMaker default, the shim cfg lines, the launch command
 //!   parts, the DLL-override table and the per-game env.
+//! - [`notices`] (97-08): every notice the head sends, its copy and the order of its side effects, held to the
+//!   `notices` goldens.
 
 pub mod known_fixes;
+pub mod notices;
 pub mod ports;
 pub mod prod;
 pub mod wine_log;

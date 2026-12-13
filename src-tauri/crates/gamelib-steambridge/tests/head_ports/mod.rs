@@ -20,9 +20,11 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use gamelib_core::process::BoxFuture;
 use gamelib_engine::sinks::EngineLog;
-use gamelib_steambridge::head::ports::{KnownFixPorts, WineRun};
+use gamelib_i18n::Catalog;
+use gamelib_steambridge::head::notices::notify_line;
+use gamelib_steambridge::head::ports::{KnownFixPorts, NoticePorts, WineRun};
 use gamelib_steaminstall::ports::Frontend;
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
 use crate::common::Scripted;
 
@@ -211,5 +213,54 @@ impl KnownFixPorts for ReplayKnownFixPorts {
     fn process_env(&self, _key: &str) -> Option<String> {
         // The recorder cleared the overlay base keys from its own env: a developer's shell never reaches a recording.
         None
+    }
+}
+
+/// The scripted [`NoticePorts`] a `notices` replay runs the head's notices over (97-08).
+///
+/// The copy is the catalogue the replay hands in (the shipped English one, or the empty one whose answer is the inline
+/// default); every toast goes to [`Scripted::record_notify`], so its `finish` holds the toasts to the recording, and
+/// every line goes to one ordered list, `(level, line)`, the replay holds to `result.logs`.
+pub struct ReplayNoticePorts {
+    scripted: Arc<Scripted>,
+    catalog: Catalog,
+    lines: Mutex<Vec<(String, String)>>,
+}
+
+impl ReplayNoticePorts {
+    pub fn new(scripted: Arc<Scripted>, catalog: Catalog) -> ReplayNoticePorts {
+        ReplayNoticePorts {
+            scripted,
+            catalog,
+            lines: Mutex::new(Vec::new()),
+        }
+    }
+
+    /// The lines logged since the last take, oldest first.
+    pub fn take_logs(&self) -> Vec<(String, String)> {
+        std::mem::take(&mut *locked(&self.lines))
+    }
+
+    fn push(&self, level: &str, line: &str) {
+        locked(&self.lines).push((level.to_string(), line.to_string()));
+    }
+}
+
+impl NoticePorts for ReplayNoticePorts {
+    fn copy(&self, key: &str, default: &str, params: &Map<String, Value>) -> String {
+        self.catalog.t_unescaped(key, default, params)
+    }
+
+    fn info(&self, line: &str) {
+        self.push("info", line);
+    }
+
+    fn warn(&self, line: &str) {
+        self.push("warn", line);
+    }
+
+    fn notify(&self, title: &str, body: &str) {
+        self.scripted.record_notify(title, body);
+        self.push("info", &notify_line(title));
     }
 }
