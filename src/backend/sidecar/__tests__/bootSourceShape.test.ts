@@ -85,7 +85,7 @@ describe('stores modules construct nothing at import (66.1-25, MH-1)', () => {
     'stores/humbleConfigStore.ts', // 94-30: moved from humble/stores.ts, which is deleted
     'macArch/stores.ts',
     'runsForMe/stores.ts',
-    'storeManagers/gog/stores.ts',
+    'stores/gogConfigStore.ts', // 92.1-16: moved from gog/stores.ts, which is deleted
     'storeManagers/legendary/stores.ts',
     'storeManagers/nile/stores.ts',
     'storeManagers/sideload/stores.ts',

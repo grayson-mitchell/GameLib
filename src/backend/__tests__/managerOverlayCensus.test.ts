@@ -5,6 +5,9 @@
  *
  * 87-56c: moved here unchanged in what it asserts from `src/backend/engine/__tests__` when that directory was
  * deleted; only the path root of `read` changed (it still reads the same files).
+ *
+ * 92.1-18: GOG's `launch`, `stop` and `getSettings` left TypeScript with `gog/games.ts` (92.1-16); GOG's launch is Rust's
+ * funnel, so its rows are gone here the way Epic's were in 91.2-14.
  */
 import { readFileSync } from 'fs'
 import { join } from 'path'
@@ -43,7 +46,6 @@ describe('store manager launch-path overlay census', () => {
   const managers: Array<[string, string[]]> = [
     // Epic's launch is Rust's funnel (91.1); the router's `stop` is the one TypeScript launch-path body left (91.2-14).
     ['legendary/router/legendaryRouterGame.ts', ['async stop(']],
-    ['gog/games.ts', ['async launch(', 'async stop(']],
     ['nile/games.ts', ['async launch(', 'async stop(']],
     ['sideload/games.ts', ['async stop(']],
     ['storeManagerCommon/games.ts', ['export async function launchGame(']]
@@ -76,7 +78,6 @@ describe('store manager launch-path overlay census', () => {
 
   it.each([
     ['legendary', 'legendary/router/legendaryRouterGame.ts'],
-    ['gog', 'gog/games.ts'],
     ['nile', 'nile/games.ts'],
     ['sideload', 'sideload/games.ts']
   ])(
@@ -86,18 +87,4 @@ describe('store manager launch-path overlay census', () => {
       expect(body).not.toContain('getLaunchSettings')
     }
   )
-
-  it('every remaining gog read outside launch/stop is annotated as install/metadata', () => {
-    const source = read('gog/games.ts')
-    const lines = source.split('\n')
-    lines.forEach((line, i) => {
-      if (!/await this\.getSettings\(\)/.test(line)) return
-      const prev = lines[i - 1] ?? ''
-      const inWrapper = prev.includes('engineKeyFor(')
-      const inGetSettings = /^\s*\(await GameConfig/.test(line)
-      const annotated = prev.includes('overlay census:')
-      // launch/stop reads are wrapped (engineKeyFor on the previous line); getSettings() itself is excluded
-      expect(inWrapper || annotated || inGetSettings).toBe(true)
-    })
-  })
 })

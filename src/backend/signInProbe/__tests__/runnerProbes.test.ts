@@ -293,10 +293,11 @@ describe('T-49-07: skipErrorHandler is confined to the probe sites', () => {
       .map((file) => relative(backendRoot, file).split(sep).join('/'))
   }
 
-  it('only src/backend/signInProbe/** and GOGUser.getCredentialsWithVerdict pass skipErrorHandler: true', () => {
+  // 92.1-18: GOGUser.getCredentialsWithVerdict was the one allowed site outside signInProbe/; it left with gog/user.ts
+  // (92.1-16), so signInProbe/** is the only allowed site now.
+  it('only src/backend/signInProbe/** passes skipErrorHandler: true', () => {
     const offenders = filesPassingSkipErrorHandler().filter(
-      (file) =>
-        !file.startsWith('signInProbe/') && file !== 'storeManagers/gog/user.ts'
+      (file) => !file.startsWith('signInProbe/')
     )
 
     expect(offenders).toEqual([])
@@ -306,10 +307,7 @@ describe('T-49-07: skipErrorHandler is confined to the probe sites', () => {
     const seen = filesPassingSkipErrorHandler()
 
     expect(seen).toEqual(
-      expect.arrayContaining([
-        'signInProbe/runnerProbes.ts',
-        'storeManagers/gog/user.ts'
-      ])
+      expect.arrayContaining(['signInProbe/runnerProbes.ts'])
     )
   })
 })

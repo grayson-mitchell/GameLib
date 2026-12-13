@@ -630,8 +630,9 @@ describe('electronReachLedger (Phase 34.2 Plan 11 — REQ-34.2-03, gap #3 / WR-0
       // Phase 94 Plan 22: the two `src/backend/shortcuts/...` lines anchored to `shortcutsFlowRegistration.ts` died
       // with it. Nothing in the entry-point graph imports the TypeScript shortcut modules any more (the store
       // managers import `humbleshortcuts/shortcuts.ts`, which reaches no electron module); 94-24 deleted them.
-      'src/backend/storeManagers/legendary/user.ts', // direct: runnerAuthFlowRegistration.ts
-      'src/backend/storeManagers/gog/user.ts' // direct: runnerAuthFlowRegistration.ts
+      // 92.1-18: `storeManagers/gog/user.ts` left this list with the file (92.1-16): a deleted module is absent from the
+      // measured set trivially, so keeping it would be a tripwire that cannot fire.
+      'src/backend/storeManagers/legendary/user.ts' // direct: runnerAuthFlowRegistration.ts
     ]
     // INVERTED by plan 35-15. This assertion required each known load-bearing module to still
     // REACH electron -- an anti-degradation tripwire for the porting era, when a module dropping

@@ -1,7 +1,6 @@
 /**
  * Phase 82 plan 07 (FND-02, D-05): the non-Steam uninstall and reset files must hold no raw
- * recursive delete. Every GameLib-side recursive delete there (the prefix, GOG's install/support
- * folders, sideload's delete-files folder, resetHeroic) goes through `guardedRemoveTree`; one
+ * recursive delete. Every GameLib-side recursive delete there (the prefix, sideload's delete-files folder, resetHeroic) goes through `guardedRemoveTree`; one
  * exception stays, named and justified below. A source scan, so a new `rmSync(x, { recursive })`
  * in these files fails here instead of shipping an unguarded delete.
  */
@@ -18,13 +17,15 @@ const REPO_ROOT = join(__dirname, '..', '..', '..', '..')
 /** Repo-relative, so the gate reads the same on every checkout. */
 const GUARDED_FILES = [
   'src/backend/utils/uninstaller.ts',
-  'src/backend/storeManagers/gog/games.ts',
   'src/backend/storeManagers/sideload/games.ts',
   'src/backend/utils.ts'
 ]
 
-/** Four files are scanned; fewer means the list was emptied or a file moved. */
-const FLOOR = 4
+/**
+ * Three files are scanned; fewer means the list was emptied or a file moved. 4 -> 3 at 92.1-18: `gog/games.ts` was deleted in
+ * 92.1-16 (GOG's install and support folders are removed in Rust now, behind gamelib-gog's own containment).
+ */
+const FLOOR = 3
 
 interface Allowed {
   file: string

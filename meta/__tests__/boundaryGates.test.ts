@@ -173,8 +173,8 @@ describe('dependency-cruiser boundary rules (seeded violations)', () => {
   test('launcher-only-via-store-managers-index fires on a deep static import', () => {
     withSeededRoot(
       {
-        'src/backend/launchrust/launcher.ts': `import '../storeManagers/gog/setup'\n`,
-        [`${SM}/gog/setup.ts`]: `export const x = 1\n`
+        'src/backend/launchrust/launcher.ts': `import '../storeManagers/gog/gogRuntime'\n`,
+        [`${SM}/gog/gogRuntime.ts`]: `export const x = 1\n`
       },
       ({ cruise }) => {
         const r = cruise()

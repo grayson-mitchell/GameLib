@@ -176,10 +176,12 @@ function sweepForOffenders(targets: string[]): string[] {
 }
 
 describe('REQ-39-03: getLoginWindowSeam() predicate-family static zero-match completeness gate', () => {
+  // 92.1-18: the one `getLoginWindowSeam` token under storeManagers lived in a deleted GOG file (92.1-16), so that root's
+  // vacuity control looks for `export` (the walk read real TypeScript) while `login` keeps the seam token itself.
   describe.each([
-    ['src/backend/storeManagers', STORE_MANAGERS_ROOT],
-    ['src/backend/login', LOGIN_ROOT]
-  ])('scoped root: %s', (rootLabel, rootPath) => {
+    ['src/backend/storeManagers', STORE_MANAGERS_ROOT, 'export'],
+    ['src/backend/login', LOGIN_ROOT, 'getLoginWindowSeam']
+  ])('scoped root: %s', (rootLabel, rootPath, vacuityToken) => {
     it(`has zero surviving getLoginWindowSeam() predicate matches (every form in the family, unioned) under ${rootLabel}`, () => {
       const offenders = sweepForOffenders([rootPath])
       if (offenders.length > 0) {
@@ -191,19 +193,13 @@ describe('REQ-39-03: getLoginWindowSeam() predicate-family static zero-match com
       expect(offenders).toEqual([])
     })
 
-    it(`vacuity control: "getLoginWindowSeam" (a token that MUST survive, via getLoginWindowSeamOrThrow) is still found under ${rootLabel}`, () => {
+    it(`vacuity control: "${vacuityToken}" (a token that MUST survive) is still found under ${rootLabel}`, () => {
       // Without a control for EACH root separately, a broken path for the SECOND root would
       // report "zero matches" for the wrong reason (grep walking nothing) and this gate would
       // stay permanently, silently green for that root's half of the sweep.
       const result = spawnSync(
         'grep',
-        [
-          '-rn',
-          'getLoginWindowSeam',
-          rootPath,
-          '--include=*.ts',
-          '--include=*.tsx'
-        ],
+        ['-rn', vacuityToken, rootPath, '--include=*.ts', '--include=*.tsx'],
         { encoding: 'utf8' }
       )
       expect(result.status).toBe(0)

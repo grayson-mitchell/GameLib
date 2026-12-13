@@ -77,9 +77,10 @@ function violations(
  * 445 -> 407 at Phase 90.1 plan 90.1-26 (2026-12-04), which deleted exactly 38 non-test backend files (depot/, depotRust/,
  * depotHostRegistration.ts and 16 named install/update/uninstall files), leaving 437. Kept equal to
  * `DEFAULT_MIN_BACKEND_FILES` in meta/backendDiCeilings.cjs. 407 -> 406 at Phase 91.2 plan 91.2-14 (2026-12-10), which
- * deleted the Epic TypeScript, leaving the scan 406 files.
+ * deleted the Epic TypeScript, leaving the scan 406 files. 406 -> 405 at Phase 92.1 plan 92.1-17 (2026-12-14), which moved the
+ * shared floor after the GOG TypeScript deletion (92.1-16) left the scan 405 files.
  */
-const BACKEND_FILES_FLOOR = 406
+const BACKEND_FILES_FLOOR = 405
 
 describe('module-state census is zero outside the sanctioned list (D-66.4-02)', () => {
   const current = ceilings.census()
@@ -90,7 +91,7 @@ describe('module-state census is zero outside the sanctioned list (D-66.4-02)', 
       current.backendFiles,
       BACKEND_FILES_FLOOR
     )
-    expect(current.backendFiles).toBeGreaterThanOrEqual(406)
+    expect(current.backendFiles).toBeGreaterThanOrEqual(405)
   })
 
   describe('cannot pass vacuously (D-05)', () => {
