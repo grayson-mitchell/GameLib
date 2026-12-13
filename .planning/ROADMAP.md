@@ -2503,7 +2503,7 @@ Plans:
   2. Bridge known fixes (shim cfg lines, DLL overrides, GameMaker probe, launch args and exe override, per-game env and settings) apply per game in Rust, matching their goldens, proven on a title that ships a bundled fix
   3. A Rust launch head assembles the launch op's inputs for the TCP, no-steam-api, withheld and without-Steam arms, with the wine log confined (D-11); the pre-launch update gate stays a TS pre-step in the 98 router and its rows are re-dated to 93 (D-14)
 
-**Plans:** 4/11 plans executed
+**Plans:** 5/11 plans executed
 
 Plans:
 **Wave 1**
@@ -2513,7 +2513,7 @@ Plans:
 - [x] 97-05-PLAN.md — D-11: Rust-built, confined, O_NOFOLLOW wine logs and the own-bottle check; the `head` module
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 97-02-PLAN.md — Record the known fixes (bundled-fix proof), the head notices and the direct-launch bridge arm
+- [x] 97-02-PLAN.md — Record the known fixes (bundled-fix proof), the head notices and the direct-launch bridge arm
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 97-06-PLAN.md — The direct-launch bridge arm in Rust (dark) and the D-10(a) game-folder `installPath`

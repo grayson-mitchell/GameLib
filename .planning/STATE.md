@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: 97
 current_phase_name: Steam bridge DRM mode, overlay and known fixes
 status: executing
-stopped_at: Completed 97-05-PLAN.md
-last_updated: "2026-12-13T00:46:50.898Z"
+stopped_at: Completed 97-02-PLAN.md
+last_updated: "2026-12-13T01:06:03.021Z"
 last_activity: 2026-12-13
 last_activity_desc: Phase 97 execution started
-state_head: 48020f38787974e53a3ff91172bb81bca479b571
+state_head: 3ab5fe7db6d77ad27147be1c11c2094ab6986701
 progress:
   total_phases: 41
   completed_phases: 29
   total_plans: 772
-  completed_plans: 730
+  completed_plans: 731
   percent: 71
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 97 (Steam bridge DRM mode, overlay and known fixes) — EXECUTING
-Plan: 5 of 11
+Plan: 6 of 11
 Status: Ready to execute
 Last activity: 2026-12-13 — Phase 97 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 71%)
@@ -981,6 +981,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 97 P03 | 15 min | 2 tasks | 2 files |
 | Phase 97 P04 | 40 min | 2 tasks | 6 files |
 | Phase 97 P05 | 45 min | 2 tasks | 10 files |
+| Phase 97 P02 | 55min | 3 tasks | 12 files |
 
 ## Accumulated Context
 
@@ -2338,6 +2339,9 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 97]: 97-04 D-16/D-10(c): a user-forced bridge carries knownBadReason null on every row, and the forced-Windows eligibility answer nests the verdict read with that choice
 - [Phase 97]: D-11: the bridge wine log is confined to <appFolder>/steam-bridge/{drm,overlay}/trace by canonical parent and name shape; BoundedWineLog opens O_NOFOLLOW|O_NONBLOCK with an fstat regular-file check
 - [Phase 97]: D-11: every bridge arm must name its own GameLibSteamBridge-<appId> bottle, and a non-empty winePrefix must be that bottle's directory; the op refuses otherwise as steambridge_launch:bad-args
+- [Phase 97]: 97-02: the notices recorder runs the real i18next over the shipped en catalog (the backend jest i18next mock echoes keys), so goldens hold the copy a user reads
+- [Phase 97]: 97-02: bridge-known-fix is a GATE_TAGS entry floored at 4 in gate_tags.rs TAG_FLOOR; the direct_bridge_verdict PE hex lives in seed.config.binaries because the steambridge golden loader admits only config, library, stores and files under seed
+- [Phase 97]: 97-02: the TS known-fix applier appends tier-1 env after the user env and does not filter CX_BOTTLE; the Rust launch op must apply CX_BOTTLE last (recorded, not changed)
 
 ### Pending Todos
 
@@ -2797,8 +2801,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-13T00:46:28.514Z
-Stopped at: Completed 97-05-PLAN.md
+Last session: 2026-12-13T01:05:40.320Z
+Stopped at: Completed 97-02-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
