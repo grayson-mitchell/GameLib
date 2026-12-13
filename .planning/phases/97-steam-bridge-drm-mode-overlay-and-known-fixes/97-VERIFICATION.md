@@ -1,8 +1,8 @@
 ---
 phase: 97-steam-bridge-drm-mode-overlay-and-known-fixes
-verified: 2026-12-13T00:00:00Z
-status: gaps_found
-score: 3/4 must-haves verified
+verified: 2026-12-13T12:00:00Z
+status: passed
+score: 4/4 must-haves verified
 covered_files:
   - .planning/phases/97-steam-bridge-drm-mode-overlay-and-known-fixes/97-01-PLAN.md
   - .planning/phases/97-steam-bridge-drm-mode-overlay-and-known-fixes/97-01-SUMMARY.md
@@ -26,140 +26,146 @@ covered_files:
   - .planning/phases/97-steam-bridge-drm-mode-overlay-and-known-fixes/97-10-SUMMARY.md
   - .planning/phases/97-steam-bridge-drm-mode-overlay-and-known-fixes/97-11-PLAN.md
   - .planning/phases/97-steam-bridge-drm-mode-overlay-and-known-fixes/97-11-SUMMARY.md
+  - .planning/phases/97-steam-bridge-drm-mode-overlay-and-known-fixes/97-12-PLAN.md
+  - .planning/phases/97-steam-bridge-drm-mode-overlay-and-known-fixes/97-12-SUMMARY.md
+  - src-tauri/crates/gamelib-steambridge/src/head/input.rs
   - src-tauri/crates/gamelib-steambridge/src/head/prod.rs
   - src-tauri/crates/gamelib-steambridge/src/head/run.rs
+  - src-tauri/crates/gamelib-steambridge/src/head/settings.rs
   - src-tauri/crates/gamelib-steambridge/src/session/launch.rs
   - src-tauri/crates/gamelib-steambridge/src/session/ops.rs
   - src-tauri/crates/gamelib-steambridge/src/verdict.rs
   - src-tauri/crates/gamelib-steamlaunch/src/direct.rs
   - src-tauri/crates/gamelib-steamlaunch/src/route.rs
-covered_digest: "v4:sha256:d12ee3e0b83cc4d49c4cce37b9e919b3e7d42ae70202dddd498f01b691d7f6a6"
+  - src-tauri/src/steambridge_dispatch.rs
+covered_digest: "v4:sha256:d0ea90dcec6d368c9ea5897d3f5fac50ae370fa5e738f2618606afd26d2de9e9"
 behavior_unverified: 0
 overrides_applied: 0
-gaps:
-  - truth: "The phase stays dark: nothing built in 97 changes a live Play before the 97.3 cutover (D-13)"
-    status: failed
-    reason: "97-05 added LaunchInput::within_paths to the LIVE steambridge_launch op and wired the shell's session context with a real app_folder (steambridge_dispatch.rs session_ctx). The op now answers steambridge_launch:bad-args for any non-empty settings.winePrefix that is not the game's own GameLibSteamBridge-<appId> bottle dir. The live TS head sends the stock bridge settings, which carry the GLOBAL winePrefix (bridgeBottle.ts stockBridgeBottleSettings = {...config.getSettings(), wineCrossoverBottle, wineVersion}; bridgeKnownFixes.ts:303 comments 'the bridge settings carry the GLOBAL winePrefix'; only the DRM-runner arm, bridgeBottle.ts:299, replaces it with the bottle dir). bridgeLaunchOp.ts passes settings as is. No test builds settings from a stored global winePrefix, so nothing in the suite sees it."
-    artifacts:
-      - path: "src-tauri/crates/gamelib-steambridge/src/session/launch.rs"
-        issue: "within_paths (lines 294-304): prefix_ok = prefix.is_empty() || prefix == bottle_dir(home, GameLibSteamBridge-<appId>); a stored global winePrefix fails it"
-      - path: "src-tauri/crates/gamelib-steambridge/src/session/ops.rs"
-        issue: "launch_op (line 109) refuses with bad-args before any session begins"
-      - path: "src-tauri/crates/gamelib-steambridge/src/head/settings.rs"
-        issue: "stock_settings keeps the global winePrefix too, so the Rust head would trip the same check at 97.3 (and head/prod.rs ProdHeadOps::launch skips the check, WR-01)"
-    missing:
-      - "Decide the prefix at the source (both stock-settings builders set winePrefix to the game's own bottle dir) or apply the prefix check only where the prefix is used (non-CrossOver arms); the CX_BOTTLE arms ignore winePrefix"
-      - "A launch-op test whose settings carry a non-empty global winePrefix (the shape the TS head really sends), plus the same check in head/prod.rs ProdHeadOps::launch (WR-01)"
-      - "Live confirmation on macOS of a normal (non-DRM) CrossOver bridged Play with a stored global winePrefix"
-deferred: []
+re_verification:
+  previous_status: gaps_found
+  previous_score: 3/4
+  gaps_closed:
+    - "The phase stays dark: nothing built in 97 changes a live Play before the 97.3 cutover (D-13) - CR-01 live winePrefix refusal"
+  gaps_remaining: []
+  regressions: []
+advisory:
+  - finding: "WR-06: ProdHeadOps::launch swallows the confinement refusal word with no log (head/prod.rs ~983-994); dark path"
+    category: other
+    reason: "Round-2 review warning, open in the ledger; matters when the head goes live at 97.3. It is not named in ROADMAP Phase 97.3's carried-forward list (only WR-02 and WR-03 are)"
+    evidence_status: "review finding, not a failing test"
+  - finding: "IN-04 (op and head hand-roll decode then within_paths) and IN-05 (head confinement reads SessionCtx user_home/app_folder with nothing checking they were filled)"
+    category: other
+    reason: "Round-2 review info items, open in the ledger; latent drift risks on the dark path"
+    evidence_status: "review finding, not a failing test"
 ---
 
-# Phase 97: Steam bridge DRM mode, overlay and known fixes - Verification Report
+# Phase 97: Steam bridge DRM mode, overlay and known fixes - Verification Report (re-verification)
 
 **Phase Goal:** The bridge launch head, the route verdict and per-game known fixes run in Rust, built dark behind goldens (first of four sub-phases; DRM mode, the overlay and per-game fixes for bridged games run in Rust by the end of 97.3).
 **Verified:** 2026-12-13
-**Status:** gaps_found
-**Re-verification:** No, initial verification
+**Status:** passed
+**Re-verification:** Yes, after gap closure plan 97-12 (the previous report, `gaps_found` with the single gap CR-01, is at commit 118acb1fba)
 
 ## Goal Achievement
 
-The Rust code the phase set out to build exists, is substantive, and matches its goldens. The "built dark" half of the goal is broken by one change (CR-01): the new D-11 prefix check runs in the live launch op and refuses what the live TypeScript head sends.
+The one gap from the first report (CR-01, the live `steambridge_launch` op refusing the stored global `winePrefix` the TypeScript head sends on the CrossOver arm) is closed in code, by tests that hit the exact shape, and by a live macOS Play on a profile that really stores a global prefix. The three truths that passed before were regression-checked and still pass.
 
 ### Observable Truths
 
 | # | Truth | Status | Evidence |
 |---|-------|--------|----------|
-| 1 | SC1: the four verdict writers with no Rust twin and the D-10/D-12 route and direct-launch changes run in Rust, each changed case a documented delta, and a user-forced bridge carries no stale `knownBadReason` (D-10(b)) | VERIFIED | `verdict.rs` (1077 lines) has `write_scan_verdict`, `write_drm_verdict`, `write_mode_verdict`, `clear_scan_verdict`, `set_user_route` and friends. `route.rs` `resolve_bridge_route` drops `known_bad_reason` when `user_route == Bridge` (lines ~507-516). `tests/fixtures/golden/route/deltas.json` documents each changed case (D-12 rows 2 and 5, D-16, D-10(c), u32 overflow). `direct.rs` has `bridge_direct_launch_verdict`. Targeted runs green: `golden_verdict` 13, `golden_route` and `golden_direct_bridge_verdict`, `golden_direct_launch`, `golden_install_route`, `bottled_no_widening` all pass. |
-| 2 | SC2: bridge known fixes (shim cfg lines, DLL overrides, GameMaker probe, launch args and exe override, per-game env and settings) apply per game in Rust, matching goldens, proven on a title that ships a bundled fix | VERIFIED | `head/known_fixes.rs` (1113 lines). `tests/fixtures/golden/known_fixes/` carries `bundled-284100-registry-and-gstreamer-overlay`, `bundled-3205720-graphics-backend`, `bundled-hoard-shim-feature-line`, `bundled-mining-mechs-graphics-backend`, the GameMaker, DLL-override, launch-args, exe-override (escaping and missing-file) and run-in-prefix cases. `golden_known_fixes` passes (8 tests). |
-| 3 | SC3: a Rust launch head assembles the launch op's inputs for the TCP, no-steam-api, withheld and without-Steam arms, wine log confined (D-11); the update gate stays a TS pre-step and its rows are re-dated to 93 (D-14) | VERIFIED (head code); see truth 4 for the confinement's live effect | `head/run.rs` (1228 lines) handles `no-steam-api`, `withheld`, `without_steam` and the TCP arm (lines ~672, 913, 1008-1134), with `head/input.rs` building the op input and `head/wine_log.rs` building confined, `O_NOFOLLOW` logs. `golden_launch_head` (9), `golden_notices` (9), `head_engine` (34), `head_log_hygiene`, `shutdown_head` pass. `steamLaunchShimSchedule.test.ts:352` carries `deletedBy: 93` for the update-gate rows; the five schedule and port-complete jest suites pass (557 tests). The confinement helpers are sound (the review found `is_confined_wine_log`, `contained_in_install_root` and `BoundedWineLog::open` solid). |
-| 4 | D-13 (CONTEXT, restated in `head/mod.rs`): the head is built dark and nothing it adds changes a live Play before 97.3 | FAILED | CR-01 confirmed from code, see Gaps. |
+| 1 | SC1: the four verdict writers with no Rust twin and the D-10/D-12 route and direct-launch changes run in Rust, each changed case a documented delta | VERIFIED (regression check) | 97-12 touched none of `verdict.rs`, `route.rs`, `direct.rs` (`git diff 29570f7e9f..HEAD --name-only` lists only the six 97-12 code files plus planning docs). `cargo test -p gamelib-steamlaunch`: 225 passed, 0 failed. |
+| 2 | SC2: bridge known fixes apply per game in Rust and match goldens | VERIFIED (regression check) | `known_fixes.rs` and `golden_known_fixes` untouched by 97-12. `cargo test -p gamelib-steambridge -p gamelib-wine`: 1640 passed, 0 failed (includes the golden suites, `head_engine`, `head_log_hygiene`, `shutdown_head`). |
+| 3 | SC3: a Rust launch head assembles the launch op's inputs for the TCP, no-steam-api, withheld and without-Steam arms, wine log confined (D-11); update gate stays a TS pre-step (D-14) | VERIFIED | `head/run.rs` untouched; `head/input.rs` and `head/prod.rs` changed only to add `build_confined_launch_input` (decode plus `within_paths`), which `ProdHeadOps::launch` now calls (`prod.rs:44,989`). `golden_launch_head` and the head suites green. The wine-log confinement is unchanged. |
+| 4 | D-13: the head is built dark and nothing it adds changes a live Play before 97.3 (the failed truth of the first report) | VERIFIED | See CR-01 re-verification below. TypeScript untouched (`git diff 29570f7e9f..HEAD --name-only -- src` is empty). No production caller of `ProdHeadOps::new`, `head::run` or `bridge_direct_launch_verdict` outside the head's own module and tests. |
 
-**Score:** 3/4 truths verified (0 present, behavior-unverified)
+**Score:** 4/4 truths verified (0 present, behavior-unverified)
 
-### Dark check
+### CR-01 re-verification (the one gap)
 
-A grep over `src-tauri/src` and `src-tauri/crates` outside the head's own module and tests finds no caller of `head::run`, `ProdHeadOps` or `bridge_direct_launch_verdict`. The head is dark. Two things from the phase are live: `route.rs` (the D-12 and D-16 answers are intended, documented live changes under SC1) and `launch_op`'s new `within_paths` (not intended, CR-01).
+The fix is not a loosening of the D-11 check. `session/launch.rs:311-318` `prefix_confined`:
 
-### CR-01 confirmation (live regression)
+- `WineKind::Crossover` returns true. This is correct because on the CrossOver arm no wine reads `winePrefix`: `gamelib-wine` `build_wine_env_vars` sets only `CX_BOTTLE` for `WineKind::Crossover` (`env.rs:327`), and `WINEPREFIX` only for wine, proton and toolkit (`env.rs:306, 325-326, 330`). `prepare_wine_command` skips the prefix check and the `create_dir_all`/`verify_wine_prefix` path for crossover (`command.rs:416`). `LaunchInput::within_bounds` still pins `wineCrossoverBottle` to the app's own bottle. The only other consumer of `winePrefix` in the bridge crate is the known-fix map entry (`known_fixes.rs:175`), routed through that same inert command; `session/launch.rs:258` is the pure text bound.
+- Every other wine kind (wine, proton, toolkit) requires an absolute `home` and `winePrefix == bottle_dir(home, GameLibSteamBridge-{appId})`, compared lexically as `Path`. The empty prefix is now refused there too (it did not name a bottle). The D-11 confinement is therefore intact exactly where `WINEPREFIX` is used.
+- `within_paths` (`launch.rs:294-300`) delegates to it; `launch_op` still calls it before any session begins (`ops.rs:~109`).
+- WR-01: `ProdHeadOps::launch` now builds through `build_confined_launch_input(&parts, &session.user_home, &session.app_folder)`, so the in-process head refuses what the wire op refuses and accepts its own stock settings.
 
-Followed end to end:
+Tests that carry the closure (all passed in this session):
 
-1. `steambridge_dispatch.rs` `session_ctx(app, home, app_folder)` now fills `ctx.app_folder` via `.with_app_folder(...)`, so the check runs in the shell's real launch op.
-2. `session/ops.rs:109`: `if !input.within_paths(&ctx.user_home, &ctx.app_folder) { return Err("steambridge_launch:bad-args") }`.
-3. `session/launch.rs:299-303`: `prefix_ok = prefix.is_empty() || Path::new(prefix) == bottle_dir(home, GameLibSteamBridge-<appId>)`.
-4. The TS TCP arm: `gameBridgeWineLaunch.ts` runs `applySteamBridgeKnownFixes` then `applyBridgeBottleDllOverrides` over `bridgeBottleSettingsIn` (from `getBridgeBottleSettings`, stock path `{...config.getSettings(), wineCrossoverBottle, wineVersion}`), and hands `launchSettings` to `buildBridgeLaunchOpInput` unchanged (`settings: parts.settings`). Nothing on the TCP arm resets `winePrefix`. `bridgeKnownFixes.ts:303` says in a comment that the bridge settings carry the global winePrefix.
-5. `GameSettingsView.wine_prefix` is `#[serde(default)] String`, so an absent prefix is empty and passes. A stored one is refused.
+- `session::ops::tests::the_stock_crossover_shape_with_a_stored_global_wine_prefix_starts` (op, RED at `b6c9f19e41`, GREEN afterwards)
+- `steambridge_dispatch::tests::steambridge_launch_accepts_the_stock_crossover_shape_with_a_stored_global_wine_prefix` (shell wire test, run directly with `cargo test -p gamelib-shell stored_global_wine_prefix`)
+- `session::launch::tests::every_wine_that_reads_the_prefix_must_name_the_games_own_bottle_and_crossover_ignores_it` (four-kind table, including the traversal, empty, other-bottle and unfilled-home refusals)
+- `head::prod::head_tests::the_head_launch_refuses_what_the_op_refuses_and_starts_the_stock_global_wine_prefix_shape`
+- `head::settings::tests::the_heads_stock_settings_with_a_stored_global_wine_prefix_pass_the_prefix_check`
+- `head::input::tests::a_confined_input_accepts_a_crossover_global_wine_prefix_and_refuses_a_foreign_one_on_a_prefix_wine`
 
-One correction to the review's reasoning: `config.ts` composes `{...factoryDefaults, ...defaultSettings, winePrefix}` where `winePrefix = defaultSettings.winePrefix?.replace('~', home)`. A profile whose `config.json` has no stored `defaultSettings.winePrefix` therefore gets `undefined` (dropped on the wire) rather than the factory `sharedWinePrefix`, and passes. The regression bites whenever a global `winePrefix` is stored, which is the normal state once any global settings are saved. The scale for real profiles is not measured here, so it needs the live check. The code path itself is confirmed. This is a gap against D-13 and against "built dark", and a normal bridged Play (not only DRM) is affected on macOS.
+Live confirmation (the first report's third "missing" item), checked independently of the SUMMARY:
+
+- The operator's `config.json` does store a global prefix (`"winePrefix": "/Users/graysonmitchell/Games/GameLib/Prefixes/shared"`), so the live Play exercised the shape that used to be refused.
+- `~/Library/Logs/GameLib/gamelib.log.97-12-live` at 21:18:46 to 21:18:50: `Engine: 206060 uses engine=crossover build=26.3.0.39832 reason=cx-healthy`, `launching appId 206060 via the Steam bridge`, `HELLO  shim attached appid=206060`, `GINIT  fn=SteamAPI_Init ret=1 ok=1 session=1`, then `session monitor [206060]: 1 matched process(es), the game started` and the overlay attach. `grep -c bad-args` on the log is 0.
+
+Prohibitions from the 97-12 plan: TypeScript producers unchanged (D-13 held); the own-bottle prefix check is kept on every prefix-reading wine, not bypassed (the table test refuses wine/proton/toolkit for foreign, empty and traversal prefixes); STM-05 is still Pending (below). All three held.
 
 ### Required Artifacts
 
 | Artifact | Expected | Status | Details |
 |----------|----------|--------|---------|
-| `gamelib-steambridge/src/head/{run,engine,input,known_fixes,notices,ports,prod,settings,wine_log,connectivity}.rs` | The Rust head | VERIFIED | All present and substantive (38 to 1531 lines each); `head/mod.rs` declares them; no live caller (dark). |
-| `gamelib-steambridge/src/verdict.rs` | Four missing verdict writers | VERIFIED | Writers present and golden-tested. |
-| `gamelib-steamlaunch/src/{route,direct}.rs` | D-10/D-12/D-16 route and the direct-launch bridge arm | VERIFIED | `route.rs` logic matches the documented deltas; `direct.rs` bridge arm tested. |
-| `tests/golden_*.rs`, `head_engine`, `head_log_hygiene`, `shutdown_head`, `bottled_no_widening` | Goldens and contract tests | VERIFIED | Targeted runs green. |
-| `src-tauri/src/steambridge_dispatch.rs` | Shell fills the session context's app_folder | WIRED, causes CR-01 | Wires the live prefix check. |
+| `gamelib-steambridge/src/session/launch.rs` | `prefix_confined` and `within_paths` delegating to it | VERIFIED | Present, substantive, wired from `launch_op` and the head. |
+| `gamelib-steambridge/src/head/input.rs` | `build_confined_launch_input` | VERIFIED | Wired from `ProdHeadOps::launch`. |
+| `gamelib-steambridge/src/head/prod.rs` | `ProdHeadOps::launch` building through it | VERIFIED | `prod.rs:44, 989`. |
+| `src-tauri/src/steambridge_dispatch.rs` | shell wire test `stored_global_wine_prefix` | VERIFIED | Test present and passing. |
+| `.planning/ROADMAP.md` | WR-02 and WR-03 carried into Phase 97.3 by name | VERIFIED | `ROADMAP.md:2583-2584`. |
+| Earlier phase artifacts (head modules, `verdict.rs`, `route.rs`, `direct.rs`, goldens) | as in the first report | VERIFIED | Unchanged by 97-12; suites green. |
 
 ### Key Link Verification
 
 | From | To | Via | Status | Details |
 |------|----|-----|--------|---------|
-| TS `bridgeLaunchOp.ts` payload | `launch_op` | `steambridge_launch` | BROKEN for stored winePrefix | Refused at `within_paths` (CR-01). |
-| `head::run` | `session::launch::launch` | `ProdHeadOps::launch` | PARTIAL | Works, but skips `within_paths` (WR-01); dark. |
+| TS `bridgeLaunchOp.ts` payload | `launch_op` | `steambridge_launch` | WIRED | Stock CrossOver shape with a stored global prefix now starts (op test, shell wire test, live Play). |
+| `launch_op` | `prefix_confined` | `within_paths` | WIRED | `ops.rs` calls `within_paths`, which calls `prefix_confined`. |
+| `ProdHeadOps::launch` | `build_confined_launch_input` | direct call | WIRED | `prod.rs:989`. |
 | shell | head | any | NOT_WIRED by design | Cutover is 97.3. |
 
 ### Behavioral Spot-Checks
 
 | Behavior | Command | Result | Status |
 |----------|---------|--------|--------|
-| steambridge goldens and head tests | `cargo test -p gamelib-steambridge --test golden_verdict --test golden_known_fixes --test golden_launch_head --test golden_notices --test head_engine --test head_log_hygiene --test shutdown_head --test gate_tags` | all `test result: ok` | PASS |
-| steamlaunch goldens | `cargo test -p gamelib-steamlaunch --test golden_route --test golden_direct_bridge_verdict --test golden_direct_launch --test golden_install_route --test bottled_no_widening --test gate_tags` | all `test result: ok` | PASS |
-| Schedule and port-complete gates | `npx jest` over the five suites | 5 suites, 557 tests pass | PASS |
-| Live regression CR-01 | none runnable without a macOS profile; code path traced | n/a | Code-confirmed |
+| steambridge and wine crates | `cargo test -p gamelib-steambridge -p gamelib-wine` | 1640 passed, 0 failed | PASS |
+| steamlaunch crate | `cargo test -p gamelib-steamlaunch` | 225 passed, 0 failed | PASS |
+| Shell wire test of the stock shape | `cargo test -p gamelib-shell stored_global_wine_prefix` | 1 passed | PASS |
+| Op test of the stock shape | `cargo test -p gamelib-steambridge the_stock_crossover_shape` | 1 passed | PASS |
+| Live Play, stored global prefix | `grep` of `gamelib.log.97-12-live` | HELLO and `SteamAPI_Init ok=1` for 206060, 0 `bad-args` | PASS |
 
-The orchestrator's full runs (1123 jest suites, the cargo battery, `steambridge_dispatch` 82, Nyquist 28/28, security 27 threats 0 open) are not re-run here. None of them covers CR-01: the prefix tests use `""`, the bottle's own folder and hostile values, never a stored global prefix.
+The five Jest schedule and port-complete suites from the first report were not re-run: 97-12 changed no TypeScript and no schedule rows.
 
 ### Requirements Coverage
 
 | Requirement | Source Plan | Description | Status | Evidence |
 |-------------|-------------|-------------|--------|----------|
-| STM-05 | 97-01 to 97-11 (ROADMAP Requirements field; spans 97 to 97.3) | DRM mode, the Shift+Tab overlay and bridge known fixes run in Rust; Grim Dawn, Raft and Ranch Simulator stay bridge-verified | PARTIAL (97's share delivered in code; one live regression open) | 97's share is the dark head, the route verdict and known fixes (SC1 to SC3), all built and golden-proven. DRM mode is 97.1, the overlay 97.2, the live gate 97.3. Leave `Pending` in `REQUIREMENTS-v0.11.md` (line 90); do not mark complete. No orphaned requirement IDs: STM-05 is the only ID mapped to Phase 97. |
+| STM-05 | 97-01 to 97-12 (`requirements: [STM-05]` in 97-12; ROADMAP Requirements field for the phase) | DRM mode, the Shift+Tab overlay and bridge known fixes run in Rust; Grim Dawn, Raft and Ranch Simulator stay bridge-verified | PARTIAL by design (97's share delivered; 97.1 to 97.3 still owe theirs) | `REQUIREMENTS.md:37` is unchecked and `:90` reads `Pending`, as required; 97-12 SUMMARY frontmatter has `requirements-completed: []`. STM-05 is the only ID mapped to Phase 97, so there is no orphaned requirement. Not a gap. |
 
 ### Anti-Patterns Found
 
 | File | Line | Pattern | Severity | Impact |
 |------|------|---------|----------|--------|
-| `session/launch.rs` / `session/ops.rs` | 294-304 / 109 | Live check refuses what both heads legitimately produce | BLOCKER | CR-01 |
-| `head/prod.rs` | 983-996 | In-process launch skips `within_paths` | WARNING | WR-01; dark |
-| `head/prod.rs` | 292-319 | `read_interfaces` ignores `IFF_UP`/`IFF_RUNNING` | WARNING | WR-02; dark, lands at 97.3 |
-| `head/prod.rs` | 370-377 | `on_fresh_offline` writes the shared online flag with no re-probe | WARNING | WR-03; dark |
-| `head/run.rs` | 300-302 | Running flag cleared after the slot is released | WARNING | WR-04; dark, small race |
-| `gamelib-steamlaunch/src/direct.rs` | `bridge_direct_launch_verdict` | `catch_unwind` hides a probe panic as `Applies/Unknown` | WARNING | WR-05; the function has no live caller |
-| `head/prod.rs` | 1054-1103 | `HeadNoticeHost` ack table unbounded until 97.3 owns the timer | INFO | IN-01; already a 97.3 carry-forward |
-| head modules | various | `is_steam_app_id` copied six times | INFO | IN-02 |
-| `head/notices.rs` | 579-594 | Dead `format_direct_launch_started_line` carrying a path | INFO | IN-03 |
+| `head/prod.rs` | ~983-994 | WR-06: refusal word discarded, no log | Warning (advisory) | Dark path; a refused Play at 97.3 would be silent |
+| `head/input.rs` / `session/ops.rs` | 127-136 / 106-111 | IN-04: decode-then-`within_paths` spelled twice | Info | Latent drift risk |
+| `head/prod.rs` | 984-986 | IN-05: head confinement trusts `SessionCtx` home and app folder were filled | Info | Latent; the shell's `session_ctx` fills both today |
+| `head/prod.rs` | various | WR-02, WR-03 (round 1) | Warning | Deferred to 97.3 by name in ROADMAP and the ledger |
 
-The debt-marker scan (TBD, FIXME, XXX) was not re-run here; the review and security audits report none open.
+Debt-marker scan (TBD, FIXME, XXX) over the lines added by `29570f7e9f..HEAD` under `src-tauri`: no hits. No blocker anti-pattern.
 
-### Review findings, judged against 97's goal
+### Review ledger (97-REVIEW-DISPOSITION.md)
 
-- CR-01: blocks the goal (breaks "dark"). Gap.
-- WR-01: dark today, but must be fixed together with CR-01 (fixing CR-01 at the source makes the head's own stock settings pass; add the check to `ProdHeadOps::launch` in the same change). Not a separate blocker for 97, but belongs in the CR-01 closure plan.
-- WR-02, WR-03, WR-04, WR-05, IN-01 to IN-03: on the dark path; none blocks 97's goal. WR-02 and WR-03 change observable behavior at 97.3 and should be fixed or carried into the 97.3 plan by name. WR-05 should be fixed before `bridge_direct_launch_verdict` gains a caller.
+CR-01 fixed (97-12, 6b10cb0dc2) and WR-01 fixed (97-12, d5d5166729). The round-2 review has 0 critical. WR-06, IN-04 and IN-05 are open and advisory: none touches a live path, none blocks the phase goal, and none is evidenced by a failing test. `open: 8` in the ledger header.
 
-### Known and deferred by design (not gaps for 97)
+### Human Verification Required
 
-G25 three-state connectivity feed; `ProdSettingsSource` reading `defaultSettings` rather than the merged `getSettings()`; `HeadNoticeHost` ack timer and empty `protectedNames`; head engine log lines formatting port error text; 11 gated plus 4 deferred `deletedBy` rows (97-11 re-dated 17 rows to 97.3 and left 15 at 97 by name). All are filed as todos and carried in the 97.3 section of ROADMAP.md. Flaky: `golden_launch_flow` `deadline-fires-before-first-match`.
-
-### Open question for the user (not a gap)
-
-The golden `direct_bridge_verdict--ceg-markers-steam-drm` fixture is appended ASCII, not a real RT_RCDATA CEG resource, so the real Rust scanner answers clean on it; a todo is filed. Whether to re-record it is the user's decision; until then that case does not prove the CEG scan against a real resource.
+None. The live check was the operator's own Play; its objective evidence is the log (the SUMMARY notes the operator did not separately state the main menu was reached, but the shim HELLO, `SteamAPI_Init ok=1`, a matched game process and the overlay attach show the game started past the launch op, which is what CR-01 concerned).
 
 ### Gaps Summary
 
-One gap, one root cause. 97-05 put a path-confinement check (D-11) into the live launch op. It treats a non-empty `winePrefix` as hostile unless it equals the game's own bottle dir, but the live TypeScript head (and the Rust head's `stock_settings`) legitimately send the global `winePrefix` on the TCP arm. A normal bridged Play on macOS with a stored global prefix is refused with `steambridge_launch:bad-args`. That breaks D-13 ("dark, no live change") and is a user-visible regression from this phase. Everything else the phase promised is built, wired within the dark module, and held by passing goldens. Close the gap with a short plan (fix at the source in `head/settings.rs` and the TS stock settings, or narrow the check to where the prefix is used, add a test with a stored global prefix, add the check to `ProdHeadOps::launch`, then confirm on macOS), and carry WR-02 and WR-03 into the 97.3 plan. STM-05 stays Pending until 97.3.
+No gaps. CR-01 is closed at the code, test and live levels; the other three truths regress clean. Carry-forward for 97.3 planning: WR-02 and WR-03 are already named in ROADMAP; WR-06 and IN-05 should be added to the same list (a launch-refusal log line, and a filled-context check when `ProdHeadOps` is wired), since they are what makes a misconfigured cutover visible. STM-05 stays Pending until 97.3.
 
 ---
 

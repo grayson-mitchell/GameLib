@@ -2,17 +2,17 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: 97
-current_phase_name: Steam bridge DRM mode, overlay and known fixes
-status: verifying
-stopped_at: Completed 97-12-PLAN.md
+current_phase: 97.1
+current_phase_name: Steam bridge clone core and DRM mode in Rust
+status: planning
+stopped_at: Phase 97 complete (verified passed after 97-12 gap closure)
 last_updated: "2026-12-13T08:22:15.135Z"
 last_activity: 2026-12-13
-last_activity_desc: Phase 97 execution started
+last_activity_desc: Phase 97 complete — CR-01 closed by 97-12, verification passed
 state_head: 2d51fab207ab4ad9356624cd96158e00417629cb
 progress:
   total_phases: 41
-  completed_phases: 29
+  completed_phases: 30
   total_plans: 773
   completed_plans: 738
   percent: 71
@@ -25,7 +25,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-09)
 
 **Core value:** One launcher that manages your entire game library across Epic, GOG, Amazon, and Steam — without needing to open Steam, Epic, or GOG separately.
-**Current focus:** Phase 97 — Steam bridge DRM mode, overlay and known fixes
+**Current focus:** Phase 97.1 — Steam bridge clone core and DRM mode in Rust
 
 > **Version renumber (2026-07-20):** the whole project was renumbered from the
 > inflated `v1.x` planning labels to `0.x` to reflect pre-release status (map:
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 97 (Steam bridge DRM mode, overlay and known fixes) — EXECUTING
-Plan: 12 of 12
-Status: Phase complete — ready for verification
-Last activity: 2026-12-13 — Phase 97 execution started
+Phase: 97.1 (Steam bridge clone core and DRM mode in Rust) — PLANNING
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-13 — Phase 97 complete (verification passed after 97-12 closed CR-01)
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 71%)
 
 ## Native-Install Arc Phase Map (21–25)

@@ -216,7 +216,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 96.2: Bridge launch session in Rust** — completed 2026-12-11
 - [x] **Phase 96.3: Bottled Steam fallback in Rust** — completed 2026-12-12
 - [x] **Phase 96.4: Bridge launch cutover, TS deletion and live gate** — completed 2026-12-13
-- [ ] **Phase 97: Steam bridge DRM mode, overlay and known fixes** — split 2026-12-13 into 97 / 97.1 / 97.2 / 97.3 (`97-CONTEXT.md` D-01; the sub-phases share the CONTEXT, and 97.3 runs the live gate)
+- [x] **Phase 97: Steam bridge DRM mode, overlay and known fixes** — split 2026-12-13 into 97 / 97.1 / 97.2 / 97.3 (`97-CONTEXT.md` D-01; the sub-phases share the CONTEXT, and 97.3 runs the live gate)
 - [ ] **Phase 97.1: Steam bridge clone core and DRM mode in Rust**
 - [ ] **Phase 97.2: Steam bridge overlay and session reactions in Rust**
 - [ ] **Phase 97.3: Steam bridge cutover, TS deletion and live gate**
@@ -2503,7 +2503,7 @@ Plans:
   2. Bridge known fixes (shim cfg lines, DLL overrides, GameMaker probe, launch args and exe override, per-game env and settings) apply per game in Rust, matching their goldens, proven on a title that ships a bundled fix
   3. A Rust launch head assembles the launch op's inputs for the TCP, no-steam-api, withheld and without-Steam arms, with the wine log confined (D-11); the pre-launch update gate stays a TS pre-step in the 98 router and its rows are re-dated to 93 (D-14)
 
-**Plans:** 12/12 plans executed
+**Plans:** 12/12 plans complete
 
 Plans:
 **Wave 1**

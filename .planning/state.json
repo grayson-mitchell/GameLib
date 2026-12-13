@@ -1,7 +1,7 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v0.11 — Node Sidecar Retirement",
+  "milestone": "v0.11 \u2014 Node Sidecar Retirement",
   "phases": [
     {
       "number": "1",
@@ -180,22 +180,22 @@
     },
     {
       "number": "34.1",
-      "name": "Tauri IPC re-plumb slice 4 — app shell and window chrome",
+      "name": "Tauri IPC re-plumb slice 4 \u2014 app shell and window chrome",
       "status": "complete"
     },
     {
       "number": "34.2",
-      "name": "Tauri IPC re-plumb slice 5 — game details, settings and overrides",
+      "name": "Tauri IPC re-plumb slice 5 \u2014 game details, settings and overrides",
       "status": "complete"
     },
     {
       "number": "34.3",
-      "name": "Tauri IPC re-plumb slice 6 — shell, files, logs and diagnostics",
+      "name": "Tauri IPC re-plumb slice 6 \u2014 shell, files, logs and diagnostics",
       "status": "complete"
     },
     {
       "number": "34.4",
-      "name": "Tauri IPC re-plumb slice 7 — Steam completion and Humble",
+      "name": "Tauri IPC re-plumb slice 7 \u2014 Steam completion and Humble",
       "status": "complete"
     },
     {
@@ -205,17 +205,17 @@
     },
     {
       "number": "34.4.2",
-      "name": "macOS login-window UX — modal child-window attachment + in-field autofill affordance",
+      "name": "macOS login-window UX \u2014 modal child-window attachment + in-field autofill affordance",
       "status": "complete"
     },
     {
       "number": "34.5",
-      "name": "Tauri IPC re-plumb slice 8 — non-Steam runners, Wine and shortcuts",
+      "name": "Tauri IPC re-plumb slice 8 \u2014 non-Steam runners, Wine and shortcuts",
       "status": "complete"
     },
     {
       "number": "34.6",
-      "name": "Tauri IPC re-plumb slice 9 — EOS overlay, SteamGridDB artwork, winetricks",
+      "name": "Tauri IPC re-plumb slice 9 \u2014 EOS overlay, SteamGridDB artwork, winetricks",
       "status": "complete"
     },
     {
@@ -230,22 +230,22 @@
     },
     {
       "number": "34.9",
-      "name": "macOS runner onedir repackaging — eliminate the PyInstaller cold-start spawn tax",
+      "name": "macOS runner onedir repackaging \u2014 eliminate the PyInstaller cold-start spawn tax",
       "status": "complete"
     },
     {
       "number": "34.10",
-      "name": "Navigation shell — horizontal card tabs replace the sidebar",
+      "name": "Navigation shell \u2014 horizontal card tabs replace the sidebar",
       "status": "complete"
     },
     {
       "number": "34.11",
-      "name": "Library filtering — search, views, collections and cross-store facets",
+      "name": "Library filtering \u2014 search, views, collections and cross-store facets",
       "status": "complete"
     },
     {
       "number": "34.12",
-      "name": "Onboarding tour rework — re-anchor the disabled SidebarTour against the two-tier NavShell",
+      "name": "Onboarding tour rework \u2014 re-anchor the disabled SidebarTour against the two-tier NavShell",
       "status": "complete"
     },
     {
@@ -255,7 +255,7 @@
     },
     {
       "number": "34.14",
-      "name": "Steam platform-row depot signal — 'no Windows build' vs 'metadata not captured'",
+      "name": "Steam platform-row depot signal \u2014 'no Windows build' vs 'metadata not captured'",
       "status": "complete"
     },
     {
@@ -270,12 +270,12 @@
     },
     {
       "number": "34.17",
-      "name": "`PathSelectionBox` input commit — Enter-to-commit and the unconfirmed paste failure",
+      "name": "`PathSelectionBox` input commit \u2014 Enter-to-commit and the unconfirmed paste failure",
       "status": "complete"
     },
     {
       "number": "34.18",
-      "name": "Retire the macOS x64 (Intel) CI leg — arm64-only macOS runners and app builds",
+      "name": "Retire the macOS x64 (Intel) CI leg \u2014 arm64-only macOS runners and app builds",
       "status": "complete"
     },
     {
@@ -285,37 +285,37 @@
     },
     {
       "number": "37",
-      "name": "Steam defect cluster — depot decode failure, false-delisted games, install-error reporting",
+      "name": "Steam defect cluster \u2014 depot decode failure, false-delisted games, install-error reporting",
       "status": "complete"
     },
     {
       "number": "38",
-      "name": "Deferred hardware and environment UAT gates — Windows/Linux machine and game controller",
+      "name": "Deferred hardware and environment UAT gates \u2014 Windows/Linux machine and game controller",
       "status": "complete"
     },
     {
       "number": "39",
-      "name": "Post-cutover CI honesty — lint debt, the two red planning gates, dead `getLoginWindowSeam` branches",
+      "name": "Post-cutover CI honesty \u2014 lint debt, the two red planning gates, dead `getLoginWindowSeam` branches",
       "status": "complete"
     },
     {
       "number": "40",
-      "name": "In-app store and wiki browsing under Tauri — embedded child webview",
+      "name": "In-app store and wiki browsing under Tauri \u2014 embedded child webview",
       "status": "complete"
     },
     {
       "number": "41",
-      "name": "i18n gate honesty — make the translation and hardcoded-string gates report what they cannot see",
+      "name": "i18n gate honesty \u2014 make the translation and hardcoded-string gates report what they cannot see",
       "status": "complete"
     },
     {
       "number": "42",
-      "name": "Humble key platform identity — evidenced key_type table, per-platform redeem deep links",
+      "name": "Humble key platform identity \u2014 evidenced key_type table, per-platform redeem deep links",
       "status": "complete"
     },
     {
       "number": "43",
-      "name": "Humble Keys screen — unified list replacing the three tabs, with search, sort and filters",
+      "name": "Humble Keys screen \u2014 unified list replacing the three tabs, with search, sort and filters",
       "status": "complete"
     },
     {
@@ -335,7 +335,7 @@
     },
     {
       "number": "48",
-      "name": "Focus row — move the library top section into the panel and widen it",
+      "name": "Focus row \u2014 move the library top section into the panel and widen it",
       "status": "complete"
     },
     {
@@ -345,12 +345,12 @@
     },
     {
       "number": "50",
-      "name": "Epic store in-app on macOS — a Rust-managed raw WKWebView subview for /store/epic",
+      "name": "Epic store in-app on macOS \u2014 a Rust-managed raw WKWebView subview for /store/epic",
       "status": "complete"
     },
     {
       "number": "51",
-      "name": "Widen the native Steam bridge — more interface proxies, scan-derived eligibility",
+      "name": "Widen the native Steam bridge \u2014 more interface proxies, scan-derived eligibility",
       "status": "complete"
     },
     {
@@ -430,7 +430,7 @@
     },
     {
       "number": "66.1",
-      "name": "Backend DI — stores, store managers, flow registrations and launcher",
+      "name": "Backend DI \u2014 stores, store managers, flow registrations and launcher",
       "status": "complete"
     },
     {
@@ -696,7 +696,7 @@
     {
       "number": "97",
       "name": "Steam bridge DRM mode, overlay and known fixes",
-      "status": "in_progress"
+      "status": "complete"
     },
     {
       "number": "97.1",
@@ -725,7 +725,7 @@
     },
     {
       "number": "100",
-      "name": "Game page without the ⋮ menu",
+      "name": "Game page without the \u22ee menu",
       "status": "pending"
     },
     {
@@ -735,9 +735,9 @@
     }
   ],
   "next": {
-    "command": "/gsd-progress --next",
-    "label": "Advance to the next step (verify)",
-    "reason": "Phase 59 of 66 · 71% · ready to verify"
+    "command": "/gsd-plan-phase 97.1",
+    "label": "Plan the next phase",
+    "reason": "Phase 97 complete \u00b7 next 97.1"
   },
-  "updated_at": "2026-12-13T08:20:50.048Z"
+  "updated_at": "2026-12-13T22:30:00.000Z"
 }
