@@ -19,3 +19,11 @@ Source: 90.2-03 quirk 12; case `dl--bridge-install-handoff`. Filed by 90.2-27 (D
 ## Fix
 
 Pass the game folder when 97 ports the bridge arm, and re-record the case.
+
+## Resolution
+
+RESOLVED 2026-12-13 by 97-06 (D-10(a)). `direct::resolve_input` hands the bridge arm
+`<bridge steamapps>/common/<installdir>`, with the `installdir` read from the bridge appmanifest (a manifest
+that is absent, unparseable, without an `installdir` or naming more than one plain folder is `not-installed`).
+The case was not re-recorded: `dl--bridge-install-handoff` and `dl--launch-bridge-handoff` replay as documented
+deltas (`direct_launch/deltas.json`) derived from each case's seeded manifest.
