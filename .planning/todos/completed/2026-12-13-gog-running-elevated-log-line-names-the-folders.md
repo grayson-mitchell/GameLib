@@ -9,6 +9,7 @@ files:
 severity: minor
 platform: windows
 ready: code
+closed: "2026-12-13, fixed by e2dd69cb66 (fix(92.1-05)); delta gog-elevated-log-names-no-path"
 ---
 
 ## Problem
