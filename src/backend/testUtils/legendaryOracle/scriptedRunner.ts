@@ -290,8 +290,7 @@ export function createScriptedRunner(
     callRunner,
     commandRunner: {
       callRunner,
-      runWineCommand: () => unscripted('runWineCommand call'),
-      getWinePath: () => unscripted('getWinePath call')
+      runWineCommand: () => unscripted('runWineCommand call')
     },
     aborts,
     calls,

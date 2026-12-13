@@ -18,10 +18,11 @@
  * `requestRustInvoke(RUST_GOG_*` call. The planted fixtures keep each detector proven rather than vacuous (82 D-05).
  *
  * Callers. A row lists the non-test files that call its export. The check is two-way: every file that imports a row's file must be
- * listed by some row of that file, and every listed caller must import the file and call the export. `PENDING_CALLERS` is the one
- * allowance: a caller a later 92.1 plan creates or edits is listed there with that plan, and until then it may be absent or may not
- * call the shim yet. 92.1-17 empties the list, so a row that outlives 92.1 has a caller that really calls it (the 92.1-03
- * carry-forward). Every entry names the plan that makes it real.
+ * listed by some row of that file, and every listed caller must import the file and call the export (a class or type row, shape
+ * relocated or view, is also satisfied by a caller that names it outside its import, the way `services/types.ts` types
+ * `libraryManagers.gog`). There is no allowance: `PENDING_CALLERS`, which let a caller a later 92.1 plan creates be absent or not call
+ * the shim yet, was emptied and deleted by 92.1-17, so a row that outlives 92.1 has a caller that really calls it (the 92.1-03
+ * carry-forward).
  *
  * Floors: the walk reads the non-test .ts/.tsx files under src/backend (611 measured on 2026-11-22, 86-05; the floor sits well under
  * that so later deletions cannot trip it; never lower it), the `gogrust/` directory and the schedule itself.
@@ -63,7 +64,7 @@ const SAVE_FILE = `${GOGRUST_DIR}/saveShims.ts`
 const CACHE_FILE = `${GOGRUST_DIR}/cacheShims.ts`
 const AUTH_FILE = `${GOGRUST_DIR}/auth.ts`
 const PRESENCE_FILE = `${GOGRUST_DIR}/presenceShims.ts`
-// The non-router callers (each is pending until the 92.1 plan named in `PENDING_CALLERS` makes it real).
+// The non-router callers.
 const BOOTSTRAP_FILE = 'src/backend/sidecar/bootstrap.ts'
 // 92.1-12: the sign-in probe pass's GOG arm calls `gogProbeSession` from here (the pass reaches it through `probeGogSession`).
 const PROBE_FILE = 'src/backend/signInProbe/runnerProbes.ts'
@@ -91,6 +92,7 @@ const SURVIVOR_DIRS: readonly string[] = [MIRROR_DIR, ROUTER_DIR]
 const GAME_CALLERS = [ROUTER_GAME_FILE] as const
 const LIBRARY_CALLERS = [ROUTER_LIBRARY_FILE] as const
 const STORE_MANAGERS_FILE = 'src/backend/storeManagers/index.ts'
+const SERVICE_TYPES_FILE = 'src/backend/services/types.ts'
 
 /**
  * Golden directories the TypeScript they were recorded from does not outlive (92-06: 92.1-16 deletes `gogOracle/` and the oracles with the TS
@@ -130,27 +132,6 @@ interface ScheduleRow {
   /** The phase that deletes this row, one of `ALLOWED_DELETED_BY`. */
   deletedBy: number
 }
-
-/** A caller a later 92.1 plan makes real: until then it may be absent or may not call the shim yet. */
-interface PendingCaller {
-  /** The repo-relative caller file. */
-  caller: string
-  /** The 92.1 plan that creates or edits it. */
-  plan: string
-  /** The rows it is pending for; left out, every row that lists `caller`. */
-  rows?: readonly string[]
-}
-
-/**
- * Callers that do not exist yet or do not call their shim yet. 92.1-17 empties this list and turns the allowance into a check that every
- * row's callers call it. Each entry names the plan that makes it real; the plan that does so deletes the entry.
- */
-export const PENDING_CALLERS: readonly PendingCaller[] = [
-  // 92.1-14: the default-save-path handler, the cache clears and the download manager's redist element reach their shims.
-  { caller: RUNNER_MISC_FILE, plan: '92.1-14' },
-  { caller: UTILS_FILE, plan: '92.1-14' },
-  { caller: DM_UTILS_FILE, plan: '92.1-14' }
-]
 
 /** One router-called library or game shim row, deleted with the router's cross-runner channels in 92.2 (D-21). */
 const routerShim = (
@@ -368,7 +349,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     name: 'GogRouterLibrary',
     file: ROUTER_LIBRARY_FILE,
     shape: 'relocated',
-    callers: [STORE_MANAGERS_FILE],
+    // 92.1-16: `library.gog` is typed `GogRouterLibrary` in the service types, the Epic router's shape.
+    callers: [SERVICE_TYPES_FILE, STORE_MANAGERS_FILE],
     deletedBy: 92.2
   },
   // 92.1-06 (D-14): the read-only library mirror and its bounded boot pull. Their last readers are the cross-runner router members,
@@ -487,55 +469,14 @@ function diff(
   }
 }
 
-/** True when `caller` is pending for the row named `rowName`. */
-function isPending(
-  pending: readonly PendingCaller[],
-  caller: string,
-  rowName: string
-): boolean {
-  return pending.some(
-    (p) =>
-      p.caller === caller && (p.rows === undefined || p.rows.includes(rowName))
-  )
-}
-
-/** Why a `PENDING_CALLERS` entry is unsound: no plan, or it names a row or a caller no row lists. */
-function pendingProblems(
-  pending: readonly PendingCaller[],
-  schedule: readonly ScheduleRow[]
-): string[] {
-  const problems: string[] = []
-  for (const p of pending) {
-    if (!/^92\.1-\d\d$/.test(p.plan)) {
-      problems.push(
-        `pending ${p.caller}: plan '${p.plan}' is not a 92.1-NN plan`
-      )
-    }
-    for (const name of p.rows ?? []) {
-      const row = schedule.find((r) => r.name === name)
-      if (!row) problems.push(`pending ${p.caller}: row '${name}' is unknown`)
-      else if (!row.callers.includes(p.caller)) {
-        problems.push(
-          `pending ${p.caller}: row '${name}' does not list it as a caller`
-        )
-      }
-    }
-    if (!schedule.some((r) => r.callers.includes(p.caller))) {
-      problems.push(`pending ${p.caller}: no row lists it as a caller`)
-    }
-  }
-  return problems
-}
-
 /**
  * Why the rows' `callers` are not the callers of their export, in either direction:
  * - a non-test file that imports a row's file but is listed by no row of that file;
- * - a listed caller that is not pending and does not import the file, or imports it without calling the export.
+ * - a listed caller that does not import the file, or imports it without calling the export (a relocated or view row: without naming it).
  */
 function callerProblems(
   schedule: readonly ScheduleRow[],
-  files: readonly StrippedFile[],
-  pending: readonly PendingCaller[] = PENDING_CALLERS
+  files: readonly StrippedFile[]
 ): string[] {
   const problems: string[] = []
   for (const file of new Set(schedule.map((r) => r.file))) {
@@ -551,15 +492,14 @@ function callerProblems(
     const importers = findImporters(files, file)
     for (const row of rows) {
       for (const caller of row.callers) {
-        if (isPending(pending, caller, row.name)) continue
         const source = files.find((f) => f.path === caller)
         if (!importers.includes(caller)) {
           problems.push(
             `${key(file, row.name)}: listed caller ${caller} does not import the file`
           )
-        } else if (!callsName(source?.code ?? '', row.name)) {
+        } else if (!reachesName(source?.code ?? '', row)) {
           problems.push(
-            `${key(file, row.name)}: listed caller ${caller} imports the file but never calls ${row.name}`
+            `${key(file, row.name)}: listed caller ${caller} imports the file but never ${row.shape === 'relocated' || row.shape === 'view' ? 'names' : 'calls'} ${row.name}`
           )
         }
       }
@@ -571,6 +511,18 @@ function callerProblems(
 /** True when `code` holds a call of `name` (an import of it is not one). */
 const callsName = (code: string, name: string): boolean =>
   new RegExp(`\\b${name}\\s*\\(`).test(code)
+
+/** True when `code` names `name` outside its import statements (a type annotation counts). */
+const namesName = (code: string, name: string): boolean =>
+  new RegExp(`\\b${name}\\b`).test(
+    code.replace(/import\s[^;]*?from\s*['"][^'"]*['"]/g, '')
+  )
+
+/** Whether a caller reaches the row's export: a shim or listener must be called; a class or type row may be only named. */
+const reachesName = (code: string, row: ScheduleRow): boolean =>
+  callsName(code, row.name) ||
+  ((row.shape === 'relocated' || row.shape === 'view') &&
+    namesName(code, row.name))
 
 /** Why a listener row's `wiring` is unsound: no file, a file that does not import the row's file, or one that never calls the helper. */
 function wiringProblems(
@@ -802,12 +754,8 @@ describe('gogShimSchedule', () => {
     expect(deletedByProblems(SCHEDULE)).toEqual([])
   })
 
-  it('the rows are called by exactly their listed callers, except the pending ones', () => {
+  it('the rows are called by exactly their listed callers (92.1-17: no allowance is left)', () => {
     expect(callerProblems(SCHEDULE, allWalk.files)).toEqual([])
-  })
-
-  it('every pending caller names its 92.1 plan and a caller a row lists', () => {
-    expect(pendingProblems(PENDING_CALLERS, SCHEDULE)).toEqual([])
   })
 })
 
@@ -986,7 +934,7 @@ describe('gogShimSchedule detector (planted fixtures)', () => {
     })
   })
 
-  describe('callers and PENDING_CALLERS', () => {
+  describe('callers', () => {
     const FILE = `${GOGRUST_DIR}/things.ts`
     const row = (over: Partial<ScheduleRow> = {}): ScheduleRow =>
       shimRow({ callers: ['src/backend/a.ts'], ...over })
@@ -1004,8 +952,8 @@ describe('gogShimSchedule detector (planted fixtures)', () => {
     ]
 
     it('an importer no row lists fails, and a listed one passes', () => {
-      expect(callerProblems([row()], files.slice(0, 2), [])).toEqual([])
-      expect(callerProblems([row()], files.slice(0, 3), [])).toEqual([
+      expect(callerProblems([row()], files.slice(0, 2))).toEqual([])
+      expect(callerProblems([row()], files.slice(0, 3))).toEqual([
         expect.stringContaining('src/backend/b.ts imports the file')
       ])
     })
@@ -1014,8 +962,7 @@ describe('gogShimSchedule detector (planted fixtures)', () => {
       expect(
         callerProblems(
           [row({ callers: ['src/backend/d.ts'] })],
-          files.slice(0, 1),
-          []
+          files.slice(0, 1)
         )
       ).toEqual([
         expect.stringContaining(
@@ -1025,47 +972,41 @@ describe('gogShimSchedule detector (planted fixtures)', () => {
       expect(
         callerProblems(
           [row({ callers: ['src/backend/c.ts'] })],
-          [files[0]!, files[3]!],
-          []
+          [files[0]!, files[3]!]
         )
       ).toEqual([expect.stringContaining('imports the file but never calls f')])
     })
 
-    it('a pending caller may be absent or may not call the shim yet; an entry for another row does not cover it', () => {
-      const absent = [row({ callers: ['src/backend/d.ts'] })]
-      const pending = [{ caller: 'src/backend/d.ts', plan: '92.1-07' }]
-      expect(callerProblems(absent, files.slice(0, 1), pending)).toEqual([])
+    it('a caller a plan has not made real fails: there is no pending allowance (92.1-17)', () => {
+      // A caller absent from the walk, and a caller that imports the shim but never calls it, both fail with no way to excuse them.
       expect(
-        callerProblems(absent, files.slice(0, 1), [
-          { ...pending[0]!, rows: ['other'] }
-        ])
+        callerProblems(
+          [row({ callers: ['src/backend/d.ts'] })],
+          files.slice(0, 1)
+        )
       ).toHaveLength(1)
       expect(
         callerProblems(
           [row({ callers: ['src/backend/c.ts'] })],
-          [files[0]!, files[3]!],
-          [{ caller: 'src/backend/c.ts', plan: '92.1-07', rows: ['f'] }]
+          [files[0]!, files[3]!]
         )
-      ).toEqual([])
+      ).toHaveLength(1)
     })
 
-    it('a pending entry with no 92.1-NN plan, an unknown row or a caller no row lists fails', () => {
-      const rows = [row()]
+    it('a relocated row is reached by a caller that only names it (a type annotation), a shim row only by a call', () => {
+      const klass = planted(
+        'src/backend/k.ts',
+        "import type { Thing } from 'backend/gogrust/things'\nexport const t: Thing = null as never"
+      )
+      const relocated = row({
+        shape: 'relocated',
+        name: 'Thing',
+        callers: [klass.path]
+      })
+      expect(callerProblems([relocated], [files[0]!, klass])).toEqual([])
       expect(
-        pendingProblems([{ caller: 'src/backend/a.ts', plan: '92.1-07' }], rows)
-      ).toEqual([])
-      expect(
-        pendingProblems([{ caller: 'src/backend/a.ts', plan: 'later' }], rows)
-      ).toEqual([expect.stringContaining("plan 'later' is not a 92.1-NN plan")])
-      expect(
-        pendingProblems(
-          [{ caller: 'src/backend/a.ts', plan: '92.1-07', rows: ['nope'] }],
-          rows
-        )
-      ).toEqual([expect.stringContaining("row 'nope' is unknown")])
-      expect(
-        pendingProblems([{ caller: 'src/backend/z.ts', plan: '92.1-07' }], rows)
-      ).toEqual([expect.stringContaining('no row lists it as a caller')])
+        callerProblems([{ ...relocated, shape: 'shim' }], [files[0]!, klass])
+      ).toEqual([expect.stringContaining('never calls Thing')])
     })
   })
 

@@ -26,7 +26,6 @@ import { createRunnerStreams } from 'backend/runnerStream'
 import type { RunnerChildHandle } from 'backend/runnerStream'
 
 import {
-  askForceUninstall,
   registerRunnerOutputListener,
   runnerAbort,
   runnerCall,
@@ -36,7 +35,6 @@ import {
   spawnAsyncRun,
   trackedKill,
   trackedKillAll,
-  winePathGet,
   wineCommandRun
 } from '../runner'
 import type {
@@ -395,7 +393,7 @@ describe('the spawned handle', () => {
   })
 })
 
-describe('wineCommandRun and winePathGet (88.2-17)', () => {
+describe('wineCommandRun and the launch_wine_path schema (88.2-17)', () => {
   const wineCall: WineCommandRequest = {
     streamId: 'runner-stream-2',
     gameSettings: { winePrefix: '/prefix' },
@@ -437,15 +435,14 @@ describe('wineCommandRun and winePathGet (88.2-17)', () => {
     expect(() => schema.parse([])).toThrow()
   })
 
-  it('winePathGet sends one launch_wine_path call and the schema takes the two variants only', async () => {
-    const deps = fakeTransport('/unix/path')
+  // 92.1-17: the `winePathGet` shim went with its last caller (the GOG TypeScript through `getWinePath`); the channel's schema stays,
+  // because the Rust op `launch_wine_path` still answers it.
+  it('the launch_wine_path schema takes the two variants only', () => {
     const request = {
       path: 'C:\\x',
       gameSettings: { winePrefix: '/p' },
       variant: 'win' as const
     }
-    expect(await winePathGet(deps, request)).toBe('/unix/path')
-    expect(deps.calls).toEqual([[RUST_LAUNCH_WINE_PATH, [request]]])
     expect(RUST_LAUNCH_WINE_PATH).toBe('launch_wine_path')
     const schema = rustInvokeArgs[RUST_LAUNCH_WINE_PATH]
     expect(() => schema.parse([request])).not.toThrow()
@@ -566,26 +563,11 @@ describe('spawnAsyncRun, trackedKill, trackedKillAll and gamesRunning (88.2-17)'
   })
 })
 
-describe('askForceUninstall (88.2-20)', () => {
-  it('sends [{ runner, appName }] on launch_ask_force_uninstall and answers the clicked index', async () => {
-    const deps = fakeTransport(1)
-    expect(await askForceUninstall(deps, { runner: 'gog', appName: 'a' })).toBe(
-      1
-    )
-    expect(deps.calls).toEqual([
-      [RUST_LAUNCH_ASK_FORCE_UNINSTALL, [{ runner: 'gog', appName: 'a' }]]
-    ])
-    expect(RUST_LAUNCH_ASK_FORCE_UNINSTALL).toBe('launch_ask_force_uninstall')
-    // A dismissal is null, passed through as the caller's to read like No.
-    expect(
-      await askForceUninstall(fakeTransport(null), {
-        runner: 'steam',
-        appName: 'b'
-      })
-    ).toBeNull()
-  })
-
+// 92.1-17: the `askForceUninstall` shim went with its last caller (the GOG TypeScript); the channel's schema stays, because the Rust op
+// `launch_ask_force_uninstall` still answers it.
+describe('the launch_ask_force_uninstall schema (88.2-20)', () => {
   it('the arguments pass the same zod schema the sidecar checks: five runner names, one strict object', () => {
+    expect(RUST_LAUNCH_ASK_FORCE_UNINSTALL).toBe('launch_ask_force_uninstall')
     const schema = rustInvokeArgs[RUST_LAUNCH_ASK_FORCE_UNINSTALL]
     for (const runner of ['gog', 'legendary', 'nile', 'sideload', 'steam']) {
       expect(() => schema.parse([{ runner, appName: 'a' }])).not.toThrow()
@@ -598,15 +580,5 @@ describe('askForceUninstall (88.2-20)', () => {
     ).toThrow()
     expect(() => schema.parse([])).toThrow()
     expect(() => schema.parse([{ runner: 'gog', appName: 'a' }, 'b'])).toThrow()
-  })
-
-  it('a rejected call rejects the caller, with no fallback', async () => {
-    const down = fakeTransport(
-      new Error('launch_ask_force_uninstall:not-ready')
-    )
-    await expect(
-      askForceUninstall(down, { runner: 'gog', appName: 'a' })
-    ).rejects.toThrow('not-ready')
-    expect(down.calls).toHaveLength(1)
   })
 })

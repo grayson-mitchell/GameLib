@@ -1,8 +1,4 @@
-import {
-  runnerCall,
-  winePathGet,
-  wineCommandRun
-} from 'backend/launchrust/runner'
+import { runnerCall, wineCommandRun } from 'backend/launchrust/runner'
 import type {
   RunnerCallRequest,
   WineCommandRequest
@@ -13,7 +9,6 @@ import type { LogPrefix } from 'backend/logger/constants'
 import type {
   CallRunnerOptions,
   ExecResult,
-  GameSettings,
   Runner,
   WineCommandArgs
 } from 'common/types'
@@ -89,11 +84,6 @@ export interface RunnerAdapter {
   runWineCommand: (
     args: RunnerAdapterWineCommandArgs
   ) => Promise<WineCommandResult>
-  getWinePath: (args: {
-    path: string
-    gameSettings: GameSettings
-    variant?: 'win' | 'unix'
-  }) => Promise<string>
 }
 
 /**
@@ -298,25 +288,5 @@ export function createRunnerAdapter(deps: RunnerAdapterDeps): RunnerAdapter {
     }
   }
 
-  async function getWinePath({
-    path,
-    gameSettings,
-    variant
-  }: {
-    path: string
-    gameSettings: GameSettings
-    variant?: 'win' | 'unix'
-  }): Promise<string> {
-    const reply = await winePathGet(deps, {
-      path,
-      gameSettings,
-      ...(variant !== undefined ? { variant } : {})
-    })
-    if (typeof reply !== 'string') {
-      throw new Error('getWinePath: the reply was not a path')
-    }
-    return reply
-  }
-
-  return { callRunner, runWineCommand, getWinePath }
+  return { callRunner, runWineCommand }
 }

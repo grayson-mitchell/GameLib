@@ -1134,26 +1134,16 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     // legendary's launch leaves in 91, gog's in 92.1 and nile's in 92.2 (the row goes with the last)
     deletedBy: 92.2
   },
-  // 88.1-08 (D-01, D-19, 87 D-22): the wine env and the prefix check. The save-path sync and the GOG and Amazon setup reach
-  // them through the launcher's members, and the command runner's `wine` binding through `bootstrap.ts`; they go when
-  // the save sync and the setup modules leave: `setupWineEnvVars` has the GOG save sync as its one caller (92.1), `verifyWinePrefix`
-  // also the Amazon setup (92.2).
-  {
-    name: 'setupWineEnvVars',
-    file: 'src/backend/launchrust/builders.ts',
-    shape: 'shim',
-    channel: 'RUST_LAUNCH_SETUP_WINE_ENV_VARS',
-    callers: LAUNCH_BUILDER_SHIM_IMPORTERS,
-    // 92-02 census: only `save_sync.ts` (the GOG arm) calls it, so it goes with the GOG TS (moved 92 -> 92.1)
-    deletedBy: 92.1
-  },
+  // 88.1-08 (D-01, D-19, 87 D-22): the prefix check. The Amazon setup reaches it through the launcher's member, and the command
+  // runner's `wine` binding through `bootstrap.ts`; it goes when the setup modules leave (92.2). (`setupWineEnvVars`, whose one
+  // caller was the GOG save sync, was deleted with it in 92.1-17.)
   {
     name: 'verifyWinePrefix',
     file: 'src/backend/launchrust/builders.ts',
     shape: 'shim',
     channel: 'RUST_LAUNCH_VERIFY_WINE_PREFIX',
     callers: LAUNCH_BUILDER_SHIM_IMPORTERS,
-    // `save_sync.ts` and `gog/setup.ts` leave in 92.1, `nile/setup.ts` in 92.2 (moved 92 -> 92.2)
+    // `nile/setup.ts` leaves in 92.2 (moved 92 -> 92.2; `save_sync.ts` and `gog/setup.ts` left in 92.1)
     deletedBy: 92.2
   },
   // 88.1-15 (D-01, D-19, D-30): the prepare step. The Launcher's `prepareLaunch` is bound to the interim adapter in
@@ -1243,8 +1233,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     deletedBy: 93
   },
   // 88.2-17 (D-02, D-19): the rest of the runner transport. `wineCommandRun` is `runWineCommand` (the wine command core with the
-  // game and helper spawn classes) and goes with the Steam bridge's wine launch, which 97 moves into Rust; `winePathGet` is
-  // `getWinePath`, which the store managers' wine path use leaves with their move in 92.1: the GOG TS is its only caller (moved 92 -> 92.1). (A third row, `scriptRun`, the
+  // game and helper spawn classes) and goes with the Steam bridge's wine launch, which 97 moves into Rust; `winePathGet`, the
+  // `getWinePath` shim whose only caller was the GOG TS, was deleted with it in 92.1-17. (A third row, `scriptRun`, the
   // launcher's before and after scripts, left with its shim in 88.3-19: the Rust funnel runs them itself.) Same file as `runnerCall`, so the same
   // `callers`: the adapter (88.2-16, 88.2-17) is the one importer until the boot wiring (88.2-21).
   {
@@ -1254,14 +1244,6 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     channel: 'RUST_LAUNCH_WINE_COMMAND',
     callers: RUNNER_SHIM_IMPORTERS,
     deletedBy: 97
-  },
-  {
-    name: 'winePathGet',
-    file: 'src/backend/launchrust/runner.ts',
-    shape: 'shim',
-    channel: 'RUST_LAUNCH_WINE_PATH',
-    callers: RUNNER_SHIM_IMPORTERS,
-    deletedBy: 92.1
   },
   // 88.2-17 (D-02, D-07, D-19): spawnAsync, the tracked kills and the running-game query. `spawnAsyncRun` is `spawnAsync` over a
   // stream, and `trackedKillAll` and `gamesRunning` are the quit handler's reads of the Rust registry; all three go with the shell
@@ -1282,6 +1264,9 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: RUNNER_SHIM_IMPORTERS,
     // 92-02 flag F-L: `nile/games.ts` and `sideload/games.ts` leave in 92.2, but `legendaryRouterGame.ts` (98) still calls it.
     // The 92.2 planner owes a decision: remove that caller in 92.2, or move this row to 98.
+    // 92.1-17: also carries the `registerLaunchManagerHooks` wiring, which `askForceUninstall`'s row owned until 92.1 deleted it;
+    // the registration lives until 92.2 (D-16), so the 92.2 planner moves it again if this row goes to 98.
+    wiring: ['registerLaunchManagerHooks'],
     deletedBy: 92.2
   },
   {
@@ -1308,22 +1293,13 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: RUNNER_SHIM_IMPORTERS,
     deletedBy: 98
   },
-  // 88.2-20 (D-26, D-19): the deleted-folder prompt. `askForceUninstall` is the TS `askForceUninstall` of `utils.ts` as one call to
-  // Rust, which asks the user and on Yes asks the managers back through `launchManagerCall`; `registerLaunchManagerHooks`
-  // (named in `wiring`, one owner) answers that call with the title and the removal. `askForceUninstall` leaves with the GOG TS in 92.1 (`gog/games.ts` is its one caller; the hooks wiring then moves to the
-  // 92.2 hooks rows, which D-16 deletes with the `ManagerHooks` channel). The same file as `runnerCall`, so the same `callers`.
-  {
-    name: 'askForceUninstall',
-    file: 'src/backend/launchrust/runner.ts',
-    shape: 'shim',
-    channel: 'RUST_LAUNCH_ASK_FORCE_UNINSTALL',
-    wiring: ['registerLaunchManagerHooks'],
-    callers: RUNNER_SHIM_IMPORTERS,
-    deletedBy: 92.1
-  },
+  // 88.2-20 (D-26, D-19): the deleted-folder prompt. The TS `askForceUninstall` shim (one call to Rust, which asks the user and on Yes
+  // asks the managers back through `launchManagerCall`) was deleted with the GOG TS in 92.1-17 (`gog/games.ts` was its one caller).
+  // `registerLaunchManagerHooks`, which answers that call and the funnel's other manager hook ops, lives until the `ManagerHooks`
+  // channel is deleted (92.2, D-16), so its `wiring` moved to the 92.2 `trackedKill` row above.
   // 88.3-08 (D-26, D-29): the TS side of the Rust launch funnel's eight manager hook ops. `answerFunnelHook` answers each
   // `launchManagerCall` op as the TS funnel (`runLaunchEventCallback`) made the same call, `hookRefusal` is the one refusal text
-  // that names only the op; `registerLaunchManagerHooks` (the `askForceUninstall` row's wiring) hands every funnel op to it. They
+  // that names only the op; `registerLaunchManagerHooks` (the `trackedKill` row's wiring) hands every funnel op to it. They
   // are pinned by `managerHooks.test.ts`, which drives each op's answer and refusal against scripted managers. Both leave with
   // the managers in 91, 92.1 and 92.2, which implement the hooks in Rust (the channel is deleted in 92.2, D-16).
   {

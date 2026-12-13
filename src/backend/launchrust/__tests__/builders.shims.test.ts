@@ -19,7 +19,6 @@ import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import {
   getKnownFixesEnvVariables,
   setupEnvVars,
-  setupWineEnvVars,
   setupWrapperEnvVars,
   setupWrappers,
   verifyWinePrefix
@@ -208,34 +207,15 @@ describe('getKnownFixesEnvVariables', () => {
   })
 })
 
-describe('setupWineEnvVars', () => {
-  it('sends one launch_setup_wine_env_vars call carrying the settings and the game id and answers what Rust did', async () => {
-    const reply = { WINEPREFIX: '/p' }
-    const deps = fakeTransport(reply)
-    expect(await setupWineEnvVars(deps, settings, 'g1')).toBe(reply)
-    expect(deps.calls).toEqual([
-      [RUST_LAUNCH_SETUP_WINE_ENV_VARS, [settings, 'g1']]
-    ])
+// 92.1-17: the `setupWineEnvVars` shim went with its last caller (the GOG save sync); the channel's schema stays, because the Rust op
+// `launch_setup_wine_env_vars` still answers it.
+describe('the launch_setup_wine_env_vars schema', () => {
+  it('takes the settings with and without a game id, and refuses a non-object', () => {
     expect(RUST_LAUNCH_SETUP_WINE_ENV_VARS).toBe('launch_setup_wine_env_vars')
-  })
-
-  it('sends arguments that pass the channel schema with and without a game id, and the schema refuses a non-object', async () => {
-    const deps = fakeTransport({})
-    await setupWineEnvVars(deps, settings)
-    await setupWineEnvVars(deps, settings, 'g1')
     const schema = rustInvokeArgs[RUST_LAUNCH_SETUP_WINE_ENV_VARS]
-    for (const [, args] of deps.calls) {
-      expect(() => schema.parse(args)).not.toThrow()
-    }
+    expect(() => schema.parse([settings])).not.toThrow()
+    expect(() => schema.parse([settings, 'g1'])).not.toThrow()
     expect(() => schema.parse(['not an object', null])).toThrow()
-  })
-
-  it('passes a rejected call on to the caller and never falls back', async () => {
-    const deps = fakeTransport(new Error('launch_setup_wine_env_vars:bad-args'))
-    await expect(setupWineEnvVars(deps, settings)).rejects.toThrow(
-      'launch_setup_wine_env_vars:bad-args'
-    )
-    expect(deps.calls).toHaveLength(1)
   })
 })
 

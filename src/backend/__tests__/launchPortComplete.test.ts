@@ -521,9 +521,10 @@ describe('buildersSurvivors', () => {
     (BUILDERS_SURVIVOR_FILES as readonly string[]).includes(r.file)
   )
 
-  it('anti-vacuity: the three shim files are read and 11 rows are scheduled, and the glue table names 7 survivors in 2 files', () => {
-    // 6 builder shims, 3 prepare shims and 2 launch-utility shims, measured on 2026-11-26.
-    assertAtOrAboveFloor('builders shim rows', shimRows.length, 11)
+  it('anti-vacuity: the three shim files are read and 10 rows are scheduled, and the glue table names 7 survivors in 2 files', () => {
+    // 6 builder shims, 3 prepare shims and 2 launch-utility shims, measured on 2026-11-26. 92.1-17: 10, `setupWineEnvVars` was deleted
+    // with its last caller (the GOG save sync), as an earlier row left with its shim.
+    assertAtOrAboveFloor('builders shim rows', shimRows.length, 10)
     for (const file of BUILDERS_SURVIVOR_FILES) {
       expect(tsWalk.files.some((f) => f.path === file)).toBe(true)
       expect(shimRows.some((r) => r.file === file)).toBe(true)
@@ -1037,10 +1038,12 @@ describe('commandRunnerSurvivors', () => {
     (RUNNER_SURVIVOR_FILES as readonly string[]).includes(r.file)
   )
 
-  it('anti-vacuity: the runner shim file is read and 10 rows are scheduled, and the glue table names 5 survivors in 3 files', () => {
+  it('anti-vacuity: the runner shim file is read and 9 rows are scheduled, and the glue table names 5 survivors in 3 files', () => {
     // 10 rows (runnerCall, runnerKill, runnerAbort, wineCommandRun, winePathGet, spawnAsyncRun, trackedKill, trackedKillAll,
     // gamesRunning, askForceUninstall) and two wiring helpers; `scriptRun` left in 88.3-19 (was 11, measured 2026-11-27).
-    assertAtOrAboveFloor('runner shim rows', shimRows.length, 10)
+    // 92.1-17: 9, `winePathGet` and `askForceUninstall` were deleted with the GOG TypeScript, their last caller (measured 2026-12-13;
+    // the `registerLaunchManagerHooks` wiring moved to the `trackedKill` row).
+    assertAtOrAboveFloor('runner shim rows', shimRows.length, 9)
     for (const file of RUNNER_SURVIVOR_FILES) {
       expect(tsWalk.files.some((f) => f.path === file)).toBe(true)
       expect(shimRows.some((r) => r.file === file)).toBe(true)
@@ -1363,11 +1366,12 @@ describe('launchSurvivors', () => {
   const shimRows = SCHEDULE.filter((r) => shimFiles.includes(r.file))
   const glueExports = flattenGlue(LAUNCH_GLUE)
 
-  it('anti-vacuity: 12 shim files are read, 48 rows are scheduled in them, and the glue table names 17 exports in 7 files', () => {
+  it('anti-vacuity: 12 shim files are read, 46 rows are scheduled in them, and the glue table names 17 exports in 7 files', () => {
     // 11 files under launchrust/ plus enginewine/launch.ts; 51 schedule rows in them and 18 glue exports, measured on 2026-11-28.
     // 90.2-25: 48 rows and 17 glue exports (launchFlightBegin, launchFlightWait and createRustLaunchFlights are deleted).
     assertAtOrAboveFloor('launch shim files', shimFiles.length, 12)
-    assertAtOrAboveFloor('launch shim schedule rows', shimRows.length, 48)
+    // 92.1-17: 46 rows, `setupWineEnvVars`, `winePathGet` and `askForceUninstall` are deleted with the GOG TypeScript (measured 2026-12-13).
+    assertAtOrAboveFloor('launch shim schedule rows', shimRows.length, 46)
     assertAtOrAboveFloor('launch glue exports', glueExports.length, 17)
     assertAtOrAboveFloor(
       'launch glue files',
