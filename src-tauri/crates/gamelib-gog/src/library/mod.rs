@@ -28,9 +28,10 @@ use crate::ctx::GogCtx;
 use crate::mirror::{self, Change};
 use crate::runner::{run_gogdl, RunOptions};
 use crate::stores::{cache, store, GogCache, GogStore};
-use crate::{decode, OpSlice, RouteFuture};
+use crate::{decode, decode_one, OpSlice, RouteFuture};
 
 pub mod branches;
+pub mod clear_cache;
 pub mod gamesdb;
 pub mod info_file;
 pub mod install_info;
@@ -47,6 +48,7 @@ pub const SLICE: OpSlice = OpSlice {
         "gog_apply_mac_arch",
         "gog_change_pinned_status",
         "gog_check_offline_installer",
+        "gog_clear_cache",
         "gog_executable",
         "gog_extra_info",
         "gog_install_info",
@@ -345,6 +347,13 @@ pub fn route<'a>(op: &'a str, args: &'a [Value], ctx: &'a GogCtx) -> RouteFuture
                     refresh::RefreshEnd::Done => Ok(exec_result()),
                     refresh::RefreshEnd::Cancelled => Err(format!("{op}:shutdown")),
                 }
+            }
+            // `clearCache(deps, 'gog', { keepInstalled })`: the four gog caches (api info, library, install info, achievements), the
+            // installed games' library entries written back when asked. Arguments `[{ keepInstalled? }]`. Answers null; a cache that
+            // could not be emptied is the fixed `gog_clear_cache:failed`.
+            "gog_clear_cache" => {
+                let args = decode_one::<clear_cache::ClearCacheArgs>(op, args)?;
+                clear_cache::clear_cache(ctx, args.keep_installed).map(|()| Value::Null)
             }
             // `refreshInstalled`: loads `installed.json` into the installed map. No arguments; answers null.
             "gog_refresh_installed" => {

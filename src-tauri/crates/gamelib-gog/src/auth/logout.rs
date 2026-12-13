@@ -21,8 +21,6 @@
 //! **Shutdown.** The call holds a `gog-logout` registrant. A cancelled token stops the cookie step at its next boundary and
 //! answers [`LogoutError::Cancelled`]; the credential side has already run.
 
-use std::collections::HashSet;
-
 use gamelib_core::login_window::{LoginFuture, LoginWindowError};
 use gamelib_log::{Level, Prefix};
 use gamelib_store::host::Origin;
@@ -83,44 +81,6 @@ struct Remains {
     store: bool,
 }
 
-/// `installedGogLibrary`: the library entries whose game is installed. The cache keeps no install data of its own, so the
-/// installed-games store names them (`installed.json`, `installed[].appName`; the library's `games[].app_name`).
-fn installed_library_entries(ctx: &GogCtx) -> Vec<Json> {
-    let installed: HashSet<String> = store(ctx, GogStore::Installed)
-        .ok()
-        .and_then(|installed| installed.get("installed"))
-        .map(|list| match list {
-            Json::Arr(games) => games
-                .iter()
-                .filter_map(|game| match game {
-                    Json::Obj(fields) => fields
-                        .get("appName")
-                        .and_then(Json::as_str)
-                        .map(str::to_string),
-                    _ => None,
-                })
-                .collect(),
-            _ => HashSet::new(),
-        })
-        .unwrap_or_default();
-    let stored = cache(ctx, GogCache::Library)
-        .ok()
-        .and_then(|library| library.get_opt("games"));
-    match stored {
-        Some(Json::Arr(games)) => games
-            .into_iter()
-            .filter(|game| match game {
-                Json::Obj(fields) => fields
-                    .get("app_name")
-                    .and_then(Json::as_str)
-                    .is_some_and(|name| installed.contains(name)),
-                _ => false,
-            })
-            .collect(),
-        _ => Vec::new(),
-    }
-}
-
 /// `cache.clear()` of one gog cache.
 fn clear_one(ctx: &GogCtx, which: GogCache) -> bool {
     cache(ctx, which).is_ok_and(|view| view.clear().is_ok())
@@ -142,7 +102,7 @@ fn clear_caches(ctx: &GogCtx, remains: &mut Remains) {
             &format!("Could not clear the wiki game info cache: {error}"),
         );
     }
-    let kept = installed_library_entries(ctx);
+    let kept = crate::library::clear_cache::installed_library_entries(ctx);
     let mut ok = clear_one(ctx, GogCache::ApiInfo);
     ok &= clear_one(ctx, GogCache::Library);
     if !kept.is_empty() {

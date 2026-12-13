@@ -31,12 +31,13 @@ use gamelib_log::{Level, Prefix};
 use serde_json::json;
 
 use crate::ipc_contract::{
-    GogApplyMacArchArgs, GogChangePinnedStatusArgs, GogCheckOfflineInstallerArgs,
-    GogDefaultSavePathsArgs, GogExecutableArgs, GogExtraInfoArgs, GogForceUninstallArgs,
-    GogImportArgs, GogInstallArgs, GogInstallInfoArgs, GogLaunchOptionsArgs,
-    GogLibrarySnapshotArgs, GogListUpdateableArgs, GogMoveInstallArgs, GogProbeSessionArgs,
-    GogProductApiArgs, GogRedistQueueElementArgs, GogRefreshArgs, GogRefreshInstalledArgs,
-    GogRepairArgs, GogSyncSavesArgs, GogUninstallArgs, GogUpdateArgs,
+    GogAchievementsArgs, GogAchievementsClearArgs, GogApplyMacArchArgs, GogChangePinnedStatusArgs,
+    GogCheckOfflineInstallerArgs, GogClearCacheArgs, GogDefaultSavePathsArgs, GogExecutableArgs,
+    GogExtraInfoArgs, GogForceUninstallArgs, GogImportArgs, GogInstallArgs, GogInstallInfoArgs,
+    GogLaunchOptionsArgs, GogLibrarySnapshotArgs, GogListUpdateableArgs, GogMoveInstallArgs,
+    GogPlaytimeGetArgs, GogPresenceSettingChangedArgs, GogProbeSessionArgs, GogProductApiArgs,
+    GogRedistQueueElementArgs, GogRefreshArgs, GogRefreshInstalledArgs, GogRepairArgs,
+    GogSyncSavesArgs, GogUninstallArgs, GogUpdateArgs,
 };
 
 /// The one context, set once by [`install`].
@@ -112,6 +113,13 @@ fn generated_decode(op: &str, args: &[Value]) -> Result<(), String> {
         "gog_sync_saves" => GogSyncSavesArgs::from_args(args).map(|_| ()),
         "gog_redist_queue_element" => GogRedistQueueElementArgs::from_args(args).map(|_| ()),
         "gog_probe_session" => GogProbeSessionArgs::from_args(args).map(|_| ()),
+        "gog_clear_cache" => GogClearCacheArgs::from_args(args).map(|_| ()),
+        "gog_presence_setting_changed" => {
+            GogPresenceSettingChangedArgs::from_args(args).map(|_| ())
+        }
+        "gog_achievements" => GogAchievementsArgs::from_args(args).map(|_| ()),
+        "gog_achievements_clear" => GogAchievementsClearArgs::from_args(args).map(|_| ()),
+        "gog_playtime_get" => GogPlaytimeGetArgs::from_args(args).map(|_| ()),
         _ => Err([op, ":bad-args"].concat()),
     }
 }
@@ -125,7 +133,8 @@ fn max_args(op: &str) -> usize {
         | "gog_change_pinned_status"
         | "gog_product_api"
         | "gog_update"
-        | "gog_import" => 2,
+        | "gog_import"
+        | "gog_achievements" => 2,
         "gog_extra_info"
         | "gog_launch_options"
         | "gog_refresh"
@@ -136,7 +145,11 @@ fn max_args(op: &str) -> usize {
         | "gog_force_uninstall"
         | "gog_default_save_paths"
         | "gog_sync_saves"
-        | "gog_redist_queue_element" => 1,
+        | "gog_redist_queue_element"
+        | "gog_clear_cache"
+        | "gog_presence_setting_changed"
+        | "gog_achievements_clear"
+        | "gog_playtime_get" => 1,
         // `gog_library_snapshot`, `gog_list_updateable`, `gog_refresh_installed`, `gog_probe_session` and anything else: none.
         _ => 0,
     }
@@ -148,6 +161,7 @@ fn max_args(op: &str) -> usize {
 const LIBRARY_CHANGING_OPS: &[&str] = &[
     "gog_apply_mac_arch",
     "gog_change_pinned_status",
+    "gog_clear_cache",
     "gog_force_uninstall",
     "gog_import",
     "gog_install",
@@ -475,6 +489,8 @@ pub(crate) mod tests {
             "gog_change_pinned_status",
             "gog_force_uninstall",
             "gog_redist_queue_element",
+            "gog_clear_cache",
+            "gog_achievements_clear",
         ] {
             let args = [json!("123")];
             let call = prepare_call(&ctx, op, &args, || panic!("{op} takes no runner host"));
@@ -685,6 +701,45 @@ pub(crate) mod tests {
             cases.push((
                 "gog_probe_session",
                 vec![vec![json!(secret)], vec![json!({ "x": secret })]],
+            ));
+            cases.push((
+                "gog_clear_cache",
+                vec![
+                    vec![],
+                    vec![json!(1)],
+                    vec![json!({ "keepInstalled": secret })],
+                    vec![json!({}), json!(secret)],
+                ],
+            ));
+            cases.push((
+                "gog_presence_setting_changed",
+                vec![
+                    vec![],
+                    vec![json!(1)],
+                    vec![json!(secret)],
+                    vec![json!(true), json!(secret)],
+                ],
+            ));
+            cases.push((
+                "gog_achievements",
+                vec![
+                    vec![],
+                    vec![json!(1)],
+                    vec![json!("1"), json!(5)],
+                    vec![json!("1"), json!("en"), json!(secret)],
+                ],
+            ));
+            cases.push((
+                "gog_achievements_clear",
+                vec![
+                    vec![json!(1)],
+                    vec![json!({ "x": secret })],
+                    vec![json!("1"), json!(secret)],
+                ],
+            ));
+            cases.push((
+                "gog_playtime_get",
+                vec![vec![], vec![json!(1)], vec![json!("1"), json!(secret)]],
             ));
             cases
         };
@@ -961,6 +1016,91 @@ pub(crate) mod tests {
         ] {
             assert!(!LIBRARY_CHANGING_OPS.contains(&op), "{op}");
         }
+    }
+
+    /// `gog_clear_cache` reaches the crate over an installed context: the four caches are emptied, the answer is `null`, a member the
+    /// contract does not name is the crate's fixed `bad-args`, and it replies after the mirror writer went idle (it is library-changing).
+    #[test]
+    fn gog_dispatch_clear_cache_empties_the_caches_answers_null_and_refuses_an_extra_member() {
+        use gamelib_gog::stores::{cache, GogCache};
+        let home = FakeHome::new("gog-shell-clear-cache-");
+        let ctx = bare_ctx(&home);
+        for which in [
+            GogCache::ApiInfo,
+            GogCache::InstallInfo,
+            GogCache::Achievements,
+        ] {
+            cache(&ctx, which)
+                .unwrap()
+                .set("k", Json::from(json!(1)))
+                .unwrap();
+        }
+        let no_host = || panic!("gog_clear_cache takes no runner host");
+        let args = [json!({ "keepInstalled": false })];
+        assert_eq!(
+            rpc_gog_op_over(Some(&ctx), "gog_clear_cache", &args, no_host).unwrap(),
+            Value::Null
+        );
+        for which in [
+            GogCache::ApiInfo,
+            GogCache::InstallInfo,
+            GogCache::Achievements,
+        ] {
+            assert!(
+                cache(&ctx, which).unwrap().entries().is_empty(),
+                "{which:?}"
+            );
+        }
+        let secret = "SECRET-clear-cache-member-2b";
+        let err = rpc_gog_op_over(
+            Some(&ctx),
+            "gog_clear_cache",
+            &[json!({ "extra": secret })],
+            no_host,
+        )
+        .unwrap_err();
+        assert_eq!(err, "gog_clear_cache:bad-args");
+        assert!(!err.contains(secret));
+        assert!(LIBRARY_CHANGING_OPS.contains(&"gog_clear_cache"));
+    }
+
+    /// The presence, achievements and playtime channels: the optional arguments (`lang`, `appName`) may be left out or `null`, and the
+    /// shell appends the host to the three ops that take one and to no other.
+    #[test]
+    fn gog_dispatch_achievements_presence_and_playtime_take_their_optional_arguments_and_the_host()
+    {
+        let home = FakeHome::new("gog-shell-presence-ops-");
+        let ctx = bare_ctx(&home);
+        for sent in [
+            vec![json!("123")],
+            vec![json!("123"), Value::Null],
+            vec![json!("123"), json!("en-US")],
+        ] {
+            assert!(
+                generated_decode("gog_achievements", &sent).is_ok(),
+                "{sent:?}"
+            );
+            assert!(sent.len() <= max_args("gog_achievements"));
+            let call = prepare_call(&ctx, "gog_achievements", &sent, host);
+            assert_eq!(&call[..sent.len()], &sent[..]);
+            assert_eq!(call.last(), Some(&host()));
+        }
+        for sent in [vec![], vec![json!("123")], vec![Value::Null]] {
+            assert!(generated_decode("gog_achievements_clear", &sent).is_ok());
+            assert!(sent.len() <= max_args("gog_achievements_clear"));
+            // Over an installed context the crate clears one game's entry, or the whole cache, and answers `null`.
+            assert_eq!(
+                rpc_gog_op_over(Some(&ctx), "gog_achievements_clear", &sent, || {
+                    panic!("gog_achievements_clear takes no runner host")
+                })
+                .unwrap(),
+                Value::Null
+            );
+        }
+        let call = prepare_call(&ctx, "gog_presence_setting_changed", &[json!(true)], host);
+        assert_eq!(call, vec![json!(true), host()]);
+        let call = prepare_call(&ctx, "gog_playtime_get", &[json!("123")], host);
+        assert_eq!(call, vec![json!("123"), host()]);
     }
 
     /// A library-changing op replies only after its frame is out. The sidecar sink is slow (100 ms a frame), so a reply that did not

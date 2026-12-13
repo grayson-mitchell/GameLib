@@ -320,6 +320,11 @@ pub(crate) enum RustInvokeChannel {
     GogSyncSaves,
     GogRedistQueueElement,
     GogProbeSession,
+    GogClearCache,
+    GogPresenceSettingChanged,
+    GogAchievements,
+    GogAchievementsClear,
+    GogPlaytimeGet,
     ShortcutsExist,
     ShortcutsAdd,
     ShortcutsRemove,
@@ -628,6 +633,11 @@ impl RustInvokeChannel {
         RustInvokeChannel::GogSyncSaves,
         RustInvokeChannel::GogRedistQueueElement,
         RustInvokeChannel::GogProbeSession,
+        RustInvokeChannel::GogClearCache,
+        RustInvokeChannel::GogPresenceSettingChanged,
+        RustInvokeChannel::GogAchievements,
+        RustInvokeChannel::GogAchievementsClear,
+        RustInvokeChannel::GogPlaytimeGet,
         RustInvokeChannel::ShortcutsExist,
         RustInvokeChannel::ShortcutsAdd,
         RustInvokeChannel::ShortcutsRemove,
@@ -936,6 +946,11 @@ impl RustInvokeChannel {
             "gog_sync_saves" => Some(RustInvokeChannel::GogSyncSaves),
             "gog_redist_queue_element" => Some(RustInvokeChannel::GogRedistQueueElement),
             "gog_probe_session" => Some(RustInvokeChannel::GogProbeSession),
+            "gog_clear_cache" => Some(RustInvokeChannel::GogClearCache),
+            "gog_presence_setting_changed" => Some(RustInvokeChannel::GogPresenceSettingChanged),
+            "gog_achievements" => Some(RustInvokeChannel::GogAchievements),
+            "gog_achievements_clear" => Some(RustInvokeChannel::GogAchievementsClear),
+            "gog_playtime_get" => Some(RustInvokeChannel::GogPlaytimeGet),
             "shortcuts_exist" => Some(RustInvokeChannel::ShortcutsExist),
             "shortcuts_add" => Some(RustInvokeChannel::ShortcutsAdd),
             "shortcuts_remove" => Some(RustInvokeChannel::ShortcutsRemove),
@@ -1246,6 +1261,11 @@ impl RustInvokeChannel {
             RustInvokeChannel::GogSyncSaves => "gog_sync_saves",
             RustInvokeChannel::GogRedistQueueElement => "gog_redist_queue_element",
             RustInvokeChannel::GogProbeSession => "gog_probe_session",
+            RustInvokeChannel::GogClearCache => "gog_clear_cache",
+            RustInvokeChannel::GogPresenceSettingChanged => "gog_presence_setting_changed",
+            RustInvokeChannel::GogAchievements => "gog_achievements",
+            RustInvokeChannel::GogAchievementsClear => "gog_achievements_clear",
+            RustInvokeChannel::GogPlaytimeGet => "gog_playtime_get",
             RustInvokeChannel::ShortcutsExist => "shortcuts_exist",
             RustInvokeChannel::ShortcutsAdd => "shortcuts_add",
             RustInvokeChannel::ShortcutsRemove => "shortcuts_remove",
@@ -7363,6 +7383,70 @@ pub(crate) struct GogProbeSessionArgs;
 impl GogProbeSessionArgs {
     pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
         Ok(Self)
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct GogClearCacheArgs {
+    #[serde(rename = "keepInstalled")]
+    #[serde(default)]
+    pub(crate) keep_installed: Option<bool>,
+}
+
+impl GogClearCacheArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "gog_clear_cache:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "gog_clear_cache:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct GogPresenceSettingChangedArgs {
+    pub(crate) disabled: bool,
+}
+
+impl GogPresenceSettingChangedArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let disabled = serde_json::from_value(args.first().ok_or_else(|| "gog_presence_setting_changed:bad-args".to_string())?.clone()).map_err(|_| "gog_presence_setting_changed:bad-args".to_string())?;
+        Ok(Self { disabled })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct GogAchievementsArgs {
+    pub(crate) app_name: String,
+    pub(crate) lang: Option<String>,
+}
+
+impl GogAchievementsArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(args.first().ok_or_else(|| "gog_achievements:bad-args".to_string())?.clone()).map_err(|_| "gog_achievements:bad-args".to_string())?;
+        let lang = args.get(1).filter(|v| !v.is_null()).map(|v| serde_json::from_value(v.clone())).transpose().map_err(|_| "gog_achievements:bad-args".to_string())?;
+        Ok(Self { app_name, lang })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct GogAchievementsClearArgs {
+    pub(crate) app_name: Option<String>,
+}
+
+impl GogAchievementsClearArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = args.first().filter(|v| !v.is_null()).map(|v| serde_json::from_value(v.clone())).transpose().map_err(|_| "gog_achievements_clear:bad-args".to_string())?;
+        Ok(Self { app_name })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct GogPlaytimeGetArgs {
+    pub(crate) app_name: String,
+}
+
+impl GogPlaytimeGetArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(args.first().ok_or_else(|| "gog_playtime_get:bad-args".to_string())?.clone()).map_err(|_| "gog_playtime_get:bad-args".to_string())?;
+        Ok(Self { app_name })
     }
 }
 

@@ -561,7 +561,7 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // Phase 91.2 plan 09 (2026-12-10): 278 -> 279, legendary_default_save_path (the save-sync dialog's Epic default path).
     // Phase 91.2 plan 10 (2026-12-10): 279 -> 281, legendary_clear_cache and legendary_cleanup (the Epic cache clear and `legendary cleanup`).
     // Phase 92.1 plan 01 (2026-12-13): 281 -> 293, the twelve gog_* library channels.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(304)
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(309)
     expect(router).not.toContain('_ =>')
   })
 
@@ -1271,6 +1271,12 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'gog_executable',
       'gog_product_api',
       'gog_check_offline_installer',
+      // Phase 92.1 plan 02 (2026-12-13): the GOG cache clear and the presence, achievements and playtime channels. PROVEN: gog_dispatch::tests drives the clear over an installed context, the optional arguments, the host append and the fixed bad-args of each.
+      'gog_clear_cache',
+      'gog_presence_setting_changed',
+      'gog_achievements',
+      'gog_achievements_clear',
+      'gog_playtime_get',
       // Phase 92.1 plan 02 (2026-12-13): ten more GOG channels (install, update, move_install, repair, import, force_uninstall, default_save_paths, sync_saves, redist_queue_element, probe_session). PROVEN: gog_dispatch::tests drives the strict install and update objects, the save shapes, the host append and the fixed bad-args of each; the six long ones are unbounded (a download, a copy, a verify, a gogdl cloud run).
       'gog_install',
       'gog_update',

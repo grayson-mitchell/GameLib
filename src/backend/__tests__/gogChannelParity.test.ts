@@ -9,6 +9,9 @@
  * Each channel's timeout class (bounded or unbounded) is a recorded decision, compared both ways with the sidecar's
  * `UNBOUNDED_RUST_CHANNELS`, so a channel added without one fails. Static reads only, no spawn.
  *
+ * 92.1-02 brought the contract to 28 channels (the whole GOG set the 92.1 router and the download manager call); `gog_setup` and the two boot
+ * ops stay CLI-only by design (`CLI_ONLY_BY_DESIGN`).
+ *
  * An arm counts only when its right-hand side dispatches the arm's own op: the shared `gog_dispatch::rpc_gog_op("<op>", args)` whose
  * string literal equals the arm's snake name and is in `ops`. Registration alone is not wiring.
  *
@@ -170,6 +173,11 @@ const CLI_ONLY_BY_DESIGN: readonly string[] = [
  *   - sync_saves: runs gogdl against GOG's cloud.
  *   - redist_queue_element: builds one queue element in memory.
  *   - probe_session: one `gogdl auth` run, bounded by the caller with the abort id `gogdl-get-credentials` (92-15), so the generic cap holds.
+ *   - clear_cache: four store clears (no child, no network).
+ *   - presence_setting_changed: one bounded presence call (the crate bounds the request).
+ *   - achievements: one bounded HTTP read.
+ *   - achievements_clear: one store write.
+ *   - playtime_get: one bounded HTTP read.
  */
 const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
   RUST_GOG_LIBRARY_SNAPSHOT: 'bounded',
@@ -194,7 +202,12 @@ const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
   RUST_GOG_DEFAULT_SAVE_PATHS: 'bounded',
   RUST_GOG_SYNC_SAVES: 'unbounded',
   RUST_GOG_REDIST_QUEUE_ELEMENT: 'bounded',
-  RUST_GOG_PROBE_SESSION: 'bounded'
+  RUST_GOG_PROBE_SESSION: 'bounded',
+  RUST_GOG_CLEAR_CACHE: 'bounded',
+  RUST_GOG_PRESENCE_SETTING_CHANGED: 'bounded',
+  RUST_GOG_ACHIEVEMENTS: 'bounded',
+  RUST_GOG_ACHIEVEMENTS_CLEAR: 'bounded',
+  RUST_GOG_PLAYTIME_GET: 'bounded'
 }
 
 /** What the four-way comparison finds wrong, as readable lines: empty when the crate, the wire, the tuples and the arms agree. */
@@ -302,9 +315,9 @@ describe('gog channel parity (92.1-01, D-20, D-21)', () => {
     expect([...WIRE.values()]).toEqual(
       expect.arrayContaining(['gog_library_snapshot'])
     )
-    expect(WIRE.size).toBeGreaterThanOrEqual(23)
-    expect(OPS.length).toBeGreaterThanOrEqual(23)
-    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(23)
+    expect(WIRE.size).toBeGreaterThanOrEqual(28)
+    expect(OPS.length).toBeGreaterThanOrEqual(28)
+    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(28)
     expect(ARMS).toEqual(expect.arrayContaining(['gog_library_snapshot']))
     expect(sliceSources).toHaveLength(8)
     expect(() => extractSliceList('nothing here', 'ops')).toThrow(

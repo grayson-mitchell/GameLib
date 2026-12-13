@@ -260,6 +260,11 @@ import {
   RUST_GOG_SYNC_SAVES,
   RUST_GOG_REDIST_QUEUE_ELEMENT,
   RUST_GOG_PROBE_SESSION,
+  RUST_GOG_CLEAR_CACHE,
+  RUST_GOG_PRESENCE_SETTING_CHANGED,
+  RUST_GOG_ACHIEVEMENTS,
+  RUST_GOG_ACHIEVEMENTS_CLEAR,
+  RUST_GOG_PLAYTIME_GET,
   RUST_LAUNCH_SETUP_ENV_VARS,
   RUST_LAUNCH_SETUP_WINE_ENV_VARS,
   RUST_LAUNCH_SETUP_WRAPPER_ENV_VARS,
@@ -2282,7 +2287,24 @@ export const rustInvokeArgs = {
       .strict()
   ]),
   // No argument; the shell appends the runner host.
-  [RUST_GOG_PROBE_SESSION]: empty
+  [RUST_GOG_PROBE_SESSION]: empty,
+  // Phase 92.1 (STO-02, 92.1-02, D-12): the cache clear and the presence, achievements and playtime ops. The crate decodes every value
+  // strictly again and answers the fixed `<op>:bad-args`; the shell appends the runner host to the ops that take one. `keepInstalled`
+  // is the sign-outs' flag; a left-out `lang` or `appName` is `null` on the wire.
+  [RUST_GOG_CLEAR_CACHE]: z.tuple([
+    z.object({ keepInstalled: z.boolean().optional() }).strict()
+  ]),
+  [RUST_GOG_PRESENCE_SETTING_CHANGED]: z.tuple([
+    z.boolean().meta({ title: 'disabled' })
+  ]),
+  [RUST_GOG_ACHIEVEMENTS]: z.tuple([
+    z.string().meta({ title: 'appName' }),
+    z.string().nullish().meta({ title: 'lang' })
+  ]),
+  [RUST_GOG_ACHIEVEMENTS_CLEAR]: z.tuple([
+    z.string().nullish().meta({ title: 'appName' })
+  ]),
+  [RUST_GOG_PLAYTIME_GET]: z.tuple([z.string().meta({ title: 'appName' })])
 } satisfies Record<RustInvokeChannel, z.ZodTuple>
 
 /** The positional args a `rustInvoke` call for channel `C` sends (input side of the schema). */

@@ -189,7 +189,8 @@ describe('rustInvokeArgs', () => {
     // launch_options, refresh, refresh_installed, apply_mac_arch, change_pinned_status, executable, product_api, check_offline_installer).
     // Phase 92.1 plan 02 (2026-12-13): gog_uninstall, the first GOG write channel. PROVEN: gog_dispatch::tests drives the host append, the strict census and the reply after the installed-list frame. 293 -> 294.
     // Phase 92.1 plan 02 (2026-12-13): ten more GOG channels (install, update, move_install, repair, import, force_uninstall, default_save_paths, sync_saves, redist_queue_element, probe_session). PROVEN: gog_dispatch::tests drives the strict install and update objects, the save shapes, the host append and the fixed bad-args of each; the six long ones are unbounded (a download, a copy, a verify, a gogdl cloud run). 294 -> 304.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(304)
+    // Phase 92.1 plan 02 (2026-12-13): the GOG cache clear and the presence, achievements and playtime channels. PROVEN: gog_dispatch::tests drives the clear over an installed context, the optional arguments, the host append and the fixed bad-args of each. 304 -> 309.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(309)
   })
 
   it('parses the store-embed wire fixtures', () => {

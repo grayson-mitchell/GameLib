@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use gamelib_core::shutdown::ExitBudget;
 use gamelib_gog::ctx::GogCtx;
 use gamelib_gog::http::{Http, HttpFuture, Request, Response};
+use gamelib_gog::library::clear_cache::clear_cache;
 use gamelib_gog::library::refresh::{self, RefreshEnd, RefreshOptions};
 use gamelib_gog::library::LibraryEvent;
 use gamelib_gog::stores::{cache, GogCache};
@@ -196,6 +197,46 @@ async fn a_clear_from_another_thread_mid_pass_drops_the_batch_and_runs_another_p
         Some(2),
         "the redistributables and Alpha, once"
     );
+}
+
+/// 92.1-02: the Rust `gog_clear_cache` op is a clear like any other to the refresh's clear generation (the sign-out's and the Clear Cache
+/// button's both reach it over `rustInvoke`): a pass in flight when it lands drops its batch and one more pass runs from what it left.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gog_clear_cache_mid_pass_is_one_clear_the_refresh_counts() {
+    let (q, ctx, http) = setup(false);
+    let flight = refresh::begin(&ctx, &host(), &RefreshOptions::default());
+    until("the first gamesdb request", || {
+        http.arrived.load(Ordering::SeqCst) >= 1
+    })
+    .await;
+    // A clear of an empty cache changes nothing and is not counted, so each cache holds a key first (as `clear_from_another_thread` does).
+    for which in [GogCache::ApiInfo, GogCache::Library] {
+        cache(&ctx, which)
+            .expect("the cache opens")
+            .set("planted", Json::Null)
+            .expect("planted");
+    }
+    let clearing = ctx.clone();
+    std::thread::spawn(move || clear_cache(&clearing, false).expect("the clear"))
+        .join()
+        .expect("the clearing thread");
+    http.gate.add_permits(10);
+    assert_eq!(flight.await, RefreshEnd::Done);
+    assert_eq!(
+        http.galaxy_gets.load(Ordering::SeqCst),
+        2,
+        "a second pass began from the caches the op left"
+    );
+    assert_eq!(
+        logged(
+            &q,
+            "GOG caches were cleared during the library refresh, refreshing again"
+        ),
+        1,
+        "the op was counted as one clear"
+    );
+    let games = stored_games(&ctx).expect("the second pass wrote the library");
+    assert_eq!(games.as_array().map(<[Json]>::len), Some(2));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

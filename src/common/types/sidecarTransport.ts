@@ -2104,6 +2104,27 @@ export const RUST_GOG_REDIST_QUEUE_ELEMENT = 'gog_redist_queue_element' as const
  * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_probe_session` op, the sign-in probe pass's GOG arm. It takes `[]` and answers `{ credentialsPresent, verdict, epoch }`: the verdict of the one `gogdl auth` in flight, with the sign-in epoch captured before it started. Never an error: a run that could not start is `unknown`. The shell appends the runner host. The caller bounds the run with the abort id `gogdl-get-credentials`, so the channel is under the generic cap. Its caller is the 92.1 probe pass (92.1-12).
  */
 export const RUST_GOG_PROBE_SESSION = 'gog_probe_session' as const
+/**
+ * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_clear_cache` op (`clearCache(deps, 'gog', { keepInstalled })`'s GOG half, used by Clear Cache, the version-change clear and the sign-outs). It takes `[{ keepInstalled? }]` and answers `null`: `gog_api_info`, `gog_library`, `gog_install_info` and `gog_achievements` are emptied through the crate's store accessors, so the refresh's clear generation counts it; with `keepInstalled` the installed games' library entries (read before the clear) are written back. The playtime queue is untouched. No runner and no host. A cache that could not be emptied rejects with the fixed `gog_clear_cache:failed` (logged once, no path); a bad argument is `gog_clear_cache:bad-args`. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.1 router.
+ */
+export const RUST_GOG_CLEAR_CACHE = 'gog_clear_cache' as const
+/**
+ * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_presence_setting_changed` op (the `disableGOGPresence` listener). It takes `[disabled]` (a boolean) and answers `null`. The shell appends the runner host. Its caller is the 92.1 settings shim.
+ */
+export const RUST_GOG_PRESENCE_SETTING_CHANGED =
+  'gog_presence_setting_changed' as const
+/**
+ * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_achievements` op (`getAchievements(lang)`). It takes `[appName, lang?]` (`lang` may be `null` or left out) and answers GOG's list, `[]` when there is none. The shell appends the runner host. Its caller is the 92.1 router.
+ */
+export const RUST_GOG_ACHIEVEMENTS = 'gog_achievements' as const
+/**
+ * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_achievements_clear` op (`clearAchievementCache`). It takes `[appName?]` (no app clears the whole cache) and answers `null`. No runner and no host. Its caller is the 92.1 router.
+ */
+export const RUST_GOG_ACHIEVEMENTS_CLEAR = 'gog_achievements_clear' as const
+/**
+ * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_playtime_get` op (`getGOGPlaytime`). It takes `[appName]` and answers the total played (`time_sum`), or `null`. The shell appends the runner host. Its caller is the 92.1 router.
+ */
+export const RUST_GOG_PLAYTIME_GET = 'gog_playtime_get' as const
 export const RUST_ENGINE_STATE_RECORD_DECISION =
   'engine_state_record_decision' as const
 export const RUST_ENGINE_STATE_PUBLISH_OVERLAY_NOTICE =
@@ -2647,6 +2668,11 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_GOG_SYNC_SAVES,
   RUST_GOG_REDIST_QUEUE_ELEMENT,
   RUST_GOG_PROBE_SESSION,
+  RUST_GOG_CLEAR_CACHE,
+  RUST_GOG_PRESENCE_SETTING_CHANGED,
+  RUST_GOG_ACHIEVEMENTS,
+  RUST_GOG_ACHIEVEMENTS_CLEAR,
+  RUST_GOG_PLAYTIME_GET,
   RUST_SHORTCUTS_EXIST,
   RUST_SHORTCUTS_ADD,
   RUST_SHORTCUTS_REMOVE,

@@ -39,16 +39,17 @@ use crate::{achievements, decode, playtime, OpSlice, RouteFuture};
 
 pub const SLICE: OpSlice = OpSlice {
     module: "presence",
-    ops: &[],
-    cli_only_ops: &[
+    ops: &[
         "gog_achievements",
         "gog_achievements_clear",
-        "gog_playtime_drain",
         "gog_playtime_get",
+        "gog_presence_setting_changed",
+    ],
+    cli_only_ops: &[
+        "gog_playtime_drain",
         "gog_playtime_update",
         "gog_presence_delete",
         "gog_presence_set",
-        "gog_presence_setting_changed",
     ],
     runner_host_ops: &[
         "gog_achievements",
