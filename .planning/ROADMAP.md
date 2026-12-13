@@ -1833,7 +1833,7 @@ Plans:
   2. The gog TypeScript, `save_sync` and their sidecar registrations are deleted by name behind a port-complete gate test
   3. Schedules, ownership and knip follow the deletion; three-OS CI is green
 
-**Plans:** 15/18 plans executed (planned 2026-12-13; 13 waves; shares `92-CONTEXT.md`; every `## 92.1` line of `92-HANDOFF.md` is landed in a plan and closed by 92.1-18)
+**Plans:** 16/18 plans executed (planned 2026-12-13; 13 waves; shares `92-CONTEXT.md`; every `## 92.1` line of `92-HANDOFF.md` is landed in a plan and closed by 92.1-18)
 
 Plans:
 **Wave 1**
@@ -1872,7 +1872,7 @@ Plans:
 - [x] 92.1-15-PLAN.md — (W10) gate-literal reachability, the cut-over proof and the operator's dev-app check (checkpoint)
 
 **Wave 11** *(blocked on Wave 10 completion)*
-- [ ] 92.1-16-PLAN.md — (W11) the GOG TypeScript, save_sync and gogOracle deleted by name behind gogPortComplete
+- [x] 92.1-16-PLAN.md — (W11) the GOG TypeScript, save_sync and gogOracle deleted by name behind gogPortComplete
 
 **Wave 12** *(blocked on Wave 11 completion)*
 - [ ] 92.1-17-PLAN.md — (W12) schedules, 82-STATE-OWNERSHIP, DI ceilings and knip follow the deletion

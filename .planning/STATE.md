@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "92.1"
 current_phase_name: GOG cut-over and TS deletion
 status: executing
-stopped_at: Completed 92.1-15-PLAN.md
-last_updated: "2026-12-13T17:15:37.898Z"
+stopped_at: Completed 92.1-16-PLAN.md
+last_updated: "2026-12-13T20:13:34.635Z"
 last_activity: 2026-12-13
 last_activity_desc: Phase 92.1 execution started
-state_head: b66faa3c51d66d0e17e24107eb66fb75300bd26a
+state_head: 57c78eb5e454b23dcdfa738ea1f6d37d4cf91c5e
 progress:
   total_phases: 31
   completed_phases: 25
   total_plans: 612
-  completed_plans: 592
+  completed_plans: 593
   percent: 81
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 92.1 (GOG cut-over and TS deletion) — EXECUTING
-Plan: 16 of 18
+Plan: 17 of 18
 Status: Ready to execute
 Last activity: 2026-12-13 — Phase 92.1 execution started
 Progress: [███████████████████░] 334/344 plans ([████████░░] 81%)
@@ -818,6 +818,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 92.1 P13 | 3h | 3 tasks | 20 files |
 | Phase 92.1 P14 | ~90min | 3 tasks | 19 files |
 | Phase 92.1 P15 | long (suite stall) | 3 tasks | 4 files |
+| Phase 92.1 P16 | 58 min | 2 tasks | 85 files |
 
 ## Accumulated Context
 
@@ -1958,6 +1959,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 92.1]: 92.1-12: buildLaunchHooks.gog is {} after a per-method trace of RoutedHooks (the eight GOG methods route to GogHooks; persist_bottle_wine_version and wine_settings_write never used the TS gog arm); the removed bodies live on in the GOG oracle rig (buildOracleLaunchHooks) until 92.1-16 — The TS oracles record what the deployed TypeScript did and are deleted with it, so they carry the removed body instead of the production table.
 - [Phase 92.1]: 92.1-13: authGOG validates one 1 to 4096 unit string before the context check and logs the native-path line only on a completed sign-in; logoutGOG is a non-durable send on the gog slice's own FIFO worker that runs gog_logout to the end and logs one fixed line per error answer
 - [Phase 92.1]: 92.1-14: getDefaultSavePath dispatches by runner in the handler (Documents read TS-side, null on failure); clearCache GOG arm and clearAchievementCache run in Rust; the download manager derives gogPaths locally and builds the redist element over gogRedistQueueElement. Oracle suites replay the TS clears through testUtils/gogOracle/legacyClearCache.ts until 92.1-16.
+- [Phase 92.1]: 92.1-16: the surviving GOG store (gogConfigStore) lives in stores/gogConfigStore.ts as createGogConfigStores (the humbleConfigStore shape); the eight other GOG store rows moved to genStoreTable EXTRA_ROWS with storeTable.json unchanged
+- [Phase 92.1]: 92.1-16: the sidecar's update_gog_playtime funnel hook answers false (Rust RoutedHooks routes it to GogHooks); red source-text gates are handed to 92.1-17 and 92.1-18 as carry_forward blocks
 
 ### Pending Todos
 
@@ -2414,8 +2417,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-13T17:15:24.126Z
-Stopped at: Completed 92.1-15-PLAN.md
+Last session: 2026-12-13T20:13:20.921Z
+Stopped at: Completed 92.1-16-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
