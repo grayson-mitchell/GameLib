@@ -411,6 +411,57 @@ fn resend_full_sends_the_whole_picture_once() {
     assert_eq!(frames[0]["games"][0]["app_name"], "1000000001");
 }
 
+/// 92.1-15 (HANDOFF 92-01): the line the 92.2 live gate looks for after the sidecar READY line of launch 1. The text is
+/// spelled out here, not taken from `FULL_FRAME_LOG`, so renaming the constant cannot rename the line unseen.
+#[test]
+fn a_full_frame_logs_one_gog_line_per_resend_with_the_rev_and_the_count_and_nothing_else() {
+    let (q, ui) = with_ui();
+    q.ctx
+        .library()
+        .lock()
+        .library
+        .insert("1000000001".to_string(), library_entry("1000000001"));
+    let lines = |q: &Quick| -> Vec<(String, String, String)> {
+        q.recorder
+            .lines
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|l| l.text.contains("full frame sent"))
+            .map(|l| (l.prefix.clone(), l.level.clone(), l.text.clone()))
+            .collect()
+    };
+
+    // An incremental frame carries no such line.
+    set_installed(&q, vec![installed_entry("1000000001", "1.0")]);
+    overlay::refresh_installed(&q.ctx);
+    assert!(wait_idle(&q.ctx, BOUND));
+    assert_eq!(lines(&q), vec![], "only a full frame says it was sent");
+
+    resend_full(&q.ctx);
+    assert!(wait_idle(&q.ctx, BOUND));
+    let full = ui.library_frames().pop().expect("the full frame");
+    assert_eq!(full["full"], true);
+    let rev = full["rev"].as_u64().expect("the rev");
+    assert_eq!(
+        lines(&q),
+        vec![(
+            "Gog".to_string(),
+            "info".to_string(),
+            format!("gog library mirror: full frame sent rev={rev} games=1")
+        )]
+    );
+
+    // A second resend is a second line: one per full frame, the READY line of launch 1 is the first of them.
+    resend_full(&q.ctx);
+    assert!(wait_idle(&q.ctx, BOUND));
+    let seen = lines(&q);
+    assert_eq!(seen.len(), 2);
+    assert!(seen.iter().all(|(_, _, text)| text
+        .starts_with("gog library mirror: full frame sent rev=")
+        && text.ends_with(" games=1")));
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn applying_a_mac_arch_verdict_is_one_frame_for_a_loaded_title_and_none_otherwise() {
     let (q, ui) = with_ui();
