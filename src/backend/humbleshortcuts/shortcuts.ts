@@ -114,12 +114,16 @@ async function gogProductIcon(
  * metadata (or a URL play task) has none: the TS threw and wrote nothing, here the icon chain simply starts at
  * the install scan.
  */
-function gogExecutable(
+async function gogExecutable(
   deps: Pick<ShortcutResolverDeps, 'libraryManagers'>,
   appName: string
-): string | undefined {
+): Promise<string | undefined> {
   try {
-    return deps.libraryManagers.gog.getExecutable(appName)
+    // The router's `getExecutable` is async (92.1-07, Rust answers over a channel); the slot is typed as the TS manager's sync one
+    // until 92.1-16, so the `Promise.resolve` wrap lets the await satisfy `await-thenable` for both.
+    return await Promise.resolve(
+      deps.libraryManagers.gog.getExecutable(appName)
+    )
   } catch (error) {
     logWarning(
       [`Could not read the GOG executable for ${appName}:`, error],
@@ -176,7 +180,7 @@ async function shortcutInputs(
     canAddSteamShortcut
   }
   if (isGog && op === 'add' && process.platform === 'win32') {
-    gameInput.gogExecutable = gogExecutable(deps, info.app_name)
+    gameInput.gogExecutable = await gogExecutable(deps, info.app_name)
   }
   if (isGog && drawsIcon) {
     gameInput.gogProductIcon = await gogProductIcon(

@@ -727,7 +727,18 @@ pub(crate) fn rpc_engine_set_online(args: &[Value]) -> Result<Value, String> {
         return Err("engine_set_online:bad-args".to_string());
     }
     let engine = engine_ctx().ok_or_else(|| "engine_set_online:not-ready".to_string())?;
-    gamelib_engine::dispatch_sync("engine_set_online", args, engine)
+    let was_online = engine.is_online();
+    let answer = gamelib_engine::dispatch_sync("engine_set_online", args, engine)?;
+    // 92.1-10: the offline-to-online change is the GOG online legs' trigger. It starts one bounded task and returns at once.
+    if went_online(was_online, engine.is_online()) {
+        gog_dispatch::on_online_transition();
+    }
+    Ok(answer)
+}
+
+/// Whether the monitor's report changed the state from offline to online (the only change the GOG online legs wait for).
+fn went_online(was_online: bool, is_online: bool) -> bool {
+    !was_online && is_online
 }
 
 /// One `rustInvoke` arm of the bottle, ledger and selection ops (87-42): exactly one object argument, then
@@ -823,6 +834,27 @@ mod tests {
                 "{bad:?}"
             );
         }
+    }
+
+    #[test]
+    fn only_an_offline_to_online_report_is_a_transition() {
+        assert!(went_online(false, true));
+        assert!(!went_online(true, true), "a repeated online report");
+        assert!(!went_online(true, false), "going offline");
+        assert!(!went_online(false, false), "a repeated offline report");
+    }
+
+    #[test]
+    fn the_set_online_arm_calls_the_gog_online_transition_after_the_crates_op() {
+        let source = include_str!("engine_dispatch.rs");
+        let production = &source[..source.find("#[cfg(test)]\nmod tests").unwrap()];
+        let op = production
+            .find("gamelib_engine::dispatch_sync(\"engine_set_online\"")
+            .unwrap();
+        let call = production
+            .find("gog_dispatch::on_online_transition();")
+            .unwrap();
+        assert!(op < call, "the transition reads the flag the op just set");
     }
 
     #[test]

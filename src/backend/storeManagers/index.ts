@@ -1,5 +1,5 @@
 import SideloadLibraryManager from 'backend/storeManagers/sideload/library'
-import GOGLibraryManager from 'backend/storeManagers/gog/library'
+import { GogRouterLibrary } from 'backend/storeManagers/gog/router/gogRouterLibrary'
 import { LegendaryRouterLibrary } from 'backend/storeManagers/legendary/router/legendaryRouterLibrary'
 import NileLibraryManager from 'backend/storeManagers/nile/library'
 import SteamLibraryManager from 'backend/storeManagers/steam/library'
@@ -204,7 +204,11 @@ export function createStoreManagers(
   })
   Object.assign(library, {
     sideload: new SideloadLibraryManager(managerDeps),
-    gog: new GOGLibraryManager(managerDeps),
+    // 92.1 cut-over (D-21): the router serves every live reader (gogRouter.test.ts member-surface guard); 92.1-16 types the
+    // slot as GogRouterLibrary when the TS it stands in for is deleted.
+    gog: new GogRouterLibrary(
+      managerDeps
+    ) as unknown as StoreManagers['library']['gog'],
     // The router serves every live reader (legendaryRouter.test.ts member-surface guard); the TS manager is deleted (91.2-14).
     legendary: new LegendaryRouterLibrary(managerDeps),
     nile: new NileLibraryManager(managerDeps),

@@ -43,7 +43,7 @@ import {
   clearStrandedPlaytimeSyncLock,
   setGogPresenceWhenOnline,
   syncQueuedPlaytimeWhenOnline
-} from 'backend/sidecar/bootstrap'
+} from 'backend/testUtils/gogOracle/bootLegs'
 import gogPresence from 'backend/storeManagers/gog/presence'
 import { buildLaunchHooks } from 'backend/storeManagers'
 import { axiosClient, clearAchievementCache, clearCache } from 'backend/utils'

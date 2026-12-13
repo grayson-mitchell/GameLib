@@ -1,37 +1,18 @@
 /**
- * Sidecar boot-time stranded playtime-lock clear (finding A1 LEG 2, quick-260907-odi).
+ * The sidecar no longer clears a stranded GOG playtime-sync lock at boot (92.1-10, D-17; finding A1 LEG 2, quick-260907-odi,
+ * moved).
  *
- * `syncQueuedPlaytime()`'s `lock` sentinel (`gog/library.ts:169`) is stored in
- * `playtimeSyncQueue`, a file-backed `CacheStore` (`gog/stores.ts:42`) that survives
- * process restarts. `CacheStore` evaluates its lifespan/expiry only inside `get()`
- * (`cache.ts:64-88`); the guard at `library.ts:170` uses `has()` (`cache.ts:142`), a raw
- * passthrough with NO expiry check, and nothing ever calls `get('lock')` for that key -- so a
- * lock stranded by process death (SIGKILL, crash, power loss) never ages out on its own. The
- * deleted Electron `main.ts:469` cleared a stranded lock at every boot
- * (`playtimeSyncQueue.delete('lock')`); that line has no successor in the Tauri sidecar. This is
- * LEG 2 of a two-leg fix -- LEG 1 is the `try/finally` added to `syncQueuedPlaytime()` itself
- * (`gog/library.test.ts`'s "finding A1 LEG 1" describe block), which covers an in-process throw
- * but cannot cover process death, since `finally` never runs if the process is killed. Neither
- * leg alone fixes the wedge.
+ * The `lock` sentinel in the file-backed `playtimeSyncQueue` store used to be cleared by the sidecar's `playtime-lock-clear`
+ * boot step (`clearStrandedPlaytimeSyncLock`). The GOG library init is Rust's from 92.1-10, and `gamelib_gog::playtime::
+ * clear_stranded_lock` runs first inside it (`cargo test -p gamelib-gog` pins its warning line and its clean-boot silence), so the
+ * one owner of the GOG playtime queue at boot is Rust. This file proves the TypeScript leg is off: a boot leaves a seeded lock
+ * alone and logs no clear, and the bootstrap module no longer holds the helper.
  *
- * WHY A DEDICATED FILE, and not an addition to `bootstrap.test.ts`. Verified at planning time:
- * `bootstrap.test.ts` already calls `init()` at ~L138 ("reaches READY under bare node"), long
- * before any new describe block in that file would run. `clearStrandedPlaytimeSyncLock` must be
- * called from `init()` once per boot (D-08: each case boots via bootFresh() in a fresh module registry) -- placed anywhere in `bootstrap.test.ts` that guard
- * would already be consumed by that first `init()` call, so a boot-clear test placed there could
- * only ever measure a no-op. The alternative, `jest.resetModules()` + a fresh
- * `require('../bootstrap')`, was rejected too: that re-evaluates the retired `installElectronHook`, which has
- * NO idempotency guard of its own (the retired `installElectronHook.ts:44-46` rebinds `Module._load`
- * unconditionally) and would leave a nested global hook in the worker for every subsequent suite.
- * A virgin file gets a virgin module registry and a virgin guard flag for free, with zero module
- * tricks -- `migrationsWiring.test.ts` exists for exactly this reason, and this file follows its
- * shape: the real, unmocked production `backend/store_backend` (conf-backed), `axios`
- * mocked so `initOnlineMonitor()`'s `pingSites()` cannot make a live network call, and NO
- * per-suite `jest.mock('os', ...)` -- containment comes from `src/backend/jest.setupContainment.ts`'s
- * `setupFiles` registration for the whole backend project, not a local mock.
+ * WHY A DEDICATED FILE: each case boots via `bootFresh()` in a fresh module registry (D-08); `bootstrap.test.ts` calls `init()`
+ * long before any block added to it would run. NO per-suite `jest.mock('os', ...)`: containment is
+ * `src/backend/jest.setupContainment.ts`'s, for the whole backend project.
  */
 
-// ── electron / electron-store — route Jest's resolution at the REAL sidecar shims ──────────
 // ── axios — never a real network call (initOnlineMonitor()'s pingSites() runs during init()) ─
 jest.mock('axios', () => ({
   __esModule: true,
@@ -43,53 +24,22 @@ jest.mock('axios', () => ({
 }))
 
 // ── Imports (after mocks) ────────────────────────────────────────────────────
+import { readFileSync } from 'fs'
+import { join } from 'path'
+import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
 import { createTestStoreRoot } from '../../testUtils/testStoreRoot'
 import { bootFresh } from './helpers/sidecarHarness'
 import { createStoreRegistry } from 'backend/stores/storeRegistry'
 
-type FreshQueue = ReturnType<
-  typeof import('../../storeManagers/gog/stores').createGogStores
->['playtimeSyncQueue']
-
-/**
- * Boots once into a fresh registry (which initialises the logger and clears any lock), then
- * hands back that registry's queue, logger and clear function for the direct-call arms.
- */
-function bootedWorld() {
-  const root = createTestStoreRoot()
-  bootFresh({ services: { storeRoot: root } })
-  /* eslint-disable @typescript-eslint/no-require-imports */
-  const playtimeSyncQueue =
-    require('../../storeManagers/gog/stores').createGogStores({
-      registry: createStoreRegistry(),
-      root
-    }).playtimeSyncQueue as FreshQueue
-  const loggerModule = require('../../logger') as typeof import('../../logger')
-  const { clearStrandedPlaytimeSyncLock: clearWithDeps } =
-    require('../bootstrap') as {
-      clearStrandedPlaytimeSyncLock: (deps: {
-        playtimeSyncQueue: FreshQueue
-      }) => void
-    }
-  // The helper takes its queue as a dep (66.1-04); pass the same singleton the suite asserts on.
-  const clearStrandedPlaytimeSyncLock = () =>
-    clearWithDeps({ playtimeSyncQueue })
-  /* eslint-enable @typescript-eslint/no-require-imports */
-  return { playtimeSyncQueue, loggerModule, clearStrandedPlaytimeSyncLock }
-}
-
-const EXPECTED_LOG_MESSAGE =
+const STRANDED_LOG_MESSAGE =
   '[bootstrap] Cleared a stranded GOG playtime sync lock left by an interrupted sync'
 
-describe('finding A1 LEG 2 -- sidecar boot clears a stranded GOG playtime sync lock', () => {
-  // WIRING PROOF, deliberately the FIRST test in this file that calls `init()`: this is the
-  // test that proves `clearStrandedPlaytimeSyncLock` is actually CALLED from `init()`, not
-  // merely present as an exported, uncalled function. RED today: `init()` has no such call at
-  // all, so the seeded lock survives and nothing is logged.
-  it('wiring proof: one boot clears a stranded lock and logs it', () => {
-    // Everything is read from the FRESH registry bootFresh() boots into: the top-level
-    // imports above belong to the registry that was reset away.
-    let freshQueue!: FreshQueue
+describe('92.1-10 -- the sidecar boot no longer touches the GOG playtime sync lock (Rust clears it)', () => {
+  it('a boot leaves a seeded lock alone and logs no clear', () => {
+    let freshQueue!: {
+      has: (key: string) => boolean
+      set: (key: string, value: unknown[]) => void
+    }
     let logWarningSpy!: jest.SpyInstance
     const root = createTestStoreRoot()
     bootFresh({
@@ -107,47 +57,26 @@ describe('finding A1 LEG 2 -- sidecar boot clears a stranded GOG playtime sync l
       }
     })
 
-    expect(freshQueue.has('lock')).toBe(false)
+    // The TS boot step is gone: the lock is Rust's to clear, so it is still there after the TS boot.
+    expect(freshQueue.has('lock')).toBe(true)
     expect(
       logWarningSpy.mock.calls.some(
-        ([message]) => message === EXPECTED_LOG_MESSAGE
+        ([message]) => message === STRANDED_LOG_MESSAGE
       )
-    ).toBe(true)
-
+    ).toBe(false)
     logWarningSpy.mockRestore()
   })
 
-  describe('clearStrandedPlaytimeSyncLock() -- the two arms, called directly', () => {
-    it('stranded arm: a seeded lock is cleared, and the exact message is logged once', () => {
-      const { playtimeSyncQueue, loggerModule, clearStrandedPlaytimeSyncLock } =
-        bootedWorld()
-      playtimeSyncQueue.set('lock', [])
-      expect(playtimeSyncQueue.has('lock')).toBe(true)
-      const logWarningSpy = jest.spyOn(loggerModule, 'logWarning')
-
-      clearStrandedPlaytimeSyncLock()
-
-      expect(playtimeSyncQueue.has('lock')).toBe(false)
-      const matchingCalls = logWarningSpy.mock.calls.filter(
-        ([message]) => message === EXPECTED_LOG_MESSAGE
-      )
-      expect(matchingCalls).toHaveLength(1)
-
-      logWarningSpy.mockRestore()
-    })
-
-    it('clean arm: no lock seeded -- the store is untouched and nothing is logged', () => {
-      const { playtimeSyncQueue, loggerModule, clearStrandedPlaytimeSyncLock } =
-        bootedWorld()
-      expect(playtimeSyncQueue.has('lock')).toBe(false)
-      const logWarningSpy = jest.spyOn(loggerModule, 'logWarning')
-
-      clearStrandedPlaytimeSyncLock()
-
-      expect(playtimeSyncQueue.has('lock')).toBe(false)
-      expect(logWarningSpy).not.toHaveBeenCalled()
-
-      logWarningSpy.mockRestore()
-    })
+  it('the bootstrap module no longer holds the clear, its boot step or the GOG queue store', () => {
+    bootFresh()
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const bootstrap = require('../bootstrap') as Record<string, unknown>
+    expect(bootstrap.clearStrandedPlaytimeSyncLock).toBeUndefined()
+    const source = stripSourceComments(
+      readFileSync(join(__dirname, '..', 'bootstrap.ts'), 'utf8')
+    )
+    expect(source).not.toMatch(/clearStrandedPlaytimeSyncLock/)
+    expect(source).not.toMatch(/'playtime-lock-clear'/)
+    expect(source).not.toMatch(/playtimeSyncQueue/)
   })
 })

@@ -156,6 +156,8 @@ const HUMBLE_SIGN_IN_CALLERS: readonly string[] = [
 const SHORTCUT_RESOLVER_CALLERS: readonly string[] = [
   'src/backend/sidecar/shortcutsResolvers.ts',
   'src/backend/storeManagers/gog/games.ts',
+  // 92.1-10: the GOG router (constructed from here on) adds and removes shortcuts on install and uninstall (deleted with 92.2).
+  'src/backend/storeManagers/gog/router/gogRouterGame.ts',
   // 91.2-11: the Epic router's addShortcuts/removeShortcuts and uninstall post-steps (91.2-14 deleted legendary/games.ts).
   'src/backend/storeManagers/legendary/router/legendaryRouterGame.ts',
   'src/backend/storeManagers/nile/games.ts',

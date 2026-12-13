@@ -25,10 +25,14 @@
 //! started is the library's shared single flight, so it ends with the shutdown token, not with the boot bound: a caller that
 //! joined it is still answered when the boot task is cut.
 //!
-//! **Accepted window until 92.1-10.** The TS GOG library init still runs at sidecar boot beside this one, so a boot may
-//! refresh the GOG library twice (the 91.1-15 precedent); both write through the one `StoreHost`, which serializes them. The
-//! engine starts offline, so this init's online legs (the manifest restore, the redist check, the user reconcile) are owed to
-//! the online transition 92.1-10 wires; until then they run once, in TS.
+//! **The online legs and the boot calls (92.1-10, D-17, D-21).** The sidecar no longer constructs the GOG TypeScript manager, so
+//! this boot is the only GOG init. The init runs its online legs itself when the engine is online and answers them owed when it is
+//! not (the engine starts offline until the sidecar's monitor reports); an owed set is kept in the [`OnlineGate`]. After the init
+//! the task calls `playtime::drain_when_online` (the TS Block G) and, if the engine came online meanwhile, the transition. The
+//! sidecar's `engine_set_online` arm calls [`on_online_transition`] on each false-to-true change: one bounded task (a `gog-online`
+//! registrant, [`BOOT_INIT_TIMEOUT`]) runs `boot::when_online` when it is owed and `presence::on_online`, which pays the owed presence
+//! set and the owed playtime drain, each once. A second transition while one runs starts nothing. The boot's `redistQueue` element
+//! and its 32-bit verdicts are 92.1-11's hand-offs; this file drops them until then.
 //!
 //! What the shell supplies and the crate never reads: the platform (`cfg!(target_os)`), the app folder, user-data folder and
 //! tools path (the launch context's engine paths, which are the ones `appPaths.ts` derives) and, per call, the runner host
@@ -45,6 +49,7 @@ use gamelib_engine::config as engine_config;
 use gamelib_gog::boot::{self, MacArchProbe, MacArchVerdict};
 use gamelib_gog::ctx::{GogCtx, GogPaths, Platform};
 use gamelib_gog::runner::SeamFuture;
+use gamelib_gog::{playtime, presence};
 use gamelib_launch::ctx::LaunchCtx;
 use gamelib_log::{Level, Prefix};
 use serde_json::json;
@@ -170,13 +175,176 @@ impl MacArchProbe for GogShellMacArchProbe {
     }
 }
 
+/// The registrant an online-transition task holds while it runs.
+const ONLINE_REGISTRANT: &str = "gog-online";
+
+/// What the boot's init left owing the online transition: the three online legs (the manifests restore, the redist check and the
+/// user reconcile).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Legs {
+    /// The init has not ended: it reads the engine's online flag itself and runs the legs if it is set.
+    Pending,
+    /// The init found the engine offline (or was cut): the next online transition runs them.
+    Owed,
+    /// Run, in the init or at a transition.
+    Done,
+}
+
+#[derive(Debug)]
+struct GateState {
+    legs: Legs,
+    running: bool,
+}
+
+/// The shell's one record of the boot's owed online legs and of whether a transition task is running. Held beside [`GOG_CTX`]; a unit
+/// test builds its own.
+#[derive(Debug)]
+pub(crate) struct OnlineGate {
+    state: Mutex<GateState>,
+}
+
+impl OnlineGate {
+    const fn new() -> OnlineGate {
+        OnlineGate {
+            state: Mutex::new(GateState {
+                legs: Legs::Pending,
+                running: false,
+            }),
+        }
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, GateState> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The boot's init ended: what it left owing.
+    fn record_boot(&self, legs: Legs) {
+        self.lock().legs = legs;
+    }
+
+    /// Claims the one running slot: `false` when a transition task already runs (a second transition starts nothing).
+    fn begin(&self) -> bool {
+        let mut state = self.lock();
+        !std::mem::replace(&mut state.running, true)
+    }
+
+    fn finish(&self) {
+        self.lock().running = false;
+    }
+
+    /// Takes the owed online legs (`true` once: they are then done).
+    fn take_owed_legs(&self) -> bool {
+        let mut state = self.lock();
+        let owed = state.legs == Legs::Owed;
+        if owed {
+            state.legs = Legs::Done;
+        }
+        owed
+    }
+
+    /// Gives the legs back: the task that took them was cut by its bound before they finished.
+    fn owe_legs_again(&self) {
+        self.lock().legs = Legs::Owed;
+    }
+}
+
+/// The one gate.
+static ONLINE_GATE: OnlineGate = OnlineGate::new();
+
+/// Frees the gate's running slot when a transition task ends, whichever way (a panic included).
+struct RunningSlot(&'static OnlineGate);
+
+impl Drop for RunningSlot {
+    fn drop(&mut self) {
+        self.0.finish();
+    }
+}
+
+/// Runs `work` under the token and `bound`: an exit that begins, or the bound passing, drops it (and kills a child it holds).
+async fn within<F: std::future::Future>(
+    token: &gamelib_launch::CancellationToken,
+    bound: Duration,
+    work: F,
+) -> bool {
+    tokio::select! {
+        biased;
+        _ = token.cancelled() => false,
+        done = tokio::time::timeout(bound, work) => done.is_ok(),
+    }
+}
+
+/// One online transition: the owed legs, then the presence set and playtime drain the boot owed ([`presence::on_online`]). Bounded by
+/// `bound` and the token; a cut leaves a leg run it had taken owed again (the restore is idempotent).
+async fn online_transition(
+    ctx: Arc<GogCtx>,
+    shutdown: gamelib_core::shutdown::Shutdown,
+    host: gamelib_launch::runner::call_runner::RunnerHost,
+    gate: &'static OnlineGate,
+    bound: Duration,
+    slot: RunningSlot,
+) {
+    let _slot = slot;
+    let _registrant = shutdown.register(ONLINE_REGISTRANT);
+    let owed = gate.take_owed_legs();
+    let finished = within(&shutdown.token(), bound, async {
+        if owed {
+            // The `redistQueue` it answers is 92.1-11's hand-off.
+            drop(boot::when_online(&ctx, &host).await);
+        }
+        presence::on_online(&ctx, &host).await;
+    })
+    .await;
+    if owed && !finished && !shutdown.token().is_cancelled() {
+        gate.owe_legs_again();
+    }
+}
+
+/// Starts one [`online_transition`] on the shell's runtime and returns at once, or starts nothing when one is running.
+fn start_online_transition(
+    ctx: Arc<GogCtx>,
+    shutdown: gamelib_core::shutdown::Shutdown,
+    host: gamelib_launch::runner::call_runner::RunnerHost,
+    gate: &'static OnlineGate,
+    bound: Duration,
+) -> Option<tauri::async_runtime::JoinHandle<()>> {
+    if !gate.begin() {
+        return None;
+    }
+    Some(tauri::async_runtime::spawn(online_transition(
+        ctx,
+        shutdown,
+        host,
+        gate,
+        bound,
+        RunningSlot(gate),
+    )))
+}
+
+/// The sidecar's online monitor went from offline to online (the `engine_set_online` arm calls this): runs what the boot owed. Before
+/// [`install`] there is nothing to run.
+pub(crate) fn on_online_transition() {
+    let Some(ctx) = gog_ctx() else {
+        return;
+    };
+    let host = serde_json::from_value(launch_dispatch::runner_host()).unwrap_or_default();
+    drop(start_online_transition(
+        Arc::clone(ctx),
+        gamelib_core::shutdown::global().clone(),
+        host,
+        &ONLINE_GATE,
+        BOOT_INIT_TIMEOUT,
+    ));
+}
+
 /// The boot work with its seams given: `probe` is the Mac arch probe (none off a Mac, where there is no native build to
-/// measure), `sweep_delay` is the wait before the sweep and `bound` is what each of the two steps may take. [`boot`] is this
+/// measure), `sweep_delay` is the wait before the sweep and `bound` is what each step may take. [`boot`] is this
 /// over the production values.
 ///
-/// The init runs with no probe (the crate's init would sweep at once). After it, the wait is token-aware: an exit that begins
-/// during it skips the sweep. The sweep runs under [`BOOT_INIT_TIMEOUT`] and the token; a timed-out or cut sweep drops its
-/// future, which kills the probe's child in flight.
+/// The init runs with no probe (the crate's init would sweep at once). It leaves its online legs done or owed to `gate`; then the
+/// task runs the queued playtime drain (or owes it to the transition) under the same bound, and starts a transition itself when the
+/// engine is online by then (a flip that landed while the init was still reading the flag would otherwise find nothing recorded).
+/// After that the wait is token-aware: an exit that begins during it skips the sweep. The sweep runs under [`BOOT_INIT_TIMEOUT`] and
+/// the token; a timed-out or cut sweep drops its future, which kills the probe's child in flight.
 async fn boot_with(
     ctx: Arc<GogCtx>,
     shutdown: gamelib_core::shutdown::Shutdown,
@@ -184,16 +352,37 @@ async fn boot_with(
     probe: Option<Arc<dyn MacArchProbe>>,
     sweep_delay: Duration,
     bound: Duration,
+    gate: &'static OnlineGate,
 ) {
     let _registrant = shutdown.register(BOOT_REGISTRANT);
     let token = shutdown.token();
-    if !boot::init_bounded(&ctx, &host, None, bound).await {
-        // The init did not complete: the bound passed or the exit began. The library the refresh wrote is whole (a refresh
-        // writes both caches once, at the end of a pass), and the rest waits for the next boot.
-        shell_eprintln!(
-            "[shell] gog: the boot library init did not finish in {}s; the rest waits for the next boot",
-            bound.as_secs()
-        );
+    let outcome = boot::run_bounded(&ctx, &host, None, bound).await;
+    match &outcome {
+        Some(done) => gate.record_boot(if done.legs.is_some() {
+            Legs::Done
+        } else {
+            Legs::Owed
+        }),
+        None => {
+            // The init did not complete: the bound passed or the exit began. The library the refresh wrote is whole (a refresh
+            // writes both caches once, at the end of a pass), and the rest waits for the next boot.
+            gate.record_boot(Legs::Owed);
+            shell_eprintln!(
+                "[shell] gog: the boot library init did not finish in {}s; the rest waits for the next boot",
+                bound.as_secs()
+            );
+        }
+    }
+    // TS Block G (92.1-10): the queued playtime drain, after the init cleared a stranded lock.
+    within(&token, bound, playtime::drain_when_online(&ctx, &host)).await;
+    if ctx.launch.engine.is_online() {
+        drop(start_online_transition(
+            Arc::clone(&ctx),
+            shutdown.clone(),
+            host.clone(),
+            gate,
+            bound,
+        ));
     }
     let Some(probe) = probe else {
         return;
@@ -227,7 +416,16 @@ fn production_probe(platform: Platform) -> Option<Arc<dyn MacArchProbe>> {
 async fn boot(ctx: Arc<GogCtx>, shutdown: gamelib_core::shutdown::Shutdown) {
     let host = serde_json::from_value(launch_dispatch::runner_host()).unwrap_or_default();
     let probe = production_probe(ctx.platform);
-    boot_with(ctx, shutdown, host, probe, SWEEP_DELAY, BOOT_INIT_TIMEOUT).await;
+    boot_with(
+        ctx,
+        shutdown,
+        host,
+        probe,
+        SWEEP_DELAY,
+        BOOT_INIT_TIMEOUT,
+        &ONLINE_GATE,
+    )
+    .await;
 }
 
 /// Starts [`boot`] on the shell's async runtime and returns at once. The handle ends when the work does.
@@ -445,10 +643,12 @@ pub(crate) mod tests {
     };
 
     /// The ops whose app channel is native (the `gog` slice, `gog_native.rs`): they are in the crate's `ops`, and no `rustInvoke` arm
-    /// reaches them. 92.1-04 names these four; 92.1-09 and 92.1-13 add theirs.
+    /// reaches them. 92.1-04 names the first four; 92.1-09 adds the two Cyberpunk REDmod channels (`gog_native.rs`); 92.1-13 adds its.
     const NATIVE_ONLY_OPS: &[&str] = &[
         "gog_branch_password_get",
         "gog_branch_password_set",
+        "gog_cyberpunk_mods",
+        "gog_set_cyberpunk_mod_config",
         "gog_linux_installer_languages",
         "gog_version",
     ];
@@ -1709,6 +1909,7 @@ pub(crate) mod tests {
             None,
             Duration::ZERO,
             Duration::from_millis(300),
+            leaked_gate(),
         ));
         assert!(
             http.arrived.load(Ordering::SeqCst) >= 1,
@@ -1804,6 +2005,7 @@ pub(crate) mod tests {
             Some(probe.clone() as Arc<dyn MacArchProbe>),
             delay,
             BOOT_INIT_TIMEOUT,
+            leaked_gate(),
         ));
         let asked = probe.asked.lock().unwrap();
         assert_eq!(asked.len(), 1, "one installed native build, one probe");
@@ -1852,6 +2054,7 @@ pub(crate) mod tests {
             Some(Arc::new(NeverAsked) as Arc<dyn MacArchProbe>),
             Duration::from_secs(60),
             BOOT_INIT_TIMEOUT,
+            leaked_gate(),
         ));
         // The init has run once the online leg asked for the credentials; the task is then in its wait.
         tauri::async_runtime::block_on(async {
@@ -1919,10 +2122,250 @@ pub(crate) mod tests {
     fn gog_dispatch_install_starts_one_bounded_boot_task_with_fixed_lines() {
         let source = production_source();
         assert!(source.contains("drop(start_boot(ctx, gamelib_core::shutdown::global().clone()));"));
-        assert!(source.contains("boot::init_bounded(&ctx, &host, None, bound)"));
+        assert!(source.contains("boot::run_bounded(&ctx, &host, None, bound)"));
         assert!(source.contains("\"[shell] gog: the boot library init did not finish in {}s;"));
         assert!(source.contains("ProcRunner::helper(\"gog-mac-arch\")"));
         assert!(source.contains("\"gog-boot-task\""));
+    }
+
+    impl OnlineGate {
+        /// What the boot left owing.
+        fn legs(&self) -> Legs {
+            self.lock().legs
+        }
+
+        /// Whether a transition task holds the running slot.
+        fn running(&self) -> bool {
+            self.lock().running
+        }
+    }
+
+    /// A gate no other test shares (`boot_with` and the transition take a `'static` one).
+    fn leaked_gate() -> &'static OnlineGate {
+        Box::leak(Box::new(OnlineGate::new()))
+    }
+
+    /// Waits until the gate's transition task has ended.
+    async fn idle(gate: &'static OnlineGate) {
+        until("the transition task to end", || !gate.running()).await;
+    }
+
+    fn mac_installed(ctx_records: &str) -> Vec<Value> {
+        vec![installed_record(
+            ctx_records,
+            &std::env::temp_dir().to_string_lossy(),
+        )]
+    }
+
+    #[test]
+    fn gog_dispatch_the_gate_hands_out_one_running_slot_and_the_owed_legs_once() {
+        let gate = leaked_gate();
+        assert_eq!(gate.legs(), Legs::Pending);
+        assert!(
+            !gate.take_owed_legs(),
+            "nothing is owed before the init ends"
+        );
+        gate.record_boot(Legs::Owed);
+        assert!(gate.begin());
+        assert!(
+            !gate.begin(),
+            "a second transition starts nothing while one runs"
+        );
+        gate.finish();
+        assert!(gate.begin(), "the slot is free once the task ended");
+        gate.finish();
+        assert!(gate.take_owed_legs());
+        assert!(!gate.take_owed_legs(), "the legs are paid once");
+        assert_eq!(gate.legs(), Legs::Done);
+        gate.owe_legs_again();
+        assert!(gate.take_owed_legs());
+    }
+
+    /// An init that found the engine offline owes its online legs; the first transition runs them (the credentials run is the
+    /// first leg's mark), the second runs none, and a boot that ran them itself leaves nothing owed.
+    #[test]
+    fn gog_dispatch_an_offline_boot_owes_its_legs_and_the_transition_runs_them_once() {
+        let home = FakeHome::new("gog-shell-online-owed-");
+        let (ctx, runner) = boot_ctx(
+            &home,
+            None,
+            Platform::Linux,
+            BootHttp::new(false),
+            mac_installed("2000000001"),
+            true,
+        );
+        ctx.launch.engine.set_online(false);
+        let gate = leaked_gate();
+        tauri::async_runtime::block_on(boot_with(
+            Arc::clone(&ctx),
+            ctx.shutdown().clone(),
+            RunnerHost::default(),
+            None,
+            Duration::ZERO,
+            BOOT_INIT_TIMEOUT,
+            gate,
+        ));
+        assert_eq!(gate.legs(), Legs::Owed, "an offline init owes its legs");
+        assert!(!gate.running(), "an offline boot starts no transition");
+        let before = runner.runs.load(Ordering::SeqCst);
+
+        ctx.launch.engine.set_online(true);
+        let first = start_online_transition(
+            Arc::clone(&ctx),
+            ctx.shutdown().clone(),
+            RunnerHost::default(),
+            gate,
+            BOOT_INIT_TIMEOUT,
+        )
+        .expect("the first transition starts");
+        tauri::async_runtime::block_on(first).expect("the transition task ended");
+        let after_first = runner.runs.load(Ordering::SeqCst);
+        assert!(after_first > before, "the owed legs did not run");
+        assert_eq!(gate.legs(), Legs::Done);
+
+        let second = start_online_transition(
+            Arc::clone(&ctx),
+            ctx.shutdown().clone(),
+            RunnerHost::default(),
+            gate,
+            BOOT_INIT_TIMEOUT,
+        )
+        .expect("the second transition starts once the first ended");
+        tauri::async_runtime::block_on(second).expect("the transition task ended");
+        assert_eq!(
+            runner.runs.load(Ordering::SeqCst),
+            after_first,
+            "the legs ran twice"
+        );
+        assert_eq!(
+            ctx.shutdown().drain(Duration::from_secs(1)),
+            Vec::<&'static str>::new()
+        );
+    }
+
+    #[test]
+    fn gog_dispatch_an_online_boot_runs_its_legs_and_the_transition_runs_none() {
+        let home = FakeHome::new("gog-shell-online-done-");
+        let (ctx, runner) = boot_ctx(
+            &home,
+            None,
+            Platform::Linux,
+            BootHttp::new(false),
+            mac_installed("2000000001"),
+            true,
+        );
+        let gate = leaked_gate();
+        tauri::async_runtime::block_on(async {
+            boot_with(
+                Arc::clone(&ctx),
+                ctx.shutdown().clone(),
+                RunnerHost::default(),
+                None,
+                Duration::ZERO,
+                BOOT_INIT_TIMEOUT,
+                gate,
+            )
+            .await;
+            idle(gate).await;
+        });
+        assert_eq!(gate.legs(), Legs::Done, "an online init ran its legs");
+        let before = runner.runs.load(Ordering::SeqCst);
+        assert!(before >= 1, "the online legs never asked for credentials");
+        let task = start_online_transition(
+            Arc::clone(&ctx),
+            ctx.shutdown().clone(),
+            RunnerHost::default(),
+            gate,
+            BOOT_INIT_TIMEOUT,
+        )
+        .expect("the transition starts");
+        tauri::async_runtime::block_on(task).expect("the transition task ended");
+        assert_eq!(
+            runner.runs.load(Ordering::SeqCst),
+            before,
+            "the legs ran again"
+        );
+    }
+
+    /// A second transition while one runs starts nothing, and the slot frees when the task ends.
+    #[test]
+    fn gog_dispatch_a_second_transition_while_one_runs_starts_nothing() {
+        let home = FakeHome::new("gog-shell-online-second-");
+        let ctx = bare_ctx(&home);
+        let gate = leaked_gate();
+        assert!(gate.begin());
+        assert!(start_online_transition(
+            Arc::clone(&ctx),
+            ctx.shutdown().clone(),
+            RunnerHost::default(),
+            gate,
+            BOOT_INIT_TIMEOUT,
+        )
+        .is_none());
+        gate.finish();
+        let task = start_online_transition(
+            Arc::clone(&ctx),
+            ctx.shutdown().clone(),
+            RunnerHost::default(),
+            gate,
+            BOOT_INIT_TIMEOUT,
+        )
+        .expect("a free slot starts a task");
+        tauri::async_runtime::block_on(task).expect("the transition task ended");
+        assert!(!gate.running(), "the slot was not freed");
+    }
+
+    /// The transition is bounded: owed legs over a network that never answers end at the bound, the registrant is released and the
+    /// legs are owed again for the next transition.
+    #[test]
+    fn gog_dispatch_a_transition_over_a_stalled_network_ends_at_its_bound_and_owes_the_legs_again()
+    {
+        let home = FakeHome::new("gog-shell-online-bound-");
+        let (ctx, _runner) = boot_ctx(
+            &home,
+            None,
+            Platform::Linux,
+            BootHttp::new(true),
+            mac_installed("2000000001"),
+            true,
+        );
+        ctx.launch.engine.set_online(false);
+        let gate = leaked_gate();
+        gate.record_boot(Legs::Owed);
+        ctx.launch.engine.set_online(true);
+        let started = Instant::now();
+        let task = start_online_transition(
+            Arc::clone(&ctx),
+            ctx.shutdown().clone(),
+            RunnerHost::default(),
+            gate,
+            Duration::from_millis(300),
+        )
+        .expect("the transition starts");
+        tauri::async_runtime::block_on(task).expect("the transition task ended");
+        assert!(started.elapsed() >= Duration::from_millis(300));
+        assert!(
+            started.elapsed() < Duration::from_secs(10),
+            "the bound did not cut the legs"
+        );
+        assert_eq!(gate.legs(), Legs::Owed, "a cut leg run is owed again");
+        assert_eq!(
+            ctx.shutdown().drain(Duration::from_secs(1)),
+            Vec::<&'static str>::new()
+        );
+    }
+
+    /// The boot and the transition are wired as the plan names them: the drain after the init, the settle when online, one
+    /// `gog-online` registrant and the bound.
+    #[test]
+    fn gog_dispatch_the_boot_drains_and_the_transition_is_one_bounded_gog_online_task() {
+        let source = production_source();
+        assert!(source.contains("playtime::drain_when_online(&ctx, &host)"));
+        assert!(source.contains("const ONLINE_REGISTRANT: &str = \"gog-online\";"));
+        assert!(source.contains("boot::when_online(&ctx, &host)"));
+        assert!(source.contains("presence::on_online(&ctx, &host)"));
+        assert!(source.contains("pub(crate) fn on_online_transition()"));
+        assert!(source.contains("        BOOT_INIT_TIMEOUT,\n    ))"));
     }
 
     /// The production half of this file (the test module cut off).

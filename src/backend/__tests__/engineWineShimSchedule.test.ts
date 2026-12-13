@@ -119,6 +119,8 @@ const ENGINE_TWIN_IMPORTERS: readonly string[] = [
   'src/backend/sidecar/installFlowRegistration.ts',
   'src/backend/sidecar/settingsFlowRegistration.ts',
   'src/backend/storeManagers/gog/games.ts',
+  // 92.1-10: the GOG router's stop() (constructed from here on; deleted with 92.2).
+  'src/backend/storeManagers/gog/router/gogRouterGame.ts',
   // 91.2-11: the Epic router's stop().
   'src/backend/storeManagers/legendary/router/legendaryRouterGame.ts',
   'src/backend/storeManagers/nile/games.ts',
@@ -341,6 +343,8 @@ const RUNNER_SHIM_IMPORTERS: readonly string[] = [
   'src/backend/sidecar/handlers.ts',
   'src/backend/spawnAsync.ts',
   'src/backend/storeManagers/gog/games.ts',
+  // 92.1-10: the GOG router's stop() (`trackedKill`; constructed from here on, deleted with 92.2).
+  'src/backend/storeManagers/gog/router/gogRouterGame.ts',
   // 91.2-11: the Epic router's stop() (`trackedKill`).
   'src/backend/storeManagers/legendary/router/legendaryRouterGame.ts',
   'src/backend/storeManagers/nile/games.ts',

@@ -20,6 +20,7 @@ import type { GameInfo, Runner } from 'common/types'
 import type { Game } from 'common/types/game_manager'
 import { createStoreManagers } from '..'
 import GOGLibraryManager from '../gog/library'
+import { GogRouterLibrary } from '../gog/router/gogRouterLibrary'
 import { LegendaryRouterLibrary } from '../legendary/router/legendaryRouterLibrary'
 import NileLibraryManager from '../nile/library'
 import SideloadLibraryManager from '../sideload/library'
@@ -96,6 +97,12 @@ describe('createStoreManagers: late-bound map (RESEARCH Pattern B)', () => {
     expect(built.library.legendary).toBeInstanceOf(LegendaryRouterLibrary)
   })
 
+  it('library.gog is the Rust-backed router, not the TS manager (92.1-10)', () => {
+    const built: Built = build()
+    expect(built.library.gog).toBeInstanceOf(GogRouterLibrary)
+    expect(built.library.gog).not.toBeInstanceOf(GOGLibraryManager)
+  })
+
   it('managers reach the launcher that was built beside them', () => {
     const built = build()
     expect(depsOf(built.library.gog).launcher).toBe(built.launcher)
@@ -113,6 +120,7 @@ describe('createStoreManagers: late-bound map (RESEARCH Pattern B)', () => {
     const deps = createTestManagerDeps({ libraryManagers: throwing })
     expect(() => new SideloadLibraryManager(deps)).not.toThrow()
     expect(() => new GOGLibraryManager(deps)).not.toThrow()
+    expect(() => new GogRouterLibrary(deps)).not.toThrow()
     expect(() => new LegendaryRouterLibrary(deps)).not.toThrow()
     expect(() => new NileLibraryManager(deps)).not.toThrow()
     expect(() => new SteamLibraryManager(deps)).not.toThrow()
