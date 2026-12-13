@@ -4183,6 +4183,36 @@ mod tests {
         gamelib_steambridge::session::reset_for_test();
     }
 
+    /// CR-01 (97-12): the TypeScript stock shape with the stored global `winePrefix` (the factory shared prefix
+    /// `config.getSettings()` carries) crosses the wire on the CrossOver arm and passes the D-11 prefix check (the prefix is
+    /// inert there; the answer is the inert wine port's `started: false`). The same payload on a prefix-reading wine (type
+    /// `wine`) is still `bad-args`: its prefix is not the game's own bottle folder.
+    #[test]
+    fn steambridge_launch_accepts_the_stock_crossover_shape_with_a_stored_global_wine_prefix() {
+        let _turn = turn();
+        gamelib_steambridge::session::reset_for_test();
+        let home = fictional_home();
+        gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(home.as_path(), json!({}))));
+        let shutdown = gamelib_core::shutdown::Shutdown::new();
+        gamelib_steambridge::session::install_for_test(Arc::new(
+            SessionCtx::new(shutdown.clone()).with_user_home(home.clone()),
+        ));
+        let global_prefix = home.join("Games/GameLib/Prefixes/shared");
+        let mut payload = launch_payload();
+        payload["settings"]["winePrefix"] = json!(global_prefix.to_string_lossy());
+        assert_eq!(
+            rpc_steambridge_launch(&[payload.clone()]),
+            Ok(json!({ "started": false, "generation": 1 }))
+        );
+        payload["settings"]["wineVersion"]["type"] = json!("wine");
+        assert_eq!(
+            rpc_steambridge_launch(&[payload]),
+            Err("steambridge_launch:bad-args".to_string())
+        );
+        shutdown.token().cancel();
+        gamelib_steambridge::session::reset_for_test();
+    }
+
     /// 96.2-11: `steambridge_session_stop` over the wire from the shell's handler: it refuses a malformed payload, waits for
     /// the boot, and answers `{ stopped: false }` for an app with nothing running.
     #[test]

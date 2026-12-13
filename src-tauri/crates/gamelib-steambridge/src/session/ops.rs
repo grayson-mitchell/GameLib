@@ -540,6 +540,32 @@ mod tests {
         reset_for_test();
     }
 
+    /// CR-01 (97-12): the TypeScript stock shape on the CrossOver arm carries the stored global `winePrefix` (the factory
+    /// shared prefix `config.getSettings()` records); no wine reads it there (CX_BOTTLE selects the bottle), so the launch
+    /// starts instead of answering `bad-args`.
+    #[test]
+    fn the_stock_crossover_shape_with_a_stored_global_wine_prefix_starts() {
+        let _turn = slot_turn();
+        let shutdown = Shutdown::new();
+        let dir = tempfile::tempdir().expect("temp dir");
+        let (app_folder, home) = (dir.path().join("app"), dir.path().join("home"));
+        let ctx = Arc::new(
+            SessionCtx::new(shutdown.clone())
+                .with_wine(Arc::new(PendingWine))
+                .with_app_folder(app_folder)
+                .with_user_home(home.clone()),
+        );
+        install_for_test(ctx.clone());
+        let global_prefix = home.join("Games/GameLib/Prefixes/shared");
+        let out = launch_op(&launch_args(|v| {
+            v["settings"]["winePrefix"] = json!(global_prefix.to_string_lossy());
+        }))
+        .expect("the launch answers");
+        assert_eq!(out["started"], json!(true));
+        shutdown.token().cancel();
+        reset_for_test();
+    }
+
     #[test]
     fn a_stop_with_nothing_running_answers_false_and_the_ops_wait_for_the_boot() {
         let _turn = slot_turn();
