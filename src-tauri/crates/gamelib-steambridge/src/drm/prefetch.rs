@@ -16,7 +16,8 @@
 //! `not-applicable`; an appId that is not 1 to 10 digits answers `component-missing` ("invalid prefetch input"). Progress goes
 //! out as the `drm-setup` status frames (`Compatibility runner`, `Steam client files`, deduplicated) through the shell's
 //! frontend port, and the two log lines (`drm prefetch: appId <id> ready ...`, `... stopped at <stage> (<step>): <cause>; Play
-//! will retry`) are `ensure_downloads`'s own: appIds, step words and source words only (T-28-04).
+//! will retry`) are worded here ([`ready_line`], [`stopped_line`]) and logged by `ensure_downloads`: appIds, step words and
+//! source words only (T-28-04).
 //!
 //! **Shutdown (STM-05).** `ensure_downloads` holds one `steambridge-drm` registrant for exactly its run and races the quit
 //! token through every step, so a quit ends the op with no half-built runner, component or Valve client. The op arrives
@@ -203,6 +204,10 @@ pub struct PrefetchHost {
 
 static SLOT: RwLock<Option<Arc<PrefetchHost>>> = RwLock::new(None);
 
+/// Serialises the unit tests that touch the slot (here and in the op dispatcher).
+#[cfg(test)]
+pub(crate) static SLOT_TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// Installs the process's one prefetch host. `false` when one is already installed (the first stays).
 pub fn install(host: Arc<PrefetchHost>) -> bool {
     let mut slot = SLOT.write().unwrap_or_else(|e| e.into_inner());
@@ -274,6 +279,29 @@ impl NoticePorts for FrontendNotices {
     fn set_notice_seq_last(&self, _last: f64) {}
 }
 
+/// The log line of a prefetch that passed (`prefetchDrmDownloadsOn`): the app id, the CrossOver build, the Valve client's
+/// manifest version and the three source words, nothing else (T-28-04). The build and the version are digits and dots; each source
+/// is a fixed word (`cache`, `download`, `clone`).
+pub fn ready_line(
+    app_id: &str,
+    crossover_build: &str,
+    client_version: &str,
+    component_source: &str,
+    runner_source: &str,
+    valve_source: &str,
+) -> String {
+    format!(
+        "drm prefetch: appId {app_id} ready crossover={crossover_build} client={client_version} component={component_source} runner={runner_source} valve={valve_source}"
+    )
+}
+
+/// The log line of a prefetch that stopped (`prefetchDrmDownloadsOn`): the app id, the orchestrator's stage word, the step word and
+/// the step's own fixed cause, then the retry note. The cause is the module's own fixed word or shape, never text from a response,
+/// a path or a URL (T-28-04).
+pub fn stopped_line(app_id: &str, stage: &str, step: &str, cause: &str) -> String {
+    format!("drm prefetch: appId {app_id} stopped at {stage} ({step}): {cause}; Play will retry")
+}
+
 /// The `bad-args` word of this op.
 fn bad_args() -> String {
     format!("{DRM_PREFETCH_OP}:bad-args")
@@ -326,9 +354,6 @@ mod tests {
     use tokio_util::sync::CancellationToken;
 
     const APP_FOLDER: &str = "/h/GameLib";
-
-    /// Serialises the tests that touch the process-wide slot.
-    static TURN: Mutex<()> = Mutex::new(());
 
     /// What the scripted steps answer at one stage.
     #[derive(Clone, Copy, PartialEq, Eq)]
@@ -726,6 +751,25 @@ mod tests {
     }
 
     #[test]
+    fn the_two_log_lines_are_the_typescripts_words() {
+        assert_eq!(
+            ready_line(
+                "219990",
+                "26.3.0.39832",
+                "1792618285",
+                "cache",
+                "cache",
+                "download"
+            ),
+            "drm prefetch: appId 219990 ready crossover=26.3.0.39832 client=1792618285 component=cache runner=cache valve=download"
+        );
+        assert_eq!(
+            stopped_line("219990", "valve-client", "valve-fetch", "the fetch failed"),
+            "drm prefetch: appId 219990 stopped at valve-client (valve-fetch): the fetch failed; Play will retry"
+        );
+    }
+
+    #[test]
     fn the_payload_decodes_strictly() {
         let good = json!({ "appId": "219990", "drmWrapper": "steamstub", "cegMarkers": [] });
         assert!(decode::<PrefetchArgs>(DRM_PREFETCH_OP, &[good]).is_ok());
@@ -764,7 +808,7 @@ mod tests {
     #[test]
     fn the_op_answers_not_ready_before_the_shell_installed_the_host_and_refuses_a_bad_payload_first(
     ) {
-        let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+        let _turn = SLOT_TURN.lock().unwrap_or_else(|e| e.into_inner());
         reset_for_test();
         assert_eq!(
             prefetch_op(&[json!({ "appId": "1", "drmWrapper": "steamstub", "cegMarkers": [] })]),

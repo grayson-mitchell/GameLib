@@ -239,6 +239,9 @@ mod setup {
     use std::time::Duration;
 
     use gamelib_core::shutdown::Shutdown;
+    use gamelib_steambridge::drm::prefetch::{
+        run_prefetch, PrefetchArgs, PrefetchCtx, PrefetchStatus, ABORTED_CAUSE,
+    };
     use gamelib_steambridge::drm::setup::{
         ensure_downloads, run_setup, DrmDownloadsResult, DrmSetupCtx, DrmSetupResult, SetupFlights,
         SETUP_REGISTRANT,
@@ -413,6 +416,142 @@ mod setup {
         assert!(rig.shutdown.drain(Duration::ZERO).is_empty());
         // A prefetch registers no runner and touches no bottle.
         assert!(rig.registry.is_empty());
+    }
+
+    // ---- 97.1-11: the prefetch op's own contract (`run_prefetch`) ----
+
+    fn prefetch_args(input: &Value) -> PrefetchArgs {
+        PrefetchArgs {
+            app_id: input["appId"].as_str().expect("an appId").to_string(),
+            drm_wrapper: Some("steamstub".to_string()),
+            ceg_markers: Vec::new(),
+        }
+    }
+
+    fn app_folder_of(input: &Value) -> std::path::PathBuf {
+        std::path::PathBuf::from(input["appFolder"].as_str().expect("an appFolder"))
+    }
+
+    #[tokio::test]
+    async fn the_prefetch_op_in_flight_holds_one_registrant_and_a_quit_ends_it_with_an_aborted_reply(
+    ) {
+        let (input, script) = recorded_step("drm_setup--prefetch-ok");
+        let hold = Hold::default();
+        let steps = ScriptedSteps::held(&script, hold.clone());
+        let rig = Rig::new();
+        let folder = app_folder_of(&input);
+        let ctx = PrefetchCtx {
+            steps: &steps,
+            notices: &rig.notices,
+            shutdown: &rig.shutdown,
+            app_folder: &folder,
+        };
+        let quit = async {
+            hold.entered.notified().await;
+            // Exactly one registrant, the DRM setup's own name: the op adds none and holds none after.
+            assert_eq!(rig.shutdown.drain(Duration::ZERO), vec![SETUP_REGISTRANT]);
+        };
+        let (reply, ()) = tokio::join!(run_prefetch(&ctx, prefetch_args(&input)), quit);
+        assert_eq!(reply.status, PrefetchStatus::Error);
+        assert_eq!(reply.step, None);
+        assert_eq!(reply.cause.as_deref(), Some(ABORTED_CAUSE));
+        assert!(rig.shutdown.drain(Duration::ZERO).is_empty());
+        // The quit left no half-built runner, component or Valve client: no step past the parked detection ran, no bottle was
+        // touched and no runner was registered.
+        let channels: Vec<Value> = steps.calls().iter().map(|c| c["channel"].clone()).collect();
+        assert!(channels.is_empty(), "{channels:?}");
+        assert!(rig.registry.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_quit_in_the_last_download_ends_the_prefetch_after_its_progress_and_registers_nothing(
+    ) {
+        let (input, script) = recorded_step("drm_setup--prefetch-ok");
+        let hold = Hold::default();
+        let steps = ScriptedSteps::held_at(&script, HoldAt::Valve, hold.clone());
+        let rig = Rig::new();
+        let folder = app_folder_of(&input);
+        let ctx = PrefetchCtx {
+            steps: &steps,
+            notices: &rig.notices,
+            shutdown: &rig.shutdown,
+            app_folder: &folder,
+        };
+        let quit = async {
+            hold.entered.notified().await;
+            assert_eq!(rig.shutdown.drain(Duration::ZERO), vec![SETUP_REGISTRANT]);
+        };
+        let (reply, ()) = tokio::join!(run_prefetch(&ctx, prefetch_args(&input)), quit);
+        assert_eq!(reply.cause.as_deref(), Some(ABORTED_CAUSE));
+        let frames: Vec<String> = rig
+            .notices
+            .statuses
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|p| p["context"].as_str().unwrap_or_default().to_string())
+            .collect();
+        assert_eq!(frames, vec!["Compatibility runner", "Steam client files"]);
+        // A prefetch never stages a bottle or ends a session.
+        assert!(!steps
+            .calls()
+            .iter()
+            .any(|c| c["channel"] == "drm_setup_stage_bottle"));
+        assert!(rig.registry.is_empty());
+        assert!(rig.shutdown.drain(Duration::ZERO).is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_prefetch_op_started_after_shutdown_began_answers_aborted_and_calls_no_step() {
+        let (input, script) = recorded_step("drm_setup--prefetch-ok");
+        let steps = ScriptedSteps::new(&script);
+        let rig = Rig::new();
+        assert!(rig.shutdown.drain(Duration::ZERO).is_empty());
+        let folder = app_folder_of(&input);
+        let ctx = PrefetchCtx {
+            steps: &steps,
+            notices: &rig.notices,
+            shutdown: &rig.shutdown,
+            app_folder: &folder,
+        };
+        let reply = run_prefetch(&ctx, prefetch_args(&input)).await;
+        assert_eq!(reply.status, PrefetchStatus::Error);
+        assert_eq!(reply.cause.as_deref(), Some(ABORTED_CAUSE));
+        assert_eq!(steps.call_count(), 0);
+        assert!(rig.notices.statuses.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_finished_prefetch_op_answers_ok_and_holds_nothing() {
+        let (input, script) = recorded_step("drm_setup--prefetch-ok");
+        let steps = ScriptedSteps::new(&script);
+        let rig = Rig::new();
+        let folder = app_folder_of(&input);
+        let ctx = PrefetchCtx {
+            steps: &steps,
+            notices: &rig.notices,
+            shutdown: &rig.shutdown,
+            app_folder: &folder,
+        };
+        let reply = run_prefetch(&ctx, prefetch_args(&input)).await;
+        assert_eq!(reply.status, PrefetchStatus::Ok);
+        assert_eq!(reply.to_json(), serde_json::json!({ "status": "ok" }));
+        assert!(rig.shutdown.drain(Duration::ZERO).is_empty());
+        // The Mac Steam check and the stage are not a prefetch's: only the four downloads ran.
+        let channels: Vec<String> = steps
+            .calls()
+            .iter()
+            .map(|c| c["channel"].as_str().unwrap_or_default().to_string())
+            .collect();
+        assert_eq!(
+            channels,
+            vec![
+                "drm_setup_detect_crossover",
+                "drm_setup_ensure_component",
+                "drm_setup_ensure_runner",
+                "drm_setup_ensure_valve_client"
+            ]
+        );
     }
 
     #[tokio::test]

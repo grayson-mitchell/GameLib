@@ -612,6 +612,55 @@ mod tests {
         assert!(shutdown.drain(Duration::ZERO).is_empty());
     }
 
+    /// 97.1-11 (STM-05): a DRM prefetch that arrives once shutdown has begun answers the one refusal every steambridge op
+    /// answers, and the host is not asked for its steps: nothing is built, fetched or held.
+    #[test]
+    fn a_drm_prefetch_after_shutdown_began_answers_shutting_down_and_asks_for_no_steps() {
+        use crate::drm::prefetch::{install_for_test, reset_for_test, PrefetchHost, SLOT_TURN};
+        use gamelib_core::shutdown::Shutdown;
+        use gamelib_steaminstall::ports::Frontend;
+        use std::sync::atomic::Ordering;
+        use std::time::Duration;
+
+        struct Quiet;
+        impl Frontend for Quiet {
+            fn emit(&self, _channel: &str, _payload: Value) {}
+            fn bus(&self, _event: &str, _payload: Value) {}
+        }
+
+        let _turn = SLOT_TURN.lock().unwrap_or_else(|e| e.into_inner());
+        let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = Arc::clone(&asked);
+        install_for_test(Arc::new(PrefetchHost {
+            steps: Box::new(move || {
+                counted.fetch_add(1, Ordering::SeqCst);
+                None
+            }),
+            frontend: Arc::new(Quiet),
+            app_folder: PathBuf::from("app-folder"),
+            shutdown: Shutdown::new(),
+        }));
+        let home = tempfile::tempdir().unwrap();
+        let shutdown = Shutdown::new();
+        let mut c = ctx(home.path(), Arc::new(One(None)));
+        c.shutdown = shutdown.clone();
+        let call = json!({ "appId": "219990", "drmWrapper": "steamstub", "cegMarkers": [] });
+        // Before the quit the op reaches the host (which has no steps yet, so it is not ready), and holds nothing after.
+        assert_eq!(
+            dispatch(DRM_PREFETCH_OP, Some(&c), std::slice::from_ref(&call)),
+            Err(NOT_READY.to_string())
+        );
+        assert_eq!(asked.load(Ordering::SeqCst), 1);
+        assert!(shutdown.drain(Duration::ZERO).is_empty());
+        // After it, the dispatcher refuses before the host is asked.
+        assert_eq!(
+            dispatch(DRM_PREFETCH_OP, Some(&c), &[call]),
+            Err(SHUTTING_DOWN.to_string())
+        );
+        assert_eq!(asked.load(Ordering::SeqCst), 1);
+        reset_for_test();
+    }
+
     #[test]
     fn the_place_op_answers_not_ready_before_the_boot() {
         assert_eq!(

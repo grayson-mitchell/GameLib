@@ -815,13 +815,15 @@ pub async fn ensure_downloads(
             valve_client,
         }) => {
             log::info!(
-                "drm prefetch: appId {} ready crossover={} client={} component={} runner={} valve={}",
-                input.app_id,
-                crossover.crossover_build,
-                valve_client.manifest_version,
-                component.source.as_str(),
-                runner_source_word(runner.source),
-                valve_client.source.as_str()
+                "{}",
+                super::prefetch::ready_line(
+                    &input.app_id,
+                    &crossover.crossover_build,
+                    &valve_client.manifest_version,
+                    component.source.as_str(),
+                    runner_source_word(runner.source),
+                    valve_client.source.as_str(),
+                )
             );
             DrmDownloadsResult::Ok(Box::new(DrmDownloads {
                 crossover,
@@ -833,10 +835,13 @@ pub async fn ensure_downloads(
         Err(Stop::Aborted) => DrmDownloadsResult::Aborted,
         Err(Stop::Failed { stage, error }) => {
             log::warn!(
-                "drm prefetch: appId {} stopped at {stage} ({}): {}; Play will retry",
-                input.app_id,
-                error.step.as_str(),
-                error.cause
+                "{}",
+                super::prefetch::stopped_line(
+                    &input.app_id,
+                    stage,
+                    error.step.as_str(),
+                    &error.cause
+                )
             );
             DrmDownloadsResult::Failed {
                 stage,
