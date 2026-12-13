@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "97.1"
 current_phase_name: Steam bridge clone core and DRM mode in Rust
 status: executing
-stopped_at: Completed 97.1-05-PLAN.md
-last_updated: "2026-12-13T13:58:38.362Z"
+stopped_at: Completed 97.1-06-PLAN.md
+last_updated: "2026-12-13T15:03:29.853Z"
 last_activity: 2026-12-13
 last_activity_desc: Phase 97.1 execution started
-state_head: d6531d8b8c89db76e281c8b718f4a6253b19fb5a
+state_head: a13c231298b5bfb4a0a384e2d7cbbe4a0cba2f18
 progress:
   total_phases: 41
   completed_phases: 30
   total_plans: 785
-  completed_plans: 743
+  completed_plans: 744
   percent: 73
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 97.1 (Steam bridge clone core and DRM mode in Rust) — EXECUTING
-Plan: 6 of 12
+Plan: 7 of 12
 Status: Ready to execute
 Last activity: 2026-12-13 — Phase 97.1 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 73%)
@@ -994,6 +994,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 97.1 P03 | 27 min | 3 tasks | 14 files |
 | Phase 97.1 P04 | 47min | 3 tasks | 19 files |
 | Phase 97.1 P05 | 45min | 3 tasks | 68 files |
+| Phase 97.1 P06 | 40 min | 3 tasks | 22 files |
 
 ## Accumulated Context
 
@@ -2383,6 +2384,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 97.1]: 97.1-05: the clone's cancel ids stay drm-runner-clone:<build> and overlay-runner-clone:<build> at the RunToolPort seam; ProdRunTool maps only ':' and '.' to '_' (engine_cancel_id) because the engine's cancel registry accepts [A-Za-z0-9_-] only and refused the ids as written — the plan's ids would have made every real cp answer 'invalid cancel id'; an otherwise invalid id is still refused
 - [Phase 97.1]: 97.1-05: a cancelled clone leaves its partial directory and answers Cancelled within CANCEL_GRACE (500 ms); no clone starts once the quit token fired; the next ensure_runner prunes the partial; the caller holds the shutdown registrant, ensure_runner holds none — a 1 GB removal does not fit the 5 s exit budget; the exit's child grace kills what is left
 - [Phase 97.1]: 97.1-05: RunnerFlights owns the boot's Signer and the single-flight map; one RunnerFlights is shared by every CloneCtx of a boot — the TypeScript's per-boot flights state held both; plist sequence numbers stay unique across concurrent builds
+- [Phase 97.1]: 97.1-06: the Valve client reads its zip in process (zip_listing plus exact-name extraction in gamelib-depot); no unzip spawn, no zip crate
+- [Phase 97.1]: 97.1-06: ValveNet is the network port; network errors are fixed NetCode words, Cancelled stops the base loop; the install hashes the bytes it reads, not the streamer's hash
 
 ### Pending Todos
 
@@ -2843,8 +2846,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-13T13:58:18.020Z
-Stopped at: Completed 97.1-05-PLAN.md
+Last session: 2026-12-13T15:03:04.333Z
+Stopped at: Completed 97.1-06-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
