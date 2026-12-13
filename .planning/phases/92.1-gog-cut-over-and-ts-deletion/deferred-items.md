@@ -53,3 +53,13 @@ Neither is caused by the three channels this plan moved. Both were red before it
 - `invokeReturnValueSweep.test.ts` is still red (listed under 92.1-06): it now receives 14 channels total and 7 for runnerMisc, one fewer
   than before, because `syncGOGSaves` left `runnerMiscFlowRegistration.ts`. Its expected 17 and 10 were stale before this plan.
 - Settled by 92.1-13: `invokeReturnValueSweep.test.ts` now expects runnerAuth 6, runnerMisc 7 and 13 channels in total, so the item above (and the one under 92.1-06) is closed.
+
+## Found in 92.1-17 (2026-12-14)
+
+- `pnpm backend-di-ceilings` stays red on one line that is not 92.1's: `src/backend/storeManagers/steam/bridge/__tests__/bridgeSessionEnd.test.ts has 3 (jestMock) and no baseline entry; remove it instead`.
+  The file came with `quick-261211-9uv` (2026-12-11) and holds three `jest.mock` calls (`bridgeBottleLifecycle`, `gameEngineDialogs`, `backend/utils`). The gate refuses a baseline for a new violation, so the
+  fix is to inject those three instead of mocking them; that is a Steam bridge test rewrite, not GOG cleanup. Everything else the gate reported (the gog shard and seven shrunk shards, and the
+  backend-file floor) is settled by 92.1-17.
+- The three Rust ops whose TypeScript shims 92.1-17 deleted (`launch_setup_wine_env_vars`, `launch_wine_path`, `launch_ask_force_uninstall`) now have no TypeScript caller; their channel constants and zod schemas in
+  `sidecarTransport.ts` and `rustInvoke.ts` stay (the sidecar's channel allow-list and `dialogOptionForwarding.test.ts` still name them) and the shell still answers them. Retiring the channels and ops is Rust-side work
+  for a later phase.

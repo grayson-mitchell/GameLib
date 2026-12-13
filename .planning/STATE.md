@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "92.1"
 current_phase_name: GOG cut-over and TS deletion
 status: executing
-stopped_at: Completed 92.1-16-PLAN.md
-last_updated: "2026-12-13T20:13:34.635Z"
+stopped_at: Completed 92.1-17-PLAN.md
+last_updated: "2026-12-13T20:32:23.350Z"
 last_activity: 2026-12-13
 last_activity_desc: Phase 92.1 execution started
-state_head: 57c78eb5e454b23dcdfa738ea1f6d37d4cf91c5e
+state_head: 81b137b348a5947ad43dfafd7983e122bdfc2c24
 progress:
   total_phases: 31
   completed_phases: 25
   total_plans: 612
-  completed_plans: 593
+  completed_plans: 594
   percent: 81
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 92.1 (GOG cut-over and TS deletion) — EXECUTING
-Plan: 17 of 18
+Plan: 18 of 18
 Status: Ready to execute
 Last activity: 2026-12-13 — Phase 92.1 execution started
 Progress: [███████████████████░] 334/344 plans ([████████░░] 81%)
@@ -819,6 +819,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 92.1 P14 | ~90min | 3 tasks | 19 files |
 | Phase 92.1 P15 | long (suite stall) | 3 tasks | 4 files |
 | Phase 92.1 P16 | 58 min | 2 tasks | 85 files |
+| Phase 92.1 P17 | 17 min | 3 tasks | 28 files |
 
 ## Accumulated Context
 
@@ -1961,6 +1962,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 92.1]: 92.1-14: getDefaultSavePath dispatches by runner in the handler (Documents read TS-side, null on failure); clearCache GOG arm and clearAchievementCache run in Rust; the download manager derives gogPaths locally and builds the redist element over gogRedistQueueElement. Oracle suites replay the TS clears through testUtils/gogOracle/legacyClearCache.ts until 92.1-16.
 - [Phase 92.1]: 92.1-16: the surviving GOG store (gogConfigStore) lives in stores/gogConfigStore.ts as createGogConfigStores (the humbleConfigStore shape); the eight other GOG store rows moved to genStoreTable EXTRA_ROWS with storeTable.json unchanged
 - [Phase 92.1]: 92.1-16: the sidecar's update_gog_playtime funnel hook answers false (Rust RoutedHooks routes it to GogHooks); red source-text gates are handed to 92.1-17 and 92.1-18 as carry_forward blocks
+- [Phase 92.1]: 92.1-17: macArchStore moves 92.1 -> 92.2 because the thin GOG router's install still calls checkInstalledMacArch; the eight other 92.1 store cells are listed in DELETED_IN_PHASE_92_1
+- [Phase 92.1]: 92.1-17: PENDING_CALLERS deleted from gogShimSchedule; a class or type row is satisfied by a caller that names it outside its import
 
 ### Pending Todos
 
@@ -2417,8 +2420,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-13T20:13:20.921Z
-Stopped at: Completed 92.1-16-PLAN.md
+Last session: 2026-12-13T20:32:09.020Z
+Stopped at: Completed 92.1-17-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
