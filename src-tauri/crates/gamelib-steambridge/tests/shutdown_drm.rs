@@ -5,7 +5,14 @@
 //! The wine is a small script, so the child is real: it logs its arguments and answers at once, or becomes a `sleep` with a
 //! marker no other process uses, so a `pgrep -f` finds it. Each test builds its own wine context over its own `Shutdown`
 //! (never the process-wide one, which cannot be reset), so the three tests run side by side, each with its own marker.
+//!
+//! 97.1-09 adds the DRM setup's contract to this binary (T-97.1-35): `run_setup` and `ensure_downloads` hold one
+//! `steambridge-drm` registrant for exactly their duration, refuse to start once shutdown has begun, and a token fired
+//! mid-setup ends them with no runner registered and no registrant left. They run over scripted sub-steps and a `Shutdown`
+//! of their own; the real-child half is the three tests above.
 #![cfg(unix)]
+
+mod common;
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -221,4 +228,207 @@ fn a_quit_during_a_reg_add_ends_it_within_the_drain_and_leaves_no_orphan() {
         matches!(&answer, RegAddOutcome::Done { code: None, .. }),
         "a quit is a cancelled run, not a timeout: {answer:?}"
     );
+}
+
+// ---------------------------------------------------------------------------------------------
+// The DRM setup's Registrant and token (97.1-09)
+// ---------------------------------------------------------------------------------------------
+
+mod setup {
+    use std::path::Path;
+    use std::time::Duration;
+
+    use gamelib_core::shutdown::Shutdown;
+    use gamelib_steambridge::drm::setup::{
+        ensure_downloads, run_setup, DrmDownloadsResult, DrmSetupCtx, DrmSetupResult, SetupFlights,
+        SETUP_REGISTRANT,
+    };
+    use gamelib_steambridge::head::settings::RunnerRegistry;
+    use serde_json::Value;
+
+    use crate::common::drm_setup::{
+        args_of, downloads_input_of, registered_dir, registry_entry, Hold, HoldAt,
+        RecordingNotices, ScriptedSteps, REGISTRY_APP,
+    };
+    use crate::common::{load_family_in, GOLDEN_ROOT};
+
+    /// The first step of a recorded `drm_setup` case: its input, and the script inside it.
+    fn recorded_step(name: &str) -> (Value, Value) {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join(GOLDEN_ROOT);
+        let (cases, _) = load_family_in(&root, "drm_setup").expect("the drm_setup family loads");
+        let case = cases
+            .into_iter()
+            .find(|c| c.id == name)
+            .unwrap_or_else(|| panic!("the recorded case {name}"));
+        let step = case.steps().remove(0);
+        (step.input().clone(), step.input()["script"].clone())
+    }
+
+    struct Rig {
+        notices: RecordingNotices,
+        registry: RunnerRegistry,
+        flights: SetupFlights,
+        shutdown: Shutdown,
+    }
+
+    impl Rig {
+        fn new() -> Rig {
+            Rig {
+                notices: RecordingNotices::default(),
+                registry: RunnerRegistry::new(),
+                flights: SetupFlights::new(),
+                shutdown: Shutdown::new(),
+            }
+        }
+
+        fn ctx<'a>(&'a self, steps: &'a ScriptedSteps) -> DrmSetupCtx<'a> {
+            DrmSetupCtx {
+                steps,
+                notices: &self.notices,
+                runners: &self.registry,
+                flights: &self.flights,
+                shutdown: &self.shutdown,
+            }
+        }
+    }
+
+    #[test]
+    fn the_setups_registrant_is_the_stages_own_name() {
+        assert_eq!(SETUP_REGISTRANT, "steambridge-drm");
+    }
+
+    #[tokio::test]
+    async fn a_setup_in_flight_holds_one_registrant_and_a_quit_ends_it_with_no_runner() {
+        let (input, script) = recorded_step("drm_setup--ready");
+        let args = args_of(&input);
+        let hold = Hold::default();
+        let steps = ScriptedSteps::held(&script, hold.clone());
+        let rig = Rig::new();
+        // A runner an earlier launch registered stays as it was: the quit registers nothing and clears nothing.
+        rig.registry.set(
+            REGISTRY_APP,
+            registry_entry("/home/tester/GameLib/steam-bridge/drm/runners/crossover-26.2.0.1000"),
+        );
+        let before = registered_dir(&rig.registry, REGISTRY_APP);
+        let quit = async {
+            hold.entered.notified().await;
+            // The exit path: cancel the token and wait for the registrants (no wait here: nothing may be waited for).
+            let still_held = rig.shutdown.drain(Duration::ZERO);
+            assert_eq!(still_held, vec![SETUP_REGISTRANT]);
+        };
+        let ctx = rig.ctx(&steps);
+        let (result, ()) = tokio::join!(run_setup(&ctx, &args), quit);
+        assert_eq!(result, DrmSetupResult::Aborted);
+        // The registrant is gone, the flight is forgotten, and nothing was registered or announced.
+        assert!(rig.shutdown.drain(Duration::ZERO).is_empty());
+        assert!(rig.flights.in_flight_keys().is_empty());
+        assert_eq!(registered_dir(&rig.registry, REGISTRY_APP), before);
+        assert!(rig.notices.notice_lines().is_empty());
+        // Only the Mac Steam check ran: the detection was parked and the token ended it.
+        let channels: Vec<Value> = steps.calls().iter().map(|c| c["channel"].clone()).collect();
+        assert_eq!(channels, vec![Value::from("drm_setup_steam_check")]);
+    }
+
+    #[tokio::test]
+    async fn a_quit_after_progress_ends_the_cards_status_once_and_announces_nothing() {
+        // The recorded `ready` case downloads everything, so both progress frames went out before the Valve step parks.
+        let (input, script) = recorded_step("drm_setup--ready");
+        let args = args_of(&input);
+        let hold = Hold::default();
+        let steps = ScriptedSteps::held_at(&script, HoldAt::Valve, hold.clone());
+        let rig = Rig::new();
+        let quit = async {
+            hold.entered.notified().await;
+            let _ = rig.shutdown.drain(Duration::ZERO);
+        };
+        let ctx = rig.ctx(&steps);
+        let (result, ()) = tokio::join!(run_setup(&ctx, &args), quit);
+        assert_eq!(result, DrmSetupResult::Aborted);
+        let frames: Vec<String> = rig
+            .notices
+            .statuses
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|p| {
+                p["context"]
+                    .as_str()
+                    .unwrap_or_else(|| p["status"].as_str().unwrap_or_default())
+                    .to_string()
+            })
+            .collect();
+        assert_eq!(
+            frames,
+            vec!["Compatibility runner", "Steam client files", "done"]
+        );
+        assert!(rig.notices.notice_lines().is_empty());
+        assert!(registered_dir(&rig.registry, REGISTRY_APP).is_none());
+        // No stage ran: the bottle was not touched.
+        assert!(!steps
+            .calls()
+            .iter()
+            .any(|c| c["channel"] == "drm_setup_stage_bottle"));
+        assert!(rig.shutdown.drain(Duration::ZERO).is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_setup_started_after_shutdown_began_refuses_at_once_and_calls_no_sub_step() {
+        let (input, script) = recorded_step("drm_setup--ready");
+        let args = args_of(&input);
+        let steps = ScriptedSteps::new(&script);
+        let rig = Rig::new();
+        assert!(rig.shutdown.drain(Duration::ZERO).is_empty());
+        let result = run_setup(&rig.ctx(&steps), &args).await;
+        assert_eq!(result, DrmSetupResult::Aborted);
+        assert_eq!(steps.call_count(), 0);
+        assert!(rig.notices.statuses.lock().unwrap().is_empty());
+        assert!(rig.shutdown.drain(Duration::ZERO).is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_prefetch_started_after_shutdown_began_refuses_at_once() {
+        let (input, script) = recorded_step("drm_setup--prefetch-ok");
+        let steps = ScriptedSteps::new(&script);
+        let rig = Rig::new();
+        assert!(rig.shutdown.drain(Duration::ZERO).is_empty());
+        let result = ensure_downloads(&rig.ctx(&steps), &downloads_input_of(&input)).await;
+        assert_eq!(result, DrmDownloadsResult::Aborted);
+        assert_eq!(steps.call_count(), 0);
+    }
+
+    #[tokio::test]
+    async fn a_quit_mid_prefetch_ends_it_and_releases_its_registrant() {
+        let (input, script) = recorded_step("drm_setup--prefetch-ok");
+        let hold = Hold::default();
+        let steps = ScriptedSteps::held(&script, hold.clone());
+        let rig = Rig::new();
+        let quit = async {
+            hold.entered.notified().await;
+            assert_eq!(rig.shutdown.drain(Duration::ZERO), vec![SETUP_REGISTRANT]);
+        };
+        let ctx = rig.ctx(&steps);
+        let wanted = downloads_input_of(&input);
+        let (result, ()) = tokio::join!(ensure_downloads(&ctx, &wanted), quit);
+        assert_eq!(result, DrmDownloadsResult::Aborted);
+        assert!(rig.shutdown.drain(Duration::ZERO).is_empty());
+        // A prefetch registers no runner and touches no bottle.
+        assert!(rig.registry.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_finished_setup_holds_nothing_and_a_second_one_runs_its_own_steps() {
+        let (input, script) = recorded_step("drm_setup--ready-all-cached");
+        let args = args_of(&input);
+        let steps = ScriptedSteps::new(&script);
+        let rig = Rig::new();
+        let first = run_setup(&rig.ctx(&steps), &args).await;
+        assert!(matches!(first, DrmSetupResult::Ready(_)), "{first:?}");
+        assert!(rig.flights.in_flight_keys().is_empty());
+        let after_first = steps.call_count();
+        let second = run_setup(&rig.ctx(&steps), &args).await;
+        assert!(matches!(second, DrmSetupResult::Ready(_)));
+        // A settled flight is forgotten: the second launch ran every step again (the same runner, so no previous-runner end).
+        assert_eq!(steps.call_count(), after_first * 2);
+        assert!(rig.shutdown.drain(Duration::ZERO).is_empty());
+    }
 }
