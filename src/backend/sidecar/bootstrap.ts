@@ -2350,13 +2350,10 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
           {
             libraryManagers: services.managers.library,
             stores: services.stores,
-            appInfo: services.appInfo,
             aborts: services.aborts,
             steamUser: services.steamUser,
             requestRustInvoke: services.host.requestRustInvoke,
             onlineMonitor: services.onlineMonitor,
-            gogRuntime: services.gogRuntime,
-            paths: services.paths,
             sendFrontendMessage: services.host.sendFrontendMessage
           },
           { whenReady: seeded }

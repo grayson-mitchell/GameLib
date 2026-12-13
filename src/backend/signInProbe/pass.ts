@@ -147,14 +147,10 @@ export interface SignInProbePassCollaborators {
   outcomes: SignInProbePassDeps['outcomes']
 }
 
-/** What the real registrations read: three managers and the five families (66.1, R3). */
+/** What the real registrations read: the managers the Rust-less probes still drive and the five families (66.1, R3). */
 export interface SignInProbeDeps {
-  libraryManagers: Pick<
-    ManagerDeps['libraryManagers'],
-    'legendary' | 'gog' | 'nile'
-  >
+  libraryManagers: Pick<ManagerDeps['libraryManagers'], 'legendary' | 'nile'>
   stores: Pick<Stores, SignInStore>
-  appInfo: Pick<ManagerDeps['appInfo'], 'version'>
   aborts: Pick<AbortRegistry, 'call'>
   /** The boot-owned Steam session; the probe reads the keyring slot only, never the CM (D-66.3-16). */
   steamUser: Pick<SteamSessionShim, 'isLoggedIn' | 'probeCredentialPresence'>
@@ -164,9 +160,6 @@ export interface SignInProbeDeps {
     ManagerDeps['onlineMonitor'],
     'isOnline' | 'onConnectivityChange'
   >
-  /** The GOG credential cache and path roots the gogdl auth probe reads (66.4-10). */
-  gogRuntime: Pick<ManagerDeps['gogRuntime'], 'credentials'>
-  paths: Pick<ManagerDeps['paths'], 'appFolder' | 'toolsPath' | 'userData'>
   sendFrontendMessage: SignInVerdictDeps['sendFrontendMessage']
 }
 
