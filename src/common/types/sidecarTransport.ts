@@ -2015,6 +2015,51 @@ export const RUST_LEGENDARY_LIBRARY_SNAPSHOT =
  * Phase 92.1 (STO-02, 92.1-01, D-20, D-21): the boot pull of the GOG library mirror. `gog_library_snapshot` takes `[]` and answers `{ rev, games, installed, missingInstallFolders }`: the whole Rust library state at one `rev`, as the mirror's full frame carries it. A read of memory (no runner, no network), so the channel is bounded. Its caller is the 92.1 router's mirror pull (92.1-06); until then nothing calls it.
  */
 export const RUST_GOG_LIBRARY_SNAPSHOT = 'gog_library_snapshot' as const
+/**
+ * Phase 92.1 (STO-02, 92.1-01, D-20, D-21): the Rust GOG `gog_install_info` op. It takes `[appName, platform?, { branch?, build? }?]` (a left-out middle argument is `null`) and answers the install info from `gogdl info`, cached, or `null` when it cannot be had. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it runs gogdl and the GOG network. An app name that is not plain is `gog_install_info:bad-args`. Its caller is the 92.1 router.
+ */
+export const RUST_GOG_INSTALL_INFO = 'gog_install_info' as const
+/**
+ * Phase 92.1 (STO-02, 92.1-01, D-20, D-21): the Rust GOG `gog_list_updateable` op. It takes `[]` and answers an array of app names with an update. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it asks GOG for the builds of every installed game. A game whose builds cannot be had answers `gog_list_updateable:builds-unavailable`. Its caller is the 92.1 router.
+ */
+export const RUST_GOG_LIST_UPDATEABLE = 'gog_list_updateable' as const
+/**
+ * Phase 92.1 (STO-02, 92.1-01, D-20, D-21): the Rust GOG `gog_extra_info` op. It takes `[appName]` and answers `{ about, reqs, releaseDate?, storeUrl?, changelog? }`. No runner and no host. Its caller is the 92.1 router.
+ */
+export const RUST_GOG_EXTRA_INFO = 'gog_extra_info' as const
+/**
+ * Phase 92.1 (STO-02, 92.1-01, D-20, D-21): the Rust GOG `gog_launch_options` op. It takes `[appName]` and answers `[{ name, parameters }]` (empty with fewer than two launch tasks). A read of the game's info file. No runner and no host. Its caller is the 92.1 router.
+ */
+export const RUST_GOG_LAUNCH_OPTIONS = 'gog_launch_options' as const
+/**
+ * Phase 92.1 (STO-02, 92.1-01, D-20, D-21): the Rust GOG `gog_refresh` op. It takes `[{ disableLogs? }?]` and answers `{ stderr: "", stdout: "" }` once the single-flight library refresh ends. The shell replaces `disableLogs` with the stored global setting (the sidecar's value is ignored) and appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it lists the whole account and loads every game's metadata. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.1 router.
+ */
+export const RUST_GOG_REFRESH = 'gog_refresh' as const
+/**
+ * Phase 92.1 (STO-02, 92.1-01, D-20, D-21): the Rust GOG `gog_refresh_installed` op. It takes `[]` and answers `null`: `installed.json` into the installed map. A read of one file. Replies only after the mirror writer has handed its frame to the sidecar. Its caller is the 92.1 router.
+ */
+export const RUST_GOG_REFRESH_INSTALLED = 'gog_refresh_installed' as const
+/**
+ * Phase 92.1 (STO-02, 92.1-01, D-20, D-21): the Rust GOG `gog_apply_mac_arch` op. It takes `[appName, verdict]` (`verdict` is `"32"` or `"64"`) and answers `null`: a native Mac build's arch verdict into the in-memory entry and the stored library list. No runner and no host. Replies only after the mirror writer has handed its frame to the sidecar. Its caller is the 92.1 router.
+ */
+export const RUST_GOG_APPLY_MAC_ARCH = 'gog_apply_mac_arch' as const
+/**
+ * Phase 92.1 (STO-02, 92.1-01, D-20, D-21): the Rust GOG `gog_change_pinned_status` op. It takes `[appName, status]` and answers `null`: the game's version-pinned flag. No runner and no host. Replies only after the mirror writer has handed its frame to the sidecar. Its caller is the 92.1 router.
+ */
+export const RUST_GOG_CHANGE_PINNED_STATUS = 'gog_change_pinned_status' as const
+/**
+ * Phase 92.1 (STO-02, 92.1-01, D-20, D-21): the Rust GOG `gog_executable` op. It takes `[appName]` and answers the primary play task's path; a game with none rejects with the text the TS threw. No runner and no host. Its caller is the 92.1 router.
+ */
+export const RUST_GOG_EXECUTABLE = 'gog_executable' as const
+/**
+ * Phase 92.1 (STO-02, 92.1-01, D-20, D-21): the Rust GOG `gog_product_api` op. It takes `[appName, expand]` (`expand` an array of strings) and answers `{ status, data }`, or `null` for any failure. The token is the crate's own, never an argument. No runner and no host. Its caller is the 92.1 router.
+ */
+export const RUST_GOG_PRODUCT_API = 'gog_product_api' as const
+/**
+ * Phase 92.1 (STO-02, 92.1-01, D-20, D-21): the Rust GOG `gog_check_offline_installer` op. It takes `[appName]` and answers `null`: the offline-installer changes check. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it runs gogdl and the GOG network. Its caller is the 92.1 router.
+ */
+export const RUST_GOG_CHECK_OFFLINE_INSTALLER =
+  'gog_check_offline_installer' as const
 export const RUST_ENGINE_STATE_RECORD_DECISION =
   'engine_state_record_decision' as const
 export const RUST_ENGINE_STATE_PUBLISH_OVERLAY_NOTICE =
@@ -2536,6 +2581,17 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_LEGENDARY_PROBE,
   RUST_LEGENDARY_UPDATE,
   RUST_GOG_LIBRARY_SNAPSHOT,
+  RUST_GOG_INSTALL_INFO,
+  RUST_GOG_LIST_UPDATEABLE,
+  RUST_GOG_EXTRA_INFO,
+  RUST_GOG_LAUNCH_OPTIONS,
+  RUST_GOG_REFRESH,
+  RUST_GOG_REFRESH_INSTALLED,
+  RUST_GOG_APPLY_MAC_ARCH,
+  RUST_GOG_CHANGE_PINNED_STATUS,
+  RUST_GOG_EXECUTABLE,
+  RUST_GOG_PRODUCT_API,
+  RUST_GOG_CHECK_OFFLINE_INSTALLER,
   RUST_SHORTCUTS_EXIST,
   RUST_SHORTCUTS_ADD,
   RUST_SHORTCUTS_REMOVE,

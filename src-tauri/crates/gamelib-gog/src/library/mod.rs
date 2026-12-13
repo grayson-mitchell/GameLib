@@ -1,5 +1,5 @@
-//! The `library` op slice: the library read and refresh ops (owned by 92-18 and 92-19). In 92 every op here is CLI-only (D-20): a name goes in
-//! `cli_only_ops` until 92.1 gives it an app channel and moves it to `ops`.
+//! The `library` op slice: the library read and refresh ops (owned by 92-18 and 92-19). In 92 every op here was CLI-only (D-20): a name goes in
+//! `cli_only_ops` until 92.1 gives it an app channel and moves it to `ops` (92.1-01 moved twelve of them).
 //!
 //! To add an op, put its name in `cli_only_ops` (and in `runner_host_ops` when its arguments end in the runner host),
 //! each list sorted and `gog_`-prefixed, and add its `"gog_..." => {` arm to [`route`]. Nothing outside this module
@@ -43,25 +43,27 @@ pub mod updates;
 
 pub const SLICE: OpSlice = OpSlice {
     module: "library",
-    ops: &["gog_library_snapshot"],
-    cli_only_ops: &[
+    ops: &[
         "gog_apply_mac_arch",
-        "gog_branch_password_get",
-        "gog_branch_password_set",
         "gog_change_pinned_status",
         "gog_check_offline_installer",
         "gog_executable",
         "gog_extra_info",
-        "gog_game_info",
-        "gog_games_list",
         "gog_install_info",
-        "gog_is_native",
         "gog_launch_options",
-        "gog_linux_installer_languages",
+        "gog_library_snapshot",
         "gog_list_updateable",
         "gog_product_api",
         "gog_refresh",
         "gog_refresh_installed",
+    ],
+    cli_only_ops: &[
+        "gog_branch_password_get",
+        "gog_branch_password_set",
+        "gog_game_info",
+        "gog_games_list",
+        "gog_is_native",
+        "gog_linux_installer_languages",
         "gog_version",
     ],
     runner_host_ops: &[

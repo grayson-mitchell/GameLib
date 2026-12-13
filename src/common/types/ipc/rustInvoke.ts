@@ -238,6 +238,17 @@ import {
   RUST_LEGENDARY_PROBE,
   RUST_LEGENDARY_UPDATE,
   RUST_GOG_LIBRARY_SNAPSHOT,
+  RUST_GOG_INSTALL_INFO,
+  RUST_GOG_LIST_UPDATEABLE,
+  RUST_GOG_EXTRA_INFO,
+  RUST_GOG_LAUNCH_OPTIONS,
+  RUST_GOG_REFRESH,
+  RUST_GOG_REFRESH_INSTALLED,
+  RUST_GOG_APPLY_MAC_ARCH,
+  RUST_GOG_CHANGE_PINNED_STATUS,
+  RUST_GOG_EXECUTABLE,
+  RUST_GOG_PRODUCT_API,
+  RUST_GOG_CHECK_OFFLINE_INSTALLER,
   RUST_LAUNCH_SETUP_ENV_VARS,
   RUST_LAUNCH_SETUP_WINE_ENV_VARS,
   RUST_LAUNCH_SETUP_WRAPPER_ENV_VARS,
@@ -2105,7 +2116,43 @@ export const rustInvokeArgs = {
   // Phase 92.1 (STO-02, 92.1-01, D-20, D-21): the Rust GOG library ops. The crate decodes every value strictly again (deny_unknown_fields,
   // the plain-app-name rule) and answers the fixed `<op>:bad-args`; the shell appends the runner host to the ops that take one, and a
   // left-out middle argument of `gog_install_info` is `null` on the wire.
-  [RUST_GOG_LIBRARY_SNAPSHOT]: empty
+  [RUST_GOG_LIBRARY_SNAPSHOT]: empty,
+  [RUST_GOG_INSTALL_INFO]: z.tuple([
+    z.string().meta({ title: 'appName' }),
+    z.string().nullish().meta({ title: 'platform' }),
+    z
+      .object({
+        branch: z.string().nullish(),
+        build: z.string().nullish()
+      })
+      .strict()
+      .nullish()
+      .meta({ title: 'options' })
+  ]),
+  [RUST_GOG_LIST_UPDATEABLE]: empty,
+  [RUST_GOG_EXTRA_INFO]: z.tuple([z.string().meta({ title: 'appName' })]),
+  [RUST_GOG_LAUNCH_OPTIONS]: z.tuple([z.string().meta({ title: 'appName' })]),
+  // `disableLogs` is the global setting: the shell replaces whatever the sidecar sends with the stored value.
+  [RUST_GOG_REFRESH]: z.tuple([
+    z.object({ disableLogs: z.boolean().optional() }).strict().optional()
+  ]),
+  [RUST_GOG_REFRESH_INSTALLED]: empty,
+  [RUST_GOG_APPLY_MAC_ARCH]: z.tuple([
+    z.string().meta({ title: 'appName' }),
+    z.enum(['32', '64']).meta({ title: 'verdict' })
+  ]),
+  [RUST_GOG_CHANGE_PINNED_STATUS]: z.tuple([
+    z.string().meta({ title: 'appName' }),
+    z.boolean().meta({ title: 'status' })
+  ]),
+  [RUST_GOG_EXECUTABLE]: z.tuple([z.string().meta({ title: 'appName' })]),
+  [RUST_GOG_PRODUCT_API]: z.tuple([
+    z.string().meta({ title: 'appName' }),
+    z.array(z.string()).meta({ title: 'expand' })
+  ]),
+  [RUST_GOG_CHECK_OFFLINE_INSTALLER]: z.tuple([
+    z.string().meta({ title: 'appName' })
+  ])
 } satisfies Record<RustInvokeChannel, z.ZodTuple>
 
 /** The positional args a `rustInvoke` call for channel `C` sends (input side of the schema). */

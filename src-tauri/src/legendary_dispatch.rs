@@ -126,7 +126,7 @@ impl GameSettingsSource for EngineGameSettings {
 /// `Boolean(env.FLATPAK_ID)`) and the Windows Steam fallback's base. `GAMELIB_STEAM_ROOT_DEFAULT` is left unset on
 /// purpose: `wine_settings` reads only `winePrefix` and `wineVersion`, neither of which depends on the Steam root, and
 /// discovering it here would be boot work for nothing.
-fn settings_facts(env: &dyn Fn(&str) -> Option<String>) -> SettingsFacts {
+pub(crate) fn settings_facts(env: &dyn Fn(&str) -> Option<String>) -> SettingsFacts {
     SettingsFacts {
         is_flatpak: env("FLATPAK_ID").is_some_and(|value| !value.is_empty()),
         steam_root_default: None,
@@ -702,7 +702,7 @@ pub(crate) mod tests {
     }
 
     /// [`launch_over`] with the engine context's UI, when given.
-    fn launch_over_with(root: &Path, ui: Option<Arc<dyn EngineUi>>) -> Arc<LaunchCtx> {
+    pub(crate) fn launch_over_with(root: &Path, ui: Option<Arc<dyn EngineUi>>) -> Arc<LaunchCtx> {
         let mut engine = EngineCtx::new(
             Arc::new(StoreHost::new()),
             Arc::new(SystemClock),
@@ -1724,14 +1724,14 @@ pub(crate) mod tests {
 
     /// A UI whose sidecar sink keeps every frame, so the real `ShellEngineUi::send_to_sidecar` path (not a headless context) is
     /// what a library write and the READY resend go through.
-    type SeenFrames = Arc<Mutex<Vec<(String, Vec<Value>)>>>;
+    pub(crate) type SeenFrames = Arc<Mutex<Vec<(String, Vec<Value>)>>>;
 
-    fn sidecar_recording_ui(seen: &SeenFrames) -> Arc<dyn EngineUi> {
+    pub(crate) fn sidecar_recording_ui(seen: &SeenFrames) -> Arc<dyn EngineUi> {
         sidecar_recording_ui_after(seen, || {})
     }
 
     /// [`sidecar_recording_ui`] whose sidecar sink runs `before` ahead of recording each frame (a slow or stalled pipe).
-    fn sidecar_recording_ui_after(
+    pub(crate) fn sidecar_recording_ui_after(
         seen: &SeenFrames,
         before: impl Fn() + Send + Sync + 'static,
     ) -> Arc<dyn EngineUi> {

@@ -90,6 +90,10 @@ import {
   RUST_LEGENDARY_SYNC_SAVES,
   RUST_LEGENDARY_UNINSTALL,
   RUST_LEGENDARY_UPDATE,
+  RUST_GOG_INSTALL_INFO,
+  RUST_GOG_LIST_UPDATEABLE,
+  RUST_GOG_REFRESH,
+  RUST_GOG_CHECK_OFFLINE_INSTALLER,
   RUST_LAUNCH_WINDOW_RAISE,
   RUST_LAUNCH_VERIFY_WINE_PREFIX,
   RUST_DIALOG_MESSAGE,
@@ -359,6 +363,8 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  * Thirty-seventh (Phase 91.2, 91.2-09): `legendary_default_save_path` is the save-sync dialog's default path for an Epic title. It runs `legendary sync-saves <app> --skip-upload --skip-download --accept-path`, a network call the TS `getDefaultLegendarySavePath` ran without a timeout, and a 60 s cut-off would answer the dialog an error while Rust carried on and wrote the path. Rust bounds the run's silence (the D-51 idle bound, `ReadBounds::DEFAULT.idle`), the run is observed under the abort id `<app>-savePath`, and the crate's `guarded` registrant and the shutdown token end it at exit, so no entry can outlive the sidecar. The entry holds no timer, so the exit contract is unaffected.
  *
  * Thirty-eighth (Phase 91.2, 91.2-10): `legendary_cleanup` runs `legendary cleanup`, a long runner call the TS `startLegendaryCleanup` ran fire-and-forget with no timeout (the call is not awaited, but its request still waits on the reply, and a 60 s cut-off would log a failure while Rust carried on). Rust bounds the run's silence (the D-51 idle bound, `ReadBounds::DEFAULT.idle`), the run is observed under the logout's abort id `legandary-cleanup`, and the crate's `guarded` registrant and the shutdown token end it at exit, so no entry can outlive the sidecar. The entry holds no timer, so the exit contract is unaffected. `legendary_clear_cache` stays on the generic bound: it clears three stores and runs no child.
+ *
+ * Thirty-ninth (Phase 92.1, 92.1-01): four long GOG library ops. `gog_refresh` lists the whole account and loads every game's metadata (a fresh sign-in is the slow case); `gog_install_info` runs `gogdl info` and the GOG network; `gog_list_updateable` asks GOG for the builds of every installed game; `gog_check_offline_installer` runs gogdl and the network. The TS they replace had no timeout, and a 60 s cut-off would reject a call while Rust carried on. Each holds the crate's `guarded` registrant and the shutdown token ends it, so no entry can outlive the sidecar; the entries hold no timer, so the exit contract is unaffected. The other eight GOG library channels read memory, a file or one short call and stay on the generic bound.
  */
 const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_DIALOG_OPEN,
@@ -431,7 +437,11 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_LEGENDARY_LIST_UPDATEABLE,
   RUST_LEGENDARY_EXTRA_INFO,
   RUST_LEGENDARY_DEFAULT_SAVE_PATH,
-  RUST_LEGENDARY_CLEANUP
+  RUST_LEGENDARY_CLEANUP,
+  RUST_GOG_REFRESH,
+  RUST_GOG_INSTALL_INFO,
+  RUST_GOG_LIST_UPDATEABLE,
+  RUST_GOG_CHECK_OFFLINE_INSTALLER
 ]
 
 /**

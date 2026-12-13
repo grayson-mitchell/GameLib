@@ -298,6 +298,17 @@ pub(crate) enum RustInvokeChannel {
     LegendaryProbe,
     LegendaryUpdate,
     GogLibrarySnapshot,
+    GogInstallInfo,
+    GogListUpdateable,
+    GogExtraInfo,
+    GogLaunchOptions,
+    GogRefresh,
+    GogRefreshInstalled,
+    GogApplyMacArch,
+    GogChangePinnedStatus,
+    GogExecutable,
+    GogProductApi,
+    GogCheckOfflineInstaller,
     ShortcutsExist,
     ShortcutsAdd,
     ShortcutsRemove,
@@ -584,6 +595,17 @@ impl RustInvokeChannel {
         RustInvokeChannel::LegendaryProbe,
         RustInvokeChannel::LegendaryUpdate,
         RustInvokeChannel::GogLibrarySnapshot,
+        RustInvokeChannel::GogInstallInfo,
+        RustInvokeChannel::GogListUpdateable,
+        RustInvokeChannel::GogExtraInfo,
+        RustInvokeChannel::GogLaunchOptions,
+        RustInvokeChannel::GogRefresh,
+        RustInvokeChannel::GogRefreshInstalled,
+        RustInvokeChannel::GogApplyMacArch,
+        RustInvokeChannel::GogChangePinnedStatus,
+        RustInvokeChannel::GogExecutable,
+        RustInvokeChannel::GogProductApi,
+        RustInvokeChannel::GogCheckOfflineInstaller,
         RustInvokeChannel::ShortcutsExist,
         RustInvokeChannel::ShortcutsAdd,
         RustInvokeChannel::ShortcutsRemove,
@@ -870,6 +892,17 @@ impl RustInvokeChannel {
             "legendary_probe" => Some(RustInvokeChannel::LegendaryProbe),
             "legendary_update" => Some(RustInvokeChannel::LegendaryUpdate),
             "gog_library_snapshot" => Some(RustInvokeChannel::GogLibrarySnapshot),
+            "gog_install_info" => Some(RustInvokeChannel::GogInstallInfo),
+            "gog_list_updateable" => Some(RustInvokeChannel::GogListUpdateable),
+            "gog_extra_info" => Some(RustInvokeChannel::GogExtraInfo),
+            "gog_launch_options" => Some(RustInvokeChannel::GogLaunchOptions),
+            "gog_refresh" => Some(RustInvokeChannel::GogRefresh),
+            "gog_refresh_installed" => Some(RustInvokeChannel::GogRefreshInstalled),
+            "gog_apply_mac_arch" => Some(RustInvokeChannel::GogApplyMacArch),
+            "gog_change_pinned_status" => Some(RustInvokeChannel::GogChangePinnedStatus),
+            "gog_executable" => Some(RustInvokeChannel::GogExecutable),
+            "gog_product_api" => Some(RustInvokeChannel::GogProductApi),
+            "gog_check_offline_installer" => Some(RustInvokeChannel::GogCheckOfflineInstaller),
             "shortcuts_exist" => Some(RustInvokeChannel::ShortcutsExist),
             "shortcuts_add" => Some(RustInvokeChannel::ShortcutsAdd),
             "shortcuts_remove" => Some(RustInvokeChannel::ShortcutsRemove),
@@ -1158,6 +1191,17 @@ impl RustInvokeChannel {
             RustInvokeChannel::LegendaryProbe => "legendary_probe",
             RustInvokeChannel::LegendaryUpdate => "legendary_update",
             RustInvokeChannel::GogLibrarySnapshot => "gog_library_snapshot",
+            RustInvokeChannel::GogInstallInfo => "gog_install_info",
+            RustInvokeChannel::GogListUpdateable => "gog_list_updateable",
+            RustInvokeChannel::GogExtraInfo => "gog_extra_info",
+            RustInvokeChannel::GogLaunchOptions => "gog_launch_options",
+            RustInvokeChannel::GogRefresh => "gog_refresh",
+            RustInvokeChannel::GogRefreshInstalled => "gog_refresh_installed",
+            RustInvokeChannel::GogApplyMacArch => "gog_apply_mac_arch",
+            RustInvokeChannel::GogChangePinnedStatus => "gog_change_pinned_status",
+            RustInvokeChannel::GogExecutable => "gog_executable",
+            RustInvokeChannel::GogProductApi => "gog_product_api",
+            RustInvokeChannel::GogCheckOfflineInstaller => "gog_check_offline_installer",
             RustInvokeChannel::ShortcutsExist => "shortcuts_exist",
             RustInvokeChannel::ShortcutsAdd => "shortcuts_add",
             RustInvokeChannel::ShortcutsRemove => "shortcuts_remove",
@@ -6871,6 +6915,160 @@ pub(crate) struct GogLibrarySnapshotArgs;
 impl GogLibrarySnapshotArgs {
     pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
         Ok(Self)
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct GogInstallInfoArgsOptions {
+    #[serde(default)]
+    pub(crate) branch: Option<String>,
+    #[serde(default)]
+    pub(crate) build: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct GogInstallInfoArgs {
+    pub(crate) app_name: String,
+    pub(crate) platform: Option<String>,
+    pub(crate) options: Option<GogInstallInfoArgsOptions>,
+}
+
+impl GogInstallInfoArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(args.first().ok_or_else(|| "gog_install_info:bad-args".to_string())?.clone()).map_err(|_| "gog_install_info:bad-args".to_string())?;
+        let platform = args.get(1).filter(|v| !v.is_null()).map(|v| serde_json::from_value(v.clone())).transpose().map_err(|_| "gog_install_info:bad-args".to_string())?;
+        let options = args.get(2).filter(|v| !v.is_null()).map(|v| serde_json::from_value(v.clone())).transpose().map_err(|_| "gog_install_info:bad-args".to_string())?;
+        Ok(Self { app_name, platform, options })
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct GogListUpdateableArgs;
+
+impl GogListUpdateableArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct GogExtraInfoArgs {
+    pub(crate) app_name: String,
+}
+
+impl GogExtraInfoArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(args.first().ok_or_else(|| "gog_extra_info:bad-args".to_string())?.clone()).map_err(|_| "gog_extra_info:bad-args".to_string())?;
+        Ok(Self { app_name })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct GogLaunchOptionsArgs {
+    pub(crate) app_name: String,
+}
+
+impl GogLaunchOptionsArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(args.first().ok_or_else(|| "gog_launch_options:bad-args".to_string())?.clone()).map_err(|_| "gog_launch_options:bad-args".to_string())?;
+        Ok(Self { app_name })
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct GogRefreshArgs {
+    #[serde(rename = "disableLogs")]
+    #[serde(default)]
+    pub(crate) disable_logs: Option<bool>,
+}
+
+impl GogRefreshArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().filter(|v| !v.is_null()).cloned().unwrap_or_else(|| Value::Object(serde_json::Map::new()));
+        serde_json::from_value(first).map_err(|_| "gog_refresh:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct GogRefreshInstalledArgs;
+
+impl GogRefreshInstalledArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum GogApplyMacArchArgsVerdict {
+    #[serde(rename = "32")]
+    V32,
+    #[serde(rename = "64")]
+    V64,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct GogApplyMacArchArgs {
+    pub(crate) app_name: String,
+    pub(crate) verdict: GogApplyMacArchArgsVerdict,
+}
+
+impl GogApplyMacArchArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(args.first().ok_or_else(|| "gog_apply_mac_arch:bad-args".to_string())?.clone()).map_err(|_| "gog_apply_mac_arch:bad-args".to_string())?;
+        let verdict = serde_json::from_value(args.get(1).ok_or_else(|| "gog_apply_mac_arch:bad-args".to_string())?.clone()).map_err(|_| "gog_apply_mac_arch:bad-args".to_string())?;
+        Ok(Self { app_name, verdict })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct GogChangePinnedStatusArgs {
+    pub(crate) app_name: String,
+    pub(crate) status: bool,
+}
+
+impl GogChangePinnedStatusArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(args.first().ok_or_else(|| "gog_change_pinned_status:bad-args".to_string())?.clone()).map_err(|_| "gog_change_pinned_status:bad-args".to_string())?;
+        let status = serde_json::from_value(args.get(1).ok_or_else(|| "gog_change_pinned_status:bad-args".to_string())?.clone()).map_err(|_| "gog_change_pinned_status:bad-args".to_string())?;
+        Ok(Self { app_name, status })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct GogExecutableArgs {
+    pub(crate) app_name: String,
+}
+
+impl GogExecutableArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(args.first().ok_or_else(|| "gog_executable:bad-args".to_string())?.clone()).map_err(|_| "gog_executable:bad-args".to_string())?;
+        Ok(Self { app_name })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct GogProductApiArgs {
+    pub(crate) app_name: String,
+    pub(crate) expand: Vec<String>,
+}
+
+impl GogProductApiArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(args.first().ok_or_else(|| "gog_product_api:bad-args".to_string())?.clone()).map_err(|_| "gog_product_api:bad-args".to_string())?;
+        let expand = serde_json::from_value(args.get(1).ok_or_else(|| "gog_product_api:bad-args".to_string())?.clone()).map_err(|_| "gog_product_api:bad-args".to_string())?;
+        Ok(Self { app_name, expand })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct GogCheckOfflineInstallerArgs {
+    pub(crate) app_name: String,
+}
+
+impl GogCheckOfflineInstallerArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(args.first().ok_or_else(|| "gog_check_offline_installer:bad-args".to_string())?.clone()).map_err(|_| "gog_check_offline_installer:bad-args".to_string())?;
+        Ok(Self { app_name })
     }
 }
 
