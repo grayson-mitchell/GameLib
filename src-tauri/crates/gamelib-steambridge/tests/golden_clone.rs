@@ -43,7 +43,7 @@ use std::os::unix::fs::{symlink, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use common::{load_family_in, report, Case, FakeHome, Step};
 use gamelib_core::clock::SystemClock;
@@ -57,7 +57,7 @@ use gamelib_steambridge::clone::detect::{
     DetectInput, DetectRefusal, NtdllFacts,
 };
 use gamelib_steambridge::clone::flights::RunnerFlights;
-use gamelib_steambridge::clone::fs::{is_path_in_use, remove_inside, safe_remove};
+use gamelib_steambridge::clone::fs::{is_path_in_use, remove_inside, safe_remove, ABANDONED_AFTER};
 use gamelib_steambridge::clone::ntdll_patch::{sha256_hex, NtdllPatchResult};
 use gamelib_steambridge::clone::patch_table::{
     find_ntdll_patch_row, NtdllPatchRow, NTDLL_PATCH_ROWS,
@@ -334,8 +334,36 @@ fn manifest_of(home: &Path) -> Value {
 // The fake HOME
 // ---------------------------------------------------------------------------------------------
 
-/// Builds the case's tree: its seed files, then directories, modes, links and mtimes.
+/// Builds the case's tree: its seed files, then directories, modes, links and mtimes, then ages the seeded partials.
 fn seed_tree(case: &Case, home: &FakeHome) {
+    seed_tree_contents(case, home);
+    // A recorded partial is a leftover of an earlier run, but it is created now. The prune leaves a partial that was
+    // touched within the hour alone (WR-01: the TypeScript clone shares the runners root and these names), so the harness
+    // ages what it seeds, as the recording's earlier run would have left it.
+    fn age_partials(dir: &Path) {
+        let Ok(entries) = fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.filter_map(Result::ok) {
+            if !entry.file_type().is_ok_and(|t| t.is_dir()) {
+                continue;
+            }
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with(".crossover-") && name.contains(".partial-") {
+                fs::File::open(&path)
+                    .expect("open a seeded partial")
+                    .set_modified(SystemTime::now() - 2 * ABANDONED_AFTER)
+                    .expect("age a seeded partial");
+            } else {
+                age_partials(&path);
+            }
+        }
+    }
+    age_partials(home.path());
+}
+
+fn seed_tree_contents(case: &Case, home: &FakeHome) {
     home.write_files(&case.seed_files());
     let Some(config) = case.seed_config() else {
         return;

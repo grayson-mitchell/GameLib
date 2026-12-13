@@ -25,6 +25,7 @@ use gamelib_core::shutdown::{ExitBudget, Shutdown};
 use gamelib_steambridge::clone::build::{ensure_runner, runner_input, CloneOutcome};
 use gamelib_steambridge::clone::detect::{CrossoverAllowed, NtdllFacts};
 use gamelib_steambridge::clone::flights::RunnerFlights;
+use gamelib_steambridge::clone::fs::ABANDONED_AFTER;
 use gamelib_steambridge::clone::ntdll_patch::{sha256_hex, NtdllPatchResult};
 use gamelib_steambridge::clone::patch_table::{NtdllPatchRow, NTDLL_PATCH_ROWS};
 use gamelib_steambridge::clone::ports::{RunToolPort, ToolRun};
@@ -216,6 +217,15 @@ fn names_in(dir: &Path) -> Vec<String> {
     names
 }
 
+/// Sets the directory's mtime back two hours, past `ABANDONED_AFTER`: the leftover of a process that died long ago.
+fn backdate(dir: &Path) {
+    let at = std::time::SystemTime::now() - 2 * ABANDONED_AFTER;
+    fs::File::open(dir)
+        .expect("open the directory")
+        .set_modified(at)
+        .expect("set the directory's mtime");
+}
+
 /// What a quit during a clone does, and what the next launch does about it, for `policy`.
 async fn quit_during_a_clone_then_the_next_launch(policy: Policy, cancel_id: &str) {
     let world = world();
@@ -283,7 +293,9 @@ async fn quit_during_a_clone_then_the_next_launch(policy: Policy, cancel_id: &st
     assert_eq!(late, CloneOutcome::Cancelled);
     assert_eq!(names_in(&runners).len(), 1, "no second partial was made");
 
-    // The next launch: a live token, a cp that finishes. The leftover partial is pruned and the runner is built.
+    // The next launch: a live token, a cp that finishes. The leftover partial is pruned and the runner is built. The
+    // partial models what a dead process left long ago: a prune leaves one that was touched within the hour alone (WR-01).
+    backdate(&runners.join(format!(".crossover-{BUILD}.partial-AbC123")));
     let tools = Tools::default();
     let flights = RunnerFlights::new();
     let live = CancellationToken::new();
@@ -301,6 +313,57 @@ async fn quit_during_a_clone_then_the_next_launch(policy: Policy, cancel_id: &st
         "the leftover partial is pruned"
     );
     assert_eq!(names_in(&runners), vec![format!("crossover-{BUILD}")]);
+}
+
+/// A partial a writer touched within the hour survives the prune, current build or another, and one past the hour does not
+/// (WR-01: the TypeScript `runnerClone.ts` shares the runners root and these names until 97.3).
+async fn young_partials_survive_and_old_ones_go(policy: Policy) {
+    let world = world();
+    let runner = runner_input(
+        policy,
+        &world.app_folder,
+        crossover(&world, policy),
+        (policy == Policy::Drm).then(|| world.component.clone()),
+    )
+    .expect("a runner input");
+    let runners = PathBuf::from(&runner.runners_root);
+    let young_here = format!(".crossover-{BUILD}.partial-Young1");
+    let young_other = ".crossover-25.1.0.1.partial-Young2".to_string();
+    let old_here = format!(".crossover-{BUILD}.partial-Old111");
+    let old_other = ".crossover-25.1.0.1.partial-Old222".to_string();
+    for name in [&young_here, &young_other, &old_here, &old_other] {
+        fs::create_dir_all(runners.join(name).join("inner")).expect("seed a partial");
+    }
+    backdate(&runners.join(&old_here));
+    backdate(&runners.join(&old_other));
+
+    let tools = Tools::default();
+    let flights = RunnerFlights::new();
+    let live = CancellationToken::new();
+    let clock = || 1_795_953_600_000;
+    let name = || "XyZ789".to_string();
+    let patch = |_: &[u8], _: &[u8], _: &NtdllPatchRow<'_>| NtdllPatchResult::Patched {
+        bytes: PATCHED.as_bytes().to_vec(),
+        sha256: sha256_hex(PATCHED.as_bytes()),
+    };
+    let mut ctx = CloneCtx::new(&tools, &flights, &live, &clock);
+    ctx.partial_suffix = &name;
+    ctx.apply_patch = &patch;
+    let CloneOutcome::Ready(ready) = ensure_runner(&ctx, policy, &runner).await else {
+        panic!("the runner was not built");
+    };
+    let mut gone = vec![old_here, old_other];
+    gone.sort();
+    assert_eq!(ready.pruned, gone, "only the abandoned partials are pruned");
+    let mut kept = vec![young_here, young_other, format!("crossover-{BUILD}")];
+    kept.sort();
+    assert_eq!(names_in(&runners), kept);
+}
+
+#[tokio::test]
+async fn a_young_partial_survives_the_prune_and_an_old_one_does_not() {
+    young_partials_survive_and_old_ones_go(Policy::Drm).await;
+    young_partials_survive_and_old_ones_go(Policy::Overlay).await;
 }
 
 #[tokio::test]

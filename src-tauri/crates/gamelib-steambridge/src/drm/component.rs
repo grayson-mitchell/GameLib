@@ -25,7 +25,9 @@
 //! flight and starts nothing once the token is cancelled: a quit answers `component-missing` (`download failed: download
 //! aborted`) and leaves no component directory. The staging after the fetch is a few dozen MiB of bounded disk work, not raced, so
 //! a directory is only ever whole; the partial directory is removed when the install ends, and an earlier process's leftovers
-//! (a kill mid-install) are swept at the head of the next one.
+//! (a kill mid-install) are swept at the head of a later one once they have sat untouched for an hour (`is_abandoned`: the
+//! TypeScript `steamclientLayerInstall.ts` shares this directory and these names until 97.3, so a name alone never decides,
+//! WR-01).
 //!
 //! **The `.so` unsign (T-97.1-25).** `lsteamclient.so` is deliberately unsigned, because Wine builtins fail to load once
 //! codesigned. After extraction `codesign --remove-signature` runs on it through the clone core's [`RunToolPort`] (one of the
@@ -58,7 +60,7 @@ use super::catalogue::{archive_url, lookup, SteamclientLayerEntry};
 use super::mode::{drm_step_error, DrmStep, DrmStepError};
 use super::paths::{build_drm_paths, steamclient_layer_component_id, DrmPaths};
 use crate::clone::build::{random_partial_suffix, system_clock_ms};
-use crate::clone::fs::{guarded_remove, hex};
+use crate::clone::fs::{guarded_remove, hex, is_abandoned};
 use crate::clone::ports::RunToolPort;
 use crate::clone::TOOL_CODESIGN;
 
@@ -187,9 +189,10 @@ pub struct ComponentCtx<'a> {
     pub fetch: &'a dyn ComponentFetch,
     /// The one tool port (`codesign`).
     pub tools: &'a dyn RunToolPort,
-    /// The installs in flight, one per component directory. The setup context owns it (97.1-09 builds it), one per process:
-    /// the sweep of an earlier process's leftovers at the head of an install assumes no other flight is running for the same
-    /// component.
+    /// The installs in flight, one per component directory. The setup context owns it (97.1-09 builds it), one per process.
+    /// It sees only this process's flights: the TypeScript `steamclientLayerInstall.ts` writes the same directory with the
+    /// same names until 97.3, so the sweep of leftovers at the head of an install removes only directories untouched for an
+    /// hour, never one by name alone.
     pub flights: &'a ComponentFlights,
     /// The shutdown registry: an install in flight holds a [`COMPONENT_REGISTRANT`] registrant and races its token.
     /// Production is `gamelib_core::shutdown::global()`.
@@ -566,8 +569,10 @@ struct Prepared {
 }
 
 /// Removes the `.<id>.partial-*` and `.<id>.stale-*` directories an earlier process left under `root` (it was killed
-/// mid-install, or mid-swap). Run at the head of an install, which is the only one for this component in this process; a
-/// directory of any other name, and any other component's leftovers, stay.
+/// mid-install, or mid-swap), but only those [`is_abandoned`] says nothing has touched for an hour (WR-01, T-97.1-48).
+/// Run at the head of an install, before the cache check. This process runs one install per component, but the TypeScript
+/// `steamclientLayerInstall.ts` shares this directory and these names until 97.3 and the flight table cannot see it, so a
+/// name alone never decides; a directory of any other name, and any other component's leftovers, stay.
 fn sweep_leftovers(root: &Path, id: &str) {
     let Ok(entries) = fs::read_dir(root) else {
         return;
@@ -576,7 +581,7 @@ fn sweep_leftovers(root: &Path, id: &str) {
     let stale = format!(".{id}.stale-");
     for entry in entries.filter_map(Result::ok) {
         let name = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with(&partial) || name.starts_with(&stale) {
+        if (name.starts_with(&partial) || name.starts_with(&stale)) && is_abandoned(&entry.path()) {
             let _ = guarded_remove(&root.to_string_lossy(), &entry.path().to_string_lossy());
         }
     }
@@ -915,6 +920,7 @@ mod tests {
     use tokio_util::sync::CancellationToken;
 
     use super::*;
+    use crate::clone::fs::backdate;
     use crate::clone::ports::ToolRun;
     use crate::drm::catalogue::{SteamclientLayerFile, SteamclientLayerLicence};
 
@@ -1203,6 +1209,8 @@ mod tests {
             fs::create_dir_all(left).expect("a leftover");
             fs::write(left.join("lsteamclient.so"), "half").expect("a leftover file");
         }
+        // The partial is a leftover of a process that died long ago (the stale name's stamp is ancient already).
+        backdate(&partial, Duration::from_secs(7200));
         let lookup = |_: &str| Some(entry.clone());
         let mut ctx = ComponentCtx::new(&fetch, &tools, &flights, &shutdown);
         ctx.lookup = &lookup;
@@ -1215,6 +1223,55 @@ mod tests {
             fs::symlink_metadata(&other).is_ok(),
             "another component's leftovers are not this install's to remove"
         );
+    }
+
+    #[tokio::test]
+    async fn a_fresh_partial_of_another_writer_survives_even_on_a_cache_hit() {
+        let (entry, archive) = component();
+        let fetch = CountingFetch::new(archive);
+        let tools = CountingTools::default();
+        let flights = ComponentFlights::new();
+        let shutdown = Shutdown::new();
+        let dir = tempfile::tempdir().expect("a temp dir");
+        let paths = paths_of(&dir);
+        let lookup = |_: &str| Some(entry.clone());
+        let mut ctx = ComponentCtx::new(&fetch, &tools, &flights, &shutdown);
+        ctx.lookup = &lookup;
+        ensure_component(&ctx, BUILD, &paths)
+            .await
+            .expect("installs");
+        let partial = paths.component_root.join(format!(".{ID}.partial-live01"));
+        let stale = paths.component_root.join(format!(
+            ".{ID}.stale-{}-{}",
+            std::process::id(),
+            system_clock_ms()
+        ));
+        let other = paths
+            .component_root
+            .join(".steamclient-layer-cx1.2.3.partial-xyz789");
+        for left in [&partial, &stale, &other] {
+            fs::create_dir_all(left).expect("another writer's directory");
+        }
+        let hit = ensure_component(&ctx, BUILD, &paths)
+            .await
+            .expect("a cache hit");
+        assert_eq!(hit.source, ComponentSource::Cache);
+        for left in [&partial, &stale, &other] {
+            assert!(
+                fs::symlink_metadata(left).is_ok(),
+                "a fresh directory is never swept: {left:?}"
+            );
+        }
+
+        backdate(&partial, Duration::from_secs(7200));
+        let again = ensure_component(&ctx, BUILD, &paths)
+            .await
+            .expect("a cache hit");
+        assert_eq!(again.source, ComponentSource::Cache);
+        assert!(fs::symlink_metadata(&partial).is_err(), "the old one went");
+        assert!(fs::symlink_metadata(&stale).is_ok());
+        assert!(fs::symlink_metadata(&other).is_ok());
+        assert_eq!(fetch.calls(), 1, "only the first call fetched");
     }
 
     #[cfg(unix)]

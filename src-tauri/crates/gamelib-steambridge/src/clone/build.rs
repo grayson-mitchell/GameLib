@@ -25,7 +25,8 @@
 //! **Quit.** Every tool call races [`CloneCtx::token`]. The long `cp` is cancelled through its cancel id
 //! (`drm-runner-clone:<build>` or `overlay-runner-clone:<build>`), so the engine ends the child; the call then answers
 //! [`CloneOutcome::Cancelled`] within [`CANCEL_GRACE`]. A cancelled build leaves its partial directory where it is: a
-//! 1 GB removal does not fit the exit budget, and the next [`ensure_runner`] prunes it. Nothing is ever renamed into place
+//! 1 GB removal does not fit the exit budget, and an [`ensure_runner`] that comes an hour after the partial was last touched
+//! prunes it (a sooner one leaves it, since the TypeScript clone shares the directory and the names, WR-01). Nothing is ever renamed into place
 //! once the token fired.
 //!
 //! **Registrant.** The build holds none: the caller that runs the whole step (the DRM setup, the overlay prepare) holds a
@@ -46,8 +47,8 @@ use tokio_util::sync::CancellationToken;
 
 use super::detect::CrossoverAllowed;
 use super::fs::{
-    basename, dirname, is_path_in_use, join, ps_listing, remove_inside, safe_remove, sha256_file,
-    stat_regular,
+    basename, dirname, is_abandoned, is_path_in_use, join, ps_listing, remove_inside, safe_remove,
+    sha256_file, stat_regular,
 };
 use super::ntdll_patch::{sha256_hex, NtdllPatchResult};
 use super::patch_table::NtdllPatchRow;
@@ -497,9 +498,12 @@ pub struct Pruned {
 
 /// `pruneStale`: removes the runners of other builds and the partial directories no build is making, directly under
 /// `runners_root` and nowhere else (T-97.1-17). The current build's runner is kept. A runner a process runs from is
-/// skipped, and so is every candidate when `ps` failed (fail closed). A partial of the current build is stale: this prune
-/// runs after the build, so it is a leftover of a cancelled or failed run. A partial of another build is kept while that
-/// build is in flight.
+/// skipped, and so is every candidate when `ps` failed (fail closed). A partial is stale only when
+/// [`is_abandoned`] says nothing has touched it for an hour (WR-01, T-97.1-48): the TypeScript `runnerClone.ts` clones into
+/// the same directory under the same names until 97.3 and no flight table of this process can see it. Of the abandoned
+/// ones, a partial of the current build is stale (inside Rust this prune runs after the build, so it is a leftover of a
+/// cancelled or failed run) and a partial of another build is kept while that build is in this process's flight table. A
+/// young partial is in neither list. The finished runners of other builds are unchanged: still guarded by `ps`.
 ///
 /// Names come back sorted (the TypeScript's order was the directory's); `ps` is asked once, and not at all when nothing
 /// is stale.
@@ -531,6 +535,12 @@ pub async fn prune_stale(
             let Some(caps) = stale_partial_re().captures(name) else {
                 return false;
             };
+            // A partial is stale only once nothing has touched it for an hour, whatever build it is for (WR-01): the
+            // flight table below sees this process's flights only, and the TypeScript `runnerClone.ts` clones into the
+            // same directory under the same names.
+            if !is_abandoned(Path::new(&join(runners_root, name))) {
+                return false;
+            }
             let build = &caps[1];
             if build == keep_build {
                 return true;
