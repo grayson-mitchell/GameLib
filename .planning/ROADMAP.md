@@ -1833,10 +1833,52 @@ Plans:
   2. The gog TypeScript, `save_sync` and their sidecar registrations are deleted by name behind a port-complete gate test
   3. Schedules, ownership and knip follow the deletion; three-OS CI is green
 
-**Plans:** 0 plans
+**Plans:** 18 plans (planned 2026-12-13; 13 waves; shares `92-CONTEXT.md`; every `## 92.1` line of `92-HANDOFF.md` is landed in a plan and closed by 92.1-18)
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 92.1 to break down)
+**Wave 1**
+- [ ] 92.1-01-PLAN.md — (W1) shell GogCtx on the shared LaunchCtx, generic rustInvoke arm, twelve library channels, READY full frame, gogChannelParity
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 92.1-02-PLAN.md — (W2) game, saves, setup, probe, presence and playtime channels; the new `gog_clear_cache` op
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 92.1-03-PLAN.md — (W3) the 28 gogrust TS shims and gogShimSchedule
+- [ ] 92.1-04-PLAN.md — (W3) the `gog` native slice: getGogdlVersion, getGOGLinuxInstallersLangs, get/setPrivateBranchPassword, getGogDiscounts (D-21)
+- [ ] 92.1-05-PLAN.md — (W3) the two 92-23 quirks fixed as deltas (import with no install info, elevated log line paths)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 92.1-06-PLAN.md — (W4) TS GogLibraryMirror and the library, progress, awaiting-user and sign-in frame listeners
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 92.1-07-PLAN.md — (W5) thin GogRouterGame/GogRouterLibrary built (not constructed) and the `facade` golden recorded from the TS
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 92.1-08-PLAN.md — (W6) the shell's bounded GOG boot task and the gog arm of RoutedHooks
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 92.1-09-PLAN.md — (W7) native syncGOGSaves and the two Cyberpunk REDmod channels
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 92.1-10-PLAN.md — (W8) the construction switch to the router; TS GOG boot legs off with their Rust twins on; presence and playtime hooks to Rust
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [ ] 92.1-11-PLAN.md — (W9) the `gog-presence` exit drain, redist and 32-bit hand-offs held to READY, runner-log rotation
+- [ ] 92.1-12-PLAN.md — (W9) probe pass GOG arm over gog_probe_session with the Rust epoch; TS launch hooks' GOG arm removed
+- [ ] 92.1-13-PLAN.md — (W9) native authGOG and logoutGOG (send), the GOG cookie list from the crate
+- [ ] 92.1-14-PLAN.md — (W9) getDefaultSavePath dispatch, clearCache over Rust, the download manager's GOG imports replaced
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [ ] 92.1-15-PLAN.md — (W10) gate-literal reachability, the cut-over proof and the operator's dev-app check (checkpoint)
+
+**Wave 11** *(blocked on Wave 10 completion)*
+- [ ] 92.1-16-PLAN.md — (W11) the GOG TypeScript, save_sync and gogOracle deleted by name behind gogPortComplete
+
+**Wave 12** *(blocked on Wave 11 completion)*
+- [ ] 92.1-17-PLAN.md — (W12) schedules, 82-STATE-OWNERSHIP, DI ceilings and knip follow the deletion
+
+**Wave 13** *(blocked on Wave 12 completion)*
+- [ ] 92.1-18-PLAN.md — (W13) remaining gates, the push (checkpoint) and three-OS CI, the 92.1 handoff ledger
 
 ### Phase 92.2: Amazon and sideloaded runners (INSERTED)
 
