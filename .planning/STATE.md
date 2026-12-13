@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "92.1"
 current_phase_name: GOG cut-over and TS deletion
 status: executing
-stopped_at: Completed 92.1-01-PLAN.md
-last_updated: "2026-12-13T03:49:01.877Z"
+stopped_at: Completed 92.1-02-PLAN.md
+last_updated: "2026-12-13T04:35:31.652Z"
 last_activity: 2026-12-13
 last_activity_desc: Phase 92.1 execution started
-state_head: b627824b542ca2ea414a82f8fbda6412432ba8f3
+state_head: 32894327a25dc2a897e33e4542880ad03569d1b5
 progress:
   total_phases: 31
   completed_phases: 25
   total_plans: 602
-  completed_plans: 578
+  completed_plans: 579
   percent: 81
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 92.1 (GOG cut-over and TS deletion) — EXECUTING
-Plan: 2 of 18
+Plan: 3 of 18
 Status: Ready to execute
 Last activity: 2026-12-13 — Phase 92.1 execution started
 Progress: [███████████████████░] 334/344 plans ([████████░░] 81%)
@@ -804,6 +804,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 91.2 P36 | 40min | 2 tasks | 4 files |
 | Phase 91.2 P37 | 2h | 3 tasks | 1 files |
 | Phase 92.1 P01 | 70 min | 3 tasks | 17 files |
+| Phase 92.1 P02 | 90min | 3 tasks | 22 files |
 
 ## Accumulated Context
 
@@ -1916,6 +1917,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 92.1]: No boot task in gog_dispatch::install: 92.1-08 adds it, so the Rust GOG library does not refresh beside the TypeScript one
 - [Phase 92.1]: Arity of each GOG rustInvoke channel is checked in the shell (max_args) as well as by the generated decode, which ignores a surplus argument
 - [Phase 92.1]: gog_refresh drops the sidecar's argument and sends [{ disableLogs: stored global setting }, host]; gog_install_info's host is appended after the sent arguments
+- [Phase 92.1]: 92.1-02: gog_update's overwrites tuple admits dependencies (the crate's gog-redist update reads it); sdlList and unattended are refused on install and update
+- [Phase 92.1]: 92.1-02: the shell's generated decode is not deny_unknown_fields; an extra member in a strict GOG object is refused by the crate after install, not before
 
 ### Pending Todos
 
@@ -2372,8 +2375,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-13T03:48:47.686Z
-Stopped at: Completed 92.1-01-PLAN.md
+Last session: 2026-12-13T04:35:17.702Z
+Stopped at: Completed 92.1-02-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
