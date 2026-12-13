@@ -682,6 +682,178 @@ mod tests {
         }
     }
 
+    /// The vectors of `offlineRefusal.test.ts`, case for case: its `base` input and every row of its table.
+    fn base() -> OfflineFacts {
+        OfflineFacts {
+            offline: true,
+            override_id: "automatic".to_string(),
+            crossover_missing: false,
+            marker_kind: Some(MarkerKind::NonCrossover),
+            current_pin_installed: false,
+            restore_needs_absent_pin: true,
+        }
+    }
+
+    #[test]
+    fn the_typescript_unit_tests_arms_are_the_same() {
+        let blocked = |facts: &OfflineFacts| offline_launch_certainly_blocked(facts);
+        // G25: UAT 34 run 1 (CrossOver missing, non-crossover marker, DXVK copy present) is blocked.
+        let run1 = OfflineFacts {
+            crossover_missing: true,
+            restore_needs_absent_pin: false,
+            ..base()
+        };
+        assert_eq!(
+            blocked(&run1),
+            OfflineRefusal::Blocked(OfflineArm::CrossoverMissing)
+        );
+        // G25: UAT 34 run 2 (CrossOver present, DXVK copy present) is not blocked.
+        let run2 = OfflineFacts {
+            restore_needs_absent_pin: false,
+            ..base()
+        };
+        assert_eq!(blocked(&run2), OfflineRefusal::Allowed);
+        // G25: CrossOver present, restore needs the absent pin, is blocked.
+        assert_eq!(
+            blocked(&base()),
+            OfflineRefusal::Blocked(OfflineArm::RestoreNeedsPin)
+        );
+        // WR-02: crossover override, pin installed, restore needs absent pin -> blocked.
+        let wr02a = OfflineFacts {
+            override_id: "crossover".into(),
+            current_pin_installed: true,
+            ..base()
+        };
+        assert_eq!(
+            blocked(&wr02a),
+            OfflineRefusal::Blocked(OfflineArm::RestoreNeedsPin)
+        );
+        // WR-02: automatic, pin installed, restore needs absent pin -> not blocked.
+        let wr02b = OfflineFacts {
+            current_pin_installed: true,
+            ..base()
+        };
+        assert_eq!(blocked(&wr02b), OfflineRefusal::Allowed);
+        // WR-02: crossover override, CrossOver missing, pin installed -> not blocked.
+        let wr02c = OfflineFacts {
+            override_id: "crossover".into(),
+            crossover_missing: true,
+            current_pin_installed: true,
+            ..base()
+        };
+        assert_eq!(blocked(&wr02c), OfflineRefusal::Allowed);
+    }
+
+    #[test]
+    fn the_typescript_unit_tests_table_is_the_same() {
+        let markers = [
+            Some(MarkerKind::Crossover),
+            Some(MarkerKind::NonCrossover),
+            None,
+        ];
+        // Missing, automatic, pin absent: blocked whatever the marker and the restore need say.
+        for marker_kind in markers {
+            for restore_needs_absent_pin in [true, false] {
+                let facts = OfflineFacts {
+                    crossover_missing: true,
+                    marker_kind,
+                    restore_needs_absent_pin,
+                    ..base()
+                };
+                assert!(
+                    matches!(offline_launch_certainly_blocked(&facts), OfflineRefusal::Blocked(_)),
+                    "missing, automatic, pin absent, marker {marker_kind:?}, restore {restore_needs_absent_pin}"
+                );
+            }
+        }
+        let rows: [(&str, OfflineFacts, bool); 9] = [
+            (
+                "online",
+                OfflineFacts {
+                    offline: false,
+                    crossover_missing: true,
+                    ..base()
+                },
+                false,
+            ),
+            (
+                "pinned override",
+                OfflineFacts {
+                    override_id: "pinned:x".into(),
+                    crossover_missing: true,
+                    ..base()
+                },
+                false,
+            ),
+            (
+                "wine-manager override",
+                OfflineFacts {
+                    override_id: "wine-manager:9".into(),
+                    crossover_missing: true,
+                    ..base()
+                },
+                false,
+            ),
+            (
+                "missing, pin installed",
+                OfflineFacts {
+                    crossover_missing: true,
+                    current_pin_installed: true,
+                    ..base()
+                },
+                false,
+            ),
+            (
+                "missing, crossover override",
+                OfflineFacts {
+                    crossover_missing: true,
+                    override_id: "crossover".into(),
+                    ..base()
+                },
+                false,
+            ),
+            (
+                "present, crossover override, restore needs pin",
+                OfflineFacts {
+                    override_id: "crossover".into(),
+                    ..base()
+                },
+                true,
+            ),
+            (
+                "present, marker crossover",
+                OfflineFacts {
+                    marker_kind: Some(MarkerKind::Crossover),
+                    ..base()
+                },
+                false,
+            ),
+            (
+                "present, marker null",
+                OfflineFacts {
+                    marker_kind: None,
+                    ..base()
+                },
+                false,
+            ),
+            (
+                "present, pin installed",
+                OfflineFacts {
+                    current_pin_installed: true,
+                    ..base()
+                },
+                false,
+            ),
+        ];
+        for (name, facts, expected) in rows {
+            let got = matches!(
+                offline_launch_certainly_blocked(&facts),
+                OfflineRefusal::Blocked(_)
+            );
+            assert_eq!(got, expected, "{name}");
+        }
+    }
+
     #[test]
     fn online_and_an_explicit_engine_never_refuse() {
         let mut online = facts("automatic");
