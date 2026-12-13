@@ -35,13 +35,12 @@ pub use logout::{logout, LogoutError, GOG_COOKIE_HOSTS};
 
 pub const SLICE: OpSlice = OpSlice {
     module: "auth",
-    ops: &[],
+    ops: &["gog_probe_session"],
     cli_only_ops: &[
         "gog_credentials",
         "gog_is_logged_in",
         "gog_login",
         "gog_logout",
-        "gog_probe_session",
         "gog_user_details",
         "gog_user_details_refresh",
     ],

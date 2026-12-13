@@ -250,6 +250,16 @@ import {
   RUST_GOG_PRODUCT_API,
   RUST_GOG_CHECK_OFFLINE_INSTALLER,
   RUST_GOG_UNINSTALL,
+  RUST_GOG_INSTALL,
+  RUST_GOG_UPDATE,
+  RUST_GOG_MOVE_INSTALL,
+  RUST_GOG_REPAIR,
+  RUST_GOG_IMPORT,
+  RUST_GOG_FORCE_UNINSTALL,
+  RUST_GOG_DEFAULT_SAVE_PATHS,
+  RUST_GOG_SYNC_SAVES,
+  RUST_GOG_REDIST_QUEUE_ELEMENT,
+  RUST_GOG_PROBE_SESSION,
   RUST_LAUNCH_SETUP_ENV_VARS,
   RUST_LAUNCH_SETUP_WINE_ENV_VARS,
   RUST_LAUNCH_SETUP_WRAPPER_ENV_VARS,
@@ -639,6 +649,11 @@ const shortcutSettings = z
 /** Phase 94 (94-22): the one argument of the three Steam shortcut ops. */
 const shortcutSteamArgs = z
   .object({ game: shortcutGame, settings: shortcutSettings })
+  .strict()
+
+/** One save location of the GOG save ops (the crate's `SaveLocation`): its name and the folder. */
+const gogSaveLocation = z
+  .object({ name: z.string(), location: z.string() })
   .strict()
 
 /** `gog_uninstall`'s second argument (the crate's `RemoveArgs`): whether the game's Wine prefix goes too. */
@@ -2186,7 +2201,88 @@ export const rustInvokeArgs = {
     z.string().meta({ title: 'appName' }),
     removeArgs,
     gogRemoval
-  ])
+  ]),
+  // Phase 92.1 (STO-02, 92.1-02, D-12): the Rust GOG install and update, the typed download-manager shims' channels (`deletedBy: 93`). The
+  // crate decodes both strictly again and answers the fixed `<op>:bad-args`. Neither object has Epic's SDL tag list or an `unattended` flag, and the install's
+  // has no `dependencies` either (only the update's does, for the `gog-redist` entry): a caller that passed one must leave it out, and the
+  // strict objects refuse it. The branch password is not an argument either: it is the stored one (`branches::set_branch_password`), so no
+  // tuple here has a password field. The shell appends the runner host.
+  [RUST_GOG_INSTALL]: z.tuple([
+    z
+      .object({
+        appName: z.string(),
+        path: z.string(),
+        platformToInstall: z.string(),
+        installDlcs: z.array(z.string()).optional(),
+        installLanguage: z.string().optional(),
+        build: z.string().optional(),
+        branch: z.string().optional()
+      })
+      .strict()
+  ]),
+  // `overwrites` may be `null` or left out (a plain update).
+  [RUST_GOG_UPDATE]: z.tuple([
+    z.string().meta({ title: 'appName' }),
+    z
+      .object({
+        build: z.string().optional(),
+        branch: z.string().optional(),
+        language: z.string().optional(),
+        dlcs: z.array(z.string()).optional(),
+        // The `gog-redist` entry's update reads the requested redistributables here; no other update sends it.
+        dependencies: z.array(z.string()).optional()
+      })
+      .strict()
+      .nullish()
+      .meta({ title: 'overwrites' })
+  ]),
+  [RUST_GOG_MOVE_INSTALL]: z.tuple([
+    z.string().meta({ title: 'appName' }),
+    z.string().meta({ title: 'newInstallPath' }),
+    gogRemoval
+  ]),
+  [RUST_GOG_REPAIR]: z.tuple([z.string().meta({ title: 'appName' })]),
+  [RUST_GOG_IMPORT]: z.tuple([
+    z.string().meta({ title: 'appName' }),
+    z.string().meta({ title: 'folderPath' })
+  ]),
+  [RUST_GOG_FORCE_UNINSTALL]: z.tuple([z.string().meta({ title: 'appName' })]),
+  // The save ops (92-22): `documents` is the Documents folder the TS read (`null` when it could not); `locations: null` is the TS `undefined`.
+  // The crate bounds every text (4096 UTF-16 units, no NUL) and the lists (1024), and checks the direction word again.
+  [RUST_GOG_DEFAULT_SAVE_PATHS]: z.tuple([
+    z
+      .object({
+        appName: z.string(),
+        alreadyDefined: z.array(gogSaveLocation).optional(),
+        documents: z.string().nullish()
+      })
+      .strict()
+  ]),
+  [RUST_GOG_SYNC_SAVES]: z.tuple([
+    z
+      .object({
+        appName: z.string(),
+        arg: z.enum([
+          '--skip-upload',
+          '--skip-download',
+          '--force-download',
+          '--force-upload'
+        ]),
+        locations: z.array(gogSaveLocation).nullish()
+      })
+      .strict()
+  ]),
+  // `gameInfo` is the library's `gog-redist` entry, opaque to the generated decode (`x-rust-value`); the crate reads it.
+  [RUST_GOG_REDIST_QUEUE_ELEMENT]: z.tuple([
+    z
+      .object({
+        gameInfo: z.unknown().meta({ title: 'gameInfo', 'x-rust-value': true }),
+        queuedAppNames: z.array(z.string()).optional()
+      })
+      .strict()
+  ]),
+  // No argument; the shell appends the runner host.
+  [RUST_GOG_PROBE_SESSION]: empty
 } satisfies Record<RustInvokeChannel, z.ZodTuple>
 
 /** The positional args a `rustInvoke` call for channel `C` sends (input side of the schema). */

@@ -17,6 +17,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { z } from 'zod'
 import { defined } from 'backend/testUtils/indexed'
 import { readTauriShellProductionFile } from 'backend/testUtils/tauriShellSource'
 import * as transport from '../../common/types/sidecarTransport'
@@ -133,6 +134,17 @@ function extractUnbounded(source: string): string[] {
 const NATIVE_ONLY_OPS: Readonly<Record<string, string>> = {}
 
 /**
+ * Ops that stay in `cli_only_ops` by design, with no channel (92.1-02): `gog_setup` runs inside install and launch (the crate calls it, the
+ * sidecar never does), and the two boot ops (`gog_boot_init`, `gog_boot_when_online`) are called by the shell directly (92.1-08), not
+ * over `rustInvoke`. The parity rules above hold for them as for any CLI-only op: no constant, tuple or arm.
+ */
+const CLI_ONLY_BY_DESIGN: readonly string[] = [
+  'gog_setup',
+  'gog_boot_init',
+  'gog_boot_when_online'
+]
+
+/**
  * The recorded timeout decision of every GOG channel (92.1-01): `unbounded` is on the sidecar's `UNBOUNDED_RUST_CHANNELS`, `bounded` is
  * under the generic 60 s cap. A new `RUST_GOG_*` constant must be added here with the reason.
  *   - library_snapshot reads the Rust library state in memory.
@@ -149,6 +161,15 @@ const NATIVE_ONLY_OPS: Readonly<Record<string, string>> = {}
  *   - check_offline_installer: runs gogdl and the network.
  *   - uninstall (92.1-02): runs the uninstaller (a Windows launch waits for the permission prompt) and deletes the install, with no timeout in
  *     the TS it replaces.
+ *   - install, update: gogdl downloads that last as long as the game is big (the D-12 download-manager shims).
+ *   - move_install: copies the install folder.
+ *   - repair: verifies and re-downloads the install.
+ *   - import: reads the game folder and runs gogdl.
+ *   - force_uninstall: one store write.
+ *   - default_save_paths: the save dialog's default locations (a registry read or one `winepath` call).
+ *   - sync_saves: runs gogdl against GOG's cloud.
+ *   - redist_queue_element: builds one queue element in memory.
+ *   - probe_session: one `gogdl auth` run, bounded by the caller with the abort id `gogdl-get-credentials` (92-15), so the generic cap holds.
  */
 const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
   RUST_GOG_LIBRARY_SNAPSHOT: 'bounded',
@@ -163,7 +184,17 @@ const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
   RUST_GOG_EXECUTABLE: 'bounded',
   RUST_GOG_PRODUCT_API: 'bounded',
   RUST_GOG_CHECK_OFFLINE_INSTALLER: 'unbounded',
-  RUST_GOG_UNINSTALL: 'unbounded'
+  RUST_GOG_UNINSTALL: 'unbounded',
+  RUST_GOG_INSTALL: 'unbounded',
+  RUST_GOG_UPDATE: 'unbounded',
+  RUST_GOG_MOVE_INSTALL: 'unbounded',
+  RUST_GOG_REPAIR: 'unbounded',
+  RUST_GOG_IMPORT: 'unbounded',
+  RUST_GOG_FORCE_UNINSTALL: 'bounded',
+  RUST_GOG_DEFAULT_SAVE_PATHS: 'bounded',
+  RUST_GOG_SYNC_SAVES: 'unbounded',
+  RUST_GOG_REDIST_QUEUE_ELEMENT: 'bounded',
+  RUST_GOG_PROBE_SESSION: 'bounded'
 }
 
 /** What the four-way comparison finds wrong, as readable lines: empty when the crate, the wire, the tuples and the arms agree. */
@@ -225,6 +256,30 @@ function parityProblems(input: {
   return problems
 }
 
+/** Every property name of a JSON Schema node, at any depth. */
+function propertyNames(node: unknown): string[] {
+  if (Array.isArray(node)) return node.flatMap(propertyNames)
+  if (typeof node !== 'object' || node === null) return []
+  const record = node as Record<string, unknown>
+  const own =
+    typeof record.properties === 'object' && record.properties !== null
+      ? Object.keys(record.properties)
+      : []
+  return [...own, ...Object.values(record).flatMap(propertyNames)]
+}
+
+/**
+ * The members a GOG tuple must not name (92.1-02, T-92.1-05): `sdlList` and `unattended` (neither is a GOG install or update member; the
+ * decoders are strict), `password` (the branch password reaches gogdl only as the stored `Secret`, never as an op argument) and, outside
+ * the update's overwrites, `dependencies`. Read from the generated JSON Schema of the real tuple, so a tuple that grows one goes red.
+ */
+function forbiddenMembers(constant: string, tuple: z.ZodType): string[] {
+  const names = propertyNames(z.toJSONSchema(tuple, { io: 'input' }))
+  const banned = ['sdlList', 'unattended', 'password', 'branchPassword']
+  if (constant !== 'RUST_GOG_UPDATE') banned.push('dependencies')
+  return banned.filter((name) => names.includes(name))
+}
+
 const OPS = unionOf(sliceSources, 'ops')
 const CLI_ONLY = unionOf(sliceSources, 'cli_only_ops')
 const WIRE = extractWireNames(transport)
@@ -247,7 +302,9 @@ describe('gog channel parity (92.1-01, D-20, D-21)', () => {
     expect([...WIRE.values()]).toEqual(
       expect.arrayContaining(['gog_library_snapshot'])
     )
-    expect(WIRE.size).toBeGreaterThanOrEqual(1)
+    expect(WIRE.size).toBeGreaterThanOrEqual(23)
+    expect(OPS.length).toBeGreaterThanOrEqual(23)
+    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(23)
     expect(ARMS).toEqual(expect.arrayContaining(['gog_library_snapshot']))
     expect(sliceSources).toHaveLength(8)
     expect(() => extractSliceList('nothing here', 'ops')).toThrow(
@@ -319,6 +376,38 @@ describe('gog channel parity (92.1-01, D-20, D-21)', () => {
         .filter(([, kind]) => kind === 'unbounded')
         .map(([constant]) => constant)
         .sort()
+    )
+  })
+
+  it('the ops that stay CLI-only by design have no channel', () => {
+    for (const op of CLI_ONLY_BY_DESIGN) {
+      expect(CLI_ONLY).toContain(op)
+      expect([...WIRE.values()]).not.toContain(op)
+      expect(TUPLES).not.toContain(op)
+      expect(ARMS).not.toContain(op)
+    }
+  })
+
+  it('no GOG tuple names sdlList, unattended or a branch password, and only the update names dependencies (92.1-02, T-92.1-05)', () => {
+    for (const [constant, wire] of WIRE) {
+      const tuple = (rustInvokeArgs as Record<string, z.ZodType>)[wire]
+      expect(tuple).toBeDefined()
+      expect([
+        constant,
+        forbiddenMembers(constant, defined(tuple, wire))
+      ]).toEqual([constant, []])
+    }
+    // The read is able to fail: a planted tuple that names each forbidden member is found, and the update may name `dependencies`.
+    const planted = z.tuple([
+      z.object({ appName: z.string(), sdlList: z.array(z.string()) }).strict(),
+      z.object({ unattended: z.boolean(), password: z.string() }).strict(),
+      z.object({ deeper: z.object({ dependencies: z.array(z.string()) }) })
+    ])
+    expect(forbiddenMembers('RUST_GOG_INSTALL', planted).sort()).toEqual(
+      ['dependencies', 'password', 'sdlList', 'unattended'].sort()
+    )
+    expect(forbiddenMembers('RUST_GOG_UPDATE', planted)).not.toContain(
+      'dependencies'
     )
   })
 

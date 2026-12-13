@@ -77,8 +77,8 @@ use crate::{decode, decode_one, OpSlice, RouteFuture};
 
 pub const SLICE: OpSlice = OpSlice {
     module: "setup",
-    ops: &[],
-    cli_only_ops: &["gog_redist_queue_element", "gog_setup"],
+    ops: &["gog_redist_queue_element"],
+    cli_only_ops: &["gog_setup"],
     runner_host_ops: &["gog_setup"],
     route,
 };

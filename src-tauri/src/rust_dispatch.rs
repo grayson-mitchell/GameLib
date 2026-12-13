@@ -488,6 +488,22 @@ pub(crate) fn dispatch_rust_channel(
             gog_dispatch::rpc_gog_op("gog_refresh_installed", args)
         }
         RustInvokeChannel::GogUninstall => gog_dispatch::rpc_gog_op("gog_uninstall", args),
+        RustInvokeChannel::GogInstall => gog_dispatch::rpc_gog_op("gog_install", args),
+        RustInvokeChannel::GogUpdate => gog_dispatch::rpc_gog_op("gog_update", args),
+        RustInvokeChannel::GogMoveInstall => gog_dispatch::rpc_gog_op("gog_move_install", args),
+        RustInvokeChannel::GogRepair => gog_dispatch::rpc_gog_op("gog_repair", args),
+        RustInvokeChannel::GogImport => gog_dispatch::rpc_gog_op("gog_import", args),
+        RustInvokeChannel::GogForceUninstall => {
+            gog_dispatch::rpc_gog_op("gog_force_uninstall", args)
+        }
+        RustInvokeChannel::GogDefaultSavePaths => {
+            gog_dispatch::rpc_gog_op("gog_default_save_paths", args)
+        }
+        RustInvokeChannel::GogSyncSaves => gog_dispatch::rpc_gog_op("gog_sync_saves", args),
+        RustInvokeChannel::GogRedistQueueElement => {
+            gog_dispatch::rpc_gog_op("gog_redist_queue_element", args)
+        }
+        RustInvokeChannel::GogProbeSession => gog_dispatch::rpc_gog_op("gog_probe_session", args),
         RustInvokeChannel::LaunchRunnerKill => launch_dispatch::rpc_launch_runner_kill(args),
         RustInvokeChannel::LaunchRunnerAbort => launch_dispatch::rpc_launch_runner_abort(args),
         RustInvokeChannel::LaunchWineCommand => launch_dispatch::rpc_launch_wine_command(args),

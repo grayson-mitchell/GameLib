@@ -310,6 +310,16 @@ pub(crate) enum RustInvokeChannel {
     GogProductApi,
     GogCheckOfflineInstaller,
     GogUninstall,
+    GogInstall,
+    GogUpdate,
+    GogMoveInstall,
+    GogRepair,
+    GogImport,
+    GogForceUninstall,
+    GogDefaultSavePaths,
+    GogSyncSaves,
+    GogRedistQueueElement,
+    GogProbeSession,
     ShortcutsExist,
     ShortcutsAdd,
     ShortcutsRemove,
@@ -608,6 +618,16 @@ impl RustInvokeChannel {
         RustInvokeChannel::GogProductApi,
         RustInvokeChannel::GogCheckOfflineInstaller,
         RustInvokeChannel::GogUninstall,
+        RustInvokeChannel::GogInstall,
+        RustInvokeChannel::GogUpdate,
+        RustInvokeChannel::GogMoveInstall,
+        RustInvokeChannel::GogRepair,
+        RustInvokeChannel::GogImport,
+        RustInvokeChannel::GogForceUninstall,
+        RustInvokeChannel::GogDefaultSavePaths,
+        RustInvokeChannel::GogSyncSaves,
+        RustInvokeChannel::GogRedistQueueElement,
+        RustInvokeChannel::GogProbeSession,
         RustInvokeChannel::ShortcutsExist,
         RustInvokeChannel::ShortcutsAdd,
         RustInvokeChannel::ShortcutsRemove,
@@ -906,6 +926,16 @@ impl RustInvokeChannel {
             "gog_product_api" => Some(RustInvokeChannel::GogProductApi),
             "gog_check_offline_installer" => Some(RustInvokeChannel::GogCheckOfflineInstaller),
             "gog_uninstall" => Some(RustInvokeChannel::GogUninstall),
+            "gog_install" => Some(RustInvokeChannel::GogInstall),
+            "gog_update" => Some(RustInvokeChannel::GogUpdate),
+            "gog_move_install" => Some(RustInvokeChannel::GogMoveInstall),
+            "gog_repair" => Some(RustInvokeChannel::GogRepair),
+            "gog_import" => Some(RustInvokeChannel::GogImport),
+            "gog_force_uninstall" => Some(RustInvokeChannel::GogForceUninstall),
+            "gog_default_save_paths" => Some(RustInvokeChannel::GogDefaultSavePaths),
+            "gog_sync_saves" => Some(RustInvokeChannel::GogSyncSaves),
+            "gog_redist_queue_element" => Some(RustInvokeChannel::GogRedistQueueElement),
+            "gog_probe_session" => Some(RustInvokeChannel::GogProbeSession),
             "shortcuts_exist" => Some(RustInvokeChannel::ShortcutsExist),
             "shortcuts_add" => Some(RustInvokeChannel::ShortcutsAdd),
             "shortcuts_remove" => Some(RustInvokeChannel::ShortcutsRemove),
@@ -1206,6 +1236,16 @@ impl RustInvokeChannel {
             RustInvokeChannel::GogProductApi => "gog_product_api",
             RustInvokeChannel::GogCheckOfflineInstaller => "gog_check_offline_installer",
             RustInvokeChannel::GogUninstall => "gog_uninstall",
+            RustInvokeChannel::GogInstall => "gog_install",
+            RustInvokeChannel::GogUpdate => "gog_update",
+            RustInvokeChannel::GogMoveInstall => "gog_move_install",
+            RustInvokeChannel::GogRepair => "gog_repair",
+            RustInvokeChannel::GogImport => "gog_import",
+            RustInvokeChannel::GogForceUninstall => "gog_force_uninstall",
+            RustInvokeChannel::GogDefaultSavePaths => "gog_default_save_paths",
+            RustInvokeChannel::GogSyncSaves => "gog_sync_saves",
+            RustInvokeChannel::GogRedistQueueElement => "gog_redist_queue_element",
+            RustInvokeChannel::GogProbeSession => "gog_probe_session",
             RustInvokeChannel::ShortcutsExist => "shortcuts_exist",
             RustInvokeChannel::ShortcutsAdd => "shortcuts_add",
             RustInvokeChannel::ShortcutsRemove => "shortcuts_remove",
@@ -7114,6 +7154,215 @@ impl GogUninstallArgs {
         let remove = serde_json::from_value(args.get(1).ok_or_else(|| "gog_uninstall:bad-args".to_string())?.clone()).map_err(|_| "gog_uninstall:bad-args".to_string())?;
         let removal = serde_json::from_value(args.get(2).ok_or_else(|| "gog_uninstall:bad-args".to_string())?.clone()).map_err(|_| "gog_uninstall:bad-args".to_string())?;
         Ok(Self { app_name, remove, removal })
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct GogInstallArgs {
+    #[serde(rename = "appName")]
+    pub(crate) app_name: String,
+    pub(crate) path: String,
+    #[serde(rename = "platformToInstall")]
+    pub(crate) platform_to_install: String,
+    #[serde(rename = "installDlcs")]
+    #[serde(default)]
+    pub(crate) install_dlcs: Option<Vec<String>>,
+    #[serde(rename = "installLanguage")]
+    #[serde(default)]
+    pub(crate) install_language: Option<String>,
+    #[serde(default)]
+    pub(crate) build: Option<String>,
+    #[serde(default)]
+    pub(crate) branch: Option<String>,
+}
+
+impl GogInstallArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "gog_install:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "gog_install:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct GogUpdateArgsOverwrites {
+    #[serde(default)]
+    pub(crate) build: Option<String>,
+    #[serde(default)]
+    pub(crate) branch: Option<String>,
+    #[serde(default)]
+    pub(crate) language: Option<String>,
+    #[serde(default)]
+    pub(crate) dlcs: Option<Vec<String>>,
+    #[serde(default)]
+    pub(crate) dependencies: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct GogUpdateArgs {
+    pub(crate) app_name: String,
+    pub(crate) overwrites: Option<GogUpdateArgsOverwrites>,
+}
+
+impl GogUpdateArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(args.first().ok_or_else(|| "gog_update:bad-args".to_string())?.clone()).map_err(|_| "gog_update:bad-args".to_string())?;
+        let overwrites = args.get(1).filter(|v| !v.is_null()).map(|v| serde_json::from_value(v.clone())).transpose().map_err(|_| "gog_update:bad-args".to_string())?;
+        Ok(Self { app_name, overwrites })
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct GogMoveInstallArgsRemovalKnownInstallsItem {
+    pub(crate) key: String,
+    pub(crate) path: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct GogMoveInstallArgsRemoval {
+    #[serde(rename = "knownInstalls")]
+    pub(crate) known_installs: Option<Vec<GogMoveInstallArgsRemovalKnownInstallsItem>>,
+    #[serde(rename = "protectedRoots")]
+    #[serde(default)]
+    pub(crate) protected_roots: Option<Vec<String>>,
+    #[serde(rename = "knownTitles")]
+    #[serde(default)]
+    pub(crate) known_titles: Option<Value>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct GogMoveInstallArgs {
+    pub(crate) app_name: String,
+    pub(crate) new_install_path: String,
+    pub(crate) removal: GogMoveInstallArgsRemoval,
+}
+
+impl GogMoveInstallArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(args.first().ok_or_else(|| "gog_move_install:bad-args".to_string())?.clone()).map_err(|_| "gog_move_install:bad-args".to_string())?;
+        let new_install_path = serde_json::from_value(args.get(1).ok_or_else(|| "gog_move_install:bad-args".to_string())?.clone()).map_err(|_| "gog_move_install:bad-args".to_string())?;
+        let removal = serde_json::from_value(args.get(2).ok_or_else(|| "gog_move_install:bad-args".to_string())?.clone()).map_err(|_| "gog_move_install:bad-args".to_string())?;
+        Ok(Self { app_name, new_install_path, removal })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct GogRepairArgs {
+    pub(crate) app_name: String,
+}
+
+impl GogRepairArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(args.first().ok_or_else(|| "gog_repair:bad-args".to_string())?.clone()).map_err(|_| "gog_repair:bad-args".to_string())?;
+        Ok(Self { app_name })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct GogImportArgs {
+    pub(crate) app_name: String,
+    pub(crate) folder_path: String,
+}
+
+impl GogImportArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(args.first().ok_or_else(|| "gog_import:bad-args".to_string())?.clone()).map_err(|_| "gog_import:bad-args".to_string())?;
+        let folder_path = serde_json::from_value(args.get(1).ok_or_else(|| "gog_import:bad-args".to_string())?.clone()).map_err(|_| "gog_import:bad-args".to_string())?;
+        Ok(Self { app_name, folder_path })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct GogForceUninstallArgs {
+    pub(crate) app_name: String,
+}
+
+impl GogForceUninstallArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(args.first().ok_or_else(|| "gog_force_uninstall:bad-args".to_string())?.clone()).map_err(|_| "gog_force_uninstall:bad-args".to_string())?;
+        Ok(Self { app_name })
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct GogDefaultSavePathsArgs {
+    #[serde(rename = "appName")]
+    pub(crate) app_name: String,
+    #[serde(rename = "alreadyDefined")]
+    #[serde(default)]
+    pub(crate) already_defined: Option<Vec<GogDefaultSavePathsArgsAlreadyDefinedItem>>,
+    #[serde(default)]
+    pub(crate) documents: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct GogDefaultSavePathsArgsAlreadyDefinedItem {
+    pub(crate) name: String,
+    pub(crate) location: String,
+}
+
+impl GogDefaultSavePathsArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "gog_default_save_paths:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "gog_default_save_paths:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct GogSyncSavesArgs {
+    #[serde(rename = "appName")]
+    pub(crate) app_name: String,
+    pub(crate) arg: GogSyncSavesArgsArg,
+    #[serde(default)]
+    pub(crate) locations: Option<Vec<GogSyncSavesArgsLocationsItem>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum GogSyncSavesArgsArg {
+    #[serde(rename = "--skip-upload")]
+    SkipUpload,
+    #[serde(rename = "--skip-download")]
+    SkipDownload,
+    #[serde(rename = "--force-download")]
+    ForceDownload,
+    #[serde(rename = "--force-upload")]
+    ForceUpload,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct GogSyncSavesArgsLocationsItem {
+    pub(crate) name: String,
+    pub(crate) location: String,
+}
+
+impl GogSyncSavesArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "gog_sync_saves:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "gog_sync_saves:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct GogRedistQueueElementArgs {
+    #[serde(rename = "gameInfo")]
+    pub(crate) game_info: Value,
+    #[serde(rename = "queuedAppNames")]
+    #[serde(default)]
+    pub(crate) queued_app_names: Option<Vec<String>>,
+}
+
+impl GogRedistQueueElementArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "gog_redist_queue_element:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "gog_redist_queue_element:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct GogProbeSessionArgs;
+
+impl GogProbeSessionArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
     }
 }
 

@@ -2064,6 +2064,46 @@ export const RUST_GOG_CHECK_OFFLINE_INSTALLER =
  * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_uninstall` op. It takes `[appName, { shouldRemovePrefix? }, removal]` where `removal` is `{ knownInstalls: [{ key, path }] | null, protectedRoots?: string[], knownTitles?: { [key]: title } }` (the census the TS facade passes until 92.2's Rust census; a `null` census refuses and never deletes) and answers `{ stdout, stderr, refused?: true | failed?: true }`; a refusal means `removalRefusedNotice` was already sent, so the caller sends no second notice. The shell appends the runner host. Rejections: `gog_uninstall:failed | :already-running | :bad-args | :shutdown`. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it deletes the install. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.1 router.
  */
 export const RUST_GOG_UNINSTALL = 'gog_uninstall' as const
+/**
+ * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_install` op, the typed download-manager shim's channel (D-12, deleted by 93). It takes `[{ appName, path, platformToInstall, installDlcs?, installLanguage?, build?, branch? }]`, one strict object (a caller that passed `sdlList`, `dependencies` or `unattended` must leave them out), and answers `{ status: 'done' | 'error' | 'abort', error? }`. The shell appends the runner host. The branch password is never an argument: it is the stored one. Rejections: `gog_install:failed | :already-running | :bad-args | :shutdown`. The op sends no `gameStatusUpdate done` for an install. Unbounded (`UNBOUNDED_RUST_CHANNELS`): a download lasts as long as the game is big. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.1 download-manager shim.
+ */
+export const RUST_GOG_INSTALL = 'gog_install' as const
+/**
+ * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_update` op, the typed download-manager shim's channel (D-12, deleted by 93). It takes `[appName, overwrites | null]` (`overwrites` is `{ build?, branch?, language?, dlcs?, dependencies? }` and may be `null` or left out; `dependencies` is read only by the `gog-redist` entry's update; `sdlList` and `unattended` are refused) and answers `{ status: 'done' | 'error' | 'abort', error? }` (an aborted update answers `abort`; the op sends the `gameStatusUpdate done`, as the TS did). The shell appends the runner host. Rejections: `gog_update:failed | :already-running | :bad-args | :shutdown`. Unbounded (`UNBOUNDED_RUST_CHANNELS`): a download lasts as long as the game is big. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.1 download-manager shim.
+ */
+export const RUST_GOG_UPDATE = 'gog_update' as const
+/**
+ * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_move_install` op. It takes `[appName, newInstallPath, removal]` (`removal` is the census `{ knownInstalls: [{ key, path }] | null, protectedRoots?, knownTitles? }` the TS facade passes until 92.2; a `null` census refuses the delete of the old folder) and answers `{ status: 'done' | 'error', error? }`. The shell appends the runner host. Rejections: `gog_move_install:failed` (a setup that failed after the move) `| :could-not-start | :already-running | :bad-args | :shutdown`. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it copies the install. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.1 router.
+ */
+export const RUST_GOG_MOVE_INSTALL = 'gog_move_install' as const
+/**
+ * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_repair` op. It takes `[appName]` and answers the run's `{ stdout, stderr, fullCommand, error?, abort? }` (or `{ stderr, stdout }` when there are no credentials). The shell appends the runner host. Rejections: `gog_repair:already-running | :bad-args | :shutdown`. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it verifies and re-downloads the install. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.1 router.
+ */
+export const RUST_GOG_REPAIR = 'gog_repair' as const
+/**
+ * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_import` op. It takes `[appName, folderPath]` (an absolute path with no dot segment) and answers the run's `ExecResult` plus `redistQueue?` (the element the caller hands to the download queue); `error` is set for a refused or failed import. The shell appends the runner host. Rejections: `gog_import:bad-args | :failed` (a `null` answer from gogdl) `| :already-running | :shutdown`. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it reads the folder and runs gogdl. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.1 router.
+ */
+export const RUST_GOG_IMPORT = 'gog_import' as const
+/**
+ * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_force_uninstall` op. It takes `[appName]` and answers `null`: the entry leaves `installed.json`, no file is deleted. No runner and no host. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.1 router.
+ */
+export const RUST_GOG_FORCE_UNINSTALL = 'gog_force_uninstall' as const
+/**
+ * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_default_save_paths` op, the save-sync dialog's default locations. It takes `[{ appName, alreadyDefined?, documents? }]` (`documents` is the Documents folder the TS read itself, or `null` when it could not; the app name must be plain, a path at most 4096 UTF-16 units with no NUL) and answers `[{ name, location }]`. The shell appends the runner host. Rejections: `gog_default_save_paths:failed | :bad-args | :shutdown`. Its caller is the 92.1 save shim (scheduled to 92.2).
+ */
+export const RUST_GOG_DEFAULT_SAVE_PATHS = 'gog_default_save_paths' as const
+/**
+ * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_sync_saves` op. It takes `[{ appName, arg, locations? }]` (`arg` is one of the four direction words `--skip-upload`, `--skip-download`, `--force-download`, `--force-upload`; `locations: null` or left out is the TS `undefined`) and answers the text gogdl printed. The shell appends the runner host. Rejections: `gog_sync_saves:bad-args | :failed | :shutdown`. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it runs gogdl against GOG's cloud. Its caller is the 92.1 router.
+ */
+export const RUST_GOG_SYNC_SAVES = 'gog_sync_saves' as const
+/**
+ * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_redist_queue_element` op (`createRedistDMQueueElement` behind `pushRedistUpdateToQueue`'s test). It takes `[{ gameInfo, queuedAppNames? }]` (the library's `gog-redist` entry, opaque to the generated decode, and the app names already in the download queue) and answers the download-queue element, or `null` when the redist update is already queued. No runner and no host. Its caller is the 92.1 router.
+ */
+export const RUST_GOG_REDIST_QUEUE_ELEMENT = 'gog_redist_queue_element' as const
+/**
+ * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_probe_session` op, the sign-in probe pass's GOG arm. It takes `[]` and answers `{ credentialsPresent, verdict, epoch }`: the verdict of the one `gogdl auth` in flight, with the sign-in epoch captured before it started. Never an error: a run that could not start is `unknown`. The shell appends the runner host. The caller bounds the run with the abort id `gogdl-get-credentials`, so the channel is under the generic cap. Its caller is the 92.1 probe pass (92.1-12).
+ */
+export const RUST_GOG_PROBE_SESSION = 'gog_probe_session' as const
 export const RUST_ENGINE_STATE_RECORD_DECISION =
   'engine_state_record_decision' as const
 export const RUST_ENGINE_STATE_PUBLISH_OVERLAY_NOTICE =
@@ -2597,6 +2637,16 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_GOG_PRODUCT_API,
   RUST_GOG_CHECK_OFFLINE_INSTALLER,
   RUST_GOG_UNINSTALL,
+  RUST_GOG_INSTALL,
+  RUST_GOG_UPDATE,
+  RUST_GOG_MOVE_INSTALL,
+  RUST_GOG_REPAIR,
+  RUST_GOG_IMPORT,
+  RUST_GOG_FORCE_UNINSTALL,
+  RUST_GOG_DEFAULT_SAVE_PATHS,
+  RUST_GOG_SYNC_SAVES,
+  RUST_GOG_REDIST_QUEUE_ELEMENT,
+  RUST_GOG_PROBE_SESSION,
   RUST_SHORTCUTS_EXIST,
   RUST_SHORTCUTS_ADD,
   RUST_SHORTCUTS_REMOVE,

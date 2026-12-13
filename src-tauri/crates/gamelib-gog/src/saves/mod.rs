@@ -33,8 +33,8 @@ use save_path::{LaunchSaveWine, SaveWine};
 
 pub const SLICE: OpSlice = OpSlice {
     module: "saves",
-    ops: &[],
-    cli_only_ops: &["gog_default_save_paths", "gog_sync_saves"],
+    ops: &["gog_default_save_paths", "gog_sync_saves"],
+    cli_only_ops: &[],
     runner_host_ops: &["gog_default_save_paths", "gog_sync_saves"],
     route,
 };
