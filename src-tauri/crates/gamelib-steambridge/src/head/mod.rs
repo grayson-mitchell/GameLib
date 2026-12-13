@@ -7,5 +7,13 @@
 //!
 //! Submodules:
 //! - [`wine_log`] (97-05): the DRM and overlay wine-log paths Rust builds itself, confined to the GameLib trace roots.
+//! - [`ports`] (97-07): the head's effect ports (`KnownFixPorts` so far; 97-08 to 97-10 add theirs) and [`prod`] their
+//!   production fills.
+//! - [`known_fixes`] (97-07): the per-game known-fix applier: tier-1 env, winetricks verbs and `runInPrefix`, the tier-2
+//!   registry and dllOverrides, the GStreamer overlays, the GameMaker default, the shim cfg lines, the launch command
+//!   parts, the DLL-override table and the per-game env.
 
+pub mod known_fixes;
+pub mod ports;
+pub mod prod;
 pub mod wine_log;
