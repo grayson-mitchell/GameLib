@@ -38,10 +38,11 @@ use std::sync::Mutex;
 use common::tree::list_files;
 use common::{load_family_in, report, Case, FakeHome, Step};
 use gamelib_core::process::BoxFuture;
+use gamelib_core::shutdown::Shutdown;
 use gamelib_steambridge::clone::ports::{RunToolPort, ToolRun};
 use gamelib_steambridge::drm::catalogue::SteamclientLayerEntry;
 use gamelib_steambridge::drm::component::{
-    ensure_for_app_folder, ComponentCtx, ComponentFetch, ComponentReady,
+    ensure_for_app_folder, ComponentCtx, ComponentFetch, ComponentFlights, ComponentReady,
 };
 use gamelib_steambridge::drm::mode::DrmStepError;
 use serde_json::{json, Value};
@@ -421,6 +422,8 @@ fn replay_case(case: &Case) -> Result<usize, Vec<String>> {
     seed_tree(case, &home);
     let fetch = ScriptedFetch::default();
     let tools = ScriptedTools::new(&home);
+    let flights = ComponentFlights::new();
+    let shutdown = Shutdown::new();
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -446,7 +449,7 @@ fn replay_case(case: &Case) -> Result<usize, Vec<String>> {
                     )
                 };
                 let lookup = |_: &str| entry.clone();
-                let mut ctx = ComponentCtx::new(&fetch, &tools);
+                let mut ctx = ComponentCtx::new(&fetch, &tools, &flights, &shutdown);
                 ctx.lookup = &lookup;
                 let answer = rt.block_on(ensure_for_app_folder(&ctx, build, &app_folder));
                 let found = answer_json(&home, &answer);
