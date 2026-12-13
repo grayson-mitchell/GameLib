@@ -1,0 +1,60 @@
+{
+  "family": "drm_trace",
+  "case": "drm_trace--prepare-refuses-a-trace-root-that-is-a-link",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "prepare_drm_trace_file",
+      "input": {
+        "appFolder": "<HOME>/Games/Demo",
+        "appId": "219990",
+        "now": 2000,
+        "setup": [
+          {
+            "kind": "dir",
+            "path": "<HOME>/elsewhere"
+          },
+          {
+            "kind": "dir",
+            "path": "<HOME>/Games/Demo/steam-bridge/drm"
+          },
+          {
+            "kind": "symlink",
+            "path": "<HOME>/Games/Demo/steam-bridge/drm/trace",
+            "to": "<HOME>/elsewhere"
+          }
+        ]
+      },
+      "result": {
+        "status": "error",
+        "cause": "trace dir is a symlink or not a directory"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [
+          "<HOME>/Games/Demo/steam-bridge/drm/trace"
+        ],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "Demo/steam-bridge/drm/trace",
+          "size": 0,
+          "link": true
+        }
+      ]
+    }
+  ]
+}

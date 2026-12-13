@@ -104,10 +104,9 @@ import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 
 import {
-  appLogPayload,
+  drmAppLogSegmentFor,
   extractDrmEvidence,
   scoreLegacyP2pJoin,
-  parseDrmLaunchAnchor,
   type DrmEvidence
 } from '../src/backend/storeManagers/steam/bridge/drm/drmTrace'
 import { assertScanCliPresent, runScanCliSync } from './gamelibScanCli'
@@ -1022,39 +1021,9 @@ function findNover(appid: string, appLogTexts: string[]): string | null {
   return null
 }
 
-/** Phase 56 (D-15): DRM-mode analogue of `appLogSegmentFor`. The launch anchor
- * is a genuine `[bridge-drm] appId=<appid> ...` payload (logger header
- * stripped, anchored at payload start). Takes the newest file holding one,
- * slices from its LAST anchor, then appends every newer file in ascending
- * mtime order. null when no file has an anchor. Pure. */
-export function drmAppLogSegmentFor(
-  appid: string,
-  files: Array<{ name: string; mtimeMs: number; text: string }>
-): string | null {
-  if (!/^\d+$/.test(appid)) return null
-  const sorted = [...files].sort((a, b) => b.mtimeMs - a.mtimeMs)
-  for (const f of sorted) {
-    let last = -1
-    let offset = 0
-    for (const line of f.text.split('\n')) {
-      if (parseDrmLaunchAnchor(appLogPayload(line))?.appId === appid) {
-        last = offset
-      }
-      offset += line.length + 1
-    }
-    if (last < 0) continue
-    const newer = files
-      .filter((o) => o.mtimeMs > f.mtimeMs)
-      .sort((x, y) => x.mtimeMs - y.mtimeMs)
-    let out = f.text.slice(last)
-    for (const o of newer) {
-      if (!out.endsWith('\n')) out += '\n'
-      out += o.text
-    }
-    return out
-  }
-  return null
-}
+// Phase 56 (D-15): the DRM analogue of `appLogSegmentFor` lives beside the DRM grammar it parses (97.1-02 moved it there
+// so the oracle keeps a TypeScript reference); re-exported so the census's own callers and tests are unchanged.
+export { drmAppLogSegmentFor }
 
 /** Phase 56 (D-16): a failure in the game's own log, DRM branch only. */
 function findDrmGameLogFailure(gameLogTexts: string[]): BridgeEvidence | null {

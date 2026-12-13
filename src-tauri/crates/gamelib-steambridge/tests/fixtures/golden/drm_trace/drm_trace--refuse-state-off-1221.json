@@ -1,0 +1,31 @@
+{
+  "family": "drm_trace",
+  "case": "drm_trace--refuse-state-off-1221",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "parse_drm_trace_line",
+      "input": {
+        "line": "[drm-trace] appId=219990 pid=200 role=game event=callback id=1222 state=3"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

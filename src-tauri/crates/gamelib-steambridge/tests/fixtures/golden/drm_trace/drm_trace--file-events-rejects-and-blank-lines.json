@@ -1,0 +1,58 @@
+{
+  "family": "drm_trace",
+  "case": "drm_trace--file-events-rejects-and-blank-lines",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "parse_drm_trace_file",
+      "input": {
+        "appId": "219990",
+        "text": "[drm-trace] appId=219990 pid=200 role=game event=create-interface iface=SteamClient021\n\n\r\n[drm-trace] appId=219990 pid=200 role=game event=call name=ISteamUser_SteamUser023_GetSteamID\r\n[drm-trace] appId=1 pid=200 role=game event=create-interface iface=SteamClient021\ngarbage\n[bridge-drm] appId=219990 mode=steamclient-layer crossover=26.3.0.39832 client=1761084000 trace=/g/a b/Library/Application Support/GameLib/steam-bridge/drm/trace/219990-1.log\n(12:00:00) [INFO]:    [Steam]:        [drm-trace] appId=219990 pid=200 role=game event=create-interface iface=SteamClient021\n[drm-trace] appId=219990 pid=100 role=helper event=create-interface iface=SteamClient021\n"
+      },
+      "result": {
+        "status": "ok",
+        "events": [
+          {
+            "appId": "219990",
+            "pid": 200,
+            "role": "game",
+            "event": "create-interface",
+            "iface": "SteamClient021"
+          },
+          {
+            "appId": "219990",
+            "pid": 200,
+            "role": "game",
+            "event": "call",
+            "name": "ISteamUser_SteamUser023_GetSteamID"
+          },
+          {
+            "appId": "219990",
+            "pid": 100,
+            "role": "helper",
+            "event": "create-interface",
+            "iface": "SteamClient021"
+          }
+        ],
+        "rejected": 4
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

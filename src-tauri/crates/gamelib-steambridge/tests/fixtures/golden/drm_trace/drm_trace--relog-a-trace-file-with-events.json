@@ -1,0 +1,49 @@
+{
+  "family": "drm_trace",
+  "case": "drm_trace--relog-a-trace-file-with-events",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {
+      "Games/Demo/steam-bridge/drm/trace/219990-1.log": "[drm-trace] appId=219990 pid=200 role=game event=create-interface iface=SteamClient021\n[drm-trace] appId=219990 pid=200 role=game event=call name=ISteamUser_SteamUser023_GetSteamID\ngarbage\n[drm-trace] appId=1 pid=200 role=game event=create-interface iface=SteamClient021\n\n[drm-trace] appId=219990 pid=100 role=helper event=create-interface iface=SteamClient021\n[drm-trace] appId=219990 pid=200 role=game event=callback id=1202 peer=2\r\n[drm-trace] appId=219990 pid=200 role=game event=callback id=504 resp=1\n[drm-trace] appId=219990 pid=200 role=game event=p2p op=send peer=2 bytes=64\n[drm-trace] appId=219990 pid=200 role=game event=apps op=build-id ret=3"
+    }
+  },
+  "steps": [
+    {
+      "op": "relog_drm_trace",
+      "input": {
+        "appId": "219990",
+        "traceFile": "<HOME>/Games/Demo/steam-bridge/drm/trace/219990-1.log",
+        "setup": []
+      },
+      "result": {
+        "status": "relogged",
+        "events": 7,
+        "rejected": 2,
+        "lines": [
+          "bridge drm [219990]: [drm-trace] appId=219990 pid=200 role=game event=create-interface iface=SteamClient021",
+          "bridge drm [219990]: [drm-trace] appId=219990 pid=200 role=game event=call name=ISteamUser_SteamUser023_GetSteamID",
+          "bridge drm [219990]: [drm-trace] appId=219990 pid=100 role=helper event=create-interface iface=SteamClient021",
+          "bridge drm [219990]: [drm-trace] appId=219990 pid=200 role=game event=callback id=1202 peer=2",
+          "bridge drm [219990]: [drm-trace] appId=219990 pid=200 role=game event=callback id=504 resp=1",
+          "bridge drm [219990]: [drm-trace] appId=219990 pid=200 role=game event=p2p op=send peer=2 bytes=64",
+          "bridge drm [219990]: [drm-trace] appId=219990 pid=200 role=game event=apps op=build-id ret=3",
+          "SteamGame: DRM trace for appId 219990 relogged events=7 rejected=2"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

@@ -1,0 +1,150 @@
+{
+  "family": "drm_trace",
+  "case": "drm_trace--refuse-leading-or-trailing-noise",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "parse_drm_trace_line",
+      "input": {
+        "line": " [drm-trace] appId=219990 pid=200 role=game event=create-interface iface=SteamClient021"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "parse_drm_trace_line",
+      "input": {
+        "line": "[drm-trace] appId=219990 pid=200 role=game event=create-interface iface=SteamClient021 "
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "parse_drm_trace_line",
+      "input": {
+        "line": "[drm-trace] appId=219990 pid=200 role=game event=create-interface iface=SteamClient021\r\r"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "parse_drm_trace_line",
+      "input": {
+        "line": "[drm-trace] appId=219990 pid=200 role=game event=create-interface iface=SteamClient021\n"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "parse_drm_trace_line",
+      "input": {
+        "line": "x[drm-trace] appId=219990 pid=200 role=game event=create-interface iface=SteamClient021"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "parse_drm_trace_line",
+      "input": {
+        "line": "[drm-trace] appId=219990 pid=200 role=game event=create-interface iface=SteamClient021 extra=1"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "parse_drm_trace_line",
+      "input": {
+        "line": ""
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "parse_drm_trace_line",
+      "input": {
+        "line": "\r"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

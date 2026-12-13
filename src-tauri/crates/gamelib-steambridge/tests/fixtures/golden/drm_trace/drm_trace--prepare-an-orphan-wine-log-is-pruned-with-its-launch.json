@@ -1,0 +1,85 @@
+{
+  "family": "drm_trace",
+  "case": "drm_trace--prepare-an-orphan-wine-log-is-pruned-with-its-launch",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {
+      "Games/Demo/steam-bridge/drm/trace/219990-10.log": "trace 10",
+      "Games/Demo/steam-bridge/drm/trace/219990-11.log": "trace 11",
+      "Games/Demo/steam-bridge/drm/trace/219990-12.log": "trace 12",
+      "Games/Demo/steam-bridge/drm/trace/219990-13.log": "trace 13",
+      "Games/Demo/steam-bridge/drm/trace/219990-14.log": "trace 14",
+      "Games/Demo/steam-bridge/drm/trace/219990-15.log": "trace 15",
+      "Games/Demo/steam-bridge/drm/trace/219990-16.log": "trace 16",
+      "Games/Demo/steam-bridge/drm/trace/219990-10.wine.log": "wine 10",
+      "Games/Demo/steam-bridge/drm/trace/219990-3.wine.log": "orphan wine log"
+    }
+  },
+  "steps": [
+    {
+      "op": "prepare_drm_trace_file",
+      "input": {
+        "appFolder": "<HOME>/Games/Demo",
+        "appId": "219990",
+        "now": 2000,
+        "setup": []
+      },
+      "result": {
+        "status": "ok",
+        "traceFile": "<HOME>/Games/Demo/steam-bridge/drm/trace/219990-2000.log",
+        "traceRoot": "<HOME>/Games/Demo/steam-bridge/drm/trace",
+        "traceRootMode": "700"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": [
+          "<HOME>/Games/Demo/steam-bridge/drm/trace/219990-3.wine.log"
+        ]
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "Demo/steam-bridge/drm/trace/219990-10.log",
+          "size": 8
+        },
+        {
+          "path": "Demo/steam-bridge/drm/trace/219990-10.wine.log",
+          "size": 7
+        },
+        {
+          "path": "Demo/steam-bridge/drm/trace/219990-11.log",
+          "size": 8
+        },
+        {
+          "path": "Demo/steam-bridge/drm/trace/219990-12.log",
+          "size": 8
+        },
+        {
+          "path": "Demo/steam-bridge/drm/trace/219990-13.log",
+          "size": 8
+        },
+        {
+          "path": "Demo/steam-bridge/drm/trace/219990-14.log",
+          "size": 8
+        },
+        {
+          "path": "Demo/steam-bridge/drm/trace/219990-15.log",
+          "size": 8
+        },
+        {
+          "path": "Demo/steam-bridge/drm/trace/219990-16.log",
+          "size": 8
+        }
+      ]
+    }
+  ]
+}

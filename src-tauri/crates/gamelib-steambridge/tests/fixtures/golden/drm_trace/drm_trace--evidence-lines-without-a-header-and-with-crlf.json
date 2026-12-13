@@ -1,0 +1,46 @@
+{
+  "family": "drm_trace",
+  "case": "drm_trace--evidence-lines-without-a-header-and-with-crlf",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "extract_drm_evidence",
+      "input": {
+        "appId": "219990",
+        "text": "[bridge-drm] appId=219990 mode=steamclient-layer crossover=26.3.0.39832 client=1761084000 trace=/g/a b/Library/Application Support/GameLib/steam-bridge/drm/trace/219990-1.log\r\nbridge drm [219990]: [drm-trace] appId=219990 pid=200 role=game event=create-interface iface=SteamClient021\r\nbridge drm [219990]: [drm-trace] appId=219990 pid=200 role=game event=call name=ISteamUser_SteamUser023_GetSteamID\r"
+      },
+      "result": {
+        "anchored": true,
+        "gameInterfaces": [
+          "SteamClient021"
+        ],
+        "gameCalls": [
+          "ISteamUser_SteamUser023_GetSteamID"
+        ],
+        "gameCallbacks": [],
+        "gameLobbyEnterOk": false,
+        "gameConnStates": [],
+        "gameP2p": [],
+        "helperEvents": 0,
+        "pidConflict": false
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

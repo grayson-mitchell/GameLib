@@ -1,0 +1,152 @@
+{
+  "family": "drm_trace",
+  "case": "drm_trace--line-field-length-limits-are-accepted",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "parse_drm_trace_line",
+      "input": {
+        "line": "[drm-trace] appId=1234567890 pid=1234567890 role=game event=create-interface iface=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "result": {
+        "appId": "1234567890",
+        "pid": 1234567890,
+        "role": "game",
+        "event": "create-interface",
+        "iface": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "format_drm_trace_line",
+      "input": {
+        "event": {
+          "appId": "1234567890",
+          "pid": 1234567890,
+          "role": "game",
+          "event": "create-interface",
+          "iface": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "result": "[drm-trace] appId=1234567890 pid=1234567890 role=game event=create-interface iface=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "parse_drm_trace_line",
+      "input": {
+        "line": "[drm-trace] appId=219990 pid=200 role=game event=call name=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "result": {
+        "appId": "219990",
+        "pid": 200,
+        "role": "game",
+        "event": "call",
+        "name": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "format_drm_trace_line",
+      "input": {
+        "event": {
+          "appId": "219990",
+          "pid": 200,
+          "role": "game",
+          "event": "call",
+          "name": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      },
+      "result": "[drm-trace] appId=219990 pid=200 role=game event=call name=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "parse_drm_trace_line",
+      "input": {
+        "line": "[drm-trace] appId=219990 pid=200 role=game event=callback id=99999"
+      },
+      "result": {
+        "appId": "219990",
+        "pid": 200,
+        "role": "game",
+        "event": "callback",
+        "id": 99999
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "format_drm_trace_line",
+      "input": {
+        "event": {
+          "appId": "219990",
+          "pid": 200,
+          "role": "game",
+          "event": "callback",
+          "id": 99999
+        }
+      },
+      "result": "[drm-trace] appId=219990 pid=200 role=game event=callback id=99999",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "family": "drm_trace",
+  "case": "drm_trace--relog-never-copies-raw-bytes",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {
+      "Games/Demo/steam-bridge/drm/trace/219990-2.log": "[bridge-drm] appId=219990 mode=steamclient-layer crossover=26.3.0.39832 client=1761084000 trace=/g/a b/Library/Application Support/GameLib/steam-bridge/drm/trace/219990-1.log\n(12:00:00) [INFO]:    [Steam]:        [bridge-drm] appId=219990 mode=steamclient-layer crossover=26.3.0.39832 client=1761084000 trace=/g/a b/Library/Application Support/GameLib/steam-bridge/drm/trace/219990-1.log\nbridge drm [219990]: [drm-trace] appId=219990 pid=200 role=game event=create-interface iface=SteamClient021\n[drm-trace] appId=219990 pid=200 role=game event=create-interface iface=SteamClient021 injected=1\n[drm-trace] appId=219990 pid=200 role=game\u0001 event=create-interface iface=SteamClient021\n[drm-trace] appId=219990 pid=200 role=game event=create-interface iface=SteamClient021\n[drm-trace] appId=219990 pid=200 role=game event=call name=after_a_forged_line\r"
+    }
+  },
+  "steps": [
+    {
+      "op": "relog_drm_trace",
+      "input": {
+        "appId": "219990",
+        "traceFile": "<HOME>/Games/Demo/steam-bridge/drm/trace/219990-2.log",
+        "setup": []
+      },
+      "result": {
+        "status": "relogged",
+        "events": 2,
+        "rejected": 5,
+        "lines": [
+          "bridge drm [219990]: [drm-trace] appId=219990 pid=200 role=game event=create-interface iface=SteamClient021",
+          "bridge drm [219990]: [drm-trace] appId=219990 pid=200 role=game event=call name=after_a_forged_line",
+          "SteamGame: DRM trace for appId 219990 relogged events=2 rejected=5"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

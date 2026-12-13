@@ -1,0 +1,49 @@
+{
+  "family": "drm_trace",
+  "case": "drm_trace--evidence-apps-events-count-in-the-sequence-only",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "extract_drm_evidence",
+      "input": {
+        "appId": "219990",
+        "text": "(12:00:00) [INFO]:    [Steam]:        [bridge-drm] appId=219990 mode=steamclient-layer crossover=26.3.0.39832 client=1761084000 trace=/g/a b/Library/Application Support/GameLib/steam-bridge/drm/trace/219990-1.log\n(12:00:00) [INFO]:    [Steam]:        bridge drm [219990]: [drm-trace] appId=219990 pid=200 role=game event=apps op=build-id ret=5\n(12:00:00) [INFO]:    [Steam]:        bridge drm [219990]: [drm-trace] appId=219990 pid=200 role=game event=apps op=build-id-given ret=6\n(12:00:00) [INFO]:    [Steam]:        bridge drm [219990]: [drm-trace] appId=219990 pid=200 role=game event=p2p op=send peer=2 bytes=1"
+      },
+      "result": {
+        "anchored": true,
+        "gameInterfaces": [],
+        "gameCalls": [],
+        "gameCallbacks": [],
+        "gameLobbyEnterOk": false,
+        "gameConnStates": [],
+        "gameP2p": [
+          {
+            "seq": 3,
+            "kind": "send",
+            "peer": "2",
+            "bytes": 1
+          }
+        ],
+        "helperEvents": 0,
+        "pidConflict": false
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

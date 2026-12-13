@@ -1,0 +1,58 @@
+{
+  "family": "drm_trace",
+  "case": "drm_trace--file-empty-and-blank-only",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "parse_drm_trace_file",
+      "input": {
+        "appId": "219990",
+        "text": ""
+      },
+      "result": {
+        "status": "ok",
+        "events": [],
+        "rejected": 0
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "parse_drm_trace_file",
+      "input": {
+        "appId": "219990",
+        "text": "\n\n\r\n"
+      },
+      "result": {
+        "status": "ok",
+        "events": [],
+        "rejected": 0
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

@@ -1,0 +1,68 @@
+{
+  "family": "drm_trace",
+  "case": "drm_trace--evidence-the-considered-line-cap",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "extract_drm_evidence_sized",
+      "input": {
+        "appId": "219990",
+        "kind": "call",
+        "count": 1024
+      },
+      "result": {
+        "anchored": true,
+        "calls": 1024,
+        "firstCall": "c0",
+        "lastCall": "c1023",
+        "p2p": 0,
+        "firstSeq": null,
+        "lastSeq": null
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "extract_drm_evidence_sized",
+      "input": {
+        "appId": "219990",
+        "kind": "call",
+        "count": 1100
+      },
+      "result": {
+        "anchored": true,
+        "calls": 1024,
+        "firstCall": "c0",
+        "lastCall": "c1023",
+        "p2p": 0,
+        "firstSeq": null,
+        "lastSeq": null
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

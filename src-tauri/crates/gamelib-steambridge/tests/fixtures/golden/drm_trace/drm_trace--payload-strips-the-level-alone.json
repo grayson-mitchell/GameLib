@@ -1,0 +1,48 @@
+{
+  "family": "drm_trace",
+  "case": "drm_trace--payload-strips-the-level-alone",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "app_log_payload",
+      "input": {
+        "line": "(12:00:00) [INFO]:    body text"
+      },
+      "result": "body text",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "app_log_payload",
+      "input": {
+        "line": "(12:00:00) [DEBUG]: body text"
+      },
+      "result": "body text",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

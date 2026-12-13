@@ -1,0 +1,66 @@
+{
+  "family": "drm_trace",
+  "case": "drm_trace--score-no-events-and-request-only",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "score_legacy_p2p_join",
+      "input": {
+        "events": []
+      },
+      "result": {
+        "request": false,
+        "accepted": false,
+        "send": false,
+        "read": false,
+        "complete": false
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "score_legacy_p2p_join",
+      "input": {
+        "events": [
+          {
+            "seq": 1,
+            "kind": "request",
+            "peer": "9"
+          }
+        ]
+      },
+      "result": {
+        "request": true,
+        "accepted": false,
+        "send": false,
+        "read": false,
+        "complete": false
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

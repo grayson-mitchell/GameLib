@@ -1,0 +1,47 @@
+{
+  "family": "drm_trace",
+  "case": "drm_trace--relog-oversize",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "relog_drm_trace",
+      "input": {
+        "appId": "219990",
+        "traceFile": "<HOME>/Games/Demo/steam-bridge/drm/trace/219990-8.log",
+        "setup": [
+          {
+            "kind": "sparse",
+            "path": "<HOME>/Games/Demo/steam-bridge/drm/trace/219990-8.log",
+            "size": 262145
+          }
+        ]
+      },
+      "result": {
+        "status": "oversize",
+        "detail": "262145 bytes",
+        "lines": [
+          "SteamGame: DRM trace for appId 219990 not relogged (oversize: 262145 bytes)"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [
+          "<HOME>/Games/Demo/steam-bridge/drm/trace/219990-8.log"
+        ],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

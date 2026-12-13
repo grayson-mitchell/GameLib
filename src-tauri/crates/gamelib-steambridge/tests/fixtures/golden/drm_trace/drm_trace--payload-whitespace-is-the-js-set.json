@@ -1,0 +1,99 @@
+{
+  "family": "drm_trace",
+  "case": "drm_trace--payload-whitespace-is-the-js-set",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "app_log_payload",
+      "input": {
+        "line": "(12:00:00) [INFO]:\t[Steam]:\tbody"
+      },
+      "result": "body",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "app_log_payload",
+      "input": {
+        "line": "(12:00:00) [INFO]: [Steam]: body"
+      },
+      "result": "body",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "app_log_payload",
+      "input": {
+        "line": "(12:00:00) [INFO]:　[Steam]:　body"
+      },
+      "result": "body",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "app_log_payload",
+      "input": {
+        "line": "(12:00:00) [INFO]:​[Steam]: zero-width is not whitespace"
+      },
+      "result": "(12:00:00) [INFO]:​[Steam]: zero-width is not whitespace",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "app_log_payload",
+      "input": {
+        "line": "(12:00:00) [INFO]:[Steam]: no space after the level"
+      },
+      "result": "(12:00:00) [INFO]:[Steam]: no space after the level",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

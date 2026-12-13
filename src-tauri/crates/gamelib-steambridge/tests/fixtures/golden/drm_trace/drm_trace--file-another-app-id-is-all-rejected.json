@@ -1,0 +1,36 @@
+{
+  "family": "drm_trace",
+  "case": "drm_trace--file-another-app-id-is-all-rejected",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "parse_drm_trace_file",
+      "input": {
+        "appId": "1",
+        "text": "[drm-trace] appId=219990 pid=200 role=game event=create-interface iface=SteamClient021\n[drm-trace] appId=219990 pid=200 role=game event=call name=ISteamUser_SteamUser023_GetSteamID"
+      },
+      "result": {
+        "status": "ok",
+        "events": [],
+        "rejected": 2
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

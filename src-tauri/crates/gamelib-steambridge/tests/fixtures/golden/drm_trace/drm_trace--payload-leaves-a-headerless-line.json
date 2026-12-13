@@ -1,0 +1,133 @@
+{
+  "family": "drm_trace",
+  "case": "drm_trace--payload-leaves-a-headerless-line",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "app_log_payload",
+      "input": {
+        "line": "[bridge-drm] appId=219990 mode=steamclient-layer crossover=26.3.0.39832 client=1761084000 trace=/g/a b/Library/Application Support/GameLib/steam-bridge/drm/trace/219990-1.log"
+      },
+      "result": "[bridge-drm] appId=219990 mode=steamclient-layer crossover=26.3.0.39832 client=1761084000 trace=/g/a b/Library/Application Support/GameLib/steam-bridge/drm/trace/219990-1.log",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "app_log_payload",
+      "input": {
+        "line": "no header at all"
+      },
+      "result": "no header at all",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "app_log_payload",
+      "input": {
+        "line": ""
+      },
+      "result": "",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "app_log_payload",
+      "input": {
+        "line": "(12:00:00) [info]: lowercase level"
+      },
+      "result": "(12:00:00) [info]: lowercase level",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "app_log_payload",
+      "input": {
+        "line": "(1:00:00) [INFO]: short clock"
+      },
+      "result": "(1:00:00) [INFO]: short clock",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "app_log_payload",
+      "input": {
+        "line": "12:00:00 [INFO]: no parens"
+      },
+      "result": "12:00:00 [INFO]: no parens",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "app_log_payload",
+      "input": {
+        "line": " (12:00:00) [INFO]: leading space"
+      },
+      "result": " (12:00:00) [INFO]: leading space",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

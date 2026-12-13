@@ -1,0 +1,55 @@
+{
+  "family": "drm_trace",
+  "case": "drm_trace--segment-an-anchor-line-the-evidence-read-skips",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "drm_app_log_segment_for",
+      "input": {
+        "appId": "219990",
+        "files": [
+          {
+            "name": "a",
+            "mtimeMs": 1,
+            "text": "(12:00:00) [INFO]:                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            [bridge-drm] appId=219990 mode=steamclient-layer crossover=26.3.0.39832 client=1761084000 trace=/g/a b/Library/Application Support/GameLib/steam-bridge/drm/trace/219990-1.log\n(12:00:00) [INFO]:    [Steam]:        bridge drm [219990]: [drm-trace] appId=219990 pid=200 role=game event=create-interface iface=SteamClient021"
+          }
+        ]
+      },
+      "result": {
+        "location": {
+          "fileIndex": 0,
+          "lineIndex": 0
+        },
+        "segment": "(12:00:00) [INFO]:                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            [bridge-drm] appId=219990 mode=steamclient-layer crossover=26.3.0.39832 client=1761084000 trace=/g/a b/Library/Application Support/GameLib/steam-bridge/drm/trace/219990-1.log\n(12:00:00) [INFO]:    [Steam]:        bridge drm [219990]: [drm-trace] appId=219990 pid=200 role=game event=create-interface iface=SteamClient021",
+        "evidence": {
+          "anchored": false,
+          "gameInterfaces": [],
+          "gameCalls": [],
+          "gameCallbacks": [],
+          "gameLobbyEnterOk": false,
+          "gameConnStates": [],
+          "gameP2p": [],
+          "helperEvents": 0,
+          "pidConflict": false
+        }
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

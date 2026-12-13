@@ -22,11 +22,16 @@
 //!
 //! Secret hygiene (T-28-04): nothing here logs a path, a pid or trace text.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::io::{Read, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use regex::Regex;
 use serde::{Deserialize, Serialize};
+
+use crate::head::wine_log::trace_roots;
 
 /// The environment variable the patched `lsteamclient` reads for the trace file it writes.
 pub const DRM_TRACE_ENV: &str = "GAMELIB_DRM_TRACE_FILE";
@@ -43,6 +48,13 @@ pub const MAX_DRM_P2P_EVENTS: usize = 256;
 const MAX_DRM_ANCHOR_CHARS: usize = 1280;
 /// The most chars after the slash of an anchor's `trace=` path.
 const MAX_ANCHOR_TRACE_TAIL: usize = 1023;
+
+/// The most files one census read names (`MAX_APP_LOGS` of `meta/bridgeCensus.ts`): `gamelib.log` and its rotations.
+pub const MAX_APP_LOG_FILES: usize = 12;
+/// The most bytes read from the tail of one app log (`MAX_APP_LOG_BYTES` of `meta/bridgeCensus.ts`).
+pub const MAX_APP_LOG_BYTES: u64 = 32 * 1024 * 1024;
+/// How many launches' trace files one app keeps once the new one is counted (`DRM_TRACE_KEEP_PER_APP`).
+const DRM_TRACE_KEEP_PER_APP: usize = 8;
 
 const MAX_U32: u64 = 4_294_967_295;
 
@@ -594,5 +606,493 @@ pub fn extract_drm_evidence(app_id: &str, app_log_text: &str) -> DrmEvidence {
         game_p2p: p2p,
         helper_events,
         pid_conflict: game_pids.intersection(&helper_pids).next().is_some(),
+    }
+}
+
+/// The flags of the best candidate peer (`score_legacy_p2p_join`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LegacyP2pScore {
+    pub request: bool,
+    pub accepted: bool,
+    pub send: bool,
+    pub read: bool,
+    pub complete: bool,
+}
+
+/// Phase 58 D-08a over one launch's game-role events. For some peer X ALL of: a 1202 delivery naming X, a later
+/// `AcceptP2PSessionWithUser(X)`, a send to X with nonzero bytes, a read from X with nonzero bytes. Answers the flags of
+/// the best candidate peer (most clauses met, the first met on a tie) so a failure can say which clause is missing. The
+/// peer is never answered: callers print fixed phrases only.
+pub fn score_legacy_p2p_join(events: &[DrmP2pEvent]) -> LegacyP2pScore {
+    let none = LegacyP2pScore {
+        request: false,
+        accepted: false,
+        send: false,
+        read: false,
+        complete: false,
+    };
+    let mut best = none;
+    let mut best_score: i32 = -1;
+    let mut peers: Vec<&str> = Vec::new();
+    for e in events {
+        if !peers.contains(&e.peer.as_str()) {
+            peers.push(&e.peer);
+        }
+    }
+    for peer in peers {
+        let mine: Vec<&DrmP2pEvent> = events.iter().filter(|e| e.peer == peer).collect();
+        let req_seq = mine
+            .iter()
+            .find(|e| e.kind == DrmP2pKind::Request)
+            .map(|e| e.seq);
+        let request = req_seq.is_some();
+        let accepted = req_seq.is_some_and(|req| {
+            mine.iter()
+                .any(|e| e.kind == DrmP2pKind::Accept && e.seq > req)
+        });
+        let send = mine
+            .iter()
+            .any(|e| e.kind == DrmP2pKind::Send && e.bytes.unwrap_or(0) > 0);
+        let read = mine
+            .iter()
+            .any(|e| e.kind == DrmP2pKind::Read && e.bytes.unwrap_or(0) > 0);
+        let score = [request, accepted, send, read]
+            .iter()
+            .filter(|flag| **flag)
+            .count() as i32;
+        if score > best_score {
+            best_score = score;
+            best = LegacyP2pScore {
+                request,
+                accepted,
+                send,
+                read,
+                complete: request && accepted && send && read,
+            };
+        }
+    }
+    best
+}
+
+// ---------------------------------------------------------------------------------------------
+// The trace file
+// ---------------------------------------------------------------------------------------------
+
+/// What [`parse_drm_trace_file`] made of a trace file's text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "status", rename_all = "lowercase")]
+pub enum ParsedDrmTrace {
+    Ok {
+        events: Vec<DrmTraceEvent>,
+        rejected: usize,
+    },
+    Oversize,
+}
+
+/// Parses a trace file's text for `app_id`: at most [`MAX_DRM_TRACE_BYTES`] (UTF-16 units) of text and
+/// [`MAX_DRM_TRACE_LINES`] non-blank lines are read, a line outside the grammar or for another appId is `rejected`, and
+/// a blank line (or a lone `\r`) is skipped.
+pub fn parse_drm_trace_file(text: &str, app_id: &str) -> ParsedDrmTrace {
+    if js_len(text) > MAX_DRM_TRACE_BYTES {
+        return ParsedDrmTrace::Oversize;
+    }
+    let mut events = Vec::new();
+    let mut rejected = 0;
+    let mut seen = 0;
+    for line in text.split('\n') {
+        if line.is_empty() || line == "\r" {
+            continue;
+        }
+        seen += 1;
+        if seen > MAX_DRM_TRACE_LINES {
+            rejected += 1;
+            continue;
+        }
+        match parse_drm_trace_line(line) {
+            Some(ev) if ev.app_id == app_id => events.push(ev),
+            _ => rejected += 1,
+        }
+    }
+    ParsedDrmTrace::Ok { events, rejected }
+}
+
+/// `read_to_end` over an already opened file, capped at `limit + 1` bytes so a file that grew past `limit` is seen to.
+fn read_capped(file: &mut fs::File, limit: u64) -> std::io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    file.take(limit.saturating_add(1)).read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
+
+/// Opens the regular file at `path` without following a link at the final component. On unix the open is `O_NOFOLLOW` (a
+/// link there fails, `ELOOP`) and `O_NONBLOCK` (a FIFO there never blocks the open), and the opened file's own `fstat` must
+/// say regular file: nothing is checked by name first, so there is no window between a check and the open.
+fn open_regular_nofollow(path: &Path) -> std::io::Result<fs::File> {
+    let mut options = fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    let file = options.open(path)?;
+    if !file.metadata()?.is_file() {
+        return Err(std::io::Error::other("not a regular file"));
+    }
+    Ok(file)
+}
+
+/// The trailing `min(size, MAX_APP_LOG_BYTES)` bytes of the app log at `path`, ending at `size` (the size the census
+/// observed when it listed the file), decoded as `Buffer.toString('utf-8')` does (invalid sequences become U+FFFD).
+/// `None` when the path is a link or not a regular file, cannot be opened, is now shorter than `size`, or cannot be
+/// read. Never writes.
+pub fn read_app_log_tail(path: &Path, size: u64) -> Option<String> {
+    let mut file = open_regular_nofollow(path).ok()?;
+    if file.metadata().ok()?.len() < size {
+        return None;
+    }
+    let len = size.min(MAX_APP_LOG_BYTES);
+    file.seek(SeekFrom::Start(size - len)).ok()?;
+    let mut bytes = vec![0u8; usize::try_from(len).ok()?];
+    file.read_exact(&mut bytes).ok()?;
+    Some(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+// ---------------------------------------------------------------------------------------------
+// The segment of an app log one launch wrote
+// ---------------------------------------------------------------------------------------------
+
+/// One app-log file as the segment rules see it: when it was last written and what it holds.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AppLogText {
+    pub mtime_ms: f64,
+    pub text: String,
+}
+
+/// Where a DRM launch segment starts: the file (an index into the files as given) and the line of its last anchor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DrmSegment {
+    pub file_index: usize,
+    pub line_index: usize,
+}
+
+/// Orders file indexes newest first, a tie keeping the order given (`Array.prototype.sort` is stable).
+fn newest_first(files: &[AppLogText]) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..files.len()).collect();
+    order.sort_by(|a, b| {
+        files[*b]
+            .mtime_ms
+            .partial_cmp(&files[*a].mtime_ms)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    order
+}
+
+/// Phase 56 (D-15): where the DRM launch segment for `app_id` starts. The launch anchor is a genuine
+/// `[bridge-drm] appId=<appid> ...` payload (logger header stripped, anchored at the payload start). Takes the newest
+/// file holding one and the line of its LAST anchor. `None` when no file has an anchor or `app_id` is not all digits.
+pub fn drm_app_log_segment_for(app_id: &str, files: &[AppLogText]) -> Option<DrmSegment> {
+    if app_id.is_empty() || !app_id.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    for index in newest_first(files) {
+        let mut last = None;
+        for (line_index, line) in files[index].text.split('\n').enumerate() {
+            if parse_drm_launch_anchor(app_log_payload(line)).is_some_and(|a| a.app_id == app_id) {
+                last = Some(line_index);
+            }
+        }
+        if let Some(line_index) = last {
+            return Some(DrmSegment {
+                file_index: index,
+                line_index,
+            });
+        }
+    }
+    None
+}
+
+/// The text of the segment: the located file from its anchor line, then (WR-06) the full text of every newer file in
+/// ascending mtime order, so evidence written after a `gamelib.log` rotation is still read.
+pub fn segment_text(files: &[AppLogText], segment: &DrmSegment) -> String {
+    let Some(file) = files.get(segment.file_index) else {
+        return String::new();
+    };
+    let mut newer: Vec<&AppLogText> = files
+        .iter()
+        .filter(|other| other.mtime_ms > file.mtime_ms)
+        .collect();
+    newer.sort_by(|x, y| {
+        x.mtime_ms
+            .partial_cmp(&y.mtime_ms)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    let mut out = file
+        .text
+        .split('\n')
+        .skip(segment.line_index)
+        .collect::<Vec<_>>()
+        .join("\n");
+    for other in newer {
+        if !out.ends_with('\n') {
+            out.push('\n');
+        }
+        out.push_str(&other.text);
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------------------------
+// The trace-file writer
+// ---------------------------------------------------------------------------------------------
+
+/// A prepared per-launch trace file: its path (not yet created: the patched `lsteamclient` creates it) and the launch id
+/// its name carries, which is the stamp [`crate::head::wine_log::drm_wine_log_path`] must also be given so the wine log
+/// sits beside its trace.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PreparedDrmTrace {
+    pub path: PathBuf,
+    pub launch_id: u64,
+}
+
+/// `<appId>-<digits>` with the suffix, the name shape retention matches: `Some(id)` for `<app_id>-<1..16 digits>.log` or
+/// `.wine.log`. The `.stage.wine.log` suffix cannot match: `.stage` follows the digits.
+fn retained_launch_id(name: &str, app_id: &str) -> Option<u64> {
+    let stem = name.strip_suffix(".log")?;
+    let stem = stem.strip_suffix(".wine").unwrap_or(stem);
+    let digits = stem.strip_prefix(app_id)?.strip_prefix('-')?;
+    if !(1..=16).contains(&digits.len()) || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse().ok()
+}
+
+/// Removes the trace files of all but the newest `DRM_TRACE_KEEP_PER_APP - 1` launches of `app_id` under `root`. A launch's
+/// `<appId>-<id>.log` and `<appId>-<id>.wine.log` are one group, so an orphan wine log (the game died before it wrote a
+/// trace) is pruned too. Only regular files (lstat, never a link) whose name matched are removed. A removal that fails is
+/// a warning, never an error; answers how many failed. A listing that fails is a warning and removes nothing.
+fn prune_old_launches(
+    root: &Path,
+    app_id: &str,
+    remove: &dyn Fn(&Path) -> std::io::Result<()>,
+) -> usize {
+    let Ok(entries) = fs::read_dir(root) else {
+        log::warn!("SteamGame: DRM trace retention failed for appId {app_id}");
+        return 0;
+    };
+    let mut by_id: BTreeMap<u64, Vec<String>> = BTreeMap::new();
+    for entry in entries.flatten() {
+        let Some(name) = entry.file_name().to_str().map(str::to_string) else {
+            continue;
+        };
+        let Some(id) = retained_launch_id(&name, app_id) else {
+            continue;
+        };
+        if !fs::symlink_metadata(root.join(&name)).is_ok_and(|m| m.is_file()) {
+            continue;
+        }
+        by_id.entry(id).or_default().push(name);
+    }
+    let mut failed = 0;
+    for (_, names) in by_id.iter().rev().skip(DRM_TRACE_KEEP_PER_APP - 1) {
+        for name in names {
+            if let Err(e) = remove(&root.join(name)) {
+                failed += 1;
+                log::warn!(
+                    "SteamGame: DRM log removal failed for {name} ({:?})",
+                    e.kind()
+                );
+            }
+        }
+    }
+    failed
+}
+
+/// Prepares the per-launch trace file for `app_id` under `app_folder`: makes `<appFolder>/steam-bridge/drm/trace` (mode
+/// 0700, a real directory, never a link), prunes the old launches' files (the newest seven stay, eight with this one), and
+/// names this launch's trace file `<appId>-<launchId>.log`, the launch id being `now_ms` (a launch stamp in milliseconds).
+/// Every error is a fixed word, never a path.
+pub fn prepare_drm_trace_file(
+    app_folder: &Path,
+    app_id: &str,
+    now_ms: u64,
+) -> Result<PreparedDrmTrace, &'static str> {
+    if !app_folder.is_absolute() || app_folder.to_string_lossy().chars().any(|c| c < ' ') {
+        return Err("invalid app folder for DRM trace");
+    }
+    let [root, _] = trace_roots(app_folder);
+    let mut builder = fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    builder
+        .create(&root)
+        .map_err(|_| "trace dir could not be created")?;
+    let meta = fs::symlink_metadata(&root).map_err(|_| "trace dir could not be read")?;
+    if !meta.is_dir() {
+        return Err("trace dir is a symlink or not a directory");
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&root, fs::Permissions::from_mode(0o700))
+            .map_err(|_| "trace dir permissions could not be set")?;
+    }
+    if app_id.is_empty() || app_id.len() > 10 || !app_id.bytes().all(|b| b.is_ascii_digit()) {
+        return Err("invalid DRM trace file name");
+    }
+    prune_old_launches(&root, app_id, &|path| fs::remove_file(path));
+    Ok(PreparedDrmTrace {
+        path: root.join(format!("{app_id}-{now_ms}.log")),
+        launch_id: now_ms,
+    })
+}
+
+// ---------------------------------------------------------------------------------------------
+// The relog writer
+// ---------------------------------------------------------------------------------------------
+
+/// The `not relogged` line: a status word and a fixed detail, never a path.
+fn not_relogged(app_id: &str, status: &str, detail: &str) -> Vec<String> {
+    vec![format!(
+        "SteamGame: DRM trace for appId {app_id} not relogged ({status}: {detail})"
+    )]
+}
+
+/// Relogs the trace file the patched `lsteamclient` wrote for `app_id`: answers the log lines (the caller writes them at
+/// info level, under the `[Steam]` prefix), one `bridge drm [<appId>]: <canonical event line>` per accepted event, then the
+/// `SteamGame: DRM trace for appId <id> relogged events=<n> rejected=<m>` summary. A file that is missing, not a regular
+/// file, larger than [`MAX_DRM_TRACE_BYTES`] or unreadable answers one `not relogged (<status>: <detail>)` line.
+///
+/// It never relogs raw file bytes: every event is parsed and re-formatted through the canonical grammar, so a game cannot
+/// forge a `[bridge-drm]` anchor or a `role=game` event by what it writes (strict bridge-verified criterion). The read is
+/// bounded and `O_NOFOLLOW`; a detail is a fixed word or a byte count, never the path or an OS message.
+pub fn relog_drm_trace(app_id: &str, trace_file: &Path) -> Vec<String> {
+    let meta = match fs::symlink_metadata(trace_file) {
+        Ok(meta) => meta,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return not_relogged(app_id, "missing", "no trace file")
+        }
+        Err(_) => return not_relogged(app_id, "error", "stat failed"),
+    };
+    if !meta.is_file() {
+        return not_relogged(app_id, "refused", "not a regular file");
+    }
+    if meta.len() > MAX_DRM_TRACE_BYTES as u64 {
+        return not_relogged(app_id, "oversize", &format!("{} bytes", meta.len()));
+    }
+    let mut file = match open_regular_nofollow(trace_file) {
+        Ok(file) => file,
+        Err(_) => return not_relogged(app_id, "refused", "not a regular file"),
+    };
+    let Ok(bytes) = read_capped(&mut file, MAX_DRM_TRACE_BYTES as u64) else {
+        return not_relogged(app_id, "error", "read failed");
+    };
+    let text = String::from_utf8_lossy(&bytes);
+    match parse_drm_trace_file(&text, app_id) {
+        ParsedDrmTrace::Oversize => not_relogged(app_id, "oversize", "text too large"),
+        ParsedDrmTrace::Ok { events, rejected } => {
+            let prefix = drm_relog_prefix(app_id);
+            let mut lines: Vec<String> = events
+                .iter()
+                .map(|ev| format!("{prefix}{}", format_drm_trace_line(ev)))
+                .collect();
+            lines.push(format!(
+                "SteamGame: DRM trace for appId {app_id} relogged events={} rejected={rejected}",
+                events.len()
+            ));
+            lines
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn retention_names_are_the_two_log_shapes_of_a_launch_and_nothing_else() {
+        assert_eq!(retained_launch_id("219990-5.log", "219990"), Some(5));
+        assert_eq!(retained_launch_id("219990-5.wine.log", "219990"), Some(5));
+        assert_eq!(
+            retained_launch_id("219990-5.stage.wine.log", "219990"),
+            None
+        );
+        assert_eq!(
+            retained_launch_id("219990-5.overlay.wine.log", "219990"),
+            None
+        );
+        assert_eq!(retained_launch_id("219990-.log", "219990"), None);
+        assert_eq!(retained_launch_id("219990-x.log", "219990"), None);
+        assert_eq!(retained_launch_id("2199900-5.log", "219990"), None);
+        assert_eq!(
+            retained_launch_id("219990-12345678901234567.log", "219990"),
+            None
+        );
+        assert_eq!(
+            retained_launch_id("219990-1234567890123456.log", "219990"),
+            Some(1_234_567_890_123_456)
+        );
+    }
+
+    #[test]
+    fn a_failed_removal_is_counted_and_does_not_stop_the_others() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        for id in 1..=9u64 {
+            fs::write(dir.path().join(format!("7-{id}.log")), "x").expect("write");
+        }
+        let attempts = std::cell::Cell::new(0);
+        let failed = prune_old_launches(dir.path(), "7", &|_| {
+            attempts.set(attempts.get() + 1);
+            Err(std::io::Error::other("removal refused"))
+        });
+        // Nine launches, the newest seven stay: two names are tried, both fail, the run goes on.
+        assert_eq!(attempts.get(), 2);
+        assert_eq!(failed, 2);
+    }
+
+    #[test]
+    fn the_launch_id_is_the_stamp_the_wine_log_shares() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let prepared = prepare_drm_trace_file(dir.path(), "219990", 1_795_953_600_123)
+            .expect("prepares under an absolute folder");
+        assert_eq!(prepared.launch_id, 1_795_953_600_123);
+        let wine =
+            crate::head::wine_log::drm_wine_log_path(dir.path(), "219990", prepared.launch_id)
+                .expect("a wine log path");
+        assert_eq!(
+            wine.to_string_lossy().replace(".wine.log", ".log"),
+            prepared.path.to_string_lossy()
+        );
+    }
+
+    #[test]
+    fn a_tail_read_ends_at_the_observed_size_and_refuses_a_shorter_file() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("gamelib.log");
+        fs::write(&path, "0123456789").expect("write");
+        assert_eq!(read_app_log_tail(&path, 10).as_deref(), Some("0123456789"));
+        // The file has grown past what the census saw: the window still ends at the observed size.
+        assert_eq!(read_app_log_tail(&path, 4).as_deref(), Some("0123"));
+        assert_eq!(read_app_log_tail(&path, 0).as_deref(), Some(""));
+        // The file is now shorter than the census saw.
+        assert_eq!(read_app_log_tail(&path, 11), None);
+        assert_eq!(read_app_log_tail(&dir.path().join("absent"), 1), None);
+        assert_eq!(read_app_log_tail(dir.path(), 0), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_tail_read_never_follows_a_link() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let real = dir.path().join("real.log");
+        let link = dir.path().join("gamelib.log");
+        fs::write(&real, "secret").expect("write");
+        std::os::unix::fs::symlink(&real, &link).expect("symlink");
+        assert_eq!(read_app_log_tail(&link, 6), None);
+        assert_eq!(read_app_log_tail(&real, 6).as_deref(), Some("secret"));
     }
 }

@@ -1,0 +1,88 @@
+{
+  "family": "drm_trace",
+  "case": "drm_trace--file-line-cap",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "parse_drm_trace_file_sized",
+      "input": {
+        "appId": "219990",
+        "lines": 1024,
+        "totalChars": 0
+      },
+      "result": {
+        "status": "ok",
+        "events": 1024,
+        "rejected": 0,
+        "first": {
+          "appId": "219990",
+          "pid": 1,
+          "role": "game",
+          "event": "call",
+          "name": "a"
+        },
+        "last": {
+          "appId": "219990",
+          "pid": 1,
+          "role": "game",
+          "event": "call",
+          "name": "a"
+        }
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "parse_drm_trace_file_sized",
+      "input": {
+        "appId": "219990",
+        "lines": 1030,
+        "totalChars": 0
+      },
+      "result": {
+        "status": "ok",
+        "events": 1024,
+        "rejected": 6,
+        "first": {
+          "appId": "219990",
+          "pid": 1,
+          "role": "game",
+          "event": "call",
+          "name": "a"
+        },
+        "last": {
+          "appId": "219990",
+          "pid": 1,
+          "role": "game",
+          "event": "call",
+          "name": "a"
+        }
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

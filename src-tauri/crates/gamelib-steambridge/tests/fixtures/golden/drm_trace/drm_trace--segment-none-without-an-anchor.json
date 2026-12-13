@@ -1,0 +1,64 @@
+{
+  "family": "drm_trace",
+  "case": "drm_trace--segment-none-without-an-anchor",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "drm_app_log_segment_for",
+      "input": {
+        "appId": "219990",
+        "files": [
+          {
+            "name": "c",
+            "mtimeMs": 1,
+            "text": "x"
+          }
+        ]
+      },
+      "result": {
+        "location": null,
+        "segment": null,
+        "evidence": null
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_app_log_segment_for",
+      "input": {
+        "appId": "219990",
+        "files": []
+      },
+      "result": {
+        "location": null,
+        "segment": null,
+        "evidence": null
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

@@ -1,0 +1,60 @@
+{
+  "family": "drm_trace",
+  "case": "drm_trace--segment-slices-from-the-last-genuine-anchor",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "drm_app_log_segment_for",
+      "input": {
+        "appId": "219990",
+        "files": [
+          {
+            "name": "a",
+            "mtimeMs": 1,
+            "text": "junk\n(12:00:00) [INFO]:    [Steam]:        [bridge-drm] appId=219990 mode=steamclient-layer crossover=26.3.0.39832 client=1761084000 trace=/g/a b/Library/Application Support/GameLib/steam-bridge/drm/trace/219990-1.log\nold\n(12:00:00) [INFO]:    [Steam]:        [bridge-drm] appId=219990 mode=steamclient-layer crossover=26.3.0.39832 client=1761084000 trace=/g/a b/Library/Application Support/GameLib/steam-bridge/drm/trace/219990-1.log\nA"
+          },
+          {
+            "name": "b",
+            "mtimeMs": 2,
+            "text": "newer"
+          }
+        ]
+      },
+      "result": {
+        "location": {
+          "fileIndex": 0,
+          "lineIndex": 3
+        },
+        "segment": "(12:00:00) [INFO]:    [Steam]:        [bridge-drm] appId=219990 mode=steamclient-layer crossover=26.3.0.39832 client=1761084000 trace=/g/a b/Library/Application Support/GameLib/steam-bridge/drm/trace/219990-1.log\nA\nnewer",
+        "evidence": {
+          "anchored": true,
+          "gameInterfaces": [],
+          "gameCalls": [],
+          "gameCallbacks": [],
+          "gameLobbyEnterOk": false,
+          "gameConnStates": [],
+          "gameP2p": [],
+          "helperEvents": 0,
+          "pidConflict": false
+        }
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}
