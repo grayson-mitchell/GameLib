@@ -2,6 +2,9 @@
 created: 2026-11-24T10:00:00.000Z
 title: "Library install state disagrees with disk: Racine shows not installed, Bloody Hell's path is broken"
 area: library
+status: CLOSED
+closed: 2026-12-14
+closed_by: '92-18 (the Rust library reconciles and marks the missing folder) and 92.1-10 a53ae37a86 (library.gog is the router, so the Rust library serves the app); the live proof is the 92.2 gate item 3, whose Required-literals row for `gog library: install folder missing for <appName>` 92.1-15 pins'
 files:
   - src/backend/storeManagers/gog (gog_library.json and gog_store/installed.json, the two stores that disagree)
 severity: medium
@@ -55,3 +58,11 @@ deltas.json key `gog-library-reconciles-install-state-and-marks-missing-folder` 
 
 Closed by 92.1 once the Rust library serves the app: the TS `GogLibraryMirror` reads `missingInstallFolders`, and the live proof
 is gate item 3 of 92.2.
+
+## Closed 2026-12-14 (92.1-15)
+
+The Rust library serves the app since 92.1-10 (`a53ae37a86`: `library.gog` is the router, the GOG online legs run once, in Rust).
+The D-09 line is pinned two ways: `a_missing_install_folder_rides_a_full_frame_and_any_frame_where_it_moved` in
+`src-tauri/crates/gamelib-gog/tests/mirror.rs` (one Warning when the folder becomes missing, none while it stays so, a second when
+it goes again) and `gogGateLiterals.test.ts` (the text is in the production code of `library/overlay.rs`). The live proof is item 3
+of the 92.2 gate (`92.2-HUMAN-UAT.md`), the first owed line of 92-18 in `92-HANDOFF.md` `## 92.1`.
