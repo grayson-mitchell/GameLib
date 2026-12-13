@@ -1,0 +1,843 @@
+/**
+ * The Phase 92.1 GOG survivor schedule (92.1-03; D-12, D-21, D-22).
+ *
+ * Once the GOG library and game ops run in Rust, the TypeScript that reaches them survives only as a scheduled shape with a deletion
+ * phase. This test lists every survivor, so one cannot exist unscheduled and cannot outlive its row. It is the
+ * `legendaryShimSchedule.test.ts` shape (reusing the 86 and 87 scans in `infoPortGate`), with the row shapes the later 92.1 plans
+ * need:
+ *
+ * - shim: one returned typed `requestRustInvoke(RUST_GOG_*` call whose arguments are built from the shim's parameters (the 86 shape
+ *   rule, `checkShimShape`). `deletedBy` is the phase of the shim's last caller: 93 for the download manager's two (D-12), 92.2 for the
+ *   cross-runner channels (D-21, D-22), 98 where a TypeScript caller outlives 92.2.
+ * - relocated, view: a TS module scheduled with a deletion phase, checked by file, export and callers.
+ * - listener: an exported `register*` helper that installs one frame or event listener; `wiring` lists the repo-relative files that
+ *   call it, each of which must import the file and call the helper.
+ *
+ * Discovery, in both directions against the schedule (by file and name): every exported value binding (a function or a const, never a
+ * type) under `src/backend/gogrust/` and under each directory in `SURVIVOR_DIRS`, and every function outside those holding a
+ * `requestRustInvoke(RUST_GOG_*` call. The planted fixtures keep each detector proven rather than vacuous (82 D-05).
+ *
+ * Callers. A row lists the non-test files that call its export. The check is two-way: every file that imports a row's file must be
+ * listed by some row of that file, and every listed caller must import the file and call the export. `PENDING_CALLERS` is the one
+ * allowance: a caller a later 92.1 plan creates or edits is listed there with that plan, and until then it may be absent or may not
+ * call the shim yet. 92.1-17 empties the list, so a row that outlives 92.1 has a caller that really calls it (the 92.1-03
+ * carry-forward). Every entry names the plan that makes it real.
+ *
+ * Floors: the walk reads the non-test .ts/.tsx files under src/backend (611 measured on 2026-11-22, 86-05; the floor sits well under
+ * that so later deletions cannot trip it; never lower it), the `gogrust/` directory and the schedule itself.
+ */
+import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
+import {
+  checkShimShape,
+  findExportedValues,
+  findImporters,
+  findRustCalls,
+  REPO_ROOT,
+  walkStripped
+} from 'backend/testUtils/infoPortGate'
+import type { StrippedFile } from 'backend/testUtils/infoPortGate'
+import {
+  roadmapText,
+  withDeclaredSubphases
+} from 'backend/testUtils/roadmapPhases'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'fs'
+import { tmpdir } from 'os'
+import { dirname, join } from 'path'
+
+const BACKEND_FILES_FLOOR = 400
+const GOGRUST_FILES_FLOOR = 1
+const SCHEDULE_ROWS_FLOOR = 1
+const GOGRUST_DIR = 'src/backend/gogrust'
+const CHANNEL_PREFIXES = ['RUST_GOG_'] as const
+const LIBRARY_SHIM_FILE = `${GOGRUST_DIR}/libraryShims.ts`
+
+/**
+ * Directories outside `gogrust/` whose every exported value the schedule must list (the thin router and the mirror, added by the plans
+ * that create them: 92.1-06 `storeManagers/gog/mirror/`, 92.1-07 `storeManagers/gog/router/`).
+ */
+const SURVIVOR_DIRS: readonly string[] = []
+
+const ROUTER_DIR = 'src/backend/storeManagers/gog/router'
+const ROUTER_GAME_FILE = `${ROUTER_DIR}/gogRouterGame.ts`
+const ROUTER_LIBRARY_FILE = `${ROUTER_DIR}/gogRouterLibrary.ts`
+/** The two thin router files (92.1-07), which call the library and game shims. */
+const ROUTER_CALLERS = [ROUTER_GAME_FILE, ROUTER_LIBRARY_FILE] as const
+
+/**
+ * The phases a row may be deleted by: 92, 93, 98 and 99, plus every `92.N` the ROADMAP declares (so 92.2 is accepted only while the
+ * ROADMAP declares it).
+ */
+export const ALLOWED_DELETED_BY: ReadonlySet<number> = withDeclaredSubphases(
+  [92, 93, 98, 99],
+  roadmapText()
+)
+
+/** The last 92.1 phase: a row cannot be deleted by the phase that creates it or by an earlier one. */
+const LAST_CREATING_PHASE = 92.1
+
+type Shape = 'shim' | 'relocated' | 'listener' | 'view'
+const SHAPES: readonly Shape[] = ['shim', 'relocated', 'listener', 'view']
+
+interface ScheduleRow {
+  /** The exported name. */
+  name: string
+  /** Repo-relative file holding it. */
+  file: string
+  shape: Shape
+  /** Shims: the `RUST_GOG_*` constant its one typed call sends. */
+  channel?: string
+  /** Listeners: the repo-relative files that call `name` (each imports `file` and calls the helper). */
+  wiring?: readonly string[]
+  /** Repo-relative non-test files that call this export. */
+  callers: readonly string[]
+  /** The phase that deletes this row, one of `ALLOWED_DELETED_BY`. */
+  deletedBy: number
+}
+
+/** A caller a later 92.1 plan makes real: until then it may be absent or may not call the shim yet. */
+interface PendingCaller {
+  /** The repo-relative caller file. */
+  caller: string
+  /** The 92.1 plan that creates or edits it. */
+  plan: string
+  /** The rows it is pending for; left out, every row that lists `caller`. */
+  rows?: readonly string[]
+}
+
+/**
+ * Callers that do not exist yet or do not call their shim yet. 92.1-17 empties this list and turns the allowance into a check that every
+ * row's callers call it. Each entry names the plan that makes it real; the plan that does so deletes the entry.
+ */
+export const PENDING_CALLERS: readonly PendingCaller[] = [
+  // 92.1-07 creates both router files.
+  { caller: ROUTER_GAME_FILE, plan: '92.1-07' },
+  { caller: ROUTER_LIBRARY_FILE, plan: '92.1-07' }
+]
+
+/**
+ * Rows are added by the plan that creates the survivor, in the same commit. Each row needs its file, name, shape and callers; a shim
+ * needs a channel.
+ */
+export const SCHEDULE: readonly ScheduleRow[] = [
+  // 92.1-03, D-21: the thin router's `uninstall` (the Rust `gog_uninstall`, the removal census riding the call). The router goes native
+  // in 92.2 with the cross-runner channels that reach it.
+  {
+    name: 'gogUninstall',
+    file: LIBRARY_SHIM_FILE,
+    shape: 'shim',
+    channel: 'RUST_GOG_UNINSTALL',
+    callers: ROUTER_CALLERS,
+    deletedBy: 92.2
+  }
+]
+
+const key = (file: string, name: string): string => `${file}#${name}`
+
+const inShimDir = (path: string): boolean => path.startsWith(`${GOGRUST_DIR}/`)
+
+const inSurvivorDir = (path: string): boolean =>
+  SURVIVOR_DIRS.some((dir) => path.startsWith(`${dir}/`))
+
+/** `file#name` for every survivor the schedule must list, found in `files`. */
+function discover(files: readonly StrippedFile[]): string[] {
+  const found = new Set<string>()
+  for (const f of files) {
+    if (
+      (inShimDir(f.path) || inSurvivorDir(f.path)) &&
+      /\.tsx?$/.test(f.path)
+    ) {
+      for (const name of findExportedValues(f.path, f.code)) {
+        found.add(key(f.path, name))
+      }
+    }
+  }
+  for (const call of findRustCalls(
+    files.filter((f) => !inShimDir(f.path)),
+    CHANNEL_PREFIXES
+  )) {
+    found.add(key(call.path, call.fn))
+  }
+  return [...found].sort()
+}
+
+/** `file#name` the rows cover. */
+function scheduledKeys(schedule: readonly ScheduleRow[]): string[] {
+  return schedule.map((r) => key(r.file, r.name)).sort()
+}
+
+/** Both directions of the set-equality check. */
+function diff(
+  discovered: readonly string[],
+  scheduled: readonly string[]
+): { unscheduled: string[]; orphaned: string[] } {
+  return {
+    unscheduled: discovered.filter((k) => !scheduled.includes(k)),
+    orphaned: scheduled.filter((k) => !discovered.includes(k))
+  }
+}
+
+/** True when `caller` is pending for the row named `rowName`. */
+function isPending(
+  pending: readonly PendingCaller[],
+  caller: string,
+  rowName: string
+): boolean {
+  return pending.some(
+    (p) =>
+      p.caller === caller && (p.rows === undefined || p.rows.includes(rowName))
+  )
+}
+
+/** Why a `PENDING_CALLERS` entry is unsound: no plan, or it names a row or a caller no row lists. */
+function pendingProblems(
+  pending: readonly PendingCaller[],
+  schedule: readonly ScheduleRow[]
+): string[] {
+  const problems: string[] = []
+  for (const p of pending) {
+    if (!/^92\.1-\d\d$/.test(p.plan)) {
+      problems.push(
+        `pending ${p.caller}: plan '${p.plan}' is not a 92.1-NN plan`
+      )
+    }
+    for (const name of p.rows ?? []) {
+      const row = schedule.find((r) => r.name === name)
+      if (!row) problems.push(`pending ${p.caller}: row '${name}' is unknown`)
+      else if (!row.callers.includes(p.caller)) {
+        problems.push(
+          `pending ${p.caller}: row '${name}' does not list it as a caller`
+        )
+      }
+    }
+    if (!schedule.some((r) => r.callers.includes(p.caller))) {
+      problems.push(`pending ${p.caller}: no row lists it as a caller`)
+    }
+  }
+  return problems
+}
+
+/**
+ * Why the rows' `callers` are not the callers of their export, in either direction:
+ * - a non-test file that imports a row's file but is listed by no row of that file;
+ * - a listed caller that is not pending and does not import the file, or imports it without calling the export.
+ */
+function callerProblems(
+  schedule: readonly ScheduleRow[],
+  files: readonly StrippedFile[],
+  pending: readonly PendingCaller[] = PENDING_CALLERS
+): string[] {
+  const problems: string[] = []
+  for (const file of new Set(schedule.map((r) => r.file))) {
+    const rows = schedule.filter((r) => r.file === file)
+    const listed = new Set(rows.flatMap((r) => r.callers))
+    for (const importer of findImporters(files, file).sort()) {
+      if (!listed.has(importer)) {
+        problems.push(
+          `${file}: ${importer} imports the file but no row lists it as a caller`
+        )
+      }
+    }
+    const importers = findImporters(files, file)
+    for (const row of rows) {
+      for (const caller of row.callers) {
+        if (isPending(pending, caller, row.name)) continue
+        const source = files.find((f) => f.path === caller)
+        if (!importers.includes(caller)) {
+          problems.push(
+            `${key(file, row.name)}: listed caller ${caller} does not import the file`
+          )
+        } else if (!callsName(source?.code ?? '', row.name)) {
+          problems.push(
+            `${key(file, row.name)}: listed caller ${caller} imports the file but never calls ${row.name}`
+          )
+        }
+      }
+    }
+  }
+  return problems
+}
+
+/** True when `code` holds a call of `name` (an import of it is not one). */
+const callsName = (code: string, name: string): boolean =>
+  new RegExp(`\\b${name}\\s*\\(`).test(code)
+
+/** Why a listener row's `wiring` is unsound: no file, a file that does not import the row's file, or one that never calls the helper. */
+function wiringProblems(
+  row: ScheduleRow,
+  files: readonly StrippedFile[]
+): string[] {
+  if (row.shape !== 'listener') {
+    return row.wiring?.length
+      ? [`${row.name}: only a listener row has wiring`]
+      : []
+  }
+  if (!/^register[A-Z0-9]/.test(row.name)) {
+    return [`${row.name}: a listener is not a register* helper`]
+  }
+  if (!row.wiring?.length) return [`${row.name}: a listener lists no wiring`]
+  const problems: string[] = []
+  const importers = findImporters(files, row.file)
+  for (const w of row.wiring) {
+    const source = files.find((f) => f.path === w)
+    if (!source) problems.push(`${row.name}: wiring ${w} is not a walked file`)
+    else if (!importers.includes(w)) {
+      problems.push(`${row.name}: wiring ${w} does not import ${row.file}`)
+    } else if (!callsName(source.code, row.name)) {
+      problems.push(`${row.name}: wiring ${w} never calls the helper`)
+    }
+  }
+  return problems
+}
+
+/** Why a relocated or view row is unsound: its file must exist and export its name. */
+function structuralProblems(
+  row: ScheduleRow,
+  base: string = REPO_ROOT
+): string[] {
+  const label = `${row.name} (${row.shape})`
+  const filePath = join(base, row.file)
+  if (!existsSync(filePath))
+    return [`${label}: file ${row.file} does not exist`]
+  const source = readFileSync(filePath, 'utf8')
+  return findExportedValues(row.file, source).includes(row.name)
+    ? []
+    : [`${label}: ${row.file} does not export '${row.name}'`]
+}
+
+function shapeProblems(schedule: readonly ScheduleRow[]): string[] {
+  return schedule
+    .filter((r) => !SHAPES.includes(r.shape))
+    .map((r) => `${key(r.file, r.name)}: shape '${String(r.shape)}' is unknown`)
+}
+
+function deletedByProblems(
+  schedule: readonly ScheduleRow[],
+  allowed: ReadonlySet<number> = ALLOWED_DELETED_BY
+): string[] {
+  return schedule
+    .filter(
+      (r) => !allowed.has(r.deletedBy) || r.deletedBy <= LAST_CREATING_PHASE
+    )
+    .map(
+      (r) =>
+        `${key(r.file, r.name)}: deletedBy ${String(r.deletedBy)} is not one of ${[...allowed].filter((p) => p > LAST_CREATING_PHASE).join(', ')}`
+    )
+}
+
+const planted = (path: string, code: string): StrippedFile => ({
+  path,
+  raw: code,
+  code
+})
+
+const backendWalk = walkStripped(['src/backend'], { ext: /\.tsx?$/ })
+const allWalk = walkStripped(['src', 'meta'], { ext: /\.tsx?$/ })
+
+describe('gogShimSchedule', () => {
+  it('anti-vacuity: the walk read a real src/backend tree, the gogrust directory and the schedule', () => {
+    assertAtOrAboveFloor(
+      'gogShimSchedule src/backend files',
+      backendWalk.count,
+      BACKEND_FILES_FLOOR
+    )
+    assertAtOrAboveFloor(
+      'gogShimSchedule gogrust files',
+      allWalk.files.filter((f) => inShimDir(f.path)).length,
+      GOGRUST_FILES_FLOOR
+    )
+    assertAtOrAboveFloor(
+      'gogShimSchedule rows',
+      SCHEDULE.length,
+      SCHEDULE_ROWS_FLOOR
+    )
+  })
+
+  it('the discovered survivors equal the schedule rows, by file and name', () => {
+    expect(diff(discover(allWalk.files), scheduledKeys(SCHEDULE))).toEqual({
+      unscheduled: [],
+      orphaned: []
+    })
+  })
+
+  it('every row has a unique file and name', () => {
+    const keys = SCHEDULE.map((r) => key(r.file, r.name))
+    expect(new Set(keys).size).toBe(keys.length)
+  })
+
+  it('every row has a known shape', () => {
+    expect(shapeProblems(SCHEDULE)).toEqual([])
+  })
+
+  it('every shim row has the shape it claims and sends its row channel', () => {
+    const calls = findRustCalls(allWalk.files, CHANNEL_PREFIXES)
+    for (const row of SCHEDULE) {
+      if (row.shape !== 'shim') continue
+      const source = readFileSync(join(REPO_ROOT, row.file), 'utf8')
+      expect({
+        row: row.name,
+        problems: checkShimShape(
+          source,
+          row.name,
+          { shape: 'shim' },
+          CHANNEL_PREFIXES
+        )
+      }).toEqual({ row: row.name, problems: [] })
+      const sent = calls.find((c) => c.path === row.file && c.fn === row.name)
+      expect({ row: row.name, channel: sent?.constant }).toEqual({
+        row: row.name,
+        channel: row.channel
+      })
+    }
+  })
+
+  it('every relocated and view row exists and exports its name', () => {
+    for (const row of SCHEDULE) {
+      if (row.shape !== 'relocated' && row.shape !== 'view') continue
+      expect({ row: row.name, problems: structuralProblems(row) }).toEqual({
+        row: row.name,
+        problems: []
+      })
+    }
+  })
+
+  it('every listener row is a register* helper called by its wiring files', () => {
+    for (const row of SCHEDULE) {
+      expect({
+        row: row.name,
+        problems: wiringProblems(row, allWalk.files)
+      }).toEqual({ row: row.name, problems: [] })
+    }
+  })
+
+  it('every row is scheduled for deletion in an allowed phase', () => {
+    expect(deletedByProblems(SCHEDULE)).toEqual([])
+  })
+
+  it('the rows are called by exactly their listed callers, except the pending ones', () => {
+    expect(callerProblems(SCHEDULE, allWalk.files)).toEqual([])
+  })
+
+  it('every pending caller names its 92.1 plan and a caller a row lists', () => {
+    expect(pendingProblems(PENDING_CALLERS, SCHEDULE)).toEqual([])
+  })
+})
+
+describe('gogShimSchedule detector (planted fixtures)', () => {
+  const SHIM =
+    'export async function f(deps, a) { return deps.requestRustInvoke(RUST_GOG_X, a) }'
+
+  const makeTree = (
+    files: Record<string, string>
+  ): { dir: string; cleanup: () => void } => {
+    const dir = mkdtempSync(join(tmpdir(), 'gog-shim-schedule-'))
+    for (const [path, content] of Object.entries(files)) {
+      mkdirSync(dirname(join(dir, path)), { recursive: true })
+      writeFileSync(join(dir, path), content)
+    }
+    return {
+      dir,
+      cleanup: () => rmSync(dir, { recursive: true, force: true })
+    }
+  }
+
+  const shimRow = (over: Partial<ScheduleRow> = {}): ScheduleRow => ({
+    name: 'f',
+    file: `${GOGRUST_DIR}/things.ts`,
+    shape: 'shim',
+    channel: 'RUST_GOG_X',
+    callers: [],
+    deletedBy: 93,
+    ...over
+  })
+
+  describe('discovery set-equality', () => {
+    it('with no rows and no gogrust directory the discovered set is empty and equals the schedule', () => {
+      expect(diff(discover([]), scheduledKeys([]))).toEqual({
+        unscheduled: [],
+        orphaned: []
+      })
+      expect(
+        diff(
+          discover([planted('src/backend/a.ts', 'export const a = 1')]),
+          scheduledKeys([])
+        )
+      ).toEqual({ unscheduled: [], orphaned: [] })
+    })
+
+    it('a planted unscheduled exported function in a temp gogrust directory fails set equality', () => {
+      const { dir, cleanup } = makeTree({
+        [`${GOGRUST_DIR}/things.ts`]: `${SHIM}\nexport const g = 1\nfunction hidden() {}\n`
+      })
+      try {
+        const walk = walkStripped(['src/backend'], {
+          base: dir,
+          ext: /\.tsx?$/
+        })
+        expect(walk.count).toBe(1)
+        expect(diff(discover(walk.files), [])).toEqual({
+          unscheduled: [
+            `${GOGRUST_DIR}/things.ts#f`,
+            `${GOGRUST_DIR}/things.ts#g`
+          ],
+          orphaned: []
+        })
+      } finally {
+        cleanup()
+      }
+    })
+
+    it('a planted extra export beside the real shim has no row, and the real schedule reports it', () => {
+      const extra = planted(
+        LIBRARY_SHIM_FILE,
+        `${SHIM}\nexport const stray = 1`
+      )
+      expect(
+        diff(discover([extra]), scheduledKeys(SCHEDULE)).unscheduled
+      ).toEqual([key(LIBRARY_SHIM_FILE, 'f'), key(LIBRARY_SHIM_FILE, 'stray')])
+    })
+
+    it('discovers exported values (functions, consts, classes) and never a type', () => {
+      const file = planted(
+        `${GOGRUST_DIR}/mixed.ts`,
+        [
+          'export function fn() {}',
+          'export const value = 1',
+          'export const arrow = () => 1',
+          'export class Holder {}',
+          'export type Alias = string',
+          'export interface Shape { a: string }',
+          'export { fn as renamed }',
+          'export type { Alias as Other }',
+          'const local = 1'
+        ].join('\n')
+      )
+      expect(discover([file])).toEqual([
+        `${GOGRUST_DIR}/mixed.ts#Holder`,
+        `${GOGRUST_DIR}/mixed.ts#arrow`,
+        `${GOGRUST_DIR}/mixed.ts#fn`,
+        `${GOGRUST_DIR}/mixed.ts#renamed`,
+        `${GOGRUST_DIR}/mixed.ts#value`
+      ])
+    })
+
+    it('a row naming a missing export is orphaned', () => {
+      const file = planted(`${GOGRUST_DIR}/things.ts`, SHIM)
+      const rows = [shimRow(), shimRow({ name: 'gone', channel: 'RUST_GOG_Y' })]
+      expect(diff(discover([file]), scheduledKeys(rows))).toEqual({
+        unscheduled: [],
+        orphaned: [`${GOGRUST_DIR}/things.ts#gone`]
+      })
+    })
+
+    it('an outside call is discovered by the function holding it, for RUST_GOG_ but no other prefix', () => {
+      const gog = planted(
+        'src/backend/other/gog.ts',
+        'export function useGog(deps) { return deps.requestRustInvoke(RUST_GOG_Z, []) }'
+      )
+      const arrow = planted(
+        'src/backend/other/arrow.ts',
+        'export const useArrow = (deps) => { deps.list.forEach(() => deps.requestRustInvoke(RUST_GOG_Z, [])) }'
+      )
+      const legendary = planted(
+        'src/backend/other/legendary.ts',
+        'export function useLegendary(deps) { return deps.requestRustInvoke(RUST_LEGENDARY_Z, []) }'
+      )
+      expect(discover([gog, arrow, legendary])).toEqual([
+        'src/backend/other/arrow.ts#useArrow',
+        'src/backend/other/gog.ts#useGog'
+      ])
+      expect(diff(discover([gog]), [])).toEqual({
+        unscheduled: ['src/backend/other/gog.ts#useGog'],
+        orphaned: []
+      })
+    })
+  })
+
+  describe('shim shape with the GOG channel prefix', () => {
+    it('a planted shim passes as shape shim', () => {
+      expect(
+        checkShimShape(SHIM, 'f', { shape: 'shim' }, CHANNEL_PREFIXES)
+      ).toEqual([])
+    })
+
+    it('a planted shim body with two requestRustInvoke calls fails checkShimShape', () => {
+      const twice =
+        'export async function f(deps, a) { await deps.requestRustInvoke(RUST_GOG_X, a); return deps.requestRustInvoke(RUST_GOG_Y, a) }'
+      expect(
+        checkShimShape(twice, 'f', { shape: 'shim' }, CHANNEL_PREFIXES)
+      ).toEqual([expect.stringContaining('holds 2 requestRustInvoke calls')])
+    })
+
+    it('a planted call to a channel of another family fails', () => {
+      const other =
+        'export async function f(deps, a) { return deps.requestRustInvoke(RUST_LEGENDARY_X, a) }'
+      expect(
+        checkShimShape(other, 'f', { shape: 'shim' }, CHANNEL_PREFIXES)
+      ).toEqual([
+        expect.stringContaining(
+          'the first argument must be a RUST_GOG_* constant'
+        )
+      ])
+    })
+
+    it('a planted shim that wraps its call in a fallback (a catch to TypeScript) fails', () => {
+      const fallback =
+        'export async function f(deps, a) { try { return await deps.requestRustInvoke(RUST_GOG_X, a) } catch { return runTs(a) } }'
+      expect(
+        checkShimShape(fallback, 'f', { shape: 'shim' }, CHANNEL_PREFIXES)
+      ).not.toEqual([])
+    })
+
+    it('a planted shim that grows logic before the call fails', () => {
+      const logic =
+        'export async function f(deps, a) { const b = a.map(String); return deps.requestRustInvoke(RUST_GOG_X, b) }'
+      expect(
+        checkShimShape(logic, 'f', { shape: 'shim' }, CHANNEL_PREFIXES)
+      ).not.toEqual([])
+    })
+  })
+
+  describe('callers and PENDING_CALLERS', () => {
+    const FILE = `${GOGRUST_DIR}/things.ts`
+    const row = (over: Partial<ScheduleRow> = {}): ScheduleRow =>
+      shimRow({ callers: ['src/backend/a.ts'], ...over })
+    const files = [
+      planted(FILE, SHIM),
+      planted(
+        'src/backend/a.ts',
+        "import { f } from 'backend/gogrust/things'\nf()"
+      ),
+      planted('src/backend/b.ts', "import { f } from './gogrust/things'\nf()"),
+      planted(
+        'src/backend/c.ts',
+        "import { f } from 'backend/gogrust/things'\nexport const x = 1"
+      )
+    ]
+
+    it('an importer no row lists fails, and a listed one passes', () => {
+      expect(callerProblems([row()], files.slice(0, 2), [])).toEqual([])
+      expect(callerProblems([row()], files.slice(0, 3), [])).toEqual([
+        expect.stringContaining('src/backend/b.ts imports the file')
+      ])
+    })
+
+    it('a listed caller that does not import the file, or imports it without calling the export, fails', () => {
+      expect(
+        callerProblems(
+          [row({ callers: ['src/backend/d.ts'] })],
+          files.slice(0, 1),
+          []
+        )
+      ).toEqual([
+        expect.stringContaining(
+          'listed caller src/backend/d.ts does not import'
+        )
+      ])
+      expect(
+        callerProblems(
+          [row({ callers: ['src/backend/c.ts'] })],
+          [files[0]!, files[3]!],
+          []
+        )
+      ).toEqual([expect.stringContaining('imports the file but never calls f')])
+    })
+
+    it('a pending caller may be absent or may not call the shim yet; an entry for another row does not cover it', () => {
+      const absent = [row({ callers: ['src/backend/d.ts'] })]
+      const pending = [{ caller: 'src/backend/d.ts', plan: '92.1-07' }]
+      expect(callerProblems(absent, files.slice(0, 1), pending)).toEqual([])
+      expect(
+        callerProblems(absent, files.slice(0, 1), [
+          { ...pending[0]!, rows: ['other'] }
+        ])
+      ).toHaveLength(1)
+      expect(
+        callerProblems(
+          [row({ callers: ['src/backend/c.ts'] })],
+          [files[0]!, files[3]!],
+          [{ caller: 'src/backend/c.ts', plan: '92.1-07', rows: ['f'] }]
+        )
+      ).toEqual([])
+    })
+
+    it('a pending entry with no 92.1-NN plan, an unknown row or a caller no row lists fails', () => {
+      const rows = [row()]
+      expect(
+        pendingProblems([{ caller: 'src/backend/a.ts', plan: '92.1-07' }], rows)
+      ).toEqual([])
+      expect(
+        pendingProblems([{ caller: 'src/backend/a.ts', plan: 'later' }], rows)
+      ).toEqual([expect.stringContaining("plan 'later' is not a 92.1-NN plan")])
+      expect(
+        pendingProblems(
+          [{ caller: 'src/backend/a.ts', plan: '92.1-07', rows: ['nope'] }],
+          rows
+        )
+      ).toEqual([expect.stringContaining("row 'nope' is unknown")])
+      expect(
+        pendingProblems([{ caller: 'src/backend/z.ts', plan: '92.1-07' }], rows)
+      ).toEqual([expect.stringContaining('no row lists it as a caller')])
+    })
+  })
+
+  describe('listener rows', () => {
+    const FILE = `${GOGRUST_DIR}/wire.ts`
+    const listener = (over: Partial<ScheduleRow> = {}): ScheduleRow => ({
+      name: 'registerX',
+      file: FILE,
+      shape: 'listener',
+      callers: ['src/backend/h.ts'],
+      wiring: ['src/backend/h.ts'],
+      deletedBy: 93,
+      ...over
+    })
+    const file = planted(FILE, 'export function registerX(ipc) { ipc.on("x") }')
+    const caller = planted(
+      'src/backend/h.ts',
+      "import { registerX } from 'backend/gogrust/wire'\nregisterX(ipc)"
+    )
+    const idle = planted(
+      'src/backend/i.ts',
+      "import { registerX } from 'backend/gogrust/wire'"
+    )
+
+    it('a listener called by its wiring file passes', () => {
+      expect(wiringProblems(listener(), [file, caller])).toEqual([])
+    })
+
+    it('a wiring file that is missing, does not import the file or never calls the helper fails', () => {
+      expect(wiringProblems(listener(), [file])).toEqual([
+        expect.stringContaining('is not a walked file')
+      ])
+      expect(
+        wiringProblems(listener({ wiring: ['src/backend/z.ts'] }), [
+          file,
+          planted('src/backend/z.ts', 'export const z = 1')
+        ])
+      ).toEqual([expect.stringContaining('does not import')])
+      expect(
+        wiringProblems(listener({ wiring: ['src/backend/i.ts'] }), [file, idle])
+      ).toEqual([expect.stringContaining('never calls the helper')])
+      expect(
+        wiringProblems(listener({ wiring: ['src/backend/i.ts'] }), [
+          file,
+          planted(
+            'src/backend/i.ts',
+            "import { registerX as r } from 'backend/gogrust/wire'\nr(ipc)"
+          )
+        ])
+      ).toEqual([expect.stringContaining('never calls the helper')])
+    })
+
+    it('a listener that is not a register* helper or has no wiring, and wiring on another shape, fail', () => {
+      expect(
+        wiringProblems(listener({ name: 'other' }), [file, caller])
+      ).toEqual([expect.stringContaining('is not a register* helper')])
+      expect(wiringProblems(listener({ wiring: [] }), [file, caller])).toEqual([
+        expect.stringContaining('lists no wiring')
+      ])
+      expect(
+        wiringProblems(shimRow({ wiring: ['src/backend/h.ts'] }), [
+          file,
+          caller
+        ])
+      ).toEqual([expect.stringContaining('only a listener row has wiring')])
+    })
+  })
+
+  describe('relocated and view rows', () => {
+    const RELOCATED: ScheduleRow = {
+      name: 'keep',
+      file: `${GOGRUST_DIR}/keep.ts`,
+      shape: 'relocated',
+      callers: ['src/backend/a.ts'],
+      deletedBy: 93
+    }
+
+    it('a row whose file exists and exports its name passes; a missing file or export fails', () => {
+      const { dir, cleanup } = makeTree({
+        [RELOCATED.file]: 'export function keep() { return 1 }'
+      })
+      try {
+        expect(structuralProblems(RELOCATED, dir)).toEqual([])
+        expect(structuralProblems({ ...RELOCATED, name: 'nope' }, dir)).toEqual(
+          [expect.stringContaining("does not export 'nope'")]
+        )
+        expect(
+          structuralProblems({ ...RELOCATED, file: 'src/backend/gone.ts' }, dir)
+        ).toEqual([expect.stringContaining('does not exist')])
+      } finally {
+        cleanup()
+      }
+    })
+  })
+
+  describe('shape and deletedBy', () => {
+    it('a shape outside the four fails', () => {
+      expect(shapeProblems(SHAPES.map((s) => shimRow({ shape: s })))).toEqual(
+        []
+      )
+      expect(shapeProblems([shimRow({ shape: 'adapter' as Shape })])).toEqual([
+        expect.stringContaining("shape 'adapter' is unknown")
+      ])
+    })
+
+    it('92.2 is allowed only while the ROADMAP declares it, and 92.1 and 87 never are', () => {
+      const declared = withDeclaredSubphases(
+        [92, 93, 98, 99],
+        '### Phase 92.2: Amazon\n### Phase 92.1: GOG\n### Phase 91.3: not ours\n'
+      )
+      expect(declared.has(92.2)).toBe(true)
+      expect(declared.has(91.3)).toBe(false)
+      const undeclared = withDeclaredSubphases([92, 93, 98, 99], '')
+      expect(
+        deletedByProblems([shimRow({ deletedBy: 92.2 })], declared)
+      ).toEqual([])
+      expect(
+        deletedByProblems([shimRow({ deletedBy: 92.2 })], undeclared)
+      ).toHaveLength(1)
+      for (const bad of [87, 92, 92.1, 100, 0, 93.5, Number.NaN]) {
+        expect(
+          deletedByProblems([shimRow({ deletedBy: bad })], declared)
+        ).toHaveLength(1)
+      }
+      for (const good of [92.2, 93, 98, 99]) {
+        expect(
+          deletedByProblems([shimRow({ deletedBy: good })], declared)
+        ).toEqual([])
+      }
+    })
+
+    it('the real ROADMAP declares 92.2, the phase the router shims are scheduled for', () => {
+      expect(ALLOWED_DELETED_BY.has(92.2)).toBe(true)
+    })
+  })
+
+  it('self-test: an empty directory walks no files and fails the schedule floors', () => {
+    const { dir, cleanup } = makeTree({})
+    try {
+      const walk = walkStripped(['src/backend'], { base: dir })
+      expect(walk.count).toBe(0)
+      for (const [label, floor] of [
+        ['gogShimSchedule src/backend files', BACKEND_FILES_FLOOR],
+        ['gogShimSchedule gogrust files', GOGRUST_FILES_FLOOR]
+      ] as const) {
+        expect(() => assertAtOrAboveFloor(label, walk.count, floor)).toThrow(
+          new RegExp(label.replace(/\//g, '\\/'))
+        )
+      }
+      expect(() =>
+        assertAtOrAboveFloor('gogShimSchedule rows', 0, SCHEDULE_ROWS_FLOOR)
+      ).toThrow(/gogShimSchedule rows/)
+    } finally {
+      cleanup()
+    }
+  })
+})
