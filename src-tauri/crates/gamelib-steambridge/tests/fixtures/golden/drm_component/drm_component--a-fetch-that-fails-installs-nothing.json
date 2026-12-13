@@ -1,0 +1,356 @@
+{
+  "family": "drm_component",
+  "case": "drm_component--a-fetch-that-fails-installs-nothing",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "ensure_component",
+      "input": {
+        "appFolder": "<HOME>/Library/Application Support/GameLib",
+        "crossoverBuild": "26.3.0.39832",
+        "entry": {
+          "id": "steamclient-layer-cx26.3.0.39832",
+          "crossoverBuild": "26.3.0.39832",
+          "platform": {
+            "os": "darwin",
+            "arch": "x86_64",
+            "wine": "crossover"
+          },
+          "release": {
+            "repo": "grayson-mitchell/GameLib",
+            "tag": "steamclient-layer-cx26.3.0.39832",
+            "asset": "steamclient-layer-cx26.3.0.39832-p58c.tar.gz"
+          },
+          "archiveSha256": "0b9aced77eca9d65a481e5b6f6245d93bb4b734f3e7bc3256887251e6bf1c6be",
+          "archiveSize": 260,
+          "files": [
+            {
+              "path": "LICENSE.lsteamclient",
+              "sha256": "1dc83370281aec359f30210634ec6347a98cebd7d8cd5c28346f8e1faba5616e",
+              "size": 30,
+              "licence": "licence-text"
+            },
+            {
+              "path": "NOTICE",
+              "sha256": "31a4922cbb07b28122b7021c5d70ae2be3a1f269b4ac7d6b91e4429687bd4205",
+              "size": 16,
+              "licence": "licence-text"
+            },
+            {
+              "path": "detour-cx26.3.0.39832.bin",
+              "sha256": "d18b55dd6f8a4ceb75546a14493656d0734aea96234a3faa23a3b1811b212ada",
+              "size": 35,
+              "licence": "GPL-3.0"
+            },
+            {
+              "path": "lsteamclient.dll",
+              "sha256": "61ec72cc988c63d176feec5d2adc004b7f4029daf0d8a05174079f79c2eee774",
+              "size": 26,
+              "licence": "Steamworks-SDK-License"
+            },
+            {
+              "path": "lsteamclient.so",
+              "sha256": "f2fa88946fc1122f1754a2ece54d099c2110932b9d0a5085c0cc7126b781f8b2",
+              "size": 25,
+              "licence": "Steamworks-SDK-License"
+            },
+            {
+              "path": "steam.exe",
+              "sha256": "66d4f942c19d0fd0834dc902e21e9c494c7bcfd5bbdc7813919348d2558950db",
+              "size": 19,
+              "licence": "BSD-3-Clause"
+            }
+          ]
+        }
+      },
+      "result": {
+        "status": "error",
+        "step": "component-missing",
+        "cause": "download failed: status"
+      },
+      "rust": [
+        {
+          "channel": "component_fetch",
+          "args": [
+            "https://github.com/grayson-mitchell/GameLib/releases/download/steamclient-layer-cx26.3.0.39832/steamclient-layer-cx26.3.0.39832-p58c.tar.gz",
+            260
+          ],
+          "reply": {
+            "reject": "status"
+          },
+          "reject": "status"
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "Library",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/GameLib",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/GameLib/steam-bridge",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/GameLib/steam-bridge/drm",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/GameLib/steam-bridge/drm/component",
+          "kind": "dir"
+        }
+      ]
+    },
+    {
+      "op": "ensure_component",
+      "input": {
+        "appFolder": "<HOME>/Library/Application Support/GameLib",
+        "crossoverBuild": "26.3.0.39832",
+        "entry": {
+          "id": "steamclient-layer-cx26.3.0.39832",
+          "crossoverBuild": "26.3.0.39832",
+          "platform": {
+            "os": "darwin",
+            "arch": "x86_64",
+            "wine": "crossover"
+          },
+          "release": {
+            "repo": "grayson-mitchell/GameLib",
+            "tag": "steamclient-layer-cx26.3.0.39832",
+            "asset": "steamclient-layer-cx26.3.0.39832-p58c.tar.gz"
+          },
+          "archiveSha256": "0b9aced77eca9d65a481e5b6f6245d93bb4b734f3e7bc3256887251e6bf1c6be",
+          "archiveSize": 260,
+          "files": [
+            {
+              "path": "LICENSE.lsteamclient",
+              "sha256": "1dc83370281aec359f30210634ec6347a98cebd7d8cd5c28346f8e1faba5616e",
+              "size": 30,
+              "licence": "licence-text"
+            },
+            {
+              "path": "NOTICE",
+              "sha256": "31a4922cbb07b28122b7021c5d70ae2be3a1f269b4ac7d6b91e4429687bd4205",
+              "size": 16,
+              "licence": "licence-text"
+            },
+            {
+              "path": "detour-cx26.3.0.39832.bin",
+              "sha256": "d18b55dd6f8a4ceb75546a14493656d0734aea96234a3faa23a3b1811b212ada",
+              "size": 35,
+              "licence": "GPL-3.0"
+            },
+            {
+              "path": "lsteamclient.dll",
+              "sha256": "61ec72cc988c63d176feec5d2adc004b7f4029daf0d8a05174079f79c2eee774",
+              "size": 26,
+              "licence": "Steamworks-SDK-License"
+            },
+            {
+              "path": "lsteamclient.so",
+              "sha256": "f2fa88946fc1122f1754a2ece54d099c2110932b9d0a5085c0cc7126b781f8b2",
+              "size": 25,
+              "licence": "Steamworks-SDK-License"
+            },
+            {
+              "path": "steam.exe",
+              "sha256": "66d4f942c19d0fd0834dc902e21e9c494c7bcfd5bbdc7813919348d2558950db",
+              "size": 19,
+              "licence": "BSD-3-Clause"
+            }
+          ]
+        }
+      },
+      "result": {
+        "status": "error",
+        "step": "component-missing",
+        "cause": "download failed: network"
+      },
+      "rust": [
+        {
+          "channel": "component_fetch",
+          "args": [
+            "https://github.com/grayson-mitchell/GameLib/releases/download/steamclient-layer-cx26.3.0.39832/steamclient-layer-cx26.3.0.39832-p58c.tar.gz",
+            260
+          ],
+          "reply": {
+            "reject": "network"
+          },
+          "reject": "network"
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "Library",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/GameLib",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/GameLib/steam-bridge",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/GameLib/steam-bridge/drm",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/GameLib/steam-bridge/drm/component",
+          "kind": "dir"
+        }
+      ]
+    },
+    {
+      "op": "ensure_component",
+      "input": {
+        "appFolder": "<HOME>/Library/Application Support/GameLib",
+        "crossoverBuild": "26.3.0.39832",
+        "entry": {
+          "id": "steamclient-layer-cx26.3.0.39832",
+          "crossoverBuild": "26.3.0.39832",
+          "platform": {
+            "os": "darwin",
+            "arch": "x86_64",
+            "wine": "crossover"
+          },
+          "release": {
+            "repo": "grayson-mitchell/GameLib",
+            "tag": "steamclient-layer-cx26.3.0.39832",
+            "asset": "steamclient-layer-cx26.3.0.39832-p58c.tar.gz"
+          },
+          "archiveSha256": "0b9aced77eca9d65a481e5b6f6245d93bb4b734f3e7bc3256887251e6bf1c6be",
+          "archiveSize": 260,
+          "files": [
+            {
+              "path": "LICENSE.lsteamclient",
+              "sha256": "1dc83370281aec359f30210634ec6347a98cebd7d8cd5c28346f8e1faba5616e",
+              "size": 30,
+              "licence": "licence-text"
+            },
+            {
+              "path": "NOTICE",
+              "sha256": "31a4922cbb07b28122b7021c5d70ae2be3a1f269b4ac7d6b91e4429687bd4205",
+              "size": 16,
+              "licence": "licence-text"
+            },
+            {
+              "path": "detour-cx26.3.0.39832.bin",
+              "sha256": "d18b55dd6f8a4ceb75546a14493656d0734aea96234a3faa23a3b1811b212ada",
+              "size": 35,
+              "licence": "GPL-3.0"
+            },
+            {
+              "path": "lsteamclient.dll",
+              "sha256": "61ec72cc988c63d176feec5d2adc004b7f4029daf0d8a05174079f79c2eee774",
+              "size": 26,
+              "licence": "Steamworks-SDK-License"
+            },
+            {
+              "path": "lsteamclient.so",
+              "sha256": "f2fa88946fc1122f1754a2ece54d099c2110932b9d0a5085c0cc7126b781f8b2",
+              "size": 25,
+              "licence": "Steamworks-SDK-License"
+            },
+            {
+              "path": "steam.exe",
+              "sha256": "66d4f942c19d0fd0834dc902e21e9c494c7bcfd5bbdc7813919348d2558950db",
+              "size": 19,
+              "licence": "BSD-3-Clause"
+            }
+          ]
+        }
+      },
+      "result": {
+        "status": "error",
+        "step": "component-missing",
+        "cause": "download failed: oversize"
+      },
+      "rust": [
+        {
+          "channel": "component_fetch",
+          "args": [
+            "https://github.com/grayson-mitchell/GameLib/releases/download/steamclient-layer-cx26.3.0.39832/steamclient-layer-cx26.3.0.39832-p58c.tar.gz",
+            260
+          ],
+          "reply": {
+            "reject": "oversize"
+          },
+          "reject": "oversize"
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "Library",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/GameLib",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/GameLib/steam-bridge",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/GameLib/steam-bridge/drm",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/GameLib/steam-bridge/drm/component",
+          "kind": "dir"
+        }
+      ]
+    }
+  ]
+}

@@ -29,8 +29,19 @@
  * recorded: it sits in a random `.partial-` directory. A call nobody scripted rejects `unscripted`, and `finish()` fails the
  * case when a scripted reply was never taken. The rig enforces the byte cap the way the production streamer does: a reply
  * larger than `maxBytes` rejects `oversize` and writes nothing.
+ *
+ * `createComponentRig` (97.1-07) is the `lsteamclient` component installer's two seams: `fetchArchive` (the archive's
+ * network) and `runCodesign` (the one `codesign --remove-signature` the installer runs on the `.so`). A fetch is recorded in
+ * the step's `rust` list as `component_fetch` with the arguments `[url, maxBytes]` and the reply that was taken: `{ archive }`
+ * names a fixture file of `tests/fixtures/component/` (the bytes are never in the golden) or `reject` is the fixed word the
+ * production fetch would answer. A codesign run is recorded in the step's `spawns` as `{ argv, timeoutMs, reply }` with the
+ * random `.partial-<mkdtemp>` directory of the install spelled `.partial-<RANDOM>`, so the golden is the same every run. A
+ * scripted codesign reply may carry an `effect` (`append-so`: the run changes the `.so` it was asked to unsign), done to the
+ * real file before the reply is given, and recorded with it. A call nobody scripted rejects by name and `finish()` fails the
+ * case; so does a scripted reply that was never taken.
  */
 import {
+  appendFileSync,
   chmodSync,
   cpSync,
   existsSync,
@@ -48,6 +59,10 @@ import type {
   ValveFetchText,
   ValveFetchToFile
 } from 'backend/storeManagers/steam/bridge/drm/valveClient'
+import type {
+  CodesignRunner,
+  SteamclientLayerInstallDeps
+} from 'backend/storeManagers/steam/bridge/drm/steamclientLayerInstall'
 import { seedFiles, type SteamBridgeOracleProfile } from './harness'
 import { bottlesManifest, type BottlesManifestEntry } from './fixtureTrees'
 
@@ -360,6 +375,107 @@ export function createValveRig(
       if (left > 0) {
         throw new Error(
           `${left} scripted Valve repl${left === 1 ? 'y was' : 'ies were'} never taken`
+        )
+      }
+    }
+  }
+}
+
+/** What one scripted component archive fetch answers. */
+export type ComponentFetchReply =
+  /** The bytes of the fixture file `archive` under the component fixtures folder. */
+  | { archive: string }
+  /** A failure: the fixed word the production fetch would answer (`status`, `network`, `oversize`, ...). */
+  | { reject: string }
+
+/** What a scripted codesign run does to the disk before it answers. */
+export type ComponentCodesignEffect = 'append-so'
+
+/** The component installer's scripted fetch and codesign of one case. */
+export interface ComponentRig {
+  /** The `fetchArchive` seam. */
+  fetchArchive: NonNullable<SteamclientLayerInstallDeps['fetchArchive']>
+  /** The `runCodesign` seam. */
+  runCodesign: CodesignRunner
+  /** Queues the answer of the next archive fetch. */
+  scriptFetch(reply: ComponentFetchReply): void
+  /** Queues the answer of the next codesign run, and what it does to the `.so` first. */
+  scriptCodesign(reply: RunToolResult, effect?: ComponentCodesignEffect): void
+  /** Fails the case when a call was unscripted or a scripted reply was never taken. */
+  finish(): void
+}
+
+/** The codesign argument that names the install's random partial directory. */
+const PARTIAL_SUFFIX = /\.partial-[A-Za-z0-9]{6}(?=\/|$)/g
+
+/** The rig over `profile`, reading archive fixtures from `fixturesDir`. */
+export function createComponentRig(
+  profile: SteamBridgeOracleProfile,
+  fixturesDir: string
+): ComponentRig {
+  const fetches: ComponentFetchReply[] = []
+  const codesigns: Array<{
+    reply: RunToolResult
+    effect?: ComponentCodesignEffect
+  }> = []
+  const unscripted: string[] = []
+  return {
+    fetchArchive: async (url, { maxBytes }) => {
+      const entry = profile.recordRust('component_fetch', [url, maxBytes])
+      const reply = fetches.shift()
+      if (reply === undefined) {
+        entry.reject = 'unscripted'
+        unscripted.push(url)
+        throw new Error('unscripted')
+      }
+      entry.reply = reply
+      if ('reject' in reply) {
+        entry.reject = reply.reject
+        throw new Error(reply.reject)
+      }
+      return readFileSync(join(fixturesDir, reply.archive))
+    },
+    runCodesign: async (args, { timeoutMs }) => {
+      const next = codesigns.shift()
+      const argv = [
+        '/usr/bin/codesign',
+        ...args.map((a) => a.replace(PARTIAL_SUFFIX, '.partial-<RANDOM>'))
+      ]
+      if (next === undefined) {
+        unscripted.push(argv.join(' '))
+        await profile.runHelper(argv, timeoutMs)
+        throw new Error('unscripted')
+      }
+      if (next.effect === 'append-so') {
+        const so = args[args.length - 1]
+        if (so === undefined) throw new Error('codesign without a file')
+        appendFileSync(so, 'X')
+      }
+      profile.scriptSpawn(
+        next.effect ? { ...next.reply, effect: next.effect } : next.reply
+      )
+      const reply = (await profile.runHelper(argv, timeoutMs)) as RunToolResult
+      return {
+        code: reply.code,
+        stdout: reply.stdout,
+        stderr: reply.stderr,
+        timedOut: reply.timedOut
+      }
+    },
+    scriptFetch: (reply) => {
+      fetches.push(reply)
+    },
+    scriptCodesign: (reply, effect) => {
+      codesigns.push({ reply, effect })
+    },
+    finish: () => {
+      if (unscripted.length > 0) {
+        throw new Error(`unscripted component call: ${unscripted.join(' | ')}`)
+      }
+      const left = fetches.length + codesigns.length
+      if (left > 0) {
+        throw new Error(
+          `${left} scripted component repl${left === 1 ? 'y was' : 'ies were'} never taken`
         )
       }
     }

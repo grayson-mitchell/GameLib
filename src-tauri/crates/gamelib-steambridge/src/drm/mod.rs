@@ -18,10 +18,14 @@
 //!   out of an app log, the trace-file writer (`prepare_drm_trace_file`) and the relog writer (`relog_drm_trace`);
 //! - [`valve_client`] (97.1-06): the genuine Valve client fetch: the three-host allowlist, the manifest and its own `sha2`,
 //!   the in-process zip listing and extraction, the cache and the single flight;
+//! - [`component`] (97.1-07): the `lsteamclient` component install: the catalogue-pinned archive fetch, the strict tar.gz
+//!   extraction, a re-hash of all six files on every use, the `.so` unsign and the fail-closed `component-missing` and
+//!   `component-verify` arms;
 //! - [`valve_net`] (97.1-06): the production network of that fetch: one `reqwest` client, no redirect, byte caps, a running
 //!   hash, a shutdown registrant and the quit token.
 
 pub mod catalogue;
+pub mod component;
 pub mod env;
 pub mod mode;
 pub mod paths;
