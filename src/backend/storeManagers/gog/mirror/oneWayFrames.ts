@@ -4,7 +4,8 @@ import type { AppRuntime } from 'backend/appRuntime'
 import type { ManagerDeps } from 'backend/services/types'
 import type { IpcRegistry } from 'backend/sidecar/ipcRegistry'
 import { applySignInVerdict } from 'backend/signInProbe/verdict'
-import type { GogLibraryMirror } from './GogLibraryMirror'
+import type { z } from 'zod'
+import type { gogLibraryChanged } from 'common/types/ipc/sidecarInternal'
 
 /**
  * The shell-originated, ack-less frames Rust's GOG library sends the sidecar (Phase 92.1-06, D-12, D-14, D-22). Each channel is
@@ -13,12 +14,20 @@ import type { GogLibraryMirror } from './GogLibraryMirror'
  * import (the sidecar exit contract), and they write no GOG store: Rust is the one writer.
  */
 
+/**
+ * What the library listener needs of the mirror: the one write it makes. Named here, not imported from the mirror's file, so the
+ * listener stays a leaf of the schedule (`gogShimSchedule.test.ts` lists the mirror's callers by import).
+ */
+interface GogLibraryFrameSink {
+  applyFrame(frame: z.infer<typeof gogLibraryChanged>): 'applied' | 'stale'
+}
+
 /** The one line a library frame that fails its schema leaves, with nothing from the frame in it. */
-export const GOG_LIBRARY_FRAME_DROPPED =
+const GOG_LIBRARY_FRAME_DROPPED =
   'gogLibraryChanged: dropped a frame that failed its schema'
 
 /** The one line a library delta whose rev is not newer than the mirror's leaves. */
-export const GOG_LIBRARY_FRAME_STALE =
+const GOG_LIBRARY_FRAME_STALE =
   'gogLibraryChanged: dropped a frame that is not newer than the mirror'
 
 /**
@@ -27,7 +36,7 @@ export const GOG_LIBRARY_FRAME_STALE =
  */
 export function registerGogLibraryChangedListener(
   ipc: Pick<IpcRegistry, 'on'>,
-  mirror: () => GogLibraryMirror
+  mirror: () => GogLibraryFrameSink
 ): void {
   ipc.on('gogLibraryChanged', (_event: unknown, ...args: unknown[]) => {
     const parsed = sidecarInternalSendArgs.gogLibraryChanged.safeParse(args)
@@ -42,7 +51,7 @@ export function registerGogLibraryChangedListener(
 }
 
 /** The one line an awaiting-user frame that fails its schema leaves, with nothing from the frame in it. */
-export const GOG_INSTALL_AWAITING_USER_FRAME_DROPPED =
+const GOG_INSTALL_AWAITING_USER_FRAME_DROPPED =
   'gogInstallAwaitingUser: dropped a frame that failed its schema'
 
 /**
@@ -67,7 +76,7 @@ export function registerGogInstallAwaitingUserListener(
 }
 
 /** The one line a sign-in frame that fails its schema leaves, with nothing from the frame in it. */
-export const GOG_SIGN_IN_FRAME_DROPPED =
+const GOG_SIGN_IN_FRAME_DROPPED =
   'gogSignInChanged: dropped a frame that failed its schema'
 
 /**

@@ -7,10 +7,10 @@ import { readFileSync } from 'fs'
 import { join } from 'path'
 import * as logger from 'backend/logger'
 import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
-import {
-  GOG_PROGRESS_FRAME_DROPPED,
-  registerGogProgressListener
-} from '../progressFrames'
+import { registerGogProgressListener } from '../progressFrames'
+
+const GOG_PROGRESS_FRAME_DROPPED =
+  'gogProgress: dropped a frame that failed its schema'
 
 type Listener = (event: unknown, ...args: unknown[]) => void
 

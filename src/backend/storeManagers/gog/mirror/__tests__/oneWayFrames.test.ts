@@ -9,11 +9,14 @@ import * as logger from 'backend/logger'
 import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
 import { createTestManagerDeps } from 'backend/testUtils/testServices'
 import {
-  GOG_INSTALL_AWAITING_USER_FRAME_DROPPED,
-  GOG_SIGN_IN_FRAME_DROPPED,
   registerGogInstallAwaitingUserListener,
   registerGogSignInChangedListener
 } from '../oneWayFrames'
+
+const GOG_INSTALL_AWAITING_USER_FRAME_DROPPED =
+  'gogInstallAwaitingUser: dropped a frame that failed its schema'
+const GOG_SIGN_IN_FRAME_DROPPED =
+  'gogSignInChanged: dropped a frame that failed its schema'
 
 type Listener = (event: unknown, ...args: unknown[]) => void
 

@@ -70,11 +70,18 @@ const RUNNER_MISC_FILE = 'src/backend/sidecar/runnerMiscFlowRegistration.ts'
 const UTILS_FILE = 'src/backend/utils.ts'
 const DM_UTILS_FILE = 'src/backend/downloadmanager/utils.ts'
 
+const MIRROR_DIR = 'src/backend/storeManagers/gog/mirror'
+const MIRROR_FILE = `${MIRROR_DIR}/GogLibraryMirror.ts`
+const MIRROR_FRAMES_FILE = `${MIRROR_DIR}/oneWayFrames.ts`
+const PROGRESS_FRAMES_FILE = `${GOGRUST_DIR}/progressFrames.ts`
+const HANDLERS_FILE = 'src/backend/sidecar/handlers.ts'
+const GOG_RUNTIME_FILE = 'src/backend/storeManagers/gog/gogRuntime.ts'
+
 /**
  * Directories outside `gogrust/` whose every exported value the schedule must list (the thin router and the mirror, added by the plans
  * that create them: 92.1-06 `storeManagers/gog/mirror/`, 92.1-07 `storeManagers/gog/router/`).
  */
-const SURVIVOR_DIRS: readonly string[] = []
+const SURVIVOR_DIRS: readonly string[] = [MIRROR_DIR]
 
 const ROUTER_DIR = 'src/backend/storeManagers/gog/router'
 const ROUTER_GAME_FILE = `${ROUTER_DIR}/gogRouterGame.ts`
@@ -131,8 +138,6 @@ export const PENDING_CALLERS: readonly PendingCaller[] = [
   // 92.1-07 creates both router files.
   { caller: ROUTER_GAME_FILE, plan: '92.1-07' },
   { caller: ROUTER_LIBRARY_FILE, plan: '92.1-07' },
-  // 92.1-06: the mirror's boot pull in bootstrap.ts calls `gogLibrarySnapshot`.
-  { caller: BOOTSTRAP_FILE, plan: '92.1-06', rows: ['gogLibrarySnapshot'] },
   // 92.1-10: the thin `disableGOGPresence` listener in bootstrap.ts's 'gog-presence' step calls `gogPresenceSettingChanged`.
   {
     caller: BOOTSTRAP_FILE,
@@ -287,7 +292,58 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     deletedBy: 98
   },
   routerShim('gogAchievements', PRESENCE_FILE, 'RUST_GOG_ACHIEVEMENTS'),
-  routerShim('gogPlaytimeGet', PRESENCE_FILE, 'RUST_GOG_PLAYTIME_GET')
+  routerShim('gogPlaytimeGet', PRESENCE_FILE, 'RUST_GOG_PLAYTIME_GET'),
+  // 92.1-06 (D-14): the read-only library mirror and its bounded boot pull. Their last readers are the cross-runner router members,
+  // which go native in 92.2 (D-21).
+  {
+    name: 'GogLibraryMirror',
+    file: MIRROR_FILE,
+    shape: 'relocated',
+    callers: [GOG_RUNTIME_FILE],
+    deletedBy: 92.2
+  },
+  {
+    name: 'hydrateGogLibraryMirror',
+    file: MIRROR_FILE,
+    shape: 'relocated',
+    callers: [BOOTSTRAP_FILE],
+    deletedBy: 92.2
+  },
+  // 92.1-06: the frame listeners. The library and sign-in ones go with the cross-runner channels and the TypeScript probe pass
+  // (92.2, D-22); the progress and awaiting-user ones re-emit onto the bus for the install stall watchdog, so 93 deletes them
+  // with it (D-12).
+  {
+    name: 'registerGogLibraryChangedListener',
+    file: MIRROR_FRAMES_FILE,
+    shape: 'listener',
+    wiring: [HANDLERS_FILE],
+    callers: [HANDLERS_FILE],
+    deletedBy: 92.2
+  },
+  {
+    name: 'registerGogInstallAwaitingUserListener',
+    file: MIRROR_FRAMES_FILE,
+    shape: 'listener',
+    wiring: [HANDLERS_FILE],
+    callers: [HANDLERS_FILE],
+    deletedBy: 93
+  },
+  {
+    name: 'registerGogSignInChangedListener',
+    file: MIRROR_FRAMES_FILE,
+    shape: 'listener',
+    wiring: [HANDLERS_FILE],
+    callers: [HANDLERS_FILE],
+    deletedBy: 92.2
+  },
+  {
+    name: 'registerGogProgressListener',
+    file: PROGRESS_FRAMES_FILE,
+    shape: 'listener',
+    wiring: [HANDLERS_FILE],
+    callers: [HANDLERS_FILE],
+    deletedBy: 93
+  }
 ]
 
 const key = (file: string, name: string): string => `${file}#${name}`
@@ -537,7 +593,9 @@ describe('gogShimSchedule', () => {
     expect(byPhase(93)).toEqual([
       'gogInstall',
       'gogRedistQueueElement',
-      'gogUpdate'
+      'gogUpdate',
+      'registerGogInstallAwaitingUserListener',
+      'registerGogProgressListener'
     ])
     expect(byPhase(98)).toEqual([
       'gogAchievementsClear',
@@ -545,7 +603,7 @@ describe('gogShimSchedule', () => {
       'gogPresenceSettingChanged',
       'gogRefresh'
     ])
-    expect(byPhase(92.2)).toHaveLength(SCHEDULE.length - 7)
+    expect(byPhase(92.2)).toHaveLength(SCHEDULE.length - 9)
     expect(byPhase(92.2)).toEqual(
       expect.arrayContaining([
         'gogDefaultSavePaths',
@@ -554,7 +612,20 @@ describe('gogShimSchedule', () => {
         'gogUninstall'
       ])
     )
-    expect(SCHEDULE.every((r) => r.shape === 'shim')).toBe(true)
+    // The 28 channel shims, then the mirror, its pull and the four frame listeners (92.1-06).
+    expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(28)
+    expect(
+      SCHEDULE.filter((r) => r.shape !== 'shim')
+        .map((r) => r.name)
+        .sort()
+    ).toEqual([
+      'GogLibraryMirror',
+      'hydrateGogLibraryMirror',
+      'registerGogInstallAwaitingUserListener',
+      'registerGogLibraryChangedListener',
+      'registerGogProgressListener',
+      'registerGogSignInChangedListener'
+    ])
   })
 
   it('every row has a unique file and name', () => {

@@ -5,7 +5,7 @@ import type { AppRuntime } from 'backend/appRuntime'
 import type { IpcRegistry } from 'backend/sidecar/ipcRegistry'
 
 /** The one line a progress frame that fails its schema leaves, with nothing from the frame in it. */
-export const GOG_PROGRESS_FRAME_DROPPED =
+const GOG_PROGRESS_FRAME_DROPPED =
   'gogProgress: dropped a frame that failed its schema'
 
 /**

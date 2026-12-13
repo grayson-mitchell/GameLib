@@ -131,7 +131,7 @@ export class GogLibraryMirror {
 }
 
 /** The most the boot pull may wait for Rust's answer. */
-export const GOG_LIBRARY_PULL_BOUND_MS = 5000
+const GOG_LIBRARY_PULL_BOUND_MS = 5000
 
 /**
  * The boot pull (D-14): one `gog_library_snapshot` call (`pull`, the `gogLibrarySnapshot` shim bound to the host) raced against a

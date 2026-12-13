@@ -7,16 +7,14 @@ import { join } from 'path'
 import { gogGameInfoFixture } from 'backend/testUtils/gameInfoFixtures'
 import * as logger from 'backend/logger'
 import { createGogRuntime } from '../../gogRuntime'
-import {
-  GOG_LIBRARY_PULL_BOUND_MS,
-  GogLibraryMirror,
-  hydrateGogLibraryMirror
-} from '../GogLibraryMirror'
-import {
-  GOG_LIBRARY_FRAME_DROPPED,
-  GOG_LIBRARY_FRAME_STALE,
-  registerGogLibraryChangedListener
-} from '../oneWayFrames'
+import { GogLibraryMirror, hydrateGogLibraryMirror } from '../GogLibraryMirror'
+import { registerGogLibraryChangedListener } from '../oneWayFrames'
+
+const GOG_LIBRARY_PULL_BOUND_MS = 5000
+const GOG_LIBRARY_FRAME_DROPPED =
+  'gogLibraryChanged: dropped a frame that failed its schema'
+const GOG_LIBRARY_FRAME_STALE =
+  'gogLibraryChanged: dropped a frame that is not newer than the mirror'
 
 let logInfoSpy: jest.SpyInstance
 let logWarningSpy: jest.SpyInstance
@@ -320,7 +318,6 @@ describe('hydrateGogLibraryMirror (the boot pull, D-14)', () => {
     await jest.advanceTimersByTimeAsync(1)
     await pulled
     expect(settled).toBe(true)
-    expect(GOG_LIBRARY_PULL_BOUND_MS).toBe(5000)
     expect(mirror.games()).toEqual([])
     expect(mirror.rev()).toBe(-1)
     expect(logInfoSpy).toHaveBeenCalledTimes(1)
