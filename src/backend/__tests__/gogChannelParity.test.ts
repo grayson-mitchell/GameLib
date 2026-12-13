@@ -131,11 +131,17 @@ function extractUnbounded(source: string): string[] {
 
 /**
  * The ops of `gamelib-gog`'s `ops` whose app channel is native (not `rustInvoke`), with the plan that gives each its native channel.
- * Such an op has no `RUST_GOG_*` constant, tuple or router arm, by design. Empty in 92.1-01: 92.1-04 adds each op of its five native
- * channels here (the gogdl version, the Linux installer languages and the branch password), and 92.1-09 and 92.1-13 add theirs, when they
- * move them from `cli_only_ops` to `ops`.
+ * Such an op has no `RUST_GOG_*` constant, tuple or router arm, by design. Empty in 92.1-01: 92.1-04 added the four ops of its native
+ * channels (the gogdl version, the Linux installer languages and the branch password pair; `getGogDiscounts` is a shell composition with no
+ * gog op), and 92.1-09 and 92.1-13 add theirs, when they move them from `cli_only_ops` to `ops`.
  */
 const NATIVE_ONLY_OPS: Readonly<Record<string, string>> = {
+  gog_branch_password_get:
+    '92.1-04: getPrivateBranchPassword, a native `gog` channel',
+  gog_branch_password_set:
+    '92.1-04: setPrivateBranchPassword, a native `gog` channel',
+  gog_linux_installer_languages:
+    '92.1-04: getGOGLinuxInstallersLangs, a native `gog` channel',
   gog_version: '92.1-04: getGogdlVersion, a native `gog` channel'
 }
 

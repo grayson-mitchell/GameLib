@@ -39,6 +39,7 @@ import type {
   SteamUpdateInfo,
   SteamUserData
 } from '../steam'
+import type { CatalogLocaleSettings, CatalogProduct } from '../discounts'
 import type { GameOverride, SelectiveDownload } from '../legendary'
 import type { StoreSearchDeal, StoreSearchResponse } from '../storeSearch'
 import type { GetLogFileArgs } from './logger'
@@ -359,8 +360,22 @@ export interface NativeAsync {
   // out. Any other argument is rejected with the invalid-args marker.
   readConfig: (configClass: 'library' | 'user') => Promise<GameInfo[] | string>
   // Phase 92.1 (92.1-04, D-21): the GOG-only channels that need no GOG library state, answered by the Rust `gog` slice over the installed
-  // `GogCtx`. `getGogdlVersion` is the text `gogdl --version` printed, or `invalid` when the run failed or could not start. Takes no argument.
+  // `GogCtx`. `getGogdlVersion` is `gogdl --version`'s trimmed text, or `invalid` when the run failed or could not start. Takes no argument.
   getGogdlVersion: () => Promise<string>
+  // `getGOGLinuxInstallersLangs` is the language of each Linux installer GOG lists for a title (`['en-US']` when GOG did not answer); an
+  // app name that is not plain (ASCII letters, digits, `-` and `_`) is rejected without a request. `getPrivateBranchPassword` is the
+  // password stored for a title (`''` for none) and `setPrivateBranchPassword` stores one (at most 1024 UTF-16 units; never logged).
+  getGOGLinuxInstallersLangs: (appName: string) => Promise<string[]>
+  getPrivateBranchPassword: (appName: string) => Promise<string>
+  setPrivateBranchPassword: (appName: string, password: string) => Promise<void>
+  // `getGogDiscounts` is the GOG catalog's discounted products for a locale. `hideOwned` and `wishlistOnly` ask for the account's
+  // filters: only then does Rust read the GOG access token, hands it to the catalog call in memory and never logs it. Signed out, both
+  // filters are ignored.
+  getGogDiscounts: (
+    locale: CatalogLocaleSettings,
+    hideOwned?: boolean | null,
+    wishlistOnly?: boolean | null
+  ) => Promise<CatalogProduct[]>
   // Phase 90 (90-15, SC1, D-06): the Steam QR sign-in the login window drives, answered by the Rust `steamsvc`
   // slice over the installed `gamelib-steamsvc` services (`SignIn::start_qr` and `poll_qr`). Neither takes an
   // argument. A start is `done` with the challenge to draw, or `error`; a poll is `waiting` (with `challengeUrl`

@@ -1,30 +1,61 @@
 //! The native channels of the `gog` slice (Phase 92.1, 92.1-04, D-21): the GOG-only channels that need no GOG library state,
 //! answered by the shell from Rust over the installed `GogCtx`. The sidecar registers none of them (one owner, D-12).
 //!
-//! `getGogdlVersion` is `gogdl --version` (the crate's `gog_version`).
+//! `getGogdlVersion` is `gogdl --version` (the crate's `gog_version`), `getGOGLinuxInstallersLangs` the languages of a title's Linux
+//! installers (`gog_linux_installer_languages`), `getPrivateBranchPassword` and `setPrivateBranchPassword` the stored branch password
+//! (`gog_branch_password_get` and `_set`) and `getGogDiscounts` the discounts the info crate fetches, with the GOG access token
+//! read from the Rust credentials only when a flag asks for the account filters.
 //!
 //! The slice is invoke-only for now, so it has no FIFO worker (92.1-13 adds the sign-in sends). Each handler validates its arguments
 //! first, so a bad call is rejected the same way before and after the context is installed, then answers `<op>:not-ready` until
 //! [`gog_dispatch::install`] has run. The renderer's arguments never reach a log line or an error: a rejected call is the fixed
-//! invalid-args marker (T-92.1-11).
+//! invalid-args marker, and the branch password and the discounts token are never logged or echoed (T-92.1-09, T-92.1-10, T-92.1-11).
 
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
+use gamelib_gog::auth::credentials;
 use gamelib_gog::ctx::GogCtx;
+use gamelib_gog::library::reads::is_plain_app_name;
+use gamelib_launch::runner::call_runner::RunnerHost;
 use gamelib_log::{Level, Prefix};
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use crate::gog_dispatch::gog_ctx;
+use crate::info_dispatch::{info_ctx, run_info_op};
 use crate::launch_dispatch::runner_host;
 use crate::native_router::{invalid_args, NativeCtx, NativeFuture};
 
 /// D-53: the line logged, once per boot, the first time a channel answers on the native path, so the app log shows the answer came
 /// from Rust and not the sidecar. The text is fixed: the channel name and nothing the answer holds.
 const GET_GOGDL_VERSION_NOTE: &str = "getGogdlVersion answered on the native path";
-/// Whether the channel has logged its note line in this process.
+const GET_GOG_LINUX_INSTALLERS_LANGS_NOTE: &str =
+    "getGOGLinuxInstallersLangs answered on the native path";
+const GET_PRIVATE_BRANCH_PASSWORD_NOTE: &str =
+    "getPrivateBranchPassword answered on the native path";
+const SET_PRIVATE_BRANCH_PASSWORD_NOTE: &str =
+    "setPrivateBranchPassword answered on the native path";
+const GET_GOG_DISCOUNTS_NOTE: &str = "getGogDiscounts answered on the native path";
+
+/// Whether each channel has logged its note line in this process.
 static GET_GOGDL_VERSION_NOTED: AtomicBool = AtomicBool::new(false);
+static GET_GOG_LINUX_INSTALLERS_LANGS_NOTED: AtomicBool = AtomicBool::new(false);
+static GET_PRIVATE_BRANCH_PASSWORD_NOTED: AtomicBool = AtomicBool::new(false);
+static SET_PRIVATE_BRANCH_PASSWORD_NOTED: AtomicBool = AtomicBool::new(false);
+static GET_GOG_DISCOUNTS_NOTED: AtomicBool = AtomicBool::new(false);
+
+/// The most UTF-16 units a renderer text argument may hold (`nonEmptyString()`'s default bound).
+const TEXT_MAX_UTF16: usize = 4096;
+
+/// The most UTF-16 units a private-branch password may hold (the renderer's schema).
+const PASSWORD_MAX_UTF16: usize = 1024;
+
+/// The bounds of the three locale texts of `getGogDiscounts`.
+const COUNTRY_CODE_MAX_UTF16: usize = 16;
+const LOCALE_MAX_UTF16: usize = 64;
+const CURRENCY_CODE_MAX_UTF16: usize = 16;
+
 /// Awaits `answer` and, when it is a successful answer (not a rejected argument, a not-ready context or a failure) and `noted` has
 /// not been set, sets it and logs `line` at Info under the Gog prefix through the context. Only the first answer of a process logs;
 /// a call with no installed context logs nothing.
@@ -54,6 +85,37 @@ fn parse_no_args(channel: &'static str, args: &[Value]) -> Result<(), String> {
         Ok(())
     } else {
         Err(invalid_args(channel, &["(args)"], &["too_big"]))
+    }
+}
+
+/// One text, as `z.string().min(min).max(max)` checked it: at least `min` and at most `max` UTF-16 units. A rejection is the fixed
+/// invalid-args marker naming the argument's path and the zod code, never the value.
+fn check_text<'a>(
+    channel: &'static str,
+    path: &'static str,
+    value: &'a Value,
+    min: usize,
+    max: usize,
+) -> Result<&'a str, String> {
+    let Value::String(text) = value else {
+        return Err(invalid_args(channel, &[path], &["invalid_type"]));
+    };
+    let units = text.encode_utf16().count();
+    if units < min {
+        return Err(invalid_args(channel, &[path], &["too_small"]));
+    }
+    if units > max {
+        return Err(invalid_args(channel, &[path], &["too_big"]));
+    }
+    Ok(text)
+}
+
+/// The one app-name argument of a channel: exactly one non-empty string of at most [`TEXT_MAX_UTF16`] units.
+fn parse_app_name<'a>(channel: &'static str, args: &'a [Value]) -> Result<&'a str, String> {
+    match args {
+        [name] => check_text(channel, "0", name, 1, TEXT_MAX_UTF16),
+        [] => Err(invalid_args(channel, &["(args)"], &["invalid_type"])),
+        _ => Err(invalid_args(channel, &["(args)"], &["too_big"])),
     }
 }
 
@@ -96,6 +158,283 @@ pub(crate) fn get_gogdl_version(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> Nativ
     ))
 }
 
+/// The body of the native `getGOGLinuxInstallersLangs` handler over a given context: the language of each Linux installer GOG lists for
+/// the title (`["en-US"]` when GOG did not answer), through the crate's `gog_linux_installer_languages` op. The app name is a non-empty
+/// string and, because it becomes part of a request URL, a plain one (ASCII letters and digits, `-` and `_`): any other is the fixed
+/// invalid-args marker, before and after the install, and nothing is fetched.
+async fn linux_installers_langs_over(
+    ctx: Option<Arc<GogCtx>>,
+    args: Vec<Value>,
+) -> Result<Value, String> {
+    let channel = "getGOGLinuxInstallersLangs";
+    let app_name = parse_app_name(channel, &args)?;
+    if !is_plain_app_name(app_name) {
+        return Err(invalid_args(channel, &["0"], &["invalid_value"]));
+    }
+    let app_name = app_name.to_string();
+    let ctx = ctx.ok_or_else(|| "gog_linux_installer_languages:not-ready".to_string())?;
+    gamelib_gog::dispatch("gog_linux_installer_languages", &[json!(app_name)], &ctx).await
+}
+
+/// [`linux_installers_langs_over`] with the D-53 once-per-boot line, over the given once-flag.
+async fn linux_installers_langs_noting(
+    ctx: Option<Arc<GogCtx>>,
+    noted: &AtomicBool,
+    args: Vec<Value>,
+) -> Result<Value, String> {
+    noting_first_answer(
+        ctx.clone(),
+        noted,
+        GET_GOG_LINUX_INSTALLERS_LANGS_NOTE,
+        linux_installers_langs_over(ctx, args),
+    )
+    .await
+}
+
+/// The native `getGOGLinuxInstallersLangs` handler (slice `gog`, D-21): the Linux installers' languages of a title.
+pub(crate) fn get_gog_linux_installers_langs(
+    _ctx: Arc<NativeCtx>,
+    args: Vec<Value>,
+) -> NativeFuture {
+    Box::pin(linux_installers_langs_noting(
+        gog_ctx().cloned(),
+        &GET_GOG_LINUX_INSTALLERS_LANGS_NOTED,
+        args,
+    ))
+}
+
+/// The body of the native `getPrivateBranchPassword` handler over a given context: the password stored for a title, `""` for none,
+/// through the crate's `gog_branch_password_get` op. The one answer that holds a password (D-21); it is never logged.
+async fn private_branch_password_get_over(
+    ctx: Option<Arc<GogCtx>>,
+    args: Vec<Value>,
+) -> Result<Value, String> {
+    let app_name = parse_app_name("getPrivateBranchPassword", &args)?.to_string();
+    let ctx = ctx.ok_or_else(|| "gog_branch_password_get:not-ready".to_string())?;
+    gamelib_gog::dispatch("gog_branch_password_get", &[json!(app_name)], &ctx).await
+}
+
+/// [`private_branch_password_get_over`] with the D-53 once-per-boot line, over the given once-flag.
+async fn private_branch_password_get_noting(
+    ctx: Option<Arc<GogCtx>>,
+    noted: &AtomicBool,
+    args: Vec<Value>,
+) -> Result<Value, String> {
+    noting_first_answer(
+        ctx.clone(),
+        noted,
+        GET_PRIVATE_BRANCH_PASSWORD_NOTE,
+        private_branch_password_get_over(ctx, args),
+    )
+    .await
+}
+
+/// The native `getPrivateBranchPassword` handler (slice `gog`, D-21): the stored private-branch password of a title.
+pub(crate) fn get_private_branch_password(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(private_branch_password_get_noting(
+        gog_ctx().cloned(),
+        &GET_PRIVATE_BRANCH_PASSWORD_NOTED,
+        args,
+    ))
+}
+
+/// The two texts of `setPrivateBranchPassword`: a non-empty app name of at most [`TEXT_MAX_UTF16`] units and a password of at most
+/// [`PASSWORD_MAX_UTF16`] units (empty allowed). A rejection never carries either value.
+fn parse_set_private_branch_password(args: &[Value]) -> Result<(&str, &str), String> {
+    let channel = "setPrivateBranchPassword";
+    match args {
+        [name, password] => Ok((
+            check_text(channel, "0", name, 1, TEXT_MAX_UTF16)?,
+            check_text(channel, "1", password, 0, PASSWORD_MAX_UTF16)?,
+        )),
+        [_] | [] => Err(invalid_args(channel, &["(args)"], &["invalid_type"])),
+        _ => Err(invalid_args(channel, &["(args)"], &["too_big"])),
+    }
+}
+
+/// The body of the native `setPrivateBranchPassword` handler over a given context: stores the password for a title through the crate's
+/// `gog_branch_password_set` op and answers `null`. The password reaches the op and nothing else: no log line and no error holds it.
+async fn private_branch_password_set_over(
+    ctx: Option<Arc<GogCtx>>,
+    args: Vec<Value>,
+) -> Result<Value, String> {
+    let (app_name, password) = parse_set_private_branch_password(&args)?;
+    let call = [json!(app_name), json!(password)];
+    let ctx = ctx.ok_or_else(|| "gog_branch_password_set:not-ready".to_string())?;
+    gamelib_gog::dispatch("gog_branch_password_set", &call, &ctx).await
+}
+
+/// [`private_branch_password_set_over`] with the D-53 once-per-boot line, over the given once-flag.
+async fn private_branch_password_set_noting(
+    ctx: Option<Arc<GogCtx>>,
+    noted: &AtomicBool,
+    args: Vec<Value>,
+) -> Result<Value, String> {
+    noting_first_answer(
+        ctx.clone(),
+        noted,
+        SET_PRIVATE_BRANCH_PASSWORD_NOTE,
+        private_branch_password_set_over(ctx, args),
+    )
+    .await
+}
+
+/// The native `setPrivateBranchPassword` handler (slice `gog`, D-21): stores a title's private-branch password.
+pub(crate) fn set_private_branch_password(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(private_branch_password_set_noting(
+        gog_ctx().cloned(),
+        &SET_PRIVATE_BRANCH_PASSWORD_NOTED,
+        args,
+    ))
+}
+
+/// What `getGogDiscounts` asks for, after validation: the catalog locale (kept as the renderer sent it, which the info crate reads
+/// strictly again) and the two account filters, each `false` when left out or `null`.
+struct DiscountsRequest {
+    locale: Value,
+    hide_owned: bool,
+    wishlist_only: bool,
+}
+
+/// One of the two optional booleans of `getGogDiscounts` (`optionalArg(z.boolean())`): absent, `null` or a boolean.
+fn optional_flag(
+    channel: &'static str,
+    path: &'static str,
+    value: Option<&Value>,
+) -> Result<bool, String> {
+    match value {
+        None | Some(Value::Null) => Ok(false),
+        Some(Value::Bool(flag)) => Ok(*flag),
+        Some(_) => Err(invalid_args(channel, &[path], &["invalid_type"])),
+    }
+}
+
+/// The arguments of `getGogDiscounts`, as `z.tuple([localeSettings, optional boolean, optional boolean])` checked them: a strict
+/// `{ countryCode, locale, currencyCode }` object of strings (at most 16, 64 and 16 UTF-16 units) and the two optional booleans. A
+/// rejection names the path and the zod code, never a value.
+fn parse_get_gog_discounts(args: &[Value]) -> Result<DiscountsRequest, String> {
+    let channel = "getGogDiscounts";
+    if args.is_empty() {
+        return Err(invalid_args(channel, &["(args)"], &["invalid_type"]));
+    }
+    if args.len() > 3 {
+        return Err(invalid_args(channel, &["(args)"], &["too_big"]));
+    }
+    let Value::Object(locale) = &args[0] else {
+        return Err(invalid_args(channel, &["0"], &["invalid_type"]));
+    };
+    if locale
+        .keys()
+        .any(|key| !["countryCode", "locale", "currencyCode"].contains(&key.as_str()))
+    {
+        return Err(invalid_args(channel, &["0"], &["unrecognized_keys"]));
+    }
+    for (key, path, max) in [
+        ("countryCode", "0.countryCode", COUNTRY_CODE_MAX_UTF16),
+        ("locale", "0.locale", LOCALE_MAX_UTF16),
+        ("currencyCode", "0.currencyCode", CURRENCY_CODE_MAX_UTF16),
+    ] {
+        match locale.get(key) {
+            Some(value) => {
+                check_text(channel, path, value, 0, max)?;
+            }
+            None => return Err(invalid_args(channel, &[path], &["invalid_type"])),
+        }
+    }
+    Ok(DiscountsRequest {
+        locale: args[0].clone(),
+        hide_owned: optional_flag(channel, "1", args.get(1))?,
+        wishlist_only: optional_flag(channel, "2", args.get(2))?,
+    })
+}
+
+/// The access token of the signed-in GOG account (the Rust credentials, `gogdl auth` behind them), or `None` signed out. Held in memory
+/// for the one info call and never logged.
+async fn access_token_of(ctx: Arc<GogCtx>) -> Option<String> {
+    let host: RunnerHost = serde_json::from_value(runner_host()).ok()?;
+    credentials::get(&ctx, &host)
+        .await
+        .and_then(|credentials| credentials.access_token().map(str::to_string))
+}
+
+/// The info crate's discounts op over `args`, in-process (the shell's own `InfoCtx`, on the blocking pool), or the fixed not-ready word.
+async fn info_discounts(args: Vec<Value>) -> Result<Value, String> {
+    let info = info_ctx().ok_or_else(|| "info_gog_discounts:not-ready".to_string())?;
+    run_info_op(
+        Arc::clone(info),
+        "info_gog_discounts",
+        args,
+        "info_gog_discounts:failed",
+    )
+    .await
+}
+
+/// The body of the native `getGogDiscounts` handler over a given context, token source and info call: `info/discounts.ts`'s rule. The
+/// credentials are read only when `hideOwned` or `wishlistOnly` asks for the account filters (a call with neither spawns no gogdl); a
+/// signed-out read sends `token: null`, which the info crate answers by resetting both flags. The token is handed to the info call in
+/// memory, in the one argument, and is never logged or answered (T-92.1-09). Answers the catalog's product list as the info op built it.
+async fn discounts_over<T, TF, I, IF>(
+    ctx: Option<Arc<GogCtx>>,
+    token_of: T,
+    info: I,
+    args: Vec<Value>,
+) -> Result<Value, String>
+where
+    T: FnOnce(Arc<GogCtx>) -> TF,
+    TF: Future<Output = Option<String>>,
+    I: FnOnce(Vec<Value>) -> IF,
+    IF: Future<Output = Result<Value, String>>,
+{
+    let request = parse_get_gog_discounts(&args)?;
+    let ctx = ctx.ok_or_else(|| "info_gog_discounts:not-ready".to_string())?;
+    let token = if request.hide_owned || request.wishlist_only {
+        token_of(ctx).await
+    } else {
+        None
+    };
+    info(vec![json!({
+        "locale": request.locale,
+        "hideOwned": request.hide_owned,
+        "wishlistOnly": request.wishlist_only,
+        "token": token,
+    })])
+    .await
+}
+
+/// [`discounts_over`] with the D-53 once-per-boot line, over the given once-flag.
+async fn discounts_noting<T, TF, I, IF>(
+    ctx: Option<Arc<GogCtx>>,
+    token_of: T,
+    info: I,
+    noted: &AtomicBool,
+    args: Vec<Value>,
+) -> Result<Value, String>
+where
+    T: FnOnce(Arc<GogCtx>) -> TF,
+    TF: Future<Output = Option<String>>,
+    I: FnOnce(Vec<Value>) -> IF,
+    IF: Future<Output = Result<Value, String>>,
+{
+    noting_first_answer(
+        ctx.clone(),
+        noted,
+        GET_GOG_DISCOUNTS_NOTE,
+        discounts_over(ctx, token_of, info, args),
+    )
+    .await
+}
+
+/// The native `getGogDiscounts` handler (slice `gog`, D-21): the GOG catalog's discounted products, filtered for the account when asked.
+pub(crate) fn get_gog_discounts(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(discounts_noting(
+        gog_ctx().cloned(),
+        access_token_of,
+        info_discounts,
+        &GET_GOG_DISCOUNTS_NOTED,
+        args,
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -104,8 +443,9 @@ mod tests {
     use std::sync::Mutex;
 
     use gamelib_gog::ctx::Platform;
+    use gamelib_gog::http::{Http, HttpError, HttpFuture, Request, Response};
     use gamelib_gog::runner::{GogRunner, SeamFuture};
-    use gamelib_launch::runner::call_runner::{ExecResult, RunnerCallArgs, RunnerHost};
+    use gamelib_launch::runner::call_runner::{ExecResult, RunnerCallArgs};
     use gamelib_launch::runner::stream::{LaunchLogSink, OutputSink};
     use gamelib_testutil::FakeHome;
     use serde_json::json;
@@ -158,11 +498,36 @@ mod tests {
         }
     }
 
-    /// A context over a fake home whose log sink is `sink` and whose gogdl runner is `runner`.
+    /// An HTTP seam that answers every request with one body and records the URLs it was asked for.
+    struct FixedHttp {
+        body: String,
+        urls: Mutex<Vec<String>>,
+    }
+
+    impl Http for FixedHttp {
+        fn send(&self, request: Request) -> HttpFuture<'_> {
+            self.urls.lock().unwrap().push(request.url);
+            let body = self.body.clone().into_bytes();
+            Box::pin(async move {
+                if body.is_empty() {
+                    Err(HttpError::Network("no answer".to_string()))
+                } else {
+                    Ok(Response {
+                        status: 200,
+                        headers: Vec::new(),
+                        body,
+                    })
+                }
+            })
+        }
+    }
+
+    /// A context over a fake home whose log sink is `sink`, whose gogdl runner is `runner` and whose HTTP seam is `http`.
     fn test_ctx(
         home: &FakeHome,
         sink: &Arc<RecordingLogSink>,
         runner: Arc<CountingRunner>,
+        http: Arc<FixedHttp>,
     ) -> Arc<GogCtx> {
         // The gogdl binary the runner is asked for: the alternative-binary setting names one, so no bundled binary is looked for.
         std::fs::write(
@@ -175,7 +540,11 @@ mod tests {
             .ok()
             .expect("the launch context has one owner")
             .with_log_sink(sink.clone());
-        Arc::new(build_ctx(Arc::new(launch), Platform::Linux).with_runner(runner))
+        Arc::new(
+            build_ctx(Arc::new(launch), Platform::Linux)
+                .with_runner(runner)
+                .with_http(http),
+        )
     }
 
     fn runner(stdout: &str) -> Arc<CountingRunner> {
@@ -185,12 +554,23 @@ mod tests {
         })
     }
 
+    fn http(body: &str) -> Arc<FixedHttp> {
+        Arc::new(FixedHttp {
+            body: body.to_string(),
+            urls: Mutex::new(Vec::new()),
+        })
+    }
+
     fn host() -> Value {
         json!({ "env": { "GAMELIB_TEST": "1" }, "path": "/host/bin" })
     }
 
     fn never_host() -> Value {
         panic!("a rejected call takes no runner host")
+    }
+
+    fn locale() -> Value {
+        json!({ "countryCode": "US", "locale": "en-US", "currencyCode": "USD" })
     }
 
     #[test]
@@ -217,7 +597,7 @@ mod tests {
         let home = FakeHome::new("gog-native-version-");
         let sink = Arc::new(RecordingLogSink::default());
         let fake = runner("1.3.0\n");
-        let ctx = test_ctx(&home, &sink, fake.clone());
+        let ctx = test_ctx(&home, &sink, fake.clone(), http(""));
         let noted = AtomicBool::new(false);
         for _ in 0..2 {
             let answer = block_on(gogdl_version_noting(
@@ -241,7 +621,7 @@ mod tests {
     fn a_rejected_or_not_ready_answer_logs_no_native_path_line() {
         let home = FakeHome::new("gog-native-no-note-");
         let sink = Arc::new(RecordingLogSink::default());
-        let ctx = test_ctx(&home, &sink, runner(""));
+        let ctx = test_ctx(&home, &sink, runner(""), http(""));
         let noted = AtomicBool::new(false);
         // A rejected argument.
         assert!(block_on(gogdl_version_noting(
@@ -258,13 +638,371 @@ mod tests {
     }
 
     #[test]
-    fn the_production_source_never_formats_an_argument_into_a_log_line() {
+    fn linux_installers_langs_validates_first_refuses_a_name_that_changes_the_url_and_reaches_the_op(
+    ) {
+        let secret = "SECRET/../name";
+        let home = FakeHome::new("gog-native-installed-");
+        let installed = bare_ctx(&home);
+        for ctx in [None, Some(Arc::clone(&installed))] {
+            for args in [
+                vec![],
+                vec![json!("")],
+                vec![json!(5)],
+                vec![json!(null)],
+                vec![json!("a"), json!("b")],
+                vec![json!("x".repeat(4097))],
+                // Not a plain name: it would become part of the request URL.
+                vec![json!(secret)],
+                vec![json!("a b")],
+                vec![json!("a?b")],
+                vec![json!("-flag")],
+            ] {
+                let err = block_on(linux_installers_langs_over(ctx.clone(), args)).unwrap_err();
+                assert!(err.contains("getGOGLinuxInstallersLangs"), "{err}");
+                assert!(!err.contains(secret), "{err}");
+            }
+        }
+        assert_eq!(
+            block_on(linux_installers_langs_over(None, vec![json!("123")])),
+            Err("gog_linux_installer_languages:not-ready".to_string())
+        );
+        // Over an installed context the op's own answer: the Linux installers' languages from the product answer.
+        let home = FakeHome::new("gog-native-langs-");
+        let sink = Arc::new(RecordingLogSink::default());
+        let product = r#"{"downloads":{"installers":[
+            {"os":"windows","language":"en-US"},
+            {"os":"linux","language":"en-US"},
+            {"os":"linux","language":"de-DE"}]}}"#;
+        let fixed = http(product);
+        let ctx = test_ctx(&home, &sink, runner(""), fixed.clone());
+        let noted = AtomicBool::new(false);
+        assert_eq!(
+            block_on(linux_installers_langs_noting(
+                Some(Arc::clone(&ctx)),
+                &noted,
+                vec![json!("1207658924")]
+            )),
+            Ok(json!(["en-US", "de-DE"]))
+        );
+        assert_eq!(fixed.urls.lock().unwrap().len(), 1);
+        assert_eq!(
+            *sink.lines.lock().unwrap(),
+            vec![GET_GOG_LINUX_INSTALLERS_LANGS_NOTE.to_string()]
+        );
+        // GOG not answering is the op's `["en-US"]`.
+        let silent = test_ctx(&home, &sink, runner(""), http(""));
+        assert_eq!(
+            block_on(linux_installers_langs_over(
+                Some(silent),
+                vec![json!("1207658924")]
+            )),
+            Ok(json!(["en-US"]))
+        );
+    }
+
+    #[test]
+    fn the_branch_password_round_trips_and_no_log_line_or_error_holds_it() {
+        let home = FakeHome::new("gog-native-branch-password-");
+        let sink = Arc::new(RecordingLogSink::default());
+        let ctx = test_ctx(&home, &sink, runner(""), http(""));
+        let password = "pw-SECRET-branch-8841";
+        let get_noted = AtomicBool::new(false);
+        let set_noted = AtomicBool::new(false);
+        // Nothing stored yet: the empty text.
+        assert_eq!(
+            block_on(private_branch_password_get_noting(
+                Some(Arc::clone(&ctx)),
+                &get_noted,
+                vec![json!("123")]
+            )),
+            Ok(json!(""))
+        );
+        assert_eq!(
+            block_on(private_branch_password_set_noting(
+                Some(Arc::clone(&ctx)),
+                &set_noted,
+                vec![json!("123"), json!(password)]
+            )),
+            Ok(Value::Null)
+        );
+        assert_eq!(
+            block_on(private_branch_password_get_noting(
+                Some(Arc::clone(&ctx)),
+                &get_noted,
+                vec![json!("123")]
+            )),
+            Ok(json!(password))
+        );
+        // An empty password is stored as none.
+        assert_eq!(
+            block_on(private_branch_password_set_over(
+                Some(Arc::clone(&ctx)),
+                vec![json!("123"), json!("")]
+            )),
+            Ok(Value::Null)
+        );
+        assert_eq!(
+            block_on(private_branch_password_get_over(
+                Some(Arc::clone(&ctx)),
+                vec![json!("123")]
+            )),
+            Ok(json!(""))
+        );
+        let lines = sink.lines.lock().unwrap();
+        assert!(
+            lines.iter().all(|line| !line.contains(password)),
+            "a log line holds the password: {lines:?}"
+        );
+        assert_eq!(
+            lines
+                .iter()
+                .filter(|l| l.as_str() == GET_PRIVATE_BRANCH_PASSWORD_NOTE)
+                .count(),
+            1
+        );
+        assert_eq!(
+            lines
+                .iter()
+                .filter(|l| l.as_str() == SET_PRIVATE_BRANCH_PASSWORD_NOTE)
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn the_branch_password_channels_validate_first_and_never_echo_a_value() {
+        let secret = "SECRET-branch-argument-61";
+        let home = FakeHome::new("gog-native-installed-");
+        let installed = bare_ctx(&home);
+        for ctx in [None, Some(Arc::clone(&installed))] {
+            for args in [
+                vec![],
+                vec![json!("")],
+                vec![json!(5)],
+                vec![json!("a"), json!("b")],
+                vec![json!({ "x": secret })],
+            ] {
+                let err =
+                    block_on(private_branch_password_get_over(ctx.clone(), args)).unwrap_err();
+                assert!(err.contains("getPrivateBranchPassword"), "{err}");
+                assert!(!err.contains(secret), "{err}");
+            }
+            for args in [
+                vec![],
+                vec![json!("123")],
+                vec![json!(""), json!("pw")],
+                vec![json!(5), json!("pw")],
+                vec![json!("123"), json!(5)],
+                vec![json!("123"), json!(secret.repeat(100))],
+                vec![json!("123"), json!("pw"), json!(secret)],
+            ] {
+                let err =
+                    block_on(private_branch_password_set_over(ctx.clone(), args)).unwrap_err();
+                assert!(err.contains("setPrivateBranchPassword"), "{err}");
+                assert!(!err.contains(secret), "{err}");
+            }
+        }
+        assert_eq!(
+            block_on(private_branch_password_get_over(None, vec![json!("123")])),
+            Err("gog_branch_password_get:not-ready".to_string())
+        );
+        assert_eq!(
+            block_on(private_branch_password_set_over(
+                None,
+                vec![json!("123"), json!("pw")]
+            )),
+            Err("gog_branch_password_set:not-ready".to_string())
+        );
+        // 1024 units pass, one more does not; the bound is in UTF-16 units, as zod counts.
+        assert!(parse_set_private_branch_password(&[json!("a"), json!("x".repeat(1024))]).is_ok());
+        assert!(parse_set_private_branch_password(&[json!("a"), json!("x".repeat(1025))]).is_err());
+        assert!(
+            parse_set_private_branch_password(&[json!("a"), json!("\u{1F600}".repeat(513))])
+                .is_err()
+        );
+    }
+
+    /// A token source that records whether it was asked and answers `token`.
+    fn token_source(
+        asked: &Arc<AtomicUsize>,
+        token: Option<&'static str>,
+    ) -> impl FnOnce(Arc<GogCtx>) -> std::future::Ready<Option<String>> {
+        let asked = Arc::clone(asked);
+        move |_ctx| {
+            asked.fetch_add(1, Ordering::SeqCst);
+            std::future::ready(token.map(str::to_string))
+        }
+    }
+
+    /// An info call that records the one argument it was handed and answers a fixed product list.
+    fn info_recording(
+        seen: &Arc<Mutex<Vec<Value>>>,
+    ) -> impl FnOnce(Vec<Value>) -> std::future::Ready<Result<Value, String>> {
+        let seen = Arc::clone(seen);
+        move |args| {
+            seen.lock().unwrap().extend(args);
+            std::future::ready(Ok(json!([{ "id": "1" }])))
+        }
+    }
+
+    #[test]
+    fn discounts_without_a_filter_flag_reads_no_credentials_and_sends_a_null_token() {
+        let home = FakeHome::new("gog-native-discounts-plain-");
+        let sink = Arc::new(RecordingLogSink::default());
+        let fake = runner("");
+        let ctx = test_ctx(&home, &sink, fake.clone(), http(""));
+        for args in [
+            vec![locale()],
+            vec![locale(), json!(false), json!(false)],
+            vec![locale(), Value::Null, Value::Null],
+        ] {
+            let asked = Arc::new(AtomicUsize::new(0));
+            let seen = Arc::new(Mutex::new(Vec::new()));
+            let answer = block_on(discounts_over(
+                Some(Arc::clone(&ctx)),
+                token_source(&asked, Some("TOKEN-never-read")),
+                info_recording(&seen),
+                args,
+            ));
+            assert_eq!(answer, Ok(json!([{ "id": "1" }])));
+            assert_eq!(asked.load(Ordering::SeqCst), 0, "no credentials read");
+            assert_eq!(
+                *seen.lock().unwrap(),
+                vec![json!({
+                    "locale": locale(),
+                    "hideOwned": false,
+                    "wishlistOnly": false,
+                    "token": null
+                })]
+            );
+        }
+        assert_eq!(fake.calls.load(Ordering::SeqCst), 0, "no gogdl spawned");
+    }
+
+    #[test]
+    fn discounts_with_a_filter_flag_reads_the_credentials_once_and_hands_the_token_to_the_info_call_only(
+    ) {
+        let home = FakeHome::new("gog-native-discounts-token-");
+        let sink = Arc::new(RecordingLogSink::default());
+        let ctx = test_ctx(&home, &sink, runner(""), http(""));
+        let token = "TOKEN-SECRET-gog-access-3391";
+        let noted = AtomicBool::new(false);
+        for (hide, wish) in [(true, false), (false, true), (true, true)] {
+            let asked = Arc::new(AtomicUsize::new(0));
+            let seen = Arc::new(Mutex::new(Vec::new()));
+            let answer = block_on(discounts_noting(
+                Some(Arc::clone(&ctx)),
+                token_source(&asked, Some(token)),
+                info_recording(&seen),
+                &noted,
+                vec![locale(), json!(hide), json!(wish)],
+            ));
+            assert_eq!(answer, Ok(json!([{ "id": "1" }])), "{hide} {wish}");
+            assert_eq!(asked.load(Ordering::SeqCst), 1, "{hide} {wish}");
+            assert_eq!(
+                *seen.lock().unwrap(),
+                vec![json!({
+                    "locale": locale(),
+                    "hideOwned": hide,
+                    "wishlistOnly": wish,
+                    "token": token
+                })]
+            );
+            assert!(!answer.unwrap().to_string().contains(token));
+        }
+        // A signed-out read sends `null`, which the info crate answers by resetting both flags.
+        let asked = Arc::new(AtomicUsize::new(0));
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        block_on(discounts_over(
+            Some(Arc::clone(&ctx)),
+            token_source(&asked, None),
+            info_recording(&seen),
+            vec![locale(), json!(true)],
+        ))
+        .unwrap();
+        assert_eq!(seen.lock().unwrap()[0]["token"], Value::Null);
+        // T-92.1-09: no log line holds the token.
+        let lines = sink.lines.lock().unwrap();
+        assert!(
+            lines.iter().all(|line| !line.contains(token)),
+            "a log line holds the token: {lines:?}"
+        );
+        assert_eq!(*lines, vec![GET_GOG_DISCOUNTS_NOTE.to_string()]);
+    }
+
+    #[test]
+    fn discounts_validates_first_is_not_ready_and_never_echoes_a_value() {
+        let secret = "SECRET-discounts-argument-47";
+        let never_token = |_ctx: Arc<GogCtx>| -> std::future::Ready<Option<String>> {
+            panic!("a rejected call reads no credentials")
+        };
+        let never_info = |_args: Vec<Value>| -> std::future::Ready<Result<Value, String>> {
+            panic!("a rejected call asks no info op")
+        };
+        let bad: Vec<Vec<Value>> = vec![
+            vec![],
+            vec![json!(secret)],
+            vec![json!({})],
+            vec![json!({ "countryCode": "US", "locale": "en-US" })],
+            vec![json!({ "countryCode": 1, "locale": "en-US", "currencyCode": "USD" })],
+            vec![
+                json!({ "countryCode": "US", "locale": "en-US", "currencyCode": "USD", "x": secret }),
+            ],
+            vec![
+                json!({ "countryCode": secret.repeat(2), "locale": "en-US", "currencyCode": "USD" }),
+            ],
+            vec![json!({ "countryCode": "US", "locale": secret.repeat(3), "currencyCode": "USD" })],
+            vec![json!({ "countryCode": "US", "locale": "en-US", "currencyCode": secret })],
+            vec![locale(), json!(secret)],
+            vec![locale(), json!(false), json!(1)],
+            vec![locale(), json!(false), json!(false), json!(secret)],
+        ];
+        let home = FakeHome::new("gog-native-installed-");
+        let installed = bare_ctx(&home);
+        for ctx in [None, Some(Arc::clone(&installed))] {
+            for args in &bad {
+                let err = block_on(discounts_over(
+                    ctx.clone(),
+                    never_token,
+                    never_info,
+                    args.clone(),
+                ))
+                .unwrap_err();
+                assert!(err.contains("getGogDiscounts"), "{err}");
+                assert!(!err.contains(secret), "{err}");
+            }
+        }
+        let asked = Arc::new(AtomicUsize::new(0));
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        assert_eq!(
+            block_on(discounts_over(
+                None,
+                token_source(&asked, Some("t")),
+                info_recording(&seen),
+                vec![locale(), json!(true)]
+            )),
+            Err("info_gog_discounts:not-ready".to_string())
+        );
+        assert_eq!(asked.load(Ordering::SeqCst), 0);
+        assert!(seen.lock().unwrap().is_empty());
+        // A locale text of exactly the bound passes.
+        assert!(parse_get_gog_discounts(&[json!({
+            "countryCode": "x".repeat(16),
+            "locale": "x".repeat(64),
+            "currencyCode": ""
+        })])
+        .is_ok());
+    }
+
+    #[test]
+    fn the_production_source_never_formats_an_argument_a_token_or_a_password_into_a_log_line() {
         let source = include_str!("gog_native.rs");
         let production = &source[..source.find("#[cfg(test)]").unwrap()];
         assert!(!production.contains("format!("));
         assert!(!production.contains("shell_log"));
         assert!(!production.contains("println!"));
-        // The answer is the crate's op over the shell's own runner host.
-        assert!(production.contains("gamelib_gog::dispatch(\"gog_version\", &[host()], &ctx)"));
+        // The token is read from the Rust credentials, only inside the one filter branch.
+        assert!(production.contains("if request.hide_owned || request.wishlist_only"));
+        assert!(production.contains("credentials::get(&ctx, &host)"));
     }
 }

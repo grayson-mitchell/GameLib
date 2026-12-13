@@ -145,7 +145,6 @@ const mockSendFrontendMessage = jest.fn()
 const mockGogGetGame = jest.fn()
 const mockCheckForOfflineInstallerChanges = jest.fn()
 const mockGetGameInfo = jest.fn()
-const mockGetLinuxInstallersLanguages = jest.fn()
 
 const mockLegendaryGetGame = jest.fn()
 
@@ -158,9 +157,7 @@ const managerSlice = {
       getGame: (...args: unknown[]) => mockGogGetGame(...args),
       checkForOfflineInstallerChanges: (...args: unknown[]) =>
         mockCheckForOfflineInstallerChanges(...args),
-      getGameInfo: (...args: unknown[]) => mockGetGameInfo(...args),
-      getLinuxInstallersLanguages: (...args: unknown[]) =>
-        mockGetLinuxInstallersLanguages(...args)
+      getGameInfo: (...args: unknown[]) => mockGetGameInfo(...args)
     },
     legendary: {
       getGame: (...args: unknown[]) => mockLegendaryGetGame(...args)
@@ -205,7 +202,7 @@ registerRunnerMiscFlows({
 
 // ── Describe 1: Registration kind ──────────────────────────────────────────────────────────────
 
-describe('registration kind — all 9 channels are registered with the correct kind, both directions', () => {
+describe('registration kind — all 8 channels are registered with the correct kind, both directions', () => {
   const VERSION_CHANNELS = [
     'getLegendaryVersion',
     'getCometVersion',
@@ -216,7 +213,7 @@ describe('registration kind — all 9 channels are registered with the correct k
   // channels, so this module registers neither.
   // Phase 87 Plan 36 (D-23): `callTool` is a scheduled resolver, so this module registers it no more.
   // Phase 91.1 Plan 21 (D-22): `egsSync` is a native `legendary` channel, so this module registers it no more.
-  const OTHER_CHANNELS = ['getGOGLinuxInstallersLangs']
+  // Phase 92.1 Plan 04 (D-21): `getGOGLinuxInstallersLangs` is a native `gog` channel, so this module registers it no more.
   const SAVES_SYNC_CHANNELS = ['syncGOGSaves', 'syncSaves']
   // Phase 34.6 Plan 10 (REQ-34.6-04/08/09): the last 3 of the phase's 24 late-discovered/deferred
   // channels.
@@ -234,7 +231,7 @@ describe('registration kind — all 9 channels are registered with the correct k
     }
   )
 
-  it.each(['getGogdlVersion'])(
+  it.each(['getGogdlVersion', 'getGOGLinuxInstallersLangs'])(
     'Phase 92.1 (D-21) %s is a native `gog` channel: this module registers no handle for it',
     (channel) => {
       expect(handlerRegistry.has(channel)).toBe(false)
@@ -246,14 +243,6 @@ describe('registration kind — all 9 channels are registered with the correct k
     'Phase 87 (D-14) %s is a native `wine` channel: this module registers no handle for it',
     (channel) => {
       expect(handlerRegistry.has(channel)).toBe(false)
-      expect((listenerRegistry.get(channel) ?? []).length).toBe(0)
-    }
-  )
-
-  it.each(OTHER_CHANNELS)(
-    'REQ-34.5-07 %s is registered as ipcMain.handle, and NOT as ipcMain.on',
-    (channel) => {
-      expect(handlerRegistry.has(channel)).toBe(true)
       expect((listenerRegistry.get(channel) ?? []).length).toBe(0)
     }
   )
@@ -274,15 +263,14 @@ describe('registration kind — all 9 channels are registered with the correct k
     }
   )
 
-  it('the module is complete: exactly these 9 channels are handle-kind, and no channel from this module is send-kind', () => {
-    const allNine = [
+  it('the module is complete: exactly these 8 channels are handle-kind, and no channel from this module is send-kind', () => {
+    const allEight = [
       ...VERSION_CHANNELS,
-      ...OTHER_CHANNELS,
       ...SAVES_SYNC_CHANNELS,
       ...LATE_DISCOVERED_CHANNELS
     ]
-    expect(allNine).toHaveLength(9)
-    for (const channel of allNine) {
+    expect(allEight).toHaveLength(8)
+    for (const channel of allEight) {
       expect(handlerRegistry.has(channel)).toBe(true)
       expect((listenerRegistry.get(channel) ?? []).length).toBe(0)
     }

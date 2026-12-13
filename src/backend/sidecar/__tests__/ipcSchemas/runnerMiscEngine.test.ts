@@ -37,10 +37,6 @@ const runnerMiscTable: FixtureTable<typeof runnerMiscAsyncArgs> = {
     ],
     invalid: [['abc'], ['', 'gog'], ['abc', 'epic'], ['abc', 'gog', 5]]
   },
-  getGOGLinuxInstallersLangs: {
-    valid: [['abc']],
-    invalid: [[''], [], [1]]
-  },
   syncGOGSaves: {
     valid: [
       [[loc], 'abc', '--skip-upload'],

@@ -789,6 +789,23 @@ impl NativeRouter {
         // Phase 92.1 (92.1-04, D-21): `gogdl --version`, run by the `gog` slice over the installed `GogCtx` (the crate's `gog_version`, the runner
         // host appended by the shell). The sidecar no longer registers it (one owner, D-12).
         invoke.insert("getGogdlVersion", gog_native::get_gogdl_version);
+        // Phase 92.1 (92.1-04, D-21): the Linux installers' languages and the private-branch password pair, the same slice, over the crate's
+        // `gog_linux_installer_languages`, `gog_branch_password_get` and `gog_branch_password_set`. The sidecar registers none of them.
+        invoke.insert(
+            "getGOGLinuxInstallersLangs",
+            gog_native::get_gog_linux_installers_langs,
+        );
+        invoke.insert(
+            "getPrivateBranchPassword",
+            gog_native::get_private_branch_password,
+        );
+        invoke.insert(
+            "setPrivateBranchPassword",
+            gog_native::set_private_branch_password,
+        );
+        // Phase 92.1 (92.1-04, D-21): the GOG discounts, the same slice. The Rust GOG credentials give the access token (read only when a
+        // filter flag asks for the account), which goes in memory to the info crate's `info_gog_discounts`. The sidecar no longer registers it.
+        invoke.insert("getGogDiscounts", gog_native::get_gog_discounts);
         // Phase 90 (90-15, SC1, D-06): the QR sign-in the renderer's login window drives, run by the `steamsvc`
         // slice over the installed services. The sidecar no longer registers either (one owner, D-06).
         invoke.insert("steamStartQR", steamsvc_dispatch::steam_start_qr);
@@ -1539,7 +1556,7 @@ mod tests {
     }
 
     #[test]
-    fn native_manifest_gog_tracer_channel_is_registered_in_the_gog_slice() {
+    fn native_manifest_gog_channels_are_registered_in_the_gog_slice() {
         let m = manifest();
         let channels = m["channels"].as_object().expect("channels object");
         let router = router();
@@ -1548,23 +1565,40 @@ mod tests {
             .filter(|(_, spec)| spec["slice"] == GOG_SLICE)
             .map(|(name, _)| name.as_str())
             .collect();
-        assert_eq!(gog, ["getGogdlVersion"], "{gog:?}");
+        // 92.1-04's five GOG-only channels that need no GOG library state (92.1-09 and 92.1-13 add theirs).
+        assert_eq!(gog.len(), 5, "{gog:?}");
+        for name in [
+            "getGogdlVersion",
+            "getGOGLinuxInstallersLangs",
+            "getPrivateBranchPassword",
+            "setPrivateBranchPassword",
+            "getGogDiscounts",
+        ] {
+            assert!(gog.contains(&name), "{gog:?}");
+        }
         let ctx = router.ctx();
-        let handler = router
-            .invoke_handler("getGogdlVersion")
-            .expect("getGogdlVersion has no handler");
-        assert_eq!(m["channels"]["getGogdlVersion"]["kind"], "invoke");
-        assert!(router.send_validator("getGogdlVersion").is_none());
-        // Every `invalid` vector is rejected with the fixed invalid-args marker, whether or not the context is installed.
-        for args in vectors(&m["channels"]["getGogdlVersion"], "invalid") {
-            let err = run(handler, &ctx, &args).expect_err("an argument is rejected");
-            assert_eq!(tail(&err)["channel"], "getGogdlVersion", "{err}");
+        for name in gog {
+            // The gog slice is invoke-only for now: a channel in it has an invoke handler, no send route, and the slice has no queue.
+            assert_eq!(m["channels"][name]["kind"], "invoke", "{name}");
+            let handler = router
+                .invoke_handler(name)
+                .unwrap_or_else(|| panic!("{name} has no handler"));
+            assert!(router.send_validator(name).is_none(), "{name}");
+            // Every `invalid` vector is rejected with the fixed invalid-args marker, whether or not the context is installed.
+            for args in vectors(&m["channels"][name], "invalid") {
+                let err = run(handler, &ctx, &args).expect_err(name);
+                let payload = tail(&err);
+                assert_eq!(payload["channel"], name, "{err}");
+            }
+            // Every `valid` vector passes validation: the unit-test shell has no installed GOG or info context, so the answer is the
+            // op's fixed not-ready word and never the marker.
+            for args in vectors(&m["channels"][name], "valid") {
+                let err = run(handler, &ctx, &args).expect_err(name);
+                assert!(!err.starts_with(IPC_INVALID_ARGS_MARKER), "{name}: {err}");
+                assert!(err.ends_with(":not-ready"), "{name}: {err}");
+            }
         }
-        // The unit-test shell has no installed GOG context, so a valid call answers the op's fixed not-ready word.
-        for args in vectors(&m["channels"]["getGogdlVersion"], "valid") {
-            let err = run(handler, &ctx, &args).expect_err("no installed context");
-            assert_eq!(err, "gog_version:not-ready");
-        }
+        // No send is registered in the slice yet (92.1-13 adds the sign-in sends and the FIFO worker with them).
         assert!(!router.queues.contains_key(GOG_SLICE));
     }
 

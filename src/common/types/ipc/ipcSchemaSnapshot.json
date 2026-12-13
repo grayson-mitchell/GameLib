@@ -1233,20 +1233,18 @@
     {
       "channel": "getGOGLinuxInstallersLangs",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16",
+          "note": "a name that is not plain (ASCII letters, digits, `-` and `_`, starting with a letter or digit, at most 128) answers the invalid-args marker and fetches nothing"
+        }
+      ],
+      "returns": "string[]"
     },
     {
       "channel": "getGameInfo",
@@ -1364,50 +1362,28 @@
     {
       "channel": "getGogDiscounts",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "countryCode": {
-                "type": "string",
-                "maxLength": 16
-              },
-              "locale": {
-                "type": "string",
-                "maxLength": 64
-              },
-              "currencyCode": {
-                "type": "string",
-                "maxLength": 16
-              }
-            },
-            "required": [
-              "countryCode",
-              "locale",
-              "currencyCode"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": [
-              "boolean",
-              "null"
-            ]
-          },
-          {
-            "type": [
-              "boolean",
-              "null"
-            ]
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 3
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "locale",
+          "type": "{ countryCode, locale, currencyCode }",
+          "strict": true
+        },
+        {
+          "name": "hideOwned",
+          "type": "boolean",
+          "optional": true,
+          "nullable": true
+        },
+        {
+          "name": "wishlistOnly",
+          "type": "boolean",
+          "optional": true,
+          "nullable": true,
+          "note": "Rust reads the GOG access token only when `hideOwned` or `wishlistOnly` is true, hands it to the catalog call in memory and never logs it"
+        }
+      ],
+      "returns": "CatalogProduct[]"
     },
     {
       "channel": "getGogdlVersion",
@@ -1668,20 +1644,18 @@
     {
       "channel": "getPrivateBranchPassword",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16",
+          "note": "answers the stored password, or an empty text for none; the answer is never logged"
+        }
+      ],
+      "returns": "string"
     },
     {
       "channel": "getRunsForMeMap",
@@ -6059,24 +6033,24 @@
     {
       "channel": "setPrivateBranchPassword",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          },
-          {
-            "type": "string",
-            "maxLength": 1024
-          }
-        ],
-        "items": false,
-        "minItems": 2,
-        "maxItems": 2
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "password",
+          "type": "string",
+          "maxLength": 1024,
+          "maxLengthUnit": "utf16",
+          "note": "empty is allowed and reads back as none; the value never reaches a log or an error"
+        }
+      ],
+      "returns": "void"
     },
     {
       "channel": "setRunsForMe",

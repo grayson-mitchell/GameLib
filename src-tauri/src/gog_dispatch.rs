@@ -283,6 +283,15 @@ pub(crate) mod tests {
         launch_over, launch_over_with, sidecar_recording_ui_after, SeenFrames,
     };
 
+    /// The ops whose app channel is native (the `gog` slice, `gog_native.rs`): they are in the crate's `ops`, and no `rustInvoke` arm
+    /// reaches them. 92.1-04 names these four; 92.1-09 and 92.1-13 add theirs.
+    const NATIVE_ONLY_OPS: &[&str] = &[
+        "gog_branch_password_get",
+        "gog_branch_password_set",
+        "gog_linux_installer_languages",
+        "gog_version",
+    ];
+
     /// A context built without a window, over a fake home.
     pub(crate) fn bare_ctx(home: &FakeHome) -> Arc<GogCtx> {
         Arc::new(build_ctx(launch_over(home.root()), Platform::Linux))
@@ -763,10 +772,19 @@ pub(crate) mod tests {
                 ],
             ));
         }
-        // Every channel the crate lists as an app op is covered by a case.
+        // Every channel the crate lists as an app op is covered by a case, but the ops whose channel is native (92.1-04: the `gog` slice's
+        // `gog_native.rs` answers them, validated by its own handlers and the manifest vectors) have no `rustInvoke` arm here.
         let mut covered: Vec<&str> = all.iter().map(|(op, _)| *op).collect();
         covered.sort_unstable();
-        assert_eq!(covered, gamelib_gog::ops());
+        let rust_invoke_ops: Vec<&str> = gamelib_gog::ops()
+            .into_iter()
+            .filter(|op| !NATIVE_ONLY_OPS.contains(op))
+            .collect();
+        assert_eq!(covered, rust_invoke_ops);
+        for op in NATIVE_ONLY_OPS {
+            assert!(gamelib_gog::ops().contains(op), "{op}");
+            assert!(generated_decode(op, &[]).is_err(), "{op} has a decode");
+        }
         for (op, shapes) in &all {
             for args in shapes {
                 for ctx in [None, Some(&installed)] {

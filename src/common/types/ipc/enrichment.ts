@@ -1,13 +1,7 @@
 import { z } from 'zod'
 
-import type { CatalogProduct } from '../discounts'
 import type { RunsForMeState } from '../../runsForMe'
-import {
-  nonEmptyString,
-  optionalArg,
-  runnerArg,
-  type InvokeFns
-} from './schemaTypes'
+import { nonEmptyString, runnerArg, type InvokeFns } from './schemaTypes'
 
 const noArgs = z.tuple([])
 
@@ -21,24 +15,15 @@ const runsForMePayload = z.strictObject({
   on: z.boolean()
 })
 
-const localeSettings = z.strictObject({
-  countryCode: z.string().max(16),
-  locale: z.string().max(64),
-  currencyCode: z.string().max(16)
-})
-
 export const enrichmentAsyncArgs = {
   // Phase 88 (88-08, D-19): `getKnownFixes` and `getGamelibFixStatus` are native `knownfix` channels
   // (`nativeChannels.json`), so they have no zod entry here; their bounds live in the Rust decode.
   getRunsForMeMap: noArgs,
   setRunsForMe: z.tuple([runsForMePayload]),
   // Phase 19 (Plan 06): bulk CrossOver-rating resolver (D-11/D-16).
-  getCrossoverIndex: noArgs,
-  getGogDiscounts: z.tuple([
-    localeSettings,
-    optionalArg(z.boolean()),
-    optionalArg(z.boolean())
-  ])
+  getCrossoverIndex: noArgs
+  // Phase 92.1 (92.1-04, D-21): `getGogDiscounts` is a native `gog` channel (`nativeChannels.json`); its bounds live in the Rust
+  // decode (a strict locale object and two optional booleans).
   // Phase 86 (86-15, D-17): the five `steamgriddb.*` channels are native `info` channels
   // (`nativeChannels.json`), and so is `getWikiGameInfo` (86-22); their bounds live in the Rust decode. So are the five ITAD channels (86-16): `searchStores`, `getStoreSearchDeals`, `getItadSteamGids`,
   // `itad.getKeyStatus` and `itad.setApiKey`.
@@ -50,7 +35,6 @@ interface EnrichmentAsyncReturns {
   // `number` = matched rating, `null` = eligible & consulted with no record, key-absent =
   // never looked up (ineligible under the D-02 gate).
   getCrossoverIndex: Promise<Record<string, number | null>>
-  getGogDiscounts: Promise<CatalogProduct[]>
 }
 
 export type EnrichmentAsync = InvokeFns<

@@ -56,7 +56,6 @@ export const runnerMiscAsyncArgs = {
     runnerArg(),
     optionalArg(nonEmptyString(64))
   ]),
-  getGOGLinuxInstallersLangs: z.tuple([nonEmptyString()]),
   syncGOGSaves: z.tuple([
     gogSaveLocations,
     nonEmptyString(),
@@ -86,7 +85,6 @@ interface RunnerMiscAsyncReturns {
   getCometVersion: Promise<string>
   getNileVersion: Promise<string>
   getAchievements: Promise<GameAchievement[]>
-  getGOGLinuxInstallersLangs: Promise<string[]>
   syncGOGSaves: Promise<string>
   syncSaves: Promise<string>
   getDefaultSavePath: Promise<string | GOGCloudSavesLocation[]>

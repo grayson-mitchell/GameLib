@@ -57,10 +57,9 @@ export const settingsAsyncArgs = {
   isNative: z.tuple([
     z.strictObject({ appName: nonEmptyString(), runner: runnerArg() })
   ]),
-  hasExecutable: z.tuple([nonEmptyString()]),
-  // D-10: the password is bounded only; its value never reaches a log or a wire error.
-  setPrivateBranchPassword: z.tuple([nonEmptyString(), z.string().max(1024)]),
-  getPrivateBranchPassword: z.tuple([nonEmptyString()])
+  hasExecutable: z.tuple([nonEmptyString()])
+  // Phase 92.1 (92.1-04, D-21): `getPrivateBranchPassword` and `setPrivateBranchPassword` are native `gog` channels
+  // (`nativeChannels.json`); their bounds live in the Rust decode (a password of at most 1024 UTF-16 units, never logged).
 }
 
 interface SettingsAsyncReturns {
@@ -71,8 +70,6 @@ interface SettingsAsyncReturns {
   writeConfig: void
   isNative: boolean
   hasExecutable: Promise<boolean>
-  setPrivateBranchPassword: void
-  getPrivateBranchPassword: string
 }
 
 export type SettingsSync = SendFns<typeof settingsSyncArgs>

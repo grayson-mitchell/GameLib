@@ -1,13 +1,9 @@
 import { settingsAsyncArgs, settingsSyncArgs } from 'common/types/ipc/settings'
 import {
   expectFixtureCoverage,
-  roundTrip,
   runFixtureTable,
   type FixtureTable
 } from 'backend/testUtils/ipcSchemaFixtures'
-import { formatRejectionLog, validateInbound } from '../../ipcValidation'
-
-const SENTINEL = 'SENTINEL-BRANCH-PASSWORD-91ac'
 
 const syncTable: FixtureTable<typeof settingsSyncArgs> = {
   setSetting: {
@@ -101,18 +97,9 @@ const asyncTable: FixtureTable<typeof settingsAsyncArgs> = {
   hasExecutable: {
     valid: [['/usr/bin/wine'], ['wine']],
     invalid: [[''], [5], []]
-  },
-  setPrivateBranchPassword: {
-    valid: [
-      ['abc', 'hunter2'],
-      ['abc', '']
-    ],
-    invalid: [['abc'], ['', 'pw'], ['abc', 5], ['abc', 'x'.repeat(2000)]]
-  },
-  getPrivateBranchPassword: {
-    valid: [['abc']],
-    invalid: [[''], [], [5]]
   }
+  // Phase 92.1 (92.1-04, D-21): `getPrivateBranchPassword` and `setPrivateBranchPassword` are native `gog` channels; their vectors are
+  // `nativeChannels.json`'s, and the Rust handlers' tests assert a rejection never echoes the password.
 }
 
 describe('settings IPC schemas', () => {
@@ -122,24 +109,4 @@ describe('settings IPC schemas', () => {
   })
   runFixtureTable(settingsSyncArgs, syncTable)
   runFixtureTable(settingsAsyncArgs, asyncTable)
-
-  // D-10 / T-67-42: a rejection never carries the private-branch password.
-  describe.each([
-    ['setPrivateBranchPassword', ['abc', SENTINEL.repeat(40)]],
-    ['setPrivateBranchPassword', ['', SENTINEL]],
-    ['setPrivateBranchPassword', [5, SENTINEL]],
-    ['setPrivateBranchPassword', [{ password: SENTINEL }]]
-  ])('%s rejection', (channel, badArgs) => {
-    it('is value-free', () => {
-      const verdict = validateInbound(
-        channel,
-        'invoke',
-        roundTrip(badArgs) as unknown[]
-      )
-      expect(verdict.ok).toBe(false)
-      if (verdict.ok) return
-      expect(JSON.stringify(verdict)).not.toContain(SENTINEL)
-      expect(formatRejectionLog('invoke', verdict)).not.toContain(SENTINEL)
-    })
-  })
 })

@@ -37,7 +37,7 @@
  *     - `getNileVersion`              -> utils/ipc_handler.ts:21 (DONE — plan 34.5-07)
  *     - `callTool`                    -> tools/ipc_handler.ts:25 (DONE — plan 34.5-12 Task 1)
  *     - `egsSync`                     -> native `legendary` slice since Phase 91.1 (91.1-21, D-22); no handle here
- *     - `getGOGLinuxInstallersLangs`  -> main.ts:840 (DONE — plan 34.5-12 Task 1)
+ *     - `getGOGLinuxInstallersLangs`  -> native `gog` slice since Phase 92.1 (92.1-04, D-21); no handle here
  *     - `syncSaves`                   -> main.ts:1263 (DONE — plan 34.5-12 Task 2)
  *     - `syncGOGSaves`                -> main.ts:1255 (DONE — plan 34.5-12 Task 2)
  *     - `downloadRuntime`             -> native `wine` slice since Phase 87 (87-18, D-14); no handle here
@@ -98,13 +98,13 @@ import { getDefaultSavePath } from '../save_sync'
 import type { SaveSyncDeps } from '../save_sync'
 
 /**
- * Registers this cluster's 10 invoke-kind channels. Called once from `handlers.ts` — this module
+ * Registers this cluster's 8 invoke-kind channels. Called once from `handlers.ts` — this module
  * owns no side effects at import time; the caller decides when registration onto the handler
  * registry happens.
  *
- * The module is complete at 10 (11 before Phase 91.1 Plan 21 moved `egsSync` to the native `legendary` slice, 14 before Phase 87 Plans 17 and 18 moved `isRuntimeInstalled` and
+ * The module is complete at 8 (10 before Phase 92.1 Plan 04 moved `getGogdlVersion` and `getGOGLinuxInstallersLangs` to the native `gog` slice, 11 before Phase 91.1 Plan 21 moved `egsSync` to the native `legendary` slice, 14 before Phase 87 Plans 17 and 18 moved `isRuntimeInstalled` and
  * `downloadRuntime` to the native `wine` slice, 12 before Plan 36 made `callTool` a scheduled resolver):
- * the four runner-CLI-version probes (plan 34.5-07), the two remaining "other" channels and two saves-sync channels
+ * the three remaining runner-CLI-version probes (plan 34.5-07) and two saves-sync channels
  * (plan 34.5-12), plus the three late-discovered channels `getAchievements`,
  * `getDefaultSavePath` and `getPlaytimeFromRunner` (Phase 34.6 Plan 10, D-14).
  */
@@ -160,13 +160,8 @@ export function registerRunnerMiscFlows(
   // Phase 91.1 (91.1-21, D-22): `egsSync` is a native `legendary` channel (the Rust `legendary_egl_sync`, `legendary egl-sync` run
   // through the crate's runner); this module registers no handle for it (one owner, D-12).
 
-  deps.ipc.handle(
-    'getGOGLinuxInstallersLangs',
-    async (_event: unknown, ...args: unknown[]) =>
-      deps.managers.library['gog'].getLinuxInstallersLanguages(
-        args[0] as string
-      )
-  )
+  // Phase 92.1 (92.1-04, D-21): `getGOGLinuxInstallersLangs` is a native `gog` channel (the Rust `gog_linux_installer_languages`); this
+  // module registers no handle for it (one owner, D-12).
 
   // ── Saves-sync channels (main.ts:1255,1263) ────────────────────────────────
   // Plan 34.5-12 Task 2.

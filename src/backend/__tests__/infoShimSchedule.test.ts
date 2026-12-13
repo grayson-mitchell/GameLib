@@ -182,20 +182,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
     callers: ANTICHEAT_CALLERS,
     deletedBy: 88
   },
-  // 86-18, GOG discounts: a RESOLVER (D-24), not a shim. The catalog fetch is Rust; the one input
-  // Rust cannot gather is the GOG access token, which needs the `gogdl` child process, so the
-  // resolver reads it (`const token`, only when a flag asks for the account filters) and makes the
-  // one call. `getGogDiscounts` stays TS-registered for that reason, and phase 92.1 ports GOG's
-  // `gogdl` auth (moved 92 -> 92.1), after which Rust reads the token itself and the registration goes native.
-  {
-    name: 'getGogDiscounts',
-    file: 'src/backend/info/discounts.ts',
-    shape: 'resolver',
-    inputs: ['token'],
-    channel: 'RUST_INFO_GOG_DISCOUNTS',
-    callers: ['src/backend/sidecar/enrichmentFlowRegistration.ts'],
-    deletedBy: 92.1
-  },
   // 86-19, the CrossOver rating map: a RESOLVER (D-24), not a shim. The index fetch, its bounds, the
   // cache, the back-off and the lookups are Rust; the one input Rust cannot gather is the library's game
   // list, which lives in every library manager's memory, so the resolver reads it (`const games`) and
