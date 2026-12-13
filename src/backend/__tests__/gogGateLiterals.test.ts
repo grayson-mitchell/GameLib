@@ -104,13 +104,14 @@ function parseRows(markdown: string): LiteralRow[] {
     if (cells.length !== 6) {
       throw new Error(`a Required-literals row is not six cells: ${line}`)
     }
-    const spans = [...cells[0].matchAll(/`([^`]+)`/g)].map((m) => m[1])
-    return { owner: cells[3], spans }
+    const [literalCell = '', , , owner = ''] = cells
+    const spans = [...literalCell.matchAll(/`([^`]+)`/g)].map((m) => m[1] ?? '')
+    return { owner, spans }
   })
 }
 
 /** The text of a span before its first placeholder. */
-const fixedText = (span: string): string => span.split('<')[0]
+const fixedText = (span: string): string => span.split('<')[0] ?? ''
 
 /** The part of a Rust file the app ships: everything before the column-0 `#[cfg(test)]` module. */
 function production(code: string): string {
@@ -168,7 +169,7 @@ function noteConstants(code: string): Map<string, string> {
   for (const m of code.matchAll(
     /const\s+([A-Z0-9_]+_NOTE)\s*:\s*&str\s*=\s*"([^"]+)"/g
   )) {
-    out.set(m[1], m[2])
+    out.set(m[1] ?? '', m[2] ?? '')
   }
   return out
 }
