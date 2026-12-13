@@ -184,7 +184,7 @@ impl DrmStep {
 const DRM_CAUSE_MAX_UNITS: usize = 160;
 
 /// JavaScript's `\s` and `String.prototype.trim` whitespace: not Rust's (which holds U+0085 and not U+FEFF).
-fn is_js_space(c: char) -> bool {
+pub(crate) fn is_js_space(c: char) -> bool {
     matches!(
         c,
         '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'

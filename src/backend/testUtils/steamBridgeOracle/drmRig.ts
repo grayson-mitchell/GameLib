@@ -1,0 +1,195 @@
+/**
+ * The 97.1 rig for the bridge's clone core (Phase 97.1-04): a fake-HOME rig the real TypeScript clone modules
+ * (`runnerCrossover.ts`, `runnerVerify.ts`, `runnerEntitlements.ts`, `overlayRunnerClone.ts`) run over, with their one
+ * effect seam, the tool runner, scripted. It is the `headRig.ts` shape (97-01) for the DRM mode: nothing here spawns a
+ * process, reaches the network or reads the operator's real profile. 97.1-05 to 97.1-10 extend it with the fetch, unzip
+ * and wine-runner scripts the build, Valve client, component and stage steps need.
+ *
+ * What is scripted, and what is recorded (T-97.1-12):
+ * - `runTool` is the `RunTool` the clone modules take. Every call is `[tool, ...args]` handed to the profile's helper
+ *   seam, which records it in the step's `spawns` as `{ argv, timeoutMs, reply }` and answers the next reply the case
+ *   scripted, in order. A call nobody scripted rejects by name (`unscripted helper run: <argv>`) and `finish()` fails the
+ *   case: a tool the TypeScript runs that the recording does not name is a defect in the case, never a silent pass.
+ *   `finish()` also fails when a scripted reply was never taken.
+ * - The clone trees are real files inside the profile's fake HOME. `seedCloneTree` writes text files, then applies modes,
+ *   symlinks and mtimes (the three things `seed.files` cannot say), and returns the `seed` members the golden holds, so a
+ *   Rust replay rebuilds the identical tree from the golden alone. Every path is HOME-relative and refused when it escapes.
+ * - `manifestOf` is the tree snapshot a step may record as its `tree`: `fixtureTrees.bottlesManifest` over a directory
+ *   (files with size and sha1, directories, links with their target).
+ *
+ * `toolReply` builds the five shapes a tool answers: done, failed, timed out, aborted and refused.
+ */
+import { chmodSync, lstatSync, mkdirSync, symlinkSync, utimesSync } from 'fs'
+import { dirname, isAbsolute, join, relative, sep } from 'path'
+import type { RunTool, RunToolResult, RunnerTool } from 'common/types/engine'
+import { seedFiles, type SteamBridgeOracleProfile } from './harness'
+import { bottlesManifest, type BottlesManifestEntry } from './fixtureTrees'
+
+/** What a scripted tool run answers. */
+export const toolReply = {
+  /** Exit 0 with `stdout`. */
+  ok: (stdout = ''): RunToolResult => ({
+    code: 0,
+    stdout,
+    stderr: '',
+    timedOut: false,
+    aborted: false
+  }),
+  /** A non-zero exit. */
+  failed: (code: number, stderr = '', stdout = ''): RunToolResult => ({
+    code,
+    stdout,
+    stderr,
+    timedOut: false,
+    aborted: false
+  }),
+  /** The run hit its timeout. */
+  timedOut: (): RunToolResult => ({
+    code: null,
+    stdout: '',
+    stderr: '',
+    timedOut: true,
+    aborted: false
+  }),
+  /** The run was cancelled. */
+  aborted: (): RunToolResult => ({
+    code: null,
+    stdout: '',
+    stderr: '',
+    timedOut: false,
+    aborted: true
+  })
+}
+
+/** The files and metadata of a clone tree, every path relative to the fake HOME. */
+export interface CloneTreeSeed {
+  /** Text files. */
+  files?: Record<string, string>
+  /** Empty directories. */
+  dirs?: string[]
+  /** A mode (decimal, `0o755` is 493) applied after the file is written. */
+  modes?: Record<string, number>
+  /** Symlinks: the link's path to its target text, as `symlink(target, path)` takes it. */
+  links?: Record<string, string>
+  /** Modification times, whole seconds since the epoch. */
+  mtimes?: Record<string, number>
+  /** Anything else the case's replay needs, recorded under `seed.config` as given. */
+  extra?: Record<string, unknown>
+}
+
+/** The `seed` members a golden holds for a clone tree. */
+export interface CloneSeedRecord {
+  files: Record<string, string>
+  config: Record<string, unknown>
+}
+
+/** The absolute path of `rel` under `home`, refusing anything that escapes it. */
+function under(home: string, rel: string): string {
+  const full = join(home, ...rel.split('/'))
+  const back = relative(home, full)
+  if (
+    rel.length === 0 ||
+    back.length === 0 ||
+    back.split(sep)[0] === '..' ||
+    isAbsolute(back)
+  ) {
+    throw new Error(`clone tree path ${JSON.stringify(rel)} escapes ${home}`)
+  }
+  return full
+}
+
+/**
+ * Builds the clone tree in the profile and returns what the golden's `seed` holds. The files go first (`seedFiles`),
+ * then directories, modes, links and mtimes; the profile's file baseline is refreshed last, so a step's
+ * `files.created` / `files.removed` count only what the step did.
+ */
+export function seedCloneTree(
+  profile: SteamBridgeOracleProfile,
+  tree: CloneTreeSeed
+): CloneSeedRecord {
+  const files = seedFiles(profile, tree.files ?? {})
+  for (const dir of tree.dirs ?? []) {
+    mkdirSync(under(profile.home, dir), { recursive: true })
+  }
+  for (const [rel, mode] of Object.entries(tree.modes ?? {})) {
+    chmodSync(under(profile.home, rel), mode)
+  }
+  for (const [rel, target] of Object.entries(tree.links ?? {})) {
+    const link = under(profile.home, rel)
+    mkdirSync(dirname(link), { recursive: true })
+    symlinkSync(target, link)
+  }
+  for (const [rel, seconds] of Object.entries(tree.mtimes ?? {})) {
+    utimesSync(under(profile.home, rel), seconds, seconds)
+  }
+  // The baseline listing is taken again now that links and directories exist.
+  seedFiles(profile, {})
+  const config: Record<string, unknown> = {}
+  if (tree.dirs?.length) config.dirs = tree.dirs
+  if (tree.modes) config.modes = tree.modes
+  if (tree.links) config.links = tree.links
+  if (tree.mtimes) config.mtimes = tree.mtimes
+  if (tree.extra) Object.assign(config, tree.extra)
+  return { files, config }
+}
+
+/** The scripted tool runner of one case. */
+export interface CloneRig {
+  /** The `RunTool` the clone modules take. Never touches a process. */
+  runTool: RunTool
+  /** Queues the reply of the next tool run (a result, or a function of the argv `[tool, ...args]`). */
+  script(reply: RunToolResult | ((argv: string[]) => RunToolResult)): void
+  /** Fails the case when a call was unscripted or a scripted reply was never taken. */
+  finish(): void
+  /** The tree snapshot a step may record as its `tree`. */
+  manifestOf(dir: string): BottlesManifestEntry[]
+  /** Whether `rel` (HOME-relative) exists, links not followed. */
+  exists(rel: string): boolean
+}
+
+/** The rig over `profile`. */
+export function createCloneRig(profile: SteamBridgeOracleProfile): CloneRig {
+  let scripted = 0
+  let taken = 0
+  const unscripted: string[] = []
+  const runTool: RunTool = async (tool: RunnerTool, args, opts) => {
+    const argv = [tool, ...args]
+    try {
+      const reply = (await profile.runHelper(
+        argv,
+        opts.timeoutMs
+      )) as RunToolResult
+      taken += 1
+      return reply
+    } catch (error) {
+      unscripted.push(argv.join(' '))
+      throw error
+    }
+  }
+  return {
+    runTool,
+    script: (reply) => {
+      scripted += 1
+      profile.scriptSpawn(reply)
+    },
+    finish: () => {
+      if (unscripted.length > 0) {
+        throw new Error(`unscripted tool run: ${unscripted.join(' | ')}`)
+      }
+      if (taken !== scripted) {
+        throw new Error(
+          `${scripted - taken} scripted tool repl${scripted - taken === 1 ? 'y was' : 'ies were'} never taken`
+        )
+      }
+    },
+    manifestOf: (dir) => bottlesManifest(dir),
+    exists: (rel) => {
+      try {
+        lstatSync(under(profile.home, rel))
+        return true
+      } catch {
+        return false
+      }
+    }
+  }
+}

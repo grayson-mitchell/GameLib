@@ -78,6 +78,10 @@ gamelib-engine = { path = "../gamelib-engine" }
 # followed and a FIFO there never blocks the open (97-05, D-11). Already locked at 0.2.186 (the shell uses it for
 # `O_NOFOLLOW` in `info_secrets.rs`); no new package enters the lock.
 libc = "0.2"
+# The clone core removes a stale or partial runner clone through gamelib-safety's guarded `remove_tree`, never a recursive
+# delete of its own (97.1-04, T-97.1-13), as gamelib-knownfix's overlay installer does. A path crate already in the tree
+# (gamelib-engine and gamelib-knownfix depend on it); no package enters the lock.
+gamelib-safety = { path = "../gamelib-safety" }
 
 [dev-dependencies]
 tempfile = "3"

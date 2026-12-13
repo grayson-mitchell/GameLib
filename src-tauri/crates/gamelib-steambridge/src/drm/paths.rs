@@ -33,7 +33,7 @@ pub struct DrmPaths {
 }
 
 /// `path.join` over an absolute POSIX base: the segments joined by `/`, then resolved lexically.
-fn join_normalised(base: &str, segments: &[&str]) -> String {
+pub(crate) fn join_normalised(base: &str, segments: &[&str]) -> String {
     let mut parts: Vec<&str> = Vec::new();
     for part in std::iter::once(base)
         .chain(segments.iter().copied())

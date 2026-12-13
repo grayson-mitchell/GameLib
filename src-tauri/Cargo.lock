@@ -2096,6 +2096,7 @@ dependencies = [
  "gamelib-knownfix",
  "gamelib-log",
  "gamelib-proc",
+ "gamelib-safety",
  "gamelib-scan",
  "gamelib-steamfiles",
  "gamelib-steaminstall",
