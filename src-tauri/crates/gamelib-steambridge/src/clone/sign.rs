@@ -155,7 +155,7 @@ pub fn entitlements_plist_text(keys: &[String]) -> String {
 }
 
 /// The first `max` UTF-16 units of `text`.
-fn slice_units(text: &str, max: usize) -> String {
+pub(crate) fn slice_units(text: &str, max: usize) -> String {
     let units: Vec<u16> = text.encode_utf16().take(max).collect();
     String::from_utf16_lossy(&units)
 }

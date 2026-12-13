@@ -55,6 +55,18 @@ pub trait RunToolPort: Send + Sync {
         timeout_ms: u64,
         cancel_id: Option<String>,
     ) -> BoxFuture<ToolRun>;
+
+    /// Cancels the run that was started with `cancel_id` (the long `cp` of a clone): the run ends as a [`ToolRun`] with
+    /// `aborted` set. A no-op for an id nothing is running under. The default does nothing, for a port that cannot cancel.
+    fn cancel(&self, _cancel_id: &str) {}
+}
+
+/// The id the engine's registry knows a logical cancel id by. The engine accepts 1 to 64 of `[A-Za-z0-9_-]`
+/// (`Cancels::is_valid_id`); the clone core names its runs `drm-runner-clone:<build>` and `overlay-runner-clone:<build>`,
+/// which the engine would refuse as written, so the two characters a build adds (`:` and `.`) read as `_`. Nothing else is
+/// rewritten: an id that is otherwise invalid is still refused by the engine.
+pub fn engine_cancel_id(logical: &str) -> String {
+    logical.replace([':', '.'], "_")
 }
 
 /// The production tool runner: `gamelib_engine::crossover::run_tool::run_tool` over the engine's context, so every child
@@ -80,6 +92,7 @@ impl RunToolPort for ProdRunTool {
     ) -> BoxFuture<ToolRun> {
         let ctx = Arc::clone(&self.ctx);
         let tool = tool.to_string();
+        let cancel_id = cancel_id.map(|id| engine_cancel_id(&id));
         Box::pin(async move {
             let result = run_tool(
                 &ctx,
@@ -108,11 +121,34 @@ impl RunToolPort for ProdRunTool {
             }
         })
     }
+
+    fn cancel(&self, cancel_id: &str) {
+        self.ctx.cancels.cancel(&engine_cancel_id(cancel_id));
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_logical_cancel_id_becomes_one_the_engine_accepts() {
+        use gamelib_engine::ctx::Cancels;
+        for logical in [
+            "drm-runner-clone:26.3.0.39832",
+            "overlay-runner-clone:26.3.0.39832",
+        ] {
+            let id = engine_cancel_id(logical);
+            assert!(Cancels::is_valid_id(&id), "{id}");
+        }
+        assert_eq!(
+            engine_cancel_id("drm-runner-clone:26.3.0.39832"),
+            "drm-runner-clone_26_3_0_39832"
+        );
+        // Nothing else is rewritten: an invalid id stays invalid and the engine still refuses it.
+        assert!(!Cancels::is_valid_id(&engine_cancel_id("not a valid id!")));
+        assert!(!Cancels::is_valid_id(&engine_cancel_id(&"x".repeat(100))));
+    }
 
     #[test]
     fn a_run_succeeds_only_on_a_clean_exit_zero() {

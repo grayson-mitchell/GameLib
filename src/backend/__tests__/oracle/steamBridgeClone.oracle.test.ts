@@ -31,6 +31,19 @@
  * - `drm_runner_settings`: `input` is `{ appId, kind, runner, global, crossoverWine }`, `result` is the bridge bottle
  *   settings reduced to the members the runner decides, or `{ status: 'refused' }` for a bad app id or runner.
  *
+ * - `ensure_runner` (97.1-05): one build of a runner for either policy, through `ensureRunnerClone` and
+ *   `ensureOverlayRunnerClone`, over a fake HOME and the scripted tools, whose `cp` does what `cp` does to the disk
+ *   (`cpReply`, the effect named on the recorded reply). `input` is `{ policy, appFolder, crossover, componentDir, patch,
+ *   suffixes }`: the installed CrossOver (DRM adds `cleanNtdllSha256`, the clean ntdll the clone is checked against, and
+ *   `patchedSha256`, the hash the stand-in patch is pinned to), the component directory (DRM only), what the stand-in ntdll
+ *   patch answers (a synthetic ntdll cannot earn the real row; `{ status: 'patched', text }` or `{ status: 'refused',
+ *   reason }`) and the names `mkdtemp` hands out for the partial directory, in order. `result` is `{ status: 'ok', ready,
+ *   markerMode, patchCall }` (`ready` is the ready shape the policy's front builds, with the pruned lists for the DRM policy
+ *   only; `markerMode` is the written marker's mode when the runner was built; `patchCall` is what the patch was handed) or
+ *   `{ status: 'error', step, cause }`. The step's `tree` is the manifest of what is under the fake HOME's `Applications`
+ *   and `Library`: the clone left exactly this and the installed CrossOver is as it was. The pruned lists are sorted (the
+ *   TypeScript's order is the directory's).
+ *
  * Where the TypeScript's answer carries a path or an engine's own error text (`ENOENT: ...`), the Rust answers a fixed word
  * and the case is a named delta in `golden_clone.rs` (T-28-04); no other difference is allowed.
  *
@@ -38,7 +51,7 @@
  * run recomputes and compares byte for byte.
  */
 import { createHash } from 'crypto'
-import { readFileSync, statSync } from 'fs'
+import { existsSync, promises as fsp, readFileSync, statSync } from 'fs'
 import { join } from 'path'
 import {
   CROSSOVER_BUILD_RE,
@@ -60,8 +73,10 @@ import {
   RUNNER_MARKER_FILE,
   readyFor,
   verifyRunnerClone,
+  type RunnerComponentInput,
   type RunnerReady
 } from 'backend/storeManagers/steam/bridge/drm/runnerVerify'
+import { createRunnerCloneFlights } from 'backend/storeManagers/steam/bridge/drm/runnerClone'
 import {
   DYLD_ENTITLEMENT,
   STOCK_LOADER_ENTITLEMENTS,
@@ -71,6 +86,7 @@ import {
   type RunnerEntitlementSigner
 } from 'backend/storeManagers/steam/bridge/drm/runnerEntitlements'
 import {
+  createOverlayRunnerCloneFlights,
   detectCrossoverForOverlay,
   verifyOverlayRunnerClone,
   type OverlayCrossover
@@ -98,7 +114,9 @@ import {
   type GoldenStep,
   type SteamBridgeOracleProfile
 } from 'backend/testUtils/steamBridgeOracle/harness'
+import { bottlesManifest } from 'backend/testUtils/steamBridgeOracle/fixtureTrees'
 import {
+  cpReply,
   createCloneRig,
   seedCloneTree,
   toolReply,
@@ -123,7 +141,7 @@ const MODE = steamBridgeGoldenMode()
  * The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The recorded count is the
  * floor.
  */
-const CLONE_FLOOR = 211
+const CLONE_FLOOR = 268
 
 const ID = (name: string): string => `${FAMILY}--${name}`
 
@@ -210,6 +228,7 @@ interface Ctx {
   removeInside(root: string, target: string): Promise<void>
   runnerInstallation(runner: DrmBridgeRunner, kind: BridgeRunnerKind): void
   runnerSettings(input: RunnerSettingsInput): void
+  ensure(opts: EnsureOpts): Promise<void>
 }
 
 interface CloneCase {
@@ -1529,6 +1548,631 @@ const runnerCases: CloneCase[] = [
 ]
 
 // ---------------------------------------------------------------------------------------------
+// The runner build (97.1-05): `ensureRunnerClone` and `ensureOverlayRunnerClone`
+// ---------------------------------------------------------------------------------------------
+
+/** What the stand-in ntdll patch answers. */
+type PatchAnswer =
+  | { status: 'patched'; text: string }
+  | { status: 'refused'; reason: string }
+
+interface EnsureOpts {
+  policy: 'drm' | 'overlay'
+  /** Used as written, for an app folder that is not an absolute path; the HOME-relative `APPF` otherwise. */
+  rawAppFolder?: string
+  build?: string
+  cleanNtdllSha256?: string
+  patch?: PatchAnswer
+  /** The names `mkdtemp` hands out for the partial directory, in order. */
+  suffixes?: string[]
+}
+
+type SeedTree = CloneTreeSeed
+
+const merge = (...seeds: SeedTree[]): SeedTree => ({
+  files: Object.assign({}, ...seeds.map((s) => s.files ?? {})),
+  modes: Object.assign({}, ...seeds.map((s) => s.modes ?? {})),
+  links: Object.assign({}, ...seeds.map((s) => s.links ?? {})),
+  mtimes: Object.assign({}, ...seeds.map((s) => s.mtimes ?? {})),
+  dirs: seeds.flatMap((s) => s.dirs ?? [])
+})
+
+/** The seed without the file at `path`. */
+const without = (seed: SeedTree, path: string): SeedTree => {
+  const files = { ...seed.files }
+  delete files[path]
+  return { ...seed, files }
+}
+
+const HOSTED = `${CX}/CrossOver-Hosted Application`
+
+/** The installed CrossOver (and, for the DRM policy, its ntdll and the component) a build clones from. */
+const installedSeed = (policy: 'drm' | 'overlay'): SeedTree => ({
+  files: {
+    [`${CX}/share/wine/wine.inf`]: 'inf',
+    [`${HOSTED}/wine`]: 'wine wrapper',
+    [`${HOSTED}/wineloader`]: 'wineloader bytes',
+    [`${HOSTED}/wineserver`]: 'wineserver bytes',
+    [`${CX}/lib/wine/x86_64-unix/wine`]: 'loader bytes',
+    ...(policy === 'drm'
+      ? {
+          [NTDLL_FILE]: CLEAN,
+          [`${COMPONENT}/lsteamclient.dll`]: 'lsteamclient dll bytes',
+          [`${COMPONENT}/lsteamclient.so`]: 'lsteamclient so bytes',
+          [`${COMPONENT}/detour-cx${BUILD}.bin`]: 'detour payload bytes'
+        }
+      : {})
+  },
+  modes: {
+    [`${HOSTED}/wine`]: 0o755,
+    [`${HOSTED}/wineloader`]: 0o755,
+    [`${HOSTED}/wineserver`]: 0o755,
+    [`${CX}/lib/wine/x86_64-unix/wine`]: 0o755
+  },
+  links: { [`${CX}/bin`]: 'CrossOver-Hosted Application' },
+  mtimes: { [`${CX}/share/wine/wine.inf`]: WINE_INF_SECONDS },
+  // GameLib's app folder exists before a build runs (the profile makes it), so a build that stops early leaves it.
+  dirs: [APPF]
+})
+
+const STOCK5 = [...STOCK_LOADER_ENTITLEMENTS]
+const SO_UNSIGNED = toolReply.failed(
+  1,
+  'lsteamclient.so: code object is not signed at all'
+)
+const NOT_IN_USE = toolReply.ok('')
+
+/** One loader re-sign: the dump, the sign, the dump. */
+const resignOk = (
+  keys: readonly string[] = STOCK5,
+  after: readonly string[] = SIX_KEYS
+): Reply[] => [dumpOk(keys), toolReply.ok(), dumpOk(after)]
+
+const scrubOk = (): Reply[] => [toolReply.ok(), toolReply.ok(), ...noAttrs()]
+
+/** Every tool run of a DRM clone, from its `cp` to the scrub. */
+const drmBuild = (cp: Reply = cpReply()): Reply[] => [
+  cp,
+  toolReply.ok(),
+  SO_UNSIGNED,
+  ...resignOk(),
+  ...resignOk(),
+  ...scrubOk()
+]
+
+/** Every tool run of an overlay clone, from its `cp` to the scrub. */
+const overlayBuild = (cp: Reply = cpReply()): Reply[] => [
+  cp,
+  ...resignOk(),
+  ...resignOk(),
+  ...scrubOk()
+]
+
+/** The verify of a fresh runner: the loader's dump, then `bin/wineloader`'s. */
+const bothDumps = (): Reply[] => [dumpOk(SIX_KEYS), dumpOk(SIX_KEYS)]
+
+/** A process listing that shows a process running from each of `dirs` (HOME-relative runner directories). */
+const listing = (c: Ctx, ...dirs: string[]): RunToolResult =>
+  toolReply.ok(
+    [
+      '/sbin/launchd',
+      ...dirs.map((d) => `${join(c.home, d)}/CrossOver/bin/wineserver`)
+    ].join('\n') + '\n'
+  )
+
+const ensureCase = (
+  name: string,
+  opts: EnsureOpts,
+  seed: SeedTree,
+  script: (c: Ctx) => Reply[]
+): CloneCase => ({
+  id: ID(name),
+  seed,
+  run: async (c) => {
+    for (const reply of script(c)) c.rig.script(reply)
+    await c.ensure(opts)
+  }
+})
+
+const DRM_OPTS: EnsureOpts = { policy: 'drm' }
+const OVERLAY_OPTS: EnsureOpts = { policy: 'overlay' }
+const DRM_SEED = installedSeed('drm')
+const OVERLAY_SEED = installedSeed('overlay')
+
+/** A stale runner, a running one, two stale partials and an unrelated name beside the current runner. */
+const staleTree = (runners: string): SeedTree => ({
+  files: {
+    [`${runners}/crossover-25.1.0.1/CrossOver/bin/wine`]: 'old wine',
+    [`${runners}/crossover-24.0.0.1/CrossOver/bin/wine`]: 'running wine',
+    [`${runners}/.crossover-25.1.0.1.partial-Old999/CrossOver/x`]: 'partial',
+    [`${runners}/.crossover-${BUILD}.partial-Left11/CrossOver/x`]: 'leftover',
+    [`${runners}/notes/readme.txt`]: 'not a runner'
+  }
+})
+
+/** A runner directory a verify refuses at once: a marker of another schema. */
+const brokenRunner = (runner: string, schema: unknown): SeedTree => ({
+  files: {
+    [`${runner}/gamelib-runner.json`]: JSON.stringify({ schema }, null, 2),
+    [`${runner}/CrossOver/share/wine/wine.inf`]: 'inf'
+  }
+})
+
+/** A runner that verifies, and the dumps its verify asks for. */
+const cachedDrm = (): { seed: SeedTree; dumps: Reply[] } => {
+  const w = drmWorld()
+  return { seed: seedOf(w), dumps: w.dumps }
+}
+const cachedOverlay = (): { seed: SeedTree; dumps: Reply[] } => {
+  const w = overlayWorld()
+  return { seed: seedOf(w), dumps: w.dumps }
+}
+const WORLD_DRM = cachedDrm()
+const WORLD_OVERLAY = cachedOverlay()
+
+const buildDrmCases: CloneCase[] = [
+  ensureCase('build-drm-fresh', DRM_OPTS, DRM_SEED, () => [
+    ...drmBuild(),
+    ...bothDumps()
+  ]),
+  ensureCase(
+    'build-drm-fresh-prunes-the-stale-and-keeps-the-running',
+    DRM_OPTS,
+    merge(DRM_SEED, staleTree(DRM_RUNNERS)),
+    (c) => [
+      ...drmBuild(),
+      ...bothDumps(),
+      listing(c, `${DRM_RUNNERS}/crossover-24.0.0.1`)
+    ]
+  ),
+  ensureCase(
+    'build-drm-fresh-keeps-everything-when-ps-fails',
+    DRM_OPTS,
+    merge(DRM_SEED, staleTree(DRM_RUNNERS)),
+    () => [...drmBuild(), ...bothDumps(), toolReply.failed(1, 'ps failed')]
+  ),
+  ensureCase(
+    'build-drm-cached',
+    DRM_OPTS,
+    WORLD_DRM.seed,
+    () => WORLD_DRM.dumps
+  ),
+  ensureCase(
+    'build-drm-cached-prunes-the-stale',
+    DRM_OPTS,
+    merge(WORLD_DRM.seed, staleTree(DRM_RUNNERS)),
+    (c) => [...WORLD_DRM.dumps, listing(c, `${DRM_RUNNERS}/crossover-24.0.0.1`)]
+  ),
+  ensureCase(
+    'build-drm-cached-prunes-nothing-when-ps-times-out',
+    DRM_OPTS,
+    merge(WORLD_DRM.seed, staleTree(DRM_RUNNERS)),
+    () => [...WORLD_DRM.dumps, toolReply.timedOut()]
+  ),
+  ensureCase(
+    'build-drm-refused-runner-is-removed-and-rebuilt',
+    DRM_OPTS,
+    merge(DRM_SEED, brokenRunner(DRM_RUNNER, 1)),
+    () => [NOT_IN_USE, ...drmBuild(), ...bothDumps()]
+  ),
+  ensureCase(
+    'build-drm-refused-runner-in-use-is-not-replaced',
+    DRM_OPTS,
+    merge(DRM_SEED, brokenRunner(DRM_RUNNER, 1)),
+    (c) => [listing(c, DRM_RUNNER)]
+  ),
+  ensureCase(
+    'build-drm-refused-runner-with-ps-failing-counts-as-in-use',
+    DRM_OPTS,
+    merge(DRM_SEED, brokenRunner(DRM_RUNNER, 'two')),
+    () => [toolReply.failed(1, 'ps failed')]
+  ),
+  ensureCase(
+    'build-drm-runner-directory-that-is-a-link-is-not-removed',
+    DRM_OPTS,
+    merge(DRM_SEED, {
+      files: { [`${DRM_RUNNERS}/elsewhere/CrossOver/x`]: 'elsewhere' },
+      links: { [DRM_RUNNER]: 'elsewhere' }
+    }),
+    () => [NOT_IN_USE]
+  ),
+  ensureCase(
+    'build-drm-cp-falls-back-to-a-plain-copy',
+    DRM_OPTS,
+    DRM_SEED,
+    () => [
+      cpReply('half-copy', toolReply.failed(1, 'clonefile failed')),
+      ...drmBuild(),
+      ...bothDumps()
+    ]
+  ),
+  ensureCase('build-drm-both-copies-fail', DRM_OPTS, DRM_SEED, () => [
+    toolReply.failed(1, 'clonefile failed'),
+    toolReply.failed(2, 'copy failed: no space left on device')
+  ]),
+  ensureCase(
+    'build-drm-the-first-copy-times-out-and-is-not-retried',
+    DRM_OPTS,
+    DRM_SEED,
+    () => [toolReply.timedOut()]
+  ),
+  ensureCase(
+    'build-drm-the-first-copy-is-cancelled-and-is-not-retried',
+    DRM_OPTS,
+    DRM_SEED,
+    () => [toolReply.aborted()]
+  ),
+  ensureCase(
+    'build-drm-the-fallback-copy-times-out',
+    DRM_OPTS,
+    DRM_SEED,
+    () => [toolReply.failed(1, 'clonefile failed'), toolReply.timedOut()]
+  ),
+  ensureCase(
+    'build-drm-the-copy-does-not-keep-the-mtime',
+    DRM_OPTS,
+    DRM_SEED,
+    () => [...drmBuild(cpReply('copy-fresh-mtime')), ...bothDumps()]
+  ),
+  ensureCase(
+    'build-drm-the-patch-is-refused',
+    {
+      ...DRM_OPTS,
+      patch: { status: 'refused', reason: 'stolen bytes differ' }
+    },
+    DRM_SEED,
+    () => [cpReply()]
+  ),
+  ensureCase(
+    'build-drm-the-patch-misses-the-pinned-hash',
+    { ...DRM_OPTS, patch: { status: 'patched', text: 'some other bytes' } },
+    DRM_SEED,
+    () => [cpReply()]
+  ),
+  ensureCase(
+    'build-drm-the-component-dll-is-a-link',
+    DRM_OPTS,
+    merge(without(DRM_SEED, `${COMPONENT}/lsteamclient.dll`), {
+      files: { [`${COMPONENT}/real.dll`]: 'lsteamclient dll bytes' },
+      links: { [`${COMPONENT}/lsteamclient.dll`]: 'real.dll' }
+    }),
+    () => [cpReply()]
+  ),
+  ensureCase(
+    'build-drm-the-detour-payload-is-too-large',
+    DRM_OPTS,
+    merge(DRM_SEED, {
+      files: { [`${COMPONENT}/detour-cx${BUILD}.bin`]: 'x'.repeat(5000) }
+    }),
+    () => [cpReply()]
+  ),
+  ensureCase(
+    'build-drm-lsteamclient-so-is-still-signed',
+    DRM_OPTS,
+    DRM_SEED,
+    () => [cpReply(), toolReply.ok(), toolReply.ok('Identifier=lsteamclient')]
+  ),
+  ensureCase(
+    'build-drm-removing-the-signature-fails',
+    DRM_OPTS,
+    DRM_SEED,
+    () => [cpReply(), toolReply.failed(1, 'codesign: boom')]
+  ),
+  ensureCase(
+    'build-drm-removing-the-signature-times-out',
+    DRM_OPTS,
+    DRM_SEED,
+    () => [cpReply(), toolReply.timedOut()]
+  ),
+  ensureCase(
+    'build-drm-an-unsigned-file-is-no-failure',
+    DRM_OPTS,
+    DRM_SEED,
+    () => [
+      cpReply(),
+      toolReply.failed(1, 'lsteamclient.so: code object is not signed at all'),
+      SO_UNSIGNED,
+      ...resignOk(),
+      ...resignOk(),
+      ...scrubOk(),
+      ...bothDumps()
+    ]
+  ),
+  ensureCase(
+    'build-drm-the-loader-dump-is-unreadable',
+    DRM_OPTS,
+    DRM_SEED,
+    () => [
+      cpReply(),
+      toolReply.ok(),
+      SO_UNSIGNED,
+      toolReply.failed(1, 'dump failed')
+    ]
+  ),
+  ensureCase(
+    'build-drm-the-loader-holds-an-unexpected-key',
+    DRM_OPTS,
+    DRM_SEED,
+    () => [cpReply(), toolReply.ok(), SO_UNSIGNED, dumpOk([...STOCK5, KEY_A])]
+  ),
+  ensureCase('build-drm-the-loader-re-sign-fails', DRM_OPTS, DRM_SEED, () => [
+    cpReply(),
+    toolReply.ok(),
+    SO_UNSIGNED,
+    dumpOk(STOCK5),
+    toolReply.failed(1, 'codesign: resign boom')
+  ]),
+  ensureCase(
+    'build-drm-the-wineloader-re-sign-fails-and-the-build-goes-on',
+    DRM_OPTS,
+    DRM_SEED,
+    () => [
+      cpReply(),
+      toolReply.ok(),
+      SO_UNSIGNED,
+      ...resignOk(),
+      dumpOk(STOCK5),
+      toolReply.failed(1, 'codesign: resign boom'),
+      ...scrubOk(),
+      dumpOk(SIX_KEYS)
+    ]
+  ),
+  ensureCase(
+    'build-drm-the-wineloader-dump-times-out-and-the-build-goes-on',
+    DRM_OPTS,
+    DRM_SEED,
+    () => [
+      cpReply(),
+      toolReply.ok(),
+      SO_UNSIGNED,
+      ...resignOk(),
+      toolReply.timedOut(),
+      ...scrubOk(),
+      dumpOk(SIX_KEYS)
+    ]
+  ),
+  ensureCase(
+    'build-drm-a-quarantine-attribute-remains',
+    DRM_OPTS,
+    DRM_SEED,
+    () => [
+      cpReply(),
+      toolReply.ok(),
+      SO_UNSIGNED,
+      ...resignOk(),
+      ...resignOk(),
+      toolReply.ok(),
+      toolReply.ok(),
+      toolReply.ok(''),
+      toolReply.ok('com.apple.quarantine\n')
+    ]
+  ),
+  ensureCase('build-drm-the-scrub-times-out', DRM_OPTS, DRM_SEED, () => [
+    cpReply(),
+    toolReply.ok(),
+    SO_UNSIGNED,
+    ...resignOk(),
+    ...resignOk(),
+    toolReply.timedOut()
+  ]),
+  ensureCase(
+    'build-drm-a-provenance-attribute-is-tolerated',
+    DRM_OPTS,
+    DRM_SEED,
+    () => [
+      cpReply(),
+      toolReply.ok(),
+      SO_UNSIGNED,
+      ...resignOk(),
+      ...resignOk(),
+      toolReply.ok(),
+      toolReply.ok(),
+      toolReply.ok(''),
+      toolReply.ok('com.apple.provenance\n'),
+      toolReply.ok(''),
+      toolReply.ok(''),
+      toolReply.ok(''),
+      ...bothDumps()
+    ]
+  ),
+  ensureCase(
+    'build-drm-the-fresh-runner-fails-verification',
+    DRM_OPTS,
+    DRM_SEED,
+    () => [...drmBuild(), dumpOk(STOCK5)]
+  ),
+  ensureCase(
+    'build-drm-the-bin-link-points-elsewhere',
+    DRM_OPTS,
+    merge(DRM_SEED, {
+      dirs: [`${CX}/Elsewhere`],
+      links: { [`${CX}/bin`]: 'Elsewhere' }
+    }),
+    () => [cpReply()]
+  ),
+  ensureCase(
+    'build-drm-a-program-is-not-executable',
+    DRM_OPTS,
+    merge(DRM_SEED, { modes: { [`${HOSTED}/wineserver`]: 0o644 } }),
+    () => [cpReply()]
+  ),
+  ensureCase(
+    'build-drm-the-cloned-ntdll-differs-from-the-installed-one',
+    { ...DRM_OPTS, cleanNtdllSha256: sha256('another ntdll') },
+    DRM_SEED,
+    () => [cpReply()]
+  ),
+  ensureCase(
+    'build-drm-an-app-folder-that-is-not-absolute',
+    { ...DRM_OPTS, rawAppFolder: 'relative/app folder' },
+    DRM_SEED,
+    () => []
+  ),
+  ensureCase(
+    'build-drm-a-build-that-is-not-a-version',
+    { ...DRM_OPTS, build: 'banana' },
+    DRM_SEED,
+    () => []
+  ),
+  ensureCase(
+    'build-drm-the-runners-root-is-a-link',
+    DRM_OPTS,
+    merge(DRM_SEED, {
+      dirs: [`${APPF}/steam-bridge/drm/elsewhere`],
+      links: { [DRM_RUNNERS]: 'elsewhere' }
+    }),
+    () => []
+  )
+]
+
+const buildOverlayCases: CloneCase[] = [
+  ensureCase('build-overlay-fresh', OVERLAY_OPTS, OVERLAY_SEED, () => [
+    ...overlayBuild(),
+    ...bothDumps()
+  ]),
+  ensureCase(
+    'build-overlay-fresh-prunes-the-stale-and-keeps-the-running',
+    OVERLAY_OPTS,
+    merge(OVERLAY_SEED, staleTree(OVERLAY_RUNNERS)),
+    (c) => [
+      ...overlayBuild(),
+      ...bothDumps(),
+      listing(c, `${OVERLAY_RUNNERS}/crossover-24.0.0.1`)
+    ]
+  ),
+  ensureCase(
+    'build-overlay-keeps-every-key-the-loader-holds',
+    OVERLAY_OPTS,
+    OVERLAY_SEED,
+    () => [
+      cpReply(),
+      ...resignOk([...STOCK5, KEY_A], [...SIX_KEYS, KEY_A]),
+      ...resignOk(),
+      ...scrubOk(),
+      ...bothDumps()
+    ]
+  ),
+  ensureCase(
+    'build-overlay-cached',
+    OVERLAY_OPTS,
+    WORLD_OVERLAY.seed,
+    () => WORLD_OVERLAY.dumps
+  ),
+  ensureCase(
+    'build-overlay-cached-prunes-the-stale',
+    OVERLAY_OPTS,
+    merge(WORLD_OVERLAY.seed, staleTree(OVERLAY_RUNNERS)),
+    (c) => [
+      ...WORLD_OVERLAY.dumps,
+      listing(c, `${OVERLAY_RUNNERS}/crossover-24.0.0.1`)
+    ]
+  ),
+  ensureCase(
+    'build-overlay-refused-runner-is-removed-and-rebuilt',
+    OVERLAY_OPTS,
+    merge(OVERLAY_SEED, brokenRunner(OVERLAY_RUNNER, 'overlay-0')),
+    () => [NOT_IN_USE, ...overlayBuild(), ...bothDumps()]
+  ),
+  ensureCase(
+    'build-overlay-refused-runner-in-use-is-not-replaced',
+    OVERLAY_OPTS,
+    merge(OVERLAY_SEED, brokenRunner(OVERLAY_RUNNER, 'overlay-0')),
+    (c) => [listing(c, OVERLAY_RUNNER)]
+  ),
+  ensureCase(
+    'build-overlay-cp-falls-back-to-a-plain-copy',
+    OVERLAY_OPTS,
+    OVERLAY_SEED,
+    () => [
+      cpReply('half-copy', toolReply.failed(1, 'clonefile failed')),
+      ...overlayBuild(),
+      ...bothDumps()
+    ]
+  ),
+  ensureCase(
+    'build-overlay-the-copy-times-out',
+    OVERLAY_OPTS,
+    OVERLAY_SEED,
+    () => [toolReply.timedOut()]
+  ),
+  ensureCase(
+    'build-overlay-both-copies-fail',
+    OVERLAY_OPTS,
+    OVERLAY_SEED,
+    () => [
+      toolReply.failed(1, 'clonefile failed'),
+      toolReply.failed(1, 'plain copy failed')
+    ]
+  ),
+  ensureCase(
+    'build-overlay-the-loader-dump-is-unreadable',
+    OVERLAY_OPTS,
+    OVERLAY_SEED,
+    () => [cpReply(), toolReply.failed(1, 'dump failed')]
+  ),
+  ensureCase(
+    'build-overlay-the-wineloader-re-sign-is-required',
+    OVERLAY_OPTS,
+    OVERLAY_SEED,
+    () => [
+      cpReply(),
+      ...resignOk(),
+      dumpOk(STOCK5),
+      toolReply.failed(1, 'codesign: resign boom')
+    ]
+  ),
+  ensureCase(
+    'build-overlay-a-quarantine-attribute-remains',
+    OVERLAY_OPTS,
+    OVERLAY_SEED,
+    () => [
+      cpReply(),
+      ...resignOk(),
+      ...resignOk(),
+      toolReply.ok(),
+      toolReply.ok(),
+      toolReply.ok('com.apple.quarantine\n')
+    ]
+  ),
+  ensureCase(
+    'build-overlay-the-fresh-runner-fails-verification',
+    OVERLAY_OPTS,
+    OVERLAY_SEED,
+    () => [...overlayBuild(), dumpOk(STOCK5)]
+  ),
+  ensureCase(
+    'build-overlay-the-bin-link-points-elsewhere',
+    OVERLAY_OPTS,
+    merge(OVERLAY_SEED, {
+      dirs: [`${CX}/Elsewhere`],
+      links: { [`${CX}/bin`]: 'Elsewhere' }
+    }),
+    () => [cpReply()]
+  ),
+  ensureCase(
+    'build-overlay-an-app-folder-that-is-not-absolute',
+    { ...OVERLAY_OPTS, rawAppFolder: 'relative/app folder' },
+    OVERLAY_SEED,
+    () => []
+  ),
+  ensureCase(
+    'build-overlay-a-build-that-is-not-a-version',
+    { ...OVERLAY_OPTS, build: 'banana' },
+    OVERLAY_SEED,
+    () => []
+  ),
+  ensureCase(
+    'build-overlay-the-runners-root-is-a-link',
+    OVERLAY_OPTS,
+    merge(OVERLAY_SEED, {
+      dirs: [`${APPF}/steam-bridge/overlay/elsewhere`],
+      links: { [OVERLAY_RUNNERS]: 'elsewhere' }
+    }),
+    () => []
+  )
+]
+
+// ---------------------------------------------------------------------------------------------
 // The case list
 // ---------------------------------------------------------------------------------------------
 
@@ -1541,7 +2185,9 @@ const CASES: CloneCase[] = [
   ...scrubCases,
   ...inUseCases,
   ...removeCases,
-  ...runnerCases
+  ...runnerCases,
+  ...buildDrmCases,
+  ...buildOverlayCases
 ]
 
 const CASE_IDS = CASES.map((c) => c.id)
@@ -1825,6 +2471,148 @@ async function runCase(
       const input = { root: at(root), target: at(target) }
       await removeInside(input.root, input.target)
       rec('remove_inside', input, null)
+    },
+    ensure: async (o) => {
+      const build = o.build ?? BUILD
+      const appFolder = o.rawAppFolder ?? at(APPF)
+      const names = [...(o.suffixes ?? ['AbC123'])]
+      // `mkdtemp` is the one random name in a build: pin it, so the argv of every tool run is the same on every recording.
+      const mkdtemp = jest.spyOn(fsp, 'mkdtemp').mockImplementation((async (
+        prefix: string
+      ) => {
+        const dir = `${prefix}${names.shift() ?? 'ZzZzZz'}`
+        await fsp.mkdir(dir, { mode: 0o700 })
+        return dir
+      }) as unknown as typeof fsp.mkdtemp)
+      const aborts = {
+        create: () => new AbortController(),
+        delete: () => undefined
+      } as never
+      const signer = createRunnerEntitlementSigner()
+      const patch: PatchAnswer = o.patch ?? { status: 'patched', text: PATCHED }
+      let patchCall: Record<string, string> | null = null
+      const input: Record<string, unknown> = {
+        policy: o.policy,
+        appFolder,
+        crossover: {
+          appPath: at(APP),
+          cxRoot: at(CX),
+          binDir: at(BIN),
+          crossoverBuild: build,
+          ...(o.policy === 'drm'
+            ? {
+                cleanNtdllSha256: o.cleanNtdllSha256 ?? sha256(CLEAN),
+                patchedSha256: sha256(PATCHED)
+              }
+            : {})
+        },
+        componentDir: o.policy === 'drm' ? at(COMPONENT) : null,
+        patch: o.policy === 'drm' ? patch : null,
+        suffixes: o.suffixes ?? ['AbC123']
+      }
+      let result: unknown
+      try {
+        if (o.policy === 'drm') {
+          const dir = at(COMPONENT)
+          const component: RunnerComponentInput = {
+            componentId: COMPONENT_ID,
+            files: {
+              lsteamclientDll: join(dir, 'lsteamclient.dll'),
+              lsteamclientSo: join(dir, 'lsteamclient.so'),
+              detourPayload: join(dir, `detour-cx${BUILD}.bin`)
+            }
+          }
+          const row: NtdllPatchRow = {
+            ...PINNED,
+            patchedSha256: sha256(PATCHED)
+          }
+          const crossover = {
+            appPath: at(APP),
+            cxRoot: at(CX),
+            binDir: at(BIN),
+            crossoverBuild: build,
+            cleanNtdllSha256: o.cleanNtdllSha256 ?? sha256(CLEAN),
+            row,
+            supportedBuilds: [BUILD]
+          } as CrossoverAllowed
+          const flights = createRunnerCloneFlights({ signer, aborts })
+          const got = await flights.ensureRunnerClone(
+            { appFolder, crossover, component },
+            {
+              runTool: rig.runTool,
+              applyPatch: (clean, payload, r) => {
+                patchCall = {
+                  cleanSha256: sha256(clean.toString('utf8')),
+                  payloadSha256: sha256(payload.toString('utf8')),
+                  rowPatchedSha256: r.patchedSha256
+                }
+                return patch.status === 'patched'
+                  ? { status: 'patched', bytes: Buffer.from(patch.text) }
+                  : { status: 'refused', reason: patch.reason }
+              }
+            }
+          )
+          result =
+            got.status === 'ok'
+              ? {
+                  status: 'ok',
+                  ready: {
+                    ...readyShape(got, {
+                      wineloaderResigned: got.wineloaderResigned,
+                      cloneMethod: got.cloneMethod,
+                      provenanceRemaining: got.provenanceRemaining,
+                      pruned: [...got.pruned].sort(),
+                      pruneSkipped: [...got.pruneSkipped].sort()
+                    })
+                  }
+                }
+              : { status: 'error', step: got.step, cause: got.cause }
+        } else {
+          const crossover: OverlayCrossover = {
+            appPath: at(APP),
+            cxRoot: at(CX),
+            binDir: at(BIN),
+            crossoverBuild: build
+          }
+          const flights = createOverlayRunnerCloneFlights({ signer, aborts })
+          const got = await flights.ensureOverlayRunnerClone(
+            { appFolder, crossover },
+            { runTool: rig.runTool }
+          )
+          result =
+            got.status === 'ok'
+              ? {
+                  status: 'ok',
+                  ready: {
+                    ...readyShape(got.runner as unknown as RunnerReady, {
+                      cloneMethod: got.runner.cloneMethod,
+                      provenanceRemaining: got.runner.provenanceRemaining
+                    })
+                  }
+                }
+              : { status: 'error', step: got.step, cause: got.cause }
+        }
+      } finally {
+        mkdtemp.mockRestore()
+      }
+      const ok = result as { status: string; ready?: { source?: string } }
+      const marker = join(
+        at(o.policy === 'drm' ? DRM_RUNNER : OVERLAY_RUNNER),
+        RUNNER_MARKER_FILE
+      )
+      const built = ok.status === 'ok' && ok.ready?.source === 'clone'
+      steps.push({
+        ...recordStep(p, 'ensure_runner', input, {
+          ...(result as Record<string, unknown>),
+          ...(built && existsSync(marker)
+            ? { markerMode: statSync(marker).mode & 0o777 }
+            : {}),
+          patchCall
+        }),
+        tree: bottlesManifest(p.home).filter((e) =>
+          /^(Applications|Library)(\/|$)/.test(e.path)
+        )
+      })
     },
     runnerInstallation: (runner, kind) => {
       rec(

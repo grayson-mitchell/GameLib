@@ -19,6 +19,9 @@
 //! - [`verify`] (97.1-04): the per-launch verify of a cached clone, for both markers.
 //! - [`sign`] (97.1-04): the entitlement dump, the loader signer and the xattr scrub.
 //! - [`runner_settings`] (97.1-04): the DRM runner's bottle settings.
+//! - [`build`] (97.1-05): [`build::ensure_runner`], the one build of a runner for either policy, with the `cp` fallback, its
+//!   failure arms, the stale-runner prune and a clean stop at quit.
+//! - [`flights`] (97.1-05): the single-flight map and the boot's signer.
 //!
 //! # The policy table (D-07: the difference, stated once)
 //!
@@ -39,11 +42,14 @@
 //! Everything else is shared: the five tools and their timeouts, the targeted xattr scrub, the clone by `cp -c -R` then
 //! `cp -R -p`, the prune that skips a clone in use, the re-hash on every use and the entitlement parse.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use tokio_util::sync::CancellationToken;
 
+pub mod build;
 pub mod detect;
+pub mod flights;
 pub mod fs;
 pub mod ntdll_patch;
 pub mod patch_table;
@@ -53,7 +59,11 @@ pub mod sign;
 pub mod verify;
 
 use crate::drm::paths::{build_drm_paths, join_normalised};
-use patch_table::find_ntdll_patch_row;
+use detect::CrossoverAllowed;
+use flights::RunnerFlights;
+use ntdll_patch::{apply_ntdll_patch, NtdllPatchResult};
+use patch_table::{find_ntdll_patch_row, NtdllPatchRow};
+use ports::RunToolPort;
 
 /// `CROSSOVER_BUILD_RE.test(text)`: whether `text` is shaped like a CrossOver `CFBundleVersion` (`26.3.0.39832`).
 pub fn is_crossover_build(text: &str) -> bool {
@@ -219,6 +229,70 @@ impl Policy {
             Policy::Overlay => "crossover-detect",
         }
     }
+}
+
+/// The ntdll patch a DRM build applies: `apply_ntdll_patch`'s shape, so a test can stand in for it over a synthetic image
+/// (`RunnerCloneDeps.applyPatch` of the TypeScript).
+pub type ApplyPatch<'a> = &'a (dyn Fn(&[u8], &[u8], &NtdllPatchRow<'_>) -> NtdllPatchResult + Sync);
+
+/// A fresh name for a partial directory (`mkdtemp`'s six random characters).
+pub type PartialSuffix<'a> = &'a (dyn Fn() -> String + Sync);
+
+/// Milliseconds since the epoch, for the marker's `createdAt`.
+pub type ClockMs<'a> = &'a (dyn Fn() -> u64 + Sync);
+
+/// What [`build::ensure_runner`] runs over: the tool port, the boot's flights, the quit token and the few seams the
+/// TypeScript took as `deps`.
+///
+/// The seams default to production behaviour ([`CloneCtx::new`]): the real ntdll patch, a random partial name, no
+/// progress callback. A test overrides the public fields.
+pub struct CloneCtx<'a> {
+    /// The five tools, through one port (T-97.1-12).
+    pub tools: &'a dyn RunToolPort,
+    /// The single-flight map and the signer, one per boot.
+    pub flights: &'a RunnerFlights,
+    /// Cancelled when GameLib quits: a running clone is cancelled through its cancel id and answers `Cancelled`.
+    pub token: &'a CancellationToken,
+    /// The marker's `createdAt` clock.
+    pub clock: ClockMs<'a>,
+    /// The DRM policy's patch step (`apply_ntdll_patch` unless a test stands in).
+    pub apply_patch: ApplyPatch<'a>,
+    /// The name of a new partial directory after `.crossover-<build>.partial-`.
+    pub partial_suffix: PartialSuffix<'a>,
+    /// Called once, when the clone's `cp` is about to start (`onCloneStart`: the progress context of a slow step).
+    pub on_clone_start: Option<&'a (dyn Fn() + Sync)>,
+}
+
+impl<'a> CloneCtx<'a> {
+    pub fn new(
+        tools: &'a dyn RunToolPort,
+        flights: &'a RunnerFlights,
+        token: &'a CancellationToken,
+        clock: ClockMs<'a>,
+    ) -> CloneCtx<'a> {
+        CloneCtx {
+            tools,
+            flights,
+            token,
+            clock,
+            apply_patch: &apply_ntdll_patch,
+            partial_suffix: &build::random_partial_suffix,
+            on_clone_start: None,
+        }
+    }
+}
+
+/// What one build of a runner is asked of: the installed CrossOver as the policy allowed it, where the DRM policy's
+/// component files are, and the runners root the clone lands in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunnerInput {
+    /// The installed CrossOver ([`Policy::allowed_build`] already said yes). The DRM policy needs its `ntdll` facts.
+    pub crossover: CrossoverAllowed,
+    /// `<components>/steamclient-layer-cx<build>`: holds `lsteamclient.dll`, `lsteamclient.so` and
+    /// `detour-cx<build>.bin`, and names the component by its own name. Required by the DRM policy, ignored by the overlay.
+    pub component_dir: Option<PathBuf>,
+    /// The policy's runners root (`<app>/steam-bridge/{drm,overlay}/runners`, [`Policy::runners_root`]).
+    pub runners_root: PathBuf,
 }
 
 /// The DRM runner's `gamelib-runner.json` (schema 2). Field names are the TypeScript's, in its order, so a marker either

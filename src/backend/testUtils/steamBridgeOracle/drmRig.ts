@@ -18,9 +18,23 @@
  *   (files with size and sha1, directories, links with their target).
  *
  * `toolReply` builds the five shapes a tool answers: done, failed, timed out, aborted and refused.
+ *
+ * `cpReply` (97.1-05) is the scripted `cp`: a reply that also does what the real `cp` does to the disk, so a build the
+ * clone core runs over the rig finds the clone it asked for. The effect is named on the reply (`effect`, recorded with it),
+ * so a Rust replay does the same from the golden alone.
  */
-import { chmodSync, lstatSync, mkdirSync, symlinkSync, utimesSync } from 'fs'
-import { dirname, isAbsolute, join, relative, sep } from 'path'
+import {
+  chmodSync,
+  cpSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  statSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync
+} from 'fs'
+import { basename, dirname, isAbsolute, join, relative, sep } from 'path'
 import type { RunTool, RunToolResult, RunnerTool } from 'common/types/engine'
 import { seedFiles, type SteamBridgeOracleProfile } from './harness'
 import { bottlesManifest, type BottlesManifestEntry } from './fixtureTrees'
@@ -60,6 +74,54 @@ export const toolReply = {
     aborted: true
   })
 }
+
+/**
+ * What a scripted `cp` does to the disk:
+ * - `copy`: copies the tree as `cp -c -R` (an APFS clone) or `cp -R -p` does, links and modes and modification times kept;
+ * - `copy-fresh-mtime`: the same, but every copied file gets a new modification time (a plain `cp -R`);
+ * - `half-copy`: the destination is made and holds one file, as a `cp` that ran out of room leaves it.
+ * Like the real `cp`, a destination that already exists as a directory receives the copy as a child named for the source.
+ */
+export type CpEffect = 'copy' | 'copy-fresh-mtime' | 'half-copy'
+
+/** The file a `half-copy` leaves in the destination. */
+export const HALF_COPY_FILE = 'half-copied'
+
+function applyCpEffect(effect: CpEffect, argv: string[]): void {
+  const src = argv[argv.length - 2]
+  const dest = argv[argv.length - 1]
+  if (src === undefined || dest === undefined) {
+    throw new Error(`cp without a source and a destination: ${argv.join(' ')}`)
+  }
+  if (effect === 'half-copy') {
+    mkdirSync(dest, { recursive: true })
+    writeFileSync(join(dest, HALF_COPY_FILE), 'x')
+    return
+  }
+  const target =
+    existsSync(dest) && statSync(dest).isDirectory()
+      ? join(dest, basename(src))
+      : dest
+  cpSync(src, target, {
+    recursive: true,
+    verbatimSymlinks: true,
+    preserveTimestamps: effect === 'copy'
+  })
+}
+
+/**
+ * A scripted `cp` reply: does `effect` to the disk when the tool runs (argv is `[tool, ...flags, src, dest]`), then answers
+ * `result` (exit 0 unless given) carrying the effect's name, which the golden records with the reply.
+ */
+export const cpReply =
+  (
+    effect: CpEffect = 'copy',
+    result: RunToolResult = toolReply.ok()
+  ): ((argv: string[]) => RunToolResult) =>
+  (argv) => {
+    applyCpEffect(effect, argv)
+    return { ...result, effect } as RunToolResult
+  }
 
 /** The files and metadata of a clone tree, every path relative to the fake HOME. */
 export interface CloneTreeSeed {
