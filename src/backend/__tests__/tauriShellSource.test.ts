@@ -996,8 +996,9 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // Phase 86 plan 18 -- GOG discounts, a pass-through arm into `gamelib-info`. PROVEN:
       // `golden_discounts.rs` replays every 86-06 TS golden (13 cases, the live ones by count, ids
       // and a SHA-256 of the products) against the crate's op, and `info_dispatch::tests` drives
-      // the arm's validation and the token's absence from logs. The one caller is the TS resolver
-      // `getGogDiscounts` (info/discounts.ts), whose request is proven by its own jest test.
+      // the arm's validation and the token's absence from logs. Phase 92.1 plan 04 deleted the TS resolver
+      // (info/discounts.ts), the arm's one caller: the native `getGogDiscounts` handler (`gog_native.rs`) calls the
+      // crate's op in-process, so the sidecar no longer reaches this arm. The arm stays until its contract entry goes.
       'info_gog_discounts',
 
       // Phase 86 plan 19 -- the CrossOver rating map, a pass-through arm into `gamelib-info`. PROVEN:

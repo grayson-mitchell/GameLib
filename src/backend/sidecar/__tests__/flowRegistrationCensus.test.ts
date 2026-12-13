@@ -108,7 +108,8 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // Phase 86 Plan 22 (D-17): invoke 7 -> 6 -- `getWikiGameInfo` is a native `info` channel.
   // Phase 88 Plan 08 (D-19): invoke 6 -> 4 -- `getKnownFixes` and `getGamelibFixStatus` are native
   // `knownfix` channels.
-  'enrichmentFlowRegistration.ts': { invoke: 4, send: 0 },
+  // Phase 92.1 Plan 04 (D-21): invoke 4 -> 3 -- `getGogDiscounts` is a native `gog` channel.
+  'enrichmentFlowRegistration.ts': { invoke: 3, send: 0 },
   // Phase 34.6 Plan 08 (2026-08-24): new module — the 8 EOS overlay channels ported
   // byte-equivalently from eos_overlay/ipc_handler.ts (all invoke-kind, D-09).
   // Phase 91.1 Plan 22 (D-22): `eosOverlayFlowRegistration.ts` (invoke 8) is deleted -- all eight EOS overlay channels are native
@@ -145,11 +146,13 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // Phase 87 Plan 18 (D-14): invoke 13 -> 12 -- `downloadRuntime` is a native `wine` channel too.
   // Phase 87 Plan 36 (D-23): invoke 12 -> 11 -- `callTool` is a scheduled resolver.
   // Phase 91.1 Plan 21 (D-22): invoke 11 -> 10 -- `egsSync` is a native `legendary` channel.
-  'runnerMiscFlowRegistration.ts': { invoke: 10, send: 0 },
+  // Phase 92.1 Plan 04 (D-21): invoke 10 -> 8 -- `getGogdlVersion` and `getGOGLinuxInstallersLangs` are native `gog` channels.
+  'runnerMiscFlowRegistration.ts': { invoke: 8, send: 0 },
   // Phase 84 Plan 05 / 84-05 (2026-11-21): invoke 11 -> 10 -- `getLogContent` is served by the Rust
   // native router (`nativeChannels.json`, slice `logger`); its registration is deleted here.
   // Phase 88.1 Plan 10 (D-19): invoke 10 -> 9 -- `getSystemInfo` is a native `info` channel.
-  'settingsFlowRegistration.ts': { invoke: 9, send: 1 },
+  // Phase 92.1 Plan 04 (D-21): invoke 9 -> 7 -- `getPrivateBranchPassword` and `setPrivateBranchPassword` are native `gog` channels.
+  'settingsFlowRegistration.ts': { invoke: 7, send: 1 },
   // Phase 72 Plan 09 (2026-11-08): send 17 -> 16 -- the renderer `removeFolder` channel deleted (D-09).
   // Quick 261115-tk8 (2026-11-15, 6254354b2): send 16 -> 11 -- the dead Heroic-era link channels
   // `openWeblate`, `openSupportPage`, `openDiscordLink`, `openGithubSponsorsPage` and

@@ -30,7 +30,7 @@ export interface MiscRuntime {
   /**
    * The sidecar -> Rust request leg of this boot (86-18). It rides here only because the enrichment
    * registration, which `sidecar/handlers.ts` feeds with this bundle, has no other member that holds
-   * it, and the GOG discounts resolver (`info/discounts.ts`) needs it. OWED: once `handlers.ts` can
+   * it, and `getCrossoverIndex` (`info/crossover.ts`) needs it. OWED: once `handlers.ts` can
    * pass `requestRustInvoke` to `registerEnrichmentFlows` directly, take it off this bundle.
    */
   requestRustInvoke: RustInvokeDeps['requestRustInvoke']

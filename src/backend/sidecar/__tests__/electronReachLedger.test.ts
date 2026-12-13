@@ -53,8 +53,8 @@
  *
  * **Phase 86 plan 18 (2026-11-23):** `discounts/fetchDiscounts.ts`, which the enrichment entry point
  * reached for the catalog request's `User-Agent`, is deleted: the fetch is Rust now. The resolver that
- * takes its place (`info/discounts.ts`) imports `GOGUser` and the typed Rust transport, neither of
- * which reaches `electron`. Measured by running this test after the deletion: the reach set is still
+ * took its place (`info/discounts.ts`, itself deleted in Phase 92.1 plan 04 when `getGogDiscounts` went native)
+ * imported `GOGUser` and the typed Rust transport, neither of which reached `electron`. Measured by running this test after the deletion: the reach set is still
  * empty, so no baseline entry moved and none was added; the anti-degradation test passes unchanged.
  */
 

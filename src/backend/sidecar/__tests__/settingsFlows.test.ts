@@ -657,92 +657,38 @@ describe('sidecar settings generic reads (Phase 31 Plan 01)', () => {
   })
 })
 
-describe('sidecar GOG private-branch password flows (Phase 34.4 Plan 03, REQ-34.4-06)', () => {
+describe('sidecar GOG private-branch password channels are native (Phase 92.1 Plan 04, D-21; was Phase 34.4 Plan 03, REQ-34.4-06)', () => {
   beforeEach(() => {
     steamLibrary.clear()
     mockAppSettings({ language: 'en', enableSteamNativeInstall: false })
-    mockedGogGetGame.mockReset().mockReturnValue({
-      getBranchPassword: jest.fn().mockReturnValue('stored-branch-password'),
-      setBranchPassword: jest.fn()
-    })
+    mockedGogGetGame.mockReset()
     mockedSteamGetGame.mockReset()
   })
 
-  // Must-have: getPrivateBranchPassword resolves the real (mocked) GOG
-  // branch password, not the unported marker.
-  it('getPrivateBranchPassword resolves ok:true with the GOG-routed branch password, not the unported marker', async () => {
+  // One owner (D-12): `getPrivateBranchPassword` and `setPrivateBranchPassword` are native `gog` channels, so the sidecar registers neither.
+  // A call that reached it is rejected as unported and never touches a library manager.
+  it('the sidecar registers neither channel: each is rejected as unported and reaches no library manager', async () => {
     const { input, frames } = boot()
     writeInvoke(input, 'gpbp-1', 'getPrivateBranchPassword', ['gog-app-1'])
-    await flush()
-
-    const response = frames.find((frame) => frame.id === 'gpbp-1') as
-      | { ok: boolean; result?: unknown; error?: string }
-      | undefined
-    expect(response?.ok).toBe(true)
-    expect(response?.error).toBeUndefined()
-    expect(response?.result).toBe('stored-branch-password')
-    expect(mockedGogGetGame).toHaveBeenCalledWith('gog-app-1')
-  })
-
-  // Must-have: setPrivateBranchPassword's two transport args are not
-  // transposed — getGame receives appName (arg 0), setBranchPassword
-  // receives password (arg 1). Only checking "it was called" would pass
-  // identically with the arguments swapped.
-  it('setPrivateBranchPassword (invoke, 2 args) reaches getGame(appName) and setBranchPassword(password) with the correct, non-transposed values', async () => {
-    const gogGameStub = {
-      getBranchPassword: jest.fn().mockReturnValue(''),
-      setBranchPassword: jest.fn()
-    }
-    mockedGogGetGame.mockReset().mockReturnValue(gogGameStub)
-
-    const { input, frames } = boot()
     writeInvoke(input, 'spbp-1', 'setPrivateBranchPassword', [
       'gog-app-2',
       'hunter2-branch-secret'
     ])
     await flush()
 
-    const response = frames.find((frame) => frame.id === 'spbp-1') as
-      | { ok: boolean; error?: string }
-      | undefined
-    expect(response?.ok).toBe(true)
-    expect(response?.error).toBeUndefined()
-    expect(mockedGogGetGame).toHaveBeenCalledWith('gog-app-2')
-    expect(gogGameStub.setBranchPassword).toHaveBeenCalledWith(
-      'hunter2-branch-secret'
-    )
-  })
-
-  // The point of this plan: both channels reach libraryManagerMap['gog'],
-  // NEVER libraryManagerMap['steam'] — the classification 34.4-RESEARCH.md
-  // corrected from CONTEXT.md's file-grouped domain table. This assertion is
-  // what would catch the Steam misattribution being reintroduced.
-  it('REQ-34.4-06: both channels reach libraryManagerMap.gog.getGame and NEVER libraryManagerMap.steam.getGame', async () => {
-    const { input, frames } = boot()
-    writeInvoke(input, 'gpbp-gog-not-steam', 'getPrivateBranchPassword', [
-      'gog-app-3'
-    ])
-    writeInvoke(input, 'spbp-gog-not-steam', 'setPrivateBranchPassword', [
-      'gog-app-3',
-      'another-secret'
-    ])
-    await flush()
-
-    const readResponse = frames.find(
-      (frame) => frame.id === 'gpbp-gog-not-steam'
-    ) as { ok: boolean } | undefined
-    const writeResponse = frames.find(
-      (frame) => frame.id === 'spbp-gog-not-steam'
-    ) as { ok: boolean } | undefined
-    expect(readResponse?.ok).toBe(true)
-    expect(writeResponse?.ok).toBe(true)
-
-    expect(mockedGogGetGame).toHaveBeenCalledWith('gog-app-3')
+    for (const id of ['gpbp-1', 'spbp-1']) {
+      const response = frames.find((frame) => frame.id === id) as
+        | { ok: boolean; error?: string }
+        | undefined
+      expect(response?.ok).toBe(false)
+      expect(response?.error).toContain(UNPORTED_CHANNEL_MARKER)
+    }
+    expect(mockedGogGetGame).not.toHaveBeenCalled()
     expect(mockedSteamGetGame).not.toHaveBeenCalled()
   })
 
-  // T-34.4-12 (information disclosure): the submitted password value must
-  // never appear in an emitted response frame or a stderr diagnostic line.
+  // T-34.4-12 (information disclosure): the submitted password value must never appear in an emitted response frame or a stderr
+  // diagnostic line, including the rejection a call that reached the sidecar gets.
   it('T-34.4-12: no emitted response frame or stderr diagnostic contains the submitted branch password', async () => {
     const stderrSpy = jest
       .spyOn(process.stderr, 'write')
