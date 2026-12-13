@@ -82,6 +82,19 @@ libc = "0.2"
 # delete of its own (97.1-04, T-97.1-13), as gamelib-knownfix's overlay installer does. A path crate already in the tree
 # (gamelib-engine and gamelib-knownfix depend on it); no package enters the lock.
 gamelib-safety = { path = "../gamelib-safety" }
+# The genuine Valve client fetch (97.1-06, D-09): one `reqwest` client with no redirects streams the manifest and the package
+# from Valve's own CDN, as gamelib-depot's `steam_api_pin` and gamelib-engine's `fetch` do. The same features gamelib-depot
+# and gamelib-engine declare (rustls, a caller-installed crypto provider, streaming), so it resolves to the one locked
+# reqwest 0.13.4 and no package enters the lock.
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "stream"] }
+# The Valve package is a zip read in process: `gamelib_depot::container::{zip_listing, unzip_entry_named}` list and extract
+# the three DLL names with no `unzip` spawn and no `zip` crate (97.1-06, Assumption A2). A path crate already in the tree
+# (gamelib-steaminstall depends on it); no package enters the lock.
+gamelib-depot = { path = "../gamelib-depot" }
+# The Valve manifest is validated by `gamelib_steamfiles::readers::parse_valve_manifest`, in process (no rustInvoke hop). It
+# was a dev-dependency (the helper-ready goldens read `loginusers.vdf` through it); a normal dependency covers both. A path
+# crate already in the tree; no package enters the lock.
+gamelib-steamfiles = { path = "../gamelib-steamfiles" }
 
 [dev-dependencies]
 tempfile = "3"
@@ -94,11 +107,6 @@ gamelib-log = { path = "../gamelib-log" }
 # dependency since 96.2-03, so it needs no line here. `test-util` is the paused clock `tests/golden_session_monitor.rs`
 # replays the session monitor on (96.2-03): a feature of tokio, no new package.
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "test-util"] }
-# `tests/golden_helper_ready.rs` answers the readiness machine's offline-mode port by running the real
-# `steamfiles_read_loginusers_offline_mode` reader over each case's seeded `loginusers.vdf` (96-12). A path crate
-# already in the tree (gamelib-steaminstall depends on it); no package enters the lock.
-gamelib-steamfiles = { path = "../gamelib-steamfiles" }
-
 [lints.clippy]
 dbg_macro = "deny"
 todo = "deny"

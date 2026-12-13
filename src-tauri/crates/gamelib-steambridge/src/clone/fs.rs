@@ -160,7 +160,7 @@ pub fn is_removable_name(name: &str) -> bool {
 }
 
 /// One recursive removal of `target` under `trust_root`, through gamelib-safety's guard. `true` when nothing is left.
-fn guarded_remove(trust_root: &str, target: &str) -> bool {
+pub(crate) fn guarded_remove(trust_root: &str, target: &str) -> bool {
     let request = Request {
         targets: vec![Target {
             id: "clone".to_string(),

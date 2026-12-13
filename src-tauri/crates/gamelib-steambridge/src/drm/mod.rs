@@ -15,7 +15,9 @@
 //! - [`paths`] (97.1-03): the on-disk layout under `<appFolder>/steam-bridge/drm/`;
 //! - [`registry`] (97.1-03): the four `HKCU` `reg add` lists, the `user.reg` staging check and the Phase 52 marker;
 //! - [`trace`] (97.1-02): the `[drm-trace]` line grammar, the `[bridge-drm]` launch anchor, the evidence the census reads
-//!   out of an app log, the trace-file writer (`prepare_drm_trace_file`) and the relog writer (`relog_drm_trace`).
+//!   out of an app log, the trace-file writer (`prepare_drm_trace_file`) and the relog writer (`relog_drm_trace`);
+//! - [`valve_client`] (97.1-06): the genuine Valve client fetch: the three-host allowlist, the manifest and its own `sha2`,
+//!   the in-process zip listing and extraction, the cache and the single flight.
 
 pub mod catalogue;
 pub mod env;
@@ -23,3 +25,4 @@ pub mod mode;
 pub mod paths;
 pub mod registry;
 pub mod trace;
+pub mod valve_client;

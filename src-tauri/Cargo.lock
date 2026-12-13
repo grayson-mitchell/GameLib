@@ -2091,6 +2091,7 @@ name = "gamelib-steambridge"
 version = "0.1.0"
 dependencies = [
  "gamelib-core",
+ "gamelib-depot",
  "gamelib-engine",
  "gamelib-i18n",
  "gamelib-knownfix",
@@ -2108,6 +2109,7 @@ dependencies = [
  "libc",
  "log",
  "regex",
+ "reqwest",
  "serde",
  "serde_json",
  "sha1 0.11.0",

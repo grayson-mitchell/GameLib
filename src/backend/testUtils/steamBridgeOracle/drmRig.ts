@@ -22,6 +22,13 @@
  * `cpReply` (97.1-05) is the scripted `cp`: a reply that also does what the real `cp` does to the disk, so a build the
  * clone core runs over the rig finds the clone it asked for. The effect is named on the reply (`effect`, recorded with it),
  * so a Rust replay does the same from the golden alone.
+ *
+ * `createValveRig` (97.1-06) is the Valve client's network: the `fetchText` and `fetchToFile` seams of `valveClient.ts`,
+ * scripted. Every call is recorded in the step's `rust` list as `valve_net_get` / `valve_net_download` with the arguments
+ * `[url, maxBytes]` and the reply that was taken (or the `reject` word), in order. The destination of a download is never
+ * recorded: it sits in a random `.partial-` directory. A call nobody scripted rejects `unscripted`, and `finish()` fails the
+ * case when a scripted reply was never taken. The rig enforces the byte cap the way the production streamer does: a reply
+ * larger than `maxBytes` rejects `oversize` and writes nothing.
  */
 import {
   chmodSync,
@@ -29,6 +36,7 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
+  readFileSync,
   statSync,
   symlinkSync,
   utimesSync,
@@ -36,6 +44,10 @@ import {
 } from 'fs'
 import { basename, dirname, isAbsolute, join, relative, sep } from 'path'
 import type { RunTool, RunToolResult, RunnerTool } from 'common/types/engine'
+import type {
+  ValveFetchText,
+  ValveFetchToFile
+} from 'backend/storeManagers/steam/bridge/drm/valveClient'
 import { seedFiles, type SteamBridgeOracleProfile } from './harness'
 import { bottlesManifest, type BottlesManifestEntry } from './fixtureTrees'
 
@@ -251,6 +263,104 @@ export function createCloneRig(profile: SteamBridgeOracleProfile): CloneRig {
         return true
       } catch {
         return false
+      }
+    }
+  }
+}
+
+/** What one scripted Valve network call answers. */
+export type ValveNetReply =
+  /** A text body: `text` followed by `padBytes` spaces (the pad is recorded as a count, never as text). */
+  | { text: string; padBytes?: number }
+  /** A package: the bytes of the fixture file `fixture`, without its last `truncate` bytes. */
+  | { fixture: string; truncate?: number }
+  /** A failure: the fixed code word the production streamer would answer (`timeout`, `connect`, `status`, ...). */
+  | { reject: string }
+
+/** The Valve client's scripted network of one case. */
+export interface ValveRig {
+  /** The `fetchText` seam. */
+  fetchText: ValveFetchText
+  /** The `fetchToFile` seam. */
+  fetchToFile: ValveFetchToFile
+  /** Queues the answer of the next text call (`get`) or file call (`download`). */
+  script(kind: 'get' | 'download', reply: ValveNetReply): void
+  /** Fails the case when a call was unscripted or a scripted reply was never taken. */
+  finish(): void
+}
+
+/** The rig over `profile`, reading package fixtures from `fixturesDir`. */
+export function createValveRig(
+  profile: SteamBridgeOracleProfile,
+  fixturesDir: string
+): ValveRig {
+  const queues: Record<'get' | 'download', ValveNetReply[]> = {
+    get: [],
+    download: []
+  }
+  const unscripted: string[] = []
+  const take = (
+    kind: 'get' | 'download',
+    channel: string,
+    url: string,
+    maxBytes: number
+  ): { reply: ValveNetReply; entry: ReturnType<typeof profile.recordRust> } => {
+    const entry = profile.recordRust(channel, [url, maxBytes])
+    const reply = queues[kind].shift()
+    if (reply === undefined) {
+      entry.reject = 'unscripted'
+      unscripted.push(url)
+      throw new Error('unscripted')
+    }
+    return { reply, entry }
+  }
+  const refuse = (
+    entry: ReturnType<typeof profile.recordRust>,
+    reply: ValveNetReply,
+    word: string
+  ): never => {
+    entry.reply = reply
+    entry.reject = word
+    throw new Error(word)
+  }
+  return {
+    fetchText: async (url, { maxBytes }) => {
+      const { reply, entry } = take('get', 'valve_net_get', url, maxBytes)
+      if ('reject' in reply) return refuse(entry, reply, reply.reject)
+      if (!('text' in reply)) return refuse(entry, reply, 'unscripted')
+      const size = Buffer.byteLength(reply.text) + (reply.padBytes ?? 0)
+      if (size > maxBytes) return refuse(entry, reply, 'oversize')
+      entry.reply = reply
+      return reply.text + ' '.repeat(reply.padBytes ?? 0)
+    },
+    fetchToFile: async (url, destPath, { maxBytes }) => {
+      const { reply, entry } = take(
+        'download',
+        'valve_net_download',
+        url,
+        maxBytes
+      )
+      if ('reject' in reply) return refuse(entry, reply, reply.reject)
+      if (!('fixture' in reply)) return refuse(entry, reply, 'unscripted')
+      const whole = readFileSync(join(fixturesDir, reply.fixture))
+      const bytes = whole.subarray(0, whole.length - (reply.truncate ?? 0))
+      if (bytes.length > maxBytes) return refuse(entry, reply, 'oversize')
+      entry.reply = reply
+      writeFileSync(destPath, bytes, { flag: 'wx', mode: 0o600 })
+      return { bytes: bytes.length }
+    },
+    script: (kind, reply) => {
+      queues[kind].push(reply)
+    },
+    finish: () => {
+      if (unscripted.length > 0) {
+        throw new Error(`unscripted Valve call: ${unscripted.join(' | ')}`)
+      }
+      const left = queues.get.length + queues.download.length
+      if (left > 0) {
+        throw new Error(
+          `${left} scripted Valve repl${left === 1 ? 'y was' : 'ies were'} never taken`
+        )
       }
     }
   }
