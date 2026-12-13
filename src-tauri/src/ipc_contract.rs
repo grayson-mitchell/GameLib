@@ -297,6 +297,7 @@ pub(crate) enum RustInvokeChannel {
     LegendaryLogout,
     LegendaryProbe,
     LegendaryUpdate,
+    GogLibrarySnapshot,
     ShortcutsExist,
     ShortcutsAdd,
     ShortcutsRemove,
@@ -582,6 +583,7 @@ impl RustInvokeChannel {
         RustInvokeChannel::LegendaryLogout,
         RustInvokeChannel::LegendaryProbe,
         RustInvokeChannel::LegendaryUpdate,
+        RustInvokeChannel::GogLibrarySnapshot,
         RustInvokeChannel::ShortcutsExist,
         RustInvokeChannel::ShortcutsAdd,
         RustInvokeChannel::ShortcutsRemove,
@@ -867,6 +869,7 @@ impl RustInvokeChannel {
             "legendary_logout" => Some(RustInvokeChannel::LegendaryLogout),
             "legendary_probe" => Some(RustInvokeChannel::LegendaryProbe),
             "legendary_update" => Some(RustInvokeChannel::LegendaryUpdate),
+            "gog_library_snapshot" => Some(RustInvokeChannel::GogLibrarySnapshot),
             "shortcuts_exist" => Some(RustInvokeChannel::ShortcutsExist),
             "shortcuts_add" => Some(RustInvokeChannel::ShortcutsAdd),
             "shortcuts_remove" => Some(RustInvokeChannel::ShortcutsRemove),
@@ -1154,6 +1157,7 @@ impl RustInvokeChannel {
             RustInvokeChannel::LegendaryLogout => "legendary_logout",
             RustInvokeChannel::LegendaryProbe => "legendary_probe",
             RustInvokeChannel::LegendaryUpdate => "legendary_update",
+            RustInvokeChannel::GogLibrarySnapshot => "gog_library_snapshot",
             RustInvokeChannel::ShortcutsExist => "shortcuts_exist",
             RustInvokeChannel::ShortcutsAdd => "shortcuts_add",
             RustInvokeChannel::ShortcutsRemove => "shortcuts_remove",
@@ -6858,6 +6862,15 @@ impl LegendaryUpdateArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "legendary_update:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "legendary_update:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct GogLibrarySnapshotArgs;
+
+impl GogLibrarySnapshotArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
     }
 }
 

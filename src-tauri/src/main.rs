@@ -123,6 +123,7 @@ mod depot_dispatch;
 mod dialogs;
 mod engine_dispatch;
 mod engine_log;
+mod gog_dispatch;
 mod humble_action_transport;
 mod humble_dispatch;
 mod humble_login;
@@ -2002,6 +2003,9 @@ fn run_setup(
         // nothing and spawns nothing; 91.1-15 then starts one bounded boot task (library init, Mac arch sweep, the
         // `installed.json` watcher) and returns at once. A legendary channel before this answers not ready.
         legendary_dispatch::install(app.handle());
+        // Phase 92.1 (92.1-01, D-17): the GOG context, over the same launch context. Building it reads nothing and spawns
+        // nothing, and there is no boot task yet (92.1-08); a GOG channel before this answers not ready.
+        gog_dispatch::install(app.handle());
         // Phase 90 (90-14, SC2, D-10): the Steam services, over the store host and the known-fix context just built.
         // Two store opens and nothing else; a `steamsvc_*` channel before this answers not ready.
         if steamsvc_dispatch::install_steamsvc(
@@ -2529,6 +2533,7 @@ mod tests {
         "dialogs.rs",
         "engine_dispatch.rs",
         "engine_log.rs",
+        "gog_dispatch.rs",
         "humble_action_transport.rs",
         "humble_dispatch.rs",
         "humble_login.rs",
@@ -2611,6 +2616,7 @@ mod tests {
         include_str!("dialogs.rs"),
         include_str!("engine_dispatch.rs"),
         include_str!("engine_log.rs"),
+        include_str!("gog_dispatch.rs"),
         include_str!("humble_action_transport.rs"),
         include_str!("humble_dispatch.rs"),
         include_str!("humble_login.rs"),

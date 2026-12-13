@@ -2011,6 +2011,10 @@ export const RUST_LEGENDARY_IS_LOGGED_IN = 'legendary_is_logged_in' as const
  */
 export const RUST_LEGENDARY_LIBRARY_SNAPSHOT =
   'legendary_library_snapshot' as const
+/**
+ * Phase 92.1 (STO-02, 92.1-01, D-20, D-21): the boot pull of the GOG library mirror. `gog_library_snapshot` takes `[]` and answers `{ rev, games, installed, missingInstallFolders }`: the whole Rust library state at one `rev`, as the mirror's full frame carries it. A read of memory (no runner, no network), so the channel is bounded. Its caller is the 92.1 router's mirror pull (92.1-06); until then nothing calls it.
+ */
+export const RUST_GOG_LIBRARY_SNAPSHOT = 'gog_library_snapshot' as const
 export const RUST_ENGINE_STATE_RECORD_DECISION =
   'engine_state_record_decision' as const
 export const RUST_ENGINE_STATE_PUBLISH_OVERLAY_NOTICE =
@@ -2531,6 +2535,7 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_LEGENDARY_LOGOUT,
   RUST_LEGENDARY_PROBE,
   RUST_LEGENDARY_UPDATE,
+  RUST_GOG_LIBRARY_SNAPSHOT,
   RUST_SHORTCUTS_EXIST,
   RUST_SHORTCUTS_ADD,
   RUST_SHORTCUTS_REMOVE,

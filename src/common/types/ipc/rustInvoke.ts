@@ -237,6 +237,7 @@ import {
   RUST_LEGENDARY_LOGOUT,
   RUST_LEGENDARY_PROBE,
   RUST_LEGENDARY_UPDATE,
+  RUST_GOG_LIBRARY_SNAPSHOT,
   RUST_LAUNCH_SETUP_ENV_VARS,
   RUST_LAUNCH_SETUP_WINE_ENV_VARS,
   RUST_LAUNCH_SETUP_WRAPPER_ENV_VARS,
@@ -2100,7 +2101,11 @@ export const rustInvokeArgs = {
     z.enum(['all', 'gameinfo']).meta({ title: 'scope' })
   ]),
   // Phase 91.2 (STO-01, 91.2-10): no arguments; the shell appends the runner host.
-  [RUST_LEGENDARY_CLEANUP]: z.tuple([])
+  [RUST_LEGENDARY_CLEANUP]: z.tuple([]),
+  // Phase 92.1 (STO-02, 92.1-01, D-20, D-21): the Rust GOG library ops. The crate decodes every value strictly again (deny_unknown_fields,
+  // the plain-app-name rule) and answers the fixed `<op>:bad-args`; the shell appends the runner host to the ops that take one, and a
+  // left-out middle argument of `gog_install_info` is `null` on the wire.
+  [RUST_GOG_LIBRARY_SNAPSHOT]: empty
 } satisfies Record<RustInvokeChannel, z.ZodTuple>
 
 /** The positional args a `rustInvoke` call for channel `C` sends (input side of the schema). */

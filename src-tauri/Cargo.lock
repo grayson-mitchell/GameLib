@@ -2052,6 +2052,7 @@ dependencies = [
  "gamelib-core",
  "gamelib-depot",
  "gamelib-engine",
+ "gamelib-gog",
  "gamelib-humble",
  "gamelib-i18n",
  "gamelib-info",

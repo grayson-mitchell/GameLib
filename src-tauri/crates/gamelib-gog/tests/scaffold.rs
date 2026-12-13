@@ -148,19 +148,35 @@ fn slice_tables_are_sorted_unique_disjoint_and_prefixed() {
 }
 
 #[test]
-fn every_slice_ops_is_empty_in_92_and_host_ops_are_a_subset() {
-    // D-20: every 92 op is CLI-only. 92.1 moves an op to `ops` and relaxes this assertion in the same commit.
+fn every_slice_op_is_in_ops_or_cli_only_ops_once_and_host_ops_are_a_subset() {
+    // D-20, relaxed by 92.1 (92-03 owed line): an op that gains an app channel moves from `cli_only_ops` to `ops`, so `ops` is no
+    // longer empty. Each list is sorted (the first test), `ops` and `cli_only_ops` are disjoint, and a runner host op is in
+    // exactly one of the two.
     for slice in SLICES {
-        assert!(slice.ops.is_empty(), "{} has app-channel ops", slice.module);
-        for op in slice.runner_host_ops {
+        for op in slice.ops {
             assert!(
-                slice.ops.contains(op) || slice.cli_only_ops.contains(op),
-                "{op} is a runner host op of {} but not one of its ops",
+                !slice.cli_only_ops.contains(op),
+                "{op} is in both lists of {}",
+                slice.module
+            );
+        }
+        for op in slice.runner_host_ops {
+            let listed = slice
+                .ops
+                .iter()
+                .chain(slice.cli_only_ops)
+                .filter(|o| *o == op)
+                .count();
+            assert_eq!(
+                listed, 1,
+                "{op} is a runner host op of {} but is in {listed} of its op lists",
                 slice.module
             );
         }
     }
-    assert!(ops().is_empty());
+    // The merged tables hold every op once: `ops` and `cli_only_ops` are disjoint across the slices.
+    let (app, cli) = (ops(), cli_only_ops());
+    assert!(app.iter().all(|op| !cli.contains(op)));
 }
 
 #[test]

@@ -43,7 +43,7 @@ pub mod updates;
 
 pub const SLICE: OpSlice = OpSlice {
     module: "library",
-    ops: &[],
+    ops: &["gog_library_snapshot"],
     cli_only_ops: &[
         "gog_apply_mac_arch",
         "gog_branch_password_get",
@@ -57,7 +57,6 @@ pub const SLICE: OpSlice = OpSlice {
         "gog_install_info",
         "gog_is_native",
         "gog_launch_options",
-        "gog_library_snapshot",
         "gog_linux_installer_languages",
         "gog_list_updateable",
         "gog_product_api",

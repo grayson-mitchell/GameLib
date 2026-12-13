@@ -465,6 +465,9 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::LegendaryExtraInfo => {
             legendary_dispatch::rpc_legendary_op("legendary_extra_info", args)
         }
+        RustInvokeChannel::GogLibrarySnapshot => {
+            gog_dispatch::rpc_gog_op("gog_library_snapshot", args)
+        }
         RustInvokeChannel::LaunchRunnerKill => launch_dispatch::rpc_launch_runner_kill(args),
         RustInvokeChannel::LaunchRunnerAbort => launch_dispatch::rpc_launch_runner_abort(args),
         RustInvokeChannel::LaunchWineCommand => launch_dispatch::rpc_launch_wine_command(args),
