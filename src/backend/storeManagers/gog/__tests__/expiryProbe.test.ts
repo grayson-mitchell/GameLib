@@ -19,7 +19,6 @@ import {
   type TestSignInProbe
 } from 'backend/testUtils/testSignInProbe'
 import { applySignInVerdict } from 'backend/signInProbe/verdict'
-import { probeGogSession } from 'backend/signInProbe/runnerProbes'
 import type { FakeFlagStore } from 'backend/signInProbe/__tests__/fakeFlagStore'
 import { GOGUser, type GOGUserDeps, type GOGLoginSeamDeps } from '../user'
 import type { ClearCacheDeps } from 'backend/utils'
@@ -28,6 +27,21 @@ import type { SignInEpochs } from 'backend/signInProbe/sessionEpoch'
 import type { Stores } from 'backend/services/types'
 import { createTestGogRuntime } from 'backend/testUtils/testGogRuntime'
 import { createTestAppPaths } from 'backend/testUtils/testAppPaths'
+
+/**
+ * The TypeScript GOG probe, kept here: 92.1-12 moved the probe pass's GOG arm to Rust (`signInProbe/runnerProbes.ts`
+ * `probeGogSession` now asks `gog_probe_session`), so this suite carries its own copy of the body it exercises until 92.1-16
+ * deletes it with the TypeScript it drives.
+ */
+async function probeGogSession(
+  probeDeps: GOGUserDeps
+): Promise<'healthy' | 'expired' | 'unknown'> {
+  try {
+    return (await GOGUser.getCredentialsWithVerdict(probeDeps)).verdict
+  } catch {
+    return 'unknown'
+  }
+}
 
 const { configStore: gogConfigStore } = jest.requireMock<Stores['gog']>(
   'backend/storeManagers/gog/stores'

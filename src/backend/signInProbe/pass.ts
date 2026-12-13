@@ -44,7 +44,9 @@
  *   - runner child (`legendary status`, `gogdl auth`, `nile list-updates`):
  *     `callRunner` does not `unref()` it, so it is in-flight work and is
  *     bounded here: at the bound the pass calls
- *     `aborts.call(SIGN_IN_PROBE_ABORT_IDS[store])`.
+ *     `aborts.call(SIGN_IN_PROBE_ABORT_IDS[store])`. Epic's and GOG's run is
+ *     Rust's now (91.1-12, 92.1-12); the registry forwards the id it does not
+ *     hold to Rust, which ends the run under it.
  *   - `keyring_get` invoke (Steam): rides the sidecar RPC timer, which
  *     is already `unref()`'d; bounded by Rust's 45 s and the 60 s invoke
  *     ceiling, and the pass resolves `unknown` at the bound.
@@ -61,7 +63,6 @@
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import type { AbortRegistry } from 'backend/utils/aborthandler/aborthandler'
 import { legendaryIsLoggedIn } from 'backend/legendaryrust/auth'
-import { GOGUser } from 'backend/storeManagers/gog/user'
 import { NileUser } from 'backend/storeManagers/nile/user'
 import type { RequestRustInvoke } from 'backend/host'
 import {
@@ -79,6 +80,7 @@ import {
   probeNileSession,
   SIGN_IN_PROBE_ABORT_IDS
 } from './runnerProbes'
+import type { GogProbeAnswer } from './runnerProbes'
 import type { SignInEpochs } from './sessionEpoch'
 import { applySignInVerdict } from './verdict'
 import type {
@@ -119,6 +121,12 @@ export interface SignInProbeRegistration {
    * outcome and writes nothing itself: `applied: false`, or a moved epoch, is stale and records nothing.
    */
   probeVerdict?: () => Promise<RustVerdictAnswer>
+  /**
+   * Set for a store whose session counter is Rust's (GOG, 92.1-12). The pass uses it instead of `probe` and fences the
+   * verdict with the epoch it answers as well as its own counter: an older epoch than the newest seen is stale and writes
+   * nothing. An `undefined` epoch leaves the Rust fence out and keeps the pass's own.
+   */
+  probeEpoch?: () => Promise<GogProbeAnswer>
 }
 
 export interface SignInProbePassDeps {
@@ -126,7 +134,7 @@ export interface SignInProbePassDeps {
   /** The five store families the verdict reads and writes. */
   stores: SignInVerdictDeps['stores']
   /** The boot's shared epoch fence and outcome map (D-66.3-13). */
-  epochs: Pick<SignInEpochs, 'capture' | 'isCurrent'>
+  epochs: Pick<SignInEpochs, 'capture' | 'isCurrent' | 'observeExternal'>
   outcomes: Pick<SignInProbeOutcomes, 'record' | 'publish'>
   /** The boot-owned abort registry the bound aborts a probe's runner child through (66.4-13). */
   aborts: Pick<AbortRegistry, 'call'>
@@ -192,14 +200,6 @@ export function createSignInProbePassDeps(
   deps: SignInProbeDeps,
   collaborators: SignInProbePassCollaborators
 ): SignInProbePassDeps {
-  const gogUserDeps = {
-    appInfo: deps.appInfo,
-    onlineMonitor: deps.onlineMonitor,
-    stores: { gog: deps.stores.gog },
-    libraryManagers: { gog: deps.libraryManagers.gog },
-    gogRuntime: deps.gogRuntime,
-    paths: deps.paths
-  }
   return {
     stores: deps.stores,
     epochs: collaborators.epochs,
@@ -212,9 +212,13 @@ export function createSignInProbePassDeps(
         probe: () => probeLegendarySession(deps),
         abortId: SIGN_IN_PROBE_ABORT_IDS.legendary
       },
+      // 92.1-12 (D-22): Rust runs the `gogdl auth` and classifies it (`gog_probe_session`), bounded here by the abort id
+      // `gogdl-get-credentials`; the signed-in flag is the store read `GOGUser.isLoggedIn` made (the store stays to 92.2).
       gog: {
-        isLoggedIn: () => Boolean(GOGUser.isLoggedIn(gogUserDeps)),
-        probe: () => probeGogSession(gogUserDeps),
+        isLoggedIn: () =>
+          Boolean(deps.stores.gog.configStore.get_nodefault('isLoggedIn')),
+        probe: async () => (await probeGogSession(deps)).outcome,
+        probeEpoch: () => probeGogSession(deps),
         abortId: SIGN_IN_PROBE_ABORT_IDS.gog
       },
       nile: {
@@ -342,14 +346,24 @@ export async function runSignInProbePass(
 
       // A Rust-applied verdict (Humble) says whether it landed; the answer is read once the probe settles.
       let rustApplied: boolean | undefined
+      // The Rust epoch a GOG probe answered, read once it settles (92.1-12). A bound that fires first leaves it unset.
+      let rustEpoch: number | undefined
       const verdictProbe = registration.probeVerdict
-      const run = verdictProbe
-        ? async (): Promise<SignInProbeOutcome> => {
-            const answer = await verdictProbe()
-            rustApplied = answer.applied
-            return answer.outcome
-          }
-        : registration.probe
+      const epochProbe = registration.probeEpoch
+      let run = registration.probe
+      if (verdictProbe) {
+        run = async (): Promise<SignInProbeOutcome> => {
+          const answer = await verdictProbe()
+          rustApplied = answer.applied
+          return answer.outcome
+        }
+      } else if (epochProbe) {
+        run = async (): Promise<SignInProbeOutcome> => {
+          const answer = await epochProbe()
+          rustEpoch = answer.epoch
+          return answer.outcome
+        }
+      }
       const outcome = await boundedSignInProbe(run, () => {
         logInfo(`[signInProbe] ${store} bound reached`, LogPrefix.Backend)
         if (registration.abortId) {
@@ -370,6 +384,12 @@ export async function runSignInProbePass(
             rustApplied === false || !deps.epochs.isCurrent(store, epoch)
               ? 'stale'
               : 'unchanged'
+        } else if (
+          rustEpoch !== undefined &&
+          !deps.epochs.observeExternal(store, rustEpoch)
+        ) {
+          // The verdict belongs to a Rust session an answer the pass has already seen replaced: nothing is written.
+          result = 'stale'
         } else {
           result = applySignInVerdict(
             deps,

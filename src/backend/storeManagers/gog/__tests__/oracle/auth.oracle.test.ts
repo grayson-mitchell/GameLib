@@ -71,7 +71,6 @@ import { deriveGogPaths } from 'backend/storeManagers/gog/constants'
 import { createSignInEpochs } from 'backend/signInProbe/sessionEpoch'
 import { createSignInProbeOutcomes } from 'backend/signInProbe/outcomes'
 import { createIpcRegistry } from 'backend/sidecar/ipcRegistry'
-import { probeGogSession } from 'backend/signInProbe/runnerProbes'
 import {
   registerRunnerAuthFlows,
   type RunnerAuthFlowDeps
@@ -81,6 +80,22 @@ import type { RequestRustInvoke } from 'backend/host'
 import type { ManagerDeps } from 'backend/services/types'
 import type { SignInProbeOutcomeMap } from 'common/signInState'
 import type { GOGCredentials } from 'common/types/gog'
+
+/**
+ * The TypeScript GOG probe the goldens recorded, kept here: 92.1-12 moved the probe pass's GOG arm to Rust
+ * (`signInProbe/runnerProbes.ts` `probeGogSession` now asks `gog_probe_session`), so the recorder carries its own copy of the
+ * body it recorded until 92.1-16 deletes this file with the TypeScript it drives. `GOGUser` is imported lazily, as the probe did.
+ */
+async function probeGogSession(
+  deps: Parameters<typeof GOGUser.getCredentialsWithVerdict>[0]
+): Promise<'healthy' | 'expired' | 'unknown'> {
+  try {
+    const { GOGUser: user } = await import('backend/storeManagers/gog/user')
+    return (await user.getCredentialsWithVerdict(deps)).verdict
+  } catch {
+    return 'unknown'
+  }
+}
 
 const FAMILY = 'auth'
 /** The count of cases this file records; lowering the committed MANIFEST alone cannot weaken the guard. */

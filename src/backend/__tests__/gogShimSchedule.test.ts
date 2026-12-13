@@ -65,7 +65,8 @@ const AUTH_FILE = `${GOGRUST_DIR}/auth.ts`
 const PRESENCE_FILE = `${GOGRUST_DIR}/presenceShims.ts`
 // The non-router callers (each is pending until the 92.1 plan named in `PENDING_CALLERS` makes it real).
 const BOOTSTRAP_FILE = 'src/backend/sidecar/bootstrap.ts'
-const PROBE_PASS_FILE = 'src/backend/signInProbe/pass.ts'
+// 92.1-12: the sign-in probe pass's GOG arm calls `gogProbeSession` from here (the pass reaches it through `probeGogSession`).
+const PROBE_FILE = 'src/backend/signInProbe/runnerProbes.ts'
 const RUNNER_MISC_FILE = 'src/backend/sidecar/runnerMiscFlowRegistration.ts'
 const UTILS_FILE = 'src/backend/utils.ts'
 const DM_UTILS_FILE = 'src/backend/downloadmanager/utils.ts'
@@ -145,8 +146,6 @@ interface PendingCaller {
  * row's callers call it. Each entry names the plan that makes it real; the plan that does so deletes the entry.
  */
 export const PENDING_CALLERS: readonly PendingCaller[] = [
-  // 92.1-12: the sign-in probe pass's GOG arm calls `gogProbeSession`.
-  { caller: PROBE_PASS_FILE, plan: '92.1-12' },
   // 92.1-14: the default-save-path handler, the cache clears and the download manager's redist element reach their shims.
   { caller: RUNNER_MISC_FILE, plan: '92.1-14' },
   { caller: UTILS_FILE, plan: '92.1-14' },
@@ -332,7 +331,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     file: AUTH_FILE,
     shape: 'shim',
     channel: 'RUST_GOG_PROBE_SESSION',
-    callers: [PROBE_PASS_FILE],
+    callers: [PROBE_FILE],
     deletedBy: 92.2
   },
   // 92.1-10: the `disableGOGPresence` listener; settings stay TypeScript until 98.

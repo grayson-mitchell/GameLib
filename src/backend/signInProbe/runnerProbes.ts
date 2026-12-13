@@ -35,8 +35,10 @@
  * The library managers arrive by injection (66.1), so nothing here imports
  * `storeManagers`.
  *
- * GOG's probe lives below and delegates to `GOGUser.getCredentialsWithVerdict`:
- * that is the single `gogdl auth` spawn site, shared with Block E.
+ * 92.1-12 (D-22): the GOG probe is Rust's too (`gog_probe_session`, `gamelib-gog` `auth::probe`): Rust runs the one
+ * `gogdl auth` under the abort id `gogdl-get-credentials` and answers the verdict with the sign-in epoch captured before
+ * the run. `probeGogSession` only asks and narrows. The pass's bound-abort ends that run by its id (the abort registry
+ * forwards an id it does not hold to Rust).
  *
  * Sidecar exit contract: this module creates no timer, watcher or socket, so it
  * `unref()`s nothing. The child processes it starts are created by `callRunner`,
@@ -52,8 +54,8 @@
  */
 import type { SignInProbeOutcome } from 'common/signInState'
 import type { ManagerDeps } from 'backend/services/types'
-import type { GOGUserDeps } from '../storeManagers/gog/user'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
+import { gogProbeSession } from 'backend/gogrust/auth'
 import { legendaryProbe } from 'backend/legendaryrust/auth'
 import { classifyNileOutput, createBoundedOutputCapture } from './classify'
 
@@ -112,18 +114,42 @@ export async function probeNileSession(
   }
 }
 
+/** What the GOG probe concluded, and the Rust sign-in epoch the run began under (absent when Rust did not answer a usable one). */
+export interface GogProbeAnswer {
+  outcome: SignInProbeOutcome
+  epoch: number | undefined
+}
+
+const UNANSWERED: GogProbeAnswer = { outcome: 'unknown', epoch: undefined }
+
 /**
- * GOG: the verdict is decided inside `GOGUser.getCredentialsWithVerdict`, the
- * single `gogdl auth` spawn site shared with Block E (D-17). `GOGUser` is
- * imported lazily to stay out of the storeManagers import cycle.
+ * GOG: `gog_probe_session` answers `{ credentialsPresent, verdict, epoch }` (never the credentials). The verdict is narrowed to the
+ * three outcomes and the epoch to a whole non-negative number; anything else is `unknown` (an answer with no usable verdict) or an
+ * absent epoch (the pass then fences with its own counter alone). A rejected call (the shell not ready, a lost reply, the
+ * bound-abort) is `unknown`, never an error and never a write.
  */
 export async function probeGogSession(
-  deps: GOGUserDeps
-): Promise<SignInProbeOutcome> {
+  deps: RustInvokeDeps
+): Promise<GogProbeAnswer> {
   try {
-    const { GOGUser } = await import('../storeManagers/gog/user')
-    return (await GOGUser.getCredentialsWithVerdict(deps)).verdict
+    const answer = await gogProbeSession(deps)
+    if (typeof answer !== 'object' || answer === null) return UNANSWERED
+    const { verdict, epoch } = answer as Record<string, unknown>
+    if (
+      verdict !== 'healthy' &&
+      verdict !== 'expired' &&
+      verdict !== 'unknown'
+    ) {
+      return UNANSWERED
+    }
+    return {
+      outcome: verdict,
+      epoch:
+        typeof epoch === 'number' && Number.isInteger(epoch) && epoch >= 0
+          ? epoch
+          : undefined
+    }
   } catch {
-    return 'unknown'
+    return UNANSWERED
   }
 }

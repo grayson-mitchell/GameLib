@@ -9,8 +9,12 @@ import { readdirSync, readFileSync, statSync } from 'fs'
 import { join, relative, sep } from 'path'
 import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
 import { logDebug, logError, logInfo, logWarning } from 'backend/logger'
-import { RUST_LEGENDARY_PROBE } from 'common/types/sidecarTransport'
 import {
+  RUST_GOG_PROBE_SESSION,
+  RUST_LEGENDARY_PROBE
+} from 'common/types/sidecarTransport'
+import {
+  probeGogSession,
   probeLegendarySession,
   probeNileSession,
   SIGN_IN_PROBE_ABORT_IDS
@@ -75,6 +79,64 @@ describe('SIGN_IN_PROBE_ABORT_IDS', () => {
       legendary: 'signin-probe-legendary',
       nile: 'signin-probe-nile',
       gog: 'gogdl-get-credentials'
+    })
+  })
+})
+
+describe('probeGogSession (92.1-12: the `gogdl auth` run, its verdict and its sign-in epoch are Rust)', () => {
+  it('asks Rust once over gog_probe_session with no arguments', async () => {
+    mockRustInvoke.mockResolvedValue({ verdict: 'healthy', epoch: 2 })
+
+    await probeGogSession(legendaryDeps)
+
+    expect(mockRustInvoke).toHaveBeenCalledTimes(1)
+    expect(mockRustInvoke).toHaveBeenCalledWith(RUST_GOG_PROBE_SESSION, [])
+  })
+
+  it.each(['healthy', 'expired', 'unknown'] as const)(
+    'maps the %s verdict and carries the epoch Rust answered',
+    async (verdict) => {
+      mockRustInvoke.mockResolvedValue({
+        credentialsPresent: true,
+        verdict,
+        epoch: 7
+      })
+      await expect(probeGogSession(legendaryDeps)).resolves.toEqual({
+        outcome: verdict,
+        epoch: 7
+      })
+    }
+  )
+
+  it.each([
+    ['a verdict outside the three', { verdict: 'bogus', epoch: 1 }],
+    ['no verdict', { epoch: 1 }],
+    ['a string', 'healthy'],
+    ['null', null]
+  ])('answers unknown, with no epoch, for %s', async (_name, answer) => {
+    mockRustInvoke.mockResolvedValue(answer)
+    await expect(probeGogSession(legendaryDeps)).resolves.toEqual({
+      outcome: 'unknown',
+      epoch: undefined
+    })
+  })
+
+  it.each([['x'], [-1], [1.5], [Number.NaN], [undefined]])(
+    'drops an epoch that is not a whole non-negative number (%p) and keeps the verdict',
+    async (epoch) => {
+      mockRustInvoke.mockResolvedValue({ verdict: 'expired', epoch })
+      await expect(probeGogSession(legendaryDeps)).resolves.toEqual({
+        outcome: 'expired',
+        epoch: undefined
+      })
+    }
+  )
+
+  it('answers unknown, never an error, when the call rejects', async () => {
+    mockRustInvoke.mockRejectedValue(new Error('the shell is not ready'))
+    await expect(probeGogSession(legendaryDeps)).resolves.toEqual({
+      outcome: 'unknown',
+      epoch: undefined
     })
   })
 })
