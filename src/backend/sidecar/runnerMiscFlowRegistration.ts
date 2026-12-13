@@ -135,25 +135,23 @@ async function getDefaultSavePath(
   runner: Runner,
   alreadyDefinedGogSaves: GOGCloudSavesLocation[]
 ): Promise<unknown> {
-  switch (runner) {
-    case 'legendary': {
-      const path = await legendaryDefaultSavePath(deps, appName)
-      if (typeof path !== 'string') {
-        throw new Error('legendary_default_save_path:bad-reply')
-      }
-      return path
+  if (isStore(runner, 'legendary')) {
+    const path = await legendaryDefaultSavePath(deps, appName)
+    if (typeof path !== 'string') {
+      throw new Error('legendary_default_save_path:bad-reply')
     }
-    case 'gog':
-      return gogDefaultSavePaths(deps, [
-        {
-          appName,
-          alreadyDefined: alreadyDefinedGogSaves,
-          documents: await readDocumentsFolder(deps)
-        }
-      ])
-    default:
-      return ''
+    return path
   }
+  if (isStore(runner, 'gog')) {
+    return gogDefaultSavePaths(deps, [
+      {
+        appName,
+        alreadyDefined: alreadyDefinedGogSaves,
+        documents: await readDocumentsFolder(deps)
+      }
+    ])
+  }
+  return ''
 }
 
 /**
