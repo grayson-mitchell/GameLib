@@ -451,7 +451,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     channel: 'RUST_ENGINE_SELECTION_CLEAR',
     callers: BOTTLES_SHIM_IMPORTERS,
     // 96.4-05 (D-03, D-964-01): 96.4 -> 97. The importer pass finds bridge/bridgeLaunchNotices.ts and steam/engine/engineSync.ts (called only by the launch head), the launch head's engine step.
-    deletedBy: 97
+    // 97-11 (D-01, D-03): 97 -> 97.3. The importer pass finds bridge/bridgeLaunchNotices.ts and engine/engineSync.ts (which only bridgeLaunchNotices.ts, gameBridgeLaunchGate.ts and gameBridgeWineLaunch.ts import); 97-09 ported it to `EnginePorts::clear_selection`.
+    deletedBy: 97.3
   },
   // 87-52 (D-01, D-15): the launch shims. The launcher and the GOG and Amazon setup run the engine step of a non-Steam
   // launch in Rust through `launchEngineStep.ts` (which narrows the reply and writes its lines) while Phase 88 still builds
@@ -528,7 +529,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     channel: 'RUST_ENGINE_IS_CROSSOVER_MISSING',
     callers: DECISION_SHIM_IMPORTERS,
     // 96.4-05 (D-03, D-964-01): 96.4 -> 97. The importer pass finds bridge/bridgeLaunchNotices.ts and gameEngineDialogs.ts (called only by the launch head).
-    deletedBy: 97
+    // 97-11 (D-01, D-03): 97 -> 97.3. The importer pass finds bridge/bridgeLaunchNotices.ts and gameEngineDialogs.ts (which only bridgeLaunchNotices.ts and gameBridgeLaunch.ts import); 97-09 ported it to `EnginePorts::is_crossover_missing`.
+    deletedBy: 97.3
   },
   // 87-55 (D-04, D-15): where CrossOver's bin directory is. The bridge's call sites (`steam/engine/crossoverBinDir.ts`, which
   // folds a rejection into "not installed" as the TS locator did) and the app shell's App Management probe ask Rust; the
@@ -552,7 +554,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     channel: 'RUST_ENGINE_STATE_RECORD_DECISION',
     callers: STATE_SHIM_IMPORTERS,
     // 96.4-05 (D-03, D-964-01): 96.4 -> 97. The importer pass finds bridge/bridgeLaunchNotices.ts, the launch head, as its only caller.
-    deletedBy: 97
+    // 97-11 (D-01, D-03): 97 -> 97.3. The importer pass finds only bridge/bridgeLaunchNotices.ts; 97-09 ported it to `EnginePorts::record_decision`.
+    deletedBy: 97.3
   },
   {
     name: 'publishOverlayNotice',
@@ -704,7 +707,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     channel: 'RUST_WINE_WINETRICKS_INSTALL',
     callers: TOOLS_SHIM_IMPORTERS,
     // The Steam bridge still calls it (bridgeKnownFixes.ts:290), so it outlives 88.1's launcher.ts:1198 caller and goes with the bridge in 97 (88-02).
-    deletedBy: 97
+    // 97-11 (D-01, D-03): 97 -> 97.3. The importer pass finds enginewine/tools.ts (its own file) and bridgeKnownFixes.ts; 97-07 ported its caller to `KnownFixPorts::winetricks_install` behind `head::known_fixes::apply`.
+    deletedBy: 97.3
   },
   // 87-35 (D-23): the Winetricks family's resolvers, registered by the same `registerEngineWineResolvers`. The
   // TS-only input is the Wine environment a game's tools act on (`target`: the tool settings or the reason there are
@@ -825,7 +829,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     vectors: 'src/backend/enginewine/__tests__/twinVectors.test.ts',
     callers: ENGINE_TWIN_IMPORTERS,
     // 96.4-05 (D-03, D-964-01): 96.4 -> 97. The importer pass finds steam/engine/engineSync.ts, which only the launch head (bridgeLaunchNotices.ts, gameBridgeLaunchGate.ts, gameBridgeWineLaunch.ts) imports.
-    deletedBy: 97
+    // 97-11 (D-01, D-03): 97 -> 97.3. The importer pass finds only engine/engineSync.ts, which only bridgeLaunchNotices.ts, gameBridgeLaunchGate.ts and gameBridgeWineLaunch.ts import; 97-09 ported it to `EngineSelection::log_label`.
+    deletedBy: 97.3
   },
   {
     name: 'isWritableEngineOverride',
@@ -920,7 +925,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     vectors: 'src/backend/enginewine/__tests__/twinVectors.test.ts',
     callers: ENGINE_TWIN_IMPORTERS,
     // 96.4-05 (D-03, D-964-01): 96.4 -> 97. The importer pass finds bridge/bridgeLaunchNotices.ts, engine/offlineRefusal.ts and gameEngineDialogs.ts, all reached only from the launch head.
-    deletedBy: 97
+    // 97-11 (D-01, D-03): 97 -> 97.3. The importer pass finds bridge/bridgeLaunchNotices.ts and gameEngineDialogs.ts (and engine/offlineRefusal.ts, reached only from those two); 97-09 ported it to `EnginePorts::pin_facts`.
+    deletedBy: 97.3
   },
   {
     name: 'isPinnedEngineInstalled',
@@ -1004,6 +1010,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_KNOWNFIX_APPLY_REGISTRY',
     callers: KNOWN_FIX_SHIM_IMPORTERS,
+    // 97-11 (D-01, D-03): stays 97. Its deleter is 97.3: the importer pass finds bridgeKnownFixes.ts (the file's other importers call other rows); 97-07 ported its caller to `head::known_fixes::apply`, which runs `gamelib_knownfix::registry::apply_registry_fixes` in process.
+    // The date 97.3 is refused here (knownFixSurvivors admits 88.1, 92, 93 or 97 for a known-fix row); the gate is not widened, so the 97.3 census dates it.
     deletedBy: 97
   },
   {
@@ -1012,6 +1020,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_KNOWNFIX_RESOLVE_OVERLAY_ENV',
     callers: KNOWN_FIX_SHIM_IMPORTERS,
+    // 97-11 (D-01, D-03): stays 97. Its deleter is 97.3: the importer pass finds bridgeKnownFixes.ts (the file's other importers call other rows); 97-07 ported its caller to `KnownFixPorts::resolve_overlay_env`.
+    // The date 97.3 is refused here (knownFixSurvivors admits 88.1, 92, 93 or 97 for a known-fix row); the gate is not widened, so the 97.3 census dates it.
     deletedBy: 97
   },
   // 88-15 (D-03): the opt-in detected-fix report. The Steam library's detector hook (the CEG probe in
@@ -1024,6 +1034,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_KNOWNFIX_REPORT_DETECTED',
     callers: KNOWN_FIX_SHIM_IMPORTERS,
+    // 97-11 (D-01, D-03): stays 97. Its deleter is 97.3: the importer pass finds bridgeInstallState.ts, which only gameBridgeLaunch.ts, gameBridgeWineLaunch.ts and bridge/directLaunchBridge.ts import; 97-10 ported it to `HeadOps::report_ceg` over `gamelib_knownfix::report::report_detected_fix`.
+    // The date 97.3 is refused here (knownFixSurvivors admits 88.1, 92, 93 or 97 for a known-fix row); the gate is not widened, so the 97.3 census dates it.
     deletedBy: 97
   },
   // 88.1-07 (D-01, D-19): the launch builders the managers call. The managers' `launch()` awaits each member of the
@@ -1363,6 +1375,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'twin',
     vectors: 'src/backend/launchrust/__tests__/knownFixTwins.vectors.test.ts',
     callers: KNOWN_FIX_TWIN_IMPORTERS,
+    // 97-11 (D-01, D-03): stays 97. Its deleter is 97.3: the importer pass finds only knownFixTwins.ts itself, where logKnownFixEnv is its one caller; 97-07 ported it with its caller to the env line of `head::known_fixes::apply`.
+    // The date 97.3 is refused here (knownFixSurvivors admits 88.1, 92, 93 or 97 for a known-fix row); the gate is not widened, so the 97.3 census dates it.
     deletedBy: 97
   },
   {
@@ -1371,6 +1385,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'twin',
     vectors: 'src/backend/launchrust/__tests__/knownFixTwins.vectors.test.ts',
     callers: KNOWN_FIX_TWIN_IMPORTERS,
+    // 97-11 (D-01, D-03): stays 97. Its deleter is 97.3: the importer pass finds knownFixTwins.ts (its own file) and bridgeKnownFixes.ts; 97-07 ported it to the env line of `head::known_fixes::apply`.
+    // The date 97.3 is refused here (knownFixSurvivors admits 88.1, 92, 93 or 97 for a known-fix row); the gate is not widened, so the 97.3 census dates it.
     deletedBy: 97
   },
   {
@@ -1394,6 +1410,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'twin',
     vectors: 'src/backend/launchrust/__tests__/knownFixTwins.vectors.test.ts',
     callers: KNOWN_FIX_TWIN_IMPORTERS,
+    // 97-11 (D-01, D-03): stays 97. Its deleter is 97.3: the importer pass finds knownFixTwins.ts (its own file) and bridgeKnownFixes.ts; 97-07 ported it to `gamelib_knownfix::reader::read_known_fix_profile`, called in process by `head::known_fixes`.
+    // The date 97.3 is refused here (knownFixSurvivors admits 88.1, 92, 93 or 97 for a known-fix row); the gate is not widened, so the 97.3 census dates it.
     deletedBy: 97
   },
   {
@@ -1402,6 +1420,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'twin',
     vectors: 'src/backend/launchrust/__tests__/knownFixTwins.vectors.test.ts',
     callers: KNOWN_FIX_TWIN_IMPORTERS,
+    // 97-11 (D-01, D-03): stays 97. Its deleter is 97.3: the importer pass finds knownFixTwins.ts (its own file) and bridgeKnownFixes.ts; 97-07 ported it to the launch-override read of `head::known_fixes`.
+    // The date 97.3 is refused here (knownFixSurvivors admits 88.1, 92, 93 or 97 for a known-fix row); the gate is not widened, so the 97.3 census dates it.
     deletedBy: 97
   },
   {
@@ -1410,6 +1430,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'twin',
     vectors: 'src/backend/launchrust/__tests__/knownFixTwins.vectors.test.ts',
     callers: KNOWN_FIX_TWIN_IMPORTERS,
+    // 97-11 (D-01, D-03): stays 97. Its deleter is 97.3: the importer pass finds knownFixTwins.ts (its own file) and bridgeKnownFixes.ts; 97-07 ported it to `head::known_fixes::last_env`.
+    // The date 97.3 is refused here (knownFixSurvivors admits 88.1, 92, 93 or 97 for a known-fix row); the gate is not widened, so the 97.3 census dates it.
     deletedBy: 97
   },
   {

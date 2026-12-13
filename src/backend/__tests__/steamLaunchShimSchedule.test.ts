@@ -195,6 +195,9 @@ const HANDLE_USERS = [
   `${STEAM_DIR}/installFlight.ts`,
   `${STEAM_DIR}/moveNative.ts`,
   `${STEAM_DIR}/noticeSeq.ts`,
+  // 97-01 (named by 97-11): the head recorder rig builds the handle `launchBridgeGame` takes (type only). It records the head
+  // the 97.3 cutover deletes, so it goes with it.
+  'src/backend/testUtils/steamBridgeOracle/headRig.ts',
   // 90.2-24: the router class implements it.
   ROUTER
 ] as const
@@ -344,7 +347,9 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // 90.2-16: gameLaunch.ts's bottle-eligible branch moved into bridgeLaunchRoute.ts, which calls it now.
     usedBy: [`${BRIDGE_DIR}/bridgeLaunchRoute.ts`],
     // 96.4-04 (D-03, D-964-01): 96.4 -> 97. The importer pass finds bridgeLaunchRoute.ts, the launch head's route, which 97 ports.
-    deletedBy: 97
+    // 97-11 (D-14, 2026-12-13): 97 -> 93. The update gate stays a TS pre-step in the 98 router, run when steamlaunch_launch_route
+    // answers a bridge route and before steamlaunch_play; it needs the TS download queue (93) and Rust never calls TS (95 D-03).
+    deletedBy: 93
   },
   // H6 (90.2-16): the bridge launch notices and the TCP engine choice, moved unchanged out of gameLaunch.ts. Their callers
   // are the bridge launch and its wine launch (96) and games.ts (sendLaunchDone, until the router's stop replaces it).
@@ -731,7 +736,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     from: `${STEAM_DIR}/directLaunch/launchWithoutSteam.ts`,
     why: "the bridge launch without Steam over Rust's handed input: the verdict, the bridge launch with its args, and the fall back through steamlaunchPlay with the adopted flightId (verdict not applying, late Steam DRM); a one-shot never falls back (T-81-24)",
     usedBy: [`${BRIDGE_DIR}/bridgeLaunchRoute.ts`],
-    deletedBy: 97
+    // 97-11 (D-01, D-03): 97 -> 97.3. The importer pass finds bridge/bridgeLaunchRoute.ts, which the cutover deletes; 97-10 ported it to `head::run::run` with `HeadOptions::without_steam`.
+    deletedBy: 97.3
   },
   {
     shape: 'relocated',
@@ -752,7 +758,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     from: `${STEAM_DIR}/directLaunch/directLaunchVerdict.ts`,
     why: "getDirectLaunchVerdict's bridge arm over injected probes: the host and install gates, the v4 cache record in steam_direct_launch_verdict, else computeBridge",
     usedBy: [`${BRIDGE_DIR}/directLaunchBridge.ts`],
-    deletedBy: 97
+    // 97-11 (D-01, D-03): 97 -> 97.3. The importer pass finds bridge/directLaunchBridge.ts, which the cutover deletes; 97-06 ported it to `gamelib_steamlaunch::direct::bridge_direct_launch_verdict`.
+    deletedBy: 97.3
   },
   {
     shape: 'relocated',
@@ -843,7 +850,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${BRIDGE_DIR}/bridgeLaunchOp.ts`,
     why: "builds the steambridge_launch payload of every arm (bridge, no-helper, without-Steam, DRM, overlay) from the head's prepared parts, one pure function proven against the wire's strict tuple (D-06, Q1)",
     usedBy: [`${STEAM_DIR}/gameBridgeWineLaunch.ts`],
-    deletedBy: 97
+    // 97-11 (D-01, D-03): 97 -> 97.3. The importer pass finds bridge/bridgeLaunchOp.ts (its own file) and gameBridgeWineLaunch.ts; 97-10 ported it to `head::input::build_launch_input`.
+    deletedBy: 97.3
   },
   // 96.2-18 (Pitfall 8): the one awaited answer to "which phase is this app's launch in", covering both monitors (the TS
   // bottled-Steam one until 96.3, Rust's bridged session). New code; its callers are the engine facts of the 97 head, the
@@ -902,7 +910,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: "folds the game's own per-game env into the bridge bottle settings before the known fixes and the overlay merge; only the head calls it, and it is exported for its own test (bridgeUserGameEnv.test.ts)",
     usedBy: [],
     testSeam: true,
-    deletedBy: 97
+    // 97-11 (D-01, D-03): 97 -> 97.3. The importer pass finds only gameBridgeWineLaunch.ts, its own file; 97-07 ported it to `head::known_fixes::with_user_game_env`.
+    deletedBy: 97.3
   },
   // 90.2-25 (D-08): the install form's two bridge-and-bottle writes, moved unchanged out of installFormIpc.ts (its read,
   // isSteamBottleEligible, is Rust's since 90.2-22). 96.3-09 moved the first (the bottle engine write) to Rust, so its

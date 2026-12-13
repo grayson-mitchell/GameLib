@@ -485,16 +485,22 @@ const INTERIM_GLUE: readonly SurvivorRow[] = [
   {
     file: 'src/backend/knownFixLaunchReply.ts',
     name: 'settleKnownFixLaunchOverrides',
+    // 97-11 (D-01, D-03): stays 97. Its deleter is 97.3: the importer pass finds knownFixLaunchReply.ts (its own file), gog/games.ts and nile/games.ts (92.1 and 92.2 delete those first, so the last caller is the head); 97-07 ported the Steam bridge's read to `head::known_fixes::apply`, in process.
+    // The date 97.3 is refused here (buildersSurvivors admits 92 or 97 for an interim glue row, and launchSurvivors holds the glue row to the same phase as the schedule row); the gate is not widened, so the 97.3 census dates it.
     deletedBy: 97
   },
   {
     file: 'src/backend/knownFixLaunchReply.ts',
     name: 'settleKnownFixRegistry',
+    // 97-11 (D-01, D-03): stays 97. Its deleter is 97.3: the importer pass finds knownFixLaunchReply.ts (its own file) and bridgeKnownFixes.ts; 97-07 ported it to `head::known_fixes::apply`.
+    // The date 97.3 is refused here (buildersSurvivors admits 92 or 97 for an interim glue row, and launchSurvivors holds the glue row to the same phase as the schedule row); the gate is not widened, so the 97.3 census dates it.
     deletedBy: 97
   },
   {
     file: 'src/backend/knownFixLaunchReply.ts',
     name: 'settleKnownFixOverlayEnv',
+    // 97-11 (D-01, D-03): stays 97. Its deleter is 97.3: the importer pass finds knownFixLaunchReply.ts (its own file) and bridgeKnownFixes.ts; 97-07 ported it to `KnownFixPorts::resolve_overlay_env` behind `head::known_fixes::apply`.
+    // The date 97.3 is refused here (buildersSurvivors admits 92 or 97 for an interim glue row, and launchSurvivors holds the glue row to the same phase as the schedule row); the gate is not widened, so the 97.3 census dates it.
     deletedBy: 97
   }
 ]

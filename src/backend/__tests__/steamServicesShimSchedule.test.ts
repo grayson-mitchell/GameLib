@@ -237,7 +237,9 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // gateBridgeLaunchOnUpdate fronts launchBridgeGame, and 90.2-16 lifts that branch into bridge/bridgeLaunchRoute.ts
     // (96), the surviving caller. The native route never prompts (golden launch--native-update-pending-no-prompt).
     // 96.4-05 (D-03, D-964-01): 96.4 -> 97. The importer pass finds bridge/bridgeLaunchUpdateGate.ts, the launch head's update gate (imported by bridgeLaunchRoute.ts).
-    deletedBy: 97
+    // 97-11 (D-14, 2026-12-13): 97 -> 93. The update gate stays a TS pre-step in the 98 router, run when steamlaunch_launch_route
+    // answers a bridge route and before steamlaunch_play; it needs the TS download queue (93) and Rust never calls TS (95 D-03).
+    deletedBy: 93
   },
   {
     shape: 'shim',
@@ -249,7 +251,9 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // 90.2-14 (ruling 8, D-07): 90.2 -> 96, with steaminstallUpdatePromptPlan: the bridge launch branch
     // (bridge/bridgeLaunchRoute.ts after 90.2-16, 96) keeps the dialog and records its answer.
     // 96.4-05 (D-03, D-964-01): 96.4 -> 97. The importer pass finds bridge/bridgeLaunchUpdateGate.ts, the launch head's update gate (imported by bridgeLaunchRoute.ts).
-    deletedBy: 97
+    // 97-11 (D-14, 2026-12-13): 97 -> 93. The update gate stays a TS pre-step in the 98 router, run when steamlaunch_launch_route
+    // answers a bridge route and before steamlaunch_play; it needs the TS download queue (93) and Rust never calls TS (95 D-03).
+    deletedBy: 93
   },
 
   {
@@ -339,7 +343,9 @@ const SCHEDULE: readonly ScheduleRow[] = [
     usedBy: [`${STEAM_DIR}/bridge/bridgeLaunchUpdateGate.ts`],
     // 90.2-14 (ruling 8, D-07): 90.2 -> 96, with its shim: the bridge launch branch (bridge/bridgeLaunchRoute.ts, 96).
     // 96.4-05 (D-03, D-964-01): 96.4 -> 97. The importer pass finds bridge/bridgeLaunchUpdateGate.ts, the launch head's update gate.
-    deletedBy: 97
+    // 97-11 (D-14, 2026-12-13): 97 -> 93. The update gate stays a TS pre-step in the 98 router, run when steamlaunch_launch_route
+    // answers a bridge route and before steamlaunch_play; it needs the TS download queue (93) and Rust never calls TS (95 D-03).
+    deletedBy: 93
   },
   {
     shape: 'survivor',
@@ -349,7 +355,9 @@ const SCHEDULE: readonly ScheduleRow[] = [
     usedBy: [`${STEAM_DIR}/bridge/bridgeLaunchUpdateGate.ts`],
     // 90.2-14 (ruling 8, D-07): 90.2 -> 96, with its shim: the bridge launch branch (bridge/bridgeLaunchRoute.ts, 96).
     // 96.4-05 (D-03, D-964-01): 96.4 -> 97. The importer pass finds bridge/bridgeLaunchUpdateGate.ts, the launch head's update gate.
-    deletedBy: 97
+    // 97-11 (D-14, 2026-12-13): 97 -> 93. The update gate stays a TS pre-step in the 98 router, run when steamlaunch_launch_route
+    // answers a bridge route and before steamlaunch_play; it needs the TS download queue (93) and Rust never calls TS (95 D-03).
+    deletedBy: 93
   },
   {
     shape: 'survivor',
@@ -816,7 +824,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${SESSION_DIR}/bridgeShims.ts`,
     channel: 'RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE',
     why: "a bridge title's Windows launch executable, resolved in Rust (the offline stored target, anonymous PICS, an open session, then the stored target); bridge/directLaunchBridge.ts is its last caller until 97",
-    deletedBy: 97
+    // 97-11 (D-01, D-03): 97 -> 97.3. The importer pass finds bridge/directLaunchBridge.ts and gameBridgeLaunch.ts; 97-05 ported it to `launch_exe::resolve_launch_exe`, reached through `HeadOps::resolve_launch_exe` (97-10).
+    deletedBy: 97.3
   },
   {
     shape: 'survivor',
@@ -827,7 +836,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
       `${STEAM_DIR}/bridge/directLaunchBridge.ts`,
       `${STEAM_DIR}/gameBridgeLaunch.ts`
     ],
-    deletedBy: 97
+    // 97-11 (D-01, D-03): 97 -> 97.3. The importer pass finds bridge/directLaunchBridge.ts, gameBridgeLaunch.ts and its own shim file bridgeShims.ts (steambridgeResolveLaunchExe, dated 97.3 with it); 97-05 ported it to `launch_exe::resolve_launch_exe`, reached through `HeadOps::resolve_launch_exe` (97-10).
+    deletedBy: 97.3
   },
   // 95-13 (SC4): the launch-exe resolver left launchTarget.ts for Rust. The working-dir read below is all that file
   // holds, and its one caller is the bridge Wine launch that 96 moves into Rust.
@@ -838,7 +848,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: "the directory a bridge game's process starts in, read from the stored .bridge.launchTarget the Rust resolver recorded; gameBridgeWineLaunch.ts passes it to the Wine launch until 97 ports that branch",
     usedBy: [`${STEAM_DIR}/gameBridgeWineLaunch.ts`],
     // 96.4-05 (D-03, D-964-01): 96.4 -> 97. The importer pass finds gameBridgeWineLaunch.ts, the launch head.
-    deletedBy: 97
+    // 97-11 (D-01, D-03): 97 -> 97.3. The importer pass finds only gameBridgeWineLaunch.ts; 97-05 ported it to `launch_exe::resolve_launch_working_dir`, reached through `HeadOps::launch_working_dir` (97-10).
+    deletedBy: 97.3
   },
   // 95-10: shim placement, wired in 95-13 (SC4): its one caller is gameBridgeLaunch.ts (the bridge launch re-places the shim;
   // the install's placement is in-process Rust since 95.2-15 and the update's since 95.3), which is 96's, which moves the launch into Rust where the placement is an in-process call.
@@ -849,7 +860,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     channel: 'RUST_STEAMBRIDGE_PLACE_SHIM',
     why: "places GameLib's steam_api(64).dll shim next to a bridge game's exe (the guards, import scan, coverage verdict, withhold rules, copy and DRM stamp); gameBridgeLaunch.ts is its last caller until 97",
     // 96.4-05 (D-03, D-964-01): 96.4 -> 97. The importer pass finds gameBridgeLaunch.ts, the launch head.
-    deletedBy: 97
+    // 97-11 (D-01, D-03): 97 -> 97.3. The importer pass finds gameBridgeLaunch.ts; 97-10 ported its caller to `HeadOps::place_shim` behind `head::run::run`.
+    deletedBy: 97.3
   },
   {
     shape: 'survivor',
@@ -858,7 +870,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: "narrows steambridge_place_shim to a PlaceShimReply, or { status: 'error' } on any other shape; the launch placement caller reads it until 97 (the install's placement is in-process Rust since 95.2-15, the update's since 95.3)",
     usedBy: [`${STEAM_DIR}/gameBridgeLaunch.ts`],
     // 96.4-05 (D-03, D-964-01): 96.4 -> 97. The importer pass finds gameBridgeLaunch.ts, the launch head.
-    deletedBy: 97
+    // 97-11 (D-01, D-03): 97 -> 97.3. The importer pass finds gameBridgeLaunch.ts and its own shim file bridgeShims.ts (steambridgePlaceShim, dated 97.3 with it); 97-10 ported it to `head::run::narrow_place_reply`.
+    deletedBy: 97.3
   },
   // 95.2-11: the bridge install op's two shims and their narrowers. Their one caller is the TS install driver (wired in
   // 95.2-15), which 96 deletes with the rest of the bridge install path (D-02).
@@ -1000,7 +1013,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${SESSION_DIR}/bridgeShims.ts`,
     channel: 'RUST_STEAMBRIDGE_OTHER_SESSION',
     why: "one fresh other-session guard reading in Rust; the DRM-mode launch's check in gameBridgeLaunch.ts (otherSessionBlocksDrmLaunch) is its one caller until 97 ports the DRM-mode launch",
-    deletedBy: 97
+    // 97-11 (D-01, D-03): 97 -> 97.3. The importer pass finds gameBridgeLaunch.ts, whose only call is the DRM arm's guard `otherSessionBlocksDrmLaunch`; the Rust answer is `helper::ops::other_session_op` (96-17), which 97.1's DrmSeam calls in the guard's place; the TS caller goes with gameBridgeLaunch.ts.
+    deletedBy: 97.3
   },
   {
     shape: 'survivor',
@@ -1008,7 +1022,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${SESSION_DIR}/bridgeReplies.ts`,
     why: "narrows steambridge_other_session to playing, clear or unknown, failing closed to unknown bad-reply so an unreadable reading never blocks a launch; the DRM-mode launch's check reads it until 97",
     usedBy: [`${STEAM_DIR}/gameBridgeLaunch.ts`],
-    deletedBy: 97
+    // 97-11 (D-01, D-03): 97 -> 97.3. The importer pass finds gameBridgeLaunch.ts (the DRM arm's guard `otherSessionBlocksDrmLaunch`) and its own shim file bridgeShims.ts (steambridgeOtherSession, dated 97.3 with it); the Rust answer is `helper::ops::other_session_op` (96-17), which 97.1's DrmSeam calls in the guard's place.
+    deletedBy: 97.3
   },
   {
     shape: 'shim',
@@ -1698,8 +1713,9 @@ describe('steamServicesShimSchedule', () => {
       steaminstallDetectUpdates: 98,
       // 90.2-14 (ruling 8): the bridge launch branch keeps the dialog, so 90.2 -> 96.
       // 96.4-05 (D-964-01): 96 -> 97; the importer pass finds bridge/bridgeLaunchUpdateGate.ts, the launch head's update gate.
-      steaminstallUpdatePromptPlan: 97,
-      steaminstallUpdatePromptAnswer: 97,
+      // 97-11 (D-14, 2026-12-13): 97 -> 93, with the gate's rows (the TS download queue, 93, is its dependency).
+      steaminstallUpdatePromptPlan: 93,
+      steaminstallUpdatePromptAnswer: 93,
       // 90.2-14 (ruling 7): the router's repair and moveInstall reach gameMaintenance.ts until Phase 101.
       steaminstallValidate: 101,
       steaminstallHelperRequest: 101,
