@@ -68,21 +68,26 @@ pub(crate) fn epic_cookie_domain_matches(domain: &str) -> bool {
 /// must never be widened to any other storefront (Humble already has its own always-a-window
 /// path and needs no fallback here; Steam has no browser-cookie session to clear at all).
 ///
-/// PAIRED LIST -- keep this in lockstep with `GOG_COOKIE_HOSTS` (`gog/user.ts`) and
-/// `AMAZON_COOKIE_HOSTS` (`nile/user.ts`), which name this constant back. A domain added on one
-/// side and not the other is a silent half-fix, exactly the T-35-41 drift risk
-/// `EPIC_COOKIE_DOMAINS`'s own doc comment describes for Epic's list.
+/// Since 92.1-13 the GOG half is DEFINED ONCE, in `gamelib_gog::auth::GOG_COOKIE_HOSTS`, which the Rust sign-out's cookie
+/// step iterates (the `EPIC_COOKIE_DOMAINS` precedent), so the sweep and this guard cannot drift; edit it there. Amazon's half
+/// stays here until 92.2 gives it the same crate-owned list (`AMAZON_COOKIE_HOSTS`, `nile/user.ts`, names it back).
 #[cfg(target_os = "macos")]
-const STORE_LOGOUT_COOKIE_DOMAINS: &[&str] = &["gog.com", "amazon.com"];
+pub(crate) const GOG_LOGOUT_COOKIE_DOMAINS: &[&str] = &gamelib_gog::auth::GOG_COOKIE_HOSTS;
 
-/// True when `domain` is (or is a subdomain of) ANY apex in `STORE_LOGOUT_COOKIE_DOMAINS`.
+/// The Amazon half of the store-logout allow-list (see [`GOG_LOGOUT_COOKIE_DOMAINS`]): hand-maintained, paired with
+/// `AMAZON_COOKIE_HOSTS` (`nile/user.ts`) until 92.2.
+#[cfg(target_os = "macos")]
+const AMAZON_LOGOUT_COOKIE_DOMAINS: &[&str] = &["amazon.com"];
+
+/// True when `domain` is (or is a subdomain of) ANY apex in the store-logout allow-list: GOG's from the crate, then Amazon's.
 /// Delegates to `cookie_domain_matches`, exactly like `epic_cookie_domain_matches` above --
 /// see that function's own doc comment for why a hand-rolled suffix test here would be a SECOND
 /// comparator (the mistake Plan 22's Defect A already made once).
 #[cfg(target_os = "macos")]
 pub(crate) fn store_logout_cookie_domain_matches(domain: &str) -> bool {
-    STORE_LOGOUT_COOKIE_DOMAINS
+    GOG_LOGOUT_COOKIE_DOMAINS
         .iter()
+        .chain(AMAZON_LOGOUT_COOKIE_DOMAINS)
         .any(|store_domain| cookie_domain_matches(domain, Some(store_domain)))
 }
 
@@ -519,6 +524,53 @@ mod tests {
                  the REQ-34.4.1-06 harm, not a convenience"
             );
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_gog_half_of_the_store_logout_match_is_the_crates_one_list_and_amazons_is_unchanged() {
+        // 92.1-13: the GOG apexes are the very list the Rust sign-out's cookie step iterates, not a second copy that could drift
+        // (T-35-41, the `EPIC_COOKIE_DOMAINS` precedent). Amazon's half is still this file's own, unchanged.
+        assert_eq!(
+            GOG_LOGOUT_COOKIE_DOMAINS,
+            &gamelib_gog::auth::GOG_COOKIE_HOSTS
+        );
+        assert_eq!(AMAZON_LOGOUT_COOKIE_DOMAINS, &["amazon.com"]);
+        // Every GOG host the sign-out sweep passes, and a subdomain of it, reaches the clear path; a lookalike does not.
+        for host in gamelib_gog::auth::GOG_COOKIE_HOSTS {
+            assert!(store_logout_cookie_domain_matches(host), "{host}");
+            assert!(
+                store_logout_cookie_domain_matches(&format!("login.{host}")),
+                "{host}"
+            );
+            assert!(
+                !store_logout_cookie_domain_matches(&format!("not{host}")),
+                "a lookalike of {host} must not reach the clear path"
+            );
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_cookie_call_for_the_gog_no_window_label_takes_the_default_data_store_branch() {
+        // The sign-out sends this label with every cookie call. It names no window, so `app.get_webview_window(label)` is `None`
+        // (an app cannot be built in a unit test, so the lookup is argued from the label and pinned in the source), and both cookie
+        // arms of `humble_cookies.rs` then take the default-data-store branch for any GOG host: `existing_window.is_none()` and a
+        // domain the store-logout guard accepts.
+        let label = gamelib_gog::auth::logout::COOKIE_CLEAR_NO_WINDOW_LABEL;
+        assert_eq!(label, "gog-cookie-clear-no-window");
+        assert_ne!(label, crate::MAIN_WINDOW_LABEL);
+        for host in gamelib_gog::auth::GOG_COOKIE_HOSTS {
+            assert!(store_logout_cookie_domain_matches(host), "{host}");
+        }
+        // Both arms (clear and census) route this way, and the guard they share is the one this file defines.
+        let routing = include_str!("humble_cookies.rs");
+        let guard = "existing_window.is_none()\n        && (epic_cookie_domain_matches(domain) || store_logout_cookie_domain_matches(domain))";
+        assert_eq!(
+            routing.matches(guard).count(),
+            2,
+            "the clear arm and the census arm each take the default-data-store branch for a no-window GOG label"
+        );
     }
 
     #[cfg(target_os = "macos")]
