@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "97.1"
 current_phase_name: Steam bridge clone core and DRM mode in Rust
 status: executing
-stopped_at: Completed 97.1-10-PLAN.md
-last_updated: "2026-12-13T18:06:01.163Z"
+stopped_at: Completed 97.1-11-PLAN.md
+last_updated: "2026-12-13T18:53:08.536Z"
 last_activity: 2026-12-13
 last_activity_desc: Phase 97.1 execution started
-state_head: f8c1b54131d5101031a95464c4a740f32af1f01c
+state_head: 6dc10f8d5eda745b37b4c9a9830daea16f7ac6ea
 progress:
   total_phases: 41
   completed_phases: 30
   total_plans: 785
-  completed_plans: 748
+  completed_plans: 749
   percent: 73
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 97.1 (Steam bridge clone core and DRM mode in Rust) — EXECUTING
-Plan: 11 of 12
+Plan: 12 of 12
 Status: Ready to execute
 Last activity: 2026-12-13 — Phase 97.1 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 73%)
@@ -999,6 +999,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 97.1 P08 | 43 min | 3 tasks | 84 files |
 | Phase 97.1 P09 | 45 min | 3 tasks | 56 files |
 | Phase 97.1 P10 | 52 min | 3 tasks | 38 files |
+| Phase 97.1 P11 | 40min | 3 tasks | 17 files |
 
 ## Accumulated Context
 
@@ -2398,6 +2399,9 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 97.1]: 97.1-09: build one ProdDrmSteps (it owns the runner, component and Valve client flight tables) and one SetupFlights per process; 97.1-10 and 97.1-11 share them
 - [Phase 97.1]: 97.1-10: DrmSeam is two-phase (prepare answers DrmPrepared::{NotStarted, Ready(DrmReady)}) and head::run keeps one fire step with FireArm::{Tcp, Drm}; ProdDrmSeam composes preflight, setup and launch preparation, still dark (D-13)
 - [Phase 97.1]: 97.1-10: the DRM launch payload keeps offline=false as the TypeScript sent it (inert: only a helper reads it); a setup failure sends no done unless progress went out, every other not-started DRM exit sends exactly one
+- [Phase 97.1]: 97.1-11: steambridge_drm_prefetch replies are exactly ok | not-applicable | error; a quit is error with cause 'aborted' and no step
+- [Phase 97.1]: 97.1-11: the Mac Steam dylib stop's cause no longer names Mac Steam's directory, so the notice log line cannot carry the user's home (T-28-04)
+- [Phase 97.1]: 97.1-11: the shell builds the production ProdDrmSteps once on first use over the engine context (prefetch_host_over, build_drm_steps); 97.3's launch seam should take the same value so the flight tables are shared
 
 ### Pending Todos
 
@@ -2858,8 +2862,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-13T18:05:42.273Z
-Stopped at: Completed 97.1-10-PLAN.md
+Last session: 2026-12-13T18:52:48.792Z
+Stopped at: Completed 97.1-11-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
