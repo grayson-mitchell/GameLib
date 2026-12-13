@@ -4,16 +4,16 @@ milestone: v0.11
 milestone_name: Node Sidecar Retirement
 current_phase: 97
 current_phase_name: Steam bridge DRM mode, overlay and known fixes
-status: verifying
+status: executing
 stopped_at: Completed 97-11-PLAN.md
-last_updated: "2026-12-13T05:56:01.488Z"
+last_updated: "2026-12-13T07:35:57.692Z"
 last_activity: 2026-12-13
-last_activity_desc: Phase 97 execution started
-state_head: 966b5eb779b569d75d3968148c17baa9037d9532
+last_activity_desc: Phase 97 gap closure planned (97-12, CR-01)
+state_head: 118acb1fbaf64aeb702d1f3a7593cfcb29bb7631
 progress:
   total_phases: 41
   completed_phases: 29
-  total_plans: 772
+  total_plans: 773
   completed_plans: 737
   percent: 71
 ---
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 97 (Steam bridge DRM mode, overlay and known fixes) — EXECUTING
-Plan: 11 of 11
-Status: Phase complete — ready for verification
-Last activity: 2026-12-13 — Phase 97 execution started
+Phase: 97 (Steam bridge DRM mode, overlay and known fixes) — READY TO EXECUTE
+Plan: 12 of 12 (gap closure 97-12 ready; 11 executed)
+Status: Ready to execute
+Last activity: 2026-12-13 — Phase 97 gap closure planned (97-12, CR-01)
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 71%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -2390,6 +2390,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 
 ### Blockers/Concerns
 
+- [Phase 97] Decision-coverage gate override at 97-12 gap planning (user, 2026-12-13): D-04 and D-05 (live gate, overlay proof) belong to 97.3, D-08 (ntdll allowlist fail-closed) to 97.1; no phase 97 plan cites them. Re-check them at 97.1/97.3 planning.
 - [Phase 96.4] Gate gaps open for `/gsd-plan-phase 96.4 --gaps`: 96.4-08-G1 (Planet Crafter in-game quit froze once in two), 96.4-09-G1 (a quit leaves the bottle's Wine system processes, major), 96.4-10-G1 (the bottled route's wine spawn starts nothing on both builds, major); plus the item 10 and 13 premise notes (no Stop affordance in the Steam wait; no UI path to Setup on a provisioned bottle) and todo 2026-11-21's bridge arm (SIGKILL leaves a bridged game, against D-07).
 - RESOLVED (96.4 items 6, 8 and 9): [Phase 96.2] the pre-gate fixes for 96.2-REVIEW WR-01 (Stop leaves the 180 s deadline armed), WR-03 (the quit drain can miss a launcher-to-game handoff) and WR-05 (Stop vs spawn race) were made in 96.2-REVIEW-FIX and re-checked live: item 6 (Stop) passed, items 8 and 9 drained the game, wineserver and helper in 156 ms (the survivors are the separate gap 96.4-09-G1). WR-02, WR-04, WR-06 stay open follow-ups (96.2-REVIEW-DISPOSITION.md). Wine-log path confinement is a pending todo (96.2-SECURITY.md AR-96.2-02).
 - [Phase 89] Before the Phase 90.2 live gate: decide the interrupted-update resume marker (todo `steam-interrupted-update-resume-marker-lost-by-the-diff`, `ready: human`), and consider fixing 89-REVIEW WR-02 (one bad persisted entry empties the mirror), WR-03 (lost frame undetected) and WR-06 (boot reconcile may run before the mirror hydrates; Mac per-game bridge bottles). The four deferred live checks are in 89-21-SUMMARY "Phase 90 handoff".
