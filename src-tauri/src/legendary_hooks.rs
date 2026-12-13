@@ -508,6 +508,56 @@ mod tests {
         }
     }
 
+    /// Before `gog_dispatch::install` the source has no context, so every gog hook answers the fixed word `unavailable` and no
+    /// work starts (the hooks are installed on the launch context before the GOG one exists).
+    #[test]
+    fn the_gog_source_has_no_context_before_install_and_every_gog_hook_answers_unavailable() {
+        assert!(GogShellSource.ctx().is_none());
+        let hooks = gog_hooks();
+        let gog = RunnerName::Gog;
+        assert!(matches!(
+            ready(hooks.game_title(gog, "app")),
+            Err(HookError("unavailable"))
+        ));
+        assert!(matches!(
+            ready(hooks.force_uninstall(gog, "app")),
+            Err(HookError("unavailable"))
+        ));
+        assert!(matches!(
+            ready(hooks.launch_facts(gog, "app")),
+            Err(HookError("unavailable"))
+        ));
+        assert!(matches!(
+            ready(hooks.launch(gog, "app", hand_off("app"))),
+            Err(HookError("unavailable"))
+        ));
+        assert!(matches!(
+            ready(hooks.sync_saves(gog, "app", sync_args())),
+            Err(HookError("unavailable"))
+        ));
+    }
+
+    /// The gog source reads the process facts the legendary source reads, at the call: the runner host (this process's
+    /// environment and `PATH`), the wine host (its environment and, on a Mac, the Darwin release) and `--no-gui`.
+    #[test]
+    fn the_gog_source_hands_a_launch_the_runner_host_and_the_wine_host_of_this_process() {
+        let gog = GogShellSource.hosts();
+        let legendary = ShellLaunchSource.hosts();
+        assert_eq!(gog.runner.path, std::env::var("PATH").unwrap_or_default());
+        assert_eq!(gog.runner.path, legendary.runner.path);
+        assert_eq!(gog.runner.env.len(), legendary.runner.env.len());
+        assert_eq!(
+            gog.prepare.wine.darwin_release,
+            legendary.prepare.wine.darwin_release
+        );
+        #[cfg(target_os = "macos")]
+        assert!(
+            gog.prepare.wine.darwin_release.is_some(),
+            "a Mac launch carries the Darwin release"
+        );
+        assert_eq!(GogShellSource.cli_no_gui(), ShellLaunchSource.cli_no_gui());
+    }
+
     /// The names of the methods declared between `start` and `end` in `source`.
     fn method_names<'a>(source: &'a str, start: &str, end: &str) -> Vec<&'a str> {
         let from = source.find(start).unwrap_or_else(|| panic!("no {start}"));
