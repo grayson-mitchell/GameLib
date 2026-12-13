@@ -127,7 +127,17 @@ GATE_SUFFIX = "-gate.py"
 # forever -- exactly the kind of red that teaches people to ignore it. Lowering by exactly one, to
 # the discovered count, keeps the floor as tight as every entry above it: an accidental deletion
 # of any of the twelve remaining gates still turns the runner red.
-MINIMUM_EXPECTED_GATES = 12
+#
+# 12 -> 13 (plan 92-25, 2026-12-13): the thirteenth gate is
+# `.planning/phases/92-gog-amazon-and-sideloaded-runners/92-coverage-gate.py`, which fails when a
+# request builder in `gamelib-gog/src/http.rs` or a host named in the gamelib-gog fixtures is
+# missing from `92-COVERAGE.md`. Until it existed, that list was a document someone had to
+# remember to keep current, and every gate in this runner reported green over it. The gate lives
+# beside its doc so it moves with the phase on archive; discovery is by suffix, so the move does
+# not hide it, but a floor left at 12 would let this gate be deleted or archived out of
+# `.planning/` with every remaining gate still reporting green -- exactly the property this
+# constant exists to hold.
+MINIMUM_EXPECTED_GATES = 13
 
 
 def discover_gates():

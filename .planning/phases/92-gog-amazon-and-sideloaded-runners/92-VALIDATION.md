@@ -101,7 +101,7 @@ The three `92.1` rows are deferred, not red: the shell hooks arm, the native rou
 
 ## Per-task map (92 end)
 
-One row per task of 92-01..92-26 (78). `green`: the plan's SUMMARY ends `## Self-Check: PASSED` and its test targets are inside the full local run below; `manual`: a checkpoint; `pending`: 92-25 Task 4 (the push). The Automated command column is the test target of that task's `<verify>`, shortened.
+One row per task of 92-01..92-26 (78). `green`: the plan's SUMMARY ends `## Self-Check: PASSED` and its test targets are inside the full local run below; `manual`: a checkpoint; `pending`: 92-25 Task 4 (the push, not run); `blocked`: 92-25 Task 2, whose pre-push scan found one hit (below), so the plan stopped before the push. The Automated command column is the test target of that task's `<verify>`, shortened.
 
 | Task | Plan | Wave | Type | Automated command (test target) | Status |
 |------|------|------|------|---------------------------------|--------|
@@ -177,7 +177,7 @@ One row per task of 92-01..92-26 (78). `green`: the plan's SUMMARY ends `## Self
 | 92-24-T1 | 24 | 13 | tracer | cargo test -p gamelib-gog --test launch_stub --test scaffold; cargo clippy -p gamelib-gog --all-targets --all-features --no-deps -- -D warnings | green |
 | 92-24-T2 | 24 | 13 | auto | cargo test -p gamelib-gog -p gamelib-gog-cli; cargo clippy -p gamelib-gog -p gamelib-gog-cli --all-targets --all-features --no-deps -- -D warnings | green |
 | 92-25-T1 | 25 | 15 | tracer | pnpm planning-gates | green |
-| 92-25-T2 | 25 | 15 | auto | pnpm planning-gates | green |
+| 92-25-T2 | 25 | 15 | auto | pnpm planning-gates | blocked |
 | 92-25-T3 | 25 | 15 | checkpoint:decision | manual | manual |
 | 92-25-T4 | 25 | 15 | auto | npx jest meta/__tests__/clippyRatchet.test.ts; pnpm planning-gates | pending |
 | 92-26-T1 | 26 | 14 | tracer | cargo test -p gamelib-gog --test launch_stub --test scaffold; cargo clippy -p gamelib-gog --all-targets --all-features --no-deps -- -D warnings | green |

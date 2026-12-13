@@ -1826,6 +1826,7 @@ Plans:
 **Goal**: GOG runs from Rust in the app, and the GOG TypeScript is deleted.
 **Requirements**: STO-02 (`92-CONTEXT.md` D-20)
 **Depends on**: Phase 92
+**Handoff from 92**: read .planning/phases/92-gog-amazon-and-sideloaded-runners/92-HANDOFF.md before planning
 **Research flag**: Standard (the 91.1/91.2 cut-over shape)
 **Success Criteria** (what must be TRUE):
   1. The shell GOG ctx, boot task, GOG-only native channels (D-21), mirror frames and the GOG arm of `RoutedHooks` are live; cross-runner channels stay on a thin scheduled GOG router until 92.2
@@ -1842,6 +1843,7 @@ Plans:
 **Goal**: Amazon and sideloaded apps run from Rust, and the `ManagerHooks` channel is gone.
 **Requirements**: STO-03 (`92-CONTEXT.md` D-01, D-20)
 **Depends on**: Phase 92.1
+**Handoff from 92**: read .planning/phases/92-gog-amazon-and-sideloaded-runners/92-HANDOFF.md before planning
 **Research flag**: Needs deeper research (nile binary format); shares `92-CONTEXT.md`
 **Success Criteria** (what must be TRUE):
   1. A user can sign in to Amazon, see the library, and install, launch and uninstall an Amazon game
