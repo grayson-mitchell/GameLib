@@ -80,3 +80,42 @@ pub fn supported_crossover_builds() -> Vec<&'static str> {
     builds.sort_unstable();
     builds
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_pinned_row_is_found_only_for_its_build_and_clean_hash() {
+        let row = &NTDLL_PATCH_ROWS[0];
+        assert_eq!(
+            find_ntdll_patch_row(row.crossover_build, row.clean_sha256),
+            Some(row)
+        );
+        assert_eq!(
+            find_ntdll_patch_row(row.crossover_build, &"ab".repeat(32)),
+            None
+        );
+        assert_eq!(find_ntdll_patch_row("26.4.0.1", row.clean_sha256), None);
+        assert_eq!(find_ntdll_patch_row("", row.clean_sha256), None);
+        assert_eq!(find_ntdll_patch_row("constructor", row.clean_sha256), None);
+    }
+
+    #[test]
+    fn the_supported_builds_are_the_table_sorted_and_unique() {
+        let builds = supported_crossover_builds();
+        assert_eq!(builds, vec!["26.3.0.39832"]);
+        assert_eq!(builds.len(), NTDLL_PATCH_ROWS.len());
+    }
+
+    #[test]
+    fn the_pinned_hashes_are_lowercase_sha256_hex() {
+        for row in NTDLL_PATCH_ROWS {
+            for hash in [row.clean_sha256, row.payload_sha256, row.patched_sha256] {
+                assert_eq!(hash.len(), 64);
+                assert!(hash.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')));
+            }
+            assert_eq!(row.stolen_bytes.len(), 18);
+        }
+    }
+}

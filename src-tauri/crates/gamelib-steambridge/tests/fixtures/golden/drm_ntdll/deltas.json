@@ -1,0 +1,3 @@
+{
+  "drm_ntdll--refuse-clean-size-differs": "97.1-01. The recorded TypeScript reason interpolates both sizes (`clean size 1591 differs from pinned 1592`). The Rust reason is a fixed word (`clean size differs from pinned size`) so no value reaches a log (T-28-04); every refusal here is a `&'static str`. The refusal itself (the same check, in the same place in the order, patching nothing) is identical, and only the text differs. The oracle for these goldens is recorded by steamBridgeDrmNtdll.oracle.test.ts and this case is never hand-edited; this delta is its record."
+}

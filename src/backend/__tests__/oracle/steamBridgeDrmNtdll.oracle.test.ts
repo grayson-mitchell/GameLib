@@ -49,7 +49,7 @@ const MODE = steamBridgeGoldenMode()
  * The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The recorded count is the
  * floor.
  */
-const DRM_NTDLL_FLOOR = 1
+const DRM_NTDLL_FLOOR = 24
 
 const ID = (name: string): string => `${FAMILY}--${name}`
 
@@ -134,6 +134,27 @@ interface NtdllCase {
   run(ctx: Ctx): void
 }
 
+/** The pinned row the allowlist cases read, from the table itself (never typed here). */
+const PINNED = NTDLL_PATCH_ROWS['26.3.0.39832']
+if (PINNED === undefined) throw new Error('the pinned ntdll row is missing')
+
+/** A refusal case: the synthetic image after `mutate`, a row for the mutated image, then `tweak` on the row. */
+function refusal(
+  name: string,
+  mutate: (b: Buffer) => Buffer,
+  tweak: (row: NtdllPatchRow) => NtdllPatchRow = (row) => row
+): NtdllCase {
+  return {
+    id: ID(name),
+    run: (c) => {
+      const clean = mutate(makePe())
+      c.patch(clean, PAYLOAD, tweak(makeRow(clean, SYNTH_PATCHED_SHA)))
+    }
+  }
+}
+
+const same = (b: Buffer): Buffer => b
+
 const CASES: NtdllCase[] = [
   {
     id: ID('synthetic-patch-applies'),
@@ -141,6 +162,122 @@ const CASES: NtdllCase[] = [
       const clean = makePe()
       c.patch(clean, PAYLOAD, makeRow(clean, SYNTH_PATCHED_SHA))
     }
+  },
+
+  // ----- applyNtdllPatch refusals, in the applier's own check order ----------------------------
+  refusal('refuse-clean-size-differs', same, (row) => ({
+    ...row,
+    cleanSize: row.cleanSize + 1
+  })),
+  refusal('refuse-clean-sha-differs', same, (row) => ({
+    ...row,
+    cleanSha256: 'aa'.repeat(32)
+  })),
+  {
+    id: ID('refuse-payload-sha-differs'),
+    run: (c) => {
+      const clean = makePe()
+      c.patch(clean, Buffer.from('other'), makeRow(clean, SYNTH_PATCHED_SHA))
+    }
+  },
+  {
+    id: ID('refuse-payload-longer-than-the-section'),
+    run: (c) => {
+      const clean = makePe()
+      const big = Buffer.alloc(0x1001, 1)
+      c.patch(clean, big, {
+        ...makeRow(clean, SYNTH_PATCHED_SHA),
+        payloadSha256: sha(big)
+      })
+    }
+  },
+  refusal('refuse-too-short-for-a-dos-header', () => Buffer.alloc(0x20)),
+  refusal('refuse-e-lfanew-past-the-end', (b) => {
+    b.writeUInt32LE(0x7fffffff, 0x3c)
+    return b
+  }),
+  refusal('refuse-missing-pe-signature', (b) => {
+    b.writeUInt32LE(0x4551, PE)
+    return b
+  }),
+  refusal('refuse-headers-extend-past-the-end', (b) => {
+    b.writeUInt16LE(0xffff, PE + 6)
+    return b
+  }),
+  refusal('refuse-file-alignment-is-zero', (b) => {
+    b.writeUInt32LE(0, OPT + 36)
+    return b
+  }),
+  refusal('refuse-no-room-below-size-of-headers', (b) => {
+    b.writeUInt32LE(TBL + NSECT * 40 + 39, OPT + 60)
+    return b
+  }),
+  refusal('refuse-section-header-slot-is-not-zero', (b) => {
+    b[TBL + NSECT * 40 + 3] = 1
+    return b
+  }),
+  refusal('refuse-hook-rva-maps-into-no-section', same, (row) => ({
+    ...row,
+    hookRva: 0x90000
+  })),
+  refusal('refuse-hook-site-runs-past-the-end-of-the-file', same, (row) => ({
+    ...row,
+    // Section 0 maps RVA 0x1000 to file offset 0x400: this RVA maps to the file's end (0x637), so nine bytes do not fit.
+    hookRva: 0x1237
+  })),
+  refusal('refuse-stolen-bytes-differ', same, (row) => ({
+    ...row,
+    stolenBytes: '00' + STOLEN.slice(2)
+  })),
+  {
+    id: ID('refuse-patched-sha-differs'),
+    run: (c) => {
+      const clean = makePe()
+      c.patch(clean, PAYLOAD, makeRow(clean, 'bb'.repeat(32)))
+    }
+  },
+
+  // ----- findNtdllPatchRow: the CrossOver allowlist (D-08) -------------------------------------
+  {
+    id: ID('find-pinned-build-and-sha-answers-the-row'),
+    run: (c) => c.find(PINNED.crossoverBuild, PINNED.cleanSha256)
+  },
+  {
+    id: ID('find-pinned-build-with-another-sha-is-none'),
+    run: (c) => c.find(PINNED.crossoverBuild, 'ab'.repeat(32))
+  },
+  {
+    id: ID('find-unknown-build-is-none'),
+    run: (c) => c.find('26.4.0.1', PINNED.cleanSha256)
+  },
+  {
+    id: ID('find-empty-build-is-none'),
+    run: (c) => c.find('', PINNED.cleanSha256)
+  },
+  {
+    id: ID('find-malformed-build-is-none'),
+    run: (c) => {
+      c.find('26.3', PINNED.cleanSha256)
+      c.find('26.3.0.39832.1', PINNED.cleanSha256)
+      c.find('not a build', PINNED.cleanSha256)
+    }
+  },
+  {
+    id: ID('find-prototype-key-is-none'),
+    run: (c) => c.find('constructor', PINNED.cleanSha256)
+  },
+  {
+    id: ID('find-build-and-sha-are-compared-exactly'),
+    run: (c) => {
+      c.find(` ${PINNED.crossoverBuild}`, PINNED.cleanSha256)
+      c.find(`${PINNED.crossoverBuild}\n`, PINNED.cleanSha256)
+      c.find(PINNED.crossoverBuild, PINNED.cleanSha256.toUpperCase())
+      c.find(PINNED.crossoverBuild, '')
+    }
+  },
+  {
+    id: ID('supported-builds-lists-exactly-the-pinned-build'),
+    run: (c) => c.supported()
   }
 ]
 

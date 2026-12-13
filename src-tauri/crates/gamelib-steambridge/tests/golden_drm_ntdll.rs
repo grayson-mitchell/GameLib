@@ -35,11 +35,14 @@ const FAMILY: &str = "drm_ntdll";
 
 /// The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The recorded count of the
 /// family: every case is replayed.
-const DRM_NTDLL_FLOOR: usize = 1;
+const DRM_NTDLL_FLOOR: usize = 24;
 
 /// The cases the Rust answers differently from on purpose, each with the refusal word the Rust answers instead (see
 /// `deltas.json`).
-const DELTAS: [(&str, &str); 0] = [];
+const DELTAS: [(&str, &str); 1] = [(
+    "drm_ntdll--refuse-clean-size-differs",
+    "clean size differs from pinned size",
+)];
 
 fn golden_root() -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join(common::GOLDEN_ROOT)

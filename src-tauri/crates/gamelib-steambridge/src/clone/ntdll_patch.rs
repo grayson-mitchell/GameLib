@@ -210,3 +210,119 @@ fn patch(clean: &[u8], payload: &[u8], row: &NtdllPatchRow<'_>) -> Result<Vec<u8
     }
     Ok(out)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PE: usize = 0x80;
+    const OPT: usize = PE + 24;
+    const TBL: usize = OPT + 0xf0;
+    const NSECT: usize = 11;
+    const STOLEN: &str = "4883bc24f000000000";
+    const PAYLOAD: &[u8] = b"synthetic-detour-payload";
+    const WRONG: &str = "bb";
+
+    fn put32(b: &mut [u8], at: usize, v: u32) {
+        b[at..at + 4].copy_from_slice(&v.to_le_bytes());
+    }
+
+    /// The synthetic image the TypeScript unit test and the `drm_ntdll` recorder use: 0x637 bytes, not 0x200-aligned.
+    fn make_pe() -> Vec<u8> {
+        let mut b = vec![0u8; 0x637];
+        b[..2].copy_from_slice(b"MZ");
+        put32(&mut b, 0x3c, PE as u32);
+        put32(&mut b, PE, 0x4550);
+        b[PE + 6..PE + 8].copy_from_slice(&(NSECT as u16).to_le_bytes());
+        b[PE + 20..PE + 22].copy_from_slice(&0xf0u16.to_le_bytes());
+        b[OPT..OPT + 2].copy_from_slice(&0x20bu16.to_le_bytes());
+        put32(&mut b, OPT + 36, 0x200);
+        put32(&mut b, OPT + 56, 0xae000);
+        put32(&mut b, OPT + 60, 0x400);
+        b[TBL..TBL + 5].copy_from_slice(b".text");
+        put32(&mut b, TBL + 8, 0x1000);
+        put32(&mut b, TBL + 12, 0x1000);
+        put32(&mut b, TBL + 16, 0x200);
+        put32(&mut b, TBL + 20, 0x400);
+        for i in 1..NSECT {
+            let en = TBL + i * 40;
+            put32(&mut b, en + 8, 0x1000);
+            put32(&mut b, en + 12, 0x1000 + i as u32 * 0x1000);
+        }
+        for (i, slot) in b[0x410..0x419].iter_mut().enumerate() {
+            *slot = u8::from_str_radix(&STOLEN[i * 2..i * 2 + 2], 16).unwrap();
+        }
+        b
+    }
+
+    /// Runs `apply_ntdll_patch` over `clean` with a row built for it (so the earlier checks pass).
+    fn apply(clean: &[u8], patched_sha256: &str) -> NtdllPatchResult {
+        let clean_sha = sha256_hex(clean);
+        let payload_sha = sha256_hex(PAYLOAD);
+        let row = NtdllPatchRow {
+            crossover_build: "0.0.0",
+            clean_size: clean.len(),
+            clean_sha256: &clean_sha,
+            hook_rva: 0x1010,
+            stolen_bytes: STOLEN,
+            section_name: ".npdet",
+            section_rva: 0xae000,
+            section_virtual_size: 0x1000,
+            section_raw_size: 0x1000,
+            section_characteristics: 0x6000_0020,
+            payload_sha256: &payload_sha,
+            patched_sha256,
+        };
+        apply_ntdll_patch(clean, PAYLOAD, &row)
+    }
+
+    #[test]
+    fn the_input_is_never_written_and_a_wrong_patched_hash_is_refused() {
+        let clean = make_pe();
+        let before = clean.clone();
+        assert_eq!(
+            apply(&clean, WRONG),
+            NtdllPatchResult::Refused("patched sha256 differs from pinned value")
+        );
+        assert_eq!(clean, before);
+    }
+
+    #[test]
+    fn a_file_alignment_that_would_build_a_huge_image_is_refused_not_allocated() {
+        let mut clean = make_pe();
+        put32(&mut clean, OPT + 36, 0xffff_ffff);
+        assert_eq!(
+            apply(&clean, WRONG),
+            NtdllPatchResult::Refused(INTERNAL_TOO_LARGE)
+        );
+    }
+
+    #[test]
+    fn a_size_of_image_that_would_overflow_is_refused() {
+        let mut clean = make_pe();
+        put32(&mut clean, OPT + 56, 0xffff_f000);
+        assert_eq!(
+            apply(&clean, WRONG),
+            NtdllPatchResult::Refused(INTERNAL_RANGE)
+        );
+    }
+
+    #[test]
+    fn every_truncation_and_header_corruption_refuses_without_panicking() {
+        let clean = make_pe();
+        for cut in 0..clean.len() {
+            assert!(matches!(
+                apply(&clean[..cut], WRONG),
+                NtdllPatchResult::Refused(_)
+            ));
+        }
+        for at in 0..0x200 {
+            for value in [0u8, 0xff] {
+                let mut bad = clean.clone();
+                bad[at] = value;
+                // Whatever the corruption, the answer is a refusal (the patched hash is wrong on purpose).
+                assert!(matches!(apply(&bad, WRONG), NtdllPatchResult::Refused(_)));
+            }
+        }
+    }
+}
