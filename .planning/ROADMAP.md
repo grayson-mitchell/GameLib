@@ -2544,9 +2544,11 @@ Plans:
   2. DRM setup (Valve client fetch within the DRM boundary, `lsteamclient` component, stage, restore, registry, DRM env, anchor and trace) runs in Rust and writes the same `[bridge-drm]` and `bridge drm [<appid>]:` lines, and the census reads them through a Rust `drm_evidence` op
   3. A dedicated `steambridge_drm_prefetch` op replaces `runBridgeDrmPrefetch` for the 98 install and maintenance drivers (D-15)
 
-**Plans:** 12/12 plans executed
+**Plans:** 13/13 plans executed
 
 Plans:
+- [x] 97.1-13-PLAN.md
+
 *(strict sequence: each plan adds a golden family to `gate_tags.rs` `FAMILIES` or edits the shared `drm/`/`clone/` module roots and `drmRig.ts`, so no two plans share a wave)*
 - [x] 97.1-01-PLAN.md — Tracer: the ntdll patch recorded from the TS, replayed byte for byte, proven on this Mac's CrossOver; `GAMELIB_REQUIRE_REAL_CROSSOVER`
 - [x] 97.1-02-PLAN.md — The DRM trace grammar, writer and relog in Rust; the `drm_evidence` CLI op over paths; the census re-pointed

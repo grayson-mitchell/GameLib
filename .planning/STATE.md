@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "97.1"
 current_phase_name: Steam bridge clone core and DRM mode in Rust
 status: verifying
-stopped_at: Completed 97.1-12-PLAN.md
-last_updated: "2026-12-13T20:04:43.784Z"
-last_activity: 2026-12-13
+stopped_at: Completed 97.1-13-PLAN.md
+last_updated: "2026-12-13T23:49:00.586Z"
+last_activity: 2026-12-14
 last_activity_desc: Phase 97.1 execution started
-state_head: e20f349fdf7684b7d784b4fad19d9b5c91a9328f
+state_head: 92cac0b73049c046530d3577e9f10b9a5dcdea90
 progress:
   total_phases: 41
   completed_phases: 30
-  total_plans: 785
-  completed_plans: 750
+  total_plans: 786
+  completed_plans: 751
   percent: 73
 ---
 
@@ -77,9 +77,9 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 97.1 (Steam bridge clone core and DRM mode in Rust) — EXECUTING
-Plan: 12 of 12
+Plan: 13 of 13
 Status: Phase complete — ready for verification
-Last activity: 2026-12-13 — Phase 97.1 execution started
+Last activity: 2026-12-14 — Phase 97.1 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 73%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -1001,6 +1001,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 97.1 P10 | 52 min | 3 tasks | 38 files |
 | Phase 97.1 P11 | 40min | 3 tasks | 17 files |
 | Phase 97.1 P12 | 1h 30m | 3 tasks | 14 files |
+| Phase 97.1 P13 | 3h | 4 tasks | 13 files |
 
 ## Accumulated Context
 
@@ -2405,6 +2406,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 97.1]: 97.1-11: the shell builds the production ProdDrmSteps once on first use over the engine context (prefetch_host_over, build_drm_steps); 97.3's launch seam should take the same value so the flight tables are shared
 - [Phase 97.1]: 97.1-12: steambridgeSessionPhase and parseSessionPhaseReply re-dated 97 to 98 by last caller (bridgeInstallDriver imports steamEngineDeps); liveLaunchPhase stays 97 with bridgeLaunchRoute.ts as its one importer — D-01/D-03: rows follow their last caller
 - [Phase 97.1]: 97.1-12: parseDrmPrefetchReply fails closed to an error with one fixed warning word (never ok); the drivers' prefetch stays catch-wrapped and never fails an install, update or verify — T-97.1-44, T-97.1-45
+- [Phase 97.1]: 97.1-13: a partial is removed by a sweep or prune only after an hour untouched (ABANDONED_AFTER 3600 s, above the 900 s cp, 600 s package and 300 s component bounds); .stale- is aged by its name stamp
+- [Phase 97.1]: 97.1-13: wine stderr is never part of a DRM stage cause or the DLL-override warning; it stays in the private stage wine log (WR-04, T-28-04)
 
 ### Pending Todos
 
@@ -2865,8 +2868,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-13T20:04:24.873Z
-Stopped at: Completed 97.1-12-PLAN.md
+Last session: 2026-12-13T23:48:41.080Z
+Stopped at: Completed 97.1-13-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
