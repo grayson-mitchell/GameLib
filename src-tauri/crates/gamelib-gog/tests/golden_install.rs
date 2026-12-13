@@ -1116,6 +1116,8 @@ async fn an_install_with_no_language_asks_for_en_us() {
 //   below 8; and the Windows destination is built with Windows separators.
 // - `gog-move-logs-name-no-path`: a move's log lines name `<path>` where the TS named a folder.
 // - `gog-import-failures-carry-no-runtime-text`: no V8 or HTTP library text in a log line or an answer.
+// - `gog-import-without-install-info-answers-an-error`: an import whose install info cannot be had answers `error`, where the TS
+//   answered done (no recorded case: held by its own test).
 
 /// What the lifecycle replay compares, measured: the five repair, six import, eight move and thirteen uninstall cases.
 const LIFECYCLE_FLOOR: usize = 32;
@@ -1181,6 +1183,8 @@ const LIFECYCLE_DELTAS: &[(&str, &[&str])] = &[
         "gog-import-failures-carry-no-runtime-text",
         &["import--darwin--scratch-copy", "import--darwin--unparsable"],
     ),
+    // No recorded case reaches the arm; `an_import_without_install_info_answers_an_error_and_records_nothing` holds it.
+    ("gog-import-without-install-info-answers-an-error", &[]),
 ];
 
 /// The markers of the timeline that the TS caller owns after a lifecycle op.
@@ -2153,6 +2157,74 @@ async fn every_lifecycle_op_refuses_an_app_in_flight() {
     assert_eq!(
         uninstall(&ctx, app, false, &removal, &*world.mover, &ports).await,
         Err("gog_uninstall:failed".to_string())
+    );
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// An import with no install info (`gog-import-without-install-info-answers-an-error`)
+// ---------------------------------------------------------------------------------------------------------
+
+/// An import whose `gogdl info` answers nothing (the real `info-unknown-app` transcript: exit 1, "unable to proceed") answers
+/// `error` with one fixed line and records nothing (`gog-import-without-install-info-answers-an-error`). The TS returned from
+/// `GOGLibrary.importGame` without a record and `GOGGame.importGame` answered the run's own result, which has no `error`: the
+/// answer was done and the game was not installed. No recorded case reaches the arm (each has an info answer), so the case is the
+/// scratch-copy import with its `info` reply swapped for the transcript.
+#[tokio::test(start_paused = true)]
+async fn an_import_without_install_info_answers_an_error_and_records_nothing() {
+    let name = "import--darwin--scratch-copy";
+    let mut golden = golden_cases_in(&golden_dir("install"))
+        .into_iter()
+        .find(|(n, _)| n == name)
+        .unwrap()
+        .1;
+    golden["reply"][1] = json!({
+        "source": "real",
+        "transcript": "info-unknown-app",
+        "fragment": "recorded",
+        "crlf": false,
+        "exit": { "code": 1, "signal": null }
+    });
+    golden["reply"].as_array_mut().unwrap().truncate(2);
+    let world = build_world(name, &golden).unwrap();
+    let answer = drive_lifecycle(&world, name, &golden)
+        .await
+        .expect("the op answers");
+    let want = "Failed to import 1769415595: no install info";
+    assert_eq!(answer["error"], json!(want));
+    assert!(answer.get("redistQueue").is_none(), "no queue element");
+
+    // One line, fixed text, no folder and no runtime message (the transcript's own text is gogdl's, not Rust's).
+    let lines: Vec<(String, String, String)> = world
+        .recorder
+        .lines
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(_, _, text)| text.contains("no install info"))
+        .cloned()
+        .collect();
+    assert_eq!(lines.len(), 1, "logged once: {lines:?}");
+    assert_eq!(lines[0].0, "error");
+    assert_eq!(lines[0].2, want);
+
+    // Nothing recorded, nothing pushed to the library.
+    let installed = match store(&world.ctx, GogStore::Installed)
+        .ok()
+        .and_then(|s| s.get("installed"))
+    {
+        Some(list) => world.roots.normalise_value(&list.to_value()),
+        None => json!([]),
+    };
+    assert_eq!(installed, golden["installed"]["before"]);
+    assert!(
+        !world
+            .recorder
+            .frames
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(channel, _)| channel == "pushGameToLibrary"),
+        "a failed import pushes nothing"
     );
 }
 

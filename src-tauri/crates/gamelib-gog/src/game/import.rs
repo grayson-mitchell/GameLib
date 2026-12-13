@@ -49,6 +49,9 @@ enum Failure {
     NoDlcList,
     /// The library holds no entry for the game (the TS wrote `install` of `undefined`).
     NoGameData,
+    /// The install info cannot be had (signed out, offline with nothing cached, an unknown product, a failed `gogdl info`): the TS
+    /// returned without a record and the caller answered done (`gog-import-without-install-info-answers-an-error`).
+    NoInstallInfo,
 }
 
 impl Failure {
@@ -56,6 +59,7 @@ impl Failure {
         match self {
             Failure::NoDlcList => "the import answer has no list of DLC",
             Failure::NoGameData => "the game is not in the library",
+            Failure::NoInstallInfo => "no install info",
         }
     }
 }
@@ -167,7 +171,7 @@ async fn import_claimed(
 
 /// `GOGLibrary.importGame(data, executablePath)`: the install info, the record, the library, the manifest, the redistributables
 /// check and the push. `Ok(Some(element))` is the redistributables queue element. A game whose install info cannot be had is
-/// left as it was and the import still answers done, as the TS did.
+/// left as it was and the import answers an error, where the TS answered done (`gog-import-without-install-info-answers-an-error`).
 async fn import_into_library(
     ctx: &GogCtx,
     host: &RunnerHost,
@@ -176,7 +180,7 @@ async fn import_into_library(
     folder_path: &str,
 ) -> Result<Option<Value>, Failure> {
     let Some(info) = install_info(ctx, host, app, None, None).await else {
-        return Ok(None);
+        return Err(Failure::NoInstallInfo);
     };
     let field = |key: &str| -> Option<Json> {
         data.field(key)
