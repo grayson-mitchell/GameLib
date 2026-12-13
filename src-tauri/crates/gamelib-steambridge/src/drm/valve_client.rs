@@ -24,8 +24,10 @@
 //!
 //! **Single flight (STM-05).** Two concurrent [`ensure_valve_client`] calls for one app folder share one flight (one manifest
 //! fetch) through [`ValveClientFlights`]. A call that is cancelled mid-download leaves nothing but a `.partial-` directory,
-//! which a guard removes on drop and the next flight sweeps if the process died first; a half-written version directory
-//! never exists, because the extracted set is verified and then renamed into place.
+//! which a guard removes on drop and a later flight sweeps if the process died first, once it has sat untouched for an hour
+//! (`is_abandoned`: the TypeScript launch path shares this directory and its names until 97.3, so a name alone never
+//! decides, WR-01); a half-written version directory never exists, because the extracted set is verified and then renamed
+//! into place.
 //!
 //! **Hygiene (T-28-04, T-97.1-22).** No log line and no error string carries a Valve URL, a path or response text: the
 //! network answers a fixed [`NetCode`] word, and the causes below are the TypeScript's fixed phrases (with a length or a
@@ -48,7 +50,7 @@ use tokio::sync::OnceCell;
 use super::mode::{digits, drm_step_error, DrmStep, DrmStepError};
 use super::paths::{build_drm_paths, DrmPaths};
 use crate::clone::build::{random_partial_suffix, system_clock_ms};
-use crate::clone::fs::{guarded_remove, hex, sha256_file};
+use crate::clone::fs::{guarded_remove, hex, is_abandoned, sha256_file};
 
 /// The three Valve CDN bases, tried in this order (`VALVE_CLIENT_BASES`).
 pub const VALVE_CLIENT_BASES: [&str; 3] = [
@@ -559,15 +561,22 @@ impl Drop for Partial {
     }
 }
 
-/// Removes the `.partial-` and `.stale-` directories an earlier process left under `root` (it was killed mid-flight). Run at
-/// the head of a flight, which is the only one for its root in this process.
+/// Removes the `.partial-` and `.stale-` directories an earlier process left under `root` (it was killed mid-flight), but
+/// only those [`is_abandoned`] says nothing has touched for an hour (WR-01, T-97.1-48). Run at the head of a flight, before
+/// the cache check, so it runs on a pure cache hit too.
+///
+/// This flight is the only one for its root *inside Rust*. Until 97.3 the TypeScript launch path (`valveClient.ts`) writes
+/// the same directory with the same names (D-13) and the flight table cannot see it, so a name alone never decides: a
+/// fresh partial may be another process's download in progress.
 fn sweep_leftovers(root: &Path) {
     let Ok(entries) = fs::read_dir(root) else {
         return;
     };
     for entry in entries.filter_map(Result::ok) {
         let name = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with(".partial-") || name.starts_with(".stale-") {
+        if (name.starts_with(".partial-") || name.starts_with(".stale-"))
+            && is_abandoned(&entry.path())
+        {
             let _ = guarded_remove(&root.to_string_lossy(), &entry.path().to_string_lossy());
         }
     }
@@ -1039,6 +1048,7 @@ mod tests {
         use std::time::Duration;
 
         use super::*;
+        use crate::clone::fs::backdate;
 
         fn fixture(name: &str) -> Vec<u8> {
             fs::read(
@@ -1189,11 +1199,59 @@ mod tests {
             for name in [".partial-dead01", ".stale-1-2"] {
                 fs::create_dir_all(root.join(name).join("out")).expect("a leftover");
             }
+            // The partial is a leftover of a process that died long ago; the stale directory's name stamp is ancient.
+            backdate(&root.join(".partial-dead01"), Duration::from_secs(7200));
             let net = CountingNet::new(OnDownload::Serve);
             let ready = ensure_valve_client(&net, &ValveClientFlights::new(), app.path())
                 .await
                 .expect("served");
             assert_eq!(names_under(&root), [ready.manifest_version]);
+        }
+
+        #[tokio::test]
+        async fn a_fresh_partial_of_another_writer_survives_even_on_a_cache_hit() {
+            let app = app_folder();
+            let root = app.path().join("steam-bridge/drm/valve-client");
+            let net = CountingNet::new(OnDownload::Serve);
+            let flights = ValveClientFlights::new();
+            // A first call fills the cache, so every call after it is a pure cache hit.
+            let first = ensure_valve_client(&net, &flights, app.path())
+                .await
+                .expect("served");
+            let version = first.manifest_version.clone();
+            let stale = format!(".stale-{}-{}", std::process::id(), system_clock_ms());
+            for name in [".partial-live01", stale.as_str()] {
+                fs::create_dir_all(root.join(name).join("out"))
+                    .expect("another writer's directory");
+            }
+            let hit = ensure_valve_client(&net, &flights, app.path())
+                .await
+                .expect("served from the cache");
+            assert_eq!(hit.source, ValveSource::Cache);
+            let mut expected = vec![
+                ".partial-live01".to_string(),
+                stale.clone(),
+                version.clone(),
+            ];
+            expected.sort();
+            assert_eq!(
+                names_under(&root),
+                expected,
+                "a fresh directory is never swept"
+            );
+
+            backdate(&root.join(".partial-live01"), Duration::from_secs(7200));
+            let again = ensure_valve_client(&net, &flights, app.path())
+                .await
+                .expect("served from the cache");
+            assert_eq!(again.source, ValveSource::Cache);
+            let mut expected = vec![stale, version];
+            expected.sort();
+            assert_eq!(
+                names_under(&root),
+                expected,
+                "only the abandoned partial went"
+            );
         }
 
         #[tokio::test]

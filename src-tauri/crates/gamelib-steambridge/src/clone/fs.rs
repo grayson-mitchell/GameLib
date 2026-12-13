@@ -13,6 +13,7 @@ use std::fs::{self, File, Metadata};
 use std::io::Read;
 use std::path::Path;
 use std::sync::OnceLock;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use gamelib_safety::remove::remove_tree;
 use gamelib_safety::safe_path::CaseMode;
@@ -177,6 +178,66 @@ pub(crate) fn guarded_remove(trust_root: &str, target: &str) -> bool {
     remove_tree(&request, CaseMode::Auto).outcome == Outcome::Removed
 }
 
+/// How long a partial directory must have gone untouched before a sweep or prune may remove it (WR-01, T-97.1-48).
+///
+/// A removal by name alone is only safe if this process's flight is the only writer of the directory. Until 97.3 it is
+/// not: the TypeScript DRM launch path (`valveClient.ts`, `steamclientLayerInstall.ts`, `runnerClone.ts`) writes the same
+/// directories under the same names, and neither side can see the other's flight. So the one signal both share is the
+/// directory's age. The bound is derived, not asserted: the longest a writer, Rust or TypeScript, goes without touching its
+/// partial is the runner `cp` ([`RUNNER_TIMEOUTS`]`.cp`, 900 s), then the Valve package download
+/// (`VALVE_PACKAGE_TIMEOUT_MS`, 600 s), then the component download (`COMPONENT_DOWNLOAD_TIMEOUT_MS`, 300 s). One hour is
+/// longer than all three, so a partial untouched for more than that has no live writer.
+pub const ABANDONED_AFTER: Duration = Duration::from_secs(3600);
+
+/// Whether the directory at `path` is a partial that no writer has touched for more than [`ABANDONED_AFTER`].
+///
+/// Fails closed: a path that cannot be stat'ed, whose modification time the platform cannot give, or whose time is in the
+/// future is not abandoned. A `.stale-{pid}-{ms}` name is aged by the creation stamp it carries, because the rename that
+/// made the directory stale kept its old contents' mtime. A `.partial-` name is never read for a stamp (its random
+/// suffix can be all digits); it is aged by mtime.
+pub fn is_abandoned(path: &Path) -> bool {
+    is_abandoned_at(path, SystemTime::now())
+}
+
+/// [`is_abandoned`] at a chosen `now`.
+pub(crate) fn is_abandoned_at(path: &Path, now: SystemTime) -> bool {
+    let Ok(meta) = fs::symlink_metadata(path) else {
+        return false;
+    };
+    let touched = match stale_stamp(path) {
+        Some(ms) => UNIX_EPOCH + Duration::from_millis(ms),
+        None => match meta.modified() {
+            Ok(time) => time,
+            Err(_) => return false,
+        },
+    };
+    now.duration_since(touched)
+        .is_ok_and(|elapsed| elapsed > ABANDONED_AFTER)
+}
+
+/// The creation stamp (epoch milliseconds) in a `.stale-{pid}-{ms}` name, or `None` for any other name or one that does
+/// not parse.
+fn stale_stamp(path: &Path) -> Option<u64> {
+    let name = path.file_name()?.to_str()?;
+    let (_, after) = name.rsplit_once(".stale-")?;
+    let (pid, ms) = after.split_once('-')?;
+    if pid.is_empty() || !pid.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    if ms.is_empty() || !ms.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    ms.parse().ok()
+}
+
+/// Sets the modification time of the directory at `path` back by `by` (a test seeds a leftover an earlier run made).
+#[cfg(test)]
+pub(crate) fn backdate(path: &Path, by: Duration) {
+    let dir = File::open(path).expect("open the directory");
+    dir.set_modified(SystemTime::now() - by)
+        .expect("set the directory's mtime");
+}
+
 /// `safeRemove`: the only removal path for entries directly under the runners root. `false` for a target that is not a
 /// direct child of `root`, whose name is not a runner or partial name, that does not exist, or that is a symlink.
 pub fn safe_remove(root: &str, target: &str) -> bool {
@@ -253,6 +314,86 @@ mod tests {
         assert_eq!(basename("/a/b/c"), "c");
         assert_eq!(basename("/a/b/c/"), "c");
         assert_eq!(basename("c"), "c");
+    }
+
+    fn made(name: &str) -> (tempfile::TempDir, std::path::PathBuf) {
+        let root = tempfile::tempdir().expect("a temp dir");
+        let dir = root.path().join(name);
+        fs::create_dir(&dir).expect("make the directory");
+        (root, dir)
+    }
+
+    #[test]
+    fn the_bound_is_longer_than_every_writer_silent_window() {
+        let bound = ABANDONED_AFTER.as_millis() as u64;
+        assert!(bound > RUNNER_TIMEOUTS.cp);
+        assert!(bound > crate::drm::valve_client::VALVE_PACKAGE_TIMEOUT_MS);
+        assert!(bound > crate::drm::component::COMPONENT_DOWNLOAD_TIMEOUT_MS);
+    }
+
+    #[test]
+    fn a_directory_is_abandoned_only_past_the_bound() {
+        let (_root, dir) = made(".partial-abc123");
+        let now = SystemTime::now();
+        assert!(!is_abandoned_at(&dir, now));
+        assert!(!is_abandoned_at(
+            &dir,
+            now + ABANDONED_AFTER - Duration::from_secs(60)
+        ));
+        assert!(is_abandoned_at(
+            &dir,
+            now + ABANDONED_AFTER + Duration::from_secs(60)
+        ));
+        backdate(&dir, ABANDONED_AFTER + Duration::from_secs(60));
+        assert!(is_abandoned(&dir));
+        backdate(&dir, ABANDONED_AFTER - Duration::from_secs(60));
+        assert!(!is_abandoned(&dir));
+    }
+
+    #[test]
+    fn a_stale_directory_is_aged_by_its_name_stamp_not_its_mtime() {
+        let now = SystemTime::now();
+        let now_ms = now
+            .duration_since(UNIX_EPOCH)
+            .expect("after the epoch")
+            .as_millis();
+        // Old contents' mtime, fresh stamp: the rename kept the mtime, so it must not count.
+        let (_a, fresh) = made(&format!(".stale-77-{now_ms}"));
+        backdate(&fresh, Duration::from_secs(7200));
+        assert!(!is_abandoned(&fresh));
+        // Fresh mtime, ancient stamp: the stamp decides.
+        let (_b, ancient) = made(".stale-1-2");
+        assert!(is_abandoned(&ancient));
+        // The same for the component cache's name.
+        let (_c, component) = made(".AbC.stale-4242-1");
+        assert!(is_abandoned(&component));
+        // An unparseable stamp falls back to mtime.
+        let (_d, odd) = made(".stale-nope");
+        assert!(!is_abandoned(&odd));
+        backdate(&odd, Duration::from_secs(7200));
+        assert!(is_abandoned(&odd));
+    }
+
+    #[test]
+    fn a_partial_suffix_of_digits_is_never_read_as_a_stamp() {
+        // `.stale-` is the only marker that carries a stamp: six digits here would parse as a tiny, ancient one.
+        let (_root, dir) = made(".partial-123456");
+        assert!(!is_abandoned(&dir));
+        let (_root, dir) = made(".crossover-26.3.0.39832.partial-000001");
+        assert!(!is_abandoned(&dir));
+    }
+
+    #[test]
+    fn the_age_check_fails_closed() {
+        let root = tempfile::tempdir().expect("a temp dir");
+        assert!(!is_abandoned(&root.path().join(".partial-missing")));
+        assert!(!is_abandoned(&root.path().join(".stale-1-2")));
+        let (_r, dir) = made(".partial-future");
+        let past = SystemTime::now() - Duration::from_secs(7200);
+        assert!(
+            !is_abandoned_at(&dir, past),
+            "an mtime in the future is not abandoned"
+        );
     }
 
     #[test]
