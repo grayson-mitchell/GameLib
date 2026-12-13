@@ -2,7 +2,7 @@
 //!
 //! The head is what prepares a bridged Play before the session [`launch`](crate::session::launch) op runs: the arm
 //! decisions, the wine command's settings and the per-arm files. It is built dark here, behind goldens recorded from the
-//! TypeScript head (D-13): `head::run` lands in 97-10, and nothing calls any of this live until the 97.3 cutover. Until
+//! TypeScript head (D-13): `head::run` landed in 97-10, and nothing calls any of this live until the 97.3 cutover. Until
 //! then the TypeScript head supplies the launch op's input and the op checks it (D-11).
 //!
 //! Submodules:
@@ -19,14 +19,20 @@
 //! - [`engine`] (97-09): TCP engine selection (`selectLaunchEngine`): the offline refusal, the decision, the built-in
 //!   engine download, the selection check, the bottle prepare with its refusal arms, the record and the toast, held to
 //!   the `launch_head` engine cases.
+//! - [`run`] (97-10): `head::run`, the launch head itself, from the in-flight gate through the arms to the launch op, with
+//!   [`input`] building the op's input. D-13: built dark, nothing calls it before the 97.3 cutover. D-14: no update gate
+//!   here; the pre-launch update gate stays a TypeScript pre-step the 98 router runs before `steamlaunch_play`. The DRM arm
+//!   stops at the [`ports::DrmSeam`] (97.1) and the TCP arm's overlay is the [`ports::OverlaySeam`] (97.2).
 //! - [`settings`] (97-09): the bridge bottle settings composition (`getBridgeBottleSettings`) and the per-app
 //!   `RunnerRegistry` 97.1 (the DRM runner) and 97.2 (the overlay runner) insert their entries into.
 
 pub mod connectivity;
 pub mod engine;
+pub mod input;
 pub mod known_fixes;
 pub mod notices;
 pub mod ports;
 pub mod prod;
+pub mod run;
 pub mod settings;
 pub mod wine_log;

@@ -6,6 +6,8 @@
 //! | [`SettingsSource`] | [`ProdSettingsSource`]: the global config the Rust launch path reads, CrossOver's locator, the engine's selection registry and `buildFallbackGameSettings` |
 //! | [`KnownFixPorts`] | [`ProdKnownFixPorts`]: gamelib-wine's `run_wine_command` and winetricks install, gamelib-knownfix's `knownfix_apply_registry` and `knownfix_resolve_overlay_env` ops, in process, and the in-process PE scan |
 //! | [`NoticePorts`] | [`ProdNoticePorts`]: the profile-language catalogue, the renderer's frames, the `log` facade and the shell's own toast, window, display-ack table and counters |
+//! | [`HeadOps`] | [`ProdHeadOps`] (97-10): `launch_exe`, `place` and `drm_stamp` in process, the session's settle, flags and failed mark, the registries' bottle facts and `session::launch::launch` itself |
+//! | [`NoticeHost`] | [`HeadNoticeHost`] (97-10): the head's own display-ack table and DRM latch over the shell's toast, window raises, titles and notice counter ([`HostEffects`]) |
 //! | [`ConnectivityPort`] | [`ProdConnectivity`]: the engine context's online flag, `getifaddrs` and one short-lived resolver thread per probe host (the check holds the shutdown registrant and the 1500 ms cap, not the port) |
 //!
 //! No new spawn path: every wine command and every winetricks verb is a gamelib-wine call, which spawns through the wine
@@ -17,9 +19,10 @@
 //! Secret hygiene (T-28-04): a known-fix failure carries a fixed word and logs nothing here; the notice port logs the
 //! recorded notice lines only, none of which names a path or a setting beyond what the TypeScript's did.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::net::ToSocketAddrs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -28,22 +31,32 @@ use gamelib_engine::bottles::registry::EngineSelection;
 use gamelib_engine::ctx::EngineCtx;
 use gamelib_engine::engines::NonCrossoverEngine;
 use gamelib_knownfix::ctx::KnownFixCtx;
+use gamelib_steaminstall::bridge_facts::{bottle_dir, is_bridge_bottle_ready};
 use gamelib_steaminstall::ports::Frontend;
 use gamelib_wine::wine_cmd::command::{run_wine_command, WineCommandArgs};
-use gamelib_wine::wine_cmd::env::GameSettingsView;
+use gamelib_wine::wine_cmd::env::{EnvEntry, GameSettingsView};
 use gamelib_wine::winetricks::install::install;
 use gamelib_wine::winetricks::{is_verb_shape, HostLauncher, Session, Target, ToolSettings};
 use serde_json::{json, Map, Value};
 
 use super::connectivity::{IfaceFamily, IfaceInfo, MonitorStatus, FRESH_DNS_CAP_MS, PROBE_HOSTS};
 use super::engine::{engine_state_facts, is_drm_mode_from_verdict};
+use super::input::{build_launch_input, LaunchParts};
 use super::notices;
 use super::ports::{
-    ConnectivityPort, EnginePorts, EnsureOutcome, KnownFixPorts, NoticeHost, NoticePorts, PinFacts,
-    SettingsSource, WineRun,
+    AckResult, ConnectivityPort, EnginePorts, EnsureOutcome, HeadOps, KnownFixPorts, LaunchDrm,
+    NoticeHost, NoticePorts, PinFacts, SettingsSource, WineRun,
 };
+use super::settings::{RunnerKind, RunnerRegistry};
+use crate::bottle::BottleFacts;
+use crate::drm_stamp::{detect_exe_steam_drm, detect_launch_drm_wrapper, DrmSignal, Wrapper};
+use crate::install::ports::FixReporter;
+use crate::launch_exe::{resolve_launch_exe, resolve_launch_working_dir};
 use crate::maintenance::ports::Copies;
-use crate::ports::{BridgeStore, PeScans};
+use crate::place::{place_shim, PlaceArgs};
+use crate::ports::{BridgeCtx, BridgeStore, PeScans};
+use crate::session::launch::{launch, LaunchAnswer};
+use crate::session::SessionCtx;
 use crate::verdict::read_bridge_verdict;
 
 /// What a port answers when the shell's known-fix context (and with it the wine core) is not installed yet.
@@ -792,6 +805,448 @@ impl SettingsSource for ProdSettingsSource {
             ),
             None => base.clone(),
         }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The launch head's own fills (97-10)
+// ---------------------------------------------------------------------------------------------
+
+/// `bridgeBottleFacts`: the 96.1 facts of `app_id`'s bottle, from the engine's selection registry (the registered
+/// non-CrossOver engine's wineserver) and the head's runner registry (a DRM runner's wineserver directory). The protected
+/// names are a fact only the shell holds (the stored Phase 17 bottle name and the shared CrossOver bottle) and the 96.1 guard
+/// refuses `GameLibSteam` itself, so they are empty here; 97.3 wires them. The wine binaries that hint where CrossOver lives
+/// are the persisted ones the engine reads too.
+pub fn bottle_facts_of(
+    engine: Option<&EngineCtx>,
+    runners: &RunnerRegistry,
+    app_id: &str,
+) -> BottleFacts {
+    let registered_wineserver_bin = engine
+        .and_then(|ctx| ctx.registry.get_engine_selection(app_id))
+        .and_then(|selection| selection.engine().map(|e| e.wineserver_bin.clone()));
+    let drm_runner_bin_dir = runners
+        .get(app_id)
+        .filter(|entry| entry.kind == RunnerKind::Drm)
+        .and_then(|entry| entry.settings.wine_version.wineserver)
+        .and_then(|wineserver| {
+            Path::new(&wineserver)
+                .parent()
+                .map(|dir| dir.to_string_lossy().into_owned())
+        });
+    BottleFacts {
+        protected_names: Vec::new(),
+        drm_runner_bin_dir,
+        registered_wineserver_bin,
+        hint_wine_bins: wine_bin_hints(),
+    }
+}
+
+/// [`HeadOps`] over the bridge context, the session context and the engine context: the exe resolve and the placement
+/// (`launch_exe`, `place`, in process), the read-only DRM stamps (`drm_stamp`), the bottle's facts, the session's flags and
+/// settle (`SessionCtx::library`, `SessionCtx::bottle`), and the launch op itself (`session::launch::launch`, in process: no
+/// new op and no new spawn).
+///
+/// The two calls that can wait on the network or the disk (the exe resolve's PICS reads and the placement's scans) run on the
+/// blocking pool under a `steambridge` registrant, so a quit waits for them or names them at the exit deadline, and nothing
+/// blocks the runtime the head runs on.
+///
+/// Dark until the 97.3 cutover (D-13): no production code constructs one.
+pub struct ProdHeadOps {
+    bridge: BridgeCtx,
+    session: Arc<SessionCtx>,
+    engine: EngineProvider,
+    runners: Arc<RunnerRegistry>,
+    fixes: Arc<dyn FixReporter>,
+}
+
+/// The registrant the head's blocking reads hold while they run.
+const HEAD_BLOCKING_REGISTRANT: &str = "steambridge-head-blocking";
+
+impl ProdHeadOps {
+    pub fn new(
+        bridge: BridgeCtx,
+        session: Arc<SessionCtx>,
+        engine: impl Fn() -> Option<Arc<EngineCtx>> + Send + Sync + 'static,
+        runners: Arc<RunnerRegistry>,
+        fixes: Arc<dyn FixReporter>,
+    ) -> ProdHeadOps {
+        ProdHeadOps {
+            bridge,
+            session,
+            engine: Box::new(engine),
+            runners,
+            fixes,
+        }
+    }
+
+    /// Runs `work` on the blocking pool holding a shutdown registrant, `None` when the pool task did not finish.
+    fn blocking<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&BridgeCtx) -> T + Send + 'static,
+    ) -> BoxFuture<Option<T>> {
+        let bridge = self.bridge.clone();
+        let held = self.bridge.shutdown.register(HEAD_BLOCKING_REGISTRANT);
+        Box::pin(async move {
+            tokio::task::spawn_blocking(move || {
+                let _held = held;
+                work(&bridge)
+            })
+            .await
+            .ok()
+        })
+    }
+}
+
+impl HeadOps for ProdHeadOps {
+    fn settle_cancel(&self, app_id: &str) -> BoxFuture<()> {
+        let settle = self.session.bottle.settle_cancel(app_id);
+        Box::pin(async move {
+            let _ = settle.await;
+        })
+    }
+
+    fn set_running(&self, app_id: &str, running: bool) {
+        self.session.library.set_running(app_id, running);
+    }
+
+    fn session_live(&self, app_id: &str) -> bool {
+        self.session.registry.generation_of(app_id).is_some()
+    }
+
+    fn mark_failed(&self, app_id: &str) -> BoxFuture<()> {
+        self.session.library.mark_failed(app_id)
+    }
+
+    fn resolve_launch_exe(&self, app_id: &str, offline: bool) -> BoxFuture<Option<PathBuf>> {
+        let app_id = app_id.to_string();
+        let work = self.blocking(move |bridge| resolve_launch_exe(bridge, &app_id, offline));
+        Box::pin(async move { work.await.flatten() })
+    }
+
+    fn bottle_ready(&self, bottle: &str) -> bool {
+        is_bridge_bottle_ready(&self.bridge.paths.user_home, bottle)
+    }
+
+    fn file_exists(&self, path: &Path) -> bool {
+        path.exists()
+    }
+
+    fn detect_launch_drm(&self, bottle: &str, exe: &Path) -> LaunchDrm {
+        let bottle_dir = bottle_dir(&self.bridge.paths.user_home, bottle);
+        let found = detect_launch_drm_wrapper(&self.bridge, &bottle_dir, exe);
+        let ceg_markers = if found.drm_wrapper == Some(Wrapper::Steamstub) {
+            match detect_exe_steam_drm(&self.bridge, &found.drm_exe) {
+                DrmSignal::Ceg(markers) => markers,
+                DrmSignal::Absent | DrmSignal::Clean => Vec::new(),
+            }
+        } else {
+            Vec::new()
+        };
+        LaunchDrm {
+            wrapper: found.drm_wrapper,
+            exe: found.drm_exe,
+            ceg_markers,
+        }
+    }
+
+    fn place_shim(&self, args: PlaceArgs) -> BoxFuture<Result<Value, String>> {
+        let work = self.blocking(move |bridge| place_shim(bridge, &args).to_json());
+        Box::pin(async move { work.await.ok_or_else(|| PLACE_DROPPED.to_string()) })
+    }
+
+    fn launch_working_dir(&self, app_id: &str) -> Option<PathBuf> {
+        resolve_launch_working_dir(&self.bridge, app_id)
+    }
+
+    fn bottle_facts(&self, app_id: &str) -> Result<BottleFacts, String> {
+        let engine = (self.engine)();
+        Ok(bottle_facts_of(engine.as_deref(), &self.runners, app_id))
+    }
+
+    fn user_game_env(&self, app_id: &str) -> Result<Vec<EnvEntry>, String> {
+        let ctx = (self.engine)().ok_or(NOT_READY)?;
+        let Some(entry) = gamelib_engine::config::read_stored_game_config(&ctx, app_id) else {
+            return Ok(Vec::new());
+        };
+        Ok(entry
+            .get("enviromentOptions")
+            .cloned()
+            .and_then(|env| serde_json::from_value(env).ok())
+            .unwrap_or_default())
+    }
+
+    fn report_ceg(&self, app_id: &str) {
+        self.fixes.report_ceg(app_id);
+    }
+
+    fn launch(&self, parts: LaunchParts) -> BoxFuture<LaunchAnswer> {
+        let session = self.session.clone();
+        Box::pin(async move {
+            // A built input the op's own strict decode refuses is a launch that did not start (the op answered the same).
+            let Ok(input) = build_launch_input(&parts) else {
+                return LaunchAnswer {
+                    started: false,
+                    generation: None,
+                    helper: None,
+                };
+            };
+            launch(&session, input).await
+        })
+    }
+}
+
+/// What the placement answers when its pool task did not finish.
+const PLACE_DROPPED: &str = "steambridge:head-place-dropped";
+
+/// The OS toast: a title and a body.
+pub type ToastFn = Box<dyn Fn(&str, &str) + Send + Sync>;
+
+/// The library's title of an app.
+pub type TitleFn = Box<dyn Fn(&str) -> String + Send + Sync>;
+
+/// The notice counter's next value.
+pub type SeqFn = Box<dyn Fn() -> Result<Value, String> + Send + Sync>;
+
+/// What only the shell owns of the notices' world, as closures the 97.3 cutover fills: the OS toast, the two window raises, the
+/// library's titles and the notice counter. [`HeadNoticeHost`] adds what the head owns itself: the display-ack table and the
+/// DRM notice latch.
+pub struct HostEffects {
+    /// Hands the toast `title` and `body` to the OS notification service. Best effort.
+    pub toast: ToastFn,
+    /// `appState.raiseMainWindow()`.
+    pub raise_main_window: Box<dyn Fn() + Send + Sync>,
+    /// `appState.raiseMainWindowForInAppDialog()`.
+    pub raise_for_in_app_dialog: Box<dyn Fn() + Send + Sync>,
+    /// The library's title of an app; empty when the library does not hold it.
+    pub library_title: TitleFn,
+    /// `steampoll_next_notice_seq`.
+    pub next_notice_seq: SeqFn,
+}
+
+/// The settle of one tracked display ack.
+type AckSettle = Box<dyn FnOnce(AckResult) + Send>;
+
+/// [`NoticeHost`] over [`HostEffects`], with the head's own display-ack table and DRM notice latch (`displayAcks.ts`,
+/// `drmNotice.claim`).
+///
+/// The table holds an ack's settle until the renderer confirms it ([`HeadNoticeHost::confirm`]) or the caller's timer runs out
+/// ([`HeadNoticeHost::expire`]). The 15 s timer is not here: a timer is a task, and a task belongs to the shell's runtime with a
+/// shutdown registrant; the 97.3 cutover owns it and calls `expire`. Until then an unconfirmed ack stays pending, which logs
+/// nothing (the notice's own `display=pending` line says so).
+pub struct HeadNoticeHost {
+    effects: HostEffects,
+    acks: Mutex<BTreeMap<String, AckSettle>>,
+    latch: Mutex<BTreeSet<String>>,
+    issued: AtomicU64,
+}
+
+impl HeadNoticeHost {
+    pub fn new(effects: HostEffects) -> HeadNoticeHost {
+        HeadNoticeHost {
+            effects,
+            acks: Mutex::new(BTreeMap::new()),
+            latch: Mutex::new(BTreeSet::new()),
+            issued: AtomicU64::new(0),
+        }
+    }
+
+    fn take_ack(&self, ack_id: &str) -> Option<AckSettle> {
+        self.acks
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(ack_id)
+    }
+
+    /// The renderer echoed `ack_id` back after `elapsed_ms`: the dialog was shown. `false` for an id nobody tracks.
+    pub fn confirm(&self, ack_id: &str, elapsed_ms: u64) -> bool {
+        self.take_ack(ack_id)
+            .map(|settle| settle(AckResult::Confirmed { elapsed_ms }))
+            .is_some()
+    }
+
+    /// Nothing came back within `timeout_ms`. `false` for an id nobody tracks.
+    pub fn expire(&self, ack_id: &str, timeout_ms: u64) -> bool {
+        self.take_ack(ack_id)
+            .map(|settle| settle(AckResult::Unconfirmed { timeout_ms }))
+            .is_some()
+    }
+
+    /// How many acks wait on the renderer.
+    pub fn pending(&self) -> usize {
+        self.acks.lock().unwrap_or_else(|e| e.into_inner()).len()
+    }
+}
+
+impl NoticeHost for HeadNoticeHost {
+    fn toast(&self, title: &str, body: &str) {
+        (self.effects.toast)(title, body);
+    }
+
+    fn raise_main_window(&self) {
+        (self.effects.raise_main_window)();
+    }
+
+    fn raise_for_in_app_dialog(&self) {
+        (self.effects.raise_for_in_app_dialog)();
+    }
+
+    fn new_ack_id(&self) -> String {
+        format!("ack-{}", self.issued.fetch_add(1, Ordering::SeqCst) + 1)
+    }
+
+    fn track_ack(&self, ack_id: &str, on_settle: Box<dyn FnOnce(AckResult) + Send>) {
+        self.acks
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(ack_id.to_string(), on_settle);
+    }
+
+    fn claim_drm_notice(&self, key: &str) -> bool {
+        self.latch
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(key.to_string())
+    }
+
+    fn library_title(&self, app_id: &str) -> String {
+        (self.effects.library_title)(app_id)
+    }
+
+    fn next_notice_seq(&self) -> Result<Value, String> {
+        (self.effects.next_notice_seq)()
+    }
+}
+
+#[cfg(test)]
+mod head_tests {
+    use std::sync::atomic::AtomicUsize;
+
+    use gamelib_core::shutdown::Shutdown;
+
+    use super::*;
+    use crate::install::test_fakes::MemStore;
+    use crate::ports::test_support::NoCm;
+    use crate::ports::BridgePaths;
+    use crate::prod::InProcessScans;
+
+    fn ops_over(home: &std::path::Path) -> ProdHeadOps {
+        let bridge = BridgeCtx {
+            store: MemStore::with_entries(&[]),
+            paths: BridgePaths {
+                user_home: home.to_path_buf(),
+                built_shim86: home.join("built/steam_api.dll"),
+                built_shim64: home.join("built/steam_api64.dll"),
+            },
+            scans: Arc::new(InProcessScans),
+            cm: Arc::new(NoCm),
+            shutdown: Shutdown::new(),
+        };
+        struct NoFixes;
+        impl FixReporter for NoFixes {
+            fn report_ceg(&self, _app_id: &str) {}
+        }
+        ProdHeadOps::new(
+            bridge,
+            Arc::new(SessionCtx::new(Shutdown::new())),
+            || None,
+            Arc::new(RunnerRegistry::new()),
+            Arc::new(NoFixes),
+        )
+    }
+
+    #[test]
+    fn bottle_ready_and_file_exists_read_the_fake_home() {
+        let home = tempfile::tempdir().expect("a fake home");
+        let ops = ops_over(home.path());
+        let bottle = "GameLibSteamBridge-206060";
+        assert!(!ops.bottle_ready(bottle));
+        let dir = bottle_dir(home.path(), bottle);
+        std::fs::create_dir_all(&dir).expect("make the bottle");
+        std::fs::write(dir.join("cxbottle.conf"), "[Bottle]\n").expect("write the conf");
+        assert!(ops.bottle_ready(bottle));
+        let exe = dir.join("game.exe");
+        assert!(!ops.file_exists(&exe));
+        std::fs::write(&exe, b"MZ").expect("write the exe");
+        assert!(ops.file_exists(&exe));
+    }
+
+    #[test]
+    fn the_working_dir_is_none_without_a_stored_launch_target() {
+        let home = tempfile::tempdir().expect("a fake home");
+        let ops = ops_over(home.path());
+        assert_eq!(ops.launch_working_dir("206060"), None);
+        assert_eq!(ops.launch_working_dir("not-an-id"), None);
+    }
+
+    #[test]
+    fn the_session_is_not_live_before_a_launch_and_the_facts_are_the_registries() {
+        let home = tempfile::tempdir().expect("a fake home");
+        let ops = ops_over(home.path());
+        assert!(!ops.session_live("206060"));
+        let facts = ops.bottle_facts("206060").expect("facts read");
+        assert_eq!(facts.registered_wineserver_bin, None);
+        assert_eq!(facts.drm_runner_bin_dir, None);
+        assert!(facts.protected_names.is_empty());
+    }
+
+    #[test]
+    fn a_dialog_over_the_head_host_settles_its_ack_once() {
+        use crate::maintenance::ports::Copies;
+
+        struct Plain;
+        impl Copies for Plain {
+            fn t(&self, _: &str, default: &str, _: &Map<String, Value>) -> String {
+                default.to_string()
+            }
+            fn t_unescaped(&self, _: &str, default: &str, _: &Map<String, Value>) -> String {
+                default.to_string()
+            }
+        }
+        #[derive(Default)]
+        struct Frames(Mutex<Vec<(String, Value)>>);
+        impl Frontend for Frames {
+            fn emit(&self, channel: &str, payload: Value) {
+                self.0
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .push((channel.to_string(), payload));
+            }
+            fn bus(&self, _: &str, _: Value) {}
+        }
+
+        let toasts = Arc::new(AtomicUsize::new(0));
+        let raises = Arc::new(AtomicUsize::new(0));
+        let (t, r) = (toasts.clone(), raises.clone());
+        let host = Arc::new(HeadNoticeHost::new(HostEffects {
+            toast: Box::new(move |_, _| {
+                t.fetch_add(1, Ordering::SeqCst);
+            }),
+            raise_main_window: Box::new(move || {
+                r.fetch_add(1, Ordering::SeqCst);
+            }),
+            raise_for_in_app_dialog: Box::new(|| {}),
+            library_title: Box::new(|_| "Fixture".to_string()),
+            next_notice_seq: Box::new(|| Ok(json!(7))),
+        }));
+        let frames = Arc::new(Frames::default());
+        let ports = ProdNoticePorts::new(Arc::new(Plain), frames.clone(), host.clone());
+
+        notices::notify_drm_mode_failed(&ports, "206060", notices::DrmStep::BottleStage, "boom");
+        assert_eq!(toasts.load(Ordering::SeqCst), 1);
+        assert_eq!(raises.load(Ordering::SeqCst), 1);
+        assert_eq!(host.pending(), 1, "the dialog's ack waits on the renderer");
+        let frames = frames.0.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        assert!(frames.iter().any(|(channel, _)| channel == "showDialog"));
+
+        // The latch: the same step's notice is shown once per session, the log line every time.
+        notices::notify_drm_mode_failed(&ports, "206060", notices::DrmStep::BottleStage, "boom");
+        assert_eq!(toasts.load(Ordering::SeqCst), 1);
+
+        assert!(host.confirm("ack-1", 12));
+        assert!(!host.confirm("ack-1", 12), "an ack settles once");
+        assert_eq!(host.pending(), 0);
+        assert_eq!(ports.library_title("206060"), "Fixture");
     }
 }
 

@@ -1,4 +1,4 @@
-//! The head's effect ports (97-07 to 97-09; 97-10 extends this file).
+//! The head's effect ports (97-07 to 97-10).
 //!
 //! A port is what the head reaches the world through: a wine command, a winetricks install, a known-fix op, a PE scan, a
 //! frame for the renderer. The head's decisions sit in plain functions over a port, so a golden replay answers each call
@@ -9,16 +9,23 @@
 //! never fails the launch: an `Err` is a fixed word (never a path, T-28-04) that the head's caller logs and goes on from.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use gamelib_core::process::BoxFuture;
 use gamelib_engine::bottles::registry::EngineSelection;
 use gamelib_engine::engines::NonCrossoverEngine;
 use gamelib_engine::offline::MarkerKind;
+use gamelib_wine::wine_cmd::env::{EnvEntry, GameSettingsView};
 use serde_json::{Map, Value};
 
 use super::connectivity::{IfaceInfo, MonitorStatus};
+use super::input::LaunchParts;
+use super::settings::RunnerKind;
+use crate::bottle::BottleFacts;
+use crate::drm_stamp::Wrapper;
+use crate::place::PlaceArgs;
+use crate::session::launch::LaunchAnswer;
 
 /// What one wine command answered: the exit code (`None` when the command did not run, or a signal ended it) and the
 /// stderr it wrote, capped by the wine crate.
@@ -324,4 +331,169 @@ pub trait SettingsSource: Send + Sync {
     /// `buildFallbackGameSettings`: `base` run on `engine` in the bottle `bottle` (its prefix is the bottle's directory,
     /// DXVK is the switch's, and the engine's own environment is appended).
     fn fallback_settings(&self, bottle: &str, engine: &NonCrossoverEngine, base: &Value) -> Value;
+}
+
+// ---------------------------------------------------------------------------------------------
+// The launch head's own ports (97-10)
+// ---------------------------------------------------------------------------------------------
+
+/// What the launch's DRM read found (`detectLaunchDrmWrapper` and `readLaunchExeCegMarkers`): the wrapper of the exe that
+/// carries it, that exe, and the CEG markers read off it (empty for an exe that did not read, did not parse or has none).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LaunchDrm {
+    /// `None` is "nothing was read".
+    pub wrapper: Option<Wrapper>,
+    /// The exe the wrapper was found on (the launch exe, or an Unreal title's Shipping exe).
+    pub exe: PathBuf,
+    /// The CEG markers; read only for a SteamStub exe.
+    pub ceg_markers: Vec<String>,
+}
+
+/// What the launch head reaches the world through, apart from the engine, the notices and the known fixes (97-10): the
+/// session's state, the launch exe, the shim placement, the DRM read, the bottle's facts, the game's own env and the launch
+/// op itself.
+///
+/// Every method that waits answers a [`BoxFuture`] of owned data; a method that only reads the disk answers at once. A port
+/// never panics and never carries a path in a failure (T-28-04): an `Err` is a fixed word.
+pub trait HeadOps: Send + Sync {
+    /// Cancels `app_id`'s pending exit settle and waits for a running one (`bottleSettles.cancel`): the previous run's settle
+    /// must finish, or never fire, before this launch starts a session in the bottle.
+    fn settle_cancel(&self, app_id: &str) -> BoxFuture<()>;
+
+    /// Sets or clears the bridge-running flag of `app_id` (`steamlib_bridge_running`).
+    fn set_running(&self, app_id: &str, running: bool);
+
+    /// Whether a live bridged session of `app_id` stands now: what the running flag is settled to when a run ends
+    /// (`syncBridgeRunning`).
+    fn session_live(&self, app_id: &str) -> bool;
+
+    /// Marks `app_id`'s bridge failed for this session (`markBridgeFailedThisSession`).
+    fn mark_failed(&self, app_id: &str) -> BoxFuture<()>;
+
+    /// `steambridge_resolve_launch_exe`: the game's Windows launch exe, `None` when it cannot be resolved (a rejected
+    /// call included, which the TypeScript narrowed the same way).
+    fn resolve_launch_exe(&self, app_id: &str, offline: bool) -> BoxFuture<Option<PathBuf>>;
+
+    /// `isBridgeBottleReady`: whether `bottle` is provisioned.
+    fn bottle_ready(&self, bottle: &str) -> bool;
+
+    /// `existsSync`.
+    fn file_exists(&self, path: &Path) -> bool;
+
+    /// `detectLaunchDrmWrapper` and, for a SteamStub exe, `readLaunchExeCegMarkers`: read-only stamps of the exe (the DRM
+    /// boundary), never a write to it.
+    fn detect_launch_drm(&self, bottle: &str, exe: &Path) -> LaunchDrm;
+
+    /// `steambridge_place_shim`: the placement's wire answer (`PlaceResult::to_json`), or an `Err` word for a rejected call.
+    /// The head narrows the reply itself (`parsePlaceShimReply`).
+    fn place_shim(&self, args: PlaceArgs) -> BoxFuture<Result<Value, String>>;
+
+    /// `resolveBridgeLaunchWorkingDir`: the directory the game starts in, from the stored launch target.
+    fn launch_working_dir(&self, app_id: &str) -> Option<PathBuf>;
+
+    /// `bridgeBottleFacts`: the 96.1 facts of the app's bottle. `Err` is a read that failed (a head step that throws).
+    fn bottle_facts(&self, app_id: &str) -> Result<BottleFacts, String>;
+
+    /// The game's own per-game env (`readUserGameEnv`). `Err` is a read that failed, which the head logs and goes on from.
+    fn user_game_env(&self, app_id: &str) -> Result<Vec<EnvEntry>, String>;
+
+    /// The known-fix report for a detected CEG title (`reportDetectedFix`), fire and forget.
+    fn report_ceg(&self, app_id: &str);
+
+    /// The launch op (`steambridge_launch`): builds the strictly decoded input from `parts` and runs it in process. A refused
+    /// input or a refused launch answers `started: false`.
+    fn launch(&self, parts: LaunchParts) -> BoxFuture<LaunchAnswer>;
+}
+
+/// What the DRM arm hands the seam: the input of the TypeScript's `drmLaunchSetup` (97.1 implements the arm behind it).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DrmSetupArgs {
+    pub app_id: String,
+    /// GameLib's app folder.
+    pub app_folder: PathBuf,
+    /// The title's own bridge bottle.
+    pub bottle_name: String,
+    pub exe_path: PathBuf,
+    /// The game's install root (the arm refuses before the seam when it did not resolve).
+    pub install_root: PathBuf,
+    /// The install root's folder name.
+    pub installdir: String,
+    /// The wrapper the DRM read found (`steamstub` for this arm).
+    pub drm_wrapper: Option<Wrapper>,
+    pub ceg_markers: Vec<String>,
+    /// The exe that carries `.bind`.
+    pub drm_exe: PathBuf,
+}
+
+/// The DRM arm (97.1). The head decides the arm (the mode verdict, the install root) and stops here: everything after it
+/// (the offline pre-check, the CrossOver-only preflight, the bottle switch, the clone runner, the other-session guard, the
+/// DRM environment and the wine launch) belongs to the implementation, which also sends every notice and the terminal
+/// `done` status of a launch that does not start. Answers whether the game was launched.
+pub trait DrmSeam: Send + Sync {
+    fn launch(&self, args: DrmSetupArgs) -> BoxFuture<bool>;
+}
+
+/// The overlay the TCP arm applies to the launch (`OverlayLaunchPayload`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OverlayLaunch {
+    /// A fallback engine takes the overlay through its environment (D-07).
+    Env { vars: Vec<EnvEntry> },
+    /// CrossOver takes it through `CX_ENV` tokens on its own clone runner.
+    CxEnv {
+        tokens: Vec<String>,
+        runner_bin: String,
+    },
+}
+
+/// What the overlay's TCP preparation asks (`prepareTcpOverlay`'s arguments).
+#[derive(Debug, Clone)]
+pub struct TcpOverlayRequest {
+    pub app_id: String,
+    /// The bottle settings the engine choice produced.
+    pub settings: GameSettingsView,
+    /// The kind of the runner the app held before this launch (`previousRunner?.kind`).
+    pub previous_runner: Option<RunnerKind>,
+    /// The overlay is off for this launch (the without-Steam arm).
+    pub overlay_off: bool,
+    /// The bottle's facts, for the wineserver end a runner change needs. `None` when they could not be read: the arm then
+    /// ends no wineserver and logs why, as the TypeScript's did.
+    pub facts: Option<BottleFacts>,
+}
+
+/// What the overlay's TCP preparation answers (`{ settings, overlayLaunch }`).
+#[derive(Debug, Clone)]
+pub struct TcpOverlay {
+    pub settings: GameSettingsView,
+    pub overlay: Option<OverlayLaunch>,
+}
+
+/// What the fire step hands the overlay's merge (the `overlay` block of `fireBridgeWineLaunch`).
+#[derive(Debug, Clone)]
+pub struct OverlayMergeRequest {
+    pub app_id: String,
+    /// The settings after the known fixes and the DLL overrides.
+    pub settings: GameSettingsView,
+    pub overlay: Option<OverlayLaunch>,
+}
+
+/// What the overlay's merge answers: the settings, whether overlay tokens were actually applied to this launch, the wine log
+/// the arm opened (its path) and the shim lines the launch log holds.
+#[derive(Debug, Clone)]
+pub struct OverlayMerged {
+    pub settings: GameSettingsView,
+    pub injected: bool,
+    pub wine_log: Option<String>,
+    pub shim_lines: Vec<String>,
+}
+
+/// The overlay arm of a TCP launch (97.2 implements it): the Steam overlay in bridged games, on by default for macOS TCP
+/// launches (D-13: no live caller before the 97.3 cutover).
+pub trait OverlaySeam: Send + Sync {
+    /// `prepareTcpOverlay`: runs on every TCP launch, so a runner change always ends the old wineserver. With the overlay off
+    /// the settings come back as they went in and there is no overlay.
+    fn prepare_tcp(&self, request: TcpOverlayRequest) -> BoxFuture<TcpOverlay>;
+
+    /// The fire step's overlay merge (`mergeOverlayEnvVars` and `appendCxEnvTokens`), and the arm's wine log. With no overlay
+    /// the settings come back as they went in, nothing is injected and there is no wine log.
+    fn merge_for_launch(&self, request: OverlayMergeRequest) -> BoxFuture<OverlayMerged>;
 }

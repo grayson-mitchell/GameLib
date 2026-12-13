@@ -1,5 +1,5 @@
-//! The scripted ports of the bridge launch head (97-07 to 97-09; 97-10 adds the rest), answering each call from a
-//! recording and recording what Rust asked.
+//! The scripted ports of the bridge launch head (97-07 to 97-10), answering each call from a recording and recording what
+//! Rust asked.
 //!
 //! [`ReplayEngine`] (97-09) answers the engine ops the recording holds (`engine_decide_launch`, `engine_bottle_prepare`,
 //! `engine_state_record_decision`, `engine_selection_clear`, `engine_is_crossover_missing`, `steambridge_session_phase`)
@@ -18,11 +18,21 @@
 //! wine installation, the bottle, the prefix as `null` when empty, the user's env). The port records each in that shape,
 //! and a recording holds no reply for them, so the replay answers from [`WineScript`], which mirrors the `wine:` member
 //! of each TypeScript case (the exit code a case scripted; `0` for the rest).
+//!
+//! **97-10's ports.** [`ReplayHeadOps`] answers the head's own calls (the settle cancel, the running flag, the exe resolve, the
+//! placement, the failed mark, the launch op, the CEG report) from the recording, and runs every local read (the bottle's
+//! readiness, the DRM read over the scripted PE scans, the working dir, the per-game env) as the production fill does, over
+//! the case's fake HOME. The launch op's input is held to the recorded payload by [`launch_input_problems`]: both go through
+//! `decode_launch_input`, and the recording's `false` flags are dropped on both sides (the view omits a flag that is off).
+//! [`ReplayDrmSeam`] and [`ReplayOverlaySeam`] stand in for 97.1 and 97.2: each takes what the head hands it, holds it to the
+//! recording, and performs the recorded effects of the arm it replaces.
 #![allow(dead_code)]
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 use gamelib_core::clock::SystemClock;
 use gamelib_core::process::BoxFuture;
@@ -32,15 +42,28 @@ use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform};
 use gamelib_engine::engines::NonCrossoverEngine;
 use gamelib_engine::sinks::EngineLog;
 use gamelib_i18n::Catalog;
+use gamelib_steambridge::bottle::BottleFacts;
+use gamelib_steambridge::drm_stamp::{
+    detect_exe_steam_drm, detect_launch_drm_wrapper, DrmSignal, Wrapper,
+};
+use gamelib_steambridge::head::connectivity::{IfaceFamily, IfaceInfo, MonitorStatus};
+use gamelib_steambridge::head::input::LaunchParts;
 use gamelib_steambridge::head::notices::{ack_line, notify_line};
 use gamelib_steambridge::head::ports::{
-    AckResult, EnginePorts, EnsureOutcome, KnownFixPorts, NoticePorts, PinFacts, SettingsSource,
-    WineRun,
+    AckResult, ConnectivityPort, DrmSeam, DrmSetupArgs, EnginePorts, EnsureOutcome, HeadOps,
+    KnownFixPorts, LaunchDrm, NoticePorts, OverlayMergeRequest, OverlayMerged, OverlaySeam,
+    PinFacts, SettingsSource, TcpOverlay, TcpOverlayRequest, WineRun,
 };
-use gamelib_steambridge::head::prod::{ProdEnginePorts, ProdSettingsSource};
-use gamelib_steambridge::ports::BridgeStore;
+use gamelib_steambridge::head::prod::{bottle_facts_of, ProdEnginePorts, ProdSettingsSource};
+use gamelib_steambridge::head::settings::RunnerRegistry;
+use gamelib_steambridge::launch_exe::resolve_launch_working_dir;
+use gamelib_steambridge::place::PlaceArgs;
+use gamelib_steambridge::ports::{BridgeCtx, BridgeStore};
+use gamelib_steambridge::session::launch::{decode_launch_input, LaunchAnswer};
+use gamelib_steaminstall::bridge_facts::{bottle_dir, is_bridge_bottle_ready};
 use gamelib_steaminstall::ports::Frontend;
 use gamelib_store::host::StoreHost;
+use gamelib_wine::wine_cmd::env::EnvEntry;
 use serde_json::{json, Map, Value};
 
 use crate::common::Scripted;
@@ -100,6 +123,7 @@ pub struct ReplayKnownFixPorts {
     scripted: Arc<Scripted>,
     wine: WineScript,
     commands: Mutex<Vec<Value>>,
+    bus: bool,
 }
 
 impl ReplayKnownFixPorts {
@@ -108,7 +132,14 @@ impl ReplayKnownFixPorts {
             scripted,
             wine,
             commands: Mutex::new(Vec::new()),
+            bus: true,
         }
+    }
+
+    /// Sends the status frames to the renderer only: the `launch_head` recorder's bus held none (97-10).
+    pub fn renderer_only(mut self) -> ReplayKnownFixPorts {
+        self.bus = false;
+        self
     }
 
     /// The wine commands run since the last take, in the recording's shape (`<HOME>` is the caller's to normalise).
@@ -224,7 +255,9 @@ impl KnownFixPorts for ReplayKnownFixPorts {
 
     fn send_status(&self, payload: Value) {
         Frontend::emit(&*self.scripted, "gameStatusUpdate", payload.clone());
-        Frontend::bus(&*self.scripted, "gameStatusUpdate", payload);
+        if self.bus {
+            Frontend::bus(&*self.scripted, "gameStatusUpdate", payload);
+        }
     }
 
     fn process_env(&self, _key: &str) -> Option<String> {
@@ -254,6 +287,7 @@ pub struct ReplayNoticePorts {
     claimed: Mutex<Vec<String>>,
     seq_last: Mutex<f64>,
     echo_keys: bool,
+    bus: bool,
 }
 
 impl ReplayNoticePorts {
@@ -273,7 +307,14 @@ impl ReplayNoticePorts {
             claimed: Mutex::new(Vec::new()),
             seq_last: Mutex::new(0.0),
             echo_keys: false,
+            bus: true,
         }
+    }
+
+    /// Sends the status frames to the renderer only: the `launch_head` recorder's bus held none (97-10).
+    pub fn renderer_only(mut self) -> ReplayNoticePorts {
+        self.bus = false;
+        self
     }
 
     /// Answers every copy as its catalogue key. The `launch_head` rig ran with no catalogue loaded, so its recorded
@@ -380,7 +421,9 @@ impl NoticePorts for ReplayNoticePorts {
 
     fn send_status(&self, payload: Value) {
         Frontend::emit(&*self.scripted, "gameStatusUpdate", payload.clone());
-        Frontend::bus(&*self.scripted, "gameStatusUpdate", payload);
+        if self.bus {
+            Frontend::bus(&*self.scripted, "gameStatusUpdate", payload);
+        }
     }
 
     fn library_title(&self, _app_id: &str) -> String {
@@ -584,4 +627,450 @@ impl SettingsSource for ReplaySettings {
     fn fallback_settings(&self, bottle: &str, engine: &NonCrossoverEngine, base: &Value) -> Value {
         self.local.fallback_settings(bottle, engine, base)
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// 97-10: the launch head's own ports
+// ---------------------------------------------------------------------------------------------
+
+/// `settings` without the members that are `false`: the view omits a flag that is off, a recording keeps it.
+pub fn without_off_flags(settings: &Value) -> Value {
+    let mut out = settings.as_object().cloned().unwrap_or_default();
+    out.retain(|_, v| *v != json!(false));
+    Value::Object(out)
+}
+
+/// A launch input with its two settings members reduced as [`without_off_flags`] reduces them.
+fn comparable_input(input: &Value) -> Value {
+    let mut out = input.clone();
+    for member in ["settings", "redistSettings"] {
+        if out.get(member).is_some() {
+            out[member] = without_off_flags(&out[member]);
+        }
+    }
+    out
+}
+
+/// Every difference between the launch input the head built (`got`) and the one the TypeScript recorded (`want`): both must
+/// decode through the op's own strict decode and stay within the places GameLib owns (T-97-23), and they must be equal once
+/// the off flags of the two settings are dropped. Empty when the head handed the op what the TypeScript did.
+pub fn launch_input_problems(
+    want: &Value,
+    got: &Value,
+    home: &Path,
+    app_folder: &Path,
+) -> Vec<String> {
+    let mut problems = Vec::new();
+    for (name, input) in [("recorded", want), ("built", got)] {
+        match decode_launch_input(std::slice::from_ref(input)) {
+            Ok(decoded) => {
+                if !decoded.within_paths(home, app_folder) {
+                    problems.push(format!(
+                        "the {name} launch input is outside GameLib's own paths"
+                    ));
+                }
+            }
+            Err(word) => problems.push(format!("the {name} launch input does not decode: {word}")),
+        }
+    }
+    let (want, got) = (comparable_input(want), comparable_input(got));
+    if want != got {
+        problems.push(format!("launch input: recorded {want}, built {got}"));
+    }
+    problems
+}
+
+/// What a head replay's flags say: whether the settle's first wait yields (to hold a run in flight), and whether the
+/// bottle's facts cannot be read (the recorded `head-step-throws`).
+#[derive(Default)]
+pub struct HeadSwitches {
+    pub yield_in_settle: AtomicBool,
+    pub facts_unreadable: AtomicBool,
+}
+
+/// The scripted [`HeadOps`].
+pub struct ReplayHeadOps {
+    scripted: Arc<Scripted>,
+    bridge: BridgeCtx,
+    engine: Arc<EngineCtx>,
+    runners: Arc<RunnerRegistry>,
+    home: PathBuf,
+    app_folder: PathBuf,
+    pub switches: HeadSwitches,
+    launched: Mutex<Vec<Value>>,
+    problems: Mutex<Vec<String>>,
+}
+
+impl ReplayHeadOps {
+    pub fn new(
+        scripted: Arc<Scripted>,
+        bridge: BridgeCtx,
+        engine: Arc<EngineCtx>,
+        runners: Arc<RunnerRegistry>,
+        home: PathBuf,
+        app_folder: PathBuf,
+    ) -> ReplayHeadOps {
+        ReplayHeadOps {
+            scripted,
+            bridge,
+            engine,
+            runners,
+            home,
+            app_folder,
+            switches: HeadSwitches::default(),
+            launched: Mutex::new(Vec::new()),
+            problems: Mutex::new(Vec::new()),
+        }
+    }
+
+    /// The launch inputs the head handed the op since the last take, as built.
+    pub fn take_launched(&self) -> Vec<Value> {
+        std::mem::take(&mut *locked(&self.launched))
+    }
+
+    /// The differences the launch input check found since the last take.
+    pub fn take_problems(&self) -> Vec<String> {
+        std::mem::take(&mut *locked(&self.problems))
+    }
+}
+
+impl HeadOps for ReplayHeadOps {
+    fn settle_cancel(&self, app_id: &str) -> BoxFuture<()> {
+        let hold = self.switches.yield_in_settle.swap(false, Ordering::SeqCst);
+        let reply = self.scripted.take(
+            "steambridge_bottle_settle",
+            vec![json!({ "action": "cancel", "appId": app_id })],
+        );
+        Box::pin(async move {
+            let _ = reply;
+            if hold {
+                tokio::task::yield_now().await;
+            }
+        })
+    }
+
+    fn set_running(&self, app_id: &str, running: bool) {
+        let op = if running { "set" } else { "clear" };
+        let _ = self.scripted.take(
+            "steamlib_bridge_running",
+            vec![json!({ "appId": app_id, "op": op })],
+        );
+    }
+
+    fn session_live(&self, _app_id: &str) -> bool {
+        // The recorder's op was scripted: it began no session.
+        false
+    }
+
+    fn mark_failed(&self, app_id: &str) -> BoxFuture<()> {
+        let _ = self.scripted.take(
+            "steamlib_bridge_failed",
+            vec![json!({ "appId": app_id, "op": "mark" })],
+        );
+        Box::pin(async {})
+    }
+
+    fn resolve_launch_exe(&self, app_id: &str, offline: bool) -> BoxFuture<Option<PathBuf>> {
+        let reply = self.scripted.take(
+            "steambridge_resolve_launch_exe",
+            vec![json!({ "appId": app_id, "offline": offline })],
+        );
+        Box::pin(async move {
+            reply
+                .ok()
+                .and_then(|r| r["exe"].as_str().map(PathBuf::from))
+        })
+    }
+
+    fn bottle_ready(&self, bottle: &str) -> bool {
+        is_bridge_bottle_ready(&self.home, bottle)
+    }
+
+    fn file_exists(&self, path: &Path) -> bool {
+        path.exists()
+    }
+
+    fn detect_launch_drm(&self, bottle: &str, exe: &Path) -> LaunchDrm {
+        let found = detect_launch_drm_wrapper(&self.bridge, &bottle_dir(&self.home, bottle), exe);
+        let ceg_markers = if found.drm_wrapper == Some(Wrapper::Steamstub) {
+            match detect_exe_steam_drm(&self.bridge, &found.drm_exe) {
+                DrmSignal::Ceg(markers) => markers,
+                DrmSignal::Absent | DrmSignal::Clean => Vec::new(),
+            }
+        } else {
+            Vec::new()
+        };
+        LaunchDrm {
+            wrapper: found.drm_wrapper,
+            exe: found.drm_exe,
+            ceg_markers,
+        }
+    }
+
+    fn place_shim(&self, args: PlaceArgs) -> BoxFuture<Result<Value, String>> {
+        let mut wire = json!({ "appId": args.app_id, "gameExePath": args.game_exe_path });
+        if let Some(bottle) = &args.bottle_name {
+            wire["bottleName"] = json!(bottle);
+        }
+        if let Some(versions) = &args.persisted_interface_versions {
+            wire["persistedInterfaceVersions"] = json!(versions);
+        }
+        if let Some(prints) = &args.persisted_original_fingerprints {
+            wire["persistedOriginalFingerprints"] = Value::Object(
+                prints
+                    .iter()
+                    .map(|(k, f)| (k.clone(), json!({ "size": f.size, "sha1": f.sha1 })))
+                    .collect(),
+            );
+        }
+        if let Some(root) = &args.game_install_root {
+            wire["gameInstallRoot"] = json!(root);
+        }
+        let reply = self.scripted.take("steambridge_place_shim", vec![wire]);
+        Box::pin(async move { reply })
+    }
+
+    fn launch_working_dir(&self, app_id: &str) -> Option<PathBuf> {
+        resolve_launch_working_dir(&self.bridge, app_id)
+    }
+
+    fn bottle_facts(&self, app_id: &str) -> Result<BottleFacts, String> {
+        if self.switches.facts_unreadable.load(Ordering::SeqCst) {
+            return Err("scripted:the-bottle-facts-could-not-be-read".to_string());
+        }
+        // The production fill's own rule over the case's registries.
+        Ok(bottle_facts_of(Some(&self.engine), &self.runners, app_id))
+    }
+
+    fn user_game_env(&self, app_id: &str) -> Result<Vec<EnvEntry>, String> {
+        let path = self.home.join(format!(
+            "Library/Application Support/GameLib/GamesConfig/{app_id}.json"
+        ));
+        let Ok(text) = std::fs::read_to_string(path) else {
+            return Ok(Vec::new());
+        };
+        let doc: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+        Ok(serde_json::from_value(doc[app_id]["enviromentOptions"].clone()).unwrap_or_default())
+    }
+
+    fn report_ceg(&self, app_id: &str) {
+        let _ = self.scripted.take(
+            "knownfix_report_detected",
+            vec![json!({ "appId": app_id, "key": "drm", "op": "add", "detector": "ceg", "enabled": false })],
+        );
+    }
+
+    fn launch(&self, parts: LaunchParts) -> BoxFuture<LaunchAnswer> {
+        let built = parts.to_value();
+        locked(&self.launched).push(built.clone());
+        // The recorded payload is held by the replay's own rule (the recording keeps the `false` flags the view omits), and
+        // the entry is then taken with its own arguments, which answers the recorded reply.
+        let reply = match self.scripted.next_args() {
+            Some(want) if want.as_array().is_some_and(|a| a.len() == 1) => {
+                let problems =
+                    launch_input_problems(&want[0], &built, &self.home, &self.app_folder);
+                locked(&self.problems).extend(problems);
+                self.scripted
+                    .take("steambridge_launch", vec![want[0].clone()])
+            }
+            _ => self.scripted.take("steambridge_launch", vec![built]),
+        };
+        Box::pin(async move {
+            match reply {
+                Ok(reply) => LaunchAnswer {
+                    started: reply["started"] == json!(true),
+                    generation: None,
+                    helper: match reply["helper"].as_str() {
+                        Some("ready") => Some("ready"),
+                        Some("fallback-identity") => Some("fallback-identity"),
+                        _ => None,
+                    },
+                },
+                // A rejected op reads as a launch that did not start.
+                Err(_) => LaunchAnswer {
+                    started: false,
+                    generation: None,
+                    helper: None,
+                },
+            }
+        })
+    }
+}
+
+/// The scripted [`ConnectivityPort`]: the monitor says what the case's `offline` says, every interface is routable and every
+/// lookup resolves.
+pub struct ReplayConnectivity {
+    pub offline: bool,
+}
+
+impl ConnectivityPort for ReplayConnectivity {
+    fn status(&self) -> MonitorStatus {
+        if self.offline {
+            MonitorStatus::Offline
+        } else {
+            MonitorStatus::Online
+        }
+    }
+
+    fn interfaces(&self) -> Result<Vec<IfaceInfo>, String> {
+        Ok(vec![IfaceInfo {
+            address: "192.168.1.20".to_string(),
+            internal: false,
+            family: IfaceFamily::V4,
+        }])
+    }
+
+    fn lookup(&self, _host: &str) -> BoxFuture<Result<(), String>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn on_fresh_offline(&self, _reason: &str, _source: &str) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn hosts(&self) -> Vec<String> {
+        vec!["github.com".to_string()]
+    }
+
+    fn timeout(&self) -> Duration {
+        Duration::from_millis(1500)
+    }
+
+    fn info(&self, _line: &str) {}
+
+    fn warn(&self, _line: &str) {}
+}
+
+/// The recorded calls a DRM arm makes behind the seam, which the head replay skips.
+pub const DRM_SEAM_CHANNELS: [&str; 4] = [
+    "engine_bottle_reconcile_marker",
+    "engine_preflight_crossover",
+    "steambridge_session_phase",
+    "engine_bottle_prepare",
+];
+
+/// The scripted [`DrmSeam`] (97.1's arm). It takes the arguments the head hands it, hands back a launch that did not start,
+/// and performs the arm's recorded effects in its place: the recorded calls the arm made behind the seam
+/// ([`DRM_SEAM_CHANNELS`]) are taken out of the recording without being held to, and the recorded frames and toasts are sent.
+/// What this replay therefore does not hold is 97.1's.
+pub struct ReplayDrmSeam {
+    scripted: Arc<Scripted>,
+    emits: Vec<Value>,
+    notifies: Vec<Value>,
+    seen: Mutex<Vec<Value>>,
+}
+
+impl ReplayDrmSeam {
+    pub fn new(scripted: Arc<Scripted>, emits: Vec<Value>, notifies: Vec<Value>) -> ReplayDrmSeam {
+        ReplayDrmSeam {
+            scripted,
+            emits,
+            notifies,
+            seen: Mutex::new(Vec::new()),
+        }
+    }
+
+    /// The setups the head handed the seam, in `drmLaunchSetup`'s input shape.
+    pub fn take_seen(&self) -> Vec<Value> {
+        std::mem::take(&mut *locked(&self.seen))
+    }
+}
+
+impl DrmSeam for ReplayDrmSeam {
+    fn launch(&self, args: DrmSetupArgs) -> BoxFuture<bool> {
+        let text = |p: &Path| json!(p.to_string_lossy());
+        locked(&self.seen).push(json!({
+            "appId": args.app_id,
+            "appFolder": text(&args.app_folder),
+            "bottleName": args.bottle_name,
+            "exePath": text(&args.exe_path),
+            "installRoot": text(&args.install_root),
+            "installdir": args.installdir,
+            "drmWrapper": args.drm_wrapper.map_or("none", Wrapper::as_str),
+            "cegMarkers": args.ceg_markers,
+            "drmExe": text(&args.drm_exe),
+        }));
+        for channel in DRM_SEAM_CHANNELS {
+            self.scripted.take_internal(channel);
+        }
+        for frame in &self.emits {
+            let channel = frame["channel"].as_str().unwrap_or_default();
+            let payload = match frame["args"].as_array() {
+                Some(list) if list.len() == 1 => list[0].clone(),
+                _ => frame["args"].clone(),
+            };
+            Frontend::emit(&*self.scripted, channel, payload);
+        }
+        for toast in &self.notifies {
+            self.scripted.record_notify(
+                toast["title"].as_str().unwrap_or_default(),
+                toast["body"].as_str().unwrap_or_default(),
+            );
+        }
+        Box::pin(async { false })
+    }
+}
+
+/// The scripted [`OverlaySeam`] (97.2's arm). Every recorded case had the overlay off, so it answers the settings unchanged
+/// and no overlay. The one recorded call the TypeScript's overlay preparation made, the end of the old wineserver of the
+/// bottle (`steambridge_bottle_stop`, only when the run's engine is CrossOver), is held to the arguments the head's
+/// request implies.
+pub struct ReplayOverlaySeam {
+    scripted: Arc<Scripted>,
+}
+
+impl ReplayOverlaySeam {
+    pub fn new(scripted: Arc<Scripted>) -> ReplayOverlaySeam {
+        ReplayOverlaySeam { scripted }
+    }
+}
+
+impl OverlaySeam for ReplayOverlaySeam {
+    fn prepare_tcp(&self, request: TcpOverlayRequest) -> BoxFuture<TcpOverlay> {
+        if self.scripted.next_channel().as_deref() == Some("steambridge_bottle_stop") {
+            let facts = request.facts.clone().unwrap_or_default();
+            let _ = self.scripted.take(
+                "steambridge_bottle_stop",
+                vec![json!({
+                    "mode": "end-with",
+                    "bottleName": request.settings.wine_crossover_bottle,
+                    "timeoutMs": 15000,
+                    "appId": request.app_id,
+                    "facts": {
+                        "protectedNames": facts.protected_names,
+                        "drmRunnerBinDir": facts.drm_runner_bin_dir,
+                        "registeredWineserverBin": facts.registered_wineserver_bin,
+                        "hintWineBins": facts.hint_wine_bins,
+                    },
+                })],
+            );
+        }
+        Box::pin(async move {
+            TcpOverlay {
+                settings: request.settings,
+                overlay: None,
+            }
+        })
+    }
+
+    fn merge_for_launch(&self, request: OverlayMergeRequest) -> BoxFuture<OverlayMerged> {
+        Box::pin(async move {
+            OverlayMerged {
+                settings: request.settings,
+                injected: false,
+                wine_log: None,
+                shim_lines: Vec::new(),
+            }
+        })
+    }
+}
+
+/// CrossOver's wine, as the recorded cases that hold none of it (a launch refused before the engine) were run on.
+pub fn crossover_wine_fixture() -> Value {
+    json!({
+        "bin": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
+        "name": "CrossOver (bridge bottle runtime)",
+        "type": "crossover",
+        "wineserver": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver",
+    })
 }

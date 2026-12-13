@@ -710,6 +710,27 @@ impl Scripted {
         answer(&next)
     }
 
+    /// The arguments of the next recorded `rust` entry not yet taken, `<HOME>` expanded: for a replay that holds a call to a
+    /// recorded value by its own rule (97-10: the launch input, whose off flags the recording keeps) before it
+    /// [`Scripted::take`]s the entry with those same arguments.
+    pub fn next_args(&self) -> Option<Value> {
+        locked(&self.state).rust.front().map(|e| e["args"].clone())
+    }
+
+    /// Records a problem the replay found for itself (see [`Scripted::finish`]).
+    pub fn note_problem(&self, problem: String) {
+        locked(&self.state).problems.push(problem);
+    }
+
+    /// Gives `app_id` an empty `steam_metadata` entry when it has none. The TypeScript's writers fabricated a minimal one
+    /// (`getOrCreateEntryForWrite`); the Rust never creates an entry (the library owner does), so a replay of a head step
+    /// that records a `.bridge` write seeds the entry the owner would hold (97-10, named delta).
+    pub fn seed_metadata_entry(&self, app_id: &str) {
+        locked(&self.metadata)
+            .entry(app_id.to_string())
+            .or_insert_with(|| json!({}));
+    }
+
     /// The channel of the next recorded `rust` entry not yet taken.
     pub fn next_channel(&self) -> Option<String> {
         locked(&self.state)
