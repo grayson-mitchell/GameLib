@@ -52,3 +52,4 @@ Neither is caused by the three channels this plan moved. Both were red before it
   92.1-10's switch or 92.1-16's deletion to settle.
 - `invokeReturnValueSweep.test.ts` is still red (listed under 92.1-06): it now receives 14 channels total and 7 for runnerMisc, one fewer
   than before, because `syncGOGSaves` left `runnerMiscFlowRegistration.ts`. Its expected 17 and 10 were stale before this plan.
+- Settled by 92.1-13: `invokeReturnValueSweep.test.ts` now expects runnerAuth 6, runnerMisc 7 and 13 channels in total, so the item above (and the one under 92.1-06) is closed.
