@@ -17,7 +17,9 @@
 //! - [`trace`] (97.1-02): the `[drm-trace]` line grammar, the `[bridge-drm]` launch anchor, the evidence the census reads
 //!   out of an app log, the trace-file writer (`prepare_drm_trace_file`) and the relog writer (`relog_drm_trace`);
 //! - [`valve_client`] (97.1-06): the genuine Valve client fetch: the three-host allowlist, the manifest and its own `sha2`,
-//!   the in-process zip listing and extraction, the cache and the single flight.
+//!   the in-process zip listing and extraction, the cache and the single flight;
+//! - [`valve_net`] (97.1-06): the production network of that fetch: one `reqwest` client, no redirect, byte caps, a running
+//!   hash, a shutdown registrant and the quit token.
 
 pub mod catalogue;
 pub mod env;
@@ -26,3 +28,4 @@ pub mod paths;
 pub mod registry;
 pub mod trace;
 pub mod valve_client;
+pub mod valve_net;
