@@ -1,39 +1,19 @@
 /**
- * Sidecar boot-time GOG presence call (todo
- * 2026-09-06-gog-presence-never-set-at-startup-and-its-keepalive-never-arms.md, quick-260909-k5x).
+ * Sidecar boot-time GOG presence (todo 2026-09-06-gog-presence-never-set-at-startup-and-its-keepalive-never-arms.md,
+ * quick-260909-k5x), moved to Rust in 92.1-10 (D-17, 92-20).
  *
- * `setGogPresenceWhenOnline()` (`../bootstrap`) restores the boot-time side effect deleted with
- * `src/backend/main.ts` in commit `5643c7583` ("feat(35-14)!: delete the Electron entry
- * points") -- see the exported function's own doc comment in `bootstrap.ts` for the full
- * provenance, the ported-source excerpt, and the design rationale (D-K5X-01, D-K5X-02) this
- * suite proves.
+ * The 'gog-presence' boot step used to call `gogPresence.setPresence` once online (arming the TS 5-minute keep-alive) and toggled
+ * presence on a `disableGOGPresence` change. Rust owns presence from boot on: the shell's boot task calls `presence::set_when_online`
+ * (which arms Rust's keep-alive), the engine's online transition calls `presence::on_online`, and `RoutedHooks` sends the gog
+ * launch hooks to Rust. What stays in the step is the thin `settingChanged` listener, which sends the new `disableGOGPresence`
+ * value to Rust (`gogPresenceSettingChanged` -> `presence::setting_changed`) and keeps no timer.
  *
- * WHY A DEDICATED FILE, and not an addition to `bootstrap.test.ts` or `bootstrapWirings.test.ts`.
- * Verified at planning time: both already call `init()` early in their own files, long before any
- * new describe block appended to either would run -- the module-scope `gogPresenceInitialized`
- * guard would already be consumed by that first call, so a wiring test placed in either file
- * could only ever measure a consumed guard, i.e. a no-op. The `jest.resetModules()` + a fresh
- * `require('../bootstrap')` alternative is rejected too: that re-evaluates
- * the retired `installElectronHook`, which has NO idempotency guard of its own and would leave a nested
- * global hook in the worker for every subsequent suite. This is the exact reasoning
- * `playtimeLockBootClear.test.ts`'s and `bootstrapUserReconcile.test.ts`'s own docstrings record
- * for their own existence, and `playtimeQueueBootDrain.test.ts` follows the same shape -- this
- * file follows theirs: a virgin file gets a virgin module registry and a virgin guard flag for
- * free, with zero module tricks.
- *
- * NO `expect(runOnceWhenOnline).toHaveBeenCalled()` anywhere in this file. Every assertion is on
- * an effect that only occurs INSIDE the callback (the `gogPresence.setPresence` spy's call
- * count). That is the vacuous shape a standing project finding warns about, and it is BANNED in
- * this file family -- if the inline-invoke mock silently stopped invoking, the spy would show
- * zero calls and the suite would go RED, which is the point.
- *
- * NO reference to the `'node:os'` specifier anywhere in this file. Containment is already
- * structural via `src/backend/jest.setupContainment.ts` (registered as `setupFiles` for the
- * whole `Backend` project), so no `jest.mock('os', ...)` is needed or wanted here --
- * `structuralContainment.test.ts`'s `node:os` + `homedir`/`userInfo` gate stays inert.
+ * This file proves, in one boot each (D-08), that the TypeScript presence leg is off (no `setPresence`, no TS keep-alive, so no
+ * commit has two keep-alives, T-92.1-24's presence twin) and that the listener sends the Rust frame once per change. NO
+ * per-suite `jest.mock('os', ...)`: containment is `src/backend/jest.setupContainment.ts`'s. NO `expect(runOnceWhenOnline)` anywhere:
+ * every assertion is on an effect that only occurs inside a callback.
  */
 
-// ── electron / electron-store — route Jest's resolution at the REAL sidecar shims ──────────
 // ── axios — never a real network call (initOnlineMonitor()'s pingSites() runs during init()) ─
 jest.mock('axios', () => ({
   __esModule: true,
@@ -44,164 +24,90 @@ jest.mock('axios', () => ({
   }
 }))
 
-// ── online_monitor — invoke runOnceWhenOnline's callback INLINE so every assertion below is
-//    synchronous (cases 4/5 excepted, which need a microtask flush / their own deferred
-//    capture). `initOnlineMonitor` is stubbed to a no-op so init()'s own real listener
-//    registration never runs against the mocked emitter shape; `isOnline` is forced `true` for
-//    parity with "invoke inline" even though nothing here reads it directly.
-
 // ── Imports (after mocks) ────────────────────────────────────────────────────
-import type { GOGUserDeps } from '../../storeManagers/gog/user'
+import { readFileSync } from 'fs'
+import { join } from 'path'
+import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
+import { RUST_GOG_PRESENCE_SETTING_CHANGED } from 'common/types/sidecarTransport'
 import { bootFresh } from './helpers/sidecarHarness'
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 /**
- * Boots once (D-08) in a fresh module registry and returns THAT registry's modules: the mocks
- * and the logger a top-level import would hold belong to the registry that was reset away.
- *
- * `src/backend/jest.config.js` sets `resetMocks: true`, which strips the implementation off
- * EVERY `jest.fn(...)`, so the inline-invoke behaviour is re-armed in `before`, on the fresh
- * registry's own mock, ahead of the boot. `setPresence` is spied for the boot itself (the boot's
- * own inline call must not reach the network) and cleared afterwards so each case counts only
- * its own calls.
+ * Boots once (D-08) in a fresh module registry. `setPresence` is spied from before the boot, so a TS presence call anywhere in the
+ * boot would be counted.
  */
 function bootedWorld() {
-  let gogPresence!: typeof import('../../storeManagers/gog/presence').default
   let setPresenceSpy!: jest.SpyInstance
-  bootFresh({
+  const fresh = bootFresh({
     before: () => {
-      // Load bootstrap first so the module graph resolves in its natural order (requiring the
-      // online_monitor mock first hits a circular import and drops its re-exports).
       require('../bootstrap')
-      runOnce.mockReset()
-      runOnce.mockImplementation((cb: () => unknown) => cb())
-      gogPresence = require('../../storeManagers/gog/presence').default
+      const gogPresence = require('../../storeManagers/gog/presence').default
       setPresenceSpy = jest
         .spyOn(gogPresence, 'setPresence')
         .mockResolvedValue(undefined)
     }
   })
-  const bootCalls = setPresenceSpy.mock.calls.length
-  setPresenceSpy.mockClear()
-  return {
-    bootCalls,
-    runOnce,
-    setPresenceSpy,
-    loggerModule: require('../../logger') as typeof import('../../logger'),
-    setGogPresenceWhenOnline: (
-      require('../bootstrap') as {
-        setGogPresenceWhenOnline: (deps: GOGUserDeps) => void
-      }
-    ).setGogPresenceWhenOnline
-  }
+  const settingChangedFrames = () =>
+    fresh.frames.filter(
+      (frame) =>
+        frame.kind === 'rustInvoke' &&
+        frame.channel === RUST_GOG_PRESENCE_SETTING_CHANGED
+    )
+  const change = (key: string, newValue: unknown) =>
+    fresh.services.appRuntime.events.emit('settingChanged', {
+      key,
+      oldValue: undefined,
+      newValue
+    })
+  return { setPresenceSpy, settingChangedFrames, change }
 }
 /* eslint-enable @typescript-eslint/no-require-imports */
 
-// The monitor slice the helper under test is handed: runOnceWhenOnline invokes inline by default
-// (a case that must capture the callback swaps the implementation).
-const runOnce = jest.fn((cb: () => unknown) => cb())
-const presenceDeps = {
-  stores: {},
-  libraryManagers: {},
-  onlineMonitor: { runOnceWhenOnline: runOnce, isOnline: () => true }
-} as unknown as GOGUserDeps
+describe("92.1-10 -- GOG presence is Rust's; the boot keeps only the disableGOGPresence listener", () => {
+  it('case 1 -- a boot calls no TS presence set and sends no setting frame', () => {
+    const { setPresenceSpy, settingChangedFrames } = bootedWorld()
 
-describe('todo 2026-09-06 -- sidecar boot sets GOG presence once online (Block H)', () => {
-  // Case 1: FUSED WIRING PROOF.
-  it('case 1 -- wiring proof: one boot calls gogPresence.setPresence() exactly once', () => {
-    const { bootCalls } = bootedWorld()
-
-    // WIRING: the helper is CALLED from the boot, not merely exported.
-    expect(bootCalls).toBe(1)
+    expect(setPresenceSpy).not.toHaveBeenCalled()
+    expect(settingChangedFrames()).toHaveLength(0)
   })
 
-  describe('setGogPresenceWhenOnline() -- called directly', () => {
-    it('case 2 -- direct, enabled: setGogPresenceWhenOnline() calls setPresence() exactly once', () => {
-      const { setPresenceSpy, setGogPresenceWhenOnline } = bootedWorld()
+  it('case 2 -- toggling disableGOGPresence sends gogPresenceSettingChanged once with the new value, and runs no TS presence', () => {
+    const { setPresenceSpy, settingChangedFrames, change } = bootedWorld()
 
-      setGogPresenceWhenOnline(presenceDeps)
+    change('disableGOGPresence', true)
+    expect(settingChangedFrames().map((frame) => frame.args)).toEqual([[true]])
 
-      expect(setPresenceSpy).toHaveBeenCalledTimes(1)
-      expect(setPresenceSpy).toHaveBeenCalledWith(presenceDeps)
-    })
+    change('disableGOGPresence', false)
+    expect(settingChangedFrames().map((frame) => frame.args)).toEqual([
+      [true],
+      [false]
+    ])
+    expect(setPresenceSpy).not.toHaveBeenCalled()
+  })
 
-    it('case 3 -- D-K5X-02 receipt: disableGOGPresence still calls setPresence(), no skip-log -- the gate is inside setPresence()', () => {
-      const { setPresenceSpy, loggerModule, setGogPresenceWhenOnline } =
-        bootedWorld()
-      // A config that says presence is disabled; Block H must never even read it.
-      const getSettings = jest.fn(() => ({
-        disableGOGPresence: true,
-        disablePlaytimeSync: true
-      }))
-      const deps = {
-        ...presenceDeps,
-        config: { getSettings }
-      } as unknown as GOGUserDeps
-      const logDebugSpy = jest.spyOn(loggerModule, 'logDebug')
+  it('case 3 -- another setting changes nothing', () => {
+    const { settingChangedFrames, change } = bootedWorld()
 
-      setGogPresenceWhenOnline(deps)
-      expect(getSettings).not.toHaveBeenCalled()
+    change('disablePlaytimeSync', true)
+    change('language', 'de')
 
-      // Block H itself reads NO settings -- it must call setPresence() regardless of
-      // disableGOGPresence. If someone later "helpfully" hoists a settings read to helper
-      // entry (mirroring Block G's D5), this assertion goes RED.
-      expect(setPresenceSpy).toHaveBeenCalledTimes(1)
-      // There is no skip-log arm in Block H (D-K5X-02) -- the deleted source never had one.
-      expect(logDebugSpy).not.toHaveBeenCalled()
-    })
+    expect(settingChangedFrames()).toHaveLength(0)
+  })
 
-    it('case 4 -- never-fails-boot (async arm): a rejected setPresence() is caught and warned', async () => {
-      const { setPresenceSpy, loggerModule, setGogPresenceWhenOnline } =
-        bootedWorld()
-      setPresenceSpy.mockRejectedValue(
-        new Error('presence.gog.com unreachable')
-      )
-      const logWarningSpy = jest.spyOn(loggerModule, 'logWarning')
-
-      expect(() => setGogPresenceWhenOnline(presenceDeps)).not.toThrow()
-      // This is what proves the explicit `.catch` exists: without it, this rejection would
-      // surface as an unhandled rejection instead of a caught, logged warning.
-      await new Promise(setImmediate)
-
-      expect(
-        logWarningSpy.mock.calls.some(([message]) =>
-          String(message).includes('setGogPresenceWhenOnline')
-        )
-      ).toBe(true)
-    })
-
-    it('case 5 -- never-fails-boot (inner arm, deferred): a synchronously-throwing setPresence() is caught and warned', () => {
-      // This is the ONLY shape that can prove the inner guard exists. Under the inline-invoke
-      // mock (the default), a callback throw propagates back out through the mock into the
-      // OUTER try, so an inline-invoke test cannot distinguish inner from outer and would pass
-      // even with the inner guard deleted. This test instead captures the callback instead of
-      // invoking it, calls the helper (registration only), then invokes the captured callback
-      // from the test's OWN frame -- outside anything the helper wraps.
-      const {
-        runOnce,
-        setPresenceSpy,
-        loggerModule,
-        setGogPresenceWhenOnline
-      } = bootedWorld()
-      let capturedCallback: (() => unknown) | undefined
-      runOnce.mockImplementation((cb: () => unknown) => {
-        capturedCallback = cb
-      })
-      setPresenceSpy.mockImplementation(() => {
-        throw new Error('synchronous failure')
-      })
-      const logWarningSpy = jest.spyOn(loggerModule, 'logWarning')
-
-      expect(() => setGogPresenceWhenOnline(presenceDeps)).not.toThrow()
-      expect(setPresenceSpy).not.toHaveBeenCalled()
-      expect(capturedCallback).toBeDefined()
-
-      expect(() => capturedCallback?.()).not.toThrow()
-      expect(
-        logWarningSpy.mock.calls.some(([message]) =>
-          String(message).includes('setGogPresenceWhenOnline')
-        )
-      ).toBe(true)
-    })
+  it('case 4 -- the TS presence leg is gone from the bootstrap: no helper, no call, no timer', () => {
+    bootFresh()
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const bootstrap = require('../bootstrap') as Record<string, unknown>
+    expect(bootstrap.setGogPresenceWhenOnline).toBeUndefined()
+    const source = stripSourceComments(
+      readFileSync(join(__dirname, '..', 'bootstrap.ts'), 'utf8')
+    )
+    expect(source).not.toMatch(/setGogPresenceWhenOnline/)
+    expect(source).not.toMatch(/gogPresence\.setPresence/)
+    // The one TS presence call left is the quit-time delete, which 92.1-11 moves to Rust's exit drain.
+    expect(source.match(/gogPresence\./g)).toHaveLength(1)
+    expect(source).toMatch(/gogPresence\.deletePresence/)
+    expect(source).toMatch(/gogPresenceSettingChanged/)
+    expect(source).not.toMatch(/setInterval/)
   })
 })

@@ -145,14 +145,6 @@ interface PendingCaller {
  * row's callers call it. Each entry names the plan that makes it real; the plan that does so deletes the entry.
  */
 export const PENDING_CALLERS: readonly PendingCaller[] = [
-  // 92.1-10 constructs the library router in `createStoreManagers`.
-  { caller: STORE_MANAGERS_FILE, plan: '92.1-10' },
-  // 92.1-10: the thin `disableGOGPresence` listener in bootstrap.ts's 'gog-presence' step calls `gogPresenceSettingChanged`.
-  {
-    caller: BOOTSTRAP_FILE,
-    plan: '92.1-10',
-    rows: ['gogPresenceSettingChanged']
-  },
   // 92.1-12: the sign-in probe pass's GOG arm calls `gogProbeSession`.
   { caller: PROBE_PASS_FILE, plan: '92.1-12' },
   // 92.1-14: the default-save-path handler, the cache clears and the download manager's redist element reach their shims.

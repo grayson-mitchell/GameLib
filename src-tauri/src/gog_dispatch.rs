@@ -28,7 +28,7 @@
 //! **The online legs and the boot calls (92.1-10, D-17, D-21).** The sidecar no longer constructs the GOG TypeScript manager, so
 //! this boot is the only GOG init. The init runs its online legs itself when the engine is online and answers them owed when it is
 //! not (the engine starts offline until the sidecar's monitor reports); an owed set is kept in the [`OnlineGate`]. After the init
-//! the task calls `playtime::drain_when_online` (the TS Block G) and, if the engine came online meanwhile, the transition. The
+//! the task calls `playtime::drain_when_online` (the TS Block G), `presence::set_when_online` (Block H: the presence set and the keep-alive it arms) and, if the engine came online meanwhile, the transition. The
 //! sidecar's `engine_set_online` arm calls [`on_online_transition`] on each false-to-true change: one bounded task (a `gog-online`
 //! registrant, [`BOOT_INIT_TIMEOUT`]) runs `boot::when_online` when it is owed and `presence::on_online`, which pays the owed presence
 //! set and the owed playtime drain, each once. A second transition while one runs starts nothing. The boot's `redistQueue` element
@@ -375,6 +375,8 @@ async fn boot_with(
     }
     // TS Block G (92.1-10): the queued playtime drain, after the init cleared a stranded lock.
     within(&token, bound, playtime::drain_when_online(&ctx, &host)).await;
+    // TS Block H (92.1-10): the presence set when online, which arms the keep-alive; owed to the transition when offline.
+    within(&token, bound, presence::set_when_online(&ctx, &host)).await;
     if ctx.launch.engine.is_online() {
         drop(start_online_transition(
             Arc::clone(&ctx),
@@ -1720,6 +1722,8 @@ pub(crate) mod tests {
     struct BootHttp {
         stall: bool,
         arrived: AtomicUsize,
+        /// The URL of each request, in arrival order.
+        urls: Mutex<Vec<String>>,
     }
 
     impl BootHttp {
@@ -1727,7 +1731,18 @@ pub(crate) mod tests {
             Arc::new(BootHttp {
                 stall,
                 arrived: AtomicUsize::new(0),
+                urls: Mutex::new(Vec::new()),
             })
+        }
+
+        /// How many requests went to the presence host.
+        fn presence_requests(&self) -> usize {
+            self.urls
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|url| url.contains("presence.gog.com"))
+                .count()
         }
 
         fn answer(status: u16, body: Value) -> Result<Response, gamelib_gog::http::HttpError> {
@@ -1743,6 +1758,7 @@ pub(crate) mod tests {
         fn send(&self, request: Request) -> HttpFuture<'_> {
             Box::pin(async move {
                 self.arrived.fetch_add(1, Ordering::SeqCst);
+                self.urls.lock().unwrap().push(request.url.clone());
                 if self.stall {
                     return std::future::pending().await;
                 }
@@ -2366,6 +2382,99 @@ pub(crate) mod tests {
         assert!(source.contains("presence::on_online(&ctx, &host)"));
         assert!(source.contains("pub(crate) fn on_online_transition()"));
         assert!(source.contains("        BOOT_INIT_TIMEOUT,\n    ))"));
+    }
+
+    /// An online boot posts the presence once and leaves the keep-alive armed; the exit's drain ends the keep-alive and every
+    /// registrant (the probe edge: one keep-alive, Rust's).
+    #[test]
+    fn gog_dispatch_an_online_boot_posts_presence_once_and_arms_the_keep_alive() {
+        let home = FakeHome::new("gog-shell-presence-online-");
+        let http = BootHttp::new(false);
+        let (ctx, _runner) = boot_ctx(&home, None, Platform::Linux, http.clone(), Vec::new(), true);
+        let gate = leaked_gate();
+        tauri::async_runtime::block_on(async {
+            boot_with(
+                Arc::clone(&ctx),
+                ctx.shutdown().clone(),
+                RunnerHost::default(),
+                None,
+                Duration::ZERO,
+                BOOT_INIT_TIMEOUT,
+                gate,
+            )
+            .await;
+            idle(gate).await;
+        });
+        assert_eq!(http.presence_requests(), 1, "one presence post at boot");
+        assert!(ctx.presence().keep_alive_armed(), "the keep-alive is armed");
+        assert!(!ctx.presence().presence_owed());
+        assert_eq!(
+            ctx.shutdown().drain(Duration::from_secs(1)),
+            Vec::<&'static str>::new()
+        );
+        assert!(!ctx.presence().keep_alive_armed(), "the exit ended it");
+    }
+
+    /// An offline boot owes the presence: nothing is posted and no keep-alive is armed until the transition, which posts once
+    /// (a second transition posts nothing more).
+    #[test]
+    fn gog_dispatch_an_offline_boot_owes_presence_and_the_transition_posts_it_once() {
+        let home = FakeHome::new("gog-shell-presence-offline-");
+        let http = BootHttp::new(false);
+        let (ctx, _runner) = boot_ctx(&home, None, Platform::Linux, http.clone(), Vec::new(), true);
+        ctx.launch.engine.set_online(false);
+        let gate = leaked_gate();
+        tauri::async_runtime::block_on(boot_with(
+            Arc::clone(&ctx),
+            ctx.shutdown().clone(),
+            RunnerHost::default(),
+            None,
+            Duration::ZERO,
+            BOOT_INIT_TIMEOUT,
+            gate,
+        ));
+        assert_eq!(http.presence_requests(), 0, "nothing is posted offline");
+        assert!(ctx.presence().presence_owed());
+        assert!(!ctx.presence().keep_alive_armed());
+
+        ctx.launch.engine.set_online(true);
+        for _ in 0..2 {
+            let task = start_online_transition(
+                Arc::clone(&ctx),
+                ctx.shutdown().clone(),
+                RunnerHost::default(),
+                gate,
+                BOOT_INIT_TIMEOUT,
+            )
+            .expect("the transition starts");
+            tauri::async_runtime::block_on(task).expect("the transition task ended");
+        }
+        assert_eq!(
+            http.presence_requests(),
+            1,
+            "the owed presence is paid once"
+        );
+        assert!(!ctx.presence().presence_owed());
+        assert!(ctx.presence().keep_alive_armed());
+        assert_eq!(
+            ctx.shutdown().drain(Duration::from_secs(1)),
+            Vec::<&'static str>::new()
+        );
+    }
+
+    #[test]
+    fn gog_dispatch_the_boot_task_sets_presence_when_online_after_the_drain() {
+        let source = production_source();
+        let drain = source
+            .find("playtime::drain_when_online(&ctx, &host)")
+            .unwrap();
+        let set = source
+            .find("presence::set_when_online(&ctx, &host)")
+            .unwrap();
+        assert!(
+            drain < set,
+            "the drain comes first, as the TS blocks were ordered"
+        );
     }
 
     /// The production half of this file (the test module cut off).

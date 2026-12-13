@@ -9,8 +9,10 @@
 //! runner and pins the side that answered; a method added to the trait without a row in that table fails it.
 //!
 //! The five a Rust side takes are `game_title`, `force_uninstall`, `launch_facts`, `launch` and `sync_saves`. GOG's crate also
-//! answers the presence pair and the playtime post, but they stay on the sidecar in this plan: presence and the playtime queue
-//! move to GOG together with the TS presence and playtime boot legs in 92.1-10, so each has exactly one owner at every commit.
+//! answers the presence pair and the playtime post, and from 92.1-10 they are GOG's: `set_presence` and `clear_presence` for the
+//! gog runner (every other runner's presence stays on the sidecar, which still holds their TS managers) and `update_gog_playtime`
+//! for every call, because it carries no runner and only GOG posts a playtime session. They moved in the commit the TS presence
+//! and playtime boot legs went off, so each has exactly one owner at every commit.
 //!
 //! A gog hook that fails answers a fixed category word (`unavailable`, `failed`) and the shell only logs it: nothing here
 //! branches on the word (92-26), so no routing or retry decision hangs on an error's spelling.
@@ -71,6 +73,14 @@ impl RoutedHooks {
             _ => &self.sidecar,
         }
     }
+
+    /// The side that answers `set_presence` and `clear_presence`: GOG's for the gog runner, the sidecar for every other runner.
+    fn presence_side(&self, runner: RunnerName) -> &Arc<dyn ManagerHooks> {
+        match runner {
+            RunnerName::Gog => &self.gog,
+            _ => &self.sidecar,
+        }
+    }
 }
 
 impl ManagerHooks for RoutedHooks {
@@ -116,15 +126,15 @@ impl ManagerHooks for RoutedHooks {
         self.side(runner).sync_saves(runner, app_name, args)
     }
 
-    // The five below are the TS managers' for every runner in this plan (neither Rust side is asked): legendary defines none of
-    // them, and GOG's presence pair and playtime post move with the TS legs in 92.1-10.
+    // Presence and the playtime post (92.1-10): GOG's for the gog runner and the runner-less playtime post; legendary defines
+    // none of them, and every other runner's presence is still its TS manager's.
 
     fn set_presence(&self, runner: RunnerName, app_name: &str) -> BoxFuture<Result<(), HookError>> {
-        self.sidecar.set_presence(runner, app_name)
+        self.presence_side(runner).set_presence(runner, app_name)
     }
 
     fn clear_presence(&self, runner: RunnerName) -> BoxFuture<Result<(), HookError>> {
-        self.sidecar.clear_presence(runner)
+        self.presence_side(runner).clear_presence(runner)
     }
 
     fn persist_bottle_wine_version(
@@ -143,8 +153,8 @@ impl ManagerHooks for RoutedHooks {
         start_iso: &str,
         end_iso: &str,
     ) -> BoxFuture<Result<(), HookError>> {
-        self.sidecar
-            .update_gog_playtime(app_name, start_iso, end_iso)
+        // The op has no runner: only GOG posts a playtime session, so every call is GOG's.
+        self.gog.update_gog_playtime(app_name, start_iso, end_iso)
     }
 
     /// Sidecar-answered for every runner, legendary and GOG included, until Phase 98: D-16's write-back half, amended by the
@@ -286,11 +296,12 @@ mod tests {
             }
         }
 
-        /// The side that answers `runner`'s call of a method a Rust side takes (`rust_takes`), or of one it does not.
-        fn answering(&self, runner: RunnerName, rust_takes: bool) -> &Arc<RecordingHooks> {
-            match runner {
-                RunnerName::Legendary if rust_takes => &self.legendary,
-                RunnerName::Gog if rust_takes => &self.gog,
+        /// The side that answers `runner`'s call of a method routed as `takes`.
+        fn answering(&self, runner: RunnerName, takes: Takes) -> &Arc<RecordingHooks> {
+            match (takes, runner) {
+                (Takes::LegendaryAndGog, RunnerName::Legendary) => &self.legendary,
+                (Takes::LegendaryAndGog | Takes::GogOnly, RunnerName::Gog)
+                | (Takes::GogAlways, _) => &self.gog,
                 _ => &self.sidecar,
             }
         }
@@ -368,24 +379,36 @@ mod tests {
         );
     }
 
-    /// One row per `ManagerHooks` method: its name, and whether a Rust side answers it (legendary's for the legendary runner,
-    /// GOG's for the gog runner; every other runner and every method with `false` is the sidecar's). The count below is the
-    /// trait's; `the_table_names_every_method_the_trait_has` reads the trait's source, so a method added to the
-    /// trait without a row here, and an override left out of [`RoutedHooks`], both fail.
-    const ROUTES: [(&str, bool); 10] = [
-        ("game_title", true),
-        ("force_uninstall", true),
-        ("launch_facts", true),
-        ("launch", true),
-        ("sync_saves", true),
-        // GOG's presence pair and playtime post stay on the sidecar until 92.1-10 moves them with the TS boot legs.
-        ("set_presence", false),
-        ("clear_presence", false),
-        ("persist_bottle_wine_version", false),
-        ("update_gog_playtime", false),
+    /// Who answers a method.
+    #[derive(Clone, Copy)]
+    enum Takes {
+        /// Legendary's side for legendary, GOG's for gog; the sidecar for every other runner.
+        LegendaryAndGog,
+        /// GOG's side for the gog runner; the sidecar for every other runner, legendary included.
+        GogOnly,
+        /// GOG's side for every call (the op carries no runner).
+        GogAlways,
+        /// The sidecar for every runner.
+        Sidecar,
+    }
+
+    /// One row per `ManagerHooks` method: its name, and who answers it. The count below is the trait's;
+    /// `the_table_names_every_method_the_trait_has` reads the trait's source, so a method added to the trait without a row here,
+    /// and an override left out of [`RoutedHooks`], both fail.
+    const ROUTES: [(&str, Takes); 10] = [
+        ("game_title", Takes::LegendaryAndGog),
+        ("force_uninstall", Takes::LegendaryAndGog),
+        ("launch_facts", Takes::LegendaryAndGog),
+        ("launch", Takes::LegendaryAndGog),
+        ("sync_saves", Takes::LegendaryAndGog),
+        // 92.1-10: GOG's presence pair and playtime post moved with the TS boot legs. Another runner's presence is its TS manager's.
+        ("set_presence", Takes::GogOnly),
+        ("clear_presence", Takes::GogOnly),
+        ("persist_bottle_wine_version", Takes::Sidecar),
+        ("update_gog_playtime", Takes::GogAlways),
         // D-16's write-back half, amended by the operator on 2026-12-08 at plan time (91.1-16): sidecar for every runner,
         // legendary and GOG included, until Phase 98 moves the settings stores. The op carries no runner.
-        ("wine_settings_write", false),
+        ("wine_settings_write", Takes::Sidecar),
     ];
 
     /// Calls one method of the router for `runner` (a method with no runner argument is called the same for each).
@@ -445,10 +468,10 @@ mod tests {
     fn legendary_hooks_route_every_method_for_every_runner() {
         let mut cases = 0;
         for runner in RUNNERS {
-            for (method, rust_takes) in ROUTES {
+            for (method, takes) in ROUTES {
                 let sides = Sides::new();
                 call(&sides.routed, method, runner);
-                let answering = sides.answering(runner, rust_takes);
+                let answering = sides.answering(runner, takes);
                 let seen: Vec<&str> = answering.calls().iter().map(method_of).collect();
                 assert_eq!(
                     seen,
@@ -470,10 +493,10 @@ mod tests {
     }
 
     #[test]
-    fn the_gog_side_answers_exactly_the_five_rust_methods_for_the_gog_runner() {
+    fn the_gog_side_answers_exactly_the_eight_rust_methods_for_the_gog_runner() {
         let rust: Vec<&str> = ROUTES
             .iter()
-            .filter(|(_, rust_takes)| *rust_takes)
+            .filter(|(_, takes)| !matches!(takes, Takes::Sidecar))
             .map(|(method, _)| *method)
             .collect();
         assert_eq!(
@@ -483,7 +506,10 @@ mod tests {
                 "force_uninstall",
                 "launch_facts",
                 "launch",
-                "sync_saves"
+                "sync_saves",
+                "set_presence",
+                "clear_presence",
+                "update_gog_playtime"
             ]
         );
         for method in rust {
@@ -495,10 +521,39 @@ mod tests {
         }
     }
 
+    /// 92.1-10: another runner's presence is still its TS manager's, legendary's included, and a playtime post reaches GOG whichever
+    /// runner the router is asked about (the op has none).
+    #[test]
+    fn presence_stays_on_the_sidecar_for_every_runner_but_gog_and_the_playtime_post_is_always_gogs()
+    {
+        for runner in RUNNERS.into_iter().filter(|r| *r != RunnerName::Gog) {
+            for method in ["set_presence", "clear_presence"] {
+                let sides = Sides::new();
+                call(&sides.routed, method, runner);
+                assert_eq!(
+                    sides.sidecar.calls().len(),
+                    1,
+                    "{method} {}",
+                    runner.as_str()
+                );
+                assert!(sides.gog.calls().is_empty(), "{method} {}", runner.as_str());
+            }
+        }
+        for runner in RUNNERS {
+            let sides = Sides::new();
+            call(&sides.routed, "update_gog_playtime", runner);
+            assert_eq!(sides.gog.calls().len(), 1, "{}", runner.as_str());
+            assert!(sides.sidecar.calls().is_empty(), "{}", runner.as_str());
+        }
+    }
+
     #[test]
     fn wine_settings_write_stays_on_the_sidecar_for_every_runner_legendary_and_gog_included() {
         // The one row of the table that differs from D-16 as locked (the amendment is in the module comment).
-        assert!(ROUTES.contains(&("wine_settings_write", false)));
+        assert!(ROUTES
+            .iter()
+            .any(|(method, takes)| *method == "wine_settings_write"
+                && matches!(takes, Takes::Sidecar)));
         for runner in RUNNERS {
             let sides = Sides::new();
             call(&sides.routed, "wine_settings_write", runner);
