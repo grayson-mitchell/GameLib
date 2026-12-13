@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "97.1"
 current_phase_name: Steam bridge clone core and DRM mode in Rust
 status: executing
-stopped_at: Completed 97.1-02-PLAN.md
-last_updated: "2026-12-13T11:54:14.035Z"
+stopped_at: Completed 97.1-03-PLAN.md
+last_updated: "2026-12-13T12:26:30.573Z"
 last_activity: 2026-12-13
 last_activity_desc: Phase 97.1 execution started
-state_head: fa8db234fddec4b279295e6c00d106f54f07bbd8
+state_head: aecd1e9f505e60ca833d0106b159c6f79bac4bf7
 progress:
   total_phases: 41
   completed_phases: 30
   total_plans: 785
-  completed_plans: 740
+  completed_plans: 741
   percent: 73
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 97.1 (Steam bridge clone core and DRM mode in Rust) — EXECUTING
-Plan: 3 of 12
+Plan: 4 of 12
 Status: Ready to execute
 Last activity: 2026-12-13 — Phase 97.1 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 73%)
@@ -991,6 +991,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 97 P12 | single session plus live checkpoint | 3 tasks | 8 files |
 | Phase 97.1 P01 | 70min | 3 tasks | 34 files |
 | Phase 97.1 P02 | 220min | 3 tasks | 123 files |
+| Phase 97.1 P03 | 27 min | 3 tasks | 14 files |
 
 ## Accumulated Context
 
@@ -2372,6 +2373,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 97.1]: 97.1-01: GAMELIB_REQUIRE_REAL_CROSSOVER=1 (exact value 1) makes a missing real-CrossOver input fail; the overlay TS real test additionally needs GAMELIB_REAL_CROSSOVER=1 to run rather than skip
 - [Phase 97.1]: 97.1-02: the drm_evidence op takes file paths and sizes, never log text (ARG_MAX 1,048,576 against up to 12 logs of 32 MiB); the census reads each file by path through the library, O_NOFOLLOW, regular file only
 - [Phase 97.1]: 97.1-02: Rust drm::trace counts every cap in UTF-16 units (js_len) and writes fixed words, never OS messages, in relog and prepare errors (recorded as the relog-error delta)
+- [Phase 97.1]: 97.1-03: the Rust DRM env builder builds only the live form bin/wine+CX_BOTTLE (dll-option channel, not-needed path channel); the raw WINELOADER+WINEPREFIX arms and the other channels are dead TS (A7) and not ported
+- [Phase 97.1]: 97.1-03: drm::env refuses a helper or game Windows path that is not a C drive path (stricter than the TS, T-97.1-08); the lsteamclient catalogue is one JSON (src/common/steamclientLayerCatalogue.json) read by TS, the meta build and Rust
 
 ### Pending Todos
 
@@ -2832,8 +2835,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-13T11:53:53.252Z
-Stopped at: Completed 97.1-02-PLAN.md
+Last session: 2026-12-13T12:25:46.859Z
+Stopped at: Completed 97.1-03-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
