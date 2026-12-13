@@ -212,12 +212,12 @@ describe('createStores', () => {
     expect(registry.names()).toContain('humbleConfigStore')
   })
 
-  it('two roots build independent stores: the gog caches do not share cells', () => {
+  it('two roots build independent stores: the gog config stores do not share cells', () => {
     const rootA = createTestStoreRoot()
     const rootB = createTestStoreRoot()
     const a = createStores({ registry: createStoreRegistry(), root: rootA })
     const b = createStores({ registry: createStoreRegistry(), root: rootB })
-    expect(a.gog.apiInfoCache).not.toBe(b.gog.apiInfoCache)
+    expect(a.gog.configStore).not.toBe(b.gog.configStore)
   })
 
   it('two boots get independent registries and instances, and no duplicate line', () => {

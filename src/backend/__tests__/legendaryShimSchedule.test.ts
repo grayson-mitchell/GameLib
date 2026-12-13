@@ -184,10 +184,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_LEGENDARY_DEFAULT_SAVE_PATH',
     // `save_sync.ts` still imports the file until 92.1-16 deletes it; that plan drops it from this list.
-    callers: [
-      'src/backend/sidecar/runnerMiscFlowRegistration.ts',
-      'src/backend/save_sync.ts'
-    ],
+    callers: ['src/backend/sidecar/runnerMiscFlowRegistration.ts'],
     deletedBy: 98
   },
   // 91.2-10, gap 2: the Epic half of `clearCache` (the version change and the Settings "clear cache" button, `utils.ts`) and the

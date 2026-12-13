@@ -101,7 +101,6 @@ interface ScheduleRow extends ShimRow {
 /** Every non-test importer of `utils/compatibility_layers.ts` (the twin check is per file). */
 const COMPATIBILITY_LAYERS_IMPORTERS: readonly string[] = [
   'src/backend/config.ts',
-  'src/backend/storeManagers/gog/games.ts',
   'src/backend/storeManagers/nile/games.ts',
   'src/backend/utils.ts'
 ]
@@ -118,7 +117,6 @@ const ENGINE_TWIN_IMPORTERS: readonly string[] = [
   'src/backend/sidecar/engineWineResolvers.ts',
   'src/backend/sidecar/installFlowRegistration.ts',
   'src/backend/sidecar/settingsFlowRegistration.ts',
-  'src/backend/storeManagers/gog/games.ts',
   // 92.1-10: the GOG router's stop() (constructed from here on; deleted with 92.2).
   'src/backend/storeManagers/gog/router/gogRouterGame.ts',
   // 91.2-11: the Epic router's stop().
@@ -193,7 +191,6 @@ const LAUNCH_UTILS_SHIM_IMPORTERS: readonly string[] = [
  */
 const KNOWN_FIX_SHIM_IMPORTERS: readonly string[] = [
   'src/backend/downloadmanager/utils.ts',
-  'src/backend/storeManagers/gog/games.ts',
   'src/backend/storeManagers/nile/games.ts',
   'src/backend/storeManagers/steam/bridgeInstallState.ts',
   'src/backend/storeManagers/steam/bridgeKnownFixes.ts'
@@ -235,7 +232,6 @@ const BOTTLES_SHIM_IMPORTERS: readonly string[] = [
 const LAUNCH_SHIM_IMPORTERS: readonly string[] = [
   'src/backend/launchEngineStep.ts',
   'src/backend/sidecar/appShellFlowRegistration.ts',
-  'src/backend/storeManagers/gog/setup.ts',
   'src/backend/storeManagers/nile/setup.ts'
 ]
 /**
@@ -314,9 +310,7 @@ const FLIGHTS_SHIM_IMPORTERS: readonly string[] = [
 const LAUNCHER_IMPORTERS: readonly string[] = [
   'src/backend/launchAdapters.ts',
   'src/backend/services/types.ts',
-  'src/backend/storeManagers/index.ts',
-  // 92-10: the GOG launch rig builds the launcher over the oracle's scripted runner; deleted with `gogOracle/` in 92.1.
-  'src/backend/testUtils/gogOracle/launchRig.ts'
+  'src/backend/storeManagers/index.ts'
 ]
 
 // 88.3-13: the importers of `launchrust/raise.ts`, every one counted per file. The sidecar bootstrap builds the raiser, and the
@@ -342,26 +336,18 @@ const RUNNER_SHIM_IMPORTERS: readonly string[] = [
   'src/backend/sidecar/bootstrap.ts',
   'src/backend/sidecar/handlers.ts',
   'src/backend/spawnAsync.ts',
-  'src/backend/storeManagers/gog/games.ts',
   // 92.1-10: the GOG router's stop() (`trackedKill`; constructed from here on, deleted with 92.2).
   'src/backend/storeManagers/gog/router/gogRouterGame.ts',
   // 91.2-11: the Epic router's stop() (`trackedKill`).
   'src/backend/storeManagers/legendary/router/legendaryRouterGame.ts',
   'src/backend/storeManagers/nile/games.ts',
-  'src/backend/storeManagers/sideload/games.ts',
-  // 92-06 and 92-10: the GOG oracle harness, the scripted runner and the launch rig record the TS runner calls; they are deleted
-  // with the GOG TypeScript in 92.1 (the legendary oracle rig above went the same way), and the same commit drops these three.
-  'src/backend/testUtils/gogOracle/harness.ts',
-  'src/backend/testUtils/gogOracle/launchRig.ts',
-  'src/backend/testUtils/gogOracle/scriptedRunner.ts'
+  'src/backend/storeManagers/sideload/games.ts'
 ]
 
 // 91.1-13: the importers of `launchrust/funnelHooks.ts`: the runner shim, and the legendary oracle launch rig (91.1-05) that
 // answers the funnel ops the way the TS funnel did.
 const FUNNEL_HOOK_IMPORTERS: readonly string[] = [
-  'src/backend/launchrust/runner.ts',
-  // 92-10: the GOG launch rig answers the funnel ops the way the TS funnel did; deleted with `gogOracle/` in 92.1.
-  'src/backend/testUtils/gogOracle/launchRig.ts'
+  'src/backend/launchrust/runner.ts'
 ]
 
 /**

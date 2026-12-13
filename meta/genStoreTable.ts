@@ -202,6 +202,37 @@ const EXTRA_ROWS: Omit<Row, 'family' | 'chain'>[] = [
     dotPaths: true,
     flavour: 'store' as const
   })),
+  // 92.1-16 (D-19, D-29 row 5): the eight TS GOG stores are deleted with the GOG TypeScript (Rust's `gamelib-gog` owns the
+  // installed list, the private-branch passwords, the save timestamps, the library, the install info, the API info, the
+  // achievements and the playtime queue, and the sidecar reads the library through the mirror), so the rows live here with the
+  // kinds unchanged and each keeps its renderer-facing `tsNames` (the renderer still reads `gogInstalledGamesStore`).
+  // `gog_store/config` keeps its TS registration (`gogConfigStore`, the sign-in probe's, 92.2).
+  ...(
+    [
+      ['gog_store', 'installed', 'gogInstalledGamesStore', 'user-state'],
+      ['gog_store', 'privateBranches', 'gogPrivateBranches', 'user-state'],
+      ['gog_store', 'saveTimestamps', 'gogSyncStore', 'user-state'],
+      ['store_cache', 'gog_achievements', 'gog_achievements', 'cache'],
+      ['store_cache', 'gog_api_info', 'gog_api_info', 'cache'],
+      ['store_cache', 'gog_install_info', 'gog_install_info', 'cache'],
+      ['store_cache', 'gog_library', 'gog_library', 'user-state'],
+      [
+        'store_cache',
+        'gog_playtime_sync_queue',
+        'gog_playtime_sync_queue',
+        'user-state'
+      ]
+    ] as const
+  ).map(([dir, name, tsName, kind]) => ({
+    key: `${dir}/${name}`,
+    dir,
+    name,
+    tsNames: [tsName],
+    kind,
+    tokenBearing: false,
+    dotPaths: true,
+    flavour: 'store' as const
+  })),
   // 87-37 (D-29 row 5): the TS wine manager mirror is deleted; the Rust `gamelib-wine` manager still owns the
   // `wine-downloader-info` cache (key `wine-releases`) and the renderer's release read resolves it through ts_names,
   // so the row lives here with the cache kind unchanged.

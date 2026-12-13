@@ -174,12 +174,10 @@ export async function answerFunnelHook(
     }
 
     case 'update_gog_playtime': {
-      const { appName, start, end } = call[1]
-      // A rejection rejects the call, as the TS let it reject the launch.
-      await deps.libraryManagers.gog
-        .getGame(appName)
-        .updateGOGPlaytime(new Date(start), new Date(end))
-      return true
+      // Rust's (92.1-10, 92.1-16): `RoutedHooks` sends every `update_gog_playtime` to `GogHooks` (`playtime::update_gog_playtime`),
+      // and the TS `GOGGame.updateGOGPlaytime` this arm called is deleted, so the sidecar has no hook for the op. The wire op
+      // stays in the closed union until the hooks answer goes in 92.2.
+      return false
     }
 
     case 'wine_settings_write': {

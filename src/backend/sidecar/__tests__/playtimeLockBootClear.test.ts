@@ -29,7 +29,6 @@ import { join } from 'path'
 import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
 import { createTestStoreRoot } from '../../testUtils/testStoreRoot'
 import { bootFresh } from './helpers/sidecarHarness'
-import { createStoreRegistry } from 'backend/stores/storeRegistry'
 
 const STRANDED_LOG_MESSAGE =
   '[bootstrap] Cleared a stranded GOG playtime sync lock left by an interrupted sync'
@@ -46,10 +45,13 @@ describe('92.1-10 -- the sidecar boot no longer touches the GOG playtime sync lo
       services: { storeRoot: root },
       before: () => {
         /* eslint-disable @typescript-eslint/no-require-imports */
-        freshQueue = require('../../storeManagers/gog/stores').createGogStores({
-          registry: createStoreRegistry(),
-          root
-        }).playtimeSyncQueue
+        // The TS `gog_playtime_sync_queue` registration is deleted (92.1-16); the file is Rust's, so the lock is seeded through a
+        // bare CacheStore over the same file.
+        const CacheStore = require('../../cache').default
+        freshQueue = new CacheStore('gog_playtime_sync_queue', undefined, {
+          root,
+          kind: 'user-state'
+        })
         logWarningSpy = jest.spyOn(require('../../logger'), 'logWarning')
         /* eslint-enable @typescript-eslint/no-require-imports */
         freshQueue.set('lock', [])

@@ -67,7 +67,7 @@ const names = (mirror: GogLibraryMirror) =>
 
 describe('GogLibraryMirror (tracer)', () => {
   test('a schema-valid frame reaches the runtime mirror through the registered listener and reads back', () => {
-    const runtime = createGogRuntime({ clock: {} as never })
+    const runtime = createGogRuntime()
     const { ipc, listeners } = recordingIpc()
     registerGogLibraryChangedListener(ipc, () => runtime.mirror)
     expect([...listeners.keys()]).toEqual(['gogLibraryChanged'])

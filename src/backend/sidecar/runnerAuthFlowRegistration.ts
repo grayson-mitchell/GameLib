@@ -67,7 +67,7 @@ import type { RustInvokeDeps } from '../host/rustInvokeDeps'
 
 /** The slices the runner auth channels read: the library managers and the per-runner stores. */
 export interface RunnerAuthFlowDeps extends DialogBoxDeps {
-  ipc: Pick<IpcRegistry, 'handle' | 'on'>
+  ipc: Pick<IpcRegistry, 'handle'>
   appInfo: Pick<AppInfo, 'userAgentFallback' | 'version'>
   notifications: Pick<Notifications, 'show'>
   managers: Pick<StoreManagers, 'library'>
@@ -77,8 +77,6 @@ export interface RunnerAuthFlowDeps extends DialogBoxDeps {
   signIn: ManagerDeps['signIn']
   /** The boot's login-window seam slot, for the logout cookie wipes (D-66.3-17). */
   loginWindowSeam: ManagerDeps['loginWindowSeam']
-  /** The GOG credential cache and path roots the gog login/logout paths read (66.4-10). */
-  gogRuntime: Pick<ManagerDeps['gogRuntime'], 'credentials'>
   /** The Nile login-data single-flight the amazon login read joins (66.4-11). */
   nileRuntime: Pick<ManagerDeps['nileRuntime'], 'loginFlight'>
   paths: Pick<ManagerDeps['paths'], 'appFolder' | 'toolsPath' | 'userData'>
@@ -135,7 +133,6 @@ export function registerRunnerAuthFlows(deps: RunnerAuthFlowDeps): void {
     onlineMonitor: deps.onlineMonitor,
     signIn: deps.signIn,
     loginWindowSeam: deps.loginWindowSeam,
-    gogRuntime: deps.gogRuntime,
     nileRuntime: deps.nileRuntime,
     paths: deps.paths,
     requestRustInvoke: deps.requestRustInvoke

@@ -1536,15 +1536,11 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
     },
     {
       name: 'gog-runtime',
-      // Builds the one GOG runtime of this boot (D-05, 66.4-10): the library and installed-game maps, the
-      // presence keep-alive slot, the resume-progress baselines, the credential cache with its single
-      // in-flight spawn. Construction allocates empty maps and counters only:
-      // no I/O, no timer, no handle, so the sidecar exit contract holds; the presence interval is armed
-      // later by 'gog-presence' on the boot clock (unref'd). After 'steam-install-runtime' and before
-      // 'store-managers' so ManagerDeps carries it.
-      run: (ctx, _io, state) => {
-        state.services.gogRuntime =
-          prebuilt.gogRuntime ?? createGogRuntime({ clock: ctx.clock })
+      // Builds the one GOG runtime of this boot (D-05, 66.4-10, 92.1-16): the read-only mirror of Rust's GOG library, and
+      // nothing else. Construction allocates an empty collection only: no I/O, no timer, no handle, so the sidecar exit
+      // contract holds. After 'steam-install-runtime' and before 'store-managers' so ManagerDeps carries it.
+      run: (_ctx, _io, state) => {
+        state.services.gogRuntime = prebuilt.gogRuntime ?? createGogRuntime()
       }
     },
     {

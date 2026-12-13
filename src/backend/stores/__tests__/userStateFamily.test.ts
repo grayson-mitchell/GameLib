@@ -28,9 +28,17 @@ import { storeSchemaVersionOf } from '../../testUtils/storeSchemaVersions'
  * 94-30 added the eight user-state `store_cache/humble_*` rows (the Humble library, reveal, ownership override, gift,
  * audit, local-redeemed, notified-expiration and settle-declined records are `gamelib-humble`'s).
  * 91.2-14 added `store_cache/legendary_library` (the Epic library is `gamelib-legendary`'s; the sidecar reads it through the mirror).
+ * 92.1-16 added the three `gog_store/*` rows (installed, private branches, save timestamps) and `store_cache/gog_library` and
+ * `store_cache/gog_playtime_sync_queue` (the GOG installed list, library and playtime queue are `gamelib-gog`'s; the sidecar reads
+ * the library through the mirror). `gog_store/config` keeps its TS store.
  */
 const NO_TS_STORE: readonly string[] = [
+  'gog_store/installed',
+  'gog_store/privateBranches',
+  'gog_store/saveTimestamps',
   'store/game-overrides',
+  'store_cache/gog_library',
+  'store_cache/gog_playtime_sync_queue',
   'store_cache/humble_audit',
   'store_cache/humble_gifted_at',
   'store_cache/humble_library',

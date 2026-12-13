@@ -173,8 +173,10 @@ describe('66.1 end state: stores modules', () => {
   // store are Rust's).
   // 10 -> 9 at Phase 94 plan 94-30 (2026-12-07): humble/stores.ts was deleted with src/backend/humble/; the surviving
   // `humbleConfigStore` factory now lives in stores/humbleConfigStore.ts, which the `stores/` prefix filter excludes.
-  it('finds the 9 stores modules', () => {
-    expect(STORES_MODULES).toHaveLength(9)
+  // 9 -> 8 at Phase 92.1 plan 92.1-16 (2026-12-14): gog/stores.ts was deleted with the GOG TypeScript; the surviving
+  // `gogConfigStore` factory now lives in stores/gogConfigStore.ts, which the `stores/` prefix filter excludes.
+  it('finds the 8 stores modules', () => {
+    expect(STORES_MODULES).toHaveLength(8)
     for (const m of STORES_MODULES) {
       expect(existsSync(join(BACKEND, m))).toBe(true)
     }
@@ -254,7 +256,9 @@ describe('66.1 end state: stores modules', () => {
     // wine/manager/stores.ts was deleted with the wine manager slice.
     // 11 -> 10 at Phase 94 plan 94-30 (2026-12-07): index.ts plus 9 stores modules now, after humble/stores.ts was
     // deleted with the Humble services (the relocated stores/humbleConfigStore.ts is excluded by the `stores/` prefix).
-    assertAtOrAboveFloor('66.1 stores modules', files.length, 10)
+    // 10 -> 9 at Phase 92.1 plan 92.1-16 (2026-12-14): index.ts plus 8 stores modules now, after gog/stores.ts was deleted with the GOG
+    // TypeScript (the relocated stores/gogConfigStore.ts is excluded by the `stores/` prefix).
+    assertAtOrAboveFloor('66.1 stores modules', files.length, 9)
     const offenders: string[] = []
     for (const f of files) {
       const text = source(join(BACKEND, f))
@@ -665,10 +669,6 @@ describe('66.4 end state: long tail at zero, census is a test, path shim gone', 
     'src/backend/sidecar/sidecarRpc.ts',
     'src/backend/sidecar/storeWriteHandlers.ts',
     'src/backend/store/storeEmbedSeam.ts',
-    'src/backend/storeManagers/gog/library.ts',
-    'src/backend/storeManagers/gog/presence.ts',
-    'src/backend/storeManagers/gog/resumeProgress.ts',
-    'src/backend/storeManagers/gog/user.ts',
     'src/backend/storeManagers/nile/user.ts',
     'src/backend/storeManagers/steam/bottleProcessMonitor.ts',
     'src/backend/storeManagers/steam/bottledSteam.ts',
@@ -759,7 +759,8 @@ describe('66.4 end state: long tail at zero, census is a test, path shim gone', 
     // name (D-08, SC4): 44 -> 42.
     // Phase 91.2 Plan 14 (292424bafc) deleted sidecar/installedJsonWatcher.ts and storeManagers/legendary/library.ts with
     // the Epic TypeScript (D-42); 91.2-29 took their entries out of the list: 42 -> 40.
-    assertAtOrAboveFloor('66.4 owned list', OWNED_66_4.length, 40)
+    // Phase 92.1 Plan 16 deleted storeManagers/gog/{library,presence,resumeProgress,user}.ts with the GOG TypeScript (D-19): 40 -> 36.
+    assertAtOrAboveFloor('66.4 owned list', OWNED_66_4.length, 36)
   })
 
   it.each(OWNED_66_4)('%s is absent from the census', (file) => {

@@ -129,7 +129,6 @@ describe('round-trip', () => {
   // resolves).
   const ALL_VALID_STORE_NAMES = [
     'configStore',
-    'gogInstalledGamesStore',
     'timestampStore',
     // 'fontsStore' — permitted exclusion #1 (29-RESEARCH Pitfall 2): zero
     // construction sites anywhere in the backend, a dead `StoreStructure`
@@ -144,8 +143,6 @@ describe('round-trip', () => {
     'humbleConfigStore',
     'sideloadedStore',
     'downloadManager',
-    'gogSyncStore',
-    'gogPrivateBranches',
     // 'wikigameinfo' is NOT excluded — see the cache-backed round-trip
     // block below. It IS a `ValidStoreName`, but it is a `CacheStore`, not a
     // `TypeCheckedStoreBackend` (86-24: no TS file constructs it now; Rust's
@@ -156,6 +153,9 @@ describe('round-trip', () => {
     // 'wineDownloaderInfoStore' is not listed: Phase 87 (87-37) deleted its TS registration; Rust owns the file.
     //
     // 'gameOverridesStore' is not listed: Phase 86 (86-11) deleted its TS registration; Rust owns it.
+    //
+    // 'gogInstalledGamesStore' is not listed: Phase 92.1 (92.1-16) deleted its TS registration; Rust owns the file and the
+    // renderer's mirror still reads the name. 'gogSyncStore' and 'gogPrivateBranches' went the same way and left `StoreStructure`.
     'runsForMeStore'
   ] as const
 

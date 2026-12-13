@@ -8,8 +8,9 @@
  * launch hooks to Rust. What stays in the step is the thin `settingChanged` listener, which sends the new `disableGOGPresence`
  * value to Rust (`gogPresenceSettingChanged` -> `presence::setting_changed`) and keeps no timer.
  *
- * This file proves, in one boot each (D-08), that the TypeScript presence leg is off (no `setPresence`, no TS keep-alive, so no
- * commit has two keep-alives, T-92.1-24's presence twin) and that the listener sends the Rust frame once per change. NO
+ * This file proves, in one boot each (D-08), that the listener sends the Rust frame once per change and that the TypeScript
+ * presence leg is gone from the bootstrap source (no `setPresence`, no TS keep-alive, so no commit has two keep-alives, T-92.1-24's
+ * presence twin; the module itself is deleted and held deleted by `gogPortComplete`, 92.1-16). NO
  * per-suite `jest.mock('os', ...)`: containment is `src/backend/jest.setupContainment.ts`'s. NO `expect(runOnceWhenOnline)` anywhere:
  * every assertion is on an effect that only occurs inside a callback.
  */
@@ -33,18 +34,13 @@ import { bootFresh } from './helpers/sidecarHarness'
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 /**
- * Boots once (D-08) in a fresh module registry. `setPresence` is spied from before the boot, so a TS presence call anywhere in the
- * boot would be counted.
+ * Boots once (D-08) in a fresh module registry. The TS presence module is deleted (92.1-16, `gogPortComplete`), so there is no
+ * `setPresence` left to spy: the boot sends the Rust frame or nothing.
  */
 function bootedWorld() {
-  let setPresenceSpy!: jest.SpyInstance
   const fresh = bootFresh({
     before: () => {
       require('../bootstrap')
-      const gogPresence = require('../../storeManagers/gog/presence').default
-      setPresenceSpy = jest
-        .spyOn(gogPresence, 'setPresence')
-        .mockResolvedValue(undefined)
     }
   })
   const settingChangedFrames = () =>
@@ -59,20 +55,19 @@ function bootedWorld() {
       oldValue: undefined,
       newValue
     })
-  return { setPresenceSpy, settingChangedFrames, change }
+  return { settingChangedFrames, change }
 }
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 describe("92.1-10 -- GOG presence is Rust's; the boot keeps only the disableGOGPresence listener", () => {
-  it('case 1 -- a boot calls no TS presence set and sends no setting frame', () => {
-    const { setPresenceSpy, settingChangedFrames } = bootedWorld()
+  it('case 1 -- a boot sends no setting frame', () => {
+    const { settingChangedFrames } = bootedWorld()
 
-    expect(setPresenceSpy).not.toHaveBeenCalled()
     expect(settingChangedFrames()).toHaveLength(0)
   })
 
-  it('case 2 -- toggling disableGOGPresence sends gogPresenceSettingChanged once with the new value, and runs no TS presence', () => {
-    const { setPresenceSpy, settingChangedFrames, change } = bootedWorld()
+  it('case 2 -- toggling disableGOGPresence sends gogPresenceSettingChanged once with the new value', () => {
+    const { settingChangedFrames, change } = bootedWorld()
 
     change('disableGOGPresence', true)
     expect(settingChangedFrames().map((frame) => frame.args)).toEqual([[true]])
@@ -82,7 +77,6 @@ describe("92.1-10 -- GOG presence is Rust's; the boot keeps only the disableGOGP
       [true],
       [false]
     ])
-    expect(setPresenceSpy).not.toHaveBeenCalled()
   })
 
   it('case 3 -- another setting changes nothing', () => {

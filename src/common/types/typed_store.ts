@@ -144,14 +144,6 @@ export interface StoreStructure {
     queue: DMQueueElement[]
     finished: DMQueueElement[]
   }
-  gogSyncStore: {
-    [appName: string]: {
-      [saveName: string]: string
-    }
-  }
-  gogPrivateBranches: {
-    [appName: string]: string
-  }
   wikigameinfo: {
     [title: string]: WikiInfo
   }

@@ -84,7 +84,11 @@ const EXEMPT_NAMES: readonly { name: string; reason: string }[] = [
 // (legendary_library, legendary_install_info, legendary_games_override, legendary_gameinfo) removed exactly four, leaving 25; the
 // file keeps legendaryConfigStore, so the file floor stays. The floor tracks the construction list that plan shrank; it is not
 // lowered to turn a run green.
-const MIN_CONSTRUCTIONS = 25
+// 25 -> 17 at Phase 92.1 plan 92.1-16 (2026-12-14): deleting the eight GOG constructions in gog/stores.ts (gogInstalledGamesStore,
+// gogSyncStore, gogPrivateBranches and the gog_library, gog_api_info, gog_achievements, gog_install_info and gog_playtime_sync_queue
+// CacheStores) removed exactly eight, leaving 17; gogConfigStore moved with its factory to stores/gogConfigStore.ts, so the file floor
+// stays. The floor tracks the construction list that plan shrank; it is not lowered to turn a run green.
+const MIN_CONSTRUCTIONS = 17
 // 15 -> 13 at Phase 86 plan 86-24 (2026-11-23): the same two deleted files, wiki_game_info/stores.ts and
 // crossover_index/stores.ts, were two of the files holding a construction.
 // 13 -> 12 at Phase 87 plan 87-37 (2026-11-24): wine/manager/stores.ts was one of the files holding a construction.
@@ -103,9 +107,6 @@ const EXPECTED_KINDS: Record<string, Kind> = {
   steamConfigStore: 'user-state',
   steamBottleConfigStore: 'user-state',
   gogConfigStore: 'user-state',
-  gogInstalledGamesStore: 'user-state',
-  gogSyncStore: 'user-state',
-  gogPrivateBranches: 'user-state',
   nileConfigStore: 'user-state',
   legendaryConfigStore: 'user-state',
   sideloadedStore: 'user-state',
@@ -114,7 +115,6 @@ const EXPECTED_KINDS: Record<string, Kind> = {
   macArchStore: 'user-state',
   runsForMeStore: 'user-state',
   // CacheStore (29)
-  gog_library: 'user-state',
   nile_library: 'user-state',
   steam_metadata: 'cache',
   steam_known_fix_reports: 'user-state',
@@ -124,11 +124,10 @@ const EXPECTED_KINDS: Record<string, Kind> = {
   // 87-56c: `steam_engine_notices` (user-state) lost its TS store with the engine directory; its `storeTable.json` row stays for
   // the Rust host (`EXTRA_ROWS`), so it is no longer a TS declaration named here.
   // 90.1-26: `steam_update_prompt_ack` (user-state, Phase 74 D-06) lost its TS store the same way, with updatePromptAck.ts.
-  gog_api_info: 'cache',
-  gog_achievements: 'cache',
-  gog_install_info: 'cache',
-  gog_playtime_sync_queue: 'user-state',
   nile_install_info: 'cache'
+  // 92.1-16: the eight GOG stores bar `gogConfigStore` (gogInstalledGamesStore, gogSyncStore, gogPrivateBranches, gog_library,
+  // gog_api_info, gog_achievements, gog_install_info, gog_playtime_sync_queue) lost their TS stores with the GOG TypeScript; their
+  // `storeTable.json` rows stay for the Rust host (`EXTRA_ROWS`), so they are no longer TS declarations named here.
   // 94-30: the ten `humble_*` caches (library, sync, revealed, ownership_override, gifted_at, audit, local_redeemed,
   // notified_expiration, settle_declined, steam_appid) lost their TS stores with src/backend/humble/; their
   // `storeTable.json` rows stay for the Rust host (`EXTRA_ROWS`), so they are no longer TS declarations named here.
@@ -263,7 +262,7 @@ describe('classification (D-02, D-13, D-14)', () => {
     ).toEqual(EXPECTED_TOKEN_BEARING)
   })
 
-  test.each(['gog_library', 'nile_library', 'sideloadedStore'])(
+  test.each(['nile_library', 'sideloadedStore'])(
     'D-02 library store %s is user-state',
     (name) => {
       expect(scannedKinds[name]).toBe('user-state')
@@ -326,7 +325,7 @@ describe('renderer mirror parity (D-02)', () => {
     }
   })
 
-  test.each(['gog_library', 'nile_library'])(
+  test.each(['nile_library'])(
     'library mirror %s exists and is user-state',
     (name) => {
       expect(mirrors).toContain(name)
@@ -337,7 +336,16 @@ describe('renderer mirror parity (D-02)', () => {
   // 89-20 (D-28): the TS constructions of steam_library and steam_sync are deleted; the rows stay for the Rust host.
   // 90.2-25: steam_pending_adoption the same way (the adoption watch list is Rust's).
   // 94-30: the ten `humble_*` caches the same way (Rust's `gamelib-humble` owns every file).
+  // 92.1-16: the eight GOG stores bar `gogConfigStore` the same way (Rust's `gamelib-gog` owns every file).
   test.each([
+    ['gog_library', 'user-state'],
+    ['gog_api_info', 'cache'],
+    ['gog_achievements', 'cache'],
+    ['gog_install_info', 'cache'],
+    ['gog_playtime_sync_queue', 'user-state'],
+    ['gogInstalledGamesStore', 'user-state'],
+    ['gogSyncStore', 'user-state'],
+    ['gogPrivateBranches', 'user-state'],
     ['steam_library', 'user-state'],
     ['steam_sync', 'cache'],
     ['steam_pending_adoption', 'user-state'],

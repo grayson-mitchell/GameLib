@@ -87,7 +87,7 @@ function rig(
       )
     }
   )
-  const gogRuntime = createGogRuntime({ clock: {} as never })
+  const gogRuntime = createGogRuntime()
   const settings = { wineVersion: { name: 'w' } } as unknown as GameSettings
   const aborts = { create: jest.fn(), delete: jest.fn() }
   const addToQueue = jest.fn(() => Promise.resolve())
@@ -883,32 +883,19 @@ describe('GogRouterLibrary members', () => {
 const MEMBER_CALL =
   /(?:\blibrary|\blibraryManagers|\bmanagers\.library)(?:\.gog|\[\s*['"]gog['"]\s*\])\s*\??\.\s*([A-Za-z_$][\w$]*)/g
 
-/** The GOG TypeScript island 92.1-16 deletes, and the oracle rigs that drive it: neither is a caller of the router. */
-const ISLAND = [
-  /^src\/backend\/storeManagers\/gog\/(?!router\/|mirror\/)/,
-  /^src\/backend\/testUtils\/gogOracle\//
-]
-
 /**
- * Members the router lacks that a live caller outside the island still names, each removed by the plan that owns it: the
- * 92.1-09 cut makes the two Cyberpunk channels native, 92.1-10 drops the boot's queued-playtime drain, and 92.1-14 moves the
- * save-sync dialog's GOG arm to the Rust shim (92.1-16 deletes `save_sync.ts`). The plan that removes a caller deletes its row;
- * a row whose call is already gone is not an error here (92.1-16 empties the list). Nothing else may be missing.
+ * Members the router lacks that a live caller still names, each removed by the plan that owns it. The list is empty since
+ * 92.1-16: the 92.1-09 cut made the two Cyberpunk channels native, 92.1-10 dropped the boot's queued-playtime drain, and 92.1-14
+ * moved the save-sync dialog's GOG arm to the Rust shim, so 92.1-16 could delete `save_sync.ts` and the TypeScript island. Nothing
+ * may be missing, and a row added here must name the 92.1 plan that removes its caller.
  */
-const PENDING_MEMBER_CALLERS: Readonly<Record<string, string>> = {
-  'src/backend/gamedetails/dispatch.ts#getCyberpunkMods': '92.1-09',
-  'src/backend/gamedetails/dispatch.ts#setCyberpunkModConfig': '92.1-09',
-  'src/backend/sidecar/bootstrap.ts#syncQueuedPlaytime': '92.1-10',
-  'src/backend/save_sync.ts#getSaveSyncLocation': '92.1-14',
-  'src/backend/save_sync.ts#readInfoFile': '92.1-14'
-}
+const PENDING_MEMBER_CALLERS: Readonly<Record<string, string>> = {}
 
-/** `file#member` for every member of the GOG library manager a file outside the island calls that the router class lacks. */
+/** `file#member` for every member of the GOG library manager a file calls that the router class lacks. */
 function missingMembers(files: readonly StrippedFile[]): string[] {
   const served = new Set(Object.getOwnPropertyNames(GogRouterLibrary.prototype))
   const missing = new Set<string>()
   for (const f of files) {
-    if (ISLAND.some((re) => re.test(f.path))) continue
     for (const m of f.code.matchAll(MEMBER_CALL)) {
       const member = m[1] ?? ''
       if (!served.has(member)) missing.add(`${f.path}#${member}`)
@@ -929,7 +916,7 @@ describe('member-surface guard (T-92.1-17)', () => {
     )
   })
 
-  test('every member a non-island `src/backend` file calls on the GOG library manager is a router member, bar the pending rows', () => {
+  test('every member a `src/backend` file calls on the GOG library manager is a router member, bar the pending rows', () => {
     const missing = missingMembers(backendWalk.files).filter(
       (row) => !(row in PENDING_MEMBER_CALLERS)
     )
@@ -959,13 +946,9 @@ describe('member-surface guard (T-92.1-17)', () => {
       'src/backend/planted.ts#commandToArgsArray',
       'src/backend/planted.ts#runRunnerCommand'
     ])
-    // A call from where the island lives is the island's own; a call from the router's own folder is reported like any other.
+    // A call from the router's own folder is reported like any other.
     expect(
       missingMembers([
-        plant(
-          'src/backend/storeManagers/gog/games.ts',
-          'this.deps.libraryManagers.gog.runRunnerCommand({})'
-        ),
         plant(
           'src/backend/storeManagers/gog/router/gogRouterGame.ts',
           'this.deps.libraryManagers.gog.runRunnerCommand({})'
@@ -1003,7 +986,7 @@ describe('source shape (the router holds no state, so two members on one title s
     }
   })
 
-  test('neither file imports the old island', () => {
+  test('neither file imports the deleted island (92.1-16)', () => {
     for (const f of routerFiles) {
       expect(f.code).not.toMatch(
         /gog\/(games|library|user|setup|redist|presence|windowsElevation|keepSaves|resumeProgress|constants|stores)['/]/

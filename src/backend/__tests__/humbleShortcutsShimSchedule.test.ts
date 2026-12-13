@@ -133,10 +133,7 @@ const LOGIN_SEAM_CALLERS: readonly string[] = [
   'src/backend/sidecar/loginSeamRegistration.ts',
   'src/backend/sidecar/oauthLoginCapture.ts',
   'src/backend/sidecar/oauthLoginFlowRegistration.ts',
-  'src/backend/storeManagers/gog/user.ts',
   'src/backend/storeManagers/nile/user.ts',
-  // 92-06: the GOG oracle harness drives the TS sign-in through the seam; deleted with `gogOracle/` in 92.1, which drops this entry.
-  'src/backend/testUtils/gogOracle/harness.ts',
   'src/backend/testUtils/testServices.ts'
 ]
 
@@ -155,7 +152,6 @@ const HUMBLE_SIGN_IN_CALLERS: readonly string[] = [
  */
 const SHORTCUT_RESOLVER_CALLERS: readonly string[] = [
   'src/backend/sidecar/shortcutsResolvers.ts',
-  'src/backend/storeManagers/gog/games.ts',
   // 92.1-10: the GOG router (constructed from here on) adds and removes shortcuts on install and uninstall (deleted with 92.2).
   'src/backend/storeManagers/gog/router/gogRouterGame.ts',
   // 91.2-11: the Epic router's addShortcuts/removeShortcuts and uninstall post-steps (91.2-14 deleted legendary/games.ts).
@@ -163,8 +159,6 @@ const SHORTCUT_RESOLVER_CALLERS: readonly string[] = [
   'src/backend/storeManagers/nile/games.ts',
   'src/backend/storeManagers/sideload/games.ts',
   'src/backend/storeManagers/sideload/library.ts',
-  // 92-11: the GOG install rig resolves shortcuts as the TS install did; deleted with `gogOracle/` in 92.1.
-  'src/backend/testUtils/gogOracle/installRig.ts',
   // 90.2-25: steam/games.ts is deleted; the router is the Steam caller.
   // 90.2-24: the Steam router's addShortcuts/removeShortcuts (the cross-store util, D-04).
   'src/backend/storeManagers/steam/router/steamRouter.ts'

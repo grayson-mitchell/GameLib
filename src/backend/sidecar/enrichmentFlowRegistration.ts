@@ -125,8 +125,6 @@ export interface EnrichmentFlowDeps
    * below once `handlers.ts` is clean (`INFO_CACHES_EXEMPT` in infoPortComplete.test.ts).
    */
   infoCaches?: unknown
-  /** The GOG credential cache and path roots the discounts handler reads (66.4-10). */
-  gogRuntime: Pick<ManagerDeps['gogRuntime'], 'credentials'>
   /**
    * `fixesPath`, `bundledFixesPath` and `localFixesPath` are read by nothing here since Phase 88 Plan 08
    * (D-19): the known-fix readers behind `getKnownFixes` and `getGamelibFixStatus` are Rust's. Inert; the
