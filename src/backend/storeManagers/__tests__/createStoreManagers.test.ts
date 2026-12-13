@@ -185,7 +185,7 @@ describe('createStoreManagers: nothing is constructed at import (source gate)', 
     const src = read('../index.ts')
     const gogImports = [
       ...src.matchAll(/from 'backend\/storeManagers\/gog\/([^']+)'/g)
-    ].map((match) => match[1])
+    ].map((match) => match[1] ?? '')
     // The router is the manager. `gog/setup` (prepareLaunch) and `gog/presence` (the sidecar's own hook bodies, which the Rust funnel no
     // longer calls for a gog launch) are the launch hooks' TS; 92.1-16 deletes both with the rest of the GOG TypeScript.
     const allowed = ['router/', 'mirror/', 'setup', 'presence']
