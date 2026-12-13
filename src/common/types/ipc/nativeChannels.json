@@ -3495,6 +3495,134 @@
           true
         ]
       ]
+    },
+    "syncGOGSaves": {
+      "kind": "invoke",
+      "slice": "gog",
+      "args": [
+        {
+          "name": "locations",
+          "type": "GOGCloudSavesLocation[]",
+          "maxItems": 1024,
+          "note": "each `{ name, location }` and no other member: a name of at most 4096 UTF-16 units, a location of at most 4096 with no NUL byte; one `gogdl save-sync` runs per location"
+        },
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16",
+          "note": "a name that is not plain (ASCII letters, digits, `-` and `_`, starting with a letter or digit, at most 128) answers the invalid-args marker and runs nothing"
+        },
+        {
+          "name": "arg",
+          "type": "string",
+          "enum": [
+            "--skip-upload",
+            "--skip-download",
+            "--force-download",
+            "--force-upload"
+          ],
+          "note": "the direction gogdl syncs in; a word outside these four answers the invalid-args marker before anything runs"
+        }
+      ],
+      "returns": "string",
+      "valid": [
+        [[], "1207658924", "--skip-upload"],
+        [
+          [
+            {
+              "name": "Saves",
+              "location": "/home/u/saves"
+            }
+          ],
+          "1207658924",
+          "--skip-download"
+        ],
+        [
+          [
+            {
+              "name": "Saves",
+              "location": "/home/u/saves"
+            },
+            {
+              "name": "",
+              "location": ""
+            }
+          ],
+          "gog-redist",
+          "--force-download"
+        ],
+        [[], "a_b-1", "--force-upload"]
+      ],
+      "invalid": [
+        [],
+        [[], "1207658924"],
+        [[], "1207658924", "--skip-upload", "extra"],
+        ["x", "1207658924", "--skip-upload"],
+        [{}, "1207658924", "--skip-upload"],
+        [["x"], "1207658924", "--skip-upload"],
+        [
+          [
+            {
+              "name": "n"
+            }
+          ],
+          "1207658924",
+          "--skip-upload"
+        ],
+        [
+          [
+            {
+              "location": "/p"
+            }
+          ],
+          "1207658924",
+          "--skip-upload"
+        ],
+        [
+          [
+            {
+              "name": "n",
+              "location": 1
+            }
+          ],
+          "1207658924",
+          "--skip-upload"
+        ],
+        [
+          [
+            {
+              "name": "n",
+              "location": "/p",
+              "extra": 1
+            }
+          ],
+          "1207658924",
+          "--skip-upload"
+        ],
+        [
+          [
+            {
+              "name": "n",
+              "location": "/p\u0000x"
+            }
+          ],
+          "1207658924",
+          "--skip-upload"
+        ],
+        [[], "", "--skip-upload"],
+        [[], 1, "--skip-upload"],
+        [[], "a b", "--skip-upload"],
+        [[], "../x", "--skip-upload"],
+        [[], "-flag", "--skip-upload"],
+        [[], "1207658924", "--skip-everything"],
+        [[], "1207658924", ""],
+        [[], "1207658924", "--skip-upload --force-upload"],
+        [[], "1207658924", "--SKIP-UPLOAD"],
+        [[], "1207658924", 5],
+        [[], "1207658924", null]
+      ]
     }
   }
 }

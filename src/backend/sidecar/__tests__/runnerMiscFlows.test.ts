@@ -202,7 +202,7 @@ registerRunnerMiscFlows({
 
 // ── Describe 1: Registration kind ──────────────────────────────────────────────────────────────
 
-describe('registration kind — all 8 channels are registered with the correct kind, both directions', () => {
+describe('registration kind — all 7 channels are registered with the correct kind, both directions', () => {
   const VERSION_CHANNELS = [
     'getLegendaryVersion',
     'getCometVersion',
@@ -214,7 +214,8 @@ describe('registration kind — all 8 channels are registered with the correct k
   // Phase 87 Plan 36 (D-23): `callTool` is a scheduled resolver, so this module registers it no more.
   // Phase 91.1 Plan 21 (D-22): `egsSync` is a native `legendary` channel, so this module registers it no more.
   // Phase 92.1 Plan 04 (D-21): `getGOGLinuxInstallersLangs` is a native `gog` channel, so this module registers it no more.
-  const SAVES_SYNC_CHANNELS = ['syncGOGSaves', 'syncSaves']
+  // Phase 92.1 Plan 09 (D-21): `syncGOGSaves` is a native `gog` channel, so this module registers it no more.
+  const SAVES_SYNC_CHANNELS = ['syncSaves']
   // Phase 34.6 Plan 10 (REQ-34.6-04/08/09): the last 3 of the phase's 24 late-discovered/deferred
   // channels.
   const LATE_DISCOVERED_CHANNELS = [
@@ -231,7 +232,7 @@ describe('registration kind — all 8 channels are registered with the correct k
     }
   )
 
-  it.each(['getGogdlVersion', 'getGOGLinuxInstallersLangs'])(
+  it.each(['getGogdlVersion', 'getGOGLinuxInstallersLangs', 'syncGOGSaves'])(
     'Phase 92.1 (D-21) %s is a native `gog` channel: this module registers no handle for it',
     (channel) => {
       expect(handlerRegistry.has(channel)).toBe(false)
@@ -263,14 +264,14 @@ describe('registration kind — all 8 channels are registered with the correct k
     }
   )
 
-  it('the module is complete: exactly these 8 channels are handle-kind, and no channel from this module is send-kind', () => {
-    const allEight = [
+  it('the module is complete: exactly these 7 channels are handle-kind, and no channel from this module is send-kind', () => {
+    const allSeven = [
       ...VERSION_CHANNELS,
       ...SAVES_SYNC_CHANNELS,
       ...LATE_DISCOVERED_CHANNELS
     ]
-    expect(allEight).toHaveLength(8)
-    for (const channel of allEight) {
+    expect(allSeven).toHaveLength(7)
+    for (const channel of allSeven) {
       expect(handlerRegistry.has(channel)).toBe(true)
       expect((listenerRegistry.get(channel) ?? []).length).toBe(0)
     }

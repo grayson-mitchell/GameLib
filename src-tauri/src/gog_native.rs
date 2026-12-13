@@ -18,6 +18,7 @@ use std::sync::Arc;
 use gamelib_gog::auth::credentials;
 use gamelib_gog::ctx::GogCtx;
 use gamelib_gog::library::reads::is_plain_app_name;
+use gamelib_gog::saves::sync_saves::SYNC_FLAGS;
 use gamelib_launch::runner::call_runner::RunnerHost;
 use gamelib_log::{Level, Prefix};
 use serde_json::{json, Value};
@@ -37,6 +38,7 @@ const GET_PRIVATE_BRANCH_PASSWORD_NOTE: &str =
 const SET_PRIVATE_BRANCH_PASSWORD_NOTE: &str =
     "setPrivateBranchPassword answered on the native path";
 const GET_GOG_DISCOUNTS_NOTE: &str = "getGogDiscounts answered on the native path";
+const SYNC_GOG_SAVES_NOTE: &str = "syncGOGSaves answered on the native path";
 
 /// Whether each channel has logged its note line in this process.
 static GET_GOGDL_VERSION_NOTED: AtomicBool = AtomicBool::new(false);
@@ -44,6 +46,7 @@ static GET_GOG_LINUX_INSTALLERS_LANGS_NOTED: AtomicBool = AtomicBool::new(false)
 static GET_PRIVATE_BRANCH_PASSWORD_NOTED: AtomicBool = AtomicBool::new(false);
 static SET_PRIVATE_BRANCH_PASSWORD_NOTED: AtomicBool = AtomicBool::new(false);
 static GET_GOG_DISCOUNTS_NOTED: AtomicBool = AtomicBool::new(false);
+static SYNC_GOG_SAVES_NOTED: AtomicBool = AtomicBool::new(false);
 
 /// The most UTF-16 units a renderer text argument may hold (`nonEmptyString()`'s default bound).
 const TEXT_MAX_UTF16: usize = 4096;
@@ -431,6 +434,128 @@ pub(crate) fn get_gog_discounts(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> Nativ
         access_token_of,
         info_discounts,
         &GET_GOG_DISCOUNTS_NOTED,
+        args,
+    ))
+}
+
+/// The most save locations a `syncGOGSaves` call may carry (the renderer's schema).
+const SAVE_LOCATIONS_MAX: usize = 1024;
+
+/// What `syncGOGSaves` asks for, after validation: the app, the direction word (one of the crate's closed set) and the locations as the
+/// renderer sent them (each a `{ name, location }` object the crate decodes strictly again).
+struct SyncSavesRequest {
+    app_name: String,
+    direction: String,
+    locations: Vec<Value>,
+}
+
+/// One save location of `syncGOGSaves`, as `z.strictObject({ name: z.string().max(4096), location: pathString })` checked it: the two
+/// members and no other, the name at most [`TEXT_MAX_UTF16`] units, the location at most that many and with no NUL byte. A rejection
+/// names a fixed path and the zod code, never a value.
+fn check_save_location(channel: &'static str, location: &Value) -> Result<(), String> {
+    let Value::Object(members) = location else {
+        return Err(invalid_args(channel, &["0"], &["invalid_type"]));
+    };
+    if members.keys().any(|key| key != "name" && key != "location") {
+        return Err(invalid_args(channel, &["0"], &["unrecognized_keys"]));
+    }
+    for (key, path) in [("name", "0.name"), ("location", "0.location")] {
+        match members.get(key) {
+            Some(value) => {
+                let text = check_text(channel, path, value, 0, TEXT_MAX_UTF16)?;
+                if key == "location" && text.contains('\0') {
+                    return Err(invalid_args(channel, &[path], &["custom"]));
+                }
+            }
+            None => return Err(invalid_args(channel, &[path], &["invalid_type"])),
+        }
+    }
+    Ok(())
+}
+
+/// The arguments of `syncGOGSaves`, `[locations, appName, direction]`, checked before anything runs: the list of locations (at most
+/// [`SAVE_LOCATIONS_MAX`]), a plain app name (it becomes part of a store key and a gogdl argument) and a direction word that is one of
+/// the crate's [`SYNC_FLAGS`] and nothing else (T-92.1-22: gogdl takes the word as an argv word, so any other would name any flag it has).
+fn parse_sync_gog_saves(args: &[Value]) -> Result<SyncSavesRequest, String> {
+    let channel = "syncGOGSaves";
+    let [locations, app_name, direction] = args else {
+        return Err(if args.len() > 3 {
+            invalid_args(channel, &["(args)"], &["too_big"])
+        } else {
+            invalid_args(channel, &["(args)"], &["invalid_type"])
+        });
+    };
+    let Value::Array(locations) = locations else {
+        return Err(invalid_args(channel, &["0"], &["invalid_type"]));
+    };
+    if locations.len() > SAVE_LOCATIONS_MAX {
+        return Err(invalid_args(channel, &["0"], &["too_big"]));
+    }
+    for location in locations {
+        check_save_location(channel, location)?;
+    }
+    let app_name = check_text(channel, "1", app_name, 1, TEXT_MAX_UTF16)?;
+    if !is_plain_app_name(app_name) {
+        return Err(invalid_args(channel, &["1"], &["invalid_value"]));
+    }
+    let Value::String(direction) = direction else {
+        return Err(invalid_args(channel, &["2"], &["invalid_type"]));
+    };
+    if !SYNC_FLAGS.contains(&direction.as_str()) {
+        return Err(invalid_args(channel, &["2"], &["invalid_value"]));
+    }
+    Ok(SyncSavesRequest {
+        app_name: app_name.to_string(),
+        direction: direction.clone(),
+        locations: locations.clone(),
+    })
+}
+
+/// The body of the native `syncGOGSaves` handler over a given context and runner host: validates the renderer's arguments, then runs the
+/// crate's `gog_sync_saves` (`[{ appName, arg, locations }, RunnerHost]`) and answers the text gogdl printed (or one of the op's fixed
+/// answers, such as `Unable to sync saves, no credentials`). The direction word is checked first, so a word outside the closed set is the
+/// fixed invalid-args marker, before and after the install, and no gogdl run is started. No location, path or gogdl timestamp is logged
+/// here (the crate's own lines carry none).
+async fn sync_gog_saves_over(
+    ctx: Option<Arc<GogCtx>>,
+    host: impl FnOnce() -> Value,
+    args: Vec<Value>,
+) -> Result<Value, String> {
+    let request = parse_sync_gog_saves(&args)?;
+    let ctx = ctx.ok_or_else(|| "gog_sync_saves:not-ready".to_string())?;
+    let call = [
+        json!({
+            "appName": request.app_name,
+            "arg": request.direction,
+            "locations": request.locations,
+        }),
+        host(),
+    ];
+    gamelib_gog::dispatch("gog_sync_saves", &call, &ctx).await
+}
+
+/// [`sync_gog_saves_over`] with the D-53 once-per-boot line, over the given once-flag.
+async fn sync_gog_saves_noting(
+    ctx: Option<Arc<GogCtx>>,
+    host: impl FnOnce() -> Value,
+    noted: &AtomicBool,
+    args: Vec<Value>,
+) -> Result<Value, String> {
+    noting_first_answer(
+        ctx.clone(),
+        noted,
+        SYNC_GOG_SAVES_NOTE,
+        sync_gog_saves_over(ctx, host, args),
+    )
+    .await
+}
+
+/// The native `syncGOGSaves` handler (slice `gog`, D-21): one `gogdl save-sync` per save location, in the direction asked.
+pub(crate) fn sync_gog_saves(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(sync_gog_saves_noting(
+        gog_ctx().cloned(),
+        runner_host,
+        &SYNC_GOG_SAVES_NOTED,
         args,
     ))
 }
@@ -994,6 +1119,170 @@ mod tests {
         .is_ok());
     }
 
+    fn save_location() -> Value {
+        json!({ "name": "Saves", "location": "/home/u/.config/game/saves" })
+    }
+
+    #[test]
+    fn sync_gog_saves_refuses_a_direction_outside_the_closed_set_before_any_gogdl_run() {
+        // T-92.1-22: the direction word is checked first, so a fifth word starts no run, whether or not the context is there.
+        let secret = "SECRET-direction-word-77";
+        let home = FakeHome::new("gog-native-sync-closed-set-");
+        let sink = Arc::new(RecordingLogSink::default());
+        let fake = runner("");
+        let ctx = test_ctx(&home, &sink, fake.clone(), http(""));
+        for ctx in [None, Some(Arc::clone(&ctx))] {
+            for direction in [
+                json!("--skip-everything"),
+                json!(""),
+                json!("--skip-upload --force-upload"),
+                json!("--SKIP-UPLOAD"),
+                json!(secret),
+                json!(5),
+                json!(null),
+            ] {
+                let err = block_on(sync_gog_saves_over(
+                    ctx.clone(),
+                    never_host,
+                    vec![json!([save_location()]), json!("123"), direction],
+                ))
+                .unwrap_err();
+                assert!(err.contains("syncGOGSaves"), "{err}");
+                assert!(!err.contains(secret), "{err}");
+            }
+        }
+        assert_eq!(fake.calls.load(Ordering::SeqCst), 0, "no gogdl run");
+        assert!(sink.lines.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn sync_gog_saves_validates_every_argument_first_and_never_echoes_a_value() {
+        let secret = "SECRET-sync-argument-31";
+        let home = FakeHome::new("gog-native-sync-validate-");
+        let sink = Arc::new(RecordingLogSink::default());
+        let fake = runner("");
+        let ctx = test_ctx(&home, &sink, fake.clone(), http(""));
+        let word = || json!("--skip-upload");
+        let bad: Vec<Vec<Value>> = vec![
+            vec![],
+            vec![json!([]), json!("123")],
+            vec![json!([]), json!("123"), word(), json!(secret)],
+            vec![json!(secret), json!("123"), word()],
+            vec![json!({ "name": secret }), json!("123"), word()],
+            vec![json!([secret]), json!("123"), word()],
+            vec![json!([{ "name": "n" }]), json!("123"), word()],
+            vec![json!([{ "location": "/p" }]), json!("123"), word()],
+            vec![
+                json!([{ "name": 1, "location": "/p" }]),
+                json!("123"),
+                word(),
+            ],
+            vec![
+                json!([{ "name": "n", "location": null }]),
+                json!("123"),
+                word(),
+            ],
+            vec![
+                json!([{ "name": "n", "location": "/p", "x": secret }]),
+                json!("123"),
+                word(),
+            ],
+            vec![
+                json!([{ "name": "n", "location": "/p\u{0}x" }]),
+                json!("123"),
+                word(),
+            ],
+            vec![
+                json!([{ "name": "x".repeat(4097), "location": "/p" }]),
+                json!("123"),
+                word(),
+            ],
+            vec![
+                json!([{ "name": "n", "location": secret.repeat(200) }]),
+                json!("123"),
+                word(),
+            ],
+            vec![json!(vec![save_location(); 1025]), json!("123"), word()],
+            vec![json!([]), json!(""), word()],
+            vec![json!([]), json!(5), word()],
+            // Not a plain name: it would become part of a store key and a gogdl argument.
+            vec![json!([]), json!("a b"), word()],
+            vec![json!([]), json!("../x"), word()],
+            vec![json!([]), json!("-flag"), word()],
+            vec![json!([]), json!(format!("{secret}/x")), word()],
+        ];
+        for ctx in [None, Some(Arc::clone(&ctx))] {
+            for args in &bad {
+                let err = block_on(sync_gog_saves_over(ctx.clone(), never_host, args.clone()))
+                    .unwrap_err();
+                assert!(err.contains("syncGOGSaves"), "{err}");
+                assert!(!err.contains(secret), "{err}");
+            }
+        }
+        assert_eq!(fake.calls.load(Ordering::SeqCst), 0, "no gogdl run");
+        // The bounds themselves pass: 1024 locations, texts of exactly 4096 units, each of the four words.
+        for word in SYNC_FLAGS {
+            assert!(parse_sync_gog_saves(&[json!([]), json!("123"), json!(word)]).is_ok());
+        }
+        assert!(parse_sync_gog_saves(&[
+            json!(vec![save_location(); 1024]),
+            json!("x".repeat(128)),
+            word(),
+        ])
+        .is_ok());
+        assert!(parse_sync_gog_saves(&[
+            json!([{ "name": "x".repeat(4096), "location": "y".repeat(4096) }]),
+            json!("123"),
+            word(),
+        ])
+        .is_ok());
+    }
+
+    #[test]
+    fn sync_gog_saves_not_ready_before_install_and_reaches_the_op_with_the_renderers_arguments() {
+        let args = || {
+            vec![
+                json!([save_location()]),
+                json!("123"),
+                json!("--skip-upload"),
+            ]
+        };
+        assert_eq!(
+            block_on(sync_gog_saves_over(None, never_host, args())),
+            Err("gog_sync_saves:not-ready".to_string())
+        );
+        // Over an installed context the op answers: no signed-in account here, so its fixed text, and the one native-path line.
+        let home = FakeHome::new("gog-native-sync-answer-");
+        let sink = Arc::new(RecordingLogSink::default());
+        let ctx = test_ctx(&home, &sink, runner(""), http(""));
+        let noted = AtomicBool::new(false);
+        for _ in 0..2 {
+            assert_eq!(
+                block_on(sync_gog_saves_noting(
+                    Some(Arc::clone(&ctx)),
+                    host,
+                    &noted,
+                    args()
+                )),
+                Ok(json!("Unable to sync saves, no credentials"))
+            );
+        }
+        // The crate logs its own credentials line (no path in it); the native-path line is once per boot, and no log line holds a location.
+        let lines = sink.lines.lock().unwrap();
+        assert_eq!(
+            lines
+                .iter()
+                .filter(|l| l.as_str() == SYNC_GOG_SAVES_NOTE)
+                .count(),
+            1,
+            "{lines:?}"
+        );
+        assert!(
+            lines.iter().all(|l| !l.contains("/home/u")),
+            "a log line holds a save location: {lines:?}"
+        );
+    }
+
     #[test]
     fn the_production_source_never_formats_an_argument_a_token_or_a_password_into_a_log_line() {
         let source = include_str!("gog_native.rs");
@@ -1001,6 +1290,14 @@ mod tests {
         assert!(!production.contains("format!("));
         assert!(!production.contains("shell_log"));
         assert!(!production.contains("println!"));
+        // `syncGOGSaves` logs only through the once-per-boot helper: its handler region holds no log call of its own (T-92.1-22 prohibition:
+        // no save path, location or gogdl timestamp is logged from it).
+        let sync_from = production.find("async fn sync_gog_saves_over").unwrap();
+        let sync_to = production.find("pub(crate) fn sync_gog_saves").unwrap();
+        let sync_region = &production[sync_from..sync_to];
+        assert!(!sync_region.contains("general("));
+        assert!(!sync_region.contains("log_sink"));
+        assert!(!sync_region.contains("Prefix::"));
         // The token is read from the Rust credentials, only inside the one filter branch.
         assert!(production.contains("if request.hide_owned || request.wishlist_only"));
         assert!(production.contains("credentials::get(&ctx, &host)"));

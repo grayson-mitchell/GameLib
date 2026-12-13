@@ -13,6 +13,7 @@ import type {
   KnowFixesInfo,
   Runner,
   RuntimeName,
+  SyncDirection,
   UserInfo,
   UploadedLogData,
   WikiInfo,
@@ -40,6 +41,7 @@ import type {
   SteamUserData
 } from '../steam'
 import type { CatalogLocaleSettings, CatalogProduct } from '../discounts'
+import type { GOGCloudSavesLocation } from '../gog'
 import type { GameOverride, SelectiveDownload } from '../legendary'
 import type { StoreSearchDeal, StoreSearchResponse } from '../storeSearch'
 import type { GetLogFileArgs } from './logger'
@@ -376,6 +378,14 @@ export interface NativeAsync {
     hideOwned?: boolean | null,
     wishlistOnly?: boolean | null
   ) => Promise<CatalogProduct[]>
+  // Phase 92.1 (92.1-09, D-21): `syncGOGSaves` runs one `gogdl save-sync` per save location, in the direction asked, and answers the text
+  // gogdl printed (or the op's fixed text when there is no signed-in account or the game is not installed). The direction is one of the
+  // four words the sync select sends; any other word is rejected with the invalid-args marker before anything runs.
+  syncGOGSaves: (
+    locations: GOGCloudSavesLocation[],
+    appName: string,
+    arg: SyncDirection
+  ) => Promise<string>
   // Phase 90 (90-15, SC1, D-06): the Steam QR sign-in the login window drives, answered by the Rust `steamsvc`
   // slice over the installed `gamelib-steamsvc` services (`SignIn::start_qr` and `poll_qr`). Neither takes an
   // argument. A start is `done` with the challenge to draw, or `error`; a poll is `waiting` (with `challengeUrl`

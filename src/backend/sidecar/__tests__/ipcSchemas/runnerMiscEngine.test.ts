@@ -37,18 +37,6 @@ const runnerMiscTable: FixtureTable<typeof runnerMiscAsyncArgs> = {
     ],
     invalid: [['abc'], ['', 'gog'], ['abc', 'epic'], ['abc', 'gog', 5]]
   },
-  syncGOGSaves: {
-    valid: [
-      [[loc], 'abc', '--skip-upload'],
-      [[], 'abc', '']
-    ],
-    invalid: [
-      [[{ name: 'x' }], 'abc', ''],
-      [[loc], '', ''],
-      [[loc], 'abc'],
-      ['nope', 'abc', '']
-    ]
-  },
   syncSaves: {
     valid: [
       [

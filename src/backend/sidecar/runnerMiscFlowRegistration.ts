@@ -39,7 +39,7 @@
  *     - `egsSync`                     -> native `legendary` slice since Phase 91.1 (91.1-21, D-22); no handle here
  *     - `getGOGLinuxInstallersLangs`  -> native `gog` slice since Phase 92.1 (92.1-04, D-21); no handle here
  *     - `syncSaves`                   -> main.ts:1263 (DONE — plan 34.5-12 Task 2)
- *     - `syncGOGSaves`                -> main.ts:1255 (DONE — plan 34.5-12 Task 2)
+ *     - `syncGOGSaves`                -> native `gog` slice since Phase 92.1 (92.1-09, D-21); no handle here
  *     - `downloadRuntime`             -> native `wine` slice since Phase 87 (87-18, D-14); no handle here
  *     - `isRuntimeInstalled`          -> native `wine` slice since Phase 87 (87-17, D-14); no handle here
  *     - `getAchievements`             -> main.ts:822-827 (DONE — Phase 34.6 Plan 10)
@@ -165,29 +165,8 @@ export function registerRunnerMiscFlows(
 
   // ── Saves-sync channels (main.ts:1255,1263) ────────────────────────────────
   // Plan 34.5-12 Task 2.
-  deps.ipc.handle(
-    'syncGOGSaves',
-    async (_event: unknown, ...args: unknown[]) => {
-      const gogSaves = args[0] as GOGCloudSavesLocation[]
-      const appName = args[1] as string
-      const arg = args[2] as string
-
-      // Research Pitfall 1 / D-09 (see this module's header docstring for the full correction):
-      // `appPaths`'s `documents` case exists for GOG saves-sync's sake — `save_sync.ts:146`
-      // (`getDefaultGogSavePaths`) is the sole `getPath('documents')` call site, gated on
-      // `game.isNative()`. Direct verification shows THIS handler's own call chain
-      // (`getGame(appName).syncSaves(arg, '', gogSaves)` -> `storeManagers/gog/games.ts`'s
-      // `syncSaves()`) does not itself reach that line — it consumes the already-resolved
-      // `gogSaves` array. The actual caller is the separate `getDefaultSavePath` channel, which
-      // the frontend invokes before this one and which remains unported after this plan. This
-      // channel is still the correct domain owner for the `documents` case (CONTEXT.md D-09
-      // wrongly filed it under shortcuts) — the correction is narrowly about which channel's
-      // runtime call path reaches the line, not about which domain owns the dependency.
-      return deps.managers.library['gog']
-        .getGame(appName)
-        .syncSaves(arg, '', gogSaves)
-    }
-  )
+  // Phase 92.1 (92.1-09, D-21): `syncGOGSaves` is a native `gog` channel (the Rust `gog_sync_saves`, one `gogdl save-sync` per location);
+  // this module registers no handle for it (one owner, D-12).
 
   deps.ipc.handle('syncSaves', async (_event: unknown, ...args: unknown[]) => {
     const {

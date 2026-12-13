@@ -1620,6 +1620,7 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "steamgriddb.hasApiKey",
     "steamgriddb.searchGame",
     "steamgriddb.setApiKey",
+    "syncGOGSaves",
     "updateEosOverlayInfo",
     "uploadLogFile",
     "wine.isValidVersion",

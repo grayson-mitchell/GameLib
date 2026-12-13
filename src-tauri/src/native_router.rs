@@ -806,6 +806,9 @@ impl NativeRouter {
         // Phase 92.1 (92.1-04, D-21): the GOG discounts, the same slice. The Rust GOG credentials give the access token (read only when a
         // filter flag asks for the account), which goes in memory to the info crate's `info_gog_discounts`. The sidecar no longer registers it.
         invoke.insert("getGogDiscounts", gog_native::get_gog_discounts);
+        // Phase 92.1 (92.1-09, D-21): the cloud-save sync, the same slice, over the crate's `gog_sync_saves` (the runner host appended by the
+        // shell). The direction word is checked against the crate's closed set before anything runs. The sidecar no longer registers it.
+        invoke.insert("syncGOGSaves", gog_native::sync_gog_saves);
         // Phase 90 (90-15, SC1, D-06): the QR sign-in the renderer's login window drives, run by the `steamsvc`
         // slice over the installed services. The sidecar no longer registers either (one owner, D-06).
         invoke.insert("steamStartQR", steamsvc_dispatch::steam_start_qr);
@@ -1565,14 +1568,15 @@ mod tests {
             .filter(|(_, spec)| spec["slice"] == GOG_SLICE)
             .map(|(name, _)| name.as_str())
             .collect();
-        // 92.1-04's five GOG-only channels that need no GOG library state (92.1-09 and 92.1-13 add theirs).
-        assert_eq!(gog.len(), 5, "{gog:?}");
+        // 92.1-04's five GOG-only channels that need no GOG library state, and 92.1-09's `syncGOGSaves` (92.1-13 adds the sign-in pair).
+        assert_eq!(gog.len(), 6, "{gog:?}");
         for name in [
             "getGogdlVersion",
             "getGOGLinuxInstallersLangs",
             "getPrivateBranchPassword",
             "setPrivateBranchPassword",
             "getGogDiscounts",
+            "syncGOGSaves",
         ] {
             assert!(gog.contains(&name), "{gog:?}");
         }
