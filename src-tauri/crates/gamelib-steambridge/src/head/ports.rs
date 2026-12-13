@@ -1,4 +1,4 @@
-//! The head's effect ports (97-07 and 97-08; 97-09 and 97-10 extend this file).
+//! The head's effect ports (97-07 to 97-09; 97-10 extends this file).
 //!
 //! A port is what the head reaches the world through: a wine command, a winetricks install, a known-fix op, a PE scan, a
 //! frame for the renderer. The head's decisions sit in plain functions over a port, so a golden replay answers each call
@@ -13,6 +13,9 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use gamelib_core::process::BoxFuture;
+use gamelib_engine::bottles::registry::EngineSelection;
+use gamelib_engine::engines::NonCrossoverEngine;
+use gamelib_engine::offline::MarkerKind;
 use serde_json::{Map, Value};
 
 use super::connectivity::{IfaceInfo, MonitorStatus};
@@ -211,4 +214,114 @@ pub trait NoticePorts: Send + Sync {
 
     /// Records the highest notice seq handed out this boot.
     fn set_notice_seq_last(&self, last: f64);
+}
+
+/// What the offline refusal reads off the disk about a bottle and the pins (`readBottleEngineMarkerKind`,
+/// `isPinnedEngineInstalled(ENGINE_PINS.current)` and `restoreNeedsAbsentPin`, the twin's pure reads, 97-09).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PinFacts {
+    /// The bottle's engine marker kind; `None` for an absent or unreadable marker.
+    pub marker_kind: Option<MarkerKind>,
+    /// The current pin's id (`ENGINE_PINS.current.id`), named in the refusal's log line.
+    pub current_pin_id: String,
+    /// Whether the current pin's wine and DXVK are on disk and carry the pin's sha256.
+    pub current_pin_installed: bool,
+    /// Whether returning the bottle to CrossOver would have to download a pin that is absent.
+    pub restore_needs_absent_pin: bool,
+}
+
+/// How a first-need built-in engine download ended (`ensureBuiltInEngineForInstall`, 97-09). The engine itself is not
+/// carried: the head only needs to know it is there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EnsureOutcome {
+    /// The pinned engine is installed and verified.
+    Ready,
+    /// A cancel or a quit ended the download (59-REVIEW WR-01): not a failure, and the head says nothing.
+    Aborted,
+    /// The download failed. `reason` is the engine's own word (`download-failed`, ...) and `error` its text.
+    /// `close_status` is `true` when the engine never sent its closing `done` status (the request never reached it), so
+    /// the head sends it (`clearStatus` of the TypeScript wrapper).
+    Failed {
+        reason: String,
+        error: String,
+        close_status: bool,
+    },
+}
+
+/// The engine services a Steam launch reaches (97-09): the decision, the built-in engine download, the bottle switch, the
+/// recorded decision and the selection registry, plus the facts only the Steam side knows.
+///
+/// The engine ops (`decide_launch`, `prepare_bottle`, `record_decision`, `is_crossover_missing`) take and answer the
+/// op's own wire value, exactly as `rustInvoke` carried it: the production fill dispatches the `gamelib-engine` op in
+/// process, a replay holds the same arguments to its recording, and the head narrows the reply itself
+/// (`launchDecisionFrom`). A rejected call is an `Err` of the op's fixed word, never a path (T-28-04).
+pub trait EnginePorts: Send + Sync {
+    /// `readSteamEngineOverride`: the title's stored override, unvalidated (`Value::Null` when it has none).
+    fn stored_override(&self, app_id: &str) -> Value;
+
+    /// `steamWineBinHints`: the wine binaries the bottled Steam config persisted, which the CrossOver lookup starts from.
+    fn wine_bin_hints(&self) -> Vec<String>;
+
+    /// `guardedMonitorPhase`: the live launch phase of `app_id` (`starting` or `running`), else `None`. A reading Rust
+    /// could not answer is `running`, never `None`: the switch refuses and spares a kill (96.2 WR-02, fail closed).
+    fn monitor_phase(&self, app_id: &str) -> BoxFuture<Option<String>>;
+
+    /// `isCrossoverMissing` (`engine_is_crossover_missing`): `Ok(true)` when CrossOver is not installed. `Err` is a
+    /// rejected lookup, which is "unknown" and never refuses (G25).
+    fn is_crossover_missing(&self, hint_wine_bins: Vec<String>) -> BoxFuture<Result<bool, String>>;
+
+    /// The twin's pure reads of a bottle's marker and the pins (see [`PinFacts`]).
+    fn pin_facts(&self, bottle: &str) -> PinFacts;
+
+    /// `decideLaunchEngine` (`engine_decide_launch`): the launch decision for `request`
+    /// (`{ key, bottleName, override?, monitorPhase, hintWineBins }`).
+    fn decide_launch(&self, request: Value) -> BoxFuture<Result<Value, String>>;
+
+    /// `ensureBuiltInEngineForInstall` (`engine_fallback_ensure`): makes the pinned engine `pin_id` available for
+    /// `app_id`. The engine sends the `engine-download` progress statuses itself.
+    fn ensure_pinned_engine(&self, pin_id: &str, app_id: &str) -> BoxFuture<EnsureOutcome>;
+
+    /// Whether `path` exists (the selection check's `existsSync`).
+    fn path_exists(&self, path: &str) -> bool;
+
+    /// The registry write of `setSteamEngineSelection` (the TypeScript's write-through view): the selection a launch is
+    /// about to use, so [`SettingsSource::engine_selection`] sees it. The head has already checked it
+    /// ([`super::engine::validate_selection`]) and logged `Engine: <key> uses <label>`, so the fill logs nothing.
+    fn register_selection(&self, app_id: &str, selection: &EngineSelection);
+
+    /// `prepareBottleForEngine` (`engine_bottle_prepare`): makes the bottle's engine the requested one. The reply is
+    /// `{ ok: true, changed }` or `{ ok: false, reason, detail }`.
+    fn prepare_bottle(&self, request: Value) -> BoxFuture<Result<Value, String>>;
+
+    /// The pin a restore to CrossOver needs: the bottle marker's pin id, else the current pin's.
+    fn restore_pin_id(&self, bottle: &str) -> String;
+
+    /// `recordLaunchDecision` (`engine_state_record_decision`): what the launch used, cached and pushed to the page.
+    fn record_decision(&self, request: Value) -> BoxFuture<Result<Value, String>>;
+
+    /// `steamEngineStateFacts`: the title's engine-state facts, as the `facts` value of the record call.
+    fn state_facts(&self, app_id: &str) -> Value;
+
+    /// `dropEngineSelection` (`engine_selection_clear`): the registry's selection for `app_id`, gone.
+    fn clear_selection(&self, app_id: &str) -> BoxFuture<Result<(), String>>;
+}
+
+/// What the bridge bottle settings are composed from (`getBridgeBottleSettings`, 97-09).
+///
+/// Every answer is the TypeScript-shaped value the settings were built from, so the composition in
+/// [`super::settings::bridge_bottle_settings`] is plain data and a replay can hold it to the recording.
+pub trait SettingsSource: Send + Sync {
+    /// `config.getSettings()`: the global game settings, as the TypeScript `GameSettings` object.
+    fn global_settings(&self) -> Value;
+
+    /// `steamBottle.resolveCrossoverWine(label)`: CrossOver's wine installation under `label`
+    /// (`{ bin, name, type: 'crossover', wineserver }`), or `None` when CrossOver's `wine` is not on disk.
+    fn crossover_wine(&self, label: &str) -> Option<Value>;
+
+    /// The non-CrossOver engine the registry holds for `app_id` (`engineSelectionView.get` and `isNonCrossover`).
+    fn engine_selection(&self, app_id: &str) -> Option<NonCrossoverEngine>;
+
+    /// `buildFallbackGameSettings`: `base` run on `engine` in the bottle `bottle` (its prefix is the bottle's directory,
+    /// DXVK is the switch's, and the engine's own environment is appended).
+    fn fallback_settings(&self, bottle: &str, engine: &NonCrossoverEngine, base: &Value) -> Value;
 }

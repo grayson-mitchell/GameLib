@@ -1,7 +1,9 @@
-//! The production fills of the head's ports (97-07; 97-08 to 97-10 add theirs).
+//! The production fills of the head's ports (97-07 to 97-09; 97-10 adds the rest).
 //!
 //! | Port | Production |
 //! | --- | --- |
+//! | [`EnginePorts`] | [`ProdEnginePorts`]: the `gamelib-engine` ops (decide, prepare, record, download, selection clear), dispatched in process, the session registry's phase, the stored override and the twin's marker and pin reads |
+//! | [`SettingsSource`] | [`ProdSettingsSource`]: the global config the Rust launch path reads, CrossOver's locator, the engine's selection registry and `buildFallbackGameSettings` |
 //! | [`KnownFixPorts`] | [`ProdKnownFixPorts`]: gamelib-wine's `run_wine_command` and winetricks install, gamelib-knownfix's `knownfix_apply_registry` and `knownfix_resolve_overlay_env` ops, in process, and the in-process PE scan |
 //! | [`NoticePorts`] | [`ProdNoticePorts`]: the profile-language catalogue, the renderer's frames, the `log` facade and the shell's own toast, window, display-ack table and counters |
 //! | [`ConnectivityPort`] | [`ProdConnectivity`]: the engine context's online flag, `getifaddrs` and one short-lived resolver thread per probe host (the check holds the shutdown registrant and the 1500 ms cap, not the port) |
@@ -22,7 +24,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use gamelib_core::process::BoxFuture;
+use gamelib_engine::bottles::registry::EngineSelection;
 use gamelib_engine::ctx::EngineCtx;
+use gamelib_engine::engines::NonCrossoverEngine;
 use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_steaminstall::ports::Frontend;
 use gamelib_wine::wine_cmd::command::{run_wine_command, WineCommandArgs};
@@ -32,10 +36,15 @@ use gamelib_wine::winetricks::{is_verb_shape, HostLauncher, Session, Target, Too
 use serde_json::{json, Map, Value};
 
 use super::connectivity::{IfaceFamily, IfaceInfo, MonitorStatus, FRESH_DNS_CAP_MS, PROBE_HOSTS};
+use super::engine::{engine_state_facts, is_drm_mode_from_verdict};
 use super::notices;
-use super::ports::{ConnectivityPort, KnownFixPorts, NoticeHost, NoticePorts, WineRun};
+use super::ports::{
+    ConnectivityPort, EnginePorts, EnsureOutcome, KnownFixPorts, NoticeHost, NoticePorts, PinFacts,
+    SettingsSource, WineRun,
+};
 use crate::maintenance::ports::Copies;
-use crate::ports::PeScans;
+use crate::ports::{BridgeStore, PeScans};
+use crate::verdict::read_bridge_verdict;
 
 /// What a port answers when the shell's known-fix context (and with it the wine core) is not installed yet.
 pub const NOT_READY: &str = "steambridge:head-not-ready";
@@ -474,6 +483,315 @@ impl NoticePorts for ProdNoticePorts {
 
     fn set_notice_seq_last(&self, last: f64) {
         *self.seq_last.lock().unwrap_or_else(|e| e.into_inner()) = last;
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The engine (97-09)
+// ---------------------------------------------------------------------------------------------
+
+/// The Steam runner the engine's ops are keyed by (`runner: 'steam'` of the download request).
+const STEAM_RUNNER: &str = "steam";
+
+/// `^[0-9]{1,10}$`: the one shape `steambridge_session_phase` accepts.
+fn is_steam_app_id(app_id: &str) -> bool {
+    !app_id.is_empty() && app_id.len() <= 10 && app_id.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// `steamWineBinHints` (`persistedWineBins`): the wine binary the bottled Steam's config persisted, which the CrossOver
+/// lookup starts from. Empty before the bottled context is installed.
+fn wine_bin_hints() -> Vec<String> {
+    crate::bottled::current()
+        .map(|bottled| crate::bottled::provision::persisted_wine_bins(&bottled))
+        .unwrap_or_default()
+}
+
+/// One engine op, in process (`gamelib_engine::dispatch`): the same wire value the TypeScript sent through `rustInvoke`.
+/// The engine holds its own shutdown registrant for the call (`guarded`) and spawns through `gamelib-proc`, so the
+/// head adds neither (T-97-20). `Err` is the op's fixed word, or [`NOT_READY`] before the engine context is installed.
+async fn engine_op(
+    ctx: Option<Arc<EngineCtx>>,
+    op: &'static str,
+    args: Value,
+) -> Result<Value, String> {
+    let ctx = ctx.ok_or_else(|| NOT_READY.to_string())?;
+    gamelib_engine::dispatch(op, &[args], &ctx).await
+}
+
+/// [`EnginePorts`] over `gamelib-engine`, in process, and the bridge's verdict store.
+///
+/// | Port method | Production |
+/// | --- | --- |
+/// | `decide_launch` | the `engine_decide_launch` op (`decision::launch::decide_launch_engine`) |
+/// | `prepare_bottle` | the `engine_bottle_prepare` op (`bottles::switch::prepare_bottle_for_engine`) |
+/// | `record_decision` | the `engine_state_record_decision` op (`state::engine_state::record_launch_decision`) |
+/// | `ensure_pinned_engine` | the `engine_fallback_ensure` op (`fallback::ensure::ensure_pinned_engine`) |
+/// | `clear_selection`, `is_crossover_missing` | the `engine_selection_clear` and `engine_is_crossover_missing` ops |
+/// | `monitor_phase` | the session registry's phase (`steambridge_session_phase`'s answer), `running` when it cannot answer |
+///
+/// No op is new and nothing here spawns or arms a timer: each op is a `gamelib-engine` call that holds its own
+/// `global()` shutdown registrant and spawns through `gamelib-proc`.
+pub struct ProdEnginePorts {
+    engine: EngineProvider,
+    store: Arc<dyn BridgeStore>,
+}
+
+impl ProdEnginePorts {
+    pub fn new(
+        engine: impl Fn() -> Option<Arc<EngineCtx>> + Send + Sync + 'static,
+        store: Arc<dyn BridgeStore>,
+    ) -> ProdEnginePorts {
+        ProdEnginePorts {
+            engine: Box::new(engine),
+            store,
+        }
+    }
+}
+
+impl EnginePorts for ProdEnginePorts {
+    fn stored_override(&self, app_id: &str) -> Value {
+        // `readSteamEngineOverride`: `engineOverride` (the generic Engine control) wins, then the older
+        // `steamEngineOverride`. Unvalidated: the decision parses the closed grammar.
+        let Some(ctx) = (self.engine)() else {
+            return Value::Null;
+        };
+        let Some(entry) = gamelib_engine::config::read_stored_game_config(&ctx, app_id) else {
+            return Value::Null;
+        };
+        match entry.get("engineOverride") {
+            Some(generic @ Value::String(_)) => generic.clone(),
+            _ => entry
+                .get("steamEngineOverride")
+                .cloned()
+                .unwrap_or(Value::Null),
+        }
+    }
+
+    fn wine_bin_hints(&self) -> Vec<String> {
+        wine_bin_hints()
+    }
+
+    fn monitor_phase(&self, app_id: &str) -> BoxFuture<Option<String>> {
+        // `liveLaunchPhase` and `guardedMonitorPhase`: a non-Steam id is not asked; a session context that cannot answer
+        // (not installed, or the quit began) reads `running`, never idle, because every reader is a guard (96.2 WR-02).
+        let phase = if !is_steam_app_id(app_id) {
+            None
+        } else {
+            match crate::session::current() {
+                Some(session) if !session.shutdown.token().is_cancelled() => {
+                    session.registry.monitor_phase(app_id).map(str::to_string)
+                }
+                _ => Some("running".to_string()),
+            }
+        };
+        Box::pin(async move { phase })
+    }
+
+    fn is_crossover_missing(&self, hint_wine_bins: Vec<String>) -> BoxFuture<Result<bool, String>> {
+        let ctx = (self.engine)();
+        Box::pin(async move {
+            let reply = engine_op(
+                ctx,
+                "engine_is_crossover_missing",
+                json!({ "hintWineBins": hint_wine_bins }),
+            )
+            .await?;
+            Ok(reply == Value::Bool(true))
+        })
+    }
+
+    fn pin_facts(&self, bottle: &str) -> PinFacts {
+        let Some(ctx) = (self.engine)() else {
+            return PinFacts {
+                marker_kind: None,
+                current_pin_id: String::new(),
+                current_pin_installed: false,
+                restore_needs_absent_pin: false,
+            };
+        };
+        let current = gamelib_engine::pins::pins()
+            .ok()
+            .map(|table| &table.current);
+        PinFacts {
+            marker_kind: gamelib_engine::engines::read_bottle_engine_marker_kind(&ctx, bottle),
+            current_pin_id: current.map(|pin| pin.id.clone()).unwrap_or_default(),
+            current_pin_installed: current
+                .is_some_and(|pin| gamelib_engine::engines::is_pinned_engine_installed(&ctx, pin)),
+            restore_needs_absent_pin: gamelib_engine::bottles::marker::restore_needs_absent_pin(
+                &ctx, bottle,
+            ),
+        }
+    }
+
+    fn decide_launch(&self, request: Value) -> BoxFuture<Result<Value, String>> {
+        Box::pin(engine_op((self.engine)(), "engine_decide_launch", request))
+    }
+
+    fn ensure_pinned_engine(&self, pin_id: &str, app_id: &str) -> BoxFuture<EnsureOutcome> {
+        let ctx = (self.engine)();
+        let request = json!({ "pinId": pin_id, "appName": app_id, "runner": STEAM_RUNNER });
+        Box::pin(async move {
+            // Rust downloads, verifies and extracts, and sends the `engine-download` statuses (and `done` on a failure or
+            // an abort) itself. A rejected call never reached it, so the head closes the status (`clearStatus`).
+            match engine_op(ctx, "engine_fallback_ensure", request).await {
+                Err(error) => EnsureOutcome::Failed {
+                    reason: "download-failed".to_string(),
+                    error,
+                    close_status: true,
+                },
+                Ok(reply) => match reply.get("ok").and_then(Value::as_bool) {
+                    Some(true) => EnsureOutcome::Ready,
+                    Some(false) if reply.get("aborted").and_then(Value::as_bool) == Some(true) => {
+                        EnsureOutcome::Aborted
+                    }
+                    Some(false) => EnsureOutcome::Failed {
+                        reason: reply
+                            .get("reason")
+                            .and_then(Value::as_str)
+                            .unwrap_or("download-failed")
+                            .to_string(),
+                        error: reply
+                            .get("error")
+                            .and_then(Value::as_str)
+                            .unwrap_or_default()
+                            .to_string(),
+                        close_status: false,
+                    },
+                    None => EnsureOutcome::Failed {
+                        reason: "download-failed".to_string(),
+                        error: "unexpected engine download reply".to_string(),
+                        close_status: true,
+                    },
+                },
+            }
+        })
+    }
+
+    fn path_exists(&self, path: &str) -> bool {
+        std::path::Path::new(path).exists()
+    }
+
+    fn register_selection(&self, app_id: &str, selection: &EngineSelection) {
+        // Quiet (the bridge's own reads see it, no `engineSelectionChanged` frame) and unlogged (the head logged
+        // `Engine: <key> uses <label>` itself, as `setSteamEngineSelection` did).
+        if let Some(ctx) = (self.engine)() {
+            ctx.registry
+                .set_engine_selection_quiet(None, app_id, selection.clone());
+        }
+    }
+
+    fn prepare_bottle(&self, request: Value) -> BoxFuture<Result<Value, String>> {
+        Box::pin(engine_op((self.engine)(), "engine_bottle_prepare", request))
+    }
+
+    fn restore_pin_id(&self, bottle: &str) -> String {
+        // `(marker?.pinId ? pinById(marker.pinId) : null) ?? ENGINE_PINS.current`
+        let Some(ctx) = (self.engine)() else {
+            return String::new();
+        };
+        gamelib_engine::bottles::marker::read_marker_summary(&ctx, bottle)
+            .and_then(|marker| marker.pin_id)
+            .and_then(|id| gamelib_engine::ids::pin_by_id(&id).map(|pin| pin.id.clone()))
+            .or_else(|| {
+                gamelib_engine::pins::pins()
+                    .ok()
+                    .map(|table| table.current.id.clone())
+            })
+            .unwrap_or_default()
+    }
+
+    fn record_decision(&self, request: Value) -> BoxFuture<Result<Value, String>> {
+        Box::pin(engine_op(
+            (self.engine)(),
+            "engine_state_record_decision",
+            request,
+        ))
+    }
+
+    fn state_facts(&self, app_id: &str) -> Value {
+        let install_bottle = (self.engine)().and_then(|ctx| {
+            gamelib_steaminstall::bridge_facts::find_bridge_install_bottle(
+                &ctx.paths.user_home,
+                app_id,
+            )
+        });
+        let verdict = read_bridge_verdict(self.store.as_ref(), app_id);
+        engine_state_facts(
+            app_id,
+            install_bottle.as_deref(),
+            is_drm_mode_from_verdict(verdict.as_ref()),
+        )
+    }
+
+    fn clear_selection(&self, app_id: &str) -> BoxFuture<Result<(), String>> {
+        let ctx = (self.engine)();
+        let request = json!({ "key": app_id });
+        Box::pin(async move {
+            engine_op(ctx, "engine_selection_clear", request)
+                .await
+                .map(|_| ())
+        })
+    }
+}
+
+/// [`SettingsSource`] over the engine context: the global config the Rust launch path already reads
+/// (`gamelib_engine::config::global_settings`, `config.json`'s `defaultSettings` over the default wine), the engine's
+/// CrossOver locator and selection registry, and `buildFallbackGameSettings` (`tool_settings`).
+pub struct ProdSettingsSource {
+    engine: EngineProvider,
+}
+
+impl ProdSettingsSource {
+    pub fn new(
+        engine: impl Fn() -> Option<Arc<EngineCtx>> + Send + Sync + 'static,
+    ) -> ProdSettingsSource {
+        ProdSettingsSource {
+            engine: Box::new(engine),
+        }
+    }
+}
+
+impl SettingsSource for ProdSettingsSource {
+    fn global_settings(&self) -> Value {
+        match (self.engine)() {
+            Some(ctx) => Value::Object(gamelib_engine::config::global_settings(&ctx)),
+            None => json!({}),
+        }
+    }
+
+    fn crossover_wine(&self, label: &str) -> Option<Value> {
+        // `resolveCrossoverWine`: the sync fast path (the hinted wine binaries and the two default install locations),
+        // and only when CrossOver's own `wine` is on disk.
+        let ctx = (self.engine)()?;
+        let home = ctx.paths.user_home.to_string_lossy().into_owned();
+        let bin_dir = ctx
+            .crossover_locator
+            .resolve_bin_dir_sync(&home, &wine_bin_hints())?;
+        let bin = std::path::Path::new(&bin_dir).join("wine");
+        bin.exists().then(|| {
+            json!({
+                "bin": bin.to_string_lossy(),
+                "name": label,
+                "type": "crossover",
+                "wineserver": std::path::Path::new(&bin_dir).join("wineserver").to_string_lossy(),
+            })
+        })
+    }
+
+    fn engine_selection(&self, app_id: &str) -> Option<NonCrossoverEngine> {
+        let ctx = (self.engine)()?;
+        ctx.registry
+            .get_engine_selection(app_id)
+            .and_then(|selection| selection.engine().cloned())
+    }
+
+    fn fallback_settings(&self, bottle: &str, engine: &NonCrossoverEngine, base: &Value) -> Value {
+        match (self.engine)() {
+            Some(ctx) => gamelib_engine::tool_settings::build_fallback_game_settings(
+                &ctx, bottle, engine, base,
+            ),
+            None => base.clone(),
+        }
     }
 }
 

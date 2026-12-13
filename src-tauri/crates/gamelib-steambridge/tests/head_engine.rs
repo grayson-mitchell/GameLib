@@ -1,0 +1,287 @@
+//! TCP engine selection (97-09, `head::engine`) replayed over the `launch_head` goldens (97-01) the TypeScript recorded
+//! from `selectLaunchEngine` (`bridgeLaunchNotices.ts`).
+//!
+//! **What a recorded step is.** One `play` over the head rig: every `rust` entry is a `rustInvoke` the TypeScript made,
+//! in order. The engine segment is the contiguous run of `engine_*` ops (and the `steambridge_session_phase` read
+//! just before the decision and the prepare): the head's own earlier steps (the bottle settle, the exe resolve, the PE
+//! scans) and later ones (the shim placement, the launch op) are other plans', so they are trimmed off the recording.
+//!
+//! **How a segment is held.** [`select_launch_engine`] runs over [`ReplayEngine`] (every recorded engine call asserted
+//! against the next recorded entry, channel and arguments, in order), [`ReplaySettings`] and [`ReplayNoticePorts`]
+//! (`tests/head_ports`), on a fake HOME seeded from the case. [`Scripted::finish`] holds the frames, the toasts and the
+//! calls to the recording; this file holds the answer, the log lines and the settings.
+//!
+//! **The caller's half.** A refused launch is followed, in the TypeScript, by the head's own `dropEngineSelection` and
+//! `done` status (`gameBridgeLaunch.ts`); those belong to `head::run` (97-10). The replay plays that half itself, through
+//! the same port, so the recording is consumed whole: a refusal that left the caller's clear or status unexplained would
+//! fail here.
+//!
+//! **Named deltas** (none changes a word a player reads):
+//! - *The rig had no catalogue loaded*, so its recorded dialogs and toasts carry the catalogue key
+//!   (`gamelib:steam.engine.sharedBottle`) where a player reads English. The replay answers every copy as its key; the
+//!   copy itself (default text and parameters) is held by the scenario tests below, over the shipped English catalogue.
+//! - *A rejected engine call* printed `Error: <word>` in the TypeScript (a JavaScript `Error`) and prints `<word>`
+//!   here, as `head::notices` does for the notice counter's refusal ([`rust_line_of`]).
+//! - *The recorder's own lines* (`bridgeVerdict:`, `overlay=`, `launching appId`) belong to the head's other steps and
+//!   are not part of the engine segment's log.
+
+mod common;
+mod head_ports;
+
+use common::{load_family, report, Case, FakeHome, Scripted, Step};
+use gamelib_i18n::Catalog;
+use gamelib_steambridge::head::engine::{select_launch_engine, EngineChoice, EngineRequest};
+use gamelib_steambridge::head::known_fixes::settings_value;
+use gamelib_steambridge::head::ports::EnginePorts;
+use gamelib_steambridge::head::settings::RunnerRegistry;
+use gamelib_steaminstall::ports::Frontend;
+use head_ports::{engine_ctx, ReplayEngine, ReplayNoticePorts, ReplaySettings};
+use serde_json::{json, Value};
+use std::future::Future;
+
+const FAMILY: &str = "launch_head";
+
+/// The tag the recorder gave the engine cases.
+const ENGINE_TAG: &str = "builtin-engine-selection";
+
+/// The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The recorded count of
+/// engine cases of the family.
+const ENGINE_FLOOR: usize = 11;
+
+/// The tracer: the first launch of a title whose CrossOver is missing, which falls back to the built-in engine.
+const TRACER: &str = "launch_head--engine-builtin-when-crossover-missing";
+
+/// The game's title in the head rig (`FIXTURE_TITLE`).
+const TITLE: &str = "Launch Fixture";
+
+/// Runs `future` to its end on a current-thread runtime.
+fn block_on<F: Future>(future: F) -> F::Output {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("build the test runtime")
+        .block_on(future)
+}
+
+// ---------------------------------------------------------------------------------------------
+// The recording
+// ---------------------------------------------------------------------------------------------
+
+/// Whether a recorded channel is part of the engine segment.
+fn is_engine_channel(channel: &str) -> bool {
+    channel.starts_with("engine_") || channel == "steambridge_session_phase"
+}
+
+fn channel_of(entry: &Value) -> &str {
+    entry["channel"].as_str().unwrap_or_default()
+}
+
+/// The engine segment of a step's `rust` entries as `(entries before it, entries after it)`: the contiguous run that
+/// starts at the first `engine_*` entry (or the session-phase read just before it) and runs while every entry is an
+/// engine channel. `None` when the step holds no engine call.
+fn engine_segment(entries: &[Value]) -> Option<(usize, usize)> {
+    let mut first = entries
+        .iter()
+        .position(|e| channel_of(e).starts_with("engine_"))?;
+    if first > 0 && channel_of(&entries[first - 1]) == "steambridge_session_phase" {
+        first -= 1;
+    }
+    let mut end = first;
+    while end < entries.len() && is_engine_channel(channel_of(&entries[end])) {
+        end += 1;
+    }
+    Some((first, entries.len() - end))
+}
+
+/// The recorded `rust` entries of a step, by channel.
+fn recorded<'a>(entries: &'a [Value], channel: &str) -> Vec<&'a Value> {
+    entries
+        .iter()
+        .filter(|e| channel_of(e) == channel)
+        .collect()
+}
+
+/// What the recording held of the global settings and of CrossOver's wine, which a seed does not carry (the rig held
+/// them in memory): the global settings are the `fallbackSettings` of the bottle prepare, and CrossOver's wine is the
+/// wine installation the CrossOver `crossoverSettings` or the launch settings were recorded with.
+fn recorded_settings_inputs(entries: &[Value]) -> (Value, Option<Value>) {
+    let prepares = recorded(entries, "engine_bottle_prepare");
+    let global = prepares
+        .first()
+        .map_or_else(|| json!({}), |p| p["args"][0]["fallbackSettings"].clone());
+    let crossover = prepares
+        .iter()
+        .find_map(|p| p["args"][0].get("crossoverSettings"))
+        .map(|s| s["wineVersion"].clone())
+        .or_else(|| {
+            recorded(entries, "steambridge_launch")
+                .first()
+                .and_then(|launch| {
+                    let wine = &launch["args"][0]["redistSettings"]["wineVersion"];
+                    (wine["type"] == json!("crossover")).then(|| wine.clone())
+                })
+        });
+    (global, crossover)
+}
+
+/// The recorded log lines the engine segment owns, in order, as the Rust prints them.
+fn owned_logs(step: &Step, home: &FakeHome) -> Vec<(String, String)> {
+    step.result()["logs"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|log| {
+            let message = home.expand_text(log["message"].as_str()?);
+            let other = message.starts_with("bridgeVerdict:")
+                || message.contains("overlay=")
+                || message.contains("launching appId");
+            (!other).then(|| {
+                (
+                    log["level"].as_str().unwrap_or("info").to_string(),
+                    rust_line_of(&message),
+                )
+            })
+        })
+        .collect()
+}
+
+/// A recorded line as the Rust prints it: a rejected call's `Error: ` prefix is the JavaScript `Error`'s `toString`.
+fn rust_line_of(line: &str) -> String {
+    line.replace(
+        "could not record the launch decision: Error: ",
+        "could not record the launch decision: ",
+    )
+}
+
+/// `settings` without the members that are `false`: the view omits a flag that is off, a recording keeps it
+/// (`autoInstallDxvk: false`).
+fn without_off_flags(settings: &Value) -> Value {
+    let mut out = settings.as_object().cloned().unwrap_or_default();
+    out.retain(|_, v| *v != json!(false));
+    Value::Object(out)
+}
+
+// ---------------------------------------------------------------------------------------------
+// The replay
+// ---------------------------------------------------------------------------------------------
+
+/// What one replay found.
+struct Replayed {
+    choice: EngineChoice,
+    problems: Vec<String>,
+}
+
+/// Runs the engine segment of `case` and holds it to the recording. `problems` is every difference, empty when the Rust
+/// did exactly what the TypeScript did.
+fn replay(case: &Case) -> Replayed {
+    let home = FakeHome::for_case(case);
+    let scripted = Scripted::new(case, &home);
+    let step = case.steps().remove(0);
+    scripted.begin(&step);
+    let entries = step.rust();
+    let (before, after) = engine_segment(&entries).expect("an engine case holds an engine call");
+    scripted.trim_recorded(before, after);
+
+    let app_id = step.input()["appId"]
+        .as_str()
+        .unwrap_or("206060")
+        .to_string();
+    let bottle = format!("GameLibSteamBridge-{app_id}");
+    let ctx = engine_ctx(home.path());
+    let engine = ReplayEngine::new(scripted.clone(), ctx.clone());
+    let (global, crossover) = recorded_settings_inputs(&entries);
+    let settings = ReplaySettings::new(ctx, global, crossover);
+    let notices = ReplayNoticePorts::new(scripted.clone(), Catalog::default(), TITLE.to_string())
+        .echoing_keys();
+    let runners = RunnerRegistry::new();
+    let request = EngineRequest {
+        app_id: &app_id,
+        title: TITLE,
+        bottle: &bottle,
+        offline: step.input()["offline"].as_bool().unwrap_or(false),
+    };
+
+    let choice = block_on(async {
+        let choice = select_launch_engine(&engine, &notices, &settings, &runners, &request).await;
+        if matches!(choice, EngineChoice::Refused | EngineChoice::Failed(_)) {
+            // The caller's half (`gameBridgeLaunch.ts`, 97-10): every refused launch clears the selection once more and
+            // closes its status. The recorder's bus holds no status frames, so the frame goes to the renderer only.
+            let _ = engine.clear_selection(&app_id).await;
+            Frontend::emit(
+                &*scripted,
+                "gameStatusUpdate",
+                json!({ "appName": app_id, "runner": "steam", "status": "done" }),
+            );
+        }
+        choice
+    });
+
+    let mut problems = scripted.finish().err().unwrap_or_default();
+    let answered = matches!(choice, EngineChoice::Ready(_));
+    if Some(answered) != step.result()["answer"].as_bool() {
+        problems.push(format!(
+            "the recorded answer is {}, the Rust answered {choice:?}",
+            step.result()["answer"]
+        ));
+    }
+    let want = owned_logs(&step, &home);
+    let got = notices.take_logs();
+    if want != got {
+        problems.push(format!(
+            "log lines: recorded {want:?}, the Rust logged {got:?}"
+        ));
+    }
+    if let EngineChoice::Ready(view) = &choice {
+        let launch = recorded(&entries, "steambridge_launch");
+        if let Some(launch) = launch.first() {
+            let want = without_off_flags(&home.expand(&launch["args"][0]["redistSettings"]));
+            let got = without_off_flags(&settings_value(view));
+            if want != got {
+                problems.push(format!(
+                    "settings: recorded {want}, the Rust composed {got}"
+                ));
+            }
+        }
+    }
+    Replayed { choice, problems }
+}
+
+fn engine_cases() -> Vec<Case> {
+    let (cases, _) = load_family(FAMILY).expect("load the launch_head family");
+    cases
+        .into_iter()
+        .filter(|c| c.tag() == ENGINE_TAG)
+        .collect()
+}
+
+#[test]
+fn the_tracer_chooses_the_built_in_engine_in_rust_from_the_decision_to_the_toast() {
+    let (cases, _) = load_family(FAMILY).expect("load the launch_head family");
+    let case = cases
+        .iter()
+        .find(|c| c.id == TRACER)
+        .expect("the tracer case is recorded");
+    let replayed = replay(case);
+    assert!(
+        replayed.problems.is_empty(),
+        "{}",
+        replayed.problems.join("\n")
+    );
+    let EngineChoice::Ready(view) = replayed.choice else {
+        panic!("the tracer launches");
+    };
+    // The engine is the built-in one in the title's own bottle, with the engine's own environment.
+    assert_eq!(view.wine_version.name, "Wine-Staging (fixture)");
+    assert_eq!(view.wine_crossover_bottle, "GameLibSteamBridge-206060");
+    assert!(view
+        .environment_options
+        .iter()
+        .any(|e| e.key == "WINEDEBUG" && e.value == "-all"));
+    report("launch_head engine tracer", 1, 1);
+}
+
+#[test]
+fn the_family_holds_the_engine_cases_the_floor_names() {
+    assert!(engine_cases().len() >= ENGINE_FLOOR);
+}

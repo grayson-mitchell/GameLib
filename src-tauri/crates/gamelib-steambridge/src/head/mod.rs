@@ -16,10 +16,17 @@
 //!   `notices` goldens.
 //! - [`connectivity`] (97-08): the fresh, bounded, fail-open offline check a Play runs (`connectivityNow.ts`), held to
 //!   its TypeScript unit test case for case.
+//! - [`engine`] (97-09): TCP engine selection (`selectLaunchEngine`): the offline refusal, the decision, the built-in
+//!   engine download, the selection check, the bottle prepare with its refusal arms, the record and the toast, held to
+//!   the `launch_head` engine cases.
+//! - [`settings`] (97-09): the bridge bottle settings composition (`getBridgeBottleSettings`) and the per-app
+//!   `RunnerRegistry` 97.1 (the DRM runner) and 97.2 (the overlay runner) insert their entries into.
 
 pub mod connectivity;
+pub mod engine;
 pub mod known_fixes;
 pub mod notices;
 pub mod ports;
 pub mod prod;
+pub mod settings;
 pub mod wine_log;

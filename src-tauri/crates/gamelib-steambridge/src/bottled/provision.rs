@@ -184,7 +184,7 @@ fn engine_type(wine: &Value) -> String {
 }
 
 /// The `bin` of the row's stored `wineVersion` (`persistedWineBins`): one entry when there is one.
-fn persisted_wine_bins(bottled: &BottledCtx) -> Vec<String> {
+pub(crate) fn persisted_wine_bins(bottled: &BottledCtx) -> Vec<String> {
     bottled
         .config
         .get("wineVersion")

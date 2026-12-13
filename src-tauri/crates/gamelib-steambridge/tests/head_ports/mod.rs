@@ -1,5 +1,11 @@
-//! The scripted ports of the bridge launch head (97-07; 97-08 to 97-10 add theirs), answering each call from a recording and
-//! recording what Rust asked.
+//! The scripted ports of the bridge launch head (97-07 to 97-09; 97-10 adds the rest), answering each call from a
+//! recording and recording what Rust asked.
+//!
+//! [`ReplayEngine`] (97-09) answers the engine ops the recording holds (`engine_decide_launch`, `engine_bottle_prepare`,
+//! `engine_state_record_decision`, `engine_selection_clear`, `engine_is_crossover_missing`, `steambridge_session_phase`)
+//! through [`Scripted`], and runs every local read (the stored override, the marker and pin facts, the engine state
+//! facts, the registry) as the production fill does, over a real engine context on the case's fake HOME. [`ReplaySettings`]
+//! composes the bridge bottle settings from the recorded global settings and the production registry and fallback builder.
 //!
 //! [`ReplayKnownFixPorts`] is the `KnownFixPorts` fill a `known_fixes` replay runs the applier over. Every call across
 //! the TypeScript-to-Rust boundary (`wine_winetricks_install`, `knownfix_apply_registry`, `knownfix_resolve_overlay_env`,
@@ -18,12 +24,23 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use gamelib_core::clock::SystemClock;
 use gamelib_core::process::BoxFuture;
+use gamelib_core::shutdown::Shutdown;
+use gamelib_engine::bottles::registry::EngineSelection;
+use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform};
+use gamelib_engine::engines::NonCrossoverEngine;
 use gamelib_engine::sinks::EngineLog;
 use gamelib_i18n::Catalog;
 use gamelib_steambridge::head::notices::{ack_line, notify_line};
-use gamelib_steambridge::head::ports::{AckResult, KnownFixPorts, NoticePorts, WineRun};
+use gamelib_steambridge::head::ports::{
+    AckResult, EnginePorts, EnsureOutcome, KnownFixPorts, NoticePorts, PinFacts, SettingsSource,
+    WineRun,
+};
+use gamelib_steambridge::head::prod::{ProdEnginePorts, ProdSettingsSource};
+use gamelib_steambridge::ports::BridgeStore;
 use gamelib_steaminstall::ports::Frontend;
+use gamelib_store::host::StoreHost;
 use serde_json::{json, Map, Value};
 
 use crate::common::Scripted;
@@ -236,6 +253,7 @@ pub struct ReplayNoticePorts {
     pending: Mutex<Vec<(String, String)>>,
     claimed: Mutex<Vec<String>>,
     seq_last: Mutex<f64>,
+    echo_keys: bool,
 }
 
 impl ReplayNoticePorts {
@@ -254,7 +272,15 @@ impl ReplayNoticePorts {
             pending: Mutex::new(Vec::new()),
             claimed: Mutex::new(Vec::new()),
             seq_last: Mutex::new(0.0),
+            echo_keys: false,
         }
+    }
+
+    /// Answers every copy as its catalogue key. The `launch_head` rig ran with no catalogue loaded, so its recorded
+    /// toasts and dialogs carry the keys (`gamelib:steam.engine.sharedBottle`), not English text.
+    pub fn echoing_keys(mut self) -> ReplayNoticePorts {
+        self.echo_keys = true;
+        self
     }
 
     /// The lines logged since the last take, oldest first.
@@ -297,6 +323,9 @@ impl ReplayNoticePorts {
 
 impl NoticePorts for ReplayNoticePorts {
     fn copy(&self, key: &str, default: &str, params: &Map<String, Value>) -> String {
+        if self.echo_keys {
+            return key.to_string();
+        }
         self.catalog.t_unescaped(key, default, params)
     }
 
@@ -368,5 +397,191 @@ impl NoticePorts for ReplayNoticePorts {
 
     fn set_notice_seq_last(&self, last: f64) {
         *locked(&self.seq_last) = last;
+    }
+}
+
+/// A real engine context on `home`, the way the shell fills one: the paths of a macOS profile, the system clock and a
+/// shutdown of its own. The recordings were made on macOS (`Library/Application Support/...`).
+pub fn engine_ctx(home: &std::path::Path) -> Arc<EngineCtx> {
+    let app_folder = home.join("Library/Application Support/GameLib");
+    Arc::new(EngineCtx::new(
+        Arc::new(StoreHost::new()),
+        Arc::new(SystemClock),
+        Platform::Mac,
+        EnginePaths {
+            tools_path: app_folder.join("tools"),
+            user_data: app_folder.clone(),
+            app_folder,
+            user_home: home.to_path_buf(),
+            temp: home.join("tmp"),
+        },
+        Shutdown::new(),
+    ))
+}
+
+/// The scripted [`EnginePorts`] an engine replay runs [`select_launch_engine`] over (97-09).
+///
+/// Every engine op the recording holds is asserted against the step's next recorded `rust` entry (channel and arguments,
+/// in order) and answered with its recorded reply or rejection. Everything the TypeScript read locally (the stored
+/// override, the marker and the pins, the engine state facts, the path check, the registry) runs as the production fill
+/// does, over a real engine context on the case's fake HOME: the seeded files are what those reads see.
+pub struct ReplayEngine {
+    scripted: Arc<Scripted>,
+    ctx: Arc<EngineCtx>,
+    local: ProdEnginePorts,
+}
+
+impl ReplayEngine {
+    pub fn new(scripted: Arc<Scripted>, ctx: Arc<EngineCtx>) -> ReplayEngine {
+        let store: Arc<dyn BridgeStore> = scripted.clone();
+        let for_prod = Arc::clone(&ctx);
+        ReplayEngine {
+            scripted,
+            local: ProdEnginePorts::new(move || Some(Arc::clone(&for_prod)), store),
+            ctx,
+        }
+    }
+}
+
+impl EnginePorts for ReplayEngine {
+    fn stored_override(&self, app_id: &str) -> Value {
+        self.local.stored_override(app_id)
+    }
+
+    fn wine_bin_hints(&self) -> Vec<String> {
+        self.local.wine_bin_hints()
+    }
+
+    fn monitor_phase(&self, app_id: &str) -> BoxFuture<Option<String>> {
+        let reply = self.scripted.take(
+            "steambridge_session_phase",
+            vec![json!({ "appId": app_id })],
+        );
+        Box::pin(async move {
+            // A rejected read is the fail-closed `running` of `guardedMonitorPhase`.
+            match reply {
+                Ok(reply) => reply["phase"].as_str().map(str::to_string),
+                Err(_) => Some("running".to_string()),
+            }
+        })
+    }
+
+    fn is_crossover_missing(&self, hint_wine_bins: Vec<String>) -> BoxFuture<Result<bool, String>> {
+        let reply = self.scripted.take(
+            "engine_is_crossover_missing",
+            vec![json!({ "hintWineBins": hint_wine_bins })],
+        );
+        Box::pin(async move { reply.map(|v| v == Value::Bool(true)) })
+    }
+
+    fn pin_facts(&self, bottle: &str) -> PinFacts {
+        self.local.pin_facts(bottle)
+    }
+
+    fn decide_launch(&self, request: Value) -> BoxFuture<Result<Value, String>> {
+        let reply = self.scripted.take("engine_decide_launch", vec![request]);
+        Box::pin(async move { reply })
+    }
+
+    fn ensure_pinned_engine(&self, pin_id: &str, app_id: &str) -> BoxFuture<EnsureOutcome> {
+        let reply = self.scripted.take(
+            "engine_fallback_ensure",
+            vec![json!({ "pinId": pin_id, "appName": app_id, "runner": "steam" })],
+        );
+        Box::pin(async move {
+            match reply {
+                Ok(reply) if reply["ok"] == json!(true) => EnsureOutcome::Ready,
+                Ok(reply) if reply["aborted"] == json!(true) => EnsureOutcome::Aborted,
+                Ok(reply) => EnsureOutcome::Failed {
+                    reason: reply["reason"]
+                        .as_str()
+                        .unwrap_or("download-failed")
+                        .to_string(),
+                    error: reply["error"].as_str().unwrap_or_default().to_string(),
+                    close_status: false,
+                },
+                Err(error) => EnsureOutcome::Failed {
+                    reason: "download-failed".to_string(),
+                    error,
+                    close_status: true,
+                },
+            }
+        })
+    }
+
+    fn path_exists(&self, path: &str) -> bool {
+        self.local.path_exists(path)
+    }
+
+    fn register_selection(&self, app_id: &str, selection: &EngineSelection) {
+        self.local.register_selection(app_id, selection);
+    }
+
+    fn prepare_bottle(&self, request: Value) -> BoxFuture<Result<Value, String>> {
+        let reply = self.scripted.take("engine_bottle_prepare", vec![request]);
+        Box::pin(async move { reply })
+    }
+
+    fn restore_pin_id(&self, bottle: &str) -> String {
+        self.local.restore_pin_id(bottle)
+    }
+
+    fn record_decision(&self, request: Value) -> BoxFuture<Result<Value, String>> {
+        let reply = self
+            .scripted
+            .take("engine_state_record_decision", vec![request]);
+        Box::pin(async move { reply })
+    }
+
+    fn state_facts(&self, app_id: &str) -> Value {
+        self.local.state_facts(app_id)
+    }
+
+    fn clear_selection(&self, app_id: &str) -> BoxFuture<Result<(), String>> {
+        let reply = self
+            .scripted
+            .take("engine_selection_clear", vec![json!({ "key": app_id })]);
+        self.ctx.registry.clear_engine_selection_quiet(None, app_id);
+        Box::pin(async move { reply.map(|_| ()) })
+    }
+}
+
+/// A [`SettingsSource`] over the recorded global settings and CrossOver wine, and the production registry and fallback
+/// builder on the case's engine context. The global settings are not a seeded file in a recording (the rig held them in
+/// memory), so they are the recorded `fallbackSettings` of the case's bottle prepare.
+pub struct ReplaySettings {
+    local: ProdSettingsSource,
+    global: Value,
+    crossover: Option<Value>,
+}
+
+impl ReplaySettings {
+    pub fn new(ctx: Arc<EngineCtx>, global: Value, crossover: Option<Value>) -> ReplaySettings {
+        ReplaySettings {
+            local: ProdSettingsSource::new(move || Some(Arc::clone(&ctx))),
+            global,
+            crossover,
+        }
+    }
+}
+
+impl SettingsSource for ReplaySettings {
+    fn global_settings(&self) -> Value {
+        self.global.clone()
+    }
+
+    fn crossover_wine(&self, label: &str) -> Option<Value> {
+        self.crossover.clone().map(|mut wine| {
+            wine["name"] = json!(label);
+            wine
+        })
+    }
+
+    fn engine_selection(&self, app_id: &str) -> Option<NonCrossoverEngine> {
+        self.local.engine_selection(app_id)
+    }
+
+    fn fallback_settings(&self, bottle: &str, engine: &NonCrossoverEngine, base: &Value) -> Value {
+        self.local.fallback_settings(bottle, engine, base)
     }
 }
