@@ -47,6 +47,7 @@
 
 use super::*;
 
+use gamelib_core::paths::{LogRunner, LogTarget};
 use gamelib_engine::config as engine_config;
 use gamelib_gog::boot::{self, MacArchProbe, MacArchVerdict};
 use gamelib_gog::ctx::{GogCtx, GogPaths, Platform};
@@ -448,6 +449,8 @@ async fn boot_with(
 ) {
     let _registrant = shutdown.register(BOOT_REGISTRANT);
     let token = shutdown.token();
+    // The gog runner log rotates once per boot, ahead of the init's first write (92.1-11).
+    claim_runner_log_rotation(&ctx);
     let outcome = boot::run_bounded(&ctx, &host, None, bound).await;
     match &outcome {
         Some(done) => {
@@ -508,6 +511,23 @@ async fn boot_with(
             }
         }
     }
+}
+
+/// The boot's claim on the gog runner log's rotation (92.1-11, 92-18 second owed line): the previous session's `gog.log` moves to
+/// `gog.log.old` once per boot, before the init's first write, and the pass's `Games List` lands in the new file. The crate never
+/// claims it (its writes are `rotate: false`), and the TS runner log writer that claimed it on its first write is gone, so the shell
+/// does, as an entry-less batch: the log writer rotates on the batch and creates no file for it. Nothing is claimed when the stored
+/// `disableLogs` is set (the TS writer was never created then), so a disabled log keeps its last file. The claim is a plain
+/// submission through the context's sink: a frame the writer's queue loses is owed to the target's next batch by the writer itself.
+fn claim_runner_log_rotation(ctx: &GogCtx) {
+    if stored_disable_logs(ctx) {
+        return;
+    }
+    ctx.launch.log_sink.submit(vec![gamelib_log::TargetBatch {
+        target: LogTarget::Runner(LogRunner::Gog),
+        rotate: true,
+        entries: Vec::new(),
+    }]);
 }
 
 /// Hands the boot's redistributables update (the download-queue element, when one is due) to the sidecar. Nothing is sent for none.
@@ -2966,6 +2986,172 @@ pub(crate) mod tests {
             .unwrap();
         let release = source.find("hand_offs.release()").unwrap();
         assert!(resend < release);
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // The gog runner log rotates once per boot (92.1-11, 92-18 second owed line)
+    // ---------------------------------------------------------------------------------------------------------
+
+    /// A sink over a real log writer rooted at the fake home, so the rotation is the writer's own.
+    struct WriterSink {
+        logger: gamelib_log::Logger,
+    }
+
+    struct FixedNow;
+    impl gamelib_core::clock::Clock for FixedNow {
+        fn now_ms(&self) -> u64 {
+            1_795_133_109_000
+        }
+    }
+
+    impl WriterSink {
+        fn over(home: &FakeHome) -> Arc<WriterSink> {
+            let platform = gamelib_core::paths::Platform::current();
+            let root = home.root().to_string_lossy().into_owned();
+            Arc::new(WriterSink {
+                logger: gamelib_log::Logger::start(gamelib_log::LogConfig {
+                    platform,
+                    user_data: gamelib_core::paths::join(platform, &root, &["userData"]),
+                    log_dir: root,
+                    clock: Arc::new(FixedNow),
+                    tz: Arc::new(gamelib_log::SystemTz),
+                }),
+            })
+        }
+
+        fn flush(&self) {
+            assert!(
+                self.logger.flush(Duration::from_secs(10)),
+                "the log writer did not flush"
+            );
+        }
+    }
+
+    impl LaunchLogSink for WriterSink {
+        fn stamp(&self) -> (u64, i32) {
+            (1_795_133_109_000, 0)
+        }
+        fn submit(&self, batches: Vec<gamelib_log::TargetBatch>) {
+            self.logger.submit(batches);
+        }
+        fn general(&self, prefix: Prefix, level: Level, msg: &str) {
+            self.logger.log(prefix, level, msg);
+        }
+    }
+
+    /// An online, signed-in boot context over `home` whose logs go through `sink`; `disable_logs` is the stored global setting.
+    fn logged_boot_ctx(home: &FakeHome, sink: Arc<WriterSink>, disable_logs: bool) -> Arc<GogCtx> {
+        std::fs::write(
+            home.root().join("config.json"),
+            json!({ "version": "v0", "defaultSettings": {
+                "altGogdlBin": "/opt/gogdl/gogdl", "disableLogs": disable_logs
+            } })
+            .to_string(),
+        )
+        .unwrap();
+        let launch = Arc::try_unwrap(launch_over(home.root()))
+            .ok()
+            .expect("the launch context has one owner")
+            .with_log_sink(sink);
+        let ctx = Arc::new(
+            build_ctx(Arc::new(launch), Platform::Linux)
+                .with_runner(Arc::new(BootRunner::default()))
+                .with_http(BootHttp::new(false)),
+        );
+        store(&ctx, GogStore::Config)
+            .expect("the config store")
+            .set("isLoggedIn", Json::Bool(true))
+            .expect("the flag");
+        ctx
+    }
+
+    fn boot_once(ctx: &Arc<GogCtx>) {
+        tauri::async_runtime::block_on(boot_with(
+            Arc::clone(ctx),
+            ctx.shutdown().clone(),
+            RunnerHost::default(),
+            None,
+            Duration::ZERO,
+            BOOT_INIT_TIMEOUT,
+            leaked_gate(),
+        ));
+    }
+
+    fn gog_log_path(home: &FakeHome) -> String {
+        gamelib_core::paths::join(
+            gamelib_core::paths::Platform::current(),
+            &home.root().to_string_lossy(),
+            &["runners", "gog.log"],
+        )
+    }
+
+    /// The previous session's gog runner log moves to `.old` once, the boot's `Games List` lands in the new file, and a second
+    /// refresh in the same boot appends to it (rotates nothing).
+    #[test]
+    fn gog_dispatch_the_boot_rotates_the_gog_runner_log_once_and_a_second_refresh_appends() {
+        let home = FakeHome::new("gog-shell-runner-log-");
+        let log = gog_log_path(&home);
+        std::fs::create_dir_all(std::path::Path::new(&log).parent().unwrap()).unwrap();
+        std::fs::write(&log, "previous session\n").unwrap();
+        std::fs::write(format!("{log}.old"), "two sessions ago\n").unwrap();
+        let sink = WriterSink::over(&home);
+        let ctx = logged_boot_ctx(&home, sink.clone(), false);
+
+        boot_once(&ctx);
+        sink.flush();
+        assert_eq!(
+            std::fs::read_to_string(format!("{log}.old")).unwrap(),
+            "previous session\n",
+            "the previous log moved to .old, once"
+        );
+        let after_boot = std::fs::read_to_string(&log).expect("the boot wrote the new log");
+        assert!(!after_boot.contains("previous session"));
+        assert_eq!(after_boot.matches("Games List:").count(), 1, "{after_boot}");
+
+        // A second refresh in the same boot rotates nothing: its list is appended behind the first.
+        rpc_gog_op_over(Some(&ctx), "gog_refresh", &[json!({})], host)
+            .expect("the refresh answered");
+        sink.flush();
+        assert_eq!(
+            std::fs::read_to_string(format!("{log}.old")).unwrap(),
+            "previous session\n",
+            "a second refresh did not rotate again"
+        );
+        let after_second = std::fs::read_to_string(&log).unwrap();
+        assert_eq!(
+            after_second.matches("Games List:").count(),
+            2,
+            "{after_second}"
+        );
+        assert!(after_second.starts_with(&after_boot));
+    }
+
+    /// With `disableLogs` stored, the boot claims nothing: the previous log stays where it was and no `.old` appears.
+    #[test]
+    fn gog_dispatch_a_disabled_log_is_not_rotated_at_boot() {
+        let home = FakeHome::new("gog-shell-runner-log-off-");
+        let log = gog_log_path(&home);
+        std::fs::create_dir_all(std::path::Path::new(&log).parent().unwrap()).unwrap();
+        std::fs::write(&log, "previous session\n").unwrap();
+        let sink = WriterSink::over(&home);
+        let ctx = logged_boot_ctx(&home, sink.clone(), true);
+
+        boot_once(&ctx);
+        sink.flush();
+        assert_eq!(std::fs::read_to_string(&log).unwrap(), "previous session\n");
+        assert!(!std::path::Path::new(&format!("{log}.old")).exists());
+    }
+
+    /// The claim is the boot task's own, ahead of the init (the crate's writes are `rotate: false`).
+    #[test]
+    fn gog_dispatch_the_rotation_claim_precedes_the_init_in_the_boot_task() {
+        let source = production_source();
+        let claim = source.find("claim_runner_log_rotation(&ctx);").unwrap();
+        let init = source
+            .find("boot::run_bounded(&ctx, &host, None, bound)")
+            .unwrap();
+        assert!(claim < init);
+        assert!(source.contains("LogTarget::Runner(LogRunner::Gog)"));
     }
 
     // ---------------------------------------------------------------------------------------------------------
