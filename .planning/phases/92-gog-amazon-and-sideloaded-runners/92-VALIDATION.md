@@ -236,3 +236,12 @@ One row per task of 92-01..92-26 (78). `green`: the plan's SUMMARY ends `## Self
 **D-19 / D-20.** 92 deleted no GOG TS file: `git ls-files src/backend/storeManagers/gog` lists 36 (>= 26), `git diff --name-status f5f0a6a79c..HEAD -- src/backend/storeManagers/gog src/backend/save_sync.ts` shows 0 deletions, and `src/backend/save_sync.ts` is tracked. `.planning/REQUIREMENTS-v0.11.md` still reads `| STO-02 | Phase 92 | Pending |`. `.github/workflows/rust-test.yml` carries `-p gamelib-gog -p gamelib-gog-cli` in the multi-crate step.
 
 **API coverage.** `92-coverage-gate.py` OK: 14 builders (floor 14), 19 fixture hosts (floor 19, 8 exempt with reasons), all in `92-COVERAGE.md`.
+
+## Pre-push scan (92 end)
+
+Scratchpad script, read-only: every added line of every commit in `git merge-base origin/main HEAD..HEAD` (after `git fetch origin`) against the home path and the OS user name, JWT shapes, the 8+ digit runs whose sha256 is in a crate `tests/fixtures/leak-hashes.json` (2 files), and `leftoverLiterals` plus the token and session values over literals read in memory from the real `gog_store` (read: yes). Labels and counts only.
+
+pre-push scan (5f0bb238a6..HEAD): commits 154, added lines 206365, hits 2 (home 1, jwt 0, leak-hash 0, literals 1, secrets 0)
+
+**STOP.** The two hits are one commit and one line: `0f9ef7ef53` (`docs(debug): resolve gog-install-state-vs-disk as diagnosed, no code change`, 2026-12-12, one of the 21 non-92 commits) adds one line (line 65 of `.planning/debug/resolved/gog-install-state-vs-disk.md`) that holds the operator's home directory path, which carries the OS user name (rules `home` and `literals:userName+home`). No token, no JWT, no account id, no leak-hash match, and none of 92's 133 commits is hit. For scale, not as an excuse: `origin/main` already holds that home path in 915 tracked files. Pushing needs the operator's decision (reword that one commit, which is a history rewrite the go does not cover, or accept the line); the dispatch go covers fast-forward pushes only and does not override a hit. Nothing was pushed, `phase-92-gog-rust` does not exist on origin, and Task 4 did not run.
+
