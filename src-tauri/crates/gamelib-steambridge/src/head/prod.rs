@@ -722,7 +722,7 @@ impl EnginePorts for ProdEnginePorts {
     }
 
     fn state_facts(&self, app_id: &str) -> Value {
-        let install_bottle = (self.engine)().and_then(|ctx| {
+        let found_bottle = (self.engine)().and_then(|ctx| {
             gamelib_steaminstall::bridge_facts::find_bridge_install_bottle(
                 &ctx.paths.user_home,
                 app_id,
@@ -731,7 +731,7 @@ impl EnginePorts for ProdEnginePorts {
         let verdict = read_bridge_verdict(self.store.as_ref(), app_id);
         engine_state_facts(
             app_id,
-            install_bottle.as_deref(),
+            found_bottle.as_deref(),
             is_drm_mode_from_verdict(verdict.as_ref()),
         )
     }

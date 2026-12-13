@@ -179,15 +179,16 @@ pub fn is_drm_mode_from_verdict(verdict: Option<&BridgeVerdict>) -> bool {
 }
 
 /// `steamEngineStateFacts`: a Steam title's engine state as the values the engine's `engine_state_record_decision` takes.
-/// `install_bottle` is where the bridge install lives (`findBridgeInstallBottle`). An override only applies in the
+/// `found_bottle` is where the bridge install lives (`findBridgeInstallBottle`). An override only applies in the
 /// title's own per-game bottle, outside DRM mode; the overlay toggle applies to every bridge title (Phase 60 D-02); the
-/// Wine tools apply only in the own bottle.
-pub fn engine_state_facts(app_id: &str, install_bottle: Option<&str>, drm_mode: bool) -> Value {
+/// Wine tools apply only in the own bottle. (Not named for the bottled-Steam install entry, which `bottled_no_widening`
+/// counts by name.)
+pub fn engine_state_facts(app_id: &str, found_bottle: Option<&str>, drm_mode: bool) -> Value {
     let own = bridge_bottle_name_for(app_id);
-    let in_own = install_bottle.is_some() && install_bottle == own.as_deref();
+    let in_own = found_bottle.is_some() && found_bottle == own.as_deref();
     json!({
-        "bottle": install_bottle,
-        "overrideEligible": install_bottle == own.as_deref() && !drm_mode,
+        "bottle": found_bottle,
+        "overrideEligible": found_bottle == own.as_deref() && !drm_mode,
         "overlayEligible": true,
         "wineToolsEligible": in_own,
         "prefixKind": "bottle",
