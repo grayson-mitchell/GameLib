@@ -99,7 +99,12 @@ import {
 import { registerLegendaryLibraryMirror } from 'backend/storeManagers/legendary/mirror/LegendaryLibraryMirror'
 import { registerLegendaryMacArchVerdictListener } from 'backend/storeManagers/legendary/mirror/oneWayFrames'
 import { registerLegendaryProgressListener } from 'backend/legendaryrust/progressFrames'
-import { registerGogLibraryChangedListener } from 'backend/storeManagers/gog/mirror/oneWayFrames'
+import {
+  registerGogInstallAwaitingUserListener,
+  registerGogLibraryChangedListener,
+  registerGogSignInChangedListener
+} from 'backend/storeManagers/gog/mirror/oneWayFrames'
+import { registerGogProgressListener } from 'backend/gogrust/progressFrames'
 import { registerShortcutsResolvers } from './shortcutsResolvers'
 import { registerRunnerMiscFlows } from './runnerMiscFlowRegistration'
 import { registerStoreEmbedFlows } from './storeEmbedFlowRegistration'
@@ -452,6 +457,17 @@ export function registerHandlers(deps: {
   // runtime is built at boot after the handlers are registered. Nothing reads the mirror until 92.1-10. Registered once; it
   // creates no timer or handle.
   registerGogLibraryChangedListener(ipc, () => deps.services.gogRuntime.mirror)
+  // The Rust GOG install, update and repair's progress frame (92.1-06, D-12): the shell sends `gogProgress` to the sidecar as it
+  // sends `progressUpdate` to the renderer, and this emits `progressUpdate-<appName>` on the backend bus so the install stall
+  // watchdog keeps re-arming. The awaiting-user frame is the watchdog's pause (`installAwaitingUser-<appName>`). Registered
+  // once; neither creates a timer or handle. Both leave with the watchdog in 93.
+  registerGogProgressListener(ipc, deps.services.appRuntime.events)
+  registerGogInstallAwaitingUserListener(ipc, deps.services.appRuntime.events)
+  // A GOG sign-in changed in Rust (92.1-06, D-22): the TS sign-in probe state (the fence, the outcome map and the persisted
+  // `expired` flag) follows through one ordered frame until Phase 94 ports its owner. Built per frame, as the Steam one is.
+  registerGogSignInChangedListener(ipc, () =>
+    managerDepsFromServices(deps.services)
+  )
   // 91.2-08, D-48 bits32: Rust's sweep tells the TS prompt queue about a 32-bit Mac Epic title. Built per frame (ManagerDeps is
   // assembled from services at call time); registered once; it creates no timer or handle.
   registerLegendaryMacArchVerdictListener(ipc, () =>

@@ -1,6 +1,9 @@
 import { sidecarInternalSendArgs } from 'common/types/ipc/sidecarInternal'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
+import type { AppRuntime } from 'backend/appRuntime'
+import type { ManagerDeps } from 'backend/services/types'
 import type { IpcRegistry } from 'backend/sidecar/ipcRegistry'
+import { applySignInVerdict } from 'backend/signInProbe/verdict'
 import type { GogLibraryMirror } from './GogLibraryMirror'
 
 /**
@@ -35,5 +38,83 @@ export function registerGogLibraryChangedListener(
     if (mirror().applyFrame(parsed.data[0]) === 'stale') {
       logInfo(GOG_LIBRARY_FRAME_STALE, LogPrefix.Gog)
     }
+  })
+}
+
+/** The one line an awaiting-user frame that fails its schema leaves, with nothing from the frame in it. */
+export const GOG_INSTALL_AWAITING_USER_FRAME_DROPPED =
+  'gogInstallAwaitingUser: dropped a frame that failed its schema'
+
+/**
+ * `gogInstallAwaitingUser`: the install stall watchdog's pause while a GOG install waits on the user (`setup.rs`
+ * `AwaitingUser`), `awaiting: true` when the wait begins and `false` when it ends, whatever ended it. Re-emitted as the
+ * `installAwaitingUser-<appName>` bus event the watchdog listens on, until Phase 93 deletes both (D-12). One emit per frame.
+ */
+export function registerGogInstallAwaitingUserListener(
+  ipc: Pick<IpcRegistry, 'on'>,
+  events: Pick<AppRuntime['events'], 'emit'>
+): void {
+  ipc.on('gogInstallAwaitingUser', (_event: unknown, ...args: unknown[]) => {
+    const parsed =
+      sidecarInternalSendArgs.gogInstallAwaitingUser.safeParse(args)
+    if (!parsed.success) {
+      logWarning(GOG_INSTALL_AWAITING_USER_FRAME_DROPPED, LogPrefix.Gog)
+      return
+    }
+    const { appName, awaiting } = parsed.data[0]
+    events.emit(`installAwaitingUser-${appName}`, awaiting)
+  })
+}
+
+/** The one line a sign-in frame that fails its schema leaves, with nothing from the frame in it. */
+export const GOG_SIGN_IN_FRAME_DROPPED =
+  'gogSignInChanged: dropped a frame that failed its schema'
+
+/**
+ * `gogSignInChanged` (D-22): the one ack-less frame Rust's GOG sign-in owner (`auth/frame.rs`) sends when the sign-in changes.
+ * The sign-in probe owner (the fence, the outcome map, the persisted `expired` flag) stays TS until Phase 94, so the change is
+ * applied here through the same three calls the `steamSignInChanged` listener makes:
+ *
+ * - `signedIn`: `noteSignInSucceeded('gog')`, which bumps the epoch, records `healthy` and re-publishes.
+ * - `signedOut`: `noteSignedOut('gog')`, which bumps the epoch, drops the outcome and re-publishes.
+ * - `verdict`: `applySignInVerdict` with the epoch captured at receipt, then record and publish only when the flag moved
+ *   (`latched` or `cleared`).
+ *
+ * The Rust `Verdict` emitter lands with the probe-pass port in 92.2; the listener already handles the kind so 92.2 adds no TS.
+ * The payload is labels only (T-92-88) and is validated again here with its strict schema; a malformed frame is dropped with one
+ * fixed line. A lost frame costs a status push, never a state. `deps` is read per frame, because ManagerDeps is built from the
+ * services after the handlers are registered.
+ */
+export function registerGogSignInChangedListener(
+  ipc: Pick<IpcRegistry, 'on'>,
+  deps: () => Pick<ManagerDeps, 'signIn' | 'stores' | 'sendFrontendMessage'>
+): void {
+  ipc.on('gogSignInChanged', (_event: unknown, ...args: unknown[]) => {
+    const parsed = sidecarInternalSendArgs.gogSignInChanged.safeParse(args)
+    if (!parsed.success) {
+      logWarning(GOG_SIGN_IN_FRAME_DROPPED, LogPrefix.Gog)
+      return
+    }
+    const [{ kind, outcome }] = parsed.data
+    const { signIn, stores, sendFrontendMessage } = deps()
+    if (kind === 'signedIn') {
+      signIn.outcomes.noteSignInSucceeded('gog')
+      return
+    }
+    if (kind === 'signedOut') {
+      signIn.outcomes.noteSignedOut('gog')
+      return
+    }
+    // A verdict always carries an outcome (the schema's refinement), so this is for the type only.
+    if (outcome === undefined) return
+    const result = applySignInVerdict(
+      { stores, epochs: signIn.epochs, sendFrontendMessage },
+      'gog',
+      outcome,
+      signIn.epochs.capture('gog')
+    )
+    if (result !== 'latched' && result !== 'cleared') return
+    signIn.outcomes.record('gog', outcome)
+    signIn.outcomes.publish()
   })
 }
