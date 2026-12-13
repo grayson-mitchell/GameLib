@@ -36,6 +36,7 @@ import {
   walkStripped
 } from 'backend/testUtils/infoPortGate'
 import type { StrippedFile } from 'backend/testUtils/infoPortGate'
+import * as transport from 'common/types/sidecarTransport'
 import {
   roadmapText,
   withDeclaredSubphases
@@ -52,11 +53,22 @@ import { tmpdir } from 'os'
 import { dirname, join } from 'path'
 
 const BACKEND_FILES_FLOOR = 400
-const GOGRUST_FILES_FLOOR = 1
-const SCHEDULE_ROWS_FLOOR = 1
+const GOGRUST_FILES_FLOOR = 6
+const SCHEDULE_ROWS_FLOOR = 28
 const GOGRUST_DIR = 'src/backend/gogrust'
 const CHANNEL_PREFIXES = ['RUST_GOG_'] as const
+const FLOWS_FILE = `${GOGRUST_DIR}/flows.ts`
 const LIBRARY_SHIM_FILE = `${GOGRUST_DIR}/libraryShims.ts`
+const SAVE_FILE = `${GOGRUST_DIR}/saveShims.ts`
+const CACHE_FILE = `${GOGRUST_DIR}/cacheShims.ts`
+const AUTH_FILE = `${GOGRUST_DIR}/auth.ts`
+const PRESENCE_FILE = `${GOGRUST_DIR}/presenceShims.ts`
+// The non-router callers (each is pending until the 92.1 plan named in `PENDING_CALLERS` makes it real).
+const BOOTSTRAP_FILE = 'src/backend/sidecar/bootstrap.ts'
+const PROBE_PASS_FILE = 'src/backend/signInProbe/pass.ts'
+const RUNNER_MISC_FILE = 'src/backend/sidecar/runnerMiscFlowRegistration.ts'
+const UTILS_FILE = 'src/backend/utils.ts'
+const DM_UTILS_FILE = 'src/backend/downloadmanager/utils.ts'
 
 /**
  * Directories outside `gogrust/` whose every exported value the schedule must list (the thin router and the mirror, added by the plans
@@ -118,24 +130,164 @@ interface PendingCaller {
 export const PENDING_CALLERS: readonly PendingCaller[] = [
   // 92.1-07 creates both router files.
   { caller: ROUTER_GAME_FILE, plan: '92.1-07' },
-  { caller: ROUTER_LIBRARY_FILE, plan: '92.1-07' }
+  { caller: ROUTER_LIBRARY_FILE, plan: '92.1-07' },
+  // 92.1-06: the mirror's boot pull in bootstrap.ts calls `gogLibrarySnapshot`.
+  { caller: BOOTSTRAP_FILE, plan: '92.1-06', rows: ['gogLibrarySnapshot'] },
+  // 92.1-10: the thin `disableGOGPresence` listener in bootstrap.ts's 'gog-presence' step calls `gogPresenceSettingChanged`.
+  {
+    caller: BOOTSTRAP_FILE,
+    plan: '92.1-10',
+    rows: ['gogPresenceSettingChanged']
+  },
+  // 92.1-12: the sign-in probe pass's GOG arm calls `gogProbeSession`.
+  { caller: PROBE_PASS_FILE, plan: '92.1-12' },
+  // 92.1-14: the default-save-path handler, the cache clears and the download manager's redist element reach their shims.
+  { caller: RUNNER_MISC_FILE, plan: '92.1-14' },
+  { caller: UTILS_FILE, plan: '92.1-14' },
+  { caller: DM_UTILS_FILE, plan: '92.1-14' }
 ]
+
+/** One router-called library or game shim row, deleted with the router's cross-runner channels in 92.2 (D-21). */
+const routerShim = (
+  name: string,
+  file: string,
+  channel: string,
+  deletedBy = 92.2
+): ScheduleRow => ({
+  name,
+  file,
+  shape: 'shim',
+  channel,
+  callers: ROUTER_CALLERS,
+  deletedBy
+})
 
 /**
  * Rows are added by the plan that creates the survivor, in the same commit. Each row needs its file, name, shape and callers; a shim
- * needs a channel.
+ * needs a channel. `deletedBy` follows the last caller's phase.
  */
 export const SCHEDULE: readonly ScheduleRow[] = [
-  // 92.1-03, D-21: the thin router's `uninstall` (the Rust `gog_uninstall`, the removal census riding the call). The router goes native
-  // in 92.2 with the cross-runner channels that reach it.
+  // D-12 (92.1-03): the typed download-manager hand-off. The TypeScript download manager reaches them through the router's `install`
+  // and `update`; 93 deletes them with it.
   {
-    name: 'gogUninstall',
+    name: 'gogInstall',
+    file: FLOWS_FILE,
+    shape: 'shim',
+    channel: 'RUST_GOG_INSTALL',
+    callers: ROUTER_CALLERS,
+    deletedBy: 93
+  },
+  {
+    name: 'gogUpdate',
+    file: FLOWS_FILE,
+    shape: 'shim',
+    channel: 'RUST_GOG_UPDATE',
+    callers: ROUTER_CALLERS,
+    deletedBy: 93
+  },
+  // D-21: the thin router's library and game ops. The cross-runner channels that reach the router go native in 92.2.
+  routerShim('gogUninstall', LIBRARY_SHIM_FILE, 'RUST_GOG_UNINSTALL'),
+  routerShim('gogInstallInfo', LIBRARY_SHIM_FILE, 'RUST_GOG_INSTALL_INFO'),
+  routerShim(
+    'gogListUpdateable',
+    LIBRARY_SHIM_FILE,
+    'RUST_GOG_LIST_UPDATEABLE'
+  ),
+  routerShim('gogExtraInfo', LIBRARY_SHIM_FILE, 'RUST_GOG_EXTRA_INFO'),
+  routerShim('gogLaunchOptions', LIBRARY_SHIM_FILE, 'RUST_GOG_LAUNCH_OPTIONS'),
+  // The `handleRefreshLibrary` fan-out outlives the router: 98.
+  routerShim('gogRefresh', LIBRARY_SHIM_FILE, 'RUST_GOG_REFRESH', 98),
+  routerShim(
+    'gogRefreshInstalled',
+    LIBRARY_SHIM_FILE,
+    'RUST_GOG_REFRESH_INSTALLED'
+  ),
+  routerShim('gogApplyMacArch', LIBRARY_SHIM_FILE, 'RUST_GOG_APPLY_MAC_ARCH'),
+  routerShim(
+    'gogChangePinnedStatus',
+    LIBRARY_SHIM_FILE,
+    'RUST_GOG_CHANGE_PINNED_STATUS'
+  ),
+  routerShim('gogExecutable', LIBRARY_SHIM_FILE, 'RUST_GOG_EXECUTABLE'),
+  routerShim('gogProductApi', LIBRARY_SHIM_FILE, 'RUST_GOG_PRODUCT_API'),
+  routerShim(
+    'gogCheckOfflineInstaller',
+    LIBRARY_SHIM_FILE,
+    'RUST_GOG_CHECK_OFFLINE_INSTALLER'
+  ),
+  routerShim('gogMoveInstall', LIBRARY_SHIM_FILE, 'RUST_GOG_MOVE_INSTALL'),
+  routerShim('gogRepair', LIBRARY_SHIM_FILE, 'RUST_GOG_REPAIR'),
+  routerShim('gogImport', LIBRARY_SHIM_FILE, 'RUST_GOG_IMPORT'),
+  routerShim(
+    'gogForceUninstall',
+    LIBRARY_SHIM_FILE,
+    'RUST_GOG_FORCE_UNINSTALL'
+  ),
+  // 92.1-06: the mirror's boot pull, deleted with the mirror's last readers, the cross-runner router members (92.2).
+  {
+    name: 'gogLibrarySnapshot',
     file: LIBRARY_SHIM_FILE,
     shape: 'shim',
-    channel: 'RUST_GOG_UNINSTALL',
-    callers: ROUTER_CALLERS,
+    channel: 'RUST_GOG_LIBRARY_SNAPSHOT',
+    callers: [BOOTSTRAP_FILE],
     deletedBy: 92.2
-  }
+  },
+  // D-12: the download manager's redist element; the manager stays TypeScript until 93.
+  {
+    name: 'gogRedistQueueElement',
+    file: LIBRARY_SHIM_FILE,
+    shape: 'shim',
+    channel: 'RUST_GOG_REDIST_QUEUE_ELEMENT',
+    callers: [DM_UTILS_FILE],
+    deletedBy: 93
+  },
+  // 92-22: the save-sync dialog's default locations (the cross-runner `getDefaultSavePath` handler, native in 92.2) and the router's sync.
+  {
+    name: 'gogDefaultSavePaths',
+    file: SAVE_FILE,
+    shape: 'shim',
+    channel: 'RUST_GOG_DEFAULT_SAVE_PATHS',
+    callers: [RUNNER_MISC_FILE],
+    deletedBy: 92.2
+  },
+  routerShim('gogSyncSaves', SAVE_FILE, 'RUST_GOG_SYNC_SAVES'),
+  // 92-20: the GOG halves of `clearCache` and `clearAchievementCache` in utils.ts, which stay TypeScript until 98.
+  {
+    name: 'gogClearCache',
+    file: CACHE_FILE,
+    shape: 'shim',
+    channel: 'RUST_GOG_CLEAR_CACHE',
+    callers: [UTILS_FILE],
+    deletedBy: 98
+  },
+  {
+    name: 'gogAchievementsClear',
+    file: CACHE_FILE,
+    shape: 'shim',
+    channel: 'RUST_GOG_ACHIEVEMENTS_CLEAR',
+    callers: [UTILS_FILE],
+    deletedBy: 98
+  },
+  // D-22: the sign-in probe pass's GOG arm, deleted with the TypeScript probe pass (92.2).
+  {
+    name: 'gogProbeSession',
+    file: AUTH_FILE,
+    shape: 'shim',
+    channel: 'RUST_GOG_PROBE_SESSION',
+    callers: [PROBE_PASS_FILE],
+    deletedBy: 92.2
+  },
+  // 92.1-10: the `disableGOGPresence` listener; settings stay TypeScript until 98.
+  {
+    name: 'gogPresenceSettingChanged',
+    file: PRESENCE_FILE,
+    shape: 'shim',
+    channel: 'RUST_GOG_PRESENCE_SETTING_CHANGED',
+    callers: [BOOTSTRAP_FILE],
+    deletedBy: 98
+  },
+  routerShim('gogAchievements', PRESENCE_FILE, 'RUST_GOG_ACHIEVEMENTS'),
+  routerShim('gogPlaytimeGet', PRESENCE_FILE, 'RUST_GOG_PLAYTIME_GET')
 ]
 
 const key = (file: string, name: string): string => `${file}#${name}`
@@ -364,6 +516,45 @@ describe('gogShimSchedule', () => {
       unscheduled: [],
       orphaned: []
     })
+  })
+
+  it('every RUST_GOG_ channel has exactly one shim row, and every row names a real channel', () => {
+    const channels = Object.keys(transport).filter((k) =>
+      k.startsWith('RUST_GOG_')
+    )
+    expect(channels).toHaveLength(28)
+    const rowChannels = SCHEDULE.filter((r) => r.shape === 'shim').map(
+      (r) => r.channel
+    )
+    expect([...rowChannels].sort()).toEqual([...channels].sort())
+  })
+
+  it('the shims are scheduled by their last caller: the download manager hand-offs for 93, the cross-runner channels for 92.2, the settings, cache and refresh fan-out for 98', () => {
+    const byPhase = (phase: number): string[] =>
+      SCHEDULE.filter((r) => r.deletedBy === phase)
+        .map((r) => r.name)
+        .sort()
+    expect(byPhase(93)).toEqual([
+      'gogInstall',
+      'gogRedistQueueElement',
+      'gogUpdate'
+    ])
+    expect(byPhase(98)).toEqual([
+      'gogAchievementsClear',
+      'gogClearCache',
+      'gogPresenceSettingChanged',
+      'gogRefresh'
+    ])
+    expect(byPhase(92.2)).toHaveLength(SCHEDULE.length - 7)
+    expect(byPhase(92.2)).toEqual(
+      expect.arrayContaining([
+        'gogDefaultSavePaths',
+        'gogProbeSession',
+        'gogLibrarySnapshot',
+        'gogUninstall'
+      ])
+    )
+    expect(SCHEDULE.every((r) => r.shape === 'shim')).toBe(true)
   })
 
   it('every row has a unique file and name', () => {
