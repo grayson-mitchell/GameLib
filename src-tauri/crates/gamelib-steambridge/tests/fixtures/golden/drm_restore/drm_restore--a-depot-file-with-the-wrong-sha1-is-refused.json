@@ -1,0 +1,146 @@
+{
+  "family": "drm_restore",
+  "case": "drm_restore--a-depot-file-with-the-wrong-sha1-is-refused",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1/drive_c/Program Files (x86)/Steam/steamapps/common/Grim Dawn/Game.exe": "MZ-exe",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1/drive_c/Program Files (x86)/Steam/steamapps/common/Grim Dawn/x64/steam_api64.dll": "MZ....GameLibSteamBridgeShim...."
+    }
+  },
+  "steps": [
+    {
+      "op": "restore_drm_originals",
+      "input": {
+        "appId": "1",
+        "exePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1/drive_c/Program Files (x86)/Steam/steamapps/common/Grim Dawn/Game.exe",
+        "installRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1/drive_c/Program Files (x86)/Steam/steamapps/common/Grim Dawn",
+        "installdir": "Grim Dawn",
+        "defaultSteamPath": null
+      },
+      "result": {
+        "ok": false,
+        "cause": "no restorable original for x64/steam_api64.dll"
+      },
+      "rust": [
+        {
+          "channel": "steaminstall_select_files",
+          "args": [
+            {
+              "appId": "1",
+              "opts": {
+                "os": "windows",
+                "targetSteamappsDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1/.gamelib-restore/1/steamapps",
+                "installdir": "Grim Dawn"
+              },
+              "selectPaths": [
+                "x64/steam_api64.dll"
+              ]
+            }
+          ],
+          "reply": {
+            "status": "done",
+            "files": [
+              {
+                "filename": "x64/steam_api64.dll",
+                "size": 17,
+                "sha1": "0000000000000000000000000000000000000000"
+              }
+            ],
+            "effect": {
+              "writes": [
+                {
+                  "path": "x64/steam_api64.dll",
+                  "text": "MZ-depot-original"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "Library",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/CrossOver",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/CrossOver/Bottles",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1/.gamelib-restore",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1/drive_c",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1/drive_c/Program Files (x86)",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1/drive_c/Program Files (x86)/Steam",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1/drive_c/Program Files (x86)/Steam/steamapps",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1/drive_c/Program Files (x86)/Steam/steamapps/common",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1/drive_c/Program Files (x86)/Steam/steamapps/common/Grim Dawn",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1/drive_c/Program Files (x86)/Steam/steamapps/common/Grim Dawn/Game.exe",
+          "kind": "file",
+          "size": 6,
+          "sha1": "5811fd749d82a5070a20ef670dc8166462f44baa"
+        },
+        {
+          "path": "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1/drive_c/Program Files (x86)/Steam/steamapps/common/Grim Dawn/x64",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1/drive_c/Program Files (x86)/Steam/steamapps/common/Grim Dawn/x64/steam_api64.dll",
+          "kind": "file",
+          "size": 32,
+          "sha1": "ef255352fff37a63b702f1d27b6dbe8b2b0e3e97"
+        },
+        {
+          "path": "Library/Application Support/GameLib",
+          "kind": "dir"
+        }
+      ]
+    }
+  ]
+}
