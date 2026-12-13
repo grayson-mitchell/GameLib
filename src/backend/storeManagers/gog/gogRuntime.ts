@@ -7,8 +7,9 @@
  * Construction allocates empty maps and counters only: no I/O, no timer, no handle (sidecar exit
  * contract). The presence interval is armed later, by presence.setPresence, on the boot clock; the
  * clock unrefs it (no keepAlive), so it can never be the reason the process cannot exit (260913-901).
- * This module stays light (type-only imports besides the two small factories) so suites that mock
- * backend paths or utils do not pull them in through createTestServices.
+ * This module stays light (type-only imports besides the small factories and the mirror class, which
+ * imports no backend path but the logger) so suites that mock backend paths or utils do not pull them
+ * in through createTestServices.
  */
 import type { GogGameInfo, GogInstalledInfo } from 'common/types/gog'
 import type { GOGCredentials } from 'common/types/gog'
@@ -18,6 +19,7 @@ import {
   createGogResumeBaselines,
   type GogResumeBaselines
 } from './resumeProgress'
+import { GogLibraryMirror } from './mirror/GogLibraryMirror'
 
 interface GogLibraryState {
   library: Map<string, GogGameInfo>
@@ -114,6 +116,8 @@ export interface GogRuntime {
   presence: GogPresence
   resumeBaselines: GogResumeBaselines
   credentials: GogCredentialCache<GOGCredentials, CredentialsWithVerdict>
+  /** The read-only mirror of Rust's GOG library (92.1-06, D-14); Rust is the only writer. Nothing reads it until 92.1-10. */
+  mirror: GogLibraryMirror
 }
 
 export function createGogRuntime(deps: { clock: Clock }): GogRuntime {
@@ -121,6 +125,7 @@ export function createGogRuntime(deps: { clock: Clock }): GogRuntime {
     libraryState: createGogLibraryState(),
     presence: createGogPresence(deps),
     resumeBaselines: createGogResumeBaselines(),
-    credentials: createGogCredentialCache(deps)
+    credentials: createGogCredentialCache(deps),
+    mirror: new GogLibraryMirror()
   }
 }

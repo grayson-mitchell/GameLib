@@ -14,7 +14,11 @@
  */
 import { z } from 'zod'
 
-import { legendaryGameInfoSchema, steamGameInfoSchema } from './gameInfoSchema'
+import {
+  gogGameInfoSchema,
+  legendaryGameInfoSchema,
+  steamGameInfoSchema
+} from './gameInfoSchema'
 import { nonEmptyString } from './schemaTypes'
 
 // Phase 85 (FND-06): what the shell tells the sidecar's mirror about a Rust-owned store, in the
@@ -241,6 +245,10 @@ const steamSignInChanged = z
     ({ kind, outcome }) => (kind === 'verdict') === (outcome !== undefined),
     'a verdict carries an outcome, and no other kind does'
   )
+// Phase 92.1 (92.1-06, D-22): a GOG sign-in change, sent by the Rust GOG sign-in owner (`gamelib-gog` `auth/frame.rs`,
+// `sign_in_payload`), ack-less, labels only (T-92-88): the same payload as the Steam frame, `{ kind, outcome? }`. The Rust
+// `Verdict` emitter lands with the probe-pass port in 92.2; the listener already handles the kind.
+const gogSignInChanged = steamSignInChanged
 // Phase 94 (94-28, D-24): the Humble sign-in frame, sent by the Rust sign-in owner (`gamelib-humble`'s `user::sign_in`,
 // `frame_args`), ack-less, flags and labels only: no cookie, username or key. `note` names a completed sign-in or a
 // disconnect (the TypeScript's `noteSignInSucceeded` and `noteSignedOut`) and is null for a state change that is neither.
@@ -329,6 +337,74 @@ const legendaryProgressFrame = z.strictObject({
     diskSpeed: z.number().finite().nullable(),
     downSpeed: z.number().finite().nullable()
   })
+})
+
+// Phase 92.1 (92.1-06, D-14): what Rust's GOG library state tells the sidecar's read-only mirror. Keep in lockstep with
+// `gamelib-gog` `mirror.rs` (`GogMirrorFrame::to_value`, `GogSnapshot::to_value`). A `gogLibraryChanged` frame is one library
+// `rev`: `games` are whole entries as a read answers them (the strict GOG GameInfo schema, installed overlay included),
+// `installed` are `{ appName, info }` pairs (the installed map's key and its whole `installed.json` entry), `removedGames` and
+// `removedInstalled` are app names, and `missingInstallFolders` (D-09) is the whole set of installed games whose install folder
+// is not on disk: a full frame and the snapshot always carry it, an incremental one carries it when the set moved. `full: true`
+// means the frame is the whole picture: the mirror replaces what it holds. App names are strings, kept as strings even when they
+// look like numbers. Every array is bounded so one frame cannot be oversized. Shell-only (T-92.1-14).
+const gogLibraryMax = 20000
+const gogLibraryFrameBase = z.strictObject({
+  rev: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+  full: z.boolean(),
+  games: z.array(gogGameInfoSchema).max(gogLibraryMax),
+  installed: z
+    .array(
+      z.strictObject({
+        appName: z.string().max(256),
+        info: gogGameInfoSchema.shape.install
+      })
+    )
+    .max(gogLibraryMax),
+  removedGames: z.array(z.string().max(256)).max(gogLibraryMax),
+  removedInstalled: z.array(z.string().max(256)).max(gogLibraryMax),
+  missingInstallFolders: z
+    .array(z.string().max(256))
+    .max(gogLibraryMax)
+    .optional()
+})
+export const gogLibraryChanged = gogLibraryFrameBase.refine(
+  ({ full, missingInstallFolders }) =>
+    !full || missingInstallFolders !== undefined,
+  'a full frame carries the missing install folders'
+)
+/**
+ * The answer to `gog_library_snapshot`, validated by the boot pull before the mirror takes it: the frame's own member schemas,
+ * so the two cannot drift, but strict and with `missingInstallFolders` required (a snapshot is the whole picture).
+ */
+export const gogLibrarySnapshotReply = gogLibraryFrameBase
+  .pick({ rev: true, games: true, installed: true })
+  .extend({
+    missingInstallFolders: z.array(z.string().max(256)).max(gogLibraryMax)
+  })
+  .strict()
+// Phase 92.1 (92.1-06, D-12): the Rust GOG install, update and repair's progress, one frame per parser update, carrying the
+// `GameStatus` the renderer's `progressUpdate` message carries (`{ appName, runner: 'gog', status, progress }`; `progress.rs`
+// `ChunkOutcome::payload`). `progress_sink.rs` is the sender and the listener turns it back into the backend bus
+// `progressUpdate-<app>` event the install stall watchdog re-arms on; Phase 93 deletes both with the watchdog. A number the
+// parser could not read is `null`, as `JSON.stringify` writes a non-finite one (`js::json_number`). Never renderer-reachable.
+const gogProgressFrame = z.strictObject({
+  appName: nonEmptyString(256),
+  runner: z.literal('gog'),
+  status: z.enum(['installing', 'updating']),
+  progress: z.strictObject({
+    bytes: z.string().max(256),
+    eta: z.string().max(256),
+    percent: z.number().finite().nullable(),
+    diskSpeed: z.number().finite().nullable(),
+    downSpeed: z.number().finite().nullable()
+  })
+})
+// Phase 92.1 (92.1-06, D-12): the install stall watchdog's pause while a GOG install waits on the user (`setup.rs`
+// `AwaitingUser`): `awaiting: true` when the wait begins and `false` when it ends, whatever ended it. The listener re-emits it as
+// `installAwaitingUser-<app>` until Phase 93. Never renderer-reachable.
+const gogInstallAwaitingUserFrame = z.strictObject({
+  appName: nonEmptyString(256),
+  awaiting: z.boolean()
 })
 
 // Phase 88.2 (88.2-20, D-26) and 88.3 (88.3-08): the shell's ManagerHooks call into the TS managers, `[op, payload]`. The
@@ -515,7 +591,18 @@ export const sidecarInternalSendArgs = {
   legendaryProgress: z.tuple([legendaryProgressFrame]),
   // Shell-originated (91.1-14, D-23): one rev of Rust's Epic library state, for the sidecar's read-only mirror (91.1-17 builds
   // it, 91.2 reads it). Never renderer-reachable.
-  legendaryLibraryChanged: z.tuple([legendaryLibraryChanged])
+  legendaryLibraryChanged: z.tuple([legendaryLibraryChanged]),
+  // Shell-originated (92.1-06, D-14): one rev of Rust's GOG library state, for the sidecar's read-only mirror. Never
+  // renderer-reachable.
+  gogLibraryChanged: z.tuple([gogLibraryChanged]),
+  // Shell-originated, ack-less, ordered (92.1-06, D-12): a Rust GOG install, update or repair's progress, re-emitted on the
+  // sidecar bus for the stall watchdog until Phase 93. Never renderer-reachable.
+  gogProgress: z.tuple([gogProgressFrame]),
+  // Shell-originated, ack-less (92.1-06, D-12): the GOG install is waiting on the user (or no longer). Never
+  // renderer-reachable.
+  gogInstallAwaitingUser: z.tuple([gogInstallAwaitingUserFrame]),
+  // Shell-originated, ack-less (92.1-06, D-22): a GOG sign-in change from Rust. Never renderer-reachable.
+  gogSignInChanged: z.tuple([gogSignInChanged])
 }
 
 /** Channels only the Rust shell invokes; the 67-19 relay allow-list excludes them. */
@@ -537,7 +624,11 @@ export const sidecarInternalCallers = {
   runnerOutput: 'shell',
   runnerSpawned: 'shell',
   legendaryProgress: 'shell',
-  legendaryLibraryChanged: 'shell'
+  legendaryLibraryChanged: 'shell',
+  gogLibraryChanged: 'shell',
+  gogProgress: 'shell',
+  gogInstallAwaitingUser: 'shell',
+  gogSignInChanged: 'shell'
 } as const
 
 /** One `runnerOutput` frame, as validated off the wire. */

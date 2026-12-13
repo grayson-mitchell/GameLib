@@ -1,0 +1,39 @@
+import { sidecarInternalSendArgs } from 'common/types/ipc/sidecarInternal'
+import { logInfo, logWarning, LogPrefix } from 'backend/logger'
+import type { IpcRegistry } from 'backend/sidecar/ipcRegistry'
+import type { GogLibraryMirror } from './GogLibraryMirror'
+
+/**
+ * The shell-originated, ack-less frames Rust's GOG library sends the sidecar (Phase 92.1-06, D-12, D-14, D-22). Each channel is
+ * shell-only (not in the renderer allow-list) and is validated again here with its strict schema, so a bad frame is dropped with
+ * one fixed line holding nothing from the frame. The listeners are synchronous: they create no timer or handle and do nothing at
+ * import (the sidecar exit contract), and they write no GOG store: Rust is the one writer.
+ */
+
+/** The one line a library frame that fails its schema leaves, with nothing from the frame in it. */
+export const GOG_LIBRARY_FRAME_DROPPED =
+  'gogLibraryChanged: dropped a frame that failed its schema'
+
+/** The one line a library delta whose rev is not newer than the mirror's leaves. */
+export const GOG_LIBRARY_FRAME_STALE =
+  'gogLibraryChanged: dropped a frame that is not newer than the mirror'
+
+/**
+ * `gogLibraryChanged`: one rev of Rust's GOG library, applied to the read-only mirror. `mirror` is read per frame, because the
+ * runtime is built at boot, after the handlers are registered.
+ */
+export function registerGogLibraryChangedListener(
+  ipc: Pick<IpcRegistry, 'on'>,
+  mirror: () => GogLibraryMirror
+): void {
+  ipc.on('gogLibraryChanged', (_event: unknown, ...args: unknown[]) => {
+    const parsed = sidecarInternalSendArgs.gogLibraryChanged.safeParse(args)
+    if (!parsed.success) {
+      logWarning(GOG_LIBRARY_FRAME_DROPPED, LogPrefix.Gog)
+      return
+    }
+    if (mirror().applyFrame(parsed.data[0]) === 'stale') {
+      logInfo(GOG_LIBRARY_FRAME_STALE, LogPrefix.Gog)
+    }
+  })
+}

@@ -99,6 +99,7 @@ import {
 import { registerLegendaryLibraryMirror } from 'backend/storeManagers/legendary/mirror/LegendaryLibraryMirror'
 import { registerLegendaryMacArchVerdictListener } from 'backend/storeManagers/legendary/mirror/oneWayFrames'
 import { registerLegendaryProgressListener } from 'backend/legendaryrust/progressFrames'
+import { registerGogLibraryChangedListener } from 'backend/storeManagers/gog/mirror/oneWayFrames'
 import { registerShortcutsResolvers } from './shortcutsResolvers'
 import { registerRunnerMiscFlows } from './runnerMiscFlowRegistration'
 import { registerStoreEmbedFlows } from './storeEmbedFlowRegistration'
@@ -447,6 +448,10 @@ export function registerHandlers(deps: {
     ipc,
     () => deps.services.legendaryRuntime.mirror
   )
+  // The Rust GOG library's frame feed (92.1-06, D-14): the read-only `GogLibraryMirror` takes it. Read per frame, because the
+  // runtime is built at boot after the handlers are registered. Nothing reads the mirror until 92.1-10. Registered once; it
+  // creates no timer or handle.
+  registerGogLibraryChangedListener(ipc, () => deps.services.gogRuntime.mirror)
   // 91.2-08, D-48 bits32: Rust's sweep tells the TS prompt queue about a 32-bit Mac Epic title. Built per frame (ManagerDeps is
   // assembled from services at call time); registered once; it creates no timer or handle.
   registerLegendaryMacArchVerdictListener(ipc, () =>

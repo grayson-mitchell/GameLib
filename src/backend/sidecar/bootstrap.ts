@@ -147,6 +147,8 @@ import { createAuthTriggerShim } from '../storeManagers/steam/session/authTrigge
 import { createSteamLibraryState } from '../storeManagers/steam/state'
 import { hydrateSteamLibraryMirror } from '../storeManagers/steam/mirror/SteamLibraryMirror'
 import { hydrateLegendaryLibraryMirror } from '../storeManagers/legendary/mirror/LegendaryLibraryMirror'
+import { hydrateGogLibraryMirror } from '../storeManagers/gog/mirror/GogLibraryMirror'
+import { gogLibrarySnapshot } from '../gogrust/libraryShims'
 import { createSteamGameSessionState } from '../storeManagers/steam/gameSessionState'
 // Deviation (Rule 3 — blocking, Phase 27 Plan 04): `backend/logger`'s
 // `logInfo`/`logWarning`/`logError` (called throughout the REAL Steam
@@ -305,6 +307,7 @@ export const BOOT_STEP_NAMES = [
   'protocol-url-handler',
   'steam-library-mirror',
   'legendary-library-mirror',
+  'gog-library-mirror',
   'secret-stores',
   'online-monitor',
   'anticheat-listener',
@@ -360,6 +363,11 @@ interface BootState {
    * has been given up on at its 5 s bound with the mirror left empty. Nothing awaits it at boot, so a test can.
    */
   legendaryLibraryPulled: Promise<void>
+  /**
+   * Settles (never rejects) once the boot pull of Rust's GOG library (`gog_library_snapshot`, 92.1-06, D-14) has applied, or has
+   * been given up on at its 5 s bound with the mirror left empty. Nothing awaits it at boot, so a test can.
+   */
+  gogLibraryPulled: Promise<void>
   /** The per-boot services, filled by the 'stores', 'command-runner' and 'store-managers' steps. */
   services: Partial<BootServices>
   /**
@@ -1250,6 +1258,7 @@ export function bootSidecar(
     i18nReady: Promise.resolve(),
     steamLibraryPulled: Promise.resolve(),
     legendaryLibraryPulled: Promise.resolve(),
+    gogLibraryPulled: Promise.resolve(),
     services: {},
     secretVault: null,
     outboundHttp: null,
@@ -2447,6 +2456,22 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
         state.legendaryLibraryPulled = hydrateLegendaryLibraryMirror(
           services.host,
           services.legendaryRuntime.mirror
+        )
+      }
+    },
+    {
+      name: 'gog-library-mirror',
+      // Phase 92.1 (92.1-06, D-14): the sidecar's GOG library is a read-only mirror of Rust's owner. Frames fill it as the owner
+      // changes; this one pull catches it up on what changed before the listener existed. After 'rpc-server' (the answer comes
+      // back over the stream that step starts) and 'gog-runtime', which builds the mirror. One rustInvoke raced against a 5 s
+      // bound (timer cleared and unref'd); on a timeout or an error the mirror starts empty and one line is logged. Started, not
+      // awaited, as the Steam and Epic pulls are: a boot step is synchronous and the shell sends a full frame when the sidecar
+      // says READY, so a late or lost pull costs nothing (sidecar exit contract half 2: no unbounded in-flight work at boot).
+      run: (_ctx, _io, state) => {
+        const services = requireServices(state)
+        state.gogLibraryPulled = hydrateGogLibraryMirror(
+          () => gogLibrarySnapshot(services.host),
+          services.gogRuntime.mirror
         )
       }
     },
