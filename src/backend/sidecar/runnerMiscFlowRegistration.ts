@@ -90,12 +90,71 @@ import type { Runner } from 'common/types'
 import type { GOGCloudSavesLocation } from 'common/types/gog'
 import type { Game } from 'common/types/game_manager'
 import type { AppPaths } from '../process/context'
-import type { ManagerDeps } from '../services/types'
+import type { ManagerDeps, StoreManagers } from '../services/types'
 import { isEpicServiceOffline } from '../launchrust/launchUtils'
 import type { RustInvokeDeps } from '../host/rustInvokeDeps'
 import { logInfo, logWarning, LogPrefix } from '../logger'
-import { getDefaultSavePath } from '../save_sync'
-import type { SaveSyncDeps } from '../save_sync'
+import type { ProcessRunner } from '../process/types'
+import { readWindowsShellFolder } from './knownFolders'
+import { legendaryDefaultSavePath } from '../legendaryrust/saveShims'
+import { gogDefaultSavePaths } from '../gogrust/saveShims'
+
+/** What the runner-misc handlers read: the library managers, the process runner (reg.exe fallback) and the known folders. */
+interface RunnerMiscDeps {
+  runner: Pick<ProcessRunner, 'run'>
+  managers: Pick<StoreManagers, 'library'>
+  paths: Pick<AppPaths, 'knownFolder' | 'appFolder' | 'toolsPath'>
+}
+
+/**
+ * The Documents folder the GOG default-save-path arm hands to Rust (92-22): the registry's redirected folder on win32
+ * (`readWindowsShellFolder`, no guess when it cannot be read), the known Documents folder elsewhere, `null` when it
+ * could not be read at all. The crate leaves out the locations that need it (T-92.1-35).
+ */
+async function readDocumentsFolder(
+  deps: RunnerMiscDeps & RustInvokeDeps
+): Promise<string | null> {
+  try {
+    if (process.platform === 'win32') {
+      return (await readWindowsShellFolder(deps, 'Personal')) ?? null
+    }
+    return deps.paths.knownFolder('documents')
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The cross-runner `getDefaultSavePath` dispatch (92.1-14, 92-22): legendary over `legendaryDefaultSavePath`, gog over
+ * `gogDefaultSavePaths` with the Documents folder read here, every other runner `''`. Both Rust replies are answered as
+ * they came; the channel itself goes native in 92.2, once the `''` arms are gone.
+ */
+async function getDefaultSavePath(
+  deps: RunnerMiscDeps & RustInvokeDeps,
+  appName: string,
+  runner: Runner,
+  alreadyDefinedGogSaves: GOGCloudSavesLocation[]
+): Promise<unknown> {
+  switch (runner) {
+    case 'legendary': {
+      const path = await legendaryDefaultSavePath(deps, appName)
+      if (typeof path !== 'string') {
+        throw new Error('legendary_default_save_path:bad-reply')
+      }
+      return path
+    }
+    case 'gog':
+      return gogDefaultSavePaths(deps, [
+        {
+          appName,
+          alreadyDefined: alreadyDefinedGogSaves,
+          documents: await readDocumentsFolder(deps)
+        }
+      ])
+    default:
+      return ''
+  }
+}
 
 /**
  * Registers this cluster's 7 invoke-kind channels. Called once from `handlers.ts` — this module
@@ -110,7 +169,7 @@ import type { SaveSyncDeps } from '../save_sync'
  */
 export function registerRunnerMiscFlows(
   deps: Pick<ManagerDeps, 'config' | 'onlineMonitor' | 'notifications'> &
-    SaveSyncDeps &
+    RunnerMiscDeps &
     RustInvokeDeps & {
       paths: Pick<AppPaths, 'publicDir'>
       ipc: Pick<IpcRegistry, 'handle'>
@@ -223,14 +282,8 @@ export function registerRunnerMiscFlows(
     }
   )
 
-  // D-14: this port MUST land before the inherited legendary save-sync live-verification leg
-  // runs (live-gate step 7), or that leg's path resolution fails. `save_sync.ts`'s pure
-  // `getDefaultSavePath` function is imported directly (never `main.ts`) per this module's own
-  // curated-import rule. `save_sync.ts:146`'s `getDefaultGogSavePaths`'s `app.getPath('documents')`
-  // call (reached only inside the GOG branch, when `game.isNative()`) is already covered by
-  // `process/appPaths.ts`'s `documents` case on darwin and linux (plan 34.5-01, REQ-34.5-01) — no new
-  // shim work required. On win32 `save_sync.ts` reads Documents from the registry and appPaths's
-  // win32 arm throws (quick 261111-aq4).
+  // 92.1-14 (92-22): the per-runner dispatch is `getDefaultSavePath` above (legendary and gog over their Rust shims, the Documents
+  // folder read TS-side); `save_sync.ts` has no caller. The channel goes native in 92.2 once the nile and sideload `''` arms are gone.
   deps.ipc.handle(
     'getDefaultSavePath',
     async (_event: unknown, ...args: unknown[]) => {

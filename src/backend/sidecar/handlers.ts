@@ -501,8 +501,6 @@ export function registerHandlers(deps: {
   registerRunnerMiscFlows({
     ipc,
     managers: deps.services.managers,
-    commandRunner: deps.services.commandRunner,
-    launcher: deps.services.launcher,
     runner: deps.services.runner,
     ...toolSlices(deps.services),
     paths: deps.services.paths,
