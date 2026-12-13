@@ -81,6 +81,8 @@ const ANTICHEAT_CALLERS = ['src/backend/sidecar/bootstrap.ts'] as const
  */
 const WIKI_CALLERS = [
   'src/backend/storeManagers/storeManagerCommon/umuGameId.ts',
+  // 92.1-14: the GOG oracle recorder's own copy of the old `clearCache` body; 92.1-16 deletes it with the oracle.
+  'src/backend/testUtils/gogOracle/legacyClearCache.ts',
   'src/backend/utils.ts'
 ] as const
 
