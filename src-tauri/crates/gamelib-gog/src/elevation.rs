@@ -22,7 +22,8 @@
 //! **Seams.** The process is started through [`ElevatedSpawn`] (the production [`SpawnAsyncElevation`] is
 //! `gamelib_launch`'s `spawn_async`, a Helper holding its own registrant and ended by the shutdown token, D-17), so
 //! a test records the argv. A spawn that cannot start is the fixed [`ElevationError::Spawn`], never the OS's text
-//! (T-92-81). The log lines are the TS's, on the `Gog` prefix, through the launch context's log sink.
+//! (T-92-81). The log lines are the TS's, on the `Gog` prefix, through the launch context's log sink, except that the `Running
+//! elevated` line names no program and no folder (`gog-elevated-log-names-no-path`, `logged_argument`).
 
 use std::future::Future;
 use std::pin::Pin;
@@ -287,6 +288,33 @@ async fn spawn_elevated(
     Ok(true)
 }
 
+/// One argument of a `Running elevated` line as it is logged (`gog-elevated-log-names-no-path`): a folder or file is `<path>`
+/// and a switch keeps its name (`/DIR=<path>`, `/supportDir=<path>`, `/VERYSILENT`). A switch's value or a plain argument is a
+/// place when it holds a path separator or opens with a drive letter (`C:`); a name, a language or an id is not.
+fn logged_argument(arg: &str) -> String {
+    if arg.starts_with('/') || arg.starts_with('-') {
+        return match arg.split_once('=') {
+            Some((name, value)) if names_a_place(value) => format!("{name}=<path>"),
+            _ => arg.to_string(),
+        };
+    }
+    if names_a_place(arg) {
+        "<path>".to_string()
+    } else {
+        arg.to_string()
+    }
+}
+
+/// Whether `text` is a folder or a file: a path separator in it, or a drive letter and a colon first.
+fn names_a_place(text: &str) -> bool {
+    let mut chars = text.chars();
+    let drive = matches!(
+        (chars.next(), chars.next()),
+        (Some(letter), Some(':')) if letter.is_ascii_alphabetic()
+    );
+    drive || text.contains('/') || text.contains('\\')
+}
+
 /// `runElevatedSteps`: runs the steps elevated. Several steps share ONE UAC prompt through [`batch_statement`]; a
 /// batch that is too long, and a single step, elevate directly (one prompt per step). A failing step is counted,
 /// never an error; a spawn that cannot start is [`ElevationError::Spawn`].
@@ -300,9 +328,12 @@ pub async fn run_elevated_steps(
             ctx,
             Level::Info,
             &format!(
-                "Running elevated {} {}",
-                step.file_path,
-                step.args.join(" ")
+                "Running elevated <path> {}",
+                step.args
+                    .iter()
+                    .map(|arg| logged_argument(arg))
+                    .collect::<Vec<_>>()
+                    .join(" ")
             ),
         );
     }
@@ -514,6 +545,40 @@ mod tests {
         assert!(
             statement.len() == MAX_BATCH_STATEMENT_CHARS,
             "base64 is ASCII"
+        );
+    }
+
+    #[test]
+    fn elevation_log_line_writes_places_as_path_and_keeps_the_switches() {
+        let line = |args: &[&str]| -> Vec<String> {
+            args.iter().map(|arg| logged_argument(arg)).collect()
+        };
+        assert_eq!(
+            line(&[
+                "/VERYSILENT",
+                "/DIR=C:\\Games\\Some Game",
+                "/dir=/home/me/Games/Some Game",
+                "/Language=English",
+                "/ProductId=1313144493",
+                "/lang-code=en-US",
+                "/supportDir=D:",
+                "/q",
+            ]),
+            [
+                "/VERYSILENT",
+                "/DIR=<path>",
+                "/dir=<path>",
+                "/Language=English",
+                "/ProductId=1313144493",
+                "/lang-code=en-US",
+                "/supportDir=<path>",
+                "/q",
+            ]
+        );
+        // A plain argument is a place only when it looks like one.
+        assert_eq!(
+            line(&["it's", "C:\\a b", "x/y", "y"]),
+            ["it's", "<path>", "<path>", "y"]
         );
     }
 

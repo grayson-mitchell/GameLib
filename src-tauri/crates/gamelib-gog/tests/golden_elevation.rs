@@ -26,7 +26,9 @@ use gamelib_gog::elevation::{
     start_process_argument_list, start_process_statement, windows_argument, ElevatedFuture,
     ElevatedSpawn, ElevatedStep, ElevationError, StartProcessOpts,
 };
-use gamelib_gog::testing::{assert_floor, golden_cases_in, golden_dir, manifest_of};
+use gamelib_gog::testing::{
+    assert_floor, elevated_line_without_path, golden_cases_in, golden_dir, manifest_of,
+};
 use gamelib_launch::runner::call_runner;
 use gamelib_launch::runner::spawn_async::SpawnAsyncResult;
 use serde_json::{json, Value};
@@ -274,7 +276,36 @@ fn new_logs(log: &RecordingLog, from: usize) -> Vec<(String, String, String)> {
         .collect()
 }
 
-fn same_logs(actual: &[(String, String, String)], expected: &Value) -> Result<(), String> {
+/// A recorded log text as Rust writes it (`gog-elevated-log-names-no-path`): a `Running elevated` line says `<path>` where the TS
+/// named the program. A line too long to record is a digest; it is matched to the TS line of one of the run's steps (the
+/// digest must be that line's, so the recording is still what anchors it) and expected as that line says `<path>`.
+fn recorded_text(recorded: &Value, steps: &[ElevatedStep]) -> Value {
+    match recorded {
+        Value::String(line) => json!(elevated_line_without_path(line)),
+        Value::Object(map) => {
+            for step in steps {
+                let line = format!(
+                    "Running elevated {} {}",
+                    step.file_path,
+                    step.args.join(" ")
+                );
+                if map.get("sha256").and_then(Value::as_str)
+                    == Some(sha256_hex(line.as_bytes()).as_str())
+                {
+                    return json!(elevated_line_without_path(&line));
+                }
+            }
+            recorded.clone()
+        }
+        _ => recorded.clone(),
+    }
+}
+
+fn same_logs(
+    actual: &[(String, String, String)],
+    expected: &Value,
+    steps: &[ElevatedStep],
+) -> Result<(), String> {
     let want = expected.as_array().ok_or("logs")?;
     if actual.len() != want.len() {
         return Err(format!(
@@ -294,7 +325,9 @@ fn same_logs(actual: &[(String, String, String)], expected: &Value) -> Result<()
             &json!(prefix),
             &recorded["prefix"],
         )?;
-        same_text(&format!("logs[{at}].text"), text, &recorded["text"])?;
+        // `gog-elevated-log-names-no-path`: the `Running elevated` line says `<path>` where the TS named the program.
+        let want = recorded_text(&recorded["text"], steps);
+        same_text(&format!("logs[{at}].text"), text, &want)?;
     }
     Ok(())
 }
@@ -389,7 +422,7 @@ async fn replay_run_elevated_steps(
     };
     same_json("batchLength", &batch_length, &out["batchLength"])?;
 
-    same_logs(&new_logs(log, from), &out["logs"])
+    same_logs(&new_logs(log, from), &out["logs"], &steps)
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -432,7 +465,7 @@ async fn replay_retry(
         &Value::Array(spawn.consumed.lock().unwrap().clone()),
         &out["codes"],
     )?;
-    same_logs(&new_logs(log, from), &out["logs"])
+    same_logs(&new_logs(log, from), &out["logs"], &steps)
 }
 
 // ---------------------------------------------------------------------------------------------------------

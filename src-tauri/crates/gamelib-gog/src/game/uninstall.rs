@@ -18,7 +18,7 @@
 //! `removeNonSteamGame`, which the 92.1 shim runs after a done uninstall.
 //!
 //! **No log line names a path** (`gog-uninstall-logs-name-no-path`, D-13): the five lines the TS wrote with the install folder in
-//! them say `<path>`. (The elevated step's own `Running elevated` line is `elevation.rs`'s, 92-16's.)
+//! them say `<path>`. (The elevated step's own `Running elevated` line is `elevation.rs`'s, 92-16's, and says `<path>` for the program and each folder: `gog-elevated-log-names-no-path`.)
 
 use std::collections::BTreeMap;
 use std::path::Path;

@@ -56,7 +56,7 @@ use gamelib_gog::setup::{
     setup, withdraw_install_after_setup_failure, SetupError, SetupGameInfo, SetupInstall,
     SetupRequest, SetupSteps, StepFailed, WineCommand, TEXT_KEYS,
 };
-use gamelib_gog::testing::{assert_floor, golden_cases_in, golden_dir};
+use gamelib_gog::testing::{assert_floor, elevated_line_without_path, golden_cases_in, golden_dir};
 use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
 use gamelib_info::http::ReqwestHttp;
 use gamelib_knownfix::ctx::KnownFixCtx;
@@ -912,7 +912,14 @@ async fn replay_setup(name: &str, case: &Value) -> Result<(), String> {
         .as_array()
         .into_iter()
         .flatten()
-        .map(|l| json!([l["level"], l["prefix"], l["text"]]))
+        .map(|l| {
+            // `gog-elevated-log-names-no-path`: the `Running elevated` line says `<path>` where the TS named the folders.
+            let text = l["text"].as_str().map_or_else(
+                || l["text"].clone(),
+                |text| json!(elevated_line_without_path(text)),
+            );
+            json!([l["level"], l["prefix"], text])
+        })
         .collect();
     same(
         name,

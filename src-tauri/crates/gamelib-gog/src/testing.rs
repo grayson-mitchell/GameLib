@@ -348,3 +348,36 @@ pub fn assert_floor(family: &str, compared: usize, floor: usize) {
         "{family}: compared {compared} cases, below the floor of {floor}"
     );
 }
+
+/// A recorded `Running elevated <program> <args>` line as Rust writes it (`gog-elevated-log-names-no-path`): the program (up to its
+/// `.exe`) is `<path>` and the value of a `/DIR=` or `/supportDir=` switch is `<path>`, every switch name and every other
+/// argument kept. Written over the line's text, not over Rust's own rule, so a replay that compares Rust's line with this one
+/// holds the rule. Any other line is returned as it is.
+pub fn elevated_line_without_path(text: &str) -> String {
+    let Some(rest) = text.strip_prefix("Running elevated ") else {
+        return text.to_string();
+    };
+    let end = rest.match_indices(".exe").find_map(|(at, found)| {
+        let after = &rest[at + found.len()..];
+        (after.is_empty() || after.starts_with(' ')).then_some(at + found.len())
+    });
+    let Some(end) = end else {
+        return text.to_string();
+    };
+    let mut pieces = rest[end..].split(" /");
+    let mut out = format!(
+        "Running elevated <path>{}",
+        pieces.next().unwrap_or_default()
+    );
+    for piece in pieces {
+        out.push_str(" /");
+        match piece.split_once('=') {
+            Some((name, _)) if ["dir", "supportdir"].contains(&name.to_lowercase().as_str()) => {
+                out.push_str(name);
+                out.push_str("=<path>");
+            }
+            _ => out.push_str(piece),
+        }
+    }
+    out
+}

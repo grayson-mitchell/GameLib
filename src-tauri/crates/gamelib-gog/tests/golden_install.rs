@@ -50,7 +50,7 @@ use gamelib_gog::game::update::update;
 use gamelib_gog::game::{InstallArgs, Status, UpdateOverwrites};
 use gamelib_gog::parse::progress::{Action, ProgressState, ResumeBaselines};
 use gamelib_gog::stores::{store, GogStore};
-use gamelib_gog::testing::{assert_floor, golden_cases_in, golden_dir};
+use gamelib_gog::testing::{assert_floor, elevated_line_without_path, golden_cases_in, golden_dir};
 use gamelib_launch::move_install::scripted::{MoveCall, ScriptedMover, ScriptedRun};
 use gamelib_launch::move_install::scrub_paths;
 use gamelib_launch::move_install::{MoveFuture, MoveSpawner, OnData, RunOutcome, StartFailure};
@@ -86,6 +86,16 @@ const DELTAS: &[(&str, &[&str])] = &[
     ("gog-update-clears-the-resume-baseline", &[]),
     ("gog-install-language-defaults-to-en-us", &[]),
     ("gog-update-dlc-uninstallers-scanned-in-name-order", &[]),
+    // The `Running elevated` line of the Windows setup (the replay of `golden_setup.rs` holds the `setup--win32--` cases and the
+    // lifecycle replay below the `uninstall--win32--` and `move--win32--` ones): `expected_case` need not change, the line is
+    // compared through `elevated_line_without_path`.
+    (
+        "gog-elevated-log-names-no-path",
+        &[
+            "install--win32--setup-failure-withdrawal",
+            "install--win32--setup-ok",
+        ],
+    ),
 ];
 
 /// The recorded case as Rust is expected to answer it: the recording with each fix of this plan that names the case applied
@@ -585,7 +595,10 @@ async fn replay_case(name: &str, golden: &Value) -> Result<(), String> {
             }
             continue;
         }
-        want_logs.push(json!([line["level"], log_text(text)]));
+        want_logs.push(json!([
+            line["level"],
+            log_text(&elevated_line_without_path(text))
+        ]));
     }
     same(
         name,
@@ -1116,6 +1129,9 @@ async fn an_install_with_no_language_asks_for_en_us() {
 //   below 8; and the Windows destination is built with Windows separators.
 // - `gog-move-logs-name-no-path`: a move's log lines name `<path>` where the TS named a folder.
 // - `gog-import-failures-carry-no-runtime-text`: no V8 or HTTP library text in a log line or an answer.
+// - `gog-elevated-log-names-no-path`: the `Running elevated` line of a setup, an uninstall or a move says `<path>` for the program
+//   and each folder argument (`/DIR=<path>`), where the TS named them; the replay compares the recorded line through
+//   `elevated_line_without_path`.
 // - `gog-import-without-install-info-answers-an-error`: an import whose install info cannot be had answers `error`, where the TS
 //   answered done (no recorded case: held by its own test).
 
@@ -1182,6 +1198,16 @@ const LIFECYCLE_DELTAS: &[(&str, &[&str])] = &[
     (
         "gog-import-failures-carry-no-runtime-text",
         &["import--darwin--scratch-copy", "import--darwin--unparsable"],
+    ),
+    (
+        "gog-elevated-log-names-no-path",
+        &[
+            "move--win32--robocopy",
+            "move--win32--robocopy-exit-0",
+            "uninstall--win32--declined",
+            "uninstall--win32--notice-fails",
+            "uninstall--win32--unins000-elevated",
+        ],
     ),
     // No recorded case reaches the arm; `an_import_without_install_info_answers_an_error_and_records_nothing` holds it.
     ("gog-import-without-install-info-answers-an-error", &[]),
@@ -1586,6 +1612,8 @@ fn expected_lifecycle_logs(
                 .map(|head| format!("{head}could not parse gogdl import output"))
                 .unwrap_or(text);
         }
+        // `gog-elevated-log-names-no-path`: the recorded `Running elevated` line, as Rust writes it.
+        let text = elevated_line_without_path(&text);
         out.push(json!([level, prefix, lifecycle_log_text(&text)]));
     }
     out
