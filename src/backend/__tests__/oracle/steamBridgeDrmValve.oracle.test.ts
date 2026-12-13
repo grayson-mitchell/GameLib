@@ -74,7 +74,7 @@ const MODE = steamBridgeGoldenMode()
  * The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The recorded count is the
  * floor.
  */
-const DRM_VALVE_FLOOR = 1
+const DRM_VALVE_FLOOR = 18
 
 const ID = (name: string): string => `${FAMILY}--${name}`
 
@@ -92,6 +92,7 @@ const FIXTURES = join(
 const MANIFEST = readFileSync(join(FIXTURES, 'steam_client_win64.vdf'), 'utf8')
 
 const APP_FOLDER = 'Library/Application Support/GameLib'
+const VALVE_ROOT = `${APP_FOLDER}/steam-bridge/drm/valve-client`
 
 const sha256 = (b: Buffer): string =>
   createHash('sha256').update(b).digest('hex')
@@ -117,6 +118,8 @@ function manifestFor(
 /** A fetch step: the replies of the text and the file calls, in order, as the case scripts them. */
 interface EnsureStep {
   kind: 'ensure'
+  /** The app folder as the caller names it; the fake HOME's own `GameLib` folder when absent. */
+  appFolder?: string
   get?: ValveNetReply[]
   download?: ValveNetReply[]
 }
@@ -147,10 +150,162 @@ function coldFetch(zip: string): EnsureStep {
   }
 }
 
+const FIXTURE = 'bins_win64.fixture.zip'
+const FIXTURE_LENGTH = readFileSync(join(FIXTURES, FIXTURE)).length
+
+/** A package that fails on every base, whatever the fixture. */
+const ALL_BASES_REJECT = (...words: string[]): ValveNetReply[] =>
+  words.map((reject) => ({ reject }))
+
 const CASES: ValveCase[] = [
   {
     id: ID('cold-fetch-on-the-first-base'),
-    steps: [coldFetch('bins_win64.fixture.zip')]
+    steps: [coldFetch(FIXTURE)]
+  },
+  {
+    id: ID('a-verified-cache-makes-no-network-call'),
+    steps: [coldFetch(FIXTURE), { kind: 'ensure' }]
+  },
+  {
+    id: ID('a-cached-dll-that-changed-is-fetched-again'),
+    steps: [
+      coldFetch(FIXTURE),
+      {
+        kind: 'edit',
+        path: `${VALVE_ROOT}/1792618285/tier0_s64.dll`,
+        text: 'tampered'
+      },
+      coldFetch(FIXTURE)
+    ]
+  },
+  {
+    id: ID('base-one-fails-and-base-two-serves'),
+    steps: [
+      {
+        kind: 'ensure',
+        get: [{ reject: 'connect' }, { text: manifestFor(FIXTURE) }],
+        download: [{ fixture: FIXTURE }]
+      }
+    ]
+  },
+  {
+    id: ID('a-redirect-is-a-failed-base'),
+    steps: [
+      {
+        kind: 'ensure',
+        get: [
+          { reject: 'status' },
+          { reject: 'status' },
+          { text: manifestFor(FIXTURE) }
+        ],
+        download: [{ fixture: FIXTURE }]
+      }
+    ]
+  },
+  {
+    id: ID('every-base-fails-for-the-manifest'),
+    steps: [
+      {
+        kind: 'ensure',
+        get: ALL_BASES_REJECT('timeout', 'connect', 'request')
+      }
+    ]
+  },
+  {
+    id: ID('the-package-falls-back-to-the-next-base'),
+    steps: [
+      {
+        kind: 'ensure',
+        get: [{ text: manifestFor(FIXTURE) }],
+        download: [{ reject: 'request' }, { fixture: FIXTURE }]
+      }
+    ]
+  },
+  {
+    id: ID('every-base-fails-for-the-package'),
+    steps: [
+      {
+        kind: 'ensure',
+        get: [{ text: manifestFor(FIXTURE) }],
+        download: ALL_BASES_REJECT('timeout', 'connect', 'status')
+      }
+    ]
+  },
+  {
+    id: ID('a-manifest-over-512-kib-is-refused-on-every-base'),
+    steps: [
+      {
+        kind: 'ensure',
+        get: [0, 1, 2].map(() => ({
+          text: manifestFor(FIXTURE),
+          padBytes: 512 * 1024
+        }))
+      }
+    ]
+  },
+  {
+    id: ID('a-package-larger-than-the-manifest-size-is-refused'),
+    steps: [
+      {
+        kind: 'ensure',
+        get: [{ text: manifestFor(FIXTURE, { size: FIXTURE_LENGTH - 1 }) }],
+        download: [0, 1, 2].map(() => ({ fixture: FIXTURE }))
+      }
+    ]
+  },
+  {
+    id: ID('a-package-one-byte-short-is-refused'),
+    steps: [
+      {
+        kind: 'ensure',
+        get: [{ text: manifestFor(FIXTURE) }],
+        download: [{ fixture: FIXTURE, truncate: 1 }]
+      }
+    ]
+  },
+  {
+    id: ID('a-package-with-the-wrong-sha256-is-refused'),
+    steps: [
+      {
+        kind: 'ensure',
+        get: [{ text: manifestFor(FIXTURE, { sha2: 'a'.repeat(64) }) }],
+        download: [{ fixture: FIXTURE }]
+      }
+    ]
+  },
+  {
+    id: ID('the-hostile-zip-extracts-only-the-three-names'),
+    steps: [coldFetch('bins_win64.hostile.fixture.zip')]
+  },
+  {
+    id: ID('a-symlink-entry-is-refused'),
+    steps: [coldFetch('bins_win64.symlink.fixture.zip')]
+  },
+  {
+    id: ID('a-package-missing-a-dll-is-refused'),
+    steps: [coldFetch('bins_win64.missing.fixture.zip')]
+  },
+  {
+    id: ID('an-older-version-is-pruned-after-a-fresh-fetch'),
+    seed: {
+      [`${VALVE_ROOT}/1000/steamclient64.dll`]: 'old',
+      [`${VALVE_ROOT}/1000/valve-client.json`]: '{}',
+      [`${VALVE_ROOT}/999/readme`]: 'older still'
+    },
+    steps: [coldFetch(FIXTURE)]
+  },
+  {
+    id: ID('a-manifest-with-no-win64-root-is-refused'),
+    steps: [
+      {
+        kind: 'ensure',
+        get: [{ text: '"win32"\n{\n\t"version"\t\t"1"\n}\n' }]
+      }
+    ]
+  },
+  {
+    id: ID('a-relative-app-folder-is-refused'),
+    steps: [{ kind: 'ensure', appFolder: 'GameLib' }]
   }
 ]
 
@@ -216,16 +371,17 @@ async function runCase(
       )
       continue
     }
+    const folder = step.appFolder ?? appFolder
     const rig = createValveRig(p, FIXTURES)
     for (const reply of step.get ?? []) rig.script('get', reply)
     for (const reply of step.download ?? []) rig.script('download', reply)
     const result = await ensureValveClient(
-      { appFolder },
+      { appFolder: folder },
       { fetchText: rig.fetchText, fetchToFile: rig.fetchToFile }
     )
     rig.finish()
     steps.push({
-      ...recordStep(p, 'ensure_valve_client', { appFolder }, result),
+      ...recordStep(p, 'ensure_valve_client', { appFolder: folder }, result),
       tree: bottlesManifest(p.home).filter((e) => /^Library(\/|$)/.test(e.path))
     })
   }

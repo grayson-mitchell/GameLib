@@ -1031,4 +1031,181 @@ mod tests {
         }
         assert_eq!(list_version_dirs(dir.path()), ["1001", "1000", "999", "20"]);
     }
+
+    // The flights below run the real client over a counting network and the committed fixture zip, in a temp app folder.
+    #[cfg(unix)]
+    mod flights {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::time::Duration;
+
+        use super::*;
+
+        fn fixture(name: &str) -> Vec<u8> {
+            fs::read(
+                Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("tests/fixtures/valve")
+                    .join(name),
+            )
+            .unwrap_or_else(|e| panic!("{name}: {e}"))
+        }
+
+        /// A manifest whose `bins_win64` node describes `zip`.
+        fn manifest_for(zip: &[u8]) -> Vec<u8> {
+            format!(
+                "\"win64\"\n{{\n\t\"version\"\t\t\"1792618285\"\n\t\"bins_win64\"\n\t{{\n\t\t\"file\"\t\t\"bins_win64.zip.{}\"\n\t\t\"size\"\t\t\"{}\"\n\t\t\"sha2\"\t\t\"{}\"\n\t}}\n}}\n",
+                "ab".repeat(20),
+                zip.len(),
+                sha256_hex(zip)
+            )
+            .into_bytes()
+        }
+
+        /// What a download does on the fake network.
+        #[derive(Clone, Copy)]
+        enum OnDownload {
+            Serve,
+            Hang,
+        }
+
+        struct CountingNet {
+            zip: Vec<u8>,
+            gets: AtomicUsize,
+            downloads: AtomicUsize,
+            on_download: OnDownload,
+        }
+
+        impl CountingNet {
+            fn new(on_download: OnDownload) -> CountingNet {
+                CountingNet {
+                    zip: fixture("bins_win64.fixture.zip"),
+                    gets: AtomicUsize::new(0),
+                    downloads: AtomicUsize::new(0),
+                    on_download,
+                }
+            }
+        }
+
+        impl ValveNet for CountingNet {
+            fn get(&self, _url: &str, _max_bytes: u64) -> BoxFuture<Result<Vec<u8>, NetCode>> {
+                self.gets.fetch_add(1, Ordering::SeqCst);
+                let body = manifest_for(&self.zip);
+                Box::pin(async move {
+                    // Long enough for a second caller to arrive and join this flight.
+                    tokio::time::sleep(Duration::from_millis(30)).await;
+                    Ok(body)
+                })
+            }
+
+            fn download(
+                &self,
+                _url: &str,
+                dest: &Path,
+                _max_bytes: u64,
+            ) -> BoxFuture<Result<Downloaded, NetCode>> {
+                self.downloads.fetch_add(1, Ordering::SeqCst);
+                let dest = dest.to_path_buf();
+                let zip = self.zip.clone();
+                let on = self.on_download;
+                Box::pin(async move {
+                    write_new(&dest, &zip, 0o600).map_err(|_| NetCode::Io)?;
+                    if matches!(on, OnDownload::Hang) {
+                        std::future::pending::<()>().await;
+                    }
+                    Ok(Downloaded {
+                        bytes: zip.len() as u64,
+                        sha256: sha256_hex(&zip),
+                    })
+                })
+            }
+        }
+
+        fn app_folder() -> tempfile::TempDir {
+            tempfile::Builder::new()
+                .prefix("gamelib-valve-")
+                .tempdir()
+                .expect("an app folder")
+        }
+
+        fn names_under(root: &Path) -> Vec<String> {
+            let mut names: Vec<String> = fs::read_dir(root)
+                .map(|entries| {
+                    entries
+                        .filter_map(Result::ok)
+                        .map(|e| e.file_name().to_string_lossy().into_owned())
+                        .collect()
+                })
+                .unwrap_or_default();
+            names.sort();
+            names
+        }
+
+        #[tokio::test]
+        async fn two_concurrent_calls_share_one_flight_and_one_manifest_fetch() {
+            let app = app_folder();
+            let net = CountingNet::new(OnDownload::Serve);
+            let flights = ValveClientFlights::new();
+            let (a, b) = tokio::join!(
+                ensure_valve_client(&net, &flights, app.path()),
+                ensure_valve_client(&net, &flights, app.path()),
+            );
+            let a = a.expect("the first call is served");
+            assert_eq!(Ok(a.clone()), b, "both calls answer the same ready value");
+            assert_eq!(a.source, ValveSource::Download);
+            assert_eq!(net.gets.load(Ordering::SeqCst), 1, "one manifest fetch");
+            assert_eq!(net.downloads.load(Ordering::SeqCst), 1, "one package fetch");
+            assert!(
+                flights.in_flight_keys().is_empty(),
+                "the flight is forgotten"
+            );
+            // The next call finds the verified set: no network at all.
+            let again = ensure_valve_client(&net, &flights, app.path())
+                .await
+                .expect("served from the cache");
+            assert_eq!(again.source, ValveSource::Cache);
+            assert_eq!(net.gets.load(Ordering::SeqCst), 1);
+        }
+
+        #[tokio::test]
+        async fn a_cancelled_download_leaves_no_partial_and_no_version_directory() {
+            let app = app_folder();
+            let net = CountingNet::new(OnDownload::Hang);
+            let flights = ValveClientFlights::new();
+            let cancelled = tokio::time::timeout(
+                Duration::from_millis(300),
+                ensure_valve_client(&net, &flights, app.path()),
+            )
+            .await;
+            assert!(cancelled.is_err(), "the download never finishes");
+            assert_eq!(net.downloads.load(Ordering::SeqCst), 1);
+            let root = app.path().join("steam-bridge/drm/valve-client");
+            assert_eq!(names_under(&root), Vec::<String>::new());
+            assert!(flights.in_flight_keys().is_empty());
+        }
+
+        #[tokio::test]
+        async fn the_next_flight_sweeps_what_a_killed_process_left() {
+            let app = app_folder();
+            let root = app.path().join("steam-bridge/drm/valve-client");
+            for name in [".partial-dead01", ".stale-1-2"] {
+                fs::create_dir_all(root.join(name).join("out")).expect("a leftover");
+            }
+            let net = CountingNet::new(OnDownload::Serve);
+            let ready = ensure_valve_client(&net, &ValveClientFlights::new(), app.path())
+                .await
+                .expect("served");
+            assert_eq!(names_under(&root), [ready.manifest_version]);
+        }
+
+        #[tokio::test]
+        async fn a_relative_app_folder_is_refused_before_any_network_call() {
+            let net = CountingNet::new(OnDownload::Serve);
+            let refused =
+                ensure_valve_client(&net, &ValveClientFlights::new(), Path::new("GameLib"))
+                    .await
+                    .expect_err("no layout");
+            assert_eq!(refused.step, DrmStep::ValveFetch);
+            assert_eq!(refused.cause, "invalid app folder");
+            assert_eq!(net.gets.load(Ordering::SeqCst), 0);
+        }
+    }
 }

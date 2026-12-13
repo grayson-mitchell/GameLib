@@ -47,7 +47,7 @@ const FAMILY: &str = "drm_valve";
 
 /// The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The recorded count of the
 /// family: every case is replayed.
-const DRM_VALVE_FLOOR: usize = 1;
+const DRM_VALVE_FLOOR: usize = 18;
 
 /// The cases the Rust answers differently from on purpose, each with the cause the Rust answers instead (see `deltas.json`).
 const DELTAS: [(&str, &str); 0] = [];
@@ -308,6 +308,9 @@ fn replay_case(case: &Case) -> Result<usize, Vec<String>> {
         problems.push(format!("{}: the case records no step", case.id));
     }
     let home = FakeHome::for_case(case);
+    // The oracle's profile starts with the app's own folder (`<HOME>/Library/Application Support/GameLib`).
+    fs::create_dir_all(home.path().join("Library/Application Support/GameLib"))
+        .expect("create the app folder");
     let net = ScriptedNet::default();
     let flights = ValveClientFlights::new();
     let rt = tokio::runtime::Builder::new_current_thread()
@@ -423,8 +426,8 @@ fn a_tampered_network_call_fails_the_replay() {
     let (cases, _) = load_family_in(&golden_root(), FAMILY).expect("the family loads");
     let mut case = cases
         .into_iter()
-        .find(|c| c.value["steps"][0]["rust"][0]["channel"] == "valve_net_get")
-        .expect("a recorded fetch case");
+        .find(|c| c.id == "drm_valve--cold-fetch-on-the-first-base")
+        .expect("the recorded cold fetch case");
     case.value["steps"][0]["rust"][0]["args"][0] = json!("https://evil.example/steam_client_win64");
     let problems = replay_case(&case).expect_err("a tampered call must fail the replay");
     assert!(

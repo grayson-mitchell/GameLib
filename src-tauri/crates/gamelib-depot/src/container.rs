@@ -707,6 +707,32 @@ mod tests {
     }
 
     #[test]
+    fn zip_listing_reads_the_symlink_fixture_as_a_symlink() {
+        let list = zip_listing(&valve_fixture("bins_win64.symlink.fixture.zip")).expect("a zip");
+        let link = &list[0];
+        assert_eq!(link.name, "steamclient64.dll");
+        assert_eq!(link.unix_mode.map(|m| m & 0o170_000), Some(0o120_000));
+        assert!(!link.is_regular_file());
+        assert!(list[1..].iter().all(ZipEntryInfo::is_regular_file));
+    }
+
+    #[test]
+    fn zip_listing_names_the_hostile_fixtures_entries_without_extracting_them() {
+        let list = zip_listing(&valve_fixture("bins_win64.hostile.fixture.zip")).expect("a zip");
+        let names: Vec<&str> = list.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "steamclient64.dll",
+                "tier0_s64.dll",
+                "vstdlib_s64.dll",
+                "../escape.txt",
+                "sub/steamclient64.dll"
+            ]
+        );
+    }
+
+    #[test]
     fn zip_listing_lists_a_duplicate_name_twice() {
         let zip = build_zip(&[
             ("a", 3, 0o100_644 << 16, b"1"),
