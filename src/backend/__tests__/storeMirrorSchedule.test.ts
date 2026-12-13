@@ -67,6 +67,15 @@
  * in 92.2, D-22), and `nileConfigStore`, `nile_library`, `nile_install_info` and `sideloadedStore` (Amazon and sideload). The
  * basis is the (b) retarget notes of 92-PLAN-OUTLINE.md. `92.1` and `92.2` are roadmap decimal phases; the table parser reads
  * them with `Number`. 82-STATE-OWNERSHIP.md moved with this file in the same commit.
+ *
+ * Amended 2026-12-13 (Phase 92.1, 92.1-17, D-19): the GOG TypeScript is deleted (92.1-16), so the eight 92.1 cells whose last
+ * reader went with it (`gogInstalledGamesStore`, `gogSyncStore`, `gogPrivateBranches`, `gog_library`, `gog_api_info`,
+ * `gog_achievements`, `gog_install_info`, `gog_playtime_sync_queue`) are listed in `DELETED_IN_PHASE_92_1` (their registrations
+ * are gone and Rust opens the files, so their `storeTable.json` rows stay in `EXTRA_ROWS`; the renderer-side `typed_store.ts` entry
+ * of `gogInstalledGamesStore` stays, the renderer reads it). `macArchStore` moves 92.1 -> 92.2: the 92-02 census said GOG's
+ * TypeScript was its only reader, but `checkInstalledMacArch` is still called by the thin GOG router's `install`
+ * (`gog/router/gogRouterGame.ts`), which is deleted in 92.2 with the cross-runner channels (`gogShimSchedule.test.ts`, D-21), so the
+ * store's registration stays until then. 82-STATE-OWNERSHIP.md moved with this file in the same commit.
  */
 import { existsSync, readFileSync } from 'fs'
 import { join } from 'path'
@@ -188,6 +197,25 @@ const DELETED_IN_PHASE_91_2: ReadonlySet<string> = new Set([
   'legendary_gameinfo'
 ])
 
+/**
+ * Mirrors a Phase 92.1 plan has already deleted, on the same terms as `DELETED_IN_PHASE_91_2`. 92.1-16 (2026-12-13): the
+ * eight GOG stores whose last TS reader went with the GOG TypeScript: the three `gog_store` user-state files (installed games,
+ * save timestamps, private branches) and the five `store_cache/gog_*` files (library, API info, achievements, install info,
+ * playtime sync queue). Their `storeTable.json` rows are in `EXTRA_ROWS` for the Rust host; the Rust `gog` crate owns every
+ * file. `gogConfigStore` is also a GOG store but stays registered until 92.2 (D-22: the probe pass reads it), and
+ * `macArchStore` moved to 92.2 (the router's install still calls `checkInstalledMacArch`), so neither is listed here.
+ */
+const DELETED_IN_PHASE_92_1: ReadonlySet<string> = new Set([
+  'gogInstalledGamesStore',
+  'gogSyncStore',
+  'gogPrivateBranches',
+  'gog_library',
+  'gog_api_info',
+  'gog_achievements',
+  'gog_install_info',
+  'gog_playtime_sync_queue'
+])
+
 /** Store (TS name) -> the slice that deletes its TS mirror (82-STATE-OWNERSHIP.md). */
 const SCHEDULE: Readonly<Record<string, number>> = {
   configStore: 98,
@@ -211,8 +239,9 @@ const SCHEDULE: Readonly<Record<string, number>> = {
   gameOverridesStore: 86,
   migrationsStore: 85,
   wineDownloaderInfoStore: 87,
-  // 92-02: GOG is the only reader (`offerWindowsReinstall`, the Epic caller, never touches the store).
-  macArchStore: 92.1,
+  // 92-02: GOG is the only reader (`offerWindowsReinstall`, the Epic caller, never touches the store). 92.1-17: that reader is the
+  // thin GOG router's `install` (`checkInstalledMacArch`), deleted in 92.2.
+  macArchStore: 92.2,
   runsForMeStore: 96,
   uploadedLogs: 84,
   steam_library: 89,
@@ -423,6 +452,7 @@ describe('TS-mirror deletion schedule (D-19)', () => {
           ...DELETED_IN_PHASE_90_1,
           ...DELETED_IN_PHASE_90_2,
           ...DELETED_IN_PHASE_91_2,
+          ...DELETED_IN_PHASE_92_1,
           ...DELETED_IN_PHASE_94
         ])
       )
@@ -490,6 +520,28 @@ describe('TS-mirror deletion schedule (D-19)', () => {
       .map(([store]) => store)
       .sort()
     expect(due).toEqual([...DELETED_IN_PHASE_91_2].sort())
+  })
+
+  it('DELETED_IN_PHASE_92_1 lists every mirror scheduled for 92.1 and no other (92.1-17)', () => {
+    const due = Object.entries(SCHEDULE)
+      .filter(([, phase]) => phase === 92.1)
+      .map(([store]) => store)
+      .sort()
+    expect(due).toEqual([...DELETED_IN_PHASE_92_1].sort())
+  })
+
+  it('every store a Phase 92.1 plan deleted is scheduled for 92.1, has no registration and no documented class, and gogConfigStore and macArchStore stay registered until 92.2 (92.1-17)', () => {
+    expect(DELETED_IN_PHASE_92_1.size).toBe(8)
+    for (const store of DELETED_IN_PHASE_92_1) {
+      expect([store, SCHEDULE[store]]).toEqual([store, 92.1])
+      expect([store, registered.has(store)]).toEqual([store, false])
+      expect([store, DOCUMENTED_CLASSES[store]]).toEqual([store, undefined])
+      expect([store, mirrorExists(store, registered)]).toEqual([store, false])
+    }
+    for (const store of ['gogConfigStore', 'macArchStore']) {
+      expect([store, SCHEDULE[store]]).toEqual([store, 92.2])
+      expect([store, registered.has(store)]).toEqual([store, true])
+    }
   })
 
   it('every store a Phase 91.2 plan deleted is scheduled for 91.2, has no registration and no documented class, and legendaryConfigStore stays registered until 92.2 (91.2-29)', () => {
