@@ -1,0 +1,52 @@
+{
+  "family": "clone",
+  "case": "clone--scrub-quarantine-delete-times-out",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "scrub_clone_xattrs",
+      "input": {
+        "dest": "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/runners/.crossover-26.3.0.39832.partial-AbC123/CrossOver"
+      },
+      "result": {
+        "ok": false,
+        "cause": "xattr com.apple.quarantine scrub timed out"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "/usr/bin/xattr",
+            "-r",
+            "-d",
+            "com.apple.quarantine",
+            "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/runners/.crossover-26.3.0.39832.partial-AbC123/CrossOver"
+          ],
+          "timeoutMs": 180000,
+          "reply": {
+            "code": null,
+            "stdout": "",
+            "stderr": "",
+            "timedOut": true,
+            "aborted": false
+          }
+        }
+      ],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

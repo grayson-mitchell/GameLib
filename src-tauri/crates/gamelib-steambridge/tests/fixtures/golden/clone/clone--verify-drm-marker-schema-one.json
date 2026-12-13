@@ -1,0 +1,71 @@
+{
+  "family": "clone",
+  "case": "clone--verify-drm-marker-schema-one",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "modes": {
+        "Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/CrossOver-Hosted Application/wine": 493,
+        "Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/CrossOver-Hosted Application/wineloader": 493,
+        "Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/CrossOver-Hosted Application/wineserver": 493
+      },
+      "links": {
+        "Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/bin": "CrossOver-Hosted Application"
+      },
+      "mtimes": {
+        "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/share/wine/wine.inf": 1700000000,
+        "Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/share/wine/wine.inf": 1700000000
+      }
+    },
+    "library": null,
+    "stores": {},
+    "files": {
+      "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/share/wine/wine.inf": "inf",
+      "Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/share/wine/wine.inf": "inf",
+      "Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/CrossOver-Hosted Application/wine": "wine wrapper",
+      "Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/CrossOver-Hosted Application/wineloader": "wineloader bytes",
+      "Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/CrossOver-Hosted Application/wineserver": "wineserver bytes",
+      "Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/lib/wine/x86_64-windows/ntdll.dll": "patched ntdll bytes",
+      "Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/lib/wine/x86_64-windows/ntdll.dll.gamelib-orig": "clean ntdll bytes",
+      "Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/lib/wine/x86_64-windows/lsteamclient.dll": "lsteamclient dll bytes",
+      "Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/lib/wine/x86_64-unix/lsteamclient.so": "lsteamclient so bytes",
+      "Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/lib/wine/x86_64-unix/wine": "loader bytes",
+      "Library/Application Support/GameLib/steam-bridge/drm/component/steamclient-layer-cx26.3.0.39832/lsteamclient.dll": "lsteamclient dll bytes",
+      "Library/Application Support/GameLib/steam-bridge/drm/component/steamclient-layer-cx26.3.0.39832/lsteamclient.so": "lsteamclient so bytes",
+      "Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/gamelib-runner.json": "{\n  \"schema\": 1,\n  \"crossoverBuild\": \"26.3.0.39832\",\n  \"cleanNtdllSha256\": \"fe0c66cf36ed1c3a07e53ebbae627cb8b85029ceea92d7948d192320492f6734\",\n  \"patchedNtdllSha256\": \"8cc8a8c268ebd7030c913f1bbbedca38e45d29f8dfedff4ff726382582b72bc2\",\n  \"componentId\": \"steamclient-layer-cx26.3.0.39832\",\n  \"lsteamclientDllSha256\": \"be88c41853ba7c7d8d8246ab28fe6dc11ba9b95f5f7c100b0fa387496b2b730e\",\n  \"lsteamclientSoSha256\": \"b0da6c70a692847aed30b0c5a80ec4252dd15c43fbe6a6aaada9222d15a73ef4\",\n  \"loaderSha256\": \"20106bb46ddcfe2d7de2eea0fd3d2abcc029a23a6b5383f2c767006d07f95025\",\n  \"wineloaderSha256\": \"c882c7d158940cda5d39cbf589f050df75775a414f3cb21916b068815ed903ea\",\n  \"wineloaderResigned\": true,\n  \"cloneMethod\": \"cp -c\",\n  \"createdAt\": \"2026-11-29T12:00:00.000Z\"\n}"
+    }
+  },
+  "steps": [
+    {
+      "op": "verify_runner",
+      "input": {
+        "policy": "drm",
+        "runnerDir": "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832",
+        "expect": {
+          "crossoverBuild": "26.3.0.39832",
+          "cleanNtdllSha256": "fe0c66cf36ed1c3a07e53ebbae627cb8b85029ceea92d7948d192320492f6734",
+          "patchedNtdllSha256": "8cc8a8c268ebd7030c913f1bbbedca38e45d29f8dfedff4ff726382582b72bc2",
+          "cxRoot": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver",
+          "componentId": "steamclient-layer-cx26.3.0.39832",
+          "lsteamclientDll": "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/component/steamclient-layer-cx26.3.0.39832/lsteamclient.dll",
+          "lsteamclientSo": "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/component/steamclient-layer-cx26.3.0.39832/lsteamclient.so"
+        }
+      },
+      "result": {
+        "ok": false,
+        "reason": "marker schema mismatch"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

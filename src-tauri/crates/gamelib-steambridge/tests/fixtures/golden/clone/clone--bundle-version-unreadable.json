@@ -1,0 +1,94 @@
+{
+  "family": "clone",
+  "case": "clone--bundle-version-unreadable",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "read_crossover_bundle_version",
+      "input": {
+        "appPath": "<HOME>/Applications/CrossOver.app"
+      },
+      "result": {
+        "status": "unreadable",
+        "value": ""
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "/usr/bin/plutil",
+            "-extract",
+            "CFBundleVersion",
+            "raw",
+            "-o",
+            "-",
+            "<HOME>/Applications/CrossOver.app/Contents/Info.plist"
+          ],
+          "timeoutMs": 15000,
+          "reply": {
+            "code": 1,
+            "stdout": "",
+            "stderr": "",
+            "timedOut": false,
+            "aborted": false
+          }
+        }
+      ],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "read_crossover_bundle_version",
+      "input": {
+        "appPath": "<HOME>/Applications/CrossOver.app"
+      },
+      "result": {
+        "status": "unreadable",
+        "value": ""
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "/usr/bin/plutil",
+            "-extract",
+            "CFBundleVersion",
+            "raw",
+            "-o",
+            "-",
+            "<HOME>/Applications/CrossOver.app/Contents/Info.plist"
+          ],
+          "timeoutMs": 15000,
+          "reply": {
+            "code": null,
+            "stdout": "",
+            "stderr": "",
+            "timedOut": true,
+            "aborted": false
+          }
+        }
+      ],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

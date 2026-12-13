@@ -1,0 +1,63 @@
+{
+  "family": "clone",
+  "case": "clone--resign-strict-unreadable-dump",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "modes": {
+        "Library/Application Support/GameLib/steam-bridge/drm/runners/.crossover-26.3.0.39832.partial-AbC123/CrossOver/lib/wine/x86_64-unix/wine": 493
+      }
+    },
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/GameLib/steam-bridge/drm/runners/.crossover-26.3.0.39832.partial-AbC123/CrossOver/lib/wine/x86_64-unix/wine": "stock loader bytes"
+    }
+  },
+  "steps": [
+    {
+      "op": "resign_loader",
+      "input": {
+        "loader": "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/runners/.crossover-26.3.0.39832.partial-AbC123/CrossOver/lib/wine/x86_64-unix/wine",
+        "partial": "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/runners/.crossover-26.3.0.39832.partial-AbC123",
+        "mode": "strict"
+      },
+      "result": {
+        "ok": false,
+        "cause": "loader entitlements unreadable"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "/usr/bin/codesign",
+            "-d",
+            "--entitlements",
+            "-",
+            "--xml",
+            "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/runners/.crossover-26.3.0.39832.partial-AbC123/CrossOver/lib/wine/x86_64-unix/wine"
+          ],
+          "timeoutMs": 60000,
+          "reply": {
+            "code": 1,
+            "stdout": "",
+            "stderr": "code object is not signed at all",
+            "timedOut": false,
+            "aborted": false
+          }
+        }
+      ],
+      "files": {
+        "created": [
+          "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/runners/.crossover-26.3.0.39832.partial-AbC123/CrossOver/lib/wine/x86_64-unix/wine.gamelib-orig"
+        ],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

@@ -117,6 +117,17 @@ fn stock_settings(source: &dyn SettingsSource, bottle: &str, global: &Value) -> 
     Value::Object(settings)
 }
 
+/// `stockBridgeBottleSettings` for one app: the stock settings under the app's own bottle, with no runner or engine
+/// choice applied. The DRM runner's settings (`clone::runner_settings`, 97.1-04) start from it, as
+/// `getDrmBridgeBottleSettings` does. `Err` is [`BAD_APP_ID`] for an app id that is not a Steam app id.
+pub fn stock_bridge_bottle_settings(
+    source: &dyn SettingsSource,
+    app_id: &str,
+) -> Result<Value, &'static str> {
+    let bottle = bridge_bottle_name_for(app_id).ok_or(BAD_APP_ID)?;
+    Ok(stock_settings(source, &bottle, &source.global_settings()))
+}
+
 /// `getBridgeBottleSettings`: the settings a bridged launch of `app_id` starts from, in the TypeScript's order. A runner
 /// registered for the app wins (every caller gets the clone runner, so the redist, known-fix, registry and launch
 /// spawns share one wineserver, and the bottle name never changes); otherwise a registered non-CrossOver engine

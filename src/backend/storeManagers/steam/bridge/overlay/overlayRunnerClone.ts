@@ -215,8 +215,11 @@ function readyFor(
 /**
  * Per-launch verification: marker, clone loader hashes, source loader hashes
  * and the dyld entitlement on both clone loaders. Never throws.
+ *
+ * Exported so the 97.1 clone oracle can record its refusals directly (`steamBridgeClone.oracle.test.ts`); the Rust
+ * `clone::verify::verify_runner` replaces it.
  */
-async function verifyOverlayRunnerClone(
+export async function verifyOverlayRunnerClone(
   runnerDir: string,
   crossover: OverlayCrossover,
   run: RunTool

@@ -1,0 +1,50 @@
+{
+  "family": "clone",
+  "case": "clone--dump-with-the-close-before-the-open",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "dump_loader_entitlements",
+      "input": {
+        "loader": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/lib/wine/x86_64-unix/wine"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "/usr/bin/codesign",
+            "-d",
+            "--entitlements",
+            "-",
+            "--xml",
+            "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/lib/wine/x86_64-unix/wine"
+          ],
+          "timeoutMs": 60000,
+          "reply": {
+            "code": 0,
+            "stdout": "<plist></dict><dict>",
+            "stderr": "",
+            "timedOut": false,
+            "aborted": false
+          }
+        }
+      ],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

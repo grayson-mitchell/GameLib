@@ -1,0 +1,54 @@
+{
+  "family": "clone",
+  "case": "clone--bundle-version-ok",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "read_crossover_bundle_version",
+      "input": {
+        "appPath": "<HOME>/Applications/CrossOver.app"
+      },
+      "result": {
+        "status": "ok",
+        "value": "26.3.0.39832"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "/usr/bin/plutil",
+            "-extract",
+            "CFBundleVersion",
+            "raw",
+            "-o",
+            "-",
+            "<HOME>/Applications/CrossOver.app/Contents/Info.plist"
+          ],
+          "timeoutMs": 15000,
+          "reply": {
+            "code": 0,
+            "stdout": "26.3.0.39832\n",
+            "stderr": "",
+            "timedOut": false,
+            "aborted": false
+          }
+        }
+      ],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

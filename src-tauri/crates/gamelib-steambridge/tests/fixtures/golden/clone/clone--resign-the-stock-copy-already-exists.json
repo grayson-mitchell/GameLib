@@ -1,0 +1,43 @@
+{
+  "family": "clone",
+  "case": "clone--resign-the-stock-copy-already-exists",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "modes": {
+        "Library/Application Support/GameLib/steam-bridge/drm/runners/.crossover-26.3.0.39832.partial-AbC123/CrossOver/lib/wine/x86_64-unix/wine": 493
+      }
+    },
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/GameLib/steam-bridge/drm/runners/.crossover-26.3.0.39832.partial-AbC123/CrossOver/lib/wine/x86_64-unix/wine": "stock loader bytes",
+      "Library/Application Support/GameLib/steam-bridge/drm/runners/.crossover-26.3.0.39832.partial-AbC123/CrossOver/lib/wine/x86_64-unix/wine.gamelib-orig": "an earlier stock copy"
+    }
+  },
+  "steps": [
+    {
+      "op": "resign_loader",
+      "input": {
+        "loader": "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/runners/.crossover-26.3.0.39832.partial-AbC123/CrossOver/lib/wine/x86_64-unix/wine",
+        "partial": "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/runners/.crossover-26.3.0.39832.partial-AbC123",
+        "mode": "strict"
+      },
+      "result": {
+        "ok": false,
+        "cause": "Error: EEXIST: file already exists, copyfile '<HOME>/Library/Application Support/GameLib/steam-bridge/drm/runners/.crossover-26.3.0.39832.partial-AbC123/CrossOver/lib/wine/x86_64-unix/wine' -> '<HOME>/Library/Application Support/GameLib/steam-bridge/drm/runners/.crossover-26.3.0.39832.partial-AbC123/CrossOver/lib/wine/x86_64-unix/wine.gamelib-orig'"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

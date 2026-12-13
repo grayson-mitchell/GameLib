@@ -1,0 +1,48 @@
+{
+  "family": "clone",
+  "case": "clone--in-use-ps-is-cancelled-counts-as-in-use",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "is_path_in_use",
+      "input": {
+        "dir": "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832"
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "/bin/ps",
+            "-axww",
+            "-o",
+            "command="
+          ],
+          "timeoutMs": 15000,
+          "reply": {
+            "code": null,
+            "stdout": "",
+            "stderr": "",
+            "timedOut": false,
+            "aborted": true
+          }
+        }
+      ],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

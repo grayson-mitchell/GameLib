@@ -22,8 +22,7 @@ use super::{
     is_crossover_build, Policy, CX_ROOT_SUFFIX, MAX_NTDLL_BYTES, NTDLL_REL, RUNNER_TIMEOUTS,
     TOOL_PLUTIL,
 };
-use crate::drm::mode::drm_step_error;
-use crate::head::notices::{normalise_cause, DrmStep};
+use crate::head::notices::normalise_cause;
 use gamelib_engine::ctx::EngineCtx;
 
 /// What `readCrossoverBundleVersion` read from the app's `Info.plist`.
@@ -143,28 +142,25 @@ pub async fn detect_crossover_with(
     input: DetectInput<'_>,
     find_row: FindRow<'_>,
 ) -> Result<CrossoverAllowed, DetectRefusal> {
-    let fail = |cause: String| match policy {
-        Policy::Drm => {
-            let err = drm_step_error(DrmStep::UnsupportedCrossover, &cause);
-            DetectRefusal {
-                step: err.step.as_str(),
-                cause: err.cause,
-            }
-        }
-        Policy::Overlay => DetectRefusal {
-            step: "crossover-detect",
-            cause: normalise_cause(&cause),
-        },
+    // A refusal is the policy's own step with a cause normalised as the TypeScript's step errors are (the DRM step
+    // error and the overlay one cut the cause alike).
+    let fail = |cause: String| DetectRefusal {
+        step: policy.detect_step(),
+        cause: normalise_cause(&cause),
     };
-    let supported = match policy {
-        Policy::Drm => supported_crossover_builds(),
-        Policy::Overlay => Vec::new(),
+    // The policy that patches the ntdll is the one the allowlist guards, and the one whose refusals name its builds.
+    let supported = if policy.patches_ntdll() {
+        supported_crossover_builds()
+    } else {
+        Vec::new()
     };
     let list = supported.join(",");
-    // Where a DRM refusal names the supported builds, an overlay refusal says only what was wrong.
-    let with_list = |what: &str| match policy {
-        Policy::Drm => format!("{what}; supported {list}"),
-        Policy::Overlay => what.to_string(),
+    let with_list = |what: &str| {
+        if policy.patches_ntdll() {
+            format!("{what}; supported {list}")
+        } else {
+            what.to_string()
+        }
     };
 
     if !input.is_mac {
@@ -219,7 +215,9 @@ pub async fn detect_crossover_with(
         BundleVersion::Ok(build) => build,
     };
 
-    if policy == Policy::Overlay {
+    if !policy.patches_ntdll() {
+        // No allowlist and no patch: any build shaped like a CrossOver's is attempted (D-06), and no file is read.
+        debug_assert!(policy.allowed_build(&build, None));
         return Ok(CrossoverAllowed {
             app_path,
             cx_root,

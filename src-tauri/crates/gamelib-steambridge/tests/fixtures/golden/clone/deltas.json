@@ -1,0 +1,3 @@
+{
+  "clone--resign-the-stock-copy-already-exists": "97.1-04. The recorded TypeScript cause is Node's own error text (`Error: EEXIST: file already exists, copyfile '<loader>' -> '<loader>.gamelib-orig'`), which carries both paths. The Rust cause is a fixed word (`cannot copy the stock loader`) so no path reaches a message or a log (T-28-04). The refusal itself is identical: the stock copy is made exclusive-create, so an existing `.gamelib-orig` is never overwritten, nothing is signed, and no tool runs. Only the text differs. The oracle for these goldens is recorded by steamBridgeClone.oracle.test.ts and this case is never hand-edited; this delta is its record."
+}

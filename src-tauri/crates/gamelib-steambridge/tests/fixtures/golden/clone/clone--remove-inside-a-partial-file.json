@@ -1,0 +1,42 @@
+{
+  "family": "clone",
+  "case": "clone--remove-inside-a-partial-file",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/bin/wine": "wine",
+      "Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/gamelib-runner.json": "{}",
+      "Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-25.1.0.1/CrossOver/bin/wine": "old wine",
+      "Library/Application Support/GameLib/steam-bridge/drm/runners/.crossover-26.3.0.39832.partial-AbC123/CrossOver/x": "partial",
+      "Library/Application Support/GameLib/steam-bridge/drm/runners/notes/readme.txt": "not a runner",
+      "Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832.bak/file": "a backup",
+      "Library/Application Support/GameLib/steam-bridge/drm/valve-client/1/steamclient64.dll": "valve"
+    }
+  },
+  "steps": [
+    {
+      "op": "remove_inside",
+      "input": {
+        "root": "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/runners/.crossover-26.3.0.39832.partial-AbC123",
+        "target": "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/runners/.crossover-26.3.0.39832.partial-AbC123/CrossOver/x"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": [
+          "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/runners/.crossover-26.3.0.39832.partial-AbC123/CrossOver/x"
+        ]
+      },
+      "atMs": 0
+    }
+  ]
+}

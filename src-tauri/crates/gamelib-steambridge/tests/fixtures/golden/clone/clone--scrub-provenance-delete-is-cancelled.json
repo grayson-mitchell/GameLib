@@ -1,0 +1,69 @@
+{
+  "family": "clone",
+  "case": "clone--scrub-provenance-delete-is-cancelled",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "scrub_clone_xattrs",
+      "input": {
+        "dest": "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/runners/.crossover-26.3.0.39832.partial-AbC123/CrossOver"
+      },
+      "result": {
+        "ok": false,
+        "cause": "xattr com.apple.provenance scrub timed out"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "/usr/bin/xattr",
+            "-r",
+            "-d",
+            "com.apple.quarantine",
+            "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/runners/.crossover-26.3.0.39832.partial-AbC123/CrossOver"
+          ],
+          "timeoutMs": 180000,
+          "reply": {
+            "code": 0,
+            "stdout": "",
+            "stderr": "",
+            "timedOut": false,
+            "aborted": false
+          }
+        },
+        {
+          "argv": [
+            "/usr/bin/xattr",
+            "-r",
+            "-d",
+            "com.apple.provenance",
+            "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/runners/.crossover-26.3.0.39832.partial-AbC123/CrossOver"
+          ],
+          "timeoutMs": 180000,
+          "reply": {
+            "code": null,
+            "stdout": "",
+            "stderr": "",
+            "timedOut": false,
+            "aborted": true
+          }
+        }
+      ],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

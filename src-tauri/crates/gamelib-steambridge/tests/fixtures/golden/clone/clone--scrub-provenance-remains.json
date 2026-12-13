@@ -1,0 +1,139 @@
+{
+  "family": "clone",
+  "case": "clone--scrub-provenance-remains",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "scrub_clone_xattrs",
+      "input": {
+        "dest": "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/runners/.crossover-26.3.0.39832.partial-AbC123/CrossOver"
+      },
+      "result": {
+        "ok": true,
+        "provenanceRemaining": true
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "/usr/bin/xattr",
+            "-r",
+            "-d",
+            "com.apple.quarantine",
+            "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/runners/.crossover-26.3.0.39832.partial-AbC123/CrossOver"
+          ],
+          "timeoutMs": 180000,
+          "reply": {
+            "code": 0,
+            "stdout": "",
+            "stderr": "",
+            "timedOut": false,
+            "aborted": false
+          }
+        },
+        {
+          "argv": [
+            "/usr/bin/xattr",
+            "-r",
+            "-d",
+            "com.apple.provenance",
+            "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/runners/.crossover-26.3.0.39832.partial-AbC123/CrossOver"
+          ],
+          "timeoutMs": 180000,
+          "reply": {
+            "code": 0,
+            "stdout": "",
+            "stderr": "",
+            "timedOut": false,
+            "aborted": false
+          }
+        },
+        {
+          "argv": [
+            "/usr/bin/xattr",
+            "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/runners/.crossover-26.3.0.39832.partial-AbC123/CrossOver/lib/wine/x86_64-unix/wine"
+          ],
+          "timeoutMs": 180000,
+          "reply": {
+            "code": 0,
+            "stdout": "",
+            "stderr": "",
+            "timedOut": false,
+            "aborted": false
+          }
+        },
+        {
+          "argv": [
+            "/usr/bin/xattr",
+            "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/runners/.crossover-26.3.0.39832.partial-AbC123/CrossOver/lib/wine/x86_64-windows/ntdll.dll"
+          ],
+          "timeoutMs": 180000,
+          "reply": {
+            "code": 0,
+            "stdout": "com.apple.provenance\n",
+            "stderr": "",
+            "timedOut": false,
+            "aborted": false
+          }
+        },
+        {
+          "argv": [
+            "/usr/bin/xattr",
+            "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/runners/.crossover-26.3.0.39832.partial-AbC123/CrossOver/lib/wine/x86_64-unix/lsteamclient.so"
+          ],
+          "timeoutMs": 180000,
+          "reply": {
+            "code": 0,
+            "stdout": "",
+            "stderr": "",
+            "timedOut": false,
+            "aborted": false
+          }
+        },
+        {
+          "argv": [
+            "/usr/bin/xattr",
+            "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/runners/.crossover-26.3.0.39832.partial-AbC123/CrossOver/lib/wine/x86_64-windows/lsteamclient.dll"
+          ],
+          "timeoutMs": 180000,
+          "reply": {
+            "code": 0,
+            "stdout": "",
+            "stderr": "",
+            "timedOut": false,
+            "aborted": false
+          }
+        },
+        {
+          "argv": [
+            "/usr/bin/xattr",
+            "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/runners/.crossover-26.3.0.39832.partial-AbC123/CrossOver/bin/wineloader"
+          ],
+          "timeoutMs": 180000,
+          "reply": {
+            "code": 0,
+            "stdout": "",
+            "stderr": "",
+            "timedOut": false,
+            "aborted": false
+          }
+        }
+      ],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}
