@@ -103,12 +103,12 @@ pub async fn prepare_drm_launch(
     let home = ports.user_home();
     let mac_dir = mac_steam_client_dir(&home);
     if !ports.file_exists(&mac_dir.join("steamclient.dylib")) {
+        // The TypeScript's cause named the directory (`... was not found in <dir>`), and the notice's log line carries the cause,
+        // so the user's home reached `gamelib.log` (T-28-04, T-97.1-42). The directory is one fixed place under Mac Steam's own
+        // app bundle; the sentence says what is missing and the dialog's step text says what to do.
         return Err(drm_step_error(
             DrmStep::SteamNotRunning,
-            &format!(
-                "Mac Steam's steamclient.dylib was not found in {}",
-                mac_dir.display()
-            ),
+            "Mac Steam's steamclient.dylib was not found",
         )
         .into());
     }

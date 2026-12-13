@@ -36,6 +36,8 @@
 //! The detour payload is `build/steamclient-layer/steamclient-layer-cx<build>/detour-cx<build>.bin` under the repo root.
 //! `/build` is gitignored, so a fresh worktree links `build/steamclient-layer` to the main checkout's copy.
 
+mod common;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -581,4 +583,326 @@ fn clone_real_build_drm() {
 #[test]
 fn clone_real_build_overlay() {
     real_build(Policy::Overlay);
+}
+
+// ---------------------------------------------------------------------------------------------
+// The prefetch arm (97.1-11): the Rust verifiers over a copy of this Mac's warm DRM caches
+// ---------------------------------------------------------------------------------------------
+
+/// Grim Dawn: a SteamStub title, the one the research measured the warm caches with.
+const GRIM_DAWN: &str = "219990";
+
+/// Every log line the test binary's tests produce, so the prefetch's `ready` line can be read back.
+static LOG_LINES: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+struct LineCapture;
+
+impl log::Log for LineCapture {
+    fn enabled(&self, _: &log::Metadata) -> bool {
+        true
+    }
+    fn log(&self, record: &log::Record) {
+        LOG_LINES
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(record.args().to_string());
+    }
+    fn flush(&self) {}
+}
+
+fn capture_logs() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        static CAPTURE: LineCapture = LineCapture;
+        let _ = log::set_logger(&CAPTURE);
+        log::set_max_level(log::LevelFilter::Info);
+    });
+}
+
+/// The tool port of the prefetch's real arm: only the read-only argv the verifiers need reach the real `run_tool`
+/// (`plutil -extract`, `codesign -d` and `-dv`, `ps`); everything else (`cp`, `xattr -d`, `codesign --force`,
+/// `--remove-signature`, any other argv) is counted as refused and spawns nothing.
+struct ReadOnlyTools {
+    inner: ProdRunTool,
+    refused: std::sync::Mutex<Vec<String>>,
+    allowed: std::sync::atomic::AtomicUsize,
+}
+
+impl ReadOnlyTools {
+    fn allows(tool: &str, args: &[String]) -> bool {
+        let name = Path::new(tool)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or_default();
+        let has = |flag: &str| args.iter().any(|a| a == flag);
+        match name {
+            "plutil" => has("-extract"),
+            "ps" => true,
+            "codesign" => {
+                (has("-d") || has("-dv") || has("-dvv") || has("-dvvv"))
+                    && !has("--force")
+                    && !has("-f")
+                    && !has("--remove-signature")
+                    && !has("-s")
+            }
+            _ => false,
+        }
+    }
+}
+
+impl gamelib_steambridge::clone::ports::RunToolPort for ReadOnlyTools {
+    fn run(
+        &self,
+        tool: &str,
+        args: Vec<String>,
+        timeout_ms: u64,
+        cancel_id: Option<String>,
+    ) -> gamelib_core::process::BoxFuture<gamelib_steambridge::clone::ports::ToolRun> {
+        if !ReadOnlyTools::allows(tool, &args) {
+            // Only the program's name is kept: no argument, no path.
+            let name = Path::new(tool)
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("?")
+                .to_string();
+            self.refused
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .push(name);
+            return Box::pin(async {
+                gamelib_steambridge::clone::ports::ToolRun {
+                    refused: true,
+                    ..Default::default()
+                }
+            });
+        }
+        self.allowed
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        gamelib_steambridge::clone::ports::RunToolPort::run(
+            &self.inner,
+            tool,
+            args,
+            timeout_ms,
+            cancel_id,
+        )
+    }
+}
+
+/// The network ports of the prefetch's real arm: every call is refused and counted.
+#[derive(Default)]
+struct NoNetwork {
+    calls: std::sync::atomic::AtomicUsize,
+}
+
+impl gamelib_steambridge::drm::valve_client::ValveNet for NoNetwork {
+    fn get(
+        &self,
+        _url: &str,
+        _max_bytes: u64,
+    ) -> gamelib_core::process::BoxFuture<
+        Result<Vec<u8>, gamelib_steambridge::drm::valve_client::NetCode>,
+    > {
+        self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Box::pin(async { Err(gamelib_steambridge::drm::valve_client::NetCode::Connect) })
+    }
+
+    fn download(
+        &self,
+        _url: &str,
+        _dest: &Path,
+        _max_bytes: u64,
+    ) -> gamelib_core::process::BoxFuture<
+        Result<
+            gamelib_steambridge::drm::valve_client::Downloaded,
+            gamelib_steambridge::drm::valve_client::NetCode,
+        >,
+    > {
+        self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Box::pin(async { Err(gamelib_steambridge::drm::valve_client::NetCode::Connect) })
+    }
+}
+
+impl gamelib_steambridge::drm::component::ComponentFetch for NoNetwork {
+    fn get(
+        &self,
+        _url: &str,
+        _max_bytes: u64,
+    ) -> gamelib_core::process::BoxFuture<Result<Vec<u8>, &'static str>> {
+        self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Box::pin(async { Err("network") })
+    }
+}
+
+/// The bridge engine of the bottle context: a prefetch runs no engine op, so every one is refused.
+struct NoEngineOps;
+
+impl gamelib_steambridge::ports::BridgeEngine for NoEngineOps {
+    fn op(&self, _op: &str, _args: serde_json::Value) -> Result<serde_json::Value, String> {
+        Err("steambridge:prefetch-no-engine-ops".to_string())
+    }
+}
+
+/// Copies `from` to `to`: a file by `std::fs::copy` (an APFS clone on macOS), a link by `symlink` to the same target, a
+/// directory by recursion. `from` is only read.
+#[cfg(unix)]
+fn copy_tree(from: &Path, to: &Path) {
+    let meta = fs::symlink_metadata(from).expect("stat a cache entry");
+    if meta.file_type().is_symlink() {
+        let target = fs::read_link(from).expect("read a link");
+        std::os::unix::fs::symlink(target, to).expect("create the link in the copy");
+    } else if meta.is_dir() {
+        fs::create_dir_all(to).expect("create a directory in the copy");
+        for entry in fs::read_dir(from).expect("list a cache directory") {
+            let entry = entry.expect("a cache entry");
+            copy_tree(&entry.path(), &to.join(entry.file_name()));
+        }
+    } else {
+        fs::copy(from, to).expect("copy a cache file");
+    }
+}
+
+/// The ready line of the newest prefetch of `app_id` the log holds.
+fn ready_line_of(app_id: &str) -> Option<String> {
+    let prefix = format!("drm prefetch: appId {app_id} ready ");
+    LOG_LINES
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .rev()
+        .find(|line| line.starts_with(&prefix))
+        .cloned()
+}
+
+/// 97.1-11 (T-97.1-43, D-15): the Rust prefetch over a copy of this Mac's warm DRM caches answers `ok` with the source `cache`
+/// for the component, the runner and the Valve client. It makes no network call and runs no write tool, which proves the Rust
+/// verifiers read the TypeScript-written markers and caches, so the switch costs no re-download. The operator's own tree is
+/// only read: the three cache directories are copied into a temporary app folder (an APFS clone) and the original is never
+/// opened for writing. Only runs under `GAMELIB_REQUIRE_REAL_CROSSOVER=1`.
+#[cfg(unix)]
+#[test]
+fn prefetch_real_warm_cache() {
+    use gamelib_steambridge::drm::prefetch::{
+        run_prefetch, PrefetchArgs, PrefetchCtx, PrefetchStatus,
+    };
+    use gamelib_steambridge::drm::steps::{ProdDrmParts, ProdDrmSteps};
+
+    if !require_real_crossover() {
+        eprintln!(
+            "skipped: the prefetch warm-cache arm runs only under {REQUIRE_VAR}=1 (it copies this Mac's DRM caches)"
+        );
+        return;
+    }
+    capture_logs();
+    let Some(real_folder) = real_app_folder().filter(|dir| dir.is_dir()) else {
+        clone_input_missing("app folder");
+        return;
+    };
+    let source_drm = real_folder.join("steam-bridge").join("drm");
+    for cache in ["component", "runners", "valve-client"] {
+        if !source_drm.join(cache).is_dir() {
+            clone_input_missing("warm DRM cache");
+            return;
+        }
+    }
+
+    // The copy: the three caches into a temporary app folder.
+    let real = RealPorts::open_temp_app();
+    let copy_drm = real.app_folder.join("steam-bridge").join("drm");
+    fs::create_dir_all(&copy_drm).expect("the copy's drm root");
+    for cache in ["component", "runners", "valve-client"] {
+        copy_tree(&source_drm.join(cache), &copy_drm.join(cache));
+    }
+
+    // The production steps over the real engine, with read-only tools and no network.
+    let shutdown = gamelib_core::shutdown::Shutdown::new();
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_default();
+    let tools = Arc::new(ReadOnlyTools {
+        inner: ProdRunTool::new(Arc::clone(&real.ctx)),
+        refused: std::sync::Mutex::new(Vec::new()),
+        allowed: std::sync::atomic::AtomicUsize::new(0),
+    });
+    let net = Arc::new(NoNetwork::default());
+    let bottle = gamelib_steambridge::bottle::BottleCtx::new(
+        Arc::new(NoEngineOps),
+        home.clone(),
+        shutdown.clone(),
+    );
+    let mut parts = ProdDrmParts::over_engine(
+        Arc::clone(&real.ctx),
+        Arc::new(gamelib_steambridge::drm::ports::ProdWineReg::new(
+            || None,
+            gamelib_wine::wine_cmd::WineHost::default,
+            shutdown.clone(),
+        )),
+        Arc::new(gamelib_steambridge::drm::ports::ProdBottleProc::new(
+            tools.clone(),
+            bottle.clone(),
+            gamelib_steambridge::bottle::BottleFacts::default,
+        )),
+        Arc::new(gamelib_steambridge::drm::ports::ProdDepotSelect::new(
+            || None,
+            shutdown.clone(),
+        )),
+        bottle,
+        gamelib_steambridge::bottle::BottleFacts::default,
+        Arc::new(gamelib_steambridge::head::prod::ProdSettingsSource::new({
+            let engine = Arc::clone(&real.ctx);
+            move || Some(Arc::clone(&engine))
+        })),
+        home,
+        shutdown.clone(),
+    );
+    parts.tools = tools.clone();
+    parts.component_fetch = net.clone();
+    parts.valve_net = net.clone();
+    let steps = ProdDrmSteps::new(parts);
+
+    let notices = common::drm_setup::RecordingNotices::default();
+    let ctx = PrefetchCtx {
+        steps: &steps,
+        notices: &notices,
+        shutdown: &shutdown,
+        app_folder: &real.app_folder,
+    };
+    let began = std::time::Instant::now();
+    let reply = real.rt.block_on(run_prefetch(
+        &ctx,
+        PrefetchArgs {
+            app_id: GRIM_DAWN.to_string(),
+            drm_wrapper: Some("steamstub".to_string()),
+            ceg_markers: Vec::new(),
+        },
+    ));
+    let took = began.elapsed();
+
+    assert_eq!(
+        reply.status,
+        PrefetchStatus::Ok,
+        "the warm caches were refused: {reply:?}"
+    );
+    let line = ready_line_of(GRIM_DAWN).expect("the prefetch logged its ready line");
+    for source in ["component=cache", "runner=cache", "valve=cache"] {
+        assert!(line.contains(source), "{source} expected: {line}");
+    }
+    assert_eq!(
+        net.calls.load(std::sync::atomic::Ordering::SeqCst),
+        0,
+        "a warm cache makes no network call"
+    );
+    assert!(
+        tools.refused.lock().unwrap().is_empty(),
+        "a warm cache runs no write tool: {:?}",
+        tools.refused.lock().unwrap()
+    );
+    // A cache hit still reads: the tools that ran were the read-only ones.
+    assert!(
+        tools.allowed.load(std::sync::atomic::Ordering::SeqCst) > 0,
+        "the verifiers read through the tool port"
+    );
+    // No progress frame: nothing was fetched or cloned.
+    assert!(notices.statuses.lock().unwrap().is_empty());
+    assert!(shutdown.drain(std::time::Duration::ZERO).is_empty());
+    eprintln!("prefetch_real_warm_cache: ok from cache in {took:?}");
 }
