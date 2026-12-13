@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "92.1"
 current_phase_name: GOG cut-over and TS deletion
 status: executing
-stopped_at: Completed 92.1-03-PLAN.md
-last_updated: "2026-12-13T04:48:42.650Z"
+stopped_at: Completed 92.1-04-PLAN.md
+last_updated: "2026-12-13T06:25:52.455Z"
 last_activity: 2026-12-13
 last_activity_desc: Phase 92.1 execution started
-state_head: 4cd990defe2fff2a585aec0f647e20c639c4ca86
+state_head: 54b62fca249f94515af4a1db00f53e7eb88831cd
 progress:
   total_phases: 31
   completed_phases: 25
   total_plans: 602
-  completed_plans: 580
+  completed_plans: 581
   percent: 81
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 92.1 (GOG cut-over and TS deletion) — EXECUTING
-Plan: 4 of 18
+Plan: 5 of 18
 Status: Ready to execute
 Last activity: 2026-12-13 — Phase 92.1 execution started
 Progress: [███████████████████░] 334/344 plans ([████████░░] 81%)
@@ -806,6 +806,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 92.1 P01 | 70 min | 3 tasks | 17 files |
 | Phase 92.1 P02 | 90min | 3 tasks | 22 files |
 | Phase 92.1 P03 | 35min | 2 tasks | 13 files |
+| Phase 92.1 P04 | 90min | 3 tasks | 21 files |
 
 ## Accumulated Context
 
@@ -1922,6 +1923,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 92.1]: 92.1-02: the shell's generated decode is not deny_unknown_fields; an extra member in a strict GOG object is refused by the crate after install, not before
 - [Phase 92.1]: 92.1-03: GOG shims take the channel's whole zod tuple as args (positional tuples), schedule rows list per-shim callers, deletedBy follows the last caller (93 DM hand-offs, 98 settings/cache/refresh fan-out, 92.2 cross-runner)
 - [Phase 92.1]: 92.1-03: PENDING_CALLERS is per (caller, rows?) and each entry names its 92.1 plan; a non-pending listed caller must call the export (an import is not a call); 92.1-17 empties it
+- [Phase 92.1]: 92.1-04: the gog native slice answers its five channels over GogCtx; getGogDiscounts reads the Rust credentials only for a filter flag and hands the token in memory to info_gog_discounts; the info_gog_discounts rustInvoke arm has no caller now (owed)
 
 ### Pending Todos
 
@@ -2378,8 +2380,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-13T04:47:52.828Z
-Stopped at: Completed 92.1-03-PLAN.md
+Last session: 2026-12-13T06:25:38.422Z
+Stopped at: Completed 92.1-04-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
