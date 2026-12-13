@@ -9,6 +9,7 @@ files:
 severity: medium
 platform: any
 ready: code
+closed: "2026-12-13, fixed by 6f1f24dfc5 (fix(92.1-05)); delta gog-import-without-install-info-answers-an-error"
 ---
 
 ## Problem
