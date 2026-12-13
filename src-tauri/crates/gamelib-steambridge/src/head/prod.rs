@@ -885,4 +885,192 @@ mod tests {
         let probe = ProdConnectivity::new(|| None);
         assert_eq!(probe.lookup("localhost").await, Ok(()));
     }
+
+    // -----------------------------------------------------------------------------------------
+    // The engine ports (97-09)
+    // -----------------------------------------------------------------------------------------
+
+    /// A store with no record for any app.
+    struct NoStore;
+
+    impl BridgeStore for NoStore {
+        fn bridge_record(&self, _app_id: &str) -> Option<Value> {
+            None
+        }
+        fn replace_bridge_record(&self, _a: &str, _r: Option<Value>) -> Result<bool, String> {
+            Err("read-only".to_string())
+        }
+    }
+
+    /// An engine context over a real directory, which its `GamesConfig` and bottles live in.
+    fn engine_in(root: &std::path::Path) -> Arc<EngineCtx> {
+        Arc::new(EngineCtx::new(
+            Arc::new(StoreHost::new()),
+            Arc::new(SystemClock),
+            Platform::Mac,
+            EnginePaths {
+                tools_path: root.join("tools"),
+                user_data: root.join("app"),
+                app_folder: root.join("app"),
+                user_home: root.join("home"),
+                temp: root.join("tmp"),
+            },
+            Shutdown::new(),
+        ))
+    }
+
+    fn ports_over(ctx: &Arc<EngineCtx>) -> ProdEnginePorts {
+        let ctx = Arc::clone(ctx);
+        ProdEnginePorts::new(move || Some(Arc::clone(&ctx)), Arc::new(NoStore))
+    }
+
+    #[tokio::test]
+    async fn an_engine_context_that_is_not_installed_answers_the_fixed_word() {
+        let ports = ProdEnginePorts::new(|| None, Arc::new(NoStore));
+        assert_eq!(
+            ports.decide_launch(json!({})).await,
+            Err(NOT_READY.to_string())
+        );
+        assert_eq!(
+            ports.prepare_bottle(json!({})).await,
+            Err(NOT_READY.to_string())
+        );
+        assert_eq!(
+            ports.record_decision(json!({})).await,
+            Err(NOT_READY.to_string())
+        );
+        assert_eq!(
+            ports.clear_selection("206060").await,
+            Err(NOT_READY.to_string())
+        );
+        assert_eq!(
+            ports.is_crossover_missing(Vec::new()).await,
+            Err(NOT_READY.to_string())
+        );
+        assert!(matches!(
+            ports.ensure_pinned_engine("p", "206060").await,
+            EnsureOutcome::Failed {
+                close_status: true,
+                ..
+            }
+        ));
+        assert_eq!(ports.stored_override("206060"), Value::Null);
+        let pins = ports.pin_facts("GameLibSteamBridge-206060");
+        assert!(pins.marker_kind.is_none() && !pins.current_pin_installed);
+        assert!(!ports.path_exists("/nonexistent-gamelib-head-prod-test"));
+        let settings = ProdSettingsSource::new(|| None);
+        assert_eq!(settings.global_settings(), json!({}));
+        assert!(settings.crossover_wine("x").is_none());
+        assert!(settings.engine_selection("206060").is_none());
+    }
+
+    #[tokio::test]
+    async fn a_phase_is_never_asked_for_an_app_id_that_is_not_a_steam_app_id() {
+        let ports = ProdEnginePorts::new(|| None, Arc::new(NoStore));
+        for bad in ["", "abc", "12345678901", "../1"] {
+            assert_eq!(ports.monitor_phase(bad).await, None, "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn the_stored_override_is_the_generic_key_then_the_older_steam_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let games = dir.path().join("app/GamesConfig");
+        std::fs::create_dir_all(&games).unwrap();
+        let write = |app: &str, body: &str| {
+            std::fs::write(games.join(format!("{app}.json")), body).unwrap()
+        };
+        write(
+            "1",
+            r#"{"1":{"engineOverride":"crossover","steamEngineOverride":"automatic"}}"#,
+        );
+        write("2", r#"{"2":{"steamEngineOverride":"pinned:x"}}"#);
+        write(
+            "3",
+            r#"{"3":{"engineOverride":7,"steamEngineOverride":"crossover"}}"#,
+        );
+        write("4", r#"{"4":{"steamOverlayOverride":"off"}}"#);
+        let ctx = engine_in(dir.path());
+        let ports = ports_over(&ctx);
+        assert_eq!(ports.stored_override("1"), json!("crossover"));
+        // Unvalidated: the decision parses the closed grammar.
+        assert_eq!(ports.stored_override("2"), json!("pinned:x"));
+        // A generic key that is not text is not an override, so the older key answers.
+        assert_eq!(ports.stored_override("3"), json!("crossover"));
+        assert_eq!(ports.stored_override("4"), Value::Null);
+        assert_eq!(ports.stored_override("5"), Value::Null);
+    }
+
+    #[tokio::test]
+    async fn a_registered_selection_is_read_back_by_the_settings_source_and_cleared_by_the_op() {
+        let dir = tempfile::tempdir().unwrap();
+        let wine = dir.path().join("e/wine");
+        let server = dir.path().join("e/wineserver");
+        std::fs::create_dir_all(wine.parent().unwrap()).unwrap();
+        std::fs::write(&wine, b"w").unwrap();
+        std::fs::write(&server, b"s").unwrap();
+        let ctx = engine_in(dir.path());
+        let ports = ports_over(&ctx);
+        let source = {
+            let ctx = Arc::clone(&ctx);
+            ProdSettingsSource::new(move || Some(Arc::clone(&ctx)))
+        };
+        let selection: EngineSelection = serde_json::from_value(json!({
+            "kind": "pinned", "pinId": "p", "reason": "cx-missing",
+            "wineBin": wine, "wineserverBin": server, "label": "Engine", "version": "1", "dxvk": null,
+        }))
+        .unwrap();
+        assert!(source.engine_selection("206060").is_none());
+        ports.register_selection("206060", &selection);
+        assert_eq!(
+            source.engine_selection("206060").map(|e| e.label),
+            Some("Engine".to_string())
+        );
+        // The fallback settings are the engine's own builder, on the bottle's own directory.
+        let fallback = source.fallback_settings(
+            "GameLibSteamBridge-206060",
+            &source.engine_selection("206060").unwrap(),
+            &json!({ "enviromentOptions": [] }),
+        );
+        assert_eq!(
+            fallback["wineCrossoverBottle"],
+            json!("GameLibSteamBridge-206060")
+        );
+        assert!(fallback["winePrefix"]
+            .as_str()
+            .unwrap()
+            .ends_with("Bottles/GameLibSteamBridge-206060"));
+        assert_eq!(ports.clear_selection("206060").await, Ok(()));
+        assert!(source.engine_selection("206060").is_none());
+    }
+
+    #[test]
+    fn a_selection_whose_binaries_are_not_on_disk_is_not_registered() {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = engine_in(dir.path());
+        let ports = ports_over(&ctx);
+        let selection: EngineSelection = serde_json::from_value(json!({
+            "kind": "pinned", "pinId": "p", "reason": "cx-missing",
+            "wineBin": dir.path().join("none/wine"), "wineserverBin": dir.path().join("none/ws"),
+            "label": "Engine", "version": "1", "dxvk": null,
+        }))
+        .unwrap();
+        ports.register_selection("206060", &selection);
+        assert!(ctx.registry.get_engine_selection("206060").is_none());
+    }
+
+    #[test]
+    fn the_install_bottle_and_the_override_eligibility_are_read_from_the_profile() {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = engine_in(dir.path());
+        let ports = ports_over(&ctx);
+        // No bottle on disk: nothing is installed in the title's own bottle.
+        let none = ports.state_facts("206060");
+        assert_eq!(none["bottle"], Value::Null);
+        assert_eq!(none["wineToolsEligible"], json!(false));
+        assert_eq!(
+            none["perGameBottleName"],
+            json!("GameLibSteamBridge-206060")
+        );
+    }
 }

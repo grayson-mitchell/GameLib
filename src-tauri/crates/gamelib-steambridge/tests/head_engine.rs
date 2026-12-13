@@ -27,6 +27,8 @@
 
 mod common;
 mod head_ports;
+#[path = "head_engine/scenarios.rs"]
+mod scenarios;
 
 use common::{load_family, report, Case, FakeHome, Scripted, Step};
 use gamelib_i18n::Catalog;
@@ -284,4 +286,56 @@ fn the_tracer_chooses_the_built_in_engine_in_rust_from_the_decision_to_the_toast
 #[test]
 fn the_family_holds_the_engine_cases_the_floor_names() {
     assert!(engine_cases().len() >= ENGINE_FLOOR);
+}
+
+/// Every engine case of the family replays its engine segment: the offline refusal before any decision call, an
+/// override that is unavailable, a rejected selection, each prepare refusal (shared bottle, busy bottle, marker newer,
+/// CrossOver restore and any other reason), the built-in engine's DXVK failure that continues, and a record the engine
+/// rejected that still launches.
+#[test]
+fn every_builtin_engine_case_replays_through_the_rust_head() {
+    let cases = engine_cases();
+    let mut failures = Vec::new();
+    for case in &cases {
+        let replayed = replay(case);
+        if !replayed.problems.is_empty() {
+            failures.push(format!(
+                "{}:\n  {}",
+                case.id,
+                replayed.problems.join("\n  ")
+            ));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    // The test carries its own floor, and the count is the family's: a case the recorder added is replayed, not skipped.
+    assert!(
+        cases.len() >= ENGINE_FLOOR,
+        "{} engine cases, floor {ENGINE_FLOOR}",
+        cases.len()
+    );
+    let (all, _) = load_family(FAMILY).expect("load the launch_head family");
+    let tagged = all.iter().filter(|c| c.tag() == ENGINE_TAG).count();
+    assert_eq!(cases.len(), tagged);
+    report("launch_head engine", cases.len(), ENGINE_FLOOR);
+}
+
+/// A refusal answers `Refused` and every ready case answers `Ready`: the answer is read from the recording.
+#[test]
+fn a_refused_engine_choice_is_refused_and_a_ready_one_is_ready() {
+    for case in engine_cases() {
+        let replayed = replay(&case);
+        let want_ready = case.steps()[0].result()["answer"].as_bool() == Some(true);
+        assert_eq!(
+            matches!(replayed.choice, EngineChoice::Ready(_)),
+            want_ready,
+            "{}: {:?}",
+            case.id,
+            replayed.choice
+        );
+        assert!(
+            !matches!(replayed.choice, EngineChoice::Failed(_)),
+            "{}: a recorded case never throws",
+            case.id
+        );
+    }
 }
