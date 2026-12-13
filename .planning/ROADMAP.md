@@ -2544,7 +2544,7 @@ Plans:
   2. DRM setup (Valve client fetch within the DRM boundary, `lsteamclient` component, stage, restore, registry, DRM env, anchor and trace) runs in Rust and writes the same `[bridge-drm]` and `bridge drm [<appid>]:` lines, and the census reads them through a Rust `drm_evidence` op
   3. A dedicated `steambridge_drm_prefetch` op replaces `runBridgeDrmPrefetch` for the 98 install and maintenance drivers (D-15)
 
-**Plans:** 4/12 plans executed
+**Plans:** 5/12 plans executed
 
 Plans:
 *(strict sequence: each plan adds a golden family to `gate_tags.rs` `FAMILIES` or edits the shared `drm/`/`clone/` module roots and `drmRig.ts`, so no two plans share a wave)*
@@ -2552,7 +2552,7 @@ Plans:
 - [x] 97.1-02-PLAN.md — The DRM trace grammar, writer and relog in Rust; the `drm_evidence` CLI op over paths; the census re-pointed
 - [x] 97.1-03-PLAN.md — Pure DRM vectors (env, anchor, registry argvs, layout, `C:\` path) and the component catalogue as one JSON
 - [x] 97.1-04-PLAN.md — Clone core read side: detect, verify (the operator's real clones), entitlements, the policy table (D-07, D-08)
-- [ ] 97.1-05-PLAN.md — Clone core write side: one `ensure_runner` for both policies, fallback, prune, single-flight, quit mid-clone
+- [x] 97.1-05-PLAN.md — Clone core write side: one `ensure_runner` for both policies, fallback, prune, single-flight, quit mid-clone
 - [ ] 97.1-06-PLAN.md — The Valve client within the DRM boundary: three hosts, bounded streamer, in-process zip listing (D-09)
 - [ ] 97.1-07-PLAN.md — The `lsteamclient` component: catalogue-pinned, strict tar, re-hash every use, fail closed (D-09)
 - [ ] 97.1-08-PLAN.md — Bottle stage, restore (backup or depot), registry, stage wine log

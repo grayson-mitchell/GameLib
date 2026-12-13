@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "97.1"
 current_phase_name: Steam bridge clone core and DRM mode in Rust
 status: executing
-stopped_at: Completed 97.1-04-PLAN.md
-last_updated: "2026-12-13T13:17:57.465Z"
+stopped_at: Completed 97.1-05-PLAN.md
+last_updated: "2026-12-13T13:58:38.362Z"
 last_activity: 2026-12-13
 last_activity_desc: Phase 97.1 execution started
-state_head: 6753a300bdfe604eecdadba1340694f669a4194b
+state_head: d6531d8b8c89db76e281c8b718f4a6253b19fb5a
 progress:
   total_phases: 41
   completed_phases: 30
   total_plans: 785
-  completed_plans: 742
+  completed_plans: 743
   percent: 73
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 97.1 (Steam bridge clone core and DRM mode in Rust) — EXECUTING
-Plan: 5 of 12
+Plan: 6 of 12
 Status: Ready to execute
 Last activity: 2026-12-13 — Phase 97.1 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 73%)
@@ -993,6 +993,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 97.1 P02 | 220min | 3 tasks | 123 files |
 | Phase 97.1 P03 | 27 min | 3 tasks | 14 files |
 | Phase 97.1 P04 | 47min | 3 tasks | 19 files |
+| Phase 97.1 P05 | 45min | 3 tasks | 68 files |
 
 ## Accumulated Context
 
@@ -2379,6 +2380,9 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 97.1]: 97.1-04: clone::Policy states the DRM and overlay difference once (D-07, one method per row plus a module-doc table); detect, verify and sign branch on its methods; unknown CrossOver builds fail closed for DRM (D-08)
 - [Phase 97.1]: 97.1-04: verify_runner takes a VerifyExpect (Drm or Overlay) and reads the TS-written marker by member, so the operator's existing clones verify as source cache (both verified live under GAMELIB_REQUIRE_REAL_CROSSOVER=1); where the TS passed Node's path-carrying error text through, the Rust answers a fixed word and the case is a named delta (T-28-04)
 - [Phase 97.1]: 97.1-04: ProdRunTool holds an Arc<EngineCtx> over gamelib_engine run_tool; ALLOWED_TOOLS stays the five tools, clone/ spawns nothing of its own, and a test refuses pgrep, sh, rm and env through the production port
+- [Phase 97.1]: 97.1-05: the clone's cancel ids stay drm-runner-clone:<build> and overlay-runner-clone:<build> at the RunToolPort seam; ProdRunTool maps only ':' and '.' to '_' (engine_cancel_id) because the engine's cancel registry accepts [A-Za-z0-9_-] only and refused the ids as written — the plan's ids would have made every real cp answer 'invalid cancel id'; an otherwise invalid id is still refused
+- [Phase 97.1]: 97.1-05: a cancelled clone leaves its partial directory and answers Cancelled within CANCEL_GRACE (500 ms); no clone starts once the quit token fired; the next ensure_runner prunes the partial; the caller holds the shutdown registrant, ensure_runner holds none — a 1 GB removal does not fit the 5 s exit budget; the exit's child grace kills what is left
+- [Phase 97.1]: 97.1-05: RunnerFlights owns the boot's Signer and the single-flight map; one RunnerFlights is shared by every CloneCtx of a boot — the TypeScript's per-boot flights state held both; plist sequence numbers stay unique across concurrent builds
 
 ### Pending Todos
 
@@ -2839,8 +2843,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-13T13:17:38.147Z
-Stopped at: Completed 97.1-04-PLAN.md
+Last session: 2026-12-13T13:58:18.020Z
+Stopped at: Completed 97.1-05-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
