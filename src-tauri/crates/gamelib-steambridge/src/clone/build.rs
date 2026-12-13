@@ -28,6 +28,10 @@
 //! 1 GB removal does not fit the exit budget, and the next [`ensure_runner`] prunes it. Nothing is ever renamed into place
 //! once the token fired.
 //!
+//! **Registrant.** The build holds none: the caller that runs the whole step (the DRM setup, the overlay prepare) holds a
+//! `gamelib_core::shutdown::global()` registrant for as long as the step is in flight and passes `global().token()` as
+//! [`CloneCtx::token`], so exit waits for the step to answer and the answer comes within the exit budget.
+//!
 //! **Causes.** A cause is a fixed word or a fixed shape, never a path (T-28-04); where the TypeScript passed Node's
 //! `ENOENT: ... '<path>'` text through, the Rust says what could not be read.
 
@@ -779,6 +783,10 @@ async fn build_runner(
     runner_dir: &str,
 ) -> Result<Built, Fail> {
     let build = input.crossover.crossover_build.as_str();
+    if ctx.token.is_cancelled() {
+        // A quit that has begun starts no clone: nothing is made on disk for it.
+        return Err(Fail::Cancelled);
+    }
     if make_private_dir(root).is_err() {
         return clone_fail("cannot make the runners root");
     }

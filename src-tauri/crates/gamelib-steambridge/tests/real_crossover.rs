@@ -25,6 +25,14 @@
 //! profile in (a `tempfile` directory). The clones and the markers are never opened for writing: if verify refuses a real
 //! marker the Rust verifier is wrong (the TypeScript accepted it), and the verifier is what gets fixed, never the marker.
 //!
+//! **The build arm (97.1-05, `clone_real_build_*`).** Also a named, real-profile, opt-in arm: under
+//! `GAMELIB_REQUIRE_REAL_CROSSOVER=1` a fresh DRM runner and a fresh overlay runner are built from this Mac's installed
+//! CrossOver into a temporary app folder (a `tempfile` directory: the operator's own app folder is never written), each is
+//! then verified ready by a second `ensure_runner` that answers `source: cache`, and the installed CrossOver's ntdll and
+//! loaders are hashed before and after to prove they were only read (T-97.1-14). Each build is an APFS clone of about 1 GB
+//! plus a real `codesign` of two loaders; the temporary app folder is removed when the test ends. A machine that merely has
+//! CrossOver does not pay for that clone: without the variable these two tests skip with one line.
+//!
 //! The detour payload is `build/steamclient-layer/steamclient-layer-cx<build>/detour-cx<build>.bin` under the repo root.
 //! `/build` is gitignored, so a fresh worktree links `build/steamclient-layer` to the main checkout's copy.
 
@@ -36,18 +44,24 @@ use gamelib_core::clock::SystemClock;
 use gamelib_core::shutdown::global;
 use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform};
 use gamelib_proc::spec::SpecProcRunner;
+use gamelib_steambridge::clone::build::{
+    ensure_runner, runner_input, system_clock_ms, CloneOutcome,
+};
 use gamelib_steambridge::clone::detect::{
     detect_crossover, resolve_crossover_root, CrossoverAllowed, DetectInput,
 };
+use gamelib_steambridge::clone::flights::RunnerFlights;
+use gamelib_steambridge::clone::fs::sha256_file;
 use gamelib_steambridge::clone::ntdll_patch::{apply_ntdll_patch, sha256_hex, NtdllPatchResult};
 use gamelib_steambridge::clone::patch_table::{find_ntdll_patch_row, NtdllPatchRow};
 use gamelib_steambridge::clone::ports::ProdRunTool;
 use gamelib_steambridge::clone::verify::{
     verify_runner, DrmExpect, OverlayExpect, RunnerReady, RunnerSource, VerifyExpect,
 };
-use gamelib_steambridge::clone::{Policy, RUNNER_TIMEOUTS};
+use gamelib_steambridge::clone::{CloneCtx, Policy, LOADER_REL, RUNNER_TIMEOUTS, WINELOADER_REL};
 use gamelib_steambridge::drm::paths::{build_drm_paths, steamclient_layer_component_id};
 use gamelib_store::host::StoreHost;
+use tokio_util::sync::CancellationToken;
 
 /// The environment variable that turns a missing real-CrossOver input into a failure.
 const REQUIRE_VAR: &str = "GAMELIB_REQUIRE_REAL_CROSSOVER";
@@ -268,7 +282,22 @@ impl RealPorts {
             clone_input_missing("app folder");
             return None;
         };
-        let scratch = tempfile::tempdir().expect("a scratch folder for the tool runner");
+        Some(RealPorts::over(app_folder, None))
+    }
+
+    /// The ports over a temporary app folder: where a build writes. The operator's own app folder is never written.
+    fn open_temp_app() -> RealPorts {
+        let scratch = tempfile::tempdir().expect("a scratch folder for the build");
+        let app_folder = scratch.path().join("app");
+        fs::create_dir_all(&app_folder).expect("the temporary app folder");
+        RealPorts::over(app_folder, Some(scratch))
+    }
+
+    /// The ports over `app_folder`, with the scratch directory the tool runner keeps its isolated profile in (the one given,
+    /// or a new one).
+    fn over(app_folder: PathBuf, scratch: Option<tempfile::TempDir>) -> RealPorts {
+        let scratch = scratch
+            .unwrap_or_else(|| tempfile::tempdir().expect("a scratch folder for the tool runner"));
         let ctx = Arc::new(
             EngineCtx::new(
                 Arc::new(StoreHost::new()),
@@ -292,13 +321,13 @@ impl RealPorts {
             .enable_all()
             .build()
             .expect("a runtime");
-        Some(RealPorts {
+        RealPorts {
             tools: ProdRunTool::new(Arc::clone(&ctx)),
             ctx,
             rt,
             app_folder,
             _scratch: scratch,
-        })
+        }
     }
 
     /// The installed CrossOver as `policy` allows it, or `None` after a skip when none is installed.
@@ -418,4 +447,138 @@ fn clone_real_overlay_runner_verifies_as_cache() {
 fn clone_real_tool_timeouts_are_the_typescripts() {
     assert_eq!(RUNNER_TIMEOUTS.codesign, 60_000);
     assert_eq!(RUNNER_TIMEOUTS.plutil, 15_000);
+}
+
+// ---------------------------------------------------------------------------------------------
+// The build arm (97.1-05): a fresh runner from this Mac's CrossOver, into a temporary app folder
+// ---------------------------------------------------------------------------------------------
+
+/// The directory of the shipped DRM component under the repo root (`lsteamclient.dll`, `.so` and the detour payload).
+fn component_dir() -> PathBuf {
+    detour_payload_path()
+        .parent()
+        .expect("the component directory")
+        .to_path_buf()
+}
+
+/// The `sha256` of each file of the installed CrossOver a build must leave alone.
+fn installed_hashes(crossover: &CrossoverAllowed, policy: Policy) -> Vec<(String, String)> {
+    let mut rels = vec![LOADER_REL, WINELOADER_REL];
+    if policy == Policy::Drm {
+        rels.push(NTDLL_REL);
+    }
+    rels.into_iter()
+        .map(|rel| {
+            let path = Path::new(&crossover.cx_root).join(rel);
+            (
+                rel.to_string(),
+                sha256_file(&path).expect("hash an installed file"),
+            )
+        })
+        .collect()
+}
+
+/// Builds a runner for `policy` into a temporary app folder, verifies it ready, and checks the installed CrossOver is as it
+/// was. Only runs under `GAMELIB_REQUIRE_REAL_CROSSOVER=1`.
+fn real_build(policy: Policy) {
+    if !require_real_crossover() {
+        eprintln!(
+            "skipped: the real build arm runs only under {REQUIRE_VAR}=1 (a 1 GB clone and a real codesign)"
+        );
+        return;
+    }
+    let real = RealPorts::open_temp_app();
+    let Some(crossover) = real.detect(policy) else {
+        return;
+    };
+    let component = (policy == Policy::Drm).then(component_dir);
+    if let Some(dir) = &component {
+        for name in [
+            "lsteamclient.dll".to_string(),
+            "lsteamclient.so".to_string(),
+            format!("detour-cx{BUILD}.bin"),
+        ] {
+            if !dir.join(&name).is_file() {
+                clone_input_missing("shipped DRM component");
+                return;
+            }
+        }
+    }
+    let before = installed_hashes(&crossover, policy);
+    let runner = runner_input(policy, &real.app_folder, crossover.clone(), component)
+        .unwrap_or_else(|refused| panic!("no runners root: {refused:?}"));
+    let runners_root = runner.runners_root.clone();
+
+    let flights = RunnerFlights::new();
+    let token = CancellationToken::new();
+    let ctx = CloneCtx::new(&real.tools, &flights, &token, &system_clock_ms);
+
+    let began = std::time::Instant::now();
+    let built = real.rt.block_on(ensure_runner(&ctx, policy, &runner));
+    let build_time = began.elapsed();
+    let CloneOutcome::Ready(ready) = built else {
+        panic!("the real {policy:?} build did not finish: {built:?}");
+    };
+    assert_eq!(ready.source, RunnerSource::Clone, "a fresh runner is built");
+    assert!(
+        Path::new(&ready.runner_dir).starts_with(&runners_root),
+        "the clone is under the runners root"
+    );
+    assert!(
+        !Path::new(&ready.runner_dir).starts_with(&crossover.app_path),
+        "nothing is written inside the .app"
+    );
+
+    // The runner verifies ready: the second call finds it and verifies it, with no clone.
+    let began = std::time::Instant::now();
+    let again = real.rt.block_on(ensure_runner(&ctx, policy, &runner));
+    let verify_time = began.elapsed();
+    let CloneOutcome::Ready(cached) = again else {
+        panic!("the built {policy:?} runner did not verify: {again:?}");
+    };
+    assert_eq!(cached.source, RunnerSource::Cache);
+    assert_eq!(cached.runner_dir, ready.runner_dir);
+
+    if policy == Policy::Drm {
+        let row = crossover
+            .ntdll
+            .as_ref()
+            .expect("the DRM policy read the ntdll")
+            .row;
+        let patched = Path::new(&ready.cx_root).join(NTDLL_REL);
+        assert_eq!(
+            sha256_file(&patched).expect("hash the patched ntdll"),
+            row.patched_sha256,
+            "the clone's ntdll is the pinned patched one"
+        );
+        assert!(
+            Path::new(&format!("{}.gamelib-orig", patched.to_string_lossy())).is_file(),
+            "the clean ntdll is kept beside it"
+        );
+    }
+
+    // The installed CrossOver was only read.
+    assert_eq!(
+        installed_hashes(&crossover, policy),
+        before,
+        "the installed CrossOver changed"
+    );
+    eprintln!(
+        "clone_real_build_{}: built in {build_time:?} ({}), verified ready in {verify_time:?}",
+        match policy {
+            Policy::Drm => "drm",
+            Policy::Overlay => "overlay",
+        },
+        ready.clone_method.as_deref().unwrap_or("?")
+    );
+}
+
+#[test]
+fn clone_real_build_drm() {
+    real_build(Policy::Drm);
+}
+
+#[test]
+fn clone_real_build_overlay() {
+    real_build(Policy::Overlay);
 }
