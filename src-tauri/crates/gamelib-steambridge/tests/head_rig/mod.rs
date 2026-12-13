@@ -49,6 +49,7 @@ pub struct Rig {
     pub scripted: Arc<Scripted>,
     pub ops: Arc<ReplayHeadOps>,
     pub notices: Arc<ReplayNoticePorts>,
+    pub known: Arc<ReplayKnownFixPorts>,
     pub ctx: Arc<HeadCtx>,
     pub app_id: String,
     pub step: Step,
@@ -156,8 +157,35 @@ pub fn without_steam_args(step: &Step) -> Option<Vec<String>> {
     Some(args)
 }
 
+/// What a DRM seam is built over (97.1-10): the pieces of one case's rig that the head itself holds.
+pub struct SeamInputs<'a> {
+    pub home: &'a FakeHome,
+    pub scripted: &'a Arc<Scripted>,
+    pub step: &'a Step,
+    pub notices: &'a Arc<ReplayNoticePorts>,
+    pub runners: &'a Arc<RunnerRegistry>,
+    pub engine: &'a Arc<ReplayEngine>,
+    pub settings: &'a Arc<ReplaySettings>,
+    pub app_folder: &'a Path,
+}
+
 /// Assembles `case`'s head over `shutdown`: the context's `bridge.shutdown` is the one the caller passes.
 pub fn rig(case: &Case, shutdown: Shutdown) -> Rig {
+    rig_with(case, shutdown, |inputs| {
+        Arc::new(ReplayDrmSeam::new(
+            inputs.scripted.clone(),
+            inputs.step.emits(),
+            inputs.step.notifies(),
+        ))
+    })
+}
+
+/// [`rig`] with the DRM seam the caller builds over the case's own pieces.
+pub fn rig_with(
+    case: &Case,
+    shutdown: Shutdown,
+    make_drm: impl FnOnce(&SeamInputs<'_>) -> Arc<dyn DrmSeam>,
+) -> Rig {
     let home = FakeHome::for_case(case);
     let scripted = Scripted::new(case, &home);
     let step = case.steps().remove(0);
@@ -186,11 +214,6 @@ pub fn rig(case: &Case, shutdown: Shutdown) -> Rig {
         home.path().to_path_buf(),
         app_folder.clone(),
     ));
-    let drm = Arc::new(ReplayDrmSeam::new(
-        scripted.clone(),
-        step.emits(),
-        step.notifies(),
-    ));
     let notices = Arc::new(
         ReplayNoticePorts::new(scripted.clone(), Catalog::default(), TITLE.to_string())
             .echoing_keys()
@@ -201,15 +224,26 @@ pub fn rig(case: &Case, shutdown: Shutdown) -> Rig {
     let log = ReplayLog::new();
     let offline = step.input()["offline"].as_bool().unwrap_or(false);
     let ops_dyn: Arc<dyn HeadOps> = ops.clone();
-    let drm_dyn: Arc<dyn DrmSeam> = drm;
+    let engine_ports = Arc::new(ReplayEngine::new(scripted.clone(), engine.clone()));
+    let settings = Arc::new(ReplaySettings::new(engine, global, crossover));
+    let drm_dyn: Arc<dyn DrmSeam> = make_drm(&SeamInputs {
+        home: &home,
+        scripted: &scripted,
+        step: &step,
+        notices: &notices,
+        runners: &runners,
+        engine: &engine_ports,
+        settings: &settings,
+        app_folder: &app_folder,
+    });
     let overlay: Arc<dyn OverlaySeam> = Arc::new(ReplayOverlaySeam::new(scripted.clone()));
     let ctx = Arc::new(HeadCtx {
         ops: ops_dyn,
-        engine: Arc::new(ReplayEngine::new(scripted.clone(), engine.clone())),
-        settings: Arc::new(ReplaySettings::new(engine, global, crossover)),
+        engine: engine_ports,
+        settings,
         notices: notices.clone(),
         connectivity: Arc::new(ReplayConnectivity { offline }),
-        known_fix_ports: known,
+        known_fix_ports: known.clone(),
         known_fix: known_fix_ctx(&home, &log),
         bridge,
         runners,
@@ -223,6 +257,7 @@ pub fn rig(case: &Case, shutdown: Shutdown) -> Rig {
         scripted,
         ops,
         notices,
+        known,
         ctx,
         app_id,
         step,

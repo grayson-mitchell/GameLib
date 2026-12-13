@@ -481,7 +481,11 @@ impl DrmSteps for ScriptedSteps {
         if let Some(why) = self.script.get("settings").and_then(throws_of) {
             return Err(leak(why));
         }
-        let value = bottle_settings_of(&runner.runner_dir);
+        // A launch replay (97.1-10) scripts the settings in full (`bottleSettings`): the head reads the bottle's name off them.
+        let value = match self.script.get("bottleSettings") {
+            Some(full) if full.is_object() => full.clone(),
+            _ => bottle_settings_of(&runner.runner_dir),
+        };
         Ok(DrmBottleSettings {
             entry: registry_entry(&runner.runner_dir),
             value,

@@ -423,14 +423,64 @@ pub struct DrmSetupArgs {
     pub ceg_markers: Vec<String>,
     /// The exe that carries `.bind`.
     pub drm_exe: PathBuf,
+    /// The Play's own connectivity reading (G25), which the seam's offline pre-check reads (`drmOfflinePrecheck`).
+    pub offline: bool,
 }
 
-/// The DRM arm (97.1). The head decides the arm (the mode verdict, the install root) and stops here: everything after it
-/// (the offline pre-check, the CrossOver-only preflight, the bottle switch, the clone runner, the other-session guard, the
-/// DRM environment and the wine launch) belongs to the implementation, which also sends every notice and the terminal
-/// `done` status of a launch that does not start. Answers whether the game was launched.
+/// What a DRM launch needs once the seam has made it ready: everything the fire step builds the launch op's input from
+/// that only the setup knows (`DrmLaunchReady` and `launchDrmModeGame`'s own results).
+///
+/// It derives no `Debug` (T-28-04): it holds paths.
+#[derive(Clone)]
+pub struct DrmReady {
+    /// The settings the launch must run under: the registered clone runner's, never settings computed before the setup.
+    pub settings: GameSettingsView,
+    /// The `[bridge-drm]` anchor line the head logs before the op (`formatBridgeDrmAnchor`).
+    pub anchor_line: String,
+    /// The trace file the patched `lsteamclient` writes (`GAMELIB_DRM_TRACE_FILE`). Not on the op's wire: 97.2's session
+    /// reactions relog it.
+    pub trace_file: PathBuf,
+    /// The launch id the trace file's name carries: the wine log is built from the same stamp (Pitfall 3).
+    pub launch_id: u64,
+    /// The helper's `C:\` path (`DRM_HELPER_WIN`), the first thing the wine command runs after the wrapper arguments.
+    pub helper_win_path: String,
+    /// The game's `C:\` path (`drmBottleWinPath`), handed to the helper.
+    pub game_win_path: String,
+    /// Mac Steam's `Contents/MacOS` directory (`STEAM_COMPAT_CLIENT_INSTALL_PATH`).
+    pub mac_steam_client_dir: PathBuf,
+    /// The launch form (`bin/wine+CX_BOTTLE`).
+    pub launch_form: String,
+    /// The bottle's `drive_c/Program Files (x86)/Steam` host directory.
+    pub steam_dir_host: PathBuf,
+    /// The runner clone's `lib/wine/x86_64-windows` directory.
+    pub windows_dll_dir: String,
+    /// The runner clone's `lib/wine/x86_64-unix` directory.
+    pub unix_dll_dir: String,
+    /// The `crossover=` value of the anchor (named in the launch line).
+    pub crossover: String,
+    /// The `client=` value of the anchor (named in the launch line).
+    pub client: String,
+}
+
+/// What the DRM seam answers.
+#[derive(Clone)]
+pub enum DrmPrepared {
+    /// The launch did not become ready. The seam has already sent every notice and the terminal `done` status, so the head
+    /// sends none.
+    NotStarted,
+    /// The launch is ready: the head's one fire step starts it.
+    Ready(Box<DrmReady>),
+}
+
+/// The DRM arm (97.1, two-phase: Open Question 1). The head decides the arm (the mode verdict, the install root) and hands
+/// the seam the rest of the preparation: the offline pre-check, the CrossOver-only preflight, the bottle switch, the clone
+/// runner and the bottle stage, the other-session guard, the trace file and the anchor. The seam owns everything up to a
+/// ready launch and sends every notice and the terminal `done` of a launch that does not become ready.
+///
+/// The launch itself is the head's: its fire step (the user's env, the known fixes, the DLL overrides, the install root, the
+/// wine log and the op's input) has one copy, and runs a [`DrmReady`] as the TCP arms run theirs.
 pub trait DrmSeam: Send + Sync {
-    fn launch(&self, args: DrmSetupArgs) -> BoxFuture<bool>;
+    fn prepare(&self, args: DrmSetupArgs) -> BoxFuture<DrmPrepared>;
 }
 
 /// The overlay the TCP arm applies to the launch (`OverlayLaunchPayload`).

@@ -121,6 +121,7 @@ export const GATE_TAGS = [
   'bottled-setup-reuse',
   'bottled-stop',
   'bridge-known-fix',
+  'drm-mode-launch',
   'none'
 ] as const
 export type GateTag = (typeof GATE_TAGS)[number]

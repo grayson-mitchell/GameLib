@@ -1,0 +1,321 @@
+/**
+ * The DRM-mode Play oracle (Phase 97.1-10): the `drm_launch` golden family the Rust head's DRM arm (`head::run` with the
+ * two-phase `DrmSeam`, `drm::launch`, `drm::preflight`) is held to (record before port, 95 D-03). It drives the real
+ * `launchBridgeGame` (the G26 gate, `launchBridgeGameBody`, `launchDrmModeGame` and `fireBridgeWineLaunch`'s DRM branch) over
+ * the 97-01 head rig, with the one scripted step of the DRM arm, `drmLaunchSetup` (97.1-09 holds the setup itself): it
+ * answers the ready value of a setup script, so the replay builds the same ready by running its own setup over that script.
+ *
+ * What a step records is the `launch_head` step's (`steamBridgeLaunchHead.oracle.test.ts`): every `rustInvoke`, in order, the
+ * lifted `launchInput` (the exact `steambridge_launch` payload the Rust head must build), the frames, toasts and window
+ * raises, the wine commands and the `drmSetups` the head handed the setup, and the logs. `seed.files` carries Mac Steam's
+ * `steamclient.dylib`, the title's bottle and its per-title overlay choice (`off`: the DRM overlay is 97.2's), so a Rust
+ * replay seeds its ports from the golden alone. `seed.config.setupScript` is the setup script of the case.
+ *
+ * The trace file's launch id is the pinned clock's, so the anchor, the trace file and the wine log are the same every run.
+ *
+ * `GAMELIB_WRITE_STEAMBRIDGE_GOLDEN=1` records from the TypeScript (write mode exists here, never from Rust); the default
+ * run recomputes and compares byte for byte.
+ */
+import { launchBridgeGame } from 'backend/storeManagers/steam/gameBridgeLaunchGate'
+import { engineSelectionView } from 'backend/enginewine/selectionView'
+import { logError, logInfo, logWarning } from 'backend/logger'
+import { checkConnectivityNow } from 'backend/connectivityNow'
+import {
+  assertManifest,
+  expectEmptyCasesToFail,
+  goldenCase,
+  recordStep,
+  seedFiles as seedProfileFiles,
+  steamBridgeGoldenMode,
+  syncManifest,
+  withSteamBridgeOracleProfile,
+  writeOrCompareGolden,
+  type GateTag,
+  type GoldenStep,
+  type SteamBridgeOracleProfile
+} from 'backend/testUtils/steamBridgeOracle/harness'
+import {
+  HEAD_APP,
+  headExePath,
+  scriptHeadScans,
+  seedHeadBottle,
+  seedOverlayOverride,
+  type HeadBottleOptions,
+  type HeadScript
+} from 'backend/testUtils/steamBridgeOracle/headRig'
+import {
+  createDrmLaunchRig,
+  drmReadyOf,
+  seedMacSteamDylib,
+  setupScriptWithDefaults,
+  type DrmLaunchScript
+} from 'backend/testUtils/steamBridgeOracle/drmRig'
+
+jest.mock('backend/logger', () => ({
+  logError: jest.fn(),
+  logInfo: jest.fn(),
+  logWarning: jest.fn(),
+  logDebug: jest.fn(),
+  LogPrefix: new Proxy({}, { get: (_target, key) => String(key) })
+}))
+
+jest.mock('backend/connectivityNow', () => ({
+  checkConnectivityNow: jest.fn()
+}))
+
+const FAMILY = 'drm_launch'
+const MODE = steamBridgeGoldenMode()
+
+/**
+ * The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The recorded count is the
+ * floor.
+ */
+const DRM_LAUNCH_FLOOR = 1
+
+const OTHER_SESSION_SWITCH = 'GAMELIB_STEAM_OTHER_SESSION_CHECK'
+
+/** What a case's scripted replies are built from. */
+interface CaseContext {
+  exePath: string
+  appId: string
+  home: string
+}
+
+interface DrmLaunchCase {
+  id: string
+  tag: GateTag
+  /** The head rig's script (connectivity, settings, wine answers). */
+  script?: HeadScript
+  /** The setup the `drmLaunchSetup` call answers. Default: a ready setup with every default spelled out. */
+  setup?: DrmLaunchScript
+  bottle?: HeadBottleOptions
+  /** Leave Mac Steam's `steamclient.dylib` out of the fake HOME. */
+  noDylib?: boolean
+  /** Rust channel replies, by name: a value, or a function of the request args (it may throw). Win over the defaults. */
+  rust?: (ctx: CaseContext) => Record<string, unknown>
+}
+
+const ID = (name: string): string => `drm_launch--${name}`
+
+/** An exe whose text carries a SteamStub `.bind` section and no CEG marker: the DRM-mode arm. */
+const BIND_EXE = 'MZ launch fixture exe .bind\n'
+
+const CROSSOVER_SELECTION = {
+  kind: 'crossover',
+  reason: 'cx-healthy',
+  crossoverBuild: '24.0.2',
+  binDir: '/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin'
+}
+
+/** The CrossOver pre-flight of a healthy install. */
+const HEALTHY_PREFLIGHT = {
+  kind: 'healthy',
+  binDir: CROSSOVER_SELECTION.binDir,
+  build: '24.0.2',
+  trialDaysRemaining: null
+}
+
+/** The op's answer for a game that started: a DRM launch has no helper of GameLib's, so the member is absent. */
+const LAUNCH_STARTED = { started: true, generation: 1 }
+
+const CASES: DrmLaunchCase[] = [
+  // ---- the tracer: one DRM-mode Play from the head's DRM arm to the launch op's payload ----
+  {
+    id: ID('grim-dawn-shape-plays'),
+    tag: 'drm-mode-launch',
+    bottle: { exe: BIND_EXE }
+  }
+]
+
+const CASE_IDS = CASES.map((c) => c.id)
+
+/** The replies every case starts from: a SteamStub title in a healthy CrossOver bottle, Steam running, no other session. */
+function scriptDefaults(p: SteamBridgeOracleProfile, ctx: CaseContext): void {
+  scriptHeadScans(p)
+  p.scriptRust('steambridge_bottle_settle', { cancelled: true })
+  p.scriptRust('steamlib_bridge_running', null)
+  p.scriptRust('steambridge_session_phase', { phase: null })
+  p.scriptRust('steambridge_resolve_launch_exe', { exe: ctx.exePath })
+  let rev = 0
+  p.scriptRust('steamlib_bridge_failed', (args: unknown) => {
+    rev += 1
+    return {
+      rev,
+      inFlight: false,
+      aborted: false,
+      bridgeFailed: (args as [{ op: string }])[0].op === 'mark'
+    }
+  })
+  p.scriptRust('knownfix_report_detected', 'disabled')
+  p.scriptRust('engine_selection_clear', null)
+  // The DRM arm's own preflight: the marker reconcile, the CrossOver-only pre-flight, the bottle's return to CrossOver.
+  p.scriptRust('engine_bottle_reconcile_marker', 'crossover')
+  p.scriptRust('engine_preflight_crossover', HEALTHY_PREFLIGHT)
+  p.scriptRust('engine_is_crossover_missing', false)
+  p.scriptRust('engine_bottle_prepare', { ok: true, changed: false })
+  p.scriptRust('steambridge_other_session', { kind: 'clear' })
+  p.scriptRust('steambridge_launch', LAUNCH_STARTED)
+}
+
+/** The `{ level, message }` list of the logger mock's calls since the last take, in call order across the three levels. */
+function captureLogs(): { take(): Array<{ level: string; message: string }> } {
+  const levels = [
+    ['info', logInfo as unknown as jest.Mock],
+    ['warn', logWarning as unknown as jest.Mock],
+    ['error', logError as unknown as jest.Mock]
+  ] as const
+  const seen = new Map<string, number>(
+    levels.map(([level, mock]) => [level, mock.mock.calls.length])
+  )
+  return {
+    take() {
+      const entries: Array<{ level: string; message: string; order: number }> =
+        []
+      for (const [level, mock] of levels) {
+        const from = seen.get(level) ?? 0
+        mock.mock.calls.slice(from).forEach((call, i) => {
+          entries.push({
+            level,
+            message: String(call[0]),
+            order: mock.mock.invocationCallOrder[from + i] ?? 0
+          })
+        })
+        seen.set(level, mock.mock.calls.length)
+      }
+      return entries
+        .sort((a, b) => a.order - b.order)
+        .map(({ level, message }) => ({ level, message }))
+    }
+  }
+}
+
+/** Lets the head's fire-and-forget tails (the running-set sync, a dialog's dynamic import) settle. */
+async function settleTails(): Promise<void> {
+  for (let round = 0; round < 8; round += 1) {
+    await new Promise<void>((resolve) => setImmediate(resolve))
+  }
+}
+
+/** The setup script every case without its own runs: every dep a success, the answers spelled out. */
+const DEFAULT_SETUP: DrmLaunchScript = { setup: setupScriptWithDefaults({}) }
+
+async function runCase(
+  p: SteamBridgeOracleProfile,
+  def: DrmLaunchCase
+): Promise<{
+  seed: Record<string, string>
+  config: Record<string, unknown>
+  steps: GoldenStep[]
+}> {
+  // The recording is platform-stable: pin the host platform and clear the shell overrides a developer may carry.
+  const platformDescriptor = Object.getOwnPropertyDescriptor(
+    process,
+    'platform'
+  ) as PropertyDescriptor
+  Object.defineProperty(process, 'platform', {
+    ...platformDescriptor,
+    value: 'darwin'
+  })
+  const savedSwitch = process.env[OTHER_SESSION_SWITCH]
+  delete process.env[OTHER_SESSION_SWITCH]
+  const savedRoot = process.env.GAMELIB_STEAM_ROOT_DEFAULT
+  delete process.env.GAMELIB_STEAM_ROOT_DEFAULT
+  const savedDebug = process.env.GAMELIB_DRM_WINEDEBUG
+  delete process.env.GAMELIB_DRM_WINEDEBUG
+
+  try {
+    const appId = def.script?.appId ?? HEAD_APP
+    const seeded = seedHeadBottle(p, appId, def.bottle)
+    const dylibSeed = def.noDylib ? {} : seedMacSteamDylib(p)
+    // The user's own `off` keeps the overlay (97.2's) out of every case.
+    const overlaySeed = seedOverlayOverride(p, appId, 'off')
+    const exePath = headExePath(p, appId)
+    const ctx: CaseContext = { exePath, appId, home: p.home }
+    seedProfileFiles(p, {})
+    scriptDefaults(p, ctx)
+    for (const [channel, reply] of Object.entries(def.rust?.(ctx) ?? {})) {
+      p.scriptRust(channel, reply)
+    }
+    const setup = def.setup ?? DEFAULT_SETUP
+    const ready = setup.answer ? null : drmReadyOf(appId, setup)
+    const logs = captureLogs()
+    const rig = createDrmLaunchRig(
+      p,
+      def.script ?? {},
+      checkConnectivityNow as unknown as jest.Mock,
+      appId,
+      setup
+    )
+
+    const answer = await launchBridgeGame(rig.handle)
+    await settleTails()
+    const step = recordStep(
+      p,
+      'play',
+      { appId, offline: def.script?.offline === true },
+      {}
+    )
+    const launched = step.rust.find(
+      (entry) => entry.channel === 'steambridge_launch'
+    )
+    step.result = {
+      answer,
+      launchInput: launched ? (launched.args[0] ?? null) : null,
+      wineCommands: rig.takeWineCommands(),
+      drmSetups: rig.takeDrmSetups(),
+      windowRaises: rig.takeWindowRaises(),
+      logs: logs.take()
+    }
+    return {
+      seed: { ...seeded.seed, ...dylibSeed, ...overlaySeed },
+      config: {
+        setupScript: setup.setup,
+        bottleSettings: ready?.bottleSettings ?? null,
+        answer: setup.answer ?? null
+      },
+      steps: [step]
+    }
+  } finally {
+    engineSelectionView.reset()
+    Object.defineProperty(process, 'platform', platformDescriptor)
+    if (savedSwitch === undefined) delete process.env[OTHER_SESSION_SWITCH]
+    else process.env[OTHER_SESSION_SWITCH] = savedSwitch
+    if (savedRoot === undefined) delete process.env.GAMELIB_STEAM_ROOT_DEFAULT
+    else process.env.GAMELIB_STEAM_ROOT_DEFAULT = savedRoot
+    if (savedDebug === undefined) delete process.env.GAMELIB_DRM_WINEDEBUG
+    else process.env.GAMELIB_DRM_WINEDEBUG = savedDebug
+  }
+}
+
+describe('steam bridge oracle: drm_launch', () => {
+  it.each(CASES.map((c) => [c.id, c] as const))('%s', async (_id, def) => {
+    await withSteamBridgeOracleProfile(async (p) => {
+      const { seed, config, steps } = await runCase(p, def)
+      const recorded = JSON.stringify(steps)
+      expect(recorded).not.toContain('/Users/')
+      // A head that reaches a channel the case did not script would be swallowed by a caller that logs and goes on.
+      expect(recorded).not.toContain('unscripted')
+      writeOrCompareGolden(
+        FAMILY,
+        def.id,
+        goldenCase(p, {
+          family: FAMILY,
+          case: def.id,
+          tag: def.tag,
+          seed: { files: seed, config },
+          steps
+        }),
+        MODE
+      )
+    })
+  })
+
+  it('keeps the manifest, the floor and the folder in step with the case list', () => {
+    syncManifest(FAMILY, CASE_IDS, DRM_LAUNCH_FLOOR, MODE)
+    assertManifest(FAMILY, CASE_IDS, DRM_LAUNCH_FLOOR, MODE)
+  })
+
+  it('fails the floor guard on an empty case list', () => {
+    expectEmptyCasesToFail(FAMILY, DRM_LAUNCH_FLOOR)
+  })
+})

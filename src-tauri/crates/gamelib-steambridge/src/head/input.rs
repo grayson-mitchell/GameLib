@@ -9,7 +9,7 @@
 //!
 //! It derives no formatting trait (T-28-04): [`LaunchParts`] holds paths, and so does the input it builds.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use gamelib_wine::wine_cmd::env::GameSettingsView;
 use serde_json::{json, Value};
@@ -59,6 +59,9 @@ pub struct LaunchParts {
     pub overlay: Option<Vec<String>>,
     /// The launch's wine log path, or nothing for a launch with none.
     pub wine_log: Option<String>,
+    /// The DRM arm's trace file (`GAMELIB_DRM_TRACE_FILE`). Head-internal: it is not on the wire, so `steambridge_launch`
+    /// and the IPC contract are unchanged (see [`LaunchParts::to_value`]); 97.2's session reactions relog it.
+    pub drm_trace: Option<PathBuf>,
 }
 
 impl LaunchParts {
@@ -163,7 +166,15 @@ mod tests {
             drm: false,
             overlay: None,
             wine_log: None,
+            drm_trace: None,
         }
+    }
+
+    #[test]
+    fn the_drm_trace_is_not_on_the_wire() {
+        let mut with = parts();
+        with.drm_trace = Some(PathBuf::from("/app/steam-bridge/drm/trace/206060-1.log"));
+        assert_eq!(with.to_value(), parts().to_value());
     }
 
     #[test]

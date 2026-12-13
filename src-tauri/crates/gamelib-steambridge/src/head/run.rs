@@ -10,15 +10,19 @@
 //! reading (G25), resolves the exe, checks the bottle and the exe exist, reads the DRM wrapper and the CEG markers, decides the
 //! arm (the mode verdict is written unless the launch is without Steam), then:
 //!
-//! - **DRM arm:** the install root, then the [`DrmSeam`] (97.1). The seam owns everything after it.
+//! - **DRM arm:** the install root, then the [`DrmSeam`] (97.1-10, two-phase): the seam prepares everything up to a ready launch
+//!   (the offline pre-check, the CrossOver preflight, the setup, the other-session guard, the trace file and the anchor) and
+//!   sends the notices and the terminal `done` of a launch that does not become ready; the one fire step below starts a ready
+//!   one ([`FireArm::Drm`]).
 //! - **TCP arm:** the engine choice ([`select_launch_engine`]), the stale DRM runner's clear, the overlay's TCP preparation
 //!   ([`OverlaySeam`], 97.2), then the without-Steam launch (no placement, no verdict write, no helper) or the placement with
 //!   the persisted pool and fingerprints, its refusals (`win64-no-shim`, `shim-refresh-failed`), the scan verdict write, the
 //!   stale-SteamStub clear, the CEG refusal (`drm-wrapped`, unless the player forced the bridge), the prescreen reconcile and
 //!   the fire step with or without the helper.
 //!
-//! The fire step applies the known fixes and the DLL overrides, merges the overlay, picks the start folder and the command
-//! parts, builds the op's input ([`super::input`]) and runs the op. A head step that fails before the op drops the engine
+//! The fire step applies the known fixes and the DLL overrides, merges the overlay (the TCP arms) or restores the DRM runner and
+//! builds the DRM environment (the DRM arm), picks the start folder and the command parts, builds the op's input
+//! ([`super::input`]) and runs the op. A head step that fails before the op drops the engine
 //! selection and reports `bridge-launch-failed` (or the direct-launch notice for a launch without Steam).
 //!
 //! **Deltas from the TypeScript** (named; none changes a word a player reads):
@@ -67,10 +71,13 @@ use super::notices::{
     SetupReason,
 };
 use super::ports::{
-    ConnectivityPort, DrmSeam, DrmSetupArgs, EnginePorts, HeadOps, KnownFixPorts, NoticePorts,
-    OverlayLaunch, OverlayMergeRequest, OverlaySeam, SettingsSource, TcpOverlayRequest,
+    ConnectivityPort, DrmPrepared, DrmReady, DrmSeam, DrmSetupArgs, EnginePorts, HeadOps,
+    KnownFixPorts, NoticePorts, OverlayLaunch, OverlayMergeRequest, OverlaySeam, SettingsSource,
+    TcpOverlayRequest,
 };
 use super::settings::{bridge_bottle_settings, RunnerKind, RunnerRegistry};
+use super::wine_log::drm_wine_log_path;
+use crate::drm::env::{build_drm_launch_environment, drm_wine_debug_from_env, DrmEnvInput};
 use crate::drm_stamp::Wrapper;
 use crate::install::flow::reconcile_prescreen;
 use crate::install::root::{resolve_bridge_game_install_root, resolve_bridge_mode};
@@ -99,8 +106,7 @@ fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 /// What a head run answered.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HeadOutcome {
-    /// The game's wine process was started. `generation` is the session the op began; `None` when the DRM arm (which the
-    /// seam launches) does not report one.
+    /// The game's wine process was started. `generation` is the session the op began; `None` when the op reported none.
     Started { generation: Option<Generation> },
     /// The launch did not start: a refusal (it sent its own notices), a launch the op did not start, a head step that failed.
     NotStarted,
@@ -432,7 +438,7 @@ async fn body(ctx: &HeadCtx, app_id: &str, opts: &HeadOptions) -> HeadOutcome {
     };
 
     if wants_drm {
-        return drm_arm(ctx, app_id, &resolved, &drm).await;
+        return drm_arm(ctx, app_id, opts, &resolved, &drm).await;
     }
 
     // The TCP arm.
@@ -509,8 +515,10 @@ async fn body(ctx: &HeadCtx, app_id: &str, opts: &HeadOptions) -> HeadOutcome {
             Fire {
                 exe: resolved.exe,
                 settings,
-                helper: None,
-                overlay: None,
+                arm: FireArm::Tcp {
+                    helper: None,
+                    overlay: None,
+                },
                 offline,
             },
         )
@@ -520,11 +528,13 @@ async fn body(ctx: &HeadCtx, app_id: &str, opts: &HeadOptions) -> HeadOutcome {
     placed_launch(ctx, app_id, opts, resolved, settings, overlay).await
 }
 
-/// The DRM arm: the install root, then the seam. The wine launch, the other-session guard and every refusal notice behind the
-/// seam are 97.1's; this arm refuses only for an install root that did not resolve.
+/// The DRM arm: the install root, then the seam (97.1-10, two-phase). The seam owns the preflight, the setup, the other-session
+/// guard and every refusal notice up to a ready launch; the one fire step starts it. This arm refuses only for an install root
+/// that did not resolve, and sends the terminal `done` for a launch the op did not start.
 async fn drm_arm(
     ctx: &HeadCtx,
     app_id: &str,
+    opts: &HeadOptions,
     resolved: &Resolved,
     drm: &super::ports::LaunchDrm,
 ) -> HeadOutcome {
@@ -549,9 +559,9 @@ async fn drm_arm(
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let started = ctx
+    let prepared = ctx
         .drm
-        .launch(DrmSetupArgs {
+        .prepare(DrmSetupArgs {
             app_id: app_id.to_string(),
             app_folder: ctx.app_folder.clone(),
             bottle_name: resolved.bottle.clone(),
@@ -561,13 +571,32 @@ async fn drm_arm(
             drm_wrapper: drm.wrapper,
             ceg_markers: drm.ceg_markers.clone(),
             drm_exe: drm.exe.clone(),
+            offline: resolved.offline,
         })
         .await;
-    if started {
-        HeadOutcome::Started { generation: None }
-    } else {
-        HeadOutcome::NotStarted
+    let ready = match prepared {
+        // The seam sent every notice and the terminal `done` of a launch that did not become ready.
+        DrmPrepared::NotStarted => return HeadOutcome::NotStarted,
+        DrmPrepared::Ready(ready) => ready,
+    };
+    let outcome = fire(
+        ctx,
+        app_id,
+        opts,
+        Fire {
+            exe: resolved.exe.clone(),
+            settings: ready.settings.clone(),
+            arm: FireArm::Drm(ready),
+            offline: resolved.offline,
+        },
+    )
+    .await;
+    // WR-01 (quick 261029-m68): `done` is sent on every non-launch. A launch the op started is left alone, so the status the
+    // session's process monitor sets is not clobbered. `done` is idempotent.
+    if !outcome.started() {
+        send_launch_done(notices, app_id);
     }
+    outcome
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -933,8 +962,10 @@ async fn placed_launch(
             Fire {
                 exe,
                 settings,
-                helper: None,
-                overlay,
+                arm: FireArm::Tcp {
+                    helper: None,
+                    overlay,
+                },
                 offline,
             },
         )
@@ -972,13 +1003,15 @@ async fn placed_launch(
         Fire {
             exe,
             settings,
-            helper: Some(HelperParts {
-                shim_paths,
-                // Spike 034: the tier-2 profile's shimFeatures ride in the same cfg.
-                fix_lines: shim_feature_cfg_lines(&ctx.known_fix, app_id),
-                interface_versions: pool,
-            }),
-            overlay,
+            arm: FireArm::Tcp {
+                helper: Some(HelperParts {
+                    shim_paths,
+                    // Spike 034: the tier-2 profile's shimFeatures ride in the same cfg.
+                    fix_lines: shim_feature_cfg_lines(&ctx.known_fix, app_id),
+                    interface_versions: pool,
+                }),
+                overlay,
+            },
             offline,
         },
     )
@@ -993,9 +1026,19 @@ async fn placed_launch(
 struct Fire {
     exe: PathBuf,
     settings: GameSettingsView,
-    helper: Option<HelperParts>,
-    overlay: Option<OverlayLaunch>,
+    arm: FireArm,
     offline: bool,
+}
+
+/// What the arm adds to the one fire step.
+enum FireArm {
+    /// The TCP arms: the helper's parts (`None` for a launch without a helper) and the overlay's launch payload.
+    Tcp {
+        helper: Option<HelperParts>,
+        overlay: Option<OverlayLaunch>,
+    },
+    /// The steamclient-layer DRM arm: what the seam made ready. No helper of GameLib's, and no overlay in 97.1 (97.2's).
+    Drm(Box<DrmReady>),
 }
 
 /// `reportLaunchFailure`: a failed head step. A direct-launch failure must not poison the bridge route for this session.
@@ -1013,15 +1056,100 @@ async fn report_launch_failure(ctx: &HeadCtx, app_id: &str, opts: &HeadOptions, 
     setup_required(&*ctx.notices, app_id, SetupReason::BridgeLaunchFailed);
 }
 
-/// `fireBridgeWineLaunch` for the TCP arms: prepares one launch and sends it to the op. Answers whether the game's wine
-/// process was started: the op's `started`, `NotStarted` for a refusal (the op sent its own notices) and for a head step that
-/// failed before the op.
+/// The environment variable that names `WINEDEBUG` channels for a DRM launch (dev-only diagnosis, 56-20). Read once per launch,
+/// here at the head; only an allowlisted value reaches the environment ([`drm_wine_debug_from_env`]).
+const DRM_WINEDEBUG_ENV: &str = "GAMELIB_DRM_WINEDEBUG";
+
+/// What an arm makes of the launch settings before the op's input is built.
+struct Armed {
+    settings: GameSettingsView,
+    helper: Option<HelperParts>,
+    /// The overlay's shim lines; `None` is no overlay.
+    overlay: Option<Vec<String>>,
+    wine_log: Option<String>,
+    /// The DRM arm's trace file and command parts.
+    drm: Option<(PathBuf, Vec<String>)>,
+}
+
+/// What the DRM branch of the fire step adds to the launch.
+struct DrmFire {
+    /// The launch settings: the runner restored, the DRM environment in.
+    settings: GameSettingsView,
+    /// `[...wrapper args, <helper's C:\ path>, <game's C:\ path>]`.
+    command_parts: Vec<String>,
+    /// The wine log beside the trace file, under the confined trace root.
+    wine_log: Option<String>,
+}
+
+/// The DRM branch of `fireBridgeWineLaunch`, after the known fixes and the DLL overrides: one runner per bottle (D-11), the
+/// DRM environment and command parts, the allowlisted `WINEDEBUG`, the anchor and the launch line, and the wine log.
+///
+/// `Err` is the TypeScript's own cause word (a field the environment refused), which the caller reports as `bottle-stage`.
+fn drm_fire(
+    ctx: &HeadCtx,
+    app_id: &str,
+    ready: &DrmReady,
+    mut launch_settings: GameSettingsView,
+    wine_debug: Option<&str>,
+) -> Result<DrmFire, &'static str> {
+    let notices = &*ctx.notices;
+    // One runner per bottle (D-11): a known fix must not swap it back.
+    if launch_settings.wine_version.bin != ready.settings.wine_version.bin {
+        notices.warn(&format!(
+            "SteamGame: a launch step changed the wine runner for appId {app_id}; restoring the DRM clone runner (D-11)"
+        ));
+        launch_settings.wine_version = ready.settings.wine_version.clone();
+        launch_settings.wine_prefix = ready.settings.wine_prefix.clone();
+    }
+    let text = |path: &Path| path.to_string_lossy().into_owned();
+    let env = build_drm_launch_environment(&DrmEnvInput {
+        app_id: app_id.to_string(),
+        trace_file: text(&ready.trace_file),
+        mac_steam_client_dir: text(&ready.mac_steam_client_dir),
+        steam_dir_host: text(&ready.steam_dir_host),
+        windows_dll_dir: ready.windows_dll_dir.clone(),
+        unix_dll_dir: ready.unix_dll_dir.clone(),
+        base: launch_settings.environment_options.clone(),
+        overlay_tokens: Vec::new(),
+        wine_debug: wine_debug.map(str::to_string),
+        helper_win_path: ready.helper_win_path.clone(),
+        game_win_path: ready.game_win_path.clone(),
+    })?;
+    launch_settings.environment_options = env.env;
+    if let Some(channels) = drm_wine_debug_from_env(wine_debug) {
+        notices.info(&format!(
+            "SteamGame: drm launch appId {app_id}: WINEDEBUG={channels} (GAMELIB_DRM_WINEDEBUG)"
+        ));
+    }
+    notices.info(&ready.anchor_line);
+    notices.info(&format!(
+        "SteamGame: launching appId {app_id} in steamclient-layer DRM mode (helper={}, crossover={}, client={}, form={})",
+        ready.helper_win_path, ready.crossover, ready.client, ready.launch_form
+    ));
+    // The wine log's path is the head's: beside the trace file, sharing its stamp (Pitfall 3), under the confined trace root.
+    let wine_log = drm_wine_log_path(&ctx.app_folder, app_id, ready.launch_id)
+        .map(|path| path.to_string_lossy().into_owned());
+    if wine_log.is_some() {
+        notices.info(&format!(
+            "SteamGame: drm launch appId {app_id}: wine log beside the trace file"
+        ));
+    }
+    Ok(DrmFire {
+        settings: launch_settings,
+        command_parts: env.command_parts,
+        wine_log,
+    })
+}
+
+/// `fireBridgeWineLaunch`: prepares one launch and sends it to the op. Answers whether the game's wine process was started:
+/// the op's `started`, `NotStarted` for a refusal (the op sent its own notices) and for a head step that failed before the op.
+///
+/// The one copy of the fire step: the TCP arms and the DRM arm (97.1-10) differ only in what [`FireArm`] adds.
 async fn fire(ctx: &HeadCtx, app_id: &str, opts: &HeadOptions, fire: Fire) -> HeadOutcome {
     let Fire {
         exe,
         settings: settings_in,
-        helper,
-        overlay,
+        arm,
         offline,
     } = fire;
     let notices = &*ctx.notices;
@@ -1066,15 +1194,55 @@ async fn fire(ctx: &HeadCtx, app_id: &str, opts: &HeadOptions, fire: Fire) -> He
     let launch_settings =
         apply_dll_overrides(&*ctx.known_fix_ports, &ctx.known_fix, app_id, fixed).await;
 
-    // Phase 60: true only where overlay tokens were actually applied to this launch.
-    let merged = ctx
-        .overlay
-        .merge_for_launch(OverlayMergeRequest {
-            app_id: app_id.to_string(),
-            settings: launch_settings,
-            overlay,
-        })
-        .await;
+    // What the arm adds: the TCP arms merge the overlay (Phase 60: `injected` is true only where overlay tokens were actually
+    // applied to this launch); the DRM arm restores its runner and builds its environment. The DRM overlay hand-off is 97.2's.
+    let armed = match arm {
+        FireArm::Tcp { helper, overlay } => {
+            let merged = ctx
+                .overlay
+                .merge_for_launch(OverlayMergeRequest {
+                    app_id: app_id.to_string(),
+                    settings: launch_settings,
+                    overlay,
+                })
+                .await;
+            Armed {
+                settings: merged.settings,
+                helper,
+                overlay: merged.injected.then_some(merged.shim_lines),
+                wine_log: merged.wine_log,
+                drm: None,
+            }
+        }
+        FireArm::Drm(ready) => {
+            let wine_debug = std::env::var(DRM_WINEDEBUG_ENV).ok();
+            match drm_fire(ctx, app_id, &ready, launch_settings, wine_debug.as_deref()) {
+                Ok(drm) => Armed {
+                    settings: drm.settings,
+                    helper: None,
+                    overlay: None,
+                    wine_log: drm.wine_log,
+                    drm: Some((ready.trace_file.clone(), drm.command_parts)),
+                },
+                Err(cause) => {
+                    notify_drm_mode_failed(
+                        notices,
+                        app_id,
+                        DrmStep::BottleStage,
+                        &normalise_cause(cause),
+                    );
+                    return HeadOutcome::NotStarted;
+                }
+            }
+        }
+    };
+    let Armed {
+        settings: launch_settings,
+        helper,
+        overlay: overlay_lines,
+        wine_log,
+        drm,
+    } = armed;
 
     // Real Steam starts the game in the install root (or the launch entry's `workingdir`), not the exe's own dir.
     let launch_cwd = ctx
@@ -1084,7 +1252,13 @@ async fn fire(ctx: &HeadCtx, app_id: &str, opts: &HeadOptions, fire: Fire) -> He
         .or_else(|| exe.parent().map(Path::to_path_buf))
         .unwrap_or_default();
 
-    let command_parts = launch_command_parts(&ctx.known_fix, app_id, &exe, install_root.as_deref());
+    let (drm_trace, command_parts) = match drm {
+        Some((trace, command_parts)) => (Some(trace), command_parts),
+        None => (
+            None,
+            launch_command_parts(&ctx.known_fix, app_id, &exe, install_root.as_deref()),
+        ),
+    };
 
     // A head step that fails before the op began a session: only the engine selection the head registered is left to drop.
     let facts = match ctx.ops.bottle_facts(app_id) {
@@ -1103,15 +1277,16 @@ async fn fire(ctx: &HeadCtx, app_id: &str, opts: &HeadOptions, fire: Fire) -> He
         exe_path: exe.to_string_lossy().into_owned(),
         install_root: install_root.map(|root| root.to_string_lossy().into_owned()),
         helper,
-        settings: merged.settings,
+        settings: launch_settings,
         redist_settings: bridge_settings,
         command_parts,
         start_folder: launch_cwd.to_string_lossy().into_owned(),
         facts,
         without_steam: opts.without_steam.clone(),
-        drm: false,
-        overlay: merged.injected.then_some(merged.shim_lines),
-        wine_log: merged.wine_log,
+        drm: drm_trace.is_some(),
+        overlay: overlay_lines,
+        wine_log,
+        drm_trace,
     };
     let answer = ctx.ops.launch(parts).await;
     if !answer.started {

@@ -50,9 +50,9 @@ use gamelib_steambridge::head::connectivity::{IfaceFamily, IfaceInfo, MonitorSta
 use gamelib_steambridge::head::input::LaunchParts;
 use gamelib_steambridge::head::notices::{ack_line, notify_line};
 use gamelib_steambridge::head::ports::{
-    AckResult, ConnectivityPort, DrmSeam, DrmSetupArgs, EnginePorts, EnsureOutcome, HeadOps,
-    KnownFixPorts, LaunchDrm, NoticePorts, OverlayMergeRequest, OverlayMerged, OverlaySeam,
-    PinFacts, SettingsSource, TcpOverlay, TcpOverlayRequest, WineRun,
+    AckResult, ConnectivityPort, DrmPrepared, DrmSeam, DrmSetupArgs, EnginePorts, EnsureOutcome,
+    HeadOps, KnownFixPorts, LaunchDrm, NoticePorts, OverlayMergeRequest, OverlayMerged,
+    OverlaySeam, PinFacts, SettingsSource, TcpOverlay, TcpOverlayRequest, WineRun,
 };
 use gamelib_steambridge::head::prod::{bottle_facts_of, ProdEnginePorts, ProdSettingsSource};
 use gamelib_steambridge::head::settings::RunnerRegistry;
@@ -702,6 +702,8 @@ pub struct ReplayHeadOps {
     app_folder: PathBuf,
     pub switches: HeadSwitches,
     launched: Mutex<Vec<Value>>,
+    /// The `drm_trace` each launch input carried (head-internal: it is not on the wire).
+    drm_traces: Mutex<Vec<Option<PathBuf>>>,
     problems: Mutex<Vec<String>>,
 }
 
@@ -723,8 +725,14 @@ impl ReplayHeadOps {
             app_folder,
             switches: HeadSwitches::default(),
             launched: Mutex::new(Vec::new()),
+            drm_traces: Mutex::new(Vec::new()),
             problems: Mutex::new(Vec::new()),
         }
+    }
+
+    /// The `drm_trace` of each launch input the head handed the op since the last take.
+    pub fn take_drm_traces(&self) -> Vec<Option<PathBuf>> {
+        std::mem::take(&mut *locked(&self.drm_traces))
     }
 
     /// The launch inputs the head handed the op since the last take, as built.
@@ -867,6 +875,7 @@ impl HeadOps for ReplayHeadOps {
     fn launch(&self, parts: LaunchParts) -> BoxFuture<LaunchAnswer> {
         let built = parts.to_value();
         locked(&self.launched).push(built.clone());
+        locked(&self.drm_traces).push(parts.drm_trace.clone());
         self.switches.launch_calls.fetch_add(1, Ordering::SeqCst);
         if self.switches.hang_in_launch.load(Ordering::SeqCst) {
             return Box::pin(std::future::pending());
@@ -985,7 +994,7 @@ impl ReplayDrmSeam {
 }
 
 impl DrmSeam for ReplayDrmSeam {
-    fn launch(&self, args: DrmSetupArgs) -> BoxFuture<bool> {
+    fn prepare(&self, args: DrmSetupArgs) -> BoxFuture<DrmPrepared> {
         let text = |p: &Path| json!(p.to_string_lossy());
         locked(&self.seen).push(json!({
             "appId": args.app_id,
@@ -1015,7 +1024,7 @@ impl DrmSeam for ReplayDrmSeam {
                 toast["body"].as_str().unwrap_or_default(),
             );
         }
-        Box::pin(async { false })
+        Box::pin(async { DrmPrepared::NotStarted })
     }
 }
 

@@ -1199,6 +1199,7 @@ mod head_tests {
                 drm: false,
                 overlay: None,
                 wine_log: None,
+                drm_trace: None,
             }
         };
         let refused = ops.launch(parts_with("wine", "/tmp/other-prefix")).await;

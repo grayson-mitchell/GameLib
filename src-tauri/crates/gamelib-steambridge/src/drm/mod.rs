@@ -36,11 +36,14 @@
 //!   registry effects, the wineserver ends, the progress frames, single flight per app and the shutdown contract, plus the
 //!   `ensure_downloads` half the install-time prefetch runs;
 //! - [`steps`] (97.1-09): the sub-steps of the setup as one port, and the production filling that composes the modules above;
-//! - [`mac_steam`] (97.1-09): the `pgrep -x steam_osx` probe, a helper-class spawn.
+//! - [`mac_steam`] (97.1-09): the `pgrep -x steam_osx` probe, a helper-class spawn;
+//! - [`launch`] (97.1-10): the launch preparation after the setup: Mac Steam's dylib check, the trace file, the anchor and the
+//!   `C:\` paths, answering the [`crate::head::ports::DrmReady`] the head's one fire step starts.
 
 pub mod catalogue;
 pub mod component;
 pub mod env;
+pub mod launch;
 pub mod mac_steam;
 pub mod mode;
 pub mod paths;

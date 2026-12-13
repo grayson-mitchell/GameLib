@@ -22,7 +22,8 @@
 //! - [`run`] (97-10): `head::run`, the launch head itself, from the in-flight gate through the arms to the launch op, with
 //!   [`input`] building the op's input. D-13: built dark, nothing calls it before the 97.3 cutover. D-14: no update gate
 //!   here; the pre-launch update gate stays a TypeScript pre-step the 98 router runs before `steamlaunch_play`. The DRM arm
-//!   stops at the [`ports::DrmSeam`] (97.1) and the TCP arm's overlay is the [`ports::OverlaySeam`] (97.2).
+//!   hands the preparation to the two-phase [`ports::DrmSeam`] (97.1-10: `prepare` answers a [`ports::DrmReady`], the head's one
+//!   fire step starts it) and the TCP arm's overlay is the [`ports::OverlaySeam`] (97.2).
 //! - [`settings`] (97-09): the bridge bottle settings composition (`getBridgeBottleSettings`) and the per-app
 //!   `RunnerRegistry` 97.1 (the DRM runner) and 97.2 (the overlay runner) insert their entries into.
 
