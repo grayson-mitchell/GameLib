@@ -43,6 +43,7 @@ use gamelib_engine::bottles::paths::{bottle_dir, is_inside};
 use gamelib_engine::jsutil::{js_to_string, js_truthy, path_join, utf16_len};
 use gamelib_knownfix::catalogue::catalogue;
 use gamelib_knownfix::ctx::KnownFixCtx;
+use gamelib_knownfix::launch::read_launch_overrides;
 use gamelib_knownfix::overlay::env::log_known_fix_env;
 use gamelib_knownfix::overlay::env::EnvLine;
 use gamelib_knownfix::reader::{read_known_fix_profile, read_known_fixes};
@@ -67,6 +68,14 @@ const GAMEMAKER_SOURCE: &str = "GameMaker D3D11 runner default: data.win + d3d11
 /// The env var the GameMaker default sets, and the value it sets it to.
 const GRAPHICS_BACKEND_KEY: &str = "CX_GRAPHICS_BACKEND";
 const GRAPHICS_BACKEND_DXVK: &str = "dxvk";
+
+/// The only shim feature the catalogue holds (spike 034), at most [`MAX_WGL_PATTERNS`] patterns of 1 to 62 name
+/// characters and an optional trailing `*`.
+const WGL_FEATURE: &str = "wgl.hideExtensions";
+const MAX_WGL_PATTERNS: usize = 16;
+
+/// The `stderr` a failed DLL-override write shows is cut here (UTF-16 units).
+const STDERR_SHOWN: usize = 200;
 
 // ---------------------------------------------------------------------------------------------
 // Logging and small JS twins
@@ -203,6 +212,203 @@ pub fn settings_value(settings: &GameSettingsView) -> Value {
 fn bottle_dir_of(fix: &KnownFixCtx, settings: &GameSettingsView) -> Option<String> {
     (!settings.wine_crossover_bottle.is_empty())
         .then(|| bottle_dir(&fix.engine.paths.user_home, &settings.wine_crossover_bottle))
+}
+
+// ---------------------------------------------------------------------------------------------
+// The shim's feature lines
+// ---------------------------------------------------------------------------------------------
+
+/// `^[A-Za-z0-9_]{1,62}\*?$`.
+fn is_wgl_pattern(pattern: &str) -> bool {
+    let name = pattern.strip_suffix('*').unwrap_or(pattern);
+    (1..=62).contains(&name.len()) && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
+/// `fix.<feature>=<value>` lines for `gamelib_bridge.cfg` from the tier-2 profile's `shimFeatures`
+/// (`steamShimFeatureCfgLines`). An unknown feature or an invalid parameter is dropped with a warning, never passed to the
+/// shim. The profile is read bundled and local only.
+pub fn shim_feature_cfg_lines(fix: &KnownFixCtx, app_id: &str) -> Vec<String> {
+    let Some(features) =
+        read_known_fix_profile(fix, app_id, Runner::Steam).and_then(|p| p.shim_features)
+    else {
+        return Vec::new();
+    };
+    // `Object.entries` of a list is its index keys, so a list is walked as an object whose keys are `0`, `1`, ...
+    let entries: Vec<(String, Value)> = match &features {
+        Value::Object(map) => map.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+        Value::Array(items) => items
+            .iter()
+            .enumerate()
+            .map(|(i, v)| (i.to_string(), v.clone()))
+            .collect(),
+        _ => {
+            log_warn(
+                fix,
+                &format!("Steam {app_id}: shimFeatures is not an object, ignoring it"),
+            );
+            return Vec::new();
+        }
+    };
+    let mut lines = Vec::new();
+    for (name, value) in entries {
+        if name != WGL_FEATURE {
+            log_warn(
+                fix,
+                &format!("Steam {app_id}: unknown shim feature '{name}', ignoring it"),
+            );
+            continue;
+        }
+        let patterns: Option<Vec<&str>> = value.as_array().and_then(|items| {
+            items
+                .iter()
+                .map(|p| p.as_str().filter(|p| is_wgl_pattern(p)))
+                .collect()
+        });
+        match patterns {
+            Some(patterns) if !patterns.is_empty() && patterns.len() <= MAX_WGL_PATTERNS => {
+                lines.push(format!("fix.{name}={}", patterns.join(",")));
+            }
+            _ => log_warn(
+                fix,
+                &format!(
+                    "Steam {app_id}: invalid {name} patterns {}, ignoring the feature",
+                    serde_json::to_string(&value).unwrap_or_default()
+                ),
+            ),
+        }
+    }
+    lines
+}
+
+// ---------------------------------------------------------------------------------------------
+// The launch command parts
+// ---------------------------------------------------------------------------------------------
+
+/// The non-DRM bridge wine command parts (`steamBridgeLaunchCommandParts`): the known fix's `exeOverride`, contained to
+/// `install_root`, replaces `exe`, and its `launchArgs` follow. An override that is missing, escapes the install root or
+/// cannot be checked (no install root) is logged by the reader and ignored, so the default exe stays. Never fails.
+pub fn launch_command_parts(
+    fix: &KnownFixCtx,
+    app_id: &str,
+    exe: &Path,
+    install_root: Option<&Path>,
+) -> Vec<String> {
+    let overrides = read_launch_overrides(
+        fix,
+        app_id,
+        Runner::Steam,
+        install_root.map(|p| p.to_string_lossy()).as_deref(),
+    );
+    let mut parts = vec![overrides
+        .exe_override
+        .unwrap_or_else(|| exe.to_string_lossy().into_owned())];
+    parts.extend(overrides.launch_args);
+    parts
+}
+
+// ---------------------------------------------------------------------------------------------
+// The per-game env
+// ---------------------------------------------------------------------------------------------
+
+/// `withUserGameEnv`: the bridge bottle settings are the global settings plus the bottle fields, so the game's own
+/// per-game env never reached a bridge launch. A per-game key replaces a same-named base entry (case-insensitive);
+/// every other base entry stays. No per-game env gives the base back unchanged.
+pub fn with_user_game_env(base: GameSettingsView, user_env: &[EnvEntry]) -> GameSettingsView {
+    if user_env.is_empty() {
+        return base;
+    }
+    let user_keys: BTreeSet<String> = user_env.iter().map(|e| e.key.to_uppercase()).collect();
+    let mut out = base;
+    out.environment_options
+        .retain(|e| !user_keys.contains(&e.key.to_uppercase()));
+    out.environment_options.extend(user_env.iter().cloned());
+    out
+}
+
+// ---------------------------------------------------------------------------------------------
+// The DLL override table
+// ---------------------------------------------------------------------------------------------
+
+/// One measured per-title DLL override: the DLLs set to the disabled value, scoped to the game's exe.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BridgeDllOverride {
+    pub dlls: &'static [&'static str],
+    pub exe: Option<&'static str>,
+}
+
+/// `BRIDGE_BOTTLE_DLL_OVERRIDES` (53-19). Overlooting 3410180 (Godot 4.4) loads `nvapi64.dll` and calls through its
+/// results without a NULL check; CrossOver's builtin nvapi64 cannot load its backend, so the game faults before the shim
+/// is entered. Disabling it makes `LoadLibraryA` fail, so Godot skips the whole NvAPI block (measured, D-53-06: one
+/// title, one measured entry, scoped to the game's exe; there is deliberately no bottle-wide default).
+pub const BRIDGE_BOTTLE_DLL_OVERRIDES: &[(&str, BridgeDllOverride)] = &[(
+    "3410180",
+    BridgeDllOverride {
+        dlls: &["nvapi64"],
+        exe: Some("Overlooting.exe"),
+    },
+)];
+
+/// `buildOverrideCommandParts`: `reg add <key> /v <dll> /t REG_SZ /d "" /f`. An empty value is the disabled override.
+fn override_command_parts(dll: &str, exe: Option<&str>) -> Vec<String> {
+    let key = match exe {
+        Some(exe) => format!("HKEY_CURRENT_USER\\Software\\Wine\\AppDefaults\\{exe}\\DllOverrides"),
+        None => "HKEY_CURRENT_USER\\Software\\Wine\\DllOverrides".to_string(),
+    };
+    [
+        "reg", "add", &key, "/v", dll, "/t", "REG_SZ", "/d", "", "/f",
+    ]
+    .iter()
+    .map(|part| part.to_string())
+    .collect()
+}
+
+/// `applyBridgeBottleDllOverrides`: the table's entry for `app_id`, written into the bridge bottle through one `reg add
+/// ... /f` wine command per DLL. Idempotent (`/f`), so it runs on every launch with no ledger. Only an app id of digits
+/// is looked up. Never fails: a write that does not exit with code 0 logs a warning and the launch continues. The
+/// settings come back as they went in.
+pub async fn apply_dll_overrides(
+    ports: &dyn KnownFixPorts,
+    fix: &KnownFixCtx,
+    app_id: &str,
+    settings: GameSettingsView,
+) -> GameSettingsView {
+    if app_id.is_empty() || !app_id.bytes().all(|b| b.is_ascii_digit()) {
+        return settings;
+    }
+    let Some((_, entry)) = BRIDGE_BOTTLE_DLL_OVERRIDES
+        .iter()
+        .find(|(id, _)| *id == app_id)
+    else {
+        return settings;
+    };
+    let value = settings_value(&settings);
+    for dll in entry.dlls {
+        let parts = override_command_parts(dll, entry.exe);
+        match ports.run_wine(value.clone(), parts, true).await {
+            Ok(run) if run.code == Some(0) => {}
+            Ok(run) => {
+                // stderr of a fixed `reg add` DllOverrides write: no auth data, cut at 200 units.
+                let code = run
+                    .code
+                    .map_or_else(|| "null".to_string(), |c| c.to_string());
+                log_warn(
+                    fix,
+                    &format!(
+                        "Steam {app_id}: DLL override {dll} did not confirm success (code={code}, stderr={})",
+                        utf16_prefix(&run.stderr, STDERR_SHOWN)
+                    ),
+                );
+            }
+            Err(error) => log_warn(
+                fix,
+                &format!(
+                    "Steam {app_id}: DLL override {dll} threw: {}",
+                    js_error(&error)
+                ),
+            ),
+        }
+    }
+    settings
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -775,11 +981,44 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_wgl_pattern_is_one_to_sixty_two_name_characters_and_an_optional_star() {
+        assert!(is_wgl_pattern("WGL_ARB_create_context*"));
+        assert!(is_wgl_pattern("a"));
+        assert!(is_wgl_pattern(&format!("{}*", "a".repeat(62))));
+        assert!(!is_wgl_pattern(&"a".repeat(63)));
+        assert!(!is_wgl_pattern("*"));
+        assert!(!is_wgl_pattern(""));
+        assert!(!is_wgl_pattern("bad pattern!"));
+        assert!(!is_wgl_pattern("a**"));
+    }
+
+    #[test]
     fn a_key_is_shown_json_escaped_and_cut_at_sixty_four_units() {
         assert_eq!(shown_key("line\nbreak"), "line\\nbreak");
         let long = "K".repeat(70);
         assert_eq!(shown_key(&long), format!("{}...", "K".repeat(64)));
         assert_eq!(shown_key(&"K".repeat(64)), "K".repeat(64));
+    }
+
+    #[test]
+    fn the_override_command_is_a_reg_add_of_an_empty_value_scoped_to_the_exe() {
+        let parts = override_command_parts("nvapi64", Some("Overlooting.exe"));
+        assert_eq!(
+            parts[0..3],
+            [
+                "reg",
+                "add",
+                "HKEY_CURRENT_USER\\Software\\Wine\\AppDefaults\\Overlooting.exe\\DllOverrides"
+            ]
+        );
+        assert_eq!(
+            parts[3..],
+            ["/v", "nvapi64", "/t", "REG_SZ", "/d", "", "/f"]
+        );
+        assert_eq!(
+            override_command_parts("d3d9", None)[2],
+            "HKEY_CURRENT_USER\\Software\\Wine\\DllOverrides"
+        );
     }
 
     #[test]
@@ -822,6 +1061,36 @@ mod tests {
             &root,
             &format!("{root}/link/evil.exe")
         ));
+    }
+
+    #[test]
+    fn a_per_game_key_replaces_a_same_named_entry_case_insensitively() {
+        let base: GameSettingsView = serde_json::from_value(json!({
+            "wineVersion": { "bin": "/w", "name": "w", "type": "crossover" },
+            "wineCrossoverBottle": "B",
+            "enviromentOptions": [
+                { "key": "CX_ENV", "value": "global" },
+                { "key": "keep", "value": "base" },
+            ],
+        }))
+        .unwrap();
+        let user = [EnvEntry {
+            key: "cx_env".into(),
+            value: "per-game".into(),
+        }];
+        let out = with_user_game_env(base.clone(), &user);
+        let keys: Vec<(&str, &str)> = out
+            .environment_options
+            .iter()
+            .map(|e| (e.key.as_str(), e.value.as_str()))
+            .collect();
+        assert_eq!(keys, [("keep", "base"), ("cx_env", "per-game")]);
+        assert_eq!(
+            with_user_game_env(base.clone(), &[])
+                .environment_options
+                .len(),
+            2
+        );
     }
 
     #[test]

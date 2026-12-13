@@ -40,15 +40,18 @@ mod head_ports;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use common::{load_family, Case, FakeHome, Scripted, Step};
+use common::{load_family, report, Case, FakeHome, Scripted, Step};
 use gamelib_core::clock::SystemClock;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform};
 use gamelib_knownfix::ctx::KnownFixCtx;
-use gamelib_steambridge::head::known_fixes::{apply, settings_value};
+use gamelib_steambridge::head::known_fixes::{
+    apply, apply_dll_overrides, launch_command_parts, settings_value, shim_feature_cfg_lines,
+    with_user_game_env,
+};
 use gamelib_steambridge::head::ports::WineRun;
 use gamelib_store::host::StoreHost;
-use gamelib_wine::wine_cmd::env::GameSettingsView;
+use gamelib_wine::wine_cmd::env::{EnvEntry, GameSettingsView};
 use head_ports::{wine_ok, ReplayKnownFixPorts, ReplayLog, WineScript};
 use serde_json::{json, Value};
 
@@ -146,6 +149,21 @@ fn settings_of(home: &FakeHome, value: &Value) -> GameSettingsView {
 
 fn path_of(home: &FakeHome, value: &Value) -> Option<PathBuf> {
     value.as_str().map(|p| PathBuf::from(home.expand_text(p)))
+}
+
+fn env_entries(value: &Value) -> Vec<EnvEntry> {
+    value
+        .as_array()
+        .map(|items| {
+            items
+                .iter()
+                .map(|e| EnvEntry {
+                    key: e["key"].as_str().unwrap_or_default().to_string(),
+                    value: e["value"].as_str().unwrap_or_default().to_string(),
+                })
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// `value`'s `enviromentOptions` with every entry after the first `keep` sorted by key (stably): the order delta's
@@ -250,6 +268,30 @@ fn replay_step(
                 sort_env_after(&mut want, user);
             }
             (got, want)
+        }
+        "dllOverrides" => {
+            let settings = settings_of(home, &input["settings"]);
+            let out = rt.block_on(apply_dll_overrides(ports, fix, &app_id, settings));
+            (settings_value(&out), result["answer"].clone())
+        }
+        "cfgLines" => (
+            json!(shim_feature_cfg_lines(fix, &app_id)),
+            result["answer"].clone(),
+        ),
+        "commandParts" => {
+            let exe = path_of(home, &input["exePath"]).expect("a recorded exe path");
+            let root = path_of(home, &input["installRoot"]);
+            let parts = launch_command_parts(fix, &app_id, &exe, root.as_deref());
+            (
+                home.normalise(&json!(parts)),
+                home.normalise(&home.expand(&result["answer"])),
+            )
+        }
+        "userEnv" => {
+            let base = settings_of(home, &input["base"]);
+            let user = env_entries(&input["user"]);
+            let out = with_user_game_env(base, &user);
+            (settings_value(&out), result["answer"].clone())
         }
         other => {
             problems.push(format!(
@@ -409,4 +451,159 @@ fn the_bundled_mining_mechs_fix_reaches_the_launch_settings() {
         )]
     );
     assert!(scripted.finish().is_ok());
+}
+
+/// Every recorded case replays at the floor: all fifty, every step, answer, wine command, Rust call, status frame and log
+/// line. The count is held by the loader (no vacuous pass) and by this test's own floor.
+#[test]
+fn every_known_fixes_case_replays_through_the_rust_applier() {
+    let (cases, manifest) = family();
+    let mut problems = Vec::new();
+    for case in &cases {
+        problems.extend(replay_case(case));
+    }
+    assert!(
+        problems.is_empty(),
+        "{} problem(s):\n{}",
+        problems.len(),
+        problems.join("\n")
+    );
+    assert!(
+        cases.len() >= KNOWN_FIXES_FLOOR,
+        "replayed {} cases, below the floor {KNOWN_FIXES_FLOOR}",
+        cases.len()
+    );
+    report(FAMILY, cases.len(), manifest.floor);
+}
+
+/// The bundled HOARD (63000) profile answers `fix.wgl.hideExtensions=WGL_ARB_create_context*` (SC2's second bundled
+/// proof), and the Rust applier makes no call for it (a profile with neither registry nor dllOverrides).
+#[test]
+fn the_bundled_hoard_profile_answers_its_shim_feature_line() {
+    let (cases, _) = family();
+    let case = case_named(&cases, "known_fixes--bundled-hoard-shim-feature-line");
+    let problems = replay_case(case);
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    let home = FakeHome::for_case(case);
+    let log = ReplayLog::new();
+    let fix = build_ctx(&home, &log);
+    assert_eq!(
+        shim_feature_cfg_lines(&fix, "63000"),
+        ["fix.wgl.hideExtensions=WGL_ARB_create_context*"]
+    );
+    assert!(log.take().is_empty());
+}
+
+/// T-97-14: a `runInPrefix` entry outside the install root is refused and logged, and no wine command runs for it.
+#[test]
+fn a_run_in_prefix_entry_outside_the_install_root_is_refused() {
+    let (cases, _) = family();
+    let case = case_named(
+        &cases,
+        "known_fixes--run-in-prefix-outside-the-install-root-refused",
+    );
+    let problems = replay_case(case);
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    let step = &case.steps()[0];
+    let refused = step.result()["logs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|l| l["message"].as_str())
+        .filter(|m| m.contains("outside the install root"))
+        .count();
+    assert_eq!(refused, 3, "the recording refuses three entries");
+    let commands = step.result()["wineCommands"].as_array().unwrap().len();
+    assert_eq!(commands, 1, "only the contained entry ran");
+}
+
+/// T-97-15: a fix env naming `CX_BOTTLE` is appended, not filtered, and the settings' bottle stays the launch's.
+#[test]
+fn a_fix_env_naming_cx_bottle_cannot_redirect_the_bottle() {
+    let (cases, _) = family();
+    let case = case_named(
+        &cases,
+        "known_fixes--tier1-env-naming-cx-bottle-is-appended-not-filtered",
+    );
+    let problems = replay_case(case);
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    let home = FakeHome::for_case(case);
+    let log = ReplayLog::new();
+    let fix = build_ctx(&home, &log);
+    let scripted = Scripted::new(case, &home);
+    let ports = ReplayKnownFixPorts::new(Arc::clone(&scripted), wine_script(&case.id));
+    let step = &case.steps()[0];
+    let before = settings_of(&home, &step.input()["settings"]);
+    let bottle = before.wine_crossover_bottle.clone();
+    let out = runtime().block_on(apply(&ports, &fix, "206060", before, None, None));
+    assert_eq!(
+        out.wine_crossover_bottle, bottle,
+        "the bottle is the settings' own"
+    );
+    let cx_bottle: Vec<&str> = out
+        .environment_options
+        .iter()
+        .filter(|e| e.key == "CX_BOTTLE")
+        .map(|e| e.value.as_str())
+        .collect();
+    assert_eq!(
+        cx_bottle,
+        [bottle.as_str(), "Evil"],
+        "the launch's own entry first, the fix's appended after it (the wine env builder sets CX_BOTTLE last)"
+    );
+}
+
+/// T-97-16: the remote layer's tier 1 applies and its tier 2 is ignored (no registry call, no shim feature line).
+#[test]
+fn the_remote_layers_tier_two_is_ignored() {
+    let (cases, _) = family();
+    let case = case_named(
+        &cases,
+        "known_fixes--remote-layer-tier1-applies-and-tier2-is-ignored",
+    );
+    let problems = replay_case(case);
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    let steps = case.steps();
+    assert_eq!(
+        steps[0].rust().len(),
+        0,
+        "the registry step is never called"
+    );
+    assert_eq!(
+        steps[1].result()["answer"],
+        json!([]),
+        "no shim feature line"
+    );
+}
+
+/// Precedence: the user's env beats tier 1 (it comes first, a later same-named entry wins), and a user-pinned backend is
+/// never overwritten by the GameMaker default (the scan is not even asked).
+#[test]
+fn the_user_env_beats_tier_one_and_the_gamemaker_default() {
+    let (cases, _) = family();
+    for id in [
+        "known_fixes--tier1-env-is-appended-after-the-user-env",
+        "known_fixes--gamemaker-default-user-env-pins-the-backend",
+        "known_fixes--tier1-env-pins-the-backend-before-the-gamemaker-scan",
+    ] {
+        let problems = replay_case(case_named(&cases, id));
+        assert!(problems.is_empty(), "{}", problems.join("\n"));
+    }
+}
+
+/// A fix failure logs and the launch continues: a rejected registry call, winetricks call and overlay call each leave the
+/// settings the launch had (and the tier-1 env after them), and the applier answers.
+#[test]
+fn a_failing_fix_step_logs_and_the_launch_continues() {
+    let (cases, _) = family();
+    for id in [
+        "known_fixes--tier2-registry-call-rejects-warns-and-goes-on",
+        "known_fixes--winetricks-install-rejects-warns-and-goes-on",
+        "known_fixes--gstreamer-overlay-call-rejects-warns-and-goes-on",
+        "known_fixes--run-in-prefix-nonzero-exit-warns-and-goes-on",
+        "known_fixes--gamemaker-default-scan-rejects-reads-as-no-match",
+    ] {
+        let problems = replay_case(case_named(&cases, id));
+        assert!(problems.is_empty(), "{}", problems.join("\n"));
+    }
 }
