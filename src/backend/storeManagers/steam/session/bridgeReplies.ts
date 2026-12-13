@@ -598,3 +598,51 @@ export function parseSessionStopReply(raw: unknown): boolean {
   )
   return false
 }
+
+/** What `steambridge_drm_prefetch` answers: `step` is the failed step's word, `null` when GameLib was quitting. */
+export type DrmPrefetchReply =
+  | { status: 'ok' }
+  | { status: 'not-applicable' }
+  | { status: 'error'; step: string | null; cause: string }
+
+/** The most of Rust's own fixed cause word a reading carries. */
+const PREFETCH_CAUSE_MAX = 200
+
+/**
+ * Narrows `steambridge_drm_prefetch` (97.1-12, D-15): `{ status: 'ok' }`, `{ status: 'not-applicable' }` and `{ status:
+ * 'error', step?, cause? }`, the last read as `{ status: 'error', step, cause }` with `step` `null` when it is not a
+ * word. Any other shape reads as `{ status: 'error', step: null, cause: 'bad-reply' }` with one warning holding a fixed
+ * word, and so does a rejection, with its category word only (never a path or a reply body): an unreadable answer is never
+ * an `ok`, so the caller reports a prefetch that did not finish (Play retries it).
+ */
+export function parseDrmPrefetchReply(raw: unknown): DrmPrefetchReply {
+  if (raw instanceof Error) {
+    logWarning(
+      `steambridge_drm_prefetch: rejected (${rejectionWord(raw)})`,
+      LogPrefix.Steam
+    )
+    return { status: 'error', step: null, cause: rejectionWord(raw) }
+  }
+  if (isObj(raw)) {
+    if (raw.status === 'ok') return { status: 'ok' }
+    if (raw.status === 'not-applicable') return { status: 'not-applicable' }
+    if (raw.status === 'error') {
+      return {
+        status: 'error',
+        step:
+          typeof raw.step === 'string' && /^[a-z0-9_:-]{1,64}$/i.test(raw.step)
+            ? raw.step
+            : null,
+        cause:
+          typeof raw.cause === 'string'
+            ? raw.cause.slice(0, PREFETCH_CAUSE_MAX)
+            : 'unknown'
+      }
+    }
+  }
+  logWarning(
+    'steambridge_drm_prefetch: the reply is not a prefetch answer',
+    LogPrefix.Steam
+  )
+  return { status: 'error', step: null, cause: 'bad-reply' }
+}

@@ -5,6 +5,7 @@ import {
   RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL,
   RUST_STEAMBRIDGE_BOTTLE_SETTLE,
   RUST_STEAMBRIDGE_BOTTLE_STOP,
+  RUST_STEAMBRIDGE_DRM_PREFETCH,
   RUST_STEAMBRIDGE_HELPER_HOSTING,
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_INSTALL_FINISH,
@@ -298,4 +299,20 @@ export async function steambridgeSessionStop(
   args: OpArgs<typeof RUST_STEAMBRIDGE_SESSION_STOP>
 ): Promise<unknown> {
   return rust.requestRustInvoke(RUST_STEAMBRIDGE_SESSION_STOP, [args])
+}
+
+/**
+ * The DRM mode's install-time warm-up in Rust (97.1-11; `steambridge_drm_prefetch`, D-15): the CrossOver allowlist, the
+ * compatibility runner, the Steam client component and the Valve client, so the first Play only stages the bottle. It is its
+ * own op, separate from install and update. `{ appId, drmWrapper?, cegMarkers }` is the decision the install, update and
+ * verify ops answered as `drmPrefetch`; the app folder is the shell's own and never an argument. Answers `{ status: 'ok' |
+ * 'not-applicable' | 'error', step?, cause? }`; `parseDrmPrefetchReply` narrows it. The channel is unbounded (the downloads
+ * are long). The install driver (`bridgeInstallDriver.ts`) and the maintenance driver (`bridgeMaintenanceDriver.ts`) call it
+ * until 98.
+ */
+export async function steambridgeDrmPrefetch(
+  rust: RustInvokeDeps,
+  args: OpArgs<typeof RUST_STEAMBRIDGE_DRM_PREFETCH>
+): Promise<unknown> {
+  return rust.requestRustInvoke(RUST_STEAMBRIDGE_DRM_PREFETCH, [args])
 }

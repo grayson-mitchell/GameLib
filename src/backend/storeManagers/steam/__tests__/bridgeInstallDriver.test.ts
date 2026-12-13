@@ -1,8 +1,8 @@
 /**
  * bridgeInstallDriver.ts (95.2-15): the TS driver over the Rust bridge install op.
  *
- * Over a scripted rustInvoke and a fake `steamProcesses.drm.prefetchDrmDownloads` (no module mocks): one op call per
- * flight, then the DRM tail only when the op answers `drmPrefetch`, then the owed finish in a `finally`; the refusal,
+ * Over a scripted rustInvoke, the DRM prefetch included (`steambridge_drm_prefetch`, 97.1-12; no module mocks): one op
+ * call per flight, then the DRM tail only when the op answers `drmPrefetch`, then the owed finish in a `finally`; the refusal,
  * abort and panic frames (exactly one `done`); the join over a live install; and the arguments the op is sent (the
  * bottle only inside `bottleSettings`, the removal facts always).
  */
@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { InstallArgs } from 'common/types'
 import type { NonCrossoverEngine } from 'common/types/engine'
+import * as logger from 'backend/logger'
 import { getBottleDir } from 'backend/enginewine/twin'
 import { createTestAbortRegistry } from 'backend/testUtils/testAbortRegistry'
 import { createSteamGameSessionState } from '../gameSessionState'
@@ -32,6 +33,7 @@ const ENGINE: NonCrossoverEngine = {
 }
 const DONE = { status: 'done' }
 const STEAMSTUB = { drmWrapper: 'steamstub', cegMarkers: ['.bind'] }
+const PREFETCH = 'steambridge_drm_prefetch'
 
 interface Call {
   channel: string
@@ -79,7 +81,6 @@ interface FakeOptions {
   lease?: { ok: true } | { ok: false; reason: string }
   withRemovalReaders?: boolean
   drmRunnerBinDir?: string
-  prefetch?: (args: unknown) => Promise<void>
   noSession?: boolean
 }
 
@@ -103,6 +104,7 @@ function gameOver(
   const deps = {
     requestRustInvoke: (channel: string, args: unknown[]) => {
       events.push(channel)
+      if (channel === PREFETCH) prefetches.push(args[0])
       return rust.requestRustInvoke(channel, args)
     },
     sendFrontendMessage: status.sendFrontendMessage,
@@ -122,15 +124,6 @@ function gameOver(
       drmRunners: {
         getDrmBridgeRunner: () => options.drmRunnerBinDir !== undefined,
         drmRunnerBinDir: () => options.drmRunnerBinDir
-      }
-    },
-    steamProcesses: {
-      drm: {
-        prefetchDrmDownloads: (args: unknown) => {
-          events.push('tail')
-          prefetches.push(args)
-          return options.prefetch?.(args) ?? Promise.resolve()
-        }
       }
     },
     libraryManagers: {},
@@ -163,6 +156,14 @@ const ok = (drmPrefetch: unknown = null) => ({
 })
 
 describe('bridgeInstallDriver.runBridgeInstallFlight', () => {
+  let warn: jest.SpyInstance
+  beforeEach(() => {
+    warn = jest.spyOn(logger, 'logWarning').mockImplementation(() => undefined)
+  })
+  afterEach(() => {
+    warn.mockRestore()
+  })
+
   it('a success with no drmPrefetch calls the op once and then the finish, with no tail', async () => {
     const { game, rust, events, prefetches, frames: f } = gameOver(ok())
 
@@ -181,33 +182,10 @@ describe('bridgeInstallDriver.runBridgeInstallFlight', () => {
     expect(f.sent).toEqual([])
   })
 
-  it('a SteamStub drmPrefetch runs the tail between the op and the finish', async () => {
-    const { game, events, prefetches } = gameOver(ok(STEAMSTUB))
-    ;(
-      game.deps as unknown as { paths: { appFolder: string } }
-    ).paths.appFolder = '/app'
-
-    const result = await runBridgeInstallFlight(game, ARGS, BOTTLE, ENGINE)
-
-    expect(result).toEqual(DONE)
-    expect(events).toEqual([
-      'steambridge_install',
-      'tail',
-      'steambridge_install_finish'
-    ])
-    expect(prefetches).toEqual([
-      {
-        appId: APP_ID,
-        appFolder: '/app',
-        drmWrapper: 'steamstub',
-        cegMarkers: ['.bind']
-      }
-    ])
-  })
-
-  it('a throwing tail still finishes and answers the install result', async () => {
-    const { game, events } = gameOver(ok(STEAMSTUB), {
-      prefetch: () => Promise.reject(new Error('cdn down'))
+  it('a SteamStub drmPrefetch runs the prefetch op once between the install op and the finish', async () => {
+    const { game, events, prefetches } = gameOver({
+      ...ok(STEAMSTUB),
+      [PREFETCH]: { status: 'ok' }
     })
 
     const result = await runBridgeInstallFlight(game, ARGS, BOTTLE, ENGINE)
@@ -215,9 +193,56 @@ describe('bridgeInstallDriver.runBridgeInstallFlight', () => {
     expect(result).toEqual(DONE)
     expect(events).toEqual([
       'steambridge_install',
-      'tail',
+      PREFETCH,
       'steambridge_install_finish'
     ])
+    expect(prefetches).toEqual([
+      { appId: APP_ID, drmWrapper: 'steamstub', cegMarkers: ['.bind'] }
+    ])
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('a prefetch that answers error is one warning, and the install still finishes and answers its result', async () => {
+    const { game, events } = gameOver({
+      ...ok(STEAMSTUB),
+      [PREFETCH]: { status: 'error', step: 'component', cause: 'cdn down' }
+    })
+
+    const result = await runBridgeInstallFlight(game, ARGS, BOTTLE, ENGINE)
+
+    expect(result).toEqual(DONE)
+    expect(events).toEqual([
+      'steambridge_install',
+      PREFETCH,
+      'steambridge_install_finish'
+    ])
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(JSON.stringify(warn.mock.calls[0])).toContain('component')
+  })
+
+  it('a prefetch that is rejected still finishes and answers the install result', async () => {
+    const { game, events } = gameOver({
+      ...ok(STEAMSTUB),
+      [PREFETCH]: new Error('steambridge:not-ready')
+    })
+
+    const result = await runBridgeInstallFlight(game, ARGS, BOTTLE, ENGINE)
+
+    expect(result).toEqual(DONE)
+    expect(events).toEqual([
+      'steambridge_install',
+      PREFETCH,
+      'steambridge_install_finish'
+    ])
+    expect(warn).toHaveBeenCalled()
+  })
+
+  it('an unreadable prefetch answer never fails the install', async () => {
+    const { game } = gameOver({ ...ok(STEAMSTUB), [PREFETCH]: 'banana' })
+
+    await expect(
+      runBridgeInstallFlight(game, ARGS, BOTTLE, ENGINE)
+    ).resolves.toEqual(DONE)
   })
 
   it('a finish that rejects does not fail the install', async () => {

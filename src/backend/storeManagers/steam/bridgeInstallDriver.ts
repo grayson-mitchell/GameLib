@@ -13,7 +13,7 @@
  *   is no usable engine, as `redistSkipped`;
  * - the removal facts for the op's dead ends (OD-C), built by the one `bridgeRemovalFacts`;
  * - the join over a live install of the same app (`runJoinedInstallFlight`, T-23-12);
- * - the DRM tail (D-03): Rust answers `drmPrefetch` and TS only runs the Valve-component download;
+ * - the DRM tail (D-03): Rust answers `drmPrefetch` and TS only asks the prefetch op (`steambridge_drm_prefetch`) to run the downloads;
  * - the owed finish: `steambridge_install_finish` is called in a `finally` after the tail, so the finish is attempted
  *   even if the tail throws, and Rust sends the one terminal `done` and the one toast.
  *
@@ -37,17 +37,18 @@ import { buildFallbackGameSettings } from 'backend/enginewine/twin'
 import type { NonCrossoverEngine } from 'common/types/engine'
 import { ensureBuiltInEngineForInstall } from './engine/pinnedEngine'
 import {
+  steambridgeDrmPrefetch,
   steambridgeInstall,
   steambridgeInstallFinish
 } from './session/bridgeShims'
 import {
   parseBridgeInstallReply,
+  parseDrmPrefetchReply,
   parseInstallFinishReply,
   type BridgeInstallReply
 } from './session/bridgeReplies'
 import { parseInstallReply } from './session/installReplies'
 import type { SteamGameHandle } from './router/steamGameHandle'
-import { runBridgeDrmPrefetch } from './bridge/drm/drmModeLaunch'
 import {
   installResultForRefusal,
   runJoinedInstallFlight
@@ -540,16 +541,30 @@ export async function runBridgeInstallFlight(
       )
       ;({ result } = reply)
       // Quick 261029-e2t: fetch DRM mode's Valve client now, so the first Play only stages the bottle. Rust
-      // answers `drmPrefetch` only for a SteamStub exe in `steamclient-layer` mode. Never fails the install.
+      // answers `drmPrefetch` only for a SteamStub exe in `steamclient-layer` mode, and the warm-up is its own op
+      // (`steambridge_drm_prefetch`, 97.1-12 D-15). Never fails the install: an error reply or a rejection is one
+      // warning and Play retries the downloads.
       if (reply.drmPrefetch) {
-        await runBridgeDrmPrefetch(steamGame, reply.drmPrefetch).catch(
-          (error: unknown) => {
+        await steambridgeDrmPrefetch(steamGame.deps, {
+          appId,
+          drmWrapper: reply.drmPrefetch.drmWrapper,
+          cegMarkers: reply.drmPrefetch.cegMarkers
+        })
+          .then(parseDrmPrefetchReply, parseDrmPrefetchReply)
+          .then((prefetch) => {
+            if (prefetch.status === 'error') {
+              logWarning(
+                `SteamGame: install-time DRM prefetch stopped for appId ${appId} (${prefetch.step ?? 'no step'})`,
+                LogPrefix.Steam
+              )
+            }
+          })
+          .catch((error: unknown) => {
             logWarning(
-              `SteamGame: install-time DRM prefetch failed for appId ${appId}: ${String(error)}`,
+              `SteamGame: install-time DRM prefetch failed for appId ${appId}: ${rejectionWord(error)}`,
               LogPrefix.Steam
             )
-          }
-        )
+          })
       }
       return result
     } finally {

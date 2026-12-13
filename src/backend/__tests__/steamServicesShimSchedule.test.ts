@@ -1093,6 +1093,25 @@ const SCHEDULE: readonly ScheduleRow[] = [
     usedBy: [`${STEAM_DIR}/bridge/bridgeStopProbe.ts`],
     deletedBy: 98
   },
+  // 97.1-12 (D-15): the DRM mode's install-time warm-up is its own op (97.1-11), and the two 98 drivers call it in place of
+  // runBridgeDrmPrefetch. Both rows take the drivers' phase, 98.
+  {
+    shape: 'shim',
+    name: 'steambridgeDrmPrefetch',
+    file: `${SESSION_DIR}/bridgeShims.ts`,
+    channel: 'RUST_STEAMBRIDGE_DRM_PREFETCH',
+    why: "the DRM mode's install-time warm-up in Rust (the CrossOver allowlist, the runner, the Steam client component and the Valve client), its own op beside install and update; the bridge install driver is its caller, and the maintenance driver joins it (97.1-12 task 2), both until 98",
+    usedBy: [`${STEAM_DIR}/bridgeInstallDriver.ts`],
+    deletedBy: 98
+  },
+  {
+    shape: 'survivor',
+    name: 'parseDrmPrefetchReply',
+    file: `${SESSION_DIR}/bridgeReplies.ts`,
+    why: 'narrows steambridge_drm_prefetch to ok, not-applicable or error, reading an unreadable answer or a rejection as an error with one fixed word logged (never as ok); the bridge install driver reads it, and the maintenance driver joins it (97.1-12 task 2), both until 98',
+    usedBy: [`${STEAM_DIR}/bridgeInstallDriver.ts`],
+    deletedBy: 98
+  },
   // 96.1-08: the stop family's one shim (D-03). The TS shapes ride one channel; each survivor adapter below carries its
   // own last caller's phase, and the shim takes the latest of them, 97.
   {

@@ -308,6 +308,18 @@ const CASES: ReadonlyArray<{
     call: (rust) => shims.steambridgeSessionPhase(rust, { appId: '206060' }),
     channel: 'steambridge_session_phase',
     args: [{ appId: '206060' }]
+  },
+  // 97.1-12 (D-15): the DRM warm-up, its own op.
+  {
+    name: 'steambridgeDrmPrefetch',
+    call: (rust) =>
+      shims.steambridgeDrmPrefetch(rust, {
+        appId: '206060',
+        drmWrapper: 'steamstub',
+        cegMarkers: ['.bind']
+      }),
+    channel: 'steambridge_drm_prefetch',
+    args: [{ appId: '206060', drmWrapper: 'steamstub', cegMarkers: ['.bind'] }]
   }
 ]
 
@@ -355,6 +367,7 @@ describe('parseResolveLaunchExeReply (95-01)', () => {
       'parseBridgeUninstallReply',
       'parseBridgeUpdateReply',
       'parseBridgeVerifyReply',
+      'parseDrmPrefetchReply',
       'parseHelperHostingReply',
       'parseInstallFinishReply',
       'parseLaunchReply',
@@ -1219,6 +1232,89 @@ describe('parseSessionStopReply (96.2-12)', () => {
       'steambridge_session_stop:bad-args'
     )
     replies.parseSessionStopReply(new Error('/Users/someone/secret path'))
+    expect(JSON.stringify(warn.mock.calls[1])).not.toContain('/Users')
+  })
+})
+
+describe('parseDrmPrefetchReply (97.1-12, D-15)', () => {
+  let warn: jest.SpyInstance
+  beforeEach(() => {
+    warn = jest.spyOn(logger, 'logWarning').mockImplementation(() => undefined)
+  })
+  afterEach(() => {
+    warn.mockRestore()
+  })
+
+  it('reads ok and not-applicable with no warning', () => {
+    expect(replies.parseDrmPrefetchReply({ status: 'ok' })).toEqual({
+      status: 'ok'
+    })
+    expect(replies.parseDrmPrefetchReply({ status: 'not-applicable' })).toEqual(
+      { status: 'not-applicable' }
+    )
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('reads an error with its step and cause, with no warning', () => {
+    expect(
+      replies.parseDrmPrefetchReply({
+        status: 'error',
+        step: 'component',
+        cause: 'download failed'
+      })
+    ).toEqual({ status: 'error', step: 'component', cause: 'download failed' })
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('reads a quit (an error with no step) as a null step', () => {
+    expect(
+      replies.parseDrmPrefetchReply({ status: 'error', cause: 'aborted' })
+    ).toEqual({ status: 'error', step: null, cause: 'aborted' })
+  })
+
+  it('drops a step that is not a word, and bounds the cause', () => {
+    const read = replies.parseDrmPrefetchReply({
+      status: 'error',
+      step: '/Users/someone/secret path',
+      cause: 'x'.repeat(500)
+    })
+    expect(read).toEqual({
+      status: 'error',
+      step: null,
+      cause: 'x'.repeat(200)
+    })
+  })
+
+  it.each([
+    ['an unknown status', { status: 'busy' }],
+    ['no status member', {}],
+    ['a string', 'ok'],
+    ['null', null],
+    ['undefined', undefined],
+    ['an array', [{ status: 'ok' }]]
+  ])('fails closed to an error with one warning on %s', (_label, raw) => {
+    expect(replies.parseDrmPrefetchReply(raw)).toEqual({
+      status: 'error',
+      step: null,
+      cause: 'bad-reply'
+    })
+    expect(warn).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads a rejection as an error with one warn word, never a path', () => {
+    expect(
+      replies.parseDrmPrefetchReply(
+        new Error('steambridge_drm_prefetch:bad-args')
+      )
+    ).toEqual({
+      status: 'error',
+      step: null,
+      cause: 'steambridge_drm_prefetch:bad-args'
+    })
+    expect(JSON.stringify(warn.mock.calls[0])).toContain(
+      'steambridge_drm_prefetch:bad-args'
+    )
+    replies.parseDrmPrefetchReply(new Error('/Users/someone/secret path'))
     expect(JSON.stringify(warn.mock.calls[1])).not.toContain('/Users')
   })
 })
