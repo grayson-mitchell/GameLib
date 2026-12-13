@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: 97
 current_phase_name: Steam bridge DRM mode, overlay and known fixes
 status: executing
-stopped_at: Completed 97-02-PLAN.md
-last_updated: "2026-12-13T01:06:03.021Z"
+stopped_at: Completed 97-06-PLAN.md
+last_updated: "2026-12-13T01:36:34.392Z"
 last_activity: 2026-12-13
 last_activity_desc: Phase 97 execution started
-state_head: 3ab5fe7db6d77ad27147be1c11c2094ab6986701
+state_head: fdb957063deec9a3154c8eda9ccf701083b6c24e
 progress:
   total_phases: 41
   completed_phases: 29
   total_plans: 772
-  completed_plans: 731
+  completed_plans: 732
   percent: 71
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 97 (Steam bridge DRM mode, overlay and known fixes) — EXECUTING
-Plan: 6 of 11
+Plan: 7 of 11
 Status: Ready to execute
 Last activity: 2026-12-13 — Phase 97 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 71%)
@@ -982,6 +982,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 97 P04 | 40 min | 2 tasks | 6 files |
 | Phase 97 P05 | 45 min | 2 tasks | 10 files |
 | Phase 97 P02 | 55min | 3 tasks | 12 files |
+| Phase 97 P06 | 85 min | 2 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -2342,6 +2343,9 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 97]: 97-02: the notices recorder runs the real i18next over the shipped en catalog (the backend jest i18next mock echoes keys), so goldens hold the copy a user reads
 - [Phase 97]: 97-02: bridge-known-fix is a GATE_TAGS entry floored at 4 in gate_tags.rs TAG_FLOOR; the direct_bridge_verdict PE hex lives in seed.config.binaries because the steambridge golden loader admits only config, library, stores and files under seed
 - [Phase 97]: 97-02: the TS known-fix applier appends tier-1 env after the user env and does not filter CX_BOTTLE; the Rust launch op must apply CX_BOTTLE last (recorded, not changed)
+- [Phase 97]: 97-06: bridge_direct_launch_verdict takes now_ms from the caller and answers a failing probe (a caught panic) as applies/unknown/no args, never stored; the bridge and Mac-native arms share one v4 cache reader and store rule
+- [Phase 97]: 97-06 D-10(a): the bridge hand-off installPath is steamapps/common/<installdir> from the bridge manifest; no usable installdir is not-installed; the two recorded hand-off cases are documented deltas derived from their seeded manifest
+- [Phase 97]: 97-06 D5: the real Rust PE scan agrees with the recording except the ceg-markers case, whose recorded PE is appended ASCII rather than a CEG resource; named as a finding (CEG_FIXTURE), not patched, filed as a pending todo
 
 ### Pending Todos
 
@@ -2801,8 +2805,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-13T01:05:40.320Z
-Stopped at: Completed 97-02-PLAN.md
+Last session: 2026-12-13T01:36:11.696Z
+Stopped at: Completed 97-06-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
