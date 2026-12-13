@@ -3,7 +3,7 @@ phase: "92"
 slug: "gog-amazon-and-sideloaded-runners"
 # status lifecycle: draft (seeded by plan-phase) → validated (set by validate-phase §6)
 # audit-milestone §5.5 distinguishes NOT-VALIDATED (draft) from PARTIAL (validated + nyquist_compliant: true) (#2117)
-status: draft
+status: validated
 nyquist_compliant: true
 wave_0_complete: true
 created: "2026-12-03"
@@ -97,7 +97,7 @@ The three `92.1` rows are deferred, not red: the shell hooks arm, the native rou
 - [ ] Feedback latency < 300s (not met: the full gog suite is ~88 minutes wall on this Mac, `## Local proof (92 end)`; the per-task quick run stays under 300 s)
 - [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** pending
+**Approval:** validated 2026-12-13 (Feedback-latency item stays unchecked: the full gog suite is ~88 min on this Mac, quick runs under 300 s)
 
 ## Per-task map (92 end)
 
@@ -177,9 +177,9 @@ One row per task of 92-01..92-26 (78). `green`: the plan's SUMMARY ends `## Self
 | 92-24-T1 | 24 | 13 | tracer | cargo test -p gamelib-gog --test launch_stub --test scaffold; cargo clippy -p gamelib-gog --all-targets --all-features --no-deps -- -D warnings | green |
 | 92-24-T2 | 24 | 13 | auto | cargo test -p gamelib-gog -p gamelib-gog-cli; cargo clippy -p gamelib-gog -p gamelib-gog-cli --all-targets --all-features --no-deps -- -D warnings | green |
 | 92-25-T1 | 25 | 15 | tracer | pnpm planning-gates | green |
-| 92-25-T2 | 25 | 15 | auto | pnpm planning-gates | blocked |
+| 92-25-T2 | 25 | 15 | auto | pnpm planning-gates | green (scan hit accepted by the operator; see Pre-push scan) |
 | 92-25-T3 | 25 | 15 | checkpoint:decision | manual | manual |
-| 92-25-T4 | 25 | 15 | auto | npx jest meta/__tests__/clippyRatchet.test.ts; pnpm planning-gates | pending |
+| 92-25-T4 | 25 | 15 | auto | npx jest meta/__tests__/clippyRatchet.test.ts; pnpm planning-gates | green (pushed fast-forward to `phase-92-gog-rust`, tip `b0f6d4c663`) |
 | 92-26-T1 | 26 | 14 | tracer | cargo test -p gamelib-gog --test launch_stub --test scaffold; cargo clippy -p gamelib-gog --all-targets --all-features --no-deps -- -D warnings | green |
 | 92-26-T2 | 26 | 14 | auto | cargo test -p gamelib-gog --test golden_hooks --test golden_launch --test scaffold; cargo clippy -p gamelib-gog --all-targets --all-features --no-deps -- -D warnings | green |
 | 92-26-T3 | 26 | 14 | auto | cargo test -p gamelib-gog -p gamelib-gog-cli; cargo clippy -p gamelib-gog -p gamelib-gog-cli --all-targets --all-features --no-deps -- -D warnings | green |
@@ -247,3 +247,10 @@ pre-push scan (5f0bb238a6..HEAD): commits 154, added lines 206365, hits 2 (home 
 
 **Operator decision (2026-12-13, given to the orchestrator in the session's question dialog):** answer `Accept and push`, verbatim, to "How do you want to handle it?" (options: accept and push / redact in a new commit / rewrite `0f9ef7ef53` / hold). Re-scan over `5f0bb238a6..HEAD` (156 commits after the 92-25 commits) shows the same 2 hits, both `0f9ef7ef53`, 0 in any 92 commit. The hit is accepted as is: no redaction commit, no history rewrite. Push target is the branch the operator named up front, `Branch phase-92-gog-rust` (verbatim), fast-forward only, never main, never forced.
 
+## Validation Audit 2026-12-13
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 0 |
