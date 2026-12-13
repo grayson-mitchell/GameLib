@@ -2571,6 +2571,13 @@ Plans:
   3. A DRM-mode launch works with the same lsteamclient game-process trace as before
   4. Play calls the bridge in process (`PlayTerminals::bridge_launch`); `Handoff`, the flight id, `launch_flight_end`, the `steamBridgeSessionEvent` frame and their registrations are retired; all remaining bridge TypeScript dated 97 is deleted, except the update-gate rows re-dated to 93 and the router-layer rows dated 98 (D-14, D-03)
 
+**Carried forward from 97** (97-11, 2026-12-13; none of it is built, and the head is dark until this sub-phase):
+- Schedule rows: 97-11 re-dated 17 rows to 97.3 and left 15 at 97 (11 whose gates refuse 97.3, 4 awaiting 97.1 or 97.2 or a verified deleter); the list and the three gates are in `.planning/todos/pending/2026-12-13-eleven-known-fix-and-glue-rows-await-a-97-3-date-three-gates-refuse-it.md` and `97-11-SUMMARY.md`
+- `engine_set_online` feeds one boolean, so `ProdConnectivity` answers only Online or Unknown and the monitor short-circuit of the fresh check is lost (G25): a three-state wire change (`2026-12-13-prod-connectivity-answers-only-online-or-unknown-the-monitor-short-circuit-is-lost.md`)
+- `ProdSettingsSource::global_settings` reads `config.json` `defaultSettings`, not the TS merged `getSettings()`: the live gate compares a real profile's composed settings against the TS (`2026-12-13-prod-settings-source-reads-default-settings-not-the-merged-get-settings.md`)
+- `HeadNoticeHost` owns no 15 s display-ack timer (the shell starts it and calls `expire`), and `bottle_facts_of`'s `protectedNames` is empty (`2026-12-13-head-notice-host-owns-no-ack-timer-and-bottle-facts-protected-names-is-empty.md`)
+- The head's engine log lines still format port error text (`2026-12-13-head-engine-log-lines-format-port-error-text-which-may-carry-a-path.md`)
+
 **Plans:** 0 plans
 
 Plans:
