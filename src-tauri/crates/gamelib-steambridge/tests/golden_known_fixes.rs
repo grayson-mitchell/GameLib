@@ -28,6 +28,9 @@
 //!   printed, an `exeOverride` is named by the fix file's relative spelling, and the "could not be verified" warning
 //!   carries the OS error's own text where the TypeScript carried Node's, with the path in it
 //!   (`golden/launch_overrides/deltas.json`). [`rust_line_of`] turns a recorded line into the line the Rust writes.
+//! - *Lines that carried wine's stderr: WR-04, 97.1-13.* The DLL-override warning printed the first 200 units of a failed
+//!   write's stderr after its exit code, and wine prints bottle paths there; the Rust logs the exit code alone, and
+//!   [`rust_line_of`] cuts the recorded line at its stderr clause. No recording is edited.
 //! - *Wine replies.* A recording holds no reply for a wine command the applier ran itself; [`wine_script`] mirrors the
 //!   TypeScript case's `wine:` member.
 //!
@@ -214,6 +217,12 @@ fn rust_line_of(recorded: &str, install_root: &str) -> String {
     if let Some((head, tail)) = recorded.split_once(", exeOverride ") {
         if let Some(relative) = tail.strip_prefix(&format!("{install_root}/")) {
             return format!("{head}, exeOverride {relative}");
+        }
+    }
+    // The DLL-override warning carried wine's stderr after its exit code; the Rust logs the exit code alone (WR-04).
+    if recorded.contains("did not confirm success (code=") {
+        if let Some((head, _)) = recorded.split_once(", stderr=") {
+            return format!("{head})");
         }
     }
     if let Some((head, _)) = recorded.split_once("could not be verified (Error: ENOENT") {
@@ -606,4 +615,47 @@ fn a_failing_fix_step_logs_and_the_launch_continues() {
         let problems = replay_case(case_named(&cases, id));
         assert!(problems.is_empty(), "{}", problems.join("\n"));
     }
+}
+
+/// WR-04, T-97.1-49: a DLL-override write that fails logs its exit code and none of wine's stderr, whatever the stderr holds
+/// (wine prints bottle and prefix paths there).
+#[test]
+fn a_failed_dll_override_write_logs_its_code_and_never_its_stderr() {
+    let (cases, _) = family();
+    let case = case_named(
+        &cases,
+        "known_fixes--dll-override-other-apps-and-a-failed-write",
+    );
+    let home = FakeHome::for_case(case);
+    let log = ReplayLog::new();
+    let fix = build_ctx(&home, &log);
+    let scripted = Scripted::new(case, &home);
+    let marker = "STDERRMARKER7f3a";
+    let hostile = format!(
+        "wine: created the configuration directory '{}/Library/Bottle' {marker}",
+        home.text()
+    );
+    let ports = ReplayKnownFixPorts::new(
+        Arc::clone(&scripted),
+        Box::new(move |_| WineRun {
+            code: Some(1),
+            stderr: hostile.clone(),
+        }),
+    );
+    let step = case
+        .steps()
+        .into_iter()
+        .find(|s| s.input()["appId"] == "3410180")
+        .expect("the recorded failing write");
+    let settings = settings_of(&home, &step.input()["settings"]);
+    runtime().block_on(apply_dll_overrides(&ports, &fix, "3410180", settings));
+    let lines = log.take();
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    let (level, line) = &lines[0];
+    assert_eq!(level, "warn");
+    assert_eq!(
+        line,
+        "Steam 3410180: DLL override nvapi64 did not confirm success (code=1)"
+    );
+    assert!(!line.contains(marker) && !line.contains(&home.text()));
 }

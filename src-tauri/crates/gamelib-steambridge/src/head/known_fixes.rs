@@ -30,7 +30,9 @@
 //! - a `runInPrefix` entry that exists is also contained by its real path (T-97-14), so a link inside the install root
 //!   cannot lead out of it; an entry that does not exist is contained lexically, as before;
 //! - the log lines name no path (T-28-04): the GameMaker detector's three lines and the PE scan's failure line omit the
-//!   exe path the TypeScript printed.
+//!   exe path the TypeScript printed;
+//! - the DLL-override warning logs the exit code and no stderr (WR-04, 97.1-13): wine prints bottle and prefix paths there,
+//!   where the TypeScript printed the first 200 units of it.
 //!
 //! Secret hygiene (T-28-04): a line names an app id, a fix key or a fixed word and never a path.
 
@@ -73,9 +75,6 @@ const GRAPHICS_BACKEND_DXVK: &str = "dxvk";
 /// characters and an optional trailing `*`.
 const WGL_FEATURE: &str = "wgl.hideExtensions";
 const MAX_WGL_PATTERNS: usize = 16;
-
-/// The `stderr` a failed DLL-override write shows is cut here (UTF-16 units).
-const STDERR_SHOWN: usize = 200;
 
 // ---------------------------------------------------------------------------------------------
 // Logging and small JS twins
@@ -387,15 +386,15 @@ pub async fn apply_dll_overrides(
         match ports.run_wine(value.clone(), parts, true).await {
             Ok(run) if run.code == Some(0) => {}
             Ok(run) => {
-                // stderr of a fixed `reg add` DllOverrides write: no auth data, cut at 200 units.
+                // Wine prints bottle and prefix paths on its stderr, so the warning carries the exit code and no stderr
+                // (T-28-04, WR-04).
                 let code = run
                     .code
                     .map_or_else(|| "null".to_string(), |c| c.to_string());
                 log_warn(
                     fix,
                     &format!(
-                        "Steam {app_id}: DLL override {dll} did not confirm success (code={code}, stderr={})",
-                        utf16_prefix(&run.stderr, STDERR_SHOWN)
+                        "Steam {app_id}: DLL override {dll} did not confirm success (code={code})"
                     ),
                 );
             }
