@@ -5,11 +5,11 @@ titles: json
 findings:
   - id: CR-01
     severity: critical
-    disposition: open
+    disposition: fixed
     title: "`within_paths` rejects the winePrefix every TypeScript-built launch carries"
   - id: WR-01
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "The in-process head launch bypasses the D-11 path confinement the op enforces"
   - id: WR-02
     severity: warning
@@ -39,17 +39,29 @@ findings:
     severity: info
     disposition: open
     title: "`format_direct_launch_started_line` is dead and carries a path"
-open: 7
-total: 9
-recorded: 2026-12-13T06:13:17.193Z
+  - id: WR-06
+    severity: warning
+    disposition: open
+    title: "`ProdHeadOps::launch` swallows every refusal with no log, so a refused Play is invisible"
+  - id: IN-04
+    severity: info
+    disposition: open
+    title: "The op and the head each hand-roll \"decode, then `within_paths`\", so the two confinements can drift again"
+  - id: IN-05
+    severity: info
+    disposition: open
+    title: "`ProdHeadOps` takes its confinement home and app folder from the session context with nothing checking they were filled"
+open: 8
+total: 12
+recorded: 2026-12-13T22:00:00.000Z
 ---
 
 # Phase 97: Code Review Disposition
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| CR-01 | critical | open | - |
-| WR-01 | warning | open | - |
+| CR-01 | critical | fixed | 97-12 (6b10cb0dc2) |
+| WR-01 | warning | fixed | 97-12 (d5d5166729) |
 | WR-02 | warning | deferred | carried to ROADMAP 97.3 by 97-12 |
 | WR-03 | warning | deferred | carried to ROADMAP 97.3 by 97-12 |
 | WR-04 | warning | open | - |
@@ -57,6 +69,9 @@ recorded: 2026-12-13T06:13:17.193Z
 | IN-01 | info | open | - |
 | IN-02 | info | open | - |
 | IN-03 | info | open | - |
+| WR-06 | warning | open | round 2 |
+| IN-04 | info | open | round 2 |
+| IN-05 | info | open | round 2 |
 
 Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`.
 Set `deferred` by hand and put the reason in the Source cell; both are preserved. A `|` in the reason is kept as prose and escaped on the next run.

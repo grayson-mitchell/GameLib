@@ -2,225 +2,93 @@
 phase: 97-steam-bridge-drm-mode-overlay-and-known-fixes
 reviewed: 2026-12-13T00:00:00Z
 depth: standard
-files_reviewed: 53
+files_reviewed: 6
 files_reviewed_list:
-  - src-tauri/Cargo.lock
-  - src-tauri/crates/gamelib-steambridge/Cargo.toml
-  - src-tauri/crates/gamelib-steambridge/src/bottled/provision.rs
-  - src-tauri/crates/gamelib-steambridge/src/head/connectivity.rs
-  - src-tauri/crates/gamelib-steambridge/src/head/engine.rs
   - src-tauri/crates/gamelib-steambridge/src/head/input.rs
-  - src-tauri/crates/gamelib-steambridge/src/head/known_fixes.rs
-  - src-tauri/crates/gamelib-steambridge/src/head/mod.rs
-  - src-tauri/crates/gamelib-steambridge/src/head/notices.rs
-  - src-tauri/crates/gamelib-steambridge/src/head/ports.rs
   - src-tauri/crates/gamelib-steambridge/src/head/prod.rs
-  - src-tauri/crates/gamelib-steambridge/src/head/run.rs
   - src-tauri/crates/gamelib-steambridge/src/head/settings.rs
-  - src-tauri/crates/gamelib-steambridge/src/head/wine_log.rs
-  - src-tauri/crates/gamelib-steambridge/src/lib.rs
-  - src-tauri/crates/gamelib-steambridge/src/prod.rs
   - src-tauri/crates/gamelib-steambridge/src/session/launch.rs
-  - src-tauri/crates/gamelib-steambridge/src/session/mod.rs
   - src-tauri/crates/gamelib-steambridge/src/session/ops.rs
-  - src-tauri/crates/gamelib-steambridge/src/verdict.rs
-  - src-tauri/crates/gamelib-steambridge/tests/common/mod.rs
-  - src-tauri/crates/gamelib-steambridge/tests/gate_tags.rs
-  - src-tauri/crates/gamelib-steambridge/tests/golden_known_fixes.rs
-  - src-tauri/crates/gamelib-steambridge/tests/golden_launch_head.rs
-  - src-tauri/crates/gamelib-steambridge/tests/golden_notices.rs
-  - src-tauri/crates/gamelib-steambridge/tests/golden_verdict.rs
-  - src-tauri/crates/gamelib-steambridge/tests/head_engine.rs
-  - src-tauri/crates/gamelib-steambridge/tests/head_engine/scenarios.rs
-  - src-tauri/crates/gamelib-steambridge/tests/head_log_hygiene.rs
-  - src-tauri/crates/gamelib-steambridge/tests/head_ports/mod.rs
-  - src-tauri/crates/gamelib-steambridge/tests/head_rig/mod.rs
-  - src-tauri/crates/gamelib-steambridge/tests/shutdown_head.rs
-  - src-tauri/crates/gamelib-steamlaunch/src/direct.rs
-  - src-tauri/crates/gamelib-steamlaunch/src/prod.rs
-  - src-tauri/crates/gamelib-steamlaunch/src/route.rs
-  - src-tauri/crates/gamelib-steamlaunch/tests/bottled_no_widening.rs
-  - src-tauri/crates/gamelib-steamlaunch/tests/common/mod.rs
-  - src-tauri/crates/gamelib-steamlaunch/tests/golden_direct_bridge_verdict.rs
-  - src-tauri/crates/gamelib-steamlaunch/tests/golden_direct_launch.rs
-  - src-tauri/crates/gamelib-steamlaunch/tests/golden_install_route.rs
-  - src-tauri/crates/gamelib-steamlaunch/tests/golden_route.rs
   - src-tauri/src/steambridge_dispatch.rs
-  - src/backend/__tests__/engineWineShimSchedule.test.ts
-  - src/backend/__tests__/launchPortComplete.test.ts
-  - src/backend/__tests__/oracle/steamBridgeDirectVerdict.oracle.test.ts
-  - src/backend/__tests__/oracle/steamBridgeKnownFixes.oracle.test.ts
-  - src/backend/__tests__/oracle/steamBridgeLaunchHead.oracle.test.ts
-  - src/backend/__tests__/oracle/steamBridgeNotices.oracle.test.ts
-  - src/backend/__tests__/steamBridgeInstallPortComplete.test.ts
-  - src/backend/__tests__/steamLaunchShimSchedule.test.ts
-  - src/backend/__tests__/steamServicesShimSchedule.test.ts
-  - src/backend/testUtils/steamBridgeOracle/harness.ts
-  - src/backend/testUtils/steamBridgeOracle/headRig.ts
 findings:
-  critical: 1
-  warning: 5
-  info: 3
-  total: 9
+  critical: 0
+  warning: 1
+  info: 2
+  total: 3
   necessity: 0
 status: issues_found
 ---
 
-# Phase 97: Code Review Report
+# Phase 97: Code Review Report (round 2)
 
 **Reviewed:** 2026-12-13
 **Depth:** standard
-**Files Reviewed:** 53
+**Files Reviewed:** 6
+**Status:** issues_found
 
 ## Summary
 
-The new `head/*` modules, the route/direct changes and the live-path hardening (`within_paths`, `O_NOFOLLOW`, `clear_scan_verdict` and
-friends) were read in full or by diff against `2a1f4218d0` (the last commit before Phase 97). `cargo test -p gamelib-steambridge --lib head::`
-passes (101 tests). Time went mainly into the head's cancellation paths, `getifaddrs`, wine-log and runInPrefix containment, and the
-parts of Phase 97 that are NOT dark, since `launch_op` and `BoundedWineLog` run live today.
+This is round 2, a re-review after gap-closure plan 97-12. The round-1 report (CR-01, WR-01..WR-05, IN-01..IN-03) is in git at commit 2920040164: `git show 2920040164:.planning/phases/97-steam-bridge-drm-mode-overlay-and-known-fixes/97-REVIEW.md`. The disposition ledger holds the round-1 IDs, so the IDs below continue after them (WR-06, IN-04, IN-05). No round-1 finding is re-reported.
 
-The most important result is that one change in the live `steambridge_launch` op (the new `within_paths` prefix check) looks like it will
-refuse every real TypeScript-built TCP launch on macOS. The rest are semantic gaps against the TypeScript the port claims to reproduce
-(`getifaddrs` interface filtering, the fresh-offline hook), a defense-in-depth bypass in the in-process head, and a few smaller issues.
-Containment code (`is_confined_wine_log`, `contained_in_install_root`, `BoundedWineLog::open`) held up under review. The golden JSON
-fixtures were not reviewed, as agreed. The TS oracle/test files were skimmed only (no skipped or `.only` tests found).
+Scope was `git diff 2920040164..HEAD` over the six files: the CR-01 fix (`prefix_confined`, the per-wine winePrefix rule) and the WR-01 fix (`build_confined_launch_input` in `ProdHeadOps::launch`).
 
-## Critical Issues
+**CR-01 fix is sound.** I traced the claim that winePrefix is inert on the CrossOver arm through the code and it holds:
+- `gamelib-wine` `build_wine_env_vars` sets only `CX_BOTTLE` for `WineKind::Crossover`. `WINEPREFIX` is set only for wine, proton and toolkit.
+- The builder's vars are applied after `setup_env_vars`, which carries the user's `enviromentOptions`. A user env entry therefore cannot override `CX_BOTTLE`.
+- `prepare_wine_command` skips the prefix check for crossover.
+- `LaunchInput::within_bounds` pins `wineCrossoverBottle` to `GameLibSteamBridge-{appId}`.
+- The launch track key is explicit (`steambridge-{app_id}`), so the shared global prefix cannot collide two games' tracking.
+- `redist::install_op` recomputes its bottle dir from `per_game_bottle()` and ignores the settings' prefix.
+- The only remaining consumer of the prefix on the CrossOver arm is the known-fix `winePrefix` map entry, which is routed through the same inert wine command.
 
-### CR-01: `within_paths` rejects the winePrefix every TypeScript-built launch carries
+The TypeScript producers agree with the rule:
+- `fallbackBridgeBottleSettings` (via `buildFallbackGameSettings`) and the DRM raw form both send `getBottleDir`, with `type: 'wine'`.
+- The DRM and overlay `bin/wine+CX_BOTTLE` form keeps `type: 'crossover'`.
 
-**File:** `src-tauri/crates/gamelib-steambridge/src/session/launch.rs:294-304` (called live from `src-tauri/crates/gamelib-steambridge/src/session/ops.rs:109`)
-**Issue:** The live `steambridge_launch` op now answers `steambridge_launch:bad-args` when `settings.winePrefix` is non-empty and is not
-exactly `bottle_dir(home, GameLibSteamBridge-<appId>)`. The TypeScript head builds the op's `settings` from
-`stockBridgeBottleSettings` (`src/backend/storeManagers/steam/bridgeBottle.ts:149`), which is `{ ...config.getSettings(),
-wineCrossoverBottle, wineVersion }`. `getSettings()` carries the global `winePrefix`, which defaults to `paths.sharedWinePrefix` on every
-non-Windows platform (`src/backend/config.ts:286`, `config.ts:219-226`; the Rust twin does the same in
-`gamelib-engine/src/config.rs:402-415`). `bridgeLaunchOp.ts:114` passes `settings` through untouched, and nothing else clears
-`winePrefix` on the TCP arm (the only places that set it are the DRM `raw WINELOADER+WINEPREFIX` form and the winetricks copy in
-`bridgeKnownFixes.ts`). So on macOS, where the bridge lives, the TypeScript path hands the op a non-empty, non-bottle prefix and is refused
-before any session begins. The doc comment ("An empty `winePrefix` passes: the CrossOver arm names its bottle") shows the author assumed
-the TCP arm sends an empty prefix, and the tests only exercise `""`, the bottle's own folder, and hostile values. No test builds
-settings from a default global config, and the golden rig's settings have no `winePrefix`, so nothing in the suite would catch this.
-The same stock composition in Rust (`head/settings.rs:108-118`, `stock_settings`) keeps the global `winePrefix` too, so the check will
-also trip the Rust head once 97.3 wires it up (and the head's `ProdHeadOps::launch` currently skips the check, see WR-01).
-**Fix:** Decide the prefix at the source rather than rejecting what both heads legitimately produce. Either make the check apply only
-where it protects something (the CX_BOTTLE arms ignore `winePrefix`; reject only when the wine type is not `crossover`), or have both
-stock-settings builders set `winePrefix` to the game's own bottle dir. For example in `head/settings.rs`:
-```rust
-fn stock_settings(source: &dyn SettingsSource, bottle: &str, global: &Value, home: &Path) -> Value {
-    let mut settings = global.as_object().cloned().unwrap_or_default();
-    settings.insert("wineCrossoverBottle".into(), Value::String(bottle.to_string()));
-    settings.insert("winePrefix".into(), Value::String(bottle_dir(home, bottle).to_string_lossy().into_owned()));
-    // ...
-}
-```
-and add a launch-op test whose settings are built from the real default `winePrefix` (shared prefix), not `""`. Confirm against a live
-macOS launch before merging, since this is the one change in the phase that executes today.
+`Path` equality is component-wise, so a trailing slash or `.` passes, while a `..` traversal is refused. The tests cover that. The 18 targeted tests pass (`cargo test -p gamelib-steambridge --lib -- prefix confined stock`).
+
+WR-01 is closed in substance: the head now refuses what the op refuses, over the session context's home and app folder. One robustness gap remains in how the refusal is reported (WR-06).
 
 ## Warnings
 
-### WR-01: The in-process head launch bypasses the D-11 path confinement the op enforces
+### WR-06: `ProdHeadOps::launch` swallows every refusal with no log, so a refused Play is invisible
 
-**File:** `src-tauri/crates/gamelib-steambridge/src/head/prod.rs:983-996` (compare `src-tauri/crates/gamelib-steambridge/src/session/ops.rs:105-111`)
-**Issue:** `within_paths` (wine log confined to the two trace roots, prefix is the game's own bottle) is checked only in `launch_op`.
-`ProdHeadOps::launch` calls `build_launch_input` (bounds only, via `decode_launch_input`) and then `session::launch::launch` directly, so
-the Rust head never applies the confinement. `wine_log.rs`'s module doc states "the launch op refuses any other"; that is true of the
-wire op and false of the path the head will use after the cutover. A wine-log path built from the overlay seam's `merge_for_launch`
-(a `String` from a trait object) therefore reaches `BoundedWineLog::open` unchecked in the Rust-only flow.
-**Fix:** Run the same check in the head's adapter, using the session context it already holds:
-```rust
-let Ok(input) = build_launch_input(&parts) else { return refused };
-if !input.within_paths(&session.user_home, &session.app_folder) {
-    return refused; // same fixed refusal as a bad-args decode
-}
-```
-(Apply this together with the CR-01 fix, or the Rust head will start refusing its own stock settings.)
+**File:** `src-tauri/crates/gamelib-steambridge/src/head/prod.rs:983-994`
+**Issue:** Before 97-12, `ProdHeadOps::launch` could only refuse on a decode failure, which the head's own builder keeps from happening. The WR-01 fix adds a path check that refuses a real, reachable shape. The plan itself (flagged assumption A2) accepts refusing the stock global-wine shape: the stock settings when CrossOver is not on disk send `type: wine` with an empty or global prefix. That is a documented D-13 deviation.
 
-### WR-02: `read_interfaces` counts down interfaces as routable, unlike the `os.networkInterfaces` it replaces
+The head answers that refusal as `LaunchAnswer { started: false, generation: None, helper: None }`. `run.rs:1117` turns it into `HeadOutcome::NotStarted` with no line anywhere:
+- On the wire the TypeScript caller at least sees `steambridge_launch:bad-args` and can log it.
+- In process, the `let Ok(input) = ... else { return ... }` discards the `Err` word.
+- The head's own `NotStarted` path is also reached by legitimate non-starts, so nothing distinguishes "the confinement refused this Play" from "wine did not spawn".
 
-**File:** `src-tauri/crates/gamelib-steambridge/src/head/prod.rs:292-319`
-**Issue:** The doc says this reads interfaces "the call `os.networkInterfaces` makes", but libuv's `uv_interface_addresses` skips any
-entry whose `ifa_flags` lack `IFF_UP` and `IFF_RUNNING` (`uv__ifaddr_exclude`). The Rust loop reads only `IFF_LOOPBACK`. An interface
-that is administratively down or has no link but keeps a configured address (a static Ethernet address with the cable out, a VPN `utun`
-that is down) now counts as routable, so the `no-interface` short-circuit that G25 exists for (an immediate, resolver-free refusal when
-the network is off) is skipped and the check falls to DNS, which can end as `dns-timeout` = "not offline". That is a quiet loss of the
-offline refusal and of the `on_fresh_offline` hook for exactly the "Wi-Fi switched off just before Play" case.
+A user whose Play does nothing, and the 97-12 live check that greps the session log for "no bad-args line", have no signal. The `Err` value is already the fixed, path-free word (T-28-04), so logging it leaks nothing.
+
 **Fix:**
 ```rust
-let up = libc::IFF_UP as u32 | libc::IFF_RUNNING as u32;
-if node.ifa_flags & up != up { continue; }
+let input = match build_confined_launch_input(&parts, &session.user_home, &session.app_folder) {
+    Ok(input) => input,
+    Err(word) => {
+        log::warn!("Steam {}: launch refused before any session began ({word})", parts.app_id);
+        return LaunchAnswer { started: false, generation: None, helper: None };
+    }
+};
 ```
-placed before the family match, with a unit test over a fabricated `ifaddrs` list (or a small pure helper taking `(flags, family, addr)`).
-
-### WR-03: A fresh-offline finding permanently flips the engine's global online flag, with no re-probe
-
-**File:** `src-tauri/crates/gamelib-steambridge/src/head/prod.rs:370-377`
-**Issue:** The TypeScript hook was `recheckConnectivity`, which re-probes and corrects the monitor. Here `on_fresh_offline` just calls
-`engine.set_online(false)`. That flag is not private to the head: `gamelib-wine` winetricks install skips when `!ctx.engine.is_online()`
-(`winetricks/install.rs:112`), `dxmt.rs:123/385`, and `gamelib-launch` derives `offline_mode`, save sync and Epic prepare from it
-(`prepare/launch.rs:203,413`, `funnel/run.rs:469,554,906`). The monitor only pushes `engine_set_online` on its own transitions
-(`enginewine/engineOnline.ts`), so after a single false finding (both probe hosts failing DNS behind a filtering resolver, or a brief
-`no-interface` blip) every launch, winetricks verb and save sync in the session behaves as offline until the next real connectivity
-transition. A later fix-step in the same Play ("winetricks X did not install") is the first visible effect.
-**Fix:** Do not write the shared flag from a point-in-time probe. Either leave `on_fresh_offline` a no-op that only logs (the monitor stays
-the single writer), or make it trigger the monitor's own re-probe (an event the shell turns into the same recheck the TypeScript did) and
-add a test that a fresh finding does not change `ctx.is_online()`.
-
-### WR-04: `run` clears the running flag after the in-flight slot is released, so a back-to-back Play can have its flag clobbered
-
-**File:** `src-tauri/crates/gamelib-steambridge/src/head/run.rs:300-302`
-**Issue:** `slot.settle(outcome)` releases the app's table entry first (by design, so a later Play starts a fresh run), and only then does
-`ctx.ops.set_running(app_id, ctx.ops.session_live(app_id))`. On the multi-threaded runtime a second Play for the same app can enter,
-pass the gate and call `set_running(app_id, true)` in that window; run A's trailing `set_running(app_id, false)` (no session yet, so
-`session_live` is false) then overwrites it. The effect is a stale "not running" flag for a run that is in progress, until the next
-sync. The window is small but the ordering is the head's own doing, and nothing orders the two writes.
-**Fix:** Settle the flag before releasing the slot, so the entry is held while the flag is written:
-```rust
-ctx.ops.set_running(app_id, ctx.ops.session_live(app_id));
-slot.settle(outcome.clone());
-outcome
-```
-(Joiners then read the outcome strictly after the flag is final.)
-
-### WR-05: `bridge_direct_launch_verdict` swallows a probe panic into a cached-looking "applies" answer
-
-**File:** `src-tauri/crates/gamelib-steamlaunch/src/direct.rs` (the `catch_unwind` in `bridge_direct_launch_verdict`, diff lines ~1045-1060)
-**Issue:** `std::panic::catch_unwind(AssertUnwindSafe(|| compute_bridge(probes)))` turns any probe panic into
-`Verdict::Applies { warning: Unknown }` and a log line that carries no panic text, no probe name and no app-specific cause. That is the
-TypeScript's "a probe that throws is `unknown`", but a Rust panic is a defect (a poisoned lock, an indexing bug in a PE scan), and the
-answer is indistinguishable from a legitimate "could not tell" `Unknown` (which the route treats as launchable). It also relies on
-unwinding: the release profile has no `panic = "abort"` today, but the catch silently stops working if anyone adds it. Probes return
-`Option`/enums for every expected failure, so the catch only ever hides bugs.
-**Fix:** Drop `catch_unwind` and let probes report failure through their return values (they already do), or at minimum log the payload
-(`downcast_ref::<&str>()`) and the probe that was running so the panic is attributable.
 
 ## Info
 
-### IN-01: `HeadNoticeHost` grows without bound while 15 s expiry is unowned
+### IN-04: The op and the head each hand-roll "decode, then `within_paths`", so the two confinements can drift again
 
-**File:** `src-tauri/crates/gamelib-steambridge/src/head/prod.rs:1054-1103`
-**Issue:** Already filed as a todo (no ack timer), noted only because every dialog (`dialog_with_toast`) inserts an `acks` entry that is
-removed solely by `confirm`/`expire`; until 97.3 owns the timer, an unconfirmed notice leaves a boxed closure in the map per dialog for the
-life of the process. Not a defect before cutover, but 97.3 must not ship without the owner. No action beyond making that a checklist item
-in the 97.3 plan.
-**Fix:** Add the `expire` caller to the 97.3 plan, or have `track_ack` cap the table (drop the oldest) as a backstop.
+**File:** `src-tauri/crates/gamelib-steambridge/src/head/input.rs:127-136` and `src-tauri/crates/gamelib-steambridge/src/session/ops.rs:106-111`
+**Issue:** WR-01 was a drift between the op's check and the head's. The fix copies the check instead of sharing it. `launch_op` calls `decode_launch_input` and then `within_paths(&ctx.user_home, &ctx.app_folder)` inline. `build_confined_launch_input` repeats the same sequence and re-spells the `{LAUNCH_OP}:bad-args` word. A third check added to the op (an ordering the head test would not notice) reopens the same gap. The new head test pins today's two checks only.
+**Fix:** Put one function beside `decode_launch_input` in `session/launch.rs`, for example `decode_confined_launch_input(args: &[Value], ctx: &SessionCtx)`. It decodes, runs `within_paths` over `ctx.user_home` and `ctx.app_folder`, and returns `Err(format!("{LAUNCH_OP}:bad-args"))`. Have `launch_op` call it directly, and have `build_confined_launch_input` call it with `[parts.to_value()]`.
 
-### IN-02: `is_steam_app_id` is re-implemented five times
+### IN-05: `ProdHeadOps` takes its confinement home and app folder from the session context with nothing checking they were filled
 
-**File:** `head/run.rs:321`, `head/prod.rs:510`, `head/settings.rs:47`, `head/notices.rs:25` (`log_id`), `head/wine_log.rs:57` (`all_digits`), plus `session/ops.rs:45`
-**Issue:** Identical "one to ten ASCII digits" rule copied across the new modules (the constant `APP_ID_DIGITS_MAX` is also declared in
-`run.rs` and `wine_log.rs`). A future change to the rule (for example an 11-digit id) has to be made in six places, and the confinement
-check in `wine_log.rs` and the launch-input bound in `launch.rs` can silently diverge.
-**Fix:** Export one `pub(crate) fn is_steam_app_id` (the engine already has `gamelib_engine::key::engine_key_for`), and use it everywhere.
+**File:** `src-tauri/crates/gamelib-steambridge/src/head/prod.rs:984-986`
+**Issue:** The head's confinement now reads `session.user_home` and `session.app_folder`. `SessionCtx::new` defaults both to an empty `PathBuf`, and the doc says an empty value "confines nothing and so refuses what depends on it". A 97.3 cutover that builds `ProdHeadOps` over a `SessionCtx` without `with_user_home` and `with_app_folder` would refuse every prefix-reading-wine launch. It would refuse every launch carrying a wine log, which includes the overlay arm, and the refusal is silent (see WR-06).
 
-### IN-03: `format_direct_launch_started_line` is dead and carries a path
-
-**File:** `src-tauri/crates/gamelib-steambridge/src/head/notices.rs:579-594`
-**Issue:** The function (and its path parameter) has no caller outside its tests: `run.rs` writes its own path-free line
-(`"launch without Steam started for appId ..."`). It exists only to be golden-checked, but a pub helper that formats a user path into a
-log line is a standing invitation for the next caller to reintroduce what T-28-04 forbids, which is exactly what the head otherwise
-documents avoiding.
-**Fix:** Delete it (and its test), or make it path-free and use it from `run.rs` so one function owns the line.
+Today the shell's `session_ctx` fills both (`steambridge_dispatch.rs:1761` and `:1795`), and no production code builds a head yet (D-13), so this is latent. Nothing ties the head's construction to the filled context.
+**Fix:** Carry a 97.3 obligation in the plan, or add a debug assertion or a constructor test over the shell's `session_ctx` that `user_home` and `app_folder` are non-empty when `ProdHeadOps::new` is wired. Combined with WR-06's log line, a misconfigured cutover would show up in the first launch log.
 
 ---
 
