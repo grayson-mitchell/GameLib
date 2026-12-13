@@ -1,0 +1,66 @@
+{
+  "family": "notices",
+  "case": "notices--direct-launch-started-line",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "206060"
+    },
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "startedLine",
+      "input": {
+        "appId": "206060",
+        "kind": "bridge",
+        "path": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Fixture\\Fixture.exe"
+      },
+      "result": {
+        "answer": "launch without Steam started for appId 206060: kind bridge, exe C:\\Program Files (x86)\\Steam\\steamapps\\common\\Fixture\\Fixture.exe",
+        "acks": [],
+        "windowRaises": 0,
+        "bridgeRecord": null,
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "startedLine",
+      "input": {
+        "appId": "206060",
+        "kind": "mac-native",
+        "path": "/Applications/Fixture.app"
+      },
+      "result": {
+        "answer": "launch without Steam started for appId 206060: kind mac-native, binary /Applications/Fixture.app",
+        "acks": [],
+        "windowRaises": 0,
+        "bridgeRecord": null,
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

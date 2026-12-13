@@ -1,0 +1,136 @@
+{
+  "family": "notices",
+  "case": "notices--limited-notice-shown-once-per-game-logged-every-time",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "206060"
+    },
+    "library": null,
+    "stores": {
+      "steam_metadata": {
+        "206060": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {},
+          "bridge": {
+            "scan": {
+              "stubbedInterfaces": [
+                "SteamFriends",
+                "SteamUtils"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "limited",
+      "input": {
+        "appId": "206060",
+        "verdict": {
+          "scan": {
+            "stubbedInterfaces": [
+              "SteamFriends",
+              "SteamUtils"
+            ]
+          }
+        },
+        "identityFallback": false
+      },
+      "result": {
+        "answer": null,
+        "acks": [],
+        "windowRaises": 0,
+        "bridgeRecord": {
+          "scan": {
+            "stubbedInterfaces": [
+              "SteamFriends",
+              "SteamUtils"
+            ]
+          },
+          "identityFallback": false,
+          "limitedNoticeShown": true
+        },
+        "logs": [
+          {
+            "level": "info",
+            "message": "[bridge-notice] appId=206060 reason=stubbed:SteamFriends,SteamUtils"
+          },
+          {
+            "level": "info",
+            "message": "notify(): \"Some Steam features are limited\" handed to tauri-plugin-notification (delivery not confirmable)"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "notifies": [
+        {
+          "title": "Some Steam features are limited",
+          "body": "Achievements and cloud saves do not sync for this game via the bridge."
+        }
+      ]
+    },
+    {
+      "op": "limited",
+      "input": {
+        "appId": "206060",
+        "verdict": {
+          "scan": {
+            "stubbedInterfaces": [
+              "SteamFriends",
+              "SteamUtils"
+            ]
+          },
+          "identityFallback": false,
+          "limitedNoticeShown": true
+        },
+        "identityFallback": false
+      },
+      "result": {
+        "answer": null,
+        "acks": [],
+        "windowRaises": 0,
+        "bridgeRecord": {
+          "scan": {
+            "stubbedInterfaces": [
+              "SteamFriends",
+              "SteamUtils"
+            ]
+          },
+          "identityFallback": false,
+          "limitedNoticeShown": true
+        },
+        "logs": [
+          {
+            "level": "info",
+            "message": "[bridge-notice] appId=206060 reason=stubbed:SteamFriends,SteamUtils"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

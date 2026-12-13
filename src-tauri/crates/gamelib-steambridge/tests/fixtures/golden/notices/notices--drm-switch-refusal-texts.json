@@ -1,0 +1,151 @@
+{
+  "family": "notices",
+  "case": "notices--drm-switch-refusal-texts",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "206060"
+    },
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "refusalText",
+      "input": {
+        "reason": "dxvk-failed",
+        "title": "Fixture <Game>"
+      },
+      "result": {
+        "answer": {
+          "body": "GameLib couldn't finish switching Fixture <Game> back to CrossOver, so it did not start. Check your connection and try again; GameLib retries the switch on the next launch.",
+          "tag": "engine-restore-failed"
+        },
+        "acks": [],
+        "windowRaises": 0,
+        "bridgeRecord": null,
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "refusalText",
+      "input": {
+        "reason": "shared-bottle",
+        "title": "Fixture & Co"
+      },
+      "result": {
+        "answer": {
+          "body": "Fixture & Co is installed in GameLib's shared bridge bottle, where changing engines could stop other games. It can only run there on CrossOver. Uninstall and reinstall it to give it its own bottle.",
+          "tag": "engine-shared-bottle"
+        },
+        "acks": [],
+        "windowRaises": 0,
+        "bridgeRecord": null,
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "refusalText",
+      "input": {
+        "reason": "bottle-busy",
+        "title": "Fixture"
+      },
+      "result": {
+        "answer": {
+          "body": "Fixture is installed in GameLib's shared bridge bottle, where changing engines could stop other games. It can only run there on CrossOver. Uninstall and reinstall it to give it its own bottle.",
+          "tag": "engine-shared-bottle"
+        },
+        "acks": [],
+        "windowRaises": 0,
+        "bridgeRecord": null,
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "refusalText",
+      "input": {
+        "reason": "marker-newer",
+        "title": "Fixture's"
+      },
+      "result": {
+        "answer": {
+          "body": "Fixture's's game files were last set up by a newer version of GameLib, so this version won't change its engine. Launch it with the engine it already uses, or update GameLib.",
+          "tag": "engine-marker-newer"
+        },
+        "acks": [],
+        "windowRaises": 0,
+        "bridgeRecord": null,
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "refusalText",
+      "input": {
+        "reason": "something-else",
+        "title": "Fixture"
+      },
+      "result": {
+        "answer": {
+          "body": "Fixture could not start in Steam DRM mode because GameLib couldn't switch its game files back to CrossOver (something-else). Close any game running from this bottle and try again.",
+          "tag": "engine-drm-switch-refused"
+        },
+        "acks": [],
+        "windowRaises": 0,
+        "bridgeRecord": null,
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

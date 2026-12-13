@@ -1,0 +1,81 @@
+{
+  "family": "notices",
+  "case": "notices--limited-clean-verdict-notifies-nothing",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "206060"
+    },
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "limited",
+      "input": {
+        "appId": "206060",
+        "verdict": {
+          "scan": {
+            "stubbedInterfaces": []
+          }
+        },
+        "identityFallback": false
+      },
+      "result": {
+        "answer": null,
+        "acks": [],
+        "windowRaises": 0,
+        "bridgeRecord": {
+          "identityFallback": false
+        },
+        "logs": [
+          {
+            "level": "info",
+            "message": "bridgeVerdict: appId 206060 -- no metadata entry exists yet; creating a minimal one to record a bridge verdict (library.ts:884 precedent)"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [
+          "<HOME>/Library/Application Support/GameLib/store_cache/steam_metadata.json"
+        ],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "limited",
+      "input": {
+        "appId": "206060",
+        "verdict": null,
+        "identityFallback": false
+      },
+      "result": {
+        "answer": null,
+        "acks": [],
+        "windowRaises": 0,
+        "bridgeRecord": {
+          "identityFallback": false
+        },
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}
