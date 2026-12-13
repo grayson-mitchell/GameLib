@@ -4,17 +4,17 @@ milestone: v0.11
 milestone_name: Node Sidecar Retirement
 current_phase: 97
 current_phase_name: Steam bridge DRM mode, overlay and known fixes
-status: executing
-stopped_at: Completed 97-10-PLAN.md
-last_updated: "2026-12-13T04:17:31.061Z"
+status: verifying
+stopped_at: Completed 97-11-PLAN.md
+last_updated: "2026-12-13T05:56:01.488Z"
 last_activity: 2026-12-13
 last_activity_desc: Phase 97 execution started
-state_head: bc9f71236dc70b312e63ad0e11c5fad5389de839
+state_head: 966b5eb779b569d75d3968148c17baa9037d9532
 progress:
   total_phases: 41
   completed_phases: 29
   total_plans: 772
-  completed_plans: 736
+  completed_plans: 737
   percent: 71
 ---
 
@@ -78,7 +78,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 Phase: 97 (Steam bridge DRM mode, overlay and known fixes) — EXECUTING
 Plan: 11 of 11
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-13 — Phase 97 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 71%)
 
@@ -987,6 +987,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 97 P08 | 75 min | 3 tasks | 7 files |
 | Phase 97 P09 | 50 min | 3 tasks | 9 files |
 | Phase 97 P10 | n/a | 3 tasks | 9 files |
+| Phase 97 P11 | 92 min | 3 tasks | 14 files |
 
 ## Accumulated Context
 
@@ -2361,6 +2362,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 97]: 97-10: head::run matches the op-rejects golden with no delta; head-step-throws-reports-launch-failed sends bridge-launch-failed with the failed mark; the engine refusal's caller half is the done status only, the extra selection clear is the gate's
 - [Phase 97]: 97-10 G25: no three-state connectivity feed; ProdConnectivity keeps Online or Unknown and the OS check decides (CR-01 holds); the monitor short-circuit needs engine_set_online to carry a third state, wired with 97.3's caller
 - [Phase 97]: 97-10: HeadNoticeHost fills NoticeHost (ack table, DRM latch) but the 15 s ack timer is 97.3's; the head logs no exe path for a direct launch (T-28-04); ProdSettingsSource::global_settings is config.json defaultSettings, 97.3's live gate must compare composed settings against the TypeScript
+- [Phase 97]: 97-11: head::run takes its steambridge-head registrant on ctx.bridge.shutdown (global() in the shell), refuses a run after the cancel, and sends and calls nothing after it; a failed head step logs a fixed word, never a port's error text
+- [Phase 97]: 97-11: 17 ported rows dated 97.3, five update-gate rows dated 93 (D-14); 11 known-fix and glue rows keep 97 because knownFixSurvivors, buildersSurvivors and launchSurvivors refuse 97.3 and gates are not widened; 4 rows wait for 97.1/97.2/97.3 (todo and ROADMAP 97.3 carry-forward)
 
 ### Pending Todos
 
@@ -2820,8 +2823,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-13T04:17:11.972Z
-Stopped at: Completed 97-10-PLAN.md
+Last session: 2026-12-13T05:55:41.380Z
+Stopped at: Completed 97-11-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
