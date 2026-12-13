@@ -74,6 +74,10 @@ regex = { version = "1", default-features = false, features = ["std", "perf"] }
 # `prod.rs` holds a `ctx::EngineCtx` to read and clear the engine's selection registry in process. Cycle-free:
 # gamelib-engine depends on no steam crate, and gamelib-wine already pulls it in.
 gamelib-engine = { path = "../gamelib-engine" }
+# `O_NOFOLLOW` (and `O_NONBLOCK`) on the per-launch wine log's open, so a link planted at the log's name is never
+# followed and a FIFO there never blocks the open (97-05, D-11). Already locked at 0.2.186 (the shell uses it for
+# `O_NOFOLLOW` in `info_secrets.rs`); no new package enters the lock.
+libc = "0.2"
 
 [dev-dependencies]
 tempfile = "3"

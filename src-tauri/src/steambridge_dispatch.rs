@@ -1784,12 +1784,15 @@ fn session_ctx_over(frontend: Arc<dyn Frontend>, home: &Path) -> SessionCtx {
         .with_quit_wineserver(Arc::new(ShellQuitWineserver))
 }
 
-/// The session context over the shell's production ports. Plain handles only; see [`session_ctx_over`].
-fn session_ctx(app: &AppHandle, home: &Path) -> SessionCtx {
+/// The session context over the shell's production ports. Plain handles only; see [`session_ctx_over`]. `app_folder`
+/// is the engine's `EnginePaths::app_folder` (the userData folder): the launch op confines the wine log to the trace
+/// roots under it (97-05, D-11).
+fn session_ctx(app: &AppHandle, home: &Path, app_folder: &Path) -> SessionCtx {
     session_ctx_over(
         Arc::new(steaminstall_dispatch::ShellFrontend::new(app)),
         home,
     )
+    .with_app_folder(app_folder.to_path_buf())
 }
 
 /// Boot (95-01): builds the one bridge context, and from 95.1-03 the one redist context, over the production
@@ -1847,8 +1850,11 @@ pub(crate) fn install_steambridge(app: &AppHandle, user_data: &Path) -> bool {
     );
     // 96.2-10: the session context over the shell's production ports. Pure: no file is read, no task starts, no runtime is
     // built (the session runtime is built on the first session task) and nothing is spawned.
-    let session =
-        gamelib_steambridge::session::install(Arc::new(session_ctx(app, Path::new(&home))));
+    let session = gamelib_steambridge::session::install(Arc::new(session_ctx(
+        app,
+        Path::new(&home),
+        user_data,
+    )));
     shell_eprintln!(
         "[shell] steambridge session: {}",
         if session {

@@ -90,6 +90,10 @@ pub struct SessionCtx {
     /// containment root, 96.2-07). Empty in a context nobody filled: the cfg writer then finds every path outside the
     /// bottle and writes nothing.
     pub user_home: PathBuf,
+    /// GameLib's app folder (the engine's `EnginePaths::app_folder`), under which the DRM and overlay trace roots live:
+    /// the launch op confines the wine log to them ([`crate::head::wine_log::is_confined_wine_log`], D-11). Empty in a
+    /// context nobody filled: a launch that names a wine log is then refused.
+    pub app_folder: PathBuf,
     /// The engine's string ops a session calls by name: the running-games ledger and the dead-wineserver watch's reap
     /// (96.2-08). Called only on a plain OS thread, never on a runtime thread.
     pub engine: Arc<dyn BridgeEngine>,
@@ -124,6 +128,7 @@ impl SessionCtx {
             library: Arc::new(ports::NoSessionLibrary),
             dialogs: Arc::new(ports::NoDialogs),
             user_home: PathBuf::new(),
+            app_folder: PathBuf::new(),
             engine: Arc::new(ports::NoEngine),
             redist: Arc::new(ports::NoRedistRun),
             wine: Arc::new(ports::NoWineLaunch),
@@ -205,6 +210,12 @@ impl SessionCtx {
     /// The `user_home` the per-game bottle is under.
     pub fn with_user_home(mut self, user_home: PathBuf) -> SessionCtx {
         self.user_home = user_home;
+        self
+    }
+
+    /// The `app_folder` the wine log's trace roots are under.
+    pub fn with_app_folder(mut self, app_folder: PathBuf) -> SessionCtx {
+        self.app_folder = app_folder;
         self
     }
 

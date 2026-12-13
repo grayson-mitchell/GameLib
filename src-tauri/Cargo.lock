@@ -2104,6 +2104,7 @@ dependencies = [
  "gamelib-store",
  "gamelib-wine",
  "getrandom 0.2.17",
+ "libc",
  "log",
  "regex",
  "serde",

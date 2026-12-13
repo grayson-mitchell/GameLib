@@ -32,6 +32,8 @@ pub mod coverage;
 pub mod drm_stamp;
 /// The bridge ops' one per-app flight table (95.3-06).
 pub mod flight;
+/// The Rust bridge launch head, built dark behind goldens (Phase 97, D-13): its first submodule is the wine-log path rules.
+pub mod head;
 /// The native bridge helper: spawn, readiness, the other-session guard and the per-app registry (Phase 96, D-02).
 pub mod helper;
 /// The bridge install op, part by part (95.2): the install-root and bridge-mode derivations land first (95.2-03).
