@@ -46,7 +46,11 @@ import {
 } from 'backend/testUtils/gogOracle/bootLegs'
 import gogPresence from 'backend/storeManagers/gog/presence'
 import { buildOracleLaunchHooks } from 'backend/testUtils/gogOracle/launchRig'
-import { axiosClient, clearAchievementCache, clearCache } from 'backend/utils'
+import { axiosClient } from 'backend/utils'
+import {
+  legacyClearAchievementCache,
+  legacyClearCache
+} from 'backend/testUtils/gogOracle/legacyClearCache'
 import { RUST_INFO_WIKI_CACHE_CLEAR } from 'common/types/sidecarTransport'
 import type { GOGAchievement } from 'common/types/gog'
 
@@ -823,7 +827,7 @@ const ACHIEVEMENT_CASES: Case[] = [
       achievementStore(r).set(OTHER_APP, ACHIEVEMENTS.slice(0, 1))
     },
     run: (r) => {
-      clearAchievementCache({ stores: deps(r).stores }, APP)
+      legacyClearAchievementCache({ stores: deps(r).stores }, APP)
       return Promise.resolve(null)
     },
     replyNote: NOTE_NONE
@@ -838,7 +842,7 @@ const ACHIEVEMENT_CASES: Case[] = [
       achievementStore(r).set(OTHER_APP, ACHIEVEMENTS.slice(0, 1))
     },
     run: async (r) => {
-      await clearCache(deps(r), 'gog')
+      await legacyClearCache(deps(r), 'gog')
       return null
     },
     replyNote:

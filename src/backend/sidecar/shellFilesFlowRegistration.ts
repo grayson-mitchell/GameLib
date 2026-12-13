@@ -316,10 +316,11 @@ export function registerShellFilesFlows(deps: {
     (_event: unknown, ...args: unknown[]) => {
       try {
         const appName = args[0] as string
-        clearAchievementCache(deps, appName)
-        logInfo(
-          'Achievement cache was cleared for game: ' + appName,
-          LogPrefix.Backend
+        void clearAchievementCache(deps, appName).then(() =>
+          logInfo(
+            'Achievement cache was cleared for game: ' + appName,
+            LogPrefix.Backend
+          )
         )
       } catch (error) {
         logSendFailure('clearAchievementCache', error)

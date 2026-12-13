@@ -8,6 +8,7 @@ import { clearCache, startLegendaryCleanup } from 'backend/utils'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import type { ClearCacheDeps } from 'backend/utils'
 import {
+  RUST_GOG_CLEAR_CACHE,
   RUST_INFO_WIKI_CACHE_CLEAR,
   RUST_LEGENDARY_CLEANUP,
   RUST_LEGENDARY_CLEAR_CACHE
@@ -17,12 +18,6 @@ function fakeStores(): ClearCacheDeps['stores'] {
   const family = (names: string[]) =>
     Object.fromEntries(names.map((n) => [n, { clear: jest.fn() }]))
   return {
-    gog: family([
-      'apiInfoCache',
-      'libraryStore',
-      'installInfoStore',
-      'achievementStore'
-    ]),
     nile: family(['installStore', 'libraryStore'])
   } as unknown as ClearCacheDeps['stores']
 }
@@ -82,15 +77,19 @@ describe('clearCache and the wiki cache', () => {
 
   // 91.2-10 (gap 2): the Epic caches are Rust's. A whole clear sends the scope `all` once, and still empties the gog and nile
   // stores itself; a gog-only or nile-only clear sends none.
-  it('sends RUST_LEGENDARY_CLEAR_CACHE [all] once for a whole clear and still clears the gog and nile stores', () => {
+  it('sends RUST_LEGENDARY_CLEAR_CACHE [all] and RUST_GOG_CLEAR_CACHE once each for a whole clear and still clears the nile stores', () => {
     const { deps, requestRustInvoke } = fakeDeps(() => Promise.resolve(null))
     clearCache(deps, undefined)
     const epic = requestRustInvoke.mock.calls.filter(
       ([channel]) => channel === RUST_LEGENDARY_CLEAR_CACHE
     )
     expect(epic).toEqual([[RUST_LEGENDARY_CLEAR_CACHE, ['all']]])
-    expect(requestRustInvoke).toHaveBeenCalledTimes(2)
-    expect(deps.stores.gog.libraryStore.clear).toHaveBeenCalled()
+    expect(
+      requestRustInvoke.mock.calls.filter(
+        ([channel]) => channel === RUST_GOG_CLEAR_CACHE
+      )
+    ).toEqual([[RUST_GOG_CLEAR_CACHE, [{ keepInstalled: false }]]])
+    expect(requestRustInvoke).toHaveBeenCalledTimes(3)
     expect(deps.stores.nile.libraryStore.clear).toHaveBeenCalled()
   })
 
@@ -100,7 +99,10 @@ describe('clearCache and the wiki cache', () => {
     expect(requestRustInvoke).toHaveBeenCalledWith(RUST_LEGENDARY_CLEAR_CACHE, [
       'all'
     ])
-    expect(deps.stores.gog.libraryStore.clear).not.toHaveBeenCalled()
+    expect(requestRustInvoke).not.toHaveBeenCalledWith(
+      RUST_GOG_CLEAR_CACHE,
+      expect.anything()
+    )
     requestRustInvoke.mockClear()
     clearCache(deps, 'nile')
     expect(requestRustInvoke).not.toHaveBeenCalledWith(
@@ -125,8 +127,13 @@ describe('clearCache and the wiki cache', () => {
   it('clears the wiki cache for a per-library clear as well, as the TS did', () => {
     const { deps, requestRustInvoke } = fakeDeps(() => Promise.resolve(null))
     clearCache(deps, 'gog')
-    expect(requestRustInvoke).toHaveBeenCalledTimes(1)
-    expect(deps.stores.gog.libraryStore.clear).toHaveBeenCalled()
+    expect(requestRustInvoke).toHaveBeenCalledTimes(2)
+    expect(requestRustInvoke).toHaveBeenCalledWith(RUST_INFO_WIKI_CACHE_CLEAR, [
+      {}
+    ])
+    expect(requestRustInvoke).toHaveBeenCalledWith(RUST_GOG_CLEAR_CACHE, [
+      { keepInstalled: false }
+    ])
     expect(deps.stores.nile.libraryStore.clear).not.toHaveBeenCalled()
   })
 
@@ -141,8 +148,10 @@ describe('clearCache and the wiki cache', () => {
     expect(warn).toHaveBeenCalledTimes(1)
     const [parts] = warn.mock.calls[0] as [unknown[]]
     expect(String(parts[1])).toContain('store-write')
-    // The rest of the clear ran: the other families are empty.
-    expect(deps.stores.gog.libraryStore.clear).toHaveBeenCalled()
+    // The rest of the clear ran: the GOG clear was sent.
+    expect(deps.requestRustInvoke).toHaveBeenCalledWith(RUST_GOG_CLEAR_CACHE, [
+      { keepInstalled: false }
+    ])
   })
 
   // WR-64: the transport is a required member. These are compile-time checks (codecheck compiles

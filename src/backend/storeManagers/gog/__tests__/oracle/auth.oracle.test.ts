@@ -47,6 +47,14 @@
  * A recorded answer that looks wrong is kept as recorded (D-13). `GAMELIB_WRITE_GOG_GOLDEN=1` writes the goldens
  * and the manifest; the default compares.
  */
+// 92.1-14: the island's `GOGUser` calls `backend/utils`'s `clearCache`, which clears the GOG caches in Rust now. The recorder keeps
+// replaying the TypeScript's store clears with its own copy of the old body until 92.1-16 deletes this file.
+jest.mock('backend/utils', () => ({
+  ...jest.requireActual('backend/utils'),
+  clearCache: jest.requireActual('backend/testUtils/gogOracle/legacyClearCache')
+    .legacyClearCache
+}))
+
 import { existsSync } from 'fs'
 import axios, { type AxiosAdapter } from 'axios'
 import * as logger from 'backend/logger'

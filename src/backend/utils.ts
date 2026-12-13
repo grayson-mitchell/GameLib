@@ -56,6 +56,7 @@ import {
   legendaryCleanup,
   legendaryClearCache
 } from './legendaryrust/cacheShims'
+import { gogAchievementsClear, gogClearCache } from './gogrust/cacheShims'
 import { RUST_STEAMFILES_READ_LIBRARY_FOLDERS } from 'common/types/sidecarTransport'
 import { guardedRemoveTree } from './safety/rustSafety'
 import { collectKnownInstalls, titleForKnownKey } from './safety/knownInstalls'
@@ -184,7 +185,7 @@ function removeSpecialcharacters(text: string): string {
  * is a compile error.
  */
 export interface ClearCacheDeps extends DialogBoxDeps, RustInvokeDeps {
-  stores: Pick<Stores, 'gog' | 'nile'>
+  stores: Pick<Stores, 'nile'>
 }
 
 /**
@@ -210,19 +211,6 @@ interface ClearCacheOptions {
   keepInstalled?: boolean
 }
 
-/**
- * The GOG library entries whose game is installed. The cache keeps no install data of its own (the renderer overlays it
- * from the installed-games store), so the installed-games store names them.
- */
-function installedGogLibrary(gog: ClearCacheDeps['stores']['gog']) {
-  const installed = new Set(
-    gog.installedGamesStore.get('installed', []).map((game) => game.appName)
-  )
-  return gog.libraryStore
-    .get('games', [])
-    .filter((game) => installed.has(game.app_name))
-}
-
 /** The Amazon library entries marked installed: nile keeps `is_installed` in step with `installed.json` in the list itself. */
 function installedNileLibrary(nile: ClearCacheDeps['stores']['nile']) {
   return nile.libraryStore
@@ -241,7 +229,7 @@ function clearCache(
   library?: 'gog' | 'legendary' | 'nile',
   options: ClearCacheOptions = {}
 ): Promise<void> {
-  const { gog, nile } = deps.stores
+  const { nile } = deps.stores
   const rustClears: Promise<void>[] = []
   rustClears.push(
     clearWikiGameInfoCache(deps).then(
@@ -255,14 +243,21 @@ function clearCache(
     )
   )
   if (isStore(library, 'gog') || !library) {
-    // Read what survives BEFORE the clear, then write it back AFTER it: clear() is what moves the clear generation a
-    // refresh pass that began earlier checks before it commits, so it must still run.
-    const keptGog = options.keepInstalled ? installedGogLibrary(gog) : []
-    gog.apiInfoCache.clear()
-    gog.libraryStore.clear()
-    if (keptGog.length > 0) gog.libraryStore.set('games', keptGog)
-    gog.installInfoStore.clear()
-    gog.achievementStore.clear()
+    // The GOG caches are Rust's (92.1-14, 92-20): the crate empties them, and with `keepInstalled` writes the installed games'
+    // library entries back after the clear. Like the wiki clear, a rejection is logged, and the refresh waits for it (WR-31).
+    rustClears.push(
+      gogClearCache(deps, [
+        { keepInstalled: options.keepInstalled === true }
+      ]).then(
+        () => undefined,
+        (error: unknown) => {
+          logWarning(
+            ['Could not clear the GOG caches:', error],
+            LogPrefix.Backend
+          )
+        }
+      )
+    )
   }
   if (isStore(library, 'legendary') || !library) {
     // The Epic caches are Rust's (91.2-10, gap 2). Like the wiki clear, a rejection is logged.
@@ -287,11 +282,23 @@ function clearCache(
   return Promise.all(rustClears).then(() => undefined)
 }
 
+/**
+ * Forgets one game's cached GOG achievements: Rust's `gog_achievements_clear` (92.1-14, 92-20). The answer settles once the
+ * clear has, and never rejects: a failure is logged, as the send channel that calls this has no reply to carry it.
+ */
 function clearAchievementCache(
-  deps: { stores: Pick<Stores, 'gog'> },
+  deps: RustInvokeDeps,
   appName: string
-) {
-  deps.stores.gog.achievementStore.delete(appName)
+): Promise<void> {
+  return gogAchievementsClear(deps, [appName]).then(
+    () => undefined,
+    (error: unknown) => {
+      logWarning(
+        ['Could not clear the GOG achievement cache:', error],
+        LogPrefix.Backend
+      )
+    }
+  )
 }
 
 /**
