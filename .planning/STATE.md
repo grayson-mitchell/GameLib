@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: 97
 current_phase_name: Steam bridge DRM mode, overlay and known fixes
 status: executing
-stopped_at: Completed 97-08-PLAN.md
-last_updated: "2026-12-13T02:45:55.865Z"
+stopped_at: Completed 97-09-PLAN.md
+last_updated: "2026-12-13T03:46:41.428Z"
 last_activity: 2026-12-13
 last_activity_desc: Phase 97 execution started
-state_head: bb3d3f33df8218991790aa25a8e1e93a1dd52852
+state_head: 1eb08dcbe34720cd74fac138966a764dfc15ca4e
 progress:
   total_phases: 41
   completed_phases: 29
   total_plans: 772
-  completed_plans: 734
+  completed_plans: 735
   percent: 71
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 97 (Steam bridge DRM mode, overlay and known fixes) — EXECUTING
-Plan: 9 of 11
+Plan: 10 of 11
 Status: Ready to execute
 Last activity: 2026-12-13 — Phase 97 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 71%)
@@ -985,6 +985,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 97 P06 | 85 min | 2 tasks | 7 files |
 | Phase 97 P07 | 35 min | 2 tasks | 6 files |
 | Phase 97 P08 | 75 min | 3 tasks | 7 files |
+| Phase 97 P09 | 50 min | 3 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -2353,6 +2354,9 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 97]: 97-08: setup_required decides fallbackAvailable by reason (true for bridge-launch-failed and win64-no-shim, false for other-session-playing): Research Open Question 4 accepted default, D-12
 - [Phase 97]: 97-08: the engine online flag cannot say a definite offline (false = offline or not yet probed), so ProdConnectivity maps false to Unknown and the OS check decides (CR-01); 97-10 needs a three-state feed to restore the monitor short-circuit
 - [Phase 97]: 97-08: the DRM dialog body carries the cause as handed in (the golden); the caller normalises it with notices::normalise_cause and only the log line tokenises and cuts it at 160 UTF-16 units
+- [Phase 97]: 97-09: the engine ports take and answer the engine ops' own wire values and ProdEnginePorts dispatches them in process (gamelib_engine::dispatch), so every call holds the engine's own shutdown registrant and the head adds no spawn, timer or registrant
+- [Phase 97]: 97-09: a selection is registered in the engine registry (quietly, unlogged) before the bottle prepare, because the Rust prepare registers only on success and the built-in engine's DXVK failure continues with the selection in force; select_launch_engine answers Ready, Refused or Failed(word), and the caller owns the done status and the last selection clear of every refusal
+- [Phase 97]: 97-09: Research Open Question 6 accepted default, the per-app runner state is a RunnerRegistry on the head context (not the session record); 97.1 and 97.2 insert finished settings into it
 
 ### Pending Todos
 
@@ -2812,8 +2816,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-13T02:45:34.290Z
-Stopped at: Completed 97-08-PLAN.md
+Last session: 2026-12-13T03:46:21.580Z
+Stopped at: Completed 97-09-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
