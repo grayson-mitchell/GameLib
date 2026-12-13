@@ -599,6 +599,14 @@ const KEPT = [
   `${GOLDEN}/launch_flow/MANIFEST.json`,
   // The session_monitor golden family (96-23): the bridged session's process monitor and headless wineserver watch (`createBottleProcessMonitors`, kind `bridge`) recorded from the TS over a fake clock and a scripted `ps` listing (its recorder, `steamBridgeSessionMonitor.oracle.test.ts`, retired in 96.2-18), replayed by the Rust session monitor (`golden_session_monitor.rs`).
   `${GOLDEN}/session_monitor/MANIFEST.json`,
+  // The four Phase 97 families (97-01, 97-02; named here by 97-11, whose full `pnpm test` found them missing): the head's
+  // arms (`launch_head`, replayed by `golden_launch_head.rs`), the per-game known fixes (`known_fixes`,
+  // `golden_known_fixes.rs`), the head's notices (`notices`, `golden_notices.rs`) and the direct-launch bridge verdict
+  // (`direct_bridge_verdict`, `golden_direct_bridge_verdict.rs`). Their TS recorders retire with the head in 97.3.
+  `${GOLDEN}/launch_head/MANIFEST.json`,
+  `${GOLDEN}/known_fixes/MANIFEST.json`,
+  `${GOLDEN}/notices/MANIFEST.json`,
+  `${GOLDEN}/direct_bridge_verdict/MANIFEST.json`,
   // The install-root vectors (95.2-03): `resolveInstallRoot`'s cases, recorded from the TS and replayed by the crate's `install/root.rs`.
   `${CRATE}/tests/fixtures/install_root/vectors.json`,
   // The reader vectors `steamBridgeScanReaders.oracle.test.ts` recorded from the TS (95-15): the interface-version and
@@ -804,8 +812,8 @@ describe('steam bridge install port complete (Phase 95 SC4)', () => {
       .filter((e) => e.isDirectory())
       .map((e) => e.name)
       .sort()
-    // Never lower: 19 families recorded by 95-05, 95-06, 95.1-01, 95.1-05, 95.2-01, 95.3-01, 95.3-04, 96-01, 96-03, 96-05, 96-09, 96-11 and 96-20.
-    assertAtOrAboveFloor('golden families', families.length, 19)
+    // Never lower: 23 families recorded by 95-05, 95-06, 95.1-01, 95.1-05, 95.2-01, 95.3-01, 95.3-04, 96-01, 96-03, 96-05, 96-09, 96-11, 96-20, 97-01 and 97-02.
+    assertAtOrAboveFloor('golden families', families.length, 23)
     const manifests = families.map((f) => `${GOLDEN}/${f}/MANIFEST.json`)
     expect(KEPT.filter((p) => p.endsWith('/MANIFEST.json')).sort()).toEqual(
       manifests
