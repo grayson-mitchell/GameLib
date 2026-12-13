@@ -70,6 +70,9 @@ const RUNNER_MISC_FILE = 'src/backend/sidecar/runnerMiscFlowRegistration.ts'
 const UTILS_FILE = 'src/backend/utils.ts'
 const DM_UTILS_FILE = 'src/backend/downloadmanager/utils.ts'
 
+const ROUTER_DIR = 'src/backend/storeManagers/gog/router'
+const ROUTER_GAME_FILE = `${ROUTER_DIR}/gogRouterGame.ts`
+const ROUTER_LIBRARY_FILE = `${ROUTER_DIR}/gogRouterLibrary.ts`
 const MIRROR_DIR = 'src/backend/storeManagers/gog/mirror'
 const MIRROR_FILE = `${MIRROR_DIR}/GogLibraryMirror.ts`
 const MIRROR_FRAMES_FILE = `${MIRROR_DIR}/oneWayFrames.ts`
@@ -81,13 +84,20 @@ const GOG_RUNTIME_FILE = 'src/backend/storeManagers/gog/gogRuntime.ts'
  * Directories outside `gogrust/` whose every exported value the schedule must list (the thin router and the mirror, added by the plans
  * that create them: 92.1-06 `storeManagers/gog/mirror/`, 92.1-07 `storeManagers/gog/router/`).
  */
-const SURVIVOR_DIRS: readonly string[] = [MIRROR_DIR]
+const SURVIVOR_DIRS: readonly string[] = [MIRROR_DIR, ROUTER_DIR]
 
-const ROUTER_DIR = 'src/backend/storeManagers/gog/router'
-const ROUTER_GAME_FILE = `${ROUTER_DIR}/gogRouterGame.ts`
-const ROUTER_LIBRARY_FILE = `${ROUTER_DIR}/gogRouterLibrary.ts`
-/** The two thin router files (92.1-07), which call the library and game shims. */
-const ROUTER_CALLERS = [ROUTER_GAME_FILE, ROUTER_LIBRARY_FILE] as const
+/** The thin router pair's callers: the one file each shim row below is called from (92.1-07). */
+const GAME_CALLERS = [ROUTER_GAME_FILE] as const
+const LIBRARY_CALLERS = [ROUTER_LIBRARY_FILE] as const
+const STORE_MANAGERS_FILE = 'src/backend/storeManagers/index.ts'
+
+/**
+ * Golden directories the TypeScript they were recorded from does not outlive (92-06: 92.1-16 deletes `gogOracle/` and the oracles with the TS
+ * and keeps every golden). The facade golden is the one 92.1-07 recorded from the TS manager before that deletion; the router replays it.
+ */
+export const KEPT_FIXTURES: readonly string[] = [
+  'src-tauri/crates/gamelib-gog/tests/fixtures/golden/facade'
+]
 
 /**
  * The phases a row may be deleted by: 92, 93, 98 and 99, plus every `92.N` the ROADMAP declares (so 92.2 is accepted only while the
@@ -135,9 +145,8 @@ interface PendingCaller {
  * row's callers call it. Each entry names the plan that makes it real; the plan that does so deletes the entry.
  */
 export const PENDING_CALLERS: readonly PendingCaller[] = [
-  // 92.1-07 creates both router files.
-  { caller: ROUTER_GAME_FILE, plan: '92.1-07' },
-  { caller: ROUTER_LIBRARY_FILE, plan: '92.1-07' },
+  // 92.1-10 constructs the library router in `createStoreManagers`.
+  { caller: STORE_MANAGERS_FILE, plan: '92.1-10' },
   // 92.1-10: the thin `disableGOGPresence` listener in bootstrap.ts's 'gog-presence' step calls `gogPresenceSettingChanged`.
   {
     caller: BOOTSTRAP_FILE,
@@ -157,13 +166,14 @@ const routerShim = (
   name: string,
   file: string,
   channel: string,
+  callers: readonly string[],
   deletedBy = 92.2
 ): ScheduleRow => ({
   name,
   file,
   shape: 'shim',
   channel,
-  callers: ROUTER_CALLERS,
+  callers,
   deletedBy
 })
 
@@ -179,7 +189,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     file: FLOWS_FILE,
     shape: 'shim',
     channel: 'RUST_GOG_INSTALL',
-    callers: ROUTER_CALLERS,
+    callers: GAME_CALLERS,
     deletedBy: 93
   },
   {
@@ -187,46 +197,97 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     file: FLOWS_FILE,
     shape: 'shim',
     channel: 'RUST_GOG_UPDATE',
-    callers: ROUTER_CALLERS,
+    callers: GAME_CALLERS,
     deletedBy: 93
   },
   // D-21: the thin router's library and game ops. The cross-runner channels that reach the router go native in 92.2.
-  routerShim('gogUninstall', LIBRARY_SHIM_FILE, 'RUST_GOG_UNINSTALL'),
-  routerShim('gogInstallInfo', LIBRARY_SHIM_FILE, 'RUST_GOG_INSTALL_INFO'),
+  routerShim(
+    'gogUninstall',
+    LIBRARY_SHIM_FILE,
+    'RUST_GOG_UNINSTALL',
+    GAME_CALLERS
+  ),
+  routerShim(
+    'gogInstallInfo',
+    LIBRARY_SHIM_FILE,
+    'RUST_GOG_INSTALL_INFO',
+    LIBRARY_CALLERS
+  ),
   routerShim(
     'gogListUpdateable',
     LIBRARY_SHIM_FILE,
-    'RUST_GOG_LIST_UPDATEABLE'
+    'RUST_GOG_LIST_UPDATEABLE',
+    LIBRARY_CALLERS
   ),
-  routerShim('gogExtraInfo', LIBRARY_SHIM_FILE, 'RUST_GOG_EXTRA_INFO'),
-  routerShim('gogLaunchOptions', LIBRARY_SHIM_FILE, 'RUST_GOG_LAUNCH_OPTIONS'),
+  routerShim(
+    'gogExtraInfo',
+    LIBRARY_SHIM_FILE,
+    'RUST_GOG_EXTRA_INFO',
+    GAME_CALLERS
+  ),
+  routerShim(
+    'gogLaunchOptions',
+    LIBRARY_SHIM_FILE,
+    'RUST_GOG_LAUNCH_OPTIONS',
+    LIBRARY_CALLERS
+  ),
   // The `handleRefreshLibrary` fan-out outlives the router: 98.
-  routerShim('gogRefresh', LIBRARY_SHIM_FILE, 'RUST_GOG_REFRESH', 98),
+  routerShim(
+    'gogRefresh',
+    LIBRARY_SHIM_FILE,
+    'RUST_GOG_REFRESH',
+    LIBRARY_CALLERS,
+    98
+  ),
   routerShim(
     'gogRefreshInstalled',
     LIBRARY_SHIM_FILE,
-    'RUST_GOG_REFRESH_INSTALLED'
+    'RUST_GOG_REFRESH_INSTALLED',
+    LIBRARY_CALLERS
   ),
-  routerShim('gogApplyMacArch', LIBRARY_SHIM_FILE, 'RUST_GOG_APPLY_MAC_ARCH'),
+  routerShim(
+    'gogApplyMacArch',
+    LIBRARY_SHIM_FILE,
+    'RUST_GOG_APPLY_MAC_ARCH',
+    GAME_CALLERS
+  ),
   routerShim(
     'gogChangePinnedStatus',
     LIBRARY_SHIM_FILE,
-    'RUST_GOG_CHANGE_PINNED_STATUS'
+    'RUST_GOG_CHANGE_PINNED_STATUS',
+    LIBRARY_CALLERS
   ),
-  routerShim('gogExecutable', LIBRARY_SHIM_FILE, 'RUST_GOG_EXECUTABLE'),
-  routerShim('gogProductApi', LIBRARY_SHIM_FILE, 'RUST_GOG_PRODUCT_API'),
+  routerShim(
+    'gogExecutable',
+    LIBRARY_SHIM_FILE,
+    'RUST_GOG_EXECUTABLE',
+    LIBRARY_CALLERS
+  ),
+  routerShim(
+    'gogProductApi',
+    LIBRARY_SHIM_FILE,
+    'RUST_GOG_PRODUCT_API',
+    LIBRARY_CALLERS
+  ),
   routerShim(
     'gogCheckOfflineInstaller',
     LIBRARY_SHIM_FILE,
-    'RUST_GOG_CHECK_OFFLINE_INSTALLER'
+    'RUST_GOG_CHECK_OFFLINE_INSTALLER',
+    LIBRARY_CALLERS
   ),
-  routerShim('gogMoveInstall', LIBRARY_SHIM_FILE, 'RUST_GOG_MOVE_INSTALL'),
-  routerShim('gogRepair', LIBRARY_SHIM_FILE, 'RUST_GOG_REPAIR'),
-  routerShim('gogImport', LIBRARY_SHIM_FILE, 'RUST_GOG_IMPORT'),
+  routerShim(
+    'gogMoveInstall',
+    LIBRARY_SHIM_FILE,
+    'RUST_GOG_MOVE_INSTALL',
+    GAME_CALLERS
+  ),
+  routerShim('gogRepair', LIBRARY_SHIM_FILE, 'RUST_GOG_REPAIR', GAME_CALLERS),
+  routerShim('gogImport', LIBRARY_SHIM_FILE, 'RUST_GOG_IMPORT', GAME_CALLERS),
   routerShim(
     'gogForceUninstall',
     LIBRARY_SHIM_FILE,
-    'RUST_GOG_FORCE_UNINSTALL'
+    'RUST_GOG_FORCE_UNINSTALL',
+    GAME_CALLERS
   ),
   // 92.1-06: the mirror's boot pull, deleted with the mirror's last readers, the cross-runner router members (92.2).
   {
@@ -255,7 +316,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: [RUNNER_MISC_FILE],
     deletedBy: 92.2
   },
-  routerShim('gogSyncSaves', SAVE_FILE, 'RUST_GOG_SYNC_SAVES'),
+  routerShim('gogSyncSaves', SAVE_FILE, 'RUST_GOG_SYNC_SAVES', GAME_CALLERS),
   // 92-20: the GOG halves of `clearCache` and `clearAchievementCache` in utils.ts, which stay TypeScript until 98.
   {
     name: 'gogClearCache',
@@ -291,8 +352,34 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: [BOOTSTRAP_FILE],
     deletedBy: 98
   },
-  routerShim('gogAchievements', PRESENCE_FILE, 'RUST_GOG_ACHIEVEMENTS'),
-  routerShim('gogPlaytimeGet', PRESENCE_FILE, 'RUST_GOG_PLAYTIME_GET'),
+  routerShim(
+    'gogAchievements',
+    PRESENCE_FILE,
+    'RUST_GOG_ACHIEVEMENTS',
+    GAME_CALLERS
+  ),
+  routerShim(
+    'gogPlaytimeGet',
+    PRESENCE_FILE,
+    'RUST_GOG_PLAYTIME_GET',
+    GAME_CALLERS
+  ),
+  // 92.1-07 (D-21): the thin GOG router pair over the shims and the mirror. `GogRouterLibrary` is constructed by `createStoreManagers`
+  // from 92.1-10 and `GogRouterGame` by its `getGame`; the cross-runner channels that reach them go native in 92.2.
+  {
+    name: 'GogRouterGame',
+    file: ROUTER_GAME_FILE,
+    shape: 'relocated',
+    callers: LIBRARY_CALLERS,
+    deletedBy: 92.2
+  },
+  {
+    name: 'GogRouterLibrary',
+    file: ROUTER_LIBRARY_FILE,
+    shape: 'relocated',
+    callers: [STORE_MANAGERS_FILE],
+    deletedBy: 92.2
+  },
   // 92.1-06 (D-14): the read-only library mirror and its bounded boot pull. Their last readers are the cross-runner router members,
   // which go native in 92.2 (D-21).
   {
@@ -612,7 +699,7 @@ describe('gogShimSchedule', () => {
         'gogUninstall'
       ])
     )
-    // The 28 channel shims, then the mirror, its pull and the four frame listeners (92.1-06).
+    // The 28 channel shims, then the mirror, its pull and the four frame listeners (92.1-06), then the router pair (92.1-07).
     expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(28)
     expect(
       SCHEDULE.filter((r) => r.shape !== 'shim')
@@ -620,12 +707,33 @@ describe('gogShimSchedule', () => {
         .sort()
     ).toEqual([
       'GogLibraryMirror',
+      'GogRouterGame',
+      'GogRouterLibrary',
       'hydrateGogLibraryMirror',
       'registerGogInstallAwaitingUserListener',
       'registerGogLibraryChangedListener',
       'registerGogProgressListener',
       'registerGogSignInChangedListener'
     ])
+  })
+
+  it('the router pair is scheduled for 92.2 and the facade golden is kept past the TS it was recorded from', () => {
+    for (const name of ['GogRouterGame', 'GogRouterLibrary']) {
+      const row = SCHEDULE.find((r) => r.name === name)
+      expect({ name, shape: row?.shape, deletedBy: row?.deletedBy }).toEqual({
+        name,
+        shape: 'relocated',
+        deletedBy: 92.2
+      })
+    }
+    expect(KEPT_FIXTURES).toEqual([
+      'src-tauri/crates/gamelib-gog/tests/fixtures/golden/facade'
+    ])
+    for (const dir of KEPT_FIXTURES) {
+      expect(existsSync(join(REPO_ROOT, dir, 'MANIFEST.json'))).toBe(true)
+      // A kept golden is data: no schedule row lives in it, so no row's deletion takes it away.
+      expect(SCHEDULE.filter((r) => r.file.startsWith(`${dir}/`))).toEqual([])
+    }
   })
 
   it('every row has a unique file and name', () => {
