@@ -59,6 +59,7 @@ use gamelib_launch::CancellationToken;
 use gamelib_steaminstall::bridge_facts::{
     bottle_steamapps_dir, bridge_bottle_name_for, find_bridge_install_bottle, sanitize_bottle_name,
 };
+use gamelib_steaminstall::location::{sanitize_installdir_from, InstalldirSource};
 use serde_json::{json, Map, Value};
 
 use crate::macho::{self, Links, Runnable};
@@ -231,7 +232,7 @@ impl Verdict {
 pub struct BridgeHandoff {
     pub app_id: String,
     pub host: String,
-    /// The bridge bottle's `steamapps/common`. `""` is no install path.
+    /// The game's own folder, `<bridge steamapps>/common/<installdir>` (D-10(a)). `""` is no install path.
     pub install_path: String,
     /// The bridge ACF's buildid, `""` when it has none.
     pub buildid: String,
@@ -510,6 +511,30 @@ fn acf_buildid(ctx: &LaunchCtx, host: &DirectHost, app_id: &str, source: &str) -
     }
 }
 
+/// The largest bridge appmanifest read for its `installdir` (`gamelib_steamfiles` `ACF_MAX_BYTES`).
+const BRIDGE_ACF_MAX_BYTES: u64 = gamelib_steamfiles::acf::ACF_MAX_BYTES as u64;
+
+/// D-10(a): the game's own folder in a bridge bottle, `<steamapps>/common/<installdir>`, with the
+/// `installdir` the bottle's appmanifest names, refused when it is not one plain folder name (the install
+/// crate's ACF denylist). `None` when the manifest is absent, does not parse or has no `installdir`: the
+/// title then has no install path and is `not-installed`. Read only; the TypeScript carried
+/// `<steamapps>/common` itself, which no game folder is.
+fn bridge_game_folder(ctx: &LaunchCtx, steamapps: &Path, app_id: &str) -> Option<String> {
+    let manifest = steamapps.join(format!("appmanifest_{app_id}.acf"));
+    let bytes = ctx.files.read(&manifest, BRIDGE_ACF_MAX_BYTES).ok()?;
+    let installdir = gamelib_steamfiles::acf::read_acf_bytes(&bytes)
+        .record?
+        .installdir
+        .filter(|dir| !dir.trim().is_empty())?;
+    match sanitize_installdir_from(InstalldirSource::Acf, Some(&installdir), app_id, steamapps) {
+        Ok(dir) => Some(path_text(&steamapps.join("common").join(dir))),
+        Err(_) => {
+            log::warn!("direct-launch: rejected an unsafe bridge installdir for appId {app_id}");
+            None
+        }
+    }
+}
+
 /// `resolveInput`: where this install lives, in `launch()`'s location order (a bridge bottle first,
 /// then a native install of a title that is not bottle-eligible), and its ACF buildid.
 pub fn resolve_input(ctx: &LaunchCtx, host: &DirectHost, app_id: &str) -> DirectLaunchInput {
@@ -518,9 +543,7 @@ pub fn resolve_input(ctx: &LaunchCtx, host: &DirectHost, app_id: &str) -> Direct
     let mut install_path = None;
     if let Some(bottle) = find_bridge_install_bottle(home, app_id) {
         kind = Some(DirectLaunchKind::Bridge);
-        install_path = Some(path_text(
-            &bottle_steamapps_dir(home, &bottle).join("common"),
-        ));
+        install_path = bridge_game_folder(ctx, &bottle_steamapps_dir(home, &bottle), app_id);
     } else if !bottle_eligible(ctx, app_id) {
         if let Some(entry) = ctx.owner.entry(app_id) {
             let path = entry

@@ -19,6 +19,7 @@
 //! | [`LaunchStore`] | [`HostLaunchStore`]: the shell's `gamelib_store` host |
 //! | [`Clock`] | [`SystemClock`] |
 //! | [`Files`] | [`StdFiles`] |
+//! | [`BridgeProbes`] (`direct`, 97-06) | [`ProdBridgeProbes`]: the direct ports and `gamelib-steambridge`'s file reads and PE scans |
 //! | [`ProcFacts`] (`procscan`) | [`HostProcFacts`] |
 //! | [`SteamLibraries`] (`stop`) | [`SettingsSteamLibraries`] |
 //! | [`TrackedRuns`] (`stop`) | [`FunnelTrackedRuns`]: `gamelib_launch` `launch_tracked_kill` |
@@ -62,6 +63,18 @@ use gamelib_launch::game::spawn::{GameSpawn as LaunchGameSpawn, GameSpawner, Pro
 use gamelib_proc::{
     probe, signal_stamped_pid, SpecProcRunner, StampedOutcome, StampedPid, StampedSignal,
 };
+use gamelib_steambridge::drm_stamp::{
+    detect_exe_steam_drm, detect_launch_drm_wrapper, DrmSignal, Wrapper,
+};
+use gamelib_steambridge::install::root::resolve_bridge_game_install_root;
+use gamelib_steambridge::launch_exe::resolve_launch_exe;
+use gamelib_steambridge::ports::BridgeCtx;
+use gamelib_steambridge::walk::{
+    find_runtime_loaded_steam_api_dlls, find_unreal_layout, resolve_walk_root,
+};
+use gamelib_steaminstall::bridge_facts::{
+    bottle_dir, bridge_bottle_name_for, find_bridge_install_bottle,
+};
 use gamelib_steaminstall::update::UpdateSettings;
 use gamelib_steamlib::owner::Owner;
 use gamelib_steamsvc::trigger::SteamAuthTrigger;
@@ -70,12 +83,16 @@ use gamelib_store::json::Json;
 use gamelib_store::table::row_for_key;
 use serde_json::Value;
 
+use crate::direct::{
+    known_fix_says_ceg, read_launch_entry, BridgeProbes, KnownFixDrm, LaunchEntry, LaunchPics,
+    PeDrm, PeImports,
+};
 use crate::play::AdoptedFlights;
 use crate::ports::{
     AuthTrigger, Clock, FileStat, Files, FlightBegin, Flights, GameExit, GameSpawn, GameStarted,
-    InstallOps, LaunchOwner, LaunchStore, LaunchStoreName, OnGameExit, PollOps, ProcSpawn, Recent,
-    Signal, Signalled, SpawnClass, SpawnOutput, SpawnRequest, SpawnWait, StampedKill, StoreEnrich,
-    NOT_READY, TIMEOUT,
+    InstallOps, LaunchOwner, LaunchStore, LaunchStoreName, NetworkState, OnGameExit, PollOps,
+    ProcSpawn, Recent, Signal, Signalled, SpawnClass, SpawnOutput, SpawnRequest, SpawnWait,
+    StampedKill, StoreEnrich, NOT_READY, TIMEOUT,
 };
 use crate::procscan::ProcFacts;
 use crate::stop::{SteamLibraries, TrackedRuns};
@@ -881,6 +898,124 @@ impl Files for StdFiles {
         }
         names.sort();
         Ok(names)
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The bridge arm's probes (97-06)
+// ---------------------------------------------------------------------------------------------
+
+/// [`BridgeProbes`] over the narrow direct ports and the `gamelib-steambridge` twins of the TypeScript
+/// `buildDirectLaunchBridgeProbes`: `launch_exe::resolve_launch_exe` (the exe), `drm_stamp`
+/// (`detect_launch_drm_wrapper`, then `detect_exe_steam_drm`), the in-process import scan and `walk`
+/// (`resolve_walk_root`, `find_unreal_layout`, `find_runtime_loaded_steam_api_dlls`). No process runs: every
+/// probe is a file read or a PE scan (DRM boundary: nothing in the game's install is written, patched or
+/// executed). Failures carry fixed words only, never a path (T-28-04).
+///
+/// One per verdict, as the TypeScript built them per call: the resolved exe is read once and kept.
+pub struct ProdBridgeProbes {
+    app_id: String,
+    known_fix: Arc<dyn KnownFixDrm>,
+    pics: Arc<dyn LaunchPics>,
+    network: Arc<dyn NetworkState>,
+    bridge: Arc<BridgeCtx>,
+    exe: Mutex<Option<Option<PathBuf>>>,
+}
+
+impl ProdBridgeProbes {
+    pub fn new(
+        app_id: &str,
+        known_fix: Arc<dyn KnownFixDrm>,
+        pics: Arc<dyn LaunchPics>,
+        network: Arc<dyn NetworkState>,
+        bridge: Arc<BridgeCtx>,
+    ) -> ProdBridgeProbes {
+        ProdBridgeProbes {
+            app_id: app_id.to_string(),
+            known_fix,
+            pics,
+            network,
+            bridge,
+            exe: Mutex::new(None),
+        }
+    }
+
+    /// The per-game bridge bottle's name and folder: where the install lives, else the per-game bottle its
+    /// install would create. `None` for a non-numeric appId.
+    fn bottle(&self) -> Option<(String, PathBuf)> {
+        let home = &self.bridge.paths.user_home;
+        let name = find_bridge_install_bottle(home, &self.app_id)
+            .or_else(|| bridge_bottle_name_for(&self.app_id))?;
+        let dir = bottle_dir(home, &name);
+        Some((name, dir))
+    }
+}
+
+impl BridgeProbes for ProdBridgeProbes {
+    fn known_fix_ceg(&self) -> bool {
+        known_fix_says_ceg(self.known_fix.as_ref(), &self.app_id)
+    }
+
+    fn read_launch_entry(&self, os: &str) -> Option<LaunchEntry> {
+        read_launch_entry(self.pics.as_ref(), self.network.offline(), &self.app_id, os)
+    }
+
+    fn resolve_bridge_exe(&self) -> Option<PathBuf> {
+        let mut held = locked(&self.exe);
+        held.get_or_insert_with(|| {
+            resolve_launch_exe(&self.bridge, &self.app_id, self.network.offline())
+        })
+        .clone()
+    }
+
+    fn pe_drm(&self, exe: &Path) -> Option<PeDrm> {
+        let (_, bottle) = self.bottle()?;
+        let launch = detect_launch_drm_wrapper(&self.bridge, &bottle, exe);
+        // `undefined` when nothing was read: cannot tell.
+        let wrapper = launch.drm_wrapper?;
+        match detect_exe_steam_drm(&self.bridge, &launch.drm_exe) {
+            DrmSignal::Absent => None,
+            DrmSignal::Ceg(_) => Some(PeDrm::Ceg),
+            DrmSignal::Clean => Some(if wrapper == Wrapper::Steamstub {
+                PeDrm::Steamstub
+            } else {
+                PeDrm::None
+            }),
+        }
+    }
+
+    fn pe_imports(&self, exe: &Path) -> PeImports {
+        let Ok(reply) = self.bridge.scans.steam_api_imports(exe, &self.app_id) else {
+            log::warn!(
+                "direct-launch: the Steam API import scan failed for appId {}",
+                self.app_id
+            );
+            return PeImports::Error;
+        };
+        if reply["status"].as_str() == Some("error") {
+            return PeImports::Error;
+        }
+        match reply["arch"].as_str() {
+            Some(arch) if arch != "none" => PeImports::SteamApi,
+            _ => PeImports::None,
+        }
+    }
+
+    fn pe_steam_api_dlls(&self, exe: &Path) -> usize {
+        let Some((name, bottle)) = self.bottle() else {
+            return 0;
+        };
+        let install_root =
+            resolve_bridge_game_install_root(&self.bridge.paths.user_home, &name, exe);
+        let root = resolve_walk_root(&bottle, exe, install_root.as_deref());
+        let unreal = exe
+            .parent()
+            .and_then(|folder| find_unreal_layout(&bottle, folder));
+        let extra: Vec<PathBuf> = unreal
+            .and_then(|layout| layout.steamworks_dir)
+            .into_iter()
+            .collect();
+        find_runtime_loaded_steam_api_dlls(&root, &extra).len()
     }
 }
 
