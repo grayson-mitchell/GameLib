@@ -31,12 +31,16 @@ mod head_ports;
 mod scenarios;
 
 use common::{load_family, report, Case, FakeHome, Scripted, Step};
+use gamelib_engine::bottles::registry::EngineSelection;
 use gamelib_i18n::Catalog;
 use gamelib_steambridge::head::engine::{select_launch_engine, EngineChoice, EngineRequest};
-use gamelib_steambridge::head::known_fixes::settings_value;
+use gamelib_steambridge::head::known_fixes::{settings_value, with_user_game_env};
 use gamelib_steambridge::head::ports::EnginePorts;
-use gamelib_steambridge::head::settings::RunnerRegistry;
+use gamelib_steambridge::head::settings::{
+    bridge_bottle_settings, RunnerEntry, RunnerKind, RunnerRegistry,
+};
 use gamelib_steaminstall::ports::Frontend;
+use gamelib_wine::wine_cmd::env::{EnvEntry, GameSettingsView};
 use head_ports::{engine_ctx, ReplayEngine, ReplayNoticePorts, ReplaySettings};
 use serde_json::{json, Value};
 use std::future::Future;
@@ -49,6 +53,9 @@ const ENGINE_TAG: &str = "builtin-engine-selection";
 /// The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The recorded count of
 /// engine cases of the family.
 const ENGINE_FLOOR: usize = 11;
+
+/// The floor of the settings replay: the cases of the family that reach the launch op (26 at the 49-case family).
+const SETTINGS_FLOOR: usize = 26;
 
 /// The tracer: the first launch of a title whose CrossOver is missing, which falls back to the built-in engine.
 const TRACER: &str = "launch_head--engine-builtin-when-crossover-missing";
@@ -338,4 +345,146 @@ fn a_refused_engine_choice_is_refused_and_a_ready_one_is_ready() {
             case.id
         );
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The bridge bottle settings
+// ---------------------------------------------------------------------------------------------
+
+/// The per-game env the case's own `GamesConfig` entry holds (`readStoredTitleConfig(...).enviromentOptions`).
+fn seeded_user_env(home: &FakeHome, app_id: &str) -> Vec<EnvEntry> {
+    let path = home.path().join(format!(
+        "Library/Application Support/GameLib/GamesConfig/{app_id}.json"
+    ));
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return Vec::new();
+    };
+    let doc: Value = serde_json::from_str(&text).expect("the seeded GamesConfig is JSON");
+    serde_json::from_value(doc[app_id]["enviromentOptions"].clone()).unwrap_or_default()
+}
+
+/// What the settings composition answers for one recorded launch, held to the `redistSettings` the TypeScript handed the
+/// launch op: the bottle settings before the known fixes, with the game's own env folded in.
+fn composed_settings(case: &Case) -> Result<(Value, Value), String> {
+    let home = FakeHome::for_case(case);
+    let step = case.steps().remove(0);
+    let entries = step.rust();
+    let launch = recorded(&entries, "steambridge_launch")
+        .first()
+        .map(|e| e["args"][0].clone())
+        .ok_or("the case holds no launch")?;
+    let app_id = launch["appId"].as_str().ok_or("no app id")?.to_string();
+    if recorded(&entries, "engine_bottle_prepare").is_empty() {
+        return Err("the case holds no bottle prepare to read the global settings from".into());
+    }
+    let ctx = engine_ctx(home.path());
+    // The selection the engine segment registered: the prepare's `next`, when it is not CrossOver.
+    if let Some(next) = recorded(&entries, "engine_bottle_prepare")
+        .first()
+        .map(|p| home.expand(&p["args"][0]["next"]))
+    {
+        let selection: EngineSelection =
+            serde_json::from_value(next).map_err(|e| format!("the recorded selection: {e}"))?;
+        ctx.registry
+            .set_engine_selection_quiet(None, &app_id, selection);
+    }
+    let (global, crossover) = recorded_settings_inputs(&entries);
+    let source = ReplaySettings::new(ctx, global, crossover);
+    let view = bridge_bottle_settings(&source, &RunnerRegistry::new(), &app_id)
+        .map_err(|word| format!("composing the settings: {word}"))?;
+    let folded = with_user_game_env(view, &seeded_user_env(&home, &app_id));
+    Ok((
+        without_off_flags(&settings_value(&folded)),
+        without_off_flags(&home.expand(&launch["redistSettings"])),
+    ))
+}
+
+/// For every case of the family that reaches the launch op, `bridge_bottle_settings` over the case's seed (the recorded
+/// global settings, CrossOver's wine, the registered selection, no runner entry) and the per-game env fold answer the
+/// recorded `redistSettings`: the stock arm (CrossOver's wine, the app's bottle), the fallback-engine arm the built-in
+/// cases took, the global env kept and the game's own env replacing a same-named entry.
+#[test]
+fn the_composed_settings_answer_every_recorded_launch_input() {
+    let (cases, _) = load_family(FAMILY).expect("load the launch_head family");
+    let mut compared = 0;
+    let mut failures = Vec::new();
+    let mut fallback_arm = 0;
+    for case in &cases {
+        let step = case.steps().remove(0);
+        if recorded(&step.rust(), "steambridge_launch").is_empty() {
+            continue;
+        }
+        match composed_settings(case) {
+            Ok((got, want)) if got == want => {
+                compared += 1;
+                if want["wineVersion"]["type"] == json!("wine") {
+                    fallback_arm += 1;
+                }
+            }
+            Ok((got, want)) => {
+                failures.push(format!("{}: recorded {want}, composed {got}", case.id))
+            }
+            Err(why) => failures.push(format!("{}: {why}", case.id)),
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    assert!(
+        compared >= SETTINGS_FLOOR,
+        "only {compared} launch cases were compared"
+    );
+    assert!(
+        fallback_arm >= 2,
+        "the fallback-engine arm was held by {fallback_arm} cases"
+    );
+    report("launch_head settings", compared, SETTINGS_FLOOR);
+}
+
+/// A runner registered for the app wins over every recorded arm, and clearing it gives the recorded arm back.
+#[test]
+fn a_registered_runner_wins_over_the_recorded_arms_and_clearing_it_gives_them_back() {
+    let (cases, _) = load_family(FAMILY).expect("load the launch_head family");
+    let case = cases
+        .iter()
+        .find(|c| c.id == TRACER)
+        .expect("the tracer case is recorded");
+    let home = FakeHome::for_case(case);
+    let entries = case.steps().remove(0).rust();
+    let ctx = engine_ctx(home.path());
+    let next = home.expand(&recorded(&entries, "engine_bottle_prepare")[0]["args"][0]["next"]);
+    ctx.registry
+        .set_engine_selection_quiet(None, "206060", serde_json::from_value(next).unwrap());
+    let (global, crossover) = recorded_settings_inputs(&entries);
+    let source = ReplaySettings::new(ctx, global, crossover);
+    let runners = RunnerRegistry::new();
+    let before = bridge_bottle_settings(&source, &runners, "206060").unwrap();
+    assert_eq!(before.wine_version.name, "Wine-Staging (fixture)");
+
+    let clone: GameSettingsView = serde_json::from_value(json!({
+        "wineVersion": { "bin": "/clone/wine", "name": "DRM clone", "type": "crossover", "wineserver": "/clone/ws" },
+        "wineCrossoverBottle": "GameLibSteamBridge-206060",
+        "enviromentOptions": [{ "key": "CX_ENV", "value": "x" }],
+    }))
+    .unwrap();
+    runners.set(
+        "206060",
+        RunnerEntry {
+            kind: RunnerKind::Overlay,
+            settings: clone,
+        },
+    );
+    let during = bridge_bottle_settings(&source, &runners, "206060").unwrap();
+    assert_eq!(during.wine_version.name, "DRM clone");
+    assert_eq!(during.environment_options[0].key, "CX_ENV");
+    // The other apps keep the recorded arm.
+    assert!(
+        bridge_bottle_settings(&source, &runners, "3410180")
+            .unwrap()
+            .wine_version
+            .name
+            != "DRM clone"
+    );
+
+    assert!(runners.clear("206060"));
+    let after = bridge_bottle_settings(&source, &runners, "206060").unwrap();
+    assert_eq!(after.wine_version.name, before.wine_version.name);
 }
