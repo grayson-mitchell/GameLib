@@ -584,7 +584,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 96.4-06 (2026-12-12): 285 -> 280, steambridge_helper_ensure, steambridge_redist_install, engine_bottle_reap_survivors, engine_ledger_mark_running and engine_ledger_mark_stopped retired (their crate ops stay for the in-process session, launch and lifecycle).
     // 96.4-06 (2026-12-12): 280 -> 275, steaminstall_install, steam_api_pin_resolve, steamfiles_read_loginusers_offline_mode, launch_flight_begin and launch_flight_wait retired (their ops stay: the install route, the bridge helper's pin resolver, the bridge launch's offline read and the funnel's flights run them in process).
     // Merge of main into phase/95 (2026-12-11): 256 + 4 (Phase 95-96.2) + 25 (Phase 91.1-91.2) = 285.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(275)
+    // 97.1-11 (2026-12-14): 275 -> 276, steambridge_drm_prefetch (D-15).
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(276)
     expect(router).not.toContain('_ =>')
   })
 
@@ -1011,6 +1012,14 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // own depot port under a `de` catalog. NOT ATTEMPTED here: a live rustInvoke round trip (no TS caller until 95.3-16).
       'steambridge_update',
       'steambridge_verify',
+      // 97.1-11 (D-15): the DRM downloads' install-time warm-up, separate from the install and the update. PROVEN:
+      // `gamelib-steambridge`'s `drm::prefetch` tests hold the strict decode, the three reply shapes, every failed stage's step word,
+      // the progress frames and the not-applicable and invalid-appId arms over scripted sub-steps; `shutdown_drm` holds the one
+      // `steambridge-drm` registrant and the quit; `drm_log_hygiene` holds the log lines; `steambridge_dispatch::tests` drives the
+      // arm's generated and strict decodes and the not-ready answer; `real_crossover::prefetch_real_warm_cache` runs the op's work over
+      // a copy of this Mac's warm caches and downloads nothing. NOT ATTEMPTED here: a live rustInvoke round trip (no TS caller until
+      // 97.1-12).
+      'steambridge_drm_prefetch',
       // 96-13: the native bridge helper's quit-dialog question (its per-app stop channel retired in 96.4-06). PROVEN: `gamelib-steambridge`'s `helper::ops` tests
       // hold the registry answers (not-ready before boot, bad-args on any argument, `{ hosting }` following the registry, `{ stopped }`
       // for only the named app), and `steambridge_dispatch::tests` drives each arm's generated and strict decodes and the answers over

@@ -39,6 +39,8 @@
 //! - [`mac_steam`] (97.1-09): the `pgrep -x steam_osx` probe, a helper-class spawn;
 //! - [`preflight`] (97.1-10): the DRM arm's preflight before the setup: the marker reconcile, the offline pre-check, the
 //!   CrossOver-only pre-flight and the bottle's return to CrossOver, each refusal with its notice;
+//! - [`prefetch`] (97.1-11): the `steambridge_drm_prefetch` op (D-15): the install-time warm-up of the downloads, separate from
+//!   the install and the update, answering `{ status, step?, cause? }`, with the shell's host slot;
 //! - [`seam`] (97.1-10): `ProdDrmSeam`, the head's two-phase DRM seam: the preflight, the setup and the launch preparation, still
 //!   dark (D-13);
 //! - [`launch`] (97.1-10): the launch preparation after the setup: Mac Steam's dylib check, the trace file, the anchor and the
@@ -52,6 +54,7 @@ pub mod mac_steam;
 pub mod mode;
 pub mod paths;
 pub mod ports;
+pub mod prefetch;
 pub mod preflight;
 pub mod registry;
 pub mod restore;

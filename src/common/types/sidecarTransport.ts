@@ -1004,6 +1004,8 @@ export const RUST_STEAMBRIDGE_BOTTLE_SETTLE =
   'steambridge_bottle_settle' as const
 /** Rust-side channel name: `steambridge_bottle_stop`. The stop family of one app's own per-game bridge bottle (96.1-06; callers: 96.2 for `stop` and `kill`, 97 for `end` and `end-with`): `mode` `'stop'` is the user's Stop (`wineserver -k`, then the reap) and answers `{ status: 'stopped' | 'absent' | 'refused', error? }`; `'kill'` is the deadline kill, `'end'` the end-of-session kill with an optional CrossOver wineserver hint and `'end-with'` the same with an explicit runner; those three answer `{ killed: boolean }`. Args `{ appId, mode, bottleName?, timeoutMs?, engineHint?, runnerBinDir?, facts }`: `timeoutMs` is required for every mode but `'stop'` (at most 300000), `bottleName` only for `'end'` and `'end-with'`, `engineHint` only for `'end'`, `runnerBinDir` only for `'end-with'`; `facts` is `{ protectedNames, drmRunnerBinDir, registeredWineserverBin, hintWineBins }`, the inputs the TS read from its own stores. The bottle is derived from the numeric `appId`, never an argument: a `bottleName` is only checked against it. Before the shell's boot it answers `steambridge:not-ready`, once shutdown began `steambridge:shutting-down`. Default ceiling: a kill is capped at 15 s plus a 2 s reap grace. */
 export const RUST_STEAMBRIDGE_BOTTLE_STOP = 'steambridge_bottle_stop' as const
+/** Rust-side channel name: `steambridge_drm_prefetch`. The install-time warm-up of the DRM mode's downloads (97.1-11, D-15; separate from `steambridge_install` and `steambridge_update`): the CrossOver allowlist, the `lsteamclient` component, the patched runner clone and the genuine Valve client, with no Mac Steam check, no bottle touched and no runner registered; its callers are the two 98 drivers (97.1-12). Args `{ appId, drmWrapper?, cegMarkers }`, one strict object (`drmWrapper` is `'steamstub'` or `'none'`, `cegMarkers` the launch exe's CEG markers); the app folder is the shell's own and is never an argument. Answers `{ status: 'ok' | 'not-applicable' | 'error', step?, cause? }`: `not-applicable` is a mode that is not `steamclient-layer`, `error` carries the DRM step word and its fixed cause (a quit answers `cause: 'aborted'` with no step) and means Play will retry; the op never rejects on work failure. Progress goes out from Rust as `gameStatusUpdate` frames `{ appName, runner: 'steam', status: 'drm-setup', context }` with `Compatibility runner` and `Steam client files` only. Unbounded ceiling: the component download (300 s), the runner clone's `cp` (up to 900 s) and the Valve download (600 s) together outlast the 10-minute long ceiling; each is bounded in Rust, the op holds a `steambridge-drm` shutdown registrant and a quit ends it. */
+export const RUST_STEAMBRIDGE_DRM_PREFETCH = 'steambridge_drm_prefetch' as const
 /** Rust-side channel name: `steambridge_helper_hosting`. Answers `{ hosting: boolean }`: whether any native bridge helper is registered, the quit dialog's bridged-session question (96-13, SC3, D-07; the TS `hasLive()`). No arguments. Before the shell's boot it answers `steambridge:not-ready`. Default ceiling: a registry read. */
 export const RUST_STEAMBRIDGE_HELPER_HOSTING =
   'steambridge_helper_hosting' as const
@@ -2328,6 +2330,7 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL,
   RUST_STEAMBRIDGE_BOTTLE_SETTLE,
   RUST_STEAMBRIDGE_BOTTLE_STOP,
+  RUST_STEAMBRIDGE_DRM_PREFETCH,
   RUST_STEAMBRIDGE_HELPER_HOSTING,
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_INSTALL_FINISH,
@@ -2605,6 +2608,7 @@ export const RUST_STEAMBRIDGE_CHANNELS = [
   RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL,
   RUST_STEAMBRIDGE_BOTTLE_SETTLE,
   RUST_STEAMBRIDGE_BOTTLE_STOP,
+  RUST_STEAMBRIDGE_DRM_PREFETCH,
   RUST_STEAMBRIDGE_HELPER_HOSTING,
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_INSTALL_FINISH,

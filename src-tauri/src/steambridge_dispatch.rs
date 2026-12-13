@@ -1795,6 +1795,83 @@ fn session_ctx(app: &AppHandle, home: &Path, app_folder: &Path) -> SessionCtx {
     .with_app_folder(app_folder.to_path_buf())
 }
 
+/// The DRM sub-steps over the shell's production ports (97.1-11): the engine context's tool runner, component fetch and Valve
+/// network, the wine context's `reg add`, the bottle processes and the depot select of the stage, and the settings source. The
+/// prefetch calls only the four download steps; the stage ports are the real ones so the 97.3 launch seam shares this one value
+/// (and with it the per-process flight tables). The bottle facts are empty here: only a wineserver end reads them, and 97.3 wires
+/// them with the head's registries.
+fn build_drm_steps(
+    engine: Arc<gamelib_engine::ctx::EngineCtx>,
+    home: &Path,
+    shutdown: gamelib_core::shutdown::Shutdown,
+) -> Arc<dyn gamelib_steambridge::drm::steps::DrmSteps> {
+    use gamelib_steambridge::bottle::BottleFacts;
+    use gamelib_steambridge::clone::ports::{ProdRunTool, RunToolPort};
+    use gamelib_steambridge::drm::ports::{ProdBottleProc, ProdDepotSelect, ProdWineReg};
+    use gamelib_steambridge::drm::steps::{ProdDrmParts, ProdDrmSteps};
+    use gamelib_steambridge::head::prod::ProdSettingsSource;
+
+    let tools: Arc<dyn RunToolPort> = Arc::new(ProdRunTool::new(Arc::clone(&engine)));
+    let bottle = bottle_ctx(home);
+    let wine = Arc::new(ProdWineReg::new(
+        || wine_dispatch::wine_ctx().cloned(),
+        || serde_json::from_value(wine_dispatch::wine_run_host()).unwrap_or_default(),
+        shutdown.clone(),
+    ));
+    let procs = Arc::new(ProdBottleProc::new(
+        tools,
+        bottle.clone(),
+        BottleFacts::default,
+    ));
+    let depot = Arc::new(ProdDepotSelect::new(
+        steaminstall_dispatch::op_ctx,
+        shutdown.clone(),
+    ));
+    let settings = Arc::new(ProdSettingsSource::new(|| {
+        engine_dispatch::engine_ctx().cloned()
+    }));
+    Arc::new(ProdDrmSteps::new(ProdDrmParts::over_engine(
+        engine,
+        wine,
+        procs,
+        depot,
+        bottle,
+        BottleFacts::default,
+        settings,
+        home.to_path_buf(),
+        shutdown,
+    )))
+}
+
+/// The DRM prefetch's host over `frontend`: the progress frames' way out, the app folder (the userData folder) and the shutdown,
+/// with the production sub-steps built on first use over the engine context (`None`, so `steambridge:not-ready`, until the engine
+/// exists) and kept, so every call shares one set of flight tables. Pure at install: nothing is read, built or started.
+fn prefetch_host_over(
+    frontend: Arc<dyn Frontend>,
+    user_data: &Path,
+    home: &Path,
+    engine: impl Fn() -> Option<Arc<gamelib_engine::ctx::EngineCtx>> + Send + Sync + 'static,
+    shutdown: gamelib_core::shutdown::Shutdown,
+) -> gamelib_steambridge::drm::prefetch::PrefetchHost {
+    use gamelib_steambridge::drm::steps::DrmSteps;
+    let cell: std::sync::OnceLock<Arc<dyn DrmSteps>> = std::sync::OnceLock::new();
+    let home = home.to_path_buf();
+    let built_with = shutdown.clone();
+    gamelib_steambridge::drm::prefetch::PrefetchHost {
+        steps: Box::new(move || {
+            if let Some(steps) = cell.get() {
+                return Some(Arc::clone(steps));
+            }
+            let engine = engine()?;
+            let steps = build_drm_steps(engine, &home, built_with.clone());
+            Some(Arc::clone(cell.get_or_init(|| steps)))
+        }),
+        frontend,
+        app_folder: user_data.to_path_buf(),
+        shutdown,
+    }
+}
+
 /// Boot (95-01): builds the one bridge context, and from 95.1-03 the one redist context, over the production
 /// ports and installs them. Bounded: no file is read or written, no process starts and nothing waits. Call
 /// once, beside `install_steamlaunch`. `false` when the bridge context could not be built (the channels then
@@ -1824,6 +1901,22 @@ pub(crate) fn install_steambridge(app: &AppHandle, user_data: &Path) -> bool {
         Arc::new(ShellInstallNotifier::new(app)),
         Path::new(&home),
     )));
+    // 97.1-11: the DRM prefetch's host over the same frontend and the app-wide shutdown. Pure: the steps are built on first use.
+    let prefetch = gamelib_steambridge::drm::prefetch::install(Arc::new(prefetch_host_over(
+        Arc::new(steaminstall_dispatch::ShellFrontend::new(app)),
+        user_data,
+        Path::new(&home),
+        || engine_dispatch::engine_ctx().cloned(),
+        global().clone(),
+    )));
+    shell_eprintln!(
+        "[shell] steambridge drm prefetch: {}",
+        if prefetch {
+            "context installed"
+        } else {
+            "context was already installed"
+        }
+    );
     let helper = gamelib_steambridge::helper::install(Arc::new(helper_ctx(
         app,
         user_data,
@@ -2010,6 +2103,18 @@ pub(crate) fn rpc_steambridge_helper_hosting(args: &[Value]) -> Result<Value, St
 pub(crate) fn rpc_steambridge_other_session(args: &[Value]) -> Result<Value, String> {
     SteambridgeOtherSessionArgs::from_args(args)?;
     run_op("steambridge_other_session", args)
+}
+
+/// `steambridge_drm_prefetch`: the install-time warm-up of the DRM mode's downloads (97.1-11, D-15), separate from
+/// `steambridge_install` and `steambridge_update`: the CrossOver allowlist, the `lsteamclient` component, the runner clone and
+/// the Valve client, with no Mac Steam check, no bottle touched and no runner registered. Answers `{ status: 'ok' |
+/// 'not-applicable' | 'error', step?, cause? }`; it never rejects on work failure. The generated decode runs first (the shape zod
+/// sent) and the crate decodes strictly again; the app folder is this shell's own, never an argument. Before the boot it answers
+/// `steambridge:not-ready`; once shutdown began `steambridge:shutting-down`. Unbounded on the TS side: Rust bounds each step and the
+/// op holds a `steambridge-drm` registrant, so a quit ends it.
+pub(crate) fn rpc_steambridge_drm_prefetch(args: &[Value]) -> Result<Value, String> {
+    SteambridgeDrmPrefetchArgs::from_args(args)?;
+    run_op("steambridge_drm_prefetch", args)
 }
 
 /// `steambridge_play_here`: the "Play here" kick of the other device's Steam session (96-15, T-96-35, T-96-36).
@@ -3574,6 +3679,126 @@ mod tests {
             );
         }
         gamelib_steambridge::helper::reset_for_test();
+    }
+
+    // ---- 97.1-11: the DRM prefetch on the wire ----
+
+    /// A frontend that says nothing.
+    struct QuietFrontend;
+
+    impl Frontend for QuietFrontend {
+        fn emit(&self, _: &str, _: Value) {}
+        fn bus(&self, _: &str, _: Value) {}
+    }
+
+    fn prefetch_call(app_id: &str, wrapper: &str) -> Vec<Value> {
+        vec![json!({ "appId": app_id, "drmWrapper": wrapper, "cegMarkers": [] })]
+    }
+
+    /// 97.1-11 (T-97.1-40, D-15): `steambridge_drm_prefetch` over the wire refuses a malformed payload before the crate (the
+    /// generated decode) and again inside it (the strict decode and the bounds), and answers `not-ready`, never a download, before
+    /// the prefetch host is installed. The bad-args answer is never `not-ready`.
+    #[test]
+    fn steambridge_drm_prefetch_refuses_malformed_and_waits_for_the_boot() {
+        let _turn = turn();
+        gamelib_steambridge::drm::prefetch::reset_for_test();
+        let home = fictional_home();
+        gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(home.as_path(), json!({}))));
+        let not_ready = Err(gamelib_steambridge::ops::NOT_READY.to_string());
+        let bad_args = Err("steambridge_drm_prefetch:bad-args".to_string());
+        for args in [
+            vec![],
+            vec![json!({})],
+            vec![json!([])],
+            vec![json!({ "appId": "1" })],
+            vec![json!({ "appId": 7, "cegMarkers": [] })],
+            vec![json!({ "appId": "1", "cegMarkers": [], "appFolder": "folder" })],
+            vec![json!({ "appId": "1", "cegMarkers": [1] })],
+            vec![json!({ "appId": "1", "drmWrapper": "other", "cegMarkers": [] })],
+        ] {
+            let refused = rpc_steambridge_drm_prefetch(&args);
+            assert_eq!(refused, bad_args, "{args:?}");
+            assert_ne!(refused, not_ready, "{args:?}: refused before any context");
+        }
+        // The crate's own bounds, past the generated decode (which bounds the text at the sidecar, not here).
+        let too_many: Vec<String> = (0..65).map(|_| "m".to_string()).collect();
+        assert_eq!(
+            rpc_steambridge_drm_prefetch(&[json!({
+                "appId": "1", "drmWrapper": "steamstub", "cegMarkers": too_many
+            })]),
+            bad_args
+        );
+        assert_eq!(
+            rpc_steambridge_drm_prefetch(&prefetch_call("219990", "none")),
+            not_ready,
+            "before the prefetch host is installed"
+        );
+    }
+
+    /// 97.1-11 (D-15): the real channel, the shell's handler, the crate op and the production steps (built over a real engine
+    /// context) answer `not-applicable` for a title with no steamstub wrapper, and download and run nothing.
+    #[test]
+    fn steambridge_drm_prefetch_answers_not_applicable_through_the_channel_and_builds_the_production_steps(
+    ) {
+        let _turn = turn();
+        gamelib_steambridge::drm::prefetch::reset_for_test();
+        let root = gamelib_testutil::FakeHome::new("steambridge-prefetch-");
+        let home = root.root().join("home");
+        let engine =
+            session_tests::engine_on(root.root(), gamelib_engine::ctx::Platform::Linux, |e| e);
+        gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(home.as_path(), json!({}))));
+        assert!(gamelib_steambridge::drm::prefetch::install(Arc::new(
+            prefetch_host_over(
+                Arc::new(QuietFrontend),
+                root.root(),
+                &home,
+                move || Some(Arc::clone(&engine)),
+                gamelib_core::shutdown::Shutdown::new(),
+            )
+        )));
+        assert_eq!(
+            rpc_steambridge_drm_prefetch(&prefetch_call("219990", "none")),
+            Ok(json!({ "status": "not-applicable" }))
+        );
+        // A steamstub title with CEG markers is not the layer mode either.
+        assert_eq!(
+            rpc_steambridge_drm_prefetch(&[json!({
+                "appId": "219990", "drmWrapper": "steamstub", "cegMarkers": ["CEG"]
+            })]),
+            Ok(json!({ "status": "not-applicable" }))
+        );
+        // The channel the renderer-side name maps to is this handler's.
+        assert!(include_str!("rust_dispatch.rs").contains(
+            "RustInvokeChannel::SteambridgeDrmPrefetch => rpc_steambridge_drm_prefetch(args),"
+        ));
+        assert_eq!(
+            crate::ipc_contract::RustInvokeChannel::from_name("steambridge_drm_prefetch"),
+            Some(crate::ipc_contract::RustInvokeChannel::SteambridgeDrmPrefetch)
+        );
+        gamelib_steambridge::drm::prefetch::reset_for_test();
+    }
+
+    /// 97.1-11: the host builds no steps until the engine context exists, so a call before it answers `not-ready`.
+    #[test]
+    fn steambridge_drm_prefetch_waits_for_the_engine_before_building_the_steps() {
+        let _turn = turn();
+        gamelib_steambridge::drm::prefetch::reset_for_test();
+        let home = fictional_home();
+        gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(home.as_path(), json!({}))));
+        assert!(gamelib_steambridge::drm::prefetch::install(Arc::new(
+            prefetch_host_over(
+                Arc::new(QuietFrontend),
+                Path::new("app-folder"),
+                &home,
+                || None,
+                gamelib_core::shutdown::Shutdown::new(),
+            )
+        )));
+        assert_eq!(
+            rpc_steambridge_drm_prefetch(&prefetch_call("219990", "steamstub")),
+            Err(gamelib_steambridge::ops::NOT_READY.to_string())
+        );
+        gamelib_steambridge::drm::prefetch::reset_for_test();
     }
 
     // ---- 96-13 Task 2: the production helper ports ----

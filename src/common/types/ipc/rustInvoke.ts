@@ -80,6 +80,7 @@ import {
   RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL,
   RUST_STEAMBRIDGE_BOTTLE_SETTLE,
   RUST_STEAMBRIDGE_BOTTLE_STOP,
+  RUST_STEAMBRIDGE_DRM_PREFETCH,
   RUST_STEAMBRIDGE_HELPER_HOSTING,
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_INSTALL_FINISH,
@@ -1441,6 +1442,20 @@ export const rustInvokeArgs = {
           .array(steamsvcText(1024))
           .max(64)
           .meta({ 'x-secret': true })
+      })
+      .strict()
+  ]),
+  // Phase 97.1 (97.1-11, D-15): the install-time warm-up of the DRM mode's downloads. `appId` is bounded text (the crate answers
+  // a non-numeric one `component-missing`, as the TypeScript did); `drmWrapper` is `'steamstub'` or `'none'` (absent is an exe
+  // that did not read, which stays on `tcp`); `cegMarkers` is the launch exe's CEG markers, at most 64 of at most 256 units.
+  // The app folder is never an argument: it is the shell's own. `.strict()`: an unknown member is refused. Answers
+  // `{ status: 'ok' | 'not-applicable' | 'error', step?, cause? }`.
+  [RUST_STEAMBRIDGE_DRM_PREFETCH]: z.tuple([
+    z
+      .object({
+        appId: steamsvcText(64),
+        drmWrapper: z.enum(['steamstub', 'none']).optional(),
+        cegMarkers: z.array(steamsvcText(256)).max(64)
       })
       .strict()
   ]),

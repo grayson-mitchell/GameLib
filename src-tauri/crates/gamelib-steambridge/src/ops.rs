@@ -49,6 +49,7 @@ pub const OPS: &[&str] = &[
     "steambridge_bottle_provision_cancel",
     "steambridge_bottle_settle",
     "steambridge_bottle_stop",
+    "steambridge_drm_prefetch",
     "steambridge_helper_ensure",
     "steambridge_helper_hosting",
     "steambridge_helper_stop",
@@ -67,6 +68,9 @@ pub const OPS: &[&str] = &[
     "steambridge_update",
     "steambridge_verify",
 ];
+
+/// `steambridge_drm_prefetch` (97.1-11, D-15): the install-time warm-up of the DRM downloads, [`crate::drm::prefetch`].
+pub const DRM_PREFETCH_OP: &str = "steambridge_drm_prefetch";
 
 /// What an op answers before the shell installed the context.
 pub const NOT_READY: &str = "steambridge:not-ready";
@@ -127,6 +131,7 @@ fn route(op: &str, ctx: &BridgeCtx, args: &[Value]) -> Result<Value, String> {
         BOTTLE_PROVISION_OP => bottle_ops::provision_op(args),
         BOTTLE_SETTLE_OP => bottle_ops::settle_op(args),
         BOTTLE_STOP_OP => bottle_ops::stop_op(args),
+        DRM_PREFETCH_OP => crate::drm::prefetch::prefetch_op(args),
         HELPER_HOSTING_OP => helper_ops::hosting_op(args),
         HELPER_STOP_OP => helper_ops::stop_op(args),
         HELPER_ENSURE_OP => helper_ops::ensure_op(args),
@@ -261,7 +266,7 @@ mod tests {
     const VERIFY_OP: &str = "steambridge_verify";
 
     #[test]
-    fn the_op_list_is_sorted_and_names_all_twenty_two_ops() {
+    fn the_op_list_is_sorted_and_names_all_twenty_three_ops() {
         assert_eq!(
             OPS,
             &[
@@ -270,6 +275,7 @@ mod tests {
                 BOTTLE_PROVISION_CANCEL_OP,
                 BOTTLE_SETTLE_OP,
                 BOTTLE_STOP_OP,
+                DRM_PREFETCH_OP,
                 HELPER_ENSURE_OP,
                 HELPER_HOSTING_OP,
                 HELPER_STOP_OP,

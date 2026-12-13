@@ -168,6 +168,7 @@ pub(crate) enum RustInvokeChannel {
     SteambridgeBottleProvisionCancel,
     SteambridgeBottleSettle,
     SteambridgeBottleStop,
+    SteambridgeDrmPrefetch,
     SteambridgeHelperHosting,
     SteambridgeInstall,
     SteambridgeInstallFinish,
@@ -447,6 +448,7 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteambridgeBottleProvisionCancel,
         RustInvokeChannel::SteambridgeBottleSettle,
         RustInvokeChannel::SteambridgeBottleStop,
+        RustInvokeChannel::SteambridgeDrmPrefetch,
         RustInvokeChannel::SteambridgeHelperHosting,
         RustInvokeChannel::SteambridgeInstall,
         RustInvokeChannel::SteambridgeInstallFinish,
@@ -726,6 +728,7 @@ impl RustInvokeChannel {
             "steambridge_bottle_provision_cancel" => Some(RustInvokeChannel::SteambridgeBottleProvisionCancel),
             "steambridge_bottle_settle" => Some(RustInvokeChannel::SteambridgeBottleSettle),
             "steambridge_bottle_stop" => Some(RustInvokeChannel::SteambridgeBottleStop),
+            "steambridge_drm_prefetch" => Some(RustInvokeChannel::SteambridgeDrmPrefetch),
             "steambridge_helper_hosting" => Some(RustInvokeChannel::SteambridgeHelperHosting),
             "steambridge_install" => Some(RustInvokeChannel::SteambridgeInstall),
             "steambridge_install_finish" => Some(RustInvokeChannel::SteambridgeInstallFinish),
@@ -1007,6 +1010,7 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteambridgeBottleProvisionCancel => "steambridge_bottle_provision_cancel",
             RustInvokeChannel::SteambridgeBottleSettle => "steambridge_bottle_settle",
             RustInvokeChannel::SteambridgeBottleStop => "steambridge_bottle_stop",
+            RustInvokeChannel::SteambridgeDrmPrefetch => "steambridge_drm_prefetch",
             RustInvokeChannel::SteambridgeHelperHosting => "steambridge_helper_hosting",
             RustInvokeChannel::SteambridgeInstall => "steambridge_install",
             RustInvokeChannel::SteambridgeInstallFinish => "steambridge_install_finish",
@@ -4469,6 +4473,32 @@ impl SteambridgeBottleStopArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "steambridge_bottle_stop:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "steambridge_bottle_stop:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteambridgeDrmPrefetchArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+    #[serde(rename = "drmWrapper")]
+    #[serde(default)]
+    pub(crate) drm_wrapper: Option<SteambridgeDrmPrefetchArgsDrmWrapper>,
+    #[serde(rename = "cegMarkers")]
+    pub(crate) ceg_markers: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum SteambridgeDrmPrefetchArgsDrmWrapper {
+    #[serde(rename = "steamstub")]
+    Steamstub,
+    #[serde(rename = "none")]
+    None,
+}
+
+impl SteambridgeDrmPrefetchArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steambridge_drm_prefetch:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steambridge_drm_prefetch:bad-args".to_string())
     }
 }
 

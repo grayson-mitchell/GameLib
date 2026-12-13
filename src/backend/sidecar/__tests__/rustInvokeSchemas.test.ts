@@ -33,6 +33,7 @@ import {
   RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL,
   RUST_STEAMBRIDGE_BOTTLE_SETTLE,
   RUST_STEAMBRIDGE_BOTTLE_STOP,
+  RUST_STEAMBRIDGE_DRM_PREFETCH,
   RUST_STEAMBRIDGE_CHANNELS,
   RUST_STEAMBRIDGE_HELPER_HOSTING,
   RUST_STEAMBRIDGE_INSTALL,
@@ -226,7 +227,8 @@ describe('rustInvokeArgs', () => {
     // 96.4-06 (2026-12-12): 285 -> 280, steambridge_helper_ensure, steambridge_redist_install, engine_bottle_reap_survivors, engine_ledger_mark_running and engine_ledger_mark_stopped retired (their crate ops stay for the in-process session, launch and lifecycle).
     // 96.4-06 (2026-12-12): 280 -> 275, steaminstall_install, steam_api_pin_resolve, steamfiles_read_loginusers_offline_mode, launch_flight_begin and launch_flight_wait retired (their ops stay: the install route, the bridge helper's pin resolver, the bridge launch's offline read and the funnel's flights run them in process).
     // Merge of main into phase/95 (2026-12-11): 256 + 4 (Phase 95-96.2) + 25 (Phase 91.1-91.2) = 285.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(275)
+    // 97.1-11 (2026-12-14): 275 -> 276, steambridge_drm_prefetch (D-15: the DRM downloads' install-time warm-up, separate from install and update).
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(276)
   })
 
   it('parses the store-embed wire fixtures', () => {
@@ -1792,6 +1794,34 @@ describe('rustInvokeArgs', () => {
       ],
       // 96-13: the quit dialog's hosting question takes no argument.
       [RUST_STEAMBRIDGE_HELPER_HOSTING, [[]], [[{}], [null], [1], [{}, {}]]],
+      // 97.1-11 (D-15): the DRM prefetch takes one strict { appId, drmWrapper?, cegMarkers }; the app folder is never a member.
+      [
+        RUST_STEAMBRIDGE_DRM_PREFETCH,
+        [
+          [{ appId: '219990', drmWrapper: 'steamstub', cegMarkers: [] }],
+          [{ appId: '219990', drmWrapper: 'none', cegMarkers: ['CEG'] }],
+          [{ appId: 'not-numeric', cegMarkers: [] }]
+        ],
+        [
+          [],
+          [{}],
+          [{ appId: '219990' }],
+          [{ appId: 219990, cegMarkers: [] }],
+          [{ appId: '9'.repeat(65), cegMarkers: [] }],
+          [{ appId: '219990', drmWrapper: 'other', cegMarkers: [] }],
+          [{ appId: '219990', drmWrapper: null, cegMarkers: [] }],
+          [{ appId: '219990', cegMarkers: [1] }],
+          [{ appId: '219990', cegMarkers: ['m'.repeat(257)] }],
+          [
+            {
+              appId: '219990',
+              cegMarkers: Array.from({ length: 65 }, () => 'm')
+            }
+          ],
+          [{ appId: '219990', cegMarkers: [], appFolder: 'folder' }],
+          [{ appId: '219990', cegMarkers: [] }, {}]
+        ]
+      ],
       // 96-15: the guard reading and the Play-here kick take one strict { appId }, and the kick's is one to ten digits.
       [
         RUST_STEAMBRIDGE_OTHER_SESSION,

@@ -403,3 +403,39 @@ describe('legendary channel parity (91-19, D-12)', () => {
     expect([...extractArms(swapped)].sort()).not.toEqual([...OPS].sort())
   })
 })
+
+/**
+ * 97.1-11 (D-15): the one non-legendary channel whose ceiling is recorded here, beside the legendary ones, because the same
+ * both-ways comparison guards it. `steambridge_drm_prefetch` runs the DRM downloads (the component 300 s, the runner clone's `cp` up
+ * to 900 s, the Valve client 600 s) and so is `unbounded`: a finite TS ceiling would reject while Rust carried on. Rust bounds each
+ * step and the op holds a `steambridge-drm` shutdown registrant.
+ */
+describe('steambridge_drm_prefetch ceiling (97.1-11)', () => {
+  it('is on the rustInvoke allowlist, the steambridge channel list and the argument schemas', () => {
+    expect(transport.RUST_STEAMBRIDGE_DRM_PREFETCH).toBe(
+      'steambridge_drm_prefetch'
+    )
+    expect(transport.RUST_INVOKE_CHANNELS as readonly string[]).toContain(
+      'steambridge_drm_prefetch'
+    )
+    expect(transport.RUST_STEAMBRIDGE_CHANNELS as readonly string[]).toContain(
+      'steambridge_drm_prefetch'
+    )
+    expect(Object.keys(rustInvokeArgs)).toContain('steambridge_drm_prefetch')
+  })
+
+  it('is recorded unbounded: the sidecar lists it, with its numbered note', () => {
+    expect(extractUnbounded(sidecarRpcTs)).toContain(
+      'RUST_STEAMBRIDGE_DRM_PREFETCH'
+    )
+    expect(sidecarRpcTs).toContain(
+      'Forty-fourth (Phase 97.1, 97.1-11, D-15): `steambridge_drm_prefetch`'
+    )
+  })
+
+  it('the shell routes the channel to its own handler', () => {
+    expect(routerRs).toMatch(
+      /RustInvokeChannel::SteambridgeDrmPrefetch\s*=>\s*rpc_steambridge_drm_prefetch\(args\)/
+    )
+  })
+})

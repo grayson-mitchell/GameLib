@@ -99,6 +99,7 @@ import {
   RUST_STEAMINSTALL_DETECT_UPDATES,
   RUST_ENGINE_BOTTLE_REMOVE_BRIDGE,
   RUST_STEAMBRIDGE_BOTTLE_PROVISION,
+  RUST_STEAMBRIDGE_DRM_PREFETCH,
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_LAUNCH,
   RUST_STEAMBRIDGE_PLACE_SHIM,
@@ -396,6 +397,13 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  * finite ceiling would answer `sweep failed` to the renderer while Rust carried on deleting. The op holds a shutdown
  * registrant and takes the app's uninstall flight (a second sweep or uninstall of the same app answers `:busy`), so a quit
  * ends it and none outlives the sidecar. Not a dialog channel.
+ *
+ * Forty-fourth (Phase 97.1, 97.1-11, D-15): `steambridge_drm_prefetch` warms the DRM mode's downloads at the end of a bridge install
+ * and update: the CrossOver allowlist, the `lsteamclient` component (300 s), the patched runner clone, whose `cp` alone may take
+ * 900 s, and the genuine Valve client (600 s). Together they outlast the 10-minute LONG ceiling, so a finite one would reject on
+ * the TS side while Rust carried on. Rust bounds each step; the op holds a `steambridge-drm` shutdown registrant for exactly its
+ * run and a quit ends it with no half-built runner, component or Valve client. It never rejects on work failure (a failed step is
+ * an `error` reply and Play retries). Not a dialog channel.
  */
 const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_DIALOG_OPEN,
@@ -441,6 +449,7 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_STEAMINSTALL_VALIDATE,
   RUST_STEAMINSTALL_HELPER_REQUEST,
   RUST_STEAMINSTALL_SELECT_FILES,
+  RUST_STEAMBRIDGE_DRM_PREFETCH,
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_LAUNCH,
   RUST_STEAMBRIDGE_REMOVE_ALL_COPIES,
