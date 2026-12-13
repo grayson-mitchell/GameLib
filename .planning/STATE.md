@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "97.1"
 current_phase_name: Steam bridge clone core and DRM mode in Rust
 status: executing
-stopped_at: Completed 97.1-09-PLAN.md
-last_updated: "2026-12-13T17:08:45.245Z"
+stopped_at: Completed 97.1-10-PLAN.md
+last_updated: "2026-12-13T18:06:01.163Z"
 last_activity: 2026-12-13
 last_activity_desc: Phase 97.1 execution started
-state_head: 317d18ba06bcd665a04bb85f96c5db3732901049
+state_head: f8c1b54131d5101031a95464c4a740f32af1f01c
 progress:
   total_phases: 41
   completed_phases: 30
   total_plans: 785
-  completed_plans: 747
+  completed_plans: 748
   percent: 73
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 97.1 (Steam bridge clone core and DRM mode in Rust) — EXECUTING
-Plan: 10 of 12
+Plan: 11 of 12
 Status: Ready to execute
 Last activity: 2026-12-13 — Phase 97.1 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 73%)
@@ -998,6 +998,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 97.1 P07 | 30 min | 2 tasks | 37 files |
 | Phase 97.1 P08 | 43 min | 3 tasks | 84 files |
 | Phase 97.1 P09 | 45 min | 3 tasks | 56 files |
+| Phase 97.1 P10 | 52 min | 3 tasks | 38 files |
 
 ## Accumulated Context
 
@@ -2395,6 +2396,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 97.1]: 97.1-09: the DRM setup sends its own failure notice (notify_drm_mode_failed) and never reroutes or marks the bridge failed (D-12); a caller sends no second done or notice after a Failed answer
 - [Phase 97.1]: 97.1-09: DrmSetupResult and DrmDownloadsResult carry a fourth Aborted arm for a quit: no notice, no runner registered, one done only after progress
 - [Phase 97.1]: 97.1-09: build one ProdDrmSteps (it owns the runner, component and Valve client flight tables) and one SetupFlights per process; 97.1-10 and 97.1-11 share them
+- [Phase 97.1]: 97.1-10: DrmSeam is two-phase (prepare answers DrmPrepared::{NotStarted, Ready(DrmReady)}) and head::run keeps one fire step with FireArm::{Tcp, Drm}; ProdDrmSeam composes preflight, setup and launch preparation, still dark (D-13)
+- [Phase 97.1]: 97.1-10: the DRM launch payload keeps offline=false as the TypeScript sent it (inert: only a helper reads it); a setup failure sends no done unless progress went out, every other not-started DRM exit sends exactly one
 
 ### Pending Todos
 
@@ -2855,8 +2858,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-13T17:08:26.126Z
-Stopped at: Completed 97.1-09-PLAN.md
+Last session: 2026-12-13T18:05:42.273Z
+Stopped at: Completed 97.1-10-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
