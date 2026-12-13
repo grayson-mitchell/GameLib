@@ -2,10 +2,10 @@
 phase: "92"
 slug: "gog-amazon-and-sideloaded-runners"
 # status lifecycle: draft (seeded by plan-phase) → validated (set by validate-phase §6)
-# audit-milestone §5.5 distinguishes NOT-VALIDATED (draft) from PARTIAL (validated + nyquist_compliant: false) (#2117)
+# audit-milestone §5.5 distinguishes NOT-VALIDATED (draft) from PARTIAL (validated + nyquist_compliant: true) (#2117)
 status: draft
-nyquist_compliant: false
-wave_0_complete: false
+nyquist_compliant: true
+wave_0_complete: true
 created: "2026-12-03"
 ---
 
@@ -39,41 +39,44 @@ created: "2026-12-03"
 
 ## Per-Task Verification Map
 
-Filled in by the planner/executor per task. Requirement → test map from research:
+Requirement → test map, corrected at 92 end to the test binaries that exist (92-25). The per-task rows are `## Per-task map (92 end)` below:
 
 | Req ID | Behavior | Test Type | Automated Command | File Exists | Status |
 |--------|----------|-----------|-------------------|-------------|--------|
-| STO-02 | gogdl output parsers match real captures | unit/golden | `cargo test -p gamelib-gog --test golden_parsers` | ❌ W0 | ⬜ pending |
-| STO-02 | runner argv/env/redacted line/stream per command | golden | `cargo test -p gamelib-gog --test golden_runner` | ❌ W0 | ⬜ pending |
-| STO-02 | sign-in, credentials TTL + single-flight, probe verdict, sign-out order | golden | `cargo test -p gamelib-gog --test golden_auth` | ❌ W0 | ⬜ pending |
-| STO-02 | library refresh, overlay, D-09 reconcile delta | golden | `cargo test -p gamelib-gog --test golden_library` | ❌ W0 | ⬜ pending |
-| STO-02 | install/update/repair/move/import/uninstall | golden | `cargo test -p gamelib-gog --test golden_install` | ❌ W0 | ⬜ pending |
-| STO-02 | Windows elevation statements, batching, retry; quoting vectors | unit | `cargo test -p gamelib-gog elevation` | ❌ W0 | ⬜ pending |
-| STO-02 | launch argv, wine flags, comet start/skip/kill, REDmod, known-fix precedence | golden | `cargo test -p gamelib-gog --test golden_launch` | ❌ W0 | ⬜ pending |
-| STO-02 | save-path resolution and save-sync loop | golden | `cargo test -p gamelib-gog --test golden_saves` | ❌ W0 | ⬜ pending |
-| STO-02 | presence keep-alive / quit DELETE; playtime post and queue drain | unit | `cargo test -p gamelib-gog presence playtime` | ❌ W0 | ⬜ pending |
-| STO-02 | composite ManagerHooks routes gog to Rust | unit | `cargo test --bin gamelib-shell hooks` | ❌ W0 | ⬜ pending |
-| STO-02 | native GOG-only channels, router keys equal `nativeChannels.json` | unit | `cargo test --bin gamelib-shell native_router` + `pnpm -s check:ipc-contract` | ✅ extend | ⬜ pending |
-| STO-02 | D-10 sanitizer at any depth | golden | `cargo test -p gamelib-launch --test golden_redaction` | ✅ add delta | ⬜ pending |
-| STO-02 | fixtures carry no capture-machine identifier | unit | `npx jest src/backend/__tests__/gogFixtureRedaction.test.ts` | ❌ W0 | ⬜ pending |
-| STO-02 (SC3) | gog TS, `save_sync`, GOG-only registrations deleted | gate | `npx jest src/backend/__tests__/gogPortComplete.test.ts` | ❌ W0 | ⬜ pending |
-| STO-02 | survivors scheduled with valid `deletedBy` (incl. 92.1) | gate | schedule tests (see research) | ✅ amend + ❌ new | ⬜ pending |
-| SC2 | Discord client dependency or toggle cannot return | gate | `npx jest src/backend/__tests__/discordPresenceAbsent.test.ts` | ❌ W0 | ⬜ pending |
-| CI | new crate in the multi-crate step | gate | `npx jest meta/__tests__/rustTestWorkflow.test.ts` | ✅ amend | ⬜ pending |
+| STO-02 | gogdl output parsers match real captures | unit/golden | `cd src-tauri && cargo test -p gamelib-gog --test golden_parsers --test output_transcripts` | ✅ | ✅ green |
+| STO-02 | runner argv/env/redacted line/stream per command | golden | `cd src-tauri && cargo test -p gamelib-gog --test golden_runner --test golden_argv` | ✅ | ✅ green |
+| STO-02 | sign-in, credentials TTL + single-flight, probe verdict, sign-out order | golden | `cd src-tauri && cargo test -p gamelib-gog --test golden_auth --test login_stub --test logout_paths` | ✅ | ✅ green |
+| STO-02 | library refresh, overlay, D-09 reconcile delta | golden | `cd src-tauri && cargo test -p gamelib-gog --test golden_library --test golden_library_init --test golden_library_reads` | ✅ | ✅ green |
+| STO-02 | install/update/repair/move/import/uninstall | golden | `cd src-tauri && cargo test -p gamelib-gog --test golden_install --test golden_setup` | ✅ | ✅ green |
+| STO-02 | Windows elevation statements, batching, retry; quoting vectors | golden | `cd src-tauri && cargo test -p gamelib-gog --test golden_elevation` | ✅ | ✅ green |
+| STO-02 | launch argv, wine flags, comet start/skip/kill, REDmod, known-fix precedence | golden | `cd src-tauri && cargo test -p gamelib-gog --test golden_launch --test launch_stub` | ✅ | ✅ green |
+| STO-02 | save-path resolution and save-sync loop | golden | `cd src-tauri && cargo test -p gamelib-gog --test golden_saves --test saves_stub` | ✅ | ✅ green |
+| STO-02 | presence keep-alive / quit DELETE; playtime post and queue drain | golden/unit | `cd src-tauri && cargo test -p gamelib-gog --test golden_presence_playtime --test presence_keepalive` | ✅ | ✅ green |
+| STO-02 | `GogHooks` answers every gog hook at golden/hooks parity | golden | `cd src-tauri && cargo test -p gamelib-gog --test golden_hooks` | ✅ | ✅ green |
+| STO-02 | composite ManagerHooks routes gog to Rust | unit | `cd src-tauri && cargo test --bin gamelib-shell hooks` | ❌ 92.1 | 92.1 |
+| STO-02 | native GOG-only channels, router keys equal `nativeChannels.json` | unit | `cd src-tauri && cargo test --bin gamelib-shell native_router` + `pnpm -s check:ipc-contract` | ❌ 92.1 | 92.1 |
+| STO-02 | D-10 sanitizer at any depth | golden | `cd src-tauri && cargo test -p gamelib-launch --test golden_redaction` | ✅ | ✅ green |
+| STO-02 | fixtures carry no capture-machine identifier | unit | `npx jest src/backend/__tests__/gogFixtureRedaction.test.ts` | ✅ | ✅ green |
+| STO-02 (SC3) | gog TS, `save_sync`, GOG-only registrations deleted | gate | `npx jest src/backend/__tests__/gogPortComplete.test.ts` | ❌ 92.1 | 92.1 |
+| STO-02 | survivors scheduled with valid `deletedBy` (incl. 92.1) | gate | `npx jest src/backend/__tests__/engineWineShimSchedule.test.ts src/backend/__tests__/humbleShortcutsShimSchedule.test.ts src/backend/__tests__/storeMirrorSchedule.test.ts` and the other schedule tests | ✅ | ✅ green |
+| SC2 | Discord client dependency or toggle cannot return | gate | `npx jest src/backend/__tests__/discordPresenceAbsent.test.ts` | ✅ | ✅ green |
+| CI | new crate in the multi-crate step | gate | `npx jest meta/__tests__/rustTestWorkflow.test.ts` | ✅ | ✅ green |
 
-*Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
+The three `92.1` rows are deferred, not red: the shell hooks arm, the native router and the port-complete gate test are built by 92.1 (the cut-over); `92-HANDOFF.md` lists them.
+
+*Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky · 92.1 deferred to the cut-over*
 
 ---
 
 ## Wave 0 Requirements
 
-- [ ] `.planning/phases/92.2-amazon-and-sideloaded-runners/92.2-HUMAN-UAT.md` — eight items, written before any code (D-02, D-20)
-- [ ] Re-schedule table for the 51 `deletedBy: 92` rows + 92.1 support in three tests
-- [ ] `82-STATE-OWNERSHIP.md` amendment + `storeMirrorSchedule.test.ts`
-- [ ] `src/backend/testUtils/gogOracle/harness.ts` and the D-05 capture arm with redaction + identifier-leak test
-- [ ] `src-tauri/crates/gamelib-gog` (+cli) skeleton, `rust-test.yml` entry, `rustTestWorkflow.test.ts` literal
-- [ ] Shared `gamelib-launch` additions if 91 has not landed: public `powershell_literal`, `wine_flags`, composite hooks helper, save-path module
-- [ ] `discordPresenceAbsent.test.ts` with a planted-violation self-test
+- [x] `.planning/phases/92.2-amazon-and-sideloaded-runners/92.2-HUMAN-UAT.md` — eight items, written before any code (D-02, D-20)
+- [x] Re-schedule table for the 51 `deletedBy: 92` rows + 92.1 support in three tests
+- [x] `82-STATE-OWNERSHIP.md` amendment + `storeMirrorSchedule.test.ts`
+- [x] `src/backend/testUtils/gogOracle/harness.ts` and the D-05 capture arm with redaction + identifier-leak test
+- [x] `src-tauri/crates/gamelib-gog` (+cli) skeleton, `rust-test.yml` entry, `rustTestWorkflow.test.ts` literal
+- [x] Shared `gamelib-launch` additions if 91 has not landed: public `powershell_literal`, `wine_flags`, composite hooks helper, save-path module
+- [x] `discordPresenceAbsent.test.ts` with a planted-violation self-test
 
 ---
 
@@ -87,11 +90,149 @@ Filled in by the planner/executor per task. Requirement → test map from resear
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
-- [ ] Feedback latency < 300s
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify
+- [x] Wave 0 covers all MISSING references
+- [x] No watch-mode flags
+- [ ] Feedback latency < 300s (not met: the full gog suite is ~88 minutes wall on this Mac, `## Local proof (92 end)`; the per-task quick run stays under 300 s)
+- [x] `nyquist_compliant: true` set in frontmatter
 
 **Approval:** pending
+
+## Per-task map (92 end)
+
+One row per task of 92-01..92-26 (78). `green`: the plan's SUMMARY ends `## Self-Check: PASSED` and its test targets are inside the full local run below; `manual`: a checkpoint; `pending`: 92-25 Task 4 (the push). The Automated command column is the test target of that task's `<verify>`, shortened.
+
+| Task | Plan | Wave | Type | Automated command (test target) | Status |
+|------|------|------|------|---------------------------------|--------|
+| 92-01-T1 | 01 | 1 | tracer | && node -e 'const u=require(process.env.HOME+"/.claude/gsd-core/bin/lib/uat.cjs");const r=u.parseUatItemsWithS | green |
+| 92-01-T2 | 01 | 1 | auto | node -e 'const u=require(process.env.HOME+"/.claude/gsd-core/bin/lib/uat.cjs");const r=u.parseUatItemsWithStat | green |
+| 92-01-T3 | 01 | 1 | auto | pnpm planning-gates | green |
+| 92-02-T1 | 02 | 2 | tracer | pnpm exec jest --runTestsByPath $T/humbleShortcutsShimSchedule.test.ts $T/infoShimSchedule.test.ts $T/launchPortComplete.test.ts | green |
+| 92-02-T2 | 02 | 2 | auto | pnpm exec jest --runTestsByPath $T/engineWineShimSchedule.test.ts $T/humbleShortcutsShimSchedule.test.ts $T/infoShimSchedule.test.ts $T/launchPortComplete.test.ts $T/moduleStateCensus.test.ts $T/diPha | green |
+| 92-02-T3 | 02 | 2 | auto | pnpm exec jest --runTestsByPath $S $T/steamServicesShimSchedule.test.ts $T/legendaryPortComplete.test.ts $T/humblePortComplete.test.ts $T/engineWineShimSchedule.test.ts $T/humbleShortcutsShimSchedule. | green |
+| 92-03-T1 | 03 | 2 | tracer | cargo test -p gamelib-gog-cli --test cli; pnpm exec jest --runTestsByPath src/backend/__tests__/cargoFeatures.test.ts | green |
+| 92-03-T2 | 03 | 2 | auto | cargo test -p gamelib-gog -p gamelib-gog-cli; cargo clippy -p gamelib-gog -p gamelib-gog-cli --all-targets --all-features --no-deps -- -D warnings | green |
+| 92-03-T3 | 03 | 2 | auto | pnpm exec jest --runTestsByPath meta/__tests__/rustTestWorkflow.test.ts src/backend/__tests__/cargoFeatures.test.ts | green |
+| 92-04-T1 | 04 | 2 | tracer | pnpm exec jest --runTestsByPath $F | green |
+| 92-04-T2 | 04 | 2 | auto | cargo test -p gamelib-launch --test powershell_literal --test golden_runner; cargo test -p gamelib-launch --lib call_runner | green |
+| 92-04-T3 | 04 | 2 | auto | cargo test -p gamelib-launch --test golden_redaction; cargo test -p gamelib-launch --lib sanitize | green |
+| 92-05-T1 | 05 | 3 | tracer | cargo test -p gamelib-gog --test captures; pnpm exec jest --runTestsByPath meta/__tests__/gogRedact.test.ts $B/gogFixtureRedaction.test.ts $B/fakeHomeIsolation.test.ts; pnpm find-deadcode | green |
+| 92-05-T2 | 05 | 3 | auto | cargo test -p gamelib-gog --test captures; pnpm exec jest --runTestsByPath meta/__tests__/gogRedact.test.ts src/backend/__tests__/gogFixtureRedaction.test.ts | green |
+| 92-05-T3 | 05 | 3 | checkpoint:human-action | manual | manual |
+| 92-06-T1 | 06 | 3 | tracer | npx jest --runTestsByPath $O; npx jest --runTestsByPath $O src/backend/__tests__/gogFixtureRedaction.test.ts | green |
+| 92-06-T2 | 06 | 3 | auto | npx jest --runTestsByPath $G/__tests__/harness.test.ts | green |
+| 92-06-T3 | 06 | 3 | auto | npx jest --runTestsByPath $O; npx jest --runTestsByPath $O $G/__tests__/harness.test.ts src/backend/__tests__/gogFixtureRedaction.test.ts; pnpm find-deadcode | green |
+| 92-07-T1 | 07 | 4 | checkpoint:human-action | manual | manual |
+| 92-07-T2 | 07 | 4 | tracer | cargo test -p gamelib-gog --test captures; pnpm exec jest --runTestsByPath meta/__tests__/captureGogLifecycle.test.ts meta/__tests__/gogRedact.test.ts src/backend/__tests__/gogFixtureRedaction.test.ts | green |
+| 92-07-T3 | 07 | 4 | auto | cargo test -p gamelib-gog --test captures; pnpm exec jest --runTestsByPath meta/__tests__/captureGogLifecycle.test.ts meta/__tests__/gogRedact.test.ts src/backend/__tests__/gogFixtureRedaction.test.ts | green |
+| 92-08-T1 | 08 | 4 | tracer | npx jest --runTestsByPath $O; npx jest --runTestsByPath $O src/backend/__tests__/gogFixtureRedaction.test.ts | green |
+| 92-08-T2 | 08 | 4 | auto | npx jest --runTestsByPath $O; npx jest --runTestsByPath $O src/backend/__tests__/gogFixtureRedaction.test.ts | green |
+| 92-08-T3 | 08 | 4 | auto | npx jest --runTestsByPath $O; npx jest --runTestsByPath $O src/backend/__tests__/gogFixtureRedaction.test.ts; pnpm find-deadcode | green |
+| 92-09-T1 | 09 | 4 | tracer | npx jest --runTestsByPath $O; npx jest --runTestsByPath $O src/backend/__tests__/gogFixtureRedaction.test.ts | green |
+| 92-09-T2 | 09 | 4 | auto | npx jest --runTestsByPath $O; npx jest --runTestsByPath $O src/backend/__tests__/gogFixtureRedaction.test.ts | green |
+| 92-09-T3 | 09 | 4 | auto | npx jest --runTestsByPath $O; npx jest --runTestsByPath $O src/backend/__tests__/gogFixtureRedaction.test.ts; pnpm find-deadcode | green |
+| 92-10-T1 | 10 | 4 | tracer | npx jest --runTestsByPath $O; npx jest --runTestsByPath $O src/backend/__tests__/gogFixtureRedaction.test.ts | green |
+| 92-10-T2 | 10 | 4 | auto | npx jest --runTestsByPath $O; npx jest --runTestsByPath $O src/backend/__tests__/gogFixtureRedaction.test.ts | green |
+| 92-10-T3 | 10 | 4 | auto | npx jest --runTestsByPath $O $L; npx jest --runTestsByPath $O $L src/backend/__tests__/gogFixtureRedaction.test.ts; pnpm find-deadcode | green |
+| 92-11-T1 | 11 | 5 | tracer | npx jest --runTestsByPath $O; npx jest --runTestsByPath $O src/backend/__tests__/gogFixtureRedaction.test.ts | green |
+| 92-11-T2 | 11 | 5 | auto | npx jest --runTestsByPath $P $E; npx jest --runTestsByPath $P $E src/backend/__tests__/gogFixtureRedaction.test.ts | green |
+| 92-11-T3 | 11 | 5 | auto | npx jest --runTestsByPath $O; npx jest --runTestsByPath $O $D/parsers.oracle.test.ts $D/elevation.oracle.test.ts src/backend/__tests__/gogFixtureRedaction.test.ts; pnpm find-deadcode | green |
+| 92-12-T1 | 12 | 5 | tracer | npx jest --runTestsByPath "$@"; npx jest --runTestsByPath $O src/backend/__tests__/gogFixtureRedaction.test.ts | green |
+| 92-12-T2 | 12 | 5 | auto | npx jest --runTestsByPath "$@"; npx jest --runTestsByPath $O src/backend/__tests__/gogFixtureRedaction.test.ts | green |
+| 92-12-T3 | 12 | 5 | auto | npx jest --runTestsByPath "$@"; npx jest --runTestsByPath $S/__tests__/library.test.ts $S/__tests__/gogPresenceKeepAlive.test.ts src/backend/sidecar/__tests__/runnerMiscFlows.test.ts; npx jest --runTe | green |
+| 92-13-T1 | 13 | 6 | tracer | cargo test -p gamelib-gog --lib --test golden_parsers; cargo clippy -p gamelib-gog --all-targets --all-features --no-deps -- -D warnings | green |
+| 92-13-T2 | 13 | 6 | auto | cargo test -p gamelib-gog --lib --test golden_argv --test output_transcripts --test scaffold; cargo clippy -p gamelib-gog --all-targets --all-features --no-deps -- -D warnings | green |
+| 92-13-T3 | 13 | 6 | auto | cargo test -p gamelib-gog; cargo clippy -p gamelib-gog --all-targets --all-features --no-deps -- -D warnings; pnpm exec jest --runTestsByPath src/backend/__tests__/gogFixtureRedaction.test.ts | green |
+| 92-14-T1 | 14 | 7 | tracer | cargo test -p gamelib-gog --lib --test runner_stub --test shutdown_stub --test scaffold; cargo build -q -p gamelib-gog --features harness --bin gamelib-gog-stub; cargo clippy -p gamelib-gog --all-targ | green |
+| 92-14-T2 | 14 | 7 | auto | cargo test -p gamelib-gog --test golden_runner --test golden_argv --test idle_bound --test scaffold; cargo clippy -p gamelib-gog --all-targets --all-features --no-deps -- -D warnings | green |
+| 92-14-T3 | 14 | 7 | auto | cargo test -p gamelib-gog --test http_requests --test stores --test scaffold; cargo clippy -p gamelib-gog --all-targets --all-features --no-deps -- -D warnings | green |
+| 92-15-T1 | 15 | 8 | tracer | cargo test -p gamelib-gog --lib --test credentials_stub --test credentials_shutdown --test scaffold; cargo clippy -p gamelib-gog --all-targets --all-features --no-deps -- -D warnings | green |
+| 92-15-T2 | 15 | 8 | auto | cargo test -p gamelib-gog --lib --test golden_auth --test credentials_stub --test scaffold; cargo clippy -p gamelib-gog --all-targets --all-features --no-deps -- -D warnings | green |
+| 92-15-T3 | 15 | 8 | auto | cargo test -p gamelib-gog --lib --test golden_auth --test credentials_stub; cargo clippy -p gamelib-gog --all-targets --all-features --no-deps -- -D warnings; npx jest --runTestsByPath src/backend/sto | green |
+| 92-16-T1 | 16 | 8 | tracer | cargo test -p gamelib-gog --test golden_elevation; cargo clippy -p gamelib-gog --all-targets --all-features --no-deps -- -D warnings | green |
+| 92-16-T2 | 16 | 8 | auto | cargo test -p gamelib-gog --test golden_elevation --test golden_setup --test scaffold; cargo test -p gamelib-gog elevation; cargo clippy -p gamelib-gog --all-targets --all-features --no-deps -- -D war | green |
+| 92-16-T3 | 16 | 8 | auto | cargo test -p gamelib-gog -p gamelib-gog-cli; cargo clippy -p gamelib-gog -p gamelib-gog-cli --all-targets --all-features --no-deps -- -D warnings | green |
+| 92-17-T1 | 17 | 9 | tracer | cargo test -p gamelib-gog --lib --test login_stub --test scaffold; cargo clippy -p gamelib-gog --all-targets --all-features --no-deps -- -D warnings | green |
+| 92-17-T2 | 17 | 9 | auto | cargo test -p gamelib-gog --lib --test golden_auth --test login_stub --test logout_paths --test scaffold; cargo clippy -p gamelib-gog --all-targets --all-features --no-deps -- -D warnings | green |
+| 92-17-T3 | 17 | 9 | auto | cargo test -p gamelib-gog --lib --test golden_auth --test login_stub --test logout_paths; cargo clippy -p gamelib-gog --all-targets --all-features --no-deps -- -D warnings; npx jest --runTestsByPath s | green |
+| 92-18-T1 | 18 | 9 | tracer | cargo test -p gamelib-gog --test golden_library --test mirror --test scaffold; cargo clippy -p gamelib-gog --all-targets --all-features --no-deps -- -D warnings | green |
+| 92-18-T2 | 18 | 9 | auto | cargo test -p gamelib-gog --test golden_library --test refresh_flight --test mirror --test scaffold; cargo clippy -p gamelib-gog --all-targets --all-features --no-deps -- -D warnings | green |
+| 92-18-T3 | 18 | 9 | auto | cargo test -p gamelib-gog --test golden_library --test mirror --test refresh_flight; cargo clippy -p gamelib-gog --all-targets --all-features --no-deps -- -D warnings; pnpm planning-gates | green |
+| 92-19-T1 | 19 | 10 | tracer | cargo test -p gamelib-gog --test golden_library_reads --test scaffold; cargo clippy -p gamelib-gog --all-targets --all-features --no-deps -- -D warnings | green |
+| 92-19-T2 | 19 | 10 | auto | cargo test -p gamelib-gog --test golden_library_reads --test golden_library --test scaffold; cargo clippy -p gamelib-gog --all-targets --all-features --no-deps -- -D warnings | green |
+| 92-19-T3 | 19 | 10 | auto | cargo test -p gamelib-gog --test golden_library_reads --test golden_library; cargo clippy -p gamelib-gog --all-targets --all-features --no-deps -- -D warnings | green |
+| 92-20-T1 | 20 | 11 | tracer | cargo test -p gamelib-gog --test presence_keepalive --test scaffold; cargo clippy -p gamelib-gog --all-targets --all-features --no-deps -- -D warnings | green |
+| 92-20-T2 | 20 | 11 | auto | cargo test -p gamelib-gog --test golden_presence_playtime --test presence_keepalive --test scaffold; cargo clippy -p gamelib-gog --all-targets --all-features --no-deps -- -D warnings | green |
+| 92-20-T3 | 20 | 11 | auto | cargo test -p gamelib-gog --test golden_library_init; cargo test -p gamelib-gog --test golden_library --test golden_library_reads --test scaffold; cargo clippy -p gamelib-gog --all-targets --all-featu | green |
+| 92-21-T1 | 21 | 11 | tracer | cargo test -p gamelib-gog --test install_stub --test scaffold; cargo clippy -p gamelib-gog --all-targets --all-features --no-deps -- -D warnings | green |
+| 92-21-T2 | 21 | 11 | auto | cargo test -p gamelib-gog --test golden_install --test golden_setup --test install_stub --test scaffold; cargo clippy -p gamelib-gog --all-targets --all-features --no-deps -- -D warnings | green |
+| 92-21-T3 | 21 | 11 | auto | cargo test -p gamelib-gog -p gamelib-gog-cli; cargo clippy -p gamelib-gog -p gamelib-gog-cli --all-targets --all-features --no-deps -- -D warnings | green |
+| 92-22-T1 | 22 | 11 | tracer | cargo test -p gamelib-gog --test saves_stub --test scaffold; cargo clippy -p gamelib-gog --all-targets --all-features --no-deps -- -D warnings | green |
+| 92-22-T2 | 22 | 11 | auto | cargo test -p gamelib-gog --test golden_saves --test saves_stub --test scaffold; cargo clippy -p gamelib-gog --all-targets --all-features --no-deps -- -D warnings | green |
+| 92-22-T3 | 22 | 11 | auto | cargo test -p gamelib-gog; cargo clippy -p gamelib-gog --all-targets --all-features --no-deps -- -D warnings | green |
+| 92-23-T1 | 23 | 12 | tracer | cargo test -p gamelib-gog --test lifecycle_stub --test scaffold; cargo clippy -p gamelib-gog --all-targets --all-features --no-deps -- -D warnings | green |
+| 92-23-T2 | 23 | 12 | auto | cargo test -p gamelib-gog --test lifecycle_stub --test shutdown_repair_stub --test scaffold; cargo clippy -p gamelib-gog --all-targets --all-features --no-deps -- -D warnings | green |
+| 92-23-T3 | 23 | 12 | auto | cargo test -p gamelib-gog -p gamelib-gog-cli; cargo clippy -p gamelib-gog -p gamelib-gog-cli --all-targets --all-features --no-deps -- -D warnings | green |
+| 92-24-T1 | 24 | 13 | tracer | cargo test -p gamelib-gog --test launch_stub --test scaffold; cargo clippy -p gamelib-gog --all-targets --all-features --no-deps -- -D warnings | green |
+| 92-24-T2 | 24 | 13 | auto | cargo test -p gamelib-gog -p gamelib-gog-cli; cargo clippy -p gamelib-gog -p gamelib-gog-cli --all-targets --all-features --no-deps -- -D warnings | green |
+| 92-25-T1 | 25 | 15 | tracer | pnpm planning-gates | green |
+| 92-25-T2 | 25 | 15 | auto | pnpm planning-gates | green |
+| 92-25-T3 | 25 | 15 | checkpoint:decision | manual | manual |
+| 92-25-T4 | 25 | 15 | auto | npx jest meta/__tests__/clippyRatchet.test.ts; pnpm planning-gates | pending |
+| 92-26-T1 | 26 | 14 | tracer | cargo test -p gamelib-gog --test launch_stub --test scaffold; cargo clippy -p gamelib-gog --all-targets --all-features --no-deps -- -D warnings | green |
+| 92-26-T2 | 26 | 14 | auto | cargo test -p gamelib-gog --test golden_hooks --test golden_launch --test scaffold; cargo clippy -p gamelib-gog --all-targets --all-features --no-deps -- -D warnings | green |
+| 92-26-T3 | 26 | 14 | auto | cargo test -p gamelib-gog -p gamelib-gog-cli; cargo clippy -p gamelib-gog -p gamelib-gog-cli --all-targets --all-features --no-deps -- -D warnings | green |
+
+## Local proof (92 end)
+
+**Run:** "working tree" run, 2026-12-13, on the Mac (darwin, rustc stable for tests, `+1.99.1` for clippy). The suites ran at `2ab7d0c7e0`; the two `fix(92-25)` commits that follow touch jest test files only (`bc1cd109be`, `a4a4e12bc2`), so the Rust results hold at the head `a4a4e12bc2` before the docs commits.
+**Dirty paths** (`git status --porcelain -- src src-tauri meta .github` at the start; none of them 92 or 92-25, none staged or reverted by this plan): `src-tauri/crates/gamelib-i18n/src/lib.rs`, `src-tauri/crates/gamelib-steaminstall/src/errors.rs`, `src-tauri/crates/gamelib-steamlib/tests/persist_window.rs` (another session's phase 91/95 work).
+
+| Command | Result |
+|---|---|
+| `cargo test -p gamelib-gog -p gamelib-gog-cli -p gamelib-launch -- --nocapture` (88 min wall; exec stalls behind a saturated `syspolicyd`, the tests themselves take seconds) | 72 test binaries, 1010 passed, 0 failed, 0 ignored; Doc-tests `gamelib_gog` and `gamelib_launch` ran. The six `panicked` lines are the expected panics of self-tests (`assert_floor` below its floor, `a_panicking_op_answers_panic`, the ps-oracle backtick refusal, the single-flight panicking leader) |
+| `cargo test --bin gamelib-shell` | 1272 passed, 2 failed, 2 ignored. The two reds are not from 92 (see **Reds not from 92**) |
+| `pnpm codecheck` | exit 0 |
+| `npx jest src/backend src/common meta` | first run: 17859 passed, 60 skipped, 5 failed (708 suites passed, 5 failed). Four of the five were 92's and are fixed (below); re-run of those four suites: 723 passed. The fifth is not 92's |
+| `pnpm lint` | first run: production PASS, tests FAIL (2 `no-unused-vars` errors in `library.oracle.test.ts`, 92-09's); after the fix commit: `production: PASS \| tests: PASS` |
+| `pnpm find-deadcode` (knip) | PASS (307 baselined findings) |
+| `pnpm planning-gates` | 13/13 passed (the new `92-coverage-gate.py` is the thirteenth; runner floor 13) |
+| `cargo +1.99.1 clippy --workspace --all-targets --message-format=json` then `node ../meta/clippyRatchet.cjs <file> --list` | `PASS (darwin, toolchain 1.99.1)`; 0 warnings (the darwin ceiling map is `{}`, so a single warning would have failed) |
+| `cargo +1.99.1 fmt --all --check` | one file differs: `src-tauri/src/ipc_contract.rs` (last touched by `9b33e2adaf`, 91.2-23; no 92 commit touches it; rust-test.yml has no fmt step). Not from 92 |
+| `npx jest src/backend/__tests__/gogFixtureRedaction.test.ts`, `meta/__tests__/rustTestWorkflow.test.ts` | green inside the jest run above |
+
+**Reds fixed here (D-13), each its own commit:**
+
+- `bc1cd109be` `fix(92-25): the schedule tests list the GOG oracle files that import survivors`: `humbleShortcutsShimSchedule`, `engineWineShimSchedule` (and through it `launchPortComplete` and `engineWinePortComplete`) failed because the gogOracle harness, scripted runner, launch rig and install rig (92-06, 92-10, 92-11) import survivors the schedules list as callers. 92-02 had verified green before the rigs existed. The oracle files are added to five caller lists (`RUNNER_SHIM_IMPORTERS`, `FUNNEL_HOOK_IMPORTERS`, `LAUNCHER_IMPORTERS`, `LOGIN_SEAM_CALLERS`, `SHORTCUT_RESOLVER_CALLERS`); 92.1 drops them with `gogOracle/` (`92-HANDOFF.md` `## 92.1`).
+- `a4a4e12bc2` `fix(92-25): drop two unused constants from the GOG library oracle test`: `REAL_GAMES` and `SEED_AB`, left unused by 92-09.
+
+**Reds not from 92 (recorded, not fixed; the scope boundary):**
+
+- `meta/__tests__/genI18nGateScope.test.ts` A-17 ANTI-ROT: the committed `meta/i18nForkTouchedFiles.json` lacks `src/frontend/screens/Library/storeLibraryVisibility.ts`, added by `e08adf714a` (a non-92 commit among the 21 other commits). The regeneration is the pre-push routine of that session's work. CI is the arbiter (the test only runs where the merge-base is fetched).
+- `steamlaunch_dispatch::tests::steamlaunch_dispatch_delete_route_reads_the_root_the_setting_and_the_record` and `steamsvc_dispatch::tests::a_download_that_dies_mid_body_leaves_the_final_name_alone_and_the_next_one_finishes` (`--bin gamelib-shell`): both reproduce on a re-run of the two alone. No 92 commit touches `steamlaunch_dispatch.rs`, `steamsvc_dispatch.rs` or the steam crates; the first reads the host's system Steam library path and the second a local download, and the working tree carries another session's uncommitted `gamelib-steaminstall/src/errors.rs`. CI's Linux and Windows legs are the arbiter.
+
+**Per-family replays, `compared N floor N`** (from the run; N >= floor in every line; the `scaffold compared 4 floor 5` line is the guard's own below-floor self-test, followed by its expected panic):
+
+| family | compared | floor |
+|---|---|---|
+| runner | 33 (argv) and 33 (replay) | 33 |
+| auth | 49 | 49 |
+| library | 32 core + 14 init + 47 reads = 93 | 93 |
+| launch | 56 | 56 |
+| hooks | 29 | 29 |
+| parsers | 105 | 105 |
+| elevation | 349 vectors (and 18 `runElevatedSteps`) | 80 vectors; 11 files |
+| install | three replays over the 72-case family: 25 install and update, 32 lifecycle, 18 setup and redist (each line is its own floor; a case can be replayed by more than one) | 72 (MANIFEST count) |
+| saves | 61 | 61 |
+| presence_playtime | 65 | 65 |
+| transcripts | 60 (real through `run_gogdl`: 16) | 60 |
+| captures | recorded 2, layouts 1, twins 40 | 2, 1, 40 |
+| argv sweep (other families) | 216 | 216 |
+| `http_requests` | 237 | 237 |
+
+**Floors, history.** The ten `golden/*/MANIFEST.json` files: `count >= floor` in every one (auth 49/49, elevation 11/11, hooks 29/29, install 72/72, launch 56/56, library 93/93, parsers 105/105, presence_playtime 65/65, runner 33/33, saves 61/61), and `git log` of each file shows its `floor` never decreased. `FILES_FLOOR` in `gogFixtureRedaction.test.ts` is 725 and its history never decreased. No floor was lowered by this plan.
+
+**D-19 / D-20.** 92 deleted no GOG TS file: `git ls-files src/backend/storeManagers/gog` lists 36 (>= 26), `git diff --name-status f5f0a6a79c..HEAD -- src/backend/storeManagers/gog src/backend/save_sync.ts` shows 0 deletions, and `src/backend/save_sync.ts` is tracked. `.planning/REQUIREMENTS-v0.11.md` still reads `| STO-02 | Phase 92 | Pending |`. `.github/workflows/rust-test.yml` carries `-p gamelib-gog -p gamelib-gog-cli` in the multi-crate step.
+
+**API coverage.** `92-coverage-gate.py` OK: 14 builders (floor 14), 19 fixture hosts (floor 19, 8 exempt with reasons), all in `92-COVERAGE.md`.
