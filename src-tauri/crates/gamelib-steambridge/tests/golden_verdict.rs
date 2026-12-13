@@ -34,11 +34,10 @@
 //! there, the Rust answers `Ok(false)`, and the crate's unit tests hold that for each writer.
 //!
 //! The four other writers (`clearBridgeScanVerdict`, `setBridgeNoticeAcknowledged`,
-//! `markBridgeLimitedNoticeShown`, `setBridgeIdentityFallback`) have no Rust twin yet: the install path does
-//! not call them. [`DEFERRED_OPS`] names them and the test holds the deferred step count exactly, so a step
-//! is never skipped silently and a writer that lands must come off the list. A deferred step leaves the
-//! store at the entry the recording holds after it, so the replayed writers that follow start from the
-//! recorded state.
+//! `markBridgeLimitedNoticeShown`, `setBridgeIdentityFallback`; 97-03) replay the same way, so no step of
+//! the family is deferred. `clearBridgeScanVerdict` is held to the top-level version pool and original
+//! fingerprints the recording retains. No recorded step of these four writes for an app with no entry
+//! either (the one clear against none writes nothing in the TypeScript too).
 //!
 //! Every other op must be one this file knows: an unknown op fails the replay.
 
@@ -50,22 +49,15 @@ use std::sync::Mutex;
 use common::{load_family, report, Case, Step};
 use gamelib_steambridge::ports::BridgeStore;
 use gamelib_steambridge::verdict::{
-    read_bridge_mode_verdict, read_bridge_verdict, set_identity_fallback, set_launch_target,
-    set_steam_api_prescreen, set_user_route, write_drm_verdict, write_mode_verdict,
-    write_scan_verdict, BridgeMode, LaunchTarget, SteamApi, UserRoute, VerdictDrm,
+    clear_scan_verdict, mark_limited_notice_shown, read_bridge_mode_verdict, read_bridge_verdict,
+    set_identity_fallback, set_launch_target, set_notice_acknowledged, set_steam_api_prescreen,
+    set_user_route, write_drm_verdict, write_mode_verdict, write_scan_verdict, BridgeMode,
+    LaunchTarget, SteamApi, UserRoute, VerdictDrm,
 };
 use serde_json::{json, Map, Value};
 
 /// The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it.
 const VERDICT_FLOOR: usize = 27;
-
-/// The writers with no Rust twin yet (see the module doc), and the steps the family records for them.
-const DEFERRED_OPS: [&str; 3] = [
-    "clearBridgeScanVerdict",
-    "setBridgeNoticeAcknowledged",
-    "markBridgeLimitedNoticeShown",
-];
-const DEFERRED_STEPS: usize = 8;
 
 /// The cases replayed as a documented delta from the recording (`verdict/deltas.json`).
 const DELTAS: [&str; 2] = [
@@ -217,12 +209,11 @@ fn recorded_entry(step: &Step) -> Option<Value> {
     Some(step.result()["entry"].clone()).filter(|e| !e.is_null())
 }
 
-/// What a replay did: the problems, and how many steps it replayed and deferred.
+/// What a replay did: the problems, and how many steps it replayed.
 #[derive(Default)]
 struct Outcome {
     problems: Vec<String>,
     replayed: usize,
-    deferred: usize,
 }
 
 /// Compares the entry after a step and the write count to the recording (or to the delta's expectation).
@@ -276,13 +267,6 @@ fn replay(case: &Case) -> Outcome {
         let at = format!("{} step {i} ({})", case.id, step.op());
         let input = step.input();
         store.writes.store(0, Ordering::SeqCst);
-        if DEFERRED_OPS.contains(&step.op()) {
-            // No Rust twin yet: the entry the recording holds after the step is the state the next step
-            // starts from.
-            store.set_entry(&app, recorded_entry(step));
-            out.deferred += 1;
-            continue;
-        }
         out.replayed += 1;
         match step.op() {
             "readBridgeVerdict" | "readBridgeModeVerdict" => {
@@ -323,6 +307,9 @@ fn replay(case: &Case) -> Outcome {
             | "setBridgeUserRoute"
             | "writeBridgeDrmVerdict"
             | "writeBridgeModeVerdict"
+            | "clearBridgeScanVerdict"
+            | "setBridgeNoticeAcknowledged"
+            | "markBridgeLimitedNoticeShown"
             | "setBridgeIdentityFallback" => {
                 let id = input["appId"].as_str().unwrap_or_default();
                 let before = store.entry(&app);
@@ -338,6 +325,15 @@ fn replay(case: &Case) -> Outcome {
                     "writeBridgeDrmVerdict" => {
                         write_drm_verdict(&store, id, enum_input::<VerdictDrm>(&input["drm"]))
                     }
+                    "clearBridgeScanVerdict" => clear_scan_verdict(&store, id),
+                    "setBridgeNoticeAcknowledged" => set_notice_acknowledged(
+                        &store,
+                        id,
+                        input["reason"]
+                            .as_str()
+                            .expect("a recorded acknowledged reason"),
+                    ),
+                    "markBridgeLimitedNoticeShown" => mark_limited_notice_shown(&store, id),
                     "setBridgeIdentityFallback" => set_identity_fallback(
                         &store,
                         id,
@@ -558,23 +554,17 @@ fn every_verdict_case_replays_through_the_rust_verdict() {
         manifest.floor
     );
     let mut problems = Vec::new();
-    let (mut replayed, mut deferred) = (0, 0);
+    let mut replayed = 0;
     for case in &cases {
         let out = replay(case);
         problems.extend(out.problems);
         replayed += out.replayed;
-        deferred += out.deferred;
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
     common::print_line(&format!(
-        "verdict: {replayed} steps replayed, {deferred} deferred across {} writers",
-        DEFERRED_OPS.len()
+        "verdict: {replayed} steps replayed, none deferred"
     ));
-    assert_eq!(
-        deferred, DEFERRED_STEPS,
-        "the deferred writer steps changed: a writer that landed must come off DEFERRED_OPS"
-    );
-    assert!(replayed >= 115, "only {replayed} steps replayed");
+    assert!(replayed >= 125, "only {replayed} steps replayed");
     report("verdict", cases.len(), VERDICT_FLOOR);
 }
 
@@ -595,7 +585,7 @@ fn both_dual_writer_orderings_are_replayed() {
             .find(|c| c.id == id)
             .unwrap_or_else(|| panic!("the dual-writer case {id} is not recorded"));
         let out = replay(case);
-        assert!(out.replayed >= 1 && out.deferred == 0, "{id}");
+        assert!(out.replayed >= 1, "{id}");
         assert_eq!(out.problems, Vec::<String>::new(), "{id}");
     }
 }

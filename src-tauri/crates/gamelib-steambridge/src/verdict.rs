@@ -262,14 +262,7 @@ pub fn read_bridge_verdict(store: &dyn BridgeStore, app_id: &str) -> Option<Brid
         return None;
     }
     let raw = store.bridge_record(app_id)?;
-    let truthy = match &raw {
-        Value::Null => false,
-        Value::Bool(b) => *b,
-        Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0 && !f.is_nan()),
-        Value::String(s) => !s.is_empty(),
-        Value::Array(_) | Value::Object(_) => true,
-    };
-    if !truthy {
+    if !js_truthy(&raw) {
         return None;
     }
     let parsed = parse_bridge_verdict(&raw);
@@ -482,6 +475,76 @@ pub fn write_mode_verdict(
 ) -> Result<bool, String> {
     write_bridge_record(store, "writeBridgeModeVerdict", app_id, |record| {
         record.insert("mode".to_string(), member(mode)?);
+        Ok(())
+    })
+}
+
+/// JavaScript truthiness of a stored member, as `readBridgeVerdict` and `clearBridgeScanVerdict` test it.
+fn js_truthy(value: &Value) -> bool {
+    match value {
+        Value::Null => false,
+        Value::Bool(b) => *b,
+        Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0 && !f.is_nan()),
+        Value::String(s) => !s.is_empty(),
+        Value::Array(_) | Value::Object(_) => true,
+    }
+}
+
+/// `clearBridgeScanVerdict`: removes the `scan` member of the record (the user's own `userRoute` override
+/// and every other member survive untouched) and retains two members of the cleared scan at the TOP level of
+/// the record, as the recorded steps show:
+///
+/// - a non-empty `interfaceVersions` pool (51-REVIEW WR-01): for an already-shimmed target it is the only
+///   version source left, and losing it would leave the title a permanent `@unknown-version` miss;
+/// - a non-empty `originalFingerprints` map (quick 261026-u1a): the lif guard reads an absent fingerprint as
+///   changed, which cost one rescan and shim re-place per auto-clear.
+///
+/// An empty or absent pool or map leaves any previously retained one in place. A record with no `scan` is
+/// left alone: no write, and an app with no entry answers `Ok(false)` (the TypeScript never fabricated one
+/// here either). The retained members are read from the stored scan, never typed.
+pub fn clear_scan_verdict(store: &dyn BridgeStore, app_id: &str) -> Result<bool, String> {
+    write_bridge_record(store, "clearBridgeScanVerdict", app_id, |record| {
+        if !record.get("scan").is_some_and(js_truthy) {
+            return Ok(());
+        }
+        let scan = record.remove("scan").unwrap_or(Value::Null);
+        for key in ["interfaceVersions", "originalFingerprints"] {
+            if let Some(retained) = scan
+                .get(key)
+                .filter(|v| v.as_object().is_some_and(|m| !m.is_empty()))
+            {
+                record.insert(key.to_string(), retained.clone());
+            }
+        }
+        Ok(())
+    })
+}
+
+/// `setBridgeNoticeAcknowledged` (D-51-08): records which `SteamBridgeRouteReason` the user acknowledged when
+/// they last dismissed or accepted a route-related dialog, as `.bridge.noticeAcknowledgedFor`. The same
+/// reason again makes no write; an app with no entry answers `Ok(false)` (see [`write_scan_verdict`]).
+pub fn set_notice_acknowledged(
+    store: &dyn BridgeStore,
+    app_id: &str,
+    reason: &str,
+) -> Result<bool, String> {
+    write_bridge_record(store, "setBridgeNoticeAcknowledged", app_id, |record| {
+        record.insert(
+            "noticeAcknowledgedFor".to_string(),
+            Value::String(reason.to_string()),
+        );
+        Ok(())
+    })
+}
+
+/// `markBridgeLimitedNoticeShown` (D-51-02): marks the one-time "limited functionality" notice as shown for
+/// this game, as `.bridge.limitedNoticeShown = true`. Idempotent: once already true it makes no write. The
+/// TypeScript fabricated a minimal entry for an app with none (`getOrCreateEntryForWrite`); no recorded step
+/// writes for such an app, and the Rust never creates an entry (the library owner does), so it answers
+/// `Ok(false)` there as every `.bridge` writer here does.
+pub fn mark_limited_notice_shown(store: &dyn BridgeStore, app_id: &str) -> Result<bool, String> {
+    write_bridge_record(store, "markBridgeLimitedNoticeShown", app_id, |record| {
+        record.insert("limitedNoticeShown".to_string(), Value::Bool(true));
         Ok(())
     })
 }
@@ -877,6 +940,125 @@ mod tests {
         assert_eq!(set_identity_fallback(&store, "71", true), Ok(false));
         assert_eq!(store.entry("71"), None);
         assert_eq!(store.writes(), 2);
+    }
+
+    #[test]
+    fn set_notice_acknowledged_and_mark_limited_notice_shown_write_once_and_refuse_nothing_else() {
+        let store = Entries::with(
+            "70",
+            json!({ "mac_arch": "64", "bridge": { "userRoute": "bridge" } }),
+        );
+        assert_eq!(
+            set_notice_acknowledged(&store, "70", "coverage-miss"),
+            Ok(true)
+        );
+        assert_eq!(mark_limited_notice_shown(&store, "70"), Ok(true));
+        assert_eq!(
+            store.entry("70"),
+            Some(json!({
+                "mac_arch": "64",
+                "bridge": {
+                    "userRoute": "bridge",
+                    "noticeAcknowledgedFor": "coverage-miss",
+                    "limitedNoticeShown": true
+                }
+            }))
+        );
+        assert_eq!(store.writes(), 2);
+        // The same value again changes nothing: no write.
+        assert_eq!(
+            set_notice_acknowledged(&store, "70", "coverage-miss"),
+            Ok(true)
+        );
+        assert_eq!(mark_limited_notice_shown(&store, "70"), Ok(true));
+        assert_eq!(store.writes(), 2);
+        // A different reason is a write.
+        assert_eq!(set_notice_acknowledged(&store, "70", "drm"), Ok(true));
+        assert_eq!(store.writes(), 3);
+        // A non-numeric id and an app with no entry write nothing.
+        assert_eq!(set_notice_acknowledged(&store, "7x", "drm"), Ok(false));
+        assert_eq!(mark_limited_notice_shown(&store, "7x"), Ok(false));
+        assert_eq!(set_notice_acknowledged(&store, "71", "drm"), Ok(false));
+        assert_eq!(mark_limited_notice_shown(&store, "71"), Ok(false));
+        assert_eq!(store.entry("71"), None);
+        assert_eq!(store.writes(), 3);
+    }
+
+    #[test]
+    fn clear_scan_verdict_drops_the_scan_and_retains_the_pool_and_fingerprints_at_the_top() {
+        let scan = |pool: Value, prints: Value| {
+            let mut scan = clean_scan();
+            scan["interfaceVersions"] = pool;
+            scan["originalFingerprints"] = prints;
+            scan
+        };
+        let prints = json!({ "a/steam_api64.dll": { "size": 1, "sha1": "aa" } });
+        let store = Entries::with(
+            "70",
+            json!({
+                "mac_arch": "64",
+                "bridge": {
+                    "userRoute": "bridge",
+                    "scan": scan(json!({ "SteamUser": "SteamUser023" }), prints.clone())
+                }
+            }),
+        );
+        assert_eq!(clear_scan_verdict(&store, "70"), Ok(true));
+        assert_eq!(
+            store.entry("70"),
+            Some(json!({
+                "mac_arch": "64",
+                "bridge": {
+                    "userRoute": "bridge",
+                    "interfaceVersions": { "SteamUser": "SteamUser023" },
+                    "originalFingerprints": prints
+                }
+            }))
+        );
+        assert_eq!(store.writes(), 1);
+        // Nothing left to clear: no write.
+        assert_eq!(clear_scan_verdict(&store, "70"), Ok(true));
+        assert_eq!(store.writes(), 1);
+
+        // An empty pool and an absent map leave the previously retained members in place.
+        let again = Entries::with(
+            "70",
+            json!({ "bridge": {
+                "interfaceVersions": { "SteamUser": "SteamUser023" },
+                "originalFingerprints": prints,
+                "scan": scan(json!({}), json!({}))
+            } }),
+        );
+        assert_eq!(clear_scan_verdict(&again, "70"), Ok(true));
+        assert_eq!(
+            again.entry("70"),
+            Some(json!({ "bridge": {
+                "interfaceVersions": { "SteamUser": "SteamUser023" },
+                "originalFingerprints": prints
+            } }))
+        );
+
+        // A scan with neither member just goes.
+        let bare = Entries::with(
+            "70",
+            json!({ "bridge": { "steamApi": "x64", "scan": clean_scan() } }),
+        );
+        assert_eq!(clear_scan_verdict(&bare, "70"), Ok(true));
+        assert_eq!(
+            bare.entry("70"),
+            Some(json!({ "bridge": { "steamApi": "x64" } }))
+        );
+    }
+
+    #[test]
+    fn clear_scan_verdict_writes_nothing_for_a_bad_id_no_entry_or_no_bridge_record() {
+        let store = Entries::with("70", json!({ "mac_arch": "64" }));
+        assert_eq!(clear_scan_verdict(&store, "7x"), Ok(false));
+        assert_eq!(clear_scan_verdict(&store, "71"), Ok(false));
+        assert_eq!(clear_scan_verdict(&store, "70"), Ok(false));
+        assert_eq!(store.entry("70"), Some(json!({ "mac_arch": "64" })));
+        assert_eq!(store.entry("71"), None);
+        assert_eq!(store.writes(), 0);
     }
 
     #[test]
