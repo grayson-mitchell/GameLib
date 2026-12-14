@@ -851,8 +851,25 @@ fn build_world(name: &str, case: &Value) -> Result<World, String> {
         std::os::unix::fs::symlink(home.join(to), home.join(at)).map_err(|e| e.to_string())?;
         // The CI runner's account may create links; the case is the realpath of a link, so a Windows host needs one too.
         #[cfg(windows)]
-        std::os::windows::fs::symlink_dir(home.join(to), home.join(at))
-            .map_err(|e| e.to_string())?;
+        {
+            std::os::windows::fs::symlink_dir(home.join(to), home.join(at))
+                .map_err(|e| e.to_string())?;
+            // What Windows made of the link, for the CI log (the case still fails there while this is unexplained).
+            use std::io::Write as _;
+            let link = home.join(at);
+            let _ = writeln!(
+                std::io::stderr(),
+                "golden_saves: link exists={} is_symlink={} canonicalize={:?}",
+                link.exists(),
+                std::fs::symlink_metadata(&link)
+                    .map(|m| m.file_type().is_symlink())
+                    .unwrap_or(false),
+                std::fs::canonicalize(&link).map(|p| p
+                    .display()
+                    .to_string()
+                    .replace(&home.to_string_lossy().into_owned(), "<HOME>"))
+            );
+        }
     }
     if seed["credentials"] == json!("cached") {
         seed_credentials(&ctx)?;

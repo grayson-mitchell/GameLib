@@ -385,7 +385,13 @@ impl World {
     }
 
     fn logged(&self) -> String {
-        self.lines.0.lock().unwrap().join("\n")
+        let failures = common::stub_failures();
+        let lines = self.lines.0.lock().unwrap().join("\n");
+        if failures.is_empty() {
+            lines
+        } else {
+            format!("{lines}\nthe stub failed to start: {failures}")
+        }
     }
 }
 
@@ -643,7 +649,8 @@ async fn wait_for_pids(file: &std::path::Path, count: usize) -> Vec<u32> {
         }
         assert!(
             waited.elapsed() < std::time::Duration::from_secs(30),
-            "the stub never started"
+            "the stub never started; the stub failed to start: {}",
+            common::stub_failures()
         );
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     }

@@ -123,7 +123,8 @@ async fn wait_for_pid(file: &Path, what: &str) -> u32 {
         }
         assert!(
             waited.elapsed() < Duration::from_secs(30),
-            "{what} never started"
+            "{what} never started; the stub failed to start: {}",
+            common::stub_failures()
         );
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
