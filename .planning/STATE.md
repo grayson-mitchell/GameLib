@@ -2,17 +2,17 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: "97.2"
-current_phase_name: steam-bridge-overlay-and-session-reactions-in-rust
-status: verifying
-stopped_at: Completed 97.2-10-PLAN.md
+current_phase: "97.3"
+current_phase_name: steam-bridge-cutover-ts-deletion-and-live-gate
+status: planning
+stopped_at: Phase 97.2 complete, ready to plan Phase 97.3
 last_updated: "2026-12-14T12:06:56.233Z"
-last_activity: 2026-12-14
-last_activity_desc: Phase 97.2 execution started
+last_activity: 2026-12-15
+last_activity_desc: Phase 97.2 complete (verified passed), advanced to 97.3
 state_head: 919a6e805c4afb34bdee575f62acdc4366fe959c
 progress:
   total_phases: 41
-  completed_phases: 30
+  completed_phases: 31
   total_plans: 796
   completed_plans: 761
   percent: 73
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 97.2 (steam-bridge-overlay-and-session-reactions-in-rust) — EXECUTING
-Plan: 10 of 10
-Status: Phase complete — ready for verification
-Last activity: 2026-12-14 — Phase 97.2 execution started
+Phase: 97.3 (steam-bridge-cutover-ts-deletion-and-live-gate) — not started
+Plan: Not started
+Status: Ready to plan (97.2 complete)
+Last activity: 2026-12-15 — Phase 97.2 complete, advanced to 97.3
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 73%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -2895,7 +2895,7 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 ## Session Continuity
 
 Last session: 2026-12-14T12:06:36.013Z
-Stopped at: Completed 97.2-10-PLAN.md
+Stopped at: Phase 97.2 complete, ready to plan Phase 97.3
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
