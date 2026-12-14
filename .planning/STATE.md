@@ -5,17 +5,17 @@ milestone_name: Node Sidecar Retirement
 current_phase: "92.1"
 current_phase_name: GOG cut-over and TS deletion
 status: executing
-stopped_at: Completed 92-35-PLAN.md
-last_updated: "2026-12-14T11:41:36.165Z"
+stopped_at: "Completed 92-36-PLAN.md at the four-round cap: one Windows red stands, human required"
+last_updated: "2026-12-14T23:12:25.130Z"
 last_activity: 2026-12-13
 last_activity_desc: Phase 92.1 execution started
-state_head: 6ef90377038113442ea43e29d2a549e071179687
+state_head: cd56ae59d69a91f5a440e8e86d18e1153f351d02
 progress:
-  total_phases: 31
+  total_phases: 32
   completed_phases: 25
-  total_plans: 612
-  completed_plans: 603
-  percent: 81
+  total_plans: 634
+  completed_plans: 604
+  percent: 78
 ---
 
 # Project State
@@ -80,7 +80,7 @@ Phase: 92.1 (GOG cut-over and TS deletion) — EXECUTING
 Plan: 18 of 18
 Status: Ready to execute
 Last activity: 2026-12-13 — Phase 92.1 execution started
-Progress: [███████████████████░] 334/344 plans ([████████░░] 81%)
+Progress: [███████████████████░] 334/344 plans ([████████░░] 78%)
 
 ## Native-Install Arc Phase Map (21–25)
 
@@ -829,6 +829,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 92 P33 | 40min | 2 tasks | 6 files |
 | Phase 92 P34 | 40min | 2 tasks | 4 files |
 | Phase 92 P35 | 3h (local runs queued behind syspolicyd) | 2 tasks | 8 files |
+| Phase 92 P36 | about 5h (CI-bound: five runs) | 2 tasks | 11 files |
 
 ## Accumulated Context
 
@@ -2431,8 +2432,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-14T11:41:21.967Z
-Stopped at: Completed 92-35-PLAN.md
+Last session: 2026-12-14T23:12:11.235Z
+Stopped at: Completed 92-36-PLAN.md at the four-round cap: one Windows red stands, human required
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.

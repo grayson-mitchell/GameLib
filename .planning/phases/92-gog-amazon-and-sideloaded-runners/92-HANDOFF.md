@@ -9,7 +9,15 @@
 
 Branch the operator named: `phase-92-gog-rust` (answered up front in the dispatch, quoted in the SUMMARY).
 
-**Not run yet.** 92-25 Task 4 did not push: the pre-push scan found a home path in one unpushed commit (see `## Local proof (92 end)` and the scan line at the end of `92-VALIDATION.md`). When the operator clears it and Task 4 runs, `rust-test.yml` and `test.yml` run URLs go here and in `## CI proof (92 end)`.
+**Run on the pushed head `cd56ae59d6`** (fast-forward pushes to `phase-92-gog-rust` by 92-36, operator-authorised): `rust-test.yml` https://github.com/grayson-mitchell/GameLib/actions/runs/49408884035 and `test.yml` https://github.com/grayson-mitchell/GameLib/actions/runs/49408940196. The first runs of the 92 head were https://github.com/grayson-mitchell/GameLib/actions/runs/49049417490 and https://github.com/grayson-mitchell/GameLib/actions/runs/49049419964.
+
+**92's tests are green on macOS and Linux at `cd56ae59d6`, and on Windows except one case.** On Windows `golden_saves` `path--darwin--symlink` (two tests) is red: the link is made and `canonicalize` resolves it, yet the replay answers the unresolved path with an empty log. The four fix rounds of 92-36 are spent; the case is the first thing 92.1 or the operator decides (a fifth round, a Windows-host carve-out, or a read of `save_path.rs::native_path`). Details and the per-leg table are `## CI proof (92 end)` in `92-VALIDATION.md`.
+
+Carve-outs, red before any 92 code: `steamlaunch_dispatch_delete_route_reads_the_root_the_setting_and_the_record` (all three OSes, todo `2026-12-08-steamlaunch-dispatch-delete-route-test-red-on-linux-ci`) and `direct::tests::launcher_settings_declare_the_paradox_launcher` (Windows, todo `2026-12-08-steamlaunch-paradox-launcher-test-red-on-windows-ci`).
+
+**92.1-owned reds** (record for 92.1-18; not ceilinged): the clippy ratchet is red on macOS (`gamelib-gog/src/game/import.rs:47` enum_variant_names from 92.1-05, `tests/http_requests.rs:164` dead_code from 92.1-16) and on Windows (those two plus `tests/clear_cache.rs:15` unused_imports and `:26` dead_code from 92.1-02; dead_code 7 against a ceiling of 5).
+
+**Owed to the Windows legs by what 92-36 found:** the GOG launch tests give the game's stub its case through the process env on Windows because `GOGGame.launch` skips `setupEnvVars` there (parity, `launch/mod.rs`); a user's game environment options do not reach a native Windows GOG game, as in the TS.
 
 ## Review findings (92-REVIEW.md)
 

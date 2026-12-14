@@ -1792,7 +1792,7 @@ Plans:
   2. Discord rich presence is absent by the recorded operator decision, not by accident: a gate test fails if a Discord client or toggle returns (D-08)
   3. `92.2-HUMAN-UAT.md` (the one operator gate, D-02) is written before any 92 code
 
-**Plans:** 35/36 plans executed (planned 2026-12-11, 14 waves into 15 after the 92-24/92-26 split; chunked, `92-PLAN-OUTLINE.md`; handoff to 92.1/92.2 is written by 92-25)
+**Plans:** 36/36 plans executed (planned 2026-12-11, 14 waves into 15 after the 92-24/92-26 split; chunked, `92-PLAN-OUTLINE.md`; handoff to 92.1/92.2 is written by 92-25)
 
 Plans:
 - [x] 92-01-PLAN.md (the 92.2 gate contract, written before any 92 code)
@@ -1829,6 +1829,7 @@ Plans:
 - [x] 92-33-PLAN.md (gap closure: `gog_setup` refuses a non-plain app name with `gog_setup:bad-args` before any manifest or support path is built (WR-05), and an aborted `gogdl redist` run answers `abort` instead of `done`, recorded as delta `gog-redist-update-abort-answers-abort` (WR-01); floors held at 18, 25 and 32)
 - [x] 92-34-PLAN.md (gap closure: WR-02, the playtime drain keeps a session queued while it posts (the queue's read-modify-writes are serialised and the final write keeps every entry it did not read) and two drains in one process post each session once (an in-process single flight in front of the persisted lock); recorded as deltas `gog-playtime-drain-keeps-late-sessions` and `gog-playtime-drain-single-flight`; presence_playtime held at 65)
 - [x] 92-35-PLAN.md (gap closure: the local proof of the gap closure and per-task map in 92-VALIDATION.md, every floor held, zero strays; the twelve 92-REVIEW findings each have a disposition and an owner in 92-HANDOFF.md, three todos for IN-03, IN-04, IN-05, and the IN-02 carry-forward in 92.1-18-PLAN.md; two clippy-ratchet warnings and two shell-crate tests red, none 92's)
+- [x] 92-36-PLAN.md (gap closure: the gap head pushed fast-forward to phase-92-gog-rust, scan hits 0 on every range; both workflows ran on `cd56ae59d6`: ubuntu, macOS and test.yml green for gamelib-gog and the GOG oracle, Windows green except `golden_saves` `path--darwin--symlink` (four fix rounds spent, human required); the Windows rig defects the first Windows run found are fixed in 92's tests, and rust-test.yml keeps a hung leg's log; the clippy-ratchet reds are 92.1-owned)
 - [ ] 92-02..92-26 (see `92-PLAN-OUTLINE.md`; 92-24 launch and 92-26 hooks are the split of the original 92-24; 92-25 closes the phase)
 
 ### Phase 92.1: GOG cut-over and TS deletion (INSERTED)
