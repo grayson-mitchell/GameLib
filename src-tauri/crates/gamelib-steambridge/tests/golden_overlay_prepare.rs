@@ -33,6 +33,10 @@
 //! **The `overlay_input_arg` op** records the input dylib's route asked directly, which is the only way to reach the DRM
 //! route (the preparation never asks for it); its answer is the dylib's path or `null`, and the lines it logged.
 //!
+//! **The `overlay_tokens` op** (97.2-06) records the DRM route's token function (`prepareOverlayTokens`) asked directly: the
+//! inputs, then the `CX_ENV` tokens, answered as `{status: 'ok', tokens}` or `{status: 'error', step, cause}`. The Rust is
+//! `overlay::prepare::prepare_overlay_tokens`, the same function `prepare_drm_tokens` calls.
+//!
 //! **The two-profile rule.** This is the isolated half: every tree is seeded in a fresh temp directory, nothing reads the
 //! operator's profile.
 
@@ -56,11 +60,13 @@ use gamelib_steambridge::clone::flights::RunnerFlights;
 use gamelib_steambridge::clone::runner_settings::{drm_runner_entry, DrmBridgeRunner};
 use gamelib_steambridge::head::ports::{OverlayLaunch, SettingsSource, TcpOverlay};
 use gamelib_steambridge::head::settings::{RunnerKind, RunnerRegistry};
+use gamelib_steambridge::overlay::input_fix::OverlayProbe;
 use gamelib_steambridge::overlay::input_fix::{overlay_input_arg, OverlayRoute};
 use gamelib_steambridge::overlay::prepare::{
-    prepare_tcp, OverlayContext, OverlayEnv, OverlayPrepareCtx, RegisteredSelection,
-    TcpPrepareInput,
+    prepare_overlay_tokens, prepare_tcp, OverlayContext, OverlayEnv, OverlayPrepareCtx,
+    RegisteredSelection, TcpPrepareInput,
 };
+use gamelib_steambridge::overlay::tokens::OverlayEnvArgs;
 use gamelib_wine::wine_cmd::env::GameSettingsView;
 use serde_json::{json, Value};
 
@@ -68,7 +74,7 @@ const FAMILY: &str = "overlay_prepare";
 
 /// The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The recorded count of the
 /// family: every case is replayed.
-const OVERLAY_PREPARE_FLOOR: usize = 62;
+const OVERLAY_PREPARE_FLOOR: usize = 67;
 
 /// The reason word of the delta that replaces a thrown error's text with fixed words.
 const THROWN_TEXT: &str = "thrown-text";
@@ -275,6 +281,8 @@ struct Replayed {
     home_text: String,
     /// The shutdown the preparation ran over (`None` for the `overlay_input_arg` op).
     shutdown: Option<Shutdown>,
+    /// The `overlay_tokens` op's answer (`{status, tokens}` or `{status, step, cause}`); `Null` for the other ops.
+    tokens: Value,
 }
 
 fn catalog() -> Catalog {
@@ -332,6 +340,57 @@ fn run_input_arg(home: &FakeHome, step: &common::Step) -> Result<Replayed, Strin
         problems: Vec::new(),
         home_text: home.text(),
         shutdown: None,
+        tokens: Value::Null,
+    })
+}
+
+/// The `overlay_tokens` op: the DRM route's token function over the case's tree, asked directly. The answer is the tokens or
+/// the step and cause of the refusal; nothing is logged and no effect is made.
+fn run_tokens(home: &FakeHome, step: &common::Step) -> Result<Replayed, String> {
+    let input = home.expand(step.input());
+    let paths = &input["paths"];
+    let at = |key: &str| -> Result<String, String> {
+        Ok(home
+            .path()
+            .join(text(paths, key)?)
+            .to_string_lossy()
+            .into_owned())
+    };
+    let probe = match input["probe"].as_object() {
+        Some(_) => Some(OverlayProbe {
+            dylib_path: at("probe")?,
+            log_path: at("probeLog")?,
+            experiment: opt_text(&input["probe"]["experiment"]),
+        }),
+        None => None,
+    };
+    let args = OverlayEnvArgs {
+        app_id: text(&input, "appId")?.to_string(),
+        shim_path: at("shim")?,
+        steam_bin_dir: at("steamDir")?,
+        input_module_path: if input["inputModule"].as_bool() == Some(true) {
+            Some(at("input")?)
+        } else {
+            None
+        },
+        probe,
+    };
+    let tokens = match prepare_overlay_tokens(&args) {
+        Ok(tokens) => json!({ "status": "ok", "tokens": tokens }),
+        Err(error) => {
+            json!({ "status": "error", "step": error.step.as_str(), "cause": error.cause })
+        }
+    };
+    Ok(Replayed {
+        answer: None,
+        candidate: Value::Null,
+        calls: Vec::new(),
+        logs: Vec::new(),
+        registry: Value::Null,
+        problems: Vec::new(),
+        home_text: home.text(),
+        shutdown: None,
+        tokens: home.normalise(&tokens),
     })
 }
 
@@ -351,6 +410,7 @@ fn run_case_with(case: &Case, quit_on_cp: bool) -> Result<Replayed, String> {
     match step.op() {
         "prepare_tcp" => {}
         "overlay_input_arg" => return run_input_arg(&home, step),
+        "overlay_tokens" => return run_tokens(&home, step),
         other => return Err(format!("an unknown op `{other}`")),
     }
     let input = home.expand(step.input());
@@ -466,6 +526,7 @@ fn run_case_with(case: &Case, quit_on_cp: bool) -> Result<Replayed, String> {
         problems,
         home_text: home.text(),
         shutdown: Some(shutdown),
+        tokens: Value::Null,
     })
 }
 
@@ -495,6 +556,16 @@ fn compare(case: &Case, replayed: &Replayed) -> Vec<String> {
         .unwrap_or_default();
     problems.extend(differs("log line", &replayed.logs, &recorded_logs));
 
+    if !replayed.tokens.is_null() {
+        // The `overlay_tokens` op: the tokens, or the refusal's step and cause, nothing else.
+        if replayed.tokens != result["answer"] {
+            problems.push(format!(
+                "the token answer differs:\n  rust:      {}\n  recording: {}",
+                replayed.tokens, result["answer"]
+            ));
+        }
+        return problems;
+    }
     let Some(answer) = &replayed.answer else {
         // The `overlay_input_arg` op: the dylib answered and the lines logged, nothing else.
         if replayed.candidate != result["candidate"] {
@@ -703,9 +774,9 @@ fn an_unknown_op_fails_the_replay() {
     assert!(replay_case(case).is_err());
 }
 
-/// The family records both ops, and every case's tag is the one the plan names for it.
+/// The family records all three ops, and every case's tag is the one the plan names for it.
 #[test]
-fn the_family_holds_both_ops_and_the_overlay_launch_floor() {
+fn the_family_holds_every_op_and_the_overlay_launch_floor() {
     let (cases, _) = load_family_in(&golden_root(), FAMILY).expect("load the family");
     let ops: BTreeSet<String> = cases
         .iter()
@@ -714,7 +785,11 @@ fn the_family_holds_both_ops_and_the_overlay_launch_floor() {
         .collect();
     assert_eq!(
         ops,
-        BTreeSet::from(["overlay_input_arg".to_string(), "prepare_tcp".to_string()])
+        BTreeSet::from([
+            "overlay_input_arg".to_string(),
+            "overlay_tokens".to_string(),
+            "prepare_tcp".to_string()
+        ])
     );
     let launches = cases.iter().filter(|c| c.tag() == "overlay-launch").count();
     assert!(launches >= 50, "{launches} overlay-launch cases");

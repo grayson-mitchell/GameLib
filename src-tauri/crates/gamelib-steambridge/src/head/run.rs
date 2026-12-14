@@ -1476,6 +1476,53 @@ mod tests {
             .map(|entry| entry.value.clone())
     }
 
+    /// 97.2-06 (RESEARCH Pitfall 2, delta 6): the DRM fire step hands the ready value's overlay tokens to the environment (the
+    /// player's own entries stay first) and sets the overlay arm exactly when there are tokens (`overlayInjected`, wire
+    /// `overlay: {shimLines: []}`); with none, the arm is off.
+    #[test]
+    fn drm_fire_carries_the_overlay_tokens_and_arm() {
+        let notices = Lines::default();
+        let mut ready = drm_ready();
+        ready.overlay_tokens = vec![
+            "DYLD_INSERT_LIBRARIES='/gamelib/overlay_shim.dylib'".to_string(),
+            "SteamOverlayGameId=206060".to_string(),
+        ];
+        let fired = drm_fire(
+            &notices,
+            Path::new("/app"),
+            "206060",
+            &ready,
+            settings_on("/runner/CrossOver/bin/wine", "/runner/prefix"),
+            None,
+        )
+        .expect("the DRM environment builds");
+        assert_eq!(fired.overlay, Some(Vec::new()), "the overlay arm is on");
+        let cx_env = env_of(&fired.settings, "CX_ENV").expect("the tokens reach CX_ENV");
+        assert!(
+            cx_env.ends_with(
+                "DYLD_INSERT_LIBRARIES='/gamelib/overlay_shim.dylib' SteamOverlayGameId=206060"
+            ),
+            "{cx_env}"
+        );
+        assert_eq!(
+            env_of(&fired.settings, "FROM_USER").as_deref(),
+            Some("1"),
+            "the player's own entries stay"
+        );
+
+        let plain = drm_fire(
+            &notices,
+            Path::new("/app"),
+            "206060",
+            &drm_ready(),
+            settings_on("/runner/CrossOver/bin/wine", "/runner/prefix"),
+            None,
+        )
+        .expect("the DRM environment builds");
+        assert_eq!(plain.overlay, None, "no tokens, no overlay arm");
+        assert!(env_of(&plain.settings, "CX_ENV").is_none());
+    }
+
     #[test]
     fn a_known_fix_that_swaps_the_runner_is_put_back_on_the_drm_runner() {
         let notices = Lines::default();

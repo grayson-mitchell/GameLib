@@ -1634,6 +1634,69 @@ mod tail_tests {
         clean_up(&ctx, &answer);
     }
 
+    /// 97.2-06 (D-05): the overlay on the DRM clone. The head's parts for it (the DRM arm, an empty shim-line list, the DRM
+    /// wine log) cross the op's own strict decode with both arms set and the wine log kept, and the launcher's spawn spec
+    /// forwards the shim trace, so the attach watch and the abnormal-exit reaction can run for it. The wire shape needed no
+    /// change for the DRM arm to carry the overlay member.
+    #[tokio::test]
+    async fn a_drm_plus_overlay_launch_decodes_both_arms() {
+        use crate::head::input::{build_launch_input, LaunchParts};
+        let (ctx, tail, _home, exe, root) = rig();
+        let settings: gamelib_wine::wine_cmd::env::GameSettingsView =
+            serde_json::from_value(json!({
+                "wineVersion": {
+                    "bin": "/cx/bin/wine", "name": "CrossOver", "type": "crossover",
+                    "wineserver": "/cx/bin/wineserver"
+                },
+                "wineCrossoverBottle": "GameLibSteamBridge-206060",
+                "enviromentOptions": [],
+            }))
+            .expect("settings decode");
+        let wine_log = exe.with_file_name("206060-1.wine.log");
+        let parts = LaunchParts {
+            app_id: APP.to_string(),
+            offline: false,
+            title: "Launch Fixture".to_string(),
+            exe_path: exe.to_string_lossy().into_owned(),
+            install_root: Some(root.to_string_lossy().into_owned()),
+            helper: None,
+            settings: settings.clone(),
+            redist_settings: settings,
+            command_parts: vec![exe.to_string_lossy().into_owned()],
+            start_folder: exe.parent().unwrap().to_string_lossy().into_owned(),
+            facts: BottleFacts::default(),
+            without_steam: None,
+            drm: true,
+            overlay: Some(Vec::new()),
+            wine_log: Some(wine_log.to_string_lossy().into_owned()),
+            drm_trace: None,
+        };
+        let input = build_launch_input(&parts).expect("the op's own decode takes it");
+        assert!(input.arms.drm && input.arms.overlay, "both arms are set");
+        assert!(!input.arms.without_steam);
+        assert!(input.helper.is_none(), "a DRM launch has no helper");
+        assert!(input.overlay_shim_lines.is_empty());
+        assert_eq!(
+            input.wine_log.as_ref().map(|log| log.path.as_str()),
+            Some(wine_log.to_string_lossy().as_ref()),
+            "the DRM wine log rides the wire"
+        );
+        let answer = launch(&ctx, input).await;
+        assert!(answer.started);
+        let specs = tail.specs.lock().unwrap();
+        assert_eq!(specs.len(), 1);
+        assert!(
+            specs[0].forward_shim_trace,
+            "the spawn forwards the shim trace"
+        );
+        assert_eq!(
+            specs[0].wine_log.as_deref(),
+            Some(wine_log.to_string_lossy().as_ref())
+        );
+        drop(specs);
+        clean_up(&ctx, &answer);
+    }
+
     /// 96.2-13: the production port learns the launcher's pid after it answered, so the spec carries a sink that records
     /// it on THIS session's record as the wine child; a late pid of a superseded session lands nowhere.
     #[tokio::test]

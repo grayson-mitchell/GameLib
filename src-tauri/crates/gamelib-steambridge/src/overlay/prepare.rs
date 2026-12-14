@@ -528,18 +528,11 @@ async fn prepare_inner(
 /// The notice cause of a DRM runner whose wineloader is not re-signed (`launchDrmModeGame`).
 pub const DRM_NOT_RESIGNED_CAUSE: &str = "DRM runner wineloader not re-signed";
 
-/// `prepareOverlayTokens` (the DRM route): the inputs, then the `CX_ENV` tokens. Never fails.
-fn prepare_overlay_tokens(
-    ctx: &OverlayPrepareCtx,
-    app_id: &str,
-    mac_steam_client_dir: &Path,
-    input_module: Option<&Path>,
-    probe: Option<OverlayProbe>,
-) -> Result<Vec<String>, OverlayStepError> {
-    check_overlay_inputs(&ctx.context.shim, mac_steam_client_dir)?;
-    let mut args = env_args(ctx, app_id, input_module, probe);
-    args.steam_bin_dir = mac_steam_client_dir.to_string_lossy().into_owned();
-    build_overlay_cx_tokens(&args)
+/// `prepareOverlayTokens` (the DRM route): the inputs (Mac Steam's two dylibs, then the shim), then the `CX_ENV` tokens. Never
+/// panics; the error is the step and the fixed cause the TypeScript answered.
+pub fn prepare_overlay_tokens(args: &OverlayEnvArgs) -> Result<Vec<String>, OverlayStepError> {
+    check_overlay_inputs(Path::new(&args.shim_path), Path::new(&args.steam_bin_dir))?;
+    build_overlay_cx_tokens(args)
 }
 
 /// The overlay's route on the DRM clone (`launchDrmModeGame`'s overlay block, D-05): the tokens its `CX_ENV` carries.
@@ -564,13 +557,9 @@ pub async fn prepare_drm_tokens(
     // The route logs its own line and answers no candidate, so there is no outcome line to follow.
     let input = overlay_input_arg(&ctx.context, &*ctx.notices, app_id, OverlayRoute::Drm);
     let probe = overlay_probe_arg(&ctx.context, &*ctx.notices, app_id, (ctx.clock)());
-    match prepare_overlay_tokens(
-        ctx,
-        app_id,
-        &request.mac_steam_client_dir,
-        input.as_deref(),
-        probe,
-    ) {
+    let mut args = env_args(ctx, app_id, input.as_deref(), probe);
+    args.steam_bin_dir = request.mac_steam_client_dir.to_string_lossy().into_owned();
+    match prepare_overlay_tokens(&args) {
         Ok(tokens) => tokens,
         Err(error) => {
             notify(ctx, app_id, error.step, &error.cause).await;

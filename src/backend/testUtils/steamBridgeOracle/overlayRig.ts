@@ -59,6 +59,7 @@ import {
   overlayInputArg,
   prepareTcpOverlay
 } from 'backend/storeManagers/steam/bridge/overlay/launchOverlay'
+import { prepareOverlayTokens } from 'backend/storeManagers/steam/bridge/overlay/overlayLaunch'
 import {
   getBridgeBottleSettings,
   type DrmBridgeRunner
@@ -1121,6 +1122,85 @@ export function runInputArgCase(
       candidate: 'inputModulePath' in arg ? arg.inputModulePath : null,
       logs
     }
+  )
+  return { seed: record, step }
+}
+
+/** What one direct `prepareOverlayTokens` case scripts (97.2-06): the DRM route's token function, no head around it. */
+export interface TokensSpec {
+  /** Mac Steam's two dylibs. Default present. */
+  steamDylibs?: { loader: PrepareFile; renderer: PrepareFile }
+  /** The built shim. Default present. */
+  shim?: PrepareFile
+  /** Hand the function the input dylib's path (the route-scoped fix). */
+  inputModule?: boolean
+  /** Hand the function a dev probe (the experiment when one is picked). */
+  probe?: { experiment?: string }
+}
+
+/** The probe's log, HOME-relative (`overlayProbeArg`'s trace root and file name shape). */
+const TOKENS_PROBE_LOG = `${PREPARE_PATHS.appFolder}/steam-bridge/overlay/trace/input-probe-${PREPARE_APP}-1.log`
+
+/**
+ * Runs the real `prepareOverlayTokens` (`overlayLaunch.ts`) for one case over the profile: the inputs, then the `CX_ENV`
+ * tokens. It is the one function the DRM route calls that no `prepareTcpOverlay` case reaches. Records the answer
+ * (`{ status: 'ok', tokens }` or `{ status: 'error', step, cause }`).
+ */
+export async function runTokensCase(
+  p: SteamBridgeOracleProfile,
+  spec: TokensSpec
+): Promise<{ seed: CloneSeedRecord; step: GoldenStep }> {
+  const appId = PREPARE_APP
+  const files: Record<string, string> = {}
+  const place = (rel: string, kind: PrepareFile | undefined, text: string) => {
+    if ((kind ?? 'file') === 'file') files[rel] = text
+  }
+  const steam = spec.steamDylibs ?? { loader: 'file', renderer: 'file' }
+  place(`${PREPARE_PATHS.steamDir}/steamloader.dylib`, steam.loader, 'loader\n')
+  place(
+    `${PREPARE_PATHS.steamDir}/gameoverlayrenderer.dylib`,
+    steam.renderer,
+    'renderer\n'
+  )
+  place(PREPARE_PATHS.shim, spec.shim, 'shim\n')
+  place(PREPARE_PATHS.input, undefined, 'input\n')
+  place(PREPARE_PATHS.probe, undefined, 'probe\n')
+  const record = seedCloneTree(p, { files, dirs: [PREPARE_PATHS.appFolder] })
+  const answer = await prepareOverlayTokens({
+    appId,
+    shimPath: join(p.home, PREPARE_PATHS.shim),
+    steamBinDir: join(p.home, PREPARE_PATHS.steamDir),
+    ...(spec.inputModule
+      ? { inputModulePath: join(p.home, PREPARE_PATHS.input) }
+      : {}),
+    ...(spec.probe
+      ? {
+          probe: {
+            dylibPath: join(p.home, PREPARE_PATHS.probe),
+            logPath: join(p.home, TOKENS_PROBE_LOG),
+            ...(spec.probe.experiment !== undefined
+              ? { experiment: spec.probe.experiment }
+              : {})
+          }
+        }
+      : {})
+  })
+  const step = recordStep(
+    p,
+    'overlay_tokens',
+    {
+      appId,
+      inputModule: spec.inputModule === true,
+      probe: spec.probe ? { experiment: spec.probe.experiment ?? null } : null,
+      paths: {
+        shim: PREPARE_PATHS.shim,
+        input: PREPARE_PATHS.input,
+        probe: PREPARE_PATHS.probe,
+        probeLog: TOKENS_PROBE_LOG,
+        steamDir: PREPARE_PATHS.steamDir
+      }
+    },
+    { answer }
   )
   return { seed: record, step }
 }

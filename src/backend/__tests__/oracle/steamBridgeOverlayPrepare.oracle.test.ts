@@ -33,8 +33,10 @@ import {
   prepareTools,
   runInputArgCase,
   runPrepareCase,
+  runTokensCase,
   type InputArgSpec,
-  type PrepareSpec
+  type PrepareSpec,
+  type TokensSpec
 } from 'backend/testUtils/steamBridgeOracle/overlayRig'
 import {
   GOLDEN_ROOT,
@@ -112,7 +114,7 @@ const MODE = steamBridgeGoldenMode()
  * The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The recorded count is the
  * floor.
  */
-const OVERLAY_PREPARE_FLOOR = 62
+const OVERLAY_PREPARE_FLOOR = 67
 
 const ID = (name: string): string => `${FAMILY}--${name}`
 
@@ -134,6 +136,8 @@ interface PrepareCase {
   spec: PrepareSpec
   /** A direct `overlayInputArg` case (the DRM route no preparation reaches): `spec` is unused. */
   inputArg?: InputArgSpec
+  /** A direct `prepareOverlayTokens` case (the DRM route's token function, 97.2-06): `spec` is unused. */
+  tokens?: TokensSpec
 }
 
 const CROSSOVER_HEALTHY: PrepareSpec['selection'] = {
@@ -464,6 +468,30 @@ const CASES: PrepareCase[] = [
     {
       inputArg: { route: 'env', env: { probe: '1', experiment: 'key:release' } }
     }
+  ),
+
+  // ----- the DRM route's token function, asked directly (97.2-06) ---------------------------------------------
+  quiet('drm-tokens-answers-the-tokens', {}, { tokens: {} }),
+  quiet(
+    'drm-tokens-with-the-input-module',
+    {},
+    { tokens: { inputModule: true } }
+  ),
+  quiet(
+    'drm-tokens-drops-the-input-module-beside-a-probe',
+    {},
+    { tokens: { inputModule: true, probe: {} } }
+  ),
+  quiet(
+    'drm-tokens-with-the-probe-and-an-experiment',
+    {},
+    { tokens: { probe: { experiment: 'key:release' } } }
+  ),
+  quiet('drm-tokens-shim-missing', {}, { tokens: { shim: 'missing' } }),
+  quiet(
+    'drm-tokens-steam-dylibs-missing',
+    {},
+    { tokens: { steamDylibs: { loader: 'missing', renderer: 'file' } } }
   )
 ]
 
@@ -488,7 +516,9 @@ describe('steam bridge oracle: overlay_prepare', () => {
         }
         const { seed, step } = def.inputArg
           ? runInputArgCase(p, def.inputArg, logger)
-          : await runPrepareCase(p, def.spec, logger)
+          : def.tokens
+            ? await runTokensCase(p, def.tokens)
+            : await runPrepareCase(p, def.spec, logger)
         const recorded = JSON.stringify(step)
         expect(recorded).not.toContain('/Users/')
         expect(step.input).toMatchObject({ appId: PREPARE_APP })

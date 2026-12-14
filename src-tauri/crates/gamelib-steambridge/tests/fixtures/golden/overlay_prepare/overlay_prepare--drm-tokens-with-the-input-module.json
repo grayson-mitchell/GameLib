@@ -1,0 +1,60 @@
+{
+  "family": "overlay_prepare",
+  "case": "overlay_prepare--drm-tokens-with-the-input-module",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "dirs": [
+        "Library/Application Support/GameLib"
+      ]
+    },
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamloader.dylib": "loader\n",
+      "Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayrenderer.dylib": "renderer\n",
+      "gamelib-built/overlay_shim.dylib": "shim\n",
+      "gamelib-built/overlay_input.dylib": "input\n",
+      "gamelib-built/overlay_input_probe.dylib": "probe\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "overlay_tokens",
+      "input": {
+        "appId": "206060",
+        "inputModule": true,
+        "probe": null,
+        "paths": {
+          "shim": "gamelib-built/overlay_shim.dylib",
+          "input": "gamelib-built/overlay_input.dylib",
+          "probe": "gamelib-built/overlay_input_probe.dylib",
+          "probeLog": "Library/Application Support/GameLib/steam-bridge/overlay/trace/input-probe-206060-1.log",
+          "steamDir": "Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS"
+        }
+      },
+      "result": {
+        "answer": {
+          "status": "ok",
+          "tokens": [
+            "DYLD_INSERT_LIBRARIES='<HOME>/gamelib-built/overlay_shim.dylib:<HOME>/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamloader.dylib:<HOME>/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayrenderer.dylib:<HOME>/gamelib-built/overlay_input.dylib'",
+            "SteamOverlayGameId=206060",
+            "SteamGameId=206060",
+            "SteamAppId=206060"
+          ]
+        }
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}
