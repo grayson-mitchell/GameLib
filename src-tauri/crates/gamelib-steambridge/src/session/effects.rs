@@ -63,6 +63,7 @@ use serde_json::{json, Map, Value};
 use super::launch::{ledger_mark, LEDGER_STOPPED_OP, SETUP_REQUIRED_FRAME};
 use super::monitor::{stop_monitor, MonitorEvents, StopReason};
 use super::ports::WineExit;
+use super::reactions::Reactions;
 use super::registry::{Generation, Phase};
 use super::SessionCtx;
 use crate::bottle::BottleFacts;
@@ -401,6 +402,19 @@ pub fn exited_before_start_due(app_id: &str, facts: &ExitFacts) -> bool {
     true
 }
 
+/// Drops `generation`'s entry of the reactions table once nothing more can fire (`Reactions::settled`). An entry that never
+/// settles (a game that never stops) is dropped by the launch's end paths or stays until the quit.
+fn forget_if_settled(
+    ctx: &SessionCtx,
+    app_id: &str,
+    generation: Generation,
+    reactions: &Reactions,
+) {
+    if reactions.settled() {
+        ctx.reactions.remove(app_id, generation);
+    }
+}
+
 /// Sends the sidecar one session event, for a launch whose arms asked for them. `extra` members ride beside the common
 /// four. Best effort.
 fn send_event(
@@ -429,6 +443,13 @@ pub fn send_spawned(ctx: &SessionCtx, app_id: &str, generation: Generation, moni
     let Some(at_ms) = ctx.registry.note_spawned(app_id, generation) else {
         return;
     };
+    // An in-process launch's reactions hear of the spawn and no frame is sent; a wire launch sends the residue its event.
+    let reactions = ctx.reactions.get(app_id, generation);
+    if let Some(reactions) = &reactions {
+        reactions.on_spawned(at_ms, monitored);
+        forget_if_settled(ctx, app_id, generation, reactions);
+        return;
+    }
     let arms = ctx
         .registry
         .notes_of(app_id, generation)
@@ -469,6 +490,8 @@ pub fn on_game_stopped<'a>(
         };
         let on_its_own = ended.launch_held;
         let notes = ended.notes;
+        // The in-process reactions of this session, when it has them (see the frame below).
+        let reactions = ctx.reactions.get(app_id, generation);
 
         // 2. The helper, then 3. the engine selection, then 4. the running-games ledger.
         ctx.helper.stop(app_id).await;
@@ -517,7 +540,17 @@ pub fn on_game_stopped<'a>(
                 &params,
             );
         }
-        if notes.arms.any() {
+        // An in-process launch runs the Rust reactions here, from the one `direct_early_exit_reported` computation above
+        // (so the dialog's skip and the notice cannot disagree), and sends no frame; a wire launch sends the residue its
+        // `stopped` event exactly as before (Pitfall 3).
+        if let Some(reactions) = &reactions {
+            let direct_early_exit_ms =
+                direct_early_exit_reported.then(|| ended.ended_ms.saturating_sub(started_ms));
+            reactions
+                .on_stopped(ended.ended_ms, on_its_own, direct_early_exit_ms)
+                .await;
+            forget_if_settled(ctx, app_id, generation, reactions);
+        } else if notes.arms.any() {
             send_event(
                 ctx,
                 app_id,
@@ -748,6 +781,13 @@ impl MonitorEvents for SessionEvents {
         else {
             return;
         };
+        // An in-process launch's reactions hear of the first match and no frame is sent (see `send_spawned`).
+        let reactions = self.ctx.reactions.get(&self.app_id, self.generation);
+        if let Some(reactions) = &reactions {
+            reactions.on_first_match(at_ms);
+            forget_if_settled(&self.ctx, &self.app_id, self.generation, reactions);
+            return;
+        }
         let arms = self
             .ctx
             .registry
