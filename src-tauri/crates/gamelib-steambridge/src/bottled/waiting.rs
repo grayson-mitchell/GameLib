@@ -202,7 +202,7 @@ pub struct LogTails {
 /// The stamp of `line` as Unix milliseconds in the zone, `None` for a line with no stamp. The offset is looked up at the
 /// wall time read as UTC and once more at the instant that gives, so a stamp near a daylight-saving change is not an
 /// hour out.
-fn stamped_ms<'a>(line: &'a str, zone: &dyn LocalZone) -> Option<(i64, &'a str)> {
+pub(crate) fn stamped_ms<'a>(line: &'a str, zone: &dyn LocalZone) -> Option<(i64, &'a str)> {
     let (wall_ms, rest) = parse_stamped(line, 0)?;
     let first = zone.offset_secs(wall_ms / 1_000);
     let offset = zone.offset_secs(wall_ms / 1_000 - first);

@@ -19,8 +19,11 @@
 //! - [`inputs`] (97.2-02): the check that Mac Steam's two dylibs and the overlay shim are regular files, with the stat
 //!   (Steam) and lstat (shim) split;
 //! - [`wine_log`] (97.2-02): the overlay wine log's trace root (`0700`, a real directory), its keep-eight retention and the
-//!   new log's path. The file itself is created by the launch op's `O_NOFOLLOW` open.
+//!   new log's path. The file itself is created by the launch op's `O_NOFOLLOW` open;
+//! - [`attach_watch`] (97.2-03): the diagnostic that reads Mac Steam's `console_log.txt` for the `GameOverlay: started` line
+//!   after a launch, a bounded, registered, cancellable task.
 
+pub mod attach_watch;
 pub mod input_fix;
 pub mod inputs;
 pub mod notice;

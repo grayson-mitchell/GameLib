@@ -1,0 +1,80 @@
+{
+  "family": "overlay_watch",
+  "case": "overlay_watch--find-a-pid-of-ten-digits-counts",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "find_overlay_attach",
+      "input": {
+        "tail": "[2026-12-14 09:00:10] GameOverlay: started '/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayui' (pid 1234567890) for game process 9",
+        "launchStartedAt": 1797238810000
+      },
+      "result": {
+        "overlayPid": 1234567890,
+        "gamePid": 9,
+        "line": "[2026-12-14 09:00:10] GameOverlay: started '/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayui' (pid 1234567890) for game process 9"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "find_overlay_attach",
+      "input": {
+        "tail": "[2026-12-14 09:00:10] GameOverlay: started '/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayui' (pid 9) for game process 9999999999",
+        "launchStartedAt": 1797238810000
+      },
+      "result": {
+        "overlayPid": 9,
+        "gamePid": 9999999999,
+        "line": "[2026-12-14 09:00:10] GameOverlay: started '/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayui' (pid 9) for game process 9999999999"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "find_overlay_attach",
+      "input": {
+        "tail": "[2026-12-14 09:00:10] GameOverlay: started '/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayui' (pid 0000000001) for game process 0000000002",
+        "launchStartedAt": 1797238810000
+      },
+      "result": {
+        "overlayPid": 1,
+        "gamePid": 2,
+        "line": "[2026-12-14 09:00:10] GameOverlay: started '/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayui' (pid 0000000001) for game process 0000000002"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

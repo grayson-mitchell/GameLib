@@ -1,0 +1,65 @@
+{
+  "family": "overlay_watch",
+  "case": "overlay_watch--console-log-path-under-the-user-home",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "mac_steam_console_log_path",
+      "input": {
+        "userHome": "/h"
+      },
+      "result": "/h/Library/Application Support/Steam/logs/console_log.txt",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "mac_steam_console_log_path",
+      "input": {
+        "userHome": "/h/with space"
+      },
+      "result": "/h/with space/Library/Application Support/Steam/logs/console_log.txt",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "mac_steam_console_log_path",
+      "input": {
+        "userHome": "/h/trailing/"
+      },
+      "result": "/h/trailing/Library/Application Support/Steam/logs/console_log.txt",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

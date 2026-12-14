@@ -1,0 +1,58 @@
+{
+  "family": "overlay_watch",
+  "case": "overlay_watch--find-a-path-with-spaces-and-control-characters-matches",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "find_overlay_attach",
+      "input": {
+        "tail": "[2026-12-14 09:00:10] GameOverlay: started '/h/with space/and\ttab/gameoverlayui' (pid 7) for game process 8",
+        "launchStartedAt": 1797238810000
+      },
+      "result": {
+        "overlayPid": 7,
+        "gamePid": 8,
+        "line": "[2026-12-14 09:00:10] GameOverlay: started '/h/with space/andtab/gameoverlayui' (pid 7) for game process 8"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "find_overlay_attach",
+      "input": {
+        "tail": "[2026-12-14 09:00:10] GameOverlay: started '/h/bell\u0007/esc\u001b/del/gameoverlayui' (pid 7) for game process 8",
+        "launchStartedAt": 1797238810000
+      },
+      "result": {
+        "overlayPid": 7,
+        "gamePid": 8,
+        "line": "[2026-12-14 09:00:10] GameOverlay: started '/h/bell/esc/del/gameoverlayui' (pid 7) for game process 8"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

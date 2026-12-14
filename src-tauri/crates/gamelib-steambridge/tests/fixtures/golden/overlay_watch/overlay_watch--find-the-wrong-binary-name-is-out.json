@@ -1,0 +1,86 @@
+{
+  "family": "overlay_watch",
+  "case": "overlay_watch--find-the-wrong-binary-name-is-out",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "find_overlay_attach",
+      "input": {
+        "tail": "[2026-12-14 09:00:10] GameOverlay: started '/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/other' (pid 41644) for game process 41590",
+        "launchStartedAt": 1797238810000
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "find_overlay_attach",
+      "input": {
+        "tail": "[2026-12-14 09:00:10] GameOverlay: started '/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayuiX' (pid 41644) for game process 41590",
+        "launchStartedAt": 1797238810000
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "find_overlay_attach",
+      "input": {
+        "tail": "[2026-12-14 09:00:10] GameOverlay: started '/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOSgameoverlayui' (pid 41644) for game process 41590",
+        "launchStartedAt": 1797238810000
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "find_overlay_attach",
+      "input": {
+        "tail": "[2026-12-14 09:00:10] GameOverlay: started '/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/GameOverlayUI' (pid 41644) for game process 41590",
+        "launchStartedAt": 1797238810000
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}
