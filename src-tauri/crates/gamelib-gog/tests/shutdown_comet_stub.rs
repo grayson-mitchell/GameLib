@@ -20,6 +20,7 @@
 mod common;
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -92,6 +93,26 @@ fn pids(file: &Path) -> Vec<u32> {
         .lines()
         .filter_map(|line| line.trim().parse().ok())
         .collect()
+}
+
+/// The pids the driver has seen (0: not yet), so the race can say what each process was at the instant it settled.
+static GAME_PID: AtomicU32 = AtomicU32::new(0);
+static COMET_PID: AtomicU32 = AtomicU32::new(0);
+
+/// What a process is right now, for a failure message: whether it counts as alive and, where `/proc` has it, its state letter.
+fn describe(pid: &AtomicU32) -> String {
+    let pid = pid.load(Ordering::SeqCst);
+    if pid == 0 {
+        return "pid not seen yet".to_string();
+    }
+    let state = std::fs::read_to_string(format!("/proc/{pid}/stat"))
+        .ok()
+        .and_then(|stat| {
+            let rest = &stat[stat.rfind(')')? + 1..];
+            rest.trim_start().chars().next()
+        })
+        .map_or_else(|| "?".to_string(), |c| c.to_string());
+    format!("pid {pid} alive={} state={state}", common::pid_alive(pid))
 }
 
 async fn wait_for_pid(file: &Path, what: &str) -> u32 {
@@ -274,21 +295,30 @@ async fn at_exit_the_launch_settles_in_the_bound_comet_is_gone_and_the_game_is_n
     let launch = hooks.launch(RunnerName::Gog, APP, args);
     let raced = async {
         let started = Instant::now();
-        tokio::select! {
+        let (how, answer) = tokio::select! {
             biased;
-            _ = token.cancelled() => ("shutdown", started.elapsed(), t0.elapsed(), String::from("no answer: the token fired first")),
+            _ = token.cancelled() => ("shutdown", String::from("no answer: the token fired first")),
             answer = launch => {
                 let answer = answer
                     .map(|reply| format!("launched={} rotated={}", reply.launched, reply.rotated))
                     .map_err(|e| format!("hook failed: {}", e.0));
-                ("answered", started.elapsed(), t0.elapsed(), format!("{answer:?}"))
+                ("answered", format!("{answer:?}"))
             }
-        }
+        };
+        let probes = format!(
+            "game {}; comet {}; token cancelled: {}",
+            describe(&GAME_PID),
+            describe(&COMET_PID),
+            token.is_cancelled()
+        );
+        (how, started.elapsed(), t0.elapsed(), answer, probes)
     };
     let driver = async {
         let game = wait_for_pid(&game_spawns, "the game").await;
+        GAME_PID.store(game, Ordering::SeqCst);
         let game_seen = t0.elapsed();
         let comet = wait_for_pid(&comet_spawns, "comet").await;
+        COMET_PID.store(comet, Ordering::SeqCst);
         let comet_seen = t0.elapsed();
         assert!(common::pid_alive(game), "the game runs before the exit");
         assert!(common::pid_alive(comet), "comet runs before the exit");
@@ -310,7 +340,7 @@ async fn at_exit_the_launch_settles_in_the_bound_comet_is_gone_and_the_game_is_n
         )
     };
     let (
-        (how, settled_in, settled_at, answer),
+        (how, settled_in, settled_at, answer, probes),
         (game, comet, still_held, drained_in, game_seen, comet_seen, drain_begun),
     ) = tokio::join!(raced, driver);
 
@@ -324,7 +354,7 @@ async fn at_exit_the_launch_settles_in_the_bound_comet_is_gone_and_the_game_is_n
         .collect::<Vec<_>>()
         .join("\n  ");
     let why = format!(
-        "the launch was ended by the token: the race settled `{how}` (the launch's own answer: {answer}) at {settled_at:?}; \
+        "the launch was ended by the token: the race settled `{how}` (the launch's own answer: {answer}) at {settled_at:?}, where {probes}; \
          the game's pid was seen at {game_seen:?}, comet's at {comet_seen:?}, the drain began at {drain_begun:?}; \
          the game was {} after the drain; the Gog log:\n  {gog_lines}",
         if game_alive { "alive" } else { "gone" },
