@@ -19,7 +19,7 @@
 
 use std::cmp::Reverse;
 use std::collections::VecDeque;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -40,7 +40,9 @@ use gamelib_gog::library::LibraryEvent;
 use gamelib_gog::runner::{GogRunner, SeamFuture};
 use gamelib_gog::setup::{SetupSteps, StepFailed, WineCommand};
 use gamelib_gog::stores::{cache, store, GogCache, GogStore};
-use gamelib_gog::testing::{fixtures_root, fragment, load_transcript_named, Fragmentation, Pipe};
+use gamelib_gog::testing::{
+    fixtures_root, fragment, load_transcript_named, plain_root, Fragmentation, Pipe,
+};
 use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
 use gamelib_info::http::ReqwestHttp;
 use gamelib_knownfix::ctx::KnownFixCtx;
@@ -674,8 +676,16 @@ impl PostInstall for NoPostInstall {
 /// a safety check answers the case's scripted refusal, or the real guard's verdict; a removal answers the case's scripted
 /// failure, or really deletes through `gamelib-safety`, so the disk after is the guard's own. A spawn of the move that worked
 /// makes its destination folder (a fake move moves nothing, and the library notes an install folder that is missing).
+///
+/// The mover only ever writes inside the case's profile (`root`): a destination built in Windows form is mapped back to the
+/// host path of the same folder, and any other destination (relative on the host, outside the profile, or climbing out of it)
+/// is refused, nothing is created, and the refusal is recorded so the case fails naming it (92-31).
 pub struct LifecycleMover {
     recorder: Arc<Recorder>,
+    /// The profile every folder this mover makes lies under.
+    root: PathBuf,
+    /// Destinations the mover refused to create, as the case handed them over.
+    refusals: Mutex<Vec<String>>,
     inner: ScriptedMover,
     /// `input.safety` `check says no: <reason>`: the install target is refused with this reason.
     check_no: Option<Reason>,
@@ -688,6 +698,7 @@ pub struct LifecycleMover {
 impl LifecycleMover {
     pub fn new(
         recorder: Arc<Recorder>,
+        root: PathBuf,
         inner: ScriptedMover,
         input: &Value,
     ) -> Result<LifecycleMover, String> {
@@ -701,6 +712,8 @@ impl LifecycleMover {
         };
         Ok(LifecycleMover {
             recorder,
+            root,
+            refusals: Mutex::new(Vec::new()),
             inner,
             check_no,
             remove_failed: safety == "remove answers failed",
@@ -715,6 +728,28 @@ impl LifecycleMover {
 
     pub fn misses(&self) -> Vec<MoveCall> {
         self.inner.misses()
+    }
+
+    /// The destinations the mover refused to create (outside the profile, or relative on this host).
+    pub fn refusals(&self) -> Vec<String> {
+        self.refusals.lock().unwrap().clone()
+    }
+
+    /// The host path of a move's destination, if it lies inside the profile. A Windows-form spelling of a profile path (the
+    /// `real.replace('/', "\\")` form [`Roots::normalise`] recognises) goes back to the host form; a path that is relative on
+    /// this host, outside the profile, or climbs out through `..` is `None`.
+    fn confine(&self, destination: &str) -> Option<PathBuf> {
+        let root = self.root.to_string_lossy().into_owned();
+        let windows_root = root.replace('/', "\\");
+        let host_form = match destination.strip_prefix(windows_root.as_str()) {
+            Some(rest) if rest.is_empty() || rest.starts_with('\\') => {
+                format!("{root}{}", rest.replace('\\', "/"))
+            }
+            _ => destination.to_string(),
+        };
+        let path = PathBuf::from(host_form);
+        let climbs = path.components().any(|c| matches!(c, Component::ParentDir));
+        (path.is_absolute() && !climbs && path.starts_with(&self.root)).then_some(path)
     }
 
     pub fn unconsumed(&self) -> usize {
@@ -780,7 +815,12 @@ impl MoveSpawner for LifecycleMover {
                 Err(_) => false,
             };
             if let (true, Some(destination)) = (worked, destination_of(command, args)) {
-                let _ = std::fs::create_dir_all(destination);
+                match self.confine(&destination) {
+                    Some(path) => {
+                        let _ = std::fs::create_dir_all(path);
+                    }
+                    None => self.refusals.lock().unwrap().push(destination),
+                }
             }
             outcome
         })
@@ -845,7 +885,11 @@ fn probe_run(kind: &str) -> Option<ScriptedRun> {
 
 /// The mover of a case: the probe by `input.rsync`, each recorded rsync, mv or robocopy spawn with its recorded exit code (and,
 /// for a failed one, the recorded error as its stderr), the safety answers by `input.safety`.
-pub fn mover_of(recorder: &Arc<Recorder>, case: &Value) -> Result<LifecycleMover, String> {
+pub fn mover_of(
+    recorder: &Arc<Recorder>,
+    root: &Path,
+    case: &Value,
+) -> Result<LifecycleMover, String> {
     let mut inner = ScriptedMover::new();
     if let Some(run) = case["input"]["rsync"].as_str().and_then(probe_run) {
         inner = inner.probing(run);
@@ -864,7 +908,7 @@ pub fn mover_of(recorder: &Arc<Recorder>, case: &Value) -> Result<LifecycleMover
         }
         inner = inner.spawning(run);
     }
-    LifecycleMover::new(recorder.clone(), inner, &case["input"])
+    LifecycleMover::new(recorder.clone(), root.to_path_buf(), inner, &case["input"])
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -1085,8 +1129,11 @@ pub fn build_world(name: &str, case: &Value) -> Result<World, String> {
     };
     let (app, title) = app_of(name);
     let tmp = tempfile::tempdir().map_err(|e| e.to_string())?;
-    // The canonical path: the guard answers canonical paths, and a recording's placeholders must map back to them.
-    let root = tmp.path().canonicalize().map_err(|e| e.to_string())?;
+    // The canonical path: the guard answers canonical paths, and a recording's placeholders must map back to them. On Windows
+    // `canonicalize` answers a verbatim `\\?\C:\...` path, under which a `/` join is an invalid name (os error 123), so the
+    // root is its plain form (the same text on macOS and Linux).
+    let canonical = tmp.path().canonicalize().map_err(|e| e.to_string())?;
+    let root = PathBuf::from(plain_root(&canonical.to_string_lossy()));
     let home = root.join("home");
     let app_folder = root.join("app");
     let public = root.join("public");
@@ -1381,7 +1428,7 @@ pub fn build_world(name: &str, case: &Value) -> Result<World, String> {
         wine_calls: Mutex::new(Vec::new()),
         winepaths: Mutex::new(winepaths),
     });
-    let mover = Arc::new(mover_of(&recorder, case)?);
+    let mover = Arc::new(mover_of(&recorder, &roots.root, case)?);
     Ok(World {
         ctx,
         recorder,

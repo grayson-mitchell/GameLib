@@ -38,7 +38,8 @@ mod install_golden;
 mod parser_deltas;
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use gamelib_gog::command::GogdlCommand;
 use gamelib_gog::game::import::import_game;
@@ -50,15 +51,17 @@ use gamelib_gog::game::update::update;
 use gamelib_gog::game::{InstallArgs, Status, UpdateOverwrites};
 use gamelib_gog::parse::progress::{Action, ProgressState, ResumeBaselines};
 use gamelib_gog::stores::{store, GogStore};
-use gamelib_gog::testing::{assert_floor, elevated_line_without_path, golden_cases_in, golden_dir};
+use gamelib_gog::testing::{
+    assert_floor, elevated_line_without_path, golden_cases_in, golden_dir, plain_root, HOST_WINDOWS,
+};
 use gamelib_launch::move_install::scripted::{MoveCall, ScriptedMover, ScriptedRun};
 use gamelib_launch::move_install::scrub_paths;
 use gamelib_launch::move_install::{MoveFuture, MoveSpawner, OnData, RunOutcome, StartFailure};
 use gamelib_launch::runner::call_runner::{join_path, RunnerCallArgs};
 use gamelib_launch::runner::sanitize::LogSanitizer;
 use install_golden::{
-    build_world, english, layout_of, owner_of, replies_of, set_mode, LifecycleMover, Owner, Roots,
-    World, ACCESS_SENTINEL, BRANCH_SENTINEL, MAC_FOLDER, REFRESH_SENTINEL,
+    build_world, english, layout_of, owner_of, replies_of, set_mode, LifecycleMover, Owner,
+    Recorder, Roots, World, ACCESS_SENTINEL, BRANCH_SENTINEL, MAC_FOLDER, REFRESH_SENTINEL,
 };
 use serde_json::{json, Map, Value};
 
@@ -1728,6 +1731,12 @@ async fn lifecycle_compare(name: &str, case: &Value, world: &World) -> Result<()
     same(name, "bus", Value::Array(got_bus), case["bus"].clone())?;
 
     // The log lines, in order: the `Gog` and `Backend` prefixes (what the recording holds with another prefix is another module's).
+    // A move built in Windows form records `\\var\\...`-style paths; off Windows such a path is relative, so the library's own
+    // check (`install folder missing`) cannot find the folder the mover made inside the profile. The recording's POSIX oracle never
+    // saw that line, and no Windows host produces it, so it is this host's one extra line and is the only one dropped (92-31).
+    let windows_form_off_windows =
+        !HOST_WINDOWS && destination.as_ref().is_some_and(|d| d.built != d.recorded);
+    let missing_folder = format!("gog library: install folder missing for {}", world.app);
     let got_logs: Vec<Value> = world
         .recorder
         .lines
@@ -1735,6 +1744,7 @@ async fn lifecycle_compare(name: &str, case: &Value, world: &World) -> Result<()
         .unwrap()
         .iter()
         .filter(|(_, prefix, _)| prefix == "Gog" || prefix == "Backend")
+        .filter(|(_, _, text)| !(windows_form_off_windows && *text == missing_folder))
         .map(|(level, prefix, text)| {
             json!([level, prefix, lifecycle_log_text(&roots.normalise(text))])
         })
@@ -1827,6 +1837,13 @@ async fn lifecycle_compare(name: &str, case: &Value, world: &World) -> Result<()
         "mover unused answers",
         json!(world.mover.unconsumed()),
         json!(0),
+    )?;
+    // A destination outside the profile (or relative on this host) is refused and nothing is made: the case names it.
+    same(
+        name,
+        "mover refused destinations",
+        json!(world.mover.refusals()),
+        json!([]),
     )?;
     let want_calls = expected_mover_calls(roots, case, &destination);
     let got_calls = world.mover.process_calls();
@@ -2257,6 +2274,72 @@ async fn an_import_without_install_info_answers_an_error_and_records_nothing() {
 }
 
 // ---------------------------------------------------------------------------------------------------------
+// The mover writes only inside its profile (92-31)
+// ---------------------------------------------------------------------------------------------------------
+
+/// A scripted move that worked, whose destination the case built in Windows form: on macOS and Linux a path that starts with `\`
+/// is relative, so a mover that made it would create a backslash-named folder under the working directory (the crate directory).
+/// The mover maps a Windows spelling of a profile path back into the profile, and refuses (recording it, making nothing) any other
+/// destination: relative on this host, outside the profile, or climbing out of it.
+#[tokio::test(start_paused = true)]
+async fn the_lifecycle_mover_makes_folders_only_inside_its_profile() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = PathBuf::from(plain_root(
+        &tmp.path().canonicalize().unwrap().to_string_lossy(),
+    ));
+    let stray = format!("gamelib-92-31-stray-{}", std::process::id());
+    let relative = format!("\\{stray}\\home\\moved\\Game.app");
+    let outside = root
+        .parent()
+        .unwrap()
+        .join(format!("{stray}-outside"))
+        .to_string_lossy()
+        .into_owned();
+    let climbing = format!("{}/../{stray}-climbed", root.to_string_lossy());
+    let windows_form = format!(
+        "{}\\home\\moved\\Game.app",
+        root.to_string_lossy().replace('/', "\\")
+    );
+    let mut scripted = ScriptedMover::new();
+    for _ in 0..4 {
+        scripted = scripted.spawning(ScriptedRun::exiting(Some(0)));
+    }
+    let mover = LifecycleMover::new(
+        Arc::new(Recorder::default()),
+        root.clone(),
+        scripted,
+        &json!({}),
+    )
+    .unwrap();
+    for destination in [&relative, &outside, &climbing, &windows_form] {
+        let args = vec!["source".to_string(), destination.clone()];
+        mover.spawn("robocopy", &args, None).await.unwrap();
+    }
+
+    assert_eq!(
+        mover.refusals(),
+        vec![relative.clone(), outside.clone(), climbing.clone()],
+        "the relative, outside and climbing destinations are refused, in order, naming each"
+    );
+    assert!(
+        !Path::new(&relative).exists() && !Path::new(&outside).exists(),
+        "nothing is created for a refused destination"
+    );
+    assert!(
+        !root
+            .parent()
+            .unwrap()
+            .join(format!("{stray}-climbed"))
+            .exists(),
+        "a destination that climbs out of the profile makes nothing"
+    );
+    assert!(
+        root.join("home").join("moved").join("Game.app").is_dir(),
+        "a Windows-form spelling of a profile path is made at its host path inside the profile"
+    );
+}
+
+// ---------------------------------------------------------------------------------------------------------
 // A move whose record fails (`gog-move-undoes-when-the-record-fails`)
 // ---------------------------------------------------------------------------------------------------------
 
@@ -2336,7 +2419,13 @@ async fn a_failed_record_moves_the_files_back_and_answers_an_error() {
         .spawning(ScriptedRun::exiting(Some(0)))
         .probing(gnu())
         .spawning(ScriptedRun::exiting(Some(0)));
-    let lifecycle = LifecycleMover::new(world.recorder.clone(), scripted, &json!({})).unwrap();
+    let lifecycle = LifecycleMover::new(
+        world.recorder.clone(),
+        world.roots.root.clone(),
+        scripted,
+        &json!({}),
+    )
+    .unwrap();
     let mover = RaceMover {
         inner: &lifecycle,
         ctx: world.ctx.clone(),
