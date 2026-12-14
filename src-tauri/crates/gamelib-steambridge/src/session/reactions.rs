@@ -605,9 +605,19 @@ impl ReactionEffects for ProdReactionEffects {
     fn notify_drm_launch_failed(&self, app_id: &str, failure: &str) {
         let error = drm_step_error(
             DrmStep::BottleStage,
-            &format!("wine launch failed: {failure}"),
+            &format!("wine launch failed: {}", failure_word(failure)),
         );
         notify_drm_mode_failed(&*self.notices, app_id, error.step, &error.cause);
+    }
+}
+
+/// The failure frame's word as the notice's cause names it: one of the frame's two words, else the general one. The cause
+/// reaches the `[bridge-notice]` line, whose token keeps `/` and `:`, so a word that is anything else (a path, a URL, a thrown
+/// error's text) must never be echoed (T-28-04, T-97.2-31; the TypeScript's cause named whatever word it was handed).
+fn failure_word(failure: &str) -> &'static str {
+    match failure {
+        "wine-spawn-failed" => "wine-spawn-failed",
+        _ => "wine-launch-failed",
     }
 }
 
@@ -861,5 +871,14 @@ mod tests {
             names.all(),
             vec!["watch 10000".to_string(), "exit".to_string()]
         );
+    }
+
+    #[test]
+    fn only_the_frames_two_failure_words_reach_a_cause() {
+        assert_eq!(failure_word("wine-launch-failed"), "wine-launch-failed");
+        assert_eq!(failure_word("wine-spawn-failed"), "wine-spawn-failed");
+        for other in ["", "/Users/a/b", "https://x/y", "wine-launch-failed /x"] {
+            assert_eq!(failure_word(other), "wine-launch-failed", "{other:?}");
+        }
     }
 }
