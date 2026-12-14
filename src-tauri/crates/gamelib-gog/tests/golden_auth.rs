@@ -46,8 +46,8 @@ use gamelib_gog::parse::output as parsed;
 use gamelib_gog::runner::{GogRunner, SeamFuture};
 use gamelib_gog::stores::{cache, store, GogCache, GogStore};
 use gamelib_gog::testing::{
-    assert_floor, fragment, golden_cases, golden_dir, load_transcript_named, manifest_of,
-    Fragmentation, Pipe,
+    assert_floor, fragment, golden_cases, golden_dir, host_form_value, load_transcript_named,
+    manifest_of, slash_after_placeholders, Fragmentation, Pipe, HOST_WINDOWS, PATH_PLACEHOLDERS,
 };
 use gamelib_info::cache_view::{CacheView, WIKIGAMEINFO};
 use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
@@ -485,29 +485,6 @@ fn node_arch() -> &'static str {
     }
 }
 
-/// `text` with every path that follows one of `placeholders` spelled with `/` only (a golden writes `<CONFIG>/x`; on
-/// Windows the crate joins with `\`).
-fn slash_after_placeholders(text: &str, placeholders: &[&str]) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some((at, placeholder)) = placeholders
-        .iter()
-        .filter_map(|p| rest.find(p).map(|at| (at, *p)))
-        .min_by_key(|(at, _)| *at)
-    {
-        let tail_from = at + placeholder.len();
-        out.push_str(&rest[..tail_from]);
-        let tail = &rest[tail_from..];
-        let end = tail
-            .find(|c: char| c == '"' || c == '\'' || c.is_whitespace())
-            .unwrap_or(tail.len());
-        out.push_str(&tail[..end].replace("\\\\", "/").replace('\\', "/"));
-        rest = &tail[end..];
-    }
-    out.push_str(rest);
-    out
-}
-
 struct Roots {
     home: PathBuf,
     config: PathBuf,
@@ -565,7 +542,12 @@ fn write_bundled_gogdl(public: &Path, platform: Platform) {
 // The comparison helpers
 // ---------------------------------------------------------------------------------------------------------
 
+/// Both sides go through `host_form_value` first (D-15, windows-latest run 49049417490): the recordings are darwin
+/// and linux runs, replayed on every host, and on a Windows host the crate joins with `\` where the recording has `/`.
+/// On macOS and Linux `host_form_value` is the identity, so those legs stay byte-exact.
 fn same(name: &str, field: &str, got: Value, recorded: Value) -> Result<(), String> {
+    let got = host_form_value(&got, PATH_PLACEHOLDERS, HOST_WINDOWS);
+    let recorded = host_form_value(&recorded, PATH_PLACEHOLDERS, HOST_WINDOWS);
     if got == recorded {
         Ok(())
     } else {
