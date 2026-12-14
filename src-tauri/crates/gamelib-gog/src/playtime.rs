@@ -12,6 +12,8 @@
 //! **Secrets.** The token is only ever in the request the builder makes; a failure logs the status, or the axios code when there
 //! was no response (`ERR_NETWORK`), never a URL, a header or a body (T-92-55, T-92-104).
 
+use std::sync::{Mutex, MutexGuard};
+
 use gamelib_info::cache_view::{parse_js_date, CacheView};
 use gamelib_launch::runner::call_runner::RunnerHost;
 use gamelib_log::{Level, Prefix};
@@ -98,11 +100,22 @@ fn read_queue(queue: &CacheView, galaxy: &str) -> Vec<Json> {
         .unwrap_or_default()
 }
 
-/// `alreadySetData.push(item); set(galaxyUserId, alreadySetData)`.
+/// Serialises every read-modify-write of the playtime queue in this process (WR-02): the append and the drain's final write.
+/// One lock for all contexts, since the queue is a file under the profile and a process has one profile; a held guard spans a
+/// read and a `set` and never an `.await`, so it is never held while a post is in flight.
+static QUEUE_WRITE: Mutex<()> = Mutex::new(());
+
+fn queue_write_guard() -> MutexGuard<'static, ()> {
+    QUEUE_WRITE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// `alreadySetData.push(item); set(galaxyUserId, alreadySetData)`, under [`QUEUE_WRITE`] so a drain's final write cannot land
+/// between the read and the set (WR-02).
 fn append_to_queue(ctx: &GogCtx, galaxy: &str, item: Json) {
     let Some(queue) = queue_cache(ctx) else {
         return;
     };
+    let _write = queue_write_guard();
     let mut items = read_queue(&queue, galaxy);
     items.push(item);
     let _ = queue.set(galaxy, Json::Arr(items));
@@ -233,6 +246,17 @@ fn drain_queue(queue: &CacheView, galaxy: &str) -> Vec<Json> {
     read_queue(queue, galaxy)
 }
 
+/// What `current` holds beyond `snapshot`: a multiset difference by value (each snapshot entry removes one equal entry, the first),
+/// so two sessions equal in value are two entries and a late one equal to a posted one is kept.
+fn sessions_added_since(snapshot: &[Json], mut current: Vec<Json>) -> Vec<Json> {
+    for posted in snapshot {
+        if let Some(at) = current.iter().position(|item| item == posted) {
+            current.remove(at);
+        }
+    }
+    current
+}
+
 /// `GOGLibraryManager.syncQueuedPlaytime`: posts every queued session, keeps the ones that failed. Holds the `lock` entry and a
 /// `gog-playtime-drain` registrant while it runs; a shutdown mid-loop keeps the queue as read.
 pub async fn drain(ctx: &GogCtx, host: &RunnerHost) -> DrainEnd {
@@ -283,8 +307,16 @@ pub async fn drain(ctx: &GogCtx, host: &RunnerHost) -> DrainEnd {
             failed.push(session.clone());
         }
     }
+    // WR-02: a session queued while this drain was posting is not in `sessions`; the final write keeps it (after the ones that
+    // failed) instead of overwriting the queue with `failed` alone. Under the queue's write lock the re-read and the set cannot
+    // be split by an append.
     let count = failed.len();
-    let _ = queue.set(&galaxy, Json::Arr(failed));
+    {
+        let _write = queue_write_guard();
+        let late = sessions_added_since(&sessions, read_queue(&queue, &galaxy));
+        failed.extend(late);
+        let _ = queue.set(&galaxy, Json::Arr(failed));
+    }
     drop(guard);
     log(
         ctx,
