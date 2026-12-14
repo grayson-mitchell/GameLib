@@ -403,6 +403,26 @@ fn a_tampered_recording_fails_the_replay_naming_the_case() {
     );
 }
 
+/// The watch's replay can fail too: one recorded read time, and one recorded log line, tampered with are each reported.
+#[test]
+fn a_tampered_watch_recording_fails_on_the_read_times_and_the_log() {
+    let (cases, _) = load_family_in(&golden_root(), FAMILY).expect("the family loads");
+    let case = cases
+        .into_iter()
+        .find(|c| c.id == "overlay_watch--watch-attached-at-read-4-after-3000ms")
+        .expect("the read-4 case");
+
+    let mut late = case.clone();
+    late.value["steps"][0]["result"]["readsAtMs"][3] = json!(3500);
+    let problems = replay_case(&late).expect_err("a changed read time must fail");
+    assert!(problems.iter().any(|m| m.contains("the read times")));
+
+    let mut logged = case;
+    logged.value["steps"][0]["result"]["logs"][0] = json!("something else");
+    let problems = replay_case(&logged).expect_err("a changed log line must fail");
+    assert!(problems.iter().any(|m| m.contains("the log lines")));
+}
+
 /// An op the replay does not know is a failure, not a skip.
 #[test]
 fn an_unknown_op_fails_the_replay() {

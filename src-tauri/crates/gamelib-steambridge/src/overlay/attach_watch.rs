@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use gamelib_core::shutdown::Shutdown;
 
@@ -182,11 +183,193 @@ pub enum AttachOutcome {
     Aborted,
 }
 
-/// RED stub: answers at once, reads nothing.
+/// The shortest and longest a watch may run (`MIN_TIMEOUT_MS`, `MAX_TIMEOUT_MS`).
+const MIN_TIMEOUT_MS: u64 = 1000;
+const MAX_TIMEOUT_MS: u64 = 60_000;
+
+/// One to ten ASCII digits (`^[0-9]{1,10}$`): the whole text, so a trailing newline is not one.
+fn is_app_id(text: &str) -> bool {
+    (1..=10).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// The watch (`watchOverlayAttach`): reads the tail of Mac Steam's console log once a second, at most
+/// `ceil(timeout / 1000)` times with the timeout clamped to 1-60 s, until [`find_overlay_attach`] finds the attach line.
+/// It logs exactly one line, `overlay attach: attached ... after <ms>ms` or `overlay attach: not attached within <n>s`, and
+/// nothing once the quit has begun.
+///
+/// **The Rust shutdown contract (D-09).** The watch holds a [`WATCH_REGISTRANT`] on `shutdown` for its whole life and races
+/// every wait, the tail read included, against the shutdown token, so a quit ends it at once (`Aborted`); the read itself
+/// is one bounded tail ([`TAIL_BYTES`]) on a blocking thread. It starts nothing at boot and spawns no process. A watch asked
+/// after the quit began answers `Aborted` without reading.
+///
+/// **Diagnostic only.** The answer never counts as bridge-verified evidence (the strict bridge-verified criterion).
+///
+/// **Logs (T-28-04, RESEARCH delta 1).** The appId, two pids and milliseconds only: the TypeScript also logged the matched
+/// console line, which holds `/Users/<name>/...`; it is neither kept nor logged here.
 pub async fn watch_overlay_attach(
-    _request: AttachWatchRequest,
-    _ports: Arc<dyn AttachWatchPorts>,
-    _shutdown: Shutdown,
+    request: AttachWatchRequest,
+    ports: Arc<dyn AttachWatchPorts>,
+    shutdown: Shutdown,
 ) -> AttachOutcome {
+    if !is_app_id(&request.app_id) {
+        return AttachOutcome::NotAttached;
+    }
+    // Taken first and held to the end: a quit waits for the watch, and the watch ends itself at the cancel.
+    let _registrant = shutdown.register(WATCH_REGISTRANT);
+    let token = shutdown.token();
+    if token.is_cancelled() {
+        return AttachOutcome::Aborted;
+    }
+    let timeout = request
+        .timeout_ms
+        .unwrap_or(OVERLAY_ATTACH_TIMEOUT_MS)
+        .clamp(MIN_TIMEOUT_MS, MAX_TIMEOUT_MS);
+    let max_reads = timeout.div_ceil(OVERLAY_ATTACH_POLL_MS);
+    let started = tokio::time::Instant::now();
+    let mut reads = 0;
+    while reads < max_reads {
+        reads += 1;
+        let tail = {
+            let ports = Arc::clone(&ports);
+            let path = request.console_log.clone();
+            let read = tokio::task::spawn_blocking(move || ports.read_tail(&path, TAIL_BYTES));
+            tokio::select! {
+                biased;
+                () = token.cancelled() => return AttachOutcome::Aborted,
+                joined = read => match joined {
+                    Ok(tail) => tail,
+                    // A read that panicked is no signal: the watch ends without a line, as the TypeScript's catch did.
+                    Err(_) => return AttachOutcome::NotAttached,
+                },
+            }
+        };
+        if token.is_cancelled() {
+            return AttachOutcome::Aborted;
+        }
+        if let Some(found) = find_overlay_attach(
+            &tail,
+            request.launch_started_ms,
+            request.game_pid,
+            ports.zone(),
+        ) {
+            let elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+            log::info!(
+                "SteamGame: appId {} overlay attach: attached gameoverlayui pid={} game pid={} after {elapsed_ms}ms",
+                request.app_id,
+                found.overlay_pid,
+                found.game_pid
+            );
+            return AttachOutcome::Attached {
+                overlay_pid: found.overlay_pid,
+                game_pid: found.game_pid,
+                elapsed_ms,
+            };
+        }
+        if reads >= max_reads {
+            break;
+        }
+        tokio::select! {
+            biased;
+            () = token.cancelled() => return AttachOutcome::Aborted,
+            () = tokio::time::sleep(Duration::from_millis(OVERLAY_ATTACH_POLL_MS)) => {}
+        }
+    }
+    if token.is_cancelled() {
+        return AttachOutcome::Aborted;
+    }
+    // `Math.round(timeout / 1000)`: half rounds up.
+    log::info!(
+        "SteamGame: appId {} overlay attach: not attached within {}s",
+        request.app_id,
+        (timeout + 500) / 1000
+    );
     AttachOutcome::NotAttached
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use super::*;
+
+    struct Utc;
+
+    impl LocalZone for Utc {
+        fn offset_secs(&self, _unix_secs: i64) -> i64 {
+            0
+        }
+    }
+
+    /// Ports that count the reads and never hold a match.
+    struct Counting {
+        reads: AtomicUsize,
+    }
+
+    impl AttachWatchPorts for Counting {
+        fn read_tail(&self, _path: &Path, _max: u64) -> String {
+            self.reads.fetch_add(1, Ordering::SeqCst);
+            String::new()
+        }
+
+        fn zone(&self) -> &dyn LocalZone {
+            &Utc
+        }
+    }
+
+    fn request(app_id: &str) -> AttachWatchRequest {
+        AttachWatchRequest {
+            app_id: app_id.to_string(),
+            console_log: PathBuf::from("/h/console_log.txt"),
+            launch_started_ms: 0,
+            game_pid: None,
+            timeout_ms: None,
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_bad_app_id_reads_nothing_and_takes_no_registrant() {
+        let shutdown = Shutdown::new();
+        let ports = Arc::new(Counting {
+            reads: AtomicUsize::new(0),
+        });
+        for bad in ["", "abc", "12345678901", "620\n", " 620"] {
+            let answer = watch_overlay_attach(request(bad), ports.clone(), shutdown.clone()).await;
+            assert_eq!(answer, AttachOutcome::NotAttached, "{bad:?}");
+        }
+        assert_eq!(ports.reads.load(Ordering::SeqCst), 0);
+        assert!(shutdown.drain(Duration::ZERO).is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_watch_asked_after_the_quit_began_is_aborted_without_a_read() {
+        let shutdown = Shutdown::new();
+        let _ = shutdown.drain(Duration::ZERO);
+        let ports = Arc::new(Counting {
+            reads: AtomicUsize::new(0),
+        });
+        let answer = watch_overlay_attach(request("620"), ports.clone(), shutdown.clone()).await;
+        assert_eq!(answer, AttachOutcome::Aborted);
+        assert_eq!(ports.reads.load(Ordering::SeqCst), 0);
+        assert!(shutdown.drain(Duration::ZERO).is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_watch_that_finds_nothing_ends_after_ten_reads_and_releases_its_name() {
+        let shutdown = Shutdown::new();
+        let ports = Arc::new(Counting {
+            reads: AtomicUsize::new(0),
+        });
+        let answer = watch_overlay_attach(request("620"), ports.clone(), shutdown.clone()).await;
+        assert_eq!(answer, AttachOutcome::NotAttached);
+        assert_eq!(ports.reads.load(Ordering::SeqCst), 10);
+        assert!(shutdown.drain(Duration::ZERO).is_empty());
+    }
+
+    #[test]
+    fn the_console_log_is_under_mac_steams_support_folder() {
+        assert_eq!(
+            mac_steam_console_log_path(Path::new("/h")),
+            PathBuf::from("/h/Library/Application Support/Steam/logs/console_log.txt")
+        );
+    }
 }
