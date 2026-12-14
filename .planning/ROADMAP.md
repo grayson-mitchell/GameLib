@@ -1791,7 +1791,7 @@ Plans:
   2. Discord rich presence is absent by the recorded operator decision, not by accident: a gate test fails if a Discord client or toggle returns (D-08)
   3. `92.2-HUMAN-UAT.md` (the one operator gate, D-02) is written before any 92 code
 
-**Plans:** 27/36 plans executed (planned 2026-12-11, 14 waves into 15 after the 92-24/92-26 split; chunked, `92-PLAN-OUTLINE.md`; handoff to 92.1/92.2 is written by 92-25)
+**Plans:** 28/36 plans executed (planned 2026-12-11, 14 waves into 15 after the 92-24/92-26 split; chunked, `92-PLAN-OUTLINE.md`; handoff to 92.1/92.2 is written by 92-25)
 
 Plans:
 - [x] 92-01-PLAN.md (the 92.2 gate contract, written before any 92 code)
@@ -1820,6 +1820,7 @@ Plans:
 - [x] 92-24-PLAN.md (Rust GOG launch: `launch::launch` runs a game through gogdl as a Game in the TS order, comet beside it as a Helper holding a `gog-comet` registrant and stopped however the run ends, the Cyberpunk REDmod deploy and the two CLI-only REDmod ops; `golden/launch` replayed at 56 of 56 with seven named deltas, the four D-13 fixes one commit and key each)
 - [x] 92-26-PLAN.md (Rust GOG launch hooks: `GogHooks` answers the eight gog `ManagerHooks` over `launch::launch` and the presence, playtime, saves and force-uninstall functions, a `-`-leading app name failed before any launch step; `golden/hooks` replayed at 29 of 29 with three named deltas; comet proven by process to die with the game and at the exit budget while the game survives)
 - [x] 92-27-PLAN.md (gap closure: one host-path helper set in `gamelib_gog::testing` (`host_form`, `host_form_value`, `plain_root`) with both-arm vectors, golden/runner replayed through it at 33 of 33, the host-path unit tests in the host's form, WR-04 gogdl and comet resolution fail closed with no public directory, WR-06 activity table keyed by an argv hash)
+- [x] 92-28-PLAN.md (gap closure, superseded: the library oracle's zlib-dependent gen-2 case was deleted with the GOG TS oracles in 92.1-16; the golden is unchanged, no code edit)
 - [ ] 92-02..92-26 (see `92-PLAN-OUTLINE.md`; 92-24 launch and 92-26 hooks are the split of the original 92-24; 92-25 closes the phase)
 
 ### Phase 92.1: GOG cut-over and TS deletion (INSERTED)
