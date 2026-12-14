@@ -546,9 +546,8 @@ pub fn on_game_stopped<'a>(
         if let Some(reactions) = &reactions {
             let direct_early_exit_ms =
                 direct_early_exit_reported.then(|| ended.ended_ms.saturating_sub(started_ms));
-            reactions
-                .on_stopped(ended.ended_ms, on_its_own, direct_early_exit_ms)
-                .await;
+            let stopped = reactions.on_stopped(ended.ended_ms, on_its_own, direct_early_exit_ms);
+            stopped.await;
             forget_if_settled(ctx, app_id, generation, reactions);
         } else if notes.arms.any() {
             send_event(
@@ -588,7 +587,13 @@ pub async fn launch_failure(
         .notes_of(app_id, generation)
         .map(|notes| notes.arms)
         .unwrap_or_default();
-    if arms.any() {
+    // An in-process launch's reactions report the failure by arm (the direct-launch notice, the DRM notice) and no frame is
+    // sent; a wire launch tells the residue with a `launch-failed` event.
+    let reactions = ctx.reactions.get(app_id, generation);
+    if let Some(reactions) = &reactions {
+        reactions.on_launch_failed(failure).await;
+        forget_if_settled(ctx, app_id, generation, reactions);
+    } else if arms.any() {
         let at_ms = ctx.registry.elapsed_ms(app_id, generation).unwrap_or(0);
         send_event(
             ctx,
@@ -658,6 +663,9 @@ pub(super) async fn end_unmonitored(ctx: &SessionCtx, app_id: &str, generation: 
     let Some(ended) = ctx.registry.end_if_current(app_id, generation) else {
         return;
     };
+    // No monitor will ever report a stop for this session, and it reports nothing a second time here (the failure and the
+    // settle reached the reactions already): whatever it still held is dropped with the record.
+    ctx.reactions.remove(app_id, generation);
     ctx.library.clear_selection(app_id).await;
     if quitting(ctx) {
         return;
@@ -694,6 +702,15 @@ pub fn on_wine_exit<'a>(
         if quitting(ctx) {
             return;
         }
+        // The in-process reactions hear of the wrapper's settle first, before the record guard below: the game's stop can end
+        // the record before the CrossOver wrapper exits, and a settle that arrives inside the 3 s grace must still be
+        // honoured (RESEARCH Pitfall 1). Only the reactions of this very session see it; every record effect stays behind
+        // the guard. A launcher that could not be waited for is a launch failure, not a settle (below).
+        let reactions = ctx.reactions.get(app_id, generation);
+        if let Some(reactions) = reactions.as_ref().filter(|_| exit.error.is_none()) {
+            reactions.on_launcher_settled(exit.code).await;
+            forget_if_settled(ctx, app_id, generation, reactions);
+        }
         if !ctx.registry.is_current(app_id, generation) {
             log::info!("Steam {app_id}: the wine launcher of a superseded session exited; ignored");
             return;
@@ -722,7 +739,8 @@ pub fn on_wine_exit<'a>(
             .notes_of(app_id, generation)
             .map(|notes| notes.arms)
             .unwrap_or_default();
-        if arms.any() {
+        // A session with reactions has told them above and sends no frame.
+        if reactions.is_none() && arms.any() {
             let extra = match exit.code {
                 Some(code) => json!({ "wrapperCode": code }),
                 None => json!({}),
