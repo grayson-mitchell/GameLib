@@ -97,11 +97,8 @@ jest.mock('backend/storeManagers/steam/engine/rustRunTool', () => ({
   createRustRunTool:
     () =>
     (...args: unknown[]) =>
-      (
-        jest.requireActual(
-          'backend/testUtils/steamBridgeOracle/overlayRig'
-        ) as typeof import('backend/testUtils/steamBridgeOracle/overlayRig')
-      ).prepareToolHolder.runTool!(
+      jest.requireActual('backend/testUtils/steamBridgeOracle/overlayRig')
+        .prepareToolHolder.runTool!(
         ...(args as Parameters<
           NonNullable<
             typeof import('backend/testUtils/steamBridgeOracle/overlayRig').prepareToolHolder.runTool
