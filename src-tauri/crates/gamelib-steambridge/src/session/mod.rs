@@ -43,6 +43,8 @@ pub mod monitor;
 pub mod ops;
 /// The ports the monitor runs against: the process listing, the window raiser and the play-session record (96.2-03).
 pub mod ports;
+/// The bridge session reactions: the port of `createReactions`, as a state machine over an effect port (97.2-07).
+pub mod reactions;
 /// The per-appId registry of live sessions, with a generation id and a registrant each (96.2-01).
 pub mod registry;
 /// The dedicated, lazily built runtime session tasks run on (96.2 plan-time decision Q7).

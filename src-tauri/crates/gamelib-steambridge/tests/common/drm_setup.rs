@@ -65,6 +65,10 @@ fn text<'v>(v: &'v Value, key: &str) -> &'v str {
 #[derive(Default)]
 pub struct RecordingNotices {
     pub infos: Mutex<Vec<String>>,
+    /// The warning lines (97.2-07: the reactions' notices warn).
+    pub warns: Mutex<Vec<String>>,
+    /// The frames sent to the renderer, `(channel, payload)` (97.2-07: the direct-launch notices).
+    pub frames: Mutex<Vec<(String, Value)>>,
     pub statuses: Mutex<Vec<Value>>,
     pub toasts: Mutex<Vec<(String, String)>>,
     claimed: Mutex<Vec<String>>,
@@ -105,7 +109,9 @@ impl NoticePorts for RecordingNotices {
     fn info(&self, line: &str) {
         locked(&self.infos).push(line.to_string());
     }
-    fn warn(&self, _line: &str) {}
+    fn warn(&self, line: &str) {
+        locked(&self.warns).push(line.to_string());
+    }
     fn notify(&self, title: &str, body: &str) {
         locked(&self.toasts).push((title.to_string(), body.to_string()));
     }
@@ -127,7 +133,9 @@ impl NoticePorts for RecordingNotices {
         claimed.push(key.to_string());
         true
     }
-    fn send_frame(&self, _channel: &str, _payload: Value) {}
+    fn send_frame(&self, channel: &str, payload: Value) {
+        locked(&self.frames).push((channel.to_string(), payload));
+    }
     fn send_status(&self, payload: Value) {
         locked(&self.statuses).push(payload);
     }
