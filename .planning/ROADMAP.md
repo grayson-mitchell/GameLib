@@ -1791,7 +1791,7 @@ Plans:
   2. Discord rich presence is absent by the recorded operator decision, not by accident: a gate test fails if a Discord client or toggle returns (D-08)
   3. `92.2-HUMAN-UAT.md` (the one operator gate, D-02) is written before any 92 code
 
-**Plans:** 25/26 plans executed (planned 2026-12-11, 14 waves into 15 after the 92-24/92-26 split; chunked, `92-PLAN-OUTLINE.md`; handoff to 92.1/92.2 is written by 92-25)
+**Plans:** 27/36 plans executed (planned 2026-12-11, 14 waves into 15 after the 92-24/92-26 split; chunked, `92-PLAN-OUTLINE.md`; handoff to 92.1/92.2 is written by 92-25)
 
 Plans:
 - [x] 92-01-PLAN.md (the 92.2 gate contract, written before any 92 code)
@@ -1819,6 +1819,7 @@ Plans:
 - [x] 92-23-PLAN.md (Rust GOG repair, import, move, uninstall and force-uninstall: `gog_uninstall` removes the install and support folders through `gamelib-safety` (a refusal, an unknown verdict or a census that could not be read changes nothing) around the save folders it keeps, `gog_repair`, `gog_import` (another product's folder refused before any write) and `gog_move_install` (the shared mover, the old folder removed through the guard); `golden/install` `repair--`, `import--`, `move--` and `uninstall--` replayed at 32 of 32; seven named deltas, a repair in flight shut down inside the exit budget)
 - [x] 92-24-PLAN.md (Rust GOG launch: `launch::launch` runs a game through gogdl as a Game in the TS order, comet beside it as a Helper holding a `gog-comet` registrant and stopped however the run ends, the Cyberpunk REDmod deploy and the two CLI-only REDmod ops; `golden/launch` replayed at 56 of 56 with seven named deltas, the four D-13 fixes one commit and key each)
 - [x] 92-26-PLAN.md (Rust GOG launch hooks: `GogHooks` answers the eight gog `ManagerHooks` over `launch::launch` and the presence, playtime, saves and force-uninstall functions, a `-`-leading app name failed before any launch step; `golden/hooks` replayed at 29 of 29 with three named deltas; comet proven by process to die with the game and at the exit budget while the game survives)
+- [x] 92-27-PLAN.md (gap closure: one host-path helper set in `gamelib_gog::testing` (`host_form`, `host_form_value`, `plain_root`) with both-arm vectors, golden/runner replayed through it at 33 of 33, the host-path unit tests in the host's form, WR-04 gogdl and comet resolution fail closed with no public directory, WR-06 activity table keyed by an argv hash)
 - [ ] 92-02..92-26 (see `92-PLAN-OUTLINE.md`; 92-24 launch and 92-26 hooks are the split of the original 92-24; 92-25 closes the phase)
 
 ### Phase 92.1: GOG cut-over and TS deletion (INSERTED)
