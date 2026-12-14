@@ -13,17 +13,18 @@ use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform};
 use gamelib_i18n::Catalog;
 use gamelib_knownfix::ctx::KnownFixCtx;
-use gamelib_steambridge::head::ports::{DrmSeam, HeadOps, OverlaySeam};
+use gamelib_steambridge::head::ports::{DrmSeam, HeadOps, SettingsSource};
 use gamelib_steambridge::head::run::{HeadCtx, InFlight};
 use gamelib_steambridge::head::settings::RunnerRegistry;
 use gamelib_steambridge::ports::BridgeCtx;
 use gamelib_store::host::StoreHost;
 use serde_json::{json, Value};
 
+use crate::common::overlay_steps::seed_clone_tree;
 use crate::common::{build_ctx, load_family, Case, FakeHome, Scripted, Step};
 use crate::head_ports::{
-    crossover_wine_fixture, engine_ctx, wine_ok, ReplayConnectivity, ReplayDrmSeam, ReplayEngine,
-    ReplayHeadOps, ReplayKnownFixPorts, ReplayLog, ReplayNoticePorts, ReplayOverlaySeam,
+    crossover_wine_fixture, engine_ctx, overlay_seam, wine_ok, OverlayRigParts, ReplayConnectivity,
+    ReplayDrmSeam, ReplayEngine, ReplayHeadOps, ReplayKnownFixPorts, ReplayLog, ReplayNoticePorts,
     ReplaySettings,
 };
 
@@ -187,6 +188,7 @@ pub fn rig_with(
     make_drm: impl FnOnce(&SeamInputs<'_>) -> Arc<dyn DrmSeam>,
 ) -> Rig {
     let home = FakeHome::for_case(case);
+    seed_clone_tree(case, &home);
     let scripted = Scripted::new(case, &home);
     let step = case.steps().remove(0);
     scripted.begin(&step);
@@ -201,6 +203,9 @@ pub fn rig_with(
     let app_folder = home.path().join(APP_FOLDER);
     let engine = engine_ctx(home.path());
     let (global, crossover) = recorded_settings_inputs(&entries);
+    // An overlay-on recording names CrossOver's wine under the fake HOME, which a recording holds as `<HOME>`.
+    let global = home.expand(&global);
+    let crossover = crossover.map(|wine| home.expand(&wine));
     let runners = Arc::new(RunnerRegistry::new());
     let bridge = BridgeCtx {
         shutdown,
@@ -225,7 +230,7 @@ pub fn rig_with(
     let offline = step.input()["offline"].as_bool().unwrap_or(false);
     let ops_dyn: Arc<dyn HeadOps> = ops.clone();
     let engine_ports = Arc::new(ReplayEngine::new(scripted.clone(), engine.clone()));
-    let settings = Arc::new(ReplaySettings::new(engine, global, crossover));
+    let settings = Arc::new(ReplaySettings::new(engine.clone(), global, crossover));
     let drm_dyn: Arc<dyn DrmSeam> = make_drm(&SeamInputs {
         home: &home,
         scripted: &scripted,
@@ -236,7 +241,22 @@ pub fn rig_with(
         settings: &settings,
         app_folder: &app_folder,
     });
-    let overlay: Arc<dyn OverlaySeam> = Arc::new(ReplayOverlaySeam::new(scripted.clone()));
+    // An overlay-on case runs the production seam over the head's own ports (the golden's rig does the same).
+    let settings_dyn: Arc<dyn SettingsSource> = settings.clone();
+    let (overlay, _tool_recorder) = overlay_seam(
+        case,
+        &step,
+        &home,
+        &scripted,
+        &app_folder,
+        OverlayRigParts {
+            engine: engine.clone(),
+            settings: settings_dyn,
+            runners: runners.clone(),
+            notices: notices.clone(),
+            known_fix: known_fix_ctx(&home, &log),
+        },
+    );
     let ctx = Arc::new(HeadCtx {
         ops: ops_dyn,
         engine: engine_ports,

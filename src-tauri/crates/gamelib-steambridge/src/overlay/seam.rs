@@ -50,6 +50,32 @@ use crate::head::settings::RunnerRegistry;
 /// The cause of a `cx-env` merge the tokens refused (the TypeScript's `appendCxEnvTokens` answer).
 const INVALID_CX_ENV: &str = "invalid CX_ENV value";
 
+/// The three dylibs `pnpm build-steam-bridge` builds for the overlay, under one directory (`public/bin/<arch>/darwin` in a
+/// checkout, the packaged resource directory in a release). The shell passes the directory it already resolves for the
+/// bridge shims, and these are the names in it (`builtOverlayShimPath`, `builtOverlayInputPath`,
+/// `builtOverlayInputProbePath`). The paths are the seam's, not `BridgePaths`' (97.2-05: `BridgePaths` is built in fourteen
+/// files and would hold paths nothing reads until 97.3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OverlayDylibs {
+    /// `overlay_shim.dylib`: injected first.
+    pub shim: PathBuf,
+    /// `overlay_input.dylib`: the input fix, injected after Mac Steam's renderer.
+    pub input: PathBuf,
+    /// `overlay_input_probe.dylib`: the developer probe, armed only by a process variable.
+    pub input_probe: PathBuf,
+}
+
+impl OverlayDylibs {
+    /// The three built dylibs in `built_dir`.
+    pub fn under(built_dir: &Path) -> OverlayDylibs {
+        OverlayDylibs {
+            shim: built_dir.join("overlay_shim.dylib"),
+            input: built_dir.join("overlay_input.dylib"),
+            input_probe: built_dir.join("overlay_input_probe.dylib"),
+        }
+    }
+}
+
 /// What the seam is built over: the machine and install the overlay reads, its two ports, and the head's own `Arc`s (the
 /// notice and settings ports and the one runner registry), so the seam and the head see one registry.
 pub struct ProdOverlaySeamParts {

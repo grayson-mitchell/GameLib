@@ -117,7 +117,7 @@ const MODE = steamBridgeGoldenMode()
  * The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The recorded count is the
  * floor.
  */
-const LAUNCH_HEAD_FLOOR = 50
+const LAUNCH_HEAD_FLOOR = 56
 
 /** The flight Rust adopted for a without-Steam route, and the one its Steam fallback hands back (32 lowercase hex). */
 const FLIGHT_ADOPTED = 'f1'.repeat(16)
@@ -173,8 +173,8 @@ interface HeadCase {
 
 /** What an `overlay-on-*` case scripts of the overlay's world. */
 interface HeadOverlay {
-  /** The title's stored choice. Default `on`. */
-  override?: 'on' | 'off'
+  /** The title's stored choice. Default `on`; `none` stores no choice (the policy then reads the known fix and the default). */
+  override?: 'on' | 'off' | 'none'
   /** The dylibs and the clone tree. Default a cached overlay clone, every dylib present. */
   world?: OverlayWorldSpec
   /** The clone core's tool runs, in order. Default the cached clone's: the CrossOver detect, then the verify's two dumps. */
@@ -303,12 +303,15 @@ const BUILTIN_ENGINE_FILES = {
  * The engine decision when CrossOver is missing and the pinned built-in engine (Wine-Staging) is installed under `home`:
  * the fallback engine the 87 owed check 56b-1 launches on.
  */
-const builtinDecision = (home: string) => ({
+const builtinDecision = (
+  home: string,
+  reason: 'cx-missing' | 'cx-expired' | 'override' = 'cx-missing'
+) => ({
   kind: 'use',
   selection: {
     kind: 'pinned',
     pinId: 'wine-staging-fixture',
-    reason: 'cx-missing',
+    reason,
     wineBin: join(home, BUILTIN_ENGINE_REL, 'bin', 'wine'),
     wineserverBin: join(home, BUILTIN_ENGINE_REL, 'bin', 'wineserver'),
     label: 'Wine-Staging (fixture)',
@@ -318,7 +321,7 @@ const builtinDecision = (home: string) => ({
   preflight: { kind: 'missing' },
   pin: null,
   needsDownload: false,
-  override: 'automatic',
+  override: reason === 'override' ? 'pinned:wine-staging-fixture' : 'automatic',
   logLines: ['engine=wine-staging 11.0 (CrossOver missing)']
 })
 
@@ -346,6 +349,70 @@ const CASES: HeadCase[] = [
     id: ID('overlay-on-tcp-clone'),
     tag: 'overlay-launch',
     overlay: {}
+  },
+  {
+    // The player's own `CX_ENV` stays first: the overlay's tokens are appended after it (one entry, moved last).
+    id: ID('overlay-on-tcp-clone-appends-to-the-users-cx-env'),
+    tag: 'overlay-launch',
+    gameEnv: [
+      { key: 'FOO', value: 'bar' },
+      { key: 'CX_ENV', value: 'WINEDEBUG=-all' }
+    ],
+    overlay: {}
+  },
+  {
+    // A built-in engine picked because CrossOver's trial expired: the overlay goes in as environment variables (D-07), the
+    // engine pre-flight's probe left a stock wineserver up (so it is stopped), and the engine's own runner stands.
+    id: ID('overlay-on-fallback-env'),
+    tag: 'overlay-launch',
+    extraFiles: BUILTIN_ENGINE_FILES,
+    overlay: { tools: [] },
+    rust: (ctx) => ({
+      engine_decide_launch: builtinDecision(ctx.home, 'cx-expired'),
+      engine_preflight_crossover: { kind: 'expired' }
+    })
+  },
+  {
+    // The overlay's variables replace the player's own of the same name, and the player's `DYLD_INSERT_LIBRARIES` is kept
+    // after ours (the shim stays first).
+    id: ID('overlay-on-fallback-env-keeps-the-users-dyld'),
+    tag: 'overlay-launch',
+    extraFiles: BUILTIN_ENGINE_FILES,
+    gameEnv: [
+      { key: 'SteamAppId', value: '1' },
+      { key: 'DYLD_INSERT_LIBRARIES', value: '"/opt/user/lib.dylib"' }
+    ],
+    overlay: { tools: [] },
+    rust: (ctx) => ({
+      engine_decide_launch: builtinDecision(ctx.home, 'cx-expired'),
+      engine_preflight_crossover: { kind: 'expired' }
+    })
+  },
+  {
+    // The same on an engine the user chose: an override is decided before any probe, so there is no stock server to stop.
+    id: ID('overlay-on-fallback-env-override-no-stock-stop'),
+    tag: 'overlay-launch',
+    extraFiles: BUILTIN_ENGINE_FILES,
+    overlay: { tools: [] },
+    rust: (ctx) => ({
+      engine_decide_launch: builtinDecision(ctx.home, 'override'),
+      engine_preflight_crossover: { kind: 'healthy' }
+    })
+  },
+  {
+    // The built overlay shim is not there: the overlay fails open (a notice, an in-app push, a toast) and the launch goes on
+    // on stock CrossOver with no overlay and no wine log.
+    id: ID('overlay-on-shim-missing'),
+    tag: 'overlay-launch',
+    overlay: { tools: [], world: { shim: 'missing' } }
+  },
+  {
+    // A known fix that turns the overlay off, with no stored choice: the policy answers off (source known-fix), nothing is
+    // prepared, and the stock server the probe left up is still stopped.
+    id: ID('overlay-on-known-fix-turns-it-off'),
+    tag: 'none',
+    knownFix: { steamGameOverlay: 'off' },
+    overlay: { override: 'none', tools: [] }
   },
   // ---- the exe is not resolved ----
   {
@@ -900,11 +967,11 @@ async function runCase(
       : {}
     const tierOneSeed = def.knownFix ? seedKnownFix(p, appId, def.knownFix) : {}
     // The user's own `off` keeps the overlay (97.2's) out of every case but the `overlay-on-*` ones.
-    const overlaySeed = seedOverlayOverride(
-      p,
-      appId,
-      def.overlay ? (def.overlay.override ?? 'on') : 'off'
-    )
+    const overlayChoice = def.overlay ? (def.overlay.override ?? 'on') : 'off'
+    const overlaySeed =
+      overlayChoice === 'none'
+        ? {}
+        : seedOverlayOverride(p, appId, overlayChoice)
     const overlayWorld = def.overlay
       ? seedOverlayWorld(p, { clone: 'cached', ...(def.overlay.world ?? {}) })
       : undefined
@@ -921,8 +988,14 @@ async function runCase(
       home: p.home
     }
     const storeSeed: Record<string, unknown> = {
-      ...(def.bridgeVerdict
-        ? seedBridgeVerdictStore(p, appId, def.bridgeVerdict(ctx))
+      // An overlay-on case holds the app's stored metadata entry (an empty bridge record) from the start, as the library owner
+      // would: the Rust never creates one, so a case without it would be a delta of its own (97-10).
+      ...(def.bridgeVerdict || def.overlay
+        ? seedBridgeVerdictStore(
+            p,
+            appId,
+            def.bridgeVerdict ? def.bridgeVerdict(ctx) : {}
+          )
         : {}),
       ...(def.directVerdict
         ? seedDirectLaunchVerdict(p, appId, {

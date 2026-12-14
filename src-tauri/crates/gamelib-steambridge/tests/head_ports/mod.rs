@@ -1045,7 +1045,8 @@ impl DrmSeam for ReplayDrmSeam {
     }
 }
 
-/// The scripted [`OverlaySeam`] (97.2's arm). Every recorded case had the overlay off, so it answers the settings unchanged
+/// The scripted [`OverlaySeam`] (97.2's arm) of the cases that had the overlay off (every case but the `overlay-on-*` ones, which
+/// run the production seam over [`HeadOverlaySteps`] and [`HeadOverlayState`]), so it answers the settings unchanged
 /// and no overlay. The one recorded call the TypeScript's overlay preparation made, the end of the old wineserver of the
 /// bottle (`steambridge_bottle_stop`, only when the run's engine is CrossOver), is held to the arguments the head's
 /// request implies.
@@ -1235,6 +1236,87 @@ impl OverlayStatePort for HeadOverlayState {
     fn publish_overlay_exit_notice(&self, _app_id: String) -> BoxFuture<Result<bool, PushRefused>> {
         Box::pin(async { Err(PushRefused) })
     }
+}
+
+/// Whether the case is one of the overlay-on recordings (97.2-05): the overlay's TCP preparation runs for real, through the
+/// production seam, instead of the seam that answers "no overlay".
+pub fn is_overlay_case(case: &crate::common::Case) -> bool {
+    case.id.contains("--overlay-on-")
+}
+
+/// What the production overlay seam is built over in a head replay: the head's own ports and registry.
+pub struct OverlayRigParts {
+    pub engine: Arc<gamelib_engine::ctx::EngineCtx>,
+    pub settings: Arc<dyn SettingsSource>,
+    pub runners: Arc<RunnerRegistry>,
+    pub notices: Arc<ReplayNoticePorts>,
+    pub known_fix: gamelib_knownfix::ctx::KnownFixCtx,
+}
+
+/// The production overlay seam over a head replay's ports, and the recorder its tool runs are held through.
+pub fn overlay_seam(
+    case: &crate::common::Case,
+    step: &crate::common::Step,
+    home: &crate::common::FakeHome,
+    scripted: &Arc<Scripted>,
+    app_folder: &Path,
+    parts: OverlayRigParts,
+) -> (
+    Arc<dyn OverlaySeam>,
+    Option<Arc<crate::common::overlay_steps::Recorder>>,
+) {
+    if !is_overlay_case(case) {
+        return (Arc::new(ReplayOverlaySeam::new(scripted.clone())), None);
+    }
+    let OverlayRigParts {
+        engine,
+        settings,
+        runners,
+        notices,
+        known_fix,
+    } = parts;
+    let recorder = crate::common::overlay_steps::Recorder::new();
+    // The recorded tool runs of the clone core, each as the `tool` call whose reply the scripted tool port answers.
+    let recorded: Vec<Value> = step.result()["overlayTools"]
+        .as_array()
+        .map(|runs| {
+            runs.iter()
+                .map(|run| json!({ "kind": "tool", "reply": run["reply"] }))
+                .collect()
+        })
+        .unwrap_or_default();
+    let tools = crate::common::overlay_steps::ScriptedTools::new(recorder.clone(), &recorded, home);
+    let at = |rel: &str| home.path().join(rel);
+    let seam = gamelib_steambridge::overlay::seam::ProdOverlaySeam::new(
+        gamelib_steambridge::overlay::seam::ProdOverlaySeamParts {
+            context: gamelib_steambridge::overlay::prepare::OverlayContext {
+                platform: "darwin".to_string(),
+                app_folder: app_folder.to_path_buf(),
+                user_home: home.path().to_path_buf(),
+                shim: at("gamelib-built/overlay_shim.dylib"),
+                input_dylib: at("gamelib-built/overlay_input.dylib"),
+                probe_dylib: at("gamelib-built/overlay_input_probe.dylib"),
+                env: gamelib_steambridge::overlay::prepare::OverlayEnv::default(),
+            },
+            steps: Arc::new(HeadOverlaySteps::new(
+                scripted.clone(),
+                engine,
+                known_fix,
+                settings.clone(),
+                runners.clone(),
+            )),
+            state: Arc::new(HeadOverlayState::new(scripted.clone())),
+            notices,
+            settings,
+            runners,
+            tools,
+            flights: Arc::new(gamelib_steambridge::clone::flights::RunnerFlights::new()),
+            shutdown: Shutdown::new(),
+            clock_ms: Arc::new(|| crate::common::BASE_MS),
+            partial_suffix: None,
+        },
+    );
+    (Arc::new(seam), Some(recorder))
 }
 
 /// CrossOver's wine, as the recorded cases that hold none of it (a launch refused before the engine) were run on.

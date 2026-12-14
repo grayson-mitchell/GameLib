@@ -10,7 +10,16 @@
       ]
     },
     "library": null,
-    "stores": {},
+    "stores": {
+      "steam_metadata": {
+        "206060": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {},
+          "bridge": {}
+        }
+      }
+    },
     "files": {
       "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/cxbottle.conf": "[Bottle]\n",
       "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_206060.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"206060\"\n\t\"installdir\"\t\t\"Launch Fixture Game\"\n\t\"StateFlags\"\t\t\"4\"\n}\n",
@@ -194,10 +203,6 @@
           }
         ],
         "logs": [
-          {
-            "level": "info",
-            "message": "bridgeVerdict: appId 206060 -- no metadata entry exists yet; creating a minimal one to record a bridge verdict (library.ts:884 precedent)"
-          },
           {
             "level": "info",
             "message": "Engine: 206060 uses engine=crossover build=24.0.2 reason=cx-healthy"
@@ -571,8 +576,7 @@
       "spawns": [],
       "files": {
         "created": [
-          "<HOME>/Library/Application Support/GameLib/steam-bridge/overlay/trace/206060-1795953600000.overlay.wine.log",
-          "<HOME>/Library/Application Support/GameLib/store_cache/steam_metadata.json"
+          "<HOME>/Library/Application Support/GameLib/steam-bridge/overlay/trace/206060-1795953600000.overlay.wine.log"
         ],
         "removed": []
       },

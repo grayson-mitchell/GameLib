@@ -94,7 +94,11 @@ fn planted(rig: &head_rig::Rig) -> BTreeSet<String> {
             .into_iter()
             .flatten()
         {
-            if let Some(value) = env["value"].as_str().filter(|v| v.len() >= 4) {
+            // An overlay's own variables carry the app id (`SteamAppId=<id>`), which the doc above allows in a line.
+            if let Some(value) = env["value"]
+                .as_str()
+                .filter(|v| v.len() >= 4 && *v != rig.app_id)
+            {
                 out.insert(value.to_string());
             }
         }

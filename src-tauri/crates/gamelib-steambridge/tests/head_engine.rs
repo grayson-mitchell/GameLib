@@ -389,6 +389,9 @@ fn composed_settings(case: &Case) -> Result<(Value, Value), String> {
             .set_engine_selection_quiet(None, &app_id, selection);
     }
     let (global, crossover) = recorded_settings_inputs(&entries);
+    // An overlay-on recording names CrossOver's wine under the fake HOME, which a recording holds as `<HOME>`.
+    let global = home.expand(&global);
+    let crossover = crossover.map(|wine| home.expand(&wine));
     let source = ReplaySettings::new(ctx, global, crossover);
     let view = bridge_bottle_settings(&source, &RunnerRegistry::new(), &app_id)
         .map_err(|word| format!("composing the settings: {word}"))?;
@@ -409,9 +412,21 @@ fn the_composed_settings_answer_every_recorded_launch_input() {
     let mut compared = 0;
     let mut failures = Vec::new();
     let mut fallback_arm = 0;
+    let mut registered_clone = 0;
     for case in &cases {
         let step = case.steps().remove(0);
-        if recorded(&step.rust(), "steambridge_launch").is_empty() {
+        let entries = step.rust();
+        let Some(launch) = recorded(&entries, "steambridge_launch").first().cloned() else {
+            continue;
+        };
+        // An overlay clone's launch (97.2-05) runs on the runner the overlay registered, which wins over every arm below:
+        // this test composes with no runner entry, and the registry's own settings are held by `golden_overlay_prepare`.
+        let wine = &launch["args"][0]["redistSettings"]["wineVersion"]["bin"];
+        if wine
+            .as_str()
+            .is_some_and(|bin| bin.contains("/steam-bridge/overlay/runners/"))
+        {
+            registered_clone += 1;
             continue;
         }
         match composed_settings(case) {
@@ -436,6 +451,10 @@ fn the_composed_settings_answer_every_recorded_launch_input() {
         fallback_arm >= 2,
         "the fallback-engine arm was held by {fallback_arm} cases"
     );
+    assert!(
+        registered_clone >= 2,
+        "the overlay clone's arm was left to the registry's cases: {registered_clone}"
+    );
     report("launch_head settings", compared, SETTINGS_FLOOR);
 }
 
@@ -454,6 +473,9 @@ fn a_registered_runner_wins_over_the_recorded_arms_and_clearing_it_gives_them_ba
     ctx.registry
         .set_engine_selection_quiet(None, "206060", serde_json::from_value(next).unwrap());
     let (global, crossover) = recorded_settings_inputs(&entries);
+    // An overlay-on recording names CrossOver's wine under the fake HOME, which a recording holds as `<HOME>`.
+    let global = home.expand(&global);
+    let crossover = crossover.map(|wine| home.expand(&wine));
     let source = ReplaySettings::new(ctx, global, crossover);
     let runners = RunnerRegistry::new();
     let before = bridge_bottle_settings(&source, &runners, "206060").unwrap();
