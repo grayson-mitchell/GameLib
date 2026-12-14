@@ -2,6 +2,9 @@
 //! `console_log.txt` for the `GameOverlay: started` line after a launch.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use gamelib_core::shutdown::Shutdown;
 
 use crate::bottled::waiting::{stamped_ms, LocalZone};
 
@@ -116,4 +119,74 @@ pub fn find_overlay_attach(
         first.get_or_insert(found);
     }
     first
+}
+
+/// The name the watch holds on the app-wide shutdown for as long as it is in flight (D-09).
+pub const WATCH_REGISTRANT: &str = "steambridge-overlay-watch";
+
+/// What one watch is asked to do (`watchOverlayAttach`'s options).
+pub struct AttachWatchRequest {
+    /// The appId: one to ten ASCII digits, else the watch reads nothing.
+    pub app_id: String,
+    /// Mac Steam's `console_log.txt` ([`mac_steam_console_log_path`]).
+    pub console_log: PathBuf,
+    /// When the launch started, in Unix milliseconds.
+    pub launch_started_ms: i64,
+    /// The game process to prefer when more than one attach line is in the window.
+    pub game_pid: Option<u64>,
+    /// How long to watch, `None` for [`OVERLAY_ATTACH_TIMEOUT_MS`]; clamped to 1 to 60 s.
+    pub timeout_ms: Option<u64>,
+}
+
+/// What the watch reaches outside itself for: the log's tail and the zone its stamps are written in.
+pub trait AttachWatchPorts: Send + Sync + 'static {
+    /// At most `max` bytes from the end of the file at `path`, as text; empty for a file that cannot be read.
+    fn read_tail(&self, path: &Path, max: u64) -> String;
+    /// The zone the log's stamps are in.
+    fn zone(&self) -> &dyn LocalZone;
+}
+
+/// The production ports: the bottled monitor's own tail reader, and the zone the shell fills.
+pub struct ProdAttachWatchPorts {
+    zone: Arc<dyn LocalZone>,
+}
+
+impl ProdAttachWatchPorts {
+    pub fn new(zone: Arc<dyn LocalZone>) -> ProdAttachWatchPorts {
+        ProdAttachWatchPorts { zone }
+    }
+}
+
+impl AttachWatchPorts for ProdAttachWatchPorts {
+    fn read_tail(&self, path: &Path, max: u64) -> String {
+        crate::bottled::waiting::read_tail(path, max)
+    }
+
+    fn zone(&self) -> &dyn LocalZone {
+        self.zone.as_ref()
+    }
+}
+
+/// How a watch ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AttachOutcome {
+    /// The overlay UI attached to the game.
+    Attached {
+        overlay_pid: u64,
+        game_pid: u64,
+        elapsed_ms: u64,
+    },
+    /// The window passed (or the appId was not one) with no attach.
+    NotAttached,
+    /// The quit began.
+    Aborted,
+}
+
+/// RED stub: answers at once, reads nothing.
+pub async fn watch_overlay_attach(
+    _request: AttachWatchRequest,
+    _ports: Arc<dyn AttachWatchPorts>,
+    _shutdown: Shutdown,
+) -> AttachOutcome {
+    AttachOutcome::NotAttached
 }

@@ -64,7 +64,7 @@ const MODE = steamBridgeGoldenMode()
  * The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The recorded count is the
  * floor.
  */
-const OVERLAY_WATCH_FLOOR = 31
+const OVERLAY_WATCH_FLOOR = 51
 
 const ID = (name: string): string => `${FAMILY}--${name}`
 
@@ -151,6 +151,35 @@ const at = (tail: string, gamePid?: number): FindInput => ({
   launchStartedAt: LAUNCH,
   ...(gamePid === undefined ? {} : { gamePid })
 })
+
+const APP = '620'
+
+const watchOf = (
+  over: Partial<WatchInput> & { tails: string[] }
+): WatchInput => ({
+  appId: APP,
+  launchStartedAt: LAUNCH,
+  rest: '',
+  ...over
+})
+
+const watchCase = (
+  id: string,
+  inputs: WatchInput[],
+  delta?: DeltaKind
+): WatchCase => ({
+  id: ID(id),
+  delta,
+  run: async (c) => {
+    for (const input of inputs) await c.watch(input)
+  }
+})
+
+/** `n` empty reads then `line`. */
+const emptyThen = (n: number, line: string): string[] => [
+  ...Array.from({ length: n }, () => ''),
+  line
+]
 
 const LINE_AFTER = attach(LAUNCH + 2000)
 
@@ -415,8 +444,131 @@ const FIND_CASES: WatchCase[] = [
   }
 ]
 
-// The watch sequences land in 97.2-03 task 2.
-const WATCH_CASES: WatchCase[] = []
+const WATCH_CASES: WatchCase[] = [
+  // ----- watchOverlayAttach -------------------------------------------------------------------------
+  watchCase(
+    'watch-attached-at-read-1-after-0ms',
+    [watchOf({ tails: [LINE_AFTER] })],
+    'raw-line'
+  ),
+  watchCase(
+    'watch-attached-at-read-4-after-3000ms',
+    [watchOf({ tails: emptyThen(3, LINE_AFTER) })],
+    'raw-line'
+  ),
+  watchCase('watch-never-attached-reads-ten-times-in-ten-seconds', [
+    watchOf({ tails: [] }),
+    watchOf({ tails: [NOISE, '', NOISE] })
+  ]),
+  watchCase(
+    'watch-attached-on-the-last-of-ten-reads',
+    [watchOf({ tails: emptyThen(9, LINE_AFTER) })],
+    'raw-line'
+  ),
+  watchCase('watch-attached-at-read-11-is-never-read', [
+    watchOf({ tails: emptyThen(10, LINE_AFTER) })
+  ]),
+  watchCase('watch-drm-timeout-reads-thirty-times', [
+    watchOf({ tails: [], timeoutMs: 30_000 })
+  ]),
+  watchCase(
+    'watch-drm-timeout-attached-at-read-14-after-13000ms',
+    [watchOf({ tails: emptyThen(13, LINE_AFTER), timeoutMs: 30_000 })],
+    'raw-line'
+  ),
+  watchCase('watch-a-timeout-of-0-clamps-to-one-read', [
+    watchOf({ tails: [], timeoutMs: 0 }),
+    watchOf({ tails: [], timeoutMs: 999 }),
+    watchOf({ tails: [], timeoutMs: 1000 })
+  ]),
+  watchCase(
+    'watch-a-timeout-of-0-still-answers-on-its-one-read',
+    [watchOf({ tails: [LINE_AFTER], timeoutMs: 0 })],
+    'raw-line'
+  ),
+  watchCase('watch-a-timeout-of-120000-clamps-to-sixty-reads', [
+    watchOf({ tails: [], timeoutMs: 120_000 }),
+    watchOf({ tails: [], timeoutMs: 60_001 })
+  ]),
+  watchCase('watch-a-timeout-between-seconds-rounds-the-words-up-the-reads', [
+    watchOf({ tails: [], timeoutMs: 2500 }),
+    watchOf({ tails: [], timeoutMs: 1001 }),
+    watchOf({ tails: [], timeoutMs: 1500 }),
+    watchOf({ tails: [], timeoutMs: 3499 })
+  ]),
+  watchCase(
+    'watch-attached-on-the-last-read-of-a-short-timeout',
+    [
+      watchOf({ tails: emptyThen(2, LINE_AFTER), timeoutMs: 3000 }),
+      watchOf({ tails: emptyThen(3, LINE_AFTER), timeoutMs: 3000 })
+    ],
+    'raw-line'
+  ),
+  watchCase(
+    'watch-a-stale-line-is-ignored-until-a-fresh-one-lands',
+    [
+      watchOf({
+        tails: [
+          attach(LAUNCH - 60_000),
+          attach(LAUNCH - 60_000),
+          `${attach(LAUNCH - 60_000)}\n${attach(LAUNCH + 2500, 5, 6)}`
+        ]
+      })
+    ],
+    'raw-line'
+  ),
+  watchCase(
+    'watch-prefers-the-line-of-the-game-pid',
+    [
+      watchOf({
+        gamePid: 222,
+        tails: [[attach(LAUNCH, 1, 111), attach(LAUNCH, 2, 222)].join('\n')]
+      }),
+      watchOf({
+        tails: [[attach(LAUNCH, 1, 111), attach(LAUNCH, 2, 222)].join('\n')]
+      }),
+      watchOf({
+        gamePid: 999,
+        tails: [[attach(LAUNCH, 1, 111), attach(LAUNCH, 2, 222)].join('\n')]
+      })
+    ],
+    'raw-line'
+  ),
+  watchCase(
+    'watch-a-tail-that-keeps-growing-answers-the-first-matching-read',
+    [
+      watchOf({
+        tails: ['', attach(LAUNCH, 1, 11)],
+        rest: [attach(LAUNCH, 1, 11), attach(LAUNCH, 2, 22)].join('\n')
+      })
+    ],
+    'raw-line'
+  ),
+  watchCase('watch-an-abort-during-read-2-ends-it-without-a-line', [
+    watchOf({ tails: [], abortAfterRead: 2 }),
+    watchOf({ tails: [], timeoutMs: 30_000, abortAfterRead: 5 })
+  ]),
+  watchCase('watch-an-abort-during-the-matching-read-is-still-aborted', [
+    watchOf({ tails: emptyThen(1, LINE_AFTER), abortAfterRead: 2 })
+  ]),
+  watchCase('watch-an-abort-during-read-1-ends-it-at-once', [
+    watchOf({ tails: [LINE_AFTER], abortAfterRead: 1 })
+  ]),
+  watchCase('watch-a-bad-app-id-reads-nothing', [
+    watchOf({ appId: '', tails: [LINE_AFTER] }),
+    watchOf({ appId: 'abc', tails: [LINE_AFTER] }),
+    watchOf({ appId: '12345678901', tails: [LINE_AFTER] }),
+    watchOf({ appId: '6 2', tails: [LINE_AFTER] }),
+    watchOf({ appId: '-1', tails: [LINE_AFTER] }),
+    watchOf({ appId: '620\n', tails: [LINE_AFTER] }),
+    watchOf({ appId: '６２', tails: [LINE_AFTER] })
+  ]),
+  watchCase(
+    'watch-an-app-id-of-ten-digits-is-fine',
+    [watchOf({ appId: '1234567890', tails: [LINE_AFTER] })],
+    'raw-line'
+  )
+]
 
 const CASES: WatchCase[] = [...FIND_CASES, ...WATCH_CASES]
 

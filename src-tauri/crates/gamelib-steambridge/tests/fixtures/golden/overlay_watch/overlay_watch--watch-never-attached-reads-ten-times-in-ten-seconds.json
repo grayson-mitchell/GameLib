@@ -1,0 +1,120 @@
+{
+  "family": "overlay_watch",
+  "case": "overlay_watch--watch-never-attached-reads-ten-times-in-ten-seconds",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "watch_overlay_attach",
+      "input": {
+        "appId": "620",
+        "launchStartedAt": 1797238810000,
+        "rest": "",
+        "tails": []
+      },
+      "result": {
+        "outcome": {
+          "attached": false
+        },
+        "readsAtMs": [
+          0,
+          1000,
+          2000,
+          3000,
+          4000,
+          5000,
+          6000,
+          7000,
+          8000,
+          9000
+        ],
+        "maxBytes": [
+          65536,
+          65536,
+          65536,
+          65536,
+          65536,
+          65536,
+          65536,
+          65536,
+          65536,
+          65536
+        ],
+        "logs": [
+          "SteamGame: appId 620 overlay attach: not attached within 10s"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "watch_overlay_attach",
+      "input": {
+        "appId": "620",
+        "launchStartedAt": 1797238810000,
+        "rest": "",
+        "tails": [
+          "[2026-12-14 09:00:10] Steam Runtime: nothing to see here",
+          "",
+          "[2026-12-14 09:00:10] Steam Runtime: nothing to see here"
+        ]
+      },
+      "result": {
+        "outcome": {
+          "attached": false
+        },
+        "readsAtMs": [
+          0,
+          1000,
+          2000,
+          3000,
+          4000,
+          5000,
+          6000,
+          7000,
+          8000,
+          9000
+        ],
+        "maxBytes": [
+          65536,
+          65536,
+          65536,
+          65536,
+          65536,
+          65536,
+          65536,
+          65536,
+          65536,
+          65536
+        ],
+        "logs": [
+          "SteamGame: appId 620 overlay attach: not attached within 10s"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

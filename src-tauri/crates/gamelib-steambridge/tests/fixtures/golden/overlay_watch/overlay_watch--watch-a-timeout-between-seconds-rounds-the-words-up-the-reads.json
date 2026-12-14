@@ -1,0 +1,164 @@
+{
+  "family": "overlay_watch",
+  "case": "overlay_watch--watch-a-timeout-between-seconds-rounds-the-words-up-the-reads",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "watch_overlay_attach",
+      "input": {
+        "appId": "620",
+        "launchStartedAt": 1797238810000,
+        "rest": "",
+        "tails": [],
+        "timeoutMs": 2500
+      },
+      "result": {
+        "outcome": {
+          "attached": false
+        },
+        "readsAtMs": [
+          0,
+          1000,
+          2000
+        ],
+        "maxBytes": [
+          65536,
+          65536,
+          65536
+        ],
+        "logs": [
+          "SteamGame: appId 620 overlay attach: not attached within 3s"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "watch_overlay_attach",
+      "input": {
+        "appId": "620",
+        "launchStartedAt": 1797238810000,
+        "rest": "",
+        "tails": [],
+        "timeoutMs": 1001
+      },
+      "result": {
+        "outcome": {
+          "attached": false
+        },
+        "readsAtMs": [
+          0,
+          1000
+        ],
+        "maxBytes": [
+          65536,
+          65536
+        ],
+        "logs": [
+          "SteamGame: appId 620 overlay attach: not attached within 1s"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "watch_overlay_attach",
+      "input": {
+        "appId": "620",
+        "launchStartedAt": 1797238810000,
+        "rest": "",
+        "tails": [],
+        "timeoutMs": 1500
+      },
+      "result": {
+        "outcome": {
+          "attached": false
+        },
+        "readsAtMs": [
+          0,
+          1000
+        ],
+        "maxBytes": [
+          65536,
+          65536
+        ],
+        "logs": [
+          "SteamGame: appId 620 overlay attach: not attached within 2s"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "watch_overlay_attach",
+      "input": {
+        "appId": "620",
+        "launchStartedAt": 1797238810000,
+        "rest": "",
+        "tails": [],
+        "timeoutMs": 3499
+      },
+      "result": {
+        "outcome": {
+          "attached": false
+        },
+        "readsAtMs": [
+          0,
+          1000,
+          2000,
+          3000
+        ],
+        "maxBytes": [
+          65536,
+          65536,
+          65536,
+          65536
+        ],
+        "logs": [
+          "SteamGame: appId 620 overlay attach: not attached within 3s"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}
