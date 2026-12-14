@@ -74,6 +74,31 @@ pub struct OverlayEnv {
     pub release_experiment: Option<String>,
 }
 
+/// The names of the three process variables the overlay reads, and nothing else (T-88-33).
+pub const OVERLAY_ENV_NAMES: [&str; 3] = [
+    "GAMELIB_OVERLAY_INPUT_FIX",
+    "GAMELIB_OVERLAY_INPUT_PROBE",
+    "GAMELIB_OVERLAY_RELEASE_EXPERIMENT",
+];
+
+impl OverlayEnv {
+    /// The three variables as `lookup` answers them. It is asked for exactly [`OVERLAY_ENV_NAMES`], in that order.
+    pub fn from_lookup(lookup: &dyn Fn(&str) -> Option<String>) -> OverlayEnv {
+        OverlayEnv {
+            input_fix: lookup(OVERLAY_ENV_NAMES[0]),
+            input_probe: lookup(OVERLAY_ENV_NAMES[1]),
+            release_experiment: lookup(OVERLAY_ENV_NAMES[2]),
+        }
+    }
+
+    /// The three variables as the process holds them, read now and once: the caller (97.3's shell) reads them when it builds
+    /// the seam's parts. The TypeScript read the process environment on every launch, so a variable set after the app started
+    /// no longer reaches a launch; these are developer switches set before the app starts, and a recorded note says so.
+    pub fn from_process() -> OverlayEnv {
+        OverlayEnv::from_lookup(&|name| std::env::var(name).ok())
+    }
+}
+
 /// What the overlay's preparation knows about the machine and the install: where the dylibs are, the app folder the
 /// clone lives under, and the three process variables.
 #[derive(Debug, Clone)]
@@ -547,6 +572,40 @@ mod tests {
             );
         }
         assert!(!probe_started_stock_server(None, true));
+    }
+
+    #[test]
+    fn the_environment_is_read_through_exactly_the_three_named_variables() {
+        use std::cell::RefCell;
+        let asked = RefCell::new(Vec::new());
+        let env = OverlayEnv::from_lookup(&|name| {
+            asked.borrow_mut().push(name.to_string());
+            match name {
+                "GAMELIB_OVERLAY_INPUT_FIX" => Some("off".to_string()),
+                "GAMELIB_OVERLAY_RELEASE_EXPERIMENT" => Some("key:release".to_string()),
+                _ => None,
+            }
+        });
+        assert_eq!(
+            asked.into_inner(),
+            [
+                "GAMELIB_OVERLAY_INPUT_FIX",
+                "GAMELIB_OVERLAY_INPUT_PROBE",
+                "GAMELIB_OVERLAY_RELEASE_EXPERIMENT"
+            ]
+        );
+        assert_eq!(
+            env,
+            OverlayEnv {
+                input_fix: Some("off".to_string()),
+                input_probe: None,
+                release_experiment: Some("key:release".to_string()),
+            }
+        );
+        // The process read is the same three names over the process environment.
+        let process = OverlayEnv::from_process();
+        let again = OverlayEnv::from_lookup(&|name| std::env::var(name).ok());
+        assert_eq!(process, again);
     }
 
     #[test]

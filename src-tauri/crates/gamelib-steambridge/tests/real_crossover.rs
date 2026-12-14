@@ -75,6 +75,11 @@ use gamelib_steambridge::overlay::attach_watch::{
     find_overlay_attach, mac_steam_console_log_path, TAIL_BYTES,
 };
 use gamelib_steambridge::overlay::inputs::check_overlay_inputs;
+use gamelib_steambridge::overlay::prepare::{
+    prepare_overlay_launch, OverlayContext, OverlayEnv, OverlayPrepareCtx,
+};
+use gamelib_steambridge::overlay::seam::OverlayDylibs;
+use gamelib_steambridge::overlay::steps::{OverlayStepsParts, ProdOverlaySteps};
 use gamelib_store::host::StoreHost;
 use tokio_util::sync::CancellationToken;
 
@@ -517,6 +522,179 @@ fn overlay_real_inputs_pass_on_the_real_steam_install() {
             e.cause
         )
     });
+}
+
+// ---------------------------------------------------------------------------------------------
+// The overlay preparation arm (97.2-05): the production steps over the operator's own overlay clone
+// ---------------------------------------------------------------------------------------------
+
+/// `prepare_overlay_launch` over what is really on this Mac, through the production steps: the real CrossOver locator, the
+/// real overlay clone (verified, not built), Mac Steam's two real dylibs and the shim `pnpm build-steam-bridge` built. The
+/// answer is the clone as a cache hit and the `CX_ENV` tokens built from real paths.
+///
+/// **Read-only (T-97.2-21).** The tool port is [`ReadOnlyTools`]: only `plutil -extract`, `codesign -d` and `ps` reach the
+/// real runner, every other tool is refused and counted, and the test fails if one was asked for. No path is opened for writing
+/// here, the clone's marker keeps its modification time, the wineserver end goes to a bottle engine that refuses every op (the
+/// preparation makes none), and the probe and the input experiment are never armed (the three process variables are not read).
+/// A missing input is a skip with one path-free line, or a failure under `GAMELIB_REQUIRE_REAL_CROSSOVER=1`.
+#[test]
+fn overlay_real_prepare_reuses_the_real_clone() {
+    let Some(real) = RealPorts::open() else {
+        return;
+    };
+    let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
+        clone_input_missing("HOME");
+        return;
+    };
+    let dylibs = OverlayDylibs::under(&built_shim_dir());
+    let steam_dir = mac_steam_client_dir(&home);
+    for (word, path) in [
+        (
+            "steam-dylibs: steamloader.dylib",
+            steam_dir.join("steamloader.dylib"),
+        ),
+        (
+            "steam-dylibs: gameoverlayrenderer.dylib",
+            steam_dir.join("gameoverlayrenderer.dylib"),
+        ),
+        ("built overlay shim", dylibs.shim.clone()),
+        ("built overlay input", dylibs.input.clone()),
+    ] {
+        if fs::metadata(&path).is_err() {
+            clone_input_missing(word);
+            return;
+        }
+    }
+    let Some(crossover) = real.detect(Policy::Overlay) else {
+        return;
+    };
+    let runners_root = Policy::Overlay
+        .runners_root(&real.app_folder)
+        .expect("the overlay runners root");
+    let runner_dir = format!("{runners_root}/crossover-{}", crossover.crossover_build);
+    let marker = Path::new(&runner_dir).join("gamelib-runner.json");
+    let Ok(marker_before) = fs::metadata(&marker).and_then(|m| m.modified()) else {
+        clone_input_missing("overlay runner clone");
+        return;
+    };
+
+    let tools = Arc::new(ReadOnlyTools {
+        inner: ProdRunTool::new(Arc::clone(&real.ctx)),
+        refused: std::sync::Mutex::new(Vec::new()),
+        allowed: std::sync::atomic::AtomicUsize::new(0),
+    });
+    let recorder = common::overlay_steps::Recorder::new();
+    let catalog = gamelib_i18n::Catalog::load(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../public/locales"),
+        "en",
+    );
+    let settings: Arc<dyn gamelib_steambridge::head::ports::SettingsSource> =
+        Arc::new(common::overlay_steps::FixedSource {
+            global: serde_json::json!({}),
+            crossover: None,
+        });
+    let runners = Arc::new(gamelib_steambridge::head::settings::RunnerRegistry::new());
+    let steps = ProdOverlaySteps::new(OverlayStepsParts {
+        engine: Arc::clone(&real.ctx),
+        known_fix: Arc::new(gamelib_knownfix::ctx::KnownFixCtx::new(
+            Arc::clone(&real.ctx),
+            None,
+            "https://relay.test",
+            "0.0.0",
+        )),
+        settings: settings.clone(),
+        runners: runners.clone(),
+        bottle: gamelib_steambridge::bottle::BottleCtx::new(
+            Arc::new(NoEngineOps),
+            home.clone(),
+            global().clone(),
+        ),
+    });
+    let ctx = OverlayPrepareCtx {
+        context: OverlayContext {
+            platform: "darwin".to_string(),
+            app_folder: real.app_folder.clone(),
+            user_home: home.clone(),
+            shim: dylibs.shim.clone(),
+            input_dylib: dylibs.input.clone(),
+            probe_dylib: dylibs.input_probe.clone(),
+            env: OverlayEnv::default(),
+        },
+        steps: Arc::new(steps),
+        notices: common::overlay_steps::RecordingNotices::new(recorder.clone(), catalog),
+        state: common::overlay_steps::RecordingOverlayState::new(recorder, &[]),
+        runners,
+        settings,
+        tools: tools.clone(),
+        flights: Arc::new(RunnerFlights::new()),
+        shutdown: global().clone(),
+        clock: Arc::new(system_clock_ms),
+        partial_suffix: None,
+    };
+
+    let (ready, tokens) = real
+        .rt
+        .block_on(prepare_overlay_launch(&ctx, "206060", None, None))
+        .unwrap_or_else(|failure| {
+            panic!(
+                "the production preparation did not reuse the real clone: {}",
+                match failure {
+                    gamelib_steambridge::overlay::prepare::PrepareFailure::Step(error) =>
+                        format!("step `{}`: {}", error.step.as_str(), error.cause),
+                    gamelib_steambridge::overlay::prepare::PrepareFailure::Cancelled =>
+                        "cancelled".to_string(),
+                }
+            )
+        });
+    assert_eq!(ready.source, RunnerSource::Cache, "reused, not built");
+    assert_eq!(ready.runner_dir, runner_dir);
+    assert_eq!(ready.crossover_build, crossover.crossover_build);
+
+    let carried = tokens.join(" ");
+    let dyld = tokens
+        .iter()
+        .find(|t| t.starts_with("DYLD_INSERT_LIBRARIES='"))
+        .expect("the tokens carry DYLD_INSERT_LIBRARIES");
+    for part in [
+        dylibs.shim.to_string_lossy().into_owned(),
+        steam_dir
+            .join("steamloader.dylib")
+            .to_string_lossy()
+            .into_owned(),
+        steam_dir
+            .join("gameoverlayrenderer.dylib")
+            .to_string_lossy()
+            .into_owned(),
+    ] {
+        assert!(
+            dyld.contains(&part),
+            "DYLD_INSERT_LIBRARIES names a real dylib: {part}"
+        );
+    }
+    assert!(
+        dyld.find(&*dylibs.shim.to_string_lossy()) < dyld.find("steamloader.dylib"),
+        "the shim is first"
+    );
+    assert!(carried.contains("SteamAppId=206060"));
+
+    // Nothing but read-only tools was asked for, and the clone was not touched.
+    assert!(
+        tools
+            .refused
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_empty(),
+        "a tool other than a read-only one was asked for: {:?}",
+        tools.refused.lock().unwrap_or_else(|e| e.into_inner())
+    );
+    assert!(
+        tools.allowed.load(std::sync::atomic::Ordering::SeqCst) > 0,
+        "the verify ran its read-only tools"
+    );
+    let marker_after = fs::metadata(&marker)
+        .and_then(|m| m.modified())
+        .expect("the marker's modification time");
+    assert_eq!(marker_before, marker_after, "the marker was not touched");
 }
 
 // ---------------------------------------------------------------------------------------------

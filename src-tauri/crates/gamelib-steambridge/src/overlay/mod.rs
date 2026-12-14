@@ -23,7 +23,8 @@
 //! - [`attach_watch`] (97.2-03): the diagnostic that reads Mac Steam's `console_log.txt` for the `GameOverlay: started` line
 //!   after a launch, a bounded, registered, cancellable task;
 //! - [`steps`] (97.2-04): the preparation's two ports, [`steps::OverlaySteps`] (the policy's reads, the CrossOver locator,
-//!   the settings read and the wineserver end) and [`steps::OverlayStatePort`] (the two engine pushes);
+//!   the settings read and the wineserver end) and [`steps::OverlayStatePort`] (the two engine pushes), and (97.2-05) their
+//!   production fills [`steps::ProdOverlaySteps`] and [`steps::ProdOverlayStatePort`];
 //! - [`prepare`] (97.2-04): the TCP preparation, [`prepare::prepare_tcp`], with the input fix and the probe
 //!   ([`input_fix`]) and the setup-failure notice ([`notice::notify_overlay_setup_failed`]);
 //! - [`seam`] (97.2-05): the head's [`OverlaySeam`](crate::head::ports::OverlaySeam), [`seam::ProdOverlaySeam`], which maps

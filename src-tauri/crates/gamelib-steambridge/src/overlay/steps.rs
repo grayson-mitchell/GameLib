@@ -15,15 +15,30 @@
 //!
 //! **Fixed words.** An `Err` of a read is a fixed word: nothing a port answers carries a path or a thrown error's text
 //! (T-28-04).
+//!
+//! **The production fills (97.2-05).** [`ProdOverlaySteps`] answers [`OverlaySteps`] over the engine context (the stored
+//! choice, the CrossOver locator), the known-fix context, the head's settings source and runner registry (the bridge settings
+//! a registration or a clear changes) and the bottle context (the wineserver end, `bottle::stop::end_session_with`).
+//! [`ProdOverlayStatePort`] answers [`OverlayStatePort`] over the engine's two publishes. Built dark (D-13): nothing in
+//! `src-tauri/src` constructs either before the 97.3 cutover.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use gamelib_core::process::BoxFuture;
+use gamelib_engine::ctx::EngineCtx;
+use gamelib_knownfix::ctx::KnownFixCtx;
+use gamelib_knownfix::types::Runner;
 use gamelib_wine::wine_cmd::env::GameSettingsView;
 use serde_json::Value;
 
 use super::notice::OverlayStep;
-use crate::bottle::BottleFacts;
+use crate::bottle::stop::end_session_with;
+use crate::bottle::{BottleCtx, BottleFacts};
+use crate::clone::detect::resolve_crossover_root;
+use crate::drm::setup::DRM_END_SESSION_TIMEOUT_MS;
+use crate::head::ports::SettingsSource;
+use crate::head::settings::{bridge_bottle_settings, RunnerRegistry};
 
 /// The wineserver end of a bottle's session, the policy's inputs, the CrossOver locator and the bridge bottle settings.
 pub trait OverlaySteps: Send + Sync {
@@ -72,4 +87,408 @@ pub trait OverlayStatePort: Send + Sync {
 
     /// The in-app notice of an overlay launch that exited abnormally. `Ok(published)` is whether the engine pushed it.
     fn publish_overlay_exit_notice(&self, app_id: String) -> BoxFuture<Result<bool, PushRefused>>;
+}
+
+/// The runner every overlay push is for: Steam's engine state key.
+const STEAM_RUNNER: &str = "steam";
+
+/// What [`ProdOverlaySteps`] is built from: the contexts the shell already holds.
+pub struct OverlayStepsParts {
+    /// The engine's context: the title's stored config and the CrossOver locator.
+    pub engine: Arc<EngineCtx>,
+    /// The known-fix layers (`readKnownFixes`).
+    pub known_fix: Arc<KnownFixCtx>,
+    /// The global settings and CrossOver's wine, which the bridge bottle settings are composed from.
+    pub settings: Arc<dyn SettingsSource>,
+    /// The head's runner registry: a registered runner wins in the bridge bottle settings.
+    pub runners: Arc<RunnerRegistry>,
+    /// The bottle ops' context (the wineserver end goes through the engine's string ops).
+    pub bottle: BottleCtx,
+}
+
+/// The production [`OverlaySteps`].
+pub struct ProdOverlaySteps {
+    parts: OverlayStepsParts,
+}
+
+impl ProdOverlaySteps {
+    pub fn new(parts: OverlayStepsParts) -> ProdOverlaySteps {
+        ProdOverlaySteps { parts }
+    }
+}
+
+impl OverlaySteps for ProdOverlaySteps {
+    fn stored_override(&self, app_id: &str) -> Result<Option<Value>, &'static str> {
+        // `readStoredOverlayOverride`: the stored entry's member as the file holds it, unvalidated (the policy keeps only the
+        // strings `on` and `off`). A missing or unreadable file is no entry, as `readStoredTitleConfig` answered, never a throw.
+        Ok(
+            gamelib_engine::config::read_stored_game_config(&self.parts.engine, app_id)
+                .and_then(|entry| entry.get("steamOverlayOverride").cloned()),
+        )
+    }
+
+    fn known_fix_overlay_off(&self, app_id: &str) -> Result<bool, &'static str> {
+        Ok(
+            gamelib_knownfix::reader::read_known_fixes(
+                &self.parts.known_fix,
+                app_id,
+                Runner::Steam,
+            )
+            .is_some_and(|fixes| fixes.steam_game_overlay == Some(Value::from("off"))),
+        )
+    }
+
+    fn crossover_bin_dir(&self) -> BoxFuture<Option<String>> {
+        let engine = Arc::clone(&self.parts.engine);
+        Box::pin(async move { resolve_crossover_root(&engine).await })
+    }
+
+    fn bridge_bottle_settings(&self, app_id: &str) -> Result<GameSettingsView, &'static str> {
+        bridge_bottle_settings(&*self.parts.settings, &self.parts.runners, app_id)
+    }
+
+    fn end_session_with(
+        &self,
+        app_id: String,
+        bottle: Option<String>,
+        facts: Option<BottleFacts>,
+        runner_bin_dir: Option<PathBuf>,
+        timeout_ms: u64,
+    ) -> BoxFuture<()> {
+        let ctx = self.parts.bottle.clone();
+        // The bound is the preparation's own (the DRM setup's, 15 s): a caller asking for none gets it, so a wineserver end
+        // never waits without a limit.
+        let timeout_ms = if timeout_ms == 0 {
+            DRM_END_SESSION_TIMEOUT_MS
+        } else {
+            timeout_ms
+        };
+        Box::pin(async move {
+            let Some(facts) = facts else {
+                // The TypeScript's `endPerGameBridgeBottleSessionWith` caught the facts read and went on without a stop.
+                log::warn!(
+                    "SteamGame: appId {app_id} the bottle facts could not be read, no wineserver is ended"
+                );
+                return;
+            };
+            // `wineserver -k` and the reap block: a blocking thread, never the runtime the head runs on.
+            let _ = tokio::task::spawn_blocking(move || {
+                end_session_with(
+                    &ctx,
+                    &app_id,
+                    bottle.as_deref(),
+                    &facts,
+                    runner_bin_dir.as_deref().and_then(|dir| dir.to_str()),
+                    timeout_ms,
+                )
+            })
+            .await;
+        })
+    }
+}
+
+/// The production [`OverlayStatePort`]: the engine's two publishes, runner `steam`, the app id as the app name.
+pub struct ProdOverlayStatePort {
+    engine: Arc<EngineCtx>,
+}
+
+impl ProdOverlayStatePort {
+    pub fn new(engine: Arc<EngineCtx>) -> ProdOverlayStatePort {
+        ProdOverlayStatePort { engine }
+    }
+}
+
+impl OverlayStatePort for ProdOverlayStatePort {
+    fn publish_overlay_notice(
+        &self,
+        app_id: String,
+        step: OverlayStep,
+    ) -> BoxFuture<Result<bool, PushRefused>> {
+        let published = gamelib_engine::state::publish::publish_overlay_notice(
+            &self.engine,
+            STEAM_RUNNER,
+            &app_id,
+            step.as_str(),
+        );
+        Box::pin(async move { Ok(published) })
+    }
+
+    fn publish_overlay_exit_notice(&self, app_id: String) -> BoxFuture<Result<bool, PushRefused>> {
+        let published = gamelib_engine::state::publish::publish_overlay_exit_notice(
+            &self.engine,
+            STEAM_RUNNER,
+            &app_id,
+        );
+        Box::pin(async move { Ok(published) })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+
+    use gamelib_core::clock::SystemClock;
+    use gamelib_core::shutdown::Shutdown;
+    use gamelib_engine::ctx::{EnginePaths, Platform};
+    use gamelib_store::host::StoreHost;
+    use serde_json::json;
+
+    use super::*;
+    use crate::head::prod::ProdSettingsSource;
+    use crate::overlay::policy::{parse_overlay_override, OverlayOverride};
+    use crate::ports::BridgeEngine;
+
+    /// A bottle engine that records every op: a stop that should not run shows up here.
+    struct RecordingEngine(Mutex<Vec<String>>);
+
+    impl BridgeEngine for RecordingEngine {
+        fn op(&self, op: &str, _args: Value) -> Result<Value, String> {
+            self.0
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .push(op.to_string());
+            Err("recorded".to_string())
+        }
+    }
+
+    fn engine_in(root: &std::path::Path) -> Arc<EngineCtx> {
+        Arc::new(EngineCtx::new(
+            Arc::new(StoreHost::new()),
+            Arc::new(SystemClock),
+            Platform::Mac,
+            EnginePaths {
+                tools_path: root.join("tools"),
+                user_data: root.join("app"),
+                app_folder: root.join("app"),
+                user_home: root.join("home"),
+                temp: root.join("tmp"),
+            },
+            Shutdown::new(),
+        ))
+    }
+
+    fn steps_over(
+        engine: &Arc<EngineCtx>,
+        bottle_engine: Arc<RecordingEngine>,
+    ) -> ProdOverlaySteps {
+        let settings_engine = Arc::clone(engine);
+        ProdOverlaySteps::new(OverlayStepsParts {
+            engine: Arc::clone(engine),
+            known_fix: Arc::new(KnownFixCtx::new(
+                Arc::clone(engine),
+                None,
+                "https://relay.test",
+                "0.0.0",
+            )),
+            settings: Arc::new(ProdSettingsSource::new(move || {
+                Some(Arc::clone(&settings_engine))
+            })),
+            runners: Arc::new(RunnerRegistry::new()),
+            bottle: BottleCtx::new(
+                bottle_engine,
+                engine.paths.user_home.clone(),
+                Shutdown::new(),
+            ),
+        })
+    }
+
+    fn no_bottle_ops() -> Arc<RecordingEngine> {
+        Arc::new(RecordingEngine(Mutex::new(Vec::new())))
+    }
+
+    /// Open Question 5 (97.2-05, verified, not assumed): the per-game config `seedOverlayOverride` of the oracle's `headRig.ts`
+    /// writes (`{ "<appId>": { "steamOverlayOverride": <value> } }`, two-space JSON, a trailing newline) reads back through
+    /// `gamelib_engine::config::read_stored_game_config` and the policy's parse as `on`, `off` or `automatic`: a member that
+    /// is not `on` or `off`, a number, an absent member, a config that is not JSON and a missing file all read as
+    /// automatic. (The engine override read beside it, `ProdEnginePorts::stored_override`, reads `engineOverride` and
+    /// `steamEngineOverride` only: `head::prod`'s own test holds that a `steamOverlayOverride` entry answers none.)
+    #[test]
+    fn the_stored_overlay_choice_reads_back_as_the_typescript_wrote_it() {
+        let dir = tempfile::tempdir().expect("a temp dir");
+        let games = dir.path().join("app/GamesConfig");
+        std::fs::create_dir_all(&games).expect("make GamesConfig");
+        let seed = |app: &str, body: &str| {
+            std::fs::write(games.join(format!("{app}.json")), body).expect("seed a config")
+        };
+        let shaped = |app: &str, member: &str| {
+            format!("{{\n  \"{app}\": {{\n    \"steamOverlayOverride\": {member}\n  }}\n}}\n")
+        };
+        seed("1", &shaped("1", "\"on\""));
+        seed("2", &shaped("2", "\"off\""));
+        seed("3", &shaped("3", "\"automatic\""));
+        seed(
+            "4",
+            "{\n  \"4\": {\n    \"enviromentOptions\": []\n  }\n}\n",
+        );
+        seed("5", &shaped("5", "7"));
+        seed("6", "this is not json");
+        let engine = engine_in(dir.path());
+        let steps = steps_over(&engine, no_bottle_ops());
+        let read = |app: &str| {
+            let stored = steps
+                .stored_override(app)
+                .expect("a read never fails")
+                .clone();
+            parse_overlay_override(stored.as_ref())
+        };
+        assert_eq!(read("1"), OverlayOverride::On);
+        assert_eq!(read("2"), OverlayOverride::Off);
+        assert_eq!(read("3"), OverlayOverride::Automatic, "automatic");
+        assert_eq!(read("4"), OverlayOverride::Automatic, "absent");
+        assert_eq!(read("5"), OverlayOverride::Automatic, "a number");
+        assert_eq!(read("6"), OverlayOverride::Automatic, "not JSON");
+        assert_eq!(read("7"), OverlayOverride::Automatic, "no file");
+        // The member as the store holds it: a string passes through unvalidated (the policy keeps only `on` and `off`), and
+        // the engine's game-settings document drops a member that is not text, so a number reads as no member at all. Either
+        // way the policy's answer is the TypeScript's `parseOverlayOverride(7)`: automatic.
+        assert_eq!(
+            steps.stored_override("1").expect("read"),
+            Some(json!("on")),
+            "the stored read passes the text through"
+        );
+        assert_eq!(
+            steps.stored_override("3").expect("read"),
+            Some(json!("automatic")),
+            "an unvalidated word passes through and parses as automatic"
+        );
+        assert_eq!(
+            steps.stored_override("5").expect("read"),
+            None,
+            "a number is not a stored choice"
+        );
+    }
+
+    #[test]
+    fn a_known_fix_turns_the_overlay_off_only_when_it_says_off() {
+        let dir = tempfile::tempdir().expect("a temp dir");
+        let engine = engine_in(dir.path());
+        let fixes = dir.path().join("app/fixes/local");
+        std::fs::create_dir_all(&fixes).expect("make the local fixes");
+        let seed = |app: &str, body: &str| {
+            std::fs::write(fixes.join(format!("{app}-steam.json")), body).expect("seed a fix")
+        };
+        seed("1", r#"{"steamGameOverlay":"off"}"#);
+        // `on` is not a value the fix allow-list admits, so it is dropped: the title has no fix that turns anything off.
+        seed("2", r#"{"steamGameOverlay":"on","launchArgs":["-x"]}"#);
+        seed("3", r#"{"launchArgs":["-x"]}"#);
+        let steps = steps_over(&engine, no_bottle_ops());
+        assert_eq!(steps.known_fix_overlay_off("1"), Ok(true));
+        assert_eq!(steps.known_fix_overlay_off("2"), Ok(false));
+        assert_eq!(steps.known_fix_overlay_off("3"), Ok(false));
+        assert_eq!(steps.known_fix_overlay_off("4"), Ok(false), "no fix at all");
+    }
+
+    #[tokio::test]
+    async fn the_state_port_publishes_for_runner_steam_and_answers_what_the_engine_answers() {
+        let dir = tempfile::tempdir().expect("a temp dir");
+        let engine = engine_in(dir.path());
+        let port = ProdOverlayStatePort::new(Arc::clone(&engine));
+        // Nothing was published for the title: the engine publishes nothing, and says so.
+        assert_eq!(
+            port.publish_overlay_notice("206060".to_string(), OverlayStep::Shim)
+                .await,
+            Ok(false)
+        );
+        assert_eq!(
+            port.publish_overlay_exit_notice("206060".to_string()).await,
+            Ok(false)
+        );
+        // A launch decision records the title's engine state, under runner `steam` and the app id as the name.
+        let recorded = gamelib_engine::dispatch(
+            "engine_state_record_decision",
+            &[json!({
+                "runner": "steam",
+                "appName": "206060",
+                "bottleName": "GameLibSteamBridge-206060",
+                "override": "automatic",
+                "selection": {
+                    "kind": "crossover",
+                    "reason": "cx-healthy",
+                    "crossoverBuild": "24.0.2",
+                    "binDir": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin"
+                },
+                "preflight": {
+                    "kind": "healthy",
+                    "binDir": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin",
+                    "build": "24.0.2",
+                    "trialDaysRemaining": null
+                },
+                "facts": {
+                    "bottle": "GameLibSteamBridge-206060",
+                    "overlayEligible": true,
+                    "overrideEligible": true,
+                    "perGameBottleName": "GameLibSteamBridge-206060",
+                    "prefixKind": "bottle",
+                    "wineToolsEligible": true
+                }
+            })],
+            &engine,
+        )
+        .await;
+        assert!(recorded.is_ok(), "{recorded:?}");
+        assert_eq!(
+            port.publish_overlay_notice("206060".to_string(), OverlayStep::Shim)
+                .await,
+            Ok(true)
+        );
+        assert_eq!(
+            port.publish_overlay_exit_notice("206060".to_string()).await,
+            Ok(true)
+        );
+        // Another title's state is untouched: the app id is the key.
+        assert_eq!(
+            port.publish_overlay_notice("206061".to_string(), OverlayStep::Env)
+                .await,
+            Ok(false)
+        );
+    }
+
+    #[tokio::test]
+    async fn a_wineserver_end_with_no_facts_ends_nothing() {
+        let dir = tempfile::tempdir().expect("a temp dir");
+        let engine = engine_in(dir.path());
+        let ops = no_bottle_ops();
+        let steps = steps_over(&engine, Arc::clone(&ops));
+        steps
+            .end_session_with(
+                "206060".to_string(),
+                Some("GameLibSteamBridge-206060".to_string()),
+                None,
+                None,
+                DRM_END_SESSION_TIMEOUT_MS,
+            )
+            .await;
+        assert!(
+            ops.0.lock().unwrap_or_else(|e| e.into_inner()).is_empty(),
+            "no engine op ran"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_wineserver_end_with_facts_goes_through_the_bottle_ports() {
+        let dir = tempfile::tempdir().expect("a temp dir");
+        let engine = engine_in(dir.path());
+        // The pre-checks want the app's own bottle on disk before they ask the engine for anything.
+        std::fs::create_dir_all(gamelib_steaminstall::bridge_facts::bottle_dir(
+            &engine.paths.user_home,
+            "GameLibSteamBridge-206060",
+        ))
+        .expect("make the bottle");
+        let ops = no_bottle_ops();
+        let steps = steps_over(&engine, Arc::clone(&ops));
+        steps
+            .end_session_with(
+                "206060".to_string(),
+                Some("GameLibSteamBridge-206060".to_string()),
+                Some(BottleFacts::default()),
+                None,
+                DRM_END_SESSION_TIMEOUT_MS,
+            )
+            .await;
+        // The bottle's wineserver end asks the engine's string ops (here, refused): the call reached them, on the one 15 s bound.
+        assert!(
+            !ops.0.lock().unwrap_or_else(|e| e.into_inner()).is_empty(),
+            "the end reached the bottle's engine ops"
+        );
+    }
 }
