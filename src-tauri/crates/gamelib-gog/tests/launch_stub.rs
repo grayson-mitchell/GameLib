@@ -122,6 +122,9 @@ struct World {
     record: PathBuf,
     /// What the stub, run as comet, is told (host env: the case and the file it notes its pid in), when comet is on.
     comet_env: Vec<(String, String)>,
+    /// What the game's settings env carries, which a Windows launch does not apply (the TS skips `setupEnvVars` there): on a
+    /// Windows host the process env carries it instead, and the stub tells comet's run from the game's by its command line.
+    game_env: Vec<(String, String)>,
     comet_spawns: PathBuf,
     game_spawns: PathBuf,
 }
@@ -181,16 +184,33 @@ fn world_with(game: GameCase, comet: bool) -> World {
         .to_string(),
     )
     .unwrap();
+    let mut game_env = vec![
+        (
+            "GAMELIB_GOG_STUB_CASE".to_string(),
+            case.to_string_lossy().into_owned(),
+        ),
+        (
+            "GAMELIB_GOG_STUB_SPAWNS".to_string(),
+            game_spawns.to_string_lossy().into_owned(),
+        ),
+    ];
+    if !comet {
+        // Comet's run would overwrite the one record file.
+        game_env.push((
+            "GAMELIB_GOG_STUB_RECORD".to_string(),
+            record.to_string_lossy().into_owned(),
+        ));
+    }
     let comet_env = if comet {
         vec![
             (
-                "GAMELIB_GOG_STUB_CASE".to_string(),
+                "GAMELIB_GOG_STUB_COMET_CASE".to_string(),
                 held_case(&root, "comet-held")
                     .to_string_lossy()
                     .into_owned(),
             ),
             (
-                "GAMELIB_GOG_STUB_SPAWNS".to_string(),
+                "GAMELIB_GOG_STUB_COMET_SPAWNS".to_string(),
                 comet_spawns.to_string_lossy().into_owned(),
             ),
         ]
@@ -257,6 +277,7 @@ fn world_with(game: GameCase, comet: bool) -> World {
         lines,
         record,
         comet_env,
+        game_env,
         comet_spawns,
         game_spawns,
     };
@@ -352,6 +373,9 @@ impl World {
             }
         }
         env.extend(self.comet_env.iter().cloned());
+        if cfg!(windows) {
+            env.extend(self.game_env.iter().cloned());
+        }
         LaunchRequest {
             app_name: APP.to_string(),
             launch_arguments: None,

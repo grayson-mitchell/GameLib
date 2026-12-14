@@ -1154,7 +1154,17 @@ async fn replay_case(name: &str, golden: &Value) -> Result<(), String> {
         "result",
         driven.result.clone(),
         case["result"].clone(),
-    )?;
+    )
+    .map_err(|e| {
+        // A result that differs on a Windows host: the log the run wrote says what it made of the path.
+        let lines = world.recorder.lines.lock().unwrap().clone();
+        let known = if HOST_WINDOWS {
+            format!(" log {lines:?}")
+        } else {
+            String::new()
+        };
+        format!("{e}{}", world.roots.normalise(&known))
+    })?;
     same(
         name,
         "threw",

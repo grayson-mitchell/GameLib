@@ -256,14 +256,26 @@ async fn at_exit_the_launch_settles_in_the_bound_comet_is_gone_and_the_game_is_n
             env.insert(key.to_string(), value);
         }
     }
+    // A Windows launch applies no game-settings env (the TS skips `setupEnvVars` there), so the game's case and spawn file ride the
+    // process env too, and comet's carry the `COMET` names the stub prefers when it is run as comet.
+    if cfg!(windows) {
+        env.insert(
+            "GAMELIB_GOG_STUB_CASE".to_string(),
+            game_case.to_string_lossy().into_owned(),
+        );
+        env.insert(
+            "GAMELIB_GOG_STUB_SPAWNS".to_string(),
+            game_spawns.to_string_lossy().into_owned(),
+        );
+    }
     env.insert(
-        "GAMELIB_GOG_STUB_CASE".to_string(),
+        "GAMELIB_GOG_STUB_COMET_CASE".to_string(),
         held_case(&root, "comet-held")
             .to_string_lossy()
             .into_owned(),
     );
     env.insert(
-        "GAMELIB_GOG_STUB_SPAWNS".to_string(),
+        "GAMELIB_GOG_STUB_COMET_SPAWNS".to_string(),
         comet_spawns.to_string_lossy().into_owned(),
     );
     let hooks = GogHooks::new(Arc::new(Source {
