@@ -15,10 +15,10 @@ use std::sync::{Arc, Mutex};
 
 use gamelib_core::clock::SystemClock;
 use gamelib_core::shutdown::Shutdown;
-use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform as EnginePlatform};
+use gamelib_engine::ctx::{EngineCtx, EnginePaths};
 use gamelib_engine::testing::RecordingEmitter;
 use gamelib_gog::auth::credentials;
-use gamelib_gog::ctx::{GogCtx, GogPaths, Platform};
+use gamelib_gog::ctx::{GogCtx, GogPaths};
 use gamelib_gog::launch::{
     self, GamelibLaunchSteps, GogHooks, LaunchHosts, LaunchRequest, LaunchSource,
 };
@@ -27,7 +27,7 @@ use gamelib_gog::parse::output::{login, Login};
 use gamelib_gog::runner::{CallRunnerSeam, GogRunner, SeamFuture};
 use gamelib_gog::stores::{cache, store, GogCache, GogStore};
 use gamelib_gog::testing::golden_dir;
-use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
+use gamelib_info::ctx::{InfoCtx, InfoPaths};
 use gamelib_info::http::ReqwestHttp;
 use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_launch::ctx::LaunchCtx;
@@ -112,6 +112,9 @@ fn held_case(dir: &std::path::Path, name: &str) -> PathBuf {
 }
 
 struct World {
+    /// The build word the seeded game carries: `osx` on macOS and Linux (the recorded native-mac path), `windows` on a
+    /// Windows host.
+    build: &'static str,
     home: FakeHome,
     ctx: GogCtx,
     runner: Arc<Recording>,
@@ -128,10 +131,19 @@ fn world(platform_dir: &str) -> World {
     world_with(GameCase::CleanExit, false)
 }
 
-/// A world whose game is `game`; with `comet` on, the stored user and cached credentials comet needs are there and the stub is
+/// A world whose game is `game`, on the host's own context (`common::host_contexts`): a Mac context with an `osx` build on
+/// macOS and Linux, a Windows context with a `windows` build on a Windows host. For a non-Windows context `call_runner`
+/// spawns `./<bin>` with the runner folder as `current_dir`, and CreateProcessW resolves a relative program against the
+/// parent's working directory, not the child's (the D-47 note at `program_to_spawn`), so a Mac context cannot start the stub
+/// on a Windows host. Production always builds the context from the host, so this is the real configuration there too. A
+/// native Windows launch owes no setup (the prefix hook runs only for a game that is not native), so the record needs no
+/// setup field.
+///
+/// With `comet` on, the stored user and cached credentials comet needs are there and the stub is
 /// the comet binary too. The comet case rides the host env (the process's), the game's own the game's settings env, a later
 /// source: so the same stub binary is two different processes.
 fn world_with(game: GameCase, comet: bool) -> World {
+    let (engine_platform, info_platform, gog_platform, build) = common::host_contexts();
     let home = FakeHome::new("gog-launch-");
     let root = home.root().to_path_buf();
     // The user's alternative binaries: what `getGOGdlBin` and `getCometBin` read first.
@@ -191,7 +203,7 @@ fn world_with(game: GameCase, comet: bool) -> World {
         EngineCtx::new(
             Arc::new(StoreHost::new()),
             Arc::new(SystemClock),
-            EnginePlatform::Mac,
+            engine_platform,
             EnginePaths {
                 app_folder: root.clone(),
                 user_data: root.clone(),
@@ -214,7 +226,7 @@ fn world_with(game: GameCase, comet: bool) -> World {
     let info = Arc::new(InfoCtx::new(
         Arc::new(StoreHost::new()),
         Arc::new(SystemClock),
-        InfoPlatform::Mac,
+        info_platform,
         InfoPaths {
             app_folder: root.clone(),
             user_data: root.clone(),
@@ -234,10 +246,11 @@ fn world_with(game: GameCase, comet: bool) -> World {
     let ctx = GogCtx::new(
         launch_ctx,
         GogPaths::derive(&root, &root, &root.join("tools")),
-        Platform::Mac,
+        gog_platform,
     )
     .with_runner(runner.clone());
     let world = World {
+        build,
         home,
         ctx,
         runner,
@@ -258,11 +271,11 @@ impl World {
         self.home.root().join("home/Games").join(TITLE)
     }
 
-    /// An `osx` game in the library and in the installed list, its folder on disk.
+    /// A native game (this host's build word) in the library and in the installed list, its folder on disk.
     fn seed_native_game(&self) {
         std::fs::create_dir_all(self.install_path()).unwrap();
         let record = json!({
-            "platform": "osx",
+            "platform": self.build,
             "executable": "",
             "install_path": self.install_path().to_string_lossy(),
             "install_size": "1 GB",
@@ -376,9 +389,15 @@ impl World {
     }
 }
 
-/// The argv of the `launch--darwin--native` golden, with its two paths made real.
+/// The argv of the native launch golden for this host's build (`launch--darwin--native`, or `launch--win32--native` on a
+/// Windows host), with its two paths made real.
 fn golden_argv(world: &World) -> Vec<String> {
-    let path = golden_dir("launch").join("launch--darwin--native.json");
+    let name = if world.build == "windows" {
+        "launch--win32--native.json"
+    } else {
+        "launch--darwin--native.json"
+    };
+    let path = golden_dir("launch").join(name);
     let case: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     case["runnerCalls"][0]["commandParts"]
         .as_array()
@@ -588,10 +607,7 @@ struct KillOnDrop(u32);
 
 impl Drop for KillOnDrop {
     fn drop(&mut self) {
-        let _ = std::process::Command::new("kill")
-            .args(["-KILL", &self.0.to_string()])
-            .stderr(std::process::Stdio::null())
-            .status();
+        common::kill_pid(self.0);
     }
 }
 
