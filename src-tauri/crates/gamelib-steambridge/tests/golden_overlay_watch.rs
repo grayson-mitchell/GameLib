@@ -82,9 +82,10 @@ fn replay_find(here: &str, step: &Step) -> Result<Vec<String>, String> {
         .as_i64()
         .ok_or("launchStartedAt is not a number")?;
     let game_pid = input.get("gamePid").and_then(Value::as_u64);
-    let found = find_overlay_attach(tail, launch, game_pid, &Utc).map_or(Value::Null, |m| {
-        json!({ "overlayPid": m.overlay_pid, "gamePid": m.game_pid })
-    });
+    let found = find_overlay_attach(tail, launch, game_pid, &Utc).map_or(
+        Value::Null,
+        |m| json!({ "overlayPid": m.overlay_pid, "gamePid": m.game_pid }),
+    );
     Ok(differs(
         here,
         "the match",
@@ -175,7 +176,7 @@ fn a_tampered_recording_fails_the_replay_naming_the_case() {
                 && c.value["steps"][0]["result"].is_object()
         })
         .expect("a recorded match");
-    case.value["steps"][0]["result"]["overlayPid"] = json!(1);
+    case.value["steps"][0]["result"]["overlayPid"] = json!(987_654_321);
     let problems = replay_case(&case).expect_err("a tampered recording must fail the replay");
     assert!(
         problems.iter().all(|m| m.contains(&case.id)),

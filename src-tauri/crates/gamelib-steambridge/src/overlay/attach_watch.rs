@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::bottled::waiting::LocalZone;
+use crate::bottled::waiting::{stamped_ms, LocalZone};
 
 /// How often the watch reads the log (`OVERLAY_ATTACH_POLL_MS`).
 pub const OVERLAY_ATTACH_POLL_MS: u64 = 1000;
@@ -37,12 +37,83 @@ pub fn mac_steam_console_log_path(user_home: &Path) -> PathBuf {
         .join("console_log.txt")
 }
 
-/// RED stub: finds nothing.
+/// The text before the path of an attach line, after the stamp: ` GameOverlay: started '`.
+const LINE_HEAD: &str = " GameOverlay: started '";
+
+/// The binary the path ends in.
+const OVERLAY_BINARY: &str = "/gameoverlayui";
+
+/// The text between the quote that closes the path and the overlay pid: `' (pid `.
+const PID_OPEN: &str = "' (pid ";
+
+/// The text between the overlay pid and the game pid: `) for game process `.
+const GAME_OPEN: &str = ") for game process ";
+
+/// The longest path the TypeScript's pattern allowed, in UTF-16 code units (`[^'\n]{1,1024}`).
+const MAX_PATH_UNITS: usize = 1024;
+
+/// One to ten ASCII digits at the start of `text` (the whole digit run), and what follows. `None` for none, or for a run of
+/// eleven or more: the TypeScript's `[0-9]{1,10}` was followed by a fixed character, so a longer run never matched.
+fn leading_pid(text: &str) -> Option<(u64, &str)> {
+    let digits = text.bytes().take_while(u8::is_ascii_digit).count();
+    if !(1..=10).contains(&digits) {
+        return None;
+    }
+    let (run, after) = text.split_at(digits);
+    run.parse().ok().map(|pid| (pid, after))
+}
+
+/// The two pids of one attach line's text after the stamp (`OVERLAY_ATTACH_RE`, by hand, no pattern engine, A2):
+/// ` GameOverlay: started '<path>/gameoverlayui' (pid <1-10 digits>) for game process <1-10 digits>` and nothing after.
+/// The path is 1-1024 UTF-16 units with no `'`, so the first `'` ends it.
+fn parse_attach_text(text: &str) -> Option<OverlayAttach> {
+    let after_head = text.strip_prefix(LINE_HEAD)?;
+    let quote = after_head.find('\'')?;
+    let (shown, rest) = after_head.split_at(quote);
+    let path = shown.strip_suffix(OVERLAY_BINARY)?;
+    // `[^'\n]` also excludes a newline; a line is split on `\n`, so none can be here.
+    let units = path.encode_utf16().count();
+    if !(1..=MAX_PATH_UNITS).contains(&units) {
+        return None;
+    }
+    let (overlay_pid, rest) = leading_pid(rest.strip_prefix(PID_OPEN)?)?;
+    let (game_pid, rest) = leading_pid(rest.strip_prefix(GAME_OPEN)?)?;
+    rest.is_empty().then_some(OverlayAttach {
+        overlay_pid,
+        game_pid,
+    })
+}
+
+/// The attach line of a console-log tail (`findOverlayAttach`): of the stamped lines at or after `launch_started_ms` minus
+/// [`CUTOFF_SLACK_MS`] (the stamp is read in `zone`; an unstamped line never counts), the one that is a
+/// `GameOverlay: started '<path>/gameoverlayui' (pid N) for game process M` line. With `game_pid` the first such line of
+/// that game process wins, else the first such line (Pitfall 8: Steam may attach for another game of the same launch
+/// window, so the preference is the caller's to pass once its pid is known).
+///
+/// The TypeScript's answer also held the matched console line, which carries `/Users/<name>/...`; this answers the two pids
+/// only (RESEARCH delta 1, T-28-04).
 pub fn find_overlay_attach(
-    _tail: &str,
-    _launch_started_ms: i64,
-    _game_pid: Option<u64>,
-    _zone: &dyn LocalZone,
+    tail: &str,
+    launch_started_ms: i64,
+    game_pid: Option<u64>,
+    zone: &dyn LocalZone,
 ) -> Option<OverlayAttach> {
-    None
+    let cutoff = launch_started_ms - CUTOFF_SLACK_MS;
+    let mut first: Option<OverlayAttach> = None;
+    for raw in tail.split('\n') {
+        let Some((stamped, text)) = stamped_ms(raw, zone) else {
+            continue;
+        };
+        if stamped < cutoff {
+            continue;
+        }
+        let Some(found) = parse_attach_text(text) else {
+            continue;
+        };
+        if game_pid.is_none_or(|wanted| found.game_pid == wanted) {
+            return Some(found);
+        }
+        first.get_or_insert(found);
+    }
+    first
 }
