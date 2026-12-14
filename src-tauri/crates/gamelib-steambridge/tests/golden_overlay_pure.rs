@@ -2,7 +2,13 @@
 //! values, held to the goldens `steamBridgeOverlayPure.oracle.test.ts` recorded from `overlayPolicy.ts`.
 //!
 //! **What a recorded step is.** Pure values, no rig and no files: one step is one call.
-//! - `resolve_overlay_enabled`: `input` is `{ platform, userOverride?, knownFixOff }`, the answer is `{ enabled, source }`.
+//! - `resolve_overlay_enabled`: `input` is `{ platform, userOverride?, knownFixOff }`, the answer is `{ enabled, source }`;
+//! - `parse_overlay_override`: `input` is `{ value? }`, the answer is the word;
+//! - `is_abnormal_overlay_exit`: `input` is `{ firstMatchAt?, stoppedAt, wrapperCode? }` (a `null` code reads as none);
+//! - `build_overlay_paths`: `input` is `{ appFolder, runner }`, the answer is `null` or the roots and each getter's answer;
+//! - `format_overlay_notice_line`, `format_overlay_exit_notice_line`, `overlay_step_error`: the line, or the normalised
+//!   error, for the recorded step, cause and appId;
+//! - `overlay_steps`, `overlay_step_text`: the six step words and their catalogue key and English text, in order.
 //!
 //! Every step of every case must be an op this file knows: an op it does not know fails the replay, so a recorded step
 //! can never be skipped.
@@ -16,17 +22,24 @@
 mod common;
 
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use common::{load_family_in, report, Case, Step};
-use gamelib_steambridge::overlay::policy::resolve_overlay_enabled;
+use gamelib_steambridge::overlay::notice::{
+    format_overlay_exit_notice_line, format_overlay_notice_line, overlay_step_error, OverlayStep,
+    OVERLAY_STEP_TEXT,
+};
+use gamelib_steambridge::overlay::paths::build_overlay_paths;
+use gamelib_steambridge::overlay::policy::{
+    is_abnormal_overlay_exit, parse_overlay_override, resolve_overlay_enabled, OverlayOverride,
+};
 use serde_json::{json, Value};
 
 const FAMILY: &str = "overlay_pure";
 
 /// The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The recorded count of the
 /// family: every case is replayed.
-const OVERLAY_PURE_FLOOR: usize = 1;
+const OVERLAY_PURE_FLOOR: usize = 15;
 
 /// The cases the Rust answers differently from on purpose, each with the answer the Rust gives instead (see
 /// `deltas.json`). None yet.
@@ -52,6 +65,40 @@ fn text<'a>(v: &'a Value, key: &str) -> Result<&'a str, String> {
         .ok_or_else(|| format!("member `{key}` is not text"))
 }
 
+fn text_list(v: &Value, key: &str) -> Result<Vec<String>, String> {
+    v[key]
+        .as_array()
+        .ok_or_else(|| format!("member `{key}` is not a list"))?
+        .iter()
+        .map(|item| {
+            item.as_str()
+                .map(str::to_string)
+                .ok_or_else(|| format!("member `{key}` holds a non-text item"))
+        })
+        .collect()
+}
+
+fn step_word(word: &str) -> Result<OverlayStep, String> {
+    OverlayStep::from_wire(word).ok_or_else(|| format!("`{word}` is not an overlay step"))
+}
+
+fn path_json(path: Option<PathBuf>) -> Value {
+    path.map_or(Value::Null, |p| {
+        Value::String(p.to_string_lossy().into_owned())
+    })
+}
+
+/// A recorded integer member: `None` for an absent or `null` one.
+fn whole(v: &Value, key: &str) -> Result<Option<i64>, String> {
+    match v.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(n) => n
+            .as_i64()
+            .map(Some)
+            .ok_or_else(|| format!("member `{key}` is not a whole number")),
+    }
+}
+
 /// One step's differences from the recording (none when it replays).
 fn replay_step(case: &str, index: usize, step: &Step) -> Vec<String> {
     let here = format!("{case} step {index} ({})", step.op());
@@ -71,6 +118,83 @@ fn replay_step(case: &str, index: usize, step: &Step) -> Vec<String> {
                 "source": decision.source.as_str(),
             });
             Ok(differs(&here, "the decision", &found, result))
+        }
+        "parse_overlay_override" => {
+            let found = match parse_overlay_override(input.get("value")) {
+                OverlayOverride::Automatic => "automatic",
+                OverlayOverride::On => "on",
+                OverlayOverride::Off => "off",
+            };
+            Ok(differs(&here, "the override", &json!(found), result))
+        }
+        "is_abnormal_overlay_exit" => {
+            let first = whole(input, "firstMatchAt")?
+                .map(|n| u64::try_from(n).map_err(|_| "firstMatchAt is negative"))
+                .transpose()?;
+            let stopped =
+                u64::try_from(whole(input, "stoppedAt")?.ok_or("member `stoppedAt` is missing")?)
+                    .map_err(|_| "stoppedAt is negative")?;
+            let code = whole(input, "wrapperCode")?
+                .map(|n| i32::try_from(n).map_err(|_| "wrapperCode does not fit"))
+                .transpose()?;
+            let found = is_abnormal_overlay_exit(first, stopped, code);
+            Ok(differs(&here, "the verdict", &json!(found), result))
+        }
+        "build_overlay_paths" => {
+            let found = match build_overlay_paths(Path::new(text(input, "appFolder")?)) {
+                None => Value::Null,
+                Some(paths) => {
+                    let builds = text_list(input, "runner")?;
+                    let each = |get: &dyn Fn(&str) -> Option<PathBuf>| -> Vec<Value> {
+                        builds.iter().map(|b| path_json(get(b))).collect()
+                    };
+                    json!({
+                        "root": path_json(Some(paths.root.clone())),
+                        "runnersRoot": path_json(Some(paths.runners_root.clone())),
+                        "traceRoot": path_json(Some(paths.trace_root.clone())),
+                        "runnerDirs": each(&|b| paths.runner_dir(b)),
+                        "runnerCxRoots": each(&|b| paths.runner_cx_root(b)),
+                    })
+                }
+            };
+            Ok(differs(&here, "the layout", &found, result))
+        }
+        "format_overlay_notice_line" => {
+            let found = format_overlay_notice_line(
+                text(input, "appId")?,
+                step_word(text(input, "step")?)?,
+                text(input, "cause")?,
+            );
+            Ok(differs(&here, "the notice line", &json!(found), result))
+        }
+        "format_overlay_exit_notice_line" => {
+            let found = format_overlay_exit_notice_line(text(input, "appId")?);
+            Ok(differs(
+                &here,
+                "the exit notice line",
+                &json!(found),
+                result,
+            ))
+        }
+        "overlay_step_error" => {
+            let err = overlay_step_error(step_word(text(input, "step")?)?, text(input, "cause")?);
+            let found = json!({
+                "status": "error",
+                "step": err.step.as_str(),
+                "cause": err.cause,
+            });
+            Ok(differs(&here, "the step error", &found, result))
+        }
+        "overlay_steps" => {
+            let found: Vec<&str> = OverlayStep::ALL.iter().map(|s| s.as_str()).collect();
+            Ok(differs(&here, "the step words", &json!(found), result))
+        }
+        "overlay_step_text" => {
+            let found: Vec<Value> = OVERLAY_STEP_TEXT
+                .iter()
+                .map(|(step, key, en)| json!({ "step": step.as_str(), "key": key, "en": en }))
+                .collect();
+            Ok(differs(&here, "the step text", &json!(found), result))
         }
         other => Err(format!("op `{other}` is not one this replay knows")),
     })();

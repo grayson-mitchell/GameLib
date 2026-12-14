@@ -1,0 +1,128 @@
+{
+  "family": "overlay_pure",
+  "case": "overlay_pure--notice-line-per-step",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "format_overlay_notice_line",
+      "input": {
+        "appId": "219990",
+        "step": "steam-dylibs",
+        "cause": "overlay shim is not a file"
+      },
+      "result": "[bridge-notice] appId=219990 reason=overlay-steam-dylibs cause=overlay-shim-is-not-a-file",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "format_overlay_notice_line",
+      "input": {
+        "appId": "219990",
+        "step": "shim",
+        "cause": "overlay shim is not a file"
+      },
+      "result": "[bridge-notice] appId=219990 reason=overlay-shim cause=overlay-shim-is-not-a-file",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "format_overlay_notice_line",
+      "input": {
+        "appId": "219990",
+        "step": "crossover-detect",
+        "cause": "overlay shim is not a file"
+      },
+      "result": "[bridge-notice] appId=219990 reason=overlay-crossover-detect cause=overlay-shim-is-not-a-file",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "format_overlay_notice_line",
+      "input": {
+        "appId": "219990",
+        "step": "clone",
+        "cause": "overlay shim is not a file"
+      },
+      "result": "[bridge-notice] appId=219990 reason=overlay-clone cause=overlay-shim-is-not-a-file",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "format_overlay_notice_line",
+      "input": {
+        "appId": "219990",
+        "step": "resign",
+        "cause": "overlay shim is not a file"
+      },
+      "result": "[bridge-notice] appId=219990 reason=overlay-resign cause=overlay-shim-is-not-a-file",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "format_overlay_notice_line",
+      "input": {
+        "appId": "219990",
+        "step": "env",
+        "cause": "overlay shim is not a file"
+      },
+      "result": "[bridge-notice] appId=219990 reason=overlay-env cause=overlay-shim-is-not-a-file",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

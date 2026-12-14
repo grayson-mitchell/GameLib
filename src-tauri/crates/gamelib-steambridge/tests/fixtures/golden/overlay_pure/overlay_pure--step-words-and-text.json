@@ -1,0 +1,82 @@
+{
+  "family": "overlay_pure",
+  "case": "overlay_pure--step-words-and-text",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "overlay_steps",
+      "input": {},
+      "result": [
+        "steam-dylibs",
+        "shim",
+        "crossover-detect",
+        "clone",
+        "resign",
+        "env"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "overlay_step_text",
+      "input": {},
+      "result": [
+        {
+          "step": "steam-dylibs",
+          "key": "steam.overlay.step.steamDylibs",
+          "en": "Mac Steam's overlay files were not found."
+        },
+        {
+          "step": "shim",
+          "key": "steam.overlay.step.shim",
+          "en": "GameLib's overlay helper is missing from this build."
+        },
+        {
+          "step": "crossover-detect",
+          "key": "steam.overlay.step.crossoverDetect",
+          "en": "CrossOver could not be found."
+        },
+        {
+          "step": "clone",
+          "key": "steam.overlay.step.clone",
+          "en": "The overlay copy of CrossOver could not be prepared."
+        },
+        {
+          "step": "resign",
+          "key": "steam.overlay.step.resign",
+          "en": "The overlay copy of CrossOver could not be signed."
+        },
+        {
+          "step": "env",
+          "key": "steam.overlay.step.env",
+          "en": "An overlay path contains a character GameLib cannot pass to the game."
+        }
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

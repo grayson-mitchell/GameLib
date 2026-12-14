@@ -9,6 +9,10 @@
 //! appIds, pids and milliseconds only (T-28-04).
 //!
 //! Submodules:
-//! - [`policy`] (97.2-01): whether the overlay is on for a title, and the abnormal-exit predicate.
+//! - [`policy`] (97.2-01): whether the overlay is on for a title, and the abnormal-exit predicate;
+//! - [`paths`] (97.2-01): the on-disk layout under `<appFolder>/steam-bridge/overlay/`;
+//! - [`notice`] (97.2-01): the six setup steps, their fail-open notice lines and the step text.
 
+pub mod notice;
+pub mod paths;
 pub mod policy;

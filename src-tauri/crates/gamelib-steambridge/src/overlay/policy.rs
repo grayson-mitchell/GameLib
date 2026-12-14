@@ -66,3 +66,25 @@ pub fn resolve_overlay_enabled(
         OverlayOverride::Automatic => decide(true, OverlaySource::Default),
     }
 }
+
+/// The window of an abnormal exit, in milliseconds (`OVERLAY_ABNORMAL_EXIT_WINDOW_MS`): a game seen and then gone within it
+/// is abnormal (D-10).
+pub const OVERLAY_ABNORMAL_EXIT_WINDOW_MS: u64 = 30_000;
+
+/// `isAbnormalOverlayExit` (D-10): a game seen and then gone within the window, with a non-zero or unknown wrapper code, is
+/// abnormal. A game never seen is Phase 59's deadline, not this. `wrapper_code` is `None` for the TypeScript's `null` and
+/// `undefined` alike. A stop recorded before the first sighting is a lifetime below the window, as the TypeScript read it.
+pub fn is_abnormal_overlay_exit(
+    first_match_ms: Option<u64>,
+    stopped_ms: u64,
+    wrapper_code: Option<i32>,
+) -> bool {
+    let Some(first) = first_match_ms else {
+        return false;
+    };
+    let lifetime = i128::from(stopped_ms) - i128::from(first);
+    if lifetime > i128::from(OVERLAY_ABNORMAL_EXIT_WINDOW_MS) {
+        return false;
+    }
+    wrapper_code != Some(0)
+}

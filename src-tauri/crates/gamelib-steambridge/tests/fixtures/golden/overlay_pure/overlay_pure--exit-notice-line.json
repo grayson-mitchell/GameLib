@@ -1,0 +1,235 @@
+{
+  "family": "overlay_pure",
+  "case": "overlay_pure--exit-notice-line",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "format_overlay_exit_notice_line",
+      "input": {
+        "appId": "620"
+      },
+      "result": "[bridge-notice] appId=620 reason=overlay-exit-abnormal",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "format_overlay_exit_notice_line",
+      "input": {
+        "appId": "219990"
+      },
+      "result": "[bridge-notice] appId=219990 reason=overlay-exit-abnormal",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "format_overlay_exit_notice_line",
+      "input": {
+        "appId": "0"
+      },
+      "result": "[bridge-notice] appId=0 reason=overlay-exit-abnormal",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "format_overlay_exit_notice_line",
+      "input": {
+        "appId": "1234567890"
+      },
+      "result": "[bridge-notice] appId=1234567890 reason=overlay-exit-abnormal",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "format_overlay_exit_notice_line",
+      "input": {
+        "appId": "12345678901"
+      },
+      "result": "[bridge-notice] appId=invalid reason=overlay-exit-abnormal",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "format_overlay_exit_notice_line",
+      "input": {
+        "appId": "abc"
+      },
+      "result": "[bridge-notice] appId=invalid reason=overlay-exit-abnormal",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "format_overlay_exit_notice_line",
+      "input": {
+        "appId": ""
+      },
+      "result": "[bridge-notice] appId=invalid reason=overlay-exit-abnormal",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "format_overlay_exit_notice_line",
+      "input": {
+        "appId": "12 3"
+      },
+      "result": "[bridge-notice] appId=invalid reason=overlay-exit-abnormal",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "format_overlay_exit_notice_line",
+      "input": {
+        "appId": "-1"
+      },
+      "result": "[bridge-notice] appId=invalid reason=overlay-exit-abnormal",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "format_overlay_exit_notice_line",
+      "input": {
+        "appId": "1.5"
+      },
+      "result": "[bridge-notice] appId=invalid reason=overlay-exit-abnormal",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "format_overlay_exit_notice_line",
+      "input": {
+        "appId": "１２"
+      },
+      "result": "[bridge-notice] appId=invalid reason=overlay-exit-abnormal",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "format_overlay_exit_notice_line",
+      "input": {
+        "appId": "620\n[bridge-notice] appId=1"
+      },
+      "result": "[bridge-notice] appId=invalid reason=overlay-exit-abnormal",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "format_overlay_exit_notice_line",
+      "input": {
+        "appId": " 620"
+      },
+      "result": "[bridge-notice] appId=invalid reason=overlay-exit-abnormal",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

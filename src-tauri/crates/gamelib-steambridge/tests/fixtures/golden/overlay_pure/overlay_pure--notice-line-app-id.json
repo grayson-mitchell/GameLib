@@ -1,0 +1,261 @@
+{
+  "family": "overlay_pure",
+  "case": "overlay_pure--notice-line-app-id",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "format_overlay_notice_line",
+      "input": {
+        "appId": "620",
+        "step": "clone",
+        "cause": "cp failed"
+      },
+      "result": "[bridge-notice] appId=620 reason=overlay-clone cause=cp-failed",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "format_overlay_notice_line",
+      "input": {
+        "appId": "219990",
+        "step": "clone",
+        "cause": "cp failed"
+      },
+      "result": "[bridge-notice] appId=219990 reason=overlay-clone cause=cp-failed",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "format_overlay_notice_line",
+      "input": {
+        "appId": "0",
+        "step": "clone",
+        "cause": "cp failed"
+      },
+      "result": "[bridge-notice] appId=0 reason=overlay-clone cause=cp-failed",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "format_overlay_notice_line",
+      "input": {
+        "appId": "1234567890",
+        "step": "clone",
+        "cause": "cp failed"
+      },
+      "result": "[bridge-notice] appId=1234567890 reason=overlay-clone cause=cp-failed",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "format_overlay_notice_line",
+      "input": {
+        "appId": "12345678901",
+        "step": "clone",
+        "cause": "cp failed"
+      },
+      "result": "[bridge-notice] appId=invalid reason=overlay-clone cause=cp-failed",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "format_overlay_notice_line",
+      "input": {
+        "appId": "abc",
+        "step": "clone",
+        "cause": "cp failed"
+      },
+      "result": "[bridge-notice] appId=invalid reason=overlay-clone cause=cp-failed",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "format_overlay_notice_line",
+      "input": {
+        "appId": "",
+        "step": "clone",
+        "cause": "cp failed"
+      },
+      "result": "[bridge-notice] appId=invalid reason=overlay-clone cause=cp-failed",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "format_overlay_notice_line",
+      "input": {
+        "appId": "12 3",
+        "step": "clone",
+        "cause": "cp failed"
+      },
+      "result": "[bridge-notice] appId=invalid reason=overlay-clone cause=cp-failed",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "format_overlay_notice_line",
+      "input": {
+        "appId": "-1",
+        "step": "clone",
+        "cause": "cp failed"
+      },
+      "result": "[bridge-notice] appId=invalid reason=overlay-clone cause=cp-failed",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "format_overlay_notice_line",
+      "input": {
+        "appId": "1.5",
+        "step": "clone",
+        "cause": "cp failed"
+      },
+      "result": "[bridge-notice] appId=invalid reason=overlay-clone cause=cp-failed",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "format_overlay_notice_line",
+      "input": {
+        "appId": "１２",
+        "step": "clone",
+        "cause": "cp failed"
+      },
+      "result": "[bridge-notice] appId=invalid reason=overlay-clone cause=cp-failed",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "format_overlay_notice_line",
+      "input": {
+        "appId": "620\n[bridge-notice] appId=1",
+        "step": "clone",
+        "cause": "cp failed"
+      },
+      "result": "[bridge-notice] appId=invalid reason=overlay-clone cause=cp-failed",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "format_overlay_notice_line",
+      "input": {
+        "appId": " 620",
+        "step": "clone",
+        "cause": "cp failed"
+      },
+      "result": "[bridge-notice] appId=invalid reason=overlay-clone cause=cp-failed",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}
