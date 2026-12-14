@@ -1,0 +1,73 @@
+{
+  "family": "session_reactions",
+  "case": "session_reactions--drm-the-stop-then-the-settle-relog-once",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "reactions",
+      "input": {
+        "appId": "206060",
+        "arms": {
+          "drm": {
+            "traceFile": "/t/trace"
+          }
+        },
+        "generation": 3,
+        "push": true,
+        "events": [
+          {
+            "at": 0,
+            "frame": {
+              "event": "spawned",
+              "monitored": false
+            }
+          },
+          {
+            "at": 2000,
+            "frame": {
+              "event": "stopped",
+              "reason": "game-gone",
+              "endedOnItsOwn": true
+            }
+          },
+          {
+            "at": 3000,
+            "frame": {
+              "event": "launcher-settled",
+              "wrapperCode": 0
+            }
+          }
+        ],
+        "endAtMs": 9000
+      },
+      "result": {
+        "effects": [
+          {
+            "at": 2000,
+            "kind": "relog",
+            "appId": "206060",
+            "traceFile": "/t/trace"
+          }
+        ],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 9000
+    }
+  ]
+}

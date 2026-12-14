@@ -1,0 +1,72 @@
+{
+  "family": "session_reactions",
+  "case": "session_reactions--without-steam-with-drm-a-launch-failure-pushes-the-direct-notice-only",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "reactions",
+      "input": {
+        "appId": "206060",
+        "arms": {
+          "withoutSteam": true,
+          "drm": {
+            "traceFile": "/t/trace"
+          }
+        },
+        "generation": 3,
+        "push": true,
+        "events": [
+          {
+            "at": 0,
+            "frame": {
+              "event": "spawned",
+              "monitored": true
+            }
+          },
+          {
+            "at": 2000,
+            "frame": {
+              "event": "launch-failed",
+              "failure": "wine-launch-failed"
+            }
+          }
+        ],
+        "endAtMs": 8000
+      },
+      "result": {
+        "effects": [
+          {
+            "at": 2000,
+            "kind": "relog",
+            "appId": "206060",
+            "traceFile": "/t/trace"
+          },
+          {
+            "at": 2000,
+            "kind": "direct-notice",
+            "appId": "206060",
+            "notice": "direct-launch-failed"
+          }
+        ],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 8000
+    }
+  ]
+}

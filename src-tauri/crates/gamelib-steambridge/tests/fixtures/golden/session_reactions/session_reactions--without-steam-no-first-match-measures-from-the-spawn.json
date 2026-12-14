@@ -1,0 +1,65 @@
+{
+  "family": "session_reactions",
+  "case": "session_reactions--without-steam-no-first-match-measures-from-the-spawn",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "reactions",
+      "input": {
+        "appId": "206060",
+        "arms": {
+          "withoutSteam": true
+        },
+        "generation": 3,
+        "push": true,
+        "events": [
+          {
+            "at": 200,
+            "frame": {
+              "event": "spawned",
+              "monitored": true
+            }
+          },
+          {
+            "at": 5000,
+            "frame": {
+              "event": "stopped",
+              "reason": "game-gone",
+              "endedOnItsOwn": true
+            }
+          }
+        ],
+        "endAtMs": 11000
+      },
+      "result": {
+        "effects": [
+          {
+            "at": 5000,
+            "kind": "direct-early-exit",
+            "appId": "206060",
+            "route": "bridge",
+            "elapsedMs": 4800
+          }
+        ],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 11000
+    }
+  ]
+}

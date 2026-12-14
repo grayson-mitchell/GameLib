@@ -147,7 +147,7 @@ const MODE = steamBridgeGoldenMode()
  * The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The recorded count is the
  * floor.
  */
-const SESSION_REACTIONS_FLOOR = 1
+const SESSION_REACTIONS_FLOOR = 46
 
 const ID = (name: string): string => `${FAMILY}--${name}`
 
@@ -255,6 +255,13 @@ const reaction = (
   }
 })
 
+const drmOverlayArms: BridgeSessionArms = {
+  overlay: true,
+  drm: { traceFile: '/t/trace' },
+  launchStartedAt: LAUNCH_STARTED_AT
+}
+const withoutSteamArms: BridgeSessionArms = { withoutSteam: true }
+
 const CASES: ReactionsCase[] = [
   // ----- the tracer: an overlay launch that dies early, the wrapper settling after the stop ---------------------
   reaction('overlay-early-exit-abnormal', overlayArms, [
@@ -262,6 +269,271 @@ const CASES: ReactionsCase[] = [
     firstMatch(1000),
     stopped(6000),
     settled(6200, 1)
+  ]),
+
+  // ----- the overlay arm: the 30 s window ------------------------------------------------------------------------
+  reaction('overlay-a-normal-exit-after-31s-is-not-abnormal', overlayArms, [
+    spawned(0, true),
+    firstMatch(1000),
+    stopped(32_000),
+    settled(32_100, 1)
+  ]),
+  reaction('overlay-an-exit-at-exactly-30s-is-abnormal', overlayArms, [
+    spawned(0, true),
+    firstMatch(1000),
+    stopped(31_000),
+    settled(31_100, 2)
+  ]),
+  reaction('overlay-an-exit-at-30001ms-is-not-abnormal', overlayArms, [
+    spawned(0, true),
+    firstMatch(1000),
+    stopped(31_001),
+    settled(31_100, 2)
+  ]),
+  reaction(
+    'overlay-an-exit-at-exactly-30s-with-wrapper-0-is-normal',
+    overlayArms,
+    [spawned(0, true), firstMatch(1000), stopped(31_000), settled(31_100, 0)]
+  ),
+  reaction('overlay-no-first-match-is-never-abnormal', overlayArms, [
+    spawned(0, true),
+    stopped(5000),
+    settled(5100, 1)
+  ]),
+  reaction(
+    'overlay-no-first-match-and-no-settle-the-grace-decides-it-normal',
+    overlayArms,
+    [spawned(0, true), stopped(5000)]
+  ),
+
+  // ----- the overlay arm: the stop and the wrapper's settle, in either order -------------------------------------
+  reaction('overlay-wrapper-0-settles-before-the-stop', overlayArms, [
+    spawned(0, true),
+    firstMatch(1000),
+    settled(3000, 0),
+    stopped(5000)
+  ]),
+  reaction(
+    'overlay-wrapper-1-settles-before-the-stop-and-the-stop-decides',
+    overlayArms,
+    [spawned(0, true), firstMatch(1000), settled(3000, 1), stopped(5000)]
+  ),
+  reaction(
+    'overlay-wrapper-0-settles-after-the-stop-inside-the-grace',
+    overlayArms,
+    [spawned(0, true), firstMatch(1000), stopped(5000), settled(5500, 0)]
+  ),
+  reaction('overlay-a-settle-at-2999ms-after-the-stop-decides', overlayArms, [
+    spawned(0, true),
+    firstMatch(1000),
+    stopped(5000),
+    settled(7999, 1)
+  ]),
+  reaction(
+    'overlay-a-settle-at-2999ms-with-wrapper-0-is-normal-and-the-grace-never-fires',
+    overlayArms,
+    [spawned(0, true), firstMatch(1000), stopped(5000), settled(7999, 0)]
+  ),
+  reaction(
+    'overlay-a-settle-at-3001ms-is-too-late-the-grace-decided',
+    overlayArms,
+    [spawned(0, true), firstMatch(1000), stopped(5000), settled(8001, 0)]
+  ),
+  reaction('overlay-no-settle-the-grace-decides-at-stop-plus-3s', overlayArms, [
+    spawned(0, true),
+    firstMatch(1000),
+    stopped(5000)
+  ]),
+  reaction('overlay-a-settle-with-no-code-reads-as-abnormal', overlayArms, [
+    spawned(0, true),
+    firstMatch(1000),
+    stopped(5000),
+    settled(5200)
+  ]),
+  reaction('overlay-a-second-stop-arms-no-second-grace', overlayArms, [
+    spawned(0, true),
+    firstMatch(1000),
+    stopped(5000),
+    stopped(5500)
+  ]),
+  reaction('overlay-after-the-decision-everything-does-nothing', overlayArms, [
+    spawned(0, true),
+    firstMatch(1000),
+    stopped(5000),
+    settled(5200, 1),
+    settled(5300, 1),
+    stopped(5400),
+    failed(5500)
+  ]),
+
+  // ----- the overlay arm: the attach watch -----------------------------------------------------------------------
+  reaction(
+    'overlay-the-attach-watch-starts-once-at-the-first-match',
+    overlayArms,
+    [spawned(0, true), firstMatch(1000), firstMatch(1100)]
+  ),
+  reaction(
+    'overlay-an-unmonitored-spawn-starts-the-watch-at-the-spawn',
+    overlayArms,
+    [spawned(0, false), firstMatch(500), settled(4000, 0)]
+  ),
+  reaction('overlay-a-monitored-spawn-waits-for-the-first-match', overlayArms, [
+    spawned(0, true),
+    settled(4000, 0)
+  ]),
+
+  // ----- the overlay arm with the DRM arm ------------------------------------------------------------------------
+  reaction(
+    'overlay-drm-the-attach-watch-takes-the-drm-timeout',
+    drmOverlayArms,
+    [spawned(0, true), firstMatch(1000), stopped(5000), settled(5100, 1)]
+  ),
+  reaction(
+    'overlay-drm-an-unmonitored-spawn-watches-30s-and-relogs-at-the-settle',
+    drmOverlayArms,
+    [spawned(0, false), settled(4000, 0)]
+  ),
+
+  // ----- a launch failure on the overlay arm ---------------------------------------------------------------------
+  reaction(
+    'overlay-a-launch-failure-after-the-stop-settles-the-wrapper-and-decides',
+    overlayArms,
+    [spawned(0, true), firstMatch(1000), stopped(5000), failed(6000)]
+  ),
+  reaction(
+    'overlay-a-launch-failure-before-the-stop-lets-the-stop-decide',
+    overlayArms,
+    [spawned(0, true), firstMatch(1000), failed(2000), stopped(4000)]
+  ),
+
+  // ----- the in-app push -----------------------------------------------------------------------------------------
+  reaction(
+    'overlay-the-push-answers-false',
+    overlayArms,
+    [spawned(0, true), firstMatch(1000), stopped(5000), settled(5100, 1)],
+    { push: false }
+  ),
+  reaction(
+    'overlay-a-refused-push-still-notifies',
+    overlayArms,
+    [spawned(0, true), firstMatch(1000), stopped(5000), settled(5100, 1)],
+    { push: 'refuse', delta: 'thrown-text' }
+  ),
+
+  // ----- the DRM trace relog -------------------------------------------------------------------------------------
+  reaction('drm-relog-once-from-the-stop', drmArms, [
+    spawned(0, true),
+    stopped(5000),
+    stopped(6000)
+  ]),
+  reaction('drm-relog-from-the-settle-when-no-monitor-runs', drmArms, [
+    spawned(0, false),
+    settled(3000, 0),
+    stopped(5000)
+  ]),
+  reaction('drm-no-relog-from-the-settle-while-a-monitor-runs', drmArms, [
+    spawned(0, true),
+    settled(3000, 0),
+    stopped(5000)
+  ]),
+  reaction('drm-a-settle-with-no-spawn-does-not-relog', drmArms, [
+    settled(3000, 0)
+  ]),
+  reaction('drm-the-stop-then-the-settle-relog-once', drmArms, [
+    spawned(0, false),
+    stopped(2000),
+    settled(3000, 0)
+  ]),
+
+  // ----- a DRM launch failure ------------------------------------------------------------------------------------
+  reaction(
+    'drm-a-launch-failure-relogs-and-notifies-the-bottle-stage-once',
+    drmArms,
+    [
+      spawned(0, true),
+      failed(2000),
+      failed(2500, 'wine-spawn-failed'),
+      stopped(3000)
+    ]
+  ),
+  reaction('drm-a-spawn-failure-names-its-word', drmArms, [
+    failed(1000, 'wine-spawn-failed')
+  ]),
+
+  // ----- the without-Steam arm -----------------------------------------------------------------------------------
+  reaction(
+    'without-steam-an-exit-at-14999ms-after-the-first-match-is-early',
+    withoutSteamArms,
+    [spawned(0, true), firstMatch(1000), stopped(15_999)]
+  ),
+  reaction('without-steam-an-exit-at-15000ms-is-not-early', withoutSteamArms, [
+    spawned(0, true),
+    firstMatch(1000),
+    stopped(16_000)
+  ]),
+  reaction(
+    'without-steam-a-stop-not-on-its-own-reports-nothing',
+    withoutSteamArms,
+    [spawned(0, true), firstMatch(1000), stopped(3000, false)]
+  ),
+  reaction(
+    'without-steam-no-first-match-measures-from-the-spawn',
+    withoutSteamArms,
+    [spawned(200, true), stopped(5000)]
+  ),
+  reaction(
+    'without-steam-the-first-match-not-the-spawn-starts-the-window',
+    withoutSteamArms,
+    [spawned(0, true), firstMatch(14_000), stopped(20_000)]
+  ),
+  reaction(
+    'without-steam-no-spawn-and-no-match-reports-nothing',
+    withoutSteamArms,
+    [stopped(5000)]
+  ),
+  reaction('without-steam-an-early-exit-is-reported-once', withoutSteamArms, [
+    spawned(0, true),
+    firstMatch(1000),
+    stopped(3000),
+    stopped(4000)
+  ]),
+  reaction(
+    'without-steam-a-stop-not-on-its-own-does-not-decide',
+    withoutSteamArms,
+    [spawned(0, true), firstMatch(1000), stopped(3000, false), stopped(4000)]
+  ),
+  reaction(
+    'without-steam-a-late-first-stop-decides-for-good',
+    withoutSteamArms,
+    [spawned(0, true), firstMatch(1000), stopped(30_000), stopped(31_000)]
+  ),
+  reaction(
+    'without-steam-a-launch-failure-pushes-direct-launch-failed-once',
+    withoutSteamArms,
+    [failed(2000), failed(2500, 'wine-spawn-failed')]
+  ),
+  reaction(
+    'without-steam-with-drm-a-launch-failure-pushes-the-direct-notice-only',
+    { withoutSteam: true, drm: { traceFile: '/t/trace' } },
+    [spawned(0, true), failed(2000)]
+  ),
+
+  // ----- no arm --------------------------------------------------------------------------------------------------
+  reaction('no-arms-no-reaction', {}, [
+    spawned(0, false),
+    firstMatch(500),
+    settled(1000, 1),
+    stopped(2000),
+    failed(3000)
+  ]),
+
+  // ----- a superseded or foreign session -------------------------------------------------------------------------
+  reaction('a-strangers-events-reach-no-reaction', overlayArms, [
+    { ...firstMatch(1000), generation: 2 },
+    { ...stopped(2000), generation: 4 },
+    { ...firstMatch(2500), appId: '730' },
+    { ...settled(2600, 1), generation: 1 },
+    firstMatch(3000)
   ])
 ]
 

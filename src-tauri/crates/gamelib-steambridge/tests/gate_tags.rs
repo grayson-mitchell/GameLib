@@ -105,7 +105,7 @@ const FAMILIES: [&str; 44] = [
 /// Steam overlay on, from the head's overlay seam to the launch op's input (the TCP clone, the fallback engine, the shim that is
 /// missing, the DRM clone).
 ///
-/// `overlay-exit-notice` (1) is the 97.3 live gate's abnormal-exit item (97.2-07, D-05): a bridged title launched with the
+/// `overlay-exit-notice` (27) is the 97.3 live gate's abnormal-exit item (97.2-07, D-05): a bridged title launched with the
 /// Steam overlay on whose game exits inside 30 seconds, from the session event to the in-app notice and the OS notification
 /// (the stop and the wrapper's settle in either order, the 3 second grace, a refused push).
 ///
@@ -130,7 +130,7 @@ const TAG_FLOOR: [(&str, usize); 20] = [
     ("bridge-known-fix", 4),
     ("drm-mode-launch", 1),
     ("overlay-launch", 61),
-    ("overlay-exit-notice", 1),
+    ("overlay-exit-notice", 27),
 ];
 
 /// One problem per floored tag the census holds too few cases of. A tag the census does not list counts as

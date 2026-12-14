@@ -1,0 +1,57 @@
+{
+  "family": "session_reactions",
+  "case": "session_reactions--overlay-a-monitored-spawn-waits-for-the-first-match",
+  "tag": "overlay-exit-notice",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "reactions",
+      "input": {
+        "appId": "206060",
+        "arms": {
+          "overlay": true,
+          "launchStartedAt": 1795953600000
+        },
+        "generation": 3,
+        "push": true,
+        "events": [
+          {
+            "at": 0,
+            "frame": {
+              "event": "spawned",
+              "monitored": true
+            }
+          },
+          {
+            "at": 4000,
+            "frame": {
+              "event": "launcher-settled",
+              "wrapperCode": 0
+            }
+          }
+        ],
+        "endAtMs": 10000
+      },
+      "result": {
+        "effects": [],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 10000
+    }
+  ]
+}

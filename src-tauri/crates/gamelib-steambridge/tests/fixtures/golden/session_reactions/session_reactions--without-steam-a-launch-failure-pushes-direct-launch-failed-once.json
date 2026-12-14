@@ -1,0 +1,63 @@
+{
+  "family": "session_reactions",
+  "case": "session_reactions--without-steam-a-launch-failure-pushes-direct-launch-failed-once",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "reactions",
+      "input": {
+        "appId": "206060",
+        "arms": {
+          "withoutSteam": true
+        },
+        "generation": 3,
+        "push": true,
+        "events": [
+          {
+            "at": 2000,
+            "frame": {
+              "event": "launch-failed",
+              "failure": "wine-launch-failed"
+            }
+          },
+          {
+            "at": 2500,
+            "frame": {
+              "event": "launch-failed",
+              "failure": "wine-spawn-failed"
+            }
+          }
+        ],
+        "endAtMs": 8500
+      },
+      "result": {
+        "effects": [
+          {
+            "at": 2000,
+            "kind": "direct-notice",
+            "appId": "206060",
+            "notice": "direct-launch-failed"
+          }
+        ],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 8500
+    }
+  ]
+}

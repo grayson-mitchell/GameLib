@@ -1,0 +1,65 @@
+{
+  "family": "session_reactions",
+  "case": "session_reactions--drm-a-spawn-failure-names-its-word",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "reactions",
+      "input": {
+        "appId": "206060",
+        "arms": {
+          "drm": {
+            "traceFile": "/t/trace"
+          }
+        },
+        "generation": 3,
+        "push": true,
+        "events": [
+          {
+            "at": 1000,
+            "frame": {
+              "event": "launch-failed",
+              "failure": "wine-spawn-failed"
+            }
+          }
+        ],
+        "endAtMs": 7000
+      },
+      "result": {
+        "effects": [
+          {
+            "at": 1000,
+            "kind": "relog",
+            "appId": "206060",
+            "traceFile": "/t/trace"
+          },
+          {
+            "at": 1000,
+            "kind": "drm-notice",
+            "appId": "206060",
+            "step": "bottle-stage",
+            "cause": "wine launch failed: wine-spawn-failed"
+          }
+        ],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 7000
+    }
+  ]
+}
