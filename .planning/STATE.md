@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "97.2"
 current_phase_name: steam-bridge-overlay-and-session-reactions-in-rust
 status: executing
-stopped_at: Completed 97.2-03-PLAN.md
-last_updated: "2026-12-14T05:10:08.678Z"
+stopped_at: Completed 97.2-04-PLAN.md
+last_updated: "2026-12-14T06:16:13.995Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 97.2 execution started
-state_head: 6b5c67372f3fc1dfa23291cae34dcfea4fe1f743
+state_head: fde2c165635062d31f074d6a1bb04d028c561e44
 progress:
   total_phases: 41
   completed_phases: 30
   total_plans: 796
-  completed_plans: 754
+  completed_plans: 755
   percent: 73
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 97.2 (steam-bridge-overlay-and-session-reactions-in-rust) — EXECUTING
-Plan: 4 of 10
+Plan: 5 of 10
 Status: Ready to execute
 Last activity: 2026-12-14 — Phase 97.2 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 73%)
@@ -1005,6 +1005,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 97.2 P01 | 70min | 3 tasks | 25 files |
 | Phase 97.2 P02 | n/a | 3 tasks | 14 files |
 | Phase 97.2 P03 | not captured | 3 tasks | 9 files |
+| Phase 97.2 P04 | not captured | 3 tasks | 12 files |
 
 ## Accumulated Context
 
@@ -2415,6 +2416,9 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 97.2]: 97.2-01: one CX_ENV merge (overlay::tokens::append_cx_env_tokens) serves the overlay and drm::env::build_drm_launch_environment
 - [Phase 97.2]: 97.2-02: prepare_overlay_wine_log answers the path only; the launch op's O_NOFOLLOW open creates the log (D-11); the 0700 step runs through an O_NOFOLLOW descriptor
 - [Phase 97.2]: 97.2-03: pids are u64 (a ten-figure pid exceeds u32); the attach watch races its blocking read and its sleep against the shutdown token and holds steambridge-overlay-watch; the raw console line is dropped (delta raw-line); first-line-wins stays until the 97.3 gate compares the monitor pid with Steam's game process pid (q3)
+- [Phase 97.2]: 97.2-04: prepare_tcp derives the previous runner's directories from its registered wine (the layout is_valid_drm_runner holds), so TcpPrepareInput carries a RunnerEntry, not a second copy of the runner's paths
+- [Phase 97.2]: 97.2-04: OverlayStatePort answers Result<bool, PushRefused> so a refused in-app push (logged, pushed=false) is told from a push the engine answered false for; 97.2-05's production fill wraps the engine's bool as Ok
+- [Phase 97.2]: 97.2-04: a Cancelled overlay clone answers no overlay and says nothing (no notice, push, wineserver end or registration); the overlay_prepare recorder pins the stock CrossOver wine to the fake HOME so no golden depends on the recording machine's /Applications
 
 ### Pending Todos
 
@@ -2875,8 +2879,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-14T05:09:48.572Z
-Stopped at: Completed 97.2-03-PLAN.md
+Last session: 2026-12-14T06:15:54.096Z
+Stopped at: Completed 97.2-04-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
