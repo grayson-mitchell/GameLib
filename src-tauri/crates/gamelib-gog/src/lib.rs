@@ -7,8 +7,9 @@
 //! [`dispatch`], which answers `unknown op: <op>` for a name in no slice.
 //!
 //! The op tables are the union of the slices in [`SLICES`] (one per op module, see the module list below), so a
-//! plan that adds an op edits only its own module. In 92 every op is CLI-only (D-20): each slice's `ops` stays empty
-//! until 92.1 gives an op an app channel and moves it from `cli_only_ops` to `ops`.
+//! plan that adds an op edits only its own module. An op with an app channel is in its slice's `ops`; one reachable only
+//! from the CLI and tests is in `cli_only_ops` until its channel lands and it moves across. Read the two tables off
+//! [`ops`] and [`cli_only_ops`] rather than off this comment: a slice's lists move whenever an op gains a channel.
 //!
 //! This crate may depend on `gamelib-launch`, `gamelib-proc`, `gamelib-store`, `gamelib-core`, `gamelib-engine`,
 //! `gamelib-info`, `gamelib-wine`, `gamelib-knownfix`, `gamelib-log` and `gamelib-safety`; none of them ever depends
@@ -89,12 +90,13 @@ fn union(pick: impl Fn(&OpSlice) -> &'static [&'static str]) -> Vec<&'static str
     all
 }
 
-/// Ops that have an app channel (README section 2): the sorted union of every slice's `ops`. Empty in 92 (D-20).
+/// Ops that have an app channel (README section 2): the sorted union of every slice's `ops`. An op joins this list in
+/// the commit that gives it a channel, and leaves [`cli_only_ops`] in the same commit.
 pub fn ops() -> Vec<&'static str> {
     union(|s| s.ops)
 }
 
-/// Ops reachable only from the CLI and tests until their channel lands (92.1 moves them into [`ops`]). Sorted.
+/// Ops reachable only from the CLI and tests until their channel lands, when each moves into [`ops`]. Sorted.
 pub fn cli_only_ops() -> Vec<&'static str> {
     union(|s| s.cli_only_ops)
 }

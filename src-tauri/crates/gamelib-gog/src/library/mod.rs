@@ -1,5 +1,5 @@
-//! The `library` op slice: the library read and refresh ops (owned by 92-18 and 92-19). In 92 every op here was CLI-only (D-20): a name goes in
-//! `cli_only_ops` until 92.1 gives it an app channel and moves it to `ops` (92.1-01 moved twelve of them).
+//! The `library` op slice: the library read and refresh ops (owned by 92-18 and 92-19). A name is in `ops` once it has an
+//! app channel and in `cli_only_ops` until then; it moves across in the commit that gives it the channel.
 //!
 //! To add an op, put its name in `cli_only_ops` (and in `runner_host_ops` when its arguments end in the runner host),
 //! each list sorted and `gog_`-prefixed, and add its `"gog_..." => {` arm to [`route`]. Nothing outside this module
