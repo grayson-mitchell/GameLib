@@ -123,6 +123,7 @@ export const GATE_TAGS = [
   'bridge-known-fix',
   'drm-mode-launch',
   'overlay-launch',
+  'overlay-exit-notice',
   'none'
 ] as const
 export type GateTag = (typeof GATE_TAGS)[number]
