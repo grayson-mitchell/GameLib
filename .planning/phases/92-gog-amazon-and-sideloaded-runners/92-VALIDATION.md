@@ -331,3 +331,9 @@ One row per task of 92-27..92-36 (25). `green`: the plan's SUMMARY ends `## Self
 
 **Floor gate against `b0f6d4c663`:** every `const ..FLOOR..: usize` in `crates/gamelib-gog/tests/*.rs` at that commit is >= in the tree (19 constants, none lowered). The ten `golden/*/MANIFEST.json` files hold `count >= floor` at auth 49, elevation 11, hooks 29, install 72, launch 56, library 93, parsers 105, presence_playtime 65, runner 33, saves 61. `FILES_FLOOR` in `gogFixtureRedaction.test.ts` is >= 725.
 **Strays:** 0 backslash-named entries in `src-tauri/crates/gamelib-gog` (30 at the 92 head before 92-31).
+
+## Pre-push scan (92 gap closure)
+
+Same scratchpad script and rules as `## Pre-push scan (92 end)`, over every added line of every commit in `origin/phase-92-gog-rust..HEAD` after `git fetch origin` (origin at `d3cd1fecfb`, HEAD `91c28327b9`, a fast-forward: `git merge-base --is-ancestor` holds). Real `gog_store` read: yes. Labels and counts only.
+
+pre-push scan (origin/phase-92-gog-rust..HEAD): commits 11 (92: 11, 92.1: 0, other: 0), added lines 1256, hits 0 (home 0, jwt 0, leak-hash 0, literals 0, secrets 0)
