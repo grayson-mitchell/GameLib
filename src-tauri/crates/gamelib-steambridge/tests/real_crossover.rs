@@ -53,6 +53,7 @@ use gamelib_core::clock::SystemClock;
 use gamelib_core::shutdown::global;
 use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform};
 use gamelib_proc::spec::SpecProcRunner;
+use gamelib_steambridge::bottled::waiting::{parse_stamped, read_tail, LocalZone};
 use gamelib_steambridge::clone::build::{
     ensure_runner, runner_input, system_clock_ms, CloneOutcome,
 };
@@ -70,6 +71,9 @@ use gamelib_steambridge::clone::verify::{
 use gamelib_steambridge::clone::{CloneCtx, Policy, LOADER_REL, RUNNER_TIMEOUTS, WINELOADER_REL};
 use gamelib_steambridge::drm::launch::mac_steam_client_dir;
 use gamelib_steambridge::drm::paths::{build_drm_paths, steamclient_layer_component_id};
+use gamelib_steambridge::overlay::attach_watch::{
+    find_overlay_attach, mac_steam_console_log_path, TAIL_BYTES,
+};
 use gamelib_steambridge::overlay::inputs::check_overlay_inputs;
 use gamelib_store::host::StoreHost;
 use tokio_util::sync::CancellationToken;
@@ -513,6 +517,95 @@ fn overlay_real_inputs_pass_on_the_real_steam_install() {
             e.cause
         )
     });
+}
+
+// ---------------------------------------------------------------------------------------------
+// The overlay attach arm (97.2-03): the attach pattern over the operator's own Mac Steam console log
+// ---------------------------------------------------------------------------------------------
+
+/// UTC: the arm reads the stamps with cutoff `0`, so no stamp is excluded and the zone cannot matter.
+struct Utc;
+
+impl LocalZone for Utc {
+    fn offset_secs(&self, _unix_secs: i64) -> i64 {
+        0
+    }
+}
+
+/// The window the Open Question 3 count looks back over: a launch's attach is watched for 10 s (30 s on a DRM clone), so
+/// another game's attach this close before it is one the first-line-wins rule could credit to the wrong launch.
+const OVERLAP_WINDOW_MS: i64 = 60_000;
+
+/// Every `GameOverlay: started` line of Mac Steam's own `console_log.txt` parses with both pids, and the watch's bounded
+/// tail answers the first of them. Read-only: the log is read with `fs::read` and never opened for writing, and only counts
+/// are printed (never a line or a path, T-28-04). A missing log is a skip with one path-free line, or a failure under
+/// `GAMELIB_REQUIRE_REAL_CROSSOVER=1`.
+///
+/// The same pass answers part of RESEARCH Open Question 3 (does the first-line-wins rule credit another game's attach to
+/// a launch?): it counts the attach lines that have an attach line of a different `game process` pid stamped at most 60 s
+/// before them. The count is the cases where the preference by `game_pid` would change the answer; whether the session
+/// monitor's matched pid equals Steam's `game process` pid is not in any GameLib log, so that half is the 97.3 live gate's.
+#[test]
+fn overlay_real_attach_pattern_matches_the_operators_console_log() {
+    let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
+        clone_input_missing("HOME");
+        return;
+    };
+    let log_path = mac_steam_console_log_path(&home);
+    let Ok(bytes) = fs::read(&log_path) else {
+        clone_input_missing("Mac Steam console log");
+        return;
+    };
+    let text = String::from_utf8_lossy(&bytes);
+    let mut lines = 0usize;
+    let mut matched = 0usize;
+    let mut unmatched = 0usize;
+    // `(stamp ms read as UTC, game pid)` of each attach line, in file order.
+    let mut attaches: Vec<(i64, u64)> = Vec::new();
+    for line in text.lines().filter(|l| l.contains("GameOverlay: started")) {
+        lines += 1;
+        match find_overlay_attach(line, 0, None, &Utc) {
+            Some(found) if found.overlay_pid != 0 && found.game_pid != 0 => {
+                matched += 1;
+                if let Some((ms, _)) = parse_stamped(line, 0) {
+                    attaches.push((ms, found.game_pid));
+                }
+            }
+            _ => unmatched += 1,
+        }
+    }
+    let mut overlapping = 0usize;
+    for (i, (ms, pid)) in attaches.iter().enumerate() {
+        if attaches[..i]
+            .iter()
+            .any(|(earlier, other)| ms - earlier <= OVERLAP_WINDOW_MS && other != pid)
+        {
+            overlapping += 1;
+        }
+    }
+    common::print_line(&format!(
+        "overlay attach real arm: {lines} GameOverlay-started lines, {matched} matched with both pids, {unmatched} not; \
+         {overlapping} of {matched} have an attach of a different game process at most 60 s before"
+    ));
+    assert_eq!(
+        unmatched, 0,
+        "{unmatched} of {lines} real GameOverlay-started lines did not parse with both pids"
+    );
+
+    // The bounded tail the watch reads answers the first attach line it holds (the tail's first line may be cut).
+    let tail = read_tail(&log_path, TAIL_BYTES);
+    let first_in_tail = tail
+        .split('\n')
+        .find_map(|line| find_overlay_attach(line, 0, None, &Utc));
+    assert_eq!(
+        find_overlay_attach(&tail, 0, None, &Utc),
+        first_in_tail,
+        "the tail's answer is its first attach line"
+    );
+    common::print_line(&format!(
+        "overlay attach real arm: the {TAIL_BYTES}-byte tail holds an attach line: {}",
+        first_in_tail.is_some()
+    ));
 }
 
 // ---------------------------------------------------------------------------------------------
