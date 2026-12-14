@@ -1,0 +1,52 @@
+{
+  "family": "overlay_files",
+  "case": "overlay_files--inputs-a-missing-shim-is-named",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "check_overlay_inputs",
+      "input": {
+        "seed": {
+          "loader": "file",
+          "renderer": "file",
+          "shim": "missing"
+        }
+      },
+      "result": {
+        "status": "error",
+        "step": "shim",
+        "cause": "overlay shim missing"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [
+          "<HOME>/overlay-files/s0/steam-dir/gameoverlayrenderer.dylib",
+          "<HOME>/overlay-files/s0/steam-dir/steamloader.dylib"
+        ],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "steam-dir/gameoverlayrenderer.dylib",
+          "size": 26
+        },
+        {
+          "path": "steam-dir/steamloader.dylib",
+          "size": 18
+        }
+      ]
+    }
+  ]
+}

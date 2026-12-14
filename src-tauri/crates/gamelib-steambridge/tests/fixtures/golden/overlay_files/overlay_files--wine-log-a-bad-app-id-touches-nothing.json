@@ -1,0 +1,699 @@
+{
+  "family": "overlay_files",
+  "case": "overlay_files--wine-log-a-bad-app-id-touches-nothing",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "prepare_overlay_wine_log",
+      "input": {
+        "seed": {
+          "root": "dir-0755",
+          "existing": [
+            {
+              "name": "1-1699999999000.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999001.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999002.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999003.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999004.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999005.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999006.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999007.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999008.overlay.wine.log",
+              "kind": "file"
+            }
+          ]
+        },
+        "appId": "",
+        "now": 1700000000000
+      },
+      "result": {
+        "path": null,
+        "rootMode": "755"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [
+          "<HOME>/overlay-files/s0/app/steam-bridge/overlay/trace/1-1699999999000.overlay.wine.log",
+          "<HOME>/overlay-files/s0/app/steam-bridge/overlay/trace/1-1699999999001.overlay.wine.log",
+          "<HOME>/overlay-files/s0/app/steam-bridge/overlay/trace/1-1699999999002.overlay.wine.log",
+          "<HOME>/overlay-files/s0/app/steam-bridge/overlay/trace/1-1699999999003.overlay.wine.log",
+          "<HOME>/overlay-files/s0/app/steam-bridge/overlay/trace/1-1699999999004.overlay.wine.log",
+          "<HOME>/overlay-files/s0/app/steam-bridge/overlay/trace/1-1699999999005.overlay.wine.log",
+          "<HOME>/overlay-files/s0/app/steam-bridge/overlay/trace/1-1699999999006.overlay.wine.log",
+          "<HOME>/overlay-files/s0/app/steam-bridge/overlay/trace/1-1699999999007.overlay.wine.log",
+          "<HOME>/overlay-files/s0/app/steam-bridge/overlay/trace/1-1699999999008.overlay.wine.log"
+        ],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999000.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999001.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999002.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999003.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999004.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999005.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999006.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999007.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999008.overlay.wine.log",
+          "size": 33
+        }
+      ]
+    },
+    {
+      "op": "prepare_overlay_wine_log",
+      "input": {
+        "seed": {
+          "root": "dir-0755",
+          "existing": [
+            {
+              "name": "1-1699999999000.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999001.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999002.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999003.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999004.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999005.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999006.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999007.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999008.overlay.wine.log",
+              "kind": "file"
+            }
+          ]
+        },
+        "appId": "abc",
+        "now": 1700000000000
+      },
+      "result": {
+        "path": null,
+        "rootMode": "755"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [
+          "<HOME>/overlay-files/s1/app/steam-bridge/overlay/trace/1-1699999999000.overlay.wine.log",
+          "<HOME>/overlay-files/s1/app/steam-bridge/overlay/trace/1-1699999999001.overlay.wine.log",
+          "<HOME>/overlay-files/s1/app/steam-bridge/overlay/trace/1-1699999999002.overlay.wine.log",
+          "<HOME>/overlay-files/s1/app/steam-bridge/overlay/trace/1-1699999999003.overlay.wine.log",
+          "<HOME>/overlay-files/s1/app/steam-bridge/overlay/trace/1-1699999999004.overlay.wine.log",
+          "<HOME>/overlay-files/s1/app/steam-bridge/overlay/trace/1-1699999999005.overlay.wine.log",
+          "<HOME>/overlay-files/s1/app/steam-bridge/overlay/trace/1-1699999999006.overlay.wine.log",
+          "<HOME>/overlay-files/s1/app/steam-bridge/overlay/trace/1-1699999999007.overlay.wine.log",
+          "<HOME>/overlay-files/s1/app/steam-bridge/overlay/trace/1-1699999999008.overlay.wine.log"
+        ],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999000.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999001.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999002.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999003.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999004.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999005.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999006.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999007.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999008.overlay.wine.log",
+          "size": 33
+        }
+      ]
+    },
+    {
+      "op": "prepare_overlay_wine_log",
+      "input": {
+        "seed": {
+          "root": "dir-0755",
+          "existing": [
+            {
+              "name": "1-1699999999000.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999001.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999002.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999003.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999004.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999005.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999006.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999007.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999008.overlay.wine.log",
+              "kind": "file"
+            }
+          ]
+        },
+        "appId": "12a",
+        "now": 1700000000000
+      },
+      "result": {
+        "path": null,
+        "rootMode": "755"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [
+          "<HOME>/overlay-files/s2/app/steam-bridge/overlay/trace/1-1699999999000.overlay.wine.log",
+          "<HOME>/overlay-files/s2/app/steam-bridge/overlay/trace/1-1699999999001.overlay.wine.log",
+          "<HOME>/overlay-files/s2/app/steam-bridge/overlay/trace/1-1699999999002.overlay.wine.log",
+          "<HOME>/overlay-files/s2/app/steam-bridge/overlay/trace/1-1699999999003.overlay.wine.log",
+          "<HOME>/overlay-files/s2/app/steam-bridge/overlay/trace/1-1699999999004.overlay.wine.log",
+          "<HOME>/overlay-files/s2/app/steam-bridge/overlay/trace/1-1699999999005.overlay.wine.log",
+          "<HOME>/overlay-files/s2/app/steam-bridge/overlay/trace/1-1699999999006.overlay.wine.log",
+          "<HOME>/overlay-files/s2/app/steam-bridge/overlay/trace/1-1699999999007.overlay.wine.log",
+          "<HOME>/overlay-files/s2/app/steam-bridge/overlay/trace/1-1699999999008.overlay.wine.log"
+        ],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999000.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999001.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999002.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999003.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999004.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999005.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999006.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999007.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999008.overlay.wine.log",
+          "size": 33
+        }
+      ]
+    },
+    {
+      "op": "prepare_overlay_wine_log",
+      "input": {
+        "seed": {
+          "root": "dir-0755",
+          "existing": [
+            {
+              "name": "1-1699999999000.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999001.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999002.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999003.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999004.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999005.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999006.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999007.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999008.overlay.wine.log",
+              "kind": "file"
+            }
+          ]
+        },
+        "appId": "../1",
+        "now": 1700000000000
+      },
+      "result": {
+        "path": null,
+        "rootMode": "755"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [
+          "<HOME>/overlay-files/s3/app/steam-bridge/overlay/trace/1-1699999999000.overlay.wine.log",
+          "<HOME>/overlay-files/s3/app/steam-bridge/overlay/trace/1-1699999999001.overlay.wine.log",
+          "<HOME>/overlay-files/s3/app/steam-bridge/overlay/trace/1-1699999999002.overlay.wine.log",
+          "<HOME>/overlay-files/s3/app/steam-bridge/overlay/trace/1-1699999999003.overlay.wine.log",
+          "<HOME>/overlay-files/s3/app/steam-bridge/overlay/trace/1-1699999999004.overlay.wine.log",
+          "<HOME>/overlay-files/s3/app/steam-bridge/overlay/trace/1-1699999999005.overlay.wine.log",
+          "<HOME>/overlay-files/s3/app/steam-bridge/overlay/trace/1-1699999999006.overlay.wine.log",
+          "<HOME>/overlay-files/s3/app/steam-bridge/overlay/trace/1-1699999999007.overlay.wine.log",
+          "<HOME>/overlay-files/s3/app/steam-bridge/overlay/trace/1-1699999999008.overlay.wine.log"
+        ],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999000.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999001.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999002.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999003.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999004.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999005.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999006.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999007.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999008.overlay.wine.log",
+          "size": 33
+        }
+      ]
+    },
+    {
+      "op": "prepare_overlay_wine_log",
+      "input": {
+        "seed": {
+          "root": "dir-0755",
+          "existing": [
+            {
+              "name": "1-1699999999000.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999001.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999002.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999003.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999004.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999005.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999006.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999007.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999008.overlay.wine.log",
+              "kind": "file"
+            }
+          ]
+        },
+        "appId": "12345678901",
+        "now": 1700000000000
+      },
+      "result": {
+        "path": null,
+        "rootMode": "755"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [
+          "<HOME>/overlay-files/s4/app/steam-bridge/overlay/trace/1-1699999999000.overlay.wine.log",
+          "<HOME>/overlay-files/s4/app/steam-bridge/overlay/trace/1-1699999999001.overlay.wine.log",
+          "<HOME>/overlay-files/s4/app/steam-bridge/overlay/trace/1-1699999999002.overlay.wine.log",
+          "<HOME>/overlay-files/s4/app/steam-bridge/overlay/trace/1-1699999999003.overlay.wine.log",
+          "<HOME>/overlay-files/s4/app/steam-bridge/overlay/trace/1-1699999999004.overlay.wine.log",
+          "<HOME>/overlay-files/s4/app/steam-bridge/overlay/trace/1-1699999999005.overlay.wine.log",
+          "<HOME>/overlay-files/s4/app/steam-bridge/overlay/trace/1-1699999999006.overlay.wine.log",
+          "<HOME>/overlay-files/s4/app/steam-bridge/overlay/trace/1-1699999999007.overlay.wine.log",
+          "<HOME>/overlay-files/s4/app/steam-bridge/overlay/trace/1-1699999999008.overlay.wine.log"
+        ],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999000.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999001.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999002.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999003.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999004.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999005.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999006.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999007.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999008.overlay.wine.log",
+          "size": 33
+        }
+      ]
+    },
+    {
+      "op": "prepare_overlay_wine_log",
+      "input": {
+        "seed": {
+          "root": "dir-0755",
+          "existing": [
+            {
+              "name": "1-1699999999000.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999001.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999002.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999003.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999004.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999005.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999006.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999007.overlay.wine.log",
+              "kind": "file"
+            },
+            {
+              "name": "1-1699999999008.overlay.wine.log",
+              "kind": "file"
+            }
+          ]
+        },
+        "appId": "1-2",
+        "now": 1700000000000
+      },
+      "result": {
+        "path": null,
+        "rootMode": "755"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [
+          "<HOME>/overlay-files/s5/app/steam-bridge/overlay/trace/1-1699999999000.overlay.wine.log",
+          "<HOME>/overlay-files/s5/app/steam-bridge/overlay/trace/1-1699999999001.overlay.wine.log",
+          "<HOME>/overlay-files/s5/app/steam-bridge/overlay/trace/1-1699999999002.overlay.wine.log",
+          "<HOME>/overlay-files/s5/app/steam-bridge/overlay/trace/1-1699999999003.overlay.wine.log",
+          "<HOME>/overlay-files/s5/app/steam-bridge/overlay/trace/1-1699999999004.overlay.wine.log",
+          "<HOME>/overlay-files/s5/app/steam-bridge/overlay/trace/1-1699999999005.overlay.wine.log",
+          "<HOME>/overlay-files/s5/app/steam-bridge/overlay/trace/1-1699999999006.overlay.wine.log",
+          "<HOME>/overlay-files/s5/app/steam-bridge/overlay/trace/1-1699999999007.overlay.wine.log",
+          "<HOME>/overlay-files/s5/app/steam-bridge/overlay/trace/1-1699999999008.overlay.wine.log"
+        ],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999000.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999001.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999002.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999003.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999004.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999005.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999006.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999007.overlay.wine.log",
+          "size": 33
+        },
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1699999999008.overlay.wine.log",
+          "size": 33
+        }
+      ]
+    },
+    {
+      "op": "prepare_overlay_wine_log",
+      "input": {
+        "seed": {
+          "root": "missing"
+        },
+        "appId": "../../x",
+        "now": 1700000000000
+      },
+      "result": {
+        "path": null,
+        "rootMode": null
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": []
+    }
+  ]
+}

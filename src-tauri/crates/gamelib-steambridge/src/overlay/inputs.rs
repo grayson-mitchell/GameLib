@@ -53,3 +53,42 @@ pub fn check_overlay_inputs(
         )),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn steam_dylibs_are_followed_through_links_and_the_shim_is_not() {
+        use std::os::unix::fs::symlink;
+        let dir = tempfile::tempdir().expect("a temp dir");
+        let real = dir.path().join("real");
+        fs::create_dir(&real).expect("make a folder");
+        let steam = dir.path().join("steam");
+        fs::create_dir(&steam).expect("make a folder");
+        for name in STEAM_OVERLAY_DYLIBS {
+            fs::write(real.join(name), "x").expect("seed a dylib");
+            symlink(real.join(name), steam.join(name)).expect("link a dylib");
+        }
+        fs::write(real.join("shim.dylib"), "x").expect("seed a shim");
+        let linked = dir.path().join("linked-shim.dylib");
+        symlink(real.join("shim.dylib"), &linked).expect("link the shim");
+        assert_eq!(
+            check_overlay_inputs(&real.join("shim.dylib"), &steam),
+            Ok(())
+        );
+        let refused = check_overlay_inputs(&linked, &steam).expect_err("a linked shim is refused");
+        assert_eq!(refused.step, OverlayStep::Shim);
+        assert_eq!(refused.cause, "overlay shim is not a file");
+    }
+
+    #[test]
+    fn the_first_failing_input_is_the_one_named() {
+        let dir = tempfile::tempdir().expect("a temp dir");
+        let err = check_overlay_inputs(&dir.path().join("none.dylib"), dir.path())
+            .expect_err("nothing is there");
+        assert_eq!(err.step, OverlayStep::SteamDylibs);
+        assert_eq!(err.cause, "steamloader.dylib missing");
+    }
+}

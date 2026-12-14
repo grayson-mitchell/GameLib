@@ -17,7 +17,9 @@
 //! - [`input_fix`] (97.2-01): the dev input probe and the release experiment, armed only by two named variables whose
 //!   values the caller hands in;
 //! - [`inputs`] (97.2-02): the check that Mac Steam's two dylibs and the overlay shim are regular files, with the stat
-//!   (Steam) and lstat (shim) split.
+//!   (Steam) and lstat (shim) split;
+//! - [`wine_log`] (97.2-02): the overlay wine log's trace root (`0700`, a real directory), its keep-eight retention and the
+//!   new log's path. The file itself is created by the launch op's `O_NOFOLLOW` open.
 
 pub mod input_fix;
 pub mod inputs;
@@ -25,3 +27,4 @@ pub mod notice;
 pub mod paths;
 pub mod policy;
 pub mod tokens;
+pub mod wine_log;

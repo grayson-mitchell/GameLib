@@ -72,7 +72,7 @@ const MODE = steamBridgeGoldenMode()
  * The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The recorded count is the
  * floor.
  */
-const OVERLAY_FILES_FLOOR = 1
+const OVERLAY_FILES_FLOOR = 22
 
 const ID = (name: string): string => `${FAMILY}--${name}`
 
@@ -120,11 +120,249 @@ const entry = (
 const APP = '206060'
 const NOW = 1700000000000
 
+/** `count` older logs of `appId`, ids `start`, `start + 1`, ... (all older than `NOW`). */
+const older = (
+  appId: string,
+  count: number,
+  start = 1699999999000
+): { name: string; kind: TraceEntryKind }[] =>
+  Array.from({ length: count }, (_, i) => entry(logName(appId, start + i)))
+
+const ALL_FILES: InputsSeed = { loader: 'file', renderer: 'file', shim: 'file' }
+
 const CASES: FilesCase[] = [
+  // ----- checkOverlayInputs: the stat / lstat split (Pitfall 5) -------------------------------------
   {
     id: ID('inputs-all-present'),
     run: async (c) => {
-      await c.inputs({ loader: 'file', renderer: 'file', shim: 'file' })
+      await c.inputs(ALL_FILES)
+    }
+  },
+  {
+    id: ID('inputs-steam-dylibs-reached-through-links-pass'),
+    run: async (c) => {
+      await c.inputs({
+        loader: 'symlink-to-file',
+        renderer: 'symlink-to-file',
+        shim: 'file'
+      })
+      await c.inputs({ ...ALL_FILES, loader: 'symlink-to-file' })
+      await c.inputs({ ...ALL_FILES, renderer: 'symlink-to-file' })
+    }
+  },
+  {
+    id: ID('inputs-a-missing-steam-dylib-is-named'),
+    run: async (c) => {
+      await c.inputs({ ...ALL_FILES, loader: 'missing' })
+      await c.inputs({ ...ALL_FILES, renderer: 'missing' })
+      await c.inputs({ ...ALL_FILES, loader: 'symlink-dangling' })
+      await c.inputs({ ...ALL_FILES, renderer: 'symlink-dangling' })
+    }
+  },
+  {
+    id: ID('inputs-a-steam-dylib-that-is-a-directory-is-not-a-file'),
+    run: async (c) => {
+      await c.inputs({ ...ALL_FILES, loader: 'dir' })
+      await c.inputs({ ...ALL_FILES, renderer: 'dir' })
+    }
+  },
+  {
+    id: ID('inputs-the-steam-dylibs-are-checked-before-the-shim'),
+    run: async (c) => {
+      await c.inputs({
+        loader: 'missing',
+        renderer: 'missing',
+        shim: 'missing'
+      })
+      await c.inputs({ loader: 'file', renderer: 'dir', shim: 'missing' })
+      await c.inputs({ loader: 'file', renderer: 'missing', shim: 'dir' })
+      await c.inputs({ loader: 'dir', renderer: 'dir', shim: 'dir' })
+    }
+  },
+  {
+    id: ID('inputs-a-missing-shim-is-named'),
+    run: async (c) => {
+      await c.inputs({ ...ALL_FILES, shim: 'missing' })
+    }
+  },
+  {
+    id: ID('inputs-a-shim-that-is-a-directory-is-not-a-file'),
+    run: async (c) => {
+      await c.inputs({ ...ALL_FILES, shim: 'dir' })
+    }
+  },
+  {
+    id: ID('inputs-a-linked-shim-is-refused'),
+    run: async (c) => {
+      await c.inputs({ ...ALL_FILES, shim: 'symlink-to-file' })
+      await c.inputs({ ...ALL_FILES, shim: 'symlink-dangling' })
+      await c.inputs({
+        loader: 'symlink-to-file',
+        renderer: 'symlink-to-file',
+        shim: 'symlink-to-file'
+      })
+    }
+  },
+
+  // ----- openOverlayWineLog: the trace root, the retention and the new path -------------------------
+  {
+    id: ID('wine-log-makes-the-root-0700-and-answers-the-new-path'),
+    delta: 'op-open',
+    run: async (c) => {
+      c.wineLog({ root: 'missing' }, APP, NOW)
+      c.wineLog({ root: 'missing' }, '1', NOW)
+      c.wineLog({ root: 'missing' }, '1234567890', NOW)
+    }
+  },
+  {
+    id: ID('wine-log-sets-an-existing-root-to-0700'),
+    delta: 'op-open',
+    run: async (c) => {
+      c.wineLog({ root: 'dir-0755' }, APP, NOW)
+      c.wineLog({ root: 'dir' }, APP, NOW)
+    }
+  },
+  {
+    id: ID('wine-log-stamps-the-name-with-the-clock-as-an-integer'),
+    delta: 'op-open',
+    run: async (c) => {
+      c.wineLog({ root: 'missing' }, APP, 0)
+      c.wineLog({ root: 'missing' }, APP, 1)
+      c.wineLog({ root: 'missing' }, APP, 9007199254740991)
+    }
+  },
+  {
+    id: ID('wine-log-keeps-seven-older-logs-and-the-new-one'),
+    delta: 'op-open',
+    run: async (c) => {
+      c.wineLog({ root: 'dir', existing: older(APP, 9) }, APP, NOW)
+      c.wineLog({ root: 'dir', existing: older(APP, 8) }, APP, NOW)
+      c.wineLog({ root: 'dir', existing: older(APP, 7) }, APP, NOW)
+    }
+  },
+  {
+    id: ID('wine-log-keeps-every-log-while-fewer-than-eight'),
+    delta: 'op-open',
+    run: async (c) => {
+      c.wineLog({ root: 'dir', existing: older(APP, 1) }, APP, NOW)
+      c.wineLog({ root: 'dir', existing: older(APP, 6) }, APP, NOW)
+    }
+  },
+  {
+    id: ID('wine-log-orders-the-retention-by-number-not-by-text'),
+    delta: 'op-open',
+    run: async (c) => {
+      const ids = [1, 2, 3, 10, 20, 30, 100, 200, 300, 1000]
+      c.wineLog(
+        {
+          root: 'dir',
+          existing: ids.map((id) => entry(logName(APP, id)))
+        },
+        APP,
+        NOW
+      )
+    }
+  },
+  {
+    id: ID('wine-log-retention-spares-the-logs-of-other-apps'),
+    delta: 'op-open',
+    run: async (c) => {
+      c.wineLog(
+        {
+          root: 'dir',
+          existing: [
+            ...older('62', 9),
+            ...older('620', 9),
+            ...older('6', 9),
+            ...older('2', 9)
+          ]
+        },
+        '62',
+        NOW
+      )
+    }
+  },
+  {
+    id: ID('wine-log-retention-spares-other-names-and-other-kinds'),
+    delta: 'op-open',
+    run: async (c) => {
+      c.wineLog(
+        {
+          root: 'dir',
+          existing: [
+            ...older(APP, 9),
+            entry(`${logName(APP, 5)}.bak`),
+            entry(`${APP}-5.wine.log`),
+            entry(`${APP}-5.stage.wine.log`),
+            entry(`${APP}-x.overlay.wine.log`),
+            entry(`${APP}-.overlay.wine.log`),
+            entry(`${APP}-12345678901234567.overlay.wine.log`),
+            entry(`input-probe-${APP}-5.log`),
+            entry(`${APP}.overlay.wine.log`),
+            entry(`${APP}-77.overlay.wine.log`, 'dir-with-file'),
+            entry(`${APP}-78.overlay.wine.log`, 'symlink-to-file'),
+            entry(`${APP}-79.overlay.wine.log`, 'symlink-dangling')
+          ]
+        },
+        APP,
+        NOW
+      )
+    }
+  },
+  {
+    id: ID('wine-log-a-linked-root-is-refused'),
+    run: async (c) => {
+      c.wineLog({ root: 'symlink-to-dir' }, APP, NOW)
+      c.wineLog({ root: 'symlink-to-dir', existing: older(APP, 9) }, APP, NOW)
+    }
+  },
+  {
+    id: ID('wine-log-a-dangling-linked-root-is-refused'),
+    delta: 'fixed-words',
+    run: async (c) => {
+      c.wineLog({ root: 'symlink-dangling' }, APP, NOW)
+    }
+  },
+  {
+    id: ID('wine-log-a-root-that-is-a-file-is-refused'),
+    delta: 'fixed-words',
+    run: async (c) => {
+      c.wineLog({ root: 'file' }, APP, NOW)
+    }
+  },
+  {
+    id: ID('wine-log-an-entry-already-at-the-new-path-is-refused'),
+    delta: 'fixed-words',
+    run: async (c) => {
+      const name = logName(APP, NOW)
+      for (const kind of [
+        'file',
+        'dir-with-file',
+        'symlink-to-file',
+        'symlink-dangling'
+      ] as const) {
+        c.wineLog({ root: 'dir', existing: [entry(name, kind)] }, APP, NOW)
+      }
+      c.wineLog(
+        { root: 'dir', existing: [...older(APP, 9), entry(name)] },
+        APP,
+        NOW
+      )
+    }
+  },
+  {
+    id: ID('wine-log-a-bad-app-id-touches-nothing'),
+    run: async (c) => {
+      for (const appId of ['', 'abc', '12a', '../1', '12345678901', '1-2']) {
+        c.wineLog({ root: 'dir-0755', existing: older('1', 9) }, appId, NOW)
+      }
+      c.wineLog({ root: 'missing' }, '../../x', NOW)
+    }
+  },
+  {
+    id: ID('wine-log-a-relative-root-is-refused'),
+    run: async (c) => {
+      c.wineLog({ root: 'missing' }, APP, NOW, { relativeRoot: true })
     }
   }
 ]
@@ -235,9 +473,3 @@ describe('steam bridge oracle: overlay_files', () => {
     expectEmptyCasesToFail(FAMILY, OVERLAY_FILES_FLOOR)
   })
 })
-
-// Referenced by the retention cases added with the wine-log arms.
-void logName
-void entry
-void APP
-void NOW

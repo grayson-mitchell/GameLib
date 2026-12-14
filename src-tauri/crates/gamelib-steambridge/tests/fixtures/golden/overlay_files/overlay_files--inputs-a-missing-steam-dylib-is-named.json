@@ -1,0 +1,178 @@
+{
+  "family": "overlay_files",
+  "case": "overlay_files--inputs-a-missing-steam-dylib-is-named",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "check_overlay_inputs",
+      "input": {
+        "seed": {
+          "loader": "missing",
+          "renderer": "file",
+          "shim": "file"
+        }
+      },
+      "result": {
+        "status": "error",
+        "step": "steam-dylibs",
+        "cause": "steamloader.dylib missing"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [
+          "<HOME>/overlay-files/s0/shim/overlay_shim.dylib",
+          "<HOME>/overlay-files/s0/steam-dir/gameoverlayrenderer.dylib"
+        ],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "shim/overlay_shim.dylib",
+          "size": 19
+        },
+        {
+          "path": "steam-dir/gameoverlayrenderer.dylib",
+          "size": 26
+        }
+      ]
+    },
+    {
+      "op": "check_overlay_inputs",
+      "input": {
+        "seed": {
+          "loader": "file",
+          "renderer": "missing",
+          "shim": "file"
+        }
+      },
+      "result": {
+        "status": "error",
+        "step": "steam-dylibs",
+        "cause": "gameoverlayrenderer.dylib missing"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [
+          "<HOME>/overlay-files/s1/shim/overlay_shim.dylib",
+          "<HOME>/overlay-files/s1/steam-dir/steamloader.dylib"
+        ],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "shim/overlay_shim.dylib",
+          "size": 19
+        },
+        {
+          "path": "steam-dir/steamloader.dylib",
+          "size": 18
+        }
+      ]
+    },
+    {
+      "op": "check_overlay_inputs",
+      "input": {
+        "seed": {
+          "loader": "symlink-dangling",
+          "renderer": "file",
+          "shim": "file"
+        }
+      },
+      "result": {
+        "status": "error",
+        "step": "steam-dylibs",
+        "cause": "steamloader.dylib missing"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [
+          "<HOME>/overlay-files/s2/shim/overlay_shim.dylib",
+          "<HOME>/overlay-files/s2/steam-dir/gameoverlayrenderer.dylib",
+          "<HOME>/overlay-files/s2/steam-dir/steamloader.dylib"
+        ],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "shim/overlay_shim.dylib",
+          "size": 19
+        },
+        {
+          "path": "steam-dir/gameoverlayrenderer.dylib",
+          "size": 26
+        },
+        {
+          "path": "steam-dir/steamloader.dylib",
+          "size": 0,
+          "link": true
+        }
+      ]
+    },
+    {
+      "op": "check_overlay_inputs",
+      "input": {
+        "seed": {
+          "loader": "file",
+          "renderer": "symlink-dangling",
+          "shim": "file"
+        }
+      },
+      "result": {
+        "status": "error",
+        "step": "steam-dylibs",
+        "cause": "gameoverlayrenderer.dylib missing"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [
+          "<HOME>/overlay-files/s3/shim/overlay_shim.dylib",
+          "<HOME>/overlay-files/s3/steam-dir/gameoverlayrenderer.dylib",
+          "<HOME>/overlay-files/s3/steam-dir/steamloader.dylib"
+        ],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "shim/overlay_shim.dylib",
+          "size": 19
+        },
+        {
+          "path": "steam-dir/gameoverlayrenderer.dylib",
+          "size": 0,
+          "link": true
+        },
+        {
+          "path": "steam-dir/steamloader.dylib",
+          "size": 18
+        }
+      ]
+    }
+  ]
+}

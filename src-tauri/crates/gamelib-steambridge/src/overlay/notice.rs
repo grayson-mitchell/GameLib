@@ -66,7 +66,7 @@ pub fn overlay_step_error(step: OverlayStep, cause: &str) -> OverlayStepError {
 }
 
 /// `safeId`: the appId when it is one to ten ASCII digits, else `invalid`.
-fn safe_id(app_id: &str) -> &str {
+pub(crate) fn safe_id(app_id: &str) -> &str {
     let plain =
         !app_id.is_empty() && app_id.len() <= 10 && app_id.bytes().all(|b| b.is_ascii_digit());
     if plain {
