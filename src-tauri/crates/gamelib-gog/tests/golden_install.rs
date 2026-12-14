@@ -52,7 +52,8 @@ use gamelib_gog::game::{InstallArgs, Status, UpdateOverwrites};
 use gamelib_gog::parse::progress::{Action, ProgressState, ResumeBaselines};
 use gamelib_gog::stores::{store, GogStore};
 use gamelib_gog::testing::{
-    assert_floor, elevated_line_without_path, golden_cases_in, golden_dir, plain_root, HOST_WINDOWS,
+    assert_floor, elevated_line_without_path, golden_cases_in, golden_dir, host_form,
+    host_form_value, plain_root, HOST_WINDOWS, PATH_PLACEHOLDERS,
 };
 use gamelib_launch::move_install::scripted::{MoveCall, ScriptedMover, ScriptedRun};
 use gamelib_launch::move_install::scrub_paths;
@@ -143,8 +144,19 @@ const CDN_FAILURE_LINE: &str = "Failed to obtain manifest from CDN for ";
 /// The start of the line both write for an unparseable `gogdl info` stdout.
 const PARSE_FAILURE_LINE: &str = "Error when parsing JSON file on getInstallInfo ";
 
+/// Whether two texts agree once both are in the host's path form (D-15, windows-latest run 49049417490): the recordings are
+/// darwin runs replayed on every host, and on a Windows host the crate joins with `\\` where the recording has `/` after a
+/// placeholder. On macOS and Linux this is the identity, so those legs stay byte-exact.
+fn same_text_on_host(got: &str, want: &str) -> bool {
+    host_form(got, PATH_PLACEHOLDERS, HOST_WINDOWS)
+        == host_form(want, PATH_PLACEHOLDERS, HOST_WINDOWS)
+}
+
+/// Both sides through `host_form_value` with the one placeholder list. Failure text keeps the raw values.
 fn same(case: &str, facet: &str, got: Value, want: Value) -> Result<(), String> {
-    if got == want {
+    if host_form_value(&got, PATH_PLACEHOLDERS, HOST_WINDOWS)
+        == host_form_value(&want, PATH_PLACEHOLDERS, HOST_WINDOWS)
+    {
         Ok(())
     } else {
         Err(format!("{case}: {facet}: got {got}, recorded {want}"))
@@ -315,7 +327,7 @@ fn check_call(
     // The decoded command: the order of the words is the builder's alone.
     let got: GogdlCommand = argv_decode::decode(name, &shown(&words[2..]))?;
     let want: GogdlCommand = argv_decode::decode(name, &want_words[2..])?;
-    if got != want {
+    if got != want && !same_text_on_host(&format!("{got:?}"), &format!("{want:?}")) {
         return Err(format!(
             "{name}: {}: got {got:?}, recorded {want:?}",
             field("command")
@@ -1847,7 +1859,9 @@ async fn lifecycle_compare(name: &str, case: &Value, world: &World) -> Result<()
     )?;
     let want_calls = expected_mover_calls(roots, case, &destination);
     let got_calls = world.mover.process_calls();
-    if got_calls != want_calls {
+    if got_calls != want_calls
+        && !same_text_on_host(&format!("{got_calls:?}"), &format!("{want_calls:?}"))
+    {
         return Err(format!(
             "{name}: mover calls: got {got_calls:?}, recorded {want_calls:?}"
         ));

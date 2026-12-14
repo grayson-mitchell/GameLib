@@ -56,7 +56,10 @@ use gamelib_gog::setup::{
     setup, withdraw_install_after_setup_failure, SetupError, SetupGameInfo, SetupInstall,
     SetupRequest, SetupSteps, StepFailed, WineCommand, TEXT_KEYS,
 };
-use gamelib_gog::testing::{assert_floor, elevated_line_without_path, golden_cases_in, golden_dir};
+use gamelib_gog::testing::{
+    assert_floor, elevated_line_without_path, golden_cases_in, golden_dir, host_form,
+    host_form_value, HOST_WINDOWS, PATH_PLACEHOLDERS,
+};
 use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
 use gamelib_info::http::ReqwestHttp;
 use gamelib_knownfix::ctx::KnownFixCtx;
@@ -639,12 +642,27 @@ fn without_nulls(value: Value) -> Value {
     }
 }
 
+/// Both sides through `host_form_value` with the one placeholder list (D-15, windows-latest run 49049417490): the recordings are
+/// darwin runs replayed on every host, and on a Windows host the crate joins with `\\` where the recording has `/` after a
+/// placeholder. On macOS and Linux this is the identity, so those legs stay byte-exact. Failure text keeps the raw values.
 fn same(case: &str, facet: &str, got: Value, want: Value) -> Result<(), String> {
-    if got == want {
+    if host_form_value(&got, PATH_PLACEHOLDERS, HOST_WINDOWS)
+        == host_form_value(&want, PATH_PLACEHOLDERS, HOST_WINDOWS)
+    {
         Ok(())
     } else {
         Err(format!("{case}: {facet}: got {got}, recorded {want}"))
     }
+}
+
+/// `base` joined with `parts` the way the host joins a path: a temp root is a real host path, so the folder the setup is told to
+/// install into is spelled with the host's separator (`\\` on Windows), never a hard-coded `/`.
+fn host_join(base: &str, parts: &[&str]) -> String {
+    let mut path = PathBuf::from(base);
+    for part in parts {
+        path.push(part);
+    }
+    path.to_string_lossy().into_owned()
 }
 
 /// The encoded script of an elevated launch's argv: the `-EncodedCommand` word of the statement.
@@ -1520,7 +1538,7 @@ async fn setup_version_1_runs_the_support_commands_of_the_install_language_and_n
     let args = |_: &str| {
         words(&[
             "/VERYSILENT",
-            &format!("/DIR={home}/Games/Some Game"),
+            &format!("/DIR={}", host_join(&home, &["Games", "Some Game"])),
             // `/ProductId=` is the language here (setup.ts 538), and the language is lower-cased (531).
             "/Language=english",
             "/LANG=english",
@@ -1578,7 +1596,7 @@ async fn setup_temp_executables_run_for_the_game_and_its_installed_dlc_only() {
     let args = |id: &str| {
         words(&[
             "/VERYSILENT",
-            &format!("/DIR={home}/Games/Some Game"),
+            &format!("/DIR={}", host_join(&home, &["Games", "Some Game"])),
             "/Language=portuguese",
             "/LANG=portuguese",
             "/lang-code=pt-BR",
@@ -1834,10 +1852,15 @@ async fn setup_scummvm_keeps_the_host_paths() {
         .as_str()
         .unwrap()
         .starts_with("/VERYSILENT"));
-    assert!(run["commandParts"][2]
-        .as_str()
-        .unwrap()
-        .starts_with("/DIR=<HOME>/Games"));
+    assert!(
+        host_form(
+            run["commandParts"][2].as_str().unwrap(),
+            PATH_PLACEHOLDERS,
+            HOST_WINDOWS
+        )
+        .starts_with("/DIR=<HOME>/Games"),
+        "{run:?}"
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -1994,7 +2017,13 @@ async fn setup_update_redist_passes_max_workers_only_when_truthy_and_honours_dis
         if want_workers {
             want.extend(words(&["--max-workers", "4"]));
         }
-        assert_eq!(tail, want);
+        let on_host = |words: &[String]| -> Vec<String> {
+            words
+                .iter()
+                .map(|w| host_form(w, PATH_PLACEHOLDERS, HOST_WINDOWS))
+                .collect()
+        };
+        assert_eq!(on_host(&tail), on_host(&want));
         assert_eq!(seen[0].log_targets[1].disabled, want_disabled);
         assert!(!seen[0].log_targets[0].disabled);
     }
