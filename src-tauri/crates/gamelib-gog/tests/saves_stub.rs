@@ -11,7 +11,7 @@
 #[allow(dead_code)]
 mod common;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use common::*;
@@ -22,7 +22,7 @@ use gamelib_gog::http::Replay;
 use gamelib_gog::library::overlay::refresh_installed;
 use gamelib_gog::runner::{CallRunnerSeam, GogRunner, SeamFuture};
 use gamelib_gog::stores::{cache, store, GogCache, GogStore};
-use gamelib_gog::testing::golden_dir;
+use gamelib_gog::testing::{golden_dir, plain_root};
 use gamelib_launch::runner::call_runner::{ExecResult, RunnerCallArgs, RunnerHost};
 use gamelib_launch::runner::stream::{LaunchLogSink, OutputSink};
 use gamelib_store::json::Json;
@@ -133,7 +133,7 @@ fn world() -> World {
 }
 
 /// An installed `osx` title with a v2 gogdl manifest naming the client id, and the folder its one save location names.
-fn seed(world: &World) -> std::path::PathBuf {
+fn seed(world: &World) -> PathBuf {
     let ctx = &world.rig.ctx;
     let root = world.rig.home.root();
     let install = root.join("Games").join("Capture Title");
@@ -179,7 +179,12 @@ fn seed(world: &World) -> std::path::PathBuf {
     .unwrap();
     let saves = root.join("Library/Application Support/Oracle Saves");
     std::fs::create_dir_all(&saves).unwrap();
-    std::fs::canonicalize(saves).unwrap()
+    // Canonical, then plain: Windows canonicalisation answers the verbatim `\\?\C:\...` form, while `gog_default_save_paths`
+    // answers the plain path (D-15, windows-latest run 49049417490). Every expectation below is built from this one plain
+    // form, so the assertions are the same shape on every host; production's answer is unchanged.
+    PathBuf::from(plain_root(
+        &std::fs::canonicalize(saves).unwrap().to_string_lossy(),
+    ))
 }
 
 fn stored(world: &World, key: &str) -> Option<Json> {

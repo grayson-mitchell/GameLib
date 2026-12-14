@@ -41,8 +41,8 @@ use gamelib_gog::saves::sync_saves::{is_sync_flag, sync_saves};
 use gamelib_gog::saves::{PathFlavor, SaveLocation, SavePorts};
 use gamelib_gog::stores::{cache, store, GogCache, GogStore};
 use gamelib_gog::testing::{
-    assert_floor, fragment, golden_cases, golden_cases_in, golden_dir, load_transcript_named,
-    manifest_of, Fragmentation, Pipe,
+    assert_floor, fragment, golden_cases, golden_cases_in, golden_dir, host_form_value,
+    load_transcript_named, manifest_of, Fragmentation, Pipe, HOST_WINDOWS, PATH_PLACEHOLDERS,
 };
 use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
 use gamelib_info::http::ReqwestHttp;
@@ -251,8 +251,15 @@ fn expected_case(name: &str, golden: &Value) -> Value {
     case
 }
 
+/// Both sides go through `host_form_value` first (D-15, windows-latest run 49049417490): the recordings are darwin runs,
+/// replayed on every host, and on a Windows host the crate joins with `\` where the recording has `/` after a placeholder
+/// (`<HOME>\Games\Capture Title/saves` against `<HOME>/Games/Capture Title/saves`). Text that is not after a placeholder,
+/// `%APPDATA%\..\LocalLow/Oracle` for one, keeps its recorded separators. On macOS and Linux `host_form_value` is the
+/// identity, so those legs stay byte-exact; the failure text prints the raw values.
 fn same(case: &str, facet: &str, got: Value, want: Value) -> Result<(), String> {
-    if got == want {
+    if host_form_value(&got, PATH_PLACEHOLDERS, HOST_WINDOWS)
+        == host_form_value(&want, PATH_PLACEHOLDERS, HOST_WINDOWS)
+    {
         Ok(())
     } else {
         Err(format!("{case}: {facet}: got {got}, recorded {want}"))
