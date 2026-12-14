@@ -60,7 +60,7 @@ const FAMILY: &str = "overlay_prepare";
 
 /// The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The recorded count of the
 /// family: every case is replayed.
-const OVERLAY_PREPARE_FLOOR: usize = 1;
+const OVERLAY_PREPARE_FLOOR: usize = 38;
 
 /// The reason word of the delta that replaces a thrown error's text with fixed words.
 const THROWN_TEXT: &str = "thrown-text";
@@ -69,7 +69,10 @@ const THROWN_TEXT: &str = "thrown-text";
 const PROBE_LOG_PATH: &str = "probe-log-path";
 
 /// The cases the Rust differs from on purpose, with the kinds of difference (see `deltas.json`).
-const DELTAS: [(&str, &[&str]); 0] = [];
+const DELTAS: [(&str, &[&str]); 1] = [(
+    "overlay_prepare--notice-push-is-refused-and-the-toast-still-goes-out",
+    &[THROWN_TEXT],
+)];
 
 fn deltas_of(case: &str) -> &'static [&'static str] {
     DELTAS
@@ -264,9 +267,9 @@ fn run_case(case: &Case) -> Result<Replayed, String> {
         },
         app_folder: home.path().join("Library/Application Support/GameLib"),
         user_home: home.path().to_path_buf(),
-        shim: home.path().join("gamelib-built/overlay_shim.dylib"),
-        input_dylib: home.path().join("gamelib-built/overlay_input.dylib"),
-        probe_dylib: home.path().join("gamelib-built/overlay_input_probe.dylib"),
+        shim: home.path().join(text(&input["paths"], "shim")?),
+        input_dylib: home.path().join(text(&input["paths"], "input")?),
+        probe_dylib: home.path().join(text(&input["paths"], "probe")?),
         env: OverlayEnv {
             input_fix: opt_text(&env["inputFix"]),
             input_probe: opt_text(&env["probe"]),
@@ -274,6 +277,12 @@ fn run_case(case: &Case) -> Result<Replayed, String> {
         },
     };
     let settings_value = input["settings"].clone();
+    // The registry refusing the overlay runner is the TypeScript's `setOverlayBridgeRunner` answering false; the Rust's
+    // refusal is the runner's settings not reading, which a global of the wrong type makes happen.
+    let mut global = settings_value.clone();
+    if input["refuseRegistration"].as_bool() == Some(true) {
+        global["enviromentOptions"] = json!("refused");
+    }
     let crossover = json!({
         "bin": home.path().join("Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine").to_string_lossy(),
         "name": "CrossOver",
@@ -281,7 +290,7 @@ fn run_case(case: &Case) -> Result<Replayed, String> {
         "wineserver": home.path().join("Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver").to_string_lossy(),
     });
     let source: Arc<dyn SettingsSource> = Arc::new(FixedSource {
-        global: settings_value.clone(),
+        global,
         crossover: Some(crossover),
     });
     let settings = settings_of(&settings_value)?;

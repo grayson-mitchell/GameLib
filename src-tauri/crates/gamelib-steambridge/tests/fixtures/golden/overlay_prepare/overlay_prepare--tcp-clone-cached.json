@@ -61,6 +61,12 @@
           "probe": null,
           "experiment": null
         },
+        "refuseRegistration": false,
+        "paths": {
+          "shim": "gamelib-built/overlay_shim.dylib",
+          "input": "gamelib-built/overlay_input.dylib",
+          "probe": "gamelib-built/overlay_input_probe.dylib"
+        },
         "suffixes": [
           "AbC123"
         ]

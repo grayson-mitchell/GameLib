@@ -1,0 +1,3 @@
+{
+  "overlay_prepare--notice-push-is-refused-and-the-toast-still-goes-out": "97.2-04 (T-28-04, RESEARCH delta 3). The recorded TypeScript logged a thrown error's text after the fixed words (`overlay policy failed, launching without the overlay: ${String(error)}`, `overlay setup threw, ...: ${String(error)}`, `overlay notice could not be pushed: ${String(error)}`, `overlay input fix=... reason=missing: ${String(e)}`), and a Node filesystem error carries the absolute path. The Rust logs the fixed words only, never the thrown text. The replay holds each such Rust line to the recorded line cut at the fixed words."
+}

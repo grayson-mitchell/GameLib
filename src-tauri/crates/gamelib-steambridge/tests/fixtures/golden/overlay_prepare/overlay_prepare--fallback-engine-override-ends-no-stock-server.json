@@ -1,0 +1,147 @@
+{
+  "family": "overlay_prepare",
+  "case": "overlay_prepare--fallback-engine-override-ends-no-stock-server",
+  "tag": "overlay-launch",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "dirs": [
+        "Library/Application Support/GameLib"
+      ],
+      "modes": {
+        "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/CrossOver-Hosted Application/wine": 493,
+        "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/CrossOver-Hosted Application/wineloader": 493,
+        "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/CrossOver-Hosted Application/wineserver": 493,
+        "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/lib/wine/x86_64-unix/wine": 493
+      },
+      "links": {
+        "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin": "CrossOver-Hosted Application"
+      },
+      "mtimes": {
+        "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/share/wine/wine.inf": 1700000000
+      }
+    },
+    "library": null,
+    "stores": {},
+    "files": {
+      "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/share/wine/wine.inf": "inf",
+      "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/CrossOver-Hosted Application/wine": "wine wrapper",
+      "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/CrossOver-Hosted Application/wineloader": "wineloader bytes",
+      "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/CrossOver-Hosted Application/wineserver": "wineserver bytes",
+      "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/lib/wine/x86_64-unix/wine": "loader bytes",
+      "Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamloader.dylib": "loader\n",
+      "Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayrenderer.dylib": "renderer\n",
+      "gamelib-built/overlay_shim.dylib": "shim\n",
+      "gamelib-built/overlay_input.dylib": "input\n",
+      "gamelib-built/overlay_input_probe.dylib": "probe\n",
+      "Library/Application Support/GameLib/GamesConfig/206060.json": "{\n  \"206060\": {\n    \"steamOverlayOverride\": \"on\"\n  }\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "prepare_tcp",
+      "input": {
+        "appId": "206060",
+        "platform": "darwin",
+        "overlayOff": false,
+        "override": "on",
+        "knownFixOff": false,
+        "policyThrows": false,
+        "selection": {
+          "nonCrossover": true,
+          "reason": "override"
+        },
+        "previousRunner": null,
+        "settings": {
+          "wineVersion": {
+            "bin": "/fixed/pin/bin/wine",
+            "name": "Wine Staging (fixture)",
+            "type": "wine",
+            "wineserver": "/fixed/pin/bin/wineserver"
+          },
+          "wineCrossoverBottle": "GameLibSteamBridge-206060",
+          "winePrefix": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060"
+        },
+        "facts": {
+          "protectedNames": [],
+          "drmRunnerBinDir": null,
+          "registeredWineserverBin": "/fixed/pin/bin/wineserver",
+          "hintWineBins": []
+        },
+        "env": {
+          "inputFix": null,
+          "probe": null,
+          "experiment": null
+        },
+        "refuseRegistration": false,
+        "paths": {
+          "shim": "gamelib-built/overlay_shim.dylib",
+          "input": "gamelib-built/overlay_input.dylib",
+          "probe": "gamelib-built/overlay_input_probe.dylib"
+        },
+        "suffixes": [
+          "AbC123"
+        ]
+      },
+      "result": {
+        "settings": {
+          "wineVersion": {
+            "bin": "/fixed/pin/bin/wine",
+            "name": "Wine Staging (fixture)",
+            "type": "wine",
+            "wineserver": "/fixed/pin/bin/wineserver"
+          },
+          "wineCrossoverBottle": "GameLibSteamBridge-206060",
+          "winePrefix": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060"
+        },
+        "overlayLaunch": {
+          "kind": "env",
+          "vars": [
+            {
+              "key": "DYLD_INSERT_LIBRARIES",
+              "value": "<HOME>/gamelib-built/overlay_shim.dylib:<HOME>/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamloader.dylib:<HOME>/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayrenderer.dylib:<HOME>/gamelib-built/overlay_input.dylib"
+            },
+            {
+              "key": "SteamOverlayGameId",
+              "value": "206060"
+            },
+            {
+              "key": "SteamGameId",
+              "value": "206060"
+            },
+            {
+              "key": "SteamAppId",
+              "value": "206060"
+            }
+          ]
+        },
+        "calls": [],
+        "logs": [
+          {
+            "level": "info",
+            "line": "SteamGame: appId 206060 overlay=on source=user"
+          },
+          {
+            "level": "info",
+            "line": "SteamGame: appId 206060 overlay=env reason=fallback-engine (D-07)"
+          },
+          {
+            "level": "info",
+            "line": "SteamGame: appId 206060 overlay input fix=X-RELEASE+BLOCK applied=true"
+          }
+        ],
+        "registry": null
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

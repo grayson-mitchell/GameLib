@@ -26,8 +26,10 @@ import { existsSync, readFileSync } from 'fs'
 import { join } from 'path'
 import { i18nextLanguageOptions, localeFileSegments } from 'common/languages'
 import { logInfo, logWarning } from 'backend/logger'
+import { cpReply, toolReply } from 'backend/testUtils/steamBridgeOracle/drmRig'
 import {
   PREPARE_APP,
+  PREPARE_BUILD,
   prepareTools,
   runPrepareCase,
   type PrepareSpec
@@ -108,7 +110,7 @@ const MODE = steamBridgeGoldenMode()
  * The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The recorded count is the
  * floor.
  */
-const OVERLAY_PREPARE_FLOOR = 1
+const OVERLAY_PREPARE_FLOOR = 38
 
 const ID = (name: string): string => `${FAMILY}--${name}`
 
@@ -135,18 +137,201 @@ const CROSSOVER_HEALTHY: PrepareSpec['selection'] = {
   reason: 'cx-healthy'
 }
 
+const DETECT = prepareTools.detect()
+/** A cached overlay clone: the detect, then the verify's two dumps. */
+const CACHED = [DETECT, ...prepareTools.verify()]
+/** No clone yet: the detect, a fresh build, then the verify of what was built. */
+const FRESH = [DETECT, ...prepareTools.build(), ...prepareTools.verify()]
+
+/** The overlay on, a healthy CrossOver selection and a clone that verifies: the base most cases change one member of. */
+const ON: PrepareSpec = {
+  override: 'on',
+  clone: 'cached',
+  selection: CROSSOVER_HEALTHY,
+  tools: CACHED
+}
+
+/** A case of the overlay turned on that reaches the clone or the env route (a 97.3 live gate item, D-05). */
+const launch = (
+  name: string,
+  spec: PrepareSpec,
+  extra: Partial<PrepareCase> = {}
+): PrepareCase => ({
+  id: ID(name),
+  tag: 'overlay-launch',
+  spec: { ...ON, ...spec },
+  ...extra
+})
+
+/** A case that never reaches an overlay route (off, or not macOS). */
+const quiet = (
+  name: string,
+  spec: PrepareSpec,
+  extra: Partial<PrepareCase> = {}
+): PrepareCase => ({ id: ID(name), tag: 'none', spec, ...extra })
+
 const CASES: PrepareCase[] = [
   // ----- the tracer: one CrossOver TCP launch with a cached overlay clone ------------------------------------
-  {
-    id: ID('tcp-clone-cached'),
-    tag: 'overlay-launch',
-    spec: {
-      override: 'on',
-      clone: 'cached',
-      selection: CROSSOVER_HEALTHY,
-      tools: [prepareTools.detect(), ...prepareTools.verify()]
-    }
-  }
+  launch('tcp-clone-cached', {}),
+
+  // ----- the CrossOver clone: built, and the runner change ----------------------------------------------------
+  launch('tcp-clone-built', { clone: 'none', tools: FRESH }),
+  launch('tcp-clone-built-by-the-plain-copy', {
+    clone: 'none',
+    tools: [
+      DETECT,
+      cpReply('half-copy', toolReply.failed(1, 'clonefile failed')),
+      ...prepareTools.build(),
+      ...prepareTools.verify()
+    ]
+  }),
+  launch('runner-change-ends-the-previous-overlay-runner', {
+    previous: { kind: 'overlay', build: '25.1.0.1' }
+  }),
+  launch('runner-change-ends-the-previous-drm-runner', {
+    previous: { kind: 'drm', build: '25.1.0.1' }
+  }),
+  launch('the-same-runner-ends-only-the-stock-server', {
+    previous: { kind: 'overlay', build: PREPARE_BUILD }
+  }),
+  launch('crossover-without-a-selection-ends-the-stock-server', {
+    selection: undefined
+  }),
+  launch('crossover-inconclusive-selection-ends-the-stock-server', {
+    selection: { kind: 'crossover', reason: 'cx-inconclusive' }
+  }),
+
+  // ----- each step error: the notice's four effects, in order -------------------------------------------------
+  launch('step-steam-dylib-missing', {
+    steamDylibs: { loader: 'missing', renderer: 'file' },
+    tools: []
+  }),
+  launch('step-steam-dylib-is-not-a-file', {
+    steamDylibs: { loader: 'file', renderer: 'dir' },
+    tools: []
+  }),
+  launch('step-shim-missing', { shim: 'missing', tools: [] }),
+  launch('step-shim-is-not-a-file', { shim: 'dir', tools: [] }),
+  launch('step-env-unsafe-shim-path', { unsafeShim: true }),
+  launch('step-crossover-detect-not-found', { cxBinDir: 'none', tools: [] }),
+  launch('step-crossover-detect-unexpected-location', {
+    cxBinDir: 'foreign',
+    tools: []
+  }),
+  launch('step-crossover-detect-unreadable-version', {
+    tools: [toolReply.failed(1, 'plutil: error')]
+  }),
+  launch('step-crossover-detect-invalid-version', {
+    tools: [toolReply.ok('banana\n')]
+  }),
+  launch('step-clone-both-copies-fail', {
+    clone: 'none',
+    tools: [
+      DETECT,
+      toolReply.failed(1, 'clonefile failed'),
+      toolReply.failed(1, 'plain copy failed')
+    ]
+  }),
+  launch('step-resign-the-loader-dump-is-unreadable', {
+    clone: 'none',
+    tools: [DETECT, cpReply(), toolReply.failed(1, 'dump failed')]
+  }),
+  launch('step-clone-a-quarantine-attribute-remains', {
+    clone: 'none',
+    tools: [
+      DETECT,
+      ...prepareTools.build().slice(0, -1),
+      toolReply.ok('com.apple.quarantine\n')
+    ]
+  }),
+  launch('step-error-with-a-previous-overlay-runner-reads-the-settings-again', {
+    steamDylibs: { loader: 'missing', renderer: 'file' },
+    tools: [],
+    previous: { kind: 'overlay', build: '25.1.0.1' }
+  }),
+
+  // ----- the notice's push ------------------------------------------------------------------------------------
+  launch(
+    'notice-push-is-refused-and-the-toast-still-goes-out',
+    { shim: 'missing', tools: [], publish: 'reject' },
+    { deltas: ['thrown-text'] }
+  ),
+  launch('notice-push-publishes-nothing', {
+    shim: 'missing',
+    tools: [],
+    publish: false
+  }),
+
+  // ----- registration refused ---------------------------------------------------------------------------------
+  launch('registration-refused', { refuseRegistration: true }),
+
+  // ----- the stock-server rule on a fallback engine -----------------------------------------------------------
+  launch('fallback-engine-cx-expired-ends-the-stock-server', {
+    clone: 'none',
+    tools: [],
+    selection: { kind: 'pinned', reason: 'cx-expired' }
+  }),
+  launch('fallback-engine-cx-broken-ends-the-stock-server', {
+    clone: 'none',
+    tools: [],
+    selection: { kind: 'pinned', reason: 'cx-broken' }
+  }),
+  launch('fallback-engine-cx-inconclusive-ends-the-stock-server', {
+    clone: 'none',
+    tools: [],
+    selection: { kind: 'pinned', reason: 'cx-inconclusive' }
+  }),
+  launch('fallback-engine-override-ends-no-stock-server', {
+    clone: 'none',
+    tools: [],
+    selection: { kind: 'pinned', reason: 'override' }
+  }),
+  launch('fallback-engine-cx-missing-ends-no-stock-server', {
+    clone: 'none',
+    tools: [],
+    selection: { kind: 'pinned', reason: 'cx-missing' }
+  }),
+  launch('a-plain-wine-without-a-selection-ends-no-stock-server', {
+    clone: 'none',
+    tools: [],
+    selection: undefined,
+    wine: 'plain'
+  }),
+
+  // ----- no overlay: off, not macOS, the user, a known fix ---------------------------------------------------
+  quiet('overlay-off-the-without-steam-arm-ends-the-stock-server', {
+    overlayOff: true,
+    selection: CROSSOVER_HEALTHY
+  }),
+  quiet('overlay-off-the-without-steam-arm-still-ends-the-previous-runner', {
+    overlayOff: true,
+    selection: CROSSOVER_HEALTHY,
+    previous: { kind: 'overlay', build: '25.1.0.1' }
+  }),
+  quiet('overlay-off-the-without-steam-arm-with-a-previous-drm-runner', {
+    overlayOff: true,
+    selection: CROSSOVER_HEALTHY,
+    previous: { kind: 'drm', build: '25.1.0.1' }
+  }),
+  quiet(
+    'not-macos-has-no-overlay',
+    { override: 'on', selection: CROSSOVER_HEALTHY },
+    { platform: 'linux' }
+  ),
+  quiet('the-user-turns-the-overlay-off', {
+    override: 'off',
+    selection: CROSSOVER_HEALTHY
+  }),
+  quiet('the-user-turns-the-overlay-off-with-a-previous-overlay-runner', {
+    override: 'off',
+    selection: CROSSOVER_HEALTHY,
+    previous: { kind: 'overlay', build: '25.1.0.1' }
+  }),
+  quiet('a-known-fix-turns-the-overlay-off', {
+    knownFixOff: true,
+    selection: CROSSOVER_HEALTHY
+  }),
+  launch('the-user-beats-a-known-fix', { knownFixOff: true })
 ]
 
 const CASE_IDS = CASES.map((c) => c.id)

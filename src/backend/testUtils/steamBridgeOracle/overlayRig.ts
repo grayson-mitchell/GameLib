@@ -462,6 +462,12 @@ export interface PrepareSpec {
   throwOnSettingsCall?: number
   /** The built dylibs' folder is a file, so every read under it throws. */
   builtFolderIsFile?: boolean
+  /** The built shim carries a character the env values refuse (`:`), so the tokens step fails with `env`. */
+  unsafeShim?: boolean
+  /** The runner registry refuses the overlay runner (the TypeScript's `setOverlayBridgeRunner` answering false). */
+  refuseRegistration?: boolean
+  /** The wine the settings carry when no CrossOver wine is found: `crossover` (default) or a plain `wine`. */
+  wine?: 'crossover' | 'plain'
 }
 
 const LOG_NOISE = /^(overlayRunnerClone|runnerClone): /
@@ -541,10 +547,13 @@ export async function runPrepareCase(
     steam.renderer,
     'renderer\n'
   )
+  const shimRel = spec.unsafeShim
+    ? 'gamelib-built/overlay:shim.dylib'
+    : PREPARE_PATHS.shim
   if (spec.builtFolderIsFile) {
     files['gamelib-built'] = 'not a folder\n'
   } else {
-    place(PREPARE_PATHS.shim, spec.shim, 'shim\n')
+    place(shimRel, spec.shim, 'shim\n')
     place(PREPARE_PATHS.input, spec.inputDylib, 'input\n')
     place(PREPARE_PATHS.probe, spec.probeDylib, 'probe\n')
   }
@@ -559,7 +568,7 @@ export async function runPrepareCase(
     userHome: p.home,
     appFolder: p.userData,
     gamesConfigPath: join(p.userData, 'GamesConfig'),
-    builtOverlayShimPath: join(p.home, PREPARE_PATHS.shim),
+    builtOverlayShimPath: join(p.home, shimRel),
     builtOverlayInputPath: join(p.home, PREPARE_PATHS.input),
     builtOverlayInputProbePath: join(p.home, PREPARE_PATHS.probe)
   } as never)
@@ -659,16 +668,33 @@ export async function runPrepareCase(
     }
   }
 
+  const plainWine = spec.wine === 'plain'
   const config = createTestGlobalConfig({
-    wineVersion: {
-      bin: '/fixed/crossover/bin/wine',
-      name: 'CrossOver (fixture)',
-      type: 'crossover',
-      wineserver: '/fixed/crossover/bin/wineserver'
-    },
+    wineVersion: plainWine
+      ? {
+          bin: '/fixed/wine/bin/wine',
+          name: 'Wine (fixture)',
+          type: 'wine'
+        }
+      : {
+          bin: '/fixed/crossover/bin/wine',
+          name: 'CrossOver (fixture)',
+          type: 'crossover',
+          wineserver: '/fixed/crossover/bin/wineserver'
+        },
     enviromentOptions: []
   } as never)
   const stores = p.stores
+  const realRuntime = createTestSteamLaunchRuntime()
+  const launchRuntime = spec.refuseRegistration
+    ? {
+        ...realRuntime,
+        drmRunners: {
+          ...realRuntime.drmRunners,
+          setOverlayBridgeRunner: () => false
+        }
+      }
+    : realRuntime
   const deps = createTestManagerDeps({
     config,
     stores,
@@ -678,14 +704,17 @@ export async function runPrepareCase(
     steamBottle: {
       ...createTestSteamBottle({ stores, config, paths }),
       // The real lookup reads `/Applications` of the machine the case runs on; the world's CrossOver is the fake HOME's.
-      resolveCrossoverWine: (label: string) => ({
-        bin: join(p.home, CX_BIN, 'wine'),
-        name: label,
-        type: 'crossover' as const,
-        wineserver: join(p.home, CX_BIN, 'wineserver')
-      })
+      resolveCrossoverWine: (label: string) =>
+        plainWine
+          ? undefined
+          : {
+              bin: join(p.home, CX_BIN, 'wine'),
+              name: label,
+              type: 'crossover' as const,
+              wineserver: join(p.home, CX_BIN, 'wineserver')
+            }
     },
-    steamLaunchRuntime: createTestSteamLaunchRuntime(),
+    steamLaunchRuntime: launchRuntime,
     bridgeRuntime: createTestBridgeRuntime()
   })
   const handle = {
@@ -756,6 +785,12 @@ export async function runPrepareCase(
       inputFix: spec.env?.inputFix ?? null,
       probe: spec.env?.probe ?? null,
       experiment: spec.env?.experiment ?? null
+    },
+    refuseRegistration: spec.refuseRegistration === true,
+    paths: {
+      shim: shimRel,
+      input: PREPARE_PATHS.input,
+      probe: PREPARE_PATHS.probe
     },
     suffixes: spec.suffixes ?? ['AbC123']
   }
