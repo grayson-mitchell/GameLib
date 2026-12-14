@@ -26,6 +26,13 @@
 //!
 //! No line the Rust logs carries a path, the home or a thrown error's text ([`no_line_carries_a_path`]).
 //!
+//! **A quit mid-clone** has no TypeScript twin (the TypeScript never cancelled a clone), so it is a test of its own, not a
+//! recording: [`a_quit_during_the_clone_answers_no_overlay_and_says_nothing`] cancels the quit token when the clone's `cp`
+//! starts and holds the answer to no overlay, no notice and no registrant left held (T-97.2-16).
+//!
+//! **The `overlay_input_arg` op** records the input dylib's route asked directly, which is the only way to reach the DRM
+//! route (the preparation never asks for it); its answer is the dylib's path or `null`, and the lines it logged.
+//!
 //! **The two-profile rule.** This is the isolated half: every tree is seeded in a fresh temp directory, nothing reads the
 //! operator's profile.
 
@@ -266,6 +273,8 @@ struct Replayed {
     registry: Value,
     problems: Vec<String>,
     home_text: String,
+    /// The shutdown the preparation ran over (`None` for the `overlay_input_arg` op).
+    shutdown: Option<Shutdown>,
 }
 
 fn catalog() -> Catalog {
@@ -322,11 +331,17 @@ fn run_input_arg(home: &FakeHome, step: &common::Step) -> Result<Replayed, Strin
         registry: Value::Null,
         problems: Vec::new(),
         home_text: home.text(),
+        shutdown: None,
     })
 }
 
 /// Rebuilds the case's world, runs `prepare_tcp` over it and collects what the Rust did.
 fn run_case(case: &Case) -> Result<Replayed, String> {
+    run_case_with(case, false)
+}
+
+/// [`run_case`], optionally with GameLib quitting when the clone's `cp` starts.
+fn run_case_with(case: &Case, quit_on_cp: bool) -> Result<Replayed, String> {
     let home = FakeHome::for_case(case);
     seed_clone_tree(case, &home);
     let steps = case.steps();
@@ -346,6 +361,10 @@ fn run_case(case: &Case) -> Result<Replayed, String> {
     let notices = RecordingNotices::new(recorder.clone(), catalog());
     let state = RecordingOverlayState::new(recorder.clone(), &recorded_calls);
     let tools = ScriptedTools::new(recorder.clone(), &recorded_calls, &home);
+    let shutdown = Shutdown::new();
+    if quit_on_cp {
+        tools.quit_on_cp(shutdown.token());
+    }
     let script = StepScript::of(&input, &recorded_calls, &home);
     let steps_port = ScriptedOverlaySteps::new(recorder.clone(), script);
 
@@ -413,7 +432,7 @@ fn run_case(case: &Case) -> Result<Replayed, String> {
         settings: source,
         tools: tools.clone(),
         flights: Arc::new(RunnerFlights::new()),
-        shutdown: Shutdown::new(),
+        shutdown: shutdown.clone(),
         clock: Arc::new(|| BASE_MS),
         partial_suffix: Some(Arc::new(move || {
             suffixes
@@ -446,6 +465,7 @@ fn run_case(case: &Case) -> Result<Replayed, String> {
         registry: home.normalise(&registry_json(&runners, &app_id)),
         problems,
         home_text: home.text(),
+        shutdown: Some(shutdown),
     })
 }
 
@@ -636,6 +656,42 @@ fn a_tampered_line_answer_or_registry_fails_the_replay() {
     let mut tampered = direct.clone();
     tampered.value["steps"][0]["result"]["candidate"] = json!(null);
     assert!(replay_case(&tampered).is_err());
+}
+
+/// T-97.2-16: GameLib quits while the overlay clone is being built. The preparation holds its registrant for the clone, the
+/// clone answers `Cancelled`, and the answer is no overlay with nothing said: no notice, no push, no wineserver end, no
+/// registration. The registrant is released, so the exit waits for nothing.
+#[test]
+fn a_quit_during_the_clone_answers_no_overlay_and_says_nothing() {
+    let (cases, _) = load_family_in(&golden_root(), FAMILY).expect("load the family");
+    let built = cases
+        .iter()
+        .find(|c| c.id == "overlay_prepare--tcp-clone-built")
+        .expect("the fresh-build case");
+    let replayed = run_case_with(built, true).expect("replay");
+    let answer = replayed.answer.as_ref().expect("an answer");
+    assert!(answer.overlay.is_none(), "a quit leaves no overlay");
+    for call in &replayed.calls {
+        let kind = call["kind"].as_str().unwrap_or_default();
+        assert!(
+            !["notify", "publish-notice", "stop", "bridge-settings"].contains(&kind),
+            "a quit made a `{kind}` call: {call}"
+        );
+    }
+    assert_eq!(replayed.registry, Value::Null, "nothing was registered");
+    assert!(
+        replayed.logs.iter().all(|l| !l["line"]
+            .as_str()
+            .unwrap_or_default()
+            .starts_with("[bridge-notice]")),
+        "a quit raised a notice: {:?}",
+        replayed.logs
+    );
+    let shutdown = replayed.shutdown.as_ref().expect("the shutdown");
+    assert!(
+        shutdown.drain(std::time::Duration::ZERO).is_empty(),
+        "the preparation left a registrant held"
+    );
 }
 
 /// A recorded step of an op this replay does not know fails it, so a step can never be skipped.

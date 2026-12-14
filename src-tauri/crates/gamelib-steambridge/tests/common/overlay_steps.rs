@@ -37,6 +37,7 @@ use gamelib_steambridge::overlay::notice::OverlayStep;
 use gamelib_steambridge::overlay::steps::{OverlayStatePort, OverlaySteps, PushRefused};
 use gamelib_wine::wine_cmd::env::GameSettingsView;
 use serde_json::{json, Map, Value};
+use tokio_util::sync::CancellationToken;
 
 use super::{Case, FakeHome};
 
@@ -370,6 +371,8 @@ pub struct ScriptedTools {
     recorder: Arc<Recorder>,
     replies: Mutex<VecDeque<Value>>,
     problems: Mutex<Vec<String>>,
+    /// The quit token cancelled when the clone's `cp` starts (a quit mid-clone), if the case asks for it.
+    quit_on_cp: Mutex<Option<CancellationToken>>,
 }
 
 impl ScriptedTools {
@@ -383,11 +386,18 @@ impl ScriptedTools {
             recorder,
             replies: Mutex::new(replies),
             problems: Mutex::new(Vec::new()),
+            quit_on_cp: Mutex::new(None),
         })
     }
 
     pub fn problems(&self) -> Vec<String> {
         locked(&self.problems).clone()
+    }
+
+    /// GameLib quits while the clone's `cp` runs: `token` is cancelled when it starts, and the run ends aborted, as the
+    /// production tool port ends a run the quit token cancelled.
+    pub fn quit_on_cp(&self, token: CancellationToken) {
+        *locked(&self.quit_on_cp) = Some(token);
     }
 }
 
@@ -412,6 +422,23 @@ impl RunToolPort for ScriptedTools {
     ) -> BoxFuture<ToolRun> {
         let mut argv = vec![tool.to_string()];
         argv.extend(args);
+        if tool == "/bin/cp" {
+            if let Some(token) = locked(&self.quit_on_cp).as_ref() {
+                token.cancel();
+                self.recorder.call(json!({
+                    "kind": "tool",
+                    "argv": argv,
+                    "timeoutMs": timeout_ms,
+                    "reply": { "aborted": true },
+                }));
+                return Box::pin(async {
+                    ToolRun {
+                        aborted: true,
+                        ..ToolRun::default()
+                    }
+                });
+            }
+        }
         let next = locked(&self.replies).pop_front();
         let answer = match next {
             None => {
