@@ -6,11 +6,187 @@
 //! release-on-open experiments from a closed list.
 //!
 //! **Nothing here reads the process environment** (T-88-33): the caller hands in the two named variables' values, so a
-//! stray variable can never arm anything. The effect half (the dev probe's dylib build and path) is a later plan's.
+//! stray variable can never arm anything.
+//!
+//! 97.2-04 adds the effect half (`overlayInputArg`, `logOverlayInputOutcome` and `overlayProbeArg` of `launchOverlay.ts`):
+//! which of the three dylibs a launch carries, and the one `overlay input fix=` outcome line every overlay launch logs. A
+//! line carries words, an appId and a boolean, never a path or a thrown error's text (T-28-04, RESEARCH delta 3): the
+//! TypeScript's `probe=on` line named the probe log's path and its `missing:` and `unavailable:` lines carried a Node
+//! error's text, which the Rust drops (the `overlay_prepare` deltas).
 
-use std::path::Path;
+use std::fs;
+use std::path::{Path, PathBuf};
 
+use super::paths::build_overlay_paths;
+use super::prepare::OverlayContext;
 use crate::drm::paths::join_normalised;
+use crate::head::ports::NoticePorts;
+
+/// The verdict code of the G1 experiment (`60-18 ## G1 experiment verdict`), named in every outcome line.
+pub const OVERLAY_INPUT_FIX_CODE: &str = "X-RELEASE+BLOCK";
+
+/// Which overlay route asks for the input fix. The DRM route is never one that carries it (D-04: unchanged); it only logs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OverlayRoute {
+    /// The CrossOver clone (`tcp-clone`).
+    TcpClone,
+    /// A fallback engine's environment (`env`).
+    Env,
+    /// The DRM clone (`drm`).
+    Drm,
+}
+
+impl OverlayRoute {
+    /// `OVERLAY_INPUT_FIX_ROUTES.includes(route)`.
+    fn carries_the_fix(self) -> bool {
+        matches!(self, OverlayRoute::TcpClone | OverlayRoute::Env)
+    }
+}
+
+/// `overlayInputLine`: `SteamGame: appId <id> overlay input fix=<code> applied=<bool>[ reason=<word>]`.
+fn input_line(app_id: &str, applied: bool, reason: Option<&str>) -> String {
+    let suffix = reason.map(|r| format!(" reason={r}")).unwrap_or_default();
+    format!(
+        "SteamGame: appId {app_id} overlay input fix={OVERLAY_INPUT_FIX_CODE} applied={applied}{suffix}"
+    )
+}
+
+/// `overlayInputArg` (60-20, G1): the route-scoped `overlay_input.dylib`. Synchronous, no handle or timer, never raises a
+/// notice (D-08). Together with [`log_overlay_input_outcome`] it logs exactly one `overlay input fix=` line per overlay
+/// launch: a refusal (route, disabled, experiment, probe, missing) is logged here, and a candidate is returned unlogged, its
+/// outcome logged once the launch values are known (60-REVIEW WR-04). The DRM route only logs.
+///
+/// The order is the TypeScript's: route, disabled (`GAMELIB_OVERLAY_INPUT_FIX=off`), experiment and probe (60-REVIEW WR-02:
+/// never load the fix beside the probe, both hook the same entry points and each one's winemac caller check sees the other
+/// image), then a regular file at the dylib's path (`lstat`: a link is not one). Anything that keeps the dylib from being
+/// read is `missing`.
+pub fn overlay_input_arg(
+    ctx: &OverlayContext,
+    notices: &dyn NoticePorts,
+    app_id: &str,
+    route: OverlayRoute,
+) -> Option<PathBuf> {
+    if !route.carries_the_fix() {
+        notices.info(&input_line(app_id, false, Some("route")));
+        return None;
+    }
+    if ctx.env.input_fix.as_deref() == Some("off") {
+        notices.info(&input_line(app_id, false, Some("disabled")));
+        return None;
+    }
+    let armed = overlay_input_probe_from_env(
+        ctx.env.input_probe.as_deref(),
+        ctx.env.release_experiment.as_deref(),
+        app_id,
+        Path::new("/"),
+        &ctx.probe_dylib,
+        0,
+    );
+    if let Some(probe) = armed {
+        let reason = if probe.experiment.is_some() {
+            "experiment"
+        } else {
+            "probe"
+        };
+        notices.info(&input_line(app_id, false, Some(reason)));
+        return None;
+    }
+    if fs::symlink_metadata(&ctx.input_dylib).is_ok_and(|m| m.is_file()) {
+        return Some(ctx.input_dylib.clone());
+    }
+    notices.warn(&input_line(app_id, false, Some("missing")));
+    None
+}
+
+/// `logOverlayInputOutcome` (60-REVIEW WR-04): the outcome line of a candidate from [`overlay_input_arg`], read from the
+/// values the launch actually carries (the `CX_ENV` tokens, or the `KEY=value` of the env values). `applied=true` only when
+/// `DYLD_INSERT_LIBRARIES` names the module; otherwise (a prepare error, a runner refused, an unsafe path the value builder
+/// dropped, a throw) `applied=false reason=not-injected`. No candidate, no line. Never fails.
+pub fn log_overlay_input_outcome(
+    notices: &dyn NoticePorts,
+    app_id: &str,
+    candidate: Option<&Path>,
+    carried: &[String],
+) {
+    let Some(candidate) = candidate else {
+        return;
+    };
+    let wanted = candidate.to_string_lossy();
+    let key = "DYLD_INSERT_LIBRARIES=";
+    let applied = carried.iter().any(|entry| {
+        let Some(value) = entry.strip_prefix(key) else {
+            return false;
+        };
+        let value = value
+            .strip_prefix('\'')
+            .and_then(|v| v.strip_suffix('\''))
+            .filter(|_| value.len() >= 2)
+            .unwrap_or(value);
+        value.split(':').any(|part| part == wanted)
+    });
+    if applied {
+        notices.info(&input_line(app_id, true, None));
+    } else {
+        notices.warn(&input_line(app_id, false, Some("not-injected")));
+    }
+}
+
+/// `mkdirSync(traceRoot, { recursive: true, mode: 0o700 })`.
+fn make_trace_root(root: &Path) -> std::io::Result<()> {
+    let mut builder = fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    builder.create(root)
+}
+
+/// `overlayProbeArg` (60-11, G1): the dev-only input probe. Armed only when the process was started with
+/// `GAMELIB_OVERLAY_INPUT_PROBE=1`. Never blocks a launch and never raises a notice: a missing or unusable probe logs one
+/// warning of fixed words and the launch goes on without it. The trace root is made `0700` (it holds the probe's log).
+///
+/// The `probe=on` line names the experiment and nothing else: the TypeScript's also carried the probe log's path with the
+/// home shortened to `~`, which the Rust drops (a log line carries no path).
+pub fn overlay_probe_arg(
+    ctx: &OverlayContext,
+    notices: &dyn NoticePorts,
+    app_id: &str,
+    now_ms: u64,
+) -> Option<OverlayProbe> {
+    let trace_root = build_overlay_paths(&ctx.app_folder)?.trace_root;
+    let probe = overlay_input_probe_from_env(
+        ctx.env.input_probe.as_deref(),
+        ctx.env.release_experiment.as_deref(),
+        app_id,
+        &trace_root,
+        &ctx.probe_dylib,
+        now_ms,
+    )?;
+    if !fs::symlink_metadata(&probe.dylib_path).is_ok_and(|m| m.is_file()) {
+        notices.warn(&format!(
+            "SteamGame: appId {app_id} overlay input probe=missing"
+        ));
+        return None;
+    }
+    if make_trace_root(&trace_root).is_err() {
+        notices.warn(&format!(
+            "SteamGame: appId {app_id} overlay input probe=unavailable"
+        ));
+        return None;
+    }
+    notices.info(&format!(
+        "SteamGame: appId {app_id} overlay input probe=on experiment={}",
+        probe.experiment.as_deref().unwrap_or("off")
+    ));
+    if ctx.env.release_experiment.is_some() && probe.experiment.is_none() {
+        notices.warn(&format!(
+            "SteamGame: appId {app_id} overlay release experiment=invalid (ignored)"
+        ));
+    }
+    Some(probe)
+}
 
 /// The release-on-open experiments (60-15), an exact-match allowlist. `key:release+block` is excluded on purpose: the
 /// shim's `sendEvent:` block would swallow the Shift+Tab the key source counts.

@@ -21,7 +21,11 @@
 //! - [`wine_log`] (97.2-02): the overlay wine log's trace root (`0700`, a real directory), its keep-eight retention and the
 //!   new log's path. The file itself is created by the launch op's `O_NOFOLLOW` open;
 //! - [`attach_watch`] (97.2-03): the diagnostic that reads Mac Steam's `console_log.txt` for the `GameOverlay: started` line
-//!   after a launch, a bounded, registered, cancellable task.
+//!   after a launch, a bounded, registered, cancellable task;
+//! - [`steps`] (97.2-04): the preparation's two ports, [`steps::OverlaySteps`] (the policy's reads, the CrossOver locator,
+//!   the settings read and the wineserver end) and [`steps::OverlayStatePort`] (the two engine pushes);
+//! - [`prepare`] (97.2-04): the TCP preparation, [`prepare::prepare_tcp`], with the input fix and the probe
+//!   ([`input_fix`]) and the setup-failure notice ([`notice::notify_overlay_setup_failed`]).
 
 pub mod attach_watch;
 pub mod input_fix;
@@ -29,5 +33,7 @@ pub mod inputs;
 pub mod notice;
 pub mod paths;
 pub mod policy;
+pub mod prepare;
+pub mod steps;
 pub mod tokens;
 pub mod wine_log;

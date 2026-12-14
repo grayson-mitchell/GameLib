@@ -44,6 +44,7 @@ use std::time::Duration;
 
 pub mod drm_setup;
 pub mod drm_stage;
+pub mod overlay_steps;
 pub mod tree;
 
 use gamelib_core::clock::Clock;
