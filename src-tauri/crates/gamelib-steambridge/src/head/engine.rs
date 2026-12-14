@@ -149,8 +149,9 @@ fn label_for_log(selection: &EngineSelection) -> String {
     }
 }
 
-/// The reason word of a selection (`sel.reason`).
-fn reason_of(selection: &EngineSelection) -> &str {
+/// The reason word of a selection (`sel.reason`): the head reads it for the overlay's preparation, which decides from it
+/// whether the engine pre-flight's probe left a stock wineserver up.
+pub(crate) fn reason_of(selection: &EngineSelection) -> &str {
     match selection {
         EngineSelection::Crossover { reason, .. }
         | EngineSelection::Pinned { reason, .. }
@@ -390,10 +391,27 @@ pub async fn select_launch_engine(
     runners: &RunnerRegistry,
     request: &EngineRequest<'_>,
 ) -> EngineChoice {
-    match select(engine, notices, settings, runners, request).await {
+    select_launch_engine_reasoned(engine, notices, settings, runners, request)
+        .await
+        .0
+}
+
+/// [`select_launch_engine`], and the reason word of the selection this run registered (`None` when it registered none: a
+/// refusal before the registration, or a failure). The head hands it to the overlay's preparation, which the TypeScript read
+/// back from the selection registry (`engineSelectionView.get(appId).reason`).
+pub(crate) async fn select_launch_engine_reasoned(
+    engine: &dyn EnginePorts,
+    notices: &dyn NoticePorts,
+    settings: &dyn SettingsSource,
+    runners: &RunnerRegistry,
+    request: &EngineRequest<'_>,
+) -> (EngineChoice, Option<String>) {
+    let mut reason = None;
+    let choice = match select(engine, notices, settings, runners, request, &mut reason).await {
         Ok(choice) => choice,
         Err(word) => EngineChoice::Failed(word),
-    }
+    };
+    (choice, reason)
 }
 
 async fn select(
@@ -402,6 +420,7 @@ async fn select(
     settings: &dyn SettingsSource,
     runners: &RunnerRegistry,
     request: &EngineRequest<'_>,
+    registered_reason: &mut Option<String>,
 ) -> Result<EngineChoice, String> {
     let app_id = request.app_id;
     let bottle = request.bottle;
@@ -531,6 +550,7 @@ async fn select(
         return Ok(refuse(notices, request, &body, "engine-selection-rejected"));
     }
     engine.register_selection(app_id, selection);
+    *registered_reason = Some(reason_of(selection).to_string());
     notices.info(&format!("Engine: {app_id} uses {}", selection.log_label()));
 
     let monitor_phase = engine.monitor_phase(app_id).await;

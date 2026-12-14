@@ -21,7 +21,7 @@ use serde_json::{Map, Value};
 
 use super::connectivity::{IfaceInfo, MonitorStatus};
 use super::input::LaunchParts;
-use super::settings::RunnerKind;
+use super::settings::RunnerEntry;
 use crate::bottle::BottleFacts;
 use crate::drm_stamp::Wrapper;
 use crate::place::PlaceArgs;
@@ -511,8 +511,13 @@ pub struct TcpOverlayRequest {
     pub app_id: String,
     /// The bottle settings the engine choice produced.
     pub settings: GameSettingsView,
-    /// The kind of the runner the app held before this launch (`previousRunner?.kind`).
-    pub previous_runner: Option<RunnerKind>,
+    /// The runner the app held before this launch (`previousRunner`), whole: the runner-change stop needs its runner
+    /// directory and CrossOver root, which its kind alone does not carry (97.2-05, Open Question 4).
+    pub previous_runner: Option<RunnerEntry>,
+    /// The reason word of the engine selection this run registered (`engineSelectionView.get(appId).reason`: `cx-healthy`,
+    /// `cx-expired`, `override`, ...), `None` when it registered none. The preparation reads it to know whether the engine
+    /// pre-flight's probe left a stock wineserver up (97.2-05, Open Question 4).
+    pub selection_reason: Option<String>,
     /// The overlay is off for this launch (the without-Steam arm).
     pub overlay_off: bool,
     /// The bottle's facts, for the wineserver end a runner change needs. `None` when they could not be read: the arm then

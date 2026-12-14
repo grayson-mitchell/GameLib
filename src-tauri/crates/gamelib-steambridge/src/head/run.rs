@@ -14,7 +14,7 @@
 //!   (the offline pre-check, the CrossOver preflight, the setup, the other-session guard, the trace file and the anchor) and
 //!   sends the notices and the terminal `done` of a launch that does not become ready; the one fire step below starts a ready
 //!   one ([`FireArm::Drm`]).
-//! - **TCP arm:** the engine choice ([`select_launch_engine`]), the stale DRM runner's clear, the overlay's TCP preparation
+//! - **TCP arm:** the engine choice ([`super::engine::select_launch_engine`]), the stale DRM runner's clear, the overlay's TCP preparation
 //!   ([`OverlaySeam`], 97.2), then the without-Steam launch (no placement, no verdict write, no helper) or the placement with
 //!   the persisted pool and fingerprints, its refusals (`win64-no-shim`, `shim-refresh-failed`), the scan verdict write, the
 //!   stale-SteamStub clear, the CEG refusal (`drm-wrapped`, unless the player forced the bridge), the prescreen reconcile and
@@ -60,7 +60,7 @@ use serde_json::{Map, Value};
 use tokio::sync::watch;
 
 use super::connectivity::check_now;
-use super::engine::{select_launch_engine, EngineChoice, EngineRequest};
+use super::engine::{select_launch_engine_reasoned, EngineChoice, EngineRequest};
 use super::input::{HelperParts, LaunchParts};
 use super::known_fixes::{
     apply, apply_dll_overrides, launch_command_parts, shim_feature_cfg_lines, with_user_game_env,
@@ -403,9 +403,9 @@ async fn body(ctx: &HeadCtx, app_id: &str, opts: &HeadOptions) -> HeadOutcome {
             "SteamGame: appId {app_id} SteamStub .bind found on a UE runtime exe"
         ));
     }
-    let previous_runner = ctx.runners.kind(app_id);
+    let previous_runner = ctx.runners.get(app_id);
     // Only a DRM runner's absence changes the settings a TCP launch clears; an overlay entry is the overlay's.
-    let had_drm_runner = previous_runner == Some(RunnerKind::Drm);
+    let had_drm_runner = ctx.runners.kind(app_id) == Some(RunnerKind::Drm);
     let wants_drm =
         resolve_bridge_mode(drm.wrapper, &drm.ceg_markers) == BridgeMode::SteamclientLayer;
 
@@ -448,15 +448,15 @@ async fn body(ctx: &HeadCtx, app_id: &str, opts: &HeadOptions) -> HeadOutcome {
         bottle: &resolved.bottle,
         offline,
     };
-    match select_launch_engine(
+    let (choice, selection_reason) = select_launch_engine_reasoned(
         &*ctx.engine,
         notices,
         &*ctx.settings,
         &ctx.runners,
         &request,
     )
-    .await
-    {
+    .await;
+    match choice {
         EngineChoice::Ready(view) => settings = *view,
         EngineChoice::Refused => {
             // The caller's half of a refusal (`gameBridgeLaunch.ts`): the terminal status. The selection is cleared once
@@ -496,6 +496,7 @@ async fn body(ctx: &HeadCtx, app_id: &str, opts: &HeadOptions) -> HeadOutcome {
             app_id: app_id.to_string(),
             settings,
             previous_runner,
+            selection_reason,
             overlay_off: opts.without_steam.is_some(),
             facts,
         })
