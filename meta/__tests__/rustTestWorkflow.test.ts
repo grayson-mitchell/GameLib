@@ -221,12 +221,23 @@ describe('rust-test.yml covers the gamelib-scan crates', () => {
     expect(workflow).toContain('cargo test --bin gamelib-shell')
   })
 
-  // IN-05: a hung test must not hold a runner for the 6 h platform default.
-  test('the cargo-test job itself carries timeout-minutes: 45', () => {
+  // IN-05: a hung test must not hold a runner for the 6 h platform default. 92-36 (762b7bc14f) raised
+  // the job from 45 to 90 after the Windows multi-crate step outlived 45 minutes (a killed job uploads
+  // no log); the multi-crate step carries its own 60-minute limit so a hang fails that step with its
+  // log kept.
+  test('the cargo-test job itself carries timeout-minutes: 90', () => {
     const job = workflow.match(/^ {2}cargo-test:\r?\n((?: {4}.*\r?\n|\r?\n)+)/m)
     expect(job).not.toBeNull()
     const header = (job?.[1] ?? '').split(/^ {4}steps:/m)[0] ?? ''
-    expect(header).toMatch(/^ {4}timeout-minutes: 45\s*$/m)
+    expect(header).toMatch(/^ {4}timeout-minutes: 90\s*$/m)
+  })
+
+  test('the multi-crate cargo test step carries timeout-minutes: 60 (92-36)', () => {
+    const step = workflow.match(
+      /- name: cargo test \(gamelib-core,[^\n]*\n((?: {8}.*\r?\n)+)/
+    )
+    expect(step).not.toBeNull()
+    expect(step?.[1] ?? '').toMatch(/^ {8}timeout-minutes: 60\s*$/m)
   })
 })
 
