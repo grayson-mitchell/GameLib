@@ -1791,7 +1791,7 @@ Plans:
   2. Discord rich presence is absent by the recorded operator decision, not by accident: a gate test fails if a Discord client or toggle returns (D-08)
   3. `92.2-HUMAN-UAT.md` (the one operator gate, D-02) is written before any 92 code
 
-**Plans:** 30/36 plans executed (planned 2026-12-11, 14 waves into 15 after the 92-24/92-26 split; chunked, `92-PLAN-OUTLINE.md`; handoff to 92.1/92.2 is written by 92-25)
+**Plans:** 31/36 plans executed (planned 2026-12-11, 14 waves into 15 after the 92-24/92-26 split; chunked, `92-PLAN-OUTLINE.md`; handoff to 92.1/92.2 is written by 92-25)
 
 Plans:
 - [x] 92-01-PLAN.md (the 92.2 gate contract, written before any 92 code)
@@ -1823,6 +1823,7 @@ Plans:
 - [x] 92-28-PLAN.md (gap closure, superseded: the library oracle's zlib-dependent gen-2 case was deleted with the GOG TS oracles in 92.1-16; the golden is unchanged, no code edit)
 - [x] 92-29-PLAN.md (gap closure: the auth, library (three binaries over one rig) and presence/playtime goldens compare both sides through the 92-27 host-form helper, so darwin recordings replay on windows-latest; floors held at 49, 32, 14, 47 and 65, no fixture edited)
 - [x] 92-30-PLAN.md (gap closure: the launch and hooks rig's `same_on_host` and golden_saves' `same` compare both sides through the 92-27 host-form helper, and saves_stub expects the plain form of the canonicalised save folder; floors held at 56, 29 and 61, no fixture edited)
+- [x] 92-31-PLAN.md (gap closure: the install rig roots in `plain_root` and its lifecycle mover maps a Windows-form profile destination back into the profile and refuses any other, so the strays under the crate directory are gone and not re-made; golden_install and golden_setup compare both sides through the 92-27 host-form helper, and install_stub and lifecycle_stub expect `join_path(windows_paths, ..)`; floors held at 25, 32 and 18, no fixture edited)
 - [ ] 92-02..92-26 (see `92-PLAN-OUTLINE.md`; 92-24 launch and 92-26 hooks are the split of the original 92-24; 92-25 closes the phase)
 
 ### Phase 92.1: GOG cut-over and TS deletion (INSERTED)
