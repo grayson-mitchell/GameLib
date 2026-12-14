@@ -53,7 +53,7 @@ use super::fs::{
 use super::ntdll_patch::{sha256_hex, NtdllPatchResult};
 use super::patch_table::NtdllPatchRow;
 use super::ports::{RunToolPort, ToolRun};
-use super::sign::{scrub_clone_xattrs, slice_units};
+use super::sign::scrub_clone_xattrs;
 use super::verify::{
     verify_runner, DrmExpect, OverlayExpect, RunnerReady, RunnerSource, VerifyExpect,
     MTIME_PINNED_PATHS, RUNNER_MARKER_FILE,
@@ -84,9 +84,6 @@ pub const CANCEL_GRACE: Duration = Duration::from_millis(500);
 
 /// What the `bin` link of a clone must point at.
 const BIN_LINK_TARGET: &str = "CrossOver-Hosted Application";
-
-/// The most UTF-16 units of `cp`'s stderr a failure's cause keeps (`.slice(0, 120)`).
-const CP_STDERR_UNITS: usize = 120;
 
 /// How a runner clone was made (`cloneMethod` of the marker).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -603,16 +600,12 @@ pub async fn clone_crossover_tree(
         method = CloneMethod::CpR;
         last = run_cp(tools, token, cp(CLONE_ARGV_FALLBACK), cancel_id).await?;
         if last.code != Some(0) && !last.timed_out && !last.aborted {
-            let stderr = if last.stderr.is_empty() {
-                &first.stderr
-            } else {
-                &last.stderr
-            };
+            // The two exit codes only: `cp`'s stderr names the source and the partial directory, and the cause reaches the
+            // `[bridge-notice]` log line (T-28-04, 97.2-09; a recorded delta of the TypeScript's `.slice(0, 120)` of it).
             return Err(TreeFailure::Failed(format!(
-                "clone failed (cp -c {}, cp -R {}): {}",
+                "clone failed (cp -c {}, cp -R {})",
                 code_text(first.code),
                 code_text(last.code),
-                slice_units(stderr, CP_STDERR_UNITS)
             )));
         }
     }

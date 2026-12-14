@@ -22,7 +22,9 @@
 //! the file with the reason. A delta is never a re-record.
 //! - `thrown-text` (RESEARCH delta 3, T-28-04): the TypeScript's line carried a thrown error's text after fixed words; the
 //!   Rust's line is the fixed words (the recorded line is cut at them);
-//! - `probe-log-path` (T-28-04): the TypeScript's `probe=on` line carried the probe log's path; the Rust's does not.
+//! - `probe-log-path` (T-28-04): the TypeScript's `probe=on` line carried the probe log's path; the Rust's does not;
+//! - `cp-stderr` (97.2-09, T-97.2-31): the clone's cause ended in `cp`'s own stderr, which names the source and the partial
+//!   directory under the home; the Rust's cause is the two exit codes (`clone failed (cp -c 1, cp -R 1)`).
 //!
 //! No line the Rust logs carries a path, the home or a thrown error's text ([`no_line_carries_a_path`]).
 //!
@@ -82,8 +84,11 @@ const THROWN_TEXT: &str = "thrown-text";
 /// The reason word of the delta that drops the probe log's path from the `probe=on` line.
 const PROBE_LOG_PATH: &str = "probe-log-path";
 
+/// The reason word of the delta that drops `cp`'s stderr from the clone's cause.
+const CP_STDERR: &str = "cp-stderr";
+
 /// The cases the Rust differs from on purpose, with the kinds of difference (see `deltas.json`).
-const DELTAS: [(&str, &[&str]); 12] = [
+const DELTAS: [(&str, &[&str]); 13] = [
     (
         "overlay_prepare--a-second-read-throws-and-the-handed-settings-are-kept",
         &[THROWN_TEXT],
@@ -122,6 +127,7 @@ const DELTAS: [(&str, &[&str]); 12] = [
         &[PROBE_LOG_PATH],
     ),
     ("overlay_prepare--the-policy-read-fails", &[THROWN_TEXT]),
+    ("overlay_prepare--step-clone-both-copies-fail", &[CP_STDERR]),
     (
         "overlay_prepare--the-settings-read-throws-on-the-fallback-engine",
         &[THROWN_TEXT],
@@ -157,6 +163,12 @@ fn delta_line(line: &str, kinds: &[&str]) -> String {
                 line.truncate(at + marker.len());
                 break;
             }
+        }
+    }
+    if kinds.contains(&CP_STDERR) {
+        // `cause=clone-failed-_cp--c-1,-cp--R-1_:-<stderr>`: the Rust's cause stops at the closing parenthesis (`_`).
+        if let Some(at) = line.find("_:-") {
+            line.truncate(at + 1);
         }
     }
     if kinds.contains(&PROBE_LOG_PATH) {

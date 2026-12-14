@@ -439,8 +439,14 @@ pub struct FakeHome {
 
 impl FakeHome {
     pub fn new() -> FakeHome {
+        FakeHome::with_prefix("gamelib-steambridge-")
+    }
+
+    /// A fresh profile whose directory name starts with `prefix`: a hygiene test plants a marker word in the path, so a line
+    /// that carries the home is caught by the marker alone (97.2-09).
+    pub fn with_prefix(prefix: &str) -> FakeHome {
         let dir = tempfile::Builder::new()
-            .prefix("gamelib-steambridge-")
+            .prefix(prefix)
             .tempdir()
             .expect("create the fake HOME");
         // macOS hands out `/var/...`, a link to `/private/var/...`; the TS recorded either spelling as

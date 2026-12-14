@@ -91,10 +91,20 @@ const PINNED_NOW_MS: u64 = 1_795_953_600_000;
 
 /// The cases the Rust answers differently from on purpose, each with the cause the Rust gives instead of the recorded one
 /// (see `deltas.json`). A recorded cause that carries Node's own error text, and so a path, is a fixed word here (T-28-04).
-const DELTAS: [(&str, &str); 1] = [(
-    "clone--resign-the-stock-copy-already-exists",
-    "cannot copy the stock loader",
-)];
+const DELTAS: [(&str, &str); 3] = [
+    (
+        "clone--resign-the-stock-copy-already-exists",
+        "cannot copy the stock loader",
+    ),
+    (
+        "clone--build-drm-both-copies-fail",
+        "clone failed (cp -c 1, cp -R 2)",
+    ),
+    (
+        "clone--build-overlay-both-copies-fail",
+        "clone failed (cp -c 1, cp -R 1)",
+    ),
+];
 
 fn golden_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join(common::GOLDEN_ROOT)
