@@ -496,15 +496,28 @@ async fn update_redist_entry(
     let progress = Arc::new(ProgressSink::new(ctx, REDIST_APP_NAME, Action::Updating));
     let status = update_redist(ctx, &redist, host, progress.clone()).await;
     progress.finish();
-    Ok(match status {
+    Ok(redist_status(status))
+}
+
+/// The download manager's answer for a redist update: an aborted run is `abort`, never `done` (WR-01).
+fn redist_status(status: RedistStatus) -> Status {
+    match status {
         RedistStatus::Done => Status::done(),
         RedistStatus::Error => Status::error(None),
-    })
+        RedistStatus::Abort => Status::abort(),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_redist_update_answers_abort_for_an_aborted_run_and_keeps_done_and_error() {
+        assert_eq!(redist_status(RedistStatus::Abort), Status::abort());
+        assert_eq!(redist_status(RedistStatus::Done), Status::done());
+        assert_eq!(redist_status(RedistStatus::Error), Status::error(None));
+    }
 
     #[test]
     fn the_product_id_is_the_install_settings_one() {

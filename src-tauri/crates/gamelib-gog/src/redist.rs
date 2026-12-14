@@ -247,11 +247,13 @@ pub fn required_redist_list(ctx: &GogCtx) -> Result<Vec<String>, RedistError> {
     Ok(redist)
 }
 
-/// What a redist update answers (`{status: 'done' | 'error'}`).
+/// What a redist update answers (`{status: 'done' | 'error' | 'abort'}`). `Abort` is a run the user ended: the TS answered it
+/// `done` (WR-01, `gog-redist-update-abort-answers-abort`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RedistStatus {
     Done,
     Error,
+    Abort,
 }
 
 impl RedistStatus {
@@ -259,6 +261,7 @@ impl RedistStatus {
         match self {
             RedistStatus::Done => "done",
             RedistStatus::Error => "error",
+            RedistStatus::Abort => "abort",
         }
     }
 }
@@ -318,6 +321,9 @@ pub async fn update_redist(
         ..RunOptions::default()
     };
     match run_gogdl(ctx, &command, options, host, sink).await {
+        // The abort is read before the error, as the game update's is (`gog-update-abort-answers-abort`): a run the user
+        // ended is no failure and no finished download, so the download manager must not mark the redist done (WR-01).
+        Ok(result) if result.abort == Some(true) => RedistStatus::Abort,
         Ok(result) if result.error.is_none() => RedistStatus::Done,
         Ok(result) => {
             // The runner's text is `Process exited with code N` for a failed run, and the OS's for a start failure

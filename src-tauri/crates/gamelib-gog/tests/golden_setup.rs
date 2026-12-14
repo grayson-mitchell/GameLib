@@ -1088,6 +1088,8 @@ async fn replay_redist(name: &str, case: &Value) -> Result<(), String> {
 struct StubRunner {
     seen: Mutex<Vec<RunnerCallArgs>>,
     error: Option<&'static str>,
+    /// What the run's `abort` answers (`Some(true)`: the user ended it).
+    abort: Option<bool>,
 }
 
 impl GogRunner for StubRunner {
@@ -1104,7 +1106,7 @@ impl GogRunner for StubRunner {
                 stderr: self.error.unwrap_or_default().to_string(),
                 full_command: "<REDACTED_BY_RUST>".to_string(),
                 error: self.error.map(str::to_string),
-                abort: None,
+                abort: self.abort,
             }
         })
     }
@@ -1137,6 +1139,7 @@ async fn replay_update_redist(
     let runner = Arc::new(StubRunner {
         seen: Mutex::new(Vec::new()),
         error: runner_error,
+        abort: None,
     });
     let ctx = fx.ctx.clone().with_runner(runner.clone());
     let ids: Vec<String> = case["input"]["args"]["redistToSync"]
@@ -1288,6 +1291,75 @@ async fn golden_setup_update_redist_replays_golden_runner_redist_cases() {
         .await
         .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(done, RedistStatus::Done);
+}
+
+/// WR-01 (`gog-redist-update-abort-answers-abort`): a redist run the user ended is `Abort`, whether the runner also set an error text or
+/// not, and writes no `Failed to update redist` line; a failed run is still `Error`.
+#[tokio::test]
+async fn setup_update_redist_answers_abort_for_an_aborted_run() {
+    for (error, abort, want) in [
+        (None, Some(true), RedistStatus::Abort),
+        (
+            Some("Process exited with code 143"),
+            Some(true),
+            RedistStatus::Abort,
+        ),
+        (
+            Some("Process exited with code 1"),
+            Some(false),
+            RedistStatus::Error,
+        ),
+        (None, Some(false), RedistStatus::Done),
+        (None, None, RedistStatus::Done),
+    ] {
+        let fx = windows_fixture();
+        let alt = fx.roots.root.join("gogdl-bin");
+        write(&alt, "");
+        write(
+            &fx.roots.app_folder().join("config.json"),
+            &json!({ "version": "v0", "defaultSettings": { "altGogdlBin": alt.to_string_lossy() } })
+                .to_string(),
+        );
+        let runner = Arc::new(StubRunner {
+            seen: Mutex::new(Vec::new()),
+            error,
+            abort,
+        });
+        let ctx = fx.ctx.clone().with_runner(runner);
+        let status = update_redist(
+            &ctx,
+            &words(&["ISI"]),
+            &RunnerHost::default(),
+            Arc::new(NullSink),
+        )
+        .await;
+        assert_eq!(status, want, "error {error:?} abort {abort:?}");
+        assert_eq!(status.as_str(), want.as_str());
+        let failed = log_lines(&fx)
+            .iter()
+            .any(|line| line.contains("Failed to update redist"));
+        assert_eq!(
+            failed,
+            want == RedistStatus::Error,
+            "error {error:?} abort {abort:?}"
+        );
+    }
+    assert_eq!(RedistStatus::Abort.as_str(), "abort");
+}
+
+/// `golden/install/deltas.json` names the redist abort delta with its reason, and keeps the key of the game update's.
+#[test]
+fn golden_setup_deltas_json_names_the_redist_abort_delta() {
+    let text = std::fs::read_to_string(golden_dir("install").join("deltas.json")).unwrap();
+    let deltas: Value = serde_json::from_str(&text).unwrap();
+    let reason = deltas["gog-redist-update-abort-answers-abort"]
+        .as_str()
+        .expect("the redist abort delta is named");
+    assert!(reason.len() > 80, "the reason says why: {reason:?}");
+    assert!(
+        deltas["gog-update-abort-answers-abort"].is_string(),
+        "the game update's delta stays"
+    );
 }
 
 /// Every golden case this file compares, in one count against the floor.
@@ -1992,6 +2064,7 @@ async fn setup_update_redist_passes_max_workers_only_when_truthy_and_honours_dis
         let runner = Arc::new(StubRunner {
             seen: Mutex::new(Vec::new()),
             error: None,
+            abort: None,
         });
         let ctx = fx.ctx.clone().with_runner(runner.clone());
         let status = update_redist(
