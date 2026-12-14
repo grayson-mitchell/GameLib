@@ -1,0 +1,494 @@
+{
+  "family": "overlay_pure",
+  "case": "overlay_pure--env-merge-keeps-an-existing-dyld-after-ours",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "merge_overlay_env_vars",
+      "input": {
+        "env": [
+          {
+            "key": "DYLD_INSERT_LIBRARIES",
+            "value": "/x.dylib"
+          }
+        ],
+        "vars": [
+          {
+            "key": "DYLD_INSERT_LIBRARIES",
+            "value": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/s/loader:/s/renderer"
+          },
+          {
+            "key": "SteamOverlayGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamAppId",
+            "value": "620"
+          }
+        ]
+      },
+      "result": [
+        {
+          "key": "DYLD_INSERT_LIBRARIES",
+          "value": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/s/loader:/s/renderer:/x.dylib"
+        },
+        {
+          "key": "SteamOverlayGameId",
+          "value": "620"
+        },
+        {
+          "key": "SteamGameId",
+          "value": "620"
+        },
+        {
+          "key": "SteamAppId",
+          "value": "620"
+        }
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "merge_overlay_env_vars",
+      "input": {
+        "env": [
+          {
+            "key": "DYLD_INSERT_LIBRARIES",
+            "value": "\"/x.dylib\""
+          }
+        ],
+        "vars": [
+          {
+            "key": "DYLD_INSERT_LIBRARIES",
+            "value": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/s/loader:/s/renderer"
+          },
+          {
+            "key": "SteamOverlayGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamAppId",
+            "value": "620"
+          }
+        ]
+      },
+      "result": [
+        {
+          "key": "DYLD_INSERT_LIBRARIES",
+          "value": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/s/loader:/s/renderer:/x.dylib"
+        },
+        {
+          "key": "SteamOverlayGameId",
+          "value": "620"
+        },
+        {
+          "key": "SteamGameId",
+          "value": "620"
+        },
+        {
+          "key": "SteamAppId",
+          "value": "620"
+        }
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "merge_overlay_env_vars",
+      "input": {
+        "env": [
+          {
+            "key": "DYLD_INSERT_LIBRARIES",
+            "value": "\"\""
+          }
+        ],
+        "vars": [
+          {
+            "key": "DYLD_INSERT_LIBRARIES",
+            "value": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/s/loader:/s/renderer"
+          },
+          {
+            "key": "SteamOverlayGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamAppId",
+            "value": "620"
+          }
+        ]
+      },
+      "result": [
+        {
+          "key": "DYLD_INSERT_LIBRARIES",
+          "value": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/s/loader:/s/renderer"
+        },
+        {
+          "key": "SteamOverlayGameId",
+          "value": "620"
+        },
+        {
+          "key": "SteamGameId",
+          "value": "620"
+        },
+        {
+          "key": "SteamAppId",
+          "value": "620"
+        }
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "merge_overlay_env_vars",
+      "input": {
+        "env": [
+          {
+            "key": "DYLD_INSERT_LIBRARIES",
+            "value": "\""
+          }
+        ],
+        "vars": [
+          {
+            "key": "DYLD_INSERT_LIBRARIES",
+            "value": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/s/loader:/s/renderer"
+          },
+          {
+            "key": "SteamOverlayGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamAppId",
+            "value": "620"
+          }
+        ]
+      },
+      "result": [
+        {
+          "key": "DYLD_INSERT_LIBRARIES",
+          "value": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/s/loader:/s/renderer:\""
+        },
+        {
+          "key": "SteamOverlayGameId",
+          "value": "620"
+        },
+        {
+          "key": "SteamGameId",
+          "value": "620"
+        },
+        {
+          "key": "SteamAppId",
+          "value": "620"
+        }
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "merge_overlay_env_vars",
+      "input": {
+        "env": [
+          {
+            "key": "DYLD_INSERT_LIBRARIES",
+            "value": ""
+          }
+        ],
+        "vars": [
+          {
+            "key": "DYLD_INSERT_LIBRARIES",
+            "value": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/s/loader:/s/renderer"
+          },
+          {
+            "key": "SteamOverlayGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamAppId",
+            "value": "620"
+          }
+        ]
+      },
+      "result": [
+        {
+          "key": "DYLD_INSERT_LIBRARIES",
+          "value": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/s/loader:/s/renderer"
+        },
+        {
+          "key": "SteamOverlayGameId",
+          "value": "620"
+        },
+        {
+          "key": "SteamGameId",
+          "value": "620"
+        },
+        {
+          "key": "SteamAppId",
+          "value": "620"
+        }
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "merge_overlay_env_vars",
+      "input": {
+        "env": [
+          {
+            "key": "DYLD_INSERT_LIBRARIES",
+            "value": "\"a\":\"b\""
+          }
+        ],
+        "vars": [
+          {
+            "key": "DYLD_INSERT_LIBRARIES",
+            "value": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/s/loader:/s/renderer"
+          },
+          {
+            "key": "SteamOverlayGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamAppId",
+            "value": "620"
+          }
+        ]
+      },
+      "result": [
+        {
+          "key": "DYLD_INSERT_LIBRARIES",
+          "value": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/s/loader:/s/renderer:a\":\"b"
+        },
+        {
+          "key": "SteamOverlayGameId",
+          "value": "620"
+        },
+        {
+          "key": "SteamGameId",
+          "value": "620"
+        },
+        {
+          "key": "SteamAppId",
+          "value": "620"
+        }
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "merge_overlay_env_vars",
+      "input": {
+        "env": [
+          {
+            "key": "A",
+            "value": "1"
+          },
+          {
+            "key": "DYLD_INSERT_LIBRARIES",
+            "value": "/x.dylib"
+          },
+          {
+            "key": "DYLD_INSERT_LIBRARIES",
+            "value": "\"/y.dylib\""
+          },
+          {
+            "key": "B",
+            "value": "2"
+          }
+        ],
+        "vars": [
+          {
+            "key": "DYLD_INSERT_LIBRARIES",
+            "value": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/s/loader:/s/renderer"
+          },
+          {
+            "key": "SteamOverlayGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamAppId",
+            "value": "620"
+          }
+        ]
+      },
+      "result": [
+        {
+          "key": "A",
+          "value": "1"
+        },
+        {
+          "key": "B",
+          "value": "2"
+        },
+        {
+          "key": "DYLD_INSERT_LIBRARIES",
+          "value": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/s/loader:/s/renderer:/x.dylib:/y.dylib"
+        },
+        {
+          "key": "SteamOverlayGameId",
+          "value": "620"
+        },
+        {
+          "key": "SteamGameId",
+          "value": "620"
+        },
+        {
+          "key": "SteamAppId",
+          "value": "620"
+        }
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "merge_overlay_env_vars",
+      "input": {
+        "env": [
+          {
+            "key": "dyld_insert_libraries",
+            "value": "/kept"
+          }
+        ],
+        "vars": [
+          {
+            "key": "DYLD_INSERT_LIBRARIES",
+            "value": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/s/loader:/s/renderer"
+          },
+          {
+            "key": "SteamOverlayGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamAppId",
+            "value": "620"
+          }
+        ]
+      },
+      "result": [
+        {
+          "key": "dyld_insert_libraries",
+          "value": "/kept"
+        },
+        {
+          "key": "DYLD_INSERT_LIBRARIES",
+          "value": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/s/loader:/s/renderer"
+        },
+        {
+          "key": "SteamOverlayGameId",
+          "value": "620"
+        },
+        {
+          "key": "SteamGameId",
+          "value": "620"
+        },
+        {
+          "key": "SteamAppId",
+          "value": "620"
+        }
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

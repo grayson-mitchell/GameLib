@@ -25,6 +25,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use common::{load_family_in, report, Case, Step};
+use gamelib_steambridge::overlay::input_fix::{overlay_input_probe_from_env, OverlayProbe};
 use gamelib_steambridge::overlay::notice::{
     format_overlay_exit_notice_line, format_overlay_notice_line, overlay_step_error, OverlayStep,
     OVERLAY_STEP_TEXT,
@@ -33,17 +34,33 @@ use gamelib_steambridge::overlay::paths::build_overlay_paths;
 use gamelib_steambridge::overlay::policy::{
     is_abnormal_overlay_exit, parse_overlay_override, resolve_overlay_enabled, OverlayOverride,
 };
+use gamelib_steambridge::overlay::tokens::{
+    append_cx_env_tokens, build_overlay_cx_tokens, build_overlay_env_vars, merge_overlay_env_vars,
+    OverlayEnvArgs,
+};
+use gamelib_wine::wine_cmd::env::EnvEntry;
 use serde_json::{json, Value};
 
 const FAMILY: &str = "overlay_pure";
 
 /// The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The recorded count of the
 /// family: every case is replayed.
-const OVERLAY_PURE_FLOOR: usize = 15;
+const OVERLAY_PURE_FLOOR: usize = 35;
 
 /// The cases the Rust answers differently from on purpose, each with the answer the Rust gives instead (see
-/// `deltas.json`). None yet.
-const DELTAS: [(&str, &str); 0] = [];
+/// `deltas.json`).
+///
+/// `probe-app-id-must-be-digits`: the TypeScript's `overlayInputProbeFromEnv` joined whatever appId it was given into the
+/// probe's log path, so `../../x` named a log outside the trace root (T-97.2-01). The Rust arms no probe for an appId that is
+/// not one to ten digits, so every step of the case answers no probe (`null`) where the recording holds one.
+const DELTAS: [(&str, &str); 1] = [("overlay_pure--probe-app-id-must-be-digits", "null")];
+
+fn delta_answer(case: &str) -> Option<&'static str> {
+    DELTAS
+        .iter()
+        .find(|(id, _)| *id == case)
+        .map(|(_, answer)| *answer)
+}
 
 fn golden_root() -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join(common::GOLDEN_ROOT)
@@ -86,6 +103,69 @@ fn path_json(path: Option<PathBuf>) -> Value {
     path.map_or(Value::Null, |p| {
         Value::String(p.to_string_lossy().into_owned())
     })
+}
+
+fn env_entries(v: &Value, key: &str) -> Result<Vec<EnvEntry>, String> {
+    v[key]
+        .as_array()
+        .ok_or_else(|| format!("member `{key}` is not a list"))?
+        .iter()
+        .map(|e| {
+            Ok(EnvEntry {
+                key: text(e, "key")?.to_string(),
+                value: text(e, "value")?.to_string(),
+            })
+        })
+        .collect()
+}
+
+fn env_json(env: &[EnvEntry]) -> Value {
+    Value::Array(
+        env.iter()
+            .map(|e| json!({ "key": e.key, "value": e.value }))
+            .collect(),
+    )
+}
+
+fn optional_text(v: &Value, key: &str) -> Result<Option<String>, String> {
+    match v.get(key) {
+        None => Ok(None),
+        Some(t) => t
+            .as_str()
+            .map(|s| Some(s.to_string()))
+            .ok_or_else(|| format!("member `{key}` is not text")),
+    }
+}
+
+fn probe_from(v: &Value) -> Result<OverlayProbe, String> {
+    Ok(OverlayProbe {
+        dylib_path: text(v, "dylibPath")?.to_string(),
+        log_path: text(v, "logPath")?.to_string(),
+        experiment: optional_text(v, "experiment")?,
+    })
+}
+
+fn env_args(v: &Value) -> Result<OverlayEnvArgs, String> {
+    Ok(OverlayEnvArgs {
+        app_id: text(v, "appId")?.to_string(),
+        shim_path: text(v, "shimPath")?.to_string(),
+        steam_bin_dir: text(v, "steamBinDir")?.to_string(),
+        input_module_path: optional_text(v, "inputModulePath")?,
+        probe: v.get("probe").map(probe_from).transpose()?,
+    })
+}
+
+fn probe_json(probe: Option<OverlayProbe>) -> Value {
+    match probe {
+        None => Value::Null,
+        Some(p) => {
+            let mut out = json!({ "dylibPath": p.dylib_path, "logPath": p.log_path });
+            if let Some(experiment) = p.experiment {
+                out["experiment"] = Value::String(experiment);
+            }
+            out
+        }
+    }
 }
 
 /// A recorded integer member: `None` for an absent or `null` one.
@@ -195,6 +275,53 @@ fn replay_step(case: &str, index: usize, step: &Step) -> Vec<String> {
                 .map(|(step, key, en)| json!({ "step": step.as_str(), "key": key, "en": en }))
                 .collect();
             Ok(differs(&here, "the step text", &json!(found), result))
+        }
+        "append_cx_env_tokens" => {
+            let env = env_entries(input, "env")?;
+            let tokens = text_list(input, "tokens")?;
+            let found = match append_cx_env_tokens(&env, &tokens) {
+                Some(merged) => json!({ "status": "ok", "env": env_json(&merged) }),
+                None => json!({ "status": "error", "cause": "invalid CX_ENV value" }),
+            };
+            Ok(differs(&here, "the CX_ENV merge", &found, result))
+        }
+        "build_overlay_env_vars" => {
+            let found = match build_overlay_env_vars(&env_args(input)?) {
+                Ok(vars) => json!({ "status": "ok", "vars": env_json(&vars) }),
+                Err(e) => json!({ "status": "error", "step": e.step.as_str(), "cause": e.cause }),
+            };
+            Ok(differs(&here, "the env vars", &found, result))
+        }
+        "build_overlay_cx_tokens" => {
+            let found = match build_overlay_cx_tokens(&env_args(input)?) {
+                Ok(tokens) => json!({ "status": "ok", "tokens": tokens }),
+                Err(e) => json!({ "status": "error", "step": e.step.as_str(), "cause": e.cause }),
+            };
+            Ok(differs(&here, "the CX_ENV tokens", &found, result))
+        }
+        "merge_overlay_env_vars" => {
+            let merged =
+                merge_overlay_env_vars(&env_entries(input, "env")?, &env_entries(input, "vars")?);
+            Ok(differs(&here, "the merged env", &env_json(&merged), result))
+        }
+        "overlay_input_probe_from_env" => {
+            let env = &input["env"];
+            let now = input["now"]
+                .as_u64()
+                .ok_or("member `now` is not a number")?;
+            let found = probe_json(overlay_input_probe_from_env(
+                env["GAMELIB_OVERLAY_INPUT_PROBE"].as_str(),
+                env["GAMELIB_OVERLAY_RELEASE_EXPERIMENT"].as_str(),
+                text(input, "appId")?,
+                Path::new(text(input, "traceRoot")?),
+                Path::new(text(input, "dylibPath")?),
+                now,
+            ));
+            let expected = match delta_answer(case) {
+                Some(_) => Value::Null,
+                None => result.clone(),
+            };
+            Ok(differs(&here, "the probe", &found, &expected))
         }
         other => Err(format!("op `{other}` is not one this replay knows")),
     })();

@@ -1,0 +1,356 @@
+{
+  "family": "overlay_pure",
+  "case": "overlay_pure--cx-env-refuses-a-second-quote-in-a-quoted-value",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "append_cx_env_tokens",
+      "input": {
+        "env": [
+          {
+            "key": "WINEESYNC",
+            "value": "1"
+          }
+        ],
+        "tokens": [
+          "K='a'b'"
+        ]
+      },
+      "result": {
+        "status": "error",
+        "cause": "invalid CX_ENV value"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "append_cx_env_tokens",
+      "input": {
+        "env": [
+          {
+            "key": "WINEESYNC",
+            "value": "1"
+          }
+        ],
+        "tokens": [
+          "OK=1",
+          "K='a'b'"
+        ]
+      },
+      "result": {
+        "status": "error",
+        "cause": "invalid CX_ENV value"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "append_cx_env_tokens",
+      "input": {
+        "env": [
+          {
+            "key": "WINEESYNC",
+            "value": "1"
+          }
+        ],
+        "tokens": [
+          "K='a''"
+        ]
+      },
+      "result": {
+        "status": "error",
+        "cause": "invalid CX_ENV value"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "append_cx_env_tokens",
+      "input": {
+        "env": [
+          {
+            "key": "WINEESYNC",
+            "value": "1"
+          }
+        ],
+        "tokens": [
+          "OK=1",
+          "K='a''"
+        ]
+      },
+      "result": {
+        "status": "error",
+        "cause": "invalid CX_ENV value"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "append_cx_env_tokens",
+      "input": {
+        "env": [
+          {
+            "key": "WINEESYNC",
+            "value": "1"
+          }
+        ],
+        "tokens": [
+          "'''"
+        ]
+      },
+      "result": {
+        "status": "error",
+        "cause": "invalid CX_ENV value"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "append_cx_env_tokens",
+      "input": {
+        "env": [
+          {
+            "key": "WINEESYNC",
+            "value": "1"
+          }
+        ],
+        "tokens": [
+          "OK=1",
+          "'''"
+        ]
+      },
+      "result": {
+        "status": "error",
+        "cause": "invalid CX_ENV value"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "append_cx_env_tokens",
+      "input": {
+        "env": [
+          {
+            "key": "WINEESYNC",
+            "value": "1"
+          }
+        ],
+        "tokens": [
+          "K='a'b'c'"
+        ]
+      },
+      "result": {
+        "status": "error",
+        "cause": "invalid CX_ENV value"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "append_cx_env_tokens",
+      "input": {
+        "env": [
+          {
+            "key": "WINEESYNC",
+            "value": "1"
+          }
+        ],
+        "tokens": [
+          "OK=1",
+          "K='a'b'c'"
+        ]
+      },
+      "result": {
+        "status": "error",
+        "cause": "invalid CX_ENV value"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "append_cx_env_tokens",
+      "input": {
+        "env": [
+          {
+            "key": "WINEESYNC",
+            "value": "1"
+          }
+        ],
+        "tokens": [
+          "K=a'b'c"
+        ]
+      },
+      "result": {
+        "status": "error",
+        "cause": "invalid CX_ENV value"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "append_cx_env_tokens",
+      "input": {
+        "env": [
+          {
+            "key": "WINEESYNC",
+            "value": "1"
+          }
+        ],
+        "tokens": [
+          "OK=1",
+          "K=a'b'c"
+        ]
+      },
+      "result": {
+        "status": "error",
+        "cause": "invalid CX_ENV value"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "append_cx_env_tokens",
+      "input": {
+        "env": [
+          {
+            "key": "WINEESYNC",
+            "value": "1"
+          }
+        ],
+        "tokens": [
+          "K='it's'"
+        ]
+      },
+      "result": {
+        "status": "error",
+        "cause": "invalid CX_ENV value"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "append_cx_env_tokens",
+      "input": {
+        "env": [
+          {
+            "key": "WINEESYNC",
+            "value": "1"
+          }
+        ],
+        "tokens": [
+          "OK=1",
+          "K='it's'"
+        ]
+      },
+      "result": {
+        "status": "error",
+        "cause": "invalid CX_ENV value"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

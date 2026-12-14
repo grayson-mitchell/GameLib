@@ -1,0 +1,310 @@
+{
+  "family": "overlay_pure",
+  "case": "overlay_pure--cx-env-accepts-the-quote-shapes-the-check-lets-through",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "append_cx_env_tokens",
+      "input": {
+        "env": [
+          {
+            "key": "WINEESYNC",
+            "value": "1"
+          }
+        ],
+        "tokens": [
+          "K='a'"
+        ]
+      },
+      "result": {
+        "status": "ok",
+        "env": [
+          {
+            "key": "WINEESYNC",
+            "value": "1"
+          },
+          {
+            "key": "CX_ENV",
+            "value": "K='a'"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "append_cx_env_tokens",
+      "input": {
+        "env": [
+          {
+            "key": "WINEESYNC",
+            "value": "1"
+          }
+        ],
+        "tokens": [
+          "K=''"
+        ]
+      },
+      "result": {
+        "status": "ok",
+        "env": [
+          {
+            "key": "WINEESYNC",
+            "value": "1"
+          },
+          {
+            "key": "CX_ENV",
+            "value": "K=''"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "append_cx_env_tokens",
+      "input": {
+        "env": [
+          {
+            "key": "WINEESYNC",
+            "value": "1"
+          }
+        ],
+        "tokens": [
+          "K='"
+        ]
+      },
+      "result": {
+        "status": "ok",
+        "env": [
+          {
+            "key": "WINEESYNC",
+            "value": "1"
+          },
+          {
+            "key": "CX_ENV",
+            "value": "K='"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "append_cx_env_tokens",
+      "input": {
+        "env": [
+          {
+            "key": "WINEESYNC",
+            "value": "1"
+          }
+        ],
+        "tokens": [
+          "K=a'"
+        ]
+      },
+      "result": {
+        "status": "ok",
+        "env": [
+          {
+            "key": "WINEESYNC",
+            "value": "1"
+          },
+          {
+            "key": "CX_ENV",
+            "value": "K=a'"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "append_cx_env_tokens",
+      "input": {
+        "env": [
+          {
+            "key": "WINEESYNC",
+            "value": "1"
+          }
+        ],
+        "tokens": [
+          "K=a'b"
+        ]
+      },
+      "result": {
+        "status": "ok",
+        "env": [
+          {
+            "key": "WINEESYNC",
+            "value": "1"
+          },
+          {
+            "key": "CX_ENV",
+            "value": "K=a'b"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "append_cx_env_tokens",
+      "input": {
+        "env": [
+          {
+            "key": "WINEESYNC",
+            "value": "1"
+          }
+        ],
+        "tokens": [
+          "'"
+        ]
+      },
+      "result": {
+        "status": "ok",
+        "env": [
+          {
+            "key": "WINEESYNC",
+            "value": "1"
+          },
+          {
+            "key": "CX_ENV",
+            "value": "'"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "append_cx_env_tokens",
+      "input": {
+        "env": [
+          {
+            "key": "WINEESYNC",
+            "value": "1"
+          }
+        ],
+        "tokens": [
+          "K=plain"
+        ]
+      },
+      "result": {
+        "status": "ok",
+        "env": [
+          {
+            "key": "WINEESYNC",
+            "value": "1"
+          },
+          {
+            "key": "CX_ENV",
+            "value": "K=plain"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "append_cx_env_tokens",
+      "input": {
+        "env": [
+          {
+            "key": "WINEESYNC",
+            "value": "1"
+          }
+        ],
+        "tokens": [
+          ""
+        ]
+      },
+      "result": {
+        "status": "ok",
+        "env": [
+          {
+            "key": "WINEESYNC",
+            "value": "1"
+          },
+          {
+            "key": "CX_ENV",
+            "value": ""
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

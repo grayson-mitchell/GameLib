@@ -156,39 +156,6 @@ fn set_key(env: &mut Vec<EnvEntry>, key: &str, value: &str) {
     });
 }
 
-/// `appendCxEnvTokens`: the tokens joined onto the one `CX_ENV` entry (the first, under any case), which moves last
-/// under its canonical name. A token whose quoted value holds a second quote is refused: it could close the value early.
-fn append_cx_env_tokens(env: &[EnvEntry], tokens: &[String]) -> Option<Vec<EnvEntry>> {
-    let quoted_twice = |token: &String| {
-        let start = token.find('\'').map_or(0, |i| i + 1);
-        let mut inner = token[start..].chars();
-        inner.next_back();
-        inner.as_str().contains('\'')
-    };
-    if tokens.iter().any(quoted_twice) {
-        return None;
-    }
-    let idx = env.iter().position(|e| e.key.to_uppercase() == "CX_ENV");
-    let existing = idx.map_or("", |i| env[i].value.as_str());
-    let joined = tokens.join(" ");
-    let value = if existing.is_empty() {
-        joined
-    } else {
-        format!("{existing} {joined}")
-    };
-    let mut out: Vec<EnvEntry> = env
-        .iter()
-        .enumerate()
-        .filter(|(i, _)| Some(*i) != idx)
-        .map(|(_, e)| e.clone())
-        .collect();
-    out.push(EnvEntry {
-        key: "CX_ENV".to_string(),
-        value,
-    });
-    Some(out)
-}
-
 /// `buildDrmLaunchEnvironment` for the one live form, plus the allowlisted `WINEDEBUG` and the command parts the launch
 /// builds from it (`gameBridgeWineLaunch.ts`). The error is the TypeScript's own cause word (`invalid DRM launch input:
 /// <field>`), fixed text that names a field and never a value (T-28-04).
@@ -251,7 +218,7 @@ pub fn build_drm_launch_environment(input: &DrmEnvInput) -> Result<DrmLaunchEnv,
         &input.mac_steam_client_dir,
     );
     if !input.overlay_tokens.is_empty() {
-        env = append_cx_env_tokens(&env, &input.overlay_tokens)
+        env = crate::overlay::tokens::append_cx_env_tokens(&env, &input.overlay_tokens)
             .ok_or("invalid DRM launch input: CX_ENV value")?;
     }
     if let Some(channels) = drm_wine_debug_from_env(input.wine_debug.as_deref()) {

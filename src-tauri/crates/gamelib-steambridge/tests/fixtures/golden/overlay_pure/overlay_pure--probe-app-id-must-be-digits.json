@@ -1,0 +1,144 @@
+{
+  "family": "overlay_pure",
+  "case": "overlay_pure--probe-app-id-must-be-digits",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "overlay_input_probe_from_env",
+      "input": {
+        "env": {
+          "GAMELIB_OVERLAY_INPUT_PROBE": "1"
+        },
+        "appId": "../../x",
+        "traceRoot": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/trace",
+        "dylibPath": "/r/GameLib.app/Resources/overlay/overlay_probe.dylib",
+        "now": 1700000000000
+      },
+      "result": {
+        "dylibPath": "/r/GameLib.app/Resources/overlay/overlay_probe.dylib",
+        "logPath": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/trace/x-1700000000000.log"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "overlay_input_probe_from_env",
+      "input": {
+        "env": {
+          "GAMELIB_OVERLAY_INPUT_PROBE": "1"
+        },
+        "appId": "abc",
+        "traceRoot": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/trace",
+        "dylibPath": "/r/GameLib.app/Resources/overlay/overlay_probe.dylib",
+        "now": 1700000000000
+      },
+      "result": {
+        "dylibPath": "/r/GameLib.app/Resources/overlay/overlay_probe.dylib",
+        "logPath": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/trace/input-probe-abc-1700000000000.log"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "overlay_input_probe_from_env",
+      "input": {
+        "env": {
+          "GAMELIB_OVERLAY_INPUT_PROBE": "1"
+        },
+        "appId": "",
+        "traceRoot": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/trace",
+        "dylibPath": "/r/GameLib.app/Resources/overlay/overlay_probe.dylib",
+        "now": 1700000000000
+      },
+      "result": {
+        "dylibPath": "/r/GameLib.app/Resources/overlay/overlay_probe.dylib",
+        "logPath": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/trace/input-probe--1700000000000.log"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "overlay_input_probe_from_env",
+      "input": {
+        "env": {
+          "GAMELIB_OVERLAY_INPUT_PROBE": "1"
+        },
+        "appId": "12345678901",
+        "traceRoot": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/trace",
+        "dylibPath": "/r/GameLib.app/Resources/overlay/overlay_probe.dylib",
+        "now": 1700000000000
+      },
+      "result": {
+        "dylibPath": "/r/GameLib.app/Resources/overlay/overlay_probe.dylib",
+        "logPath": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/trace/input-probe-12345678901-1700000000000.log"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "overlay_input_probe_from_env",
+      "input": {
+        "env": {
+          "GAMELIB_OVERLAY_INPUT_PROBE": "1"
+        },
+        "appId": "6/20",
+        "traceRoot": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/trace",
+        "dylibPath": "/r/GameLib.app/Resources/overlay/overlay_probe.dylib",
+        "now": 1700000000000
+      },
+      "result": {
+        "dylibPath": "/r/GameLib.app/Resources/overlay/overlay_probe.dylib",
+        "logPath": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/trace/input-probe-6/20-1700000000000.log"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

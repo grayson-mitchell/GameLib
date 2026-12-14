@@ -11,8 +11,14 @@
 //! Submodules:
 //! - [`policy`] (97.2-01): whether the overlay is on for a title, and the abnormal-exit predicate;
 //! - [`paths`] (97.2-01): the on-disk layout under `<appFolder>/steam-bridge/overlay/`;
-//! - [`notice`] (97.2-01): the six setup steps, their fail-open notice lines and the step text.
+//! - [`notice`] (97.2-01): the six setup steps, their fail-open notice lines and the step text;
+//! - [`tokens`] (97.2-01): the `CX_ENV` tokens, the env values and the env merge, and the one `CX_ENV` merge the DRM launch
+//!   environment shares;
+//! - [`input_fix`] (97.2-01): the dev input probe and the release experiment, armed only by two named variables whose
+//!   values the caller hands in.
 
+pub mod input_fix;
 pub mod notice;
 pub mod paths;
 pub mod policy;
+pub mod tokens;

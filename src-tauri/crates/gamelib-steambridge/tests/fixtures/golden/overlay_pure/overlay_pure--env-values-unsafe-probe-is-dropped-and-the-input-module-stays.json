@@ -1,0 +1,1554 @@
+{
+  "family": "overlay_pure",
+  "case": "overlay_pure--env-values-unsafe-probe-is-dropped-and-the-input-module-stays",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "build_overlay_env_vars",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS",
+        "inputModulePath": "/r/GameLib.app/Resources/overlay/overlay_input.dylib",
+        "probe": {
+          "dylibPath": "",
+          "logPath": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/trace/input-probe-620-1700000000000.log"
+        }
+      },
+      "result": {
+        "status": "ok",
+        "vars": [
+          {
+            "key": "DYLD_INSERT_LIBRARIES",
+            "value": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamloader.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayrenderer.dylib:/r/GameLib.app/Resources/overlay/overlay_input.dylib"
+          },
+          {
+            "key": "SteamOverlayGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamAppId",
+            "value": "620"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_cx_tokens",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS",
+        "inputModulePath": "/r/GameLib.app/Resources/overlay/overlay_input.dylib",
+        "probe": {
+          "dylibPath": "",
+          "logPath": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/trace/input-probe-620-1700000000000.log"
+        }
+      },
+      "result": {
+        "status": "ok",
+        "tokens": [
+          "DYLD_INSERT_LIBRARIES='/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamloader.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayrenderer.dylib:/r/GameLib.app/Resources/overlay/overlay_input.dylib'",
+          "SteamOverlayGameId=620",
+          "SteamGameId=620",
+          "SteamAppId=620"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_env_vars",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS",
+        "inputModulePath": "/r/GameLib.app/Resources/overlay/overlay_input.dylib",
+        "probe": {
+          "dylibPath": "/r/GameLib.app/Resources/overlay/overlay_probe.dylib",
+          "logPath": "",
+          "experiment": "key:release"
+        }
+      },
+      "result": {
+        "status": "ok",
+        "vars": [
+          {
+            "key": "DYLD_INSERT_LIBRARIES",
+            "value": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamloader.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayrenderer.dylib:/r/GameLib.app/Resources/overlay/overlay_input.dylib"
+          },
+          {
+            "key": "SteamOverlayGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamAppId",
+            "value": "620"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_cx_tokens",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS",
+        "inputModulePath": "/r/GameLib.app/Resources/overlay/overlay_input.dylib",
+        "probe": {
+          "dylibPath": "/r/GameLib.app/Resources/overlay/overlay_probe.dylib",
+          "logPath": "",
+          "experiment": "key:release"
+        }
+      },
+      "result": {
+        "status": "ok",
+        "tokens": [
+          "DYLD_INSERT_LIBRARIES='/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamloader.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayrenderer.dylib:/r/GameLib.app/Resources/overlay/overlay_input.dylib'",
+          "SteamOverlayGameId=620",
+          "SteamGameId=620",
+          "SteamAppId=620"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_env_vars",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS",
+        "inputModulePath": "/r/GameLib.app/Resources/overlay/overlay_input.dylib",
+        "probe": {
+          "dylibPath": "rel/x.dylib",
+          "logPath": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/trace/input-probe-620-1700000000000.log"
+        }
+      },
+      "result": {
+        "status": "ok",
+        "vars": [
+          {
+            "key": "DYLD_INSERT_LIBRARIES",
+            "value": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamloader.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayrenderer.dylib:/r/GameLib.app/Resources/overlay/overlay_input.dylib"
+          },
+          {
+            "key": "SteamOverlayGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamAppId",
+            "value": "620"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_cx_tokens",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS",
+        "inputModulePath": "/r/GameLib.app/Resources/overlay/overlay_input.dylib",
+        "probe": {
+          "dylibPath": "rel/x.dylib",
+          "logPath": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/trace/input-probe-620-1700000000000.log"
+        }
+      },
+      "result": {
+        "status": "ok",
+        "tokens": [
+          "DYLD_INSERT_LIBRARIES='/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamloader.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayrenderer.dylib:/r/GameLib.app/Resources/overlay/overlay_input.dylib'",
+          "SteamOverlayGameId=620",
+          "SteamGameId=620",
+          "SteamAppId=620"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_env_vars",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS",
+        "inputModulePath": "/r/GameLib.app/Resources/overlay/overlay_input.dylib",
+        "probe": {
+          "dylibPath": "/r/GameLib.app/Resources/overlay/overlay_probe.dylib",
+          "logPath": "rel/x.dylib",
+          "experiment": "key:release"
+        }
+      },
+      "result": {
+        "status": "ok",
+        "vars": [
+          {
+            "key": "DYLD_INSERT_LIBRARIES",
+            "value": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamloader.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayrenderer.dylib:/r/GameLib.app/Resources/overlay/overlay_input.dylib"
+          },
+          {
+            "key": "SteamOverlayGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamAppId",
+            "value": "620"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_cx_tokens",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS",
+        "inputModulePath": "/r/GameLib.app/Resources/overlay/overlay_input.dylib",
+        "probe": {
+          "dylibPath": "/r/GameLib.app/Resources/overlay/overlay_probe.dylib",
+          "logPath": "rel/x.dylib",
+          "experiment": "key:release"
+        }
+      },
+      "result": {
+        "status": "ok",
+        "tokens": [
+          "DYLD_INSERT_LIBRARIES='/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamloader.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayrenderer.dylib:/r/GameLib.app/Resources/overlay/overlay_input.dylib'",
+          "SteamOverlayGameId=620",
+          "SteamGameId=620",
+          "SteamAppId=620"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_env_vars",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS",
+        "inputModulePath": "/r/GameLib.app/Resources/overlay/overlay_input.dylib",
+        "probe": {
+          "dylibPath": "./x.dylib",
+          "logPath": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/trace/input-probe-620-1700000000000.log"
+        }
+      },
+      "result": {
+        "status": "ok",
+        "vars": [
+          {
+            "key": "DYLD_INSERT_LIBRARIES",
+            "value": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamloader.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayrenderer.dylib:/r/GameLib.app/Resources/overlay/overlay_input.dylib"
+          },
+          {
+            "key": "SteamOverlayGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamAppId",
+            "value": "620"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_cx_tokens",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS",
+        "inputModulePath": "/r/GameLib.app/Resources/overlay/overlay_input.dylib",
+        "probe": {
+          "dylibPath": "./x.dylib",
+          "logPath": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/trace/input-probe-620-1700000000000.log"
+        }
+      },
+      "result": {
+        "status": "ok",
+        "tokens": [
+          "DYLD_INSERT_LIBRARIES='/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamloader.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayrenderer.dylib:/r/GameLib.app/Resources/overlay/overlay_input.dylib'",
+          "SteamOverlayGameId=620",
+          "SteamGameId=620",
+          "SteamAppId=620"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_env_vars",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS",
+        "inputModulePath": "/r/GameLib.app/Resources/overlay/overlay_input.dylib",
+        "probe": {
+          "dylibPath": "/r/GameLib.app/Resources/overlay/overlay_probe.dylib",
+          "logPath": "./x.dylib",
+          "experiment": "key:release"
+        }
+      },
+      "result": {
+        "status": "ok",
+        "vars": [
+          {
+            "key": "DYLD_INSERT_LIBRARIES",
+            "value": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamloader.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayrenderer.dylib:/r/GameLib.app/Resources/overlay/overlay_input.dylib"
+          },
+          {
+            "key": "SteamOverlayGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamAppId",
+            "value": "620"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_cx_tokens",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS",
+        "inputModulePath": "/r/GameLib.app/Resources/overlay/overlay_input.dylib",
+        "probe": {
+          "dylibPath": "/r/GameLib.app/Resources/overlay/overlay_probe.dylib",
+          "logPath": "./x.dylib",
+          "experiment": "key:release"
+        }
+      },
+      "result": {
+        "status": "ok",
+        "tokens": [
+          "DYLD_INSERT_LIBRARIES='/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamloader.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayrenderer.dylib:/r/GameLib.app/Resources/overlay/overlay_input.dylib'",
+          "SteamOverlayGameId=620",
+          "SteamGameId=620",
+          "SteamAppId=620"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_env_vars",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS",
+        "inputModulePath": "/r/GameLib.app/Resources/overlay/overlay_input.dylib",
+        "probe": {
+          "dylibPath": "/a'b.dylib",
+          "logPath": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/trace/input-probe-620-1700000000000.log"
+        }
+      },
+      "result": {
+        "status": "ok",
+        "vars": [
+          {
+            "key": "DYLD_INSERT_LIBRARIES",
+            "value": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamloader.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayrenderer.dylib:/r/GameLib.app/Resources/overlay/overlay_input.dylib"
+          },
+          {
+            "key": "SteamOverlayGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamAppId",
+            "value": "620"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_cx_tokens",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS",
+        "inputModulePath": "/r/GameLib.app/Resources/overlay/overlay_input.dylib",
+        "probe": {
+          "dylibPath": "/a'b.dylib",
+          "logPath": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/trace/input-probe-620-1700000000000.log"
+        }
+      },
+      "result": {
+        "status": "ok",
+        "tokens": [
+          "DYLD_INSERT_LIBRARIES='/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamloader.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayrenderer.dylib:/r/GameLib.app/Resources/overlay/overlay_input.dylib'",
+          "SteamOverlayGameId=620",
+          "SteamGameId=620",
+          "SteamAppId=620"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_env_vars",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS",
+        "inputModulePath": "/r/GameLib.app/Resources/overlay/overlay_input.dylib",
+        "probe": {
+          "dylibPath": "/r/GameLib.app/Resources/overlay/overlay_probe.dylib",
+          "logPath": "/a'b.dylib",
+          "experiment": "key:release"
+        }
+      },
+      "result": {
+        "status": "ok",
+        "vars": [
+          {
+            "key": "DYLD_INSERT_LIBRARIES",
+            "value": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamloader.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayrenderer.dylib:/r/GameLib.app/Resources/overlay/overlay_input.dylib"
+          },
+          {
+            "key": "SteamOverlayGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamAppId",
+            "value": "620"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_cx_tokens",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS",
+        "inputModulePath": "/r/GameLib.app/Resources/overlay/overlay_input.dylib",
+        "probe": {
+          "dylibPath": "/r/GameLib.app/Resources/overlay/overlay_probe.dylib",
+          "logPath": "/a'b.dylib",
+          "experiment": "key:release"
+        }
+      },
+      "result": {
+        "status": "ok",
+        "tokens": [
+          "DYLD_INSERT_LIBRARIES='/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamloader.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayrenderer.dylib:/r/GameLib.app/Resources/overlay/overlay_input.dylib'",
+          "SteamOverlayGameId=620",
+          "SteamGameId=620",
+          "SteamAppId=620"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_env_vars",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS",
+        "inputModulePath": "/r/GameLib.app/Resources/overlay/overlay_input.dylib",
+        "probe": {
+          "dylibPath": "/a:b.dylib",
+          "logPath": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/trace/input-probe-620-1700000000000.log"
+        }
+      },
+      "result": {
+        "status": "ok",
+        "vars": [
+          {
+            "key": "DYLD_INSERT_LIBRARIES",
+            "value": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamloader.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayrenderer.dylib:/r/GameLib.app/Resources/overlay/overlay_input.dylib"
+          },
+          {
+            "key": "SteamOverlayGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamAppId",
+            "value": "620"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_cx_tokens",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS",
+        "inputModulePath": "/r/GameLib.app/Resources/overlay/overlay_input.dylib",
+        "probe": {
+          "dylibPath": "/a:b.dylib",
+          "logPath": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/trace/input-probe-620-1700000000000.log"
+        }
+      },
+      "result": {
+        "status": "ok",
+        "tokens": [
+          "DYLD_INSERT_LIBRARIES='/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamloader.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayrenderer.dylib:/r/GameLib.app/Resources/overlay/overlay_input.dylib'",
+          "SteamOverlayGameId=620",
+          "SteamGameId=620",
+          "SteamAppId=620"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_env_vars",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS",
+        "inputModulePath": "/r/GameLib.app/Resources/overlay/overlay_input.dylib",
+        "probe": {
+          "dylibPath": "/r/GameLib.app/Resources/overlay/overlay_probe.dylib",
+          "logPath": "/a:b.dylib",
+          "experiment": "key:release"
+        }
+      },
+      "result": {
+        "status": "ok",
+        "vars": [
+          {
+            "key": "DYLD_INSERT_LIBRARIES",
+            "value": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamloader.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayrenderer.dylib:/r/GameLib.app/Resources/overlay/overlay_input.dylib"
+          },
+          {
+            "key": "SteamOverlayGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamAppId",
+            "value": "620"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_cx_tokens",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS",
+        "inputModulePath": "/r/GameLib.app/Resources/overlay/overlay_input.dylib",
+        "probe": {
+          "dylibPath": "/r/GameLib.app/Resources/overlay/overlay_probe.dylib",
+          "logPath": "/a:b.dylib",
+          "experiment": "key:release"
+        }
+      },
+      "result": {
+        "status": "ok",
+        "tokens": [
+          "DYLD_INSERT_LIBRARIES='/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamloader.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayrenderer.dylib:/r/GameLib.app/Resources/overlay/overlay_input.dylib'",
+          "SteamOverlayGameId=620",
+          "SteamGameId=620",
+          "SteamAppId=620"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_env_vars",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS",
+        "inputModulePath": "/r/GameLib.app/Resources/overlay/overlay_input.dylib",
+        "probe": {
+          "dylibPath": "/a\nb.dylib",
+          "logPath": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/trace/input-probe-620-1700000000000.log"
+        }
+      },
+      "result": {
+        "status": "ok",
+        "vars": [
+          {
+            "key": "DYLD_INSERT_LIBRARIES",
+            "value": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamloader.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayrenderer.dylib:/r/GameLib.app/Resources/overlay/overlay_input.dylib"
+          },
+          {
+            "key": "SteamOverlayGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamAppId",
+            "value": "620"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_cx_tokens",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS",
+        "inputModulePath": "/r/GameLib.app/Resources/overlay/overlay_input.dylib",
+        "probe": {
+          "dylibPath": "/a\nb.dylib",
+          "logPath": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/trace/input-probe-620-1700000000000.log"
+        }
+      },
+      "result": {
+        "status": "ok",
+        "tokens": [
+          "DYLD_INSERT_LIBRARIES='/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamloader.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayrenderer.dylib:/r/GameLib.app/Resources/overlay/overlay_input.dylib'",
+          "SteamOverlayGameId=620",
+          "SteamGameId=620",
+          "SteamAppId=620"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_env_vars",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS",
+        "inputModulePath": "/r/GameLib.app/Resources/overlay/overlay_input.dylib",
+        "probe": {
+          "dylibPath": "/r/GameLib.app/Resources/overlay/overlay_probe.dylib",
+          "logPath": "/a\nb.dylib",
+          "experiment": "key:release"
+        }
+      },
+      "result": {
+        "status": "ok",
+        "vars": [
+          {
+            "key": "DYLD_INSERT_LIBRARIES",
+            "value": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamloader.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayrenderer.dylib:/r/GameLib.app/Resources/overlay/overlay_input.dylib"
+          },
+          {
+            "key": "SteamOverlayGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamAppId",
+            "value": "620"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_cx_tokens",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS",
+        "inputModulePath": "/r/GameLib.app/Resources/overlay/overlay_input.dylib",
+        "probe": {
+          "dylibPath": "/r/GameLib.app/Resources/overlay/overlay_probe.dylib",
+          "logPath": "/a\nb.dylib",
+          "experiment": "key:release"
+        }
+      },
+      "result": {
+        "status": "ok",
+        "tokens": [
+          "DYLD_INSERT_LIBRARIES='/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamloader.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayrenderer.dylib:/r/GameLib.app/Resources/overlay/overlay_input.dylib'",
+          "SteamOverlayGameId=620",
+          "SteamGameId=620",
+          "SteamAppId=620"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_env_vars",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS",
+        "inputModulePath": "/r/GameLib.app/Resources/overlay/overlay_input.dylib",
+        "probe": {
+          "dylibPath": "/a\tb.dylib",
+          "logPath": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/trace/input-probe-620-1700000000000.log"
+        }
+      },
+      "result": {
+        "status": "ok",
+        "vars": [
+          {
+            "key": "DYLD_INSERT_LIBRARIES",
+            "value": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamloader.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayrenderer.dylib:/r/GameLib.app/Resources/overlay/overlay_input.dylib"
+          },
+          {
+            "key": "SteamOverlayGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamAppId",
+            "value": "620"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_cx_tokens",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS",
+        "inputModulePath": "/r/GameLib.app/Resources/overlay/overlay_input.dylib",
+        "probe": {
+          "dylibPath": "/a\tb.dylib",
+          "logPath": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/trace/input-probe-620-1700000000000.log"
+        }
+      },
+      "result": {
+        "status": "ok",
+        "tokens": [
+          "DYLD_INSERT_LIBRARIES='/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamloader.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayrenderer.dylib:/r/GameLib.app/Resources/overlay/overlay_input.dylib'",
+          "SteamOverlayGameId=620",
+          "SteamGameId=620",
+          "SteamAppId=620"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_env_vars",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS",
+        "inputModulePath": "/r/GameLib.app/Resources/overlay/overlay_input.dylib",
+        "probe": {
+          "dylibPath": "/r/GameLib.app/Resources/overlay/overlay_probe.dylib",
+          "logPath": "/a\tb.dylib",
+          "experiment": "key:release"
+        }
+      },
+      "result": {
+        "status": "ok",
+        "vars": [
+          {
+            "key": "DYLD_INSERT_LIBRARIES",
+            "value": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamloader.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayrenderer.dylib:/r/GameLib.app/Resources/overlay/overlay_input.dylib"
+          },
+          {
+            "key": "SteamOverlayGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamAppId",
+            "value": "620"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_cx_tokens",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS",
+        "inputModulePath": "/r/GameLib.app/Resources/overlay/overlay_input.dylib",
+        "probe": {
+          "dylibPath": "/r/GameLib.app/Resources/overlay/overlay_probe.dylib",
+          "logPath": "/a\tb.dylib",
+          "experiment": "key:release"
+        }
+      },
+      "result": {
+        "status": "ok",
+        "tokens": [
+          "DYLD_INSERT_LIBRARIES='/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamloader.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayrenderer.dylib:/r/GameLib.app/Resources/overlay/overlay_input.dylib'",
+          "SteamOverlayGameId=620",
+          "SteamGameId=620",
+          "SteamAppId=620"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_env_vars",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS",
+        "inputModulePath": "/r/GameLib.app/Resources/overlay/overlay_input.dylib",
+        "probe": {
+          "dylibPath": "/a\u0000b.dylib",
+          "logPath": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/trace/input-probe-620-1700000000000.log"
+        }
+      },
+      "result": {
+        "status": "ok",
+        "vars": [
+          {
+            "key": "DYLD_INSERT_LIBRARIES",
+            "value": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamloader.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayrenderer.dylib:/r/GameLib.app/Resources/overlay/overlay_input.dylib"
+          },
+          {
+            "key": "SteamOverlayGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamAppId",
+            "value": "620"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_cx_tokens",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS",
+        "inputModulePath": "/r/GameLib.app/Resources/overlay/overlay_input.dylib",
+        "probe": {
+          "dylibPath": "/a\u0000b.dylib",
+          "logPath": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/trace/input-probe-620-1700000000000.log"
+        }
+      },
+      "result": {
+        "status": "ok",
+        "tokens": [
+          "DYLD_INSERT_LIBRARIES='/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamloader.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayrenderer.dylib:/r/GameLib.app/Resources/overlay/overlay_input.dylib'",
+          "SteamOverlayGameId=620",
+          "SteamGameId=620",
+          "SteamAppId=620"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_env_vars",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS",
+        "inputModulePath": "/r/GameLib.app/Resources/overlay/overlay_input.dylib",
+        "probe": {
+          "dylibPath": "/r/GameLib.app/Resources/overlay/overlay_probe.dylib",
+          "logPath": "/a\u0000b.dylib",
+          "experiment": "key:release"
+        }
+      },
+      "result": {
+        "status": "ok",
+        "vars": [
+          {
+            "key": "DYLD_INSERT_LIBRARIES",
+            "value": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamloader.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayrenderer.dylib:/r/GameLib.app/Resources/overlay/overlay_input.dylib"
+          },
+          {
+            "key": "SteamOverlayGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamAppId",
+            "value": "620"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_cx_tokens",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS",
+        "inputModulePath": "/r/GameLib.app/Resources/overlay/overlay_input.dylib",
+        "probe": {
+          "dylibPath": "/r/GameLib.app/Resources/overlay/overlay_probe.dylib",
+          "logPath": "/a\u0000b.dylib",
+          "experiment": "key:release"
+        }
+      },
+      "result": {
+        "status": "ok",
+        "tokens": [
+          "DYLD_INSERT_LIBRARIES='/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamloader.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayrenderer.dylib:/r/GameLib.app/Resources/overlay/overlay_input.dylib'",
+          "SteamOverlayGameId=620",
+          "SteamGameId=620",
+          "SteamAppId=620"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_env_vars",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS",
+        "inputModulePath": "/r/GameLib.app/Resources/overlay/overlay_input.dylib",
+        "probe": {
+          "dylibPath": "/ab.dylib",
+          "logPath": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/trace/input-probe-620-1700000000000.log"
+        }
+      },
+      "result": {
+        "status": "ok",
+        "vars": [
+          {
+            "key": "DYLD_INSERT_LIBRARIES",
+            "value": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamloader.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayrenderer.dylib:/r/GameLib.app/Resources/overlay/overlay_input.dylib"
+          },
+          {
+            "key": "SteamOverlayGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamAppId",
+            "value": "620"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_cx_tokens",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS",
+        "inputModulePath": "/r/GameLib.app/Resources/overlay/overlay_input.dylib",
+        "probe": {
+          "dylibPath": "/ab.dylib",
+          "logPath": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/trace/input-probe-620-1700000000000.log"
+        }
+      },
+      "result": {
+        "status": "ok",
+        "tokens": [
+          "DYLD_INSERT_LIBRARIES='/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamloader.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayrenderer.dylib:/r/GameLib.app/Resources/overlay/overlay_input.dylib'",
+          "SteamOverlayGameId=620",
+          "SteamGameId=620",
+          "SteamAppId=620"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_env_vars",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS",
+        "inputModulePath": "/r/GameLib.app/Resources/overlay/overlay_input.dylib",
+        "probe": {
+          "dylibPath": "/r/GameLib.app/Resources/overlay/overlay_probe.dylib",
+          "logPath": "/ab.dylib",
+          "experiment": "key:release"
+        }
+      },
+      "result": {
+        "status": "ok",
+        "vars": [
+          {
+            "key": "DYLD_INSERT_LIBRARIES",
+            "value": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamloader.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayrenderer.dylib:/r/GameLib.app/Resources/overlay/overlay_input.dylib"
+          },
+          {
+            "key": "SteamOverlayGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamAppId",
+            "value": "620"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_cx_tokens",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS",
+        "inputModulePath": "/r/GameLib.app/Resources/overlay/overlay_input.dylib",
+        "probe": {
+          "dylibPath": "/r/GameLib.app/Resources/overlay/overlay_probe.dylib",
+          "logPath": "/ab.dylib",
+          "experiment": "key:release"
+        }
+      },
+      "result": {
+        "status": "ok",
+        "tokens": [
+          "DYLD_INSERT_LIBRARIES='/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamloader.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayrenderer.dylib:/r/GameLib.app/Resources/overlay/overlay_input.dylib'",
+          "SteamOverlayGameId=620",
+          "SteamGameId=620",
+          "SteamAppId=620"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_env_vars",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS",
+        "inputModulePath": "/r/GameLib.app/Resources/overlay/overlay_input.dylib",
+        "probe": {
+          "dylibPath": "C:\\x.dylib",
+          "logPath": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/trace/input-probe-620-1700000000000.log"
+        }
+      },
+      "result": {
+        "status": "ok",
+        "vars": [
+          {
+            "key": "DYLD_INSERT_LIBRARIES",
+            "value": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamloader.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayrenderer.dylib:/r/GameLib.app/Resources/overlay/overlay_input.dylib"
+          },
+          {
+            "key": "SteamOverlayGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamAppId",
+            "value": "620"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_cx_tokens",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS",
+        "inputModulePath": "/r/GameLib.app/Resources/overlay/overlay_input.dylib",
+        "probe": {
+          "dylibPath": "C:\\x.dylib",
+          "logPath": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/trace/input-probe-620-1700000000000.log"
+        }
+      },
+      "result": {
+        "status": "ok",
+        "tokens": [
+          "DYLD_INSERT_LIBRARIES='/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamloader.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayrenderer.dylib:/r/GameLib.app/Resources/overlay/overlay_input.dylib'",
+          "SteamOverlayGameId=620",
+          "SteamGameId=620",
+          "SteamAppId=620"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_env_vars",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS",
+        "inputModulePath": "/r/GameLib.app/Resources/overlay/overlay_input.dylib",
+        "probe": {
+          "dylibPath": "/r/GameLib.app/Resources/overlay/overlay_probe.dylib",
+          "logPath": "C:\\x.dylib",
+          "experiment": "key:release"
+        }
+      },
+      "result": {
+        "status": "ok",
+        "vars": [
+          {
+            "key": "DYLD_INSERT_LIBRARIES",
+            "value": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamloader.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayrenderer.dylib:/r/GameLib.app/Resources/overlay/overlay_input.dylib"
+          },
+          {
+            "key": "SteamOverlayGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamGameId",
+            "value": "620"
+          },
+          {
+            "key": "SteamAppId",
+            "value": "620"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_cx_tokens",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS",
+        "inputModulePath": "/r/GameLib.app/Resources/overlay/overlay_input.dylib",
+        "probe": {
+          "dylibPath": "/r/GameLib.app/Resources/overlay/overlay_probe.dylib",
+          "logPath": "C:\\x.dylib",
+          "experiment": "key:release"
+        }
+      },
+      "result": {
+        "status": "ok",
+        "tokens": [
+          "DYLD_INSERT_LIBRARIES='/r/GameLib.app/Resources/overlay/overlay_shim.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamloader.dylib:/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayrenderer.dylib:/r/GameLib.app/Resources/overlay/overlay_input.dylib'",
+          "SteamOverlayGameId=620",
+          "SteamGameId=620",
+          "SteamAppId=620"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}
