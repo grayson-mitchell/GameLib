@@ -199,6 +199,31 @@ mod tests {
     }
 
     #[test]
+    fn a_launch_with_no_arm_has_no_reaction_plan() {
+        assert!(parts().reaction_plan(1_700_000_000_000).is_none());
+    }
+
+    #[test]
+    fn the_reaction_plan_follows_the_arms_and_carries_the_wall_time() {
+        let mut p = parts();
+        p.overlay = Some(Vec::new());
+        p.without_steam = Some(vec!["-windowed".to_string()]);
+        p.drm_trace = Some(PathBuf::from("/app/steam-bridge/drm/trace/206060-1.log"));
+        let plan = p.reaction_plan(1_700_000_000_000).expect("arms are set");
+        assert!(plan.overlay && plan.without_steam);
+        assert_eq!(
+            plan.drm_trace,
+            Some(PathBuf::from("/app/steam-bridge/drm/trace/206060-1.log"))
+        );
+        assert_eq!(plan.launch_started_ms, 1_700_000_000_000);
+        // One arm alone is a plan too.
+        let mut overlay_only = parts();
+        overlay_only.overlay = Some(Vec::new());
+        let plan = overlay_only.reaction_plan(5).expect("the overlay arm");
+        assert!(plan.overlay && !plan.without_steam && plan.drm_trace.is_none());
+    }
+
+    #[test]
     fn an_empty_install_root_is_none_and_the_arms_follow_the_parts() {
         let value = parts().to_value();
         assert_eq!(value["installRoot"], Value::Null);
