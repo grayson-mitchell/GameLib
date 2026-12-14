@@ -1494,6 +1494,13 @@ pub fn route<'a>(op: &'a str, args: &'a [Value], ctx: &'a GogCtx) -> RouteFuture
             // `{failedElevatedSteps}`; an error is the fixed `gog_setup:failed` (the category goes to the log).
             "gog_setup" => {
                 let (args, host) = decode::<(SetupArgs, RunnerHost)>(op, args)?;
+                // WR-05: the app name becomes a path segment (the manifest under `gog_store/installed`, the support folder, the
+                // redist folder), so a name that is not plain (`..\..\x`, `a/b`, an absolute path, empty, `-x`) is refused
+                // before any of them is built or read, as every other op that turns an app name into a path does. The op is
+                // CLI-only today; 92.1 may give it a channel, and the check must already hold when it does.
+                if !crate::library::reads::is_plain_app_name(&args.app_name) {
+                    return Err(format!("{op}:bad-args"));
+                }
                 let steps = GamelibSetupSteps::new(ctx.clone(), &host);
                 let spawn = SpawnAsyncElevation::new(ctx.launch.clone());
                 let request = SetupRequest {
