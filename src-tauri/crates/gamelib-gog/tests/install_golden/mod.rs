@@ -180,7 +180,9 @@ impl Roots {
         for (real, placeholder) in &pairs {
             out = out.replace(real.as_str(), placeholder);
         }
+        // A runner folder built with Windows separators names the same folder (`host_form` settles the rest).
         out.replace(&format!("<BIN>/{}", node_arch()), "<BIN>/<ARCH>")
+            .replace(&format!("<BIN>\\{}", node_arch()), "<BIN>/<ARCH>")
     }
 
     pub fn expand(&self, text: &str) -> String {

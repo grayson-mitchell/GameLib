@@ -302,7 +302,9 @@ impl Roots {
         for (real, placeholder) in &pairs {
             out = out.replace(real.as_str(), placeholder);
         }
+        // A runner folder built with Windows separators names the same folder (`host_form` settles the rest).
         out.replace(&format!("<BIN>/{}", node_arch()), "<BIN>/<ARCH>")
+            .replace(&format!("<BIN>\\{}", node_arch()), "<BIN>/<ARCH>")
     }
 
     fn expand(&self, text: &str) -> String {
@@ -847,6 +849,10 @@ fn build_world(name: &str, case: &Value) -> Result<World, String> {
         std::fs::create_dir_all(home.join(to)).map_err(|e| e.to_string())?;
         #[cfg(unix)]
         std::os::unix::fs::symlink(home.join(to), home.join(at)).map_err(|e| e.to_string())?;
+        // The CI runner's account may create links; the case is the realpath of a link, so a Windows host needs one too.
+        #[cfg(windows)]
+        std::os::windows::fs::symlink_dir(home.join(to), home.join(at))
+            .map_err(|e| e.to_string())?;
     }
     if seed["credentials"] == json!("cached") {
         seed_credentials(&ctx)?;
