@@ -367,37 +367,81 @@ impl RunActivity {
 }
 
 /// The runs in flight that carry an activity record: the context (by its launch context's address, so two contexts in
-/// one process never share a record) and the argv, with the record held weakly. A record leaves with its last caller.
-type ActivityTable = Mutex<Vec<(usize, String, Weak<RunActivity>)>>;
+/// one process never share a record) and a 64-bit hash of the argv, with the record held weakly. A record leaves with
+/// its last caller.
+///
+/// The key is a hash and never the argv text: the argv carries a sign-in `--code` and a branch `--password`, and a
+/// process-static table that held the joined words would keep them in memory for as long as a run lasts (WR-06, and the
+/// secret cost of IN-01). Two different argv colliding on 64 bits would share one watch, which only shares an idle
+/// bound between two runs of one owner.
+///
+/// The table is on for every unobserved run, not only a bounded one: the runner shares one spawn between identical
+/// calls, and a caller with an idle bound that joins an unbounded spawner must find the record that spawner's output
+/// stamps.
+type ActivityTable = Mutex<Vec<(usize, u64, Weak<RunActivity>)>>;
 static ACTIVITY: ActivityTable = Mutex::new(Vec::new());
 
-/// The record for a run of `parts`: the one an identical unobserved run in flight already has (the call joins it), else a
-/// new one. An observing call never joins, so it never shares.
+/// A hash of the argv words, in order. `str`'s `Hash` ends each word, so `["a", "bc"]` and `["ab", "c"]` differ.
+fn argv_key(parts: &[String]) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    for part in parts {
+        part.hash(&mut hasher);
+    }
+    hasher.finish()
+}
+
+/// The record for a run of `parts`, and whether this call created it: the one an identical unobserved run in flight
+/// already has (the call joins it, `false`), else a new one (`true`). An observing call never joins, so it never shares.
 fn activity_for(
     ctx: &GogCtx,
     parts: &[String],
     observe: bool,
     abort_id: Option<String>,
-) -> Arc<RunActivity> {
+) -> (Arc<RunActivity>, bool) {
     if observe {
-        return RunActivity::new(abort_id);
+        return (RunActivity::new(abort_id), true);
     }
     let owner = Arc::as_ptr(&ctx.launch) as usize;
-    let key = parts.join("\u{1}");
+    let key = argv_key(parts);
     let mut table = ACTIVITY.lock().unwrap_or_else(|e| e.into_inner());
     table.retain(|(_, _, weak)| weak.strong_count() > 0);
     for (o, k, weak) in table.iter() {
         if *o == owner && *k == key {
             if let Some(found) = weak.upgrade() {
                 if !found.finished.load(Ordering::Acquire) {
-                    return found;
+                    return (found, false);
                 }
             }
         }
     }
     let fresh = RunActivity::new(abort_id);
     table.push((owner, key, Arc::downgrade(&fresh)));
-    fresh
+    (fresh, true)
+}
+
+/// The number of runs the table holds a live record for (test seam, WR-06).
+#[cfg(feature = "testing")]
+#[doc(hidden)]
+pub fn activity_records_live() -> usize {
+    let table = ACTIVITY.lock().unwrap_or_else(|e| e.into_inner());
+    table
+        .iter()
+        .filter(|(_, _, weak)| weak.strong_count() > 0)
+        .count()
+}
+
+/// The table as `Debug` text: the owner, the key and how many callers hold each record (test seam, WR-06: the text
+/// must hold no argument).
+#[cfg(feature = "testing")]
+#[doc(hidden)]
+pub fn activity_table_dump() -> String {
+    let table = ACTIVITY.lock().unwrap_or_else(|e| e.into_inner());
+    let rows: Vec<_> = table
+        .iter()
+        .map(|(owner, key, weak)| (*owner, key, weak.strong_count()))
+        .collect();
+    format!("{rows:?}")
 }
 
 /// Stamps the run's activity on every chunk, before the caller's own sink sees it, so a caller that does not watch
@@ -418,7 +462,8 @@ impl OutputSink for StampingSink {
     }
 }
 
-/// Marks the record finished when the call that spawned it returns or is dropped.
+/// Marks the record finished when the call that created it returns or is dropped. A call that only joined the record
+/// holds none, so a joined caller that is cancelled cannot mark a run finished while another call still awaits it.
 struct FinishOnDrop(Arc<RunActivity>);
 
 impl Drop for FinishOnDrop {
@@ -488,8 +533,8 @@ pub async fn run_gogdl(
         abort_id = Some(id);
     }
     let timeout_text = idle_timeout_text(command);
-    let activity = activity_for(ctx, &args.command_parts, observe, abort_id);
-    let _finish = FinishOnDrop(Arc::clone(&activity));
+    let (activity, created) = activity_for(ctx, &args.command_parts, observe, abort_id);
+    let _finish = created.then(|| FinishOnDrop(Arc::clone(&activity)));
     let sink: Arc<dyn OutputSink> = Arc::new(StampingSink {
         inner: sink,
         activity: Arc::clone(&activity),
