@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "92.1"
 current_phase_name: GOG cut-over and TS deletion
 status: executing
-stopped_at: Completed 92-34-PLAN.md
-last_updated: "2026-12-14T07:33:42.944Z"
+stopped_at: Completed 92-35-PLAN.md
+last_updated: "2026-12-14T11:41:36.165Z"
 last_activity: 2026-12-13
 last_activity_desc: Phase 92.1 execution started
-state_head: c5efac4e5f4a07edd00208e13375c522e72357f6
+state_head: 6ef90377038113442ea43e29d2a549e071179687
 progress:
   total_phases: 31
   completed_phases: 25
   total_plans: 612
-  completed_plans: 602
+  completed_plans: 603
   percent: 81
 ---
 
@@ -828,6 +828,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 92 P32 | 35min | 3 tasks | 2 files |
 | Phase 92 P33 | 40min | 2 tasks | 6 files |
 | Phase 92 P34 | 40min | 2 tasks | 4 files |
+| Phase 92 P35 | 3h (local runs queued behind syspolicyd) | 2 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -2430,8 +2431,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-14T07:33:29.159Z
-Stopped at: Completed 92-34-PLAN.md
+Last session: 2026-12-14T11:41:21.967Z
+Stopped at: Completed 92-35-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
