@@ -11,6 +11,32 @@ Branch the operator named: `phase-92-gog-rust` (answered up front in the dispatc
 
 **Not run yet.** 92-25 Task 4 did not push: the pre-push scan found a home path in one unpushed commit (see `## Local proof (92 end)` and the scan line at the end of `92-VALIDATION.md`). When the operator clears it and Task 4 runs, `rust-test.yml` and `test.yml` run URLs go here and in `## CI proof (92 end)`.
 
+## Review findings (92-REVIEW.md)
+
+One row per finding of `92-REVIEW.md` (0 critical, 7 warning, 5 info). Written by 92-35; every row has an owner.
+
+| finding | disposition | where |
+|---|---|---|
+| WR-01 | fixed | 92-33; delta `gog-redist-update-abort-answers-abort` |
+| WR-02 | fixed | 92-34; deltas `gog-playtime-drain-keeps-late-sessions` and `gog-playtime-drain-single-flight` |
+| WR-03 | deferred to 92.1-05 | planned there: the `Running elevated` line's folders as `<path>` (todo `2026-12-13-gog-running-elevated-log-line-names-the-folders`, created by 92.1-05) |
+| WR-04 | fixed | 92-27 (`runner::resolve_in` fails closed with no public directory) |
+| WR-05 | fixed | 92-33 (`gog_setup` answers `gog_setup:bad-args` for a non-plain app name) |
+| WR-06 | fixed | 92-27 (activity table keyed by owner and a 64-bit argv hash; only a record's creator finishes it) |
+| WR-07 | deferred to 92.1-16 | it deletes `gogOracle/harness.ts` with the GOG TS |
+| IN-01 | accepted | the idle seam is owed to a later op (D-13); WR-06 removed its secret cost |
+| IN-02 | deferred to 92.1-18 | the op tables are 92.1's to finish; carried as a checklist line in `92.1-18-PLAN.md` |
+| IN-03 | todo | `.planning/todos/pending/2026-12-13-gog-setup-wine-step-failure-counts-as-finished.md` (medium; needs a delta over the setup goldens, and the first real Mac `gog_setup` is its live check) |
+| IN-04 | todo | `.planning/todos/pending/2026-12-13-gog-mirror-writer-spawn-failure-drops-frames.md` (minor) |
+| IN-05 | todo | `.planning/todos/pending/2026-12-13-gog-request-builders-interpolate-ids-unencoded.md` (minor) |
+
+## Gap closure notes (92-27..92-35)
+
+- 92-28 was closed as superseded: the jest oracle test it targeted (`library.oracle.test.ts`) was deleted by 92.1-16 (`867a79c73e`); no code change.
+- 92-32 fixed the `shutdown_comet_stub` race in the test (`b36c9e7923`: `token.is_cancelled()` decides `shutdown`, not select poll order), from CI run 49218031543 (the macos job; the ubuntu job aborted earlier in the shell crate). It is not yet re-proven on CI; 92-36's run is the proof.
+- Not a 92 defect, will keep the shell crate red on the 92-36 run: `gamelib-shell` `steamlaunch_dispatch::tests::steamlaunch_dispatch_delete_route_reads_the_root_the_setting_and_the_record` (`src/steamlaunch_dispatch.rs:2320`) fails on ubuntu and macos. It is in `deferred-items.md` and todo `2026-12-08-steamlaunch-dispatch-delete-route-test-red-on-linux-ci`.
+- Context for pushing: pushing needs `NODE_OPTIONS=--max-old-space-size=12288` for the full-heap prettier run; the bridgeSessionEnd DI-ceiling fix is quick `d3cd1fecfb`; the jest oracle deletion is 92.1-16.
+
 ## How the entries are written
 
 - `- [92-NN] <line>` is one `## Owed forward` line of that plan's SUMMARY, verbatim (the SUMMARY's own quoting and bold kept). A line that names several phases is in each section it names. Line counts: 92.1 38, 92.2 17, 93 2, 98 1, 99 8; closed inside 92: 76; deltas: 62.
@@ -229,6 +255,7 @@ Every key added since the base in `src-tauri/crates/*/tests/fixtures/golden/*/de
 | `gog-move-old-folder-delete-through-safety` | `gamelib-gog/…/install/deltas.json` | 92-23 |
 | `gog-move-undoes-when-the-record-fails` | `gamelib-gog/…/install/deltas.json` | 92-23 |
 | `gog-progress-bus-events-are-sidecar-frames` | `gamelib-gog/…/install/deltas.json` | 92-21 |
+| `gog-redist-update-abort-answers-abort` | `gamelib-gog/…/install/deltas.json` | 92-33 |
 | `gog-required-redist-sorted-scan` | `gamelib-gog/…/install/deltas.json` | 92-16 |
 | `gog-setup-bus-events-are-sidecar-frames` | `gamelib-gog/…/install/deltas.json` | 92-16 |
 | `gog-uninstall-logs-name-no-path` | `gamelib-gog/…/install/deltas.json` | 92-23 |
@@ -257,6 +284,8 @@ Every key added since the base in `src-tauri/crates/*/tests/fixtures/golden/*/de
 | `gog-progress-last-match-wins` | `gamelib-gog/…/parsers/deltas.json` | 92-13 |
 | `gog-progress-whole-lines` | `gamelib-gog/…/parsers/deltas.json` | 92-13 |
 | `gog-progress-zero-is-a-value` | `gamelib-gog/…/parsers/deltas.json` | 92-13 |
+| `gog-playtime-drain-keeps-late-sessions` | `gamelib-gog/…/presence_playtime/deltas.json` | 92-34 |
+| `gog-playtime-drain-single-flight` | `gamelib-gog/…/presence_playtime/deltas.json` | 92-34 |
 | `gog-playtime-drain-offline-skips-post` | `gamelib-gog/…/presence_playtime/deltas.json` | 92-20 |
 | `gog-playtime-lock-expires` | `gamelib-gog/…/presence_playtime/deltas.json` | 92-20 |
 | `gog-playtime-queue-never-expires` | `gamelib-gog/…/presence_playtime/deltas.json` | 92-20 |
