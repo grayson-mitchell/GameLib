@@ -45,7 +45,10 @@ use gamelib_gog::http::{Http, HttpFuture, Method, Replay, Request};
 use gamelib_gog::parse::output::{login, Login};
 use gamelib_gog::runner::{GogRunner, SeamFuture};
 use gamelib_gog::stores::{cache, store, GogCache, GogStore};
-use gamelib_gog::testing::{assert_floor, golden_cases, golden_dir, manifest_of};
+use gamelib_gog::testing::{
+    assert_floor, golden_cases, golden_dir, host_form, host_form_value, manifest_of, HOST_WINDOWS,
+    PATH_PLACEHOLDERS,
+};
 use gamelib_gog::{achievements, playtime, presence};
 use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
 use gamelib_info::http::ReqwestHttp;
@@ -609,18 +612,28 @@ fn snapshot(user_data: &Path) -> BTreeMap<String, String> {
     files
 }
 
+/// `value`'s compact text in the host's form (D-15): a path after a placeholder is read with `/` only, so a darwin
+/// recording replayed on a Windows host compares equal. The identity on macOS and Linux.
+fn compact_host_form(value: &Json) -> String {
+    host_form(
+        &String::from_utf8_lossy(&to_compact_bytes(value)),
+        PATH_PLACEHOLDERS,
+        HOST_WINDOWS,
+    )
+}
+
 /// `a` and `b` are the same document: every top-level key holds the same bytes (so the order of the keys inside a value counts), the
-/// order of the top-level keys is the store's own.
+/// order of the top-level keys is the store's own. Both sides are read through the host form first.
 fn same_file(a: &Json, b: &Json) -> bool {
     match (a, b) {
         (Json::Obj(x), Json::Obj(y)) => {
             x.len() == y.len()
                 && x.iter().all(|(key, value)| {
                     y.get(key)
-                        .is_some_and(|other| to_compact_bytes(value) == to_compact_bytes(other))
+                        .is_some_and(|other| compact_host_form(value) == compact_host_form(other))
                 })
         }
-        _ => to_compact_bytes(a) == to_compact_bytes(b),
+        _ => compact_host_form(a) == compact_host_form(b),
     }
 }
 
@@ -629,7 +642,12 @@ fn file_json(text: Option<&String>) -> Json {
         .unwrap_or(Json::Null)
 }
 
+/// Both sides go through `host_form_value` first (D-15, windows-latest run 49049417490): the recordings are darwin and
+/// linux runs, replayed on every host, and on a Windows host the crate joins with `\` where the recording has `/`. On
+/// macOS and Linux `host_form_value` is the identity, so those legs stay byte-exact.
 fn same(name: &str, field: &str, got: Value, recorded: Value) -> Result<(), String> {
+    let got = host_form_value(&got, PATH_PLACEHOLDERS, HOST_WINDOWS);
+    let recorded = host_form_value(&recorded, PATH_PLACEHOLDERS, HOST_WINDOWS);
     if got == recorded {
         Ok(())
     } else {
