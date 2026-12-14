@@ -1304,7 +1304,16 @@ pub fn overlay_seam(
                 shim: at("gamelib-built/overlay_shim.dylib"),
                 input_dylib: at("gamelib-built/overlay_input.dylib"),
                 probe_dylib: at("gamelib-built/overlay_input_probe.dylib"),
-                env: gamelib_steambridge::overlay::prepare::OverlayEnv::default(),
+                // A recording that armed one of the overlay's process variables (the dev probe) carries it in its seed config.
+                env: {
+                    let env = case.seed_config().map(|config| &config["overlayEnv"]);
+                    let word = |key: &str| env.and_then(|e| e[key].as_str()).map(str::to_string);
+                    gamelib_steambridge::overlay::prepare::OverlayEnv {
+                        input_fix: word("inputFix"),
+                        input_probe: word("probe"),
+                        release_experiment: word("experiment"),
+                    }
+                },
             },
             steps: Arc::new(HeadOverlaySteps::new(
                 scripted.clone(),

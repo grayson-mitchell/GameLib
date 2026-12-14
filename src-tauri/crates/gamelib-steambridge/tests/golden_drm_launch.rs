@@ -57,7 +57,7 @@ const FAMILY: &str = "drm_launch";
 
 /// The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The recorded count of the
 /// family: every case is replayed.
-const DRM_LAUNCH_FLOOR: usize = 18;
+const DRM_LAUNCH_FLOOR: usize = 22;
 
 /// The tracer: one DRM-mode Play from the head's DRM arm through the seam and the fire step to the launch op's input.
 const TRACER: &str = "drm_launch--grim-dawn-shape-plays";
@@ -407,6 +407,60 @@ fn an_overlay_on_drm_launch_carries_the_tokens_and_the_overlay_arm() {
     assert_eq!(off.launched[0]["arms"]["overlay"], json!(false));
     assert!(cx_env_of(&off.launched[0]).is_none());
     report("drm_launch overlay-on", 1, 1);
+}
+
+/// The overlay route is fail-open on the DRM clone: an un-re-signed wineloader (T-97.2-22), a missing shim and missing Steam
+/// dylibs each launch the game without tokens and without the overlay arm; the DRM launch itself still fires.
+#[test]
+fn every_overlay_refusal_on_the_drm_clone_still_launches_without_the_overlay() {
+    let all = cases();
+    for name in [
+        "wineloader-not-resigned",
+        "shim-missing",
+        "steam-dylibs-missing",
+    ] {
+        let id = format!("drm_launch--overlay-on-{name}");
+        let case = all.iter().find(|c| c.id == id).expect("recorded");
+        let replayed = replay(case);
+        assert!(
+            replayed.problems.is_empty(),
+            "{id}: {:?}",
+            replayed.problems
+        );
+        assert_eq!(
+            replayed.outcome,
+            HeadOutcome::Started { generation: None },
+            "{id}: the DRM launch goes on"
+        );
+        let input = &replayed.launched[0];
+        assert_eq!(input["arms"]["drm"], json!(true), "{id}");
+        assert_eq!(input["arms"]["overlay"], json!(false), "{id}");
+        assert!(
+            cx_env_of(input).is_none(),
+            "{id}: no overlay token reached the environment"
+        );
+    }
+}
+
+/// The dev probe's dylib is the last of the token's `DYLD_INSERT_LIBRARIES` on the DRM route too.
+#[test]
+fn the_armed_probe_rides_last_on_the_drm_clone() {
+    let all = cases();
+    let case = all
+        .iter()
+        .find(|c| c.id == "drm_launch--overlay-on-probe-armed")
+        .expect("recorded");
+    let replayed = replay(case);
+    assert!(replayed.problems.is_empty(), "{:?}", replayed.problems);
+    let cx_env = cx_env_of(&replayed.launched[0]).expect("CX_ENV");
+    let libraries = cx_env
+        .split('\'')
+        .nth(1)
+        .expect("a quoted DYLD_INSERT_LIBRARIES value");
+    assert!(
+        libraries.ends_with("overlay_input_probe.dylib"),
+        "the probe is last: {libraries}"
+    );
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -48,6 +48,7 @@ import {
   type HeadScript
 } from 'backend/testUtils/steamBridgeOracle/headRig'
 import {
+  SETUP_DEFAULTS,
   createDrmLaunchRig,
   drmReadyOf,
   seedMacSteamDylib,
@@ -80,7 +81,7 @@ const MODE = steamBridgeGoldenMode()
  * The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The recorded count is the
  * floor.
  */
-const DRM_LAUNCH_FLOOR = 18
+const DRM_LAUNCH_FLOOR = 22
 
 const OTHER_SESSION_SWITCH = 'GAMELIB_STEAM_OTHER_SESSION_CHECK'
 
@@ -185,6 +186,46 @@ const CASES: DrmLaunchCase[] = [
     tag: 'overlay-launch',
     bottle: { exe: BIND_EXE },
     overlay: {}
+  },
+  {
+    // The DRM clone's wineloader is not re-signed: injected dylibs would not load safely (Phase 60 D-05/D-08), so the `resign`
+    // notice goes out and the DRM launch goes on with no tokens and no overlay arm.
+    id: ID('overlay-on-wineloader-not-resigned'),
+    tag: 'overlay-launch',
+    bottle: { exe: BIND_EXE },
+    setup: {
+      setup: setupScriptWithDefaults({
+        runner: {
+          dir: SETUP_DEFAULTS.runnerDir,
+          source: 'cache',
+          wineloaderResigned: false
+        }
+      })
+    },
+    overlay: {}
+  },
+  {
+    // The built overlay shim is not there: the `shim` notice, and the DRM launch goes on without the overlay (fail open).
+    id: ID('overlay-on-shim-missing'),
+    tag: 'overlay-launch',
+    bottle: { exe: BIND_EXE },
+    overlay: { dylibs: { shim: 'missing' } }
+  },
+  {
+    // Mac Steam's `steamloader.dylib` is not there: the `steam-dylibs` notice, and the launch goes on without the overlay.
+    id: ID('overlay-on-steam-dylibs-missing'),
+    tag: 'overlay-launch',
+    bottle: { exe: BIND_EXE },
+    overlay: {
+      dylibs: { steamDylibs: { loader: 'missing', renderer: 'file' } }
+    }
+  },
+  {
+    // The dev input probe is armed: its dylib rides last in `DYLD_INSERT_LIBRARIES` (the ported probe on the DRM route).
+    id: ID('overlay-on-probe-armed'),
+    tag: 'overlay-launch',
+    bottle: { exe: BIND_EXE },
+    overlay: { env: { probe: '1' } }
   },
   // ---- the preflight's refusals: each sends the terminal `done` once ----
   {

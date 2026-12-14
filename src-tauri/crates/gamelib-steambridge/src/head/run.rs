@@ -1464,7 +1464,7 @@ mod tests {
             unix_dll_dir: "/runner/lib/wine/x86_64-unix".to_string(),
             crossover: "26.3.0.39832".to_string(),
             client: "1761084000".to_string(),
-            overlay_tokens: Vec::new(),
+            overlay_tokens: vec![],
         }
     }
 
