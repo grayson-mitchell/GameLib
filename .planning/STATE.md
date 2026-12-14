@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "92.1"
 current_phase_name: GOG cut-over and TS deletion
 status: executing
-stopped_at: Completed 92-33-PLAN.md
-last_updated: "2026-12-14T07:03:54.390Z"
+stopped_at: Completed 92-34-PLAN.md
+last_updated: "2026-12-14T07:33:42.944Z"
 last_activity: 2026-12-13
 last_activity_desc: Phase 92.1 execution started
-state_head: dc944bd94665f4ed9144d08e36cf9e0d89c236fb
+state_head: c5efac4e5f4a07edd00208e13375c522e72357f6
 progress:
   total_phases: 31
   completed_phases: 25
   total_plans: 612
-  completed_plans: 601
+  completed_plans: 602
   percent: 81
 ---
 
@@ -827,6 +827,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 92 P31 | 55min | 3 tasks | 5 files |
 | Phase 92 P32 | 35min | 3 tasks | 2 files |
 | Phase 92 P33 | 40min | 2 tasks | 6 files |
+| Phase 92 P34 | 40min | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -1972,6 +1973,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 92.1]: 92.1-17: macArchStore moves 92.1 -> 92.2 because the thin GOG router's install still calls checkInstalledMacArch; the eight other 92.1 store cells are listed in DELETED_IN_PHASE_92_1
 - [Phase 92.1]: 92.1-17: PENDING_CALLERS deleted from gogShimSchedule; a class or type row is satisfied by a caller that names it outside its import
 - [Phase 92]: 92-27: host_form is identity off Windows (macOS/Linux byte-exact); on Windows both sides of a golden comparison read backslashes after a path placeholder as slashes; WR-04 resolve_in fails closed with no public directory; WR-06 activity table keyed by argv hash, only the creator finishes a record
+- [Phase 92]: 92-34: playtime queue read-modify-writes serialised by one process-local Mutex; the drain keeps entries it did not read; one drain in flight per context via an in-process single flight, persisted lock kept for crash detection (WR-02)
 
 ### Pending Todos
 
@@ -2428,8 +2430,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-14T07:03:37.160Z
-Stopped at: Completed 92-33-PLAN.md
+Last session: 2026-12-14T07:33:29.159Z
+Stopped at: Completed 92-34-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
