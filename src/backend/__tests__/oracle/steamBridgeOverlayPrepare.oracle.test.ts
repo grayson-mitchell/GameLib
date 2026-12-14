@@ -31,7 +31,9 @@ import {
   PREPARE_APP,
   PREPARE_BUILD,
   prepareTools,
+  runInputArgCase,
   runPrepareCase,
+  type InputArgSpec,
   type PrepareSpec
 } from 'backend/testUtils/steamBridgeOracle/overlayRig'
 import {
@@ -110,7 +112,7 @@ const MODE = steamBridgeGoldenMode()
  * The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The recorded count is the
  * floor.
  */
-const OVERLAY_PREPARE_FLOOR = 38
+const OVERLAY_PREPARE_FLOOR = 62
 
 const ID = (name: string): string => `${FAMILY}--${name}`
 
@@ -130,6 +132,8 @@ interface PrepareCase {
   /** Names the deltas this case carries. */
   deltas?: DeltaKind[]
   spec: PrepareSpec
+  /** A direct `overlayInputArg` case (the DRM route no preparation reaches): `spec` is unused. */
+  inputArg?: InputArgSpec
 }
 
 const CROSSOVER_HEALTHY: PrepareSpec['selection'] = {
@@ -331,7 +335,136 @@ const CASES: PrepareCase[] = [
     knownFixOff: true,
     selection: CROSSOVER_HEALTHY
   }),
-  launch('the-user-beats-a-known-fix', { knownFixOff: true })
+  launch('the-user-beats-a-known-fix', { knownFixOff: true }),
+
+  // ----- the fallback engine's env route ---------------------------------------------------------------------
+  launch('fallback-engine-env-step-error', {
+    clone: 'none',
+    tools: [],
+    selection: { kind: 'pinned', reason: 'cx-expired' },
+    unsafeShim: true
+  }),
+  launch('fallback-engine-previous-overlay-runner-reads-the-settings-again', {
+    clone: 'none',
+    tools: [],
+    selection: { kind: 'pinned', reason: 'cx-expired' },
+    previous: { kind: 'overlay', build: '25.1.0.1' }
+  }),
+
+  // ----- the input fix: one outcome line each ----------------------------------------------------------------
+  launch('input-fix-disabled-by-the-variable', { env: { inputFix: 'off' } }),
+  launch('input-fix-only-the-word-off-disables-it', {
+    env: { inputFix: 'on' }
+  }),
+  launch('input-fix-dylib-missing', { inputDylib: 'missing' }),
+  launch('input-fix-dylib-is-a-directory', { inputDylib: 'dir' }),
+  launch('input-fix-candidate-the-values-drop-is-not-injected', {
+    unsafeInput: true
+  }),
+  launch(
+    'input-fix-dylib-that-cannot-be-read-is-missing',
+    { builtFolderIsFile: true, tools: [] },
+    { deltas: ['thrown-text'] }
+  ),
+
+  // ----- the ported probe and the release experiment ---------------------------------------------------------
+  launch(
+    'probe-armed',
+    { env: { probe: '1' } },
+    { deltas: ['probe-log-path'] }
+  ),
+  launch(
+    'probe-armed-with-a-valid-experiment',
+    { env: { probe: '1', experiment: 'cb:release' } },
+    { deltas: ['probe-log-path'] }
+  ),
+  launch(
+    'probe-armed-with-the-block-experiment',
+    { env: { probe: '1', experiment: 'cb:release+block' } },
+    { deltas: ['probe-log-path'] }
+  ),
+  launch(
+    'probe-armed-with-an-invalid-experiment',
+    { env: { probe: '1', experiment: 'key:release+block' } },
+    { deltas: ['probe-log-path'] }
+  ),
+  launch('probe-armed-but-its-dylib-is-missing', {
+    env: { probe: '1' },
+    probeDylib: 'missing'
+  }),
+  launch('probe-not-armed-by-another-value', {
+    env: { probe: 'true', experiment: 'cb:release' }
+  }),
+  launch(
+    'probe-armed-but-the-trace-root-cannot-be-made',
+    {
+      clone: 'none',
+      tools: [],
+      selection: { kind: 'pinned', reason: 'override' },
+      env: { probe: '1' },
+      blockTraceRoot: true
+    },
+    { deltas: ['thrown-text'] }
+  ),
+
+  // ----- the catch-alls --------------------------------------------------------------------------------------
+  quiet(
+    'the-policy-read-fails',
+    { override: 'on', selection: CROSSOVER_HEALTHY, policyThrows: true },
+    { deltas: ['thrown-text'] }
+  ),
+  launch(
+    'a-step-throws-after-the-registration',
+    { throwOnSettingsCall: 1 },
+    { deltas: ['thrown-text'] }
+  ),
+  launch(
+    'a-step-throws-after-the-registration-with-a-previous-overlay-runner',
+    {
+      throwOnSettingsCall: 1,
+      previous: { kind: 'overlay', build: '25.1.0.1' }
+    },
+    { deltas: ['thrown-text'] }
+  ),
+  launch(
+    'a-second-read-throws-and-the-handed-settings-are-kept',
+    {
+      throwOnSettingsCall: [1, 2],
+      previous: { kind: 'overlay', build: '25.1.0.1' }
+    },
+    { deltas: ['thrown-text'] }
+  ),
+  launch(
+    'the-settings-read-throws-on-the-fallback-engine',
+    {
+      clone: 'none',
+      tools: [],
+      selection: { kind: 'pinned', reason: 'cx-expired' },
+      previous: { kind: 'overlay', build: '25.1.0.1' },
+      throwOnSettingsCall: 1
+    },
+    { deltas: ['thrown-text'] }
+  ),
+
+  // ----- the input dylib's route, asked directly (the DRM route no preparation reaches) ----------------------
+  quiet('input-arg-drm-route-only-logs', {}, { inputArg: { route: 'drm' } }),
+  quiet(
+    'input-arg-drm-route-wins-over-the-disabled-variable',
+    {},
+    { inputArg: { route: 'drm', env: { inputFix: 'off' } } }
+  ),
+  quiet(
+    'input-arg-tcp-clone-route-answers-the-dylib-and-logs-nothing',
+    {},
+    { inputArg: { route: 'tcp-clone' } }
+  ),
+  quiet(
+    'input-arg-env-route-with-the-probe-armed-refuses-the-dylib',
+    {},
+    {
+      inputArg: { route: 'env', env: { probe: '1', experiment: 'key:release' } }
+    }
+  )
 ]
 
 const CASE_IDS = CASES.map((c) => c.id)
@@ -349,10 +482,13 @@ describe('steam bridge oracle: overlay_prepare', () => {
   it.each(CASES.map((c) => [c.id, c] as const))('%s', async (_id, def) => {
     await withSteamBridgeOracleProfile(
       async (p) => {
-        const { seed, step } = await runPrepareCase(p, def.spec, {
+        const logger = {
           logInfo: logInfo as jest.Mock,
           logWarning: logWarning as jest.Mock
-        })
+        }
+        const { seed, step } = def.inputArg
+          ? runInputArgCase(p, def.inputArg, logger)
+          : await runPrepareCase(p, def.spec, logger)
         const recorded = JSON.stringify(step)
         expect(recorded).not.toContain('/Users/')
         expect(step.input).toMatchObject({ appId: PREPARE_APP })

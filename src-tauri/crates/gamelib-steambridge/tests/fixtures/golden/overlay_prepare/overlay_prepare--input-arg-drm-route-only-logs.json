@@ -1,0 +1,57 @@
+{
+  "family": "overlay_prepare",
+  "case": "overlay_prepare--input-arg-drm-route-only-logs",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "dirs": [
+        "Library/Application Support/GameLib"
+      ]
+    },
+    "library": null,
+    "stores": {},
+    "files": {
+      "gamelib-built/overlay_input.dylib": "input\n",
+      "gamelib-built/overlay_input_probe.dylib": "probe\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "overlay_input_arg",
+      "input": {
+        "appId": "206060",
+        "route": "drm",
+        "env": {
+          "inputFix": null,
+          "probe": null,
+          "experiment": null
+        },
+        "paths": {
+          "shim": "gamelib-built/overlay_shim.dylib",
+          "input": "gamelib-built/overlay_input.dylib",
+          "probe": "gamelib-built/overlay_input_probe.dylib"
+        }
+      },
+      "result": {
+        "candidate": null,
+        "logs": [
+          {
+            "level": "info",
+            "line": "SteamGame: appId 206060 overlay input fix=X-RELEASE+BLOCK applied=false reason=route"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

@@ -55,7 +55,10 @@ import {
   DYLD_ENTITLEMENT,
   STOCK_LOADER_ENTITLEMENTS
 } from 'backend/storeManagers/steam/bridge/drm/runnerEntitlements'
-import { prepareTcpOverlay } from 'backend/storeManagers/steam/bridge/overlay/launchOverlay'
+import {
+  overlayInputArg,
+  prepareTcpOverlay
+} from 'backend/storeManagers/steam/bridge/overlay/launchOverlay'
 import {
   getBridgeBottleSettings,
   type DrmBridgeRunner
@@ -458,8 +461,12 @@ export interface PrepareSpec {
   stopKilled?: boolean
   /** What the in-app notice push answers: a boolean, or a rejection. Default true. */
   publish?: boolean | 'reject'
-  /** The 1-based call of `getBridgeBottleSettings` that throws, if any. */
-  throwOnSettingsCall?: number
+  /** The 1-based calls of `getBridgeBottleSettings` that throw, if any. */
+  throwOnSettingsCall?: number | number[]
+  /** The built input dylib carries a character the env values drop (`:`): it is a candidate that is never injected. */
+  unsafeInput?: boolean
+  /** The overlay's trace root cannot be made (a file stands where `steam-bridge` should be), so an armed probe is unavailable. */
+  blockTraceRoot?: boolean
   /** The built dylibs' folder is a file, so every read under it throws. */
   builtFolderIsFile?: boolean
   /** The built shim carries a character the env values refuse (`:`), so the tokens step fails with `env`. */
@@ -550,12 +557,18 @@ export async function runPrepareCase(
   const shimRel = spec.unsafeShim
     ? 'gamelib-built/overlay:shim.dylib'
     : PREPARE_PATHS.shim
+  const inputRel = spec.unsafeInput
+    ? 'gamelib-built/overlay:input.dylib'
+    : PREPARE_PATHS.input
   if (spec.builtFolderIsFile) {
     files['gamelib-built'] = 'not a folder\n'
   } else {
     place(shimRel, spec.shim, 'shim\n')
-    place(PREPARE_PATHS.input, spec.inputDylib, 'input\n')
+    place(inputRel, spec.inputDylib, 'input\n')
     place(PREPARE_PATHS.probe, spec.probeDylib, 'probe\n')
+  }
+  if (spec.blockTraceRoot) {
+    files[`${PREPARE_PATHS.appFolder}/steam-bridge`] = 'not a folder\n'
   }
   const tree =
     spec.clone === 'cached' ? cachedCloneSeed() : installedCloneSeed()
@@ -569,7 +582,7 @@ export async function runPrepareCase(
     appFolder: p.userData,
     gamesConfigPath: join(p.userData, 'GamesConfig'),
     builtOverlayShimPath: join(p.home, shimRel),
-    builtOverlayInputPath: join(p.home, PREPARE_PATHS.input),
+    builtOverlayInputPath: join(p.home, inputRel),
     builtOverlayInputProbePath: join(p.home, PREPARE_PATHS.probe)
   } as never)
   // The policy's inputs are files of the fake HOME, seeded after the tree and recorded with it.
@@ -789,7 +802,7 @@ export async function runPrepareCase(
     refuseRegistration: spec.refuseRegistration === true,
     paths: {
       shim: shimRel,
-      input: PREPARE_PATHS.input,
+      input: inputRel,
       probe: PREPARE_PATHS.probe
     },
     suffixes: spec.suffixes ?? ['AbC123']
@@ -810,7 +823,7 @@ export async function runPrepareCase(
     .spyOn(bridgeBottleModule, 'getBridgeBottleSettings')
     .mockImplementation((...args) => {
       settingsCalls += 1
-      if (settingsCalls === spec.throwOnSettingsCall) {
+      if ([spec.throwOnSettingsCall ?? []].flat().includes(settingsCalls)) {
         push({ kind: 'bridge-settings', threw: true })
         throw new Error('scripted: the bridge settings could not be read')
       }
@@ -869,5 +882,100 @@ export async function runPrepareCase(
     logs,
     registry
   })
+  return { seed: record, step }
+}
+
+/** What one direct `overlayInputArg` case scripts. */
+export interface InputArgSpec {
+  route: 'tcp-clone' | 'env' | 'drm'
+  /** The three overlay variables of the process's environment. */
+  env?: { inputFix?: string; probe?: string; experiment?: string }
+  /** The built input dylib. Default present. */
+  inputDylib?: PrepareFile
+  /** The dev probe's dylib. Default present. */
+  probeDylib?: PrepareFile
+}
+
+/**
+ * Runs the real `overlayInputArg` (`launchOverlay.ts`) for one route over the profile: the route-scoped input dylib, the
+ * one function whose DRM route no `prepareTcpOverlay` case reaches. Records `{ candidate, logs }`: the dylib it answered
+ * (HOME-relative, or `null`) and every line it logged.
+ */
+export function runInputArgCase(
+  p: SteamBridgeOracleProfile,
+  spec: InputArgSpec,
+  loggerMock: { logInfo: jest.Mock; logWarning: jest.Mock }
+): { seed: CloneSeedRecord; step: GoldenStep } {
+  const appId = PREPARE_APP
+  const files: Record<string, string> = {}
+  const dirs: string[] = []
+  const place = (rel: string, kind: PrepareFile | undefined, text: string) => {
+    const k = kind ?? 'file'
+    if (k === 'file') files[rel] = text
+    else if (k === 'dir') dirs.push(rel)
+  }
+  place(PREPARE_PATHS.input, spec.inputDylib, 'input\n')
+  place(PREPARE_PATHS.probe, spec.probeDylib, 'probe\n')
+  const record = seedCloneTree(p, {
+    files,
+    dirs: [PREPARE_PATHS.appFolder, ...dirs]
+  })
+  const logs: Array<{ level: string; line: string }> = []
+  const logTo = (level: string) => (message: unknown) => {
+    logs.push({ level, line: String(message) })
+  }
+  loggerMock.logInfo.mockImplementation(logTo('info'))
+  loggerMock.logWarning.mockImplementation(logTo('warn'))
+  const handle = {
+    appId,
+    deps: {
+      paths: {
+        builtOverlayInputPath: join(p.home, PREPARE_PATHS.input),
+        builtOverlayInputProbePath: join(p.home, PREPARE_PATHS.probe)
+      }
+    }
+  } as unknown as SteamGameHandle
+  const saved = {
+    fix: process.env.GAMELIB_OVERLAY_INPUT_FIX,
+    probe: process.env.GAMELIB_OVERLAY_INPUT_PROBE,
+    experiment: process.env.GAMELIB_OVERLAY_RELEASE_EXPERIMENT
+  }
+  const setEnv = (key: string, value: string | undefined): void => {
+    if (value === undefined) delete process.env[key]
+    else process.env[key] = value
+  }
+  setEnv('GAMELIB_OVERLAY_INPUT_FIX', spec.env?.inputFix)
+  setEnv('GAMELIB_OVERLAY_INPUT_PROBE', spec.env?.probe)
+  setEnv('GAMELIB_OVERLAY_RELEASE_EXPERIMENT', spec.env?.experiment)
+  let arg: ReturnType<typeof overlayInputArg>
+  try {
+    arg = overlayInputArg(handle, spec.route)
+  } finally {
+    setEnv('GAMELIB_OVERLAY_INPUT_FIX', saved.fix)
+    setEnv('GAMELIB_OVERLAY_INPUT_PROBE', saved.probe)
+    setEnv('GAMELIB_OVERLAY_RELEASE_EXPERIMENT', saved.experiment)
+  }
+  const step = recordStep(
+    p,
+    'overlay_input_arg',
+    {
+      appId,
+      route: spec.route,
+      env: {
+        inputFix: spec.env?.inputFix ?? null,
+        probe: spec.env?.probe ?? null,
+        experiment: spec.env?.experiment ?? null
+      },
+      paths: {
+        shim: PREPARE_PATHS.shim,
+        input: PREPARE_PATHS.input,
+        probe: PREPARE_PATHS.probe
+      }
+    },
+    {
+      candidate: 'inputModulePath' in arg ? arg.inputModulePath : null,
+      logs
+    }
+  )
   return { seed: record, step }
 }

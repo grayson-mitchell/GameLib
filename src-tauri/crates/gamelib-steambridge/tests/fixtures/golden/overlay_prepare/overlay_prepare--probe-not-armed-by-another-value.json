@@ -1,0 +1,230 @@
+{
+  "family": "overlay_prepare",
+  "case": "overlay_prepare--probe-not-armed-by-another-value",
+  "tag": "overlay-launch",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "dirs": [
+        "Library/Application Support/GameLib"
+      ]
+    },
+    "library": null,
+    "stores": {},
+    "files": {
+      "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/lib/wine/x86_64-unix/wine": "installed wine loader",
+      "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineloader": "installed wineloader",
+      "Library/Application Support/GameLib/steam-bridge/overlay/runners/crossover-26.3.0.39832/CrossOver/lib/wine/x86_64-unix/wine": "signed wine loader",
+      "Library/Application Support/GameLib/steam-bridge/overlay/runners/crossover-26.3.0.39832/CrossOver/bin/wineloader": "signed wineloader",
+      "Library/Application Support/GameLib/steam-bridge/overlay/runners/crossover-26.3.0.39832/gamelib-runner.json": "{\n  \"schema\": \"overlay-1\",\n  \"crossoverBuild\": \"26.3.0.39832\",\n  \"wineLoaderSha256\": \"95e68de84959bdd935230a54c858bcad3a68974c50c4131d97acdcb8b19ee19b\",\n  \"wineloaderSha256\": \"9a09a81e64a2e28a83b65f5b230877f6ece7a8c1c334dc8c037109c96bc96843\",\n  \"sourceWineLoaderSha256\": \"35bdf3d4c31a38ba0f2086709c8f661ba8ddf34def97bff06dcef50854d0d5d4\",\n  \"sourceWineloaderSha256\": \"72dc5dc67a6a83d71c1bfd6166a4072230847f2e7540edb75f0ca21576adf695\",\n  \"cloneMethod\": \"cp -c\",\n  \"createdAt\": \"2026-11-29T12:00:00.000Z\"\n}",
+      "Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamloader.dylib": "loader\n",
+      "Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayrenderer.dylib": "renderer\n",
+      "gamelib-built/overlay_shim.dylib": "shim\n",
+      "gamelib-built/overlay_input.dylib": "input\n",
+      "gamelib-built/overlay_input_probe.dylib": "probe\n",
+      "Library/Application Support/GameLib/GamesConfig/206060.json": "{\n  \"206060\": {\n    \"steamOverlayOverride\": \"on\"\n  }\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "prepare_tcp",
+      "input": {
+        "appId": "206060",
+        "platform": "darwin",
+        "overlayOff": false,
+        "override": "on",
+        "knownFixOff": false,
+        "policyThrows": false,
+        "selection": {
+          "nonCrossover": false,
+          "reason": "cx-healthy"
+        },
+        "previousRunner": null,
+        "settings": {
+          "wineVersion": {
+            "bin": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
+            "name": "CrossOver (bridge bottle runtime)",
+            "type": "crossover",
+            "wineserver": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver"
+          },
+          "wineCrossoverBottle": "GameLibSteamBridge-206060",
+          "winePrefix": ""
+        },
+        "facts": {
+          "protectedNames": [],
+          "drmRunnerBinDir": null,
+          "registeredWineserverBin": null,
+          "hintWineBins": []
+        },
+        "env": {
+          "inputFix": null,
+          "probe": "true",
+          "experiment": "cb:release"
+        },
+        "refuseRegistration": false,
+        "paths": {
+          "shim": "gamelib-built/overlay_shim.dylib",
+          "input": "gamelib-built/overlay_input.dylib",
+          "probe": "gamelib-built/overlay_input_probe.dylib"
+        },
+        "suffixes": [
+          "AbC123"
+        ]
+      },
+      "result": {
+        "settings": {
+          "wineVersion": {
+            "bin": "<HOME>/Library/Application Support/GameLib/steam-bridge/overlay/runners/crossover-26.3.0.39832/CrossOver/bin/wine",
+            "name": "CrossOver 26.3.0.39832 (GameLib overlay runner)",
+            "type": "crossover",
+            "wineserver": "<HOME>/Library/Application Support/GameLib/steam-bridge/overlay/runners/crossover-26.3.0.39832/CrossOver/bin/wineserver"
+          },
+          "wineCrossoverBottle": "GameLibSteamBridge-206060",
+          "winePrefix": ""
+        },
+        "overlayLaunch": {
+          "kind": "cx-env",
+          "tokens": [
+            "DYLD_INSERT_LIBRARIES='<HOME>/gamelib-built/overlay_shim.dylib:<HOME>/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamloader.dylib:<HOME>/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayrenderer.dylib:<HOME>/gamelib-built/overlay_input.dylib'",
+            "SteamOverlayGameId=206060",
+            "SteamGameId=206060",
+            "SteamAppId=206060"
+          ],
+          "runnerBin": "<HOME>/Library/Application Support/GameLib/steam-bridge/overlay/runners/crossover-26.3.0.39832/CrossOver/bin/wine"
+        },
+        "calls": [
+          {
+            "kind": "cx-bin-dir",
+            "reply": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin",
+            "logsBefore": 1
+          },
+          {
+            "kind": "tool",
+            "argv": [
+              "/usr/bin/plutil",
+              "-extract",
+              "CFBundleVersion",
+              "raw",
+              "-o",
+              "-",
+              "<HOME>/Applications/CrossOver.app/Contents/Info.plist"
+            ],
+            "timeoutMs": 15000,
+            "logsBefore": 1,
+            "reply": {
+              "code": 0,
+              "stdout": "26.3.0.39832\n",
+              "stderr": "",
+              "timedOut": false,
+              "aborted": false
+            }
+          },
+          {
+            "kind": "tool",
+            "argv": [
+              "/usr/bin/codesign",
+              "-d",
+              "--entitlements",
+              "-",
+              "--xml",
+              "<HOME>/Library/Application Support/GameLib/steam-bridge/overlay/runners/crossover-26.3.0.39832/CrossOver/lib/wine/x86_64-unix/wine"
+            ],
+            "timeoutMs": 60000,
+            "logsBefore": 1,
+            "reply": {
+              "code": 0,
+              "stdout": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n\t<key>com.apple.security.cs.allow-unsigned-executable-memory</key>\n\t<true/>\n\t<key>com.apple.security.cs.disable-executable-page-protection</key>\n\t<true/>\n\t<key>com.apple.security.cs.disable-library-validation</key>\n\t<true/>\n\t<key>com.apple.security.device.audio-input</key>\n\t<true/>\n\t<key>com.apple.security.device.camera</key>\n\t<true/>\n\t<key>com.apple.security.cs.allow-dyld-environment-variables</key>\n\t<true/>\n</dict>\n</plist>\n",
+              "stderr": "",
+              "timedOut": false,
+              "aborted": false
+            }
+          },
+          {
+            "kind": "tool",
+            "argv": [
+              "/usr/bin/codesign",
+              "-d",
+              "--entitlements",
+              "-",
+              "--xml",
+              "<HOME>/Library/Application Support/GameLib/steam-bridge/overlay/runners/crossover-26.3.0.39832/CrossOver/bin/wineloader"
+            ],
+            "timeoutMs": 60000,
+            "logsBefore": 1,
+            "reply": {
+              "code": 0,
+              "stdout": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n\t<key>com.apple.security.cs.allow-unsigned-executable-memory</key>\n\t<true/>\n\t<key>com.apple.security.cs.disable-executable-page-protection</key>\n\t<true/>\n\t<key>com.apple.security.cs.disable-library-validation</key>\n\t<true/>\n\t<key>com.apple.security.device.audio-input</key>\n\t<true/>\n\t<key>com.apple.security.device.camera</key>\n\t<true/>\n\t<key>com.apple.security.cs.allow-dyld-environment-variables</key>\n\t<true/>\n</dict>\n</plist>\n",
+              "stderr": "",
+              "timedOut": false,
+              "aborted": false
+            }
+          },
+          {
+            "kind": "stop",
+            "request": {
+              "mode": "end-with",
+              "bottleName": "GameLibSteamBridge-206060",
+              "timeoutMs": 15000,
+              "appId": "206060",
+              "facts": {
+                "protectedNames": [],
+                "drmRunnerBinDir": null,
+                "registeredWineserverBin": null,
+                "hintWineBins": []
+              }
+            },
+            "killed": true,
+            "logsBefore": 1
+          },
+          {
+            "kind": "bridge-settings",
+            "result": {
+              "wineVersion": {
+                "bin": "<HOME>/Library/Application Support/GameLib/steam-bridge/overlay/runners/crossover-26.3.0.39832/CrossOver/bin/wine",
+                "name": "CrossOver 26.3.0.39832 (GameLib overlay runner)",
+                "type": "crossover",
+                "wineserver": "<HOME>/Library/Application Support/GameLib/steam-bridge/overlay/runners/crossover-26.3.0.39832/CrossOver/bin/wineserver"
+              },
+              "wineCrossoverBottle": "GameLibSteamBridge-206060",
+              "winePrefix": ""
+            },
+            "logsBefore": 2
+          }
+        ],
+        "logs": [
+          {
+            "level": "info",
+            "line": "SteamGame: appId 206060 overlay=on source=user"
+          },
+          {
+            "level": "info",
+            "line": "bottle: appId 206060 uses overlay runner crossover-26.3.0.39832"
+          },
+          {
+            "level": "info",
+            "line": "SteamGame: appId 206060 overlay input fix=X-RELEASE+BLOCK applied=true"
+          }
+        ],
+        "registry": {
+          "kind": "overlay",
+          "wineVersion": {
+            "bin": "<HOME>/Library/Application Support/GameLib/steam-bridge/overlay/runners/crossover-26.3.0.39832/CrossOver/bin/wine",
+            "name": "CrossOver 26.3.0.39832 (GameLib overlay runner)",
+            "type": "crossover",
+            "wineserver": "<HOME>/Library/Application Support/GameLib/steam-bridge/overlay/runners/crossover-26.3.0.39832/CrossOver/bin/wineserver"
+          }
+        }
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

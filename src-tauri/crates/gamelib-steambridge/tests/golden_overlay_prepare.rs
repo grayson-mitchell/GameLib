@@ -49,6 +49,7 @@ use gamelib_steambridge::clone::flights::RunnerFlights;
 use gamelib_steambridge::clone::runner_settings::{drm_runner_entry, DrmBridgeRunner};
 use gamelib_steambridge::head::ports::{OverlayLaunch, SettingsSource, TcpOverlay};
 use gamelib_steambridge::head::settings::{RunnerKind, RunnerRegistry};
+use gamelib_steambridge::overlay::input_fix::{overlay_input_arg, OverlayRoute};
 use gamelib_steambridge::overlay::prepare::{
     prepare_tcp, OverlayContext, OverlayEnv, OverlayPrepareCtx, RegisteredSelection,
     TcpPrepareInput,
@@ -60,7 +61,7 @@ const FAMILY: &str = "overlay_prepare";
 
 /// The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The recorded count of the
 /// family: every case is replayed.
-const OVERLAY_PREPARE_FLOOR: usize = 38;
+const OVERLAY_PREPARE_FLOOR: usize = 62;
 
 /// The reason word of the delta that replaces a thrown error's text with fixed words.
 const THROWN_TEXT: &str = "thrown-text";
@@ -69,10 +70,50 @@ const THROWN_TEXT: &str = "thrown-text";
 const PROBE_LOG_PATH: &str = "probe-log-path";
 
 /// The cases the Rust differs from on purpose, with the kinds of difference (see `deltas.json`).
-const DELTAS: [(&str, &[&str]); 1] = [(
-    "overlay_prepare--notice-push-is-refused-and-the-toast-still-goes-out",
-    &[THROWN_TEXT],
-)];
+const DELTAS: [(&str, &[&str]); 12] = [
+    (
+        "overlay_prepare--a-second-read-throws-and-the-handed-settings-are-kept",
+        &[THROWN_TEXT],
+    ),
+    (
+        "overlay_prepare--a-step-throws-after-the-registration",
+        &[THROWN_TEXT],
+    ),
+    (
+        "overlay_prepare--a-step-throws-after-the-registration-with-a-previous-overlay-runner",
+        &[THROWN_TEXT],
+    ),
+    (
+        "overlay_prepare--input-fix-dylib-that-cannot-be-read-is-missing",
+        &[THROWN_TEXT],
+    ),
+    (
+        "overlay_prepare--notice-push-is-refused-and-the-toast-still-goes-out",
+        &[THROWN_TEXT],
+    ),
+    ("overlay_prepare--probe-armed", &[PROBE_LOG_PATH]),
+    (
+        "overlay_prepare--probe-armed-but-the-trace-root-cannot-be-made",
+        &[THROWN_TEXT],
+    ),
+    (
+        "overlay_prepare--probe-armed-with-a-valid-experiment",
+        &[PROBE_LOG_PATH],
+    ),
+    (
+        "overlay_prepare--probe-armed-with-an-invalid-experiment",
+        &[PROBE_LOG_PATH],
+    ),
+    (
+        "overlay_prepare--probe-armed-with-the-block-experiment",
+        &[PROBE_LOG_PATH],
+    ),
+    ("overlay_prepare--the-policy-read-fails", &[THROWN_TEXT]),
+    (
+        "overlay_prepare--the-settings-read-throws-on-the-fallback-engine",
+        &[THROWN_TEXT],
+    ),
+];
 
 fn deltas_of(case: &str) -> &'static [&'static str] {
     DELTAS
@@ -216,7 +257,10 @@ fn differs(what: &str, found: &[Value], recorded: &[Value]) -> Vec<String> {
 
 /// What a replay of one case came to.
 struct Replayed {
-    answer: TcpOverlay,
+    /// The preparation's answer; `None` for the `overlay_input_arg` op.
+    answer: Option<TcpOverlay>,
+    /// The `overlay_input_arg` op's answer: the dylib's path or `null`.
+    candidate: Value,
     calls: Vec<Value>,
     logs: Vec<Value>,
     registry: Value,
@@ -237,6 +281,50 @@ fn runtime() -> tokio::runtime::Runtime {
         .expect("a runtime")
 }
 
+/// The machine and the install a case ran as, from its input.
+fn context_of(home: &FakeHome, input: &Value) -> Result<OverlayContext, String> {
+    let env = &input["env"];
+    Ok(OverlayContext {
+        platform: input["platform"].as_str().unwrap_or("darwin").to_string(),
+        app_folder: home.path().join("Library/Application Support/GameLib"),
+        user_home: home.path().to_path_buf(),
+        shim: home.path().join(text(&input["paths"], "shim")?),
+        input_dylib: home.path().join(text(&input["paths"], "input")?),
+        probe_dylib: home.path().join(text(&input["paths"], "probe")?),
+        env: OverlayEnv {
+            input_fix: opt_text(&env["inputFix"]),
+            input_probe: opt_text(&env["probe"]),
+            release_experiment: opt_text(&env["experiment"]),
+        },
+    })
+}
+
+/// The `overlay_input_arg` op: the route-scoped input dylib, asked directly. The answer is the dylib's path (or `null`) and
+/// the lines logged; no effect is made.
+fn run_input_arg(home: &FakeHome, step: &common::Step) -> Result<Replayed, String> {
+    let input = home.expand(step.input());
+    let app_id = text(&input, "appId")?.to_string();
+    let route = match text(&input, "route")? {
+        "tcp-clone" => OverlayRoute::TcpClone,
+        "env" => OverlayRoute::Env,
+        "drm" => OverlayRoute::Drm,
+        other => return Err(format!("an unknown route `{other}`")),
+    };
+    let recorder = Recorder::new();
+    let notices = RecordingNotices::new(recorder.clone(), catalog());
+    let context = context_of(home, &input)?;
+    let candidate = overlay_input_arg(&context, &*notices, &app_id, route);
+    Ok(Replayed {
+        answer: None,
+        candidate: home.normalise(&json!(candidate.map(|p| p.to_string_lossy().into_owned()))),
+        calls: Vec::new(),
+        logs: recorder.logs(),
+        registry: Value::Null,
+        problems: Vec::new(),
+        home_text: home.text(),
+    })
+}
+
 /// Rebuilds the case's world, runs `prepare_tcp` over it and collects what the Rust did.
 fn run_case(case: &Case) -> Result<Replayed, String> {
     let home = FakeHome::for_case(case);
@@ -245,8 +333,10 @@ fn run_case(case: &Case) -> Result<Replayed, String> {
     let [step] = steps.as_slice() else {
         return Err("an overlay_prepare case holds exactly one step".to_string());
     };
-    if step.op() != "prepare_tcp" {
-        return Err(format!("an unknown op `{}`", step.op()));
+    match step.op() {
+        "prepare_tcp" => {}
+        "overlay_input_arg" => return run_input_arg(&home, step),
+        other => return Err(format!("an unknown op `{other}`")),
     }
     let input = home.expand(step.input());
     let result = step.result();
@@ -259,23 +349,7 @@ fn run_case(case: &Case) -> Result<Replayed, String> {
     let script = StepScript::of(&input, &recorded_calls, &home);
     let steps_port = ScriptedOverlaySteps::new(recorder.clone(), script);
 
-    let env = &input["env"];
-    let context = OverlayContext {
-        platform: match text(&input, "platform")? {
-            "darwin" => "darwin".to_string(),
-            other => other.to_string(),
-        },
-        app_folder: home.path().join("Library/Application Support/GameLib"),
-        user_home: home.path().to_path_buf(),
-        shim: home.path().join(text(&input["paths"], "shim")?),
-        input_dylib: home.path().join(text(&input["paths"], "input")?),
-        probe_dylib: home.path().join(text(&input["paths"], "probe")?),
-        env: OverlayEnv {
-            input_fix: opt_text(&env["inputFix"]),
-            input_probe: opt_text(&env["probe"]),
-            release_experiment: opt_text(&env["experiment"]),
-        },
-    };
+    let context = context_of(&home, &input)?;
     let settings_value = input["settings"].clone();
     // The registry refusing the overlay runner is the TypeScript's `setOverlayBridgeRunner` answering false; the Rust's
     // refusal is the runner's settings not reading, which a global of the wrong type makes happen.
@@ -361,7 +435,8 @@ fn run_case(case: &Case) -> Result<Replayed, String> {
     let mut problems = tools.problems();
     problems.extend(steps_port.problems());
     Ok(Replayed {
-        answer,
+        answer: Some(answer),
+        candidate: Value::Null,
         calls: recorder
             .calls()
             .iter()
@@ -400,20 +475,30 @@ fn compare(case: &Case, replayed: &Replayed) -> Vec<String> {
         .unwrap_or_default();
     problems.extend(differs("log line", &replayed.logs, &recorded_logs));
 
+    let Some(answer) = &replayed.answer else {
+        // The `overlay_input_arg` op: the dylib answered and the lines logged, nothing else.
+        if replayed.candidate != result["candidate"] {
+            problems.push(format!(
+                "the input dylib differs:\n  rust:      {}\n  recording: {}",
+                replayed.candidate, result["candidate"]
+            ));
+        }
+        return problems;
+    };
     // The answer: the settings and the overlay launch, with this run's home spelled `<HOME>`.
     let normalise = |value: Value| -> Value {
         let text = replayed.home_text.clone();
         serde_json::from_str(&value.to_string().replace(&text, common::HOME_TOKEN))
             .expect("a normalised answer")
     };
-    let settings = normalise(reduce_settings(&replayed.answer.settings));
+    let settings = normalise(reduce_settings(&answer.settings));
     if settings != result["settings"] {
         problems.push(format!(
             "the answered settings differ:\n  rust:      {settings}\n  recording: {}",
             result["settings"]
         ));
     }
-    let launch = normalise(launch_json(&replayed.answer.overlay));
+    let launch = normalise(launch_json(&answer.overlay));
     if launch != result["overlayLaunch"] {
         problems.push(format!(
             "the overlay launch differs:\n  rust:      {launch}\n  recording: {}",
@@ -518,4 +603,63 @@ fn a_tampered_recording_fails_the_replay() {
         replay_case(case).is_err(),
         "a recording that differs must fail the replay"
     );
+}
+
+/// A recorded line, answer or registry that the Rust does not make is a failure, not a pass.
+#[test]
+fn a_tampered_line_answer_or_registry_fails_the_replay() {
+    let (cases, _) = load_family_in(&golden_root(), FAMILY).expect("load the family");
+    let built = cases
+        .iter()
+        .find(|c| c.id == "overlay_prepare--tcp-clone-cached")
+        .expect("the tracer case");
+    for (member, value) in [
+        ("logs", json!([])),
+        ("overlayLaunch", json!(null)),
+        ("registry", json!(null)),
+        ("settings", json!({})),
+    ] {
+        let mut case = built.clone();
+        case.value["steps"][0]["result"][member] = value;
+        assert!(
+            replay_case(&case).is_err(),
+            "a tampered `{member}` must fail the replay"
+        );
+    }
+    // The input dylib's op is held to its answer too.
+    let direct = cases
+        .iter()
+        .find(|c| {
+            c.id == "overlay_prepare--input-arg-tcp-clone-route-answers-the-dylib-and-logs-nothing"
+        })
+        .expect("the direct case");
+    let mut tampered = direct.clone();
+    tampered.value["steps"][0]["result"]["candidate"] = json!(null);
+    assert!(replay_case(&tampered).is_err());
+}
+
+/// A recorded step of an op this replay does not know fails it, so a step can never be skipped.
+#[test]
+fn an_unknown_op_fails_the_replay() {
+    let (mut cases, _) = load_family_in(&golden_root(), FAMILY).expect("load the family");
+    let case = cases.first_mut().expect("a case");
+    case.value["steps"][0]["op"] = json!("somewhere_else");
+    assert!(replay_case(case).is_err());
+}
+
+/// The family records both ops, and every case's tag is the one the plan names for it.
+#[test]
+fn the_family_holds_both_ops_and_the_overlay_launch_floor() {
+    let (cases, _) = load_family_in(&golden_root(), FAMILY).expect("load the family");
+    let ops: BTreeSet<String> = cases
+        .iter()
+        .flat_map(|c| c.steps())
+        .map(|s| s.op().to_string())
+        .collect();
+    assert_eq!(
+        ops,
+        BTreeSet::from(["overlay_input_arg".to_string(), "prepare_tcp".to_string()])
+    );
+    let launches = cases.iter().filter(|c| c.tag() == "overlay-launch").count();
+    assert!(launches >= 50, "{launches} overlay-launch cases");
 }
