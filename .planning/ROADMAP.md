@@ -2572,7 +2572,7 @@ Plans:
   1. Overlay policy, paths, tokens, notice, attach watch and wine log sink run in Rust, for the TCP clone and the DRM clone
   2. Session reactions move into the Rust session effects, matching their goldens
 
-**Plans:** 9/10 plans executed
+**Plans:** 10/10 plans executed
 
 *(strict sequence: each plan adds a golden family to `gate_tags.rs` `FAMILIES`, a gate tag, or edits the shared `overlay/`, `head/ports.rs`, `head/run.rs` or `session/` roots, so no two plans share a wave)*
 
@@ -2586,7 +2586,7 @@ Plans:
 - [x] 97.2-07-PLAN.md — The session reactions state machine, its registered grace timer and its production effects; gate tag `overlay-exit-notice`
 - [x] 97.2-08-PLAN.md — The reactions hooked into the session effects for an in-process plan (`#[serde(skip)]`), the late-settle fix, the in-process `launch_flow` mode
 - [x] 97.2-09-PLAN.md — Log hygiene over every overlay and reaction line, and the two remaining quit tests
-- [ ] 97.2-10-PLAN.md — Close-out: the phase gate and real set, the bound VALIDATION map, the 97.3 carry-forwards in ROADMAP
+- [x] 97.2-10-PLAN.md — Close-out: the phase gate and real set, the bound VALIDATION map, the 97.3 carry-forwards in ROADMAP
 
 ### Phase 97.3: Steam bridge cutover, TS deletion and live gate (INSERTED)
 
