@@ -25,7 +25,9 @@
 //! - [`steps`] (97.2-04): the preparation's two ports, [`steps::OverlaySteps`] (the policy's reads, the CrossOver locator,
 //!   the settings read and the wineserver end) and [`steps::OverlayStatePort`] (the two engine pushes);
 //! - [`prepare`] (97.2-04): the TCP preparation, [`prepare::prepare_tcp`], with the input fix and the probe
-//!   ([`input_fix`]) and the setup-failure notice ([`notice::notify_overlay_setup_failed`]).
+//!   ([`input_fix`]) and the setup-failure notice ([`notice::notify_overlay_setup_failed`]);
+//! - [`seam`] (97.2-05): the head's [`OverlaySeam`](crate::head::ports::OverlaySeam), [`seam::ProdOverlaySeam`], which maps
+//!   the head's request onto [`prepare::prepare_tcp`] and ports the fire step's overlay merge.
 
 pub mod attach_watch;
 pub mod input_fix;
@@ -34,6 +36,7 @@ pub mod notice;
 pub mod paths;
 pub mod policy;
 pub mod prepare;
+pub mod seam;
 pub mod steps;
 pub mod tokens;
 pub mod wine_log;

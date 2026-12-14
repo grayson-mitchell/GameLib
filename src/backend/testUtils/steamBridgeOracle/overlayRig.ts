@@ -526,16 +526,29 @@ type PrepareCall = Record<string, unknown> & { kind: string }
 /** The `RunTool` the recorder's `createRustRunTool` mock reads (a jest.mock factory cannot close over a rig). */
 export const prepareToolHolder: { runTool?: RunTool } = {}
 
+/** The world members of a spec: what the dylibs and the clone tree are. A prepare case's spec is a superset. */
+export type OverlayWorldSpec = Pick<
+  PrepareSpec,
+  | 'steamDylibs'
+  | 'shim'
+  | 'inputDylib'
+  | 'probeDylib'
+  | 'clone'
+  | 'blockTraceRoot'
+  | 'builtFolderIsFile'
+  | 'unsafeShim'
+  | 'unsafeInput'
+>
+
 /**
- * Runs the real `prepareTcpOverlay` for one case over the profile and returns what the golden holds: the `seed` members and
- * the recorded step.
+ * Seeds the overlay's world under the fake HOME: Mac Steam's two dylibs, the built overlay dylibs, and the CrossOver tree (the
+ * installed one a fresh clone is built from, or a cached overlay clone beside it). Returns the seed record and the built
+ * dylibs' HOME-relative paths. The prepare recorder and the launch head's overlay-on cases share it.
  */
-export async function runPrepareCase(
+export function seedOverlayWorld(
   p: SteamBridgeOracleProfile,
-  spec: PrepareSpec,
-  loggerMock: { logInfo: jest.Mock; logWarning: jest.Mock }
-): Promise<{ seed: CloneSeedRecord; step: GoldenStep }> {
-  const appId = spec.appId ?? PREPARE_APP
+  spec: OverlayWorldSpec
+): { record: CloneSeedRecord; shimRel: string; inputRel: string } {
   const files: Record<string, string> = {}
   const dirs: string[] = []
   const place = (
@@ -577,6 +590,98 @@ export async function runPrepareCase(
     files: { ...(tree.files ?? {}), ...files },
     dirs: [...(tree.dirs ?? []), ...dirs]
   })
+  return { record, shimRel, inputRel }
+}
+
+/** One tool run the overlay's clone core made, as a head golden holds it. */
+export interface RecordedToolRun {
+  argv: string[]
+  timeoutMs: number | null
+  reply: RunToolResult | { reject: string }
+}
+
+/**
+ * The scripted tool runner of a launch head case (97.2-05): the replies a case scripts, taken in order, every run recorded
+ * with its argv, its bound and the reply it was given. A run past the replies rejects, naming it (the case fails on it).
+ * `install` makes it the runner the `createRustRunTool` mock of the test file reads.
+ */
+export function createToolScript(replies: readonly PrepareToolReply[]): {
+  calls: RecordedToolRun[]
+  install(): void
+  remaining(): number
+} {
+  const queue = [...replies]
+  const calls: RecordedToolRun[] = []
+  const runTool: RunTool = (tool, args, opts) => {
+    const argv = [tool, ...args]
+    const next = queue.shift()
+    if (next === undefined) {
+      calls.push({
+        argv,
+        timeoutMs: opts.timeoutMs ?? null,
+        reply: { reject: 'unscripted tool run' }
+      })
+      return Promise.reject(new Error(`unscripted tool run: ${argv.join(' ')}`))
+    }
+    const reply = typeof next === 'function' ? next(argv) : next
+    calls.push({ argv, timeoutMs: opts.timeoutMs ?? null, reply })
+    return Promise.resolve(reply)
+  }
+  return {
+    calls,
+    install: () => {
+      prepareToolHolder.runTool = runTool
+    },
+    remaining: () => queue.length
+  }
+}
+
+/** The installed CrossOver's `bin` directory in the fake HOME: what the engine's CrossOver locator answers in the world. */
+export const overlayCrossoverBinDir = (home: string): string =>
+  join(home, CX_BIN)
+
+/** CrossOver's wine of the world (the fake HOME's, not the machine's `/Applications`), under `label`. */
+export function overlayCrossoverWine(
+  home: string,
+  label: string
+): { bin: string; name: string; type: 'crossover'; wineserver: string } {
+  return {
+    bin: join(home, CX_BIN, 'wine'),
+    name: label,
+    type: 'crossover',
+    wineserver: join(home, CX_BIN, 'wineserver')
+  }
+}
+
+/**
+ * The app paths a launch head case runs over once the overlay's world is seeded: the head rig's, with the three built
+ * overlay dylibs added (the rig's own paths hold none, and `headRig.ts` is not edited).
+ */
+export function overlayWorldPaths(
+  p: SteamBridgeOracleProfile,
+  world: { shimRel: string; inputRel: string }
+): ReturnType<typeof createTestAppPaths> {
+  return createTestAppPaths(p.userData, {
+    userHome: p.home,
+    appFolder: p.userData,
+    gamesConfigPath: join(p.userData, 'GamesConfig'),
+    builtOverlayShimPath: join(p.home, world.shimRel),
+    builtOverlayInputPath: join(p.home, world.inputRel),
+    builtOverlayInputProbePath: join(p.home, PREPARE_PATHS.probe)
+  } as never)
+}
+
+/**
+ * Runs the real `prepareTcpOverlay` for one case over the profile and returns what the golden holds: the `seed` members and
+ * the recorded step.
+ */
+export async function runPrepareCase(
+  p: SteamBridgeOracleProfile,
+  spec: PrepareSpec,
+  loggerMock: { logInfo: jest.Mock; logWarning: jest.Mock }
+): Promise<{ seed: CloneSeedRecord; step: GoldenStep }> {
+  const appId = spec.appId ?? PREPARE_APP
+  const { record, shimRel, inputRel } = seedOverlayWorld(p, spec)
   const paths = createTestAppPaths(p.userData, {
     userHome: p.home,
     appFolder: p.userData,

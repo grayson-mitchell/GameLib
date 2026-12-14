@@ -60,20 +60,24 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
-use common::{build_ctx, load_family, report, Case, FakeHome, Scripted, Step};
+use common::overlay_steps::{seed_clone_tree, Recorder, ScriptedTools};
+use common::{build_ctx, load_family, report, Case, FakeHome, Scripted, Step, BASE_MS};
 use gamelib_core::clock::SystemClock;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform};
 use gamelib_i18n::Catalog;
 use gamelib_knownfix::ctx::KnownFixCtx;
-use gamelib_steambridge::head::ports::{DrmSeam, HeadOps, OverlaySeam};
+use gamelib_steambridge::clone::flights::RunnerFlights;
+use gamelib_steambridge::head::ports::{DrmSeam, HeadOps, OverlaySeam, SettingsSource};
 use gamelib_steambridge::head::run::{run, HeadCtx, HeadOptions, HeadOutcome, InFlight};
 use gamelib_steambridge::head::settings::RunnerRegistry;
+use gamelib_steambridge::overlay::prepare::{OverlayContext, OverlayEnv};
+use gamelib_steambridge::overlay::seam::{ProdOverlaySeam, ProdOverlaySeamParts};
 use gamelib_store::host::StoreHost;
 use head_ports::{
-    crossover_wine_fixture, engine_ctx, wine_ok, ReplayConnectivity, ReplayDrmSeam, ReplayEngine,
-    ReplayHeadOps, ReplayKnownFixPorts, ReplayLog, ReplayNoticePorts, ReplayOverlaySeam,
-    ReplaySettings,
+    crossover_wine_fixture, engine_ctx, wine_ok, HeadOverlayState, HeadOverlaySteps,
+    ReplayConnectivity, ReplayDrmSeam, ReplayEngine, ReplayHeadOps, ReplayKnownFixPorts, ReplayLog,
+    ReplayNoticePorts, ReplayOverlaySeam, ReplaySettings,
 };
 use serde_json::{json, Value};
 
@@ -81,7 +85,7 @@ const FAMILY: &str = "launch_head";
 
 /// The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The recorded count of the
 /// family: every case is replayed, through the head or, for [`NO_HEAD`], held to hold no head call.
-const LAUNCH_HEAD_FLOOR: usize = 49;
+const LAUNCH_HEAD_FLOOR: usize = 50;
 
 /// The tracer: one TCP Play from the gate to the launch op.
 const TRACER: &str = "launch_head--tcp-plain-plays";
@@ -114,7 +118,7 @@ const NO_HEAD: [(&str, &str); 3] = [
 /// The cases the Rust head differs from on purpose: every case whose recording leaves a `.bridge` record for an app the seed
 /// gave no `steam_metadata` entry (see the module doc). `deltas.json` names exactly these, and the replay computes the same set
 /// from the recordings ([`computed_deltas`]).
-const DELTAS: [&str; 36] = [
+const DELTAS: [&str; 37] = [
     "launch_head--ceg-refused",
     "launch_head--dll-override-overlooting",
     "launch_head--drm-arm-taken",
@@ -141,6 +145,7 @@ const DELTAS: [&str; 36] = [
     "launch_head--offline-uses-stored-target",
     "launch_head--op-not-started",
     "launch_head--op-rejects",
+    "launch_head--overlay-on-tcp-clone",
     "launch_head--per-game-env-replaces-a-global-entry",
     "launch_head--placed-miss-launches-with-every-shim-path",
     "launch_head--placed-persists-scan-verdict",
@@ -245,10 +250,79 @@ struct Rig {
     ctx: Arc<HeadCtx>,
     app_id: String,
     step: Step,
+    /// The clone core's tool runs an `overlay-on-*` case's seam made (its own recorder); `None` for the other cases.
+    overlay_tools: Option<Arc<Recorder>>,
+}
+
+/// Whether the case is one of the overlay-on recordings (97.2-05): the overlay's TCP preparation runs for real, through the
+/// production seam, instead of the seam that answers "no overlay".
+fn is_overlay_case(case: &Case) -> bool {
+    case.id.contains("--overlay-on-")
+}
+
+/// The production overlay seam over a head replay's ports, and the recorder its tool runs are held through.
+fn overlay_seam(
+    case: &Case,
+    step: &Step,
+    home: &FakeHome,
+    scripted: &Arc<Scripted>,
+    parts: (
+        Arc<gamelib_engine::ctx::EngineCtx>,
+        Arc<dyn SettingsSource>,
+        Arc<RunnerRegistry>,
+        Arc<ReplayNoticePorts>,
+        KnownFixCtx,
+    ),
+) -> (Arc<dyn OverlaySeam>, Option<Arc<Recorder>>) {
+    if !is_overlay_case(case) {
+        return (Arc::new(ReplayOverlaySeam::new(scripted.clone())), None);
+    }
+    let (engine, settings, runners, notices, known_fix) = parts;
+    let recorder = Recorder::new();
+    // The recorded tool runs of the clone core, each as the `tool` call whose reply the scripted tool port answers.
+    let recorded: Vec<Value> = step.result()["overlayTools"]
+        .as_array()
+        .map(|runs| {
+            runs.iter()
+                .map(|run| json!({ "kind": "tool", "reply": run["reply"] }))
+                .collect()
+        })
+        .unwrap_or_default();
+    let tools = ScriptedTools::new(recorder.clone(), &recorded, home);
+    let at = |rel: &str| home.path().join(rel);
+    let seam = ProdOverlaySeam::new(ProdOverlaySeamParts {
+        context: OverlayContext {
+            platform: "darwin".to_string(),
+            app_folder: at(APP_FOLDER),
+            user_home: home.path().to_path_buf(),
+            shim: at("gamelib-built/overlay_shim.dylib"),
+            input_dylib: at("gamelib-built/overlay_input.dylib"),
+            probe_dylib: at("gamelib-built/overlay_input_probe.dylib"),
+            env: OverlayEnv::default(),
+        },
+        steps: Arc::new(HeadOverlaySteps::new(
+            scripted.clone(),
+            engine,
+            known_fix,
+            settings.clone(),
+            runners.clone(),
+        )),
+        state: Arc::new(HeadOverlayState::new(scripted.clone())),
+        notices,
+        settings,
+        runners,
+        tools,
+        flights: Arc::new(RunnerFlights::new()),
+        shutdown: Shutdown::new(),
+        clock_ms: Arc::new(|| BASE_MS),
+        partial_suffix: None,
+    });
+    (Arc::new(seam), Some(recorder))
 }
 
 fn rig(case: &Case) -> Rig {
     let home = FakeHome::for_case(case);
+    seed_clone_tree(case, &home);
     let scripted = Scripted::new(case, &home);
     let step = case.steps().remove(0);
     scripted.begin(&step);
@@ -264,6 +338,9 @@ fn rig(case: &Case) -> Rig {
     let app_folder = home.path().join(APP_FOLDER);
     let engine = engine_ctx(home.path());
     let (global, crossover) = recorded_settings_inputs(&entries);
+    // An overlay-on recording names CrossOver's wine under the fake HOME, which a recording holds as `<HOME>`.
+    let global = home.expand(&global);
+    let crossover = crossover.map(|wine| home.expand(&wine));
     let runners = Arc::new(RunnerRegistry::new());
     let ops = Arc::new(ReplayHeadOps::new(
         scripted.clone(),
@@ -289,11 +366,25 @@ fn rig(case: &Case) -> Rig {
     let offline = step.input()["offline"].as_bool().unwrap_or(false);
     let ops_dyn: Arc<dyn HeadOps> = ops.clone();
     let drm_dyn: Arc<dyn DrmSeam> = drm.clone();
-    let overlay: Arc<dyn OverlaySeam> = Arc::new(ReplayOverlaySeam::new(scripted.clone()));
+    let settings: Arc<dyn SettingsSource> =
+        Arc::new(ReplaySettings::new(engine.clone(), global, crossover));
+    let (overlay, overlay_tools) = overlay_seam(
+        case,
+        &step,
+        &home,
+        &scripted,
+        (
+            engine.clone(),
+            settings.clone(),
+            runners.clone(),
+            notices.clone(),
+            known_fix_ctx(&home, &log),
+        ),
+    );
     let ctx = Arc::new(HeadCtx {
         ops: ops_dyn,
         engine: Arc::new(ReplayEngine::new(scripted.clone(), engine.clone())),
-        settings: Arc::new(ReplaySettings::new(engine, global, crossover)),
+        settings,
         notices: notices.clone(),
         connectivity: Arc::new(ReplayConnectivity { offline }),
         known_fix_ports: known.clone(),
@@ -315,6 +406,7 @@ fn rig(case: &Case) -> Rig {
         ctx,
         app_id,
         step,
+        overlay_tools,
     }
 }
 
@@ -443,6 +535,26 @@ fn finish(rig: &Rig, case: &Case, outcomes: Vec<HeadOutcome>) -> Replayed {
         problems.push(format!(
             "bridgeRecord: recorded {want_record}, the Rust left {got_record}"
         ));
+    }
+
+    // The overlay's clone core: the tool runs it made are the recorded ones, in order, with their bounds.
+    if let Some(recorder) = &rig.overlay_tools {
+        let want = step.result()["overlayTools"].clone();
+        let got: Vec<Value> = recorder
+            .calls()
+            .iter()
+            .map(|call| {
+                json!({
+                    "argv": call["argv"],
+                    "timeoutMs": call["timeoutMs"],
+                    "reply": call["reply"],
+                })
+            })
+            .collect();
+        let got = rig.home.normalise(&Value::Array(got));
+        if want != got {
+            problems.push(format!("overlayTools: recorded {want}, the Rust ran {got}"));
+        }
     }
 
     // The DRM arm: the seam's input, and nothing of the window raise (the dialog is the seam's).

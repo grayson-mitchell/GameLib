@@ -55,15 +55,17 @@ use gamelib_steambridge::head::ports::{
     OverlaySeam, PinFacts, SettingsSource, TcpOverlay, TcpOverlayRequest, WineRun,
 };
 use gamelib_steambridge::head::prod::{bottle_facts_of, ProdEnginePorts, ProdSettingsSource};
-use gamelib_steambridge::head::settings::RunnerRegistry;
+use gamelib_steambridge::head::settings::{bridge_bottle_settings, RunnerRegistry};
 use gamelib_steambridge::launch_exe::resolve_launch_working_dir;
+use gamelib_steambridge::overlay::notice::OverlayStep;
+use gamelib_steambridge::overlay::steps::{OverlayStatePort, OverlaySteps, PushRefused};
 use gamelib_steambridge::place::PlaceArgs;
 use gamelib_steambridge::ports::{BridgeCtx, BridgeStore};
 use gamelib_steambridge::session::launch::{decode_launch_input, LaunchAnswer};
 use gamelib_steaminstall::bridge_facts::{bottle_dir, is_bridge_bottle_ready};
 use gamelib_steaminstall::ports::Frontend;
 use gamelib_store::host::StoreHost;
-use gamelib_wine::wine_cmd::env::EnvEntry;
+use gamelib_wine::wine_cmd::env::{EnvEntry, GameSettingsView};
 use serde_json::{json, Map, Value};
 
 use crate::common::Scripted;
@@ -1094,6 +1096,144 @@ impl OverlaySeam for ReplayOverlaySeam {
                 shim_lines: Vec::new(),
             }
         })
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// 97.2-05: the overlay's ports in a head replay
+// ---------------------------------------------------------------------------------------------
+
+/// The channels the overlay's preparation makes of the engine and the bottle, as a head recording holds them.
+pub const OVERLAY_CX_RESOLVE: &str = "engine_cx_resolve_bin_dir";
+pub const OVERLAY_BOTTLE_STOP: &str = "steambridge_bottle_stop";
+pub const OVERLAY_PUBLISH_NOTICE: &str = "engine_state_publish_overlay_notice";
+
+/// [`OverlaySteps`] for a head replay of an `overlay-on-*` case: the CrossOver locator, the wineserver end and the push are
+/// the recording's `rust` entries (taken in order through [`Scripted`], so the order against the head's own calls is held),
+/// and the three reads the TypeScript made locally run as production does, over the case's fake HOME: the stored overlay choice
+/// and the known fix through their readers, the bridge settings through the head's own composition over the registry.
+pub struct HeadOverlaySteps {
+    scripted: Arc<Scripted>,
+    engine: Arc<EngineCtx>,
+    known_fix: gamelib_knownfix::ctx::KnownFixCtx,
+    settings: Arc<dyn SettingsSource>,
+    runners: Arc<RunnerRegistry>,
+}
+
+impl HeadOverlaySteps {
+    pub fn new(
+        scripted: Arc<Scripted>,
+        engine: Arc<EngineCtx>,
+        known_fix: gamelib_knownfix::ctx::KnownFixCtx,
+        settings: Arc<dyn SettingsSource>,
+        runners: Arc<RunnerRegistry>,
+    ) -> HeadOverlaySteps {
+        HeadOverlaySteps {
+            scripted,
+            engine,
+            known_fix,
+            settings,
+            runners,
+        }
+    }
+}
+
+impl OverlaySteps for HeadOverlaySteps {
+    fn stored_override(&self, app_id: &str) -> Result<Option<Value>, &'static str> {
+        Ok(
+            gamelib_engine::config::read_stored_game_config(&self.engine, app_id)
+                .and_then(|entry| entry.get("steamOverlayOverride").cloned()),
+        )
+    }
+
+    fn known_fix_overlay_off(&self, app_id: &str) -> Result<bool, &'static str> {
+        Ok(gamelib_knownfix::reader::read_known_fixes(
+            &self.known_fix,
+            app_id,
+            gamelib_knownfix::types::Runner::Steam,
+        )
+        .is_some_and(|fixes| fixes.steam_game_overlay == Some(json!("off"))))
+    }
+
+    fn crossover_bin_dir(&self) -> BoxFuture<Option<String>> {
+        let answer = self
+            .scripted
+            .take(OVERLAY_CX_RESOLVE, vec![json!({ "hintWineBins": [] })])
+            .ok()
+            .and_then(|reply| reply.as_str().map(str::to_string));
+        Box::pin(async move { answer })
+    }
+
+    fn bridge_bottle_settings(&self, app_id: &str) -> Result<GameSettingsView, &'static str> {
+        bridge_bottle_settings(&*self.settings, &self.runners, app_id)
+    }
+
+    fn end_session_with(
+        &self,
+        app_id: String,
+        bottle: Option<String>,
+        facts: Option<BottleFacts>,
+        runner_bin_dir: Option<PathBuf>,
+        timeout_ms: u64,
+    ) -> BoxFuture<()> {
+        let facts = facts.unwrap_or_default();
+        let mut request = Map::new();
+        request.insert("mode".into(), json!("end-with"));
+        if let Some(bottle) = bottle {
+            request.insert("bottleName".into(), json!(bottle));
+        }
+        if let Some(dir) = runner_bin_dir {
+            request.insert("runnerBinDir".into(), json!(dir.to_string_lossy()));
+        }
+        request.insert("timeoutMs".into(), json!(timeout_ms));
+        request.insert("appId".into(), json!(app_id));
+        request.insert(
+            "facts".into(),
+            json!({
+                "protectedNames": facts.protected_names,
+                "drmRunnerBinDir": facts.drm_runner_bin_dir,
+                "registeredWineserverBin": facts.registered_wineserver_bin,
+                "hintWineBins": facts.hint_wine_bins,
+            }),
+        );
+        let _ = self
+            .scripted
+            .take(OVERLAY_BOTTLE_STOP, vec![Value::Object(request)]);
+        Box::pin(async {})
+    }
+}
+
+/// [`OverlayStatePort`] for a head replay: each push is the recording's next `rust` entry, answered with its reply (a
+/// boolean, or a rejection the engine refused the push with).
+pub struct HeadOverlayState {
+    scripted: Arc<Scripted>,
+}
+
+impl HeadOverlayState {
+    pub fn new(scripted: Arc<Scripted>) -> HeadOverlayState {
+        HeadOverlayState { scripted }
+    }
+}
+
+impl OverlayStatePort for HeadOverlayState {
+    fn publish_overlay_notice(
+        &self,
+        app_id: String,
+        step: OverlayStep,
+    ) -> BoxFuture<Result<bool, PushRefused>> {
+        let answer = self
+            .scripted
+            .take(
+                OVERLAY_PUBLISH_NOTICE,
+                vec![json!({ "runner": "steam", "appName": app_id, "step": step.as_str() })],
+            )
+            .map_err(|_| PushRefused)
+            .map(|reply| reply.as_bool().unwrap_or(false));
+        Box::pin(async move { answer })
+    }
+
+    fn publish_overlay_exit_notice(&self, _app_id: String) -> BoxFuture<Result<bool, PushRefused>> {
+        Box::pin(async { Err(PushRefused) })
     }
 }
 

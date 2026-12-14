@@ -18,9 +18,12 @@
  * - `files.created` / `files.removed`, and `seed` (the bottle files, the overlay choice, the fix files, the stores), so a
  *   Rust replay seeds its ports from the golden alone.
  *
- * The overlay is 97.2's to record and port (D-13): every case that reaches the TCP arm seeds the per-title
+ * The overlay was 97.2's to record and port (D-13): every case but the `overlay-on-*` ones seeds the per-title
  * `steamOverlayOverride: 'off'`, so `prepareTcpOverlay` prepares no overlay clone and the payload's `arms.overlay` is
- * false. The connectivity reading is the case's own (`backend/connectivityNow` is mocked, so no DNS lookup runs).
+ * false. An `overlay-on-*` case (97.2-05) seeds the overlay's world (`overlayRig.ts`: Mac Steam's dylibs, the built dylibs,
+ * the CrossOver tree and its cached clone) and the choice `on`; the clone core's tool runs are scripted by the case and the
+ * step's `result.overlayTools` holds them (argv, bound, reply), in order, beside the `rust` channels the preparation made.
+ * The connectivity reading is the case's own (`backend/connectivityNow` is mocked, so no DNS lookup runs).
  *
  * `GAMELIB_WRITE_STEAMBRIDGE_GOLDEN=1` records from the TypeScript (write mode exists here, never from Rust); the default
  * run recomputes and compares byte for byte.
@@ -46,6 +49,20 @@ import {
   type GoldenStep,
   type SteamBridgeOracleProfile
 } from 'backend/testUtils/steamBridgeOracle/harness'
+import {
+  createToolScript,
+  overlayCrossoverBinDir,
+  overlayCrossoverWine,
+  overlayWorldPaths,
+  prepareTools,
+  seedOverlayWorld,
+  type OverlayWorldSpec,
+  type PrepareToolReply
+} from 'backend/testUtils/steamBridgeOracle/overlayRig'
+import {
+  RUST_ENGINE_CX_RESOLVE_BIN_DIR,
+  RUST_ENGINE_STATE_PUBLISH_OVERLAY_NOTICE
+} from 'common/types/sidecarTransport'
 import {
   HEAD_APP,
   createHeadRig,
@@ -74,6 +91,25 @@ jest.mock('backend/connectivityNow', () => ({
   checkConnectivityNow: jest.fn()
 }))
 
+// The tool runner `prepareTcpOverlay` builds from its deps is the rig's scripted one (the production one is a rust invoke
+// whose cancel id is random, which a golden cannot hold). Only an `overlay-on-*` case installs one.
+jest.mock('backend/storeManagers/steam/engine/rustRunTool', () => ({
+  createRustRunTool:
+    () =>
+    (...args: unknown[]) =>
+      (
+        jest.requireActual(
+          'backend/testUtils/steamBridgeOracle/overlayRig'
+        ) as typeof import('backend/testUtils/steamBridgeOracle/overlayRig')
+      ).prepareToolHolder.runTool!(
+        ...(args as Parameters<
+          NonNullable<
+            typeof import('backend/testUtils/steamBridgeOracle/overlayRig').prepareToolHolder.runTool
+          >
+        >)
+      )
+}))
+
 const FAMILY = 'launch_head'
 const MODE = steamBridgeGoldenMode()
 
@@ -81,7 +117,7 @@ const MODE = steamBridgeGoldenMode()
  * The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The recorded count is the
  * floor.
  */
-const LAUNCH_HEAD_FLOOR = 49
+const LAUNCH_HEAD_FLOOR = 50
 
 /** The flight Rust adopted for a without-Steam route, and the one its Steam fallback hands back (32 lowercase hex). */
 const FLIGHT_ADOPTED = 'f1'.repeat(16)
@@ -131,7 +167,25 @@ interface HeadCase {
   calls?: HeadCall[]
   /** Rust channel replies, by name: a value, or a function of the request args (it may throw). Win over the defaults. */
   rust?: (ctx: CaseContext) => Record<string, unknown>
+  /** The Steam overlay on for the title (97.2-05): the world it runs in and the tool runs of its clone core. */
+  overlay?: HeadOverlay
 }
+
+/** What an `overlay-on-*` case scripts of the overlay's world. */
+interface HeadOverlay {
+  /** The title's stored choice. Default `on`. */
+  override?: 'on' | 'off'
+  /** The dylibs and the clone tree. Default a cached overlay clone, every dylib present. */
+  world?: OverlayWorldSpec
+  /** The clone core's tool runs, in order. Default the cached clone's: the CrossOver detect, then the verify's two dumps. */
+  tools?: PrepareToolReply[]
+}
+
+/** The tool runs of a cached overlay clone: the CrossOver detect, then the verify's two loader dumps. */
+const CACHED_CLONE_TOOLS: PrepareToolReply[] = [
+  prepareTools.detect(),
+  ...prepareTools.verify()
+]
 
 const ID = (name: string): string => `launch_head--${name}`
 
@@ -284,6 +338,14 @@ const CASES: HeadCase[] = [
   {
     id: ID('tcp-plain-plays'),
     tag: 'launch-verified-relaunch'
+  },
+  // ---- the overlay on (97.2-05): the TCP clone, through the production overlay seam ----
+  {
+    // CrossOver, a cached overlay clone: the op's input carries the clone runner and the CX_ENV tokens, and the overlay's wine
+    // log is made under the trace root.
+    id: ID('overlay-on-tcp-clone'),
+    tag: 'overlay-launch',
+    overlay: {}
   },
   // ---- the exe is not resolved ----
   {
@@ -809,6 +871,7 @@ async function runCase(
   def: HeadCase
 ): Promise<{
   seed: Record<string, string>
+  config?: Record<string, unknown>
   stores: Record<string, unknown>
   steps: GoldenStep[]
 }> {
@@ -836,8 +899,19 @@ async function runCase(
       ? seedKnownFixProfile(p, appId, def.knownFixProfile)
       : {}
     const tierOneSeed = def.knownFix ? seedKnownFix(p, appId, def.knownFix) : {}
-    // The user's own `off` keeps the overlay (97.2's) out of every case.
-    const overlaySeed = seedOverlayOverride(p, appId, 'off')
+    // The user's own `off` keeps the overlay (97.2's) out of every case but the `overlay-on-*` ones.
+    const overlaySeed = seedOverlayOverride(
+      p,
+      appId,
+      def.overlay ? (def.overlay.override ?? 'on') : 'off'
+    )
+    const overlayWorld = def.overlay
+      ? seedOverlayWorld(p, { clone: 'cached', ...(def.overlay.world ?? {}) })
+      : undefined
+    const toolScript = def.overlay
+      ? createToolScript(def.overlay.tools ?? CACHED_CLONE_TOOLS)
+      : undefined
+    toolScript?.install()
     const envSeed = def.gameEnv ? seedGameEnv(p, appId, def.gameEnv) : {}
     const exePath = headExePath(p, appId)
     const ctx: CaseContext = {
@@ -861,15 +935,41 @@ async function runCase(
     // The stores' own files are part of the seeded tree, not of the first step.
     seedProfileFiles(p, {})
     scriptDefaults(p, ctx)
+    if (overlayWorld) {
+      p.scriptRust(
+        RUST_ENGINE_CX_RESOLVE_BIN_DIR,
+        overlayCrossoverBinDir(p.home)
+      )
+      p.scriptRust(RUST_ENGINE_STATE_PUBLISH_OVERLAY_NOTICE, true)
+    }
     for (const [channel, reply] of Object.entries(def.rust?.(ctx) ?? {})) {
       p.scriptRust(channel, reply)
     }
     const logs = captureLogs()
-    const rig = createHeadRig(
+    const headRig = createHeadRig(
       p,
       def.script ?? {},
       checkConnectivityNow as unknown as jest.Mock
     )
+    // The head rig's paths hold no built overlay dylib and its CrossOver lookup reads the machine's `/Applications`: an
+    // overlay case runs the same head over the world's (`headRig.ts` is not edited, so its deps are copied).
+    const rig = overlayWorld
+      ? {
+          ...headRig,
+          handle: {
+            ...headRig.handle,
+            deps: {
+              ...headRig.deps,
+              paths: overlayWorldPaths(p, overlayWorld),
+              steamBottle: {
+                ...headRig.deps.steamBottle,
+                resolveCrossoverWine: (label: string) =>
+                  overlayCrossoverWine(p.home, label)
+              }
+            }
+          }
+        }
+      : headRig
 
     const steps: GoldenStep[] = []
     /** What a step recorded of the head's own books: the app's stored bridge record after the call. */
@@ -896,6 +996,7 @@ async function runCase(
         drmSetups: rig.takeDrmSetups(),
         windowRaises: rig.takeWindowRaises(),
         bridgeRecord: bridgeRecord(),
+        ...(toolScript ? { overlayTools: toolScript.calls.splice(0) } : {}),
         logs: logs.take()
       }
       steps.push(step)
@@ -967,6 +1068,11 @@ async function runCase(
         )
       }
     }
+    if (toolScript && toolScript.remaining() > 0) {
+      throw new Error(
+        `${toolScript.remaining()} scripted tool repl(ies) never taken`
+      )
+    }
     return {
       seed: {
         ...seeded.seed,
@@ -974,8 +1080,10 @@ async function runCase(
         ...fixSeed,
         ...tierOneSeed,
         ...overlaySeed,
+        ...(overlayWorld?.record.files ?? {}),
         ...envSeed
       },
+      config: overlayWorld?.record.config,
       stores: storeSeed,
       steps
     }
@@ -992,7 +1100,7 @@ async function runCase(
 describe('steam bridge oracle: launch_head', () => {
   it.each(CASES.map((c) => [c.id, c] as const))('%s', async (_id, def) => {
     await withSteamBridgeOracleProfile(async (p) => {
-      const { seed, stores, steps } = await runCase(p, def)
+      const { seed, config, stores, steps } = await runCase(p, def)
       const recorded = JSON.stringify(steps)
       expect(recorded).not.toContain('/Users/')
       // A head that reaches a channel the case did not script would be swallowed by a caller that logs and goes on.
@@ -1004,7 +1112,7 @@ describe('steam bridge oracle: launch_head', () => {
           family: FAMILY,
           case: def.id,
           tag: def.tag,
-          seed: { files: seed, stores },
+          seed: { files: seed, stores, ...(config ? { config } : {}) },
           steps
         }),
         MODE
