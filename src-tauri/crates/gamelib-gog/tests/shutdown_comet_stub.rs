@@ -8,6 +8,12 @@
 //! fires, and the exit drain waits for the registrants within the drain share of the budget. It proves from outside that the
 //! launch settled inside the bound, every registrant (comet's, the runner's) was released in time, comet's process no longer
 //! exists and the game's still does. The game is killed at the end of the test; nothing outlives the binary.
+//!
+//! The test runs the host's own context (`common::host_contexts`: Windows with a `windows` build on a Windows host, Mac with an
+//! `osx` build elsewhere), because for a non-Windows context `call_runner` spawns `./<bin>` with the runner folder as
+//! `current_dir` and CreateProcessW resolves a relative program against the parent's working directory. A red on any leg names
+//! its cause: the assertion message carries the launch's own answer, the instants (game pid seen, comet pid seen, drain begun,
+//! settled) and the `Gog` log lines.
 #![cfg(feature = "harness")]
 
 #[allow(dead_code)]
@@ -19,15 +25,15 @@ use std::time::{Duration, Instant};
 
 use gamelib_core::clock::SystemClock;
 use gamelib_core::shutdown::{global, ExitBudget};
-use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform as EnginePlatform};
+use gamelib_engine::ctx::{EngineCtx, EnginePaths};
 use gamelib_engine::testing::RecordingEmitter;
 use gamelib_gog::auth::credentials;
-use gamelib_gog::ctx::{GogCtx, GogPaths, Platform};
+use gamelib_gog::ctx::{GogCtx, GogPaths};
 use gamelib_gog::launch::{GogHooks, LaunchHosts, LaunchSource};
 use gamelib_gog::library::overlay::refresh_installed;
 use gamelib_gog::parse::output::{login, Login};
 use gamelib_gog::stores::{cache, store, GogCache, GogStore};
-use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
+use gamelib_info::ctx::{InfoCtx, InfoPaths};
 use gamelib_info::http::ReqwestHttp;
 use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_launch::ctx::LaunchCtx;
@@ -102,15 +108,9 @@ async fn wait_for_pid(file: &Path, what: &str) -> u32 {
     }
 }
 
-fn kill(pid: u32) {
-    let _ = std::process::Command::new("kill")
-        .args(["-KILL", &pid.to_string()])
-        .stderr(std::process::Stdio::null())
-        .status();
-}
-
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn at_exit_the_launch_settles_in_the_bound_comet_is_gone_and_the_game_is_not() {
+    let (engine_platform, info_platform, gog_platform, build) = common::host_contexts();
     let home = FakeHome::new("gog-shutdown-comet-");
     let root = home.root().to_path_buf();
     std::fs::write(
@@ -145,7 +145,7 @@ async fn at_exit_the_launch_settles_in_the_bound_comet_is_gone_and_the_game_is_n
         EngineCtx::new(
             Arc::new(StoreHost::new()),
             Arc::new(SystemClock),
-            EnginePlatform::Mac,
+            engine_platform,
             EnginePaths {
                 app_folder: root.clone(),
                 user_data: root.clone(),
@@ -168,7 +168,7 @@ async fn at_exit_the_launch_settles_in_the_bound_comet_is_gone_and_the_game_is_n
     let info = Arc::new(InfoCtx::new(
         Arc::new(StoreHost::new()),
         Arc::new(SystemClock),
-        InfoPlatform::Mac,
+        info_platform,
         InfoPaths {
             app_folder: root.clone(),
             user_data: root.clone(),
@@ -179,17 +179,18 @@ async fn at_exit_the_launch_settles_in_the_bound_comet_is_gone_and_the_game_is_n
         global().clone(),
         Arc::new(ReqwestHttp::new()),
     ));
+    let log = Arc::new(common::RecordingLog::default());
     let ctx = GogCtx::new(
-        Arc::new(LaunchCtx::new(engine, knownfix, wine, info)),
+        Arc::new(LaunchCtx::new(engine, knownfix, wine, info).with_log_sink(log.clone())),
         GogPaths::derive(&root, &root, &root.join("tools")),
-        Platform::Mac,
+        gog_platform,
     );
 
-    // The game, installed and native; the stored user and the cached credentials comet needs.
+    // The game, installed and native to this host; the stored user and the cached credentials comet needs.
     let install_path = root.join("home/Games").join(TITLE);
     std::fs::create_dir_all(&install_path).unwrap();
     let record = json!({
-        "platform": "osx", "executable": "", "install_path": install_path.to_string_lossy(),
+        "platform": build, "executable": "", "install_path": install_path.to_string_lossy(),
         "install_size": "1 GB", "is_dlc": false, "version": "1.0", "appName": APP,
         "installedDLCs": [], "language": "en-US", "buildId": "1000", "installedWithDLCs": false,
     });
@@ -266,35 +267,70 @@ async fn at_exit_the_launch_settles_in_the_bound_comet_is_gone_and_the_game_is_n
         },
     };
 
-    // The funnel's own race: the launch against the shutdown token.
+    // The funnel's own race: the launch against the shutdown token. The race keeps the launch's own answer when it is the
+    // launch that finished, and when (from the test's start) each instant fell.
+    let t0 = Instant::now();
     let token = global().token();
     let launch = hooks.launch(RunnerName::Gog, APP, args);
     let raced = async {
         let started = Instant::now();
         tokio::select! {
             biased;
-            _ = token.cancelled() => ("shutdown", started.elapsed()),
-            _ = launch => ("answered", started.elapsed()),
+            _ = token.cancelled() => ("shutdown", started.elapsed(), t0.elapsed(), String::from("no answer: the token fired first")),
+            answer = launch => {
+                let answer = answer
+                    .map(|reply| format!("launched={} rotated={}", reply.launched, reply.rotated))
+                    .map_err(|e| format!("hook failed: {}", e.0));
+                ("answered", started.elapsed(), t0.elapsed(), format!("{answer:?}"))
+            }
         }
     };
     let driver = async {
         let game = wait_for_pid(&game_spawns, "the game").await;
+        let game_seen = t0.elapsed();
         let comet = wait_for_pid(&comet_spawns, "comet").await;
+        let comet_seen = t0.elapsed();
         assert!(common::pid_alive(game), "the game runs before the exit");
         assert!(common::pid_alive(comet), "comet runs before the exit");
         // The exit path: cancel the token, then wait for the registrants within the drain share of the budget.
         let began = Instant::now();
+        let drain_begun = t0.elapsed();
         let still_held =
             tokio::task::spawn_blocking(|| global().drain(ExitBudget::DEFAULT.drain_budget()))
                 .await
                 .unwrap();
-        (game, comet, still_held, began.elapsed())
+        (
+            game,
+            comet,
+            still_held,
+            began.elapsed(),
+            game_seen,
+            comet_seen,
+            drain_begun,
+        )
     };
-    let ((how, settled_in), (game, comet, still_held, drained_in)) = tokio::join!(raced, driver);
+    let (
+        (how, settled_in, settled_at, answer),
+        (game, comet, still_held, drained_in, game_seen, comet_seen, drain_begun),
+    ) = tokio::join!(raced, driver);
 
     let game_alive = common::pid_alive(game);
+    // What the launch logged, so a red says why: the `Gog` lines, in order.
+    let gog_lines = log
+        .all()
+        .into_iter()
+        .filter(|line| line.contains("[Gog]"))
+        .map(|line| line.chars().take(200).collect::<String>())
+        .collect::<Vec<_>>()
+        .join("\n  ");
+    let why = format!(
+        "the launch was ended by the token: the race settled `{how}` (the launch's own answer: {answer}) at {settled_at:?}; \
+         the game's pid was seen at {game_seen:?}, comet's at {comet_seen:?}, the drain began at {drain_begun:?}; \
+         the game was {} after the drain; the Gog log:\n  {gog_lines}",
+        if game_alive { "alive" } else { "gone" },
+    );
     let verdict = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        assert_eq!(how, "shutdown", "the launch was ended by the token");
+        assert_eq!(how, "shutdown", "{why}");
         assert!(
             settled_in < ExitBudget::DEFAULT.drain_budget(),
             "the launch settled in {settled_in:?}"
@@ -316,8 +352,8 @@ async fn at_exit_the_launch_settles_in_the_bound_comet_is_gone_and_the_game_is_n
     }
     let comet_alive = common::pid_alive(comet);
     // Nothing outlives this test: the game is the user's process by design, so the test ends it.
-    kill(game);
-    kill(comet);
+    common::kill_pid(game);
+    common::kill_pid(comet);
     if let Err(failure) = verdict {
         std::panic::resume_unwind(failure);
     }
