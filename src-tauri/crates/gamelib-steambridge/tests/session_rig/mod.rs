@@ -32,6 +32,7 @@ use gamelib_steambridge::session::ports::{
     BottleControl, EnsureAnswer, HelperControl, ProcessLister, RedistRun, SessionDeadline,
     SessionDialogs, SessionLibrary, SidecarFrames, WineChild, WineExit, WineLaunch, WineLaunchSpec,
 };
+use gamelib_steambridge::session::reactions::{ReactionEffects, ReactionPlan};
 use gamelib_steambridge::session::SessionCtx;
 use gamelib_steaminstall::bridge_facts::bottle_dir;
 use gamelib_steaminstall::ports::Frontend;
@@ -63,6 +64,9 @@ pub enum Launcher {
     /// A real `sleep 60`, started as a `gamelib-proc` helper run, its pid reported to the spec's `pid_sink` as production
     /// reports it.
     RealSleep,
+    /// A launcher whose end the test delivers by hand ([`Rig::settle_wrapper`]), as the session reactions' rig fires the
+    /// wrapper's exit after the monitor's stop (97.2-08).
+    Steered,
 }
 
 /// What the lister answers.
@@ -83,6 +87,8 @@ pub struct Rig {
     launcher: Launcher,
     spawns: Mutex<Vec<String>>,
     refuse_ensure_for: AtomicBool,
+    /// The exit of each [`Launcher::Steered`] child, per app, in spawn order; `None` once delivered.
+    exits: Mutex<HashMap<String, Vec<Option<tokio::sync::oneshot::Sender<WineExit>>>>>,
 }
 
 impl Rig {
@@ -97,7 +103,21 @@ impl Rig {
             launcher,
             spawns: Mutex::new(Vec::new()),
             refuse_ensure_for: AtomicBool::new(false),
+            exits: Mutex::new(HashMap::new()),
         })
+    }
+
+    /// Delivers the `nth` (from 0, in spawn order) [`Launcher::Steered`] child of `app_id`'s exit with `code`, as the
+    /// wrapper's own exit. `false` when there is no such child or it had already ended.
+    pub fn settle_wrapper(&self, app_id: &str, nth: usize, code: Option<i32>) -> bool {
+        let sender = locked(&self.exits)
+            .get_mut(app_id)
+            .and_then(|children| children.get_mut(nth))
+            .and_then(Option::take);
+        match sender {
+            Some(sender) => sender.send(WineExit { code, error: None }).is_ok(),
+            None => false,
+        }
     }
 
     /// A context over this rig as every port, on `shutdown`, with the user's home at `home` and the platform the monitor
@@ -356,6 +376,21 @@ impl WineLaunch for Rig {
                 let exit: BoxFuture<WineExit> = Box::pin(std::future::pending());
                 Ok(WineChild { exit })
             }
+            Launcher::Steered => {
+                let (tx, rx) = tokio::sync::oneshot::channel();
+                locked(&self.exits)
+                    .entry(spec.app_id.clone())
+                    .or_default()
+                    .push(Some(tx));
+                // A child whose end is never delivered never ends (a dropped sender is not an end).
+                let exit: BoxFuture<WineExit> = Box::pin(async move {
+                    match rx.await {
+                        Ok(exit) => exit,
+                        Err(_) => std::future::pending().await,
+                    }
+                });
+                Ok(WineChild { exit })
+            }
             Launcher::RealSleep => {
                 // The production shape: a Helper-class run through `gamelib-proc` that tells the spec's sink its pid, which
                 // is stamped here as the shell's wine output stamps it, and an exit future that resolves when it ends.
@@ -446,6 +481,92 @@ pub fn launch_json(app_id: &str, exe: &Path, root: &Path) -> Value {
 /// [`launch_json`], decoded.
 pub fn launch_input(app_id: &str, exe: &Path, root: &Path) -> LaunchInput {
     decode_launch_input(&[launch_json(app_id, exe, root)]).expect("a well-formed input decodes")
+}
+
+/// The input of an in-process launch (97.2-08): `arms` is `(without Steam, DRM, overlay)`, a launch with an arm has no helper
+/// (the head's rule), `monitored` false is a launch with no install root (so no process monitor), and `plan` is what the
+/// op runs the reactions from.
+pub fn launch_input_with(
+    app_id: &str,
+    exe: &Path,
+    root: &Path,
+    arms: (bool, bool, bool),
+    monitored: bool,
+    plan: Option<ReactionPlan>,
+) -> LaunchInput {
+    let mut value = launch_json(app_id, exe, root);
+    value["arms"] = json!({ "withoutSteam": arms.0, "drm": arms.1, "overlay": arms.2 });
+    value["helper"] = Value::Null;
+    if !monitored {
+        value["installRoot"] = Value::Null;
+    }
+    let mut input = decode_launch_input(&[value]).expect("a well-formed input decodes");
+    input.plan = plan;
+    input
+}
+
+/// The [`ReactionEffects`] a reactions rig runs against: every effect is one line, `<ms> <effect>`, with the milliseconds
+/// read off the paused clock since the recorder was made. Built inside the test's runtime.
+pub struct RecordingEffects {
+    start: Mutex<tokio::time::Instant>,
+    lines: Mutex<Vec<String>>,
+}
+
+impl RecordingEffects {
+    pub fn new() -> Arc<RecordingEffects> {
+        Arc::new(RecordingEffects {
+            start: Mutex::new(tokio::time::Instant::now()),
+            lines: Mutex::new(Vec::new()),
+        })
+    }
+
+    /// Makes now the time every later line counts from (a test calls it once the launch has returned).
+    pub fn zero(&self) {
+        *locked(&self.start) = tokio::time::Instant::now();
+    }
+
+    fn note(&self, effect: String) {
+        let ms = locked(&self.start).elapsed().as_millis();
+        locked(&self.lines).push(format!("{ms} {effect}"));
+    }
+
+    /// Every effect so far, in order, each as `<ms> <effect>`.
+    pub fn lines(&self) -> Vec<String> {
+        locked(&self.lines).clone()
+    }
+
+    /// [`RecordingEffects::lines`] without the times.
+    pub fn names(&self) -> Vec<String> {
+        self.lines()
+            .into_iter()
+            .map(|line| {
+                line.split_once(' ')
+                    .map_or(line.clone(), |(_, e)| e.to_string())
+            })
+            .collect()
+    }
+}
+
+impl ReactionEffects for RecordingEffects {
+    fn relog_drm_trace(&self, _app_id: &str, trace: &Path) {
+        self.note(format!("relog {}", trace.to_string_lossy()));
+    }
+    fn start_attach_watch(&self, _app_id: &str, _launch_started_ms: i64, timeout_ms: u64) {
+        self.note(format!("watch {timeout_ms}"));
+    }
+    fn report_overlay_exit(&self, _app_id: &str) -> BoxFuture<()> {
+        self.note("exit".to_string());
+        Box::pin(async {})
+    }
+    fn report_direct_launch_early_exit(&self, _app_id: &str, elapsed_ms: u64) {
+        self.note(format!("early {elapsed_ms}"));
+    }
+    fn push_direct_launch_failed(&self, _app_id: &str) {
+        self.note("failed-notice".to_string());
+    }
+    fn notify_drm_launch_failed(&self, _app_id: &str, failure: &str) {
+        self.note(format!("drm {failure}"));
+    }
 }
 
 /// Waits (real time) until `ready` holds, panicking after `within`.
