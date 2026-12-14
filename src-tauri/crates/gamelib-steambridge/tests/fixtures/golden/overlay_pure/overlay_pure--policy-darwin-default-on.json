@@ -1,0 +1,35 @@
+{
+  "family": "overlay_pure",
+  "case": "overlay_pure--policy-darwin-default-on",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "darwin",
+        "knownFixOff": false
+      },
+      "result": {
+        "enabled": true,
+        "source": "default"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

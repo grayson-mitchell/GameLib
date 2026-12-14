@@ -53,6 +53,9 @@ pub mod ops;
 /// The original-file rules: the shim marker test, the `.gamelib-orig` backup, fingerprints, probe and
 /// restore (95-08).
 pub mod originals;
+/// The Phase 60 Shift+Tab overlay in Rust, built dark behind goldens (Phase 97.2, D-13): its pure policy, paths, notice
+/// lines and CX_ENV values first (97.2-01).
+pub mod overlay;
 /// Shim placement: the guards, the import scan, the coverage verdict, the withhold rules and the copy (95-10).
 pub mod place;
 /// The seams the crate fills against and the context that bundles them.
