@@ -254,3 +254,80 @@ pre-push scan (5f0bb238a6..HEAD): commits 154, added lines 206365, hits 2 (home 
 | Gaps found | 0 |
 | Resolved | 0 |
 | Escalated | 0 |
+
+## Per-task map (92 gap closure)
+
+One row per task of 92-27..92-36 (25). `green`: the plan's SUMMARY ends `## Self-Check: PASSED` and its test targets are inside the local run in `## Local proof (92 gap closure)` below; `superseded`: 92-28, closed with no code change because 92.1-16 deleted the oracle test its tasks targeted; `pending`: 92-36, the push and the three-OS run, not yet executed.
+
+| Task | Plan | Wave | Type | Automated command (test target) | Status |
+|------|------|------|------|---------------------------------|--------|
+| 92-27-T1 | 27 | 1 | tracer | cargo test -p gamelib-gog --test host_paths --test golden_runner | green |
+| 92-27-T2 | 27 | 1 | auto | cargo test -p gamelib-gog --lib -- runner:: game::keep_saves:: | green |
+| 92-27-T3 | 27 | 1 | auto | cargo test -p gamelib-gog --test activity_registry --test idle_bound --test runner_stub --test golden_runner --test login_stub | green |
+| 92-28-T1 | 28 | 1 | tracer | jest library.oracle.test.ts (deleted by 92.1-16, 867a79c73e) | superseded |
+| 92-28-T2 | 28 | 1 | auto | jest library.oracle.test.ts (deleted by 92.1-16, 867a79c73e) | superseded |
+| 92-29-T1 | 29 | 2 | tracer | cargo test -p gamelib-gog --test golden_auth | green |
+| 92-29-T2 | 29 | 2 | auto | cargo test -p gamelib-gog --test golden_library --test golden_library_init --test golden_library_reads | green |
+| 92-29-T3 | 29 | 2 | auto | cargo test -p gamelib-gog --test golden_presence_playtime | green |
+| 92-30-T1 | 30 | 2 | tracer | cargo test -p gamelib-gog --test golden_launch | green |
+| 92-30-T2 | 30 | 2 | auto | cargo test -p gamelib-gog --test golden_hooks | green |
+| 92-30-T3 | 30 | 2 | auto | cargo test -p gamelib-gog --test golden_saves --test saves_stub | green |
+| 92-31-T1 | 31 | 2 | tracer | cargo test -p gamelib-gog --test golden_install | green |
+| 92-31-T2 | 31 | 2 | auto | cargo test -p gamelib-gog --test golden_install --test golden_setup | green |
+| 92-31-T3 | 31 | 2 | auto | cargo test -p gamelib-gog --test install_stub --test lifecycle_stub | green |
+| 92-32-T1 | 32 | 2 | tracer | cargo test -p gamelib-gog --test launch_stub | green |
+| 92-32-T2 | 32 | 2 | auto | cargo test -p gamelib-gog --test shutdown_comet_stub (5 runs) | green |
+| 92-32-T3 | 32 | 2 | auto | cargo test -p gamelib-gog --test shutdown_comet_stub --test launch_stub --test shutdown_stub --test shutdown_install_stub --test shutdown_repair_stub | green |
+| 92-33-T1 | 33 | 3 | tracer | cargo test -p gamelib-gog --test setup_args --test golden_setup | green |
+| 92-33-T2 | 33 | 3 | auto | cargo test -p gamelib-gog --test golden_setup --test golden_install | green |
+| 92-34-T1 | 34 | 3 | tracer | cargo test -p gamelib-gog --test playtime_drain --test golden_presence_playtime --test presence_keepalive | green |
+| 92-34-T2 | 34 | 3 | auto | cargo test -p gamelib-gog --test playtime_drain --test golden_presence_playtime --test presence_keepalive --test golden_library_init | green |
+| 92-35-T1 | 35 | 4 | tracer | the full local proof below, then the verify block of 92-35 Task 1 | green |
+| 92-35-T2 | 35 | 4 | auto | 92-35 Task 2 verify block (twelve dispositions, three todos, planning-gates) | green |
+| 92-36-T1 | 36 | 5 | tracer | scan, push, dispatch rust-test.yml and test.yml, read the reds | pending |
+| 92-36-T2 | 36 | 5 | auto | the CI proof recorded in 92-VALIDATION.md and 92-HANDOFF.md | pending |
+
+## Local proof (92 gap closure)
+
+**Run:** "working tree" run, 2026-12-14 and 2026-12-15, on the Mac (darwin, rustc stable for tests, `+1.99.1` for clippy), at head `05b0236bb9980fd0317c4c66e57ca4529a58b4cc` (`docs(92-34)`, branch `main`). 92.1 executes on the same branch, so the tree holds 92.1 commits too; the D-19/D-20 checks of 92-25 (GOG TS present, STO-02 Pending) are properties of the 92 head, are not re-run, and 92.1-16 deletes the TS by design. A red caused by a 92.1 commit is marked `92.1-owned` and not fixed here.
+**Dirty paths** (`git status --porcelain -- src src-tauri meta .github` at the start; none of them 92 or 92-35, none staged or reverted by this plan): `src-tauri/crates/gamelib-i18n/src/lib.rs`, `src-tauri/crates/gamelib-steaminstall/src/errors.rs`, `src-tauri/crates/gamelib-steamlib/tests/persist_window.rs`.
+**Not run:** `cargo test -p gamelib-proc` (92-32's SUMMARY names no gamelib-proc change).
+
+| Command | Result |
+|---|---|
+| `cargo test -p gamelib-gog -p gamelib-gog-cli -p gamelib-launch --no-fail-fast -- --nocapture`, filtered through `tail -120` (about 3 h wall: the runs queued behind a saturated `syspolicyd` and a concurrent clippy and another session's cargo) | 0 FAILED lines and 0 failed in every `test result` line of the 73 binaries the filter's last 120 lines kept (918 passed); the six `panicked` lines are the guard and panic-answer tests' own expected panics. Doc-tests `gamelib_gog` ran. The head of the log (`tail -120` dropped it) was re-run on its own: `gamelib-gog --lib` 120 passed, `activity_registry` 3, `clear_cache` 6, `credentials_shutdown` 1, `credentials_stub` 14, `golden_argv` 6, all 0 failed; `captures` and `output_transcripts` run from their built binaries: 5 and 4 passed, 0 failed |
+| `cargo test --bin gamelib-shell` | 1358 passed, 2 failed, 2 ignored. `steamlaunch_dispatch::tests::steamlaunch_dispatch_delete_route_reads_the_root_the_setting_and_the_record` (`src/steamlaunch_dispatch.rs:2320`) and `steamsvc_dispatch::tests::a_download_that_dies_mid_body_leaves_the_final_name_alone_and_the_next_one_finishes` (`src/steamsvc_dispatch.rs:2260`). Neither is 92's (see **Reds not from 92**) |
+| `cargo +1.99.1 clippy --workspace --all-targets --message-format=json` then `node ../meta/clippyRatchet.cjs <file> --list` | FAIL, two warnings, both `92.1-owned`: `crates/gamelib-gog/src/game/import.rs:47` `clippy::enum_variant_names` (the third `No...` variant of `Failure` came with `6f1f24dfc5`, 92.1-05) and `crates/gamelib-gog/tests/http_requests.rs:164` `dead_code` (`Site.prefix`, unread since `67d32f1182`, 92.1-16 dropped the TS scans that read it). Both are in `deferred-items.md`. No other warning; at 92 end the ratchet was PASS with 0 warnings |
+| `cargo fmt --check -p gamelib-gog -p gamelib-gog-cli` | exit 0 |
+| `npx jest src/backend src/common meta` | 17566 passed, 43 skipped, 2 failed (701 suites passed, 2 failed, 4 skipped). `src/backend/process/__tests__/runner.test.ts` (66.1, a grandchild-holds-the-pipes timing test) failed under the cargo load and passes on its own run; `meta/__tests__/genI18nGateScope.test.ts` A-17 is not 92's (see below) |
+| `pnpm codecheck` | exit 0 |
+| `pnpm lint` | exit 0 |
+| `pnpm planning-gates` | 13/13 passed |
+
+**Reds not from 92 (recorded, not fixed; the scope boundary):**
+
+- `meta/__tests__/genI18nGateScope.test.ts` A-17 ANTI-ROT: `meta/i18nForkTouchedFiles.json` lacks `src/frontend/screens/Library/storeLibraryVisibility.ts` (`e08adf714a`, not a 92 commit); the same red as at 92 end. `src/backend/process/__tests__/runner.test.ts` passed when run alone.
+- `steamlaunch_dispatch_delete_route_reads_the_root_the_setting_and_the_record` and `steamsvc_dispatch::tests::a_download_that_dies_mid_body_leaves_the_final_name_alone_and_the_next_one_finishes` (`--bin gamelib-shell`): both were red at 92 end too; the first is todo `2026-12-08-steamlaunch-dispatch-delete-route-test-red-on-linux-ci` and is in `deferred-items.md`; it fails on ubuntu and macos CI and will keep the shell crate red for 92-36. No 92 file is in either.
+- The two clippy warnings above (`92.1-owned`).
+
+**Per-family replays, `compared N floor N`** (from the run; N >= floor in every line; the `scaffold compared 4 floor 5` line is the guard's own below-floor self-test, followed by its expected panic):
+
+| family | compared | floor |
+|---|---|---|
+| runner | 33 (argv) and 33 (replay) | 33 |
+| auth | 49 | 49 |
+| library | 32 core + 14 init + 47 reads = 93 | 93 |
+| launch | 56 | 56 |
+| hooks | 29 | 29 |
+| parsers | 105 | 105 |
+| elevation | 349 vectors (and 18 `runElevatedSteps`) | 80 vectors; 11 files |
+| install | three replays over the 72-case family: 25 install and update, 32 lifecycle, 18 setup and redist (each line is its own floor) | 72 (MANIFEST count) |
+| saves | 61 | 61 |
+| presence_playtime | 65 | 65 |
+| transcripts | 60 (real through `run_gogdl`: 16) | 60 |
+| captures | recorded 2, layouts 1, twins 40 | 2, 1, 40 |
+| argv sweep (other families) | 216 | 216 |
+| `http_requests` | 237 | 237 |
+
+**Floor gate against `b0f6d4c663`:** every `const ..FLOOR..: usize` in `crates/gamelib-gog/tests/*.rs` at that commit is >= in the tree (19 constants, none lowered). The ten `golden/*/MANIFEST.json` files hold `count >= floor` at auth 49, elevation 11, hooks 29, install 72, launch 56, library 93, parsers 105, presence_playtime 65, runner 33, saves 61. `FILES_FLOOR` in `gogFixtureRedaction.test.ts` is >= 725.
+**Strays:** 0 backslash-named entries in `src-tauri/crates/gamelib-gog` (30 at the 92 head before 92-31).
