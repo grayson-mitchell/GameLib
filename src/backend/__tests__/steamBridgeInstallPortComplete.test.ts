@@ -607,6 +607,27 @@ const KEPT = [
   `${GOLDEN}/known_fixes/MANIFEST.json`,
   `${GOLDEN}/notices/MANIFEST.json`,
   `${GOLDEN}/direct_bridge_verdict/MANIFEST.json`,
+  // The ten Phase 97.1 families (named here by 97.2-10, whose full `pnpm test` found them missing): the clone core (`clone`,
+  // `golden_clone.rs`) and the DRM mode (`drm_ntdll`, `drm_trace`, `drm_pure`, `drm_valve`, `drm_component`, `drm_stage`,
+  // `drm_restore`, `drm_setup`, `drm_launch`, each replayed by its `golden_drm_*.rs`). Their TS recorders retire in 97.3.
+  `${GOLDEN}/clone/MANIFEST.json`,
+  `${GOLDEN}/drm_ntdll/MANIFEST.json`,
+  `${GOLDEN}/drm_trace/MANIFEST.json`,
+  `${GOLDEN}/drm_pure/MANIFEST.json`,
+  `${GOLDEN}/drm_valve/MANIFEST.json`,
+  `${GOLDEN}/drm_component/MANIFEST.json`,
+  `${GOLDEN}/drm_stage/MANIFEST.json`,
+  `${GOLDEN}/drm_restore/MANIFEST.json`,
+  `${GOLDEN}/drm_setup/MANIFEST.json`,
+  `${GOLDEN}/drm_launch/MANIFEST.json`,
+  // The five Phase 97.2 families (97.2-01..07): the overlay's pure vectors (`overlay_pure`), file effects (`overlay_files`),
+  // attach watch (`overlay_watch`) and TCP preparation (`overlay_prepare`), and the session reactions (`session_reactions`),
+  // each replayed by its `golden_overlay_*.rs` / `golden_session_reactions.rs`. Their TS recorders retire in 97.3.
+  `${GOLDEN}/overlay_pure/MANIFEST.json`,
+  `${GOLDEN}/overlay_files/MANIFEST.json`,
+  `${GOLDEN}/overlay_watch/MANIFEST.json`,
+  `${GOLDEN}/overlay_prepare/MANIFEST.json`,
+  `${GOLDEN}/session_reactions/MANIFEST.json`,
   // The install-root vectors (95.2-03): `resolveInstallRoot`'s cases, recorded from the TS and replayed by the crate's `install/root.rs`.
   `${CRATE}/tests/fixtures/install_root/vectors.json`,
   // The reader vectors `steamBridgeScanReaders.oracle.test.ts` recorded from the TS (95-15): the interface-version and
@@ -812,8 +833,8 @@ describe('steam bridge install port complete (Phase 95 SC4)', () => {
       .filter((e) => e.isDirectory())
       .map((e) => e.name)
       .sort()
-    // Never lower: 23 families recorded by 95-05, 95-06, 95.1-01, 95.1-05, 95.2-01, 95.3-01, 95.3-04, 96-01, 96-03, 96-05, 96-09, 96-11, 96-20, 97-01 and 97-02.
-    assertAtOrAboveFloor('golden families', families.length, 23)
+    // Never lower: 44 families recorded by 95-05, 95-06, 95.1-01, 95.1-05, 95.2-01, 95.3-01, 95.3-04, 96-01, 96-03, 96-05, 96-09, 96-11, 96-20, 97-01, 97-02, 97.1 (ten) and 97.2 (five).
+    assertAtOrAboveFloor('golden families', families.length, 44)
     const manifests = families.map((f) => `${GOLDEN}/${f}/MANIFEST.json`)
     expect(KEPT.filter((p) => p.endsWith('/MANIFEST.json')).sort()).toEqual(
       manifests

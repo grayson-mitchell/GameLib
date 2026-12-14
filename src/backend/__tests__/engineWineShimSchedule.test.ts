@@ -646,7 +646,10 @@ export const SCHEDULE: readonly ScheduleRow[] = [
       'src/backend/storeManagers/steam/bridge/overlay/launchOverlay.ts',
       // 87-56c: the test transport empties the view per test.
       // 96.2-18: the 96-25 deadline and Stop recorder (`sessionRig.ts`) retired with the TS it recorded.
-      'src/backend/testUtils/testEngineTransport.ts'
+      'src/backend/testUtils/testEngineTransport.ts',
+      // 97.2-10: the overlay recorder rig (`overlayRig.ts`, 97.2-02/04) reads the view for the TS overlay preparation it
+      // records. It records the overlay the 97.3 cutover deletes, so it goes with it.
+      'src/backend/testUtils/steamBridgeOracle/overlayRig.ts'
     ],
     // 96.4-05 (D-03, D-964-01): 96.4 -> 98. The importer pass finds bridgeBottleLifecycle.ts (98), beside the launch head's launchOverlay.ts, bridgeBottle.ts and engine/engineSync.ts (97); the lifecycle adapter decides.
     deletedBy: 98

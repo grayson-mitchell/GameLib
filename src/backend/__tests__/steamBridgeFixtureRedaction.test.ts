@@ -21,7 +21,17 @@ import { createFakeHomeProfile } from 'backend/testUtils/fakeHomeProfile'
 import { GOLDEN_ROOT } from 'backend/testUtils/steamBridgeOracle/harness'
 
 /** Account names that name a role, never a person. */
-const SYNTHETIC_ACCOUNTS: readonly string[] = ['shared', 'public', 'default']
+const SYNTHETIC_ACCOUNTS: readonly string[] = [
+  'shared',
+  'public',
+  'default',
+  // 97.2-10: the names the 97.1 and 97.2 recorders seed their fake homes and path vectors with: `/home/tester` (the DRM
+  // setup and launch rigs), `/Users/example` (the restore rig) and `C:\Users\g` (the overlay path-rule vector, a Windows
+  // app folder the rule must refuse). None is an account.
+  'tester',
+  'example',
+  'g'
+]
 
 interface Rule {
   name: string

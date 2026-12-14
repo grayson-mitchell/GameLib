@@ -304,6 +304,10 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // cancel table, holds a shutdown registrant and runs one install per app id. Not a dialog channel.
     // steambridge_install_finish is not here and not long: a marker write, one frame and one toast hand-off.
     'RUST_STEAMBRIDGE_INSTALL',
+    // 97.1-11 (listed by 97.2-10): steambridge_drm_prefetch downloads and verifies the Valve components and builds the DRM
+    // clone ahead of the first Play, so it outlasts the 10-minute long ceiling. It holds a shutdown registrant. Not a dialog
+    // channel.
+    'RUST_STEAMBRIDGE_DRM_PREFETCH',
     // 96.2-11: steambridge_launch runs a bridged Play: the helper's Steam wait (up to 60 s) and READY wait (20 s), then the shared
     // redist pass with its 300 s installers, before the wine child is spawned and the op answers, so it outlasts the 10-minute long
     // ceiling. Each wait is bounded in Rust, ends on shutdown, and the op holds a shutdown registrant. Not a dialog channel.

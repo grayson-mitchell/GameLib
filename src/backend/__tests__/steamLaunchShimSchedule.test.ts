@@ -139,9 +139,17 @@ const OVERLAY_USERS = {
     `${BRIDGE_DIR}/drm/drmModeLaunch.ts`,
     `${STEAM_DIR}/gameBridgeWineLaunch.ts`
   ],
-  overlayInputArg: [`${BRIDGE_DIR}/drm/drmModeLaunch.ts`],
+  // 97.2-10: the overlay recorder rig (`overlayRig.ts`) names `overlayInputArg` and `prepareTcpOverlay` to record them; it
+  // goes with the TypeScript in 97.3.
+  overlayInputArg: [
+    `${BRIDGE_DIR}/drm/drmModeLaunch.ts`,
+    'src/backend/testUtils/steamBridgeOracle/overlayRig.ts'
+  ],
   overlayProbeArg: [`${BRIDGE_DIR}/drm/drmModeLaunch.ts`],
-  prepareTcpOverlay: [`${STEAM_DIR}/gameBridgeLaunch.ts`]
+  prepareTcpOverlay: [
+    `${STEAM_DIR}/gameBridgeLaunch.ts`,
+    'src/backend/testUtils/steamBridgeOracle/overlayRig.ts'
+  ]
 } satisfies Record<string, readonly string[]>
 
 /**
@@ -198,6 +206,8 @@ const HANDLE_USERS = [
   // 97-01 (named by 97-11): the head recorder rig builds the handle `launchBridgeGame` takes (type only). It records the head
   // the 97.3 cutover deletes, so it goes with it.
   'src/backend/testUtils/steamBridgeOracle/headRig.ts',
+  // 97.2-10: the overlay recorder rig builds the handle `prepareTcpOverlay` takes (type only); it goes with 97.3's deletion.
+  'src/backend/testUtils/steamBridgeOracle/overlayRig.ts',
   // 90.2-24: the router class implements it.
   ROUTER
 ] as const

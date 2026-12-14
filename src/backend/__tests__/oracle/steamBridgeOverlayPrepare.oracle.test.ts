@@ -15,7 +15,9 @@
  * The deltas (`overlay_prepare/deltas.json`, mirrored by `DELTAS` in the Rust replay), each with its reason:
  * - `thrown-text` (RESEARCH delta 3, T-28-04): the TypeScript logged a thrown error's text; the Rust logs fixed words;
  * - `probe-log-path` (T-28-04): the TypeScript's `probe=on` line carried the probe log's path with the home shortened to `~`;
- *   the Rust drops it.
+ *   the Rust drops it;
+ * - `cp-stderr` (97.2-09, T-28-04): the TypeScript's clone cause ended in `cp`'s stderr text; the Rust cause is the two exit
+ *   codes.
  *
  * `GAMELIB_WRITE_STEAMBRIDGE_GOLDEN=1` records from the TypeScript (write mode exists here, never from Rust); the default
  * run recomputes and compares byte for byte.
@@ -68,11 +70,8 @@ jest.mock('backend/storeManagers/steam/engine/rustRunTool', () => ({
   createRustRunTool:
     () =>
     (...args: unknown[]) =>
-      (
-        jest.requireActual(
-          'backend/testUtils/steamBridgeOracle/overlayRig'
-        ) as typeof import('backend/testUtils/steamBridgeOracle/overlayRig')
-      ).prepareToolHolder.runTool!(
+      jest.requireActual('backend/testUtils/steamBridgeOracle/overlayRig')
+        .prepareToolHolder.runTool!(
         ...(args as Parameters<
           NonNullable<
             typeof import('backend/testUtils/steamBridgeOracle/overlayRig').prepareToolHolder.runTool
@@ -118,13 +117,15 @@ const OVERLAY_PREPARE_FLOOR = 67
 
 const ID = (name: string): string => `${FAMILY}--${name}`
 
-type DeltaKind = 'thrown-text' | 'probe-log-path'
+type DeltaKind = 'thrown-text' | 'probe-log-path' | 'cp-stderr'
 
 const DELTA_REASONS: Record<DeltaKind, string> = {
   'thrown-text':
     "97.2-04 (T-28-04, RESEARCH delta 3). The recorded TypeScript logged a thrown error's text after the fixed words (`overlay policy failed, launching without the overlay: ${String(error)}`, `overlay setup threw, ...: ${String(error)}`, `overlay notice could not be pushed: ${String(error)}`, `overlay input fix=... reason=missing: ${String(e)}`), and a Node filesystem error carries the absolute path. The Rust logs the fixed words only, never the thrown text. The replay holds each such Rust line to the recorded line cut at the fixed words.",
   'probe-log-path':
-    "97.2-04 (T-28-04). The recorded TypeScript's `overlay input probe=on` line carried the probe log's path with the home shortened to `~` (`log=~/Library/...`). The Rust line is `overlay input probe=on experiment=<x|off>`: the path is dropped, because a log line carries no path (the home is the user's name). The replay holds the Rust line to the recorded line without its `log=` field."
+    "97.2-04 (T-28-04). The recorded TypeScript's `overlay input probe=on` line carried the probe log's path with the home shortened to `~` (`log=~/Library/...`). The Rust line is `overlay input probe=on experiment=<x|off>`: the path is dropped, because a log line carries no path (the home is the user's name). The replay holds the Rust line to the recorded line without its `log=` field.",
+  'cp-stderr':
+    "97.2-09 (T-28-04, T-97.2-31). The recorded TypeScript clone cause ended in the first 120 units of `cp`'s stderr (`clone failed (cp -c 1, cp -R 1): plain copy failed`), the OS's own text, which names the source and the partial directory under the user's home; it reached the `[bridge-notice]` line in gamelib.log. The Rust cause is the two exit codes (`clone failed (cp -c 1, cp -R 1)`), so the notice line ends at the closing parenthesis. Every call, the answer and the registry are identical. The oracle for these goldens is recorded by steamBridgeOverlayPrepare.oracle.test.ts and this case is never hand-edited; this delta is its record."
 }
 
 interface PrepareCase {
@@ -232,14 +233,18 @@ const CASES: PrepareCase[] = [
   launch('step-crossover-detect-invalid-version', {
     tools: [toolReply.ok('banana\n')]
   }),
-  launch('step-clone-both-copies-fail', {
-    clone: 'none',
-    tools: [
-      DETECT,
-      toolReply.failed(1, 'clonefile failed'),
-      toolReply.failed(1, 'plain copy failed')
-    ]
-  }),
+  launch(
+    'step-clone-both-copies-fail',
+    {
+      clone: 'none',
+      tools: [
+        DETECT,
+        toolReply.failed(1, 'clonefile failed'),
+        toolReply.failed(1, 'plain copy failed')
+      ]
+    },
+    { deltas: ['cp-stderr'] }
+  ),
   launch('step-resign-the-loader-dump-is-unreadable', {
     clone: 'none',
     tools: [DETECT, cpReply(), toolReply.failed(1, 'dump failed')]
