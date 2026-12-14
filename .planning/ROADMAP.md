@@ -2572,7 +2572,7 @@ Plans:
   1. Overlay policy, paths, tokens, notice, attach watch and wine log sink run in Rust, for the TCP clone and the DRM clone
   2. Session reactions move into the Rust session effects, matching their goldens
 
-**Plans:** 4/10 plans executed
+**Plans:** 5/10 plans executed
 
 *(strict sequence: each plan adds a golden family to `gate_tags.rs` `FAMILIES`, a gate tag, or edits the shared `overlay/`, `head/ports.rs`, `head/run.rs` or `session/` roots, so no two plans share a wave)*
 
@@ -2581,7 +2581,7 @@ Plans:
 - [x] 97.2-02-PLAN.md — The overlay's file effects: input checks (stat/lstat split), the wine-log root, retention and path; the real Steam-install arm
 - [x] 97.2-03-PLAN.md — The attach watch: hand-parsed attach line, bounded registered poll, quit test, the real console-log arm, Open Question 3 verified
 - [x] 97.2-04-PLAN.md — The TCP preparation over ports: clone route through 97.1's core, stops in order, registration, env route, input fix and probe, notices; gate tag `overlay-launch`
-- [ ] 97.2-05-PLAN.md — `ProdOverlaySeam`, its production steps, the widened `TcpOverlayRequest`, overlay-on `launch_head` cases, Open Question 5 verified, the real clone arm
+- [x] 97.2-05-PLAN.md — `ProdOverlaySeam`, its production steps, the widened `TcpOverlayRequest`, overlay-on `launch_head` cases, Open Question 5 verified, the real clone arm
 - [ ] 97.2-06-PLAN.md — The DRM clone's overlay: `DrmReady.overlay_tokens`, the `drm_fire` overlay-arm fix, overlay-on `drm_launch` cases
 - [ ] 97.2-07-PLAN.md — The session reactions state machine, its registered grace timer and its production effects; gate tag `overlay-exit-notice`
 - [ ] 97.2-08-PLAN.md — The reactions hooked into the session effects for an in-process plan (`#[serde(skip)]`), the late-settle fix, the in-process `launch_flow` mode
