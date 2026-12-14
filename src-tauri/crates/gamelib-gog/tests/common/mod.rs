@@ -322,21 +322,44 @@ pub fn scripted_case(dir: &Path, name: &str, stdout: &str, stderr: &str, code: i
     case
 }
 
-/// Whether process `pid` exists (a zombie counts: the tests wait for the run to end first, which reaps it).
+/// Whether process `pid` exists and has not exited. Answered through `gamelib_proc::probe::is_alive`, which counts a
+/// zombie as gone on every host (`kill -0` counted a killed child its parent had not reaped as alive).
 pub fn pid_alive(pid: u32) -> bool {
-    #[cfg(unix)]
-    {
-        std::process::Command::new("kill")
-            .args(["-0", &pid.to_string()])
+    gamelib_proc::probe::is_alive(pid)
+}
+
+/// Ends process `pid` outright: `kill -KILL` on unix, `taskkill /F /PID` on Windows. Errors are ignored (the process
+/// may already be gone).
+pub fn kill_pid(pid: u32) {
+    let status = if cfg!(windows) {
+        std::process::Command::new("taskkill")
+            .args(["/F", "/PID", &pid.to_string()])
+            .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
             .status()
-            .is_ok_and(|status| status.success())
-    }
-    #[cfg(not(unix))]
-    {
-        std::process::Command::new("tasklist")
-            .args(["/FI", &format!("PID eq {pid}")])
-            .output()
-            .is_ok_and(|out| String::from_utf8_lossy(&out.stdout).contains(&pid.to_string()))
+    } else {
+        std::process::Command::new("kill")
+            .args(["-KILL", &pid.to_string()])
+            .stderr(std::process::Stdio::null())
+            .status()
+    };
+    drop(status);
+}
+
+/// The platforms and the build word a process proof runs under: Windows on a Windows host, else Mac (the recorded
+/// native path). For a non-Windows context `call_runner` spawns `./<bin>` with the runner folder as `current_dir`,
+/// and CreateProcessW resolves a relative program against the parent's working directory (the D-47 note at
+/// `program_to_spawn`), so a Mac context cannot start the stub on a Windows host; production always builds the
+/// context from the host.
+pub fn host_contexts() -> (EnginePlatform, InfoPlatform, Platform, &'static str) {
+    if cfg!(windows) {
+        (
+            EnginePlatform::Windows,
+            InfoPlatform::Windows,
+            Platform::Windows,
+            "windows",
+        )
+    } else {
+        (EnginePlatform::Mac, InfoPlatform::Mac, Platform::Mac, "osx")
     }
 }
