@@ -1791,7 +1791,7 @@ Plans:
   2. Discord rich presence is absent by the recorded operator decision, not by accident: a gate test fails if a Discord client or toggle returns (D-08)
   3. `92.2-HUMAN-UAT.md` (the one operator gate, D-02) is written before any 92 code
 
-**Plans:** 32/36 plans executed (planned 2026-12-11, 14 waves into 15 after the 92-24/92-26 split; chunked, `92-PLAN-OUTLINE.md`; handoff to 92.1/92.2 is written by 92-25)
+**Plans:** 33/36 plans executed (planned 2026-12-11, 14 waves into 15 after the 92-24/92-26 split; chunked, `92-PLAN-OUTLINE.md`; handoff to 92.1/92.2 is written by 92-25)
 
 Plans:
 - [x] 92-01-PLAN.md (the 92.2 gate contract, written before any 92 code)
@@ -1825,6 +1825,7 @@ Plans:
 - [x] 92-30-PLAN.md (gap closure: the launch and hooks rig's `same_on_host` and golden_saves' `same` compare both sides through the 92-27 host-form helper, and saves_stub expects the plain form of the canonicalised save folder; floors held at 56, 29 and 61, no fixture edited)
 - [x] 92-31-PLAN.md (gap closure: the install rig roots in `plain_root` and its lifecycle mover maps a Windows-form profile destination back into the profile and refuses any other, so the strays under the crate directory are gone and not re-made; golden_install and golden_setup compare both sides through the 92-27 host-form helper, and install_stub and lifecycle_stub expect `join_path(windows_paths, ..)`; floors held at 25, 32 and 18, no fixture edited)
 - [x] 92-32-PLAN.md (gap closure: launch_stub and shutdown_comet_stub run the host's own context and end their stubs through the 92-27 helpers; the `answered` red was the test's race, not production: the launch ends on the shutdown token itself, so the race now names its cause by the token's state when the launch finishes, with every assertion kept)
+- [x] 92-33-PLAN.md (gap closure: `gog_setup` refuses a non-plain app name with `gog_setup:bad-args` before any manifest or support path is built (WR-05), and an aborted `gogdl redist` run answers `abort` instead of `done`, recorded as delta `gog-redist-update-abort-answers-abort` (WR-01); floors held at 18, 25 and 32)
 - [ ] 92-02..92-26 (see `92-PLAN-OUTLINE.md`; 92-24 launch and 92-26 hooks are the split of the original 92-24; 92-25 closes the phase)
 
 ### Phase 92.1: GOG cut-over and TS deletion (INSERTED)
