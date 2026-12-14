@@ -2572,10 +2572,21 @@ Plans:
   1. Overlay policy, paths, tokens, notice, attach watch and wine log sink run in Rust, for the TCP clone and the DRM clone
   2. Session reactions move into the Rust session effects, matching their goldens
 
-**Plans:** 0 plans
+**Plans:** 10 plans
+
+*(strict sequence: each plan adds a golden family to `gate_tags.rs` `FAMILIES`, a gate tag, or edits the shared `overlay/`, `head/ports.rs`, `head/run.rs` or `session/` roots, so no two plans share a wave)*
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 97.2 to break down)
+- [ ] 97.2-01-PLAN.md — Tracer: the overlay's pure vectors (policy, paths, notice, CX_ENV tokens, env merge, the ported probe) recorded from the TS and replayed; one CX_ENV merge for the DRM env too
+- [ ] 97.2-02-PLAN.md — The overlay's file effects: input checks (stat/lstat split), the wine-log root, retention and path; the real Steam-install arm
+- [ ] 97.2-03-PLAN.md — The attach watch: hand-parsed attach line, bounded registered poll, quit test, the real console-log arm, Open Question 3 verified
+- [ ] 97.2-04-PLAN.md — The TCP preparation over ports: clone route through 97.1's core, stops in order, registration, env route, input fix and probe, notices; gate tag `overlay-launch`
+- [ ] 97.2-05-PLAN.md — `ProdOverlaySeam`, its production steps, the widened `TcpOverlayRequest`, overlay-on `launch_head` cases, Open Question 5 verified, the real clone arm
+- [ ] 97.2-06-PLAN.md — The DRM clone's overlay: `DrmReady.overlay_tokens`, the `drm_fire` overlay-arm fix, overlay-on `drm_launch` cases
+- [ ] 97.2-07-PLAN.md — The session reactions state machine, its registered grace timer and its production effects; gate tag `overlay-exit-notice`
+- [ ] 97.2-08-PLAN.md — The reactions hooked into the session effects for an in-process plan (`#[serde(skip)]`), the late-settle fix, the in-process `launch_flow` mode
+- [ ] 97.2-09-PLAN.md — Log hygiene over every overlay and reaction line, and the two remaining quit tests
+- [ ] 97.2-10-PLAN.md — Close-out: the phase gate and real set, the bound VALIDATION map, the 97.3 carry-forwards in ROADMAP
 
 ### Phase 97.3: Steam bridge cutover, TS deletion and live gate (INSERTED)
 
