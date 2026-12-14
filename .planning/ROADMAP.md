@@ -217,7 +217,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 96.3: Bottled Steam fallback in Rust** — completed 2026-12-12
 - [x] **Phase 96.4: Bridge launch cutover, TS deletion and live gate** — completed 2026-12-13
 - [x] **Phase 97: Steam bridge DRM mode, overlay and known fixes** — split 2026-12-13 into 97 / 97.1 / 97.2 / 97.3 (`97-CONTEXT.md` D-01; the sub-phases share the CONTEXT, and 97.3 runs the live gate)
-- [ ] **Phase 97.1: Steam bridge clone core and DRM mode in Rust**
+- [x] **Phase 97.1: Steam bridge clone core and DRM mode in Rust**
 - [ ] **Phase 97.2: Steam bridge overlay and session reactions in Rust**
 - [ ] **Phase 97.3: Steam bridge cutover, TS deletion and live gate**
 - [ ] **Phase 98: Shell cutover** — not planned
@@ -2544,7 +2544,7 @@ Plans:
   2. DRM setup (Valve client fetch within the DRM boundary, `lsteamclient` component, stage, restore, registry, DRM env, anchor and trace) runs in Rust and writes the same `[bridge-drm]` and `bridge drm [<appid>]:` lines, and the census reads them through a Rust `drm_evidence` op
   3. A dedicated `steambridge_drm_prefetch` op replaces `runBridgeDrmPrefetch` for the 98 install and maintenance drivers (D-15)
 
-**Plans:** 13/13 plans executed
+**Plans:** 13/13 plans complete
 
 Plans:
 - [x] 97.1-13-PLAN.md

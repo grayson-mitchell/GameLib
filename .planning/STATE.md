@@ -2,13 +2,13 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: "97.1"
-current_phase_name: Steam bridge clone core and DRM mode in Rust
-status: verifying
-stopped_at: Completed 97.1-13-PLAN.md
+current_phase: "97.2"
+current_phase_name: Steam bridge overlay and session reactions in Rust
+status: planning
+stopped_at: Phase 97.1 complete, ready to plan Phase 97.2
 last_updated: "2026-12-13T23:49:00.586Z"
 last_activity: 2026-12-14
-last_activity_desc: Phase 97.1 execution started
+last_activity_desc: Phase 97.1 complete, transitioned to Phase 97.2
 state_head: 92cac0b73049c046530d3577e9f10b9a5dcdea90
 progress:
   total_phases: 41
@@ -25,7 +25,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-09)
 
 **Core value:** One launcher that manages your entire game library across Epic, GOG, Amazon, and Steam — without needing to open Steam, Epic, or GOG separately.
-**Current focus:** Phase 97.1 — Steam bridge clone core and DRM mode in Rust
+**Current focus:** Phase 97.2 — Steam bridge overlay and session reactions in Rust
 
 > **Version renumber (2026-07-20):** the whole project was renumbered from the
 > inflated `v1.x` planning labels to `0.x` to reflect pre-release status (map:
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 97.1 (Steam bridge clone core and DRM mode in Rust) — EXECUTING
-Plan: 13 of 13
-Status: Phase complete — ready for verification
-Last activity: 2026-12-14 — Phase 97.1 execution started
+Phase: 97.2 (Steam bridge overlay and session reactions in Rust) — NOT PLANNED
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-14 — Phase 97.1 complete, transitioned to Phase 97.2
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 73%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -2869,7 +2869,7 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 ## Session Continuity
 
 Last session: 2026-12-13T23:48:41.080Z
-Stopped at: Completed 97.1-13-PLAN.md
+Stopped at: Phase 97.1 complete, ready to plan Phase 97.2
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
