@@ -146,7 +146,11 @@ impl Mode {
 }
 
 /// The cases the in-process mode replays: the three without-Steam ones whose recording holds a residue notice.
-const IN_PROCESS_CASES: [&str; 1] = ["without-steam-early-exit-reported"];
+const IN_PROCESS_CASES: [&str; 3] = [
+    "without-steam-early-exit-reported",
+    "without-steam-wine-launch-rejects-does-not-poison-the-bridge",
+    "without-steam-exits-before-any-match-reports-the-direct-notice-only",
+];
 
 /// The channels only the Rust op makes (see the module docs): the first recorded one ends the TypeScript head.
 const OP_CHANNELS: [&str; 9] = [
