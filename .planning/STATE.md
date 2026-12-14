@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "97.2"
 current_phase_name: steam-bridge-overlay-and-session-reactions-in-rust
 status: executing
-stopped_at: Completed 97.2-07-PLAN.md
-last_updated: "2026-12-14T08:38:17.586Z"
+stopped_at: Completed 97.2-08-PLAN.md
+last_updated: "2026-12-14T09:19:44.768Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 97.2 execution started
-state_head: e29e188c8b073bb13a967ded3368e2aa47dbbbdc
+state_head: 55683d2e74adf0ee8aca36d72c5044ea25ea737a
 progress:
   total_phases: 41
   completed_phases: 30
   total_plans: 796
-  completed_plans: 758
+  completed_plans: 759
   percent: 73
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 97.2 (steam-bridge-overlay-and-session-reactions-in-rust) — EXECUTING
-Plan: 8 of 10
+Plan: 9 of 10
 Status: Ready to execute
 Last activity: 2026-12-14 — Phase 97.2 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 73%)
@@ -1009,6 +1009,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 97.2 P05 | 56min | 3 tasks | 26 files |
 | Phase 97.2 P06 | ~1h50m | 3 tasks | 30 files |
 | Phase 97.2 P07 | 40 min | 3 tasks | 12 files |
+| Phase 97.2 P08 | ~2h | 3 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -2427,6 +2428,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 97.2]: 97.2-06: the DRM seam asks the head's shared overlay seam for the DRM clone's tokens right after prepare_drm_launch; prepare_overlay_tokens is the public pure function the golden replays vector for vector
 - [Phase 97.2]: 97.2-07: the reactions' on_launcher_settled, on_stopped and on_launch_failed are async (they await the exit report); on_spawned and on_first_match are sync. 97.2-08 must feed on_launcher_settled before the record guard (Pitfall 1).
 - [Phase 97.2]: 97.2-07: the DRM relog in ProdReactionEffects holds a steambridge-drm-relog registrant on its blocking read; the production-effect tests live in tests/golden_session_reactions.rs because the shared doubles are in tests/common.
+- [Phase 97.2]: 97.2-08: the Rust reactions are registered in launch() before the monitor starts (a first match can precede the spawn), and ends_here and end_unmonitored drop the entry; a wire launch (no plan) keeps sending every steamBridgeSessionEvent frame, so no notice is doubled until 97.3 deletes the frame.
+- [Phase 97.2]: 97.2-08: on_wine_exit feeds on_launcher_settled before the is_current guard (the late-settle fix); a launcher that could not be waited for is a launch failure, not a settle. 97.3 deletes the wire branch of each of the five hooks, the wire mode of golden_launch_flow and the Option on LaunchInput.plan.
 
 ### Pending Todos
 
@@ -2887,8 +2890,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-14T08:36:55.588Z
-Stopped at: Completed 97.2-07-PLAN.md
+Last session: 2026-12-14T09:19:24.432Z
+Stopped at: Completed 97.2-08-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
