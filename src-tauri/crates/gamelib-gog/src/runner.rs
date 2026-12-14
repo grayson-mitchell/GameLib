@@ -17,7 +17,7 @@
 //! appends it to the op's arguments.
 
 use std::future::Future;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
@@ -176,14 +176,35 @@ fn split_path_and_name(path: &Path) -> (Option<String>, String) {
 }
 
 /// The resolution both binaries share: `alt` (a non-empty setting) wins, else the bundled binary under `public_dir`.
-fn resolve_with(
+///
+/// With no public directory (`None`: the gamelib-gog-cli context has none) only the alternative can answer, and with
+/// none the call is the fixed `runner binary not found`, with `exists` never called. The old fallback probed
+/// `bin/<arch>/<os>/gogdl` relative to the working directory, a planted-binary vector for a CLI run from an untrusted
+/// checkout (WR-04). The info crate's `resolve_runner_bins` reads `None` the same way.
+fn resolve_in(
     name: &str,
     alt: Option<&str>,
-    public_dir: &Path,
+    public_dir: Option<&Path>,
     platform: Platform,
     arch: &str,
     exists: &dyn Fn(&Path) -> bool,
 ) -> Result<(Option<String>, String), RunError> {
+    let Some(public_dir) = public_dir else {
+        return match alt.filter(|alt| !alt.is_empty()) {
+            // `resolve_runner_bin` answers an alternative before it reads the public directory or probes anything.
+            Some(alt) => gamelib_info::sysinfo::versions::resolve_runner_bin(
+                name,
+                Some(alt),
+                Path::new(""),
+                info_platform(platform),
+                arch,
+                &|_: &Path| false,
+            )
+            .map(|path| split_path_and_name(&path))
+            .map_err(RunError::Binary),
+            None => Err(RunError::Binary("runner binary not found".to_string())),
+        };
+    };
     let path = gamelib_info::sysinfo::versions::resolve_runner_bin(
         name,
         alt,
@@ -206,11 +227,10 @@ fn resolve_bin(
         .get(setting)
         .and_then(serde_json::Value::as_str)
         .map(str::to_string);
-    let public_dir: PathBuf = ctx.launch.info.paths.public_dir.clone().unwrap_or_default();
-    resolve_with(
+    resolve_in(
         name,
         alt.as_deref(),
-        &public_dir,
+        ctx.launch.info.paths.public_dir.as_deref(),
         ctx.platform,
         node_arch(),
         &|p: &Path| p.exists(),
@@ -530,11 +550,24 @@ pub async fn run_gogdl(
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::*;
     use crate::command::{LaunchArgv, Secret};
 
     fn exists_only(paths: Vec<PathBuf>) -> impl Fn(&Path) -> bool {
         move |p: &Path| paths.iter().any(|q| q == p)
+    }
+
+    /// `rest` (slash-separated) joined under `/pub` the way production joins it: with the host's separator.
+    fn under_pub(rest: &str) -> PathBuf {
+        rest.split('/')
+            .fold(PathBuf::from("/pub"), |path, segment| path.join(segment))
+    }
+
+    /// [`under_pub`] as the text a resolved directory is reported in.
+    fn dir_under_pub(rest: &str) -> Option<String> {
+        Some(under_pub(rest).to_string_lossy().into_owned())
     }
 
     fn resolved(
@@ -544,11 +577,11 @@ mod tests {
         arch: &str,
         present: &[&str],
     ) -> Result<(Option<String>, String), RunError> {
-        let present: Vec<PathBuf> = present.iter().map(PathBuf::from).collect();
-        resolve_with(
+        let present: Vec<PathBuf> = present.iter().map(|rest| under_pub(rest)).collect();
+        resolve_in(
             name,
             alt,
-            Path::new("/pub"),
+            Some(Path::new("/pub")),
             platform,
             arch,
             &exists_only(present),
@@ -562,14 +595,11 @@ mod tests {
             None,
             Platform::Mac,
             "arm64",
-            &["/pub/bin/arm64/darwin/gogdl/gogdl"],
+            &["bin/arm64/darwin/gogdl/gogdl"],
         );
         assert_eq!(
             got,
-            Ok((
-                Some("/pub/bin/arm64/darwin/gogdl".to_string()),
-                "gogdl".to_string()
-            ))
+            Ok((dir_under_pub("bin/arm64/darwin/gogdl"), "gogdl".to_string()))
         );
     }
 
@@ -581,12 +611,9 @@ mod tests {
                 None,
                 Platform::Windows,
                 "x64",
-                &["/pub/bin/x64/win32/gogdl.exe"]
+                &["bin/x64/win32/gogdl.exe"]
             ),
-            Ok((
-                Some("/pub/bin/x64/win32".to_string()),
-                "gogdl.exe".to_string()
-            ))
+            Ok((dir_under_pub("bin/x64/win32"), "gogdl.exe".to_string()))
         );
         assert_eq!(
             resolved(
@@ -594,9 +621,9 @@ mod tests {
                 None,
                 Platform::Linux,
                 "x64",
-                &["/pub/bin/x64/linux/gogdl"]
+                &["bin/x64/linux/gogdl"]
             ),
-            Ok((Some("/pub/bin/x64/linux".to_string()), "gogdl".to_string()))
+            Ok((dir_under_pub("bin/x64/linux"), "gogdl".to_string()))
         );
     }
 
@@ -607,11 +634,11 @@ mod tests {
             None,
             Platform::Linux,
             "arm64",
-            &["/pub/bin/x64/linux/gogdl"],
+            &["bin/x64/linux/gogdl"],
         );
         assert_eq!(
             got,
-            Ok((Some("/pub/bin/x64/linux".to_string()), "gogdl".to_string()))
+            Ok((dir_under_pub("bin/x64/linux"), "gogdl".to_string()))
         );
     }
 
@@ -625,13 +652,54 @@ mod tests {
     }
 
     #[test]
+    fn with_no_public_directory_and_no_alternative_nothing_is_probed() {
+        // The gamelib-gog-cli context has no public directory: a relative `bin/<arch>/<os>/gogdl` under the working
+        // directory must never be looked for (WR-04).
+        for alt in [None, Some("")] {
+            let probes = std::cell::RefCell::new(Vec::<PathBuf>::new());
+            let got = resolve_in("gogdl", alt, None, Platform::Linux, "x64", &|p: &Path| {
+                probes.borrow_mut().push(p.to_path_buf());
+                true
+            });
+            assert_eq!(
+                got,
+                Err(RunError::Binary("runner binary not found".to_string())),
+                "alternative {alt:?}"
+            );
+            assert!(
+                probes.borrow().is_empty(),
+                "probed {:?} for alternative {alt:?}",
+                probes.borrow()
+            );
+        }
+    }
+
+    #[test]
+    fn with_no_public_directory_a_non_empty_alternative_still_answers() {
+        let probes = std::cell::RefCell::new(0_usize);
+        let got = resolve_in(
+            "gogdl",
+            Some("/opt/alt/gogdl"),
+            None,
+            Platform::Linux,
+            "x64",
+            &|_: &Path| {
+                *probes.borrow_mut() += 1;
+                true
+            },
+        );
+        assert_eq!(got, Ok((Some("/opt/alt".to_string()), "gogdl".to_string())));
+        assert_eq!(*probes.borrow(), 0, "an alternative is not probed");
+    }
+
+    #[test]
     fn the_alternative_wins_and_an_empty_one_is_ignored() {
         let got = resolved(
             "gogdl",
             Some("/opt/alt/gogdl"),
             Platform::Linux,
             "x64",
-            &["/pub/bin/x64/linux/gogdl"],
+            &["bin/x64/linux/gogdl"],
         );
         assert_eq!(got, Ok((Some("/opt/alt".to_string()), "gogdl".to_string())));
         let empty = resolved(
@@ -639,11 +707,11 @@ mod tests {
             Some(""),
             Platform::Linux,
             "x64",
-            &["/pub/bin/x64/linux/gogdl"],
+            &["bin/x64/linux/gogdl"],
         );
         assert_eq!(
             empty,
-            Ok((Some("/pub/bin/x64/linux".to_string()), "gogdl".to_string()))
+            Ok((dir_under_pub("bin/x64/linux"), "gogdl".to_string()))
         );
     }
 
@@ -660,14 +728,11 @@ mod tests {
             None,
             Platform::Mac,
             "arm64",
-            &["/pub/bin/arm64/darwin/comet"],
+            &["bin/arm64/darwin/comet"],
         );
         assert_eq!(
             got,
-            Ok((
-                Some("/pub/bin/arm64/darwin".to_string()),
-                "comet".to_string()
-            ))
+            Ok((dir_under_pub("bin/arm64/darwin"), "comet".to_string()))
         );
         // The nested spelling is not looked for.
         let nested = resolved(
@@ -675,7 +740,7 @@ mod tests {
             None,
             Platform::Mac,
             "arm64",
-            &["/pub/bin/arm64/darwin/comet/comet"],
+            &["bin/arm64/darwin/comet/comet"],
         );
         assert!(nested.is_err());
     }

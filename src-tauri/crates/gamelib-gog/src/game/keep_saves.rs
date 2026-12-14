@@ -217,7 +217,14 @@ mod tests {
         ];
         let got = install_save_locations("/g/game", &templates);
         let places: Vec<&str> = got.iter().map(|l| l.location.as_str()).collect();
-        assert_eq!(places, ["/g/game/saves", "/g/game/deep/saves"]);
+        // Production joins with the host's separator, so the expectation is built the same way.
+        let at = |rest: &[&str]| {
+            rest.iter()
+                .fold(PathBuf::from("/g/game"), |path, segment| path.join(segment))
+                .to_string_lossy()
+                .into_owned()
+        };
+        assert_eq!(places, [at(&["saves"]), at(&["deep", "saves"])]);
     }
 
     #[test]
