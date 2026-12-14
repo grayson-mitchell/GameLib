@@ -288,14 +288,23 @@ fn runner_of(answer: &Value) -> RunnerReady {
         .next()
         .and_then(|n| n.strip_prefix("crossover-"))
         .expect("a runner dir named for its build");
-    ready_for(
+    let mut runner = ready_for(
         dir,
         build,
         match text(answer, "source") {
             "cache" => RunnerSource::Cache,
             _ => RunnerSource::Clone,
         },
-    )
+    );
+    // The scripted ready value says whether the wineloader is re-signed (default true, as `drmReadyOf` spells it): the overlay
+    // rides the DRM clone only then (97.2-06).
+    runner.wineloader_resigned = Some(
+        answer
+            .get("wineloaderResigned")
+            .and_then(Value::as_bool)
+            .unwrap_or(true),
+    );
+    runner
 }
 
 fn valve_of(answer: &Value) -> ValveClientReady {

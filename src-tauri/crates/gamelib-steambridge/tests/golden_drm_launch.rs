@@ -57,7 +57,7 @@ const FAMILY: &str = "drm_launch";
 
 /// The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The recorded count of the
 /// family: every case is replayed.
-const DRM_LAUNCH_FLOOR: usize = 17;
+const DRM_LAUNCH_FLOOR: usize = 18;
 
 /// The tracer: one DRM-mode Play from the head's DRM arm through the seam and the fire step to the launch op's input.
 const TRACER: &str = "drm_launch--grim-dawn-shape-plays";
@@ -137,6 +137,7 @@ impl RecordingSeam {
                 scripted: inputs.scripted.clone(),
             }),
             shutdown: Shutdown::new(),
+            overlay: inputs.overlay.clone(),
         });
         RecordingSeam {
             prod,
@@ -346,6 +347,66 @@ fn the_tracer_takes_one_drm_play_from_the_drm_arm_to_the_launch_op() {
         .expect("the recorded anchor");
     assert_eq!(replayed.logs[anchor], recorded_anchor);
     report("drm_launch tracer", 1, 1);
+}
+
+// ---------------------------------------------------------------------------------------------
+// The overlay on the DRM clone (97.2-06)
+// ---------------------------------------------------------------------------------------------
+
+/// The `CX_ENV` value of a recorded or built launch input's settings.
+fn cx_env_of(input: &Value) -> Option<String> {
+    input["settings"]["enviromentOptions"]
+        .as_array()?
+        .iter()
+        .find(|entry| entry["key"] == json!("CX_ENV"))
+        .and_then(|entry| entry["value"].as_str().map(str::to_string))
+}
+
+/// A DRM launch with the overlay on carries the overlay's tokens in its `CX_ENV` and the overlay arm on the op's input, the
+/// two things the fire step dropped before 97.2-06 (RESEARCH Pitfall 2, delta 6); the launch's own environment stays first.
+#[test]
+fn an_overlay_on_drm_launch_carries_the_tokens_and_the_overlay_arm() {
+    let cases = cases();
+    let case = cases
+        .iter()
+        .find(|c| c.id == "drm_launch--overlay-on-tokens")
+        .expect("the overlay-on case is recorded");
+    let replayed = replay(case);
+    assert!(
+        replayed.problems.is_empty(),
+        "{}",
+        replayed.problems.join("\n")
+    );
+    assert_eq!(replayed.outcome, HeadOutcome::Started { generation: None });
+    let input = &replayed.launched[0];
+    assert_eq!(input["arms"]["drm"], json!(true));
+    assert_eq!(input["arms"]["overlay"], json!(true));
+    assert_eq!(input["overlayShimLines"], json!([]));
+    let cx_env = cx_env_of(input).expect("the launch carries CX_ENV");
+    assert!(
+        cx_env.starts_with("DYLD_INSERT_LIBRARIES='") && cx_env.contains("overlay_shim.dylib"),
+        "the overlay's tokens are in CX_ENV: {cx_env}"
+    );
+    // The DRM wine log is the one beside the trace file, not a second overlay log.
+    let trace = replayed.traces[0].clone().expect("a DRM trace file");
+    assert_eq!(
+        input["wineLog"]["path"].as_str(),
+        Some(
+            trace
+                .to_string_lossy()
+                .replace(".log", ".wine.log")
+                .as_str()
+        )
+    );
+    // The `off` cases carry none of it.
+    let plain = cases
+        .iter()
+        .find(|c| c.id == TRACER)
+        .expect("the tracer is recorded");
+    let off = replay(plain);
+    assert_eq!(off.launched[0]["arms"]["overlay"], json!(false));
+    assert!(cx_env_of(&off.launched[0]).is_none());
+    report("drm_launch overlay-on", 1, 1);
 }
 
 // ---------------------------------------------------------------------------------------------

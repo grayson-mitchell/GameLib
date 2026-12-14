@@ -9,6 +9,9 @@
 //!    its own one `done`, so the seam sends none for a failed or an aborted setup (Pitfall 7).
 //! 3. [`prepare_drm_launch`]: the other-session guard, Mac Steam's dylib, the trace file, the anchor and the `C:\` paths. A stop
 //!    sends its notice ([`report_stop`]) and the seam sends the terminal `done` (WR-01).
+//! 4. the overlay's DRM route (97.2-06, D-05): `launchDrmModeGame`'s overlay block, asked of the head's own overlay seam
+//!    ([`ProdDrmSeamParts::overlay`]). It is fail-open (a refusal is a notice and no tokens, never a stopped launch), where
+//!    steps 1 to 3 are fail-closed.
 //!
 //! It answers [`DrmPrepared::Ready`] with the [`DrmReady`] the head's one fire step starts, or [`DrmPrepared::NotStarted`] after
 //! every notice and the terminal `done` are out. It never marks the bridge failed and never reroutes to bottled Steam (D-12).
@@ -36,7 +39,8 @@ use super::setup::{
 use super::steps::DrmSteps;
 use crate::head::notices::send_launch_done;
 use crate::head::ports::{
-    DrmPrepared, DrmSeam, DrmSetupArgs, EnginePorts, NoticePorts, SettingsSource,
+    DrmOverlayRequest, DrmPrepared, DrmSeam, DrmSetupArgs, EnginePorts, NoticePorts, OverlaySeam,
+    SettingsSource,
 };
 use crate::head::settings::RunnerRegistry;
 
@@ -102,6 +106,9 @@ pub struct ProdDrmSeamParts {
     pub launch: Arc<dyn DrmLaunchPorts>,
     /// The shutdown registry the setup registers with (production: `gamelib_core::shutdown::global()`).
     pub shutdown: Shutdown,
+    /// The head's own overlay seam, shared with the head (one `Arc`), so the policy, the notices and the paths are one: the
+    /// DRM clone's overlay tokens are asked of it right after the launch preparation (97.2-06, D-05).
+    pub overlay: Arc<dyn OverlaySeam>,
 }
 
 struct Inner {
@@ -182,8 +189,21 @@ impl Inner {
             }
         };
 
-        match prepare_drm_launch(&*parts.launch, &ready, &args).await {
-            Ok(ready) => DrmPrepared::Ready(Box::new(ready)),
+        let prepared = prepare_drm_launch(&*parts.launch, &ready, &args).await;
+        match prepared {
+            Ok(mut launch) => {
+                // `launchDrmModeGame`'s overlay block: after the anchor and the `C:\` path, before the fire. The DRM component is
+                // fail-closed (above); the overlay is fail-open, so a refusal here only means no tokens.
+                launch.overlay_tokens = parts
+                    .overlay
+                    .prepare_drm_tokens(DrmOverlayRequest {
+                        app_id: args.app_id.clone(),
+                        wineloader_resigned: ready.runner.wineloader_resigned == Some(true),
+                        mac_steam_client_dir: launch.mac_steam_client_dir.clone(),
+                    })
+                    .await;
+                DrmPrepared::Ready(Box::new(launch))
+            }
             Err(stop) => {
                 report_stop(notices, app_id, &stop);
                 send_launch_done(notices, app_id);

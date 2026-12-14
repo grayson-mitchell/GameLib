@@ -56,7 +56,9 @@ use crate::clone::{CloneCtx, Policy};
 use crate::drm::env::MAC_STEAM_CLIENT_SUBPATH;
 use crate::drm::paths::join_normalised;
 use crate::drm::setup::DRM_END_SESSION_TIMEOUT_MS;
-use crate::head::ports::{NoticePorts, OverlayLaunch, SettingsSource, TcpOverlay};
+use crate::head::ports::{
+    DrmOverlayRequest, NoticePorts, OverlayLaunch, SettingsSource, TcpOverlay,
+};
 use crate::head::settings::{RunnerEntry, RunnerKind, RunnerRegistry};
 
 /// The shutdown registrant held for the whole of a clone: a quit waits for (or cancels) the clone, never abandons it.
@@ -521,6 +523,60 @@ async fn prepare_inner(
         settings,
         overlay: None,
     })
+}
+
+/// The notice cause of a DRM runner whose wineloader is not re-signed (`launchDrmModeGame`).
+pub const DRM_NOT_RESIGNED_CAUSE: &str = "DRM runner wineloader not re-signed";
+
+/// `prepareOverlayTokens` (the DRM route): the inputs, then the `CX_ENV` tokens. Never fails.
+fn prepare_overlay_tokens(
+    ctx: &OverlayPrepareCtx,
+    app_id: &str,
+    mac_steam_client_dir: &Path,
+    input_module: Option<&Path>,
+    probe: Option<OverlayProbe>,
+) -> Result<Vec<String>, OverlayStepError> {
+    check_overlay_inputs(&ctx.context.shim, mac_steam_client_dir)?;
+    let mut args = env_args(ctx, app_id, input_module, probe);
+    args.steam_bin_dir = mac_steam_client_dir.to_string_lossy().into_owned();
+    build_overlay_cx_tokens(&args)
+}
+
+/// The overlay's route on the DRM clone (`launchDrmModeGame`'s overlay block, D-05): the tokens its `CX_ENV` carries.
+///
+/// In the TypeScript's order: the policy (and its `overlay=<on|off> source=<s>` line); off answers nothing; a runner whose
+/// wineloader is not re-signed notifies step `resign` and answers nothing (Phase 60 D-05/D-08: injected dylibs are loaded
+/// only by a re-signed wineloader); else the input fix's route line (the DRM route never carries the fix, `reason=route`),
+/// the probe, the inputs and the tokens, a failure notified. Fail open: every refusal answers no tokens and the DRM launch goes
+/// on without the overlay. The DRM component's own failures never pass here (they are the DRM seam's fail-closed path).
+pub async fn prepare_drm_tokens(
+    ctx: &OverlayPrepareCtx,
+    request: &DrmOverlayRequest,
+) -> Vec<String> {
+    let app_id = request.app_id.as_str();
+    if !resolve_launch_overlay(ctx, app_id).enabled {
+        return Vec::new();
+    }
+    if !request.wineloader_resigned {
+        notify(ctx, app_id, OverlayStep::Resign, DRM_NOT_RESIGNED_CAUSE).await;
+        return Vec::new();
+    }
+    // The route logs its own line and answers no candidate, so there is no outcome line to follow.
+    let input = overlay_input_arg(&ctx.context, &*ctx.notices, app_id, OverlayRoute::Drm);
+    let probe = overlay_probe_arg(&ctx.context, &*ctx.notices, app_id, (ctx.clock)());
+    match prepare_overlay_tokens(
+        ctx,
+        app_id,
+        &request.mac_steam_client_dir,
+        input.as_deref(),
+        probe,
+    ) {
+        Ok(tokens) => tokens,
+        Err(error) => {
+            notify(ctx, app_id, error.step, &error.cause).await;
+            Vec::new()
+        }
+    }
 }
 
 /// One wineserver end of the bottle, within the DRM setup's bound.

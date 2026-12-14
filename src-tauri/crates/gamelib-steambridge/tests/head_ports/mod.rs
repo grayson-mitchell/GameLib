@@ -50,9 +50,10 @@ use gamelib_steambridge::head::connectivity::{IfaceFamily, IfaceInfo, MonitorSta
 use gamelib_steambridge::head::input::LaunchParts;
 use gamelib_steambridge::head::notices::{ack_line, notify_line};
 use gamelib_steambridge::head::ports::{
-    AckResult, ConnectivityPort, DrmPrepared, DrmSeam, DrmSetupArgs, EnginePorts, EnsureOutcome,
-    HeadOps, KnownFixPorts, LaunchDrm, NoticePorts, OverlayMergeRequest, OverlayMerged,
-    OverlaySeam, PinFacts, SettingsSource, TcpOverlay, TcpOverlayRequest, WineRun,
+    AckResult, ConnectivityPort, DrmOverlayRequest, DrmPrepared, DrmSeam, DrmSetupArgs,
+    EnginePorts, EnsureOutcome, HeadOps, KnownFixPorts, LaunchDrm, NoticePorts,
+    OverlayMergeRequest, OverlayMerged, OverlaySeam, PinFacts, SettingsSource, TcpOverlay,
+    TcpOverlayRequest, WineRun,
 };
 use gamelib_steambridge::head::prod::{bottle_facts_of, ProdEnginePorts, ProdSettingsSource};
 use gamelib_steambridge::head::settings::{bridge_bottle_settings, RunnerRegistry};
@@ -1098,6 +1099,10 @@ impl OverlaySeam for ReplayOverlaySeam {
             }
         })
     }
+
+    fn prepare_drm_tokens(&self, _request: DrmOverlayRequest) -> BoxFuture<Vec<String>> {
+        Box::pin(async { Vec::new() })
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1240,8 +1245,11 @@ impl OverlayStatePort for HeadOverlayState {
 
 /// Whether the case is one of the overlay-on recordings (97.2-05): the overlay's TCP preparation runs for real, through the
 /// production seam, instead of the seam that answers "no overlay".
+///
+/// The `drm_launch` family is held to the production seam in every case (97.2-06): each seeds the user's `off`, so the TypeScript
+/// logged `overlay=off source=user` and the Rust's DRM route logs it the same way.
 pub fn is_overlay_case(case: &crate::common::Case) -> bool {
-    case.id.contains("--overlay-on-")
+    case.id.contains("--overlay-on-") || case.id.starts_with("drm_launch--")
 }
 
 /// What the production overlay seam is built over in a head replay: the head's own ports and registry.

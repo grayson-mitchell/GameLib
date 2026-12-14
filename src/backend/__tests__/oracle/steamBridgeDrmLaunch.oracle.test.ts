@@ -8,8 +8,12 @@
  * What a step records is the `launch_head` step's (`steamBridgeLaunchHead.oracle.test.ts`): every `rustInvoke`, in order, the
  * lifted `launchInput` (the exact `steambridge_launch` payload the Rust head must build), the frames, toasts and window
  * raises, the wine commands and the `drmSetups` the head handed the setup, and the logs. `seed.files` carries Mac Steam's
- * `steamclient.dylib`, the title's bottle and its per-title overlay choice (`off`: the DRM overlay is 97.2's), so a Rust
- * replay seeds its ports from the golden alone. `seed.config.setupScript` is the setup script of the case.
+ * `steamclient.dylib`, the title's bottle and its per-title overlay choice (`off`, except an `overlay-on-*` case, 97.2-06), so a
+ * Rust replay seeds its ports from the golden alone. `seed.config.setupScript` is the setup script of the case.
+ *
+ * An `overlay-on-*` case (97.2-06) is the overlay on the DRM clone: it seeds the overlay's dylibs (Mac Steam's two and the
+ * built three, `overlayRig.ts`), the DRM clone's `wineloaderResigned` comes from the setup script's runner, and a case that arms
+ * a process variable of the overlay (the dev probe) records it in `seed.config.overlayEnv`.
  *
  * The trace file's launch id is the pinned clock's, so the anchor, the trace file and the wine log are the same every run.
  *
@@ -50,6 +54,12 @@ import {
   setupScriptWithDefaults,
   type DrmLaunchScript
 } from 'backend/testUtils/steamBridgeOracle/drmRig'
+import {
+  overlayWorldPaths,
+  seedOverlayDylibs,
+  type OverlayWorldSpec
+} from 'backend/testUtils/steamBridgeOracle/overlayRig'
+import { RUST_ENGINE_STATE_PUBLISH_OVERLAY_NOTICE } from 'common/types/sidecarTransport'
 
 jest.mock('backend/logger', () => ({
   logError: jest.fn(),
@@ -70,7 +80,7 @@ const MODE = steamBridgeGoldenMode()
  * The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The recorded count is the
  * floor.
  */
-const DRM_LAUNCH_FLOOR = 17
+const DRM_LAUNCH_FLOOR = 18
 
 const OTHER_SESSION_SWITCH = 'GAMELIB_STEAM_OTHER_SESSION_CHECK'
 
@@ -79,6 +89,17 @@ interface CaseContext {
   exePath: string
   appId: string
   home: string
+}
+
+/** What an `overlay-on-*` case scripts of the overlay on the DRM clone (97.2-06). */
+interface DrmOverlay {
+  /** The dylibs of the overlay's world. Default every one present. */
+  dylibs?: Pick<
+    OverlayWorldSpec,
+    'steamDylibs' | 'shim' | 'inputDylib' | 'probeDylib'
+  >
+  /** The overlay's process variables the case arms (the dev probe). */
+  env?: { probe?: string; experiment?: string }
 }
 
 interface DrmLaunchCase {
@@ -95,6 +116,8 @@ interface DrmLaunchCase {
   noDylib?: boolean
   /** Rust channel replies, by name: a value, or a function of the request args (it may throw). Win over the defaults. */
   rust?: (ctx: CaseContext) => Record<string, unknown>
+  /** The Steam overlay on for the title (97.2-06): the world it runs in. Without it the title's stored choice is `off`. */
+  overlay?: DrmOverlay
 }
 
 const ID = (name: string): string => `drm_launch--${name}`
@@ -153,6 +176,15 @@ const CASES: DrmLaunchCase[] = [
     id: ID('grim-dawn-shape-plays'),
     tag: 'drm-mode-launch',
     bottle: { exe: BIND_EXE }
+  },
+  // ---- the overlay on the DRM clone (97.2-06) ----
+  {
+    // The title's own `on`, the DRM clone's wineloader re-signed, Mac Steam's dylibs and the built shim there: the launch's
+    // CX_ENV holds the DRM tokens, then the overlay's, and the op's input carries the overlay arm.
+    id: ID('overlay-on-tokens'),
+    tag: 'overlay-launch',
+    bottle: { exe: BIND_EXE },
+    overlay: {}
   },
   // ---- the preflight's refusals: each sends the terminal `done` once ----
   {
@@ -378,31 +410,68 @@ async function runCase(
   delete process.env.GAMELIB_STEAM_ROOT_DEFAULT
   const savedDebug = process.env.GAMELIB_DRM_WINEDEBUG
   delete process.env.GAMELIB_DRM_WINEDEBUG
+  // The overlay's own process variables: a case arms what it names, every other case runs with none (97.2-06).
+  const overlayEnvNames = {
+    probe: 'GAMELIB_OVERLAY_INPUT_PROBE',
+    experiment: 'GAMELIB_OVERLAY_RELEASE_EXPERIMENT',
+    inputFix: 'GAMELIB_OVERLAY_INPUT_FIX'
+  } as const
+  const savedOverlayEnv = Object.values(overlayEnvNames).map(
+    (name) => [name, process.env[name]] as const
+  )
+  for (const name of Object.values(overlayEnvNames)) delete process.env[name]
+  if (def.overlay?.env?.probe !== undefined)
+    process.env[overlayEnvNames.probe] = def.overlay.env.probe
+  if (def.overlay?.env?.experiment !== undefined)
+    process.env[overlayEnvNames.experiment] = def.overlay.env.experiment
 
   try {
     const appId = def.script?.appId ?? HEAD_APP
     const seeded = seedHeadBottle(p, appId, def.bottle)
     const dylibSeed = def.noDylib ? {} : seedMacSteamDylib(p)
     const extraSeed = seedProfileFiles(p, def.extraFiles ?? {})
-    // The user's own `off` keeps the overlay (97.2's) out of every case.
-    const overlaySeed = seedOverlayOverride(p, appId, 'off')
+    // The user's own `off` keeps the overlay out of every case but the `overlay-on-*` ones.
+    const overlaySeed = seedOverlayOverride(
+      p,
+      appId,
+      def.overlay ? 'on' : 'off'
+    )
+    const overlayWorld = def.overlay
+      ? seedOverlayDylibs(p, def.overlay.dylibs ?? {})
+      : undefined
     const exePath = headExePath(p, appId)
     const ctx: CaseContext = { exePath, appId, home: p.home }
     seedProfileFiles(p, {})
     scriptDefaults(p, ctx)
+    if (overlayWorld) {
+      p.scriptRust(RUST_ENGINE_STATE_PUBLISH_OVERLAY_NOTICE, true)
+    }
     for (const [channel, reply] of Object.entries(def.rust?.(ctx) ?? {})) {
       p.scriptRust(channel, reply)
     }
     const setup = def.setup ?? DEFAULT_SETUP
     const ready = setup.answer ? null : drmReadyOf(appId, setup)
     const logs = captureLogs()
-    const rig = createDrmLaunchRig(
+    const drmRig = createDrmLaunchRig(
       p,
       def.script ?? {},
       checkConnectivityNow as unknown as jest.Mock,
       appId,
       setup
     )
+    // The head rig's paths hold no built overlay dylib: an overlay case runs the same head over the world's.
+    const rig = overlayWorld
+      ? {
+          ...drmRig,
+          handle: {
+            ...drmRig.handle,
+            deps: {
+              ...drmRig.deps,
+              paths: overlayWorldPaths(p, overlayWorld)
+            }
+          }
+        }
+      : drmRig
 
     const answer = await launchBridgeGame(rig.handle)
     await settleTails()
@@ -424,11 +493,18 @@ async function runCase(
       logs: logs.take()
     }
     return {
-      seed: { ...seeded.seed, ...dylibSeed, ...extraSeed, ...overlaySeed },
+      seed: {
+        ...seeded.seed,
+        ...dylibSeed,
+        ...extraSeed,
+        ...overlaySeed,
+        ...(overlayWorld?.files ?? {})
+      },
       config: {
         setupScript: setup.setup,
         bottleSettings: ready?.bottleSettings ?? null,
-        answer: setup.answer ?? null
+        answer: setup.answer ?? null,
+        ...(def.overlay?.env ? { overlayEnv: def.overlay.env } : {})
       },
       steps: [step]
     }
@@ -441,6 +517,10 @@ async function runCase(
     else process.env.GAMELIB_STEAM_ROOT_DEFAULT = savedRoot
     if (savedDebug === undefined) delete process.env.GAMELIB_DRM_WINEDEBUG
     else process.env.GAMELIB_DRM_WINEDEBUG = savedDebug
+    for (const [name, value] of savedOverlayEnv) {
+      if (value === undefined) delete process.env[name]
+      else process.env[name] = value
+    }
   }
 }
 

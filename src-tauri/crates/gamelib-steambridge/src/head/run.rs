@@ -1041,7 +1041,7 @@ enum FireArm {
         helper: Option<HelperParts>,
         overlay: Option<OverlayLaunch>,
     },
-    /// The steamclient-layer DRM arm: what the seam made ready. No helper of GameLib's, and no overlay in 97.1 (97.2's).
+    /// The steamclient-layer DRM arm: what the seam made ready. No helper of GameLib's; its overlay tokens ride in the ready value.
     Drm(Box<DrmReady>),
 }
 
@@ -1083,6 +1083,9 @@ struct DrmFire {
     command_parts: Vec<String>,
     /// The wine log beside the trace file, under the confined trace root.
     wine_log: Option<String>,
+    /// The overlay arm of the op's input: an empty shim-line list exactly when overlay tokens were merged into the
+    /// environment (the TypeScript's `overlayInjected`, wire `overlay: {shimLines: []}`), else none (97.2-06).
+    overlay: Option<Vec<String>>,
 }
 
 /// The DRM branch of `fireBridgeWineLaunch`, after the known fixes and the DLL overrides: one runner per bottle (D-11), the
@@ -1114,7 +1117,7 @@ fn drm_fire(
         windows_dll_dir: ready.windows_dll_dir.clone(),
         unix_dll_dir: ready.unix_dll_dir.clone(),
         base: launch_settings.environment_options.clone(),
-        overlay_tokens: Vec::new(),
+        overlay_tokens: ready.overlay_tokens.clone(),
         wine_debug: wine_debug.map(str::to_string),
         helper_win_path: ready.helper_win_path.clone(),
         game_win_path: ready.game_win_path.clone(),
@@ -1142,6 +1145,7 @@ fn drm_fire(
         settings: launch_settings,
         command_parts: env.command_parts,
         wine_log,
+        overlay: (!ready.overlay_tokens.is_empty()).then(Vec::new),
     })
 }
 
@@ -1199,7 +1203,7 @@ async fn fire(ctx: &HeadCtx, app_id: &str, opts: &HeadOptions, fire: Fire) -> He
         apply_dll_overrides(&*ctx.known_fix_ports, &ctx.known_fix, app_id, fixed).await;
 
     // What the arm adds: the TCP arms merge the overlay (Phase 60: `injected` is true only where overlay tokens were actually
-    // applied to this launch); the DRM arm restores its runner and builds its environment. The DRM overlay hand-off is 97.2's.
+    // applied to this launch); the DRM arm restores its runner and builds its environment, which carries the overlay tokens the DRM seam handed it.
     let armed = match arm {
         FireArm::Tcp { helper, overlay } => {
             let merged = ctx
@@ -1231,7 +1235,7 @@ async fn fire(ctx: &HeadCtx, app_id: &str, opts: &HeadOptions, fire: Fire) -> He
                 Ok(drm) => Armed {
                     settings: drm.settings,
                     helper: None,
-                    overlay: None,
+                    overlay: drm.overlay,
                     wine_log: drm.wine_log,
                     drm: Some((ready.trace_file.clone(), drm.command_parts)),
                 },
@@ -1460,6 +1464,7 @@ mod tests {
             unix_dll_dir: "/runner/lib/wine/x86_64-unix".to_string(),
             crossover: "26.3.0.39832".to_string(),
             client: "1761084000".to_string(),
+            overlay_tokens: Vec::new(),
         }
     }
 

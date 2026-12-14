@@ -100,9 +100,9 @@ const FAMILIES: [&str; 43] = [
 /// `drm-mode-launch` (1) is the 97.3 live gate's DRM-mode Play item (97.1-10): a SteamStub title launched in the
 /// steamclient layer, from the head's DRM arm to the launch op's input.
 ///
-/// `overlay-launch` (56) is the 97.3 live gate's overlay item (97.2-04, 97.2-05, D-05): a bridged title launched with the Steam
-/// overlay on, from the head's overlay seam to the launch op's input (the TCP clone, the fallback engine, the shim that is
-/// missing; the DRM clone follows).
+/// `overlay-launch` (57) is the 97.3 live gate's overlay item (97.2-04, 97.2-05, 97.2-06, D-05): a bridged title launched with the
+/// Steam overlay on, from the head's overlay seam to the launch op's input (the TCP clone, the fallback engine, the shim that is
+/// missing, the DRM clone).
 ///
 /// Raising a number is deliberate: a count measured today is a floor only once it is written here.
 const TAG_FLOOR: [(&str, usize); 19] = [
@@ -124,7 +124,7 @@ const TAG_FLOOR: [(&str, usize); 19] = [
     ("bottled-stop", 3),
     ("bridge-known-fix", 4),
     ("drm-mode-launch", 1),
-    ("overlay-launch", 56),
+    ("overlay-launch", 57),
 ];
 
 /// One problem per floored tag the census holds too few cases of. A tag the census does not list counts as

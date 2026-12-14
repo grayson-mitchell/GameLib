@@ -8,8 +8,9 @@
 //! The DRM boundary: nothing here edits a game exe or stands in for a client. The check reads one path and the trace file is
 //! GameLib's own, under its own trace root.
 //!
-//! The overlay's DRM hand-off (`prepareOverlayTokens` for the DRM clone) is 97.2's (97.2 SC1): [`DrmReady`] carries no
-//! overlay in 97.1.
+//! The overlay's DRM hand-off (`prepareOverlayTokens` for the DRM clone) is made by the DRM seam ([`crate::drm::seam`]) right
+//! after this preparation (97.2-06): [`prepare_drm_launch`] answers a [`DrmReady`] with no overlay tokens, and the seam fills
+//! them, because the overlay's policy, notices and paths are the head's overlay seam's and the DRM seam shares that one.
 
 use std::path::{Path, PathBuf};
 
@@ -140,5 +141,6 @@ pub async fn prepare_drm_launch(
         unix_dll_dir: ready.runner.unix_dll_dir.clone(),
         crossover: ready.anchor.crossover.clone(),
         client: ready.anchor.client.clone(),
+        overlay_tokens: Vec::new(),
     })
 }

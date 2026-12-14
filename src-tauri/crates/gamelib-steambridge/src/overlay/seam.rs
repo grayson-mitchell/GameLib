@@ -8,6 +8,8 @@
 //!   selection this run registered, whether the launch is without Steam, the bottle's facts); everything else the TypeScript
 //!   reached through its deps (the policy's reads, the paths, the dylibs, the tool port, the registry) is handed to the seam
 //!   once, at construction ([`ProdOverlaySeamParts`], as `ProdDrmSeamParts` does for the DRM seam, Open Question 4).
+//! - **`prepare_drm_tokens`** (the overlay block of `launchDrmModeGame`, 97.2-06): the DRM clone's route, called by the DRM seam
+//!   ([`crate::drm::seam`]) with the head's own overlay seam, so the policy, the notices and the paths are one.
 //! - **`merge_for_launch`** (the overlay block of `fireBridgeWineLaunch`): the fire step's two merge branches. `env` merges the
 //!   fallback engine's overlay variables into the environment options (its own runner stands, no restore). `cx-env` first puts
 //!   the registered clone runner back when a launch step changed the wine (one runner per bottle, T-60-08-04), then appends the
@@ -34,7 +36,8 @@ use gamelib_core::shutdown::Shutdown;
 
 use super::notice::{notify_overlay_setup_failed, OverlayStep};
 use super::prepare::{
-    prepare_tcp, OverlayContext, OverlayPrepareCtx, RegisteredSelection, TcpPrepareInput,
+    prepare_drm_tokens, prepare_tcp, OverlayContext, OverlayPrepareCtx, RegisteredSelection,
+    TcpPrepareInput,
 };
 use super::steps::{OverlayStatePort, OverlaySteps};
 use super::tokens::{append_cx_env_tokens, merge_overlay_env_vars};
@@ -42,8 +45,8 @@ use super::wine_log::prepare_overlay_wine_log;
 use crate::clone::flights::RunnerFlights;
 use crate::clone::ports::RunToolPort;
 use crate::head::ports::{
-    NoticePorts, OverlayLaunch, OverlayMergeRequest, OverlayMerged, OverlaySeam, SettingsSource,
-    TcpOverlay, TcpOverlayRequest,
+    DrmOverlayRequest, NoticePorts, OverlayLaunch, OverlayMergeRequest, OverlayMerged, OverlaySeam,
+    SettingsSource, TcpOverlay, TcpOverlayRequest,
 };
 use crate::head::settings::RunnerRegistry;
 
@@ -152,6 +155,11 @@ impl OverlaySeam for ProdOverlaySeam {
     fn merge_for_launch(&self, request: OverlayMergeRequest) -> BoxFuture<OverlayMerged> {
         let inner = self.inner.clone();
         Box::pin(async move { inner.merge_for_launch(request).await })
+    }
+
+    fn prepare_drm_tokens(&self, request: DrmOverlayRequest) -> BoxFuture<Vec<String>> {
+        let inner = self.inner.clone();
+        Box::pin(async move { prepare_drm_tokens(&inner.prepare, &request).await })
     }
 }
 

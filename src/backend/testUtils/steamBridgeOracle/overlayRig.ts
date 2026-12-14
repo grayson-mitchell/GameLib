@@ -593,6 +593,46 @@ export function seedOverlayWorld(
   return { record, shimRel, inputRel }
 }
 
+/**
+ * Seeds only the dylibs the overlay's DRM route reads (97.2-06): Mac Steam's two (`steamloader.dylib`,
+ * `gameoverlayrenderer.dylib`) and the three built ones. The DRM route builds no clone, so no CrossOver tree is seeded (a DRM
+ * case seeds its own bottle). A dylib is `file` (the default) or `missing`. Returns the `seed.files` entry a golden holds and
+ * the built dylibs' HOME-relative paths (for {@link overlayWorldPaths}).
+ */
+export function seedOverlayDylibs(
+  p: SteamBridgeOracleProfile,
+  spec: Pick<
+    OverlayWorldSpec,
+    'steamDylibs' | 'shim' | 'inputDylib' | 'probeDylib'
+  >
+): { files: Record<string, string>; shimRel: string; inputRel: string } {
+  const files: Record<string, string> = {}
+  const place = (
+    rel: string,
+    kind: PrepareFile | undefined,
+    text: string
+  ): void => {
+    const k = kind ?? 'file'
+    if (k === 'dir') throw new Error(`${rel}: a DRM overlay dylib is a file`)
+    if (k === 'file') files[rel] = text
+  }
+  const steam = spec.steamDylibs ?? { loader: 'file', renderer: 'file' }
+  place(`${PREPARE_PATHS.steamDir}/steamloader.dylib`, steam.loader, 'loader\n')
+  place(
+    `${PREPARE_PATHS.steamDir}/gameoverlayrenderer.dylib`,
+    steam.renderer,
+    'renderer\n'
+  )
+  place(PREPARE_PATHS.shim, spec.shim, 'shim\n')
+  place(PREPARE_PATHS.input, spec.inputDylib, 'input\n')
+  place(PREPARE_PATHS.probe, spec.probeDylib, 'probe\n')
+  return {
+    files: seedFiles(p, files),
+    shimRel: PREPARE_PATHS.shim,
+    inputRel: PREPARE_PATHS.input
+  }
+}
+
 /** One tool run the overlay's clone core made, as a head golden holds it. */
 export interface RecordedToolRun {
   argv: string[]

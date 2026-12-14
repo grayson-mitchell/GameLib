@@ -13,7 +13,7 @@ use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform};
 use gamelib_i18n::Catalog;
 use gamelib_knownfix::ctx::KnownFixCtx;
-use gamelib_steambridge::head::ports::{DrmSeam, HeadOps, SettingsSource};
+use gamelib_steambridge::head::ports::{DrmSeam, HeadOps, OverlaySeam, SettingsSource};
 use gamelib_steambridge::head::run::{HeadCtx, InFlight};
 use gamelib_steambridge::head::settings::RunnerRegistry;
 use gamelib_steambridge::ports::BridgeCtx;
@@ -168,6 +168,8 @@ pub struct SeamInputs<'a> {
     pub engine: &'a Arc<ReplayEngine>,
     pub settings: &'a Arc<ReplaySettings>,
     pub app_folder: &'a Path,
+    /// The head's own overlay seam, which the DRM seam shares (97.2-06): one policy, one set of notices and paths.
+    pub overlay: &'a Arc<dyn OverlaySeam>,
 }
 
 /// Assembles `case`'s head over `shutdown`: the context's `bridge.shutdown` is the one the caller passes.
@@ -231,16 +233,6 @@ pub fn rig_with(
     let ops_dyn: Arc<dyn HeadOps> = ops.clone();
     let engine_ports = Arc::new(ReplayEngine::new(scripted.clone(), engine.clone()));
     let settings = Arc::new(ReplaySettings::new(engine.clone(), global, crossover));
-    let drm_dyn: Arc<dyn DrmSeam> = make_drm(&SeamInputs {
-        home: &home,
-        scripted: &scripted,
-        step: &step,
-        notices: &notices,
-        runners: &runners,
-        engine: &engine_ports,
-        settings: &settings,
-        app_folder: &app_folder,
-    });
     // An overlay-on case runs the production seam over the head's own ports (the golden's rig does the same).
     let settings_dyn: Arc<dyn SettingsSource> = settings.clone();
     let (overlay, _tool_recorder) = overlay_seam(
@@ -257,6 +249,17 @@ pub fn rig_with(
             known_fix: known_fix_ctx(&home, &log),
         },
     );
+    let drm_dyn: Arc<dyn DrmSeam> = make_drm(&SeamInputs {
+        home: &home,
+        scripted: &scripted,
+        step: &step,
+        notices: &notices,
+        runners: &runners,
+        engine: &engine_ports,
+        settings: &settings,
+        app_folder: &app_folder,
+        overlay: &overlay,
+    });
     let ctx = Arc::new(HeadCtx {
         ops: ops_dyn,
         engine: engine_ports,

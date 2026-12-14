@@ -739,6 +739,8 @@ interface SetupRunner {
   dir: string
   source: 'cache' | 'clone'
   cloneStart?: boolean
+  /** Whether the runner's wineloader is re-signed (the overlay rides the DRM clone only then). Default true (97.2-06). */
+  wineloaderResigned?: boolean
 }
 
 interface SetupValve {
@@ -1121,7 +1123,7 @@ export function drmReadyOf(
       source: runner.source,
       windowsDllDir: `${runner.dir}/CrossOver/lib/wine/x86_64-windows`,
       unixDllDir: `${runner.dir}/CrossOver/lib/wine/x86_64-unix`,
-      wineloaderResigned: true
+      wineloaderResigned: runner.wineloaderResigned ?? true
     },
     valveClient: {
       clientDir: valve.dir,

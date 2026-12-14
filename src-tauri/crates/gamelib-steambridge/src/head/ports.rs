@@ -470,6 +470,9 @@ pub struct DrmReady {
     pub crossover: String,
     /// The `client=` value of the anchor (named in the launch line).
     pub client: String,
+    /// The overlay's `CX_ENV` tokens for the DRM clone (`prepareOverlayTokens`), which the fire step merges into the launch's
+    /// environment. Empty when the overlay is off or its route failed open (97.2-06): the launch then goes without it.
+    pub overlay_tokens: Vec<String>,
 }
 
 /// What the DRM seam answers.
@@ -525,6 +528,18 @@ pub struct TcpOverlayRequest {
     pub facts: Option<BottleFacts>,
 }
 
+/// What the overlay's DRM route asks (`launchDrmModeGame`'s overlay block): what only the DRM seam knows. The policy, the
+/// paths, the dylibs and the notices are the overlay seam's own.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DrmOverlayRequest {
+    pub app_id: String,
+    /// The DRM runner clone's `wineloaderResigned === true`: tokens ride the clone only when its wineloader is re-signed
+    /// (Phase 60, D-05/D-08).
+    pub wineloader_resigned: bool,
+    /// Mac Steam's `Contents/MacOS` directory (`macSteamClientDir`), which the overlay's inputs and tokens name.
+    pub mac_steam_client_dir: PathBuf,
+}
+
 /// What the overlay's TCP preparation answers (`{ settings, overlayLaunch }`).
 #[derive(Debug, Clone)]
 pub struct TcpOverlay {
@@ -561,4 +576,9 @@ pub trait OverlaySeam: Send + Sync {
     /// The fire step's overlay merge (`mergeOverlayEnvVars` and `appendCxEnvTokens`), and the arm's wine log. With no overlay
     /// the settings come back as they went in, nothing is injected and there is no wine log.
     fn merge_for_launch(&self, request: OverlayMergeRequest) -> BoxFuture<OverlayMerged>;
+
+    /// The DRM clone's overlay route (`launchDrmModeGame`: the policy, the re-sign gate, `prepareOverlayTokens`): the tokens
+    /// the DRM launch's `CX_ENV` carries. Empty when the overlay is off, the clone's wineloader is not re-signed, or a step
+    /// failed (fail open: a notice, and the DRM launch goes on without the overlay).
+    fn prepare_drm_tokens(&self, request: DrmOverlayRequest) -> BoxFuture<Vec<String>>;
 }
