@@ -42,7 +42,10 @@ use gamelib_gog::http::{Http, HttpFuture, Method, Replay, Request};
 use gamelib_gog::library::LibraryEvent;
 use gamelib_gog::runner::{GogRunner, SeamFuture};
 use gamelib_gog::stores::{cache, store, GogCache, GogStore};
-use gamelib_gog::testing::{fragment, golden_dir, load_transcript_named, Fragmentation, Pipe};
+use gamelib_gog::testing::{
+    fragment, golden_dir, host_form, host_form_value, load_transcript_named,
+    slash_after_placeholders, Fragmentation, Pipe, HOST_WINDOWS, PATH_PLACEHOLDERS,
+};
 use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
 use gamelib_info::http::ReqwestHttp;
 use gamelib_knownfix::ctx::KnownFixCtx;
@@ -548,28 +551,6 @@ fn node_arch() -> &'static str {
     } else {
         "other"
     }
-}
-
-/// `text` with every path that follows one of `placeholders` spelled with `/` only.
-fn slash_after_placeholders(text: &str, placeholders: &[&str]) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some((at, placeholder)) = placeholders
-        .iter()
-        .filter_map(|p| rest.find(p).map(|at| (at, *p)))
-        .min_by_key(|(at, _)| *at)
-    {
-        let tail_from = at + placeholder.len();
-        out.push_str(&rest[..tail_from]);
-        let tail = &rest[tail_from..];
-        let end = tail
-            .find(|c: char| c == '"' || c == '\'' || c.is_whitespace())
-            .unwrap_or(tail.len());
-        out.push_str(&tail[..end].replace("\\\\", "/").replace('\\', "/"));
-        rest = &tail[end..];
-    }
-    out.push_str(rest);
-    out
 }
 
 /// A case's roots and the placeholders the recording writes for them.
@@ -1160,7 +1141,13 @@ pub fn snapshot_disk(rig: &Rig) -> Value {
 // The comparison
 // ---------------------------------------------------------------------------------------------------------
 
+/// Both sides go through `host_form_value` first (D-15, windows-latest run 49049417490): the recordings are darwin and
+/// linux runs, replayed on every host, and on a Windows host the crate joins with `\` where the recording has `/`. On
+/// macOS and Linux `host_form_value` is the identity, so those legs stay byte-exact. Every stores, memory, disk, emits and
+/// extra comparison of the rig goes through here.
 pub fn same(name: &str, field: &str, got: Value, recorded: Value) -> Result<(), String> {
+    let got = host_form_value(&got, PATH_PLACEHOLDERS, HOST_WINDOWS);
+    let recorded = host_form_value(&recorded, PATH_PLACEHOLDERS, HOST_WINDOWS);
     if got == recorded {
         Ok(())
     } else {
@@ -1488,17 +1475,24 @@ fn compare(
 
     // The timeline, in the recording's own words.
     if !facet_pending(name, expect, "timeline") {
-        let got = rig.trace.all();
-        if got != expect.timeline {
+        let host = |lines: &[String]| -> Vec<String> {
+            lines
+                .iter()
+                .map(|l| host_form(l, PATH_PLACEHOLDERS, HOST_WINDOWS))
+                .collect()
+        };
+        let got = host(&rig.trace.all());
+        let want_timeline = host(&expect.timeline);
+        if got != want_timeline {
             let at = got
                 .iter()
-                .zip(&expect.timeline)
+                .zip(&want_timeline)
                 .position(|(g, w)| g != w)
-                .unwrap_or_else(|| got.len().min(expect.timeline.len()));
+                .unwrap_or_else(|| got.len().min(want_timeline.len()));
             return Err(format!(
                 "{name}: timeline: first difference at {at}: Rust has {:?}, the recording has {:?}",
                 got.get(at),
-                expect.timeline.get(at)
+                want_timeline.get(at)
             ));
         }
     }
@@ -1519,20 +1513,39 @@ fn compare(
         for (level, prefix, text) in &expect.extra_logs {
             let at = got
                 .iter()
-                .position(|l| &l.level == level && &l.prefix == prefix && &l.text == text)
+                .position(|l| {
+                    &l.level == level
+                        && &l.prefix == prefix
+                        && host_form(&l.text, PATH_PLACEHOLDERS, HOST_WINDOWS)
+                            == host_form(text, PATH_PLACEHOLDERS, HOST_WINDOWS)
+                })
                 .ok_or_else(|| {
                     format!("{name}: logs: Rust did not write the delta's line {text:?}")
                 })?;
             got.remove(at);
         }
-        let got_lines: Vec<(usize, &str, &str, &str)> = got
+        let got_lines: Vec<(usize, &str, &str, String)> = got
             .iter()
-            .map(|l| (l.step, l.level.as_str(), l.prefix.as_str(), l.text.as_str()))
+            .map(|l| {
+                (
+                    l.step,
+                    l.level.as_str(),
+                    l.prefix.as_str(),
+                    host_form(&l.text, PATH_PLACEHOLDERS, HOST_WINDOWS),
+                )
+            })
             .collect();
-        let want_lines: Vec<(usize, &str, &str, &str)> = expect
+        let want_lines: Vec<(usize, &str, &str, String)> = expect
             .logs
             .iter()
-            .map(|l| (l.step, l.level.as_str(), l.prefix.as_str(), l.text.as_str()))
+            .map(|l| {
+                (
+                    l.step,
+                    l.level.as_str(),
+                    l.prefix.as_str(),
+                    host_form(&l.text, PATH_PLACEHOLDERS, HOST_WINDOWS),
+                )
+            })
             .collect();
         if got_lines != want_lines {
             return Err(format!(
