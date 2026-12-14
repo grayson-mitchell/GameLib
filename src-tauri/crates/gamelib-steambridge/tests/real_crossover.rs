@@ -33,6 +33,13 @@
 //! plus a real `codesign` of two loaders; the temporary app folder is removed when the test ends. A machine that merely has
 //! CrossOver does not pay for that clone: without the variable these two tests skip with one line.
 //!
+//! **The overlay arms (97.2-02, then 97.2-03 and 97.2-05, `overlay_real_*`).** They are part of this same declared, read-only
+//! real-profile arm: they read Mac Steam's install (its `Contents/MacOS` dylibs, its `console_log.txt`), the shim
+//! `pnpm build-steam-bridge` built under `public/bin/<arch>/darwin`, and GameLib's own overlay clone, and write nothing.
+//! The real `HOME` is read inside the named `overlay_real_*` tests only, and no test of theirs opens a path for writing
+//! (the plan's acceptance grep for a file-create or write call over this file is how that is kept honest). A
+//! missing input skips with one path-free line, and fails under `GAMELIB_REQUIRE_REAL_CROSSOVER=1`.
+//!
 //! The detour payload is `build/steamclient-layer/steamclient-layer-cx<build>/detour-cx<build>.bin` under the repo root.
 //! `/build` is gitignored, so a fresh worktree links `build/steamclient-layer` to the main checkout's copy.
 
@@ -61,7 +68,9 @@ use gamelib_steambridge::clone::verify::{
     verify_runner, DrmExpect, OverlayExpect, RunnerReady, RunnerSource, VerifyExpect,
 };
 use gamelib_steambridge::clone::{CloneCtx, Policy, LOADER_REL, RUNNER_TIMEOUTS, WINELOADER_REL};
+use gamelib_steambridge::drm::launch::mac_steam_client_dir;
 use gamelib_steambridge::drm::paths::{build_drm_paths, steamclient_layer_component_id};
+use gamelib_steambridge::overlay::inputs::check_overlay_inputs;
 use gamelib_store::host::StoreHost;
 use tokio_util::sync::CancellationToken;
 
@@ -449,6 +458,61 @@ fn clone_real_overlay_runner_verifies_as_cache() {
 fn clone_real_tool_timeouts_are_the_typescripts() {
     assert_eq!(RUNNER_TIMEOUTS.codesign, 60_000);
     assert_eq!(RUNNER_TIMEOUTS.plutil, 15_000);
+}
+
+// ---------------------------------------------------------------------------------------------
+// The overlay arm (97.2-02): the input checks over Mac Steam's real dylibs and the built shim
+// ---------------------------------------------------------------------------------------------
+
+/// The directory `public/bin/<arch>/darwin` names for this build's CPU (`aarch64` is `arm64`, `x86_64` is `x64`, as the shim
+/// build script lays them out), under the repo root.
+fn built_shim_dir() -> PathBuf {
+    let arch = match std::env::consts::ARCH {
+        "aarch64" => "arm64",
+        "x86_64" => "x64",
+        other => other,
+    };
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../..")
+        .join("public/bin")
+        .join(arch)
+        .join("darwin")
+}
+
+/// `checkOverlayInputs` over what is really there: Mac Steam's `Contents/MacOS` (its two injected dylibs, reached the way the
+/// real install is, through links or not) and the shim `pnpm build-steam-bridge` built. Read-only: only `metadata` calls.
+/// A missing input is a skip with one path-free line, or a failure under `GAMELIB_REQUIRE_REAL_CROSSOVER=1`.
+#[test]
+fn overlay_real_inputs_pass_on_the_real_steam_install() {
+    let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
+        clone_input_missing("HOME");
+        return;
+    };
+    let steam_dir = mac_steam_client_dir(&home);
+    let shim = built_shim_dir().join("overlay_shim.dylib");
+    for (word, path) in [
+        (
+            "steam-dylibs: steamloader.dylib",
+            steam_dir.join("steamloader.dylib"),
+        ),
+        (
+            "steam-dylibs: gameoverlayrenderer.dylib",
+            steam_dir.join("gameoverlayrenderer.dylib"),
+        ),
+        ("built overlay shim", shim.clone()),
+    ] {
+        if fs::metadata(&path).is_err() {
+            clone_input_missing(word);
+            return;
+        }
+    }
+    check_overlay_inputs(&shim, &steam_dir).unwrap_or_else(|e| {
+        panic!(
+            "the overlay input check refused the real inputs at step `{}`: {}",
+            e.step.as_str(),
+            e.cause
+        )
+    });
 }
 
 // ---------------------------------------------------------------------------------------------
