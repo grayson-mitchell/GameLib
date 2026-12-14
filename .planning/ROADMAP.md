@@ -204,7 +204,8 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 91.2: Epic stub cut-over, TS deletion and the live gate** — 37/37 plans executed; live gate passed 6/6 on signed v0.15.5; gap round 33-37 closed CR-30; verified 2026-12-12 (runs the 91 live gate)
 - [ ] **Phase 92: GOG runner (Rust side)** — not planned (split 2026-11-27, `92-CONTEXT.md` D-01; re-split 2026-12-11, D-20; 92.1 and 92.2 share the CONTEXT)
 - [ ] **Phase 92.1: GOG cut-over and TS deletion** — not planned (D-20)
-- [ ] **Phase 92.2: Amazon and sideloaded runners** — not planned (was 92.1 before D-20)
+- [ ] **Phase 92.2: Amazon, sideload and sign-in probe, Rust side** — planned, 22 plans over 10 waves (was 92.1 before D-20)
+- [ ] **Phase 92.3: Amazon and sideload cut-over, ManagerHooks deletion and the gate** — not planned
 - [ ] **Phase 93: Download manager** — not planned
 - [x] **Phase 94: Humble Bundle and shortcuts** — 37/37 plans (32 in 18 waves + 5 gap closure 94-33..37 for CR-01, WR-04/05); completed 2026-12-08, re-verified passed 6/6, UAT item 6 passed live on signed v0.15.3 (SVC-04, SVC-05; D-01, D-02)
 - [ ] **Phase 95: Steam bridge install** — not planned
@@ -328,7 +329,7 @@ Milestone v0.11 Node Sidecar Retirement. Planned 2026-11-17 alongside v0.10; sta
 **Lanes** (set 2026-11-24 from the research's own dependency rules and a check of the TS imports; each lane runs in its own worktree):
 
 - **Lane A — Steam (sets the pace):** 87 → 88 → 88.1 → 88.2 → 88.3 → 89 → 90 → 90.1 → 90.2 → 95 → 96 → 97
-- **Lane B — runners:** after 88.3: 91 → 91.1 → 91.2 → 92 → 92.1 → 92.2 → 93 (93 also waits for 90.1, because the download queue calls Steam install code: `cancelDelete`, `queueHeadRevalidation`, `gameRequirements`)
+- **Lane B — runners:** after 88.3: 91 → 91.1 → 91.2 → 92 → 92.1 → 92.2 → 92.3 → 93 (93 also waits for 90.1, because the download queue calls Steam install code: `cancelDelete`, `queueHeadRevalidation`, `gameRequirements`)
 - **Lane C — Humble and shortcuts:** 94, startable now (Humble imports only Steam *types*; shortcuts use `process/context` and the Rust steamfiles)
 - **Join:** 98 after 93, 94 and 97; then 99.
 
@@ -1889,29 +1890,76 @@ Plans:
 **Wave 13** *(blocked on Wave 12 completion)*
 - [ ] 92.1-18-PLAN.md — (W13) remaining gates, the push (checkpoint) and three-OS CI, the 92.1 handoff ledger
 
-### Phase 92.2: Amazon and sideloaded runners (INSERTED)
+### Phase 92.2: Amazon, sideload and sign-in probe, Rust side (INSERTED)
 
-**Goal**: Amazon and sideloaded apps run from Rust, and the `ManagerHooks` channel is gone.
-**Requirements**: STO-03 (`92-CONTEXT.md` D-01, D-20)
+**Goal**: Amazon (nile), sideload with `storeManagerCommon`'s `launchGame`, and the generic sign-in probe pass exist in Rust, proven by goldens recorded from the TypeScript and three-OS CI. The TypeScript stays deployed; the cut-over is 92.3 (split at plan time, 2026-12-15: ~45 plans over the 25-plan threshold of 2026-12-12).
+**Requirements**: STO-03 (`92-CONTEXT.md` D-01, D-20; completes in 92.3)
 **Depends on**: Phase 92.1
 **Handoff from 92**: read .planning/phases/92-gog-amazon-and-sideloaded-runners/92-HANDOFF.md before planning
 **Research flag**: Needs deeper research (nile binary format); shares `92-CONTEXT.md`
 **Success Criteria** (what must be TRUE):
-  1. A user can sign in to Amazon, see the library, and install, launch and uninstall an Amazon game
-  2. A sideloaded app can be added, launched and removed as before
-  3. The nile and sideload TypeScript, `storeManagerCommon`, the `ManagerHooks` channel, the generic sign-in probe (D-22) and their sidecar registrations are deleted in this phase
-  4. The operator gate for GOG, Amazon and sideload together (`92.2-HUMAN-UAT.md`, written before 92's coding) passes on a signed build installed over the previous signed build (D-02)
+  1. nile argv builders, parsers, sign-in, library, install family, setup and Windows post-install, launch and `NileHooks` pass goldens recorded from the TS over real nile v1.2.0 transcripts (D-05, D-06), on three-OS CI
+  2. sideload (own `gamelib-sideload` crate) add/remove, uninstall through `gamelib-safety`, launch and `SideloadHooks` pass goldens recorded from the TS
+  3. The probe pass is a Rust leaf crate (`gamelib-signin`) with every TS vector ported, and the Rust cross-store census exists
+  4. Every flagged schedule row (F-L, F-S, F-D, F-U) and every GOG router row is retargeted to its surviving caller's phase (cross-runner channels to 98), each with its reason
+
+**Plans:** 22 plans
+
+Plans:
+**Wave 1**
+- [ ] 92.2-01-PLAN.md — Retarget every deletedBy 92.2 row to 92.3 or its surviving caller's phase (GOG routers and cross-runner channels to 98, H2)
+- [ ] 92.2-02-PLAN.md — gamelib-nile and gamelib-nile-cli scaffold, slices, stub, three-OS CI pin
+**Wave 2**
+- [ ] 92.2-03-PLAN.md — capture:nile read-only transcripts, nileRedact fork, leak scans, network-down (operator)
+- [ ] 92.2-04-PLAN.md — TS nile oracle harness; golden/runner and golden/auth
+- [ ] 92.2-05-PLAN.md — Sign-in probe vectors (verdict, epochs, outcomes, pass) and nile classify goldens
+**Wave 3**
+- [ ] 92.2-06-PLAN.md — Lifecycle capture on the operator's Amazon title (install, interrupted, verify, update, import, uninstall, launch if permitted)
+- [ ] 92.2-07-PLAN.md — golden/library and golden/parsers
+- [ ] 92.2-08-PLAN.md — gamelib-signin crate: epochs, verdict, outcomes replay; CI pin
+- [ ] 92.2-10-PLAN.md — Launch rig; golden/launch and golden/hooks for nile
+**Wave 4**
+- [ ] 92.2-09-PLAN.md — golden/install and golden/setup
+- [ ] 92.2-11-PLAN.md — The Rust sign-in pass (bound, fence, sources, shutdown)
+- [ ] 92.2-12-PLAN.md — Sideload and storeManagerCommon goldens (library, uninstall, launch, hooks)
+**Wave 5**
+- [ ] 92.2-13-PLAN.md — nile NileCommand argv, line/progress/JSON parsers, probe classifiers
+**Wave 6**
+- [ ] 92.2-14-PLAN.md — gamelib-sideload crate (no binary, no CLI): library, uninstall via gamelib-safety, launch, SideloadHooks
+- [ ] 92.2-15-PLAN.md — run_nile over call_runner, nile_version, golden/runner replay, shutdown and idle bounds
+**Wave 7**
+- [ ] 92.2-16-PLAN.md — nile auth: login data, register, logout, user data, probe with epoch, nileSignInChanged
+- [ ] 92.2-17-PLAN.md — nile library: single-flight refresh, install info, JSON5 fuel, mirror
+**Wave 8**
+- [ ] 92.2-18-PLAN.md — nile install, update, repair with progress; setup and Windows post-install
+- [ ] 92.2-19-PLAN.md — nile launch and NileHooks
+- [ ] 92.2-21-PLAN.md — Rust cross-store census with a reader per store; GOG empty-wine-path save fix (delta)
+**Wave 9**
+- [ ] 92.2-20-PLAN.md — golden/lifecycle; nile uninstall, import, move (gamelib-safety), force-uninstall
+**Wave 10**
+- [ ] 92.2-22-PLAN.md — Pre-push scan, push to phase branch, three-OS CI proof, 92.2-HANDOFF ## 92.3 checklist, Closed in 92.2
+
+### Phase 92.3: Amazon and sideload cut-over, ManagerHooks deletion and the gate (INSERTED)
+
+**Goal**: Amazon and sideloaded apps run from Rust in the app, the nile and sideload TypeScript and the non-Steam `ManagerHooks` arms are gone, and the one operator gate passes.
+**Requirements**: STO-03 (`92-CONTEXT.md` D-02, D-20)
+**Depends on**: Phase 92.2
+**Success Criteria** (what must be TRUE):
+  1. A user can sign in to Amazon, see the library, and install, launch and uninstall an Amazon game; a sideloaded app can be added, launched and removed as before
+  2. The nile and sideload TypeScript, `storeManagerCommon`, the generic sign-in probe (D-22) and their sidecar registrations are deleted behind port-complete gates; every per-store `ManagerHooks` arm except Steam is deleted (the Steam arm and `wine_settings_write` are owed to 90.x/98); cross-runner channels stay on thin routers scheduled for 98
+  3. Schedules, `82-STATE-OWNERSHIP` and knip follow the deletion, and three-OS CI is green
+  4. The operator gate for GOG, Amazon and sideload together (`92.2-HUMAN-UAT.md`, kept at that path; only `run_by:` and the CONDITIONAL literals change) passes on a signed build installed over the previous signed build (D-02)
 
 **Plans:** 0 plans
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 92.2 to break down)
+- [ ] TBD (run /gsd-plan-phase 92.3 to break down)
 
 ### Phase 93: Download manager
 
 **Goal**: The download queue runs in Rust and keeps every behaviour users rely on.
 **Requirements**: STO-04
-**Depends on**: Phases 90.1, 92.2 (the queue calls Steam install code that 90.1 ports)
+**Depends on**: Phases 90.1, 92.3 (the queue calls Steam install code that 90.1 ports)
 **Research flag**: Needs deeper research (regression scenarios from `steam-dm-queue-wedge` and `gog-download-resume-from-zero`)
 **Success Criteria** (what must be TRUE):
   1. Downloads can be paused and resumed, and a download interrupted by quitting resumes after relaunch without restarting from zero
