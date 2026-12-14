@@ -233,6 +233,36 @@ impl Drop for LockGuard {
     }
 }
 
+/// The contexts with a drain in flight in this process, by the address of their launch context (the `runner.rs` `ACTIVITY`
+/// precedent: two contexts in one process never share it). WR-02: the persisted `lock` is checked and then set in two cache
+/// operations, so two drains started at once (`on_online`, `drain_when_online`, the `gog_playtime_drain` op on different workers)
+/// could both pass the check and post the same sessions twice; the atomic insert here is the single flight, and the persisted
+/// `lock` stays for crash detection (`clear_stranded_lock`).
+static DRAINS_IN_FLIGHT: Mutex<Vec<usize>> = Mutex::new(Vec::new());
+
+/// A drain's place in [`DRAINS_IN_FLIGHT`]; leaves it when dropped, on every exit path including a dropped future.
+struct FlightGuard(usize);
+
+impl FlightGuard {
+    /// Enters the set, or `None` when this context already has a drain in flight.
+    fn enter(ctx: &GogCtx) -> Option<FlightGuard> {
+        let owner = std::sync::Arc::as_ptr(&ctx.launch) as usize;
+        let mut flying = DRAINS_IN_FLIGHT.lock().unwrap_or_else(|e| e.into_inner());
+        if flying.contains(&owner) {
+            return None;
+        }
+        flying.push(owner);
+        Some(FlightGuard(owner))
+    }
+}
+
+impl Drop for FlightGuard {
+    fn drop(&mut self) {
+        let mut flying = DRAINS_IN_FLIGHT.lock().unwrap_or_else(|e| e.into_inner());
+        flying.retain(|owner| *owner != self.0);
+    }
+}
+
 /// Whether a drain holds the queue right now. Delta `gog-playtime-lock-expires`: the TS asked `playtimeSyncQueue.has('lock')`, which
 /// has no expiry check (the `CacheStore` only expires a key inside `get()`), so a `lock` left by a sync that died stayed for
 /// good and the queue was never drained again; here the lock is a cache entry with the cache's own lifespan (360 minutes) and
@@ -260,6 +290,10 @@ fn sessions_added_since(snapshot: &[Json], mut current: Vec<Json>) -> Vec<Json> 
 /// `GOGLibraryManager.syncQueuedPlaytime`: posts every queued session, keeps the ones that failed. Holds the `lock` entry and a
 /// `gog-playtime-drain` registrant while it runs; a shutdown mid-loop keeps the queue as read.
 pub async fn drain(ctx: &GogCtx, host: &RunnerHost) -> DrainEnd {
+    // WR-02: one drain in flight per context in this process, decided by an atomic insert before the persisted lock is looked at.
+    let Some(_flight) = FlightGuard::enter(ctx) else {
+        return DrainEnd::Skipped;
+    };
     let Some(queue) = queue_cache(ctx) else {
         return DrainEnd::Skipped;
     };

@@ -79,7 +79,9 @@ const PENDING_DELTAS: &[(&str, &str)] = &[];
 
 /// The deltas `golden/presence_playtime/deltas.json` names; the file holds exactly these.
 const DELTAS: &[&str] = &[
+    "gog-playtime-drain-keeps-late-sessions",
     "gog-playtime-drain-offline-skips-post",
+    "gog-playtime-drain-single-flight",
     "gog-playtime-lock-expires",
     "gog-playtime-queue-never-expires",
     "gog-presence-playtime-failure-logs-status-only",
