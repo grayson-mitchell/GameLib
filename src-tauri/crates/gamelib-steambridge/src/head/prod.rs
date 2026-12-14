@@ -47,7 +47,7 @@ use super::ports::{
     AckResult, ConnectivityPort, EnginePorts, EnsureOutcome, HeadOps, KnownFixPorts, LaunchDrm,
     NoticeHost, NoticePorts, PinFacts, SettingsSource, WineRun,
 };
-use super::settings::{RunnerKind, RunnerRegistry};
+use super::settings::RunnerRegistry;
 use crate::bottle::BottleFacts;
 use crate::drm_stamp::{detect_exe_steam_drm, detect_launch_drm_wrapper, DrmSignal, Wrapper};
 use crate::install::ports::FixReporter;
@@ -827,7 +827,8 @@ impl SettingsSource for ProdSettingsSource {
 // ---------------------------------------------------------------------------------------------
 
 /// `bridgeBottleFacts`: the 96.1 facts of `app_id`'s bottle, from the engine's selection registry (the registered
-/// non-CrossOver engine's wineserver) and the head's runner registry (a DRM runner's wineserver directory). The protected
+/// non-CrossOver engine's wineserver) and the head's runner registry (the registered runner's wineserver directory, whatever
+/// its kind: the TypeScript read `getDrmBridgeRunner`, which holds the DRM and the overlay clone alike, 97.2-05). The protected
 /// names are a fact only the shell holds (the stored Phase 17 bottle name and the shared CrossOver bottle) and the 96.1 guard
 /// refuses `GameLibSteam` itself, so they are empty here; 97.3 wires them. The wine binaries that hint where CrossOver lives
 /// are the persisted ones the engine reads too.
@@ -841,7 +842,6 @@ pub fn bottle_facts_of(
         .and_then(|selection| selection.engine().map(|e| e.wineserver_bin.clone()));
     let drm_runner_bin_dir = runners
         .get(app_id)
-        .filter(|entry| entry.kind == RunnerKind::Drm)
         .and_then(|entry| entry.settings.wine_version.wineserver)
         .and_then(|wineserver| {
             Path::new(&wineserver)
