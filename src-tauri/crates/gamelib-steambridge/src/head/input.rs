@@ -17,6 +17,7 @@ use serde_json::{json, Value};
 use super::known_fixes::settings_value;
 use crate::bottle::BottleFacts;
 use crate::session::launch::{decode_launch_input, LaunchInput, LAUNCH_OP};
+use crate::session::reactions::ReactionPlan;
 
 /// The helper-side parts: only a launch that has a helper has them (`BridgeLaunchHelperParts`).
 pub struct HelperParts {
@@ -110,6 +111,26 @@ impl LaunchParts {
             },
             "wineLog": self.wine_log.as_ref().map(|path| json!({ "path": path })),
             "overlayShimLines": self.overlay.clone().unwrap_or_default(),
+        })
+    }
+
+    /// The reactions' plan for these parts (`BridgeSessionArms`): the DRM trace, whether the overlay arm is set and whether
+    /// this is the without-Steam arm. `None` when no arm is set (a plain bridge launch has no reaction to run).
+    ///
+    /// `launch_started_ms` is wall time in Unix milliseconds the caller takes just before the launch (RESEARCH A6), for the
+    /// attach watch's console-log match; it is not the session clock. Only an in-process caller hands the plan to the op
+    /// (`LaunchInput::plan`); it is never on the wire.
+    pub fn reaction_plan(&self, launch_started_ms: i64) -> Option<ReactionPlan> {
+        let overlay = self.overlay.is_some();
+        let without_steam = self.without_steam.is_some();
+        if self.drm_trace.is_none() && !overlay && !without_steam {
+            return None;
+        }
+        Some(ReactionPlan {
+            drm_trace: self.drm_trace.clone(),
+            overlay,
+            without_steam,
+            launch_started_ms,
         })
     }
 }

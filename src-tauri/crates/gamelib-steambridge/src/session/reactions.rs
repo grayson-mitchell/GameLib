@@ -126,6 +126,21 @@ pub trait ReactionEffects: Send + Sync {
     fn notify_drm_launch_failed(&self, app_id: &str, failure: &str);
 }
 
+/// The [`ReactionEffects`] of a context nobody filled: every effect is a no-op. The default of
+/// [`super::SessionCtx::reaction_effects`] (D-13: nothing under `src-tauri/src` fills it before 97.3).
+pub struct NoReactionEffects;
+
+impl ReactionEffects for NoReactionEffects {
+    fn relog_drm_trace(&self, _app_id: &str, _trace: &Path) {}
+    fn start_attach_watch(&self, _app_id: &str, _launch_started_ms: i64, _timeout_ms: u64) {}
+    fn report_overlay_exit(&self, _app_id: &str) -> BoxFuture<()> {
+        Box::pin(async {})
+    }
+    fn report_direct_launch_early_exit(&self, _app_id: &str, _elapsed_ms: u64) {}
+    fn push_direct_launch_failed(&self, _app_id: &str) {}
+    fn notify_drm_launch_failed(&self, _app_id: &str, _failure: &str) {}
+}
+
 /// Everything the reactions have learned and done.
 #[derive(Default)]
 struct State {

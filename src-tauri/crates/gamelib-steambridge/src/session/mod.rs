@@ -109,6 +109,11 @@ pub struct SessionCtx {
     pub killer: Arc<dyn ports::GameKiller>,
     /// The quit's per-bottle `wineserver -k` (96.4-15, D-964-07): called by the exit drain only.
     pub quit_wineserver: Arc<dyn ports::QuitWineserver>,
+    /// The reactions of the in-process launches, by `(app id, generation)` (97.2-08). Always built; a wire launch has no
+    /// entry. Shared by every clone.
+    pub reactions: Arc<reactions::ReactionsTable>,
+    /// What an in-process launch's reactions reach outside themselves for. A no-op until 97.3 fills it (D-13).
+    pub reaction_effects: Arc<dyn reactions::ReactionEffects>,
 }
 
 impl SessionCtx {
@@ -137,6 +142,8 @@ impl SessionCtx {
             sidecar: Arc::new(ports::NoSidecarFrames),
             killer: Arc::new(ports::NoGameKiller),
             quit_wineserver: Arc::new(ports::NoQuitWineserver),
+            reactions: Arc::new(reactions::ReactionsTable::new()),
+            reaction_effects: Arc::new(reactions::NoReactionEffects),
         }
     }
 
@@ -257,6 +264,15 @@ impl SessionCtx {
         quit_wineserver: Arc<dyn ports::QuitWineserver>,
     ) -> SessionCtx {
         self.quit_wineserver = quit_wineserver;
+        self
+    }
+
+    /// The `reaction_effects` an in-process launch's reactions run against (97.2-08).
+    pub fn with_reaction_effects(
+        mut self,
+        reaction_effects: Arc<dyn reactions::ReactionEffects>,
+    ) -> SessionCtx {
+        self.reaction_effects = reaction_effects;
         self
     }
 
