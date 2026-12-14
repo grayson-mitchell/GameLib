@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "97.2"
 current_phase_name: steam-bridge-overlay-and-session-reactions-in-rust
 status: executing
-stopped_at: Completed 97.2-01-PLAN.md
-last_updated: "2026-12-14T04:27:20.892Z"
+stopped_at: Completed 97.2-02-PLAN.md
+last_updated: "2026-12-14T04:48:52.124Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 97.2 execution started
-state_head: 1bacdae29c3629e91f62a197da42a2a00e4bad7c
+state_head: 51f45dae9ea68e50d373fd1a45f92c4d5f9d957f
 progress:
   total_phases: 41
   completed_phases: 30
   total_plans: 796
-  completed_plans: 752
+  completed_plans: 753
   percent: 73
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 97.2 (steam-bridge-overlay-and-session-reactions-in-rust) — EXECUTING
-Plan: 2 of 10
+Plan: 3 of 10
 Status: Ready to execute
 Last activity: 2026-12-14 — Phase 97.2 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 73%)
@@ -1003,6 +1003,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 97.1 P12 | 1h 30m | 3 tasks | 14 files |
 | Phase 97.1 P13 | 3h | 4 tasks | 13 files |
 | Phase 97.2 P01 | 70min | 3 tasks | 25 files |
+| Phase 97.2 P02 | n/a | 3 tasks | 14 files |
 
 ## Accumulated Context
 
@@ -2411,6 +2412,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 97.1]: 97.1-13: wine stderr is never part of a DRM stage cause or the DLL-override warning; it stays in the private stage wine log (WR-04, T-28-04)
 - [Phase 97.2]: 97.2-01: the overlay input probe arms no probe for a non-digit appId (TS joined any appId into the log path); recorded as an overlay_pure delta
 - [Phase 97.2]: 97.2-01: one CX_ENV merge (overlay::tokens::append_cx_env_tokens) serves the overlay and drm::env::build_drm_launch_environment
+- [Phase 97.2]: 97.2-02: prepare_overlay_wine_log answers the path only; the launch op's O_NOFOLLOW open creates the log (D-11); the 0700 step runs through an O_NOFOLLOW descriptor
 
 ### Pending Todos
 
@@ -2871,8 +2873,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-14T04:27:00.613Z
-Stopped at: Completed 97.2-01-PLAN.md
+Last session: 2026-12-14T04:48:32.196Z
+Stopped at: Completed 97.2-02-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
