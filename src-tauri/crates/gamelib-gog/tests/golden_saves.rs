@@ -692,7 +692,16 @@ fn build_world(name: &str, case: &Value) -> Result<World, String> {
         other => return Err(format!("{name}: a platform of {other:?}")),
     };
     let tmp = tempfile::tempdir().map_err(|e| e.to_string())?;
-    let root = std::fs::canonicalize(tmp.path()).map_err(|e| e.to_string())?;
+    let mut root = std::fs::canonicalize(tmp.path()).map_err(|e| e.to_string())?;
+    // A recorded darwin case replays a posix path flavour (`$HOME/Library/...`, joined with `/`) on every host. On a Windows host
+    // `canonicalize` hands back a verbatim `\\?\` root, and a verbatim path does not read `/` as a separator, so the link a case
+    // seeds under it is never found by the posix-joined path the op builds (round 4: exists() false, an empty log, the unresolved
+    // answer). A host that replays a case with a link takes the root without the prefix; production never mixes the two.
+    if HOST_WINDOWS && case["input"]["seed"]["symlink"].is_string() {
+        root = PathBuf::from(gamelib_safety::safe_path::strip_verbatim_prefix(
+            &root.to_string_lossy(),
+        ));
+    }
     let home = root.join("home");
     let app_folder = root.join("app");
     let public = root.join("public");
@@ -1142,6 +1151,34 @@ fn timestamps_of(world: &World) -> Value {
         .unwrap_or(Value::Null)
 }
 
+/// What a Windows host makes of the link a case seeds, for a result that differs: the path as the op forms it (`$HOME` joined
+/// to the link with `/`), whether it exists as written and with `\\`, what `canonicalize` makes of it, the home's prefix and the
+/// path flavour the case runs. Empty for a case with no link.
+fn link_facts(world: &World, case: &Value) -> String {
+    let Some(link) = case["input"]["seed"]["symlink"].as_str() else {
+        return String::new();
+    };
+    let Some((at, _)) = link.split_once(" -> ") else {
+        return String::new();
+    };
+    let home = world.roots.home.to_string_lossy().into_owned();
+    let as_formed = format!("{home}/{at}");
+    let backslashed = format!("{home}\\{}", at.replace('/', "\\"));
+    let windows = world.platform == Platform::Windows;
+    format!(
+        " link-facts: flavor windows={windows} windows_paths={} home_verbatim={} as_formed exists={} backslashed exists={} \
+         as_formed canonicalize={:?} as_formed is_symlink={}",
+        windows && case["input"]["hostPath"] != json!("posix"),
+        home.starts_with("\\\\?\\"),
+        Path::new(&as_formed).exists(),
+        Path::new(&backslashed).exists(),
+        std::fs::canonicalize(&as_formed).map(|p| p.display().to_string()),
+        std::fs::symlink_metadata(&as_formed)
+            .map(|m| m.file_type().is_symlink())
+            .unwrap_or(false),
+    )
+}
+
 /// One case.
 async fn replay_case(name: &str, golden: &Value) -> Result<(), String> {
     let case = &expected_case(name, golden);
@@ -1159,7 +1196,7 @@ async fn replay_case(name: &str, golden: &Value) -> Result<(), String> {
         // A result that differs on a Windows host: the log the run wrote says what it made of the path.
         let lines = world.recorder.lines.lock().unwrap().clone();
         let known = if HOST_WINDOWS {
-            format!(" log {lines:?}")
+            format!(" log {lines:?}{}", link_facts(&world, case))
         } else {
             String::new()
         };

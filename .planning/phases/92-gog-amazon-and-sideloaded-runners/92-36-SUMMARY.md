@@ -81,6 +81,14 @@ Run 49345055487 (first on the gap head): ubuntu and macOS gamelib-gog green (the
 
 `golden_saves` `path--darwin--symlink` on Windows. The seeded link exists and `canonicalize` resolves it to the real folder, yet the production answer is the unresolved link path with an empty log. Not explained: the replay runs a Mac flavour on a Windows host, which is not a production configuration. The next step is a fifth round with a print of `native_path`'s `absolute`, `exists()` and the flavour, or a decision to carve the case out on a Windows host. The replay stops at its first differing case, so cases after it in file order were not compared on Windows.
 
+## Round 5: prediction (written before the run)
+
+The operator authorised one capped fifth round (one push, one dispatch pair). Reading alone, before it ran:
+
+**Prediction: a rig artifact of the Mac flavour on a Windows host, not a production difference.** The golden world builds its root with `std::fs::canonicalize(tempdir)`, which on Windows is a verbatim `\\?\C:\...` path, and `user_home` is that root plus `home`. A darwin case expands `$HOME/Library/Application Support/Linked Saves` and joins with `/` (`windows_paths` false, `path_join`), giving `\\?\C:\...\home/Library/Application Support/Linked Saves`. Windows reads `/` as an ordinary character in a verbatim path, so `Path::new(..).exists()` in `native_path` is false, no realpath branch runs, no realpath-failed line is logged (the empty log), and the answer is the unresolved path. The rig's own check in round 2 built the link with a backslash path (`home.join(at)` of a root that was already verbatim, joined by `Path`), so it saw the link; the op's posix-joined string is what fails. Production never mixes the two: a Windows host runs the Windows flavour (`win32_normalize` turns `/` into `\`), and `user_home` is not a verbatim path.
+
+**Fix pushed with the diagnostic:** `build_world` takes the root without the verbatim prefix on a Windows host for a case that seeds a link, so the case is compared on Windows rather than carved out. The failure message of a differing result on Windows now carries `link-facts`: the flavour, whether the home is verbatim, `exists()` of the path as the op forms it and as backslashed, `canonicalize` and `is_symlink`. If the case is still red, those facts explain it. No fixture, floor, ignore attribute or assertion changed; the replay stops at its first differing case, so any later Windows diff the stop hid will be recorded, not chased.
+
 ## Deviations from Plan
 
 **1. [Rule 3 - Blocking] `.github/workflows/rust-test.yml` job and step limits.** Found during round 1: the Windows leg could not report. Fix: `timeout-minutes` 45 to 90 and 60 on the multi-crate step (`762b7bc14f`). The file is not in the plan's `files_modified`. 92.1-18 pinned the same limits in its workflow test (`48f07f540d`).
