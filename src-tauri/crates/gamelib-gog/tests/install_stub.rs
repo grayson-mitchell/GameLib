@@ -35,7 +35,9 @@ use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
 use gamelib_info::http::ReqwestHttp;
 use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_launch::ctx::LaunchCtx;
-use gamelib_launch::runner::call_runner::{run_abort, ExecResult, RunnerCallArgs, RunnerHost};
+use gamelib_launch::runner::call_runner::{
+    join_path, run_abort, ExecResult, RunnerCallArgs, RunnerHost,
+};
 use gamelib_launch::runner::stream::{LaunchLogSink, OutputSink};
 use gamelib_store::host::StoreHost;
 use gamelib_store::json::Json;
@@ -332,9 +334,11 @@ async fn tracer_install_streams_progress_and_records_the_install() {
     assert_eq!(entry["buildId"], "59717408887793011");
     assert_eq!(entry["install_size"], "1 B");
     assert_eq!(entry["pinnedVersion"], false);
+    // The production completes the path with `join_path(windows_paths, ..)`, `windows_paths` being whether the context is Windows
+    // (this one is a Mac: `/` on every host, as the TS's darwin `path.join` did), not the host's own `Path::join`.
     assert_eq!(
         entry["install_path"],
-        json!(games(&w).join(FOLDER).to_string_lossy())
+        json!(join_path(false, &games(&w).to_string_lossy(), FOLDER))
     );
     assert_eq!(
         progress_for(&w.rig.ctx).baseline(APP),

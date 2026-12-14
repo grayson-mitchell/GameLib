@@ -36,7 +36,9 @@ use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
 use gamelib_info::http::ReqwestHttp;
 use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_launch::ctx::LaunchCtx;
-use gamelib_launch::runner::call_runner::{run_abort, ExecResult, RunnerCallArgs, RunnerHost};
+use gamelib_launch::runner::call_runner::{
+    join_path, run_abort, ExecResult, RunnerCallArgs, RunnerHost,
+};
 use gamelib_launch::runner::stream::{LaunchLogSink, OutputSink};
 use gamelib_log::{Level, Prefix, TargetBatch};
 use gamelib_store::host::StoreHost;
@@ -816,7 +818,11 @@ fn a_mac_install_path_is_completed_with_the_folder_name_only_when_it_lacks_it() 
         record_install_path(&world.ctx, APP, &parent.to_string_lossy()),
         Ok(())
     );
-    assert_eq!(recorded(&world), parent.join(FOLDER).to_string_lossy());
+    // The same `join_path(windows_paths, ..)` the production completes the path with; a Mac context joins with `/` on any host.
+    assert_eq!(
+        recorded(&world),
+        join_path(false, &parent.to_string_lossy(), FOLDER)
+    );
 
     let whole = world.home.root().join("again").join(FOLDER);
     assert_eq!(
