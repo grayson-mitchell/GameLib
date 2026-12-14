@@ -40,7 +40,9 @@ use gamelib_gog::library::LibraryEvent;
 use gamelib_gog::runner::{GogRunner, SeamFuture};
 use gamelib_gog::setup::{SetupSteps, StepFailed, WineCommand};
 use gamelib_gog::stores::{cache, store, GogCache, GogStore};
-use gamelib_gog::testing::{golden_dir, OrderedObject};
+use gamelib_gog::testing::{
+    golden_dir, host_form_value, OrderedObject, HOST_WINDOWS, PATH_PLACEHOLDERS,
+};
 use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
 use gamelib_info::http::ReqwestHttp;
 use gamelib_knownfix::ctx::KnownFixCtx;
@@ -151,6 +153,16 @@ impl Roots {
     pub fn expand_value(&self, value: &Value) -> Value {
         map_strings(value, &|text| self.expand(text))
     }
+}
+
+/// Whether the Rust side and the recording agree once both are in the host's path form (D-15, windows-latest run
+/// 49049417490): the recordings are darwin runs replayed on every host, and on a Windows host the crate joins with `\`
+/// where the recording has `/` after a placeholder. Both sides go through `host_form_value` with the one placeholder
+/// list; on macOS and Linux that is the identity, so those legs stay byte-exact. Failure text keeps printing the raw
+/// values, not the normalised ones.
+pub fn same_on_host(got: &Value, want: &Value) -> bool {
+    host_form_value(got, PATH_PLACEHOLDERS, HOST_WINDOWS)
+        == host_form_value(want, PATH_PLACEHOLDERS, HOST_WINDOWS)
 }
 
 /// `value` with every string run through `map`.

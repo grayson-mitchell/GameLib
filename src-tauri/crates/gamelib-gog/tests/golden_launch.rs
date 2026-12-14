@@ -29,7 +29,7 @@ use gamelib_gog::launch::{
 use gamelib_gog::testing::{assert_floor, golden_cases, golden_dir, manifest_of};
 use gamelib_launch::runner::stream::LogHandOff;
 use gamelib_log::frame::FrameTarget;
-use launch_golden::{build_world, call_value, Sentinels, World};
+use launch_golden::{build_world, call_value, same_on_host, Sentinels, World};
 use serde_json::{json, Value};
 
 /// The text a run that cannot start answers with.
@@ -387,20 +387,26 @@ async fn replay_case(id: &str, golden: &Value) -> Result<(), String> {
 
     // The answer and what each gogdl call settled with.
     let got_answer = words(&world, &answer);
-    check(got_answer == expected["result"]["returned"], || {
-        format!(
-            "the answer is {got_answer}, golden {}",
-            expected["result"]["returned"]
-        )
-    })?;
+    check(
+        same_on_host(&got_answer, &expected["result"]["returned"]),
+        || {
+            format!(
+                "the answer is {got_answer}, golden {}",
+                expected["result"]["returned"]
+            )
+        },
+    )?;
     let exec = Value::Array(world.runner.exec_results.lock().unwrap().clone());
     let got_exec = words(&world, &exec);
-    check(got_exec == expected["result"]["execResults"], || {
-        format!(
-            "the run results are {got_exec}, golden {}",
-            expected["result"]["execResults"]
-        )
-    })?;
+    check(
+        same_on_host(&got_exec, &expected["result"]["execResults"]),
+        || {
+            format!(
+                "the run results are {got_exec}, golden {}",
+                expected["result"]["execResults"]
+            )
+        },
+    )?;
 
     // Every gogdl call, in the shape the TS recorded it.
     let calls: Vec<Value> = world
@@ -419,12 +425,12 @@ async fn replay_case(id: &str, golden: &Value) -> Result<(), String> {
             targets.retain(|t| t["target"]["kind"] != json!("runner"));
         }
     }
-    check(got_calls == want_calls, || {
+    check(same_on_host(&got_calls, &want_calls), || {
         format!("runner calls differ.\nRust:   {got_calls}\ngolden: {want_calls}")
     })?;
     let delivered = json!(world.runner.delivered.lock().unwrap().clone());
     let got_delivered = words(&world, &delivered);
-    check(got_delivered == expected["delivered"], || {
+    check(same_on_host(&got_delivered, &expected["delivered"]), || {
         format!(
             "delivered output differs.\nRust:   {got_delivered}\ngolden: {}",
             expected["delivered"]
@@ -521,7 +527,7 @@ async fn replay_case(id: &str, golden: &Value) -> Result<(), String> {
                 .unwrap_or_default();
             got["lines"] = Value::Array(lines);
         }
-        check(got == *want, || {
+        check(same_on_host(&got, want), || {
             format!("{name} differ.\nRust:   {got}\ngolden: {want}")
         })?;
     }
@@ -548,7 +554,7 @@ async fn replay_case(id: &str, golden: &Value) -> Result<(), String> {
         .filter(|entry| *entry != "flushLogForwarder")
         .map(str::to_string)
         .collect();
-    check(got_order == want_order, || {
+    check(same_on_host(&json!(got_order), &json!(want_order)), || {
         format!("order differs.\nRust:   {got_order:?}\ngolden: {want_order:?}")
     })?;
 
