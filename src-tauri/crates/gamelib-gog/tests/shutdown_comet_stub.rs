@@ -290,6 +290,14 @@ async fn at_exit_the_launch_settles_in_the_bound_comet_is_gone_and_the_game_is_n
 
     // The funnel's own race: the launch against the shutdown token. The race keeps the launch's own answer when it is the
     // launch that finished, and when (from the test's start) each instant fell.
+    //
+    // The launch itself ends on that token: its game wait (`Ended::Shutdown`) and comet's `alongside` both watch it, so the
+    // launch's completion is a consequence of the cancel, and a cancel that lands part-way through one poll of this
+    // `select!` is seen by the launch branch after the token branch was polled and found pending (CI run 49218031543,
+    // macos-latest: the launch settled 1.8 ms after the drain began, with its comet abort and stop logged). Which branch
+    // `select!` reports then is poll order, not cause. The launch's branch therefore names its own cause by the token's state
+    // at the moment it finished: the token fired (it ended because of the exit) or it had not (it ended on its own, which is
+    // the defect this test exists to catch). The token only ever goes from not fired to fired, so the reading cannot lie.
     let t0 = Instant::now();
     let token = global().token();
     let launch = hooks.launch(RunnerName::Gog, APP, args);
@@ -299,10 +307,11 @@ async fn at_exit_the_launch_settles_in_the_bound_comet_is_gone_and_the_game_is_n
             biased;
             _ = token.cancelled() => ("shutdown", String::from("no answer: the token fired first")),
             answer = launch => {
+                let how = if token.is_cancelled() { "shutdown" } else { "answered" };
                 let answer = answer
                     .map(|reply| format!("launched={} rotated={}", reply.launched, reply.rotated))
                     .map_err(|e| format!("hook failed: {}", e.0));
-                ("answered", format!("{answer:?}"))
+                (how, format!("{answer:?}"))
             }
         };
         let probes = format!(
