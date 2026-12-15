@@ -1,0 +1,12 @@
+[
+  {
+    "pipe": "stderr",
+    "delayMs": 116,
+    "text": "ERROR [CLI]:\t No games installed\n"
+  },
+  {
+    "pipe": "stdout",
+    "delayMs": 0,
+    "text": "[]\n"
+  }
+]

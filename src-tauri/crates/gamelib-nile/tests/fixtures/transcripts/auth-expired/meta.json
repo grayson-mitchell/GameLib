@@ -1,0 +1,61 @@
+{
+  "nileVersion": "1.2.0",
+  "exitCode": 1,
+  "argv": [
+    "list-updates",
+    "--json"
+  ],
+  "os": "darwin",
+  "label": "real",
+  "owedLive": false,
+  "capturedOn": "macos-arm64",
+  "capturedDate": "2026-12-15",
+  "env": {
+    "LANG": "C",
+    "NILE_CONFIG_PATH": "<SCRATCH>/nile_config"
+  },
+  "redaction": {
+    "version": 1,
+    "replaced": {
+      "accountId": 0,
+      "accountHash": 0,
+      "username": 0,
+      "email": 0,
+      "token": 0,
+      "clientId": 0,
+      "codeVerifier": 0,
+      "serial": 0,
+      "home": 0,
+      "scratch": 0,
+      "repo": 0
+    }
+  },
+  "parserMatchCounts": {
+    "stdout.percent": 0,
+    "stdout.eta": 0,
+    "stdout.bytes": 0,
+    "stdout.downSpeed": 0,
+    "stdout.diskSpeed": 0,
+    "stdout.importError": 0,
+    "stdout.refreshResponse": 0,
+    "stdout.refreshFailure": 0,
+    "stdout.noGamesInstalled": 0,
+    "stdout.librarySyncSuccess": 0,
+    "stdout.traceback": 0,
+    "stderr.percent": 0,
+    "stderr.eta": 0,
+    "stderr.bytes": 0,
+    "stderr.downSpeed": 0,
+    "stderr.diskSpeed": 0,
+    "stderr.importError": 0,
+    "stderr.refreshResponse": 0,
+    "stderr.refreshFailure": 0,
+    "stderr.noGamesInstalled": 0,
+    "stderr.librarySyncSuccess": 0,
+    "stderr.traceback": 1
+  },
+  "exit": {
+    "code": 1,
+    "signal": null
+  }
+}

@@ -55,9 +55,12 @@ const FIXTURES_ROOT = join(
 /**
  * The files committed so far: 236 files of `golden/` (92.2-04, -05 and -10: auth, classify, hooks, launch and runner)
  * and, from 92.2-03, the transcripts: each real case has `chunks.json` and `meta.json` and two twins (6 files per
- * case), the transcripts MANIFEST.json and leak-hashes.json. A half-scanned tree fails. Later plans raise it.
+ * case), the transcripts MANIFEST.json and leak-hashes.json. 4 real cases are committed while the Amazon login is
+ * unusable (`version`, `auth-login-data`, `list-updates-none-installed`, `auth-expired`); the other four
+ * (`library-sync`, `list-updates`, `install-info`, `library-sync-network-down`) raise it to 236 + 8 * 6 + 2. A
+ * half-scanned tree fails. Later plans raise it.
  */
-const FILES_FLOOR = 236 + 6 + 2
+const FILES_FLOOR = 236 + 4 * 6 + 2
 
 /** The files under `golden/` at 92.2-03's start; the carry-forward from 92.2-04 is that this tree is scanned too. */
 const GOLDEN_FLOOR = 236

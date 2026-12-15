@@ -1,7 +1,10 @@
 {
   "ids": [
+    "auth-expired",
+    "auth-login-data",
+    "list-updates-none-installed",
     "version"
   ],
-  "count": 1,
-  "floor": 1
+  "count": 4,
+  "floor": 4
 }

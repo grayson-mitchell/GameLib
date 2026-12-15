@@ -1,0 +1,12 @@
+[
+  {
+    "pipe": "stderr",
+    "delayMs": 118,
+    "text": "Traceback (most recent call last):\n  File \"cli.py\", line 364, in <module>\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "  File \"cli.py\", line 347, in main\n  File \"cli.py\", line 191, in list_updates\n  File \"nile/api/authorization.py\", line 171, in is_token_expired\n  File \"nile/utils/config.py\", line 152, in get\n  File \"Crypto/Util/Padding.py\", line 98, in unpad\nValueError: Padding is incorrect.\n[PYI-7577:ERROR] Failed to execute script 'cli' due to unhandled exception!\n"
+  }
+]
