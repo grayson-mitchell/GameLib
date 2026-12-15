@@ -568,5 +568,6 @@ members = [
   "crates/gamelib-gog-cli",
   "crates/gamelib-nile",
   "crates/gamelib-nile-cli",
+  "crates/gamelib-signin",
 ]
 resolver = "2"

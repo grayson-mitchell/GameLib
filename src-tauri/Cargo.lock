@@ -2174,6 +2174,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "gamelib-signin"
+version = "0.1.0"
+dependencies = [
+ "gamelib-core",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "gamelib-steamcm"
 version = "0.1.0"
 dependencies = [
