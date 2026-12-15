@@ -47,9 +47,7 @@ import {
 import { steamlibInstallClear } from '../mirror/libraryShims'
 import { clearAutoUpdateAttempt } from '../autoUpdateAttempts'
 import { getBottleGameSettings } from '../bridge/bottleGameSettings'
-import { launchBridgeRouteInFlight } from '../bridge/bridgeLaunchRoute'
 import { prepareBridgeLaunch } from '../bridge/bridgeLaunchUpdateGate'
-import { bridgeDirectLaunchVerdict } from '../bridge/directLaunchBridge'
 import { stopBridgeSession } from '../bridge/bridgeStopProbe'
 import {
   installBottleOrBridge,
@@ -153,10 +151,7 @@ export class SteamRouterGame implements Game, SteamGameHandle {
     await removeShortcutsUtil(this.deps, this)
   }
 
-  /**
-   * One press of Play, in Rust (`steamlaunch_play`, D-04): the launch's own boolean, or the flight Rust adopted for the
-   * TS bridge branch, which runs the handed route and ends that flight (`launchBridgeRouteInFlight`, D-16).
-   */
+  /** One press of Play, in Rust (`steamlaunch_play`, D-04): the launch's own boolean (the bridge head is Rust's too). */
   async launch(
     _logWriter: LogWriter,
     _launchArguments?: LaunchOption,
@@ -164,32 +159,18 @@ export class SteamRouterGame implements Game, SteamGameHandle {
     _skipVersionCheck?: boolean
   ): Promise<boolean> {
     if ((await prepareBridgeLaunch(this)) === 'stop') return false
-    const answer = await steamlaunchPlay(this.deps, this.appId)
-    return typeof answer === 'boolean'
-      ? answer
-      : launchBridgeRouteInFlight(this, answer)
+    return steamlaunchPlay(this.deps, this.appId)
   }
 
-  /** Whether this game may launch without Steam: Rust's verdict, or the TS bridge arm over the input Rust handed it. */
+  /** Whether this game may launch without Steam: Rust's verdict. */
   async getDirectLaunchVerdict() {
     const answer = await steamlaunchDirectLaunchVerdict(this.deps, this.appId)
-    return answer.kind === 'answered'
-      ? answer.verdict
-      : bridgeDirectLaunchVerdict(this, answer.input)
+    return answer.verdict
   }
 
-  /**
-   * The refused-restart notice's one-shot "Launch without Steam" (Phase 81 D-05), in Rust: the launch's boolean, or the
-   * flight Rust adopted for the bridge arm (`launchBridgeRouteInFlight`, which ends it).
-   */
+  /** The refused-restart notice's one-shot "Launch without Steam" (Phase 81 D-05), in Rust: the launch's boolean. */
   async launchWithoutSteam(): Promise<boolean> {
-    const answer = await steamlaunchLaunchWithoutSteamOnce(
-      this.deps,
-      this.appId
-    )
-    return typeof answer === 'boolean'
-      ? answer
-      : launchBridgeRouteInFlight(this, answer)
+    return steamlaunchLaunchWithoutSteamOnce(this.deps, this.appId)
   }
 
   moveInstall(newInstallPath: string): Promise<InstallResult> {

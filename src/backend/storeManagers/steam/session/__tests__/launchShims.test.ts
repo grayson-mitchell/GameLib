@@ -40,14 +40,7 @@ const CASES: ReadonlyArray<{
     call: (rust) => shims.steamlaunchPlay(rust, '400', FLIGHT),
     channel: 'steamlaunch_play',
     args: [{ appId: '400', flightId: FLIGHT }],
-    reply: {
-      route: {
-        kind: 'bridge',
-        bottle: 'GameLibSteamBridge-400',
-        retryAfterFailure: false
-      },
-      flightId: FLIGHT
-    }
+    reply: false
   },
   {
     name: 'steamlaunchLaunchWithoutSteamOnce',

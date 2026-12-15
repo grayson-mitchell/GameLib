@@ -33,7 +33,6 @@ jest.mock('backend/enginewine/twin', () => ({
     n && /^[A-Za-z0-9_-]+$/.test(n) ? n : null,
   getBottleDir: jest.fn()
 }))
-jest.mock('../../importScan', () => ({ scanSteamApiImports: jest.fn() }))
 jest.mock('../../../bottle', () => ({
   DEFAULT_BRIDGE_BOTTLE_NAME: 'GameLibSteamBridge'
 }))

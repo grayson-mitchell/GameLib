@@ -182,9 +182,6 @@ jest.mock('../bridgeBottle', () => ({
 jest.mock('../bridge/allowlist', () => ({
   bridgeAllowlist: { has: jest.fn(), knownBadReason: jest.fn() }
 }))
-jest.mock('../bridge/launchTarget', () => ({
-  resolveBridgeLaunchWorkingDir: jest.fn()
-}))
 jest.mock('../session/bridgeShims', () => ({
   steambridgeResolveLaunchExe: jest.fn(),
   steambridgePlaceShim: jest.fn()

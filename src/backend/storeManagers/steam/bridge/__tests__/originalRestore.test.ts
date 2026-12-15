@@ -33,8 +33,6 @@ jest.mock('backend/logger', () => ({
   LogPrefix: { Steam: 'Steam' }
 }))
 
-jest.mock('../importScan', () => ({ scanSteamApiImports: jest.fn() }))
-
 jest.mock('backend/enginewine/twin', () => ({
   ...jest.requireActual<typeof import('backend/enginewine/twin')>(
     'backend/enginewine/twin'
