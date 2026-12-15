@@ -3,13 +3,9 @@
  * D-03 a known fix can turn it off and the user wins both ways, D-10 the
  * abnormal-exit predicate. No global switch.
  */
-import { readStoredTitleConfig } from '../../titleSettings'
+import { parseOverlayOverride } from '../bottleGameSettings'
 
-export type OverlayOverride = 'automatic' | 'on' | 'off'
-
-export function parseOverlayOverride(value: unknown): OverlayOverride {
-  return value === 'on' || value === 'off' ? value : 'automatic'
-}
+export { parseOverlayOverride }
 
 export function resolveOverlayEnabled(a: {
   platform: NodeJS.Platform
@@ -25,17 +21,6 @@ export function resolveOverlayEnabled(a: {
   if (user === 'off') return { enabled: false, source: 'user' }
   if (a.knownFixOff) return { enabled: false, source: 'known-fix' }
   return { enabled: true, source: 'default' }
-}
-
-/**
- * The title's stored overlay override (file-read rationale: titleSettings.ts).
- * Unvalidated: pass through parseOverlayOverride.
- */
-export function readStoredOverlayOverride(
-  appId: string,
-  deps: Parameters<typeof readStoredTitleConfig>[1]
-): unknown {
-  return readStoredTitleConfig(appId, deps)?.steamOverlayOverride
 }
 
 const OVERLAY_ABNORMAL_EXIT_WINDOW_MS = 30_000
