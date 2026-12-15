@@ -17,6 +17,12 @@ gamelib-core = { path = "../gamelib-core" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt", "macros", "time", "sync"] }
+# `join_all` for the five parallel probes; already in the lockfile (gamelib-engine, -steamcm), no new package.
+futures-util = "0.3"
+
+[dev-dependencies]
+# Paused time (`start_paused`) replays the pass goldens on a virtual clock (D-22).
+tokio = { version = "1", features = ["test-util"] }
 
 [lints.clippy]
 dbg_macro = "deny"

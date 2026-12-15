@@ -2177,6 +2177,7 @@ dependencies = [
 name = "gamelib-signin"
 version = "0.1.0"
 dependencies = [
+ "futures-util",
  "gamelib-core",
  "serde",
  "serde_json",

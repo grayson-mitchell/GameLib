@@ -9,10 +9,14 @@
 
 pub mod epochs;
 pub mod outcomes;
+pub mod pass;
+pub mod source;
 pub mod store;
 pub mod verdict;
 
 pub use epochs::Epochs;
 pub use outcomes::{Outcomes, SIGN_IN_PROBE_OUTCOMES_CHANNEL};
+pub use pass::{bounded_probe, run_pass, Pass, PassDeps, SIGN_IN_PROBE_BOUND_MS};
+pub use source::{ProbeAnswer, SourceError, VerdictSource};
 pub use store::{FlagStore, SignInProbeOutcome, SignInStore, VerdictStore};
 pub use verdict::{apply_verdict, flag_key, SignInVerdict};
