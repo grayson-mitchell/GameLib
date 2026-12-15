@@ -818,7 +818,10 @@ mod tests {
             vec![serde_json::json!({ "online": true })],
             vec![serde_json::json!({ "status": "maybe" })],
             vec![serde_json::json!({ "status": "online", "extra": 1 })],
-            vec![serde_json::json!({ "status": "online" }), serde_json::json!(1)],
+            vec![
+                serde_json::json!({ "status": "online" }),
+                serde_json::json!(1),
+            ],
         ] {
             assert_eq!(
                 rpc_engine_set_online(&bad),
