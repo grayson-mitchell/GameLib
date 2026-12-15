@@ -1,0 +1,52 @@
+{
+  "family": "hooks",
+  "case": "wine_settings_write--linux--global-only",
+  "platform": "linux",
+  "entry": "launchManagerCall wine_settings_write",
+  "input": {
+    "op": "wine_settings_write",
+    "payload": {
+      "appName": "amzn1.adg.product.oracle0001",
+      "global": {
+        "bin": "/opt/oracle-wine/wine/bin/wine",
+        "name": "Wine 9",
+        "type": "wine"
+      }
+    },
+    "game": {},
+    "gameSettings": {},
+    "settings": {},
+    "launcher": {}
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": true
+  },
+  "rust": [],
+  "threw": null,
+  "replyNote": "no nile call: the op answers from the library and the settings (nothing scripted)",
+  "launcherCalls": [],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "statusUpdates": [],
+  "dialogs": [],
+  "bus": [],
+  "logs": [],
+  "writerLines": [],
+  "settingWrites": [
+    {
+      "scope": "global",
+      "key": "wineVersion",
+      "value": {
+        "bin": "/opt/oracle-wine/wine/bin/wine",
+        "name": "Wine 9",
+        "type": "wine"
+      }
+    }
+  ],
+  "timeline": [
+    "setting global wineVersion"
+  ]
+}

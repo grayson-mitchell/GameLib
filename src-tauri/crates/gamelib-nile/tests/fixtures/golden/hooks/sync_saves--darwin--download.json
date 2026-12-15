@@ -1,0 +1,39 @@
+{
+  "family": "hooks",
+  "case": "sync_saves--darwin--download",
+  "platform": "darwin",
+  "entry": "launchManagerCall sync_saves",
+  "input": {
+    "op": "sync_saves",
+    "payload": {
+      "runner": "nile",
+      "appName": "amzn1.adg.product.oracle0001",
+      "direction": "--skip-upload",
+      "savesPath": null,
+      "gogSaves": []
+    },
+    "game": {},
+    "gameSettings": {},
+    "settings": {},
+    "launcher": {}
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": true
+  },
+  "rust": [],
+  "threw": null,
+  "replyNote": "no nile call: the op answers from the library and the settings (nothing scripted)",
+  "launcherCalls": [],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "statusUpdates": [],
+  "dialogs": [],
+  "bus": [],
+  "logs": [],
+  "writerLines": [],
+  "settingWrites": [],
+  "timeline": []
+}

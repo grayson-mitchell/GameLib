@@ -1,0 +1,37 @@
+{
+  "family": "hooks",
+  "case": "refusal--extra-key",
+  "platform": "darwin",
+  "entry": "launchManagerCall set_presence",
+  "input": {
+    "op": "set_presence",
+    "payload": {
+      "runner": "nile",
+      "appName": "amzn1.adg.product.oracle0001",
+      "extra": true
+    },
+    "game": {},
+    "gameSettings": {},
+    "settings": {},
+    "launcher": {}
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": null
+  },
+  "rust": [],
+  "threw": "Error: launchManagerCall: bad arguments for set_presence",
+  "replyNote": "no nile call: the frame is refused at the boundary",
+  "launcherCalls": [],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "statusUpdates": [],
+  "dialogs": [],
+  "bus": [],
+  "logs": [],
+  "writerLines": [],
+  "settingWrites": [],
+  "timeline": []
+}

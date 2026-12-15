@@ -1,0 +1,41 @@
+{
+  "family": "hooks",
+  "case": "persist_bottle_wine_version--darwin--no-hook",
+  "platform": "darwin",
+  "entry": "launchManagerCall persist_bottle_wine_version",
+  "input": {
+    "op": "persist_bottle_wine_version",
+    "payload": {
+      "runner": "nile",
+      "appName": "amzn1.adg.product.oracle0001",
+      "wine": {
+        "bin": "/opt/oracle-wine/wine/bin/wine",
+        "name": "Wine 9",
+        "type": "wine"
+      }
+    },
+    "game": {},
+    "gameSettings": {},
+    "settings": {},
+    "launcher": {}
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": false
+  },
+  "rust": [],
+  "threw": null,
+  "replyNote": "no nile call: the op answers from the library and the settings (nothing scripted)",
+  "launcherCalls": [],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "statusUpdates": [],
+  "dialogs": [],
+  "bus": [],
+  "logs": [],
+  "writerLines": [],
+  "settingWrites": [],
+  "timeline": []
+}
