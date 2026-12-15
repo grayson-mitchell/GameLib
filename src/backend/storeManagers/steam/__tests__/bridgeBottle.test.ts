@@ -15,12 +15,7 @@ import {
   readFileSync,
   rmSync
 } from 'graceful-fs'
-// Real (unmocked) fs — used ONLY to grep bottle.ts's own source text for the
-// R6 "no Windows Steam installer reference in provisionBridgeBottle" guard
-// below. Distinct local name so it never collides with the mocked
-// `graceful-fs` `readFileSync` import above (manifest.test.ts precedent).
-import { readFileSync as readRealFile } from 'node:fs'
-import { dirname as dirnameOf, join as joinPath } from 'node:path'
+import { join as joinPath } from 'node:path'
 import { createContainedHomeAppPaths } from 'backend/testUtils/testAppPaths'
 import { downloadFile } from 'backend/utils'
 import { createTestStores } from 'backend/testUtils/testServices'
@@ -32,7 +27,6 @@ import {
   listReadyBridgeBottleNames,
   findBridgeInstallBottle
 } from '../bridgeBottle'
-import { getBottleDir } from 'backend/enginewine/twin'
 import { createTestSteamLaunchRuntime } from 'backend/testUtils/testSteamLaunchRuntime'
 import { DEFAULT_STEAM_BOTTLE_NAME } from '../constants'
 import type { WineInstallation, GameSettings } from 'common/types'

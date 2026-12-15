@@ -260,15 +260,6 @@ export function parsePlayHereReply(raw: unknown): boolean {
   return isObj(raw) && raw.ok === true
 }
 
-/**
- * Narrows `steambridge_bottle_stop` in `kill`, `end` and `end-with` mode (96.1-08): `true` only for exactly `{ killed: true }`.
- * Everything else, a rejection included, is `false`: the three TS kills resolved `false` for "nothing ended", so an
- * unreadable answer is never read as a kill that ran.
- */
-export function parseBottleKilledReply(raw: unknown): boolean {
-  return isObj(raw) && raw.killed === true
-}
-
 /** What an unreadable provision reply, a rejection included, reads as: a fixed text, never a path. */
 const BOTTLE_PROVISION_BAD_REPLY = 'Bottle provisioning answered unexpectedly'
 

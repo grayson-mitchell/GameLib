@@ -18,7 +18,6 @@ import {
   parseInstallReply,
   parseLibraryTargets,
   parseMoveAppOutcome,
-  parseSelectFilesReply,
   parseUpdatePromptAnswer,
   parseUpdatePromptPlan,
   parseUpdateStates
@@ -87,7 +86,6 @@ describe('the narrower tests', () => {
       'parseInstallReply',
       'parseLibraryTargets',
       'parseMoveAppOutcome',
-      'parseSelectFilesReply',
       'parseUpdatePromptAnswer',
       'parseUpdatePromptPlan',
       'parseUpdateStates'
@@ -422,32 +420,6 @@ describe('parseLibraryTargets', () => {
           { path: '/a', steamappsDir: '/a/steamapps', isPrimary: true },
           { path: '/b', steamappsDir: '/b/steamapps' }
         ]
-      ]
-    ))
-})
-
-describe('parseSelectFilesReply', () => {
-  it('reads recorded select-files replies', () => {
-    for (const kase of [
-      'select-files-ok',
-      'select-files-path-outside-refused'
-    ]) {
-      const reply = golden('bridge_job', kase, 'downloadSelectedDepotFilesRust')
-      expect({ kase, parsed: parseSelectFilesReply(reply) }).toEqual({
-        kase,
-        parsed: reply
-      })
-    }
-  })
-
-  it('fails closed to an error with no files, one bad file included', () =>
-    expectFailsClosed(
-      parseSelectFilesReply,
-      { status: 'error', files: [], error: GENERIC },
-      [
-        { status: 'done' },
-        { status: 'done', files: [{ filename: 'a', size: '1', sha1: 'x' }] },
-        { status: 'later', files: [] }
       ]
     ))
 })

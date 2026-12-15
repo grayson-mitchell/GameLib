@@ -150,23 +150,6 @@ const CASES: ReadonlyArray<{
     channel: 'steambridge_play_here',
     args: [{ appId: '206060' }]
   },
-  // 96.1-08: the bottle stop family and the exit settle.
-  {
-    name: 'steambridgeBottleStop',
-    call: (rust) =>
-      shims.steambridgeBottleStop(rust, {
-        appId: '206060',
-        mode: 'stop'
-      }),
-    channel: 'steambridge_bottle_stop',
-    args: [
-      {
-        appId: '206060',
-        mode: 'stop'
-      }
-    ]
-  },
-
   // 96.1-09: the creation family.
   {
     name: 'steambridgeBottleProvision',
@@ -272,7 +255,6 @@ describe('the bridge reply narrowers (95-01)', () => {
     // TS bridge head that was their only caller.
     expect(Object.keys(replies).sort()).toEqual([
       'parseBottleDiscardReply',
-      'parseBottleKilledReply',
       'parseBottleProvisionReply',
       'parseBridgeBottleSettingsReply',
       'parseBridgeInstallReply',
@@ -738,22 +720,6 @@ describe('parsePlayHereReply (96-17)', () => {
     ['a rejection', new Error('steambridge:not-ready')]
   ])('answers false on %s', (_label, raw) => {
     expect(replies.parsePlayHereReply(raw)).toBe(false)
-  })
-})
-
-describe('the bottle kill and settle narrowers (96.1-08)', () => {
-  it('parseBottleKilledReply is true only for exactly { killed: true }', () => {
-    expect(replies.parseBottleKilledReply({ killed: true })).toBe(true)
-    for (const raw of [
-      { killed: false },
-      { killed: 1 },
-      {},
-      null,
-      [{ killed: true }],
-      new Error('steambridge:not-ready')
-    ]) {
-      expect(replies.parseBottleKilledReply(raw)).toBe(false)
-    }
   })
 })
 

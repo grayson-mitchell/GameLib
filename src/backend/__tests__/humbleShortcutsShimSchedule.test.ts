@@ -70,7 +70,8 @@ import { tmpdir } from 'os'
 import { dirname, join } from 'path'
 import * as ts from 'typescript'
 
-const BACKEND_FILES_FLOOR = 400
+// 97.3-14: 400 -> 390; the DRM / overlay / bridge-runtime closure left the walk reading 393 files (anti-vacuity only).
+const BACKEND_FILES_FLOOR = 390
 const HUMBLESHORTCUTS_DIR = 'src/backend/humbleshortcuts'
 const RESOLVERS_FILE = 'src/backend/sidecar/shortcutsResolvers.ts'
 const CHANNEL_PREFIXES = ['RUST_HUMBLE_', 'RUST_SHORTCUTS_'] as const

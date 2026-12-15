@@ -400,9 +400,9 @@ const ENGINE_MARKER_FILE = '.gamelib-engine.json'
 const DXVK_VERSION_FILE = 'current_dxvk-macOS'
 const PIN_MARKER_FILE = '.gamelib-pin.json'
 
-export type MarkerKind = 'crossover' | 'pinned' | 'wine-manager'
-export type MarkerDxvk = { dir: string; version: string } | 'failed'
-export type EngineMarker = {
+type MarkerKind = 'crossover' | 'pinned' | 'wine-manager'
+type MarkerDxvk = { dir: string; version: string } | 'failed'
+type EngineMarker = {
   kind: MarkerKind
   id: string
   wineserverBin: string
@@ -605,7 +605,7 @@ export function restoreNeedsAbsentPin(
 }
 
 /** Where a pin's Wine and DXVK live under the pinned-engine root (`<toolsPath>/steam-engines`). */
-export type PinnedEnginePaths = {
+type PinnedEnginePaths = {
   wineDir: string
   wineBin: string
   wineserverBin: string

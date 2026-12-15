@@ -76,7 +76,8 @@ const RENDERER_CHANNELS_FLOOR = 231
  * direct-launch arm, their exclusive closure, the anonymous PICS client, the head and DRM-launch recorder rigs and the TS
  * overlay; the walk read 461 before and 432 after, 9 over the floor each time). It is not lowered to turn a run green.
  */
-const BACKEND_FILES_FLOOR = 423
+// 423 -> 393 at Phase 97.3 plan 97.3-14: exactly the 30 non-test backend files the plan deleted; measured 393.
+const BACKEND_FILES_FLOOR = 393
 
 /**
  * RENDERER_CHANNELS names that no static registration matches, each with the route that serves it.

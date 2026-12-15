@@ -150,8 +150,10 @@ const BRIDGE_AND_BOTTLE_MODULES = [
 /**
  * Non-test files under `bridge/`, measured 67 at 90.2-21; the floor sat under that. 97.3-09 lowered it 50 -> 36 by exactly the 14
  * files it deleted from `bridge/` (the walk read 56 before and 42 after); it is not lowered to turn a run green.
+ * 97.3-14 lowered it 36 -> 10: the plan deleted exactly 28 non-test files from `bridge/` (the TS DRM mode, overlay and bridge
+ * runtime and what only they imported); the walk reads 10 after (38 before).
  */
-const BRIDGE_FILES_FLOOR = 36
+const BRIDGE_FILES_FLOOR = 10
 
 /**
  * The steamlaunch shims (90.2-23, D-23): one per op, each a row with its channel and why. A shim no file calls yet

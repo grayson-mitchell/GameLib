@@ -80,7 +80,8 @@ import { tmpdir } from 'os'
 import { dirname, join } from 'path'
 import * as ts from 'typescript'
 
-const BACKEND_FILES_FLOOR = 400
+// 97.3-14: 400 -> 390; the DRM / overlay / bridge-runtime closure left the walk reading 393 files (anti-vacuity only).
+const BACKEND_FILES_FLOOR = 390
 const MIRROR_DIR = 'src/backend/storeManagers/steam/mirror'
 /** Directories whose exported values and typed Rust calls are discovered as schedule rows. */
 const SHIM_DIRS = [MIRROR_DIR] as const

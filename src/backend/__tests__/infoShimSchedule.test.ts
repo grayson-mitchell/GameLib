@@ -37,7 +37,8 @@ import { mkdtempSync, readFileSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
-const BACKEND_FILES_FLOOR = 400
+// 97.3-14: 400 -> 390; the DRM / overlay / bridge-runtime closure left the walk reading 393 files (anti-vacuity only).
+const BACKEND_FILES_FLOOR = 390
 const INFO_DIR = 'src/backend/info'
 
 /** The integer phases a row may be deleted by (87..99). */

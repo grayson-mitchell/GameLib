@@ -27,12 +27,10 @@ import { crossoverHintWineBins } from './engine/crossoverBinDir'
 import {
   steambridgeBottleDiscard,
   steambridgeBottleProvision,
-  steambridgeBottleProvisionCancel,
-  steambridgeBottleStop
+  steambridgeBottleProvisionCancel
 } from './session/bridgeShims'
 import {
   parseBottleDiscardReply,
-  parseBottleKilledReply,
   parseBottleProvisionReply
 } from './session/bridgeReplies'
 
@@ -235,91 +233,6 @@ function mapRemoveBridgeReply(
     default:
       return unexpected(typeof outcome === 'string' ? 'outcome' : 'shape')
   }
-}
-
-/**
- * The stop family's four callers keep their names and signatures and send one `steambridge_bottle_stop` each (96.1-08, D-03);
- * the guard chain (numeric appId, sanitize round-trip, the protected bottles, Bottles-root containment), the wineserver
- * choice (DRM runner, registered engine, the caller's hint, stock CrossOver), the kill and the survivor reap are Rust's
- * (`bottle::stop`), which also computes the facts it decides on from its own state (97.3-11). The adapters send the mode and map the reply. They
- * never spawn, guard or read the engine registry for the kill themselves, and they never throw.
- */
-
-/** What the three kill modes add to the request: everything but the app. */
-type KillRequest = Omit<Parameters<typeof steambridgeBottleStop>[1], 'appId'>
-
-/**
- * One kill-mode request: the send and the `{ killed }` narrowing. A rejection or an unreadable answer is `false`
- * ("nothing ended") with one warn line holding the caller and the rejection's category word, never a path.
- */
-async function sendBottleKill(
-  deps: BottleLifecycleDeps,
-  caller: string,
-  appId: string,
-  request: KillRequest
-): Promise<boolean> {
-  try {
-    return parseBottleKilledReply(
-      await steambridgeBottleStop(deps, {
-        ...request,
-        appId
-      })
-    )
-  } catch (error) {
-    logWarning(
-      `${caller}: the kill call rejected for appId "${appId}" (${rejectionWord(error)})`,
-      LogPrefix.Steam
-    )
-    return false
-  }
-}
-
-/**
- * Phase 60 D-04: like endPerGameBridgeBottleSession, but stops with an explicit
- * wineserver bin dir (undefined = stock CrossOver). Used when the registered
- * runner changes after drmLaunchSetup has already cleared the entry, so the stop
- * must use the PREVIOUS runner's own wineserver (RESEARCH Pitfall 2): a clone
- * never joins a stock wineserver or the reverse. Same guards (Rust's); never throws.
- * Its last callers are `bridge/overlay/launchOverlay.ts` and `bridge/drm/drmLaunchSetup.ts` (97).
- */
-export async function endPerGameBridgeBottleSessionWith(
-  deps: BottleLifecycleDeps,
-  appId: string,
-  bottleName: string | undefined,
-  runnerBinDir: string | undefined,
-  timeoutMs: number
-): Promise<boolean> {
-  return sendBottleKill(deps, 'endPerGameBridgeBottleSessionWith', appId, {
-    mode: 'end-with',
-    ...(bottleName !== undefined ? { bottleName } : {}),
-    ...(runnerBinDir !== undefined ? { runnerBinDir } : {}),
-    timeoutMs
-  })
-}
-
-/**
- * Quick 261027-nd3: ends the wineserver session of this appId's OWN per-game
- * bridge bottle so a Wine driver change takes effect (and so the game starts a
- * fresh session). Per-game-only for the same reason as the per-game stop (Rust's, 96.2):
- * a shared-bottle game is never killed. Bounded by `timeoutMs`. Never throws;
- * resolves true only when a `wineserver -k` ran to completion. `engineHint` is
- * the CrossOver wineserver the caller knows (59-31 H2); Rust ignores an unusable
- * one. Its last callers are `bridge/drm/bottleProcesses.ts` and
- * `bridge/drm/drmLaunchSetup.ts` (97).
- */
-export async function endPerGameBridgeBottleSession(
-  deps: BottleLifecycleDeps,
-  appId: string,
-  bottleName: string | undefined,
-  timeoutMs: number,
-  engineHint?: { wineserverBin: string }
-): Promise<boolean> {
-  return sendBottleKill(deps, 'endPerGameBridgeBottleSession', appId, {
-    mode: 'end',
-    ...(bottleName !== undefined ? { bottleName } : {}),
-    timeoutMs,
-    ...(engineHint ? { engineHint: engineHint.wineserverBin } : {})
-  })
 }
 
 /**

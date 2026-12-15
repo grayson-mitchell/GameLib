@@ -87,7 +87,9 @@ function violations(
 // launch head, its direct-launch arm, their exclusive closure and the anonymous PICS client); measured, the census walk reads 351.
 // 351 -> 344 at Phase 97.3 plan 97.3-13 (2026-12-15): the plan deleted exactly 7 non-test backend files this walk reads
 // (bridgeSessionReactions.ts and its closure); measured, the census walk reads 344.
-const BACKEND_FILES_FLOOR = 344
+// 344 -> 314 at Phase 97.3 plan 97.3-14 (2026-12-15): the plan deleted exactly 30 non-test backend files this walk reads;
+// measured, the census walk reads 314.
+const BACKEND_FILES_FLOOR = 314
 
 describe('module-state census is zero outside the sanctioned list (D-66.4-02)', () => {
   const current = ceilings.census()
@@ -98,7 +100,7 @@ describe('module-state census is zero outside the sanctioned list (D-66.4-02)', 
       current.backendFiles,
       BACKEND_FILES_FLOOR
     )
-    expect(current.backendFiles).toBeGreaterThanOrEqual(344)
+    expect(current.backendFiles).toBeGreaterThanOrEqual(314)
   })
 
   describe('cannot pass vacuously (D-05)', () => {

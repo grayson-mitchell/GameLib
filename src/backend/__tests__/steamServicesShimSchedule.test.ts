@@ -80,7 +80,8 @@ import {
 import { tmpdir } from 'os'
 import { join } from 'path'
 
-const BACKEND_FILES_FLOOR = 400
+// 97.3-14: 400 -> 390; the DRM / overlay / bridge-runtime closure left the walk reading 393 files (anti-vacuity only).
+const BACKEND_FILES_FLOOR = 390
 const STEAM_DIR = 'src/backend/storeManagers/steam'
 const SESSION_DIR = `${STEAM_DIR}/session`
 /** Directories whose exported values and typed Rust calls are discovered as schedule rows. */
@@ -171,7 +172,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
       // updateBridge.ts).
       `${STEAM_DIR}/bridgeMaintenanceDriver.ts`,
       `${STEAM_DIR}/installFlight.ts`,
-      `${STEAM_DIR}/bridge/originalRestore.ts`,
       // 90.1-25: moveNative.ts's abort listener ends a MoveApp helper wait (90.2, before 97).
       `${STEAM_DIR}/moveNative.ts`
     ],
@@ -296,15 +296,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
   // 2026-12-10 (95.3-18): the five shim rows for the bridge depot download, verify, update estimate, update context and
   // installed-depot read are deleted with their shims, and the four narrower rows with theirs (95.3-16 and 95.3-17 removed
   // the last callers; the channels retire in 95.3-20).
-  {
-    shape: 'shim',
-    name: 'steaminstallSelectFiles',
-    file: `${SESSION_DIR}/installShims.ts`,
-    channel: 'RUST_STEAMINSTALL_SELECT_FILES',
-    why: "the original-file restore's selected-file download (S12); bridge/originalRestore.ts is the one caller, imported only by the DRM files (97, 90.1-03 difference 2)",
-    usedBy: [`${STEAM_DIR}/bridge/originalRestore.ts`],
-    deletedBy: 97
-  },
   // 90.1-21 Task 2: the reply narrowers. Each deletedBy is its shims' latest; `wiredIn` names the plan that wires the
   // first caller, which then drops `wiredIn` for `usedBy`.
 
@@ -391,14 +382,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
     deletedBy: 101
   },
 
-  {
-    shape: 'survivor',
-    name: 'parseSelectFilesReply',
-    file: `${SESSION_DIR}/installReplies.ts`,
-    why: 'narrows steaminstall_select_files, failing to an error with no files; bridge/originalRestore.ts (97) reads it',
-    usedBy: [`${STEAM_DIR}/bridge/originalRestore.ts`],
-    deletedBy: 97
-  },
   // 90.1-22 (user ruling 1, D-08): the TS that survives the install cut, in two scheduled files outside the session
   // directory, and the engine helper relocated out of the deleted gameInstall.ts.
 
@@ -1052,41 +1035,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
   },
   // 96.1-08: the stop family's one shim (D-03). The TS shapes ride one channel; each survivor adapter below carries its
   // own last caller's phase, and the shim takes the latest of them, 97.
-  {
-    shape: 'shim',
-    name: 'steambridgeBottleStop',
-    file: `${SESSION_DIR}/bridgeShims.ts`,
-    channel: 'RUST_STEAMBRIDGE_BOTTLE_STOP',
-    why: "the stop family of one app's own per-game bridge bottle in Rust (the guard, the wineserver choice, the kill and the reap); the kill adapters in bridgeBottleLifecycle.ts call it for bridge/drm/bottleProcesses.ts, bridge/drm/drmLaunchSetup.ts and bridge/overlay/launchOverlay.ts (the end-of-session kills), which 97 ports",
-    deletedBy: 97
-  },
-  {
-    shape: 'survivor',
-    name: 'parseBottleKilledReply',
-    file: `${SESSION_DIR}/bridgeReplies.ts`,
-    why: 'narrows steambridge_bottle_stop in end and end-with mode to true only for exactly { killed: true }; the two kill adapters read it until 97',
-    usedBy: [`${STEAM_DIR}/bridgeBottleLifecycle.ts`],
-    deletedBy: 97
-  },
-  {
-    shape: 'survivor',
-    name: 'endPerGameBridgeBottleSession',
-    file: `${STEAM_DIR}/bridgeBottleLifecycle.ts`,
-    why: "ends a bridged game's per-game bottle session (a Wine driver change, a runner swap), as a thin adapter over steambridge_bottle_stop (mode end); the DRM-mode launch in bridge/drm/bottleProcesses.ts and bridge/drm/drmLaunchSetup.ts call it until 97 ports the DRM-mode launch",
-    usedBy: [
-      `${STEAM_DIR}/bridge/drm/bottleProcesses.ts`,
-      `${STEAM_DIR}/bridge/drm/drmLaunchSetup.ts`
-    ],
-    deletedBy: 97
-  },
-  {
-    shape: 'survivor',
-    name: 'endPerGameBridgeBottleSessionWith',
-    file: `${STEAM_DIR}/bridgeBottleLifecycle.ts`,
-    why: "ends a bridged game's per-game bottle session with an explicit runner's wineserver, as a thin adapter over steambridge_bottle_stop (mode end-with); bridge/overlay/launchOverlay.ts and bridge/drm/drmLaunchSetup.ts call it until 97 ports the DRM-mode launch and the overlay",
-    usedBy: [`${STEAM_DIR}/bridge/drm/drmLaunchSetup.ts`],
-    deletedBy: 97
-  },
   // 96.3-15: the reap helper's survivor row (`reapBottleSurvivors`, `bridgeBottleReap.ts`) is gone with the setup it served
   // (`provisionBottle.ts`); the Rust lifecycle reaps in process (`bottle::reap::reap`).
   // 96.1-09: the creation family's three shims (D-03). The install driver is the one caller of the two adapters and goes in
@@ -1162,68 +1110,37 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'isContainedWithin',
     file: `${STEAM_DIR}/bridge/bridgeScan.ts`,
     why: "the resolve-and-relative bottle containment check (never a string prefix); the DRM stage and restore, the original restore, the contained atomic writer (containedWrite.ts, 95 WR-07) and the move-install path guard call it, and moveNative.ts, the last of them, is Phase 101's",
-    usedBy: [
-      `${STEAM_DIR}/bridge/containedWrite.ts`,
-      `${STEAM_DIR}/bridge/drm/drmRestore.ts`,
-      `${STEAM_DIR}/bridge/drm/stageDrmBottle.ts`,
-      `${STEAM_DIR}/bridge/originalRestore.ts`,
-      `${STEAM_DIR}/bridge/shimOriginals.ts`,
-      `${STEAM_DIR}/moveNative.ts`
-    ],
+    usedBy: [`${STEAM_DIR}/moveNative.ts`],
     deletedBy: 101
   },
   {
     shape: 'survivor',
     name: 'findRuntimeLoadedSteamApiDlls',
     file: `${STEAM_DIR}/bridge/bridgeScan.ts`,
-    why: "the bounded walk of a game's install tree for steam_api(64).dll files, flagging GameLib shims; the DRM stage and restore, the original restore and the direct-launch scan call it until 97",
-    usedBy: [
-      `${STEAM_DIR}/bridge/drm/drmRestore.ts`,
-      `${STEAM_DIR}/bridge/drm/stageDrmTypes.ts`,
-      `${STEAM_DIR}/bridge/originalRestore.ts`
-    ],
+    why: 'the TS walk its oracle and unit tests still drive (the Rust walk replays the goldens); every production caller (the DRM stage and restore, the original restore and the direct-launch scan) is deleted, so nothing but those tests names it until 97.3-16 deletes the export',
+    usedBy: [],
+    // 97.3-14: the TS DRM mode and the original restore, its callers, are deleted.
+    lastCallerDeletedIn: '97.3-14',
     deletedBy: 97
   },
   {
     shape: 'survivor',
     name: 'findUnrealLayout',
     file: `${STEAM_DIR}/bridge/bridgeScan.ts`,
-    why: 'the Unreal Engine stub-plus-Shipping layout probe; the DRM stage, restore and exe scan and the direct-launch scan call it until 97',
-    usedBy: [
-      `${STEAM_DIR}/bridge/drm/drmRestore.ts`,
-      `${STEAM_DIR}/bridge/drm/stageDrmTypes.ts`
-    ],
+    why: 'the TS walk its oracle and unit tests still drive (the Rust walk replays the goldens); every production caller (the DRM stage and restore, the original restore and the direct-launch scan) is deleted, so nothing but those tests names it until 97.3-16 deletes the export',
+    usedBy: [],
+    // 97.3-14: the TS DRM mode and the original restore, its callers, are deleted.
+    lastCallerDeletedIn: '97.3-14',
     deletedBy: 97
   },
   {
     shape: 'survivor',
     name: 'resolveWalkRoot',
     file: `${STEAM_DIR}/bridge/bridgeScan.ts`,
-    why: "the bottle-contained root the steam_api walks start from, falling back to the exe's own folder; the DRM restore and the direct-launch scan call it until 97",
-    usedBy: [`${STEAM_DIR}/bridge/drm/drmRestore.ts`],
-    deletedBy: 97
-  },
-  {
-    shape: 'survivor',
-    name: 'isGameLibShimBytes',
-    file: `${STEAM_DIR}/bridge/shimOriginals.ts`,
-    why: "the two-signal check that a steam_api(64).dll is a GameLib shim and not the game's own dll; the DRM restore, the original restore and the direct-launch scan call it until 97; meta/bridgeCensus.ts keeps its own local copy of the check (a word match, not an import)",
-    usedBy: [
-      'meta/bridgeCensus.ts',
-      `${STEAM_DIR}/bridge/drm/drmRestore.ts`,
-      `${STEAM_DIR}/bridge/originalRestore.ts`
-    ],
-    deletedBy: 97
-  },
-  {
-    shape: 'survivor',
-    name: 'probeOriginalBackup',
-    file: `${STEAM_DIR}/bridge/shimOriginals.ts`,
-    why: 'the read-only probe of a `.gamelib-orig` backup (restorable, no backup, refused); the DRM restore and the original restore decide on it until 97',
-    usedBy: [
-      `${STEAM_DIR}/bridge/drm/drmRestore.ts`,
-      `${STEAM_DIR}/bridge/originalRestore.ts`
-    ],
+    why: 'the TS walk its oracle and unit tests still drive (the Rust walk replays the goldens); every production caller (the DRM stage and restore, the original restore and the direct-launch scan) is deleted, so nothing but those tests names it until 97.3-16 deletes the export',
+    usedBy: [],
+    // 97.3-14: the TS DRM mode and the original restore, its callers, are deleted.
+    lastCallerDeletedIn: '97.3-14',
     deletedBy: 97
   }
 ]
@@ -1610,10 +1527,9 @@ describe('steamServicesShimSchedule', () => {
       // 90.2-14 (ruling 7): the router's repair and moveInstall reach gameMaintenance.ts until Phase 101.
       steaminstallValidate: 101,
       steaminstallHelperRequest: 101,
-      steaminstallLibraryTargets: 101,
+      steaminstallLibraryTargets: 101
       // 2026-12-10 (95.3-18): the download-depots, verify, estimate-update, bridge-update-context and read-acf-installed-depots
       // shims went after 95.3-16 and 95.3-17 removed their callers; the channels retire in 95.3-20.
-      steaminstallSelectFiles: 97
     })
   })
 })

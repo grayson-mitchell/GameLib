@@ -86,7 +86,8 @@ const NATIVE_TYPES = join(ROOT, 'src', 'common', 'types', 'ipc', 'native.ts')
  * direct-launch arm, their exclusive closure, the anonymous PICS client and the recorders and rigs that drove them); the walk
  * read 1301 before and 1272 after, 20 over the floor each time.
  */
-const SCANNED_FILES_FLOOR = 1252
+// 1252 -> 1233 at Phase 97.3 plan 97.3-14: measured after the DRM / overlay / bridge-runtime closure left (the walk read 1233).
+const SCANNED_FILES_FLOOR = 1233
 
 function walk(dir: string, out: string[], ext: RegExp): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

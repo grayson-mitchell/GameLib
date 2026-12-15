@@ -3,7 +3,6 @@ import {
   RUST_STEAMBRIDGE_BOTTLE_DISCARD,
   RUST_STEAMBRIDGE_BOTTLE_PROVISION,
   RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL,
-  RUST_STEAMBRIDGE_BOTTLE_STOP,
   RUST_STEAMBRIDGE_DRM_PREFETCH,
   RUST_STEAMBRIDGE_HELPER_HOSTING,
   RUST_STEAMBRIDGE_INSTALL,
@@ -38,22 +37,6 @@ import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
 /** The one object a channel takes, as its zod tuple types it. */
 type OpArgs<C extends RustInvokeChannel> = RustInvokeArgsOf<C>[0]
-
-/**
- * The stop family of one app's own per-game bridge bottle in Rust (96.1-06; `steambridge_bottle_stop`): the TS shapes
- * (`endPerGameBridgeBottleSession` and `endPerGameBridgeBottleSessionWith`) ride one
- * channel, told apart by `mode`, and answer `{ killed }`; `parseBottleKilledReply` narrows it. The `stop` mode answers
- * `{ status, error? }`; its one TS caller, `stopPerGameBridgeBottle`, left in 96.2-18 when the user's Stop became the
- * session's (`steambridge_session_stop`), so only the crate's own session reads it. Callers until 97 ports them:
- * `bridge/drm/bottleProcesses.ts`, `bridge/drm/drmLaunchSetup.ts` and `bridge/overlay/launchOverlay.ts` (the two
- * end-of-session kills), which is why the shim goes with 97.
- */
-export async function steambridgeBottleStop(
-  rust: RustInvokeDeps,
-  args: OpArgs<typeof RUST_STEAMBRIDGE_BOTTLE_STOP>
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMBRIDGE_BOTTLE_STOP, [args])
-}
 
 /**
  * The creation of one app's own per-game bridge bottle in Rust (96.1-07; `steambridge_bottle_provision`): the CrossOver

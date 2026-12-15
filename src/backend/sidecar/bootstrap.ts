@@ -189,10 +189,7 @@ import {
   type EngineOnlineStatus
 } from '../enginewine/engineOnline'
 import { crossoverBinDirSync } from '../enginewine/twin'
-import {
-  createAbortRegistry,
-  type AbortRegistry
-} from '../utils/aborthandler/aborthandler'
+import { createAbortRegistry } from '../utils/aborthandler/aborthandler'
 import { createRustWindowRaiser } from '../launchrust/raise'
 
 /** The monitor's status as the engine's three words: only `check-online` (not yet probed) is unknown, never offline. */
@@ -366,12 +363,6 @@ function requireShellState(state: BootState): ShellState {
 function requireRpc(state: BootState): SidecarRpc {
   if (!state.rpc) throw new Error('sidecar-rpc step has not run')
   return state.rpc
-}
-
-function requireAborts(state: BootState): AbortRegistry {
-  const { aborts } = state.services
-  if (!aborts) throw new Error('abort-registry step has not run')
-  return aborts
 }
 
 function requireStores(

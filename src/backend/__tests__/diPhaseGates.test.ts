@@ -131,7 +131,10 @@ describe('66.1 end state: removed collaborators', () => {
     // 350 -> 343 by 97.3-13 (2026-12-15), which deleted exactly 7 non-test sources (bridgeSessionReactions.ts and its closure:
     // enginewine/state.ts, bottleLaunchSignals.ts, bridgeDirectLaunchOutcome.ts, bridgeLaunchNotices.ts, overlayAttachWatch.ts,
     // bridgeBottleSettle.ts); measured 350 before and 343 after.
-    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 343)
+    // 343 -> 313 by 97.3-14 (2026-12-15), which deleted exactly 30 non-test sources (the TS DRM mode, overlay and bridge runtime and
+    // the files only they imported: gameDrmLaunch.ts, bridgeRuntime.ts, bridge/drm/* bar drmPaths.ts, bridge/overlay/*, bridgeConfig.ts,
+    // containedWrite.ts, originalRestore.ts, shimOriginals.ts, steamProcesses.ts); measured 343 before and 313 after.
+    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 313)
   })
 
   const FORBIDDEN = [
@@ -395,7 +398,10 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     // 350 -> 343 by 97.3-13 (2026-12-15), which deleted exactly 7 non-test sources (bridgeSessionReactions.ts and its closure:
     // enginewine/state.ts, bottleLaunchSignals.ts, bridgeDirectLaunchOutcome.ts, bridgeLaunchNotices.ts, overlayAttachWatch.ts,
     // bridgeBottleSettle.ts); measured 350 before and 343 after.
-    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 343)
+    // 343 -> 313 by 97.3-14 (2026-12-15), which deleted exactly 30 non-test sources (the TS DRM mode, overlay and bridge runtime and
+    // the files only they imported: gameDrmLaunch.ts, bridgeRuntime.ts, bridge/drm/* bar drmPaths.ts, bridge/overlay/*, bridgeConfig.ts,
+    // containedWrite.ts, originalRestore.ts, shimOriginals.ts, steamProcesses.ts); measured 343 before and 313 after.
+    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 313)
   })
 
   it('importsPlatformShim fires on shim imports and not on comments or siblings', () => {
@@ -690,12 +696,7 @@ describe('66.4 end state: long tail at zero, census is a test, path shim gone', 
     'src/backend/storeManagers/nile/user.ts',
     'src/backend/storeManagers/steam/bridge/allowlist.ts',
     'src/backend/storeManagers/steam/bridge/bridgeRoute.ts',
-    'src/backend/storeManagers/steam/bridge/drm/runnerClone.ts',
-    'src/backend/storeManagers/steam/bridge/drm/runnerEntitlements.ts',
-    'src/backend/storeManagers/steam/bridge/overlay/overlayLaunch.ts',
-    'src/backend/storeManagers/steam/bridge/overlay/overlayRunnerClone.ts',
     'src/backend/storeManagers/steam/bridgeBottle.ts',
-    'src/backend/storeManagers/steam/gameDrmLaunch.ts',
     'src/backend/storeManagers/steam/gameLaunchOverlay.ts',
     'src/backend/storeManagers/steam/library/uninstallPolling.ts',
     'src/backend/storeManagers/steam/platformCapture.ts',
@@ -779,7 +780,9 @@ describe('66.4 end state: long tail at zero, census is a test, path shim gone', 
     // Phase 96.3 Plan 16 deleted storeManagers/steam/bottleProcessMonitor.ts and bottledSteam.ts with the bottled launch
     // and monitor TypeScript (SC4), and took their entries out of the list: 38 -> 36.
     // Phase 92.1 Plan 16 deleted storeManagers/gog/{library,presence,resumeProgress,user}.ts with the GOG TypeScript (D-19): 40 -> 36.
-    assertAtOrAboveFloor('66.4 owned list', OWNED_66_4.length, 32)
+    // Phase 97.3 Plan 14 deleted gameDrmLaunch.ts, bridge/drm/runnerClone.ts, bridge/drm/runnerEntitlements.ts, bridge/overlay/overlayLaunch.ts
+    // and bridge/overlay/overlayRunnerClone.ts (SC4) and took their entries out of the list: 32 -> 27.
+    assertAtOrAboveFloor('66.4 owned list', OWNED_66_4.length, 27)
   })
 
   it.each(OWNED_66_4)('%s is absent from the census', (file) => {

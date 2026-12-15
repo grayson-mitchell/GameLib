@@ -63,7 +63,8 @@ import {
 import { tmpdir } from 'os'
 import { dirname, join } from 'path'
 
-const BACKEND_FILES_FLOOR = 400
+// 97.3-14: 400 -> 390; the DRM / overlay / bridge-runtime closure left the walk reading 393 files (anti-vacuity only).
+const BACKEND_FILES_FLOOR = 390
 const ENGINEWINE_DIR = 'src/backend/enginewine'
 /**
  * Directories whose exported values and typed Rust calls are discovered as schedule rows. 88 adds
@@ -129,7 +130,6 @@ const ENGINE_TWIN_IMPORTERS: readonly string[] = [
   'src/backend/storeManagers/nile/games.ts',
   'src/backend/storeManagers/sideload/games.ts',
   'src/backend/storeManagers/steam/bottle.ts',
-  'src/backend/storeManagers/steam/bridge/drm/stageDrmBottle.ts',
   'src/backend/storeManagers/steam/bridgeBottle.ts',
   'src/backend/storeManagers/steam/bridgeWineTools.ts',
   'src/backend/storeManagers/steam/engine/engineSync.ts',
@@ -186,7 +186,6 @@ const KNOWN_FIX_SHIM_IMPORTERS: readonly string[] = [
 const KNOWN_FIX_TWIN_IMPORTERS: readonly string[] = [
   'meta/buildOverlayArchive.ts',
   'meta/buildSteamClientLayerArchive.ts',
-  'src/backend/storeManagers/steam/bridge/drm/steamclientLayerInstall.ts',
   'src/backend/storeManagers/steam/macArchKnownFix.ts',
   'src/backend/storeManagers/storeManagerCommon/games.ts'
 ]

@@ -38,7 +38,9 @@ export const RUST_FILES_FLOOR = 40
 // head, its direct-launch arm, their exclusive closure and the anonymous PICS client); it read 383 before and 357 after.
 // 354 -> 347 at Phase 97.3 plan 97.3-13 (2026-12-15): the plan deleted exactly 7 production backend files this walk reads
 // (bridgeSessionReactions.ts and its closure); it read 357 before and 350 after.
-export const BACKEND_FILES_FLOOR = 347
+// 347 -> 317 at Phase 97.3 plan 97.3-14 (2026-12-15): the plan deleted exactly 30 production backend files this walk reads (the TS DRM
+// mode, overlay and bridge runtime and what only they imported); it read 350 before and 320 after.
+export const BACKEND_FILES_FLOOR = 317
 
 export interface SliceSpec {
   /** Repo-relative TS files the port deleted. */
