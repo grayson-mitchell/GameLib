@@ -50,7 +50,7 @@ use gamelib_engine::ctx::Platform;
 use gamelib_engine::sinks::EngineUi;
 use gamelib_engine::testing::{RecordingUi, UiEvent};
 use gamelib_launch::ctx::LaunchCtx;
-use gamelib_launch::funnel::flights::{Begin, Enter, FlightGuard, FlightId, JoinId, LaunchFlights};
+use gamelib_launch::funnel::flights::{Enter, FlightGuard, LaunchFlights};
 use gamelib_launch::funnel::shell::testing::RecordingShell;
 use gamelib_launch::funnel::steps::testing::RecordingSteps;
 use gamelib_launch::funnel::testing::Tape;
@@ -1179,171 +1179,24 @@ fn two_keys_never_join() {
     });
 }
 
-// ---- sidecar-led flights (88.3-11, D-04): a leader outside the funnel in the same table ----
+// ---- one table for every leader (88.3-11, D-04) ----
 
-fn sidecar_lead(ctx: &LaunchCtx, runner: &str, app: &str) -> FlightId {
-    match ctx.flights.begin_owned(runner, app) {
-        Begin::Lead(id) => id,
-        Begin::Join(_) => panic!("expected to lead {runner}:{app}"),
+fn lead_guard(ctx: &LaunchCtx, runner: &str, app: &str) -> FlightGuard {
+    match ctx.flights.enter(runner, app) {
+        Enter::Lead(guard) => guard,
+        Enter::Join(_) => panic!("expected to lead {runner}:{app}"),
     }
 }
 
-fn sidecar_join(ctx: &LaunchCtx, runner: &str, app: &str) -> JoinId {
-    match ctx.flights.begin_owned(runner, app) {
-        Begin::Join(id) => id,
-        Begin::Lead(_) => panic!("expected to join {runner}:{app}"),
+fn join_of(
+    ctx: &LaunchCtx,
+    runner: &str,
+    app: &str,
+) -> gamelib_launch::funnel::flights::FlightJoin {
+    match ctx.flights.enter(runner, app) {
+        Enter::Join(join) => join,
+        Enter::Lead(_) => panic!("expected to join {runner}:{app}"),
     }
-}
-
-#[test]
-fn a_sidecar_leader_is_joined_by_a_funnel_play_and_both_get_its_result() {
-    let rig = FunnelRig::new();
-    let hooks = Arc::new(GateHooks::new(facts_json(), None));
-    let ctx = ctx_over(&rig, hooks.clone());
-    runtime().block_on(async {
-        let id = sidecar_lead(&ctx, "legendary", "alpha");
-        assert_eq!(ctx.flights.len(), 1);
-
-        // A funnel Play of the same key joins the flight the sidecar leads: no second launch starts.
-        let play = tokio::spawn({
-            let ctx = ctx.clone();
-            async move {
-                run_launch(
-                    &ctx,
-                    params(RunnerName::Legendary, "alpha"),
-                    &FunnelHost::default(),
-                )
-                .await
-            }
-        });
-        // And a sidecar joiner waits for the same flight.
-        let joined = sidecar_join(&ctx, "legendary", "alpha");
-        let waiter = tokio::spawn({
-            let ctx = ctx.clone();
-            async move { ctx.flights.wait(&joined, &ctx.engine.shutdown).await }
-        });
-        settle_tasks().await;
-        assert_eq!(
-            hooks.launches.load(Ordering::SeqCst),
-            0,
-            "the funnel joined"
-        );
-        assert!(!play.is_finished() && !waiter.is_finished());
-
-        assert!(ctx.flights.end(&id, LaunchStatus::Done.to_value()));
-        assert_eq!(play.await.unwrap(), Ok(LaunchStatus::Done));
-        assert_eq!(
-            waiter.await.unwrap(),
-            Ok(json!({ "status": "done" })),
-            "the sidecar joiner gets the value the leader ended with"
-        );
-        assert!(ctx.flights.is_empty());
-    });
-}
-
-#[test]
-fn a_funnel_leader_is_joined_by_a_sidecar_wait() {
-    let rig = FunnelRig::new();
-    let hooks = Arc::new(GateHooks::new(facts_json(), None));
-    let ctx = ctx_over(&rig, hooks.clone());
-    runtime().block_on(async {
-        let leader = tokio::spawn({
-            let ctx = ctx.clone();
-            async move {
-                run_launch(
-                    &ctx,
-                    params(RunnerName::Legendary, "alpha"),
-                    &FunnelHost::default(),
-                )
-                .await
-            }
-        });
-        settle_tasks().await;
-        assert_eq!(ctx.flights.len(), 1);
-        // A sidecar begin of the funnel's key joins; it does not lead a second launch.
-        let joined = sidecar_join(&ctx, "legendary", "alpha");
-        let waiter = tokio::spawn({
-            let ctx = ctx.clone();
-            async move { ctx.flights.wait(&joined, &ctx.engine.shutdown).await }
-        });
-        settle_tasks().await;
-        hooks.finish(0, true);
-        assert_eq!(leader.await.unwrap(), Ok(LaunchStatus::Done));
-        assert_eq!(waiter.await.unwrap(), Ok(json!({ "status": "done" })));
-        assert!(ctx.flights.is_empty());
-    });
-}
-
-#[test]
-fn a_forged_flight_id_releases_nothing() {
-    let rig = FunnelRig::new();
-    let ctx = ctx_over(&rig, Arc::new(GateHooks::new(facts_json(), None)));
-    runtime().block_on(async {
-        let real = sidecar_lead(&ctx, "steam", "480");
-        // A shape the table would accept that it never minted, a made-up one, and a wrong-shaped one.
-        let forged = FlightId::parse(&"0".repeat(32)).expect("the shape is valid");
-        assert_ne!(forged, real);
-        assert!(!ctx.flights.end(&forged, json!(true)));
-        assert!(FlightId::parse("steam:480").is_none());
-        assert_eq!(ctx.flights.len(), 1, "the real flight is still held");
-        let _ = sidecar_join(&ctx, "steam", "480");
-
-        // Ending it once releases it; the id is then stale and releases nothing, a successor's flight included.
-        assert!(ctx.flights.end(&real, json!(true)));
-        let successor = sidecar_lead(&ctx, "steam", "480");
-        assert!(!ctx.flights.end(&real, json!(false)), "a stale id");
-        assert_eq!(ctx.flights.len(), 1, "the successor is untouched");
-        assert!(ctx.flights.end(&successor, json!(true)));
-    });
-}
-
-#[test]
-fn releasing_sidecar_flights_answers_their_joiners_abandoned() {
-    let rig = FunnelRig::new();
-    let ctx = ctx_over(&rig, Arc::new(GateHooks::new(facts_json(), None)));
-    runtime().block_on(async {
-        let first = sidecar_lead(&ctx, "steam", "480");
-        let second = sidecar_lead(&ctx, "steam", "570");
-        // A flight the funnel's table holds that no sidecar leads is not the sidecar's to release.
-        let funnel_led = match ctx.flights.enter("legendary", "alpha") {
-            Enter::Lead(guard) => guard,
-            Enter::Join(_) => panic!("expected to lead"),
-        };
-        let waiters: Vec<_> = ["480", "570", "480"]
-            .into_iter()
-            .map(|app| {
-                let ctx = ctx.clone();
-                let joined = sidecar_join(&ctx, "steam", app);
-                tokio::spawn(async move { ctx.flights.wait(&joined, &ctx.engine.shutdown).await })
-            })
-            .collect();
-        let other_join = sidecar_join(&ctx, "legendary", "alpha");
-        let other = tokio::spawn({
-            let ctx = ctx.clone();
-            async move { ctx.flights.wait(&other_join, &ctx.engine.shutdown).await }
-        });
-        settle_tasks().await;
-
-        assert_eq!(ctx.flights.release_owned_by_sidecar(), 2);
-        for waiter in waiters {
-            assert_eq!(waiter.await.unwrap(), Err("abandoned"));
-        }
-        assert_eq!(ctx.flights.len(), 1, "only the funnel-led key is left");
-        // A flight id of a released flight settles nothing, and its key is free to lead again.
-        assert!(!ctx.flights.end(&first, json!(true)));
-        assert!(!ctx.flights.end(&second, json!(true)));
-        let _again = sidecar_lead(&ctx, "steam", "480");
-        // Releasing again finds nothing but the one just taken.
-        assert_eq!(ctx.flights.release_owned_by_sidecar(), 1);
-        assert_eq!(ctx.flights.release_owned_by_sidecar(), 0);
-
-        assert!(
-            !other.is_finished(),
-            "the funnel's own flight is still waited on"
-        );
-        funnel_led.settle(json!({ "status": "done" }));
-        assert_eq!(other.await.unwrap(), Ok(json!({ "status": "done" })));
-    });
 }
 
 #[test]
@@ -1352,17 +1205,17 @@ fn steam_and_runner_keys_never_join() {
     let hooks = Arc::new(GateHooks::new(facts_json(), None));
     let ctx = ctx_over(&rig, hooks.clone());
     runtime().block_on(async {
-        // `steam:480` and `legendary:480` are two keys: a sidecar leader of one never absorbs the other.
-        let steam = sidecar_lead(&ctx, "steam", "480");
-        let other = sidecar_lead(&ctx, "legendary", "480");
+        // `steam:480` and `legendary:480` are two keys: a leader of one never absorbs the other.
+        let steam = lead_guard(&ctx, "steam", "480");
+        let other = lead_guard(&ctx, "legendary", "480");
         assert_eq!(ctx.flights.len(), 2);
-        let _ = sidecar_join(&ctx, "steam", "480");
-        assert!(ctx.flights.end(&other, json!(1)));
+        let _ = join_of(&ctx, "steam", "480");
+        other.settle(json!(1));
         assert_eq!(ctx.flights.len(), 1, "ending one key leaves the other");
-        assert!(ctx.flights.end(&steam, json!(2)));
+        steam.settle(json!(2));
 
-        // A sidecar-led `legendary:alpha` is not joined by a funnel Play of `gog:alpha`.
-        let held = sidecar_lead(&ctx, "legendary", "alpha");
+        // A `legendary:alpha` leader outside the funnel is not joined by a funnel Play of `gog:alpha`.
+        let held = lead_guard(&ctx, "legendary", "alpha");
         let play = tokio::spawn({
             let ctx = ctx.clone();
             async move {
@@ -1382,12 +1235,8 @@ fn steam_and_runner_keys_never_join() {
         );
         hooks.finish(0, true);
         assert_eq!(play.await.unwrap(), Ok(LaunchStatus::Done));
-        assert_eq!(
-            ctx.flights.len(),
-            1,
-            "legendary:alpha is still the sidecar's"
-        );
-        assert!(ctx.flights.end(&held, json!(null)));
+        assert_eq!(ctx.flights.len(), 1, "legendary:alpha is still held");
+        held.settle(json!(null));
     });
 }
 
@@ -1489,145 +1338,4 @@ fn the_single_flight_deltas_file_records_the_join_notice() {
     let mut without = reshaped.clone();
     without.remove(at);
     assert_eq!(without, recorded, "exactly one event is inserted");
-}
-
-#[test]
-fn the_flight_ops_drive_the_same_table_with_fixed_replies() {
-    let rig = FunnelRig::new();
-    let ctx = ctx_over(&rig, Arc::new(GateHooks::new(facts_json(), None)));
-    runtime().block_on(async {
-        let key = json!({ "runner": "steam", "appName": "480" });
-        let begin = |ctx: LaunchCtx, key: serde_json::Value| async move {
-            gamelib_launch::dispatch("launch_flight_begin", &[key], &ctx)
-                .await
-                .unwrap()
-        };
-        let led = begin(ctx.clone(), key.clone()).await;
-        let id = led["lead"]
-            .as_str()
-            .expect("a leader gets an id")
-            .to_string();
-        assert_eq!(id.len(), 32);
-        // A join is answered with the id of the join it parked (88.3 WR-13).
-        let joined = begin(ctx.clone(), key.clone()).await;
-        let join_id = joined["join"]
-            .as_str()
-            .expect("a joiner gets a join id")
-            .to_string();
-        assert_eq!(join_id.len(), 32);
-        assert_ne!(join_id, id);
-        let waiter = tokio::spawn({
-            let ctx = ctx.clone();
-            let join_id = join_id.clone();
-            async move {
-                gamelib_launch::dispatch(
-                    "launch_flight_wait",
-                    &[json!({ "joinId": join_id })],
-                    &ctx,
-                )
-                .await
-            }
-        });
-        settle_tasks().await;
-        // `launch_flight_end` is retired (97.3-10): the table's own `end` settles the flight the id leads.
-        let flight = gamelib_launch::funnel::flights::FlightId::parse(&id).expect("a flight id");
-        let ended = json!(ctx.flights.end(&flight, json!(true)));
-        assert_eq!(ended, json!(true));
-        assert_eq!(waiter.await.unwrap().unwrap(), json!(true));
-
-        // The join was taken by that wait: the same id again, and an id nothing minted, answer the fixed word, and an end
-        // of the same flight id answers false.
-        for stale in [join_id.clone(), "0".repeat(32)] {
-            assert_eq!(
-                gamelib_launch::dispatch("launch_flight_wait", &[json!({ "joinId": stale })], &ctx)
-                    .await
-                    .unwrap(),
-                json!("abandoned")
-            );
-        }
-        assert!(!ctx.flights.end(&flight, json!(true)));
-
-        // A flight left held is released with the sidecar, and its waiter answers the fixed word.
-        begin(ctx.clone(), key.clone()).await;
-        let joined = begin(ctx.clone(), key.clone()).await;
-        let join_id = joined["join"].as_str().unwrap().to_string();
-        let waiter = tokio::spawn({
-            let ctx = ctx.clone();
-            async move {
-                gamelib_launch::dispatch(
-                    "launch_flight_wait",
-                    &[json!({ "joinId": join_id })],
-                    &ctx,
-                )
-                .await
-            }
-        });
-        settle_tasks().await;
-        assert_eq!(ctx.flights.release_owned_by_sidecar(), 1);
-        assert_eq!(waiter.await.unwrap().unwrap(), json!("abandoned"));
-
-        // Bad shapes are refused with the fixed word and never echo what was sent.
-        for (op, args) in [
-            (
-                "launch_flight_begin",
-                json!({ "runner": "a/b", "appName": "x" }),
-            ),
-            // A colon in the runner would let ('a:b', 'c') share a flight with ('a', 'b:c') (88.3 WR-04).
-            (
-                "launch_flight_begin",
-                json!({ "runner": "a:b", "appName": "c" }),
-            ),
-            (
-                "launch_flight_begin",
-                json!({ "runner": "steam", "appName": "" }),
-            ),
-            // A wait names a join, never a key (88.3 WR-13).
-            (
-                "launch_flight_wait",
-                json!({ "runner": "steam", "appName": "480" }),
-            ),
-            ("launch_flight_wait", json!({})),
-            ("launch_flight_wait", json!({ "joinId": "short" })),
-            ("launch_flight_wait", json!({ "joinId": "A".repeat(32) })),
-            ("launch_flight_wait", json!({ "joinId": 7 })),
-            (
-                "launch_flight_wait",
-                json!({ "joinId": "a".repeat(32), "extra": 1 }),
-            ),
-        ] {
-            assert_eq!(
-                gamelib_launch::dispatch(op, &[args], &ctx)
-                    .await
-                    .unwrap_err(),
-                format!("{op}:bad-args")
-            );
-        }
-    });
-}
-
-#[test]
-fn a_sidecar_wait_ends_on_the_shutdown_token() {
-    let rig = FunnelRig::new();
-    let ctx = ctx_over(&rig, Arc::new(GateHooks::new(facts_json(), None)));
-    runtime().block_on(async {
-        let _id = sidecar_lead(&ctx, "steam", "480");
-        let joined = sidecar_join(&ctx, "steam", "480");
-        let waiter = tokio::spawn({
-            let ctx = ctx.clone();
-            async move {
-                gamelib_launch::dispatch(
-                    "launch_flight_wait",
-                    &[json!({ "joinId": joined.as_str() })],
-                    &ctx,
-                )
-                .await
-            }
-        });
-        settle_tasks().await;
-        ctx.engine.shutdown.token().cancel();
-        assert_eq!(
-            waiter.await.unwrap().unwrap_err(),
-            "launch_flight_wait:shutdown"
-        );
-    });
 }

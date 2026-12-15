@@ -73,6 +73,17 @@ const RETIRED: &[&str] = &[
     "rpc_is_crossover_missing",
     "rpc_steamcm_anon_product_info",
     "rpc_steaminstall_select_files",
+    // 97.3-17: the owned-flight table (a leader outside Rust, parked joins, opaque ids) and its two crate ops went with the last wire
+    // channel that handed an id out; the shell no longer releases anything at sidecar EOF.
+    "begin_owned",
+    "release_owned_by_sidecar",
+    "release_sidecar_flights",
+    "release_sidecar_flights_over",
+    "launch_flight_begin",
+    "launch_flight_wait",
+    "FlightId",
+    "JoinId",
+    "PARKED_PER_KEY",
     "SteambridgeLaunch",
     "SteambridgePlaceShim",
     "SteambridgeOtherSession",
