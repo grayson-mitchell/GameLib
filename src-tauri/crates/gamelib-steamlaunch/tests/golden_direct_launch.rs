@@ -42,7 +42,7 @@ use common::{
     build_ctx, golden_root, load_family_in, report, FakeHome, GoldenCase, GoldenStep, Scripted,
 };
 use gamelib_steamlaunch::direct::{
-    self, BridgeHandoff, BridgeVerdicts, DirectExit, DirectGames, DirectHost, DirectLaunchKind,
+    self, BridgeInstall, BridgeVerdicts, DirectExit, DirectGames, DirectHost, DirectLaunchKind,
     DirectLaunchOutcome, DirectLaunchVerdict, DirectRun, FollowHost, KnownFixDrm, LaunchPics,
     LaunchPlan, NoticeSeq, OnDirectExit, Reason, SteamBottle, Verdict, Warning,
 };
@@ -116,7 +116,7 @@ fn recorded_verdict(recorded: &Value) -> Verdict {
 struct ScriptedBridge(Arc<World>);
 
 impl BridgeVerdicts for ScriptedBridge {
-    fn verdict(&self, _ctx: &LaunchCtx, handoff: &BridgeHandoff) -> Verdict {
+    fn verdict(&self, _ctx: &LaunchCtx, handoff: &BridgeInstall) -> Verdict {
         let world = &self.0;
         world.terminal("bridge-verdict", handoff.to_json());
         recorded_verdict(&world.scripted.bridge()["bridgeVerdict"])
@@ -416,13 +416,9 @@ fn replay(case: &GoldenCase) -> Vec<String> {
         let app_id = step.input["appId"].as_str().unwrap_or(APP);
         let mut result = match step.op.as_str() {
             "verdict" => {
-                let verdict = match direct::direct_launch_verdict(&ctx, &host, app_id) {
-                    DirectLaunchVerdict::Answered(v) => v.to_json(),
-                    DirectLaunchVerdict::Bridge(_) => {
-                        problems.push(format!("{at}: a bridge install was handed back"));
-                        Value::Null
-                    }
-                };
+                let DirectLaunchVerdict::Answered(answered) =
+                    direct::direct_launch_verdict(&ctx, &host, app_id);
+                let verdict = answered.to_json();
                 json!({ "verdict": verdict, "view": view_of(&verdict) })
             }
             "launch" => {

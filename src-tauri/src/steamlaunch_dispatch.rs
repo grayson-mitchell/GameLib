@@ -442,8 +442,7 @@ fn run_installed(channel: &str, args: &[Value]) -> Result<Value, String> {
     run_launch_op(channel, installed.as_deref(), registry(), args)
 }
 
-/// `steamlaunch_play`: one Play of a Steam game (the whole `dispatchSteamLaunch`), or a late-Steam-DRM
-/// fallback inside an adopted flight (`flightId`).
+/// `steamlaunch_play`: one Play of a Steam game (the whole `dispatchSteamLaunch`); the flight is Rust's own.
 pub(crate) fn rpc_steamlaunch_play(args: &[Value]) -> Result<Value, String> {
     SteamlaunchPlayArgs::from_args(args)?;
     run_installed("steamlaunch_play", args)
@@ -1352,7 +1351,6 @@ mod tests {
         SteamBottle,
     };
     use gamelib_steamlaunch::enrich::{Enricher, KnownFixMacArch, MetadataWrite};
-    use gamelib_steamlaunch::play::AdoptedFlights;
     use gamelib_steamlaunch::ports::{
         AuthTrigger, FlightBegin, Flights, GameSpawn, GameStarted, InstallOps, LaunchCtx,
         LaunchOwner, LaunchStore, LaunchStoreName, OnGameExit, PollOps, ProcSpawn, Recent, Signal,
@@ -1475,9 +1473,6 @@ mod tests {
         }
         fn end(&self, _flight_id: &str, _result: Value) -> bool {
             false
-        }
-        fn adopt_guard(&self, _flight_id: &str) -> Result<String, String> {
-            Err("fake:flights".to_string())
         }
     }
     impl Recent for Fake {
@@ -1656,11 +1651,6 @@ mod tests {
             Err("fake:acf".to_string())
         }
     }
-    impl AdoptedFlights for Fake {
-        fn is_adopted(&self, _flight_id: &str, _runner: &str, _app_id: &str) -> bool {
-            false
-        }
-    }
 
     /// A macOS arm64 ctx over `fake` and its own [`Shutdown`] (never the process-wide token).
     fn scripted_ctx(fake: &Arc<Fake>) -> LaunchCtx {
@@ -1731,7 +1721,6 @@ mod tests {
             },
             acf: fake.clone(),
             system_root: None,
-            adopted: fake.clone(),
             watch_options: WatchOptions::default(),
         })
     }
@@ -1768,6 +1757,7 @@ mod tests {
         for bad in [
             json!({ "appId": 70 }),
             json!({ "appId": "70", "flightId": 7 }),
+            json!({ "appId": "70", "flightId": "0123456789abcdef0123456789abcdef" }),
             json!({ "nope": true }),
         ] {
             assert!(rpc_steamlaunch_play(&[bad]).is_err());
@@ -1789,7 +1779,7 @@ mod tests {
     }
 
     #[test]
-    fn steamlaunch_play_answers_a_play_answer_over_the_scripted_hosts() {
+    fn steamlaunch_play_answers_a_boolean_over_the_scripted_hosts() {
         let registry = OpRegistry::new(Shutdown::new());
         let installed = scripted(Join::Launched);
         let answer = run_launch_op(
@@ -1799,11 +1789,8 @@ mod tests {
             &[json!({ "appId": "70" })],
         )
         .expect("a Play answer");
-        // A joiner answers the leader's settled boolean (`PlayAnswer::Done(true)`).
-        assert_eq!(
-            answer,
-            gamelib_steamlaunch::play::PlayAnswer::Done(true).to_json()
-        );
+        // A joiner answers the leader's settled boolean.
+        assert_eq!(answer, json!(true));
         assert_eq!(registry.in_flight(), 0);
     }
 

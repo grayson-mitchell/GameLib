@@ -1043,9 +1043,6 @@ mod tests {
         fn end(&self, _flight_id: &str, _result: Value) -> bool {
             false
         }
-        fn adopt_guard(&self, _flight_id: &str) -> Result<String, String> {
-            Err("fake:flights".to_string())
-        }
     }
     impl Recent for Fake {
         fn add(&self, _args: Value) -> Result<(), String> {

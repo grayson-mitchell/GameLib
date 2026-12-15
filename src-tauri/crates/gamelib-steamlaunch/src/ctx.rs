@@ -12,7 +12,7 @@
 //! | [`AdoptionHost`] | one `AdoptionState`, the direct host's `NoticeSeq`, the stop host's libraries, `SteamfilesAcfParse` | install, play |
 //! | [`RouteHost`] | `KnownFixDrmReader`, `SettingsSteamBottle`, `ConfigSteamBottleFacts`, the shell's monitors and lease, the built 64-bit shim | install, update, play |
 //! | [`InstallHost`] | the enricher, the route host, the adoption host | install and uninstall |
-//! | [`PlayHost`] | the enricher, the route host, `RustTerminals`, and `adopted` = the same `FunnelFlights` as `ctx.flights` | play |
+//! | [`PlayHost`] | the enricher, the route host, and `RustTerminals` | play |
 //!
 //! [`Hosts::assemble`] does the sharing, so a test that builds its hosts from scripted ports gets the same
 //! wiring the production boot does.
@@ -40,7 +40,7 @@ use crate::direct::{
 };
 use crate::enrich::{Enricher, KnownFixReader, StoreMetadataWrite};
 use crate::install_route::InstallHost;
-use crate::play::{AdoptedFlights, PlayHost, RustTerminals};
+use crate::play::{PlayHost, RustTerminals};
 use crate::ports::{
     EngineOps, Frontend, LaunchCtx, LaunchPaths, NetworkState, Notifier, Opener, SteamWindow,
 };
@@ -80,8 +80,6 @@ pub struct HostParts {
     pub acf: Arc<dyn crate::adoption::AcfParse>,
     /// `%SystemRoot%` as the shell read it (Windows `tasklist.exe`), `None` for the default.
     pub system_root: Option<String>,
-    /// The flights Play checks a late-DRM fallback's flight against: the same object as `ctx.flights`.
-    pub adopted: Arc<dyn AdoptedFlights>,
     pub watch_options: WatchOptions,
 }
 
@@ -122,7 +120,6 @@ impl Hosts {
                 watch: watch.clone(),
                 watch_options: parts.watch_options,
             }),
-            adopted: parts.adopted,
         };
         Hosts {
             enricher,
@@ -341,7 +338,6 @@ pub fn production(p: Production) -> Installed {
         route,
         acf: Arc::new(SteamfilesAcfParse),
         system_root: readers.system_root,
-        adopted: flights,
         watch_options: WatchOptions::default(),
     });
     Installed {

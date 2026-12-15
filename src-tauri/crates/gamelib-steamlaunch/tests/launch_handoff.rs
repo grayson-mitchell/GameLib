@@ -33,9 +33,7 @@ use gamelib_steamlaunch::direct::{
     OnDirectExit, SteamBottle, Verdict, Warning,
 };
 use gamelib_steamlaunch::enrich::{Enricher, KnownFixMacArch, MetadataWrite};
-use gamelib_steamlaunch::play::{
-    self, AdoptedFlights, BridgeOutcome, PlayAnswer, PlayHost, PlayTerminals,
-};
+use gamelib_steamlaunch::play::{self, BridgeOutcome, PlayHost, PlayTerminals};
 use gamelib_steamlaunch::ports::{
     AuthTrigger, Clock, EngineOps, FileStat, Files, FlightBegin, Flights, Frontend, GameSpawn,
     GameStarted, InstallOps, LaunchCtx, LaunchOwner, LaunchPaths, LaunchStore, LaunchStoreName,
@@ -309,9 +307,6 @@ impl Flights for World {
     fn end(&self, _flight_id: &str, _result: Value) -> bool {
         true
     }
-    fn adopt_guard(&self, _flight_id: &str) -> Result<String, String> {
-        Ok("guard".to_string())
-    }
 }
 
 impl Recent for World {
@@ -583,12 +578,6 @@ impl BottleMonitors for World {
 impl AuthLease for World {
     fn acquire(&self, _reason: &str, _app_id: &str) -> Result<LeaseRelease, String> {
         Err("signed-out".to_string())
-    }
-}
-
-impl AdoptedFlights for World {
-    fn is_adopted(&self, _flight_id: &str, _runner: &str, _app_id: &str) -> bool {
-        false
     }
 }
 
@@ -1230,7 +1219,6 @@ fn play_host(rig: &Arc<Rig>, answers: &[(&str, Answer)]) -> PlayHost {
         enricher: Arc::new(Enricher::new(world.clone(), world.clone())),
         route,
         terminals: Arc::new(terminals),
-        adopted: world.clone(),
     }
 }
 
@@ -1255,7 +1243,7 @@ fn every_launch_route_logs_its_launch() {
         locked(&rig.world.setting_on).insert(id.to_string());
     }
     for id in ["920001", "920002", "920003", "920004"] {
-        play::play(&rig.ctx, &host, id, None).expect("play answers");
+        play::play(&rig.ctx, &host, id).expect("play answers");
     }
     for id in ["920005", "920006"] {
         play::launch_without_steam_once(&rig.ctx, &host, id).expect("one-shot answers");
@@ -1443,9 +1431,6 @@ impl Flights for CountingFlights {
         locked(&self.ends).push(result.clone());
         self.inner.end(flight_id, result)
     }
-    fn adopt_guard(&self, flight_id: &str) -> Result<String, String> {
-        self.inner.adopt_guard(flight_id)
-    }
 }
 
 /// A rig whose Play flights run on the production table, with the per-game setting on for `app_id` and the
@@ -1475,11 +1460,11 @@ fn a_second_play_during_the_in_process_bridge_launch_joins_the_leader() {
     let (rig, ctx, host, flights) = bridge_rig("930001");
     *locked(&rig.world.bridge_hold) = true;
     let (answers, calls) = std::thread::scope(|scope| {
-        let leader = scope.spawn(|| play::play(&ctx, &host, "930001", None));
+        let leader = scope.spawn(|| play::play(&ctx, &host, "930001"));
         wait_until("the head was asked", || {
             !locked(&rig.world.bridge_calls).is_empty()
         });
-        let joiner = scope.spawn(|| play::play(&ctx, &host, "930001", None));
+        let joiner = scope.spawn(|| play::play(&ctx, &host, "930001"));
         wait_until("the joiner was told", || {
             rig.world.notices.load(Ordering::SeqCst) == 1
         });
@@ -1493,9 +1478,7 @@ fn a_second_play_during_the_in_process_bridge_launch_joins_the_leader() {
             locked(&rig.world.bridge_calls).clone(),
         )
     });
-    assert!(answers
-        .iter()
-        .all(|a| matches!(a, Ok(PlayAnswer::Done(true)))));
+    assert!(answers.iter().all(|a| matches!(a, Ok(true))));
     assert_eq!(calls, vec![("930001".to_string(), Some(bridge_args()))]);
     assert_eq!(flights.begins.load(Ordering::SeqCst), 2);
     assert_eq!(*locked(&flights.ends), vec![json!(true)]);
@@ -1511,15 +1494,12 @@ fn a_quit_or_a_failed_head_ends_the_flight_and_the_next_play_leads() {
         answers.push_back(Ok(BridgeOutcome::NotStarted));
         answers.push_back(Err("steambridge:shutting-down".to_string()));
     }
-    let not_started = play::play(&ctx, &host, "930002", None);
-    assert!(
-        matches!(not_started, Ok(PlayAnswer::Done(false))),
-        "{not_started:?}"
-    );
-    let quit = play::play(&ctx, &host, "930002", None);
+    let not_started = play::play(&ctx, &host, "930002");
+    assert!(matches!(not_started, Ok(false)), "{not_started:?}");
+    let quit = play::play(&ctx, &host, "930002");
     assert_eq!(quit, Err("steambridge:shutting-down".to_string()));
-    let next = play::play(&ctx, &host, "930002", None);
-    assert!(matches!(next, Ok(PlayAnswer::Done(true))), "{next:?}");
+    let next = play::play(&ctx, &host, "930002");
+    assert!(matches!(next, Ok(true)), "{next:?}");
     assert_eq!(flights.begins.load(Ordering::SeqCst), 3);
     assert_eq!(
         *locked(&flights.ends),
@@ -1533,8 +1513,8 @@ fn a_quit_or_a_failed_head_ends_the_flight_and_the_next_play_leads() {
 fn a_late_steam_drm_falls_back_inside_the_same_flight_and_the_one_shot_launches_nothing() {
     let (rig, ctx, host, flights) = bridge_rig("930003");
     locked(&rig.world.bridge_answers).push_back(Ok(BridgeOutcome::NeedsSteam));
-    let answer = play::play(&ctx, &host, "930003", None);
-    assert!(matches!(answer, Ok(PlayAnswer::Done(true))), "{answer:?}");
+    let answer = play::play(&ctx, &host, "930003");
+    assert!(matches!(answer, Ok(true)), "{answer:?}");
     assert_eq!(flights.begins.load(Ordering::SeqCst), 1, "one flight id");
     assert_eq!(*locked(&flights.ends), vec![json!(true)], "one end");
     let lines = lines_for("930003");
@@ -1553,7 +1533,7 @@ fn a_late_steam_drm_falls_back_inside_the_same_flight_and_the_one_shot_launches_
     let (rig, ctx, host, flights) = bridge_rig("930004");
     locked(&rig.world.bridge_answers).push_back(Ok(BridgeOutcome::NeedsSteam));
     let once = play::launch_without_steam_once(&ctx, &host, "930004");
-    assert!(matches!(once, Ok(PlayAnswer::Done(false))), "{once:?}");
+    assert!(matches!(once, Ok(false)), "{once:?}");
     assert_eq!(*locked(&flights.ends), vec![json!(false)]);
     let lines = lines_for("930004");
     assert!(

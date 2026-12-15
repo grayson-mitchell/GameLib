@@ -50,7 +50,7 @@ use gamelib_steambridge::ports::{BridgeCtx, BridgePaths, BridgeStore};
 use gamelib_steambridge::prod::InProcessScans;
 use gamelib_steaminstall::ports::{Acquired, InstallCm};
 use gamelib_steamlaunch::direct::{
-    self, BridgeHandoff, BridgeProbes, KnownFixDrm, LaunchEntry, LaunchPics, PeDrm, PeImports,
+    self, BridgeInstall, BridgeProbes, KnownFixDrm, LaunchEntry, LaunchPics, PeDrm, PeImports,
 };
 use gamelib_steamlaunch::ports::{LaunchStoreName, NetworkState};
 use gamelib_steamlaunch::prod::ProdBridgeProbes;
@@ -421,11 +421,11 @@ fn recorded_probes(case: &GoldenCase, step: &GoldenStep, home: &FakeHome) -> Rec
     }
 }
 
-/// The hand-off the recording's step input is (`BridgeHandoff::to_json`; an absent `installPath` is `""`).
-fn handoff_of(step: &GoldenStep, home: &FakeHome) -> BridgeHandoff {
+/// The hand-off the recording's step input is (`BridgeInstall::to_json`; an absent `installPath` is `""`).
+fn handoff_of(step: &GoldenStep, home: &FakeHome) -> BridgeInstall {
     let input = home.expand(&step.input);
     let text = |key: &str| input[key].as_str().unwrap_or_default().to_string();
-    BridgeHandoff {
+    BridgeInstall {
         app_id: text("appId"),
         host: text("host"),
         install_path: text("installPath"),

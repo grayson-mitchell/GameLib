@@ -521,7 +521,6 @@ pub struct Scripted {
     stores: Mutex<HashMap<&'static str, Map<String, Value>>>,
     stamps: Mutex<HashMap<u32, u64>>,
     games: Mutex<Vec<OnGameExit>>,
-    adopted: Mutex<Vec<String>>,
     cancelled: Mutex<bool>,
     state: Mutex<StepState>,
 }
@@ -575,7 +574,6 @@ impl Scripted {
             stores: Mutex::new(stores),
             stamps: Mutex::new(stamps),
             games: Mutex::new(Vec::new()),
-            adopted: Mutex::new(Vec::new()),
             cancelled: Mutex::new(false),
             state: Mutex::new(StepState {
                 now_ms: BASE_MS,
@@ -774,11 +772,6 @@ impl Scripted {
         }
     }
 
-    /// Every flight id handed on through [`Flights::adopt_guard`].
-    pub fn adopted(&self) -> Vec<String> {
-        locked(&self.adopted).clone()
-    }
-
     /// Makes every later [`Clock::sleep`] answer cancelled (exit has begun).
     pub fn cancel(&self) {
         *locked(&self.cancelled) = true;
@@ -905,12 +898,6 @@ impl Flights for Scripted {
         )
         .map(|reply| reply == Value::Bool(true))
         .unwrap_or(false)
-    }
-
-    fn adopt_guard(&self, flight_id: &str) -> Result<String, String> {
-        // No TS recording carries the hand-over: the id goes on unchanged and is recorded.
-        locked(&self.adopted).push(flight_id.to_string());
-        Ok(flight_id.to_string())
     }
 }
 
