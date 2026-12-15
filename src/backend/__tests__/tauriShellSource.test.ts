@@ -5636,6 +5636,8 @@ describe('D-10 production reader proof (Phase 71 wave 0)', () => {
   // Topic-named test mods living in the combined (non-main) files today. main.rs's own `mod tests`
   // is handled separately below.
   const EXPECTED_TEST_MOD_NAMES = [
+    // 97.3-07 added `mod head_install_tests` to steambridge_dispatch.rs (the bridge head's shared graph and its install).
+    'head_install_tests',
     'relay_allow_list_tests',
     // 96.2-10 added `mod session_tests` to steambridge_dispatch.rs (the production session ports' tests) and did not list it;
     // 96.2-11 found the gate red and adds it.
