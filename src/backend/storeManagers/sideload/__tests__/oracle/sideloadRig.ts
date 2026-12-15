@@ -20,13 +20,16 @@ import SideloadLibraryManager from 'backend/storeManagers/sideload/library'
 import type { ManagerDeps } from 'backend/services/types'
 import type { GameInfo, InstallPlatform, Runner } from 'common/types'
 import type { SideloadGameInfo } from 'common/types/sideload'
-import type { NileOracleProfile } from './harness'
+import type { NileOracleProfile } from 'backend/testUtils/nileOracle/harness'
 import {
   createNileCaseRig,
   type NileCaseRig,
   type NileCaseRigOptions
-} from './scriptedRunner'
-import { englishTranslator, type SeedContext } from './launchRig'
+} from 'backend/testUtils/nileOracle/scriptedRunner'
+import {
+  englishTranslator,
+  type SeedContext
+} from 'backend/testUtils/nileOracle/launchRig'
 
 type Json = Record<string, unknown>
 

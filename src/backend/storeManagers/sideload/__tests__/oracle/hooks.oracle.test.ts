@@ -6,7 +6,7 @@
  * Every case calls the handler the real `registerLaunchManagerHooks` registers (over a recording ipc with only `handle`), with
  * `[op, payload]` as the shell sends it, so the frame is validated twice as it is in production and the op reaches the real
  * `answerFunnelHook`, the real `SideloadGame` and the real `buildLaunchHooks` (whose sideload entry is empty). The rig is
- * `nileOracle/launchRig.ts` with runner `sideload` and the seed of `nileOracle/sideloadRig.ts`; nothing is spawned (D-18).
+ * `nileOracle/launchRig.ts` with runner `sideload` and the seed of `sideload/__tests__/oracle/sideloadRig.ts`; nothing is spawned (D-18).
  *
  * Replies are built here and labelled synthetic (D-05). The golden shape is the one `golden/launch` documents
  * (`launch.oracle.test.ts`), with `entry` `launchManagerCall <op>`, `input` `{ op, payload, ... }` and `threw` the refusal or
@@ -37,11 +37,7 @@ import {
   type LaunchRigOptions,
   type Outcome
 } from 'backend/testUtils/nileOracle/launchRig'
-import {
-  sideloadSeed,
-  SIDELOAD_APP,
-  type SideloadSpec
-} from 'backend/testUtils/nileOracle/sideloadRig'
+import { sideloadSeed, SIDELOAD_APP, type SideloadSpec } from './sideloadRig'
 import type { GameSettings, WineInstallation } from 'common/types'
 
 const CRATE = 'gamelib-sideload' as const

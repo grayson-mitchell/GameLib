@@ -33,7 +33,7 @@ import {
   createSideloadCaseRig,
   sideloadEntry,
   type SideloadCaseRig
-} from 'backend/testUtils/nileOracle/sideloadRig'
+} from './sideloadRig'
 import type { SideloadGameInfo } from 'common/types/sideload'
 import { RUST_SHORTCUTS_ADD } from 'common/types/sidecarTransport'
 

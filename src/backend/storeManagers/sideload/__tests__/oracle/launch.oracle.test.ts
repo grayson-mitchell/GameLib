@@ -4,7 +4,7 @@
  * `golden/launch/<case>.json` in the `gamelib-sideload` fixtures. 92.2-14 replays the goldens against the `gamelib-sideload` launch.
  *
  * Every case drives the real `answerFunnelHook` `launch` op (or, for `stop`, the real `SideloadGame.stop`) over the rig of
- * `nileOracle/launchRig.ts` parameterised with runner `sideload` and the seed of `nileOracle/sideloadRig.ts`: the real
+ * `nileOracle/launchRig.ts` parameterised with runner `sideload` and the seed of `sideload/__tests__/oracle/sideloadRig.ts`: the real
  * `SideloadLibraryManager` and `SideloadGame`, the real `launchGame`, the real funnel and `buildLaunchHooks`, the real
  * `createRunnerAdapter` on the scripted transport, and the call-recording launcher, wine command runner and `spawnAsync` of the
  * rig. The game's executable is a real file in the fake HOME (D-18), so the native X_OK probe and the `chmod` are real; a `chmod`
@@ -55,7 +55,7 @@ import {
   sideloadSeed,
   SIDELOAD_APP,
   type SideloadSpec
-} from 'backend/testUtils/nileOracle/sideloadRig'
+} from './sideloadRig'
 import {
   readKnownFixLaunchOverridesSync,
   readKnownFixes

@@ -2,7 +2,7 @@
  * The sideload uninstall oracle (92.2-12, D-13, T-92.2-24): what `SideloadGame.uninstall` does with and without
  * `deleteFiles`, through the safety check, recorded as `golden/uninstall/<case>.json` in the `gamelib-sideload` fixtures.
  *
- * Every case drives the real `SideloadGame.uninstall` over the rig of `nileOracle/sideloadRig.ts` (a fake HOME profile, the
+ * Every case drives the real `SideloadGame.uninstall` over the rig of `sideload/__tests__/oracle/sideloadRig.ts` (a fake HOME profile, the
  * real `sideloadedStore`, no module mocked). The verdicts of `gamelib-safety` are Rust's, so each case SCRIPTS the two
  * safety channels (`safety_check_removal`, `safety_remove_tree`) with a typed reply labelled synthetic (D-05) and the golden
  * pins what the TypeScript does with it: the request it builds (`rust[].args[0]`: the folder target, `knownInstalls`,
@@ -34,7 +34,7 @@ import {
   writeSideloadExecutable,
   type OtherStoreGame,
   type SideloadSpec
-} from 'backend/testUtils/nileOracle/sideloadRig'
+} from './sideloadRig'
 import type {
   SafetyReason,
   SafetyRequest,
