@@ -34,7 +34,9 @@ export const SCANNED_FILES_FLOOR = 800
 export const RUST_FILES_FLOOR = 40
 // 400 -> 380 at the merge of main into phase/95 (2026-12-11): the Phase 91.2 Epic TypeScript deletion and the Phase
 // 95-96.2 bridge deletions together left the engineWine survivors walk reading 390 production backend files.
-export const BACKEND_FILES_FLOOR = 380
+// 380 -> 354 at Phase 97.3 plan 97.3-09: the plan deleted exactly 26 production backend files this walk reads (the TS bridge launch
+// head, its direct-launch arm, their exclusive closure and the anonymous PICS client); it read 383 before and 357 after.
+export const BACKEND_FILES_FLOOR = 354
 
 export interface SliceSpec {
   /** Repo-relative TS files the port deleted. */

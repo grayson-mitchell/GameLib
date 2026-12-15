@@ -95,11 +95,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: 'src/backend/info/recentGames.ts',
     shape: 'shim',
     channel: 'RUST_INFO_RECENT_ADD',
-    callers: [
-      'src/backend/storeManagers/sideload/games.ts',
-      // 90.2-24: the bridge branch of the router's Play writes the recent game Rust does not (a handed-off launch).
-      'src/backend/storeManagers/steam/bridge/bridgeLaunchRoute.ts'
-    ],
+    // 97.3-09: bridge/bridgeLaunchRoute.ts (the bridge branch of the router's Play) is deleted; Rust's Play writes the recent game.
+    callers: ['src/backend/storeManagers/sideload/games.ts'],
     deletedBy: 90
   },
   {
@@ -107,11 +104,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: 'src/backend/info/recentGames.ts',
     shape: 'shim',
     channel: 'RUST_INFO_RECENT_REMOVE',
-    callers: [
-      'src/backend/storeManagers/sideload/games.ts',
-      // 90.2-24: the bridge branch of the router's Play writes the recent game Rust does not (a handed-off launch).
-      'src/backend/storeManagers/steam/bridge/bridgeLaunchRoute.ts'
-    ],
+    callers: ['src/backend/storeManagers/sideload/games.ts'],
     // 92.2-01: the bridge file imports another function of the file; `removeRecentGame`'s one caller is `sideload/games.ts` (92.3).
     deletedBy: 92.3
   },

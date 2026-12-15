@@ -227,10 +227,6 @@ export function mergeOverlayEnvVars(
   return [...rest, ...out]
 }
 
-export type OverlayLaunchPayload =
-  | { kind: 'cx-env'; tokens: string[]; runnerBin: string }
-  | { kind: 'env'; vars: EnvVar[] }
-
 type LstatLike = (p: string) => Promise<{ isFile(): boolean }>
 
 /**

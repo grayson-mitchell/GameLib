@@ -156,7 +156,145 @@ const DELETED: readonly Deleted[] = [
   {
     source: `${STEAM}/playHere.ts`,
     tests: [`${STEAM_TESTS}/playHere.test.ts`]
-  }
+  },
+  // 97.3-09: the TypeScript bridge launch head and its direct-launch arm, with the closure only they imported (Play and
+  // Launch without Steam run in Rust since 97.3-08). The behaviour is `gamelib-steambridge`'s `launch`, `drm` and `overlay` modules;
+  // the replay of each recorder below is its crate's golden test.
+  {
+    source: 'src/backend/enginewine/tools.ts',
+    tests: ['src/backend/enginewine/__tests__/winetricksShim.test.ts']
+  },
+  {
+    source: 'src/backend/launchrust/flights.ts',
+    tests: ['src/backend/launchrust/__tests__/flights.shims.test.ts']
+  },
+  {
+    source: 'src/backend/scanners/rustScan.ts',
+    tests: ['src/backend/scanners/__tests__/rustScan.test.ts']
+  },
+  {
+    source: 'src/backend/storeManagers/steam/bridge/bottleDllOverrides.ts',
+    tests: [
+      'src/backend/storeManagers/steam/bridge/__tests__/bottleDllOverrides.test.ts'
+    ]
+  },
+  {
+    source: 'src/backend/storeManagers/steam/bridge/bridgeLaunchOp.ts',
+    tests: [
+      'src/backend/storeManagers/steam/bridge/__tests__/bridgeLaunchOp.test.ts'
+    ]
+  },
+  {
+    source: 'src/backend/storeManagers/steam/bridge/bridgeLaunchRoute.ts',
+    tests: [
+      'src/backend/storeManagers/steam/bridge/__tests__/bridgeLaunchRoute.test.ts'
+    ]
+  },
+  {
+    source: 'src/backend/storeManagers/steam/bridge/directLaunchBridge.ts',
+    tests: []
+  },
+  {
+    source: 'src/backend/storeManagers/steam/bridge/drm/drmModeLaunch.ts',
+    tests: []
+  },
+  {
+    source: 'src/backend/storeManagers/steam/bridge/drm/drmScanExe.ts',
+    tests: [
+      'src/backend/storeManagers/steam/bridge/drm/__tests__/drmScanExe.test.ts'
+    ]
+  },
+  {
+    source: 'src/backend/storeManagers/steam/bridge/gameMakerRunner.ts',
+    tests: [
+      'src/backend/storeManagers/steam/bridge/__tests__/gameMakerRunner.test.ts'
+    ]
+  },
+  {
+    source: 'src/backend/storeManagers/steam/bridge/importScan.ts',
+    tests: [
+      'src/backend/storeManagers/steam/bridge/__tests__/importScan.test.ts'
+    ]
+  },
+  {
+    source: 'src/backend/storeManagers/steam/bridge/launchTarget.ts',
+    tests: [
+      'src/backend/storeManagers/steam/bridge/__tests__/launchTarget.test.ts'
+    ]
+  },
+  {
+    source: 'src/backend/storeManagers/steam/bridge/livePhase.ts',
+    tests: [
+      'src/backend/storeManagers/steam/bridge/__tests__/livePhase.test.ts'
+    ]
+  },
+  {
+    source: 'src/backend/storeManagers/steam/bridge/overlay/launchOverlay.ts',
+    tests: [
+      'src/backend/storeManagers/steam/bridge/overlay/__tests__/launchOverlay.stockStop.test.ts'
+    ]
+  },
+  {
+    source: 'src/backend/storeManagers/steam/bridge/overlay/overlayWineLog.ts',
+    tests: [
+      'src/backend/storeManagers/steam/bridge/overlay/__tests__/overlayWineLog.test.ts'
+    ]
+  },
+  {
+    source: 'src/backend/storeManagers/steam/bridge/peScan.ts',
+    tests: ['src/backend/storeManagers/steam/bridge/__tests__/peScan.test.ts']
+  },
+  {
+    source: 'src/backend/storeManagers/steam/bridge/shimDrmWrapper.ts',
+    tests: []
+  },
+  {
+    source: 'src/backend/storeManagers/steam/bridgeInstallState.ts',
+    tests: []
+  },
+  {
+    source: 'src/backend/storeManagers/steam/bridgeKnownFixes.ts',
+    tests: ['src/backend/__tests__/steamBridgeKnownFixes.test.ts']
+  },
+  {
+    source: 'src/backend/storeManagers/steam/drmKnownFix.ts',
+    tests: ['src/backend/storeManagers/steam/__tests__/drmKnownFix.test.ts']
+  },
+  {
+    source: 'src/backend/storeManagers/steam/engine/rustRunTool.ts',
+    tests: ['src/backend/storeManagers/steam/__tests__/rustRunTool.test.ts']
+  },
+  {
+    source: 'src/backend/storeManagers/steam/gameBridgeLaunch.ts',
+    tests: [
+      'src/backend/storeManagers/steam/__tests__/bridgeHelperStops.test.ts'
+    ]
+  },
+  {
+    source: 'src/backend/storeManagers/steam/gameBridgeLaunchGate.ts',
+    tests: [
+      'src/backend/storeManagers/steam/__tests__/gameBridgeLaunchGate.running.test.ts',
+      'src/backend/storeManagers/steam/__tests__/gameBridgeLaunchGate.settle.test.ts'
+    ]
+  },
+  {
+    source: 'src/backend/storeManagers/steam/gameBridgeWineLaunch.ts',
+    tests: [
+      'src/backend/storeManagers/steam/__tests__/bridgeUserGameEnv.test.ts',
+      'src/backend/storeManagers/steam/__tests__/fireBridgeWineLaunch.test.ts'
+    ]
+  },
+  {
+    source: 'src/backend/storeManagers/steam/session/anonPics.ts',
+    tests: [
+      'src/backend/storeManagers/steam/session/__tests__/anonPics.test.ts'
+    ]
+  },
+  {
+    source: 'src/backend/testUtils/steamBridgeOracle/overlayRig.ts',
+    tests: []
+  },
+  { source: 'src/backend/testUtils/testAnonymousClient.ts', tests: [] }
 ]
 
 /**
@@ -171,7 +309,17 @@ const DELETED_RECORDERS: readonly string[] = [
   `${ORACLE}/steamLaunchDirect.oracle.test.ts`,
   `${ORACLE}/steamLaunchEnrich.oracle.test.ts`,
   `${ORACLE}/steamLaunchRoute.oracle.test.ts`,
-  `${ORACLE}/steamLaunchUpdateRoute.oracle.test.ts`
+  `${ORACLE}/steamLaunchUpdateRoute.oracle.test.ts`,
+  // 97.3-09: the recorders of the TS bridge launch head, direct-launch verdict, known fixes and overlay files (their
+  // goldens stay under `gamelib-steambridge/tests/fixtures/golden/`, replayed by the crate).
+  'src/backend/__tests__/oracle/steamBridgeDirectVerdict.oracle.test.ts',
+  'src/backend/__tests__/oracle/steamBridgeDrmLaunch.oracle.test.ts',
+  'src/backend/__tests__/oracle/steamBridgeInstallRoot.oracle.test.ts',
+  'src/backend/__tests__/oracle/steamBridgeKnownFixes.oracle.test.ts',
+  'src/backend/__tests__/oracle/steamBridgeLaunchHead.oracle.test.ts',
+  'src/backend/__tests__/oracle/steamBridgeOverlayFiles.oracle.test.ts',
+  'src/backend/__tests__/oracle/steamBridgeOverlayPrepare.oracle.test.ts',
+  'src/backend/__tests__/oracle/steamBridgeNotices.oracle.test.ts'
 ]
 
 /** The goldens the deleted recorders wrote: kept, so the Rust replays have their fixtures. */
@@ -511,7 +659,9 @@ describe('steam launch port complete: the 90.2 row census (90.2-25, SC4, D-07)',
     assertAtOrAboveFloor('launch shim rows', rows.shims, 2)
     // 95.3-17 (2026-12-10): 20 -> 19. The update's two rows (bridgeUpdateRoute.ts, in the schedule and in ROUTER_BRANCHES) left
     // with the deleted route; driveBridgeUpdate's rows name bridgeMaintenanceDriver.ts (STEAM_DIR), as the uninstall's do.
-    assertAtOrAboveFloor('bridge rows', rows.bridge, 19)
+    // 97.3-09: 19 -> 9. The TS bridge head's schedule rows (23 before, 13 after, 4 over the floor each time) are deleted with the
+    // head; the floor follows by exactly the 10 rows deleted, not to turn a run green.
+    assertAtOrAboveFloor('bridge rows', rows.bridge, 9)
   })
 
   it('self-test: a planted 90.2 row literal is found, an inline self-test row is not, and an empty census is refused', () => {

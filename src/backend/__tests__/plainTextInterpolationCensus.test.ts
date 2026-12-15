@@ -47,42 +47,15 @@ interface CensusFile {
 
 const CENSUS: CensusFile[] = [
   {
-    file: 'src/backend/storeManagers/steam/gameEngineDialogs.ts',
-    plain: [
-      'gamelib:steam.engine.downloadFailed',
-      'gamelib:steam.engine.restoreFailed',
-      'gamelib:steam.engine.sharedBottle',
-      'gamelib:steam.engine.markerNewer',
-      'gamelib:steam.engine.drmSwitchRefused'
-    ],
-    escaped: [],
-    inert: []
-  },
-  {
     file: 'src/backend/storeManagers/steam/bridge/bridgeLaunchNotices.ts',
-    plain: [
-      'gamelib:steam.bridge.drm.detail',
-      'gamelib:steam.engine.crossoverRequired.drm',
-      'gamelib:steam.engine.crossoverRequired.bottled',
-      'gamelib:steam.engine.downloadFailed',
-      'gamelib:steam.engine.overrideUnavailable',
-      'gamelib:steam.engine.selectionRejected',
-      'gamelib:steam.engine.restoreFailed',
-      'gamelib:steam.engine.sharedBottle',
-      'gamelib:steam.engine.markerNewer'
-    ],
+    // 97.3-09: the file keeps only the DRM mode failure notice; the engine dialogs and the CrossOver-required notice are deleted.
+    plain: ['gamelib:steam.bridge.drm.detail'],
     escaped: [],
     inert: []
   },
   {
     file: 'src/backend/storeManagers/steam/engine/pinnedEngine.ts',
     plain: ['gamelib:steam.engine.downloadFailed'],
-    escaped: [],
-    inert: []
-  },
-  {
-    file: 'src/backend/storeManagers/steam/bridge/overlay/launchOverlay.ts',
-    plain: ['gamelib:steam.overlay.toast.body'],
     escaped: [],
     inert: []
   },
@@ -241,7 +214,7 @@ function walkSteam(dir: string, out: string[]): void {
 }
 
 describe('plain-text interpolation census (quick 261204-bjt)', () => {
-  it('the table holds 17 plain, 2 escaped and 4 inert calls', () => {
+  it('the table holds 3 plain, 2 escaped and 4 inert calls', () => {
     const count = (pick: (f: CensusFile) => string[]) =>
       CENSUS.reduce((sum, f) => sum + pick(f).length, 0)
     expect({
@@ -255,7 +228,8 @@ describe('plain-text interpolation census (quick 261204-bjt)', () => {
       // 91.2-14 (main): 11 files and 5 escaped calls before launchFailure.ts (3 escaped) was deleted.
       // Merge of main into phase/95 (2026-12-11): both deletions apply, 9 files, 18 plain, 2 escaped.
       // 96.4-03: 17 plain; `exitedBeforeStartText` (1 plain) was deleted, Rust renders the notice.
-    }).toEqual({ files: 9, plain: 17, escaped: 2, inert: 4 })
+      // 97.3-09: 7 files, 3 plain; gameEngineDialogs.ts, launchOverlay.ts and the engine notices of bridgeLaunchNotices.ts are deleted.
+    }).toEqual({ files: 7, plain: 3, escaped: 2, inert: 4 })
   })
 
   it('every steam file with an options-carrying translate call is classified', () => {

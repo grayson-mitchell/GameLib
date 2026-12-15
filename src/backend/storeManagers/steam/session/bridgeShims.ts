@@ -9,13 +9,9 @@ import {
   RUST_STEAMBRIDGE_HELPER_HOSTING,
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_INSTALL_FINISH,
-  RUST_STEAMBRIDGE_LAUNCH,
-  RUST_STEAMBRIDGE_OTHER_SESSION,
-  RUST_STEAMBRIDGE_PLACE_SHIM,
   RUST_STEAMBRIDGE_PLAY_HERE,
   RUST_STEAMBRIDGE_DIALOG_DISPLAYED,
   RUST_STEAMBRIDGE_REMOVE_ALL_COPIES,
-  RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_STEAMBRIDGE_SESSION_PHASE,
   RUST_STEAMBRIDGE_SESSION_STOP,
   RUST_STEAMBRIDGE_UNINSTALL,
@@ -109,31 +105,6 @@ export async function steambridgeBottleSettle(
   args: OpArgs<typeof RUST_STEAMBRIDGE_BOTTLE_SETTLE>
 ): Promise<unknown> {
   return rust.requestRustInvoke(RUST_STEAMBRIDGE_BOTTLE_SETTLE, [args])
-}
-
-/**
- * A bridge title's Windows launch executable, from the stored `.bridge.launchTarget` under the title's bridge bottle
- * (`resolveBridgeLaunchExe`'s stored arm: the offline arm and its last fallback). Answers `{ exe: string | null }`;
- * `parseResolveLaunchExeReply` narrows it.
- */
-export async function steambridgeResolveLaunchExe(
-  rust: RustInvokeDeps,
-  args: OpArgs<typeof RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE>
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE, [args])
-}
-
-/**
- * Places GameLib's `steam_api(64).dll` shim next to a bridge game's exe inside its bridge bottle (`placeShimForGame`: the
- * guards, the import scan, the coverage verdict, the withhold rules, the copy and the DRM stamp). The built shim paths are
- * the shell's, never an argument. Answers the `PlaceShimResult` object; `parsePlaceShimReply` narrows it and fails closed
- * to an `error` status.
- */
-export async function steambridgePlaceShim(
-  rust: RustInvokeDeps,
-  args: OpArgs<typeof RUST_STEAMBRIDGE_PLACE_SHIM>
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMBRIDGE_PLACE_SHIM, [args])
 }
 
 /**
@@ -234,18 +205,6 @@ export async function steambridgeHelperHosting(
 }
 
 /**
- * One fresh other-session guard reading (96-17; `steambridge_other_session`), the DRM-mode launch's check: is another
- * session of the account playing? Answers `{ kind: 'playing', otherAppId } | { kind: 'clear' } | { kind: 'unknown',
- * reason }`; `parseOtherSessionReply` narrows it. The DRM-mode launch in `gameBridgeLaunch.ts` calls it until 97.
- */
-export async function steambridgeOtherSession(
-  rust: RustInvokeDeps,
-  args: OpArgs<typeof RUST_STEAMBRIDGE_OTHER_SESSION>
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMBRIDGE_OTHER_SESSION, [args])
-}
-
-/**
  * "Play here" (96-17; `steambridge_play_here`): disconnects the other device's Steam session so this Mac may claim the
  * play slot. The kick is account-wide and nothing is launched. Answers `{ ok: true, outcome } | { ok: false, reason }`;
  * `parsePlayHereReply` narrows it to the `ok` flag. The `steamPlayHere` registration calls it until 98.
@@ -270,22 +229,6 @@ export async function steambridgeSessionPhase(
   args: OpArgs<typeof RUST_STEAMBRIDGE_SESSION_PHASE>
 ): Promise<unknown> {
   return rust.requestRustInvoke(RUST_STEAMBRIDGE_SESSION_PHASE, [args])
-}
-
-/**
- * Launches one bridged game's session in Rust (96.2-12; `steambridge_launch`): the cfg write, the helper wait, the wine spawn
- * and the session's monitors, answered at the wine spawn and never when the game ends. Every path, setting and command
- * part rides as data the shell gathered; the strict tuple refuses an unknown member. Answers `{ started, generation?,
- * helper? }`; `parseLaunchReply` narrows it. `appId` must be a Steam appId (one to ten digits): the crate answers
- * `steambridge_launch:bad-args` for anything else. The run holds a worker through the helper wait and the shared-redist
- * installers, so the channel is unbounded. The launch body (`gameBridgeWineLaunch.ts`, 96.2-16) calls it until 97, whose
- * residue that file is.
- */
-export async function steambridgeLaunch(
-  rust: RustInvokeDeps,
-  args: OpArgs<typeof RUST_STEAMBRIDGE_LAUNCH>
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMBRIDGE_LAUNCH, [args])
 }
 
 /**

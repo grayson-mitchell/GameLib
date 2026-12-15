@@ -56,14 +56,14 @@ export type ProvisionBottleResult = {
 }
 
 /** The slice every spawning bottle helper receives (66.1 R5). */
-export type SpawnDeps = {
+type SpawnDeps = {
   spawnAsync: SpawnAsync
   /** The CrossOver Spotlight lookup (mdfind) runs through it (66.2-07). */
   runner: Pick<ProcessRunner, 'run'>
 }
 
 /** SpawnDeps plus the persisted wine-bin hint the CrossOver lookup reads (66.3-15). */
-export type KillBottleDeps = SpawnDeps & {
+type KillBottleDeps = SpawnDeps & {
   /** The path roots the bottle kill reads (66.4-05). */
   paths: Pick<AppPaths, 'userHome'>
   steamBottle: Pick<SteamBottle, 'persistedWineBins'>

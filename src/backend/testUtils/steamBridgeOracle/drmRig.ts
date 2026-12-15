@@ -58,10 +58,7 @@
  * `seedBinaryFiles` (97.1-08) writes files whose bytes text cannot say (a Phase 52 forwarder carries a UTF-16 marker) and
  * answers them as hex, for the `seed.config.binary` a Rust replay rebuilds them from.
  *
- * `createDrmLaunchRig` (97.1-10) wraps the head rig (`headRig.ts`, not edited) for a DRM-mode Play: the real TypeScript
- * head runs the DRM arm (`launchBridgeGameBody`, `launchDrmModeGame`, `fireBridgeWineLaunch`), and the one step this
- * rig scripts is `drmLaunchSetup`, which answers the ready value of a setup script (`setupScriptWithDefaults`, the same
- * script shape the 97.1-09 recorder holds, so a Rust replay builds the same ready by running its own setup over it).
+ * 97.3-09 deleted the head rig (`headRig.ts`) and `createDrmLaunchRig` with the TypeScript bridge head they drove.
  */
 import {
   appendFileSync,
@@ -90,7 +87,6 @@ import type {
 } from 'backend/storeManagers/steam/bridge/drm/steamclientLayerInstall'
 import { seedFiles, type SteamBridgeOracleProfile } from './harness'
 import { bottlesManifest, type BottlesManifestEntry } from './fixtureTrees'
-import { createHeadRig, type HeadRig, type HeadScript } from './headRig'
 
 /** What a scripted tool run answers. */
 export const toolReply = {
@@ -1049,118 +1045,3 @@ export function createSetupRig(
   }
 }
 /* eslint-enable @typescript-eslint/require-await */
-
-// ---------------------------------------------------------------------------------------------
-// The DRM launch rig (97.1-10)
-// ---------------------------------------------------------------------------------------------
-
-/** Where Mac Steam's client directory is, under the profile's HOME (`MAC_STEAM_CLIENT_SUBPATH`). */
-const MAC_STEAM_CLIENT_REL =
-  'Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS'
-
-/**
- * Seeds Mac Steam's `steamclient.dylib` (text: nothing loads it) into the fake HOME, which `launchDrmModeGame` checks for
- * before it launches. Returns the `seed.files` entry a golden holds.
- */
-export function seedMacSteamDylib(
-  profile: SteamBridgeOracleProfile
-): Record<string, string> {
-  return seedFiles(profile, {
-    [`${MAC_STEAM_CLIENT_REL}/steamclient.dylib`]: 'steamclient.dylib fixture\n'
-  })
-}
-
-/** The bottle settings the scripted setup registers for `appId`'s runner: what `buildBottleSettings` answers, in full. */
-function launchBottleSettings(
-  appId: string,
-  runnerDir: string
-): Record<string, unknown> {
-  return {
-    wineVersion: {
-      bin: `${runnerDir}/CrossOver/bin/wine`,
-      name: 'scripted DRM runner',
-      type: 'crossover'
-    },
-    wineCrossoverBottle: `GameLibSteamBridge-${appId}`,
-    enviromentOptions: []
-  }
-}
-
-/** What a DRM launch case scripts. */
-export interface DrmLaunchScript {
-  /** The setup the head's `drmLaunchSetup` answers, as a setup script (defaults are spelled out). */
-  setup: SetupScript
-  /** The settings the setup registered, in full; defaults to {@link launchBottleSettings} over the script's runner. */
-  bottleSettings?: Record<string, unknown>
-  /** What `drmLaunchSetup` answers instead of a ready value: a step error or the TCP arm's `not-applicable`. */
-  answer?:
-    | { status: 'error'; step: string; cause: string }
-    | { status: 'not-applicable'; mode: 'tcp' }
-}
-
-/**
- * The ready value of `script`: the shape `drmLaunchSetup` answers (`DrmLaunchReady`), built from the setup script's own
- * answers, with the runner's two DLL directories (`runnerVerify.ts`) the launch environment names.
- */
-export function drmReadyOf(
-  appId: string,
-  script: DrmLaunchScript
-): Record<string, unknown> {
-  const s = setupScriptWithDefaults(script.setup)
-  const crossover = s.crossover as SetupCrossover
-  const component = s.component as SetupComponent
-  const runner = s.runner as SetupRunner
-  const valve = s.valve as SetupValve
-  const stage = s.stage as SetupStage
-  return {
-    status: 'ok',
-    mode: 'steamclient-layer',
-    appId,
-    crossover: { crossoverBuild: crossover.build },
-    component: { componentDir: component.dir, source: component.source },
-    runner: {
-      runnerDir: runner.dir,
-      source: runner.source,
-      windowsDllDir: `${runner.dir}/CrossOver/lib/wine/x86_64-windows`,
-      unixDllDir: `${runner.dir}/CrossOver/lib/wine/x86_64-unix`,
-      wineloaderResigned: runner.wineloaderResigned ?? true
-    },
-    valveClient: {
-      clientDir: valve.dir,
-      manifestVersion: valve.version,
-      source: valve.source
-    },
-    bottle: stage.ok,
-    bottleSettings:
-      script.bottleSettings ?? launchBottleSettings(appId, runner.dir),
-    launchForm: 'bin/wine+CX_BOTTLE',
-    anchor: { crossover: crossover.build, client: valve.version },
-    progressSent: false
-  }
-}
-
-/**
- * The head rig of a DRM-mode Play: `createHeadRig` with `drmLaunchSetup` answering the script's ready value (the head rig
- * records the input the head hands the setup, as it does for every case, and `takeDrmSetups` still reports it).
- */
-export function createDrmLaunchRig(
-  profile: SteamBridgeOracleProfile,
-  head: HeadScript,
-  connectivity: jest.Mock,
-  appId: string,
-  script: DrmLaunchScript
-): HeadRig {
-  const rig = createHeadRig(profile, head, connectivity)
-  const drm = (
-    rig.deps.steamProcesses as unknown as {
-      drm: { drmLaunchSetup: (arg: unknown) => Promise<unknown> }
-    }
-  ).drm
-  const recording = drm.drmLaunchSetup
-  const answer = script.answer ?? drmReadyOf(appId, script)
-  drm.drmLaunchSetup = async (arg: unknown) => {
-    await recording(arg)
-    return answer
-  }
-  return rig
-}

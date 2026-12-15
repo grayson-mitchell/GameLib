@@ -933,10 +933,7 @@ const SINGLE_FLIGHT: SliceSpec = {
     'src/backend/launchSingleFlight.ts',
     'src/backend/__tests__/launchSingleFlight.test.ts'
   ],
-  kept: [
-    'src-tauri/crates/gamelib-launch/tests/fixtures/golden/single_flight',
-    'src/backend/launchrust/flights.ts'
-  ],
+  kept: ['src-tauri/crates/gamelib-launch/tests/fixtures/golden/single_flight'],
   forbiddenIdentifiers: ['createLaunchFlights'],
   identifierRoot: 'src/backend',
   flag: 'GAMELIB_LAUNCH'
@@ -1392,13 +1389,14 @@ describe('launchSurvivors', () => {
   const shimRows = SCHEDULE.filter((r) => shimFiles.includes(r.file))
   const glueExports = flattenGlue(LAUNCH_GLUE)
 
-  it('anti-vacuity: 12 shim files are read, 44 rows are scheduled in them, and the glue table names 17 exports in 7 files', () => {
+  it('anti-vacuity: 11 shim files are read, 43 rows are scheduled in them, and the glue table names 17 exports in 7 files', () => {
     // 11 files under launchrust/ plus enginewine/launch.ts; 51 schedule rows in them and 18 glue exports, measured on 2026-11-28.
     // 90.2-25: 48 rows and 17 glue exports (launchFlightBegin, launchFlightWait and createRustLaunchFlights are deleted).
-    assertAtOrAboveFloor('launch shim files', shimFiles.length, 12)
+    // 97.3-09: 12 -> 11 files and 44 -> 43 rows (`launchrust/flights.ts` and its one row, `launchFlightEnd`, are deleted).
+    assertAtOrAboveFloor('launch shim files', shimFiles.length, 11)
     // 92.1-17 (merge of main, 2026-12-15): 44 rows, `setupWineEnvVars`, `winePathGet` and `askForceUninstall` are deleted with the GOG TypeScript (47 - 3; verify by measuring).
     // 96.4-03: 47 rows (`raiseWineWindow` and `windowsExeNameFromCommand` are deleted; `createRustWindowRaiser` is re-dated to 98).
-    assertAtOrAboveFloor('launch shim schedule rows', shimRows.length, 44)
+    assertAtOrAboveFloor('launch shim schedule rows', shimRows.length, 43)
     assertAtOrAboveFloor('launch glue exports', glueExports.length, 17)
     assertAtOrAboveFloor(
       'launch glue files',

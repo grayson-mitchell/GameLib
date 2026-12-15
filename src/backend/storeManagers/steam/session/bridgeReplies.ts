@@ -2,7 +2,6 @@ import { isDeepStrictEqual } from 'util'
 import type { InstallResult } from 'common/types/game_manager'
 import { REMOVAL_REASONS, type RemovalReason } from 'common/types/safety'
 import { logWarning, LogPrefix } from 'backend/logger'
-import type { SteamBridgeScanVerdict } from '../stores'
 import type { ProvisionBottleResult } from '../bridgeBottleLifecycle'
 import { parseInstallReply } from './installReplies'
 
@@ -17,69 +16,6 @@ import { parseInstallReply } from './installReplies'
  * its caller lands. Pure functions: no timer, no handle and nothing at load (the sidecar exit contract).
  */
 
-/**
- * Narrows `steambridge_resolve_launch_exe`: `{ exe: string }` is the executable's absolute path; `{ exe: null }` (Rust
- * could not resolve one: no stored target, a non-numeric appId, an unsafe installdir) and every other shape, a rejection
- * included, is `undefined` (no exe), with one warning. A caller treats `undefined` as `resolveBridgeLaunchExe` does: it
- * cannot launch, and says so.
- */
-export function parseResolveLaunchExeReply(raw: unknown): string | undefined {
-  if (typeof raw === 'object' && raw !== null && !Array.isArray(raw)) {
-    const exe = (raw as { exe?: unknown }).exe
-    if (typeof exe === 'string' && exe.length > 0) {
-      return exe
-    }
-  }
-  logWarning(
-    'steambridge_resolve_launch_exe: no launch executable in the reply',
-    LogPrefix.Steam
-  )
-  return undefined
-}
-
-type PlaceArch = 'x86' | 'x64'
-
-/** What the DRM stamp adds to a placement that carries a shim outcome (`drm` alone on `shim-not-built`). */
-interface PlaceShimStamp {
-  exeArch?: PlaceArch | null
-  drmWrapper?: 'steamstub' | 'none'
-  /** An object means CEG was detected; `null` means the exe parsed as a PE and is not CEG; absent means not checked. */
-  drm?: { kind: 'ceg'; markers: string[] } | null
-}
-
-/**
- * What `steambridge_place_shim` answers: the `PlaceShimResult` of `placeShimForGame`, by status. A placement is a typed
- * result, never a rejection: `error` carries the reason, `shim-not-built` the arch whose built shim is missing.
- */
-export type PlaceShimReply =
-  | ({
-      status: 'placed' | 'already-placed'
-      shimPath: string
-      shimPaths?: string[]
-      verdict?: SteamBridgeScanVerdict
-    } & PlaceShimStamp)
-  | ({
-      status: 'placed-miss'
-      shimPaths: string[]
-      verdict: SteamBridgeScanVerdict
-    } & PlaceShimStamp)
-  | ({
-      status: 'no-steam-api'
-      verdict: SteamBridgeScanVerdict
-    } & PlaceShimStamp)
-  | ({
-      status: 'withheld'
-      verdict: SteamBridgeScanVerdict
-      restored: string[]
-    } & PlaceShimStamp)
-  | ({ status: 'shim-not-built'; arch: PlaceArch } & PlaceShimStamp)
-  | { status: 'error'; error: string }
-
-const PLACE_MALFORMED: PlaceShimReply = {
-  status: 'error',
-  error: 'steambridge_place_shim answered a malformed reply'
-}
-
 type Obj = Record<string, unknown>
 
 const isObj = (v: unknown): v is Obj =>
@@ -87,84 +23,6 @@ const isObj = (v: unknown): v is Obj =>
 
 const isStrings = (v: unknown): v is string[] =>
   Array.isArray(v) && v.every((s) => typeof s === 'string')
-
-const isArch = (v: unknown): v is PlaceArch => v === 'x86' || v === 'x64'
-
-/** The members of a scan verdict a caller persists; a reply whose verdict lacks one is malformed. */
-function isPlacedVerdict(v: unknown): v is SteamBridgeScanVerdict {
-  return (
-    isObj(v) &&
-    (v.status === 'clean' || v.status === 'miss') &&
-    isArch(v.arch) &&
-    isStrings(v.missingSymbols) &&
-    isObj(v.interfaceVersions) &&
-    Object.values(v.interfaceVersions).every((x) => typeof x === 'string') &&
-    isStrings(v.stubbedInterfaces) &&
-    typeof v.shimExportSetVersion === 'string' &&
-    typeof v.scannedAt === 'string'
-  )
-}
-
-/** `exeArch`, `drmWrapper` and `drm` when present are of the documented shapes. */
-function hasValidStamp(r: Obj): boolean {
-  if ('exeArch' in r && r.exeArch !== null && !isArch(r.exeArch)) return false
-  if (
-    'drmWrapper' in r &&
-    r.drmWrapper !== 'steamstub' &&
-    r.drmWrapper !== 'none'
-  ) {
-    return false
-  }
-  if ('drm' in r && r.drm !== null) {
-    const drm = r.drm
-    if (!isObj(drm) || drm.kind !== 'ceg' || !isStrings(drm.markers)) {
-      return false
-    }
-  }
-  return true
-}
-
-function isPlaceReply(r: Obj): boolean {
-  switch (r.status) {
-    case 'placed':
-    case 'already-placed':
-      return (
-        typeof r.shimPath === 'string' &&
-        r.shimPath.length > 0 &&
-        (r.shimPaths === undefined || isStrings(r.shimPaths)) &&
-        (r.verdict === undefined || isPlacedVerdict(r.verdict))
-      )
-    case 'placed-miss':
-      return isStrings(r.shimPaths) && isPlacedVerdict(r.verdict)
-    case 'no-steam-api':
-      return isPlacedVerdict(r.verdict)
-    case 'withheld':
-      return isPlacedVerdict(r.verdict) && isStrings(r.restored)
-    case 'shim-not-built':
-      return isArch(r.arch)
-    case 'error':
-      return typeof r.error === 'string'
-    default:
-      return false
-  }
-}
-
-/**
- * Narrows `steambridge_place_shim`: a known status with its members, and a stamp of the documented shapes, passes; any
- * other shape, a rejection included, becomes `{ status: 'error', error: 'steambridge_place_shim answered a malformed
- * reply' }` with one warning. A caller reads the result as it reads `placeShimForGame`'s: an `error` is a placement that
- * did not happen and says why.
- */
-export function parsePlaceShimReply(raw: unknown): PlaceShimReply {
-  if (isObj(raw) && isPlaceReply(raw) && hasValidStamp(raw)) {
-    return raw as PlaceShimReply
-  }
-  logWarning(
-    'steambridge_place_shim: the reply is not a placement result',
-    LogPrefix.Steam
-  )
-  return { ...PLACE_MALFORMED }
-}
 
 /**
  * What `steambridge_install` answers: the install's outcome and, when the exe carries SteamStub, the prefetch decision
@@ -393,33 +251,6 @@ export function parseHelperHostingReply(raw: unknown): boolean {
   return !(isObj(raw) && raw.hosting === false)
 }
 
-/** What `steambridge_other_session` answers: the guard's three verdicts. */
-export type OtherSessionReply =
-  | { kind: 'playing'; otherAppId: number | null }
-  | { kind: 'clear' }
-  | { kind: 'unknown'; reason: string }
-
-/**
- * Narrows `steambridge_other_session` (96-17): `playing` (with the other app's id or `null`), `clear`, or `unknown`
- * (with a reason word). Any other shape, a rejection included, is `{ kind: 'unknown', reason: 'bad-reply' }`: an
- * unreadable reading is never "playing", so it never blocks a launch.
- */
-export function parseOtherSessionReply(raw: unknown): OtherSessionReply {
-  if (isObj(raw)) {
-    if (
-      raw.kind === 'playing' &&
-      (raw.otherAppId === null || typeof raw.otherAppId === 'number')
-    ) {
-      return { kind: 'playing', otherAppId: raw.otherAppId }
-    }
-    if (raw.kind === 'clear') return { kind: 'clear' }
-    if (raw.kind === 'unknown' && typeof raw.reason === 'string') {
-      return { kind: 'unknown', reason: raw.reason }
-    }
-  }
-  return { kind: 'unknown', reason: 'bad-reply' }
-}
-
 /**
  * Narrows `steambridge_play_here` (96-17): `true` only for `{ ok: true, ... }`. A refusal (`{ ok: false, reason }`,
  * `bad-app-id` included), any other shape and a rejection are `false`: the dialog stays and nothing is launched.
@@ -526,55 +357,6 @@ export function parseSessionPhaseReply(
     LogPrefix.Steam
   )
   return 'unknown'
-}
-
-/** What `steambridge_launch` answers once the wine child is spawned: the session's generation and the helper's status word. */
-type LaunchReply =
-  | {
-      started: true
-      generation: number
-      helper: 'ready' | 'fallback-identity' | null
-    }
-  | { started: false }
-
-/**
- * Narrows `steambridge_launch` (96.2-12): `{ started: true, generation, helper }` only for `{ started: true }` with a
- * non-negative integer `generation` and a `helper` that is absent (`null` here), `ready` or `fallback-identity`. A refusal
- * (`{ started: false }`, with or without a generation) is `{ started: false }` and silent. Any other shape, a rejection
- * included (its category word only, `steambridge_launch:bad-args` for a non-Steam appId, never a path), is
- * `{ started: false }` with one warning: an unreadable answer is never a started game. Members it does not know are dropped.
- */
-export function parseLaunchReply(raw: unknown): LaunchReply {
-  if (raw instanceof Error) {
-    logWarning(
-      `steambridge_launch: rejected (${rejectionWord(raw)})`,
-      LogPrefix.Steam
-    )
-    return { started: false }
-  }
-  if (isObj(raw)) {
-    if (raw.started === false) return { started: false }
-    if (
-      raw.started === true &&
-      typeof raw.generation === 'number' &&
-      Number.isSafeInteger(raw.generation) &&
-      raw.generation >= 0 &&
-      (raw.helper === undefined ||
-        raw.helper === 'ready' ||
-        raw.helper === 'fallback-identity')
-    ) {
-      return {
-        started: true,
-        generation: raw.generation,
-        helper: raw.helper ?? null
-      }
-    }
-  }
-  logWarning(
-    'steambridge_launch: the reply is not a launch answer',
-    LogPrefix.Steam
-  )
-  return { started: false }
 }
 
 /**

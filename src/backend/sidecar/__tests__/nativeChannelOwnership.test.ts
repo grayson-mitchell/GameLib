@@ -71,8 +71,12 @@ const RENDERER_CHANNELS_FLOOR = 231
  * and added none, leaving 483. The floor tracks the tree that plan shrank; it is not lowered to turn a run green.
  *
  * Both apply after the merge of main into phase/95 (2026-12-11): 484 - 4 - 28 = 452.
+ *
+ * 452 -> 423 at Phase 97.3 plan 97.3-09: the plan deleted exactly 29 files this walk read (the TS bridge launch head, its
+ * direct-launch arm, their exclusive closure, the anonymous PICS client, the head and DRM-launch recorder rigs and the TS
+ * overlay; the walk read 461 before and 432 after, 9 over the floor each time). It is not lowered to turn a run green.
  */
-const BACKEND_FILES_FLOOR = 452
+const BACKEND_FILES_FLOOR = 423
 
 /**
  * RENDERER_CHANNELS names that no static registration matches, each with the route that serves it.

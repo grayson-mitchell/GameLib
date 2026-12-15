@@ -81,8 +81,12 @@ const NATIVE_TYPES = join(ROOT, 'src', 'common', 'types', 'ipc', 'native.ts')
  * Floor on files scanned (D-05). Measured 2026-11-20 (83-05) over src/, meta/ and src-tauri/src:
  * 1381 files (1322 TS, 59 Rust, excluding this file and native.ts); the floor is that minus a
  * margin of 100. Never lower it to make a red run green.
+ *
+ * 1281 -> 1252 at Phase 97.3 plan 97.3-09: the plan deleted exactly 29 files this walk read (the TS bridge launch head, its
+ * direct-launch arm, their exclusive closure, the anonymous PICS client and the recorders and rigs that drove them); the walk
+ * read 1301 before and 1272 after, 20 over the floor each time.
  */
-const SCANNED_FILES_FLOOR = 1281
+const SCANNED_FILES_FLOOR = 1252
 
 function walk(dir: string, out: string[], ext: RegExp): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

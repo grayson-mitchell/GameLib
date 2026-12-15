@@ -38,17 +38,6 @@ export function isDirectLaunchEarlyExit(
   return elapsed >= 0 && elapsed < DIRECT_LAUNCH_EARLY_EXIT_MS
 }
 
-/** The one info line a successful start writes; names the appId, the route and the binary or exe. */
-export function formatDirectLaunchStartedLine(
-  appId: string,
-  kind: DirectLaunchKind,
-  path: string
-): string {
-  return `launch without Steam started for appId ${appId}: kind ${kind}, ${
-    kind === 'bridge' ? 'exe' : 'binary'
-  } ${path}`
-}
-
 type DirectLaunchNoticeKind = Extract<
   SteamRequestNoticePayload['kind'],
   `direct-launch-${string}`

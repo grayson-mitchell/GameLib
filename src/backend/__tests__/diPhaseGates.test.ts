@@ -126,8 +126,9 @@ describe('66.1 end state: removed collaborators', () => {
     // 383 -> 380 by 96.3-15, which deleted four non-test sources (provisionBottle, setupDownloads, setupPayloadMemory,
     // bridgeBottleReap); the floor follows the deletion.
     // 380 -> 378 by 96.3-16, which deleted two non-test sources (bottledSteam, bottleProcessMonitor); 378 -> 377 by 96.3-17,
-    // which deleted uninstallBottle.ts.
-    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 376)
+    // which deleted uninstallBottle.ts. 376 -> 350 by 97.3-09, which deleted exactly 26 non-test sources (the TS bridge launch head,
+    // its direct-launch arm, their exclusive closure, the anonymous PICS client and gameEngineDialogs.ts); measured 376 before and 350 after.
+    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 350)
   })
 
   const FORBIDDEN = [
@@ -386,8 +387,9 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     // 383 -> 380 by 96.3-15, which deleted four non-test sources (provisionBottle, setupDownloads, setupPayloadMemory,
     // bridgeBottleReap); the floor follows the deletion.
     // 380 -> 378 by 96.3-16, which deleted two non-test sources (bottledSteam, bottleProcessMonitor); 378 -> 377 by 96.3-17,
-    // which deleted uninstallBottle.ts.
-    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 376)
+    // which deleted uninstallBottle.ts. 376 -> 350 by 97.3-09, which deleted exactly 26 non-test sources (the TS bridge launch head,
+    // its direct-launch arm, their exclusive closure, the anonymous PICS client and gameEngineDialogs.ts); measured 376 before and 350 after.
+    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 350)
   })
 
   it('importsPlatformShim fires on shim imports and not on comments or siblings', () => {

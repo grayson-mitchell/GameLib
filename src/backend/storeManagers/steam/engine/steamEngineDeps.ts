@@ -90,7 +90,7 @@ export async function steamEngineFacts(
  * missing check of a title with no engine key of its own (the bottled Steam client) take only these, and so do the callers
  * that want only the hints (the phase is a Rust question those never ask, 96.2-18).
  */
-export function steamWineBinHints(services: {
+function steamWineBinHints(services: {
   steamBottle: Pick<SteamEngineBottle['steamBottle'], 'persistedWineBins'>
 }): string[] {
   return services.steamBottle.persistedWineBins()

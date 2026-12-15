@@ -34,9 +34,6 @@ export function isGameLibShimBytes(buf: Buffer): boolean {
   )
 }
 
-/** Quick 261024-br4: Steam CEG DRM found in the game exe. */
-export type SteamExeDrmSignal = { kind: 'ceg'; markers: string[] }
-
 // quick 261024-j4l: the game-original steam_api(64) dll is copied here before the shim overwrites it, so the guard
 // can restore it. Both walks exclude the backup by construction (exact-name dll match; .exe/.dll-only importer walk).
 const ORIGINAL_BACKUP_SUFFIX = '.gamelib-orig'

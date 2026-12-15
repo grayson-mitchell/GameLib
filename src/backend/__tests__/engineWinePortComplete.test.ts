@@ -736,7 +736,6 @@ const EXPECTED_SURVIVORS: readonly Survivor[] = [
     'callTool',
     'getEngineState'
   ]),
-  ...rowsOf(`${ENGINEWINE}/tools.ts`, 'shim', ['winetricksInstallVerbs']),
   ...rowsOf(`${ENGINEWINE}/twin.ts`, 'twin', [
     'engineKeyFor',
     'isWritableEngineOverride',
@@ -788,10 +787,7 @@ const EXPECTED_SURVIVORS: readonly Survivor[] = [
     'isCrossoverMissing',
     'resolveCrossoverBinDir'
   ]),
-  ...rowsOf(`${ENGINEWINE}/runTool.ts`, 'shim', [
-    'rustRunTool',
-    'cancelRunTool'
-  ]),
+  ...rowsOf(`${ENGINEWINE}/runTool.ts`, 'shim', ['cancelRunTool']),
   ...rowsOf(`${ENGINEWINE}/state.ts`, 'shim', [
     'publishOverlayNotice',
     'publishOverlayExitNotice',
@@ -924,13 +920,14 @@ describe('engineWineSurvivors', () => {
       !f.path.startsWith('src/backend/testUtils/')
   )
 
-  it('the table holds 57 rows, two of them naming a wiring helper (anti-vacuity)', () => {
+  // 97.3-09: 57 -> 55 rows (`winetricksInstallVerbs` and `rustRunTool` are deleted with the TS bridge head that called them).
+  it('the table holds 55 rows, two of them naming a wiring helper (anti-vacuity)', () => {
     assertAtOrAboveFloor(
       'EXPECTED_SURVIVORS rows',
       EXPECTED_SURVIVORS.length,
-      57
+      55
     )
-    expect(EXPECTED_SURVIVORS).toHaveLength(57)
+    expect(EXPECTED_SURVIVORS).toHaveLength(55)
     expect(
       EXPECTED_SURVIVORS.filter((r) => r.wiring).map((r) => r.name)
     ).toEqual(['toggleDXVK', 'engineSelectionView'])
@@ -1024,9 +1021,10 @@ describe('engineWineSurvivors', () => {
     // deletion, never a gate that would pass without it. 37 from 96.4-03, which deleted `markGameRunning` and
     // `markGameStopped`, one call each (37 measured then).
     assertAtOrAboveFloor(
+      // 97.3-09: 37 -> 35 calls (the winetricks install and the tool run each lost their one TS caller and their shim).
       'engineWineSurvivors engine and wine channel calls',
       calls.length,
-      37
+      35
     )
     expect(
       calls.filter((c) => !survivorFiles.includes(c.path)).map((c) => c.path)

@@ -45,8 +45,7 @@ const MIN_FILES_SCANNED = 420
 
 const S = 'src/backend/storeManagers/steam/'
 // Phase 90 (90-17): user.ts, userSignIn.ts, userSignInState.ts, userRedeem.ts and anonymousClient.ts are deleted. The
-// session is Rust's; the one TS face of it is the shim below, and the anonymous PICS view lives in session/anonPics.ts.
-const ANON = `${S}session/anonPics.ts`
+// session is Rust's; the one TS face of it is the shim below. 97.3-09 deleted session/anonPics.ts, the anonymous PICS view.
 // 90.2-25: games.ts is deleted; the Steam Game is the router (90.2-24), whose getExtraInfo reads the mirror through
 // router/memberReads.ts's steamExtraInfo.
 const ROUTER = `${S}router/steamRouter.ts`
@@ -84,12 +83,8 @@ const ACQUIRE_OPEN_ALLOW = [
   // 95-13: the launch-exe resolver left bridge/launchTarget.ts for Rust, so no file calls it but the shim's own member.
 ]
 // 90.1-26 (2026-12-04): installLocation.ts left this list when it was deleted (the install target is Rust's).
-const LAUNCH_PATH = [
-  `${S}bridge/launchTarget.ts`,
-  `${S}platformCapture.ts`,
-  ANON,
-  `${S}session/authTriggerShim.ts`
-]
+// 97.3-09: bridge/launchTarget.ts and session/anonPics.ts are deleted.
+const LAUNCH_PATH = [`${S}platformCapture.ts`, `${S}session/authTriggerShim.ts`]
 
 function toRepoRel(abs: string): string {
   return relative(REPO_ROOT, abs).split(sep).join('/')
@@ -149,8 +144,9 @@ describe('Steam authenticated-session policy (Phase 54 ROADMAP SC3)', () => {
 
   // 90.2-25: games.ts, gameLaunch.ts, gameEligibility.ts, gameMetadata.ts and gameProtocolUrl.ts are deleted, leaving 10;
   // 95.2-14 renamed gameInstallBridge.ts to bridgeInstallDriver.ts, which the game*.ts walk no longer finds, leaving 9.
+  // 97.3-09 deleted gameBridgeLaunch.ts, gameBridgeLaunchGate.ts, gameBridgeWineLaunch.ts (the TS bridge launch head) and gameEngineDialogs.ts, leaving 5.
   it('floor: every game*.ts module is discovered (anti-vacuity)', () => {
-    expect(GAME_MODULES.length).toBeGreaterThanOrEqual(9)
+    expect(GAME_MODULES.length).toBeGreaterThanOrEqual(5)
   })
 
   it('floor: the install driver (outside game*.ts) is in the scanned set (95.2-14)', () => {
@@ -159,7 +155,6 @@ describe('Steam authenticated-session policy (Phase 54 ROADMAP SC3)', () => {
 
   it('must-scan: every allow-listed and launch-path file is in the scanned set', () => {
     const must = new Set([
-      ANON,
       ROUTER,
       MEMBER_READS,
       ...GAME_MODULES,

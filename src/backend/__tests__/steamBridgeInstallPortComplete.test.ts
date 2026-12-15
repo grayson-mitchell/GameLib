@@ -634,15 +634,10 @@ const KEPT = [
   // managed-PE readers `gamelib-scan`'s `tests/readers.rs` replays.
   'src-tauri/crates/gamelib-scan/tests/fixtures/readers/interface_versions.json',
   'src-tauri/crates/gamelib-scan/tests/fixtures/readers/managed.json',
-  // What of the TS launch-exe and DRM code 96 and 97 still import (95-13): the working-dir read and the two detectors.
-  // Each goes with its caller, behind a survivor row in steamServicesShimSchedule.test.ts.
-  `${STEAM}/bridge/launchTarget.ts`, // resolveBridgeLaunchWorkingDir only; deleted by 96 (the bridge Wine launch)
-  `${STEAM}/bridge/shimDrmWrapper.ts`, // detectDrmWrapper and detectExeSteamDrm only; deleted by 97 (the launch routing)
   // What of the TS scan, originals and import-scan files 97, 101 and 95.3 still import (95-14): each export is a survivor
   // row in steamServicesShimSchedule.test.ts with its exact callers.
   `${STEAM}/bridge/bridgeScan.ts`, // isContainedWithin (101), findRuntimeLoadedSteamApiDlls, findUnrealLayout and resolveWalkRoot (97)
   `${STEAM}/bridge/shimOriginals.ts`, // isGameLibShimBytes and probeOriginalBackup (97)
-  `${STEAM}/bridge/importScan.ts`, // scanSteamApiImports only; deleted by 97 (the direct-launch scan)
   // The shim layer over the steambridge channels: one schedule row each, deleted by the later phase that owns the caller.
   `${STEAM}/session/bridgeShims.ts`,
   `${STEAM}/session/bridgeReplies.ts`
