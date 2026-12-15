@@ -36,7 +36,6 @@ export type ManagerDepsSource = Pick<
   | 'windowRaiser'
   | 'signInProbe'
   | 'steamSession'
-  | 'anonymousClient'
   | 'steamBottle'
   | 'steamUser'
   | 'loginWindowSeam'
@@ -84,7 +83,6 @@ export function managerDepsFromServices(
       outcomes: source.signInProbe.outcomes
     },
     steamSession: source.steamSession,
-    anonymousClient: source.anonymousClient,
     steamBottle: source.steamBottle,
     steamUser: source.steamUser,
     loginWindowSeam: source.loginWindowSeam

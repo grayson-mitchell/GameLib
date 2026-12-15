@@ -102,7 +102,6 @@ export interface CreateStoreManagersDeps {
   storeRoot?: ManagerDeps['storeRoot']
   signIn: ManagerDeps['signIn']
   steamSession: ManagerDeps['steamSession']
-  anonymousClient: ManagerDeps['anonymousClient']
   steamBottle: ManagerDeps['steamBottle']
   steamLaunchRuntime: ManagerDeps['steamLaunchRuntime']
   bridgeRuntime: ManagerDeps['bridgeRuntime']
@@ -156,7 +155,6 @@ export function createStoreManagers(
     onlineMonitor: deps.onlineMonitor,
     signIn: deps.signIn,
     steamSession: deps.steamSession,
-    anonymousClient: deps.anonymousClient,
     steamBottle: deps.steamBottle,
     steamLaunchRuntime: deps.steamLaunchRuntime,
     bridgeRuntime: deps.bridgeRuntime,

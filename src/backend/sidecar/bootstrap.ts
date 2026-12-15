@@ -104,7 +104,6 @@ import { humbleSignInView } from '../humbleshortcuts/humbleSignIn'
 import { createSignInProbePass } from '../signInProbe/pass'
 import { createSignInProbeOutcomes } from '../signInProbe/outcomes'
 import { createSignInEpochs } from '../signInProbe/sessionEpoch'
-import { createAnonymousPicsSource } from '../storeManagers/steam/session/anonPics'
 import { createAuthTriggerShim } from '../storeManagers/steam/session/authTriggerShim'
 import { createSteamLibraryState } from '../storeManagers/steam/state'
 import { hydrateSteamLibraryMirror } from '../storeManagers/steam/mirror/SteamLibraryMirror'
@@ -245,7 +244,6 @@ export const BOOT_STEP_NAMES = [
   'host-services',
   'sign-in-probe-state',
   'steam-session-state',
-  'steam-anonymous-client',
   'stores',
   'config',
   'secret-vault',
@@ -444,7 +442,6 @@ function requireServices(state: BootState): BootServices {
     windowRaiser,
     signInProbe,
     steamSession,
-    anonymousClient,
     steamBottle,
     steamUser,
     loginWindowSeam
@@ -482,7 +479,6 @@ function requireServices(state: BootState): BootServices {
     !windowRaiser ||
     !signInProbe ||
     !steamSession ||
-    !anonymousClient ||
     !steamBottle ||
     !steamUser ||
     !loginWindowSeam
@@ -521,7 +517,6 @@ function requireServices(state: BootState): BootServices {
         'windowRaiser',
         'signInProbe',
         'steamSession',
-        'anonymousClient',
         'steamBottle',
         'steamUser',
         'loginWindowSeam'
@@ -562,7 +557,6 @@ function requireServices(state: BootState): BootServices {
     windowRaiser,
     signInProbe,
     steamSession,
-    anonymousClient,
     steamBottle,
     steamUser,
     loginWindowSeam
@@ -1106,20 +1100,6 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
       }
     },
     {
-      name: 'steam-anonymous-client',
-      // Builds the one anonymous PICS source of this boot (D-05, D-66.3-14). Construction
-      // connects nothing and arms no timer: the Rust anon actor owns the session, and the shell
-      // EOF / exit hook tears it down. Before 'stores' so every ManagerDeps carries the same
-      // instance.
-      run: (_ctx, _io, state) => {
-        state.services.anonymousClient =
-          prebuilt.anonymousClient ??
-          createAnonymousPicsSource({
-            requestRustInvoke: requireHost(state).requestRustInvoke
-          })
-      }
-    },
-    {
       name: 'stores',
       // Builds every store family against ONE per-boot registry (66.1 plan 25, A3); that registry
       // is what the name-keyed store RPC handlers resolve through. Store construction opens no
@@ -1567,7 +1547,6 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
           windowRaiser,
           signInProbe,
           steamSession,
-          anonymousClient,
           steamBottle,
           steamUser,
           loginWindowSeam
@@ -1596,7 +1575,6 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
           !windowRaiser ||
           !signInProbe ||
           !steamSession ||
-          !anonymousClient ||
           !steamBottle ||
           !steamUser ||
           !loginWindowSeam
@@ -1648,7 +1626,6 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
           windowRaiser,
           signIn: signInProbe,
           steamSession,
-          anonymousClient,
           steamBottle,
           steamUser,
           loginWindowSeam

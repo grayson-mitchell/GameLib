@@ -144,7 +144,6 @@ jest.mock('../../storeManagers/steam/session/sessionShim', () => ({
 
 // ── Imports (after mocks) ────────────────────────────────────────────────────
 import { bootFresh, writeInvoke } from './helpers/sidecarHarness'
-import { createTestAnonymousClient } from 'backend/testUtils/testAnonymousClient'
 
 // D-08: every case boots the sidecar once, in a fresh module registry. Module
 // handles the cases configure or inspect are rebound from that registry in
@@ -171,7 +170,6 @@ const boot = () =>
     reuseRegistry: true,
     services: {
       storeRoot: testRoot,
-      anonymousClient: createTestAnonymousClient(),
       steamSession: createTestSteamSession()
     }
   })
@@ -181,8 +179,7 @@ const bootRealTrigger = () =>
   bootFresh({
     reuseRegistry: true,
     services: {
-      storeRoot: testRoot,
-      anonymousClient: createTestAnonymousClient()
+      storeRoot: testRoot
     }
   })
 

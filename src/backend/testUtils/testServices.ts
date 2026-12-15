@@ -43,7 +43,6 @@ import {
 import { createTestSteamInstallRuntime } from './testSteamInstallRuntime'
 import { createTestSignInProbe } from './testSignInProbe'
 import { createTestSteamSession } from './testSteamSession'
-import { createTestAnonymousClient } from './testAnonymousClient'
 import { createTestSteamBottle } from './testSteamBottle'
 import { createInertTestSteamUser } from './testSteamUser'
 import { createLoginWindowSeamSlot } from '../login/loginWindowSeam'
@@ -259,7 +258,6 @@ export function createTestServices(
     windowRaiser: overrides.windowRaiser ?? createTestWindowRaiser(),
     signInProbe,
     steamSession: overrides.steamSession ?? createTestSteamSession(),
-    anonymousClient: overrides.anonymousClient ?? createTestAnonymousClient(),
     steamBottle:
       overrides.steamBottle ?? createTestSteamBottle({ stores, config }),
     steamUser,
@@ -366,7 +364,6 @@ export function createTestManagerDeps(
     windowRaiser: overrides.windowRaiser ?? createTestWindowRaiser(),
     signIn: overrides.signIn ?? createTestSignInProbe(),
     steamSession: overrides.steamSession ?? createTestSteamSession(),
-    anonymousClient: overrides.anonymousClient ?? createTestAnonymousClient(),
     steamBottle:
       overrides.steamBottle ?? createTestSteamBottle({ stores, config }),
     steamUser: overrides.steamUser ?? createInertTestSteamUser(),

@@ -44,14 +44,9 @@ describe('boot steamcm wiring (90-17)', () => {
     expect(bootstrapSource()).not.toContain(`name: '${name}'`)
   })
 
-  it('keeps the Steam steps that stayed: session state, anonymous source, user shim', () => {
+  it('keeps the Steam steps that stayed: session state, user shim', () => {
     const names = stepNames()
-    for (const name of [
-      'steam-session-state',
-      'steam-anonymous-client',
-      'steam-user',
-      'secret-stores'
-    ]) {
+    for (const name of ['steam-session-state', 'steam-user', 'secret-stores']) {
       expect(names).toContain(name)
     }
   })

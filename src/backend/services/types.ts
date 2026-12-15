@@ -43,7 +43,6 @@ import type { SteamInstallRuntime } from 'backend/storeManagers/steam/steamInsta
 import type { SignInEpochs } from 'backend/signInProbe/sessionEpoch'
 import type { SignInProbeOutcomes } from 'backend/signInProbe/outcomes'
 import type { SignInProbePass } from 'backend/signInProbe/pass'
-import type { AnonymousPicsSource } from 'backend/storeManagers/steam/session/anonPics'
 import type { SteamSessionShim } from 'backend/storeManagers/steam/session/sessionShim'
 import type { LoginWindowSeamSlot } from 'backend/login/loginWindowSeam'
 import type { SteamBottle } from 'backend/storeManagers/steam/bottle'
@@ -200,8 +199,6 @@ export interface ManagerDeps {
   steamSession: SteamSessionServices
   /** The boot-owned Steam bottle helpers over the bottle config store (D-66.3-15). */
   steamBottle: SteamBottle
-  /** The boot-owned anonymous PICS source for public PICS reads (D-66.3-14, 90-17: over the Rust anon actor). */
-  anonymousClient: Pick<AnonymousPicsSource, 'get'>
   /** The boot-owned authenticated Steam session, as the slice the managers call (D-66.3-16). */
   steamUser: SteamUserSlice
   /** The boot-owned login-window seam slot the store user modules wipe cookies through (D-66.3-17). */
@@ -330,8 +327,6 @@ export interface BootServices {
   signInProbe: SignInProbeServices
   /** Built by the 'steam-session-state' boot step, before 'store-managers' (D-66.3-13). */
   steamSession: SteamSessionServices
-  /** Built by the 'steam-anonymous-client' boot step, before 'store-managers' (D-66.3-14). */
-  anonymousClient: AnonymousPicsSource
   /** Built by the 'steam-bottle' boot step, before 'store-managers' (D-66.3-15). */
   steamBottle: SteamBottle
   /**
