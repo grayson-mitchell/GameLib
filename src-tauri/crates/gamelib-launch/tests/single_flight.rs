@@ -1529,13 +1529,9 @@ fn the_flight_ops_drive_the_same_table_with_fixed_replies() {
             }
         });
         settle_tasks().await;
-        let ended = gamelib_launch::dispatch(
-            "launch_flight_end",
-            &[json!({ "flightId": id, "result": true })],
-            &ctx,
-        )
-        .await
-        .unwrap();
+        // `launch_flight_end` is retired (97.3-10): the table's own `end` settles the flight the id leads.
+        let flight = gamelib_launch::funnel::flights::FlightId::parse(&id).expect("a flight id");
+        let ended = json!(ctx.flights.end(&flight, json!(true)));
         assert_eq!(ended, json!(true));
         assert_eq!(waiter.await.unwrap().unwrap(), json!(true));
 
@@ -1549,16 +1545,7 @@ fn the_flight_ops_drive_the_same_table_with_fixed_replies() {
                 json!("abandoned")
             );
         }
-        assert_eq!(
-            gamelib_launch::dispatch(
-                "launch_flight_end",
-                &[json!({ "flightId": id, "result": true })],
-                &ctx
-            )
-            .await
-            .unwrap(),
-            json!(false)
-        );
+        assert!(!ctx.flights.end(&flight, json!(true)));
 
         // A flight left held is released with the sidecar, and its waiter answers the fixed word.
         begin(ctx.clone(), key.clone()).await;
@@ -1607,15 +1594,6 @@ fn the_flight_ops_drive_the_same_table_with_fixed_replies() {
                 "launch_flight_wait",
                 json!({ "joinId": "a".repeat(32), "extra": 1 }),
             ),
-            (
-                "launch_flight_end",
-                json!({ "flightId": "short", "result": true }),
-            ),
-            (
-                "launch_flight_end",
-                json!({ "flightId": "A".repeat(32), "result": true }),
-            ),
-            ("launch_flight_end", json!({ "flightId": "a".repeat(32) })),
         ] {
             assert_eq!(
                 gamelib_launch::dispatch(op, &[args], &ctx)

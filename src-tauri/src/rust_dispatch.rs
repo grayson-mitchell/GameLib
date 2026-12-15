@@ -366,7 +366,6 @@ pub(crate) fn dispatch_rust_channel(
             launch_dispatch::rpc_launch_check_wine_before_launch(args)
         }
         RustInvokeChannel::LaunchRun => launch_dispatch::rpc_launch_run(args),
-        RustInvokeChannel::LaunchFlightEnd => launch_dispatch::rpc_launch_flight_end(args),
         RustInvokeChannel::LaunchReadoptedAnnounce => {
             launch_dispatch::rpc_launch_readopted_announce(args)
         }

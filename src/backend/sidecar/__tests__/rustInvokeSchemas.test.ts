@@ -18,7 +18,6 @@ import {
   RUST_INFO_WIKI_CACHE_CLEAR,
   RUST_INFO_WIKI_GET,
   RUST_INVOKE_CHANNELS,
-  RUST_LAUNCH_FLIGHT_END,
   RUST_LAUNCH_GAMES_LIST,
   RUST_LAUNCH_READOPTED_ANNOUNCE,
   RUST_LAUNCH_RUN,
@@ -231,7 +230,8 @@ describe('rustInvokeArgs', () => {
     // Merge of main into phase/95 (2026-12-11): 256 + 4 (Phase 95-96.2) + 25 (Phase 91.1-91.2) = 285.
     // 97.1-11 (2026-12-14): 275 -> 276, steambridge_drm_prefetch (D-15: the DRM downloads' install-time warm-up, separate from install and update).
     // 97.3-05 (2026-12-15): 304 -> 305, steambridge_dialog_displayed (the renderer's echo of a head: ack id).
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(305)
+    // 97.3-10 (2026-12-15): 305 -> 304, launch_flight_end retired end to end (no flight is handed to TS any more).
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(304)
   })
 
   it('accepts only one strict bounded ackId for steambridge_dialog_displayed (97.3-05)', () => {
@@ -339,26 +339,6 @@ describe('rustInvokeArgs', () => {
       [{ sessionId: 'a', x: 1 }]
     ]) {
       expect(close.safeParse(bad).success).toBe(false)
-    }
-  })
-
-  it('accepts the launch_flight_end message and rejects drift (Phase 88.3 plan 11; begin and wait retired in 96.4-06)', () => {
-    const end = rustInvokeArgs[RUST_LAUNCH_FLIGHT_END]
-    const flightId = 'a'.repeat(32)
-    for (const result of [true, false, null, 'done', { status: 'done' }, 3]) {
-      expect(end.safeParse([{ flightId, result }]).success).toBe(true)
-    }
-    for (const bad of [
-      [],
-      [{}],
-      [{ flightId }],
-      [{ result: true }],
-      [{ flightId: 7, result: true }],
-      [{ flightId, result: true, extra: 1 }],
-      [flightId],
-      [{ flightId, result: true }, {}]
-    ]) {
-      expect(end.safeParse(bad).success).toBe(false)
     }
   })
 
@@ -1038,7 +1018,7 @@ describe('rustInvokeArgs', () => {
     ][] = [
       [
         RUST_STEAMLAUNCH_PLAY,
-        [[{ appId: '70' }], [{ appId: '4294967295', flightId: FLIGHT }]],
+        [[{ appId: '70' }], [{ appId: '4294967295' }]],
         [
           [],
           [{}],
@@ -1046,6 +1026,8 @@ describe('rustInvokeArgs', () => {
           [{ appId: '7x' }],
           [{ appId: '4294967296' }],
           [{ appId: '12345678901' }],
+          // 97.3-10: the flight id left the wire; a well-formed one is refused like any unknown member.
+          [{ appId: '70', flightId: FLIGHT }],
           [{ appId: '70', flightId: 'ABC' }],
           [{ appId: '70', flightId: 7 }],
           [{ appId: '70', extra: true }],

@@ -27,7 +27,7 @@ pub use tokio_util::sync::CancellationToken;
 
 use builders::{env, known_fix_env, wrappers};
 use ctx::LaunchCtx;
-use funnel::flights::{self, Begin, FlightId, JoinId};
+use funnel::flights::{self, Begin, JoinId};
 use gamelib_knownfix::types::Runner;
 use gamelib_wine::tools::ToolsHost;
 use gamelib_wine::wine_cmd::env::{GameSettingsView, SetupEnvView};
@@ -59,7 +59,6 @@ pub const OPS: &[&str] = &[
     "launch_check_wine_before_launch",
     "launch_epic_service_offline",
     "launch_flight_begin",
-    "launch_flight_end",
     "launch_flight_wait",
     "launch_games_list",
     "launch_games_running",
@@ -153,16 +152,6 @@ async fn route(op: &str, args: &[Value], ctx: &LaunchCtx) -> Result<Value, Strin
                     Begin::Join(id) => serde_json::json!({ "join": id.as_str() }),
                 },
             )
-        }
-        // Settles the flight the id leads and releases its key. Arguments `[{ flightId, result }]`. Answers whether
-        // the id was one this table holds (a forged, stale or already-ended id releases nothing and answers false).
-        "launch_flight_end" => {
-            let [call @ Value::Object(_)] = args else {
-                return Err(bad());
-            };
-            let call: FlightEndArgs = serde_json::from_value(call.clone()).map_err(|_| bad())?;
-            let id = FlightId::parse(&call.flight_id).ok_or_else(bad)?;
-            Ok(Value::Bool(ctx.flights.end(&id, call.result)))
         }
         // The joiner half. Arguments `[{ joinId }]`: the id a `launch_flight_begin` answered `join` with. Waits for
         // the whole of the flight that begin joined (so its shim lists the channel as unbounded) and answers the
@@ -625,14 +614,6 @@ struct FlightJoinArgs {
     join_id: String,
 }
 
-/// The object argument of `launch_flight_end`.
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct FlightEndArgs {
-    flight_id: String,
-    result: Value,
-}
-
 /// The object argument of `launch_tracked_kill`.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -933,7 +914,8 @@ mod tests {
     #[test]
     fn the_twenty_one_launch_ops_are_in_the_table() {
         // Quick 261204-l6w: 28 -> 29, launch_games_list.
-        assert_eq!(OPS.len(), 29);
+        // 97.3-10: 29 -> 28, launch_flight_end retired.
+        assert_eq!(OPS.len(), 28);
         assert!(OPS.iter().all(|op| op.starts_with("launch_")));
         assert!(
             OPS.windows(2).all(|pair| pair[0] < pair[1]),

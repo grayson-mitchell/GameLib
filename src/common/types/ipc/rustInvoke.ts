@@ -206,7 +206,6 @@ import {
   RUST_LAUNCH_GAMES_LIST,
   RUST_LAUNCH_ASK_FORCE_UNINSTALL,
   RUST_LAUNCH_RUN,
-  RUST_LAUNCH_FLIGHT_END,
   RUST_LAUNCH_READOPTED_ANNOUNCE,
   RUST_LAUNCH_WINDOW_RAISE,
   RUST_LEGENDARY_LIBRARY_INIT,
@@ -458,8 +457,7 @@ const steaminstallId = steamsvcText(64)
 const steaminstallIds = z
   .array(steaminstallId)
   .refine((v) => v.length <= STEAMINSTALL_LIST_MAX, 'too many ids')
-// Phase 90.2 (90.2-20): the Steam launch ops. An appId is a u32 in ASCII digits and a flight id the launch funnel's
-// 32 lowercase hex digits, refined here and re-decoded by the crate (`gamelib_steamlaunch::ops::decode`, T-90.2-44), so
+// Phase 90.2 (90.2-20): the Steam launch ops. An appId is a u32 in ASCII digits, refined here and re-decoded by the crate (`gamelib_steamlaunch::ops::decode`, T-90.2-44), so
 // a refusal names no value.
 const steamlaunchAppId = z
   .string()
@@ -473,9 +471,6 @@ const steambridgeOptInDlc = z
   .array(steamlaunchAppId)
   .refine((v) => v.length <= 1024, 'too many opt-in DLC ids')
   .refine((v) => new Set(v).size === v.length, 'opt-in DLC ids repeat')
-const steamlaunchFlightId = z
-  .string()
-  .refine((v) => /^[0-9a-f]{32}$/.test(v), 'flightId: 32 hex digits')
 const steamlaunchAppArg = z.tuple([
   z.object({ appId: steamlaunchAppId }).strict()
 ])
@@ -1244,14 +1239,7 @@ export const rustInvokeArgs = {
     z.object({ appId: steaminstallAppId, opts: steaminstallDepotOpts }).strict()
   ]),
   // ---- Steam launch, adoption and route ops (Phase 90.2, 90.2-20). One strict object each; the crate re-decodes strictly.
-  [RUST_STEAMLAUNCH_PLAY]: z.tuple([
-    z
-      .object({
-        appId: steamlaunchAppId,
-        flightId: steamlaunchFlightId.optional()
-      })
-      .strict()
-  ]),
+  [RUST_STEAMLAUNCH_PLAY]: steamlaunchAppArg,
   [RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE]: steamlaunchAppArg,
   [RUST_STEAMLAUNCH_STOP]: z.tuple([
     z
@@ -2380,17 +2368,6 @@ export const rustInvokeArgs = {
           .optional(),
         skipVersionCheck: z.boolean().optional(),
         args: z.array(z.string().meta({ title: 'arg' })).optional()
-      })
-      .strict()
-  ]),
-  // Phase 88.3 (SVC-03, 88.3-11, D-04, D-19): a leader outside the funnel ends a flight in the one Rust single-flight table.
-  // `launch_flight_end` takes `[{ flightId, result }]`, the opaque id Rust minted and the value every joiner receives (opaque to
-  // the generated decode, `x-rust-value`). The begin and wait channels retired in 96.4-06 (the funnel runs them in process).
-  [RUST_LAUNCH_FLIGHT_END]: z.tuple([
-    z
-      .object({
-        flightId: z.string(),
-        result: z.unknown().meta({ title: 'result', 'x-rust-value': true })
       })
       .strict()
   ]),

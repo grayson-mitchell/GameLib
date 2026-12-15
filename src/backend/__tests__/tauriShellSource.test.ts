@@ -586,7 +586,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // Merge of main into phase/95 (2026-12-11): 256 + 4 (Phase 95-96.2) + 25 (Phase 91.1-91.2) = 285.
     // 97.1-11 (2026-12-14): 275 -> 276, steambridge_drm_prefetch (D-15).
     // 97.3-05 (2026-12-15): 304 -> 305, steambridge_dialog_displayed.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(305)
+    // 97.3-10 (2026-12-15): 305 -> 304, launch_flight_end retired.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(304)
     expect(router).not.toContain('_ =>')
   })
 
@@ -1312,11 +1313,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // Phase 88.3 plan 06: one Play through the Rust launch funnel (`launch_run`, `RUST_LAUNCH_RUN`). PROVEN: `launch_dispatch::tests` drives the arm's decode, not-ready, the fixed bad-args and a full
       // run (native game, scripted manager hooks) that answers `{ status: 'done' }` after `launch_facts` and `launch`; `gamelib-launch`'s `funnel.rs` replays golden/funnel against the crate.
       'launch_run',
-      // Phase 88.3 plan 11: a leader outside the funnel ends a flight in the one Rust single-flight table (the begin and wait channels
-      // retired in 96.4-06; the funnel runs those ops in process). PROVEN: `launch_dispatch::tests` drives the end arm's decode,
-      // not-ready and the fixed bad-args, and a begin then end that releases the key, a joiner answered the leader's value and one
-      // answered `abandoned` after the sidecar-EOF release through the crate ops; `gamelib-launch`'s `single_flight.rs` drives the crate.
-      'launch_flight_end',
       // Phase 88.3 plan 12: the announcement of the games the shell re-adopted at boot (`announceReadoptedGames`, called from the sidecar's `frontendReady` on every delivery).
       // PROVEN: `launch_dispatch::tests` drives the arm's not-ready and fixed bad-args and, over a real surviving game, the boot scan, the announce answering 1 with a `playing` push, `launch_games_running` reading
       // true and the quit's kill ending it by its proof; `gamelib-launch`'s `readopt.rs` tests drive the crate.

@@ -1063,24 +1063,6 @@ pub(crate) fn rpc_launch_run(args: &[Value]) -> Result<Value, String> {
     launch_run_over(launch_ctx(), args, funnel_host)
 }
 
-/// The body of the `launch_flight_end` arm over a given context: the generated decode (`[{ flightId, result }]`) and an arity check
-/// first (the fixed `<op>:bad-args` literal), then the crate, which refuses a flight id of the wrong shape and releases nothing for
-/// one it did not mint.
-fn flight_end_over(ctx: Option<&Arc<LaunchCtx>>, args: &[Value]) -> Result<Value, String> {
-    LaunchFlightEndArgs::from_args(args)?;
-    if args.len() != 1 {
-        return Err("launch_flight_end:bad-args".to_string());
-    }
-    rpc_launch_op(ctx, "launch_flight_end", args)
-}
-
-/// The `launch_flight_end` `rustInvoke` arm (88.3-11, D-04, D-19): the leader settles the flight its id names; every joiner receives
-/// `result` and the key is free again. Answers whether the id was held (`false` for a forged, stale or released one, which releases
-/// nothing). A lookup under one lock, so the sidecar keeps it inside the 60 s `RUST_INVOKE_TIMEOUT_MS`.
-pub(crate) fn rpc_launch_flight_end(args: &[Value]) -> Result<Value, String> {
-    flight_end_over(launch_ctx(), args)
-}
-
 /// [`release_sidecar_flights`] over a given context. Answers how many flights it released; the flight ids and keys are never logged,
 /// only the count.
 fn release_sidecar_flights_over(ctx: Option<&Arc<LaunchCtx>>) -> usize {
@@ -3573,6 +3555,12 @@ mod tests {
         rpc_launch_op(ctx, "launch_flight_wait", args)
     }
 
+    /// 97.3-10: `launch_flight_end` is retired; a test settles the flight a begin led through the table's own `end`.
+    fn end_flight(ctx: &Arc<LaunchCtx>, id: &str, result: Value) -> bool {
+        gamelib_launch::funnel::flights::FlightId::parse(id)
+            .is_some_and(|id| ctx.flights.end(&id, result))
+    }
+
     #[test]
     fn flight_begin_then_end_releases() {
         let home = FakeHome::new("launch-shell-");
@@ -3596,23 +3584,11 @@ mod tests {
         assert_eq!(ctx.flights.len(), 2);
 
         // An id nobody minted releases nothing; the real id settles and releases its key only.
-        let forged = json!({ "flightId": "0".repeat(32), "result": true });
-        assert_eq!(
-            flight_end_over(Some(&ctx), &[forged]).unwrap(),
-            json!(false)
-        );
+        assert!(!end_flight(&ctx, &"0".repeat(32), json!(true)));
         assert_eq!(ctx.flights.len(), 2);
-        let end = json!({ "flightId": id, "result": true });
-        assert_eq!(
-            flight_end_over(Some(&ctx), std::slice::from_ref(&end)).unwrap(),
-            json!(true)
-        );
+        assert!(end_flight(&ctx, &id, json!(true)));
         assert_eq!(ctx.flights.len(), 1);
-        assert_eq!(
-            flight_end_over(Some(&ctx), &[end]).unwrap(),
-            json!(false),
-            "ended once"
-        );
+        assert!(!end_flight(&ctx, &id, json!(true)), "ended once");
         // The key is free: the next caller leads again.
         let again = flight_begin_over(Some(&ctx), &[flight_key()]).unwrap();
         assert!(again["lead"].is_string());
@@ -3640,11 +3616,7 @@ mod tests {
             answer.recv_timeout(Duration::from_millis(150)).is_err(),
             "a joiner waits while the leader is in flight"
         );
-        flight_end_over(
-            Some(&ctx),
-            &[json!({ "flightId": id, "result": { "ok": 1 } })],
-        )
-        .unwrap();
+        assert!(end_flight(&ctx, &id, json!({ "ok": 1 })));
         let got = answer
             .recv_timeout(Duration::from_secs(5))
             .expect("the joiner answers");
@@ -3718,13 +3690,6 @@ mod tests {
             flight_wait_over(None, &[json!({ "joinId": "a".repeat(32) })]),
             Err("launch_flight_wait:not-ready".to_string())
         );
-        assert_eq!(
-            flight_end_over(
-                None,
-                &[json!({ "flightId": "a".repeat(32), "result": true })]
-            ),
-            Err("launch_flight_end:not-ready".to_string())
-        );
 
         // An unknown key and a name the crate bounds (empty, a path separator) are the crate's to refuse, which needs the context.
         for bad in [
@@ -3747,36 +3712,6 @@ mod tests {
             assert!(!err.contains(secret));
         }
         assert!(ctx.flights.is_empty(), "no refused call led a flight");
-
-        let wrong_end: Vec<Vec<Value>> = vec![
-            vec![],
-            vec![json!(secret)],
-            vec![json!({})],
-            vec![json!({ "flightId": "a".repeat(32) })],
-            vec![json!({ "result": true })],
-            vec![json!({ "flightId": 7, "result": true })],
-            vec![
-                json!({ "flightId": "a".repeat(32), "result": true }),
-                json!(secret),
-            ],
-        ];
-        for args in &wrong_end {
-            for ctx in [None, Some(&ctx)] {
-                let err = flight_end_over(ctx, args).unwrap_err();
-                assert_eq!(err, "launch_flight_end:bad-args", "{args:?}");
-                assert!(!err.contains(secret), "{args:?}");
-            }
-        }
-        // A flight id of the wrong shape, an unknown key and an uppercase id are the crate's to refuse.
-        for bad in [
-            json!({ "flightId": secret, "result": true }),
-            json!({ "flightId": "A".repeat(32), "result": true }),
-            json!({ "flightId": "a".repeat(32), "result": true, "extra": secret }),
-        ] {
-            let err = flight_end_over(Some(&ctx), &[bad]).unwrap_err();
-            assert_eq!(err, "launch_flight_end:bad-args");
-            assert!(!err.contains(secret));
-        }
     }
 
     // ---- re-adoption at boot and its announcement (88.3-12) ------------------------------------------

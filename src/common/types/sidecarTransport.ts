@@ -1787,12 +1787,6 @@ export const RUST_LAUNCH_ASK_FORCE_UNINSTALL =
  */
 export const RUST_LAUNCH_RUN = 'launch_run' as const
 /**
- * Phase 88.3 (SVC-03, 88.3-11, D-04, D-19): `launch_flight_end` takes `[{ flightId, result }]`, settles the flight the id leads (every
- * joiner receives `result`) and releases the key, answering `true`; an id Rust does not hold (forged, already ended, released at
- * sidecar EOF) releases nothing and answers `false`. A lookup, so the channel stays inside the 60 s bound.
- */
-export const RUST_LAUNCH_FLIGHT_END = 'launch_flight_end' as const
-/**
  * Phase 88.3 (SVC-03, 88.3-12, D-19, Pitfall 9): `launch_readopted_announce` takes `[]`, sends `gameStatusUpdate { status: 'playing' }` for
  * every game the shell's boot scan re-adopted (a game that outlived a GameLib crash) and marks the launch context frontend-ready, so a
  * game adopted after that is announced as it is adopted. Answers the number of games it announced. The sidecar's `frontendReady` handler
@@ -2542,7 +2536,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_LAUNCH_GAMES_LIST,
   RUST_LAUNCH_ASK_FORCE_UNINSTALL,
   RUST_LAUNCH_RUN,
-  RUST_LAUNCH_FLIGHT_END,
   RUST_LAUNCH_READOPTED_ANNOUNCE,
   RUST_LAUNCH_WINDOW_RAISE,
   RUST_LEGENDARY_LIBRARY_INIT,

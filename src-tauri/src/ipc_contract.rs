@@ -263,7 +263,6 @@ pub(crate) enum RustInvokeChannel {
     LaunchGamesList,
     LaunchAskForceUninstall,
     LaunchRun,
-    LaunchFlightEnd,
     LaunchReadoptedAnnounce,
     LaunchWindowRaise,
     LegendaryLibraryInit,
@@ -572,7 +571,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::LaunchGamesList,
         RustInvokeChannel::LaunchAskForceUninstall,
         RustInvokeChannel::LaunchRun,
-        RustInvokeChannel::LaunchFlightEnd,
         RustInvokeChannel::LaunchReadoptedAnnounce,
         RustInvokeChannel::LaunchWindowRaise,
         RustInvokeChannel::LegendaryLibraryInit,
@@ -881,7 +879,6 @@ impl RustInvokeChannel {
             "launch_games_list" => Some(RustInvokeChannel::LaunchGamesList),
             "launch_ask_force_uninstall" => Some(RustInvokeChannel::LaunchAskForceUninstall),
             "launch_run" => Some(RustInvokeChannel::LaunchRun),
-            "launch_flight_end" => Some(RustInvokeChannel::LaunchFlightEnd),
             "launch_readopted_announce" => Some(RustInvokeChannel::LaunchReadoptedAnnounce),
             "launch_window_raise" => Some(RustInvokeChannel::LaunchWindowRaise),
             "legendary_library_init" => Some(RustInvokeChannel::LegendaryLibraryInit),
@@ -1192,7 +1189,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::LaunchGamesList => "launch_games_list",
             RustInvokeChannel::LaunchAskForceUninstall => "launch_ask_force_uninstall",
             RustInvokeChannel::LaunchRun => "launch_run",
-            RustInvokeChannel::LaunchFlightEnd => "launch_flight_end",
             RustInvokeChannel::LaunchReadoptedAnnounce => "launch_readopted_announce",
             RustInvokeChannel::LaunchWindowRaise => "launch_window_raise",
             RustInvokeChannel::LegendaryLibraryInit => "legendary_library_init",
@@ -4246,9 +4242,6 @@ impl SteaminstallPrescreenArgs {
 pub(crate) struct SteamlaunchPlayArgs {
     #[serde(rename = "appId")]
     pub(crate) app_id: String,
-    #[serde(rename = "flightId")]
-    #[serde(default)]
-    pub(crate) flight_id: Option<String>,
 }
 
 impl SteamlaunchPlayArgs {
@@ -6669,20 +6662,6 @@ impl LaunchRunArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "launch_run:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "launch_run:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct LaunchFlightEndArgs {
-    #[serde(rename = "flightId")]
-    pub(crate) flight_id: String,
-    pub(crate) result: Value,
-}
-
-impl LaunchFlightEndArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "launch_flight_end:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "launch_flight_end:bad-args".to_string())
     }
 }
 

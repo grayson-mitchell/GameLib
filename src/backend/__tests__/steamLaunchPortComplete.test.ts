@@ -1011,3 +1011,70 @@ describe('steam launch port complete: the 96.4 row census (96.4-07, D-964-02)', 
     expect(phase964Rows(ownLine)).not.toBe(0)
   })
 })
+
+/**
+ * 97.3-10 (SC4): the hand-off wire, the flight id and `launch_flight_end` are retired end to end. No non-test `src` file
+ * may name one of these again; comment lines are skipped (a comment may say what was removed). Rust's twin is
+ * `gamelib-steamlaunch/tests/retired_names.rs`. Later plans extend the list (97.3-12, 97.3-16).
+ */
+const RETIRED_TS_NAMES: readonly string[] = [
+  'launchBridgeRouteInFlight',
+  'bridgeDirectLaunchVerdict',
+  'launchFlightEnd',
+  'RUST_LAUNCH_FLIGHT_END'
+]
+
+/** Floor on the non-test `src` files the retired-names census reads (measured on the day it landed, rounded well down). */
+const RETIRED_CENSUS_FILES_FLOOR = 500
+
+const isTestPath = (p: string): boolean =>
+  /(^|\/)(__tests__|testUtils)\//.test(p) || /\.test\.[a-z]+$/.test(p)
+
+/** The `file: name` hits of `names` (whole words) in `files`' code, comments excluded. */
+function retiredHits(
+  files: readonly { path: string; text: string }[],
+  names: readonly string[]
+): string[] {
+  const hits: string[] = []
+  for (const { path, text } of files) {
+    const code = stripComments(text)
+    for (const name of names) {
+      if (new RegExp(`(?<![\\w$])${name}(?![\\w$])`).test(code)) {
+        hits.push(`${path}: ${name}`)
+      }
+    }
+  }
+  return hits
+}
+
+describe('steam launch port complete: the retired TS names census (97.3-10)', () => {
+  const all: string[] = []
+  walk(join(ROOT, 'src'), all)
+  const files = all
+    .map((f) => relative(ROOT, f).split('\\').join('/'))
+    .filter((f) => !isTestPath(f))
+    .map((path) => ({ path, text: readFileSync(join(ROOT, path), 'utf8') }))
+
+  it('anti-vacuity: the census reads at least the floor of non-test src files', () => {
+    assertAtOrAboveFloor(
+      'retired-names census files',
+      files.length,
+      RETIRED_CENSUS_FILES_FLOOR
+    )
+  })
+
+  it('no non-test src file names a retired hand-off, flight or launch_flight_end identifier', () => {
+    expect(retiredHits(files, RETIRED_TS_NAMES)).toEqual([])
+  })
+
+  it('self-test: a planted name in code is caught; comments and longer identifiers are not', () => {
+    const planted = [
+      { path: 'a.ts', text: 'export const x = RUST_LAUNCH_FLIGHT_END\n' },
+      { path: 'b.ts', text: '// launchFlightEnd was removed\nconst y = 1\n' },
+      { path: 'c.ts', text: 'const launchFlightEndAll = 1\n' }
+    ]
+    expect(retiredHits(planted, RETIRED_TS_NAMES)).toEqual([
+      'a.ts: RUST_LAUNCH_FLIGHT_END'
+    ])
+  })
+})
