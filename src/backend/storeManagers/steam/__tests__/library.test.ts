@@ -216,13 +216,12 @@ describe('SteamLibraryManager', () => {
   beforeEach(() => {
     jest.clearAllMocks()
     manager = new SteamLibraryManager(steamTestDeps)
-    // Default lease: the client the test installed via steamUser.getClient().
+    // Default lease: no client (the inert session hands none out).
     leaseRelease = jest.fn()
-    jest.mocked(steamUser.acquireOpenAuthenticated).mockResolvedValue(null)
     jest.mocked(steamUser.acquireAuthenticated).mockImplementation(() =>
       Promise.resolve({
         ok: true,
-        client: steamUser.getClient(),
+        client: null,
         release: leaseRelease
       } as never)
     )

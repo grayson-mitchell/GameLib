@@ -3,7 +3,7 @@
  * `cm/__tests__/steamcmGolden.test.ts` with the same assertions and the same fixtures
  * (`src-tauri/crates/gamelib-steamcm/tests/fixtures`).
  */
-import { createRustAnonClient, createRustCmClient } from '../leaseClient'
+import { createRustCmClient } from '../leaseClient'
 import * as logger from 'backend/logger'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -119,20 +119,6 @@ describe('createRustCmClient', () => {
   })
 })
 
-describe('createRustAnonClient', () => {
-  it('calls steamcm_anon_product_info and never sends a leaseId', async () => {
-    const wire = golden('anon_pics:1007')
-    requestRustInvoke.mockResolvedValue(wire)
-    await expect(
-      createRustAnonClient(deps).getProductInfo([3], [], true)
-    ).resolves.toEqual(wire.result)
-    expect(requestRustInvoke).toHaveBeenCalledWith(
-      'steamcm_anon_product_info',
-      [{ apps: [3], packages: [], inclTokens: true }]
-    )
-  })
-})
-
 /**
  * (from the steamcm golden test) Phase 79 plan 21: Jest half of the Tier 1 CM parity goldens. `rust-results.json` is what the Rust
  * ops produced for every invocation (recorded by golden.rs, so Jest needs no cargo). Each recorded
@@ -213,14 +199,6 @@ async function observe(
   const client = createRustCmClient(goldenDeps, LEASE)
   try {
     switch (c.kind) {
-      case 'anon_pics': {
-        const r = await createRustAnonClient(goldenDeps).getProductInfo(
-          [c.appId],
-          [],
-          true
-        )
-        return r.apps?.[c.appId]
-      }
       case 'depot_key': {
         const key = await new Promise<Buffer>((res, rej) =>
           client.getDepotDecryptionKey(c.appId, c.depotId, (e, k) =>
@@ -254,8 +232,16 @@ async function observe(
  * `steamsvc_*` or the crate's own, so no TS adapter maps them. Their goldens and fixtures stay: the crate's golden test
  * replays them. `EXERCISED_FLOOR` is the count of cases this file still drives; never lower it.
  */
-const RETIRED_KINDS = ['licenses', 'owned_apps', 'redeem', 'personas']
-const EXERCISED_FLOOR = 7
+const RETIRED_KINDS = [
+  'licenses',
+  'owned_apps',
+  'redeem',
+  'personas',
+  // 97.3-16: createRustAnonClient is deleted (no production caller); the crate's golden test replays the four anon_pics cases.
+  'anon_pics'
+]
+// 97.3-16: 8 -> 4, exactly the four anon_pics cases retired above.
+const EXERCISED_FLOOR = 4
 const exercised = Object.keys(invocations).filter(
   (n) => !RETIRED_KINDS.includes(String(invocations[n]?.kind))
 )

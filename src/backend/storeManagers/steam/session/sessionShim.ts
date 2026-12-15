@@ -1,25 +1,18 @@
-import { logInfo, logWarning, LogPrefix } from 'backend/logger'
+import { logWarning, LogPrefix } from 'backend/logger'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import { RUST_STEAMCM_SESSION_RELEASE } from 'common/types/sidecarTransport'
 import type { SignInProbeOutcome } from 'common/signInState'
-import {
-  createLiveLeaseClient,
-  createRustCmClient,
-  type SteamCmClient
-} from './leaseClient'
+import { createRustCmClient, type SteamCmClient } from './leaseClient'
 import type { SteamCmLicense } from './steamCmTypes'
 import type { SteamStoresDeps } from '../library/installRoot'
 import type {
   AcquireAuthenticatedOpts,
-  AuthSessionReason,
   AuthSessionRefusal,
-  AuthenticatedLease,
-  OpenAuthenticatedLease
+  AuthenticatedLease
 } from './sessionTypes'
 import {
   steamsvcProbeCredential,
   steamsvcSessionAcquire,
-  steamsvcSessionAcquireOpen,
   type SteamsvcAcquireReply
 } from './steamsvcShims'
 
@@ -30,11 +23,9 @@ import {
  * idle close are `gamelib-steamsvc`'s. It reads and returns no token (T-90-49) and imports nothing from the token
  * store.
  *
- * The one piece of TS state is the lease table: the leases this process holds on the Rust CM session, in acquisition
- * order, so `getClient()` can answer synchronously. `getClient()` hands out one client bound to no lease, which sends
- * each call over the latest held lease at the moment of the call (79-REVIEW C1/CR-01: a caller holding its own lease
- * keeps working when a different lease it happened to be handed, a concurrent Refresh's, is released). A call with no
- * lease held fails `leaseUnknown`, the failure Rust gives a released lease. The table is per shim, not module state.
+ * The one piece of TS state is the lease table: the leases this process holds on the Rust CM session, so a
+ * sign-out or shutdown can forget them. (97.3-16: `getClient()` and `acquireOpenAuthenticated()` are deleted, no
+ * production code called either.) The table is per shim, not module state.
  *
  * Logging names the reason and the refusal only, never an argument or a result. Sidecar exit contract: no timer,
  * socket or child, nothing at load, and a release is fire-and-forget over the existing transport.
@@ -45,12 +36,6 @@ export interface SteamSessionShim {
   acquireAuthenticated(
     opts: AcquireAuthenticatedOpts
   ): Promise<AuthenticatedLease>
-  /** A lease on a session that is ALREADY open, or null: never opens one. One `steamsvc_session_acquire_open`. */
-  acquireOpenAuthenticated(
-    reason: AuthSessionReason
-  ): Promise<OpenAuthenticatedLease | null>
-  /** The live client over the latest held lease, or null when none is held. */
-  getClient(): SteamCmClient | null
   /** The config mirror's `isLoggedIn`. */
   isLoggedIn(): boolean
   /** The boot sign-in probe verdict; Rust reads the keyring. One `steamsvc_probe_credential`. */
@@ -112,15 +97,8 @@ export function createSteamSessionShim(
   deps: SteamSessionShimDeps
 ): SteamSessionShim {
   const { rustInvoke, stores } = deps
-  // Leases held on the Rust CM session, keyed by lease id, in acquisition order. getClient() answers from here.
+  // Leases held on the Rust CM session, keyed by lease id; dropLeases and releaseForShutdown forget them.
   const leases = new Map<number, SteamCmClient>()
-
-  const latestLease = (): SteamCmClient | null => {
-    let last: SteamCmClient | null = null
-    for (const c of leases.values()) last = c
-    return last
-  }
-  const live = createLiveLeaseClient(latestLease)
 
   const release = (leaseId: number): void => {
     leases.delete(leaseId)
@@ -178,26 +156,6 @@ export function createSteamSessionShim(
         release: makeRelease(reply.leaseId)
       }
     },
-
-    async acquireOpenAuthenticated(reason) {
-      let reply: SteamsvcAcquireReply
-      try {
-        reply = parseAcquireReply(
-          await steamsvcSessionAcquireOpen(rustInvoke, reason)
-        )
-      } catch {
-        return null
-      }
-      if (!reply.ok) return null
-      const client = bind(reply)
-      logInfo(
-        `[Steam] CM session reused mode=authenticated reason=${reason}`,
-        LogPrefix.Steam
-      )
-      return { client, release: makeRelease(reply.leaseId) }
-    },
-
-    getClient: () => (leases.size > 0 ? live : null),
 
     isLoggedIn: () =>
       Boolean(stores.steam.configStore.get_nodefault('isLoggedIn')),

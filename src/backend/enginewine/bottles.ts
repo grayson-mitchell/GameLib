@@ -4,10 +4,8 @@ import type { SafetyKnownInstall } from 'common/types/safety'
 import {
   RUST_ENGINE_BOTTLE_KILL_WINESERVER,
   RUST_ENGINE_BOTTLE_PREPARE,
-  RUST_ENGINE_BOTTLE_RECONCILE_MARKER,
   RUST_ENGINE_BOTTLE_REMOVE_BRIDGE,
-  RUST_ENGINE_BOTTLE_REMOVE_PER_GAME,
-  RUST_ENGINE_SELECTION_CLEAR
+  RUST_ENGINE_BOTTLE_REMOVE_PER_GAME
 } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
@@ -149,26 +147,4 @@ export async function removeBridgeBottle(
   request: RemoveBridgeRequest
 ): Promise<unknown> {
   return deps.requestRustInvoke(RUST_ENGINE_BOTTLE_REMOVE_BRIDGE, [request])
-}
-
-/**
- * Persists the bottle's engine before a CrossOver probe touches its conf (76 CR-01), only for a provisioned bottle
- * whose marker is missing or contradicted by DXVK-macOS. Resolves `'crossover'`, `'pinned'` or `null` (nothing
- * written, a newer marker included).
- */
-export async function reconcileBottleEngineMarker(
-  deps: RustInvokeDeps,
-  bottleName: string
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_ENGINE_BOTTLE_RECONCILE_MARKER, [
-    { bottleName }
-  ])
-}
-
-/** Drops the registry's selection for a title in Rust. Resolves `true` when one was removed. */
-export async function clearEngineSelection(
-  deps: RustInvokeDeps,
-  key: string
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_ENGINE_SELECTION_CLEAR, [{ key }])
 }

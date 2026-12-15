@@ -82,7 +82,7 @@ impl EngineSelection {
 
 /// Called with the key and its new selection (`None`: cleared) whenever the registry changes on its own,
 /// that is through [`Registry::set_engine_selection`] or [`Registry::clear_engine_selection`] and not
-/// through a `quiet` variant. The shell wires it to the `engineSelectionChanged` frame (87-42, D-24).
+/// through a `quiet` variant. The shell no longer wires it to a frame (the `engineSelectionChanged` frame was retired in 97.3-16).
 pub type ChangeHook = Arc<dyn Fn(&str, Option<&EngineSelection>) + Send + Sync>;
 
 /// The selection of every running title, by engine key.

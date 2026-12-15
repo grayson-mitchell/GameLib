@@ -39,10 +39,7 @@ import {
   setBridgeLaunchTarget,
   setBridgeNoticeAcknowledged,
   setBridgeSteamApiPrescreen,
-  setBridgeUserRoute,
-  writeBridgeDrmVerdict,
-  writeBridgeModeVerdict,
-  writeBridgeScanVerdict
+  setBridgeUserRoute
 } from 'backend/storeManagers/steam/bridge/bridgeVerdict'
 import { createSteamStores } from 'backend/storeManagers/steam/stores'
 import type { SteamStoresDeps } from 'backend/storeManagers/steam/library/installRoot'
@@ -53,6 +50,7 @@ import {
   assertManifest,
   expectEmptyCasesToFail,
   goldenCase,
+  retiredCases,
   recordStep,
   seedFiles,
   steamBridgeGoldenMode,
@@ -584,66 +582,6 @@ const CASES: VerdictCase[] = [
 
   // ----- the other writers -------------------------------------------------------------------
   {
-    id: 'verdict--write-scan-verdict-replaces-scan-keeps-the-rest',
-    seed: { ...BASE_ENTRY, bridge: { steamApi: 'x86', userRoute: 'bottle' } },
-    run: (c) => {
-      c.step(
-        'writeBridgeScanVerdict',
-        { appId: APP, scan: CLEAN_SCAN },
-        writeBridgeScanVerdict(c.deps, APP, CLEAN_SCAN as never) ?? null
-      )
-      c.step(
-        'writeBridgeScanVerdict',
-        {
-          appId: APP,
-          name: 'a second verdict replaces the first',
-          scan: FULL_SCAN
-        },
-        writeBridgeScanVerdict(c.deps, APP, FULL_SCAN as never) ?? null
-      )
-      c.step(
-        'writeBridgeScanVerdict',
-        { appId: 'not-numeric', scan: CLEAN_SCAN },
-        writeBridgeScanVerdict(c.deps, 'not-numeric', CLEAN_SCAN as never) ??
-          null
-      )
-    }
-  },
-  {
-    id: 'verdict--write-clear-scan-retains-the-version-pool-and-fingerprints',
-    seed: {
-      ...BASE_ENTRY,
-      bridge: { userRoute: 'bridge', steamApi: 'x64', scan: FULL_SCAN }
-    },
-    run: (c) => {
-      c.step(
-        'clearBridgeScanVerdict',
-        { appId: APP },
-        clearBridgeScanVerdict(c.deps, APP) ?? null
-      )
-      c.step(
-        'clearBridgeScanVerdict',
-        { appId: APP, name: 'nothing left to clear: no write' },
-        clearBridgeScanVerdict(c.deps, APP) ?? null
-      )
-      c.step(
-        'writeBridgeScanVerdict',
-        { appId: APP, name: 'a scan with an empty pool', scan: CLEAN_SCAN },
-        writeBridgeScanVerdict(c.deps, APP, CLEAN_SCAN as never) ?? null
-      )
-      c.step(
-        'clearBridgeScanVerdict',
-        { appId: APP, name: 'an empty pool leaves the retained one in place' },
-        clearBridgeScanVerdict(c.deps, APP) ?? null
-      )
-      c.step(
-        'clearBridgeScanVerdict',
-        { appId: 'not-numeric' },
-        clearBridgeScanVerdict(c.deps, 'not-numeric') ?? null
-      )
-    }
-  },
-  {
     id: 'verdict--write-clear-scan-never-fabricates-an-entry',
     seed: null,
     run: (c) => {
@@ -676,50 +614,6 @@ const CASES: VerdictCase[] = [
         'setBridgeSteamApiPrescreen',
         { appId: 'not-numeric', steamApi: 'x64' },
         setBridgeSteamApiPrescreen(c.deps, 'not-numeric', 'x64') ?? null
-      )
-    }
-  },
-  {
-    id: 'verdict--write-drm-verdict-set-remove-and-the-no-op-removal',
-    run: (c) => {
-      c.step(
-        'writeBridgeDrmVerdict',
-        {
-          appId: APP,
-          name: 'removal with nothing stored: no write',
-          drm: null
-        },
-        writeBridgeDrmVerdict(c.deps, APP, undefined) ?? null
-      )
-      c.step(
-        'writeBridgeDrmVerdict',
-        { appId: APP, drm: 'ceg' },
-        writeBridgeDrmVerdict(c.deps, APP, 'ceg') ?? null
-      )
-      c.step(
-        'writeBridgeDrmVerdict',
-        { appId: APP, name: 'removed', drm: null },
-        writeBridgeDrmVerdict(c.deps, APP, undefined) ?? null
-      )
-    }
-  },
-  {
-    id: 'verdict--write-mode-verdict-unchanged-writes-nothing',
-    run: (c) => {
-      c.step(
-        'writeBridgeModeVerdict',
-        { appId: APP, mode: 'steamclient-layer' },
-        writeBridgeModeVerdict(c.deps, APP, 'steamclient-layer') ?? null
-      )
-      c.step(
-        'writeBridgeModeVerdict',
-        { appId: APP, name: 'unchanged: no write', mode: 'steamclient-layer' },
-        writeBridgeModeVerdict(c.deps, APP, 'steamclient-layer') ?? null
-      )
-      c.step(
-        'writeBridgeModeVerdict',
-        { appId: APP, name: 'changed', mode: 'tcp' },
-        writeBridgeModeVerdict(c.deps, APP, 'tcp') ?? null
       )
     }
   },
@@ -846,7 +740,19 @@ const CASES: VerdictCase[] = [
   }
 ]
 
-const CASE_IDS = CASES.map((c) => c.id)
+/**
+ * RETIRED (97.3-16): `writeBridgeScanVerdict`, `writeBridgeModeVerdict` and `writeBridgeDrmVerdict` are deleted (no TS
+ * caller since 97.3-14; only the Rust owner writes those verdict-store keys), so the four cases that drove them are
+ * retired through `retiredCases`. Their goldens stay committed and counted in the MANIFEST for the Rust replay; to
+ * re-record, restore this file from the commit before 97.3-16.
+ */
+const RETIRED_IDS: readonly string[] = [
+  'verdict--write-clear-scan-retains-the-version-pool-and-fingerprints',
+  'verdict--write-drm-verdict-set-remove-and-the-no-op-removal',
+  'verdict--write-mode-verdict-unchanged-writes-nothing',
+  'verdict--write-scan-verdict-replaces-scan-keeps-the-rest'
+]
+const CASE_IDS = [...CASES.map((c) => c.id), ...RETIRED_IDS].sort()
 
 // ---------------------------------------------------------------------------------------------
 // The runner
@@ -973,6 +879,10 @@ async function runCase(def: VerdictCase): Promise<void> {
 describe('steam bridge oracle: verdict', () => {
   it.each(CASES.map((c) => [c.id, c] as const))('%s', async (_id, def) => {
     await runCase(def)
+  })
+
+  it('retires the four writer cases: their goldens stay committed for the Rust replay', () => {
+    expect(retiredCases(FAMILY, RETIRED_IDS, MODE).size).toBe(4)
   })
 
   it('records both dual-writer interleavings and the schema edges', () => {

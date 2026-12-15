@@ -85,7 +85,6 @@ import { registerLoginWindowSeam } from './loginSeamRegistration'
 import { registerOAuthLoginFlows } from './oauthLoginFlowRegistration'
 import { registerRunnerAuthFlows } from './runnerAuthFlowRegistration'
 import { registerEngineWineResolvers } from './engineWineResolvers'
-import { registerEngineSelectionView } from 'backend/enginewine/selectionView'
 import { registerSteamLibraryMirror } from 'backend/storeManagers/steam/mirror/SteamLibraryMirror'
 import { registerSteamMacArchVerdictListener } from 'backend/storeManagers/steam/mirror/oneWayFrames'
 import { registerSteamSignInChangedListener } from 'backend/storeManagers/steam/session/signInFrames'
@@ -398,8 +397,6 @@ export function registerHandlers(deps: {
       )
     }
   })
-  // Rust's engine registry changed on its own (87-42, D-24): the sync selection view applies the frame.
-  registerEngineSelectionView(ipc)
   // Phase 89 (89-15, D-01): Rust's Steam library owner tells the read-only mirror what changed. Read per frame, because
   // the library state is built at boot after the handlers are registered.
   registerSteamLibraryMirror(

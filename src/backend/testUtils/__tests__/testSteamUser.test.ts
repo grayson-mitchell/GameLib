@@ -1,6 +1,6 @@
 /**
  * `createTestSteamUser` (Phase 90, 90-17, P-01): the consumer-test Steam session is the real `SteamSessionShim` over a
- * scripted rustInvoke. An acquire reaches Rust as one `steamsvc_session_acquire`, and `getClient()` then reads the
+ * scripted rustInvoke. An acquire reaches Rust as one `steamsvc_session_acquire`, and the lease table then holds the
  * lease the reply carried (90.1-26: the depot code's `getDepotClient` wrapper is deleted with `depot/`).
  */
 import { createTestStores } from '../testServices'
@@ -41,7 +41,6 @@ describe('createTestSteamUser', () => {
 
     expect(lease.ok).toBe(true)
     expect(calls.map((c) => c.channel)).toEqual(['steamsvc_session_acquire'])
-    expect(steamUser.getClient()).not.toBeNull()
     if (lease.ok) lease.release()
     expect(calls.map((c) => c.channel)).toEqual([
       'steamsvc_session_acquire',
@@ -64,10 +63,9 @@ describe('createTestSteamUser', () => {
     expect(Object.keys(inert).sort()).toEqual(
       Object.keys(createMockSteamUser()).sort()
     )
-    expect(inert.getClient()).toBeNull()
     expect(inert.isLoggedIn()).toBe(false)
-    await expect(inert.acquireOpenAuthenticated('user-install')).resolves.toBe(
-      null
-    )
+    await expect(
+      inert.acquireAuthenticated({ reason: 'user-install', appName: '440' })
+    ).resolves.toEqual({ ok: false, reason: 'client-not-ready' })
   })
 })

@@ -6,16 +6,12 @@
 import {
   RUST_ENGINE_CX_RESOLVE_BIN_DIR,
   RUST_ENGINE_DECIDE_CREATION,
-  RUST_ENGINE_DECIDE_LAUNCH,
-  RUST_ENGINE_IS_CROSSOVER_MISSING,
-  RUST_ENGINE_PREFLIGHT_CROSSOVER
+  RUST_ENGINE_DECIDE_LAUNCH
 } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import {
   decideCreationEngine,
   decideLaunchEngine,
-  isCrossoverMissing,
-  preflightCrossover,
   resolveCrossoverBinDir
 } from '../decision'
 
@@ -72,28 +68,6 @@ describe('decideCreationEngine', () => {
     )
     expect(deps.calls).toEqual([
       [RUST_ENGINE_DECIDE_CREATION, [{ key: '620' }]]
-    ])
-  })
-})
-
-describe('preflightCrossover', () => {
-  it('sends the bottle and the hints and resolves the pre-flight untouched', async () => {
-    const reply = { kind: 'missing', detail: 'CrossOver is not installed' }
-    const deps = fakeTransport(reply)
-    const request = { bottleName: 'GameLib-Steam', hintWineBins: ['/w'] }
-    await expect(preflightCrossover(deps, request)).resolves.toBe(reply)
-    expect(deps.calls).toEqual([[RUST_ENGINE_PREFLIGHT_CROSSOVER, [request]]])
-  })
-})
-
-describe('isCrossoverMissing', () => {
-  it('sends the hints and resolves the boolean untouched', async () => {
-    const deps = fakeTransport(true)
-    await expect(isCrossoverMissing(deps, { hintWineBins: [] })).resolves.toBe(
-      true
-    )
-    expect(deps.calls).toEqual([
-      [RUST_ENGINE_IS_CROSSOVER_MISSING, [{ hintWineBins: [] }]]
     ])
   })
 })

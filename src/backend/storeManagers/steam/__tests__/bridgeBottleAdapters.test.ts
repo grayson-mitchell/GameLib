@@ -8,7 +8,6 @@ import {
   RUST_STEAMBRIDGE_BOTTLE_PROVISION,
   RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL
 } from 'common/types/sidecarTransport'
-import { engineSelectionView } from 'backend/enginewine/selectionView'
 import { logWarning } from 'backend/logger'
 import type { NonCrossoverEngine } from 'common/types/engine'
 import type { WineInstallation } from 'common/types'
@@ -67,9 +66,7 @@ function adapterDeps(options: DepsOptions = {}) {
   return { deps, calls }
 }
 
-afterEach(() => {
-  engineSelectionView.reset()
-})
+afterEach(() => {})
 
 const PROVISION_NAME = 'GameLibSteamBridge-206060'
 const CANCEL_ID = /^[A-Za-z0-9_-]{1,64}$/

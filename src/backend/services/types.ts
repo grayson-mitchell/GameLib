@@ -211,11 +211,7 @@ export interface ManagerDeps {
 /** The members of the boot-owned SteamSessionShim that production consumers call (D-66.3-16, P-01). */
 type SteamUserSlice = Pick<
   SteamSessionShim,
-  | 'acquireAuthenticated'
-  | 'acquireOpenAuthenticated'
-  | 'getClient'
-  | 'isLoggedIn'
-  | 'dropLeases'
+  'acquireAuthenticated' | 'isLoggedIn' | 'dropLeases'
 >
 
 /** What a Steam function reads from the boot-owned session shim: exactly the members it calls. */

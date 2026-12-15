@@ -18,11 +18,7 @@
 import { z } from 'zod'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import type { SteamStoresDeps } from '../library/installRoot'
-import type {
-  SteamBridgeScanVerdict,
-  SteamBridgeVerdict,
-  SteamMetadataCacheEntry
-} from '../stores'
+import type { SteamBridgeVerdict, SteamMetadataCacheEntry } from '../stores'
 import { NUMERIC_APP_ID } from '../gameConstants'
 
 // Pattern repeated verbatim across bottle.ts:826, clientSetup.ts:40,
@@ -165,30 +161,6 @@ function rejectNonNumeric(fnName: string, appId: string): boolean {
 }
 
 /**
- * D-51-07: persists the result of a completed import scan. A second call
- * for the same appId REPLACES `bridge.scan` but keeps every other
- * `bridge.*` field (e.g. `userRoute`, `identityFallback`) untouched — the
- * spread is `{ ...existing?.bridge, scan }`, never a fresh `{ scan }`
- * literal.
- */
-export function writeBridgeScanVerdict(
-  deps: SteamStoresDeps,
-  appId: string,
-  scan: SteamBridgeScanVerdict
-): void {
-  if (rejectNonNumeric('writeBridgeScanVerdict', appId)) return
-
-  const existing = getOrCreateEntryForWrite(deps, appId)
-  deps.stores.steam.steamMetadataStore.set(appId, {
-    ...existing,
-    bridge: {
-      ...existing.bridge,
-      scan
-    }
-  })
-}
-
-/**
  * D-51-07: clears ONLY `bridge.scan` (e.g. after
  * `gamelib_steambridge::coverage::is_scan_verdict_now_covered` confirms a
  * later shim release covers a stale miss) — every other `bridge.*` field, including
@@ -273,54 +245,6 @@ export function setBridgeUserRoute(
   deps.stores.steam.steamMetadataStore.set(appId, {
     ...existing,
     bridge: userRoute === undefined ? restBridge : { ...restBridge, userRoute }
-  })
-}
-
-/**
- * Quick 261024-br4: persists (or removes) the post-install Steam DRM
- * finding (`SteamBridgeVerdict.drm`). Same shape as `setBridgeUserRoute`:
- * passing `undefined` REMOVES the key rather than storing an undefined
- * value, and is a no-op (no store churn, no fabricated entry) when there is
- * no stored `drm` to remove.
- */
-export function writeBridgeDrmVerdict(
-  deps: SteamStoresDeps,
-  appId: string,
-  drm: SteamBridgeVerdict['drm'] | undefined
-): void {
-  if (rejectNonNumeric('writeBridgeDrmVerdict', appId)) return
-
-  if (drm === undefined) {
-    const stored = deps.stores.steam.steamMetadataStore.get(appId)
-    if (stored?.bridge?.drm === undefined) return
-  }
-
-  const existing = getOrCreateEntryForWrite(deps, appId)
-  const { drm: _existingDrm, ...restBridge } = existing.bridge ?? {}
-  deps.stores.steam.steamMetadataStore.set(appId, {
-    ...existing,
-    bridge: drm === undefined ? restBridge : { ...restBridge, drm }
-  })
-}
-
-/**
- * 59-REVIEW WR-04: persists the bridge mode the launch (59-20) or the install
- * prefetch (59-21) resolved, so engine state can exclude DRM-mode titles
- * without an async exe scan. No store write when the value is unchanged.
- */
-export function writeBridgeModeVerdict(
-  deps: SteamStoresDeps,
-  appId: string,
-  mode: 'steamclient-layer' | 'tcp'
-): void {
-  if (rejectNonNumeric('writeBridgeModeVerdict', appId)) return
-
-  if (readBridgeVerdict(deps, appId)?.mode === mode) return
-
-  const existing = getOrCreateEntryForWrite(deps, appId)
-  deps.stores.steam.steamMetadataStore.set(appId, {
-    ...existing,
-    bridge: { ...existing.bridge, mode }
   })
 }
 

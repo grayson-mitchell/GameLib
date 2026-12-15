@@ -8,9 +8,7 @@
  *    re-established in each test
  *  - graceful-fs mocked (existsSync) — no real filesystem access
  */
-import { engineSelectionView } from 'backend/enginewine/selectionView'
 import { createFakeBottleRust } from 'backend/testUtils/fakeBottleRust'
-import { setSteamEngineSelection } from '../engine/engineSync'
 import {
   RUST_ENGINE_BOTTLE_REMOVE_BRIDGE,
   RUST_SAFETY_CHECK_REMOVAL,
@@ -49,8 +47,6 @@ import {
 } from '../bridgeBottleLifecycle'
 import { getBridgeBottleSettings } from '../bridgeBottle'
 import { createTestSteamLaunchRuntime } from 'backend/testUtils/testSteamLaunchRuntime'
-const setEngineSelection = setSteamEngineSelection
-const clearEngineSelection = (key: string) => engineSelectionView.clear(key)
 import type { NonCrossoverSelection } from 'common/types/engine'
 import type { WineInstallation, GameSettings } from 'common/types'
 import type { ManagerDeps, Stores } from 'backend/services/types'
@@ -547,23 +543,12 @@ describe('Phase 59 engine registry', () => {
           ]
         }) as unknown as GameSettings
     })
-    clearEngineSelection('620')
-  })
-  afterEach(() => {
-    clearEngineSelection('620')
   })
 
   test('unregistered: stock CrossOver settings', () => {
     const s = getBridgeBottleSettings(bridgeDeps, '620')
     expect(s.wineVersion.type).not.toBe('wine-staging')
     expect(s.wineVersion.bin).not.toBe(pinned.wineBin)
-  })
-
-  test('a registered selection no longer changes the TS settings: Rust composes the engine arm (97.3-12)', () => {
-    expect(setEngineSelection('620', pinned)).toBe(true)
-    const s = getBridgeBottleSettings(bridgeDeps, '620')
-    expect(s.wineVersion.bin).not.toBe(pinned.wineBin)
-    expect(s.wineCrossoverBottle).toBe(bottle)
   })
 
   test('pinned selection yields wine settings with USER=crossover', () => {
@@ -613,37 +598,5 @@ describe('Phase 59 engine registry', () => {
         bridgeDeps.config.getSettings()
       ).wineVersion.bin
     ).toBe(pinned.wineBin)
-  })
-
-  test('crossover selection stays on the stock path', () => {
-    setEngineSelection('620', {
-      kind: 'crossover',
-      reason: 'override',
-      crossoverBuild: '24',
-      binDir: CX_BIN_DIR
-    })
-    expect(getBridgeBottleSettings(bridgeDeps, '620').wineVersion.bin).not.toBe(
-      pinned.wineBin
-    )
-  })
-
-  test('registration is rejected for bad appId or missing binaries', () => {
-    expect(setEngineSelection('abc', pinned)).toBe(false)
-    mockedExistsSync.mockReturnValue(false)
-    expect(setEngineSelection('620', pinned)).toBe(false)
-    mockedExistsSync.mockImplementation((p: string) =>
-      String(p).startsWith('/pins/')
-    )
-    expect(getBridgeBottleSettings(bridgeDeps, '620').wineVersion.bin).not.toBe(
-      pinned.wineBin
-    )
-  })
-
-  test('clearEngineSelection restores stock settings', () => {
-    setEngineSelection('620', pinned)
-    clearEngineSelection('620')
-    expect(getBridgeBottleSettings(bridgeDeps, '620').wineVersion.bin).not.toBe(
-      pinned.wineBin
-    )
   })
 })
