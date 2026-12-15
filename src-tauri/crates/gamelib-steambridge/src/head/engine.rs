@@ -317,12 +317,34 @@ pub(crate) async fn prepare_bottle(
 // The selection
 // ---------------------------------------------------------------------------------------------
 
+/// A port's error as a log token: the crate's own code (`engine_selection_clear:shutdown`, `steambridge:not-ready`: lowercase
+/// words, digits, `-`, `_` joined by `:`) when `error` is exactly one, else a fixed word. Free text can carry a path or the user's home (T-28-04), so it is never
+/// formatted into a line.
+fn error_code(error: &str) -> &str {
+    let mut words = error.split(':');
+    let word_ok = |word: &str| {
+        !word.is_empty()
+            && word
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '-' | '_'))
+    };
+    let first_ok = words
+        .next()
+        .is_some_and(|w| w.starts_with(|c: char| c.is_ascii_lowercase()) && word_ok(w));
+    if error.len() <= 64 && first_ok && words.all(word_ok) {
+        error
+    } else {
+        "unspecified"
+    }
+}
+
 /// `dropEngineSelection`: the registry's selection for `app_id`, gone. A clear that does not arrive is logged and does
 /// not stop the launch or its cleanup.
 async fn drop_selection(engine: &dyn EnginePorts, notices: &dyn NoticePorts, app_id: &str) {
     if let Err(error) = engine.clear_selection(app_id).await {
         notices.warn(&format!(
-            "engine: the selection clear did not reach Rust: {error}"
+            "engine: appId {app_id} clear-failed ({})",
+            error_code(&error)
         ));
     }
 }
@@ -483,7 +505,7 @@ async fn select(
             detail,
         } => {
             notices.warn(&format!(
-                "SteamGame: appId {app_id} engine override {override_id} is unavailable: {detail}"
+                "SteamGame: appId {app_id} engine override {override_id} is unavailable"
             ));
             let mut params = Map::new();
             params.insert("detail".to_string(), Value::String(detail));
@@ -514,7 +536,8 @@ async fn select(
                     close_status,
                 } => {
                     notices.warn(&format!(
-                        "built-in engine unavailable for steam {app_id}: {error}"
+                        "built-in engine unavailable for steam {app_id} ({reason}, {})",
+                        error_code(&error)
                     ));
                     if close_status {
                         notices.send_status(json!({
@@ -595,14 +618,14 @@ async fn select(
                 }));
             }
         }
-        Prepared::Refused { reason, detail } => {
+        Prepared::Refused { reason, .. } => {
             let is_crossover = matches!(selection, EngineSelection::Crossover { .. });
             if reason == "dxvk-failed" && is_crossover {
                 // CR-03 (D-03/D-07): never start on CrossOver over DXVK-macOS DLLs. No reroute to bottled Steam; the
                 // switch is retried on the next launch.
                 drop_selection(engine, notices, app_id).await;
                 notices.warn(&format!(
-                    "SteamGame: appId {app_id} could not switch back to CrossOver ({detail}); not launching"
+                    "SteamGame: appId {app_id} could not switch back to CrossOver (switch-failed); not launching"
                 ));
                 let body = titled_text(
                     notices,
@@ -615,12 +638,12 @@ async fn select(
             if reason == "dxvk-failed" {
                 // The built-in engine is best-effort: missing DXVK degrades Direct3D but is not a launch blocker.
                 notices.warn(&format!(
-                    "SteamGame: appId {app_id} DXVK setup failed ({detail}); continuing"
+                    "SteamGame: appId {app_id} DXVK setup failed (dxvk-failed); continuing"
                 ));
             } else {
                 drop_selection(engine, notices, app_id).await;
                 notices.warn(&format!(
-                    "SteamGame: appId {app_id} cannot switch engine ({reason}: {detail}); not launching"
+                    "SteamGame: appId {app_id} cannot switch engine ({reason}); not launching"
                 ));
                 return Ok(match reason.as_str() {
                     // 59-REVIEW WR-06: refuse, kill nothing, and say why.
@@ -667,7 +690,8 @@ async fn select(
     });
     if let Err(error) = engine.record_decision(record).await {
         notices.warn(&format!(
-            "SteamGame: appId {app_id} could not record the launch decision: {error}"
+            "SteamGame: appId {app_id} could not record the launch decision ({})",
+            error_code(&error)
         ));
     }
 

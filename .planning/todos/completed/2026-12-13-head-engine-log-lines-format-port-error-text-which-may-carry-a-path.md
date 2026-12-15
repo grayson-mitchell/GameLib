@@ -24,3 +24,7 @@ errors carry no path, so the test is green, but the production engine ports (`en
 Log the reason word the engine ports already classify (`reason`) and drop the free text, or pass the text through a path
 scrubber, and add a case to `head_log_hygiene.rs` whose scripted engine port errors with a planted path. 97.3 can take
 it with the cutover, which is when the ports become live.
+
+## Closed
+
+Closed by 97.3-03: every head engine warn line now carries a fixed step word, the engine's reason word or a code-shaped token (`error_code`), never free text; `engine_port_errors_with_a_planted_path_never_reach_the_log` plants a path in every port failure.

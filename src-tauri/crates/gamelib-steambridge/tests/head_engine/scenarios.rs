@@ -348,7 +348,7 @@ fn a_first_need_download_that_fails_says_why_and_selects_nothing() {
     );
     assert!(notes.has_log(
         "warn",
-        "built-in engine unavailable for steam 206060: no route"
+        "built-in engine unavailable for steam 206060 (download-failed, unspecified)"
     ));
     // The request never reached the engine, so it never closed its status: the head closes it.
     assert_eq!(done_frames(&notes), 1);
@@ -484,10 +484,7 @@ fn an_unavailable_override_names_why_in_english() {
         notes.dialog_bodies(),
         ["The engine chosen for this game in Wine settings is not available (not installed). Choose Automatic or install it."]
     );
-    assert!(notes.has_log(
-        "warn",
-        "engine override pinned:x is unavailable: not installed"
-    ));
+    assert!(notes.has_log("warn", "engine override pinned:x is unavailable"));
 }
 
 #[test]
@@ -642,10 +639,7 @@ fn the_built_in_engines_dxvk_failure_continues_and_the_launch_is_recorded() {
     assert!(fake
         .calls()
         .ends_with(&["prepare".to_string(), "record".to_string()]));
-    assert!(notes.has_log(
-        "warn",
-        "DXVK setup failed (the DXVK setup failed); continuing"
-    ));
+    assert!(notes.has_log("warn", "DXVK setup failed (dxvk-failed); continuing"));
 }
 
 #[test]
@@ -685,7 +679,7 @@ fn each_prepare_refusal_says_what_it_means_in_english_and_clears_what_it_registe
         );
         assert!(notes.has_log(
             "warn",
-            &format!("cannot switch engine ({reason}: d); not launching")
+            &format!("cannot switch engine ({reason}); not launching")
         ));
     }
 }
@@ -717,7 +711,7 @@ fn a_clear_that_does_not_reach_rust_is_logged_and_the_refusal_stands() {
     assert!(matches!(run(&fake, &notes, false), EngineChoice::Refused));
     assert!(notes.has_log(
         "warn",
-        "engine: the selection clear did not reach Rust: engine_selection_clear:shutdown"
+        "engine: appId 206060 clear-failed (engine_selection_clear:shutdown)"
     ));
 }
 
@@ -729,7 +723,7 @@ fn a_refused_record_never_stops_a_launch_that_is_otherwise_ready() {
     assert!(matches!(run(&fake, &notes, false), EngineChoice::Ready(_)));
     assert!(notes.has_log(
         "warn",
-        "could not record the launch decision: engine_state_record_decision:bad-args"
+        "could not record the launch decision (engine_state_record_decision:bad-args)"
     ));
 }
 
