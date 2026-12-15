@@ -10,7 +10,6 @@
 import { readdirSync, readFileSync } from 'fs'
 import { join } from 'path'
 import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
-import { GOLDEN_ROOT } from 'backend/testUtils/steamBridgeOracle/harness'
 import {
   BRIDGE_SECRET_ENV,
   BRIDGE_SECRET_HEX_LEN,
@@ -33,6 +32,21 @@ import {
   encodeRequest,
   encodeResponse
 } from 'backend/testUtils/steamBridgeHelperWire'
+
+/** Where the committed `gamelib-steambridge` golden families live (the TypeScript recorder is retired, 97.3-18). */
+const GOLDEN_ROOT = join(
+  __dirname,
+  '..',
+  '..',
+  '..',
+  '..',
+  'src-tauri',
+  'crates',
+  'gamelib-steambridge',
+  'tests',
+  'fixtures',
+  'golden'
+)
 
 const FAMILY = 'helper_protocol'
 const FAMILY_DIR = join(GOLDEN_ROOT, FAMILY)

@@ -1,7 +1,7 @@
 /**
  * The permanent identity scan over every committed `gamelib-steambridge` golden (95-02, T-95-05).
  *
- * The bridge oracle harness (`testUtils/steamBridgeOracle/harness.ts`) normalises profile paths to
+ * The bridge oracle harness (retired in 97.3-18) normalised profile paths to
  * `<HOME>` before anything is written. This test is the check that nothing slipped past it, and the
  * check on any golden written some other way. It walks two roots in the crate's `tests/fixtures`:
  * `golden`, plus `install_root`, which holds the recorded install-root vectors (T-95.2-06). It
@@ -18,7 +18,20 @@ import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'fs'
 import { dirname, join, relative } from 'path'
 import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
 import { createFakeHomeProfile } from 'backend/testUtils/fakeHomeProfile'
-import { GOLDEN_ROOT } from 'backend/testUtils/steamBridgeOracle/harness'
+
+/** Where the committed `gamelib-steambridge` golden families live (the TypeScript recorder is retired, 97.3-18). */
+const GOLDEN_ROOT = join(
+  __dirname,
+  '..',
+  '..',
+  '..',
+  'src-tauri',
+  'crates',
+  'gamelib-steambridge',
+  'tests',
+  'fixtures',
+  'golden'
+)
 
 /** Account names that name a role, never a person. */
 const SYNTHETIC_ACCOUNTS: readonly string[] = [
