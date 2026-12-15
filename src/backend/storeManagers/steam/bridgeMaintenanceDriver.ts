@@ -36,7 +36,6 @@ import type { SteamGameHandle } from './router/steamGameHandle'
 import { noteAutoUpdateAttempt } from './autoUpdateAttempts'
 import { bridgeBottleNameFor } from './bridgeBottle'
 import {
-  drmWineserverBinDir,
   removalFactsFor,
   resolveInstallEngineSettings
 } from './bridgeInstallDriver'
@@ -149,13 +148,11 @@ function sendDone(steamGame: SteamGameHandle): void {
 }
 
 /**
- * What the redist pass is sent: the engine settings it runs on (with a registered DRM runner's bin dir so the pass can
- * end that runner's wineserver) or the reason there is no usable engine. Exactly one of the two is sent (the op's rule).
+ * What the redist pass is sent: the engine settings it runs on or the reason there is no usable engine (Rust reads a
+ * registered DRM runner's wineserver from its own registry, 97.3-11). Exactly one of the two is sent (the op's rule).
  * A throw from the decision is a skip reason, never a failed op: the redist pass never fails an update or a verify.
  */
-type RedistArgs =
-  | { redistSkipped: string }
-  | { bottleSettings: object; wineserverBinDir?: string }
+type RedistArgs = { redistSkipped: string } | { bottleSettings: object }
 
 async function redistArgs(
   steamGame: SteamGameHandle,
@@ -173,11 +170,7 @@ async function redistArgs(
     )
     return { redistSkipped: engine.skipped.slice(0, REDIST_SKIPPED_MAX) }
   }
-  const wineserverBinDir = drmWineserverBinDir(steamGame)
-  return {
-    bottleSettings: engine.settings,
-    ...(wineserverBinDir ? { wineserverBinDir } : {})
-  }
+  return { bottleSettings: engine.settings }
 }
 
 /** Runs the DRM tail an op's `drmPrefetch` answer asks for. Never fails the op. */

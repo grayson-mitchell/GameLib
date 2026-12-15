@@ -403,17 +403,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // The maintenance driver (98) is the last caller.
     deletedBy: 98
   },
-  {
-    shape: 'relocated',
-    name: 'drmWineserverBinDir',
-    file: `${STEAM_DIR}/bridgeInstallDriver.ts`,
-    from: `${STEAM_DIR}/gameInstallBridge.ts`,
-    why: "a registered DRM runner's bin dir, so an op's redist pass can end that runner's wineserver; the install driver and the maintenance driver's update and verify send it beside the engine settings; its last caller is bridgeMaintenanceDriver.ts, which 98 cuts over (D-964-01)",
-    usedBy: [`${STEAM_DIR}/bridgeMaintenanceDriver.ts`],
-    // 96.4-04 (D-03, D-964-01): 96.4 -> 98. The importer pass finds bridgeMaintenanceDriver.ts.
-    // The maintenance driver (98) is the last caller.
-    deletedBy: 98
-  },
   // 95.3-14: the three maintenance drivers, one per op (OD-A), each wired by its cutover plan and deleted with the bridge
   // path in 96. Each replaces the TS flow it is named for: the keep-TS-only-state half of it, over the Rust op.
   {

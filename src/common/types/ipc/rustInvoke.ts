@@ -1380,8 +1380,8 @@ export const rustInvokeArgs = {
   // `end` and `end-with`). The bottle is never an argument: the crate derives it from the numeric `appId` and only checks a
   // `bottleName` against it. `timeoutMs` is required for every mode but `stop`, `bottleName` is for `end` and `end-with`,
   // `engineHint` for `end`, `runnerBinDir` for `end-with`; the crate refuses a member the mode does not take (`bad-args`).
-  // `facts` is the inputs the TS read from its own stores (D-06): the bounds are the crate's (`protectedNames` at most 8,
-  // `hintWineBins` at most 16, every string in UTF-16 code units). `.strict()`: an unknown member is refused.
+  // There are no facts members (97.3-11): the crate computes the protected names, the registered runner's and engine's
+  // wineserver and the wine-bin hints from its own state. `.strict()`: an unknown member is refused.
   [RUST_STEAMBRIDGE_BOTTLE_STOP]: z.tuple([
     z
       .object({
@@ -1390,8 +1390,7 @@ export const rustInvokeArgs = {
         bottleName: steamsvcText(256).optional(),
         timeoutMs: z.number().int().min(0).max(300000).optional(),
         engineHint: steamsvcText(4096).optional().meta({ 'x-secret': true }),
-        runnerBinDir: steamsvcText(4096).optional().meta({ 'x-secret': true }),
-        facts: steambridgeBottleFacts
+        runnerBinDir: steamsvcText(4096).optional().meta({ 'x-secret': true })
       })
       .strict()
   ]),
@@ -1522,7 +1521,7 @@ export const rustInvokeArgs = {
   // a union would be the only one in this file, so the object is flat): `bottleSettings` is opaque to the generated
   // decode (`x-rust-value`, `x-secret`) and the crate checks its `wineCrossoverBottle` is exactly the bottle
   // `bridge_bottle_name_for(appId)` names, so the shared bottle can never be addressed and the bottle is never an
-  // argument. `wineserverBinDir` is a path the crate checks absolute and NUL-free, and only valid with settings.
+  // argument. There is no `wineserverBinDir` (97.3-11): the crate reads a registered runner's wineserver from its own registry.
   // `removal` is the bridge removal's facts (`knownInstalls`, `selfKey`, `protectedRoots`, `protectedNames`), opaque to
   // the generated decode and strict in the crate. `.strict()`: an unknown member is refused.
   [RUST_STEAMBRIDGE_INSTALL]: z.tuple([
@@ -1545,9 +1544,6 @@ export const rustInvokeArgs = {
             'x-secret': true
           })
           .optional(),
-        wineserverBinDir: steamsvcText(4096)
-          .optional()
-          .meta({ 'x-secret': true }),
         redistSkipped: steamsvcText(512).optional(),
         removal: steaminstallOpaque('removal')
       })
@@ -1658,8 +1654,7 @@ export const rustInvokeArgs = {
   // `VerifyArgs` (`maintenance/update.rs`, `maintenance/verify.rs`), whose strict decode and `within_bounds` run again. The
   // bottle is never an argument (the op derives `GameLibSteamBridge-<appId>` and checks `bottleSettings.wineCrossoverBottle`
   // against it). `running` and `busy` are what the TS driver read from the monitors. Exactly one of `bottleSettings` and
-  // `redistSkipped` is sent (the crate's rule); `bottleSettings` is opaque and `wineserverBinDir` a path (only valid with
-  // settings), so both are `x-secret`. `optInDlc` is the complete opt-in DLC set, the `steamlaunch_update` route's bound: u32
+  // `redistSkipped` is sent (the crate's rule); `bottleSettings` is opaque and `x-secret`. `optInDlc` is the complete opt-in DLC set, the `steamlaunch_update` route's bound: u32
   // digit strings, each once, at most 1024 (T-90.2-62).
   [RUST_STEAMBRIDGE_UPDATE]: z.tuple([
     z
@@ -1683,9 +1678,6 @@ export const rustInvokeArgs = {
             'x-secret': true
           })
           .optional(),
-        wineserverBinDir: steamsvcText(4096)
-          .optional()
-          .meta({ 'x-secret': true }),
         redistSkipped: steamsvcText(512).optional()
       })
       .strict()
@@ -1711,9 +1703,6 @@ export const rustInvokeArgs = {
             'x-secret': true
           })
           .optional(),
-        wineserverBinDir: steamsvcText(4096)
-          .optional()
-          .meta({ 'x-secret': true }),
         redistSkipped: steamsvcText(512).optional()
       })
       .strict()

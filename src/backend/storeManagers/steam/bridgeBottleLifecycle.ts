@@ -8,7 +8,6 @@ import { randomUUID } from 'node:crypto'
 import type { WineInstallation } from 'common/types'
 import type { GlobalConfigSlice } from 'backend/config'
 import { logError, logInfo, logWarning, LogPrefix } from 'backend/logger'
-import type { SteamLaunchRuntime } from './steamLaunchRuntime'
 import type {
   CROSSOVER_CREATE_FAILED,
   CROSSOVER_CREATE_TIMEOUT,
@@ -21,8 +20,6 @@ import type { ProcessRunner } from 'backend/process/types'
 import type { SpawnAsync } from 'backend/spawnAsync'
 import type { NonCrossoverEngine } from 'common/types/engine'
 import { removeBridgeBottle } from 'backend/enginewine/bottles'
-import { isNonCrossover } from 'backend/enginewine/twin'
-import { engineSelectionView } from 'backend/enginewine/selectionView'
 import type { RemovalReason, SafetyRequest } from 'common/types/safety'
 import { steamSafetyRequest, type SteamSafetyDeps } from './safeSteamRemove'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
@@ -74,7 +71,6 @@ type KillBottleDeps = SpawnDeps & {
 /** SpawnDeps plus the config slice the shared-bottle guard reads (66.3-08). */
 export type BottleLifecycleDeps = KillBottleDeps & {
   requestRustInvoke: RustInvokeDeps['requestRustInvoke']
-  steamLaunchRuntime: Pick<SteamLaunchRuntime, 'drmRunners'>
   config: Pick<GlobalConfigSlice, 'getSettings'>
   steamBottle: Pick<SteamBottle, 'configStore' | 'persistedWineBins'>
 }
@@ -139,45 +135,6 @@ function protectedBottleNames(
     }
   }
   return protectedNames
-}
-
-/**
- * The facts the per-game bottle lifecycle ops decide on, as plain data (96.1 D-06): what the Rust ops take as input and
- * what the oracle records beside each step, so a replay never infers behaviour from an output (RESEARCH Pitfall 1).
- */
-export interface BridgeBottleFacts {
-  /** The stored Phase 17 bottle name and the shared GOG/Epic bottle, trimmed, empty ones dropped. */
-  protectedNames: string[]
-  /** The DRM runner's wineserver bin dir, only when a DRM runner is registered for the app; else `null`. */
-  drmRunnerBinDir: string | null
-  /** The registered non-CrossOver engine's wineserver, else `null` (CrossOver or none registered). */
-  registeredWineserverBin: string | null
-  /** The persisted CrossOver wineserver hint (bottled-Steam state, filled by TS until 96.3). */
-  hintWineBins: ReturnType<SteamBottle['persistedWineBins']>
-}
-
-/**
- * The one builder of the lifecycle facts. A pure read: no Rust call, no log, no spawn. An absent fact is `null` or `[]`,
- * never a missing member.
- */
-export function bridgeBottleFacts(
-  deps: Pick<
-    BottleLifecycleDeps,
-    'config' | 'steamBottle' | 'steamLaunchRuntime'
-  >,
-  appId: string
-): BridgeBottleFacts {
-  const { drmRunners } = deps.steamLaunchRuntime
-  const engine = engineSelectionView.get(appId)
-  return {
-    protectedNames: protectedBottleNames(deps),
-    drmRunnerBinDir: drmRunners.getDrmBridgeRunner(appId)
-      ? (drmRunners.drmRunnerBinDir(appId) ?? null)
-      : null,
-    registeredWineserverBin:
-      engine && isNonCrossover(engine) ? engine.wineserverBin : null,
-    hintWineBins: deps.steamBottle.persistedWineBins()
-  }
 }
 
 /**
@@ -284,18 +241,15 @@ function mapRemoveBridgeReply(
  * The stop family's four callers keep their names and signatures and send one `steambridge_bottle_stop` each (96.1-08, D-03);
  * the guard chain (numeric appId, sanitize round-trip, the protected bottles, Bottles-root containment), the wineserver
  * choice (DRM runner, registered engine, the caller's hint, stock CrossOver), the kill and the survivor reap are Rust's
- * (`bottle::stop`). The adapters build `bridgeBottleFacts` (what only TS holds), send the mode and map the reply. They
+ * (`bottle::stop`), which also computes the facts it decides on from its own state (97.3-11). The adapters send the mode and map the reply. They
  * never spawn, guard or read the engine registry for the kill themselves, and they never throw.
  */
 
-/** What the three kill modes add to the request: everything but the app and the facts the adapter builds. */
-type KillRequest = Omit<
-  Parameters<typeof steambridgeBottleStop>[1],
-  'appId' | 'facts'
->
+/** What the three kill modes add to the request: everything but the app. */
+type KillRequest = Omit<Parameters<typeof steambridgeBottleStop>[1], 'appId'>
 
 /**
- * One kill-mode request: the facts, the send and the `{ killed }` narrowing. A rejection or an unreadable answer is `false`
+ * One kill-mode request: the send and the `{ killed }` narrowing. A rejection or an unreadable answer is `false`
  * ("nothing ended") with one warn line holding the caller and the rejection's category word, never a path.
  */
 async function sendBottleKill(
@@ -308,8 +262,7 @@ async function sendBottleKill(
     return parseBottleKilledReply(
       await steambridgeBottleStop(deps, {
         ...request,
-        appId,
-        facts: bridgeBottleFacts(deps, appId)
+        appId
       })
     )
   } catch (error) {

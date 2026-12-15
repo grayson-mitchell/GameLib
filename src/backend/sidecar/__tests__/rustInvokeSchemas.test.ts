@@ -103,7 +103,7 @@ const fixture = (name: string): Record<string, unknown> =>
     readFileSync(join(__dirname, '../../../../meta/fixtures', name), 'utf8')
   )
 
-// 96.1-06: the facts a bottle stop carries when the TS has nothing to protect and no engine to name.
+// 96.1-06: the facts a launch carries when the TS has nothing to protect and no engine to name (a bottle stop sends none, 97.3-11).
 const BOTTLE_FACTS = {
   protectedNames: [],
   drmRunnerBinDir: null,
@@ -1280,7 +1280,6 @@ describe('rustInvokeArgs', () => {
               bottleSettings: {
                 wineCrossoverBottle: 'GameLibSteamBridge-1000000'
               },
-              wineserverBinDir: '/opt/cx/bin',
               removal: {
                 knownInstalls: null,
                 selfKey: 'k',
@@ -1336,6 +1335,18 @@ describe('rustInvokeArgs', () => {
               wineserverBinDir: 5
             }
           ],
+          // 97.3-11: the runner's wineserver is Rust's own now, so even a well-formed one is an unknown member.
+          [
+            {
+              appId: '1000000',
+              installArgs: {},
+              removal: {},
+              bottleSettings: {
+                wineCrossoverBottle: 'GameLibSteamBridge-1000000'
+              },
+              wineserverBinDir: '/opt/cx/bin'
+            }
+          ],
           [
             {
               appId: '1000000',
@@ -1383,23 +1394,15 @@ describe('rustInvokeArgs', () => {
       [
         RUST_STEAMBRIDGE_BOTTLE_STOP,
         [
-          [{ appId: '206060', mode: 'stop', facts: BOTTLE_FACTS }],
-          [
-            {
-              appId: '206060',
-              mode: 'kill',
-              timeoutMs: 15000,
-              facts: BOTTLE_FACTS
-            }
-          ],
+          [{ appId: '206060', mode: 'stop' }],
+          [{ appId: '206060', mode: 'kill', timeoutMs: 15000 }],
           [
             {
               appId: '206060',
               mode: 'end',
               bottleName: 'GameLibSteamBridge-206060',
               timeoutMs: 10000,
-              engineHint: '/cx/bin/wineserver',
-              facts: BOTTLE_FACTS
+              engineHint: '/cx/bin/wineserver'
             }
           ],
           [
@@ -1408,50 +1411,28 @@ describe('rustInvokeArgs', () => {
               mode: 'end-with',
               bottleName: 'GameLibSteamBridge-206060',
               timeoutMs: 10000,
-              runnerBinDir: '/runner/bin',
-              facts: {
-                protectedNames: ['GameLibSteam'],
-                drmRunnerBinDir: '/drm/bin',
-                registeredWineserverBin: '/eng/wineserver',
-                hintWineBins: ['/cx/bin/wine']
-              }
+              runnerBinDir: '/runner/bin'
             }
           ]
         ],
         [
           [],
           [{}],
-          [{ appId: '206060', mode: 'stop' }],
           // A wrong mode word, a wrong type, an over-long string, an unknown member and an extra argument.
-          [{ appId: '206060', mode: 'delete', facts: BOTTLE_FACTS }],
-          [{ appId: 206060, mode: 'stop', facts: BOTTLE_FACTS }],
-          [{ appId: '9'.repeat(65), mode: 'stop', facts: BOTTLE_FACTS }],
-          [{ appId: '206060', mode: 'stop', facts: BOTTLE_FACTS, extra: 1 }],
-          [{ appId: '206060', mode: 'stop', facts: BOTTLE_FACTS }, {}],
+          [{ appId: '206060', mode: 'delete' }],
+          [{ appId: 206060, mode: 'stop' }],
+          [{ appId: '9'.repeat(65), mode: 'stop' }],
+          [{ appId: '206060', mode: 'stop', extra: 1 }],
+          [{ appId: '206060', mode: 'stop' }, {}],
           // The bound's type and ceiling, and a bottle name or path over its length.
-          [
-            {
-              appId: '206060',
-              mode: 'kill',
-              timeoutMs: 300001,
-              facts: BOTTLE_FACTS
-            }
-          ],
-          [
-            {
-              appId: '206060',
-              mode: 'kill',
-              timeoutMs: '15000',
-              facts: BOTTLE_FACTS
-            }
-          ],
+          [{ appId: '206060', mode: 'kill', timeoutMs: 300001 }],
+          [{ appId: '206060', mode: 'kill', timeoutMs: '15000' }],
           [
             {
               appId: '206060',
               mode: 'end',
               bottleName: 'n'.repeat(257),
-              timeoutMs: 1,
-              facts: BOTTLE_FACTS
+              timeoutMs: 1
             }
           ],
           [
@@ -1459,46 +1440,11 @@ describe('rustInvokeArgs', () => {
               appId: '206060',
               mode: 'end',
               timeoutMs: 1,
-              engineHint: 'h'.repeat(4097),
-              facts: BOTTLE_FACTS
+              engineHint: 'h'.repeat(4097)
             }
           ],
-          // The facts: a missing member, an unknown member, a ninth protected name, a 17th hint, an over-long path.
-          [
-            {
-              appId: '206060',
-              mode: 'stop',
-              facts: { protectedNames: [], hintWineBins: [] }
-            }
-          ],
-          [
-            {
-              appId: '206060',
-              mode: 'stop',
-              facts: { ...BOTTLE_FACTS, surprise: true }
-            }
-          ],
-          [
-            {
-              appId: '206060',
-              mode: 'stop',
-              facts: { ...BOTTLE_FACTS, protectedNames: Array(9).fill('x') }
-            }
-          ],
-          [
-            {
-              appId: '206060',
-              mode: 'stop',
-              facts: { ...BOTTLE_FACTS, hintWineBins: Array(17).fill('/x') }
-            }
-          ],
-          [
-            {
-              appId: '206060',
-              mode: 'stop',
-              facts: { ...BOTTLE_FACTS, drmRunnerBinDir: 'p'.repeat(4097) }
-            }
-          ]
+          // 97.3-11: the facts are Rust's own now, so any `facts` member is an unknown member.
+          [{ appId: '206060', mode: 'stop', facts: BOTTLE_FACTS }]
         ]
       ],
       [
@@ -2338,8 +2284,7 @@ describe('rustInvokeArgs', () => {
               optInDlc: [],
               bottleSettings: {
                 wineCrossoverBottle: 'GameLibSteamBridge-1000000'
-              },
-              wineserverBinDir: '/opt/cx/bin'
+              }
             }
           ],
           [
@@ -2532,8 +2477,7 @@ describe('rustInvokeArgs', () => {
               busy: true,
               bottleSettings: {
                 wineCrossoverBottle: 'GameLibSteamBridge-1000000'
-              },
-              wineserverBinDir: '/opt/cx/bin'
+              }
             }
           ],
           [

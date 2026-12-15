@@ -403,11 +403,10 @@ describe('bridgeInstallDriver op arguments', () => {
       'appId',
       'bottleSettings',
       'installArgs',
-      'removal',
-      'wineserverBinDir'
+      'removal'
     ])
     expect(sent.installArgs).toEqual({ ...ARGS })
-    expect(sent.wineserverBinDir).toBe('/runner/bin')
+    // A runner the TS registry still holds is never sent: Rust reads its own registry (97.3-11).
     expect(sent.removal).toEqual({
       knownInstalls: [],
       selfKey: 'steam:100',

@@ -34,3 +34,12 @@ Before or with the 97.3 cutover, either make the drivers ask Rust for the bin di
 facts over the `RunnerRegistry`), or fold the redist facts into Rust so TS stops sending them. Delete the TS
 `drmRunners` readers once nothing reads them. Prove it with a DRM title's redist pass after an install or update: the
 runner's wineserver ends before the redists run.
+
+## Resolution (97.3-11, 2026-12-15)
+
+Completed by folding the redist facts into Rust: the redist, install, update and verify ops read a registered runner from
+the head's own `RunnerRegistry` (`head::runner_for`), stop that runner's wineserver first and run under the runner's
+bottle settings (a runner wins); the bottle stop ops compute their facts from Rust state (`head::bottle_facts`). The
+wire members `wineserverBinDir` and the stop family's `facts` are gone, and the TS readers `drmWineserverBinDir`,
+`bridgeBottleFacts` and the maintenance driver's reader are deleted. Proved by the ordering and settings tests in
+`redist/mod.rs` and `tests/head_prod_smoke.rs`, not by a live DRM title (none outdated here).

@@ -4536,7 +4536,6 @@ pub(crate) struct SteambridgeBottleStopArgs {
     #[serde(rename = "runnerBinDir")]
     #[serde(default)]
     pub(crate) runner_bin_dir: Option<String>,
-    pub(crate) facts: SteambridgeBottleStopArgsFacts,
 }
 
 impl std::fmt::Debug for SteambridgeBottleStopArgs {
@@ -4548,7 +4547,6 @@ impl std::fmt::Debug for SteambridgeBottleStopArgs {
             .field("timeout_ms", &self.timeout_ms)
             .field("engine_hint", &"<redacted>")
             .field("runner_bin_dir", &"<redacted>")
-            .field("facts", &self.facts)
             .finish()
     }
 }
@@ -4563,29 +4561,6 @@ pub(crate) enum SteambridgeBottleStopArgsMode {
     End,
     #[serde(rename = "end-with")]
     EndWith,
-}
-
-#[derive(Clone, Deserialize)]
-pub(crate) struct SteambridgeBottleStopArgsFacts {
-    #[serde(rename = "protectedNames")]
-    pub(crate) protected_names: Vec<String>,
-    #[serde(rename = "drmRunnerBinDir")]
-    pub(crate) drm_runner_bin_dir: Option<String>,
-    #[serde(rename = "registeredWineserverBin")]
-    pub(crate) registered_wineserver_bin: Option<String>,
-    #[serde(rename = "hintWineBins")]
-    pub(crate) hint_wine_bins: Vec<String>,
-}
-
-impl std::fmt::Debug for SteambridgeBottleStopArgsFacts {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SteambridgeBottleStopArgsFacts")
-            .field("protected_names", &self.protected_names)
-            .field("drm_runner_bin_dir", &"<redacted>")
-            .field("registered_wineserver_bin", &"<redacted>")
-            .field("hint_wine_bins", &"<redacted>")
-            .finish()
-    }
 }
 
 impl SteambridgeBottleStopArgs {
@@ -4639,9 +4614,6 @@ pub(crate) struct SteambridgeInstallArgs {
     #[serde(rename = "bottleSettings")]
     #[serde(default)]
     pub(crate) bottle_settings: Option<Value>,
-    #[serde(rename = "wineserverBinDir")]
-    #[serde(default)]
-    pub(crate) wineserver_bin_dir: Option<String>,
     #[serde(rename = "redistSkipped")]
     #[serde(default)]
     pub(crate) redist_skipped: Option<String>,
@@ -4654,7 +4626,6 @@ impl std::fmt::Debug for SteambridgeInstallArgs {
             .field("app_id", &self.app_id)
             .field("install_args", &"<redacted>")
             .field("bottle_settings", &"<redacted>")
-            .field("wineserver_bin_dir", &"<redacted>")
             .field("redist_skipped", &self.redist_skipped)
             .field("removal", &"<redacted>")
             .finish()
@@ -5023,9 +4994,6 @@ pub(crate) struct SteambridgeUpdateArgs {
     #[serde(rename = "bottleSettings")]
     #[serde(default)]
     pub(crate) bottle_settings: Option<Value>,
-    #[serde(rename = "wineserverBinDir")]
-    #[serde(default)]
-    pub(crate) wineserver_bin_dir: Option<String>,
     #[serde(rename = "redistSkipped")]
     #[serde(default)]
     pub(crate) redist_skipped: Option<String>,
@@ -5039,7 +5007,6 @@ impl std::fmt::Debug for SteambridgeUpdateArgs {
             .field("unattended", &self.unattended)
             .field("opt_in_dlc", &self.opt_in_dlc)
             .field("bottle_settings", &"<redacted>")
-            .field("wineserver_bin_dir", &"<redacted>")
             .field("redist_skipped", &self.redist_skipped)
             .finish()
     }
@@ -5061,9 +5028,6 @@ pub(crate) struct SteambridgeVerifyArgs {
     #[serde(rename = "bottleSettings")]
     #[serde(default)]
     pub(crate) bottle_settings: Option<Value>,
-    #[serde(rename = "wineserverBinDir")]
-    #[serde(default)]
-    pub(crate) wineserver_bin_dir: Option<String>,
     #[serde(rename = "redistSkipped")]
     #[serde(default)]
     pub(crate) redist_skipped: Option<String>,
@@ -5076,7 +5040,6 @@ impl std::fmt::Debug for SteambridgeVerifyArgs {
             .field("running", &self.running)
             .field("busy", &self.busy)
             .field("bottle_settings", &"<redacted>")
-            .field("wineserver_bin_dir", &"<redacted>")
             .field("redist_skipped", &self.redist_skipped)
             .finish()
     }

@@ -553,15 +553,17 @@ describe('bridgeMaintenanceDriver.driveBridgeUpdate', () => {
     ).toEqual([])
   })
 
-  it("a registered DRM runner's bin dir rides beside the settings", async () => {
+  it("a registered DRM runner's bin dir is never sent: Rust reads its own registry (97.3-11)", async () => {
     h = makeHarness(updateOk(), { drmRunnerBinDir: '/drm/bin' })
 
     await driveBridgeUpdate(h.game, USER, engineOf().collab)
 
-    expect(of(h, 'steambridge_update')[0]?.args[0]).toMatchObject({
-      bottleSettings: SETTINGS,
-      wineserverBinDir: '/drm/bin'
-    })
+    const args = of(h, 'steambridge_update')[0]?.args[0] as Record<
+      string,
+      unknown
+    >
+    expect(args).toMatchObject({ bottleSettings: SETTINGS })
+    expect(args).not.toHaveProperty('wineserverBinDir')
   })
 
   it.each([

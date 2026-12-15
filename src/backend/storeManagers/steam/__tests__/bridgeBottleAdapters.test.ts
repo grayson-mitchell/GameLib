@@ -2,8 +2,8 @@
  * The stop family's adapter contract (96.1-08, D-03): `endPerGameBridgeBottleSession` and
  * `endPerGameBridgeBottleSessionWith` keep their names and signatures for their callers (`killBridgeBottleWineServer` left in
  * 96.2-20 with the fired launch deadline, and `stopPerGameBridgeBottle` in 96.2-18, when the user's Stop became the Rust
- * session's) and are thin adapters over `steambridge_bottle_stop`: each builds `bridgeBottleFacts(deps, appId)`, sends exactly one
- * request and maps the reply, failing soft. The behaviour behind the channel (the guard, the wineserver choice, the reap)
+ * session's) and are thin adapters over `steambridge_bottle_stop`: each sends exactly one
+ * request (no facts: Rust computes them from its own state, 97.3-11) and maps the reply, failing soft. The behaviour behind the channel (the guard, the wineserver choice, the reap)
  * is Rust's and is held by the `bottle_lifecycle` goldens `golden_bottle_lifecycle.rs` replays, not asserted here.
  *
  * 96.1-09 adds the creation family: `provisionBridgeBottle` (one `steambridge_bottle_provision`, its `AbortSignal` turned into
@@ -24,7 +24,6 @@ import {
   parseBottleProvisionReply
 } from '../session/bridgeReplies'
 import {
-  bridgeBottleFacts,
   discardNewBridgeBottle,
   endPerGameBridgeBottleSession,
   endPerGameBridgeBottleSessionWith,
@@ -51,7 +50,6 @@ interface Call {
 interface DepsOptions {
   stored?: string
   shared?: string
-  drmBinDir?: string
   hintWineBins?: string[]
   answer?: (call: Call) => unknown
 }
@@ -74,13 +72,6 @@ function adapterDeps(options: DepsOptions = {}) {
           key === 'bottleName' ? options.stored : undefined
       }),
       persistedWineBins: () => options.hintWineBins ?? CX_HINT
-    },
-    steamLaunchRuntime: {
-      drmRunners: {
-        getDrmBridgeRunner: (appId: string) =>
-          options.drmBinDir && appId === APP ? { kind: 'drm' } : undefined,
-        drmRunnerBinDir: () => options.drmBinDir
-      }
     }
   } as unknown as BottleLifecycleDeps
   return { deps, calls }
@@ -113,8 +104,7 @@ describe('the two kill adapters (steambridge_bottle_stop, modes end and end-with
             mode: 'end',
             bottleName: BOTTLE,
             timeoutMs: 10000,
-            engineHint: '/e/bin/wineserver',
-            facts: bridgeBottleFacts(deps, APP)
+            engineHint: '/e/bin/wineserver'
           }
         ]
       }
@@ -156,8 +146,7 @@ describe('the two kill adapters (steambridge_bottle_stop, modes end and end-with
             mode: 'end-with',
             bottleName: BOTTLE,
             runnerBinDir: '/r/bin',
-            timeoutMs: 10000,
-            facts: bridgeBottleFacts(deps, APP)
+            timeoutMs: 10000
           }
         ]
       }
@@ -215,16 +204,6 @@ describe('the two kill adapters (steambridge_bottle_stop, modes end and end-with
       const line = String(warns[0]?.[0])
       expect(line).toContain(name)
       expect(line).toContain('(steambridge:shutting-down)')
-    })
-
-    test('a throw while building the facts answers false and sends nothing', async () => {
-      const { deps, calls } = adapterDeps()
-      deps.config.getSettings = () => {
-        throw new Error('settings unreadable')
-      }
-
-      expect(await run(deps)).toBe(false)
-      expect(calls).toEqual([])
     })
   })
 })

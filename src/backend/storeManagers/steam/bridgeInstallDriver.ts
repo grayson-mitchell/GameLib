@@ -469,23 +469,6 @@ export function removalFactsFor(
 }
 
 /**
- * A registered DRM runner's bin dir, so the op's redist pass can end that runner's wineserver (Q4); never throws. Shared
- * with the maintenance driver (95.3-14).
- */
-export function drmWineserverBinDir(
-  steamGame: SteamGameHandle
-): string | undefined {
-  try {
-    const { drmRunners } = steamGame.deps.steamLaunchRuntime
-    return drmRunners.getDrmBridgeRunner(steamGame.appId)
-      ? drmRunners.drmRunnerBinDir(steamGame.appId)
-      : undefined
-  } catch {
-    return undefined
-  }
-}
-
-/**
  * The install itself, over the Rust op: the engine settings (OD-B), the removal facts (OD-C), then one flight joined
  * over a live install of the same app that runs the op, the DRM tail and the owed finish (D-03). A cancel that landed
  * before the op sends one `done` and answers `abort` without calling the op (Pitfall 3).
@@ -514,17 +497,13 @@ export async function runBridgeInstallFlight(
       LogPrefix.Steam
     )
   }
-  const wineserverBinDir = drmWineserverBinDir(steamGame)
   const opArgs = {
     appId,
     installArgs: { ...args },
     removal: { ...removalFactsFor(steamGame) },
     ...('skipped' in redistEngine
       ? { redistSkipped: redistEngine.skipped.slice(0, REDIST_SKIPPED_MAX) }
-      : {
-          bottleSettings: redistEngine.settings,
-          ...(wineserverBinDir ? { wineserverBinDir } : {})
-        })
+      : { bottleSettings: redistEngine.settings })
   }
 
   // Pitfall 3 (the WR-02 shape): a cancel that landed while the settings and facts were read stops here, synchronously

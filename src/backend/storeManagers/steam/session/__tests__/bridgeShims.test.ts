@@ -156,25 +156,13 @@ const CASES: ReadonlyArray<{
     call: (rust) =>
       shims.steambridgeBottleStop(rust, {
         appId: '206060',
-        mode: 'stop',
-        facts: {
-          protectedNames: [],
-          drmRunnerBinDir: null,
-          registeredWineserverBin: null,
-          hintWineBins: []
-        }
+        mode: 'stop'
       }),
     channel: 'steambridge_bottle_stop',
     args: [
       {
         appId: '206060',
-        mode: 'stop',
-        facts: {
-          protectedNames: [],
-          drmRunnerBinDir: null,
-          registeredWineserverBin: null,
-          hintWineBins: []
-        }
+        mode: 'stop'
       }
     ]
   },
