@@ -2000,6 +2000,48 @@ dependencies = [
 ]
 
 [[package]]
+name = "gamelib-nile"
+version = "0.1.0"
+dependencies = [
+ "gamelib-core",
+ "gamelib-engine",
+ "gamelib-info",
+ "gamelib-knownfix",
+ "gamelib-launch",
+ "gamelib-log",
+ "gamelib-nile",
+ "gamelib-proc",
+ "gamelib-safety",
+ "gamelib-store",
+ "gamelib-testutil",
+ "gamelib-wine",
+ "indexmap 2.14.0",
+ "regex",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+]
+
+[[package]]
+name = "gamelib-nile-cli"
+version = "0.1.0"
+dependencies = [
+ "gamelib-core",
+ "gamelib-engine",
+ "gamelib-info",
+ "gamelib-knownfix",
+ "gamelib-launch",
+ "gamelib-log",
+ "gamelib-nile",
+ "gamelib-store",
+ "gamelib-testutil",
+ "gamelib-wine",
+ "serde_json",
+]
+
+[[package]]
 name = "gamelib-proc"
 version = "0.1.0"
 dependencies = [
