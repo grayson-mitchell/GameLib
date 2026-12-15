@@ -46,20 +46,20 @@ pub const BAD_ARGS: &str = "gog_import:bad-args";
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Failure {
     /// The import answer holds no list of DLC (the TS read `data.dlcs.length`).
-    NoDlcList,
+    DlcListMissing,
     /// The library holds no entry for the game (the TS wrote `install` of `undefined`).
-    NoGameData,
+    NotInLibrary,
     /// The install info cannot be had (signed out, offline with nothing cached, an unknown product, a failed `gogdl info`): the TS
     /// returned without a record and the caller answered done (`gog-import-without-install-info-answers-an-error`).
-    NoInstallInfo,
+    InstallInfoUnavailable,
 }
 
 impl Failure {
     fn text(self) -> &'static str {
         match self {
-            Failure::NoDlcList => "the import answer has no list of DLC",
-            Failure::NoGameData => "the game is not in the library",
-            Failure::NoInstallInfo => "no install info",
+            Failure::DlcListMissing => "the import answer has no list of DLC",
+            Failure::NotInLibrary => "the game is not in the library",
+            Failure::InstallInfoUnavailable => "no install info",
         }
     }
 }
@@ -180,7 +180,7 @@ async fn import_into_library(
     folder_path: &str,
 ) -> Result<Option<Value>, Failure> {
     let Some(info) = install_info(ctx, host, app, None, None).await else {
-        return Err(Failure::NoInstallInfo);
+        return Err(Failure::InstallInfoUnavailable);
     };
     let field = |key: &str| -> Option<Json> {
         data.field(key)
@@ -190,7 +190,7 @@ async fn import_into_library(
     };
     let dlcs = match field("dlcs") {
         Some(Json::Arr(list)) => list,
-        _ => return Err(Failure::NoDlcList),
+        _ => return Err(Failure::DlcListMissing),
     };
 
     // 260907-ppy: the previous record first, so fields this flow does not own survive a re-import; the import-owned ones win.
@@ -234,7 +234,7 @@ async fn import_into_library(
         Some(Json::Bool(!dlcs.is_empty())),
     );
     if game_info(ctx, app).is_none() {
-        return Err(Failure::NoGameData);
+        return Err(Failure::NotInLibrary);
     }
 
     let mut list = installed_list(ctx);
