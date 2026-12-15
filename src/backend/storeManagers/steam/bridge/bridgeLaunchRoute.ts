@@ -10,7 +10,6 @@
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import { addRecentGame } from 'backend/info/recentGames'
 import { launchFlightEnd } from 'backend/launchrust/flights'
-import { gateBridgeLaunchOnUpdate } from './bridgeLaunchUpdateGate'
 import type { SteamGameHandle } from '../router/steamGameHandle'
 import { launchBridgeGame } from '../gameBridgeLaunchGate'
 import { sendLaunchDone } from './bridgeLaunchNotices'
@@ -112,6 +111,5 @@ async function runHandedRoute(
       LogPrefix.Steam
     )
   }
-  if ((await gateBridgeLaunchOnUpdate(steamGame)) === 'abort') return false
   return launchBridgeGame(steamGame)
 }

@@ -54,6 +54,12 @@ export interface SteamGameSessionState {
    */
   bridgeLaunchesInFlight: Map<string, Promise<boolean>>
   /**
+   * 97.3-02 (D-14, Pitfall 5): appId -> the pre-launch update gate a Play press is waiting on. A second press while
+   * the first gate's dialog is open joins it (one dialog, one answer); the key is deleted when the gate settles. A
+   * plain per-boot Map: no timer, no handle.
+   */
+  updateGatesInFlight: Map<string, Promise<'launch' | 'abort'>>
+  /**
    * The early cancel of a bridged game's exit settle (debug orphan-winedevice-stale-claim). Rust schedules the settle
    * (96.2-09); the gate cancels before the 97 head runs. Stateless: see `bridgeBottleSettle.ts`.
    */
@@ -291,6 +297,7 @@ export function createSteamGameSessionState(
   return {
     nativeInstallsInFlight,
     bridgeLaunchesInFlight: new Map<string, Promise<boolean>>(),
+    updateGatesInFlight: new Map<string, Promise<'launch' | 'abort'>>(),
     bottleSettles: createBottleSettles(),
     bridgeSessionReactions: new Map<string, LaunchReactions>(),
     bridgeRunningSync: Promise.resolve(),

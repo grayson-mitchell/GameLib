@@ -48,6 +48,7 @@ import { steamlibInstallClear } from '../mirror/libraryShims'
 import { clearAutoUpdateAttempt } from '../autoUpdateAttempts'
 import { getBottleGameSettings } from '../bridge/bottleGameSettings'
 import { launchBridgeRouteInFlight } from '../bridge/bridgeLaunchRoute'
+import { prepareBridgeLaunch } from '../bridge/bridgeLaunchUpdateGate'
 import { bridgeDirectLaunchVerdict } from '../bridge/directLaunchBridge'
 import { stopBridgeSession } from '../bridge/bridgeStopProbe'
 import {
@@ -162,6 +163,7 @@ export class SteamRouterGame implements Game, SteamGameHandle {
     _args?: string[],
     _skipVersionCheck?: boolean
   ): Promise<boolean> {
+    if ((await prepareBridgeLaunch(this)) === 'stop') return false
     const answer = await steamlaunchPlay(this.deps, this.appId)
     return typeof answer === 'boolean'
       ? answer

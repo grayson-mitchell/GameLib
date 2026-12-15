@@ -291,7 +291,8 @@ const SHIM_ROWS: readonly ScheduleRow[] = (
       // 90.2-22 had already made those reads native (`isSteamBottleEligible`, `getSteamBridgeRoute`) and 90.2-25 deleted
       // installFormIpc.ts, so no TS read is left to route through it. Rescheduled: the bridge install port (95), whose
       // bridge-install reads come from Rust in place of the TS prescreen (90.2-25 SUMMARY).
-      wiredIn: '95'
+      // 97.3-02 (D-14): prepareBridgeLaunch reads the launch route before steamlaunch_play.
+      usedBy: [`${BRIDGE_DIR}/bridgeLaunchUpdateGate.ts`]
     },
     {
       name: 'steamlaunchDirectLaunchVerdict',
@@ -310,7 +311,6 @@ const SHIM_ROWS: readonly ScheduleRow[] = (
   (r): ScheduleRow => ({
     shape: 'rust-shim',
     file: LAUNCH_SHIMS,
-    usedBy: [],
     deletedBy: 98,
     ...r
   })
@@ -349,16 +349,14 @@ const SCHEDULE: readonly ScheduleRow[] = [
   // Ruling 8 (90.2-14): the TS dialog over steaminstallUpdatePromptPlan/Answer. Only the bridge launch branch calls it;
   // the native route never prompts (golden launch--native-update-pending-no-prompt), so it goes with that branch (96).
   {
-    shape: 'relocated',
-    name: 'gateBridgeLaunchOnUpdate',
+    shape: 'residue',
+    name: 'prepareBridgeLaunch',
     file: `${BRIDGE_DIR}/bridgeLaunchUpdateGate.ts`,
-    from: `${STEAM_DIR}/launchUpdateGate.ts`,
-    why: "the bridge pre-launch update gate's TS half (the notice, the three-button dialog and the queue add); the bridge launch branch calls it before launchBridgeGame until the launch head is ported (97); its one caller is bridgeLaunchRoute.ts",
-    // 90.2-16: gameLaunch.ts's bottle-eligible branch moved into bridgeLaunchRoute.ts, which calls it now.
-    usedBy: [`${BRIDGE_DIR}/bridgeLaunchRoute.ts`],
-    // 96.4-04 (D-03, D-964-01): 96.4 -> 97. The importer pass finds bridgeLaunchRoute.ts, the launch head's route, which 97 ports.
-    // 97-11 (D-14, 2026-12-13): 97 -> 93. The update gate stays a TS pre-step in the 98 router, run when steamlaunch_launch_route
-    // answers a bridge route and before steamlaunch_play; it needs the TS download queue (93) and Rust never calls TS (95 D-03).
+    why: "the router's one pre-step before steamlaunch_play (97.3-02, D-14): the route read, the per-game Launch without Steam skip, the per-boot in-flight join, then the bridge pre-launch update gate (the notice, the three-button dialog and the queue add, relocated from launchUpdateGate.ts by 90.2-16 and now private to this file)",
+    usedBy: [ROUTER],
+    // 96.4-04 (D-03, D-964-01): 96.4 -> 97. 97-11 (D-14, 2026-12-13): 97 -> 93. The update gate stays a TS pre-step in the 98
+    // router, run when the launch route answers a bridge route and before steamlaunch_play; it needs the TS download queue
+    // (93) and Rust never calls TS (95 D-03). 97.3-02 moved it ahead of Play as this one scheduled function.
     deletedBy: 93
   },
   // H6 (90.2-16): the bridge launch notices and the TCP engine choice, moved unchanged out of gameLaunch.ts. Their callers
@@ -1253,7 +1251,7 @@ interface RouterBranch {
   /** Its repo-relative file. */
   file: string
   /** The bridge phase that ports it away (95.1 to 95.3 shared-redist, install, update/verify/uninstall, 96 launch and bottle lifecycle, 97 DRM/overlay, 98 the router's own cutover). */
-  deletedBy: 95.1 | 95.2 | 95.3 | 96 | 97 | 98
+  deletedBy: 93 | 95.1 | 95.2 | 95.3 | 96 | 97 | 98
 }
 
 /**
@@ -1267,6 +1265,13 @@ const ROUTER_BRANCHES: readonly RouterBranch[] = [
     name: 'getBottleGameSettings',
     file: `${BRIDGE_DIR}/bottleGameSettings.ts`,
     deletedBy: 98
+  },
+  {
+    // 97.3-02 (D-14): the update gate as one TS pre-step before steamlaunch_play: route read, per-game setting, the
+    // per-boot in-flight join, then the gate. launch() keeps one Rust shim call plus this one scheduled function.
+    name: 'prepareBridgeLaunch',
+    file: `${BRIDGE_DIR}/bridgeLaunchUpdateGate.ts`,
+    deletedBy: 93
   },
   {
     name: 'launchBridgeRouteInFlight',

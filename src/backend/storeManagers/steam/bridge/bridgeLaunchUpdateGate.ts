@@ -19,6 +19,8 @@ import {
   parseUpdatePromptPlan
 } from '../session/installReplies'
 import type { SteamGameHandle } from '../router/steamGameHandle'
+import { steamlaunchRoute } from '../session/launchShims'
+import { readStoredTitleConfig } from '../titleSettings'
 
 /**
  * Phase 74 D-04..D-07, split along user ruling 2 (90.1-25): the pre-launch update check for bridge games. Rust decides
@@ -31,7 +33,7 @@ import type { SteamGameHandle } from '../router/steamGameHandle'
  * and never queues an update. A malformed or rejected plan launches (the gate's no-update answer), and so does every
  * failure here, so Play never hangs on the network. Steam-registered games never reach this (D-07).
  */
-export async function gateBridgeLaunchOnUpdate(
+async function gateBridgeLaunchOnUpdate(
   steamGame: SteamGameHandle
 ): Promise<'launch' | 'abort'> {
   try {
@@ -103,6 +105,49 @@ export async function gateBridgeLaunchOnUpdate(
   } catch (error) {
     logWarning(
       `SteamGame: pre-launch update check failed, launching: ${String(error)}`,
+      LogPrefix.Steam
+    )
+    return 'launch'
+  }
+}
+
+/**
+ * 97.3-02 (D-14): the one TS pre-step the router's `launch()` runs before `steamlaunch_play`. The gate needs the TS
+ * download queue and `addToQueue`, and Rust never calls TS (95 D-03), so it stays here, run once per press.
+ *
+ * It gates only a `bridge` route: any other answer (a live session is `bottle-monitor-live`, the native route, bottle
+ * setup) launches, and so does a game whose per-game Launch without Steam setting is on, because `steamlaunch_play` takes
+ * the direct arm for it and no bridge launch follows. A second press while the first gate's dialog is open joins that
+ * gate (one dialog, one answer for both), through the per-boot `updateGatesInFlight` map. Any failure of the pre-step
+ * (the route read, the setting read, the queue read) answers `'launch'`, so Play never hangs on the gate.
+ */
+export async function prepareBridgeLaunch(
+  steamGame: SteamGameHandle
+): Promise<'launch' | 'stop'> {
+  try {
+    const { deps, appId } = steamGame
+    const route = await steamlaunchRoute(deps, appId, 'launch')
+    if (route.kind !== 'bridge') return 'launch'
+    if (readStoredTitleConfig(appId, deps)?.launchWithoutSteam === true) {
+      return 'launch'
+    }
+    const { updateGatesInFlight } = deps.steamSession.gameSession
+    let gate = updateGatesInFlight.get(appId)
+    if (!gate) {
+      const run: Promise<'launch' | 'abort'> = gateBridgeLaunchOnUpdate(
+        steamGame
+      ).finally(() => {
+        if (updateGatesInFlight.get(appId) === run) {
+          updateGatesInFlight.delete(appId)
+        }
+      })
+      updateGatesInFlight.set(appId, run)
+      gate = run
+    }
+    return (await gate) === 'abort' ? 'stop' : 'launch'
+  } catch (error) {
+    logWarning(
+      `SteamGame: pre-launch preparation failed, launching: ${String(error)}`,
       LogPrefix.Steam
     )
     return 'launch'

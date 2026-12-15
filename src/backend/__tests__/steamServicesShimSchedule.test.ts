@@ -234,7 +234,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: "the pre-launch update prompt's decision (S18, user ruling 2); the TS half that keeps the dialog and the queue add is bridge/bridgeLaunchUpdateGate.ts (moved from launchUpdateGate.ts by 90.2-16, ruling 8), the bridge launch branch's one-caller helper",
     usedBy: [`${STEAM_DIR}/bridge/bridgeLaunchUpdateGate.ts`],
     // 90.2-14 (ruling 8, D-07): 90.2 -> 96. gameLaunch.ts dies in 90.2, but its bridge launch branch keeps the TS dialog:
-    // gateBridgeLaunchOnUpdate fronts launchBridgeGame, and 90.2-16 lifts that branch into bridge/bridgeLaunchRoute.ts
+    // gateBridgeLaunchOnUpdate fronts launchBridgeGame, and 90.2-16 lifts that branch into bridge/bridgeLaunchRoute.ts (97.3-02: prepareBridgeLaunch, in bridgeLaunchUpdateGate.ts, now calls it before steamlaunch_play)
     // (96), the surviving caller. The native route never prompts (golden launch--native-update-pending-no-prompt).
     // 96.4-05 (D-03, D-964-01): 96.4 -> 97. The importer pass finds bridge/bridgeLaunchUpdateGate.ts, the launch head's update gate (imported by bridgeLaunchRoute.ts).
     // 97-11 (D-14, 2026-12-13): 97 -> 93. The update gate stays a TS pre-step in the 98 router, run when steamlaunch_launch_route

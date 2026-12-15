@@ -12,16 +12,11 @@ import type { SteamGameHandle } from '../../router/steamGameHandle'
 import { sendLaunchDone } from '../bridgeLaunchNotices'
 
 const mockLaunchBridgeGame = jest.fn()
-const mockGate = jest.fn()
-
 jest.mock('backend/info/recentGames', () => ({
   addRecentGame: jest.fn()
 }))
 jest.mock('backend/launchrust/flights', () => ({
   launchFlightEnd: jest.fn()
-}))
-jest.mock('../bridgeLaunchUpdateGate', () => ({
-  gateBridgeLaunchOnUpdate: (...args: unknown[]) => mockGate(...args)
 }))
 jest.mock('../../gameBridgeLaunchGate', () => ({
   launchBridgeGame: (...args: unknown[]) => mockLaunchBridgeGame(...args)
@@ -68,7 +63,6 @@ beforeEach(() => {
   jest.mocked(addRecentGame).mockResolvedValue(undefined as never)
   jest.mocked(launchFlightEnd).mockResolvedValue(undefined as never)
   mockLaunchBridgeGame.mockReset().mockResolvedValue(true)
-  mockGate.mockReset().mockResolvedValue('go')
   jest.spyOn(logger, 'logInfo').mockImplementation(() => undefined)
   jest.spyOn(logger, 'logWarning').mockImplementation(() => undefined)
 })
@@ -87,7 +81,6 @@ describe('launchBridgeRouteInFlight single-flight guard (96.2-18)', () => {
       expect(asked).toEqual([
         { channel: RUST_STEAMBRIDGE_SESSION_PHASE, args: [{ appId: APP }] }
       ])
-      expect(mockGate).not.toHaveBeenCalled()
       expect(mockLaunchBridgeGame).not.toHaveBeenCalled()
     }
   )
@@ -105,29 +98,18 @@ describe('launchBridgeRouteInFlight single-flight guard (96.2-18)', () => {
     await expect(launchBridgeRouteInFlight(game, BRIDGE_ANSWER)).resolves.toBe(
       false
     )
-    expect(mockGate).not.toHaveBeenCalled()
     expect(mockLaunchBridgeGame).not.toHaveBeenCalled()
     expect(sendLaunchDone).toHaveBeenCalledTimes(1)
   })
 })
 
 describe('launchBridgeRouteInFlight, the bridge-only branch (96.3-04)', () => {
-  it('runs the update gate then the bridge launch for a bridge route and answers the launch', async () => {
+  it('runs the bridge launch for a bridge route (the update gate is the router pre-step, 97.3-02) and answers the launch', async () => {
     const { game } = handle(Promise.resolve({ phase: null }))
     await expect(launchBridgeRouteInFlight(game, BRIDGE_ANSWER)).resolves.toBe(
       true
     )
-    expect(mockGate).toHaveBeenCalledTimes(1)
     expect(mockLaunchBridgeGame).toHaveBeenCalledTimes(1)
-  })
-
-  it('an update-gate abort launches nothing and answers false', async () => {
-    mockGate.mockResolvedValue('abort')
-    const { game } = handle(Promise.resolve({ phase: null }))
-    await expect(launchBridgeRouteInFlight(game, BRIDGE_ANSWER)).resolves.toBe(
-      false
-    )
-    expect(mockLaunchBridgeGame).not.toHaveBeenCalled()
   })
 
   it('a retry after a bridge failure logs it and still retries the bridge launch', async () => {
