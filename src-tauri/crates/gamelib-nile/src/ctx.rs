@@ -13,6 +13,12 @@ use gamelib_engine::sinks::EngineUi;
 use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::prepare::dialogs::LaunchDialogs;
 
+use crate::auth::AuthState;
+use crate::http::Http;
+use crate::library::LibraryState;
+use crate::mirror::MirrorState;
+use crate::runner::{NileRunner, Unwired};
+
 /// The host operating system, handed in by the caller (no `cfg!` of this crate's own decides behaviour).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Platform {
@@ -62,7 +68,8 @@ impl NilePaths {
     }
 }
 
-/// The shell (or the CLI) builds one `NileCtx` and every op takes `&NileCtx`. A clone shares the launch context.
+/// The shell (or the CLI) builds one `NileCtx` and every op takes `&NileCtx`. A clone shares the launch context, the
+/// port slots and the three state cells (one library per boot, like the TS runtime state).
 #[derive(Clone)]
 pub struct NileCtx {
     /// The one launch context: runner calls through it share its abort table and shutdown token.
@@ -71,16 +78,65 @@ pub struct NileCtx {
     pub paths: NilePaths,
     /// The host operating system.
     pub platform: Platform,
+    /// The one seam every nile run goes through (D-17): [`Unwired`] until the production runner is installed.
+    runner: Arc<dyn NileRunner>,
+    /// The one HTTP seam: the launch context's information `Http` unless a test replaces it.
+    http: Arc<dyn Http>,
+    auth: Arc<AuthState>,
+    library: Arc<LibraryState>,
+    mirror: Arc<MirrorState>,
 }
 
 impl NileCtx {
     /// Holds what it is given. Spawns no process and waits on nothing (D-17).
     pub fn new(launch: Arc<LaunchCtx>, paths: NilePaths, platform: Platform) -> NileCtx {
         NileCtx {
+            http: launch.info.http.clone(),
             launch,
             paths,
             platform,
+            runner: Arc::new(Unwired),
+            auth: Arc::default(),
+            library: Arc::default(),
+            mirror: Arc::default(),
         }
+    }
+
+    /// The runner seam: every nile command is run through it.
+    pub fn runner(&self) -> &dyn NileRunner {
+        self.runner.as_ref()
+    }
+
+    /// Replaces the runner seam (the production runner, or a scripted one in a test).
+    pub fn with_runner(mut self, runner: Arc<dyn NileRunner>) -> NileCtx {
+        self.runner = runner;
+        self
+    }
+
+    /// The HTTP seam.
+    pub fn http(&self) -> &dyn Http {
+        self.http.as_ref()
+    }
+
+    /// Replaces the HTTP seam (a `Replay` in a test).
+    pub fn with_http(mut self, http: Arc<dyn Http>) -> NileCtx {
+        self.http = http;
+        self
+    }
+
+    /// The sign-in state.
+    pub fn auth(&self) -> &AuthState {
+        &self.auth
+    }
+
+    /// The in-memory library state.
+    pub fn library(&self) -> &LibraryState {
+        &self.library
+    }
+
+    /// The library mirror's state.
+    pub fn mirror(&self) -> &MirrorState {
+        &self.mirror
     }
 
     /// The renderer push (`gameStatusUpdate`, the progress channels).

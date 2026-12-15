@@ -14,7 +14,17 @@
 //! `gamelib-info`, `gamelib-wine`, `gamelib-knownfix`, `gamelib-log` and `gamelib-safety`; none of them ever depends
 //! on it (`cargo tree -i gamelib-nile` lists only the CLI).
 
+pub mod auth;
 pub mod ctx;
+pub mod game;
+pub mod http;
+pub mod launch;
+pub mod library;
+pub mod mirror;
+pub mod runner;
+pub mod setup;
+#[cfg(feature = "testing")]
+pub mod testing;
 
 use ctx::NileCtx;
 
@@ -47,7 +57,14 @@ pub struct OpSlice {
 }
 
 /// Every op slice, sorted by module name. A plan adds no entry here: the six modules are listed once, in 92.2-02.
-pub const SLICES: &[OpSlice] = &[];
+pub const SLICES: &[OpSlice] = &[
+    auth::SLICE,
+    game::SLICE,
+    launch::SLICE,
+    library::SLICE,
+    runner::SLICE,
+    setup::SLICE,
+];
 
 fn union(pick: impl Fn(&OpSlice) -> &'static [&'static str]) -> Vec<&'static str> {
     let mut all: Vec<&'static str> = SLICES
