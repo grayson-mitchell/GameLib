@@ -5468,7 +5468,17 @@ impl WineToolCallArgs {
 
 #[derive(Debug, Clone, Deserialize)]
 pub(crate) struct EngineSetOnlineArgs {
-    pub(crate) online: bool,
+    pub(crate) status: EngineSetOnlineArgsStatus,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum EngineSetOnlineArgsStatus {
+    #[serde(rename = "online")]
+    Online,
+    #[serde(rename = "offline")]
+    Offline,
+    #[serde(rename = "unknown")]
+    Unknown,
 }
 
 impl EngineSetOnlineArgs {

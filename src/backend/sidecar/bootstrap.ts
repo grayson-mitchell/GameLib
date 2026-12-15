@@ -14,6 +14,7 @@
 
 // ---- Step 1: load the platform layer FIRST, before `./handlers` (below) pulls
 //              in the backend module graph. --------------------------------
+import type { ConnectivityStatus } from 'common/types'
 import {
   createOutboundHttpTracker,
   type OutboundHttpTracker
@@ -189,13 +190,23 @@ import {
   runnerKill,
   trackedKillAll
 } from '../launchrust/runner'
-import { setEngineOnline } from '../enginewine/engineOnline'
+import {
+  setEngineOnline,
+  type EngineOnlineStatus
+} from '../enginewine/engineOnline'
 import { crossoverBinDirSync } from '../enginewine/twin'
 import {
   createAbortRegistry,
   type AbortRegistry
 } from '../utils/aborthandler/aborthandler'
 import { createRustWindowRaiser } from '../launchrust/raise'
+
+/** The monitor's status as the engine's three words: only `check-online` (not yet probed) is unknown, never offline. */
+function engineOnlineStatus(status: ConnectivityStatus): EngineOnlineStatus {
+  if (status === 'online') return 'online'
+  if (status === 'offline') return 'offline'
+  return 'unknown'
+}
 
 // ---- Step 3: start the RPC server, wire the transport, signal READY -------
 
@@ -2089,7 +2100,9 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
         // last value, which a later change corrects). Deleted with the monitor in Phase 98.
         const host = requireHost(state)
         onlineMonitor.onConnectivityChange((status) => {
-          void setEngineOnline(host, status === 'online').catch(() => undefined)
+          void setEngineOnline(host, engineOnlineStatus(status)).catch(
+            () => undefined
+          )
         })
         onlineMonitor.start()
       }

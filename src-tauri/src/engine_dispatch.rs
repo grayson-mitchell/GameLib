@@ -716,7 +716,7 @@ pub(crate) fn dismiss_engine_notice(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> N
 }
 
 /// The `engine_set_online` `rustInvoke` arm (87-31, D-17): the sidecar's online monitor reporting its
-/// status. The generated decode (one object, one boolean, nothing else) first, then the crate's op, which
+/// status. The generated decode (one object, one status word, nothing else) first, then the crate's op, which
 /// decodes it again. Runs on the dispatcher's worker thread, so the crate's `dispatch_sync` drives it. A
 /// boolean only gates Rust-initiated network work, so a wrong value can only skip or attempt a fetch
 /// (T-87-75). Before [`install`] the answer is `engine_set_online:not-ready`.
@@ -810,14 +810,15 @@ mod tests {
     }
 
     #[test]
-    fn the_set_online_arm_takes_one_strict_object_with_one_boolean_and_nothing_else() {
+    fn the_set_online_arm_takes_one_strict_object_with_one_status_word_and_nothing_else() {
         for bad in [
             vec![],
             vec![serde_json::json!(true)],
             vec![serde_json::json!({})],
-            vec![serde_json::json!({ "online": "yes" })],
-            vec![serde_json::json!({ "online": true, "extra": 1 })],
-            vec![serde_json::json!({ "online": true }), serde_json::json!(1)],
+            vec![serde_json::json!({ "online": true })],
+            vec![serde_json::json!({ "status": "maybe" })],
+            vec![serde_json::json!({ "status": "online", "extra": 1 })],
+            vec![serde_json::json!({ "status": "online" }), serde_json::json!(1)],
         ] {
             assert_eq!(
                 rpc_engine_set_online(&bad),
@@ -853,7 +854,7 @@ mod tests {
         // No test installs the process-wide context, so a well-formed call reaches the not-ready answer.
         assert!(engine_ctx().is_none());
         assert_eq!(
-            rpc_engine_set_online(&[serde_json::json!({ "online": true })]),
+            rpc_engine_set_online(&[serde_json::json!({ "status": "online" })]),
             Err("engine_set_online:not-ready".to_string())
         );
     }

@@ -7,12 +7,15 @@ import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
  * its status through here at boot and on every change. Rust-initiated network work (the DXMT boot update
  * and the DXMT fetch behind a wine install) checks the flag as the TS checked `onlineMonitor.isOnline()`.
  * The body is one typed call (D-06); the shim schedule in `engineWineShimSchedule.test.ts` pins that and the
- * phase that deletes it. The flag is a boolean and gates only Rust-initiated fetches, so a wrong value can
+ * phase that deletes it. The status is three-state (online, offline, unknown) and gates only Rust-initiated fetches, so a wrong value can
  * only skip or attempt one (T-87-75).
  */
+/** The engine's three words for the monitor's state (`check-online`, not yet probed, is `unknown`). */
+export type EngineOnlineStatus = 'online' | 'offline' | 'unknown'
+
 export async function setEngineOnline(
   deps: RustInvokeDeps,
-  online: boolean
+  status: EngineOnlineStatus
 ): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_ENGINE_SET_ONLINE, [{ online }])
+  return deps.requestRustInvoke(RUST_ENGINE_SET_ONLINE, [{ status }])
 }

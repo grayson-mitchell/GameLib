@@ -719,7 +719,7 @@ async fn route(op: &str, args: &[Value], ctx: &EngineCtx) -> Result<Value, Strin
         // The shell's online monitor says it changed (D-17): the DXMT fetch and the boot update read it.
         "engine_set_online" => {
             let request: SetOnlineRequest = decode(op, args)?;
-            ctx.set_online(request.online);
+            ctx.set_connectivity(request.status);
             Ok(Value::Null)
         }
         _ => Err(format!("unknown op: {op}")),
@@ -1371,7 +1371,7 @@ struct PreflightRequest {
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SetOnlineRequest {
-    online: bool,
+    status: ctx::OnlineStatus,
 }
 
 /// The argument of `engine_resolve_tool_settings`: the game and its stored settings.
@@ -2178,23 +2178,31 @@ mod tests {
         let ctx = ctx(&home);
         // The first reading of the monitor is "not yet probed": not online.
         assert!(!ctx.is_online());
-        let set = dispatch("engine_set_online", &[json!({"online": true})], &ctx)
+        let set = dispatch("engine_set_online", &[json!({"status": "online"})], &ctx)
             .await
             .unwrap();
         assert_eq!(set, Value::Null);
         assert!(ctx.is_online());
-        dispatch("engine_set_online", &[json!({"online": false})], &ctx)
+        assert_eq!(ctx.connectivity(), ctx::OnlineStatus::Online);
+        dispatch("engine_set_online", &[json!({"status": "offline"})], &ctx)
             .await
             .unwrap();
         assert!(!ctx.is_online());
+        assert_eq!(ctx.connectivity(), ctx::OnlineStatus::Offline);
+        dispatch("engine_set_online", &[json!({"status": "unknown"})], &ctx)
+            .await
+            .unwrap();
+        assert!(!ctx.is_online());
+        assert_eq!(ctx.connectivity(), ctx::OnlineStatus::Unknown);
 
         for bad in [
             vec![],
             vec![json!(true)],
             vec![json!({})],
-            vec![json!({"online": "yes"})],
-            vec![json!({"online": true, "extra": 1})],
-            vec![json!({"online": true}), json!(1)],
+            vec![json!({"online": true})],
+            vec![json!({"status": "maybe"})],
+            vec![json!({"status": "online", "extra": 1})],
+            vec![json!({"status": "online"}), json!(1)],
         ] {
             ctx.set_online(true);
             let err = dispatch("engine_set_online", &bad, &ctx).await.unwrap_err();

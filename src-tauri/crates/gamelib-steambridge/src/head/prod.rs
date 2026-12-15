@@ -29,7 +29,7 @@ use std::time::Duration;
 use gamelib_core::process::BoxFuture;
 use gamelib_engine::bottles::registry::EngineSelection;
 use gamelib_engine::config::SettingsFacts;
-use gamelib_engine::ctx::EngineCtx;
+use gamelib_engine::ctx::{EngineCtx, OnlineStatus};
 use gamelib_engine::engines::NonCrossoverEngine;
 use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_steaminstall::bridge_facts::{bottle_dir, is_bridge_bottle_ready};
@@ -243,10 +243,10 @@ type EngineProvider = Box<dyn Fn() -> Option<Arc<EngineCtx>> + Send + Sync>;
 
 /// [`ConnectivityPort`] over the engine context's online flag, the OS's interface list and the system resolver.
 ///
-/// **The monitor's word.** `engine_set_online` feeds one boolean, the online monitor's `isOnline()`: `false` is both
-/// "offline" and "not yet probed" (`check-online` behaves as not online, `EngineCtx::online` starts `false`). So the flag
-/// can say `Online`, never a definite `Offline`: `false` reads as [`MonitorStatus::Unknown`] and the OS check decides,
-/// which is CR-01 (an online Play is never refused on a flag that was only never set).
+/// **The monitor's word.** `engine_set_online` feeds `online`, `offline` or `unknown` (the monitor's `check-online`, not
+/// yet probed). `Unknown` stays [`MonitorStatus::Unknown`] and the OS check decides, which is CR-01 (an online Play is
+/// never refused on a status that was only never set); a definite `offline` is [`MonitorStatus::Offline`], and the check
+/// refuses at once without reading the interfaces or probing (G25).
 ///
 /// **The lookups.** One short-lived OS thread per host (`getaddrinfo` blocks and has no cancel): it answers through a
 /// channel the check reads under its 1500 ms cap and its shutdown token. An abandoned lookup's thread holds no
@@ -335,8 +335,12 @@ fn read_interfaces() -> Result<Vec<IfaceInfo>, String> {
 impl ConnectivityPort for ProdConnectivity {
     fn status(&self) -> MonitorStatus {
         match (self.engine)() {
-            Some(engine) if engine.is_online() => MonitorStatus::Online,
-            _ => MonitorStatus::Unknown,
+            Some(engine) => match engine.connectivity() {
+                OnlineStatus::Online => MonitorStatus::Online,
+                OnlineStatus::Offline => MonitorStatus::Offline,
+                OnlineStatus::Unknown => MonitorStatus::Unknown,
+            },
+            None => MonitorStatus::Unknown,
         }
     }
 
@@ -1400,6 +1404,22 @@ mod tests {
         ctx.set_online(true);
         assert_eq!(probe.status(), MonitorStatus::Online);
         ctx.set_online(false);
+        assert_eq!(probe.status(), MonitorStatus::Unknown);
+    }
+
+    #[test]
+    fn the_monitors_three_words_reach_the_status_the_head_reads() {
+        let ctx = engine();
+        let probe = {
+            let ctx = Arc::clone(&ctx);
+            ProdConnectivity::new(move || Some(Arc::clone(&ctx)))
+        };
+        ctx.set_connectivity(OnlineStatus::Offline);
+        assert_eq!(probe.status(), MonitorStatus::Offline);
+        assert!(!ctx.is_online());
+        ctx.set_connectivity(OnlineStatus::Online);
+        assert_eq!(probe.status(), MonitorStatus::Online);
+        ctx.set_connectivity(OnlineStatus::Unknown);
         assert_eq!(probe.status(), MonitorStatus::Unknown);
     }
 

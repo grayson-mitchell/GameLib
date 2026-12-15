@@ -1985,9 +1985,9 @@ export const rustInvokeArgs = {
     z.unknown().meta({ title: 'request', 'x-rust-value': true })
   ]),
   // Phase 87 (SVC-02, 87-31): the sidecar online monitor's status, written through to the engine context.
-  // One strict object with one boolean; the crate decodes it again (deny_unknown_fields).
+  // One strict object with one three-state word (97.3-04); the crate decodes it again (deny_unknown_fields).
   [RUST_ENGINE_SET_ONLINE]: z.tuple([
-    z.object({ online: z.boolean() }).strict()
+    z.object({ status: z.enum(['online', 'offline', 'unknown']) }).strict()
   ]),
   // Phase 87 (SVC-02, 87-42): the bottle, ledger and selection ops. Each takes one object, opaque here and decoded
   // strictly by the crate (every request struct denies unknown fields; the paths, names and keys it is handed are

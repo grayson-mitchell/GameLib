@@ -1333,11 +1333,11 @@ export const RUST_WINE_RUN_COMMAND_FOR_GAME =
 export const RUST_WINE_TOOL_CALL = 'wine_tool_call' as const
 
 /**
- * Phase 87 (SVC-02, 87-31): `engine_set_online` tells the Rust engine whether the machine is online. The
+ * Phase 87 (SVC-02, 87-31): `engine_set_online` tells the Rust engine whether the machine is online, offline or not known. The
  * sidecar's online monitor is still the one that probes (until Phase 98), so it writes its status through
  * to `EngineCtx.online` at boot and on every change; Rust-initiated network work (the DXMT boot update, the
  * DXMT fetch behind a wine install) checks that flag as the TS checked `onlineMonitor.isOnline()`. Args: one
- * object, `{ online: boolean }`. Resolves `null`. Bounded. The `setEngineOnline` shim in
+ * object, `{ status: 'online' | 'offline' | 'unknown' }`. Resolves `null`. Bounded. The `setEngineOnline` shim in
  * `enginewine/engineOnline.ts` is its one caller.
  */
 export const RUST_ENGINE_SET_ONLINE = 'engine_set_online' as const
