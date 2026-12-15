@@ -587,8 +587,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 97.1-11 (2026-12-14): 275 -> 276, steambridge_drm_prefetch (D-15).
     // 97.3-05 (2026-12-15): 304 -> 305, steambridge_dialog_displayed.
     // 97.3-10 (2026-12-15): 305 -> 304, launch_flight_end retired.
-    // 97.3-17 (2026-12-15): 305 -> 304, steambridge_launch retired end to end.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(304)
+    // 97.3-17 (2026-12-15): 305 -> 287, steambridge_launch and 17 more channels without a TS sender retired end to end.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(287)
     expect(router).not.toContain('_ =>')
   })
 
@@ -871,8 +871,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
 
       // Phase 79 -- the gamelib-steamcm pass-through arms, declared late (they were never added to
       // this list). PROVEN: `steamCmChannelParity.test.ts`.
-
-      'steamcm_anon_product_info',
       'steamcm_content_servers',
       'steamcm_depot_key',
       'steamcm_manifest_request_code',
@@ -923,7 +921,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'steamlib_bridge_failed',
       // Phase 90.2 plan 07 (ruling 5): the bridge TS writes the union of its launch tables to the owner. PROVEN: the
       // crate's `tests/bridge_running.rs` and `steamlib_dispatch::tests` drive the op and the EOF clear.
-      'steamlib_bridge_running',
       'steamlib_install_clear',
       'steamlib_mac_arch',
       'steamlib_reconcile',
@@ -938,7 +935,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // over fake ports; `gamelib-steamsvc`'s own goldens replay the crate.
       'steamsvc_probe_credential',
       'steamsvc_session_acquire',
-      'steamsvc_session_acquire_open',
       // Phase 90.2 plan 26 (2026-12-05): steamsvc_ensure_client_ready is retired with its uncalled shim; the gate runs in
       // process inside steaminstall_handoff (and the install op the steamlaunch and steambridge routes run).
       'steamsvc_note_auth_trigger',
@@ -956,7 +952,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'steaminstall_queue_head_installed',
       'steaminstall_read_acf_installdir',
       'steaminstall_resume',
-      'steaminstall_select_files',
       'steaminstall_uninstall_native',
       'steaminstall_update_native',
       'steaminstall_update_prompt_answer',
@@ -978,12 +973,10 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // `steambridge_dispatch::tests` drives the arm's two decodes, the not-ready answer and a stored-target answer over a
       // scripted store, and `gamelib-steambridge`'s own tests decode strictly and resolve every stored-target edge.
       // NOT ATTEMPTED here: a live rustInvoke round trip (no TS caller until 95-13).
-      'steambridge_resolve_launch_exe',
       // Phase 95 plan 10: shim placement. PROVEN: `steambridge_dispatch::tests` drives the arm's generated and strict decodes,
       // the not-ready answer, a typed refusal for an exe outside the bottle and a real placement over a temp bottle (the
       // built shim copied, the original kept as .gamelib-orig); `gamelib-steambridge`'s golden_place replays all 83 recorded
       // placements. NOT ATTEMPTED here: a live rustInvoke round trip (no TS caller until 95-13).
-      'steambridge_place_shim',
       // 95.1-07: the shared redist pass's own channel retired in 96.4-06 (the bridge install and launch run it in process).
       // 95.2-06: the whole bridge install of one game and its owed finish. PROVEN: `steambridge_dispatch::tests` drives each
       // arm's generated and strict decodes (an unknown member, another bottle, both or neither of settings and skip reason, a
@@ -1034,7 +1027,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // caller of the kick; `golden_helper_ready` and `golden_other_session` replay the recorded cases through the same machine;
       // `steambridge_dispatch::tests` drives each arm's generated and strict decodes and the answers over the installed helper
       // context. NOT ATTEMPTED here: a live rustInvoke round trip (no TS caller until 96-17).
-      'steambridge_other_session',
       'steambridge_play_here',
       // 96.1-06: the bridge bottle lifecycle's stop family and exit settle. PROVEN: `gamelib-steambridge`'s `bottle::ops` tests
       // hold the strict decode (every mode's and action's members, the UTF-16 bounds, the protected-name and hint caps, the
@@ -1043,7 +1035,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // family and the settle through the same functions; `steambridge_dispatch::tests` drives each arm's generated and strict
       // decodes and the answers over the installed bottle context; `shutdown_bottle` proves a quit with a settle pending and one
       // running drains inside the exit budget. NOT ATTEMPTED here: a live rustInvoke round trip (no TS caller until 96.2 and 97).
-      'steambridge_bottle_settle',
       'steambridge_bottle_stop',
       // 96.1-07: the bottle provision, its cancel and the discard. PROVEN: `gamelib-steambridge`'s `bottle::ops` tests hold the
       // strict decode of all three (the both-or-neither fallback, the object checks, the cancel id rule, every bound), the
@@ -1180,7 +1171,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'wine_winetricks_apply',
       'wine_winetricks_available',
       'wine_winetricks_installed',
-      'wine_winetricks_install',
 
       // Phase 87 plan 36 -- the wine command on a game. PROVEN: `wine_dispatch::tests` drives the arm's strict
       // decode (a fixed bad-args literal, one object, not-ready before install) and the shell's own wine host facts;
@@ -1198,8 +1188,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // creation markers); their engine ops stay in `gamelib-engine` for the in-process bridge engine. The callers are the shims in `enginewine/bottles.ts` and the bridge and engine files that use them.
       'engine_bottle_prepare',
       'engine_bottle_kill_wineserver',
-      'engine_bottle_reconcile_marker',
-      'engine_selection_clear',
 
       // Phase 87 plan 52 -- the launch-time engine step. PROVEN: `engine_dispatch::tests` drives each arm's one-object
       // decode (a fixed bad-args literal, not-ready before install); `gamelib-engine`'s own tests and the 77 launch
@@ -1217,15 +1205,9 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // lookup (its shim is 87-55's). PROVEN: `engine_dispatch::tests` drives each arm's decode and not-ready.
       'engine_decide_launch',
       'engine_decide_creation',
-      'engine_preflight_crossover',
-      'engine_is_crossover_missing',
       'engine_cx_resolve_bin_dir',
-      'engine_state_record_decision',
-      'engine_state_publish_overlay_notice',
-      'engine_state_publish_overlay_exit_notice',
       // Phase 87 plan 55: the bridge's tool runs (`enginewine/runTool.ts` shims). PROVEN: `engine_dispatch::tests` drives each
       // arm's decode and not-ready.
-      'engine_run_tool',
       'engine_cancel',
       // Phase 87 plan 56a: the Wine tools' settings (`enginewine/toolSettings.ts` shim). PROVEN: `engine_dispatch::tests`
       // drives the arm's decode and not-ready.

@@ -2370,17 +2370,6 @@ pub(crate) fn rpc_steambridge_bottle_discard(args: &[Value]) -> Result<Value, St
     run_op("steambridge_bottle_discard", args)
 }
 
-/// `steambridge_bottle_settle`: the exit settle on the wire (96.1-06, D-05): `schedule` arms the 6 s settle of one app's own
-/// per-game bridge bottle (answers `{ scheduled }`, `false` for any other bottle's name), `cancel` drops a pending one and
-/// waits for a running reap (answers `{ cancelled }`, `true` when nothing is left running, `false` after a reap overran
-/// the 10 s wait). The generated decode runs first; the crate decodes strictly again. The wait is a blocking one on this
-/// worker thread, and the default 60 s ceiling covers it. Before the boot it answers `steambridge:not-ready`; once
-/// shutdown began `steambridge:shutting-down`.
-pub(crate) fn rpc_steambridge_bottle_settle(args: &[Value]) -> Result<Value, String> {
-    SteambridgeBottleSettleArgs::from_args(args)?;
-    run_op("steambridge_bottle_settle", args)
-}
-
 /// `steambridge_bottle_stop`: the stop family on the wire (96.1-06, D-05): the user's Stop, the deadline kill and the two
 /// end-of-session kills of one app's own per-game bridge bottle. The generated decode runs first (the shape zod sent); the
 /// crate decodes strictly again (`deny_unknown_fields`, UTF-16 bounds, the members each mode takes), derives the bottle from
@@ -2400,15 +2389,6 @@ pub(crate) fn rpc_steambridge_bottle_stop(args: &[Value]) -> Result<Value, Strin
 pub(crate) fn rpc_steambridge_helper_hosting(args: &[Value]) -> Result<Value, String> {
     SteambridgeHelperHostingArgs::from_args(args)?;
     run_op("steambridge_helper_hosting", args)
-}
-
-/// `steambridge_other_session`: one fresh other-session guard reading for the DRM-mode launch's check (96-15, the
-/// correction to D-02). Answers `{ kind: 'playing', otherAppId } | { kind: 'clear' } | { kind: 'unknown', reason }`.
-/// The generated decode runs first and the crate decodes strictly again. Before the boot it answers
-/// `steambridge:not-ready`.
-pub(crate) fn rpc_steambridge_other_session(args: &[Value]) -> Result<Value, String> {
-    SteambridgeOtherSessionArgs::from_args(args)?;
-    run_op("steambridge_other_session", args)
 }
 
 /// `steambridge_drm_prefetch`: the install-time warm-up of the DRM mode's downloads (97.1-11, D-15), separate from
@@ -2446,22 +2426,6 @@ pub(crate) fn rpc_steambridge_install(args: &[Value]) -> Result<Value, String> {
 pub(crate) fn rpc_steambridge_install_finish(args: &[Value]) -> Result<Value, String> {
     SteambridgeInstallFinishArgs::from_args(args)?;
     run_op("steambridge_install_finish", args)
-}
-
-/// `steambridge_place_shim`: places GameLib's `steam_api(64).dll` shim next to a bridge game's exe inside its
-/// bridge bottle and answers the `PlaceShimResult` object (95-10). The generated decode runs first (the shape zod
-/// sent); the crate decodes strictly again. The built shim paths are this shell's `BridgePaths` (set at boot), never
-/// an argument (T-95-28).
-pub(crate) fn rpc_steambridge_place_shim(args: &[Value]) -> Result<Value, String> {
-    SteambridgePlaceShimArgs::from_args(args)?;
-    run_op("steambridge_place_shim", args)
-}
-
-/// `steambridge_resolve_launch_exe`: a bridge title's Windows launch executable, from its stored
-/// `.bridge.launchTarget` under the title's bridge bottle. Answers `{ exe: string | null }`.
-pub(crate) fn rpc_steambridge_resolve_launch_exe(args: &[Value]) -> Result<Value, String> {
-    SteambridgeResolveLaunchExeArgs::from_args(args)?;
-    run_op("steambridge_resolve_launch_exe", args)
 }
 
 /// `steambridge_session_stop`: the user's Stop of one app's bridged session (96.2-11): the own-bottle stop, the helper stop,
@@ -2921,10 +2885,6 @@ mod tests {
         PathBuf::from("/gamelib-steambridge-test-home")
     }
 
-    fn call() -> Vec<Value> {
-        vec![json!({ "appId": "70", "offline": true })]
-    }
-
     #[test]
     fn steambridge_dispatch_channels_are_the_ts_channels_and_name_crate_ops() {
         let mut generated: Vec<&str> = RustInvokeChannel::ALL
@@ -2953,211 +2913,6 @@ mod tests {
         declared.sort_unstable();
         declared.dedup();
         assert_eq!(declared, generated);
-    }
-
-    #[test]
-    fn steambridge_dispatch_answers_not_ready_before_the_boot() {
-        let _turn = turn();
-        assert_eq!(
-            rpc_steambridge_resolve_launch_exe(&call()),
-            Err(gamelib_steambridge::ops::NOT_READY.to_string())
-        );
-    }
-
-    #[test]
-    fn steambridge_dispatch_decodes_twice_before_it_answers() {
-        let _turn = turn();
-        let home = fictional_home();
-        gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(home.as_path(), json!({}))));
-        let bad = "steambridge_resolve_launch_exe:bad-args".to_string();
-        // The generated decode refuses a missing member and a wrong type...
-        assert_eq!(rpc_steambridge_resolve_launch_exe(&[]), Err(bad.clone()));
-        assert_eq!(
-            rpc_steambridge_resolve_launch_exe(&[json!({ "appId": "70" })]),
-            Err(bad.clone())
-        );
-        assert_eq!(
-            rpc_steambridge_resolve_launch_exe(&[json!({ "appId": 70, "offline": true })]),
-            Err(bad.clone())
-        );
-        // ...and the crate's own strict decode refuses an unknown member the generated one tolerates.
-        assert_eq!(
-            rpc_steambridge_resolve_launch_exe(&[json!({
-                "appId": "70", "offline": true, "extra": 1
-            })]),
-            Err(bad)
-        );
-    }
-
-    #[test]
-    fn steambridge_dispatch_answers_the_stored_launch_target() {
-        let _turn = turn();
-        let home = fictional_home();
-        let record = json!({
-            "launchTarget": { "executable": "Binaries\\Win32\\Game.exe", "installdir": "Game" }
-        });
-        gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(home.as_path(), record)));
-        let out = rpc_steambridge_resolve_launch_exe(&call()).expect("answered");
-        let exe = PathBuf::from(out["exe"].as_str().expect("a string exe"));
-        assert!(exe.starts_with(home.as_path().join("Library")));
-        assert!(exe.ends_with(
-            Path::new("steamapps")
-                .join("common")
-                .join("Game")
-                .join("Binaries")
-                .join("Win32")
-                .join("Game.exe")
-        ));
-    }
-
-    #[test]
-    fn steambridge_dispatch_answers_a_null_exe_without_a_stored_target() {
-        let _turn = turn();
-        let home = fictional_home();
-        gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(
-            home.as_path(),
-            json!({ "steamApi": "x86" }),
-        )));
-        assert_eq!(
-            rpc_steambridge_resolve_launch_exe(&call()),
-            Ok(json!({ "exe": null }))
-        );
-    }
-
-    /// A scan port answering a plain x86 importer: the exe imports `SteamAPI_Init`, contained, not wrapped.
-    struct X86Importer;
-
-    impl gamelib_steambridge::ports::PeScans for X86Importer {
-        fn steam_api_imports(&self, _: &Path, _: &str) -> Result<Value, String> {
-            Ok(json!({
-                "status": "ok", "arch": "x86", "dll": "steam_api.dll", "symbols": ["SteamAPI_Init"]
-            }))
-        }
-        fn pe_imported_dlls(&self, _: &Path) -> Result<Value, String> {
-            Err("unscripted".to_string())
-        }
-        fn contained_real(&self, path: &Path, _: &Path) -> Result<Value, String> {
-            Ok(json!({ "real": path, "reason": null }))
-        }
-        fn steam_drm(&self, _: &Path) -> Result<Value, String> {
-            Ok(
-                json!({ "parsed": true, "cegMarkers": [], "hasBindSection": false, "readError": null }),
-            )
-        }
-        fn steamstub_section(&self, _: &Path) -> Result<Value, String> {
-            Ok(json!({ "drmWrapper": "none", "readError": null }))
-        }
-    }
-
-    fn place_call(exe: &Path) -> Vec<Value> {
-        vec![json!({ "appId": "1000000", "gameExePath": exe })]
-    }
-
-    #[test]
-    fn steambridge_place_shim_answers_not_ready_before_the_boot() {
-        let _turn = turn();
-        assert_eq!(
-            rpc_steambridge_place_shim(&place_call(Path::new("/b/g.exe"))),
-            Err(gamelib_steambridge::ops::NOT_READY.to_string())
-        );
-    }
-
-    #[test]
-    fn steambridge_place_shim_decodes_twice_before_it_answers() {
-        let _turn = turn();
-        gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(
-            fictional_home().as_path(),
-            json!({}),
-        )));
-        let bad = "steambridge_place_shim:bad-args".to_string();
-        // The generated decode refuses a missing member and a wrong type...
-        assert_eq!(rpc_steambridge_place_shim(&[]), Err(bad.clone()));
-        assert_eq!(
-            rpc_steambridge_place_shim(&[json!({ "appId": "1" })]),
-            Err(bad.clone())
-        );
-        assert_eq!(
-            rpc_steambridge_place_shim(&[json!({ "appId": 1, "gameExePath": "/b/g.exe" })]),
-            Err(bad.clone())
-        );
-        // ...and the crate's strict decode refuses what the generated one tolerates: an unknown member (the
-        // built shim paths are never an argument) and a persisted map of the wrong shape.
-        assert_eq!(
-            rpc_steambridge_place_shim(&[json!({
-                "appId": "1", "gameExePath": "/b/g.exe", "shimSourcePath": "/tmp/evil.dll"
-            })]),
-            Err(bad.clone())
-        );
-        assert_eq!(
-            rpc_steambridge_place_shim(&[json!({
-                "appId": "1", "gameExePath": "/b/g.exe", "persistedInterfaceVersions": { "a": 1 }
-            })]),
-            Err(bad)
-        );
-    }
-
-    #[test]
-    fn steambridge_place_shim_refuses_an_exe_outside_the_bottle_as_a_typed_result() {
-        let _turn = turn();
-        gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(
-            fictional_home().as_path(),
-            json!({}),
-        )));
-        let out = rpc_steambridge_place_shim(&place_call(Path::new("/elsewhere/g.exe")))
-            .expect("answered");
-        assert_eq!(out["status"], "error");
-        assert!(out["error"]
-            .as_str()
-            .unwrap_or_default()
-            .contains("outside the bridge bottle"));
-    }
-
-    #[test]
-    fn steambridge_place_shim_places_the_built_shim_from_the_shells_paths() {
-        let _turn = turn();
-        let home = gamelib_testutil::FakeHome::new("steambridge-place-");
-        let game = home
-            .root()
-            .join("Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000")
-            .join("drive_c/Program Files (x86)/Steam/steamapps/common/G");
-        std::fs::create_dir_all(&game).expect("create the game folder");
-        let exe = game.join("Game.exe");
-        std::fs::write(&exe, b"MZ").expect("write the exe");
-        std::fs::write(game.join("steam_api.dll"), b"game original SteamUser023")
-            .expect("write the original");
-        let built = home.root().join("built");
-        std::fs::create_dir_all(&built).expect("create the built folder");
-        std::fs::write(
-            built.join("steam_api.dll"),
-            b"MZ GameLibSteamBridgeShim/2 x86",
-        )
-        .expect("write the built shim");
-        let ctx = BridgeCtx {
-            store: Arc::new(Scripted(json!({}))),
-            paths: BridgePaths {
-                user_home: home.root().to_path_buf(),
-                built_shim86: built.join("steam_api.dll"),
-                built_shim64: built.join("steam_api64.dll"),
-            },
-            scans: Arc::new(X86Importer),
-            cm: Arc::new(DownCm),
-            shutdown: gamelib_core::shutdown::Shutdown::new(),
-        };
-        gamelib_steambridge::install_for_test(Arc::new(ctx));
-        let out = rpc_steambridge_place_shim(&place_call(&exe)).expect("answered");
-        assert_eq!(out["status"], "placed", "{out}");
-        assert_eq!(out["verdict"]["status"], "clean");
-        assert_eq!(out["verdict"]["arch"], "x86");
-        assert_eq!(out["exeArch"], Value::Null);
-        // The shim is the shell's built shim, the original is kept beside it.
-        assert_eq!(
-            std::fs::read(game.join("steam_api.dll")).expect("read the placed shim"),
-            b"MZ GameLibSteamBridgeShim/2 x86"
-        );
-        assert_eq!(
-            std::fs::read(game.join("steam_api.dll.gamelib-orig")).expect("read the backup"),
-            b"game original SteamUser023"
-        );
     }
 
     /// 96.4-06: the redist pass's wire channel is retired; the op still runs in process (the bridge install and launch
@@ -4034,7 +3789,7 @@ mod tests {
         gamelib_steambridge::helper::reset_for_test();
     }
 
-    /// 96-15 (T-96-35): `steambridge_other_session` and `steambridge_play_here` over the wire refuse a malformed payload
+    /// 96-15 (T-96-35): `steambridge_play_here` over the wire refuses a malformed payload
     /// before the crate, answer `not-ready` before the helper context is installed, and Play here answers `bad-app-id`
     /// for any appId that is not 1 to 10 digits.
     #[test]
@@ -4044,10 +3799,8 @@ mod tests {
         let home = fictional_home();
         gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(home.as_path(), json!({}))));
         let not_ready = Err(gamelib_steambridge::ops::NOT_READY.to_string());
-        let handlers: [(&str, RpcHandler); 2] = [
-            ("steambridge_other_session", rpc_steambridge_other_session),
-            ("steambridge_play_here", rpc_steambridge_play_here),
-        ];
+        let handlers: [(&str, RpcHandler); 1] =
+            [("steambridge_play_here", rpc_steambridge_play_here)];
         for (op, handler) in handlers {
             for args in [
                 vec![],
@@ -4854,93 +4607,6 @@ mod tests {
             calls,
             "a refused payload touches nothing"
         );
-        gamelib_steambridge::bottle::reset_for_test();
-    }
-
-    /// A settle timer that never fires: a scheduled settle stays pending until it is cancelled.
-    struct NeverTimer;
-
-    struct NeverHandle;
-
-    impl gamelib_steambridge::bottle::settle::TimerHandle for NeverHandle {
-        fn cancel(&self) {}
-    }
-
-    impl gamelib_steambridge::bottle::settle::SettleTimer for NeverTimer {
-        fn after(
-            &self,
-            _delay_ms: u64,
-            _fire: Box<dyn FnOnce() + Send>,
-        ) -> Box<dyn gamelib_steambridge::bottle::settle::TimerHandle> {
-            Box::new(NeverHandle)
-        }
-    }
-
-    /// 96.1-06 (T-96.1-16): `steambridge_bottle_settle` over the wire from the shell's handler. It answers `not-ready`
-    /// before the bottle context is installed, schedules only the app's own bottle, answers a cancel, and refuses a
-    /// payload the action does not take in the generated decode or the crate's strict decode.
-    #[test]
-    fn steambridge_bottle_settle_schedules_cancels_and_refuses_a_bad_payload() {
-        let _turn = turn();
-        gamelib_steambridge::bottle::reset_for_test();
-        let home = fictional_home();
-        gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(home.as_path(), json!({}))));
-        let schedule = json!({ "action": "schedule", "appId": "206060",
-            "bottleName": "GameLibSteamBridge-206060", "delayMs": 6000 });
-        assert_eq!(
-            rpc_steambridge_bottle_settle(std::slice::from_ref(&schedule)),
-            Err("steambridge:not-ready".to_string()),
-            "before the bottle context is installed"
-        );
-        let engine = Arc::new(RecordingEngine(Mutex::new(Vec::new())));
-        let ctx = BottleCtx::new(
-            engine.clone(),
-            home.clone(),
-            gamelib_core::shutdown::Shutdown::new(),
-        )
-        .with_settle_timer(Arc::new(NeverTimer));
-        assert!(gamelib_steambridge::bottle::install(Arc::new(ctx)));
-        assert_eq!(
-            rpc_steambridge_bottle_settle(std::slice::from_ref(&schedule)),
-            Ok(json!({ "scheduled": true }))
-        );
-        assert_eq!(
-            rpc_steambridge_bottle_settle(&[json!({ "action": "schedule", "appId": "206060",
-                "bottleName": "GameLibSteamBridge-1284190" })]),
-            Ok(json!({ "scheduled": false })),
-            "another app's bottle"
-        );
-        assert_eq!(
-            rpc_steambridge_bottle_settle(&[json!({ "action": "cancel", "appId": "206060" })]),
-            Ok(json!({ "cancelled": true }))
-        );
-        let bad = Err("steambridge_bottle_settle:bad-args".to_string());
-        // The generated decode: a wrong action word, a wrong type, no payload.
-        assert_eq!(
-            rpc_steambridge_bottle_settle(&[json!({ "action": "fire", "appId": "206060" })]),
-            bad
-        );
-        assert_eq!(
-            rpc_steambridge_bottle_settle(&[json!({ "action": "cancel", "appId": 7 })]),
-            bad
-        );
-        assert_eq!(rpc_steambridge_bottle_settle(&[]), bad);
-        // The crate's strict decode: a member the action does not take, a missing name, a delay over its ceiling.
-        assert_eq!(
-            rpc_steambridge_bottle_settle(&[json!({ "action": "cancel", "appId": "206060",
-                "delayMs": 1000 })]),
-            bad
-        );
-        assert_eq!(
-            rpc_steambridge_bottle_settle(&[json!({ "action": "schedule", "appId": "206060" })]),
-            bad
-        );
-        assert_eq!(
-            rpc_steambridge_bottle_settle(&[json!({ "action": "schedule", "appId": "206060",
-                "bottleName": "GameLibSteamBridge-206060", "delayMs": 600001 })]),
-            bad
-        );
-        assert!(engine.0.lock().unwrap().is_empty(), "no reap ran");
         gamelib_steambridge::bottle::reset_for_test();
     }
 

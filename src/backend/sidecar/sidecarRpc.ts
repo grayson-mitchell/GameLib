@@ -41,7 +41,6 @@ import {
   RUST_STEAMCM_DEPOT_KEY,
   RUST_STEAMCM_MANIFEST_REQUEST_CODE,
   RUST_STEAMCM_CONTENT_SERVERS,
-  RUST_STEAMCM_ANON_PRODUCT_INFO,
   RUST_SAFETY_REMOVE_TREE,
   RUST_WINE_DISCOVER_ALTERNATIVES,
   RUST_WINE_RELEASES_INFO_READY,
@@ -50,15 +49,12 @@ import {
   RUST_ENGINE_BOTTLE_PREPARE,
   RUST_ENGINE_DECIDE_LAUNCH,
   RUST_ENGINE_LAUNCH_SELECT,
-  RUST_ENGINE_PREFLIGHT_CROSSOVER,
-  RUST_ENGINE_RUN_TOOL,
   RUST_ENGINE_RESOLVE_TOOL_SETTINGS,
   RUST_ENGINE_FALLBACK_ENSURE,
   RUST_KNOWNFIX_APPLY_REGISTRY,
   RUST_KNOWNFIX_RESOLVE_OVERLAY_ENV,
   RUST_WINE_WINETRICKS_APPLY,
   RUST_WINE_WINETRICKS_AVAILABLE,
-  RUST_WINE_WINETRICKS_INSTALL,
   RUST_WINE_RUN_COMMAND_FOR_GAME,
   RUST_WINE_TOOL_CALL,
   RUST_LAUNCH_PREPARE,
@@ -112,9 +108,7 @@ import {
   RUST_STEAMBRIDGE_BOTTLE_PROVISION,
   RUST_STEAMBRIDGE_DRM_PREFETCH,
   RUST_STEAMBRIDGE_INSTALL,
-  RUST_STEAMBRIDGE_PLACE_SHIM,
   RUST_STEAMBRIDGE_REMOVE_ALL_COPIES,
-  RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_STEAMBRIDGE_UNINSTALL,
   RUST_STEAMBRIDGE_UPDATE,
   RUST_STEAMBRIDGE_VERIFY,
@@ -130,7 +124,6 @@ import {
   RUST_STEAMINSTALL_HELPER_REQUEST,
   RUST_STEAMINSTALL_PRESCREEN,
   RUST_STEAMINSTALL_RESUME,
-  RUST_STEAMINSTALL_SELECT_FILES,
   RUST_STEAMINSTALL_UNINSTALL_NATIVE,
   RUST_STEAMINSTALL_UPDATE_NATIVE,
   RUST_STEAMINSTALL_VALIDATE,
@@ -231,7 +224,7 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  *
  * Tenth (Phase 87, 87-35): the Winetricks calls that read the catalog or run a verb. `wine_winetricks_apply` and
  * `wine_winetricks_available` read the catalog, whose first read downloads the winetricks script and lists it;
- * `wine_winetricks_install` runs one winetricks per verb. None has a limit of its own beyond the app shutdown.
+ * None has a limit of its own beyond the app shutdown (`wine_winetricks_install` retired, 97.3-17).
  * `wine_winetricks_installed` reads one log file and stays bounded.
  *
  * Eleventh (Phase 87, 87-36): `wine_run_command_for_game` runs one wine command on a game (a winecfg, an installer, a
@@ -247,16 +240,13 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  * 228 MB pinned engine and run the bottle switch: no limit of its own beyond the app shutdown. The end
  * of a launch is bounded.
  *
- * Fourteenth (Phase 87, 87-54): `engine_decide_launch` and `engine_preflight_crossover` run the G29 pre-flight, up to two
+ * Fourteenth (Phase 87, 87-54): `engine_decide_launch` runs the G29 pre-flight, up to two
  * 15 s `--demo-status` probes with a 2 s settle between them and a capped wineserver stop after each, which together can
  * pass the generic 60 s cap; the TS they replace had no cap at all. Each probe, stop and spawn carries its own limit in
  * Rust and the app shutdown ends them, so no entry can outlive the sidecar. `engine_decide_creation`,
- * `engine_is_crossover_missing` and `engine_cx_resolve_bin_dir` are presence checks and stay bounded.
+ * `engine_cx_resolve_bin_dir` is a presence check and stays bounded.
  *
- * Fifteenth (Phase 87, 87-55): `engine_run_tool` runs one of five allowlisted tools with the caller's own `timeoutMs`; the
- * bridge's runner clone is a `cp -R` of a CrossOver bundle that takes minutes, and the TS runner it replaces had no cap
- * of its own beyond that timeout. Rust bounds every run by it, an `engine_cancel` and the app shutdown, so no entry can
- * outlive the sidecar. `engine_cancel` is a lookup and stays bounded.
+ * Fifteenth (Phase 87, 87-55): `engine_cancel` is a lookup and stays bounded (`engine_run_tool` retired, 97.3-17).
  *
  * Sixteenth (Phase 87, 87-56a): `engine_resolve_tool_settings` with `ensureBottle` may create the game's bottle (a
  * `wineboot` and the pinned-engine download); the TS it replaces had no cap. The bottle flight is bounded by its own
@@ -423,7 +413,6 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_STEAMCM_DEPOT_KEY,
   RUST_STEAMCM_MANIFEST_REQUEST_CODE,
   RUST_STEAMCM_CONTENT_SERVERS,
-  RUST_STEAMCM_ANON_PRODUCT_INFO,
   RUST_SAFETY_REMOVE_TREE,
   RUST_WINE_RELEASES_INFO_READY,
   RUST_WINE_RUN_COMMAND,
@@ -432,13 +421,10 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_ENGINE_BOTTLE_PREPARE,
   RUST_ENGINE_LAUNCH_SELECT,
   RUST_ENGINE_DECIDE_LAUNCH,
-  RUST_ENGINE_PREFLIGHT_CROSSOVER,
-  RUST_ENGINE_RUN_TOOL,
   RUST_ENGINE_RESOLVE_TOOL_SETTINGS,
   RUST_ENGINE_FALLBACK_ENSURE,
   RUST_WINE_WINETRICKS_APPLY,
   RUST_WINE_WINETRICKS_AVAILABLE,
-  RUST_WINE_WINETRICKS_INSTALL,
   RUST_WINE_RUN_COMMAND_FOR_GAME,
   RUST_WINE_TOOL_CALL,
   RUST_LAUNCH_VERIFY_WINE_PREFIX,
@@ -458,7 +444,6 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_STEAMINSTALL_UNINSTALL_NATIVE,
   RUST_STEAMINSTALL_VALIDATE,
   RUST_STEAMINSTALL_HELPER_REQUEST,
-  RUST_STEAMINSTALL_SELECT_FILES,
   RUST_STEAMBRIDGE_DRM_PREFETCH,
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_REMOVE_ALL_COPIES,
@@ -562,8 +547,6 @@ const LONG_RUST_CHANNELS: readonly string[] = [
   RUST_STEAMLAUNCH_ROUTE,
   RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT,
   RUST_STEAMLAUNCH_ENRICH,
-  RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
-  RUST_STEAMBRIDGE_PLACE_SHIM,
   RUST_STEAMBRIDGE_UNINSTALL,
   RUST_STEAMBRIDGE_BOTTLE_PROVISION,
   RUST_ENGINE_BOTTLE_REMOVE_BRIDGE

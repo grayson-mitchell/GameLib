@@ -263,34 +263,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // 97.3-16 (D-03): 97 -> 98. gameSessionState.ts's `markBridgeFailedThisSession` is called by `bridgeInstallDriver.ts` (98).
     deletedBy: 98
   },
-  // 90.2-07 (ruling 5, D-17), 96.2-22: the owner's TS bridge-running set mirrors `bridgeLaunchesInFlight` alone, written by
-  // `syncBridgeRunning` (gameSessionState.ts) after each table change so the Rust Mac Steam restart check reads it without a
-  // Rust-to-TS call, beside Rust's own session set (96.2-10). Each push applies no reply (the mirror holds nothing of it).
-  // Both go with the bridge launch head, which writes the table: 97.
-  {
-    name: 'steamlibBridgeRunningSet',
-    file: SESSION_SHIMS,
-    shape: 'push-shim',
-    channel: 'RUST_STEAMLIB_BRIDGE_RUNNING',
-    usedBy: [],
-    // 96.4-04 (D-03, D-964-01): 96.4 -> 97. The importer pass finds gameSessionState.ts (its sync into the session mirror)
-    // and mirror/sessionShims.ts, both in the launch head's session state; the launch head (97) is the last caller.
-    // 97.3-16: its one caller, `syncBridgeRunning` (gameSessionState.ts), is deleted: nothing wrote the table it reported. The shim stays dated 97 for
-    // 97.3-17, which retires it with its channel (RUST_STEAMLIB_BRIDGE_RUNNING).
-    deletedBy: 97
-  },
-  {
-    name: 'steamlibBridgeRunningClear',
-    file: SESSION_SHIMS,
-    shape: 'push-shim',
-    channel: 'RUST_STEAMLIB_BRIDGE_RUNNING',
-    usedBy: [],
-    // 96.4-04 (D-03, D-964-01): 96.4 -> 97. The importer pass finds gameSessionState.ts (its sync into the session mirror)
-    // and mirror/sessionShims.ts, both in the launch head's session state; the launch head (97) is the last caller.
-    // 97.3-16: its one caller, `syncBridgeRunning` (gameSessionState.ts), is deleted: nothing wrote the table it reported. The shim stays dated 97 for
-    // 97.3-17, which retires it with its channel (RUST_STEAMLIB_BRIDGE_RUNNING).
-    deletedBy: 97
-  },
   // 89-19 (D-03 group 3, D-24, D-31): the update-state cache is the owner's. `detectSteamUpdates` keeps the ACF read, the
   // one batched PICS call and the Steam-process probe, asks the owner which apps the call must name
   // (`steamlibUpdateNeedsPics`, a read: nothing to apply) and sends one observation per app per pass
@@ -868,19 +840,12 @@ describe('steamLibShimSchedule', () => {
 
   it("holds the push-shim 89-18 schedules (89-19's left in 90.1-26), deleted by its last caller's phase (re-scheduled 90-03, D-07)", () => {
     const rows = SCHEDULE.filter(isPushShim)
-    // 90.1-26 (2026-12-04): steamlibUpdateNeedsPics is deleted with updateDetection.ts. 90.2-07 (ruling 5): the
-    // bridge-running set and clear, deleted with the bridge launch (96).
-    expect(rows.map((r) => r.name)).toEqual([
-      'steamlibSessionNative',
-      'steamlibBridgeRunningSet',
-      'steamlibBridgeRunningClear'
-    ])
+    // 90.1-26 (2026-12-04): steamlibUpdateNeedsPics is deleted with updateDetection.ts. 97.3-17: the bridge-running set and
+    // clear are retired with their channel (no TS caller since 97.3-16).
+    expect(rows.map((r) => r.name)).toEqual(['steamlibSessionNative'])
     expect(Object.fromEntries(rows.map((r) => [r.name, r.deletedBy]))).toEqual({
       // 95-04 (D-06): 101, the phase of the member whose writes it pushes (nativeInstallsInFlight); its readers outlive 98.
-      steamlibSessionNative: 101,
-      // 96.4-04: 96.4 -> 97, with the launch head that writes the table.
-      steamlibBridgeRunningSet: 97,
-      steamlibBridgeRunningClear: 97
+      steamlibSessionNative: 101
     })
   })
 
@@ -914,10 +879,7 @@ describe('steamLibShimSchedule', () => {
       steamlibSessionNative: 101,
       // 96.4-04: 96.4 -> 97, the launch head's session state is the last caller.
       // 97.3-16: 97 -> 98, `bridgeInstallDriver.ts` is the last caller.
-      steamlibBridgeFailed: 98,
-      // 90.2-07 (ruling 5).
-      steamlibBridgeRunningSet: 97,
-      steamlibBridgeRunningClear: 97
+      steamlibBridgeFailed: 98
     }
     for (const [name, deletedBy] of Object.entries(expected)) {
       const row = SCHEDULE.find((r) => r.name === name)

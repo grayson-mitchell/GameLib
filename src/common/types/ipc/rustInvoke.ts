@@ -62,7 +62,6 @@ import {
   RUST_STEAMLIB_INSTALL_SET,
   RUST_STEAMLIB_APPLY_ENRICHMENT,
   RUST_STEAMLIB_BRIDGE_FAILED,
-  RUST_STEAMLIB_BRIDGE_RUNNING,
   RUST_STEAMLIB_INSTALL_CLEAR,
   RUST_STEAMLIB_MAC_ARCH,
   RUST_STEAMLIB_RECONCILE,
@@ -74,21 +73,16 @@ import {
   RUST_STEAMSVC_PROBE_CREDENTIAL,
   RUST_STEAMSVC_REFRESH,
   RUST_STEAMSVC_SESSION_ACQUIRE,
-  RUST_STEAMSVC_SESSION_ACQUIRE_OPEN,
   RUST_STEAMBRIDGE_BOTTLE_DISCARD,
   RUST_STEAMBRIDGE_BOTTLE_PROVISION,
   RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL,
-  RUST_STEAMBRIDGE_BOTTLE_SETTLE,
   RUST_STEAMBRIDGE_BOTTLE_STOP,
   RUST_STEAMBRIDGE_DRM_PREFETCH,
   RUST_STEAMBRIDGE_HELPER_HOSTING,
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_INSTALL_FINISH,
-  RUST_STEAMBRIDGE_OTHER_SESSION,
-  RUST_STEAMBRIDGE_PLACE_SHIM,
   RUST_STEAMBRIDGE_PLAY_HERE,
   RUST_STEAMBRIDGE_REMOVE_ALL_COPIES,
-  RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_STEAMBRIDGE_SESSION_PHASE,
   RUST_STEAMBRIDGE_DIALOG_DISPLAYED,
   RUST_STEAMBRIDGE_BRIDGE_BOTTLE_SETTINGS,
@@ -115,7 +109,6 @@ import {
   RUST_STEAMINSTALL_QUEUE_HEAD_INSTALLED,
   RUST_STEAMINSTALL_READ_ACF_INSTALLDIR,
   RUST_STEAMINSTALL_RESUME,
-  RUST_STEAMINSTALL_SELECT_FILES,
   RUST_STEAMINSTALL_UNINSTALL_NATIVE,
   RUST_STEAMINSTALL_UPDATE_NATIVE,
   RUST_STEAMINSTALL_UPDATE_PROMPT_ANSWER,
@@ -141,7 +134,6 @@ import {
   RUST_SHORTCUTS_STEAM_ADD,
   RUST_SHORTCUTS_STEAM_IS_ADDED,
   RUST_SHORTCUTS_STEAM_REMOVE,
-  RUST_STEAMCM_ANON_PRODUCT_INFO,
   RUST_STEAMCM_CONTENT_SERVERS,
   RUST_STEAMCM_DEPOT_KEY,
   RUST_STEAMCM_MANIFEST_REQUEST_CODE,
@@ -155,7 +147,6 @@ import {
   RUST_WINE_WINETRICKS_APPLY,
   RUST_WINE_WINETRICKS_AVAILABLE,
   RUST_WINE_WINETRICKS_INSTALLED,
-  RUST_WINE_WINETRICKS_INSTALL,
   RUST_WINE_RUN_COMMAND_FOR_GAME,
   RUST_WINE_TOOL_CALL,
   RUST_ENGINE_SET_ONLINE,
@@ -163,8 +154,6 @@ import {
   RUST_ENGINE_BOTTLE_KILL_WINESERVER,
   RUST_ENGINE_BOTTLE_REMOVE_BRIDGE,
   RUST_ENGINE_BOTTLE_REMOVE_PER_GAME,
-  RUST_ENGINE_BOTTLE_RECONCILE_MARKER,
-  RUST_ENGINE_SELECTION_CLEAR,
   RUST_ENGINE_LAUNCH_SELECT,
   RUST_ENGINE_LAUNCH_END,
   RUST_ENGINE_LAUNCH_SETTINGS_GET,
@@ -172,13 +161,7 @@ import {
   RUST_ENGINE_DIALOG_DISPLAYED,
   RUST_ENGINE_DECIDE_LAUNCH,
   RUST_ENGINE_DECIDE_CREATION,
-  RUST_ENGINE_PREFLIGHT_CROSSOVER,
-  RUST_ENGINE_IS_CROSSOVER_MISSING,
   RUST_ENGINE_CX_RESOLVE_BIN_DIR,
-  RUST_ENGINE_STATE_RECORD_DECISION,
-  RUST_ENGINE_STATE_PUBLISH_OVERLAY_NOTICE,
-  RUST_ENGINE_STATE_PUBLISH_OVERLAY_EXIT_NOTICE,
-  RUST_ENGINE_RUN_TOOL,
   RUST_ENGINE_CANCEL,
   RUST_ENGINE_RESOLVE_TOOL_SETTINGS,
   RUST_ENGINE_NON_CROSSOVER_ENGINE,
@@ -396,37 +379,6 @@ const BOTTLE_FALLBACK_SETTINGS_MAX = 65536
 const fallbackSettingsFit = (value: unknown): boolean => {
   try {
     return (JSON.stringify(value)?.length ?? 0) <= BOTTLE_FALLBACK_SETTINGS_MAX
-  } catch {
-    return false
-  }
-}
-// Phase 96.1 (96.1-06): the facts of one app's bottle the TS read from its own stores (D-06), the crate's `BottleFacts`: at
-// most 8 protected names and 16 hint binaries, every string in UTF-16 code units. Shared by the stop family and (96.2-11) the
-// launch, which keeps them with the session record.
-const steambridgeBottleFacts = z
-  .object({
-    protectedNames: z
-      .array(steamsvcText(256))
-      .refine((v) => v.length <= 8, 'at most 8 names'),
-    drmRunnerBinDir: steamsvcText(4096).nullable().meta({ 'x-secret': true }),
-    registeredWineserverBin: steamsvcText(4096)
-      .nullable()
-      .meta({ 'x-secret': true }),
-    hintWineBins: z
-      .array(steamsvcText(4096))
-      .refine((v) => v.length <= 16, 'at most 16 binaries')
-      .meta({ 'x-secret': true })
-  })
-  .strict()
-// Phase 96.2 (96.2-11): the most a launch's `redistSettings` may serialize to, in UTF-16 code units of its compact JSON; the
-// crate bounds the same text in bytes (`REDIST_SETTINGS_BYTES_MAX`).
-const STEAMBRIDGE_LAUNCH_REDIST_SETTINGS_MAX = 65536
-const launchRedistSettingsFit = (value: unknown): boolean => {
-  try {
-    return (
-      (JSON.stringify(value)?.length ?? 0) <=
-      STEAMBRIDGE_LAUNCH_REDIST_SETTINGS_MAX
-    )
   } catch {
     return false
   }
@@ -1005,10 +957,6 @@ export const rustInvokeArgs = {
   [RUST_STEAMLIB_BRIDGE_FAILED]: z.tuple([
     z.object({ appId: steamlibAppId, op: z.enum(['mark', 'clear']) }).strict()
   ]),
-  // 90.2-07 (ruling 5): the bridge TS writes the union of its two launch tables to the owner.
-  [RUST_STEAMLIB_BRIDGE_RUNNING]: z.tuple([
-    z.object({ appId: steamlibAppId, op: z.enum(['set', 'clear']) }).strict()
-  ]),
   [RUST_STEAMLIB_INSTALL_CLEAR]: steamlibAppArg,
   [RUST_STEAMLIB_INSTALL_SET]: z.tuple([
     z
@@ -1073,9 +1021,6 @@ export const rustInvokeArgs = {
         appName: steamsvcText(256).optional()
       })
       .strict()
-  ]),
-  [RUST_STEAMSVC_SESSION_ACQUIRE_OPEN]: z.tuple([
-    z.object({ reason: steamsvcReason }).strict()
   ]),
   // `boot-probe` is not in the enum on purpose: only the probe op notes it (T-49-16, T-90-41).
   [RUST_STEAMSVC_NOTE_AUTH_TRIGGER]: z.tuple([
@@ -1223,18 +1168,6 @@ export const rustInvokeArgs = {
   ]),
   [RUST_STEAMINSTALL_LIBRARY_TARGETS]: empty,
   [RUST_STEAMINSTALL_READ_ACF_INSTALLDIR]: steaminstallAcfArg,
-  [RUST_STEAMINSTALL_SELECT_FILES]: z.tuple([
-    z
-      .object({
-        appId: steaminstallAppId,
-        opts: steaminstallDepotOpts,
-        selectPaths: z
-          .array(steamsvcText(STEAMINSTALL_PATH_MAX))
-          .refine((v) => v.length <= STEAMINSTALL_LIST_MAX, 'too many paths')
-          .meta({ 'x-secret': true })
-      })
-      .strict()
-  ]),
   [RUST_STEAMINSTALL_PRESCREEN]: z.tuple([
     z.object({ appId: steaminstallAppId, opts: steaminstallDepotOpts }).strict()
   ]),
@@ -1362,20 +1295,6 @@ export const rustInvokeArgs = {
   [RUST_STEAMBRIDGE_BOTTLE_DISCARD]: z.tuple([
     z.object({ bottleName: steamsvcText(256) }).strict()
   ]),
-  // Phase 96.1 (96.1-06): the exit settle of one app's own per-game bridge bottle (callers: 96.2). `schedule` requires
-  // `bottleName` (the crate accepts exactly the bottle the numeric `appId` names and answers `{ scheduled: false }` for any
-  // other) and takes an optional `delayMs` (at most 600000); `cancel` takes neither. The crate refuses a member the
-  // action does not take (`bad-args`). `.strict()`: an unknown member is refused.
-  [RUST_STEAMBRIDGE_BOTTLE_SETTLE]: z.tuple([
-    z
-      .object({
-        action: z.enum(['schedule', 'cancel']),
-        appId: steamsvcText(64),
-        bottleName: steamsvcText(256).optional(),
-        delayMs: z.number().int().min(0).max(600000).optional()
-      })
-      .strict()
-  ]),
   // Phase 96.1 (96.1-06): the stop family of one app's own per-game bridge bottle (callers: 96.2 for `stop` and `kill`, 97 for
   // `end` and `end-with`). The bottle is never an argument: the crate derives it from the numeric `appId` and only checks a
   // `bottleName` against it. `timeoutMs` is required for every mode but `stop`, `bottleName` is for `end` and `end-with`,
@@ -1409,11 +1328,6 @@ export const rustInvokeArgs = {
         cegMarkers: z.array(steamsvcText(256)).max(64)
       })
       .strict()
-  ]),
-  // Phase 96 (96-15): one fresh other-session guard reading, the DRM-mode launch's check. Answers
-  // `{ kind: 'playing' | 'clear' | 'unknown', ... }`.
-  [RUST_STEAMBRIDGE_OTHER_SESSION]: z.tuple([
-    z.object({ appId: steamsvcText(64) }).strict()
   ]),
   // Phase 96 (96-15): "Play here", the kick of the other device's Steam session. `appId` is renderer input: one to ten
   // digits (`steamlibAppId`; the generator supports no pattern, so zod refuses a bad one at the sidecar boundary and the
@@ -1458,47 +1372,6 @@ export const rustInvokeArgs = {
   [RUST_STEAMBRIDGE_INSTALL_FINISH]: z.tuple([
     z.object({ appId: steamsvcText(64) }).strict()
   ]),
-  // Phase 95 (95-01): the bridge install ops. `appId` is the u32-in-digits string the steamlaunch ops take; the crate
-  // re-decodes it strictly (`gamelib_steambridge::ops`) and answers `{ exe: null }` for anything it will not resolve.
-  // `offline` is the caller's no-network-at-launch flag, always sent.
-  // Phase 95 (95-10): shim placement. `appId` is a plain bounded string, not the u32 refine of the steamlaunch ops: a
-  // non-numeric id is a typed `error` result of the placement (T-24-06), not a refused call. The exe path, the bottle
-  // name, the install root and the persisted maps are re-validated by the crate (`gamelib_steambridge::place`); the built
-  // shim paths are never an argument (T-95-28), so `.strict()` refuses one. The two maps are opaque to the generated
-  // decode and strict in the crate.
-  [RUST_STEAMBRIDGE_PLACE_SHIM]: z.tuple([
-    z
-      .object({
-        appId: steamsvcText(64),
-        gameExePath: steamsvcText(4096).meta({ 'x-secret': true }),
-        bottleName: steamsvcText(256).optional(),
-        persistedInterfaceVersions: z
-          .record(z.string().max(1024), z.string().max(1024))
-          .refine((m) => Object.keys(m).length <= 256, 'at most 256 entries')
-          .meta({ title: 'persistedInterfaceVersions', 'x-rust-value': true })
-          .optional(),
-        persistedOriginalFingerprints: z
-          .record(
-            z.string().max(1024),
-            z
-              .object({
-                size: z.number().int().min(0),
-                sha1: z.string().max(64)
-              })
-              .strict()
-          )
-          .refine((m) => Object.keys(m).length <= 256, 'at most 256 entries')
-          .meta({
-            title: 'persistedOriginalFingerprints',
-            'x-rust-value': true
-          })
-          .optional(),
-        gameInstallRoot: steamsvcText(4096)
-          .optional()
-          .meta({ 'x-secret': true })
-      })
-      .strict()
-  ]),
   // Phase 96.3 (96.3-12): the remove-all-copies sweep. `appName` is bounded text, not a digit pattern: a non-numeric one
   // answers `{ removed: 0, refused: 0, error: 'invalid appId' }` from the crate and calls nothing. The bottle is never an
   // argument (the engine derives `GameLibSteamBridge-<appId>`), so `.strict()` refuses one. `removal` is the bridge
@@ -1516,9 +1389,6 @@ export const rustInvokeArgs = {
           .meta({ 'x-secret': true })
       })
       .strict()
-  ]),
-  [RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE]: z.tuple([
-    z.object({ appId: steamlaunchAppId, offline: z.boolean() }).strict()
   ]),
   // Phase 96.2 (96.2-11): the phase of one app's live bridged launch session, what the TS sync readers of the monitor phase
   // await once the bridge monitor is Rust's (Pitfall 8). `appId` is bounded text; the crate re-decodes it strictly and refuses
@@ -1617,16 +1487,6 @@ export const rustInvokeArgs = {
           })
           .optional(),
         redistSkipped: steamsvcText(512).optional()
-      })
-      .strict()
-  ]),
-  // ---- Rust CM client (Phase 79). Mirrors the gamelib-steamcm arg structs field for field.
-  [RUST_STEAMCM_ANON_PRODUCT_INFO]: z.tuple([
-    z
-      .object({
-        apps: z.array(z.number()),
-        packages: z.array(z.number()),
-        inclTokens: z.boolean()
       })
       .strict()
   ]),
@@ -1866,10 +1726,6 @@ export const rustInvokeArgs = {
   [RUST_WINE_WINETRICKS_INSTALLED]: z.tuple([
     z.unknown().meta({ title: 'request', 'x-rust-value': true })
   ]),
-  [RUST_WINE_WINETRICKS_INSTALL]: z.tuple([
-    z.unknown().meta({ title: 'request', 'x-rust-value': true }),
-    z.array(z.string().meta({ title: 'verb' })).meta({ title: 'verbs' })
-  ]),
   // Phase 87 (SVC-02, 87-36): a wine command on a game. One object, the game facts and the command, opaque here and
   // decoded strictly by the crate (`ForGameArgs`, deny_unknown_fields); the command's shape (`commandParts`) is
   // the crate's guard to judge, so it travels as the renderer sent it. The wine host facts are the shell's.
@@ -1893,8 +1749,6 @@ export const rustInvokeArgs = {
   [RUST_ENGINE_BOTTLE_KILL_WINESERVER]: engineOpRequest,
   [RUST_ENGINE_BOTTLE_REMOVE_BRIDGE]: engineOpRequest,
   [RUST_ENGINE_BOTTLE_REMOVE_PER_GAME]: engineOpRequest,
-  [RUST_ENGINE_BOTTLE_RECONCILE_MARKER]: engineOpRequest,
-  [RUST_ENGINE_SELECTION_CLEAR]: engineOpRequest,
   // Phase 87 (SVC-02, 87-52): the launch-time engine step of a non-Steam launch. One object each, decoded strictly by
   // the crate (every request struct denies unknown fields; the runner, app name and title are length-bounded there and
   // the engine key is derived, never taken from the caller, T-87-53).
@@ -1910,17 +1764,7 @@ export const rustInvokeArgs = {
   // stored override, the monitor's phase and the wine-binary hints are values TypeScript gathered, never callbacks.
   [RUST_ENGINE_DECIDE_LAUNCH]: engineOpRequest,
   [RUST_ENGINE_DECIDE_CREATION]: engineOpRequest,
-  [RUST_ENGINE_PREFLIGHT_CROSSOVER]: engineOpRequest,
-  [RUST_ENGINE_IS_CROSSOVER_MISSING]: engineOpRequest,
   [RUST_ENGINE_CX_RESOLVE_BIN_DIR]: engineOpRequest,
-  // Phase 87 (87-54, D-03): the bridge's engine-state writes, one object each (the facts are values; the override id and
-  // the bottle name are checked by the crate).
-  [RUST_ENGINE_STATE_RECORD_DECISION]: engineOpRequest,
-  [RUST_ENGINE_STATE_PUBLISH_OVERLAY_NOTICE]: engineOpRequest,
-  [RUST_ENGINE_STATE_PUBLISH_OVERLAY_EXIT_NOTICE]: engineOpRequest,
-  // Phase 87 (87-55, D-03, Pitfall 10): the bridge's tool runs. One object each, decoded strictly by the crate; the
-  // program must be one of its five allowlisted absolute paths and the cancel id is `[A-Za-z0-9_-]{1,64}`.
-  [RUST_ENGINE_RUN_TOOL]: engineOpRequest,
   [RUST_ENGINE_CANCEL]: engineOpRequest,
   // Phase 87 (87-56a, D-23): the settings a Wine tool acts on for a game. One object, decoded strictly by the crate
   // (`deny_unknown_fields`); the crate derives the engine key and the bottle name itself and creates a bottle only

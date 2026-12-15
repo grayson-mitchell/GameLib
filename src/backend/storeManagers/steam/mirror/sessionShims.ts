@@ -1,7 +1,6 @@
 import { z } from 'zod'
 import {
   RUST_STEAMLIB_BRIDGE_FAILED,
-  RUST_STEAMLIB_BRIDGE_RUNNING,
   RUST_STEAMLIB_SESSION_NATIVE
 } from 'common/types/sidecarTransport'
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
@@ -87,32 +86,5 @@ export async function steamlibBridgeFailed(
 ): Promise<void> {
   return callAndApplyFlag(deps, RUST_STEAMLIB_BRIDGE_FAILED, appId, [
     { appId, op }
-  ])
-}
-
-/**
- * Adds `appId` to the owner's bridge-running set (`steamlib_bridge_running`, 90.2-07, ruling 5): a bridged launch of
- * it is in `bridgeLaunchesInFlight` (96.2-22; Rust's sessions are the owner's other set). The Mac Steam restart check reads the set in Rust, so the
- * TS never answers a call from Rust about its tables. Applies no reply: the mirror holds nothing of it.
- */
-export async function steamlibBridgeRunningSet(
-  deps: RustInvokeDeps,
-  appId: string
-): Promise<void> {
-  await deps.requestRustInvoke(RUST_STEAMLIB_BRIDGE_RUNNING, [
-    { appId, op: 'set' }
-  ])
-}
-
-/**
- * Removes `appId` from the owner's bridge-running set (`steamlib_bridge_running`, 90.2-07, ruling 5): no bridged launch
- * of it is left in either table. Applies no reply.
- */
-export async function steamlibBridgeRunningClear(
-  deps: RustInvokeDeps,
-  appId: string
-): Promise<void> {
-  await deps.requestRustInvoke(RUST_STEAMLIB_BRIDGE_RUNNING, [
-    { appId, op: 'clear' }
   ])
 }

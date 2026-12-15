@@ -951,23 +951,6 @@ pub(crate) fn rpc_steamsvc_session_acquire(args: &[Value]) -> Result<Value, Stri
     Ok(reply)
 }
 
-/// `steamsvc_session_acquire_open`: leases a session that is already open, never opening one.
-pub(crate) fn rpc_steamsvc_session_acquire_open(args: &[Value]) -> Result<Value, String> {
-    SteamsvcSessionAcquireOpenArgs::from_args(args)?;
-    let reason = decode_reason("steamsvc_session_acquire_open", args, false)?;
-    let svc = installed()?;
-    let reply = asyncapi::block_on(svc.session_acquire_open(&reason))?;
-    shell_eprintln!(
-        "[shell] steamsvc_session_acquire_open: {}",
-        if reply["ok"] == Value::Bool(true) {
-            "granted"
-        } else {
-            "none"
-        }
-    );
-    Ok(reply)
-}
-
 #[derive(Debug, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct TriggerArgs {
@@ -1853,12 +1836,6 @@ mod tests {
             acquire,
             Ok(json!({ "ok": false, "refusal": "not-signed-in" }))
         );
-        let open = std::thread::spawn(|| {
-            rpc_steamsvc_session_acquire_open(&one(json!({ "reason": "prescreen" })))
-        })
-        .join()
-        .expect("handler thread");
-        assert_eq!(open, Ok(json!({ "ok": false })));
         // No refresh token is in any answer.
         assert!(!acquire.unwrap().to_string().contains("oken"));
         services::reset_for_test();
@@ -1936,7 +1913,6 @@ mod tests {
         let _turn = slot_turn();
         for answer in [
             rpc_steamsvc_session_acquire(&one(json!({ "reason": "login" }))),
-            rpc_steamsvc_session_acquire_open(&one(json!({ "reason": "login" }))),
             rpc_steamsvc_note_auth_trigger(&one(json!({ "trigger": "login" }))),
             rpc_steamsvc_note_refresh_trigger(&one(json!({ "runner": null, "origin": null }))),
             rpc_steamsvc_refresh(&one(json!({ "roots": { "steamRoot": "/s" } }))),

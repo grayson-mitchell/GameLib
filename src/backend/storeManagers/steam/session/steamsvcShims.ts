@@ -4,8 +4,7 @@ import {
   RUST_STEAMSVC_NOTE_REFRESH_TRIGGER,
   RUST_STEAMSVC_PROBE_CREDENTIAL,
   RUST_STEAMSVC_REFRESH,
-  RUST_STEAMSVC_SESSION_ACQUIRE,
-  RUST_STEAMSVC_SESSION_ACQUIRE_OPEN
+  RUST_STEAMSVC_SESSION_ACQUIRE
 } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import type { SteamCmLicense } from './steamCmTypes'
@@ -33,7 +32,7 @@ import type {
  * nothing at load (the sidecar exit contract).
  */
 
-/** The ok reply of `steamsvc_session_acquire` and `steamsvc_session_acquire_open`. */
+/** The ok reply of `steamsvc_session_acquire`. */
 type SteamsvcAcquireGrant = {
   ok: true
   leaseId: number
@@ -49,7 +48,7 @@ type SteamsvcAcquireRefusal = {
   refusal?: AuthSessionRefusal
 }
 
-/** What `steamsvc_session_acquire` answers (and `steamsvc_session_acquire_open`, whose refusal carries nothing). */
+/** What `steamsvc_session_acquire` answers. */
 export type SteamsvcAcquireReply = SteamsvcAcquireGrant | SteamsvcAcquireRefusal
 
 /** One of the six triggers a TS caller may note; `boot-probe` is not one (only the probe op notes it, T-49-16). */
@@ -71,16 +70,6 @@ export async function steamsvcSessionAcquire(
   opts: AcquireAuthenticatedOpts
 ): Promise<unknown> {
   return rust.requestRustInvoke(RUST_STEAMSVC_SESSION_ACQUIRE, [opts])
-}
-
-/** Leases a session that is already open, never opening one. Answers the acquire's ok shape or `{ ok: false }`. */
-export async function steamsvcSessionAcquireOpen(
-  rust: RustInvokeDeps,
-  reason: AuthSessionReason
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMSVC_SESSION_ACQUIRE_OPEN, [
-    { reason }
-  ])
 }
 
 /** The Steam boot sign-in probe. Answers `'unknown' | 'healthy' | 'expired'`. */

@@ -7,7 +7,6 @@
  * and Refresh ops among them): those are `steamsvc_*`, and the crate ops stay for the CLI.
  */
 import type {
-  RUST_STEAMCM_ANON_PRODUCT_INFO,
   RUST_STEAMCM_CONTENT_SERVERS,
   RUST_STEAMCM_DEPOT_KEY,
   RUST_STEAMCM_MANIFEST_REQUEST_CODE,
@@ -58,7 +57,6 @@ export interface RawContentServer {
 
 /** The channels a lease-bound or anonymous CM client calls (session, sign-in and token ops are not here). */
 export type RustSteamCmClientChannel =
-  | typeof RUST_STEAMCM_ANON_PRODUCT_INFO
   | typeof RUST_STEAMCM_CONTENT_SERVERS
   | typeof RUST_STEAMCM_DEPOT_KEY
   | typeof RUST_STEAMCM_MANIFEST_REQUEST_CODE

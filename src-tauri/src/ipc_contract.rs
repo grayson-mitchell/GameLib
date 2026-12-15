@@ -86,7 +86,6 @@ pub(crate) enum RustInvokeChannel {
     SteamfilesScanAcfs,
     SteamfilesShortcutsApply,
     SteamfilesShortcutsRead,
-    SteamcmAnonProductInfo,
     SteamcmContentServers,
     SteamcmDepotKey,
     SteamcmManifestRequestCode,
@@ -125,7 +124,6 @@ pub(crate) enum RustInvokeChannel {
     SteamlibInstallSet,
     SteamlibApplyEnrichment,
     SteamlibBridgeFailed,
-    SteamlibBridgeRunning,
     SteamlibInstallClear,
     SteamlibMacArch,
     SteamlibReconcile,
@@ -134,7 +132,6 @@ pub(crate) enum RustInvokeChannel {
     SteamlibUninstallObserve,
     SteamsvcProbeCredential,
     SteamsvcSessionAcquire,
-    SteamsvcSessionAcquireOpen,
     SteamsvcNoteAuthTrigger,
     SteamsvcNoteRefreshTrigger,
     SteamsvcRefresh,
@@ -152,7 +149,6 @@ pub(crate) enum RustInvokeChannel {
     SteaminstallHelperRequest,
     SteaminstallLibraryTargets,
     SteaminstallReadAcfInstalldir,
-    SteaminstallSelectFiles,
     SteaminstallPrescreen,
     SteamlaunchPlay,
     SteamlaunchLaunchWithoutSteamOnce,
@@ -166,17 +162,13 @@ pub(crate) enum RustInvokeChannel {
     SteambridgeBottleDiscard,
     SteambridgeBottleProvision,
     SteambridgeBottleProvisionCancel,
-    SteambridgeBottleSettle,
     SteambridgeBottleStop,
     SteambridgeDrmPrefetch,
     SteambridgeHelperHosting,
     SteambridgeInstall,
     SteambridgeInstallFinish,
-    SteambridgeOtherSession,
-    SteambridgePlaceShim,
     SteambridgePlayHere,
     SteambridgeRemoveAllCopies,
-    SteambridgeResolveLaunchExe,
     SteambridgeSessionPhase,
     SteambridgeSessionStop,
     SteambridgeDialogDisplayed,
@@ -207,7 +199,6 @@ pub(crate) enum RustInvokeChannel {
     WineWinetricksApply,
     WineWinetricksAvailable,
     WineWinetricksInstalled,
-    WineWinetricksInstall,
     WineRunCommandForGame,
     WineToolCall,
     EngineSetOnline,
@@ -215,8 +206,6 @@ pub(crate) enum RustInvokeChannel {
     EngineBottleKillWineserver,
     EngineBottleRemoveBridge,
     EngineBottleRemovePerGame,
-    EngineBottleReconcileMarker,
-    EngineSelectionClear,
     EngineLaunchSelect,
     EngineLaunchEnd,
     EngineLaunchSettingsGet,
@@ -224,13 +213,7 @@ pub(crate) enum RustInvokeChannel {
     EngineDialogDisplayed,
     EngineDecideLaunch,
     EngineDecideCreation,
-    EnginePreflightCrossover,
-    EngineIsCrossoverMissing,
     EngineCxResolveBinDir,
-    EngineStateRecordDecision,
-    EngineStatePublishOverlayNotice,
-    EngineStatePublishOverlayExitNotice,
-    EngineRunTool,
     EngineCancel,
     EngineResolveToolSettings,
     EngineNonCrossoverEngine,
@@ -394,7 +377,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteamfilesScanAcfs,
         RustInvokeChannel::SteamfilesShortcutsApply,
         RustInvokeChannel::SteamfilesShortcutsRead,
-        RustInvokeChannel::SteamcmAnonProductInfo,
         RustInvokeChannel::SteamcmContentServers,
         RustInvokeChannel::SteamcmDepotKey,
         RustInvokeChannel::SteamcmManifestRequestCode,
@@ -433,7 +415,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteamlibInstallSet,
         RustInvokeChannel::SteamlibApplyEnrichment,
         RustInvokeChannel::SteamlibBridgeFailed,
-        RustInvokeChannel::SteamlibBridgeRunning,
         RustInvokeChannel::SteamlibInstallClear,
         RustInvokeChannel::SteamlibMacArch,
         RustInvokeChannel::SteamlibReconcile,
@@ -442,7 +423,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteamlibUninstallObserve,
         RustInvokeChannel::SteamsvcProbeCredential,
         RustInvokeChannel::SteamsvcSessionAcquire,
-        RustInvokeChannel::SteamsvcSessionAcquireOpen,
         RustInvokeChannel::SteamsvcNoteAuthTrigger,
         RustInvokeChannel::SteamsvcNoteRefreshTrigger,
         RustInvokeChannel::SteamsvcRefresh,
@@ -460,7 +440,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteaminstallHelperRequest,
         RustInvokeChannel::SteaminstallLibraryTargets,
         RustInvokeChannel::SteaminstallReadAcfInstalldir,
-        RustInvokeChannel::SteaminstallSelectFiles,
         RustInvokeChannel::SteaminstallPrescreen,
         RustInvokeChannel::SteamlaunchPlay,
         RustInvokeChannel::SteamlaunchLaunchWithoutSteamOnce,
@@ -474,17 +453,13 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteambridgeBottleDiscard,
         RustInvokeChannel::SteambridgeBottleProvision,
         RustInvokeChannel::SteambridgeBottleProvisionCancel,
-        RustInvokeChannel::SteambridgeBottleSettle,
         RustInvokeChannel::SteambridgeBottleStop,
         RustInvokeChannel::SteambridgeDrmPrefetch,
         RustInvokeChannel::SteambridgeHelperHosting,
         RustInvokeChannel::SteambridgeInstall,
         RustInvokeChannel::SteambridgeInstallFinish,
-        RustInvokeChannel::SteambridgeOtherSession,
-        RustInvokeChannel::SteambridgePlaceShim,
         RustInvokeChannel::SteambridgePlayHere,
         RustInvokeChannel::SteambridgeRemoveAllCopies,
-        RustInvokeChannel::SteambridgeResolveLaunchExe,
         RustInvokeChannel::SteambridgeSessionPhase,
         RustInvokeChannel::SteambridgeSessionStop,
         RustInvokeChannel::SteambridgeDialogDisplayed,
@@ -515,7 +490,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::WineWinetricksApply,
         RustInvokeChannel::WineWinetricksAvailable,
         RustInvokeChannel::WineWinetricksInstalled,
-        RustInvokeChannel::WineWinetricksInstall,
         RustInvokeChannel::WineRunCommandForGame,
         RustInvokeChannel::WineToolCall,
         RustInvokeChannel::EngineSetOnline,
@@ -523,8 +497,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::EngineBottleKillWineserver,
         RustInvokeChannel::EngineBottleRemoveBridge,
         RustInvokeChannel::EngineBottleRemovePerGame,
-        RustInvokeChannel::EngineBottleReconcileMarker,
-        RustInvokeChannel::EngineSelectionClear,
         RustInvokeChannel::EngineLaunchSelect,
         RustInvokeChannel::EngineLaunchEnd,
         RustInvokeChannel::EngineLaunchSettingsGet,
@@ -532,13 +504,7 @@ impl RustInvokeChannel {
         RustInvokeChannel::EngineDialogDisplayed,
         RustInvokeChannel::EngineDecideLaunch,
         RustInvokeChannel::EngineDecideCreation,
-        RustInvokeChannel::EnginePreflightCrossover,
-        RustInvokeChannel::EngineIsCrossoverMissing,
         RustInvokeChannel::EngineCxResolveBinDir,
-        RustInvokeChannel::EngineStateRecordDecision,
-        RustInvokeChannel::EngineStatePublishOverlayNotice,
-        RustInvokeChannel::EngineStatePublishOverlayExitNotice,
-        RustInvokeChannel::EngineRunTool,
         RustInvokeChannel::EngineCancel,
         RustInvokeChannel::EngineResolveToolSettings,
         RustInvokeChannel::EngineNonCrossoverEngine,
@@ -702,7 +668,6 @@ impl RustInvokeChannel {
             "steamfiles_scan_acfs" => Some(RustInvokeChannel::SteamfilesScanAcfs),
             "steamfiles_shortcuts_apply" => Some(RustInvokeChannel::SteamfilesShortcutsApply),
             "steamfiles_shortcuts_read" => Some(RustInvokeChannel::SteamfilesShortcutsRead),
-            "steamcm_anon_product_info" => Some(RustInvokeChannel::SteamcmAnonProductInfo),
             "steamcm_content_servers" => Some(RustInvokeChannel::SteamcmContentServers),
             "steamcm_depot_key" => Some(RustInvokeChannel::SteamcmDepotKey),
             "steamcm_manifest_request_code" => Some(RustInvokeChannel::SteamcmManifestRequestCode),
@@ -741,7 +706,6 @@ impl RustInvokeChannel {
             "steamlib_install_set" => Some(RustInvokeChannel::SteamlibInstallSet),
             "steamlib_apply_enrichment" => Some(RustInvokeChannel::SteamlibApplyEnrichment),
             "steamlib_bridge_failed" => Some(RustInvokeChannel::SteamlibBridgeFailed),
-            "steamlib_bridge_running" => Some(RustInvokeChannel::SteamlibBridgeRunning),
             "steamlib_install_clear" => Some(RustInvokeChannel::SteamlibInstallClear),
             "steamlib_mac_arch" => Some(RustInvokeChannel::SteamlibMacArch),
             "steamlib_reconcile" => Some(RustInvokeChannel::SteamlibReconcile),
@@ -750,7 +714,6 @@ impl RustInvokeChannel {
             "steamlib_uninstall_observe" => Some(RustInvokeChannel::SteamlibUninstallObserve),
             "steamsvc_probe_credential" => Some(RustInvokeChannel::SteamsvcProbeCredential),
             "steamsvc_session_acquire" => Some(RustInvokeChannel::SteamsvcSessionAcquire),
-            "steamsvc_session_acquire_open" => Some(RustInvokeChannel::SteamsvcSessionAcquireOpen),
             "steamsvc_note_auth_trigger" => Some(RustInvokeChannel::SteamsvcNoteAuthTrigger),
             "steamsvc_note_refresh_trigger" => Some(RustInvokeChannel::SteamsvcNoteRefreshTrigger),
             "steamsvc_refresh" => Some(RustInvokeChannel::SteamsvcRefresh),
@@ -768,7 +731,6 @@ impl RustInvokeChannel {
             "steaminstall_helper_request" => Some(RustInvokeChannel::SteaminstallHelperRequest),
             "steaminstall_library_targets" => Some(RustInvokeChannel::SteaminstallLibraryTargets),
             "steaminstall_read_acf_installdir" => Some(RustInvokeChannel::SteaminstallReadAcfInstalldir),
-            "steaminstall_select_files" => Some(RustInvokeChannel::SteaminstallSelectFiles),
             "steaminstall_prescreen" => Some(RustInvokeChannel::SteaminstallPrescreen),
             "steamlaunch_play" => Some(RustInvokeChannel::SteamlaunchPlay),
             "steamlaunch_launch_without_steam_once" => Some(RustInvokeChannel::SteamlaunchLaunchWithoutSteamOnce),
@@ -782,17 +744,13 @@ impl RustInvokeChannel {
             "steambridge_bottle_discard" => Some(RustInvokeChannel::SteambridgeBottleDiscard),
             "steambridge_bottle_provision" => Some(RustInvokeChannel::SteambridgeBottleProvision),
             "steambridge_bottle_provision_cancel" => Some(RustInvokeChannel::SteambridgeBottleProvisionCancel),
-            "steambridge_bottle_settle" => Some(RustInvokeChannel::SteambridgeBottleSettle),
             "steambridge_bottle_stop" => Some(RustInvokeChannel::SteambridgeBottleStop),
             "steambridge_drm_prefetch" => Some(RustInvokeChannel::SteambridgeDrmPrefetch),
             "steambridge_helper_hosting" => Some(RustInvokeChannel::SteambridgeHelperHosting),
             "steambridge_install" => Some(RustInvokeChannel::SteambridgeInstall),
             "steambridge_install_finish" => Some(RustInvokeChannel::SteambridgeInstallFinish),
-            "steambridge_other_session" => Some(RustInvokeChannel::SteambridgeOtherSession),
-            "steambridge_place_shim" => Some(RustInvokeChannel::SteambridgePlaceShim),
             "steambridge_play_here" => Some(RustInvokeChannel::SteambridgePlayHere),
             "steambridge_remove_all_copies" => Some(RustInvokeChannel::SteambridgeRemoveAllCopies),
-            "steambridge_resolve_launch_exe" => Some(RustInvokeChannel::SteambridgeResolveLaunchExe),
             "steambridge_session_phase" => Some(RustInvokeChannel::SteambridgeSessionPhase),
             "steambridge_session_stop" => Some(RustInvokeChannel::SteambridgeSessionStop),
             "steambridge_dialog_displayed" => Some(RustInvokeChannel::SteambridgeDialogDisplayed),
@@ -823,7 +781,6 @@ impl RustInvokeChannel {
             "wine_winetricks_apply" => Some(RustInvokeChannel::WineWinetricksApply),
             "wine_winetricks_available" => Some(RustInvokeChannel::WineWinetricksAvailable),
             "wine_winetricks_installed" => Some(RustInvokeChannel::WineWinetricksInstalled),
-            "wine_winetricks_install" => Some(RustInvokeChannel::WineWinetricksInstall),
             "wine_run_command_for_game" => Some(RustInvokeChannel::WineRunCommandForGame),
             "wine_tool_call" => Some(RustInvokeChannel::WineToolCall),
             "engine_set_online" => Some(RustInvokeChannel::EngineSetOnline),
@@ -831,8 +788,6 @@ impl RustInvokeChannel {
             "engine_bottle_kill_wineserver" => Some(RustInvokeChannel::EngineBottleKillWineserver),
             "engine_bottle_remove_bridge" => Some(RustInvokeChannel::EngineBottleRemoveBridge),
             "engine_bottle_remove_per_game" => Some(RustInvokeChannel::EngineBottleRemovePerGame),
-            "engine_bottle_reconcile_marker" => Some(RustInvokeChannel::EngineBottleReconcileMarker),
-            "engine_selection_clear" => Some(RustInvokeChannel::EngineSelectionClear),
             "engine_launch_select" => Some(RustInvokeChannel::EngineLaunchSelect),
             "engine_launch_end" => Some(RustInvokeChannel::EngineLaunchEnd),
             "engine_launch_settings_get" => Some(RustInvokeChannel::EngineLaunchSettingsGet),
@@ -840,13 +795,7 @@ impl RustInvokeChannel {
             "engine_dialog_displayed" => Some(RustInvokeChannel::EngineDialogDisplayed),
             "engine_decide_launch" => Some(RustInvokeChannel::EngineDecideLaunch),
             "engine_decide_creation" => Some(RustInvokeChannel::EngineDecideCreation),
-            "engine_preflight_crossover" => Some(RustInvokeChannel::EnginePreflightCrossover),
-            "engine_is_crossover_missing" => Some(RustInvokeChannel::EngineIsCrossoverMissing),
             "engine_cx_resolve_bin_dir" => Some(RustInvokeChannel::EngineCxResolveBinDir),
-            "engine_state_record_decision" => Some(RustInvokeChannel::EngineStateRecordDecision),
-            "engine_state_publish_overlay_notice" => Some(RustInvokeChannel::EngineStatePublishOverlayNotice),
-            "engine_state_publish_overlay_exit_notice" => Some(RustInvokeChannel::EngineStatePublishOverlayExitNotice),
-            "engine_run_tool" => Some(RustInvokeChannel::EngineRunTool),
             "engine_cancel" => Some(RustInvokeChannel::EngineCancel),
             "engine_resolve_tool_settings" => Some(RustInvokeChannel::EngineResolveToolSettings),
             "engine_non_crossover_engine" => Some(RustInvokeChannel::EngineNonCrossoverEngine),
@@ -1012,7 +961,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteamfilesScanAcfs => "steamfiles_scan_acfs",
             RustInvokeChannel::SteamfilesShortcutsApply => "steamfiles_shortcuts_apply",
             RustInvokeChannel::SteamfilesShortcutsRead => "steamfiles_shortcuts_read",
-            RustInvokeChannel::SteamcmAnonProductInfo => "steamcm_anon_product_info",
             RustInvokeChannel::SteamcmContentServers => "steamcm_content_servers",
             RustInvokeChannel::SteamcmDepotKey => "steamcm_depot_key",
             RustInvokeChannel::SteamcmManifestRequestCode => "steamcm_manifest_request_code",
@@ -1051,7 +999,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteamlibInstallSet => "steamlib_install_set",
             RustInvokeChannel::SteamlibApplyEnrichment => "steamlib_apply_enrichment",
             RustInvokeChannel::SteamlibBridgeFailed => "steamlib_bridge_failed",
-            RustInvokeChannel::SteamlibBridgeRunning => "steamlib_bridge_running",
             RustInvokeChannel::SteamlibInstallClear => "steamlib_install_clear",
             RustInvokeChannel::SteamlibMacArch => "steamlib_mac_arch",
             RustInvokeChannel::SteamlibReconcile => "steamlib_reconcile",
@@ -1060,7 +1007,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteamlibUninstallObserve => "steamlib_uninstall_observe",
             RustInvokeChannel::SteamsvcProbeCredential => "steamsvc_probe_credential",
             RustInvokeChannel::SteamsvcSessionAcquire => "steamsvc_session_acquire",
-            RustInvokeChannel::SteamsvcSessionAcquireOpen => "steamsvc_session_acquire_open",
             RustInvokeChannel::SteamsvcNoteAuthTrigger => "steamsvc_note_auth_trigger",
             RustInvokeChannel::SteamsvcNoteRefreshTrigger => "steamsvc_note_refresh_trigger",
             RustInvokeChannel::SteamsvcRefresh => "steamsvc_refresh",
@@ -1078,7 +1024,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteaminstallHelperRequest => "steaminstall_helper_request",
             RustInvokeChannel::SteaminstallLibraryTargets => "steaminstall_library_targets",
             RustInvokeChannel::SteaminstallReadAcfInstalldir => "steaminstall_read_acf_installdir",
-            RustInvokeChannel::SteaminstallSelectFiles => "steaminstall_select_files",
             RustInvokeChannel::SteaminstallPrescreen => "steaminstall_prescreen",
             RustInvokeChannel::SteamlaunchPlay => "steamlaunch_play",
             RustInvokeChannel::SteamlaunchLaunchWithoutSteamOnce => "steamlaunch_launch_without_steam_once",
@@ -1092,17 +1037,13 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteambridgeBottleDiscard => "steambridge_bottle_discard",
             RustInvokeChannel::SteambridgeBottleProvision => "steambridge_bottle_provision",
             RustInvokeChannel::SteambridgeBottleProvisionCancel => "steambridge_bottle_provision_cancel",
-            RustInvokeChannel::SteambridgeBottleSettle => "steambridge_bottle_settle",
             RustInvokeChannel::SteambridgeBottleStop => "steambridge_bottle_stop",
             RustInvokeChannel::SteambridgeDrmPrefetch => "steambridge_drm_prefetch",
             RustInvokeChannel::SteambridgeHelperHosting => "steambridge_helper_hosting",
             RustInvokeChannel::SteambridgeInstall => "steambridge_install",
             RustInvokeChannel::SteambridgeInstallFinish => "steambridge_install_finish",
-            RustInvokeChannel::SteambridgeOtherSession => "steambridge_other_session",
-            RustInvokeChannel::SteambridgePlaceShim => "steambridge_place_shim",
             RustInvokeChannel::SteambridgePlayHere => "steambridge_play_here",
             RustInvokeChannel::SteambridgeRemoveAllCopies => "steambridge_remove_all_copies",
-            RustInvokeChannel::SteambridgeResolveLaunchExe => "steambridge_resolve_launch_exe",
             RustInvokeChannel::SteambridgeSessionPhase => "steambridge_session_phase",
             RustInvokeChannel::SteambridgeSessionStop => "steambridge_session_stop",
             RustInvokeChannel::SteambridgeDialogDisplayed => "steambridge_dialog_displayed",
@@ -1133,7 +1074,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::WineWinetricksApply => "wine_winetricks_apply",
             RustInvokeChannel::WineWinetricksAvailable => "wine_winetricks_available",
             RustInvokeChannel::WineWinetricksInstalled => "wine_winetricks_installed",
-            RustInvokeChannel::WineWinetricksInstall => "wine_winetricks_install",
             RustInvokeChannel::WineRunCommandForGame => "wine_run_command_for_game",
             RustInvokeChannel::WineToolCall => "wine_tool_call",
             RustInvokeChannel::EngineSetOnline => "engine_set_online",
@@ -1141,8 +1081,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::EngineBottleKillWineserver => "engine_bottle_kill_wineserver",
             RustInvokeChannel::EngineBottleRemoveBridge => "engine_bottle_remove_bridge",
             RustInvokeChannel::EngineBottleRemovePerGame => "engine_bottle_remove_per_game",
-            RustInvokeChannel::EngineBottleReconcileMarker => "engine_bottle_reconcile_marker",
-            RustInvokeChannel::EngineSelectionClear => "engine_selection_clear",
             RustInvokeChannel::EngineLaunchSelect => "engine_launch_select",
             RustInvokeChannel::EngineLaunchEnd => "engine_launch_end",
             RustInvokeChannel::EngineLaunchSettingsGet => "engine_launch_settings_get",
@@ -1150,13 +1088,7 @@ impl RustInvokeChannel {
             RustInvokeChannel::EngineDialogDisplayed => "engine_dialog_displayed",
             RustInvokeChannel::EngineDecideLaunch => "engine_decide_launch",
             RustInvokeChannel::EngineDecideCreation => "engine_decide_creation",
-            RustInvokeChannel::EnginePreflightCrossover => "engine_preflight_crossover",
-            RustInvokeChannel::EngineIsCrossoverMissing => "engine_is_crossover_missing",
             RustInvokeChannel::EngineCxResolveBinDir => "engine_cx_resolve_bin_dir",
-            RustInvokeChannel::EngineStateRecordDecision => "engine_state_record_decision",
-            RustInvokeChannel::EngineStatePublishOverlayNotice => "engine_state_publish_overlay_notice",
-            RustInvokeChannel::EngineStatePublishOverlayExitNotice => "engine_state_publish_overlay_exit_notice",
-            RustInvokeChannel::EngineRunTool => "engine_run_tool",
             RustInvokeChannel::EngineCancel => "engine_cancel",
             RustInvokeChannel::EngineResolveToolSettings => "engine_resolve_tool_settings",
             RustInvokeChannel::EngineNonCrossoverEngine => "engine_non_crossover_engine",
@@ -2616,21 +2548,6 @@ impl SteamfilesShortcutsReadArgs {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteamcmAnonProductInfoArgs {
-    pub(crate) apps: Vec<f64>,
-    pub(crate) packages: Vec<f64>,
-    #[serde(rename = "inclTokens")]
-    pub(crate) incl_tokens: bool,
-}
-
-impl SteamcmAnonProductInfoArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steamcm_anon_product_info:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steamcm_anon_product_info:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
 pub(crate) struct SteamcmContentServersArgs {
     #[serde(rename = "leaseId")]
     pub(crate) lease_id: f64,
@@ -3321,28 +3238,6 @@ impl SteamlibBridgeFailedArgs {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteamlibBridgeRunningArgs {
-    #[serde(rename = "appId")]
-    pub(crate) app_id: String,
-    pub(crate) op: SteamlibBridgeRunningArgsOp,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum SteamlibBridgeRunningArgsOp {
-    #[serde(rename = "set")]
-    Set,
-    #[serde(rename = "clear")]
-    Clear,
-}
-
-impl SteamlibBridgeRunningArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steamlib_bridge_running:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steamlib_bridge_running:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
 pub(crate) struct SteamlibInstallClearArgs {
     #[serde(rename = "appId")]
     pub(crate) app_id: String,
@@ -3565,38 +3460,6 @@ impl SteamsvcSessionAcquireArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "steamsvc_session_acquire:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "steamsvc_session_acquire:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteamsvcSessionAcquireOpenArgs {
-    pub(crate) reason: SteamsvcSessionAcquireOpenArgsReason,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum SteamsvcSessionAcquireOpenArgsReason {
-    #[serde(rename = "user-refresh")]
-    UserRefresh,
-    #[serde(rename = "login")]
-    Login,
-    #[serde(rename = "user-install")]
-    UserInstall,
-    #[serde(rename = "prescreen")]
-    Prescreen,
-    #[serde(rename = "redeem")]
-    Redeem,
-    #[serde(rename = "shared-redist")]
-    SharedRedist,
-    #[serde(rename = "plan-retry")]
-    PlanRetry,
-    #[serde(rename = "original-restore")]
-    OriginalRestore,
-}
-
-impl SteamsvcSessionAcquireOpenArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steamsvc_session_acquire_open:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steamsvc_session_acquire_open:bad-args".to_string())
     }
 }
 
@@ -4058,102 +3921,6 @@ impl SteaminstallReadAcfInstalldirArgs {
     }
 }
 
-#[derive(Clone, Deserialize)]
-pub(crate) struct SteaminstallSelectFilesArgs {
-    #[serde(rename = "appId")]
-    pub(crate) app_id: String,
-    pub(crate) opts: SteaminstallSelectFilesArgsOpts,
-    #[serde(rename = "selectPaths")]
-    pub(crate) select_paths: Vec<String>,
-}
-
-impl std::fmt::Debug for SteaminstallSelectFilesArgs {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SteaminstallSelectFilesArgs")
-            .field("app_id", &self.app_id)
-            .field("opts", &self.opts)
-            .field("select_paths", &"<redacted>")
-            .finish()
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum SteaminstallSelectFilesArgsOptsOs {
-    #[serde(rename = "macos")]
-    Macos,
-    #[serde(rename = "windows")]
-    Windows,
-    #[serde(rename = "linux")]
-    Linux,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum SteaminstallSelectFilesArgsOptsSessionReason {
-    #[serde(rename = "user-refresh")]
-    UserRefresh,
-    #[serde(rename = "login")]
-    Login,
-    #[serde(rename = "user-install")]
-    UserInstall,
-    #[serde(rename = "prescreen")]
-    Prescreen,
-    #[serde(rename = "redeem")]
-    Redeem,
-    #[serde(rename = "shared-redist")]
-    SharedRedist,
-    #[serde(rename = "plan-retry")]
-    PlanRetry,
-    #[serde(rename = "original-restore")]
-    OriginalRestore,
-}
-
-#[derive(Clone, Deserialize)]
-pub(crate) struct SteaminstallSelectFilesArgsOpts {
-    pub(crate) os: SteaminstallSelectFilesArgsOptsOs,
-    #[serde(default)]
-    pub(crate) language: Option<String>,
-    #[serde(default)]
-    pub(crate) branch: Option<String>,
-    #[serde(rename = "targetSteamappsDir")]
-    pub(crate) target_steamapps_dir: String,
-    pub(crate) installdir: String,
-    #[serde(rename = "defaultSteamPath")]
-    #[serde(default)]
-    pub(crate) default_steam_path: Option<String>,
-    #[serde(rename = "sessionReason")]
-    #[serde(default)]
-    pub(crate) session_reason: Option<SteaminstallSelectFilesArgsOptsSessionReason>,
-    #[serde(rename = "oldGidByDepot")]
-    #[serde(default)]
-    pub(crate) old_gid_by_depot: Option<Value>,
-    #[serde(rename = "chosenOptInDlc")]
-    #[serde(default)]
-    pub(crate) chosen_opt_in_dlc: Option<Vec<String>>,
-}
-
-impl std::fmt::Debug for SteaminstallSelectFilesArgsOpts {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SteaminstallSelectFilesArgsOpts")
-            .field("os", &self.os)
-            .field("language", &self.language)
-            .field("branch", &self.branch)
-            .field("target_steamapps_dir", &"<redacted>")
-            .field("installdir", &self.installdir)
-            .field("default_steam_path", &"<redacted>")
-            .field("session_reason", &self.session_reason)
-            .field("old_gid_by_depot", &self.old_gid_by_depot)
-            .field("chosen_opt_in_dlc", &self.chosen_opt_in_dlc)
-            .finish()
-    }
-}
-
-impl SteaminstallSelectFilesArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steaminstall_select_files:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steaminstall_select_files:bad-args".to_string())
-    }
-}
-
 #[derive(Debug, Clone, Deserialize)]
 pub(crate) struct SteaminstallPrescreenArgs {
     #[serde(rename = "appId")]
@@ -4491,34 +4258,6 @@ impl SteambridgeBottleProvisionCancelArgs {
     }
 }
 
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteambridgeBottleSettleArgs {
-    pub(crate) action: SteambridgeBottleSettleArgsAction,
-    #[serde(rename = "appId")]
-    pub(crate) app_id: String,
-    #[serde(rename = "bottleName")]
-    #[serde(default)]
-    pub(crate) bottle_name: Option<String>,
-    #[serde(rename = "delayMs")]
-    #[serde(default)]
-    pub(crate) delay_ms: Option<i64>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum SteambridgeBottleSettleArgsAction {
-    #[serde(rename = "schedule")]
-    Schedule,
-    #[serde(rename = "cancel")]
-    Cancel,
-}
-
-impl SteambridgeBottleSettleArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steambridge_bottle_settle:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steambridge_bottle_settle:bad-args".to_string())
-    }
-}
-
 #[derive(Clone, Deserialize)]
 pub(crate) struct SteambridgeBottleStopArgs {
     #[serde(rename = "appId")]
@@ -4653,59 +4392,6 @@ impl SteambridgeInstallFinishArgs {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteambridgeOtherSessionArgs {
-    #[serde(rename = "appId")]
-    pub(crate) app_id: String,
-}
-
-impl SteambridgeOtherSessionArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steambridge_other_session:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steambridge_other_session:bad-args".to_string())
-    }
-}
-
-#[derive(Clone, Deserialize)]
-pub(crate) struct SteambridgePlaceShimArgs {
-    #[serde(rename = "appId")]
-    pub(crate) app_id: String,
-    #[serde(rename = "gameExePath")]
-    pub(crate) game_exe_path: String,
-    #[serde(rename = "bottleName")]
-    #[serde(default)]
-    pub(crate) bottle_name: Option<String>,
-    #[serde(rename = "persistedInterfaceVersions")]
-    #[serde(default)]
-    pub(crate) persisted_interface_versions: Option<Value>,
-    #[serde(rename = "persistedOriginalFingerprints")]
-    #[serde(default)]
-    pub(crate) persisted_original_fingerprints: Option<Value>,
-    #[serde(rename = "gameInstallRoot")]
-    #[serde(default)]
-    pub(crate) game_install_root: Option<String>,
-}
-
-impl std::fmt::Debug for SteambridgePlaceShimArgs {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SteambridgePlaceShimArgs")
-            .field("app_id", &self.app_id)
-            .field("game_exe_path", &"<redacted>")
-            .field("bottle_name", &self.bottle_name)
-            .field("persisted_interface_versions", &self.persisted_interface_versions)
-            .field("persisted_original_fingerprints", &self.persisted_original_fingerprints)
-            .field("game_install_root", &"<redacted>")
-            .finish()
-    }
-}
-
-impl SteambridgePlaceShimArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steambridge_place_shim:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steambridge_place_shim:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
 pub(crate) struct SteambridgePlayHereArgs {
     #[serde(rename = "appId")]
     pub(crate) app_id: String,
@@ -4759,20 +4445,6 @@ impl SteambridgeRemoveAllCopiesArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "steambridge_remove_all_copies:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "steambridge_remove_all_copies:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteambridgeResolveLaunchExeArgs {
-    #[serde(rename = "appId")]
-    pub(crate) app_id: String,
-    pub(crate) offline: bool,
-}
-
-impl SteambridgeResolveLaunchExeArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steambridge_resolve_launch_exe:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steambridge_resolve_launch_exe:bad-args".to_string())
     }
 }
 
@@ -5291,20 +4963,6 @@ impl WineWinetricksInstalledArgs {
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct WineWinetricksInstallArgs {
-    pub(crate) request: Value,
-    pub(crate) verbs: Vec<String>,
-}
-
-impl WineWinetricksInstallArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let request = serde_json::from_value(args.first().ok_or_else(|| "wine_winetricks_install:bad-args".to_string())?.clone()).map_err(|_| "wine_winetricks_install:bad-args".to_string())?;
-        let verbs = serde_json::from_value(args.get(1).ok_or_else(|| "wine_winetricks_install:bad-args".to_string())?.clone()).map_err(|_| "wine_winetricks_install:bad-args".to_string())?;
-        Ok(Self { request, verbs })
-    }
-}
-
-#[derive(Debug, Clone)]
 pub(crate) struct WineRunCommandForGameArgs {
     pub(crate) request: Value,
 }
@@ -5399,30 +5057,6 @@ impl EngineBottleRemovePerGameArgs {
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct EngineBottleReconcileMarkerArgs {
-    pub(crate) request: Value,
-}
-
-impl EngineBottleReconcileMarkerArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let request = serde_json::from_value(args.first().ok_or_else(|| "engine_bottle_reconcile_marker:bad-args".to_string())?.clone()).map_err(|_| "engine_bottle_reconcile_marker:bad-args".to_string())?;
-        Ok(Self { request })
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct EngineSelectionClearArgs {
-    pub(crate) request: Value,
-}
-
-impl EngineSelectionClearArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let request = serde_json::from_value(args.first().ok_or_else(|| "engine_selection_clear:bad-args".to_string())?.clone()).map_err(|_| "engine_selection_clear:bad-args".to_string())?;
-        Ok(Self { request })
-    }
-}
-
-#[derive(Debug, Clone)]
 pub(crate) struct EngineLaunchSelectArgs {
     pub(crate) request: Value,
 }
@@ -5507,30 +5141,6 @@ impl EngineDecideCreationArgs {
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct EnginePreflightCrossoverArgs {
-    pub(crate) request: Value,
-}
-
-impl EnginePreflightCrossoverArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let request = serde_json::from_value(args.first().ok_or_else(|| "engine_preflight_crossover:bad-args".to_string())?.clone()).map_err(|_| "engine_preflight_crossover:bad-args".to_string())?;
-        Ok(Self { request })
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct EngineIsCrossoverMissingArgs {
-    pub(crate) request: Value,
-}
-
-impl EngineIsCrossoverMissingArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let request = serde_json::from_value(args.first().ok_or_else(|| "engine_is_crossover_missing:bad-args".to_string())?.clone()).map_err(|_| "engine_is_crossover_missing:bad-args".to_string())?;
-        Ok(Self { request })
-    }
-}
-
-#[derive(Debug, Clone)]
 pub(crate) struct EngineCxResolveBinDirArgs {
     pub(crate) request: Value,
 }
@@ -5538,54 +5148,6 @@ pub(crate) struct EngineCxResolveBinDirArgs {
 impl EngineCxResolveBinDirArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let request = serde_json::from_value(args.first().ok_or_else(|| "engine_cx_resolve_bin_dir:bad-args".to_string())?.clone()).map_err(|_| "engine_cx_resolve_bin_dir:bad-args".to_string())?;
-        Ok(Self { request })
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct EngineStateRecordDecisionArgs {
-    pub(crate) request: Value,
-}
-
-impl EngineStateRecordDecisionArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let request = serde_json::from_value(args.first().ok_or_else(|| "engine_state_record_decision:bad-args".to_string())?.clone()).map_err(|_| "engine_state_record_decision:bad-args".to_string())?;
-        Ok(Self { request })
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct EngineStatePublishOverlayNoticeArgs {
-    pub(crate) request: Value,
-}
-
-impl EngineStatePublishOverlayNoticeArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let request = serde_json::from_value(args.first().ok_or_else(|| "engine_state_publish_overlay_notice:bad-args".to_string())?.clone()).map_err(|_| "engine_state_publish_overlay_notice:bad-args".to_string())?;
-        Ok(Self { request })
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct EngineStatePublishOverlayExitNoticeArgs {
-    pub(crate) request: Value,
-}
-
-impl EngineStatePublishOverlayExitNoticeArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let request = serde_json::from_value(args.first().ok_or_else(|| "engine_state_publish_overlay_exit_notice:bad-args".to_string())?.clone()).map_err(|_| "engine_state_publish_overlay_exit_notice:bad-args".to_string())?;
-        Ok(Self { request })
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct EngineRunToolArgs {
-    pub(crate) request: Value,
-}
-
-impl EngineRunToolArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let request = serde_json::from_value(args.first().ok_or_else(|| "engine_run_tool:bad-args".to_string())?.clone()).map_err(|_| "engine_run_tool:bad-args".to_string())?;
         Ok(Self { request })
     }
 }

@@ -1076,7 +1076,7 @@ describe('engineWineSurvivors', () => {
         ),
         planted(
           'src/backend/storeManagers/steam/stray.ts',
-          'requestRustInvoke(RUST_ENGINE_RUN_TOOL, {})'
+          'requestRustInvoke(RUST_ENGINE_FALLBACK_ENSURE, {})'
         ),
         planted('src/backend/clean.ts', 'export const clean = 1')
       ]

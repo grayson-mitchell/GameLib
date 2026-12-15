@@ -14,7 +14,6 @@
  */
 import {
   RUST_ENGINE_BOTTLE_KILL_WINESERVER,
-  RUST_ENGINE_BOTTLE_RECONCILE_MARKER,
   RUST_ENGINE_CX_RESOLVE_BIN_DIR
 } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
@@ -25,8 +24,7 @@ export interface FakeBottleRust extends RustInvokeDeps {
 
 /** The answer each bottle channel gets when a test scripts none. */
 const DEFAULT_ANSWERS: Record<string, unknown> = {
-  [RUST_ENGINE_BOTTLE_KILL_WINESERVER]: true,
-  [RUST_ENGINE_BOTTLE_RECONCILE_MARKER]: null
+  [RUST_ENGINE_BOTTLE_KILL_WINESERVER]: true
 }
 
 export function createFakeBottleRust(

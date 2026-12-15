@@ -995,9 +995,6 @@ pub(crate) fn rpc_wine_dxvk_install_remove(args: &[Value]) -> Result<Value, Stri
     )
 }
 
-/// The most verbs one `wine_winetricks_install` call takes (the renderer's apply payload bound).
-const INSTALL_VERBS_MAX: usize = 1024;
-
 /// The `wine_winetricks_apply` `rustInvoke` arm (the `winetricksApply` resolver, 87-35): `[request, verbs]`,
 /// the game's [`gamelib_wine::winetricks::TargetArg`] the resolver gathered and the renderer's verbs payload
 /// exactly as it sent it. The shell adds the wine host facts (its own environment and Darwin release), so
@@ -1039,43 +1036,6 @@ pub(crate) fn rpc_wine_winetricks_available(args: &[Value]) -> Result<Value, Str
 pub(crate) fn rpc_wine_winetricks_installed(args: &[Value]) -> Result<Value, String> {
     WineWinetricksInstalledArgs::from_args(args)?;
     winetricks_read_op("wine_winetricks_installed", args)
-}
-
-/// The `wine_winetricks_install` `rustInvoke` arm (the `winetricksInstallVerbs` shim, 87-35): `[request, verbs]`,
-/// the game's target and a list of verbs, installed one after another as the launcher's known-fix loop did
-/// (never a batch, never parallel, a failed verb does not stop the rest). Answers one outcome word per verb:
-/// `installed`, `failed` or `refused` (another component was installing). A verb that is not the shape of a
-/// real one never reaches an argv and counts as `failed`. The shell adds the wine host facts. Unbounded in the
-/// sidecar (each verb is a winetricks run).
-pub(crate) fn rpc_wine_winetricks_install(args: &[Value]) -> Result<Value, String> {
-    const OP: &str = "wine_winetricks_install";
-    WineWinetricksInstallArgs::from_args(args)?;
-    let [Value::Object(request), Value::Array(verbs)] = args else {
-        return Err(format!("{OP}:bad-args"));
-    };
-    if verbs.len() > INSTALL_VERBS_MAX {
-        return Err(format!("{OP}:bad-args"));
-    }
-    let mut outcomes = Vec::with_capacity(verbs.len());
-    for verb in verbs {
-        let Value::String(verb) = verb else {
-            return Err(format!("{OP}:bad-args"));
-        };
-        // The crate refuses a verb that is no verb as a bad argument, which would be indistinguishable from
-        // a bad request: decide it here, so nothing ran for it and the request's own faults still surface.
-        if !gamelib_wine::winetricks::is_verb_shape(verb) {
-            outcomes.push(Value::String("failed".to_string()));
-            continue;
-        }
-        let mut one = request.clone();
-        one.insert("verb".to_string(), Value::String(verb.clone()));
-        outcomes.push(rpc_wine_op(
-            wine_ctx(),
-            OP,
-            &[Value::Object(one), wine_run_host()],
-        )?);
-    }
-    Ok(Value::Array(outcomes))
 }
 
 /// The `wine_run_command` `rustInvoke` arm: one `WineCommandArgs` object, to which the shell adds
@@ -2782,46 +2742,6 @@ mod tests {
                 let error = arm(&bad).unwrap_err();
                 assert!(error.ends_with(":bad-args"), "{op}: {bad:?}: {error}");
             }
-        }
-    }
-
-    #[test]
-    fn the_install_arm_answers_one_outcome_per_verb_and_a_verb_that_is_no_verb_never_reaches_the_crate(
-    ) {
-        assert!(wine_ctx().is_none());
-        let target = json!({ "runner": "gog", "appName": "1", "unavailable": "no-engine" });
-        // No verb has the shape of a real one, so no op is asked and no context is needed.
-        assert_eq!(
-            rpc_wine_winetricks_install(&[
-                target.clone(),
-                json!(["-q", "Not A Verb", "a; rm -rf /", "../x", ""])
-            ]),
-            Ok(json!(["failed", "failed", "failed", "failed", "failed"]))
-        );
-        assert_eq!(
-            rpc_wine_winetricks_install(&[target.clone(), json!([])]),
-            Ok(json!([]))
-        );
-        // A real verb goes to the crate, which is not there before the install.
-        assert_eq!(
-            rpc_wine_winetricks_install(&[target.clone(), json!(["vcrun2019"])]),
-            Err("wine_winetricks_install:not-ready".to_string())
-        );
-        let too_many: Vec<Value> = (0..=INSTALL_VERBS_MAX).map(|_| json!("-x")).collect();
-        for bad in [
-            vec![],
-            vec![target.clone()],
-            vec![target.clone(), json!("vcrun2019")],
-            vec![target.clone(), json!([1])],
-            vec![target.clone(), json!(["a"]), json!(["b"])],
-            vec![json!("gog"), json!(["vcrun2019"])],
-            vec![target.clone(), Value::Array(too_many)],
-        ] {
-            assert_eq!(
-                rpc_wine_winetricks_install(&bad),
-                Err("wine_winetricks_install:bad-args".to_string()),
-                "{bad:?}"
-            );
         }
     }
 

@@ -10,12 +10,6 @@ use std::time::Duration;
 
 /// Bound for the EOF and exit shutdowns (cancel flows, close anon, pay owed goonline, log off).
 const STEAMCM_SHUTDOWN_BOUND: Duration = Duration::from_secs(5);
-
-pub(crate) fn rpc_steamcm_anon_product_info(args: &[Value]) -> Result<Value, String> {
-    SteamcmAnonProductInfoArgs::from_args(args)?;
-    gamelib_steamcm::dispatch("steamcm_anon_product_info", args)
-}
-
 pub(crate) fn rpc_steamcm_content_servers(args: &[Value]) -> Result<Value, String> {
     SteamcmContentServersArgs::from_args(args)?;
     gamelib_steamcm::dispatch("steamcm_content_servers", args)

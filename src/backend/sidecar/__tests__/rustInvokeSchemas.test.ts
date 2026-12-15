@@ -31,18 +31,14 @@ import {
   RUST_STEAMBRIDGE_BOTTLE_DISCARD,
   RUST_STEAMBRIDGE_BOTTLE_PROVISION,
   RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL,
-  RUST_STEAMBRIDGE_BOTTLE_SETTLE,
   RUST_STEAMBRIDGE_BOTTLE_STOP,
   RUST_STEAMBRIDGE_DRM_PREFETCH,
   RUST_STEAMBRIDGE_CHANNELS,
   RUST_STEAMBRIDGE_HELPER_HOSTING,
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_INSTALL_FINISH,
-  RUST_STEAMBRIDGE_OTHER_SESSION,
-  RUST_STEAMBRIDGE_PLACE_SHIM,
   RUST_STEAMBRIDGE_PLAY_HERE,
   RUST_STEAMBRIDGE_REMOVE_ALL_COPIES,
-  RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_STEAMBRIDGE_SESSION_PHASE,
   RUST_STEAMBRIDGE_BRIDGE_BOTTLE_SETTINGS,
   RUST_STEAMBRIDGE_DIALOG_DISPLAYED,
@@ -52,7 +48,6 @@ import {
   RUST_STEAMBRIDGE_VERIFY,
   RUST_STEAMLIB_APPLY_ENRICHMENT,
   RUST_STEAMLIB_BRIDGE_FAILED,
-  RUST_STEAMLIB_BRIDGE_RUNNING,
   RUST_STEAMLIB_CHANNELS,
   RUST_STEAMLIB_INSTALL_CLEAR,
   RUST_STEAMLIB_INSTALL_SET,
@@ -72,7 +67,6 @@ import {
   RUST_STEAMINSTALL_QUEUE_HEAD_INSTALLED,
   RUST_STEAMINSTALL_READ_ACF_INSTALLDIR,
   RUST_STEAMINSTALL_RESUME,
-  RUST_STEAMINSTALL_SELECT_FILES,
   RUST_STEAMINSTALL_UNINSTALL_NATIVE,
   RUST_STEAMINSTALL_UPDATE_NATIVE,
   RUST_STEAMINSTALL_UPDATE_PROMPT_ANSWER,
@@ -94,7 +88,6 @@ import {
   RUST_STEAMSVC_PROBE_CREDENTIAL,
   RUST_STEAMSVC_REFRESH,
   RUST_STEAMSVC_SESSION_ACQUIRE,
-  RUST_STEAMSVC_SESSION_ACQUIRE_OPEN,
   RUST_WINDOWS_SHELL_FOLDER_READ
 } from 'common/types/sidecarTransport'
 
@@ -232,8 +225,8 @@ describe('rustInvokeArgs', () => {
     // 97.3-05 (2026-12-15): 304 -> 305, steambridge_dialog_displayed (the renderer's echo of a head: ack id).
     // 97.3-10 (2026-12-15): 305 -> 304, launch_flight_end retired end to end (no flight is handed to TS any more).
     // 97.3-12 (2026-12-15): 304 -> 305, steambridge_bridge_bottle_settings (the composed bridge bottle settings of one app).
-    // 97.3-17 (2026-12-15): 305 -> 304, steambridge_launch retired end to end.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(304)
+    // 97.3-17 (2026-12-15): 305 -> 287, steambridge_launch and 17 more channels without a TS sender retired end to end.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(287)
   })
 
   it('accepts only one strict bounded appId for steambridge_bridge_bottle_settings (97.3-12)', () => {
@@ -609,18 +602,6 @@ describe('rustInvokeArgs', () => {
         ok: [{ ...app, op: 'mark' }],
         bad: [[{ ...app, op: 'toggle' }], [{ appId: 'x', op: 'mark' }]]
       },
-      [RUST_STEAMLIB_BRIDGE_RUNNING]: {
-        ok: [
-          { ...app, op: 'set' },
-          { ...app, op: 'clear' }
-        ],
-        bad: [
-          [{ ...app, op: 'mark' }],
-          [{ appId: 'x', op: 'set' }],
-          [{ ...app }],
-          [{ ...app, op: 'set', extra: 1 }]
-        ]
-      },
       [RUST_STEAMLIB_INSTALL_CLEAR]: {
         ok: [app],
         bad: [[{ appId: '' }], [{ ...app, extra: 1 }]]
@@ -730,9 +711,10 @@ describe('rustInvokeArgs', () => {
       }
     })
 
-    it('has exactly six channels, none of which takes a token', () => {
+    it('has exactly five channels, none of which takes a token', () => {
       // 90.2-26 (2026-12-05): 7 -> 6, steamsvc_ensure_client_ready retired with its uncalled shim.
-      expect(RUST_STEAMSVC_CHANNELS).toHaveLength(6)
+      // 97.3-17: 6 -> 5, steamsvc_session_acquire_open retired with its shim.
+      expect(RUST_STEAMSVC_CHANNELS).toHaveLength(5)
       for (const channel of RUST_STEAMSVC_CHANNELS) {
         const schema = JSON.stringify(
           z.toJSONSchema(rustInvokeArgs[channel], { io: 'input' })
@@ -754,18 +736,6 @@ describe('rustInvokeArgs', () => {
         [{ reason: 'login', extra: 1 }],
         [{ reason: 'login', refreshToken: 'x' }],
         [{ reason: 'login', appName: 'a'.repeat(257) }]
-      ]) {
-        expect(schema.safeParse(bad).success).toBe(false)
-      }
-    })
-
-    it('steamsvc_session_acquire_open takes a reason only', () => {
-      const schema = rustInvokeArgs[RUST_STEAMSVC_SESSION_ACQUIRE_OPEN]
-      expect(schema.safeParse([{ reason: 'prescreen' }]).success).toBe(true)
-      for (const bad of [
-        [],
-        [{ reason: 'prescreen', appName: 'x' }],
-        [{ reason: 'nope' }]
       ]) {
         expect(schema.safeParse(bad).success).toBe(false)
       }
@@ -881,8 +851,9 @@ describe('rustInvokeArgs', () => {
     })
 
     // 95.1-20: 23 -> 22, steaminstall_shared_redist retired. 95.3-20: 22 -> 17, the five update and verify channels retired. 96.4-06: 17 -> 16, steaminstall_install retired.
-    it('has sixteen channels', () => {
-      expect(RUST_STEAMINSTALL_CHANNELS).toHaveLength(16)
+    it('has fifteen channels', () => {
+      // 97.3-17: 16 -> 15, steaminstall_select_files retired (its one caller was deleted in 97.3-14).
+      expect(RUST_STEAMINSTALL_CHANNELS).toHaveLength(15)
     })
 
     const opts = {
@@ -953,11 +924,6 @@ describe('rustInvokeArgs', () => {
         [[{ ...app }], [{ steamappsDir: '/s', ...app, x: 1 }]]
       ],
       [RUST_STEAMINSTALL_RESUME, [app], [[{}]]],
-      [
-        RUST_STEAMINSTALL_SELECT_FILES,
-        [{ ...app, opts, selectPaths: ['bin\\steam_api64.dll'] }],
-        [[{ ...app, opts }], [{ ...app, opts, selectPaths: [1] }]]
-      ],
       [
         RUST_STEAMINSTALL_UNINSTALL_NATIVE,
         [
@@ -1164,87 +1130,6 @@ describe('rustInvokeArgs', () => {
       unknown[][],
       unknown[][]
     ][] = [
-      [
-        RUST_STEAMBRIDGE_PLACE_SHIM,
-        [
-          [{ appId: '1000000', gameExePath: '/b/Game.exe' }],
-          [{ appId: 'not-numeric', gameExePath: '/b/Game.exe' }],
-          [
-            {
-              appId: '1000000',
-              gameExePath: '/b/Game.exe',
-              bottleName: 'GameLibSteamBridge-1000000',
-              persistedInterfaceVersions: { SteamUser: 'SteamUser023' },
-              persistedOriginalFingerprints: {
-                'drive_c/steam_api.dll': { size: 43, sha1: '0'.repeat(40) }
-              },
-              gameInstallRoot: '/b/g'
-            }
-          ]
-        ],
-        [
-          [],
-          [{}],
-          [{ appId: '1000000' }],
-          [{ gameExePath: '/b/Game.exe' }],
-          [{ appId: 1000000, gameExePath: '/b/Game.exe' }],
-          [{ appId: '9'.repeat(65), gameExePath: '/b/Game.exe' }],
-          [{ appId: '1', gameExePath: 'x'.repeat(4097) }],
-          [{ appId: '1', gameExePath: '/b/Game.exe', bottleName: 7 }],
-          [
-            {
-              appId: '1',
-              gameExePath: '/b/Game.exe',
-              bottleName: 'x'.repeat(257)
-            }
-          ],
-          [
-            {
-              appId: '1',
-              gameExePath: '/b/Game.exe',
-              persistedInterfaceVersions: []
-            }
-          ],
-          [
-            {
-              appId: '1',
-              gameExePath: '/b/Game.exe',
-              persistedInterfaceVersions: { a: 1 }
-            }
-          ],
-          [
-            {
-              appId: '1',
-              gameExePath: '/b/Game.exe',
-              persistedOriginalFingerprints: { k: { size: -1, sha1: 'a' } }
-            }
-          ],
-          [
-            {
-              appId: '1',
-              gameExePath: '/b/Game.exe',
-              persistedOriginalFingerprints: {
-                k: { size: 1, sha1: 'a', extra: 1 }
-              }
-            }
-          ],
-          [
-            {
-              appId: '1',
-              gameExePath: '/b/Game.exe',
-              shimSourcePath: '/tmp/evil.dll'
-            }
-          ],
-          [
-            {
-              appId: '1',
-              gameExePath: '/b/Game.exe',
-              shim64SourcePath: '/tmp/evil.dll'
-            }
-          ],
-          [{ appId: '1', gameExePath: '/b/Game.exe' }, {}]
-        ]
-      ],
       // 95.2-06: the whole bridge install and its owed finish. The tuple is looser than the crate (exactly one of
       // `bottleSettings` and `redistSkipped`, the per-game bottle and the removal bounds are the crate's rules).
       [
@@ -1422,56 +1307,6 @@ describe('rustInvokeArgs', () => {
           ],
           // 97.3-11: the facts are Rust's own now, so any `facts` member is an unknown member.
           [{ appId: '206060', mode: 'stop', facts: BOTTLE_FACTS }]
-        ]
-      ],
-      [
-        RUST_STEAMBRIDGE_BOTTLE_SETTLE,
-        [
-          [
-            {
-              action: 'schedule',
-              appId: '206060',
-              bottleName: 'GameLibSteamBridge-206060'
-            }
-          ],
-          [
-            {
-              action: 'schedule',
-              appId: '206060',
-              bottleName: 'GameLibSteamBridge-206060',
-              delayMs: 600000
-            }
-          ],
-          [{ action: 'cancel', appId: '206060' }]
-        ],
-        [
-          [],
-          [{}],
-          [{ action: 'cancel' }],
-          [{ action: 'fire', appId: '206060' }],
-          [{ action: 'cancel', appId: 206060 }],
-          [{ action: 'cancel', appId: '9'.repeat(65) }],
-          [{ action: 'cancel', appId: '206060', extra: 1 }],
-          [{ action: 'cancel', appId: '206060' }, {}],
-          [
-            { action: 'schedule', appId: '206060', bottleName: 'n'.repeat(257) }
-          ],
-          [
-            {
-              action: 'schedule',
-              appId: '206060',
-              bottleName: 'GameLibSteamBridge-206060',
-              delayMs: 600001
-            }
-          ],
-          [
-            {
-              action: 'schedule',
-              appId: '206060',
-              bottleName: 'GameLibSteamBridge-206060',
-              delayMs: -1
-            }
-          ]
         ]
       ],
       // 96.1-07: the provision of one app's own per-game bottle, its cancel and the discard. `fallbackEngine` and
@@ -1745,19 +1580,6 @@ describe('rustInvokeArgs', () => {
           [{ appId: '219990', cegMarkers: [] }, {}]
         ]
       ],
-      // 96-15: the guard reading and the Play-here kick take one strict { appId }, and the kick's is one to ten digits.
-      [
-        RUST_STEAMBRIDGE_OTHER_SESSION,
-        [[{ appId: '206060' }], [{ appId: 'not-numeric' }]],
-        [
-          [],
-          [{}],
-          [{ appId: 206060 }],
-          [{ appId: '9'.repeat(65) }],
-          [{ appId: '206060', extra: 1 }],
-          [{ appId: '206060' }, {}]
-        ]
-      ],
       [
         RUST_STEAMBRIDGE_PLAY_HERE,
         [[{ appId: '1' }], [{ appId: '1234567890' }]],
@@ -1771,25 +1593,6 @@ describe('rustInvokeArgs', () => {
           [{ appId: '-1' }],
           [{ appId: '206060', extra: 1 }],
           [{ appId: '206060' }, {}]
-        ]
-      ],
-      [
-        RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
-        [
-          [{ appId: '70', offline: true }],
-          [{ appId: '4294967295', offline: false }]
-        ],
-        [
-          [],
-          [{}],
-          [{ appId: '70' }],
-          [{ offline: true }],
-          [{ appId: 70, offline: true }],
-          [{ appId: '7x', offline: true }],
-          [{ appId: '4294967296', offline: true }],
-          [{ appId: '70', offline: 'yes' }],
-          [{ appId: '70', offline: true, extra: 1 }],
-          [{ appId: '70', offline: true }, {}]
         ]
       ],
       // 96.2-11: the Stop and the phase query take one strict { appId } (the crate checks the digits). The launch has no channel

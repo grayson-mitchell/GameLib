@@ -492,18 +492,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
   // callers 90-17 and 90-18 wire (it is not checked, only a survivor's is); until they land the callers are named in `why`.
   {
     shape: 'shim',
-    name: 'steamsvcSessionAcquireOpen',
-    file: `${SESSION_DIR}/steamsvcShims.ts`,
-    channel: 'RUST_STEAMSVC_SESSION_ACQUIRE_OPEN',
-    why: "a lease on an already-open session, never opening one. Its only TS caller, the SteamSessionShim's acquireOpenAuthenticated, is deleted (97.3-16); 97.3-17 retires the shim with its channel",
-    usedBy: [],
-    // 97.3-16: `acquireOpenAuthenticated`, its one caller, is deleted with `getClient` (no production caller of either). The shim
-    // and its channel stay dated 97 for 97.3-17, which retires the pair end to end (RUST_STEAMSVC_SESSION_ACQUIRE_OPEN).
-    lastCallerDeletedIn: '97.3-16',
-    deletedBy: 97
-  },
-  {
-    shape: 'shim',
     name: 'steamsvcProbeCredential',
     file: `${SESSION_DIR}/steamsvcShims.ts`,
     channel: 'RUST_STEAMSVC_PROBE_CREDENTIAL',
@@ -1426,7 +1414,6 @@ describe('steamServicesShimSchedule', () => {
       'steamsvcNoteAuthTrigger',
       'noteSteamAuthTrigger',
       'acquireAuthenticated',
-      'steamsvcSessionAcquireOpen',
       'RawContentServer'
     ]
     const rows = SCHEDULE.filter((r) => touched.includes(r.name))
@@ -1438,7 +1425,6 @@ describe('steamServicesShimSchedule', () => {
       // 95.2-14 (D-95.2-A): 95.2 -> 96, the driver keeps the lease.
       // 96.4-05 (D-964-01): 96 -> 98; the importer pass finds bridgeInstallDriver.ts and the sessionShim.ts wiring at sidecar/bootstrap.ts.
       acquireAuthenticated: 98,
-      steamsvcSessionAcquireOpen: 97,
       RawContentServer: 98
     })
   })
