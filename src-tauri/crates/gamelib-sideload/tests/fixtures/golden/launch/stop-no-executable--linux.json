@@ -1,0 +1,42 @@
+{
+  "family": "launch",
+  "case": "stop-no-executable--linux",
+  "platform": "linux",
+  "entry": "SideloadGame.stop",
+  "input": {
+    "launch": {},
+    "spec": {
+      "platform": "Browser",
+      "browserUrl": "https://example.invalid/play"
+    },
+    "game": {},
+    "gameSettings": {},
+    "settings": {},
+    "launcher": {}
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": null
+  },
+  "rust": [],
+  "threw": null,
+  "replyNote": "no runner call: stop asks Rust to end the tracked run (`launch_tracked_kill` answers 1, synthetic) and then the wine server",
+  "launcherCalls": [],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "statusUpdates": [],
+  "dialogs": [],
+  "bus": [],
+  "logs": [],
+  "writerLines": [],
+  "settingWrites": [],
+  "timeline": [],
+  "windowRaises": [],
+  "chmodCalls": [],
+  "executableMode": {
+    "before": null,
+    "after": null
+  }
+}

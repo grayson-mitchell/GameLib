@@ -97,7 +97,34 @@ import {
 import { useSuppressStoreEmbedWhile } from 'frontend/components/UI/NavShell/StoreEmbedSuppressionContext'
 import { PHASE_FALLBACK_MS } from 'frontend/components/UI/NoticeStack/noticeSlot'
 import SteamEngineLaunchNotice, { OVERLAY_STEP_KEYS } from '../index'
-import { OVERLAY_STEP_TEXT } from 'backend/storeManagers/steam/bridge/overlay/overlayNotice'
+
+// The step text table the Rust `overlay/notice.rs` produces (the TS notice module is deleted); a test guards drift.
+const OVERLAY_STEP_TEXT = {
+  'steam-dylibs': {
+    key: 'steam.overlay.step.steamDylibs',
+    en: "Mac Steam's overlay files were not found."
+  },
+  shim: {
+    key: 'steam.overlay.step.shim',
+    en: "GameLib's overlay helper is missing from this build."
+  },
+  'crossover-detect': {
+    key: 'steam.overlay.step.crossoverDetect',
+    en: 'CrossOver could not be found.'
+  },
+  clone: {
+    key: 'steam.overlay.step.clone',
+    en: 'The overlay copy of CrossOver could not be prepared.'
+  },
+  resign: {
+    key: 'steam.overlay.step.resign',
+    en: 'The overlay copy of CrossOver could not be signed.'
+  },
+  env: {
+    key: 'steam.overlay.step.env',
+    en: 'An overlay path contains a character GameLib cannot pass to the game.'
+  }
+}
 
 type Rt = {
   states: unknown[]
@@ -470,7 +497,7 @@ describe('SteamEngineLaunchNotice', () => {
       expect(render()).toBeNull()
     })
 
-    it('step keys and defaults equal the backend OVERLAY_STEP_TEXT', () => {
+    it('step keys and defaults equal the Rust overlay notice text', () => {
       expect(OVERLAY_STEP_KEYS).toEqual(OVERLAY_STEP_TEXT)
     })
   })

@@ -327,7 +327,7 @@ fn crossover_hints(bottle_settings: &Value) -> Vec<String> {
 /// Ends the bottle's wineserver session so a driver change takes effect and the game starts fresh
 /// (`endPerGameBridgeBottleSession`). The choice of wineserver, the kill (20 s) and the reap of every survivor
 /// of the prefix are the one shared session end ([`crate::bottle::session_end::kill_and_reap`], 96.1-02, OD-1):
-/// the caller's `wineserverBinDir` (a DRM runner's own, Q4), else the engine wineserver the bottle settings name
+/// the registered runner's own bin dir (`runner_bin_dir`, Q4: read from the Rust runner registry), else the engine wineserver the bottle settings name
 /// when it is absolute and exists (59-31 H2), else CrossOver's own. `true` only when a `wineserver -k` ran to its
 /// end. Never panics; a bottle folder that is gone ends nothing.
 pub(super) fn end_session(
@@ -345,7 +345,7 @@ pub(super) fn end_session(
         &SessionEnd {
             app_id: args.app_id.as_str(),
             bottle_name,
-            drm_runner_bin_dir: args.wineserver_bin_dir.as_deref(),
+            drm_runner_bin_dir: args.runner_bin_dir.as_deref(),
             registered_wineserver: None,
             engine_hint: engine_hint.as_deref(),
             hint_wine_bins: &crossover_hints(&args.bottle_settings),

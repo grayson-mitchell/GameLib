@@ -1,0 +1,31 @@
+{
+  "family": "pass",
+  "case": "humble-moved-ts-epoch-is-stale-even-when-applied",
+  "boundMs": 45000,
+  "flagsBefore": {},
+  "passes": [
+    {
+      "startedAtMs": 0,
+      "settledAtMs": 100,
+      "passSettled": true,
+      "probeStarts": [
+        {
+          "store": "humble",
+          "atMs": 0
+        }
+      ],
+      "aborts": [],
+      "publishes": [],
+      "outcomesAfter": {},
+      "flagWrites": {},
+      "pendingTimersAfter": 0
+    }
+  ],
+  "flagsAfter": {
+    "legendary": null,
+    "gog": null,
+    "nile": null,
+    "humble": null,
+    "steam": null
+  }
+}

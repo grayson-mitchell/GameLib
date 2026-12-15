@@ -9,8 +9,7 @@ import {
   steamsvcNoteRefreshTrigger,
   steamsvcProbeCredential,
   steamsvcRefresh,
-  steamsvcSessionAcquire,
-  steamsvcSessionAcquireOpen
+  steamsvcSessionAcquire
 } from '../steamsvcShims'
 
 function rustReturning(reply: unknown) {
@@ -35,20 +34,6 @@ describe('steamsvc shims', () => {
       {
         channel: 'steamsvc_session_acquire',
         args: [{ reason: 'user-install', appName: 'a' }]
-      }
-    ])
-  })
-
-  it('steamsvcSessionAcquireOpen sends the reason on steamsvc_session_acquire_open', async () => {
-    const reply = { ok: false }
-    const { rust, calls } = rustReturning(reply)
-    await expect(steamsvcSessionAcquireOpen(rust, 'prescreen')).resolves.toBe(
-      reply
-    )
-    expect(calls).toEqual([
-      {
-        channel: 'steamsvc_session_acquire_open',
-        args: [{ reason: 'prescreen' }]
       }
     ])
   })

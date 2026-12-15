@@ -1,0 +1,200 @@
+{
+  "family": "launch",
+  "case": "launcher-args--win32",
+  "platform": "win32",
+  "entry": "answerFunnelHook launch",
+  "input": {
+    "launch": {
+      "args": [
+        "--passthrough",
+        "-x"
+      ]
+    },
+    "spec": {
+      "platform": "Windows",
+      "executable": "Games/Oracle/game.exe",
+      "mode": 493
+    },
+    "game": {},
+    "gameSettings": {
+      "launcherArgs": "-one 'two words'"
+    },
+    "settings": {},
+    "launcher": {}
+  },
+  "reply": [
+    {
+      "label": "synthetic: the game exits cleanly",
+      "result": {
+        "stdout": "",
+        "stderr": ""
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "-one",
+        "two words",
+        "--passthrough",
+        "-x"
+      ],
+      "runner": {
+        "name": "sideload",
+        "bin": "game.exe",
+        "dir": "<HOME>/Games/Oracle",
+        "logPrefix": "Backend"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "game",
+            "appName": "sideload-oracle-0001",
+            "runner": "sideload",
+            "type": "launch"
+          },
+          "disabled": false,
+          "rotate": true
+        },
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "sideload"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "env": [],
+      "wrappers": [],
+      "logMessagePrefix": "Backend",
+      "trackKey": "sideload-oracle-0001",
+      "spawnClass": "game"
+    }
+  ],
+  "delivered": [
+    []
+  ],
+  "result": {
+    "returned": {
+      "launched": true,
+      "rotated": true
+    }
+  },
+  "rust": [
+    {
+      "channel": "engine_launch_settings_get",
+      "args": [
+        {
+          "key": "sideload:sideload-oracle-0001",
+          "stored": {
+            "launcherArgs": "-one 'two words'"
+          }
+        }
+      ]
+    }
+  ],
+  "threw": null,
+  "replyNote": "synthetic sideload run (D-05): the game exits cleanly; a sideload spawns no runner binary, so no capture exists",
+  "launcherCalls": [
+    {
+      "step": "prepareLaunch",
+      "args": {
+        "gameSettings": {
+          "launcherArgs": "-one 'two words'"
+        },
+        "logWriter": {
+          "kind": "game",
+          "appName": "sideload-oracle-0001",
+          "runner": "sideload",
+          "type": "launch"
+        },
+        "gameInfo": {
+          "runner": "sideload",
+          "app_name": "sideload-oracle-0001",
+          "title": "Oracle Sideload",
+          "install": {
+            "executable": "<HOME>/Games/Oracle/game.exe",
+            "platform": "Windows",
+            "is_dlc": false
+          },
+          "folder_name": "<HOME>/Games/Oracle",
+          "art_cover": "https://example.invalid/cover.png",
+          "art_square": "https://example.invalid/square.png",
+          "is_installed": true,
+          "canRunOffline": true
+        }
+      }
+    },
+    {
+      "step": "setupWrappers",
+      "args": {
+        "gameSettings": {
+          "launcherArgs": "-one 'two words'"
+        }
+      }
+    },
+    {
+      "step": "setupWrapperEnvVars",
+      "args": {
+        "wrapperEnv": {
+          "appName": "sideload-oracle-0001",
+          "appRunner": "sideload"
+        }
+      }
+    },
+    {
+      "step": "setupEnvVars",
+      "args": {
+        "gameSettings": {
+          "launcherArgs": "-one 'two words'"
+        }
+      }
+    },
+    {
+      "step": "getKnownFixesEnvVariables",
+      "args": {
+        "appName": "sideload-oracle-0001",
+        "runner": "sideload"
+      }
+    }
+  ],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "statusUpdates": [
+    {
+      "appName": "sideload-oracle-0001",
+      "runner": "sideload",
+      "status": "playing"
+    }
+  ],
+  "dialogs": [],
+  "bus": [],
+  "logs": [
+    {
+      "step": 4,
+      "level": "info",
+      "prefix": "Backend",
+      "text": "launching native sideloaded game: <HOME>/Games/Oracle/game.exe -one two words --passthrough -x"
+    }
+  ],
+  "writerLines": [],
+  "settingWrites": [],
+  "timeline": [
+    "rust engine_launch_settings_get",
+    "launcher.prepareLaunch",
+    "launcher.setupWrappers",
+    "frontend gameStatusUpdate playing",
+    "launcher.setupWrapperEnvVars",
+    "launcher.setupEnvVars",
+    "launcher.getKnownFixesEnvVariables",
+    "runner -one",
+    "flushLogForwarder"
+  ],
+  "windowRaises": [],
+  "chmodCalls": [],
+  "executableMode": {
+    "before": "0o755",
+    "after": "0o755"
+  }
+}

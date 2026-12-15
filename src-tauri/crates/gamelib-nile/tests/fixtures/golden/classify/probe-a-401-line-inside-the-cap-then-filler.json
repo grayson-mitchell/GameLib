@@ -1,0 +1,31 @@
+{
+  "family": "classify",
+  "case": "probe-a-401-line-inside-the-cap-then-filler",
+  "fn": "probeNileSession",
+  "inputSource": "ts-test-vector",
+  "chunkLengths": [
+    44,
+    128000
+  ],
+  "chunks": [
+    "Failed to refresh the token <Response [401]>",
+    "<128000 x \"x\">"
+  ],
+  "runnerResult": {},
+  "runnerCalls": [
+    {
+      "argv": [
+        "list-updates",
+        "--json"
+      ],
+      "options": {
+        "abortId": "signin-probe-nile",
+        "skipErrorHandler": true,
+        "logMessagePrefix": "Sign-in probe",
+        "hasOnOutput": "function"
+      }
+    }
+  ],
+  "abortId": "signin-probe-nile",
+  "result": "expired"
+}

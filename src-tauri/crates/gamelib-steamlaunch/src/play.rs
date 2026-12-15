@@ -13,19 +13,11 @@
 //! flight with `adoption::restart_flight_value()`, never a boolean) enters the flight again, silently, for
 //! its own launch (quick 261128-dtg). The loop is bounded by the restarts the user starts.
 //!
-//! The bridge (D-16, ruling 8): a bridge route, and the bridge arm of "Launch without Steam", stay TypeScript (96).
-//! The bottled-Steam and CrossOver-required routes ended their hand-off in 96.3 (D-04): a Play whose route is
-//! `BottledSteam` runs the Rust bottled launch inside its own flight and answers its boolean, and one whose route is
-//! `CrossoverRequired` shows the CrossOver dialog, sends the `done` frame and answers `false`, both in Rust. Since 96.3-04
-//! the hand-off wire cannot name them either ([`Handoff`] has the bridge route and "without Steam" only); the launch-route
-//! READ ([`launch_route_json`], the `steamlaunch_launch_route` op) still answers every route kind. The leader hands its flight to the TS bridge branch with
-//! [`Flights::adopt_guard`] and answers [`PlayAnswer::Handoff`] (`{ route, flightId }`); the TS ends the
-//! flight through `launch_flight_end`. Neither answer carries an update prompt: the native route never
-//! asked one (D-18) and the bridge branch keeps its TS dialog. When the TS bridge arm falls back to a
-//! normal Steam launch (late Steam DRM), it calls [`play`] again with the adopted flight id; that call runs
-//! the launch inside the same flight without entering it.
-//!
-//! [`Flights::adopt_guard`]: crate::ports::Flights::adopt_guard
+//! The bridge (97.3-08, D-13): a bridge route, and the bridge arm of "Launch without Steam", run the bridge head in
+//! process inside this Play's own flight; `BottledSteam` runs the Rust bottled launch and `CrossoverRequired` shows the
+//! CrossOver dialog, sends the `done` frame and answers `false`. Every Play answers one boolean; the flight id never
+//! leaves Rust (97.3-10 retired the hand-off wire, flight adoption and `launch_flight_end`). The launch-route READ
+//! ([`launch_route_json`], the `steamlaunch_launch_route` op) still answers every route kind.
 //!
 //! The hand-offs a Play reaches (the adoption gate, the launch watch, the direct launch) go through
 //! [`PlayTerminals`], whose production impl ([`RustTerminals`]) calls `adoption`, `watch` and `direct`.
@@ -39,7 +31,7 @@ use serde_json::{json, Map, Value};
 
 use crate::adoption::{self, AdoptionHost, PlayGate};
 use crate::direct::{
-    self, BridgeHandoff, DirectHost, DirectLaunchOutcome, DirectLaunchVerdict, Verdict,
+    self, DirectHost, DirectLaunchKind, DirectLaunchOutcome, DirectLaunchVerdict, Verdict,
 };
 use crate::enrich::Enricher;
 use crate::ports::{EndOnDrop, FlightBegin, LaunchCtx, SpawnRequest};
@@ -60,8 +52,6 @@ pub const PLAY_REGISTRANT: &str = "steamlaunch-play";
 pub const ALREADY_LAUNCHING_KEY: &str = "gamelib:steam.bridge.alreadyLaunching";
 pub const ALREADY_LAUNCHING_DEFAULT: &str =
     "This game is already starting. Wait for its window to open.";
-/// The `Err` of a [`play`] handed a flight id that is not a live adopted flight of its app.
-pub const NOT_ADOPTED: &str = "steamlaunch:flight-not-adopted";
 /// What a leader whose launch failed settles its flight with, so its joiners (Rust or TS) reject
 /// (`launchrust/flights.ts`'s `REJECTED_MARKER`).
 pub fn rejected_marker() -> Value {
@@ -90,6 +80,26 @@ pub trait PlayTerminals: Send + Sync + 'static {
     /// The CrossOver-required dialog of a bottled Play (96.3-03, `notifyCrossoverRequired(game, 'bottled', pre)`): one
     /// dialog naming the game and the pre-flight's reason. The Play sends the launch-done frame after it.
     fn crossover_required(&self, ctx: &LaunchCtx, app_id: &str, preflight: &Value);
+    /// The bridge head (97.3-08, D-13): `launchBridgeGame` run in process, blocking until the run settles.
+    /// `without_steam` is `Some(args)` for a launch without Steam (no shim, helper, overlay or DRM mode, `args`
+    /// appended to the wine command). An `Err` fails the Play as a failed terminal does.
+    fn bridge_launch(
+        &self,
+        ctx: &LaunchCtx,
+        app_id: &str,
+        without_steam: Option<Vec<String>>,
+    ) -> Result<BridgeOutcome, String>;
+}
+
+/// What a bridge head run answered ([`PlayTerminals::bridge_launch`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BridgeOutcome {
+    /// The game's wine process started.
+    Started,
+    /// The launch did not start (a refusal that sent its own notices, or a step that failed).
+    NotStarted,
+    /// A launch without Steam found Steam DRM late; the caller falls back to the normal Steam launch.
+    NeedsSteam,
 }
 
 /// [`PlayTerminals`] over `adoption::play_gate`, `watch::start_watch` and `direct`. Build one per boot
@@ -138,72 +148,37 @@ impl PlayTerminals for RustTerminals {
     fn crossover_required(&self, _ctx: &LaunchCtx, app_id: &str, preflight: &Value) {
         gamelib_steambridge::bottled::launch::notify_crossover_required(app_id, preflight);
     }
-}
 
-/// Whether a flight id is one this crate adopted ([`Flights::adopt_guard`]) for (`runner`, `app_id`) and
-/// the table still holds. Production: `prod::FunnelFlights`.
-///
-/// [`Flights::adopt_guard`]: crate::ports::Flights::adopt_guard
-pub trait AdoptedFlights: Send + Sync + 'static {
-    fn is_adopted(&self, flight_id: &str, runner: &str, app_id: &str) -> bool;
+    fn bridge_launch(
+        &self,
+        _ctx: &LaunchCtx,
+        app_id: &str,
+        without_steam: Option<Vec<String>>,
+    ) -> Result<BridgeOutcome, String> {
+        use gamelib_steambridge::head::run::{bridge_play, HeadOptions, HeadOutcome};
+        Ok(match bridge_play(app_id, HeadOptions { without_steam })? {
+            HeadOutcome::Started { .. } => BridgeOutcome::Started,
+            HeadOutcome::NotStarted => BridgeOutcome::NotStarted,
+            HeadOutcome::NeedsSteam => BridgeOutcome::NeedsSteam,
+        })
+    }
 }
 
 /// What a Play reads beyond the [`LaunchCtx`]. The shell builds one per boot (90.2-20) over the same
-/// `Enricher` and `RouteHost` the other ops use; `adopted` is the same `FunnelFlights` as `ctx.flights`.
+/// `Enricher` and `RouteHost` the other ops use.
 #[derive(Clone)]
 pub struct PlayHost {
     pub enricher: Arc<Enricher>,
     pub route: Arc<RouteHost>,
     pub terminals: Arc<dyn PlayTerminals>,
-    pub adopted: Arc<dyn AdoptedFlights>,
 }
 
 // ---------------------------------------------------------------------------------------------
-// The answer
+// The route read
 // ---------------------------------------------------------------------------------------------
-
-/// What the TS bridge branch runs with a handed-on flight.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Handoff {
-    /// `launchBridgeRoute` for the bridge route (the only [`LaunchRoute`] handed on: the bottled-Steam and
-    /// CrossOver-required hand-offs ended in 96.3, D-04, and 96.3-04 removed the wire arms that could name them): the bridge
-    /// update gate then `launchBridgeGame`. The fields are [`LaunchRoute::Bridge`]'s.
-    Bridge {
-        /// The bottle that holds the game's bits.
-        bottle: String,
-        /// The bridge failed earlier this session but its bits live in `bottle`: retry the bridge, never bottled Steam.
-        retry_after_failure: bool,
-    },
-    /// The bridge arm of "Launch without Steam" (90.2-12's `DirectLaunchOutcome::Bridge`): the TS bridge
-    /// verdict over `input`, then `launchBridgeGame({ withoutSteam })`. `once` is the refused-restart
-    /// notice's one-shot: a verdict that does not apply answers `false` and launches nothing (no Steam
-    /// fallback, T-81-24).
-    WithoutSteam { input: BridgeHandoff, once: bool },
-}
-
-impl Handoff {
-    /// The wire `route`.
-    pub fn to_json(&self) -> Value {
-        match self {
-            Handoff::Bridge {
-                bottle,
-                retry_after_failure,
-            } => json!({
-                "kind": "bridge",
-                "bottle": bottle,
-                "retryAfterFailure": retry_after_failure,
-            }),
-            Handoff::WithoutSteam { input, once } => json!({
-                "kind": "bridge-without-steam",
-                "input": input.to_json(),
-                "once": once,
-            }),
-        }
-    }
-}
 
 /// The launch route as the `steamlaunch_launch_route` read answers it: every kind `route::launch_route` can answer. This is
-/// not the hand-off wire ([`Handoff::to_json`]), which names the bridge route only.
+/// the one wire shape of a route.
 pub fn launch_route_json(route: &LaunchRoute) -> Value {
     match route {
         LaunchRoute::Native => json!({ "kind": "native" }),
@@ -238,32 +213,9 @@ fn route_kind(route: &LaunchRoute) -> &'static str {
     }
 }
 
-/// What a Play answered.
-#[derive(Clone, Debug, PartialEq)]
-pub enum PlayAnswer {
-    /// The launch's own result (`true`: started or already live), or the value a joined leader settled.
-    Done(bool),
-    /// The flight was handed to the TS bridge branch, which ends `flight_id` (a table id) through
-    /// `launch_flight_end`. No update prompt rides on it (ruling 8 parity).
-    Handoff { handoff: Handoff, flight_id: String },
-}
-
-impl PlayAnswer {
-    /// The wire answer: the boolean, or `{ route, flightId }`.
-    pub fn to_json(&self) -> Value {
-        match self {
-            PlayAnswer::Done(launched) => json!(launched),
-            PlayAnswer::Handoff { handoff, flight_id } => {
-                json!({ "route": handoff.to_json(), "flightId": flight_id })
-            }
-        }
-    }
-}
-
 /// What the lead's body decided.
 enum Ran {
     Done(bool),
-    Handoff(Handoff),
 }
 
 /// How a Play entered the Steam flight.
@@ -282,24 +234,10 @@ type Body = fn(&LaunchCtx, &PlayHost, &str) -> Result<Ran, String>;
 // ---------------------------------------------------------------------------------------------
 
 /// `dispatchSteamLaunch`: one press of Play for `app_id`. Enters the Steam flight before anything else;
-/// the leader runs the dispatch and settles the flight with its boolean (or hands it to the TS bridge
-/// branch), a joiner answers the leader's result.
-///
-/// `flight_id` is the late-Steam-DRM fallback's (see the module doc): an adopted flight of this app the
-/// TS bridge arm still holds. The Steam launch then runs inside that flight without entering it, and the
-/// TS ends the flight and writes the recent game. An id that is not a live adopted flight of `app_id` is
-/// refused ([`NOT_ADOPTED`]) with nothing run; it never falls back to a fresh enter.
-pub fn play(
-    ctx: &LaunchCtx,
-    host: &PlayHost,
-    app_id: &str,
-    flight_id: Option<&str>,
-) -> Result<PlayAnswer, String> {
-    let entered = match flight_id {
-        None => enter_steam_flight(ctx, app_id)?,
-        Some(flight_id) => return play_in_adopted_flight(ctx, host, app_id, flight_id),
-    };
-    match entered {
+/// the leader runs the dispatch and settles the flight with its boolean, a joiner answers the leader's
+/// result. The flight id never leaves this function.
+pub fn play(ctx: &LaunchCtx, host: &PlayHost, app_id: &str) -> Result<bool, String> {
+    match enter_steam_flight(ctx, app_id)? {
         Entered::Lead(flight_id) => lead(ctx, host, app_id, &flight_id, run_dispatch),
         Entered::Answered(answer) => Ok(joined(app_id, answer)),
     }
@@ -316,7 +254,7 @@ pub fn launch_without_steam_once(
     ctx: &LaunchCtx,
     host: &PlayHost,
     app_id: &str,
-) -> Result<PlayAnswer, String> {
+) -> Result<bool, String> {
     match enter_steam_flight(ctx, app_id)? {
         Entered::Lead(flight_id) => lead(ctx, host, app_id, &flight_id, once_without_steam),
         Entered::Answered(answer) => Ok(joined(app_id, answer)),
@@ -325,7 +263,6 @@ pub fn launch_without_steam_once(
 
 /// The one-shot's body: the verdict, the launch, then the recent game after a launch.
 fn once_without_steam(ctx: &LaunchCtx, host: &PlayHost, app_id: &str) -> Result<Ran, String> {
-    let handoff = |input| Ran::Handoff(Handoff::WithoutSteam { input, once: true });
     let ran = match host.terminals.direct_verdict(ctx, app_id) {
         DirectLaunchVerdict::Answered(Verdict::No(reason)) => {
             log::info!(
@@ -334,11 +271,29 @@ fn once_without_steam(ctx: &LaunchCtx, host: &PlayHost, app_id: &str) -> Result<
             );
             Ran::Done(false)
         }
-        DirectLaunchVerdict::Bridge(input) => {
+        // 97.3-08: a bridge install runs the head in process with the verdict's launch arguments. A late Steam DRM
+        // finding launches nothing: the one-shot never falls back to a Steam launch (T-81-24, T-97.3-19).
+        DirectLaunchVerdict::Answered(Verdict::Applies {
+            kind: DirectLaunchKind::Bridge,
+            launch,
+            ..
+        }) => {
             log::info!(
-                "SteamGame: launching appId {app_id} without Steam (one-shot): bridge install; handing the launch to the bridge"
+                "SteamGame: launching appId {app_id} without Steam (one-shot): bridge install"
             );
-            handoff(input)
+            match host
+                .terminals
+                .bridge_launch(ctx, app_id, Some(launch.args))?
+            {
+                BridgeOutcome::Started => Ran::Done(true),
+                BridgeOutcome::NotStarted => Ran::Done(false),
+                BridgeOutcome::NeedsSteam => {
+                    log::warn!(
+                        "launch without Steam skipped for appId {app_id} (late Steam DRM); the one-shot launches nothing"
+                    );
+                    Ran::Done(false)
+                }
+            }
         }
         DirectLaunchVerdict::Answered(Verdict::Applies { .. }) => {
             log::info!("SteamGame: launching appId {app_id} without Steam (one-shot)");
@@ -353,12 +308,7 @@ fn once_without_steam(ctx: &LaunchCtx, host: &PlayHost, app_id: &str) -> Result<
                     );
                     launch(ctx, host, app_id)?
                 }
-                DirectLaunchOutcome::Bridge(input) => {
-                    log::info!(
-                        "SteamGame: appId {app_id}: one-shot launch without Steam handed the launch to the bridge"
-                    );
-                    handoff(input)
-                }
+                DirectLaunchOutcome::Bridge { args } => one_shot_bridge(ctx, host, app_id, args)?,
             }
         }
     };
@@ -368,27 +318,19 @@ fn once_without_steam(ctx: &LaunchCtx, host: &PlayHost, app_id: &str) -> Result<
     Ok(ran)
 }
 
-/// The late-Steam-DRM fallback: the Steam launch inside a flight the TS bridge arm holds.
-fn play_in_adopted_flight(
+/// A bridge launch the one-shot's `launch_without_steam` answered: the head, no Steam fallback.
+fn one_shot_bridge(
     ctx: &LaunchCtx,
     host: &PlayHost,
     app_id: &str,
-    flight_id: &str,
-) -> Result<PlayAnswer, String> {
-    if !host.adopted.is_adopted(flight_id, STEAM_RUNNER, app_id) {
-        log::warn!(
-            "dispatchSteamLaunch: appId {app_id}: refused a fallback launch for a flight that is not an adopted flight of this app"
-        );
-        return Err(NOT_ADOPTED.to_string());
-    }
-    let _work = ctx.register(PLAY_REGISTRANT);
-    Ok(match launch(ctx, host, app_id)? {
-        Ran::Done(launched) => PlayAnswer::Done(launched),
-        Ran::Handoff(handoff) => PlayAnswer::Handoff {
-            handoff,
-            flight_id: flight_id.to_string(),
+    args: Vec<String>,
+) -> Result<Ran, String> {
+    Ok(
+        match host.terminals.bridge_launch(ctx, app_id, Some(args))? {
+            BridgeOutcome::Started => Ran::Done(true),
+            BridgeOutcome::NotStarted | BridgeOutcome::NeedsSteam => Ran::Done(false),
         },
-    })
+    )
 }
 
 /// `enterSteamFlight`: leads or joins the Steam flight for `app_id`. A first-round joiner is told once
@@ -455,15 +397,15 @@ fn is_only_true_member(value: &Value, member: &str) -> bool {
 
 /// A joiner's answer: the leader's boolean. The TS handed any other value through as it was, which its
 /// callers read as falsy for `null`; anything not `true` answers `false` here.
-fn joined(app_id: &str, answer: Value) -> PlayAnswer {
+fn joined(app_id: &str, answer: Value) -> bool {
     match answer {
-        Value::Bool(launched) => PlayAnswer::Done(launched),
+        Value::Bool(launched) => launched,
         other => {
             log::warn!(
                 "dispatchSteamLaunch: appId {app_id}: the joined leader settled a non-boolean ({}); answering false",
                 if other.is_null() { "null" } else { "a value" }
             );
-            PlayAnswer::Done(false)
+            false
         }
     }
 }
@@ -490,15 +432,14 @@ fn notify_already_launching(ctx: &LaunchCtx, app_id: &str) {
 }
 
 /// Runs `body` as the flight's leader and settles the flight with its result: the boolean, the rejected
-/// marker when it failed, or, for a hand-off, the flight adopted for the TS bridge branch (an adopt that
-/// fails settles the flight rejected and fails the Play, so no flight is left open).
+/// marker when it failed.
 fn lead(
     ctx: &LaunchCtx,
     host: &PlayHost,
     app_id: &str,
     flight_id: &str,
     body: Body,
-) -> Result<PlayAnswer, String> {
+) -> Result<bool, String> {
     let _work = ctx.register(PLAY_REGISTRANT);
     // WR-01: a panic in `body` (or anywhere below) unwinds through this guard, which settles the flight
     // rejected so later Plays do not join a flight that never settles. Every normal path disarms it.
@@ -511,21 +452,8 @@ fn lead(
     let answer = match body(ctx, host, app_id) {
         Ok(Ran::Done(launched)) => {
             end(json!(launched));
-            Ok(PlayAnswer::Done(launched))
+            Ok(launched)
         }
-        Ok(Ran::Handoff(handoff)) => match ctx.flights.adopt_guard(flight_id) {
-            Ok(adopted) => Ok(PlayAnswer::Handoff {
-                handoff,
-                flight_id: adopted,
-            }),
-            Err(reason) => {
-                log::warn!(
-                    "dispatchSteamLaunch: appId {app_id}: the flight could not be handed to the bridge branch: {reason}"
-                );
-                end(rejected_marker());
-                Err(reason)
-            }
-        },
         Err(reason) => {
             end(rejected_marker());
             Err(reason)
@@ -536,8 +464,7 @@ fn lead(
 }
 
 /// `runDispatch`: the per-game `launchWithoutSteam` setting picks the launch (unreadable settings count
-/// as off, D-06: the one decision point), and a launch that started goes first in the recent games. A
-/// hand-off's recent game is the TS bridge branch's.
+/// as off, D-06: the one decision point), and a launch that started goes first in the recent games.
 fn run_dispatch(ctx: &LaunchCtx, host: &PlayHost, app_id: &str) -> Result<Ran, String> {
     let ran = if ctx.store.launch_without_steam(app_id) {
         without_steam(ctx, host, app_id)?
@@ -552,7 +479,8 @@ fn run_dispatch(ctx: &LaunchCtx, host: &PlayHost, app_id: &str) -> Result<Ran, S
 
 /// `launchWithoutSteam` as Play's setting branch (90.2-12's outcome mapping): started answers true,
 /// not started false, nothing to launch without Steam runs the normal Steam launch, and a bridge
-/// install goes to the TS bridge arm.
+/// install runs the bridge head in process (97.3-08) with the verdict's launch arguments. A bridge verdict
+/// that does not apply is `ViaSteam`: the normal Play inside this flight; so is a Steam DRM the head finds late.
 fn without_steam(ctx: &LaunchCtx, host: &PlayHost, app_id: &str) -> Result<Ran, String> {
     log::info!("SteamGame: launching appId {app_id} without Steam (per-game setting)");
     Ok(match host.terminals.launch_without_steam(ctx, app_id) {
@@ -564,11 +492,17 @@ fn without_steam(ctx: &LaunchCtx, host: &PlayHost, app_id: &str) -> Result<Ran, 
             );
             return launch(ctx, host, app_id);
         }
-        DirectLaunchOutcome::Bridge(input) => {
-            log::info!(
-                "SteamGame: appId {app_id}: launch without Steam handed the launch to the bridge"
-            );
-            Ran::Handoff(Handoff::WithoutSteam { input, once: false })
+        DirectLaunchOutcome::Bridge { args } => {
+            match host.terminals.bridge_launch(ctx, app_id, Some(args))? {
+                BridgeOutcome::Started => Ran::Done(true),
+                BridgeOutcome::NotStarted => Ran::Done(false),
+                BridgeOutcome::NeedsSteam => {
+                    log::warn!(
+                        "launch without Steam skipped for appId {app_id} (late Steam DRM); using the normal Steam launch"
+                    );
+                    return launch(ctx, host, app_id);
+                }
+            }
         }
     })
 }
@@ -608,13 +542,19 @@ fn launch(ctx: &LaunchCtx, host: &PlayHost, app_id: &str) -> Result<Ran, String>
             send_launch_done(ctx, app_id);
             Ran::Done(false)
         }
-        LaunchRoute::Bridge {
-            bottle,
-            retry_after_failure,
-        } => Ran::Handoff(Handoff::Bridge {
-            bottle,
-            retry_after_failure,
-        }),
+        // 97.3-08 (D-13): the bridge head runs in process inside this flight. The update gate ran in the router
+        // before this Play (97.3-02), the live-session check is the route's `BottleMonitorLive` above, the
+        // retry-after-failure line is the route's, and the recent game is `run_dispatch`'s after a started launch.
+        LaunchRoute::Bridge { .. } => match host.terminals.bridge_launch(ctx, app_id, None)? {
+            BridgeOutcome::Started => Ran::Done(true),
+            BridgeOutcome::NotStarted => Ran::Done(false),
+            BridgeOutcome::NeedsSteam => {
+                log::warn!(
+                    "SteamGame: appId {app_id}: the bridge head asked for Steam on a launch that did not ask to skip it; answering false"
+                );
+                Ran::Done(false)
+            }
+        },
     })
 }
 
@@ -738,25 +678,15 @@ mod tests {
         }
     }
 
-    /// 96.3-04: the hand-off wire names the bridge route and "without Steam" only; the launch-route read still names
-    /// every route kind `route::launch_route` answers.
+    /// The launch-route read names every route kind `route::launch_route` answers.
     #[test]
-    fn the_hand_off_wire_names_the_bridge_only_and_the_route_read_names_every_kind() {
-        let bridge = Handoff::Bridge {
-            bottle: "Bottle One".to_string(),
-            retry_after_failure: true,
-        };
-        assert_eq!(
-            bridge.to_json(),
-            json!({ "kind": "bridge", "bottle": "Bottle One", "retryAfterFailure": true })
-        );
-        // The read of the same route is the same text, so the TS parses one shape for both.
+    fn the_route_read_names_every_kind() {
         assert_eq!(
             launch_route_json(&LaunchRoute::Bridge {
                 bottle: "Bottle One".to_string(),
                 retry_after_failure: true,
             }),
-            bridge.to_json()
+            json!({ "kind": "bridge", "bottle": "Bottle One", "retryAfterFailure": true })
         );
         let preflight = json!({ "kind": "missing", "detail": "x" });
         let read_kinds: Vec<Value> = [
@@ -783,26 +713,5 @@ mod tests {
                 json!("crossover-required"),
             ]
         );
-        // No hand-off names a route Play runs itself.
-        let handed = [
-            bridge.to_json(),
-            Handoff::WithoutSteam {
-                input: BridgeHandoff {
-                    app_id: "1".to_string(),
-                    host: "darwin".to_string(),
-                    install_path: "/x".to_string(),
-                    buildid: "1".to_string(),
-                },
-                once: false,
-            }
-            .to_json(),
-        ];
-        for wire in handed {
-            let kind = wire["kind"].as_str().unwrap_or_default();
-            assert!(
-                kind == "bridge" || kind == "bridge-without-steam",
-                "a hand-off named {kind}"
-            );
-        }
     }
 }

@@ -1,0 +1,208 @@
+{
+  "family": "launch",
+  "case": "launcher-args--darwin",
+  "platform": "darwin",
+  "entry": "answerFunnelHook launch",
+  "input": {
+    "launch": {
+      "args": [
+        "--passthrough",
+        "-x"
+      ]
+    },
+    "spec": {
+      "platform": "Windows",
+      "executable": "Games/Oracle/game.exe"
+    },
+    "game": {},
+    "gameSettings": {
+      "wineVersion": {
+        "bin": "/opt/oracle-wine/wine/bin/wine",
+        "name": "Wine 9",
+        "type": "wine"
+      },
+      "winePrefix": "/opt/oracle-prefix",
+      "launcherArgs": "-one 'two words'"
+    },
+    "settings": {},
+    "launcher": {
+      "prepareWineLaunch": {
+        "success": true,
+        "envVars": {
+          "WINEPREFIX": "/opt/oracle-prefix"
+        }
+      }
+    }
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": {
+      "launched": true,
+      "rotated": false
+    }
+  },
+  "rust": [
+    {
+      "channel": "engine_launch_settings_get",
+      "args": [
+        {
+          "key": "sideload:sideload-oracle-0001",
+          "stored": {
+            "wineVersion": {
+              "bin": "/opt/oracle-wine/wine/bin/wine",
+              "name": "Wine 9",
+              "type": "wine"
+            },
+            "winePrefix": "/opt/oracle-prefix",
+            "launcherArgs": "-one 'two words'"
+          }
+        }
+      ]
+    }
+  ],
+  "threw": null,
+  "replyNote": "no runner call: the wine path hands the command to the wine command runner (recorded in wineCommands), nothing else is asked",
+  "launcherCalls": [
+    {
+      "step": "prepareLaunch",
+      "args": {
+        "gameSettings": {
+          "wineVersion": {
+            "bin": "/opt/oracle-wine/wine/bin/wine",
+            "name": "Wine 9",
+            "type": "wine"
+          },
+          "winePrefix": "/opt/oracle-prefix",
+          "launcherArgs": "-one 'two words'"
+        },
+        "logWriter": {
+          "kind": "game",
+          "appName": "sideload-oracle-0001",
+          "runner": "sideload",
+          "type": "launch"
+        },
+        "gameInfo": {
+          "runner": "sideload",
+          "app_name": "sideload-oracle-0001",
+          "title": "Oracle Sideload",
+          "install": {
+            "executable": "<HOME>/Games/Oracle/game.exe",
+            "platform": "Windows",
+            "is_dlc": false
+          },
+          "folder_name": "<HOME>/Games/Oracle",
+          "art_cover": "https://example.invalid/cover.png",
+          "art_square": "https://example.invalid/square.png",
+          "is_installed": true,
+          "canRunOffline": true
+        }
+      }
+    },
+    {
+      "step": "prepareWineLaunch",
+      "args": {
+        "game": {
+          "appName": "sideload-oracle-0001",
+          "runner": "sideload"
+        },
+        "logWriter": {
+          "kind": "game",
+          "appName": "sideload-oracle-0001",
+          "runner": "sideload",
+          "type": "launch"
+        }
+      }
+    },
+    {
+      "step": "setupWrappers",
+      "args": {
+        "gameSettings": {
+          "wineVersion": {
+            "bin": "/opt/oracle-wine/wine/bin/wine",
+            "name": "Wine 9",
+            "type": "wine"
+          },
+          "winePrefix": "/opt/oracle-prefix",
+          "launcherArgs": "-one 'two words'"
+        }
+      }
+    }
+  ],
+  "wineCommands": [
+    {
+      "commandParts": [
+        "<HOME>/Games/Oracle/game.exe",
+        "-one",
+        "two words",
+        "--passthrough",
+        "-x"
+      ],
+      "gameSettings": {
+        "wineVersion": {
+          "bin": "/opt/oracle-wine/wine/bin/wine",
+          "name": "Wine 9",
+          "type": "wine"
+        },
+        "winePrefix": "/opt/oracle-prefix",
+        "launcherArgs": "-one 'two words'"
+      },
+      "wait": true,
+      "protonVerb": "waitforexitandrun",
+      "startFolder": "<HOME>/Games/Oracle",
+      "options": {
+        "wrappers": [],
+        "logWriters": [
+          {}
+        ],
+        "logMessagePrefix": "Backend",
+        "trackKey": "sideload-oracle-0001",
+        "spawnClass": "game"
+      }
+    }
+  ],
+  "spawnAsync": [],
+  "statusUpdates": [
+    {
+      "appName": "sideload-oracle-0001",
+      "runner": "sideload",
+      "status": "playing"
+    }
+  ],
+  "dialogs": [],
+  "bus": [],
+  "logs": [
+    {
+      "step": 5,
+      "level": "info",
+      "prefix": "Backend",
+      "text": "launching non-native sideloaded: <HOME>/Games/Oracle/game.exe -one two words --passthrough -x"
+    }
+  ],
+  "writerLines": [],
+  "settingWrites": [],
+  "timeline": [
+    "rust engine_launch_settings_get",
+    "launcher.prepareLaunch",
+    "launcher.prepareWineLaunch",
+    "launcher.setupWrappers",
+    "frontend gameStatusUpdate playing",
+    "windowRaiser.raise",
+    "wine <HOME>/Games/Oracle/game.exe -one two words --passthrough -x",
+    "flushLogForwarder"
+  ],
+  "windowRaises": [
+    {
+      "context": "sideload:sideload-oracle-0001",
+      "processNames": [
+        "game.exe"
+      ]
+    }
+  ],
+  "chmodCalls": [],
+  "executableMode": {
+    "before": "0o644",
+    "after": "0o644"
+  }
+}

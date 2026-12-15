@@ -1,0 +1,31 @@
+{
+  "family": "pass",
+  "case": "sign-in-landing-mid-probe-makes-the-verdict-stale",
+  "boundMs": 45000,
+  "flagsBefore": {},
+  "passes": [
+    {
+      "startedAtMs": 0,
+      "settledAtMs": 100,
+      "passSettled": true,
+      "probeStarts": [
+        {
+          "store": "gog",
+          "atMs": 0
+        }
+      ],
+      "aborts": [],
+      "publishes": [],
+      "outcomesAfter": {},
+      "flagWrites": {},
+      "pendingTimersAfter": 0
+    }
+  ],
+  "flagsAfter": {
+    "legendary": null,
+    "gog": null,
+    "nile": null,
+    "humble": null,
+    "steam": null
+  }
+}

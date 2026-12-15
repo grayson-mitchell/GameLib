@@ -1,0 +1,14 @@
+{
+  "family": "pass",
+  "case": "probe-gog-epoch-zero-is-kept",
+  "invokes": [
+    [
+      "gog_probe_session",
+      []
+    ]
+  ],
+  "result": {
+    "outcome": "expired",
+    "epoch": 0
+  }
+}

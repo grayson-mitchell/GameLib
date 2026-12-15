@@ -1,0 +1,33 @@
+{
+  "family": "pass",
+  "case": "owner-bounded-probe-then-a-coalesced-re-run",
+  "online": false,
+  "whenReady": "none",
+  "probe": {
+    "kind": "never"
+  },
+  "listenersRegistered": 1,
+  "timeline": [
+    {
+      "atMs": 0,
+      "request": true,
+      "probeStartsSoFar": 0
+    },
+    {
+      "atMs": 100,
+      "request": true,
+      "probeStartsSoFar": 1
+    }
+  ],
+  "probeStarts": [
+    {
+      "store": "gog",
+      "atMs": 0
+    },
+    {
+      "store": "gog",
+      "atMs": 45000
+    }
+  ],
+  "pendingTimersAfter": 0
+}

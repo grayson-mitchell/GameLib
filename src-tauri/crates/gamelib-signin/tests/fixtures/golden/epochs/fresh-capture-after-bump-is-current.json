@@ -1,0 +1,30 @@
+{
+  "family": "epochs",
+  "steps": [
+    {
+      "op": "bump",
+      "store": "steam",
+      "answer": null
+    },
+    {
+      "op": "capture",
+      "store": "steam",
+      "as": "after",
+      "answer": 1
+    },
+    {
+      "op": "isCurrent",
+      "store": "steam",
+      "of": "after",
+      "epoch": 1,
+      "answer": true
+    }
+  ],
+  "finalCaptures": {
+    "legendary": 0,
+    "gog": 0,
+    "nile": 0,
+    "humble": 0,
+    "steam": 1
+  }
+}

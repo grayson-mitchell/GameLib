@@ -37,12 +37,6 @@ pub(crate) fn rpc_steamlib_bridge_failed(args: &[Value]) -> Result<Value, String
     SteamlibBridgeFailedArgs::from_args(args)?;
     gamelib_steamlib::dispatch::dispatch("steamlib_bridge_failed", args)
 }
-
-pub(crate) fn rpc_steamlib_bridge_running(args: &[Value]) -> Result<Value, String> {
-    SteamlibBridgeRunningArgs::from_args(args)?;
-    gamelib_steamlib::dispatch::dispatch("steamlib_bridge_running", args)
-}
-
 pub(crate) fn rpc_steamlib_install_clear(args: &[Value]) -> Result<Value, String> {
     SteamlibInstallClearArgs::from_args(args)?;
     gamelib_steamlib::dispatch::dispatch("steamlib_install_clear", args)
@@ -386,20 +380,13 @@ mod tests {
         let home = FakeHome::new("gamelib-steamlib-shell-");
         let recording = Arc::new(Recording::default());
         let owner = open_over(StoreHost::new(), &home, &recording).expect("owner installed");
-        assert_eq!(
-            rpc_steamlib_bridge_running(&[json!({ "appId": "730", "op": "set" })]),
-            Ok(json!({ "appId": "730", "running": true }))
-        );
         owner.bridge_running("440", BridgeRunningOp::Set);
         assert_eq!(owner.running_bridged_app_id(), 440);
 
         on_sidecar_eof_steamlib();
         assert_eq!(owner.running_bridged_app_id(), 0);
         // A restarted sidecar's launch sets it again.
-        assert_eq!(
-            rpc_steamlib_bridge_running(&[json!({ "appId": "730", "op": "set" })]),
-            Ok(json!({ "appId": "730", "running": true }))
-        );
+        owner.bridge_running("730", BridgeRunningOp::Set);
         assert_eq!(owner.running_bridged_app_id(), 730);
         facade::reset_for_test();
     }

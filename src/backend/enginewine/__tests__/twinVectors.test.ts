@@ -53,7 +53,6 @@ import {
   buildFallbackGameSettings,
   crossoverBinDirSync,
   engineKeyFor,
-  engineLogLabel,
   getBottleDir,
   getPerGameBottleNameFor,
   importEngineSettings,
@@ -64,7 +63,6 @@ import {
   parseEngineOverride,
   readBottleEngineMarkerKind,
   readBottleEngineMarkerSummary,
-  restoreNeedsAbsentPin,
   sanitizeBottleName
 } from '../twin'
 import type { BottleReadContext } from '../twin'
@@ -201,11 +199,20 @@ const BOTTLE_GROUP_FLOORS: Record<string, number> = {
   buildFallbackGameSettings: 12,
   readBottleEngineMarkerKind: 25,
   readBottleEngineMarkerSummary: 25,
-  restoreNeedsAbsentPin: 46,
   isPinnedEngineInstalled: 36,
   crossoverBinDirSync: 24
 }
-const BOTTLE_TOTAL_FLOOR = 240
+// 97.3-16: 240 -> 194, exactly the 46 `restoreNeedsAbsentPin` vectors (the group is retired below).
+const BOTTLE_TOTAL_FLOOR = 194
+/**
+ * 97.3-16: `restoreNeedsAbsentPin` and `engineLogLabel` are deleted (no production caller; Rust owns `pin_facts` and
+ * `EngineSelection::log_label`). Their vector groups stay in the shared files for the Rust replay and are dropped here.
+ */
+const RETIRED_VECTOR_GROUPS = ['restoreNeedsAbsentPin', 'engineLogLabel']
+const withoutRetired = <T>(all: Record<string, T>): Record<string, T> =>
+  Object.fromEntries(
+    Object.entries(all).filter(([k]) => !RETIRED_VECTOR_GROUPS.includes(k))
+  )
 const SYNTHETIC_PIN_LABEL = 'Wine-Staging 11.20 + DXVK-macOS 1.10.3 (built-in)'
 const BOTTLES_REL = join(
   'Library',
@@ -214,9 +221,9 @@ const BOTTLES_REL = join(
   'Bottles'
 )
 
-const bottleVectors = JSON.parse(
-  readFileSync(BOTTLE_VECTORS, 'utf8')
-) as Record<string, Vector[]>
+const bottleVectors = withoutRetired(
+  JSON.parse(readFileSync(BOTTLE_VECTORS, 'utf8')) as Record<string, Vector[]>
+)
 
 interface SeedEntry {
   path: string
@@ -384,8 +391,6 @@ function replayBottle(group: string, input: Item): unknown {
         return profile.normalise(
           readBottleEngineMarkerSummary(profile.ctx(), bottle)
         )
-      case 'restoreNeedsAbsentPin':
-        return restoreNeedsAbsentPin(profile.ctx(), bottle)
       case 'buildFallbackGameSettings': {
         const engine = input['engine']
         return profile.normalise(
@@ -525,16 +530,18 @@ const SELECTION_VECTORS = join(
 // a red run green.
 const SELECTION_GROUP_FLOOR = 83
 
-const selectionVectors = JSON.parse(
-  readFileSync(SELECTION_VECTORS, 'utf8')
-) as Record<string, Vector[]>
+const selectionVectors = withoutRetired(
+  JSON.parse(readFileSync(SELECTION_VECTORS, 'utf8')) as Record<
+    string,
+    Vector[]
+  >
+)
 
 const SELECTION_REPLAY: Record<
   string,
   (selection: EngineSelection) => unknown
 > = {
-  isNonCrossover: (selection) => isNonCrossover(selection),
-  engineLogLabel: (selection) => engineLogLabel(selection)
+  isNonCrossover: (selection) => isNonCrossover(selection)
 }
 
 describe('twin vectors (selection_twin.json)', () => {
@@ -578,16 +585,15 @@ describe('twin vectors (selection_twin.json)', () => {
     })
   }
 
-  it('a vector whose expected answer is wrong is caught (the replay is not vacuous)', () => {
-    const vector = (selectionVectors['engineLogLabel'] ?? []).find(
-      (v) => v.id === 'crossover/cx-healthy/27.0.0.1'
+  it('an isNonCrossover vector with the wrong answer is caught (the replay is not vacuous)', () => {
+    const vector = (selectionVectors['isNonCrossover'] ?? []).find(
+      (v) =>
+        (v.input as { selection: EngineSelection }).selection.kind ===
+        'crossover'
     ) as Vector
     const selection = (vector.input as { selection: EngineSelection }).selection
-    expect(engineLogLabel(selection)).toBe(vector.expected)
-    expect(engineLogLabel(selection)).not.toBe(
-      String(vector.expected).replace('27.0.0.1', '27.0.0.2')
-    )
-    expect(isNonCrossover(selection)).toBe(false)
+    expect(isNonCrossover(selection)).toBe(vector.expected)
+    expect(isNonCrossover(selection)).not.toBe(!vector.expected)
   })
 })
 

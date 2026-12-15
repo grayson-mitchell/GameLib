@@ -13,11 +13,11 @@ findings:
     title: "The in-process head launch bypasses the D-11 path confinement the op enforces"
   - id: WR-02
     severity: warning
-    disposition: deferred
+    disposition: fixed
     title: "`read_interfaces` counts down interfaces as routable, unlike the `os.networkInterfaces` it replaces"
   - id: WR-03
     severity: warning
-    disposition: deferred
+    disposition: fixed
     title: "A fresh-offline finding permanently flips the engine's global online flag, with no re-probe"
   - id: WR-04
     severity: warning
@@ -62,8 +62,8 @@ recorded: 2026-12-13T22:00:00.000Z
 |---------|----------|-------------|--------|
 | CR-01 | critical | fixed | 97-12 (6b10cb0dc2) |
 | WR-01 | warning | fixed | 97-12 (d5d5166729) |
-| WR-02 | warning | deferred | carried to ROADMAP 97.3 by 97-12 |
-| WR-03 | warning | deferred | carried to ROADMAP 97.3 by 97-12 |
+| WR-02 | warning | fixed | 97.3-04 |
+| WR-03 | warning | fixed | 97.3-04 |
 | WR-04 | warning | open | - |
 | WR-05 | warning | open | - |
 | IN-01 | info | open | - |

@@ -1,0 +1,213 @@
+{
+  "family": "uninstall",
+  "case": "uninstall-delete-files-no-siblings--win32",
+  "platform": "win32",
+  "entry": "SideloadGame.uninstall",
+  "input": {
+    "appName": "sideload-oracle-0001",
+    "args": {
+      "shouldRemovePrefix": false,
+      "deleteFiles": true
+    },
+    "library": [
+      {
+        "runner": "sideload",
+        "app_name": "sideload-oracle-0001",
+        "title": "Oracle Sideload",
+        "install": {
+          "executable": "<HOME>/Games/Oracle Game/game.exe",
+          "platform": "Windows",
+          "is_dlc": false
+        },
+        "folder_name": "<HOME>/Games/Oracle Game",
+        "art_cover": "https://example.invalid/cover.png",
+        "art_square": "https://example.invalid/square.png",
+        "is_installed": true,
+        "canRunOffline": true
+      }
+    ],
+    "others": [],
+    "safety": {
+      "checks": [
+        {
+          "reply": "yes",
+          "reason": "ok"
+        }
+      ],
+      "remove": {
+        "outcome": "removed"
+      }
+    },
+    "replyNote": "synthetic: the verdict is gamelib-safety's (Rust); the case scripts the reply so what is pinned is the request and what the TypeScript does with it (D-05)"
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": {
+      "stderr": "",
+      "stdout": ""
+    }
+  },
+  "rust": [
+    {
+      "channel": "safety_check_removal",
+      "args": [
+        {
+          "targets": [
+            {
+              "id": "folder",
+              "path": "<HOME>/Games/Oracle Game",
+              "kind": "sideload-folder",
+              "executable": "game.exe"
+            }
+          ],
+          "knownInstalls": [],
+          "selfKey": "sideload:sideload-oracle-0001",
+          "protectedRoots": [
+            "<HOME>",
+            "<HOME>/.config/GameLib",
+            "<HOME>/Games/GameLib",
+            "<HOME>/Games/GameLib/Prefixes",
+            "<HOME>/Games/GameLib/Prefixes/default",
+            "<HOME>/Games/GameLib/Prefixes/shared",
+            "<HOME>/Desktop",
+            "<HOME>/Documents",
+            "<HOME>/Downloads",
+            "<HOME>/Applications"
+          ]
+        }
+      ]
+    },
+    {
+      "channel": "safety_check_removal",
+      "args": [
+        {
+          "targets": [
+            {
+              "id": "folder",
+              "path": "<HOME>/Games/Oracle Game",
+              "kind": "sideload-folder",
+              "executable": "game.exe"
+            }
+          ],
+          "knownInstalls": [],
+          "selfKey": "sideload:sideload-oracle-0001",
+          "protectedRoots": [
+            "<HOME>",
+            "<HOME>/.config/GameLib",
+            "<HOME>/Games/GameLib",
+            "<HOME>/Games/GameLib/Prefixes",
+            "<HOME>/Games/GameLib/Prefixes/default",
+            "<HOME>/Games/GameLib/Prefixes/shared",
+            "<HOME>/Desktop",
+            "<HOME>/Documents",
+            "<HOME>/Downloads",
+            "<HOME>/Applications"
+          ]
+        }
+      ]
+    },
+    {
+      "channel": "safety_remove_tree",
+      "args": [
+        {
+          "targets": [
+            {
+              "id": "folder",
+              "path": "<HOME>/Games/Oracle Game",
+              "kind": "sideload-folder",
+              "executable": "game.exe"
+            }
+          ],
+          "knownInstalls": [],
+          "selfKey": "sideload:sideload-oracle-0001",
+          "protectedRoots": [
+            "<HOME>",
+            "<HOME>/.config/GameLib",
+            "<HOME>/Games/GameLib",
+            "<HOME>/Games/GameLib/Prefixes",
+            "<HOME>/Games/GameLib/Prefixes/default",
+            "<HOME>/Games/GameLib/Prefixes/shared",
+            "<HOME>/Desktop",
+            "<HOME>/Documents",
+            "<HOME>/Downloads",
+            "<HOME>/Applications"
+          ]
+        }
+      ]
+    },
+    {
+      "channel": "info_recent_remove",
+      "args": [
+        {
+          "appName": "sideload-oracle-0001"
+        }
+      ]
+    },
+    {
+      "channel": "shortcuts_remove",
+      "args": [
+        {
+          "game": {
+            "title": "",
+            "isDlc": false,
+            "canAddSteamShortcut": false
+          },
+          "notify": false
+        }
+      ]
+    },
+    {
+      "channel": "shortcuts_steam_remove",
+      "args": [
+        {
+          "game": {
+            "title": "",
+            "isDlc": false,
+            "canAddSteamShortcut": false
+          },
+          "settings": {
+            "addDesktopShortcuts": false,
+            "addStartMenuShortcuts": false,
+            "addSteamShortcuts": false
+          }
+        }
+      ]
+    }
+  ],
+  "emits": [
+    {
+      "channel": "gameStatusUpdate",
+      "args": [
+        {
+          "appName": "sideload-oracle-0001",
+          "runner": "sideload",
+          "status": "uninstalling"
+        }
+      ]
+    },
+    {
+      "channel": "gameStatusUpdate",
+      "args": [
+        {
+          "appName": "sideload-oracle-0001",
+          "runner": "sideload",
+          "status": "done"
+        }
+      ]
+    }
+  ],
+  "state": {
+    "library": [],
+    "notified": [
+      {
+        "title": "Oracle Sideload",
+        "body": "Uninstalled"
+      }
+    ]
+  },
+  "log": [
+    "INFO Backend: finished uninstalling"
+  ]
+}

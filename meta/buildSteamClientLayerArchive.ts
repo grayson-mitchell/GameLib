@@ -36,9 +36,9 @@ import {
 } from '../src/common/steamclientLayerCatalogue'
 import {
   buildOverlayTarGz,
-  readOverlayTarGz
-} from '../src/backend/launchrust/knownFixTwins'
-import { steamclientLayerComponentId } from '../src/backend/storeManagers/steam/bridge/drm/drmPaths'
+  readOverlayTarGz,
+  steamclientLayerComponentId
+} from './steamBridgeArchives'
 
 const USAGE =
   'usage: pnpm build:steamclient-layer-archive [--build <CFBundleVersion>] [--source <dir>] [--out <file>]'

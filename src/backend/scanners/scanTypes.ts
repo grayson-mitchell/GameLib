@@ -39,7 +39,7 @@ type ContainedRealArgs = { path: string; rootDir: string }
 type SteamApiImportsArgs = { exePath: string; appId: string }
 type WinemacArgs = { wineBundlePath: string }
 
-export type ContainedRealResult = {
+type ContainedRealResult = {
   real: string | null
   reason: 'root-unresolvable' | 'realpath-failed' | 'escapes' | null
 }
@@ -49,7 +49,7 @@ type SteamstubSectionResult = {
   readError: string | null
 }
 
-export type SteamDrmScanResult = {
+type SteamDrmScanResult = {
   parsed: boolean
   cegMarkers: string[]
   hasBindSection: boolean
@@ -73,7 +73,7 @@ type PeDelayImportScanResult = {
   readError: string | null
 }
 
-export type ImportScanResult =
+type ImportScanResult =
   | {
       status: 'ok'
       arch: 'x86' | 'x64' | 'none'

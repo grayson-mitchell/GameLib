@@ -25,18 +25,6 @@ function rustReturning(reply: unknown) {
   return { rust, calls }
 }
 
-const depotOpts = {
-  os: 'windows' as const,
-  language: 'english',
-  branch: 'public',
-  targetSteamappsDir: '/bottle/steamapps',
-  installdir: 'Game',
-  defaultSteamPath: null,
-  sessionReason: 'user-install' as const,
-  oldGidByDepot: [['441', '7234567890123456789']] as Array<[string, string]>,
-  chosenOptInDlc: null
-}
-
 /** Each shim: how it is called, and the one `[channel, args]` it must send. */
 const CASES: ReadonlyArray<{
   name: keyof typeof shims
@@ -148,20 +136,6 @@ const CASES: ReadonlyArray<{
     call: (rust) => shims.steaminstallLibraryTargets(rust),
     channel: 'steaminstall_library_targets',
     args: []
-  },
-
-  {
-    name: 'steaminstallSelectFiles',
-    call: (rust) =>
-      shims.steaminstallSelectFiles(rust, {
-        appId: '440',
-        opts: depotOpts,
-        selectPaths: ['bin/steam_api64.dll']
-      }),
-    channel: 'steaminstall_select_files',
-    args: [
-      { appId: '440', opts: depotOpts, selectPaths: ['bin/steam_api64.dll'] }
-    ]
   }
 ]
 
@@ -177,7 +151,8 @@ describe('steaminstall shims', () => {
     // the shared-redist download left with the TS runner (the Rust runner is `steambridge_redist_install`). 95.3-18: 16 -> 11,
     // the bridge depot download, verify, update estimate, update context and installed-depot read lost their callers (95.3-16, 95.3-17).
     // 96.4-03: 11 -> 10, `steaminstallInstall` (no caller since 96.3-17) is deleted.
-    expect(CASES).toHaveLength(10)
+    // 97.3-14: 10 -> 9, `steaminstallSelectFiles` (its one caller, the original-file restore, is deleted) is deleted.
+    expect(CASES).toHaveLength(9)
   })
 
   for (const c of CASES) {

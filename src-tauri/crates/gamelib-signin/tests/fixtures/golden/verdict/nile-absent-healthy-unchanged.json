@@ -1,0 +1,13 @@
+{
+  "family": "verdict",
+  "store": "nile",
+  "flagKey": "expired",
+  "prior": "absent",
+  "outcome": "healthy",
+  "epochAtStart": 0,
+  "epochMoved": false,
+  "result": "unchanged",
+  "flagWrites": {},
+  "flagAfter": null,
+  "frames": []
+}

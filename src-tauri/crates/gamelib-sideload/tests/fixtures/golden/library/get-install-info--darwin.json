@@ -1,0 +1,24 @@
+{
+  "family": "library",
+  "case": "get-install-info--darwin",
+  "platform": "darwin",
+  "entry": "SideloadLibraryManager.getInstallInfo",
+  "input": {
+    "replyNote": "synthetic: Rust answers the shortcut add with its result record (D-05); 92.2-14 owns the real shortcuts call"
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": null
+  },
+  "rust": [],
+  "emits": [],
+  "state": {
+    "library": [],
+    "notified": []
+  },
+  "log": [
+    "WARNING -: getInstallInfo not implemented on Sideload Library Manager"
+  ]
+}

@@ -99,9 +99,6 @@ fn op_args(home: &FakeHome, step: &Step) -> Value {
         Some(call) => {
             let recorded = home.expand(&call["args"][0]);
             args["bottleSettings"] = recorded["bottleSettings"].clone();
-            if let Some(dir) = recorded.get("wineserverBinDir") {
-                args["wineserverBinDir"] = dir.clone();
-            }
         }
         None => args["redistSkipped"] = json!(REDIST_SKIPPED),
     }

@@ -50,49 +50,7 @@ const storeMirrorEvent = z.discriminatedUnion('op', [
   storeMirrorChanged
 ])
 
-// Phase 87 (87-42, D-24): Rust's engine registry changed on its own (a launch deadline, a game exit); the sidecar's
-// selection view applies it. `selection` is the registry's value for `key`, `null` when the key was cleared. The
-// engine fields mirror `EngineSelection` in `common/types/engine.ts` and the crate's serialisation.
-const engineDxvk = z
-  .strictObject({ dir: z.string().max(4096), version: z.string().max(256) })
-  .nullable()
-const engineBinaries = {
-  wineBin: z.string().max(4096),
-  wineserverBin: z.string().max(4096),
-  label: z.string().max(256),
-  version: z.string().max(256),
-  dxvk: engineDxvk
-}
-const engineSelectionWire = z.discriminatedUnion('kind', [
-  z.strictObject({
-    kind: z.literal('crossover'),
-    reason: z.enum(['cx-healthy', 'cx-inconclusive', 'override']),
-    crossoverBuild: z.string().max(256).nullable(),
-    binDir: z.string().max(4096)
-  }),
-  z.strictObject({
-    kind: z.literal('pinned'),
-    pinId: z.string().max(256),
-    reason: z.enum([
-      'cx-missing',
-      'cx-expired',
-      'cx-broken',
-      'cx-inconclusive',
-      'override'
-    ]),
-    ...engineBinaries
-  }),
-  z.strictObject({
-    kind: z.literal('wine-manager'),
-    managerVersion: z.string().max(256),
-    reason: z.enum(['override', 'cx-inconclusive']),
-    ...engineBinaries
-  })
-])
-const engineSelectionChanged = z.strictObject({
-  key: nonEmptyString(256),
-  selection: engineSelectionWire.nullable()
-})
+// 97.3-16: the `engineSelectionChanged` frame (87-42, D-24) is retired with the sidecar's engine selection view; the shell no longer sends it.
 
 // Phase 89 (89-15, D-01, D-02): what Rust's Steam library owner tells the sidecar's read-only mirror. Keep in lockstep with
 // `gamelib-steamlib` `mirror.rs` (`MirrorFrame::to_value`, `Snapshot::to_value`) and `updates.rs` (`UpdateState`). A
@@ -296,47 +254,6 @@ export const steamLibrarySnapshotReply = z.strictObject({
   bridgeFailed: z.array(steamLibraryAppId).max(steamLibraryMax),
   updates: z.array(steamUpdateState).max(steamLibraryMax)
 })
-
-// Phase 96.2 (96.2-14, D-06): one session event of a Steam bridge launch whose arms (without-Steam, DRM, overlay) the TypeScript
-// residue still serves until Phase 97. Rust's session sends it one-way (95 D-03: Rust never calls TS); no deadline or stop
-// rides it. `generation` is the session's id (it grows per launch of the app) and `atMs` is milliseconds on the session's own
-// clock, not wall time. The members each event may carry are the 96.2-09 payload, and a member beside them is refused.
-const steamBridgeSessionCommon = {
-  appId: steamLibraryAppId,
-  generation: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
-  atMs: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
-}
-const steamBridgeSessionEvent = z.discriminatedUnion('event', [
-  z.strictObject({
-    ...steamBridgeSessionCommon,
-    event: z.literal('spawned'),
-    monitored: z.boolean()
-  }),
-  z.strictObject({
-    ...steamBridgeSessionCommon,
-    event: z.literal('first-match')
-  }),
-  z.strictObject({
-    ...steamBridgeSessionCommon,
-    event: z.literal('launcher-settled'),
-    wrapperCode: z.number().int().min(-2147483648).max(2147483647).optional()
-  }),
-  z.strictObject({
-    ...steamBridgeSessionCommon,
-    event: z.literal('stopped'),
-    reason: z.enum([
-      'game-gone',
-      'launcher-exited-before-match',
-      'ps-unavailable'
-    ]),
-    endedOnItsOwn: z.boolean()
-  }),
-  z.strictObject({
-    ...steamBridgeSessionCommon,
-    event: z.literal('launch-failed'),
-    failure: z.enum(['wine-launch-failed', 'wine-spawn-failed'])
-  })
-])
 
 // Phase 88.2 (88.2-15, D-02): output of a runner call that watches its stream, and the spawn of its child. The shell sends
 // them on the sidecar's stdin before the call's reply, so they reach the stream that asked in order; `seq` numbers a
@@ -627,8 +544,6 @@ export const sidecarInternalSendArgs = {
   shellWindowFocused: noArgs,
   // Shell-originated: the answer to one sidecar store frame (Phase 85).
   storeMirrorEvent: z.tuple([storeMirrorEvent]),
-  // Shell-originated: Rust's engine registry changed by itself (87-42). Never renderer-reachable.
-  engineSelectionChanged: z.tuple([engineSelectionChanged]),
   // Shell-originated: one rev of Rust's Steam library owner, for the sidecar's read-only mirror (89-15). Never renderer-reachable.
   steamLibraryChanged: z.tuple([steamLibraryChanged]),
   // Shell-originated, ack-less (89-15, D-27): the Mach-O arch verdict. Never renderer-reachable.
@@ -642,9 +557,6 @@ export const sidecarInternalSendArgs = {
   // Shell-originated, ack-less, ordered (90.1-20, Pitfall 1): a Rust Steam install's progress, re-emitted on the sidecar
   // bus for the stall watchdog. Never renderer-reachable.
   steamInstallProgress: z.tuple([steamInstallProgress]),
-  // Shell-originated, one-way (96.2-14, D-06): a bridge launch's session event, for the arms the residue serves until
-  // Phase 97. Never renderer-reachable.
-  steamBridgeSessionEvent: z.tuple([steamBridgeSessionEvent]),
   // Shell-originated: a runner call's output chunk and its child's spawn (88.2-15). Never renderer-reachable.
   runnerOutput: z.tuple([runnerOutputFrame]),
   runnerSpawned: z.tuple([runnerSpawnedFrame]),
@@ -679,14 +591,12 @@ export const sidecarInternalCallers = {
   shellWindowFocused: 'shell',
   storeMirrorEvent: 'shell',
   launchManagerCall: 'shell',
-  engineSelectionChanged: 'shell',
   steamLibraryChanged: 'shell',
   steamMacArchVerdict: 'shell',
   legendaryMacArchVerdict: 'shell',
   steamSignInChanged: 'shell',
   humbleSignInChanged: 'shell',
   steamInstallProgress: 'shell',
-  steamBridgeSessionEvent: 'shell',
   runnerOutput: 'shell',
   runnerSpawned: 'shell',
   legendaryProgress: 'shell',
@@ -699,8 +609,6 @@ export const sidecarInternalCallers = {
   gogMacArchVerdict: 'shell'
 } as const
 
-/** One `steamBridgeSessionEvent` frame, as validated off the wire. */
-export type SteamBridgeSessionEvent = z.infer<typeof steamBridgeSessionEvent>
 /** One `runnerOutput` frame, as validated off the wire. */
 export type RunnerOutputFrame = z.infer<typeof runnerOutputFrame>
 /** One `runnerSpawned` frame, as validated off the wire. */

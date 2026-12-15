@@ -1,0 +1,55 @@
+{
+  "family": "epochs",
+  "steps": [
+    {
+      "op": "capture",
+      "store": "gog",
+      "as": "before",
+      "answer": 0
+    },
+    {
+      "op": "observeExternal",
+      "store": "gog",
+      "epoch": 9,
+      "answer": true
+    },
+    {
+      "op": "observeExternal",
+      "store": "nile",
+      "epoch": 1,
+      "answer": true
+    },
+    {
+      "op": "observeExternal",
+      "store": "nile",
+      "epoch": 0,
+      "answer": false
+    },
+    {
+      "op": "observeExternal",
+      "store": "gog",
+      "epoch": 8,
+      "answer": false
+    },
+    {
+      "op": "isCurrent",
+      "store": "gog",
+      "of": "before",
+      "epoch": 0,
+      "answer": true
+    },
+    {
+      "op": "capture",
+      "store": "gog",
+      "as": "after",
+      "answer": 0
+    }
+  ],
+  "finalCaptures": {
+    "legendary": 0,
+    "gog": 0,
+    "nile": 0,
+    "humble": 0,
+    "steam": 0
+  }
+}

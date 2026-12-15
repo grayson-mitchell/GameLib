@@ -8,9 +8,7 @@
  *    re-established in each test
  *  - graceful-fs mocked (existsSync) — no real filesystem access
  */
-import { engineSelectionView } from 'backend/enginewine/selectionView'
 import { createFakeBottleRust } from 'backend/testUtils/fakeBottleRust'
-import { setSteamEngineSelection } from '../engine/engineSync'
 import {
   RUST_ENGINE_BOTTLE_REMOVE_BRIDGE,
   RUST_SAFETY_CHECK_REMOVAL,
@@ -31,7 +29,10 @@ import { readFileSync as readRealFile } from 'node:fs'
 import { join as joinPath } from 'node:path'
 import { createContainedHomeAppPaths } from 'backend/testUtils/testAppPaths'
 import { downloadFile } from 'backend/utils'
-import { getBottleDir } from 'backend/enginewine/twin'
+import {
+  buildFallbackGameSettings,
+  getBottleDir
+} from 'backend/enginewine/twin'
 import {
   createTestManagers,
   createTestStores
@@ -45,10 +46,7 @@ import {
   type BottleRemovalDeps
 } from '../bridgeBottleLifecycle'
 import { getBridgeBottleSettings } from '../bridgeBottle'
-import type { DrmBridgeRunner } from '../bridgeBottle'
 import { createTestSteamLaunchRuntime } from 'backend/testUtils/testSteamLaunchRuntime'
-const setEngineSelection = setSteamEngineSelection
-const clearEngineSelection = (key: string) => engineSelectionView.clear(key)
 import type { NonCrossoverSelection } from 'common/types/engine'
 import type { WineInstallation, GameSettings } from 'common/types'
 import type { ManagerDeps, Stores } from 'backend/services/types'
@@ -119,8 +117,6 @@ beforeEach(() => {
 })
 // One per-boot Steam launch runtime for this suite (66.4-06).
 const steamLaunchRuntime = createTestSteamLaunchRuntime()
-const { setDrmBridgeRunner, clearDrmBridgeRunner } =
-  steamLaunchRuntime.drmRunners
 const { userHome } = createContainedHomeAppPaths()
 const paths = { userHome }
 
@@ -483,8 +479,8 @@ describe('bottle.ts', () => {
         const fnStart = source.indexOf(
           'export async function removePerGameBridgeBottle'
         )
-        // The next doc comment after it (the Stop-button counterpart left in 96.2-18).
-        const fnEnd = source.indexOf('Quick 261027-nd3')
+        // The next doc comment after it (the discard of a bottle this install created; the stop adapters left in 97.3-14).
+        const fnEnd = source.indexOf('Discards a bottle the caller created')
         expect(fnStart).toBeGreaterThan(-1)
         expect(fnEnd).toBeGreaterThan(fnStart)
         const fnSource = source.slice(fnStart, fnEnd)
@@ -547,12 +543,6 @@ describe('Phase 59 engine registry', () => {
           ]
         }) as unknown as GameSettings
     })
-    clearEngineSelection('620')
-    clearDrmBridgeRunner('620')
-  })
-  afterEach(() => {
-    clearEngineSelection('620')
-    clearDrmBridgeRunner('620')
   })
 
   test('unregistered: stock CrossOver settings', () => {
@@ -562,8 +552,12 @@ describe('Phase 59 engine registry', () => {
   })
 
   test('pinned selection yields wine settings with USER=crossover', () => {
-    expect(setEngineSelection('620', pinned)).toBe(true)
-    const s = getBridgeBottleSettings(bridgeDeps, '620')
+    const s = buildFallbackGameSettings(
+      bridgeDeps.paths,
+      bottle,
+      pinned,
+      bridgeDeps.config.getSettings()
+    )
     expect(s.wineVersion).toEqual({
       type: 'wine',
       bin: pinned.wineBin,
@@ -596,58 +590,13 @@ describe('Phase 59 engine registry', () => {
       managerVersion: 'Wine-9',
       reason: 'override'
     } as NonCrossoverSelection
-    expect(setEngineSelection('620', wm)).toBe(true)
-    expect(getBridgeBottleSettings(bridgeDeps, '620').wineVersion.bin).toBe(
-      pinned.wineBin
-    )
-  })
-
-  test('crossover selection stays on the stock path', () => {
-    setEngineSelection('620', {
-      kind: 'crossover',
-      reason: 'override',
-      crossoverBuild: '24',
-      binDir: CX_BIN_DIR
-    })
-    expect(getBridgeBottleSettings(bridgeDeps, '620').wineVersion.bin).not.toBe(
-      pinned.wineBin
-    )
-  })
-
-  test('DRM runner wins over an engine registration', () => {
-    setEngineSelection('620', pinned)
-    const drmRunner = {
-      cxRoot: '/drm/cx',
-      wineBin: '/drm/cx/bin/wine',
-      wineserverBin: '/drm/cx/bin/wineserver',
-      wineloaderBin: '/drm/cx/bin/wineloader',
-      crossoverBuild: '24'
-    } as unknown as DrmBridgeRunner
-    mockedExistsSync.mockReturnValue(true)
-    if (setDrmBridgeRunner('620', drmRunner)) {
-      expect(
-        getBridgeBottleSettings(bridgeDeps, '620').wineVersion.bin
-      ).not.toBe(pinned.wineBin)
-    }
-  })
-
-  test('registration is rejected for bad appId or missing binaries', () => {
-    expect(setEngineSelection('abc', pinned)).toBe(false)
-    mockedExistsSync.mockReturnValue(false)
-    expect(setEngineSelection('620', pinned)).toBe(false)
-    mockedExistsSync.mockImplementation((p: string) =>
-      String(p).startsWith('/pins/')
-    )
-    expect(getBridgeBottleSettings(bridgeDeps, '620').wineVersion.bin).not.toBe(
-      pinned.wineBin
-    )
-  })
-
-  test('clearEngineSelection restores stock settings', () => {
-    setEngineSelection('620', pinned)
-    clearEngineSelection('620')
-    expect(getBridgeBottleSettings(bridgeDeps, '620').wineVersion.bin).not.toBe(
-      pinned.wineBin
-    )
+    expect(
+      buildFallbackGameSettings(
+        bridgeDeps.paths,
+        bottle,
+        wm,
+        bridgeDeps.config.getSettings()
+      ).wineVersion.bin
+    ).toBe(pinned.wineBin)
   })
 })

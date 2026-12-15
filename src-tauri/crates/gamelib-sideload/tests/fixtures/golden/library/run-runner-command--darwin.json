@@ -1,0 +1,27 @@
+{
+  "family": "library",
+  "case": "run-runner-command--darwin",
+  "platform": "darwin",
+  "entry": "SideloadLibraryManager.runRunnerCommand",
+  "input": {
+    "replyNote": "synthetic: Rust answers the shortcut add with its result record (D-05); 92.2-14 owns the real shortcuts call"
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": {
+      "stdout": "",
+      "stderr": ""
+    }
+  },
+  "rust": [],
+  "emits": [],
+  "state": {
+    "library": [],
+    "notified": []
+  },
+  "log": [
+    "WARNING -: runRunnerCommand not implemented on Sideload Library Manager"
+  ]
+}

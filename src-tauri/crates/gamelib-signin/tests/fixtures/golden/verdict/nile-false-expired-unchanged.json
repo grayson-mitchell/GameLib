@@ -1,0 +1,23 @@
+{
+  "family": "verdict",
+  "store": "nile",
+  "flagKey": "expired",
+  "prior": "false",
+  "outcome": "expired",
+  "epochAtStart": 0,
+  "epochMoved": false,
+  "result": "latched",
+  "flagWrites": {
+    "nile": {
+      "sets": [
+        [
+          "expired",
+          true
+        ]
+      ],
+      "deletes": []
+    }
+  },
+  "flagAfter": true,
+  "frames": []
+}

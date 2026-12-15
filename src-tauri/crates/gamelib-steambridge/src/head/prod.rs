@@ -24,11 +24,12 @@ use std::net::ToSocketAddrs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gamelib_core::process::BoxFuture;
 use gamelib_engine::bottles::registry::EngineSelection;
-use gamelib_engine::ctx::EngineCtx;
+use gamelib_engine::config::SettingsFacts;
+use gamelib_engine::ctx::{EngineCtx, OnlineStatus};
 use gamelib_engine::engines::NonCrossoverEngine;
 use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_steaminstall::bridge_facts::{bottle_dir, is_bridge_bottle_ready};
@@ -47,7 +48,7 @@ use super::ports::{
     AckResult, ConnectivityPort, EnginePorts, EnsureOutcome, HeadOps, KnownFixPorts, LaunchDrm,
     NoticeHost, NoticePorts, PinFacts, SettingsSource, WineRun,
 };
-use super::settings::RunnerRegistry;
+use super::settings::{runner_bin_dir, RunnerRegistry};
 use crate::bottle::BottleFacts;
 use crate::drm_stamp::{detect_exe_steam_drm, detect_launch_drm_wrapper, DrmSignal, Wrapper};
 use crate::install::ports::FixReporter;
@@ -242,10 +243,10 @@ type EngineProvider = Box<dyn Fn() -> Option<Arc<EngineCtx>> + Send + Sync>;
 
 /// [`ConnectivityPort`] over the engine context's online flag, the OS's interface list and the system resolver.
 ///
-/// **The monitor's word.** `engine_set_online` feeds one boolean, the online monitor's `isOnline()`: `false` is both
-/// "offline" and "not yet probed" (`check-online` behaves as not online, `EngineCtx::online` starts `false`). So the flag
-/// can say `Online`, never a definite `Offline`: `false` reads as [`MonitorStatus::Unknown`] and the OS check decides,
-/// which is CR-01 (an online Play is never refused on a flag that was only never set).
+/// **The monitor's word.** `engine_set_online` feeds `online`, `offline` or `unknown` (the monitor's `check-online`, not
+/// yet probed). `Unknown` stays [`MonitorStatus::Unknown`] and the OS check decides, which is CR-01 (an online Play is
+/// never refused on a status that was only never set); a definite `offline` is [`MonitorStatus::Offline`], and the check
+/// refuses at once without reading the interfaces or probing (G25).
 ///
 /// **The lookups.** One short-lived OS thread per host (`getaddrinfo` blocks and has no cancel): it answers through a
 /// channel the check reads under its 1500 ms cap and its shutdown token. An abandoned lookup's thread holds no
@@ -262,6 +263,14 @@ impl ProdConnectivity {
             engine: Box::new(engine),
         }
     }
+}
+
+/// Whether an interface's flags make it routable: both `IFF_UP` and `IFF_RUNNING` set (97 WR-02; Node's
+/// `os.networkInterfaces` lists a down interface that kept its address, which this reader must not count).
+#[cfg(unix)]
+fn iface_usable(flags: u32) -> bool {
+    let need = (libc::IFF_UP | libc::IFF_RUNNING) as u32;
+    flags & need == need
 }
 
 /// The machine's interfaces through `getifaddrs`, the call `os.networkInterfaces` makes. `internal` is the loopback flag.
@@ -296,6 +305,10 @@ fn read_interfaces() -> Result<Vec<IfaceInfo>, String> {
         if node.ifa_addr.is_null() {
             continue;
         }
+        // A down interface that keeps its address is never routable (97 WR-02).
+        if !iface_usable(node.ifa_flags) {
+            continue;
+        }
         let internal = node.ifa_flags & (libc::IFF_LOOPBACK as u32) != 0;
         // SAFETY: `ifa_addr` is non-null and points at a socket address, whose first member is the family.
         let family = i32::from(unsafe { (*node.ifa_addr).sa_family });
@@ -320,7 +333,7 @@ fn read_interfaces() -> Result<Vec<IfaceInfo>, String> {
     Ok(out)
 }
 
-/// Off unix the interfaces are not read: one undescribed, non-internal interface counts as routable, so DNS decides and
+/// Off unix the interfaces are not read (so there are no flags to check, and `iface_usable` does not exist): one undescribed, non-internal interface counts as routable, so DNS decides and
 /// the check fails open.
 #[cfg(not(unix))]
 fn read_interfaces() -> Result<Vec<IfaceInfo>, String> {
@@ -334,8 +347,12 @@ fn read_interfaces() -> Result<Vec<IfaceInfo>, String> {
 impl ConnectivityPort for ProdConnectivity {
     fn status(&self) -> MonitorStatus {
         match (self.engine)() {
-            Some(engine) if engine.is_online() => MonitorStatus::Online,
-            _ => MonitorStatus::Unknown,
+            Some(engine) => match engine.connectivity() {
+                OnlineStatus::Online => MonitorStatus::Online,
+                OnlineStatus::Offline => MonitorStatus::Offline,
+                OnlineStatus::Unknown => MonitorStatus::Unknown,
+            },
+            None => MonitorStatus::Unknown,
         }
     }
 
@@ -368,10 +385,9 @@ impl ConnectivityPort for ProdConnectivity {
     }
 
     fn on_fresh_offline(&self, reason: &str, source: &str) -> Result<(), String> {
-        // `recheckConnectivity` told the TypeScript monitor to re-probe; here the monitor's word is the engine's flag,
-        // so a fresh offline finding takes it down until the monitor next reports online.
-        let engine = (self.engine)().ok_or(NOT_READY)?;
-        engine.set_online(false);
+        // Log only (97 WR-03). The monitor owns the engine's status and Rust never calls TS, so one false probe must
+        // not make winetricks, save sync and Epic prepare act offline; the head still refuses the launch it guards.
+        (self.engine)().ok_or(NOT_READY)?;
         log::info!("Connectivity: fresh offline finding ({source}) for {reason}");
         Ok(())
     }
@@ -761,19 +777,28 @@ impl EnginePorts for ProdEnginePorts {
     }
 }
 
-/// [`SettingsSource`] over the engine context: the global config the Rust launch path already reads
-/// (`gamelib_engine::config::global_settings`, `config.json`'s `defaultSettings` over the default wine), the engine's
+/// [`SettingsSource`] over the engine context: the merged global config `GlobalConfig.getSettings()` answered
+/// (`gamelib_engine::config::global_settings_merged`: factory defaults, `defaultSettings`, the legacy prefix backfill), the engine's
 /// CrossOver locator and selection registry, and `buildFallbackGameSettings` (`tool_settings`).
 pub struct ProdSettingsSource {
     engine: EngineProvider,
+    facts: SettingsFactsProvider,
 }
+
+/// The process facts the merged global settings read (`getFactoryDefaults()`): the shell fills them.
+type SettingsFactsProvider = Box<dyn Fn() -> SettingsFacts + Send + Sync>;
+
+/// The protected bottle names, read per launch (see [`protected_bottle_names`]).
+pub type ProtectedNamesProvider = Arc<dyn Fn() -> Vec<String> + Send + Sync>;
 
 impl ProdSettingsSource {
     pub fn new(
         engine: impl Fn() -> Option<Arc<EngineCtx>> + Send + Sync + 'static,
+        facts: impl Fn() -> SettingsFacts + Send + Sync + 'static,
     ) -> ProdSettingsSource {
         ProdSettingsSource {
             engine: Box::new(engine),
+            facts: Box::new(facts),
         }
     }
 }
@@ -781,7 +806,10 @@ impl ProdSettingsSource {
 impl SettingsSource for ProdSettingsSource {
     fn global_settings(&self) -> Value {
         match (self.engine)() {
-            Some(ctx) => Value::Object(gamelib_engine::config::global_settings(&ctx)),
+            Some(ctx) => Value::Object(gamelib_engine::config::global_settings_merged(
+                &ctx,
+                &(self.facts)(),
+            )),
             None => json!({}),
         }
     }
@@ -830,30 +858,39 @@ impl SettingsSource for ProdSettingsSource {
 /// non-CrossOver engine's wineserver) and the head's runner registry (the registered runner's wineserver directory, whatever
 /// its kind: the TypeScript read `getDrmBridgeRunner`, which holds the DRM and the overlay clone alike, 97.2-05). The protected
 /// names are a fact only the shell holds (the stored Phase 17 bottle name and the shared CrossOver bottle) and the 96.1 guard
-/// refuses `GameLibSteam` itself, so they are empty here; 97.3 wires them. The wine binaries that hint where CrossOver lives
+/// refuses `GameLibSteam` itself; the caller hands them in (see [`protected_bottle_names`]). The wine binaries that hint where CrossOver lives
 /// are the persisted ones the engine reads too.
 pub fn bottle_facts_of(
     engine: Option<&EngineCtx>,
     runners: &RunnerRegistry,
     app_id: &str,
+    protected_names: Vec<String>,
 ) -> BottleFacts {
     let registered_wineserver_bin = engine
         .and_then(|ctx| ctx.registry.get_engine_selection(app_id))
         .and_then(|selection| selection.engine().map(|e| e.wineserver_bin.clone()));
-    let drm_runner_bin_dir = runners
-        .get(app_id)
-        .and_then(|entry| entry.settings.wine_version.wineserver)
-        .and_then(|wineserver| {
-            Path::new(&wineserver)
-                .parent()
-                .map(|dir| dir.to_string_lossy().into_owned())
-        });
+    let drm_runner_bin_dir = runners.get(app_id).and_then(|entry| runner_bin_dir(&entry));
     BottleFacts {
-        protected_names: Vec::new(),
+        protected_names,
         drm_runner_bin_dir,
         registered_wineserver_bin,
         hint_wine_bins: wine_bin_hints(),
     }
+}
+
+/// The two protected bottle names as the TypeScript held them (`protectedBottleNames`): the stored Phase 17 `bottleName`,
+/// then the merged `wineCrossoverBottle`, each trimmed, empty ones dropped, in that order.
+pub fn protected_bottle_names(
+    stored_bottle_name: Option<&str>,
+    crossover_bottle: Option<&str>,
+) -> Vec<String> {
+    [stored_bottle_name, crossover_bottle]
+        .into_iter()
+        .flatten()
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(str::to_string)
+        .collect()
 }
 
 /// [`HeadOps`] over the bridge context, the session context and the engine context: the exe resolve and the placement
@@ -872,6 +909,7 @@ pub struct ProdHeadOps {
     engine: EngineProvider,
     runners: Arc<RunnerRegistry>,
     fixes: Arc<dyn FixReporter>,
+    protected_names: ProtectedNamesProvider,
 }
 
 /// The registrant the head's blocking reads hold while they run.
@@ -884,6 +922,7 @@ impl ProdHeadOps {
         engine: impl Fn() -> Option<Arc<EngineCtx>> + Send + Sync + 'static,
         runners: Arc<RunnerRegistry>,
         fixes: Arc<dyn FixReporter>,
+        protected_names: ProtectedNamesProvider,
     ) -> ProdHeadOps {
         ProdHeadOps {
             bridge,
@@ -891,6 +930,7 @@ impl ProdHeadOps {
             engine: Box::new(engine),
             runners,
             fixes,
+            protected_names,
         }
     }
 
@@ -975,7 +1015,12 @@ impl HeadOps for ProdHeadOps {
 
     fn bottle_facts(&self, app_id: &str) -> Result<BottleFacts, String> {
         let engine = (self.engine)();
-        Ok(bottle_facts_of(engine.as_deref(), &self.runners, app_id))
+        Ok(bottle_facts_of(
+            engine.as_deref(),
+            &self.runners,
+            app_id,
+            (self.protected_names)(),
+        ))
     }
 
     fn user_game_env(&self, app_id: &str) -> Result<Vec<EnvEntry>, String> {
@@ -999,9 +1044,12 @@ impl HeadOps for ProdHeadOps {
         Box::pin(async move {
             // A built input the op's own decode or path check refuses is a launch that did not start (the op answered
             // the same, D-11): the same confinement over the session context's home and app folder (WR-01).
-            let Ok(input) =
-                build_confined_launch_input(&parts, &session.user_home, &session.app_folder)
-            else {
+            let Some(input) = launch_input_with_plan(
+                &parts,
+                &session.user_home,
+                &session.app_folder,
+                unix_ms_now(),
+            ) else {
                 return LaunchAnswer {
                     started: false,
                     generation: None,
@@ -1011,6 +1059,27 @@ impl HeadOps for ProdHeadOps {
             launch(&session, input).await
         })
     }
+}
+
+/// The launch op's input for `parts`, confined to the session's home and app folder, carrying the reaction plan built from
+/// `parts` with `started_ms`, the wall time taken just before the session launch (97.2-RESEARCH A6, carry-forward (c)).
+/// `None` when the op's own decode or path check would refuse the input.
+fn launch_input_with_plan(
+    parts: &LaunchParts,
+    user_home: &Path,
+    app_folder: &Path,
+    started_ms: i64,
+) -> Option<crate::session::launch::LaunchInput> {
+    let mut input = build_confined_launch_input(parts, user_home, app_folder).ok()?;
+    input.plan = parts.reaction_plan(started_ms);
+    Some(input)
+}
+
+/// Wall time in Unix milliseconds (the attach watch's console-log match reads it; it is not the session clock).
+fn unix_ms_now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| i64::try_from(elapsed.as_millis()).unwrap_or(0))
 }
 
 /// What the placement answers when its pool task did not finish.
@@ -1039,21 +1108,35 @@ pub struct HostEffects {
     pub library_title: TitleFn,
     /// `steampoll_next_notice_seq`.
     pub next_notice_seq: SeqFn,
+    /// Starts the 15 s expiry for one tracked ack (`ack_id` is the `head:` id): a task on the shell's runtime that holds a
+    /// shutdown registrant and calls [`HeadNoticeHost::expire`] when nothing confirmed it. Called once per tracked ack,
+    /// after the ack is in the table.
+    pub start_ack_timer: Arc<dyn Fn(String) + Send + Sync>,
 }
+
+/// The prefix of an ack id the head issues, so the TypeScript `dialogDisplayed` handler forwards it to Rust and keeps its own
+/// ids (and the engine's `engine:` ids) where they were.
+pub const HEAD_ACK_PREFIX: &str = "head:";
 
 /// The settle of one tracked display ack.
 type AckSettle = Box<dyn FnOnce(AckResult) + Send>;
+
+/// One tracked ack: when it was issued, and its settle.
+struct TrackedAck {
+    issued_at: Instant,
+    settle: AckSettle,
+}
 
 /// [`NoticeHost`] over [`HostEffects`], with the head's own display-ack table and DRM notice latch (`displayAcks.ts`,
 /// `drmNotice.claim`).
 ///
 /// The table holds an ack's settle until the renderer confirms it ([`HeadNoticeHost::confirm`]) or the caller's timer runs out
 /// ([`HeadNoticeHost::expire`]). The 15 s timer is not here: a timer is a task, and a task belongs to the shell's runtime with a
-/// shutdown registrant; the 97.3 cutover owns it and calls `expire`. Until then an unconfirmed ack stays pending, which logs
-/// nothing (the notice's own `display=pending` line says so).
+/// shutdown registrant; the shell supplies it as [`HostEffects::start_ack_timer`], which [`NoticeHost::track_ack`] calls once
+/// per tracked ack, and it calls `expire`.
 pub struct HeadNoticeHost {
     effects: HostEffects,
-    acks: Mutex<BTreeMap<String, AckSettle>>,
+    acks: Mutex<BTreeMap<String, TrackedAck>>,
     latch: Mutex<BTreeSet<String>>,
     issued: AtomicU64,
 }
@@ -1068,7 +1151,7 @@ impl HeadNoticeHost {
         }
     }
 
-    fn take_ack(&self, ack_id: &str) -> Option<AckSettle> {
+    fn take_ack(&self, ack_id: &str) -> Option<TrackedAck> {
         self.acks
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -1078,14 +1161,26 @@ impl HeadNoticeHost {
     /// The renderer echoed `ack_id` back after `elapsed_ms`: the dialog was shown. `false` for an id nobody tracks.
     pub fn confirm(&self, ack_id: &str, elapsed_ms: u64) -> bool {
         self.take_ack(ack_id)
-            .map(|settle| settle(AckResult::Confirmed { elapsed_ms }))
+            .map(|ack| (ack.settle)(AckResult::Confirmed { elapsed_ms }))
+            .is_some()
+    }
+
+    /// The renderer echoed `ack_id` back: the dialog was shown. The elapsed time is the head's own, from the instant it issued
+    /// the ack. `false` for an id nobody tracks or one already settled.
+    pub fn confirm_now(&self, ack_id: &str) -> bool {
+        self.take_ack(ack_id)
+            .map(|ack| {
+                let elapsed_ms =
+                    u64::try_from(ack.issued_at.elapsed().as_millis()).unwrap_or(u64::MAX);
+                (ack.settle)(AckResult::Confirmed { elapsed_ms });
+            })
             .is_some()
     }
 
     /// Nothing came back within `timeout_ms`. `false` for an id nobody tracks.
     pub fn expire(&self, ack_id: &str, timeout_ms: u64) -> bool {
         self.take_ack(ack_id)
-            .map(|settle| settle(AckResult::Unconfirmed { timeout_ms }))
+            .map(|ack| (ack.settle)(AckResult::Unconfirmed { timeout_ms }))
             .is_some()
     }
 
@@ -1109,14 +1204,22 @@ impl NoticeHost for HeadNoticeHost {
     }
 
     fn new_ack_id(&self) -> String {
-        format!("ack-{}", self.issued.fetch_add(1, Ordering::SeqCst) + 1)
+        format!(
+            "{HEAD_ACK_PREFIX}ack-{}",
+            self.issued.fetch_add(1, Ordering::SeqCst) + 1
+        )
     }
 
     fn track_ack(&self, ack_id: &str, on_settle: Box<dyn FnOnce(AckResult) + Send>) {
-        self.acks
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(ack_id.to_string(), on_settle);
+        self.acks.lock().unwrap_or_else(|e| e.into_inner()).insert(
+            ack_id.to_string(),
+            TrackedAck {
+                issued_at: Instant::now(),
+                settle: on_settle,
+            },
+        );
+        // After the insert and with the lock released: the timer's expire takes the same lock.
+        (self.effects.start_ack_timer)(ack_id.to_string());
     }
 
     fn claim_drm_notice(&self, key: &str) -> bool {
@@ -1173,6 +1276,7 @@ mod head_tests {
             || None,
             Arc::new(RunnerRegistry::new()),
             Arc::new(NoFixes),
+            Arc::new(Vec::new),
         )
     }
 
@@ -1226,6 +1330,68 @@ mod head_tests {
             .await;
         assert!(!stock.started, "the inert wine port refuses the spawn");
         assert!(stock.generation.is_some(), "the launch began a session");
+    }
+
+    fn plain_parts() -> LaunchParts {
+        let settings: gamelib_wine::wine_cmd::env::GameSettingsView =
+            serde_json::from_value(serde_json::json!({
+                "wineVersion": { "bin": "/cx/wine", "name": "CX", "type": "crossover", "wineserver": "/cx/wineserver" },
+                "wineCrossoverBottle": "GameLibSteamBridge-206060",
+                "winePrefix": "/home/Games/GameLib/Prefixes/shared",
+                "enviromentOptions": [],
+            }))
+            .expect("settings decode");
+        LaunchParts {
+            app_id: "206060".to_string(),
+            offline: false,
+            title: "Fixture".to_string(),
+            exe_path: "/g/Game.exe".to_string(),
+            install_root: None,
+            helper: None,
+            settings: settings.clone(),
+            redist_settings: settings,
+            command_parts: vec!["/g/Game.exe".to_string()],
+            start_folder: "/g".to_string(),
+            facts: crate::bottle::BottleFacts::default(),
+            without_steam: None,
+            drm: false,
+            overlay: None,
+            wine_log: None,
+            drm_trace: None,
+        }
+    }
+
+    /// 97.3-06 (carry-forward (c)): a launch with an arm carries its reaction plan, stamped with the wall time of the call.
+    #[test]
+    fn a_drm_arm_launch_input_carries_its_reaction_plan_with_the_wall_time() {
+        let home = std::path::Path::new("/home");
+        let app = std::path::Path::new("/app");
+        let mut parts = plain_parts();
+        parts.drm = true;
+        parts.overlay = Some(vec!["line".to_string()]);
+        parts.drm_trace = Some(std::path::PathBuf::from("/app/trace.log"));
+        let before = unix_ms_now();
+        let input = launch_input_with_plan(&parts, home, app, unix_ms_now()).expect("builds");
+        let after = unix_ms_now();
+        let plan = input.plan;
+        assert!(plan.overlay);
+        assert!(!plan.without_steam);
+        assert_eq!(plan.drm_trace, parts.drm_trace);
+        assert!(
+            (before..=after).contains(&plan.launch_started_ms) && after - before < 1000,
+            "{} not within [{before}, {after}]",
+            plan.launch_started_ms
+        );
+    }
+
+    /// A plain TCP launch with no arm carries the default plan, which reacts to nothing.
+    #[test]
+    fn a_plain_launch_input_carries_the_default_plan() {
+        let home = std::path::Path::new("/home");
+        let app = std::path::Path::new("/app");
+        let parts = plain_parts();
+        let input = launch_input_with_plan(&parts, home, app, 5).expect("builds");
+        assert!(!input.plan.overlay && !input.plan.without_steam && input.plan.drm_trace.is_none());
     }
 
     #[test]
@@ -1301,6 +1467,7 @@ mod head_tests {
             raise_for_in_app_dialog: Box::new(|| {}),
             library_title: Box::new(|_| "Fixture".to_string()),
             next_notice_seq: Box::new(|| Ok(json!(7))),
+            start_ack_timer: Arc::new(|_| {}),
         }));
         let frames = Arc::new(Frames::default());
         let ports = ProdNoticePorts::new(Arc::new(Plain), frames.clone(), host.clone());
@@ -1316,8 +1483,8 @@ mod head_tests {
         notices::notify_drm_mode_failed(&ports, "206060", notices::DrmStep::BottleStage, "boom");
         assert_eq!(toasts.load(Ordering::SeqCst), 1);
 
-        assert!(host.confirm("ack-1", 12));
-        assert!(!host.confirm("ack-1", 12), "an ack settles once");
+        assert!(host.confirm("head:ack-1", 12));
+        assert!(!host.confirm("head:ack-1", 12), "an ack settles once");
         assert_eq!(host.pending(), 0);
         assert_eq!(ports.library_title("206060"), "Fixture");
     }
@@ -1366,7 +1533,23 @@ mod tests {
     }
 
     #[test]
-    fn a_fresh_offline_finding_takes_the_flag_down_and_a_missing_context_is_refused() {
+    fn the_monitors_three_words_reach_the_status_the_head_reads() {
+        let ctx = engine();
+        let probe = {
+            let ctx = Arc::clone(&ctx);
+            ProdConnectivity::new(move || Some(Arc::clone(&ctx)))
+        };
+        ctx.set_connectivity(OnlineStatus::Offline);
+        assert_eq!(probe.status(), MonitorStatus::Offline);
+        assert!(!ctx.is_online());
+        ctx.set_connectivity(OnlineStatus::Online);
+        assert_eq!(probe.status(), MonitorStatus::Online);
+        ctx.set_connectivity(OnlineStatus::Unknown);
+        assert_eq!(probe.status(), MonitorStatus::Unknown);
+    }
+
+    #[test]
+    fn a_fresh_offline_finding_leaves_the_engine_status_unchanged() {
         let ctx = engine();
         ctx.set_online(true);
         let probe = {
@@ -1374,13 +1557,24 @@ mod tests {
             ProdConnectivity::new(move || Some(Arc::clone(&ctx)))
         };
         assert_eq!(probe.on_fresh_offline("launch 1", "no-interface"), Ok(()));
-        assert!(!ctx.is_online());
+        assert!(ctx.is_online(), "the finding is logged, not written");
+        assert_eq!(ctx.connectivity(), OnlineStatus::Online);
         let none = ProdConnectivity::new(|| None);
         assert_eq!(none.status(), MonitorStatus::Unknown);
         assert_eq!(
             none.on_fresh_offline("launch 1", "no-interface"),
             Err(NOT_READY.to_string())
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn iface_usable_needs_up_and_running() {
+        let (up, running) = (libc::IFF_UP as u32, libc::IFF_RUNNING as u32);
+        assert!(iface_usable(up | running));
+        assert!(!iface_usable(up));
+        assert!(!iface_usable(running));
+        assert!(!iface_usable(0));
     }
 
     #[test]
@@ -1452,6 +1646,42 @@ mod tests {
         ProdEnginePorts::new(move || Some(Arc::clone(&ctx)), Arc::new(NoStore))
     }
 
+    #[test]
+    fn merged_settings_backfill_the_legacy_prefix() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("app")).unwrap();
+        std::fs::write(
+            dir.path().join("app/config.json"),
+            r#"{"defaultSettings":{"defaultWinePrefix":"/legacy/prefixes","winePrefix":"~/Games/prefix"}}"#,
+        )
+        .unwrap();
+        let ctx = engine_in(dir.path());
+        let source =
+            ProdSettingsSource::new(move || Some(Arc::clone(&ctx)), SettingsFacts::default);
+        let settings = source.global_settings();
+        assert_eq!(settings["defaultWinePrefixDir"], json!("/legacy/prefixes"));
+        let home = dir.path().join("home");
+        assert_eq!(
+            settings["winePrefix"],
+            json!(format!("{}/Games/prefix", home.to_string_lossy()))
+        );
+    }
+
+    #[test]
+    fn protected_names_are_trimmed_ordered_and_non_empty() {
+        assert_eq!(
+            protected_bottle_names(Some("  Steam "), Some("GameLibSteam")),
+            vec!["Steam".to_string(), "GameLibSteam".to_string()]
+        );
+        assert!(protected_bottle_names(Some(""), None).is_empty());
+        assert_eq!(
+            protected_bottle_names(None, Some(" x ")),
+            vec!["x".to_string()]
+        );
+        let facts = bottle_facts_of(None, &RunnerRegistry::new(), "1", vec!["a".into()]);
+        assert_eq!(facts.protected_names, vec!["a".to_string()]);
+    }
+
     #[tokio::test]
     async fn an_engine_context_that_is_not_installed_answers_the_fixed_word() {
         let ports = ProdEnginePorts::new(|| None, Arc::new(NoStore));
@@ -1486,7 +1716,7 @@ mod tests {
         let pins = ports.pin_facts("GameLibSteamBridge-206060");
         assert!(pins.marker_kind.is_none() && !pins.current_pin_installed);
         assert!(!ports.path_exists("/nonexistent-gamelib-head-prod-test"));
-        let settings = ProdSettingsSource::new(|| None);
+        let settings = ProdSettingsSource::new(|| None, SettingsFacts::default);
         assert_eq!(settings.global_settings(), json!({}));
         assert!(settings.crossover_wine("x").is_none());
         assert!(settings.engine_selection("206060").is_none());
@@ -1541,7 +1771,7 @@ mod tests {
         let ports = ports_over(&ctx);
         let source = {
             let ctx = Arc::clone(&ctx);
-            ProdSettingsSource::new(move || Some(Arc::clone(&ctx)))
+            ProdSettingsSource::new(move || Some(Arc::clone(&ctx)), SettingsFacts::default)
         };
         let selection: EngineSelection = serde_json::from_value(json!({
             "kind": "pinned", "pinId": "p", "reason": "cx-missing",
@@ -1600,5 +1830,30 @@ mod tests {
             none["perGameBottleName"],
             json!("GameLibSteamBridge-206060")
         );
+    }
+
+    #[test]
+    fn head_acks_carry_the_prefix_start_one_timer_each_and_confirm_once() {
+        let started = Arc::new(Mutex::new(Vec::<String>::new()));
+        let sink = started.clone();
+        let host = HeadNoticeHost::new(HostEffects {
+            toast: Box::new(|_, _| {}),
+            raise_main_window: Box::new(|| {}),
+            raise_for_in_app_dialog: Box::new(|| {}),
+            library_title: Box::new(|_| String::new()),
+            next_notice_seq: Box::new(|| Ok(json!(1))),
+            start_ack_timer: Arc::new(move |id| sink.lock().unwrap().push(id)),
+        });
+        let id = host.new_ack_id();
+        assert!(id.starts_with(HEAD_ACK_PREFIX), "{id}");
+        let settled = Arc::new(Mutex::new(Vec::new()));
+        let out = settled.clone();
+        host.track_ack(&id, Box::new(move |r| out.lock().unwrap().push(r)));
+        assert_eq!(*started.lock().unwrap(), vec![id.clone()]);
+        assert!(!host.confirm_now("head:ack-99"), "an unknown id is false");
+        assert!(host.confirm_now(&id));
+        assert!(!host.confirm_now(&id), "a repeated id is false");
+        assert!(!host.expire(&id, 15_000), "a confirmed ack is not expired");
+        assert_eq!(settled.lock().unwrap().len(), 1);
     }
 }

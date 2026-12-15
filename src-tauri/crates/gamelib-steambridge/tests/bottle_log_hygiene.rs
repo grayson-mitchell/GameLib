@@ -226,14 +226,13 @@ fn no_log_line_of_a_bottle_op_carries_a_path_a_setting_or_an_engine_location() {
         "winePrefix": home.path().join(PREFIX).to_string_lossy(),
         "wineVersion": { "bin": format!("/{ENGINE_BIN}/bin/wine"), "type": "crossover" },
     });
-    let runner = format!("/{RUNNER_DIR}/bin");
     let settled =
         |_: &Value| Ok(json!({ "status": "settled", "installed": ["228990"], "failed": [] }));
-    redist_step(&settled, APP_ID, settings.clone(), true, Some(&runner));
+    redist_step(&settled, APP_ID, settings.clone(), true);
     let rejected = |_: &Value| Err(format!("/{REJECTION}/engine failed"));
-    redist_step(&rejected, APP_ID, settings.clone(), false, Some(&runner));
+    redist_step(&rejected, APP_ID, settings.clone(), false);
     let bad = |_: &Value| Ok(json!({ "status": format!("/{REJECTION}/x") }));
-    redist_step(&bad, APP_ID, settings, false, None);
+    redist_step(&bad, APP_ID, settings, false);
 
     let lines = records();
     assert!(

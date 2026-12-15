@@ -5,7 +5,7 @@
  * library init (the refresh, the manifest restore, the redistributables check, the Mac arch sweep), so a second one here would
  * double the work.
  *
- * `gogShimSchedule.test.ts` schedules it `deletedBy: 92.2`, with `GogRouterGame`; `gogRouter.test.ts` holds it to the thin shape and
+ * `gogShimSchedule.test.ts` schedules it `deletedBy: 98`, with `GogRouterGame` and the legendary router (cross-runner channels keep a Steam leg, H2); `gogRouter.test.ts` holds it to the thin shape and
  * to the member surface the rest of the backend calls. Exit contract: no timers, no handles, no work at import, no module-level state.
  */
 import { z } from 'zod'

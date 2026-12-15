@@ -1,0 +1,36 @@
+{
+  "family": "epochs",
+  "steps": [
+    {
+      "op": "observeExternal",
+      "store": "gog",
+      "epoch": 5,
+      "answer": true
+    },
+    {
+      "op": "observeExternal",
+      "store": "gog",
+      "epoch": 2,
+      "answer": false
+    },
+    {
+      "op": "observeExternal",
+      "store": "gog",
+      "epoch": 4,
+      "answer": false
+    },
+    {
+      "op": "observeExternal",
+      "store": "gog",
+      "epoch": 5,
+      "answer": true
+    }
+  ],
+  "finalCaptures": {
+    "legendary": 0,
+    "gog": 0,
+    "nile": 0,
+    "humble": 0,
+    "steam": 0
+  }
+}

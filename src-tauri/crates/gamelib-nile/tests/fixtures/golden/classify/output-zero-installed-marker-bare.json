@@ -1,0 +1,13 @@
+{
+  "family": "classify",
+  "case": "output-zero-installed-marker-bare",
+  "fn": "classifyNileOutput",
+  "inputSource": "ts-test-vector",
+  "input": {
+    "output": "No games installed",
+    "observed": true,
+    "errored": false,
+    "aborted": false
+  },
+  "result": "unknown"
+}

@@ -307,7 +307,7 @@ pub(crate) fn build_ctx(
     // 87-61: the context's log (it had none, so every crate line was dropped). Built before `user_home`
     // moves into the paths: the redactor renders it as `~`.
     let engine_log = ShellEngineLog::for_home(&user_home);
-    let ctx = EngineCtx::new(
+    EngineCtx::new(
         host,
         clock.clone(),
         platform(),
@@ -325,35 +325,13 @@ pub(crate) fn build_ctx(
     .with_proc(Arc::new(SpecProcRunner))
     .with_fetch(Arc::new(ReqwestFetch::with_clock(clock)))
     .with_emitter(emitter)
-    .with_ui(Arc::clone(&ui))
+    .with_ui(ui)
     .with_log(Arc::new(engine_log))
     .with_app_version(native_handlers::app_version())
     .with_dxvk(Arc::new(ShellDxvk::new()))
     .with_default_wine(default_wine_hook(Arc::new(|| std::env::var("PATH").ok())))
     .with_crossover_bin_dir(crossover_bin_dir_hook())
-    .with_crossover_discovery(Arc::new(ShellCrossoverDiscovery));
-    wire_selection_frames(&ctx, ui);
-    ctx
-}
-
-/// The name of the frame that tells the sidecar's selection view the registry changed on its own
-/// (87-42, D-24). Rust to sidecar only: it is not in the renderer allow-list.
-pub(crate) const SELECTION_CHANGED_CHANNEL: &str = "engineSelectionChanged";
-
-/// Wires the registry's change hook to one `engineSelectionChanged` frame carrying `{key, selection}`
-/// (`selection` is `null` when the key was cleared). A change a TS-initiated op makes is answered in
-/// that op's reply and never reaches the hook.
-fn wire_selection_frames(ctx: &EngineCtx, ui: Arc<dyn EngineUi>) {
-    ctx.registry
-        .set_change_hook(Some(Arc::new(move |key, selection| {
-            let selection = selection
-                .and_then(|s| serde_json::to_value(s).ok())
-                .unwrap_or(Value::Null);
-            ui.send_to_sidecar(
-                SELECTION_CHANGED_CHANNEL,
-                vec![serde_json::json!({ "key": key, "selection": selection })],
-            );
-        })));
+    .with_crossover_discovery(Arc::new(ShellCrossoverDiscovery))
 }
 
 /// The process `PATH` as the hook reads it each call (`None`: unset). A function so a test scripts it.
@@ -716,7 +694,7 @@ pub(crate) fn dismiss_engine_notice(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> N
 }
 
 /// The `engine_set_online` `rustInvoke` arm (87-31, D-17): the sidecar's online monitor reporting its
-/// status. The generated decode (one object, one boolean, nothing else) first, then the crate's op, which
+/// status. The generated decode (one object, one status word, nothing else) first, then the crate's op, which
 /// decodes it again. Runs on the dispatcher's worker thread, so the crate's `dispatch_sync` drives it. A
 /// boolean only gates Rust-initiated network work, so a wrong value can only skip or attempt a fetch
 /// (T-87-75). Before [`install`] the answer is `engine_set_online:not-ready`.
@@ -768,8 +746,6 @@ engine_op_arms! {
     rpc_bottle_kill_wineserver => "engine_bottle_kill_wineserver",
     rpc_bottle_remove_bridge => "engine_bottle_remove_bridge",
     rpc_bottle_remove_per_game => "engine_bottle_remove_per_game",
-    rpc_bottle_reconcile_marker => "engine_bottle_reconcile_marker",
-    rpc_selection_clear => "engine_selection_clear",
     rpc_launch_select => "engine_launch_select",
     rpc_launch_end => "engine_launch_end",
     rpc_launch_settings_get => "engine_launch_settings_get",
@@ -777,13 +753,7 @@ engine_op_arms! {
     rpc_dialog_displayed => "engine_dialog_displayed",
     rpc_decide_launch => "engine_decide_launch",
     rpc_decide_creation => "engine_decide_creation",
-    rpc_preflight_crossover => "engine_preflight_crossover",
-    rpc_is_crossover_missing => "engine_is_crossover_missing",
     rpc_cx_resolve_bin_dir => "engine_cx_resolve_bin_dir",
-    rpc_state_record_decision => "engine_state_record_decision",
-    rpc_state_publish_overlay_notice => "engine_state_publish_overlay_notice",
-    rpc_state_publish_overlay_exit_notice => "engine_state_publish_overlay_exit_notice",
-    rpc_run_tool => "engine_run_tool",
     rpc_cancel => "engine_cancel",
     rpc_resolve_tool_settings => "engine_resolve_tool_settings",
     rpc_non_crossover_engine => "engine_non_crossover_engine",
@@ -810,14 +780,18 @@ mod tests {
     }
 
     #[test]
-    fn the_set_online_arm_takes_one_strict_object_with_one_boolean_and_nothing_else() {
+    fn the_set_online_arm_takes_one_strict_object_with_one_status_word_and_nothing_else() {
         for bad in [
             vec![],
             vec![serde_json::json!(true)],
             vec![serde_json::json!({})],
-            vec![serde_json::json!({ "online": "yes" })],
-            vec![serde_json::json!({ "online": true, "extra": 1 })],
-            vec![serde_json::json!({ "online": true }), serde_json::json!(1)],
+            vec![serde_json::json!({ "online": true })],
+            vec![serde_json::json!({ "status": "maybe" })],
+            vec![serde_json::json!({ "status": "online", "extra": 1 })],
+            vec![
+                serde_json::json!({ "status": "online" }),
+                serde_json::json!(1),
+            ],
         ] {
             assert_eq!(
                 rpc_engine_set_online(&bad),
@@ -853,7 +827,7 @@ mod tests {
         // No test installs the process-wide context, so a well-formed call reaches the not-ready answer.
         assert!(engine_ctx().is_none());
         assert_eq!(
-            rpc_engine_set_online(&[serde_json::json!({ "online": true })]),
+            rpc_engine_set_online(&[serde_json::json!({ "status": "online" })]),
             Err("engine_set_online:not-ready".to_string())
         );
     }
@@ -1231,41 +1205,6 @@ mod tests {
         assert_eq!(pushed[0].1[4], serde_json::json!("engine:1"));
     }
 
-    #[test]
-    fn a_registry_change_sends_one_selection_changed_frame_and_a_quiet_one_sends_none() {
-        let home = gamelib_testutil::FakeHome::new("engine-selection-frame-");
-        let frames = Arc::new(Frames::default());
-        let seen: Seen = Arc::default();
-        let emitter: Arc<dyn FrontendEmitter> = Arc::clone(&frames) as Arc<dyn FrontendEmitter>;
-        let ctx = build_ctx(
-            Arc::new(StoreHost::new()),
-            home.root(),
-            home.root().join("home"),
-            home.root().join("tmp"),
-            Arc::clone(&emitter),
-            Arc::new(recording_ui(emitter, &seen)),
-            Shutdown::new(),
-        );
-        let selection = gamelib_engine::bottles::registry::EngineSelection::Crossover {
-            reason: "cx-healthy".into(),
-            crossover_build: None,
-            bin_dir: "/b".into(),
-        };
-        assert!(ctx
-            .registry
-            .set_engine_selection_quiet(None, "620", selection.clone()));
-        assert!(seen.lock().unwrap().is_empty(), "a quiet set sends nothing");
-        assert!(ctx.registry.set_engine_selection(None, "620", selection));
-        ctx.registry.clear_engine_selection(None, "620");
-        assert_eq!(
-            seen.lock().unwrap().as_slice(),
-            [
-                "send engineSelectionChanged [{\"key\":\"620\",\"selection\":{\"binDir\":\"/b\",\"crossoverBuild\":null,\"kind\":\"crossover\",\"reason\":\"cx-healthy\"}}]",
-                "send engineSelectionChanged [{\"key\":\"620\",\"selection\":null}]"
-            ]
-        );
-    }
-
     /// Quick 261128-acl (owed live check 56b-1): a title's engine set and the `engine_selection_clear` op that
     /// TS `dropEngineSelection` reaches on every Steam Stop each reach `gamelib.log` as one `[INFO]` `[Shell]`
     /// line, through the shell's own context (`build_ctx`'s engine log), and the redactor leaves both bodies
@@ -1392,11 +1331,6 @@ mod tests {
             (rpc_bottle_kill_wineserver, "engine_bottle_kill_wineserver"),
             (rpc_bottle_remove_bridge, "engine_bottle_remove_bridge"),
             (rpc_bottle_remove_per_game, "engine_bottle_remove_per_game"),
-            (
-                rpc_bottle_reconcile_marker,
-                "engine_bottle_reconcile_marker",
-            ),
-            (rpc_selection_clear, "engine_selection_clear"),
             (rpc_launch_select, "engine_launch_select"),
             (rpc_launch_end, "engine_launch_end"),
             (rpc_launch_settings_get, "engine_launch_settings_get"),
@@ -1404,19 +1338,7 @@ mod tests {
             (rpc_dialog_displayed, "engine_dialog_displayed"),
             (rpc_decide_launch, "engine_decide_launch"),
             (rpc_decide_creation, "engine_decide_creation"),
-            (rpc_preflight_crossover, "engine_preflight_crossover"),
-            (rpc_is_crossover_missing, "engine_is_crossover_missing"),
             (rpc_cx_resolve_bin_dir, "engine_cx_resolve_bin_dir"),
-            (rpc_state_record_decision, "engine_state_record_decision"),
-            (
-                rpc_state_publish_overlay_notice,
-                "engine_state_publish_overlay_notice",
-            ),
-            (
-                rpc_state_publish_overlay_exit_notice,
-                "engine_state_publish_overlay_exit_notice",
-            ),
-            (rpc_run_tool, "engine_run_tool"),
             (rpc_cancel, "engine_cancel"),
             (rpc_resolve_tool_settings, "engine_resolve_tool_settings"),
             (rpc_non_crossover_engine, "engine_non_crossover_engine"),

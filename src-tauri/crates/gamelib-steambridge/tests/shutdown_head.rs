@@ -26,8 +26,8 @@ mod head_rig;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-use gamelib_core::shutdown::{global, ExitBudget};
-use gamelib_steambridge::head::run::{run, HeadOptions, HeadOutcome};
+use gamelib_core::shutdown::{global, ExitBudget, Shutdown};
+use gamelib_steambridge::head::run::{bridge_play_with, run, HeadOptions, HeadOutcome};
 
 const WAIT: Duration = Duration::from_secs(15);
 
@@ -131,4 +131,69 @@ fn a_quit_during_a_run_ends_it_inside_the_budget_sending_nothing_and_the_next_ru
         let end = global().drain(Duration::ZERO);
         assert!(end.is_empty(), "{end:?}");
     });
+}
+
+/// 97.3-06 (T-97.3-14): a quit while a plain thread waits in `bridge_play_with` ends that wait inside the exit budget with the
+/// head's cancelled outcome, and nothing is sent, logged or recorded after the cancel. Over its own `Shutdown`, so it does not
+/// touch the one-way `global()` token the test above spends.
+#[test]
+fn bridge_play_ends_on_quit_with_nothing_after() {
+    let case = head_rig::case_named(head_rig::TRACER);
+    let shutdown = Shutdown::new();
+    let rig = head_rig::rig(&case, shutdown.clone());
+    rig.ops
+        .switches
+        .hang_in_launch
+        .store(true, Ordering::SeqCst);
+    let (ctx, app_id) = (rig.ctx.clone(), rig.app_id.clone());
+    let waiter =
+        std::thread::spawn(move || bridge_play_with(&ctx, &app_id, HeadOptions::default()));
+
+    let started = Instant::now();
+    while rig.ops.switches.launch_calls.load(Ordering::SeqCst) == 0 {
+        assert!(!waiter.is_finished(), "the play ended before the quit");
+        assert!(
+            started.elapsed() < WAIT,
+            "the run never reached the launch op"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let _ = rig.notices.take_logs();
+    let sent = rig.scripted.sent_count();
+    let recorded_left = rig.scripted.recorded_left();
+    let problems = rig.scripted.problems();
+
+    let held = shutdown.drain(Duration::ZERO);
+    assert!(
+        held.contains(&"steambridge-head"),
+        "the run in flight is named at the quit: {held:?}"
+    );
+    let bound = ExitBudget::DEFAULT.drain_budget();
+    let began = Instant::now();
+    while !waiter.is_finished() {
+        assert!(
+            began.elapsed() < bound,
+            "the play did not end inside the exit budget"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(
+        waiter.join().expect("the waiter did not panic"),
+        Ok(HeadOutcome::NotStarted)
+    );
+    assert!(rig.ctx.in_flight.is_empty(), "the app is released");
+    assert!(
+        shutdown.drain(bound).is_empty(),
+        "a registrant was left behind"
+    );
+
+    assert_eq!(
+        rig.scripted.sent_count(),
+        sent,
+        "something was sent after the quit began"
+    );
+    assert_eq!(rig.scripted.recorded_left(), recorded_left);
+    assert_eq!(rig.scripted.problems(), problems);
+    assert_eq!(rig.notices.take_logs(), Vec::<(String, String)>::new());
+    assert_eq!(rig.ops.switches.launch_calls.load(Ordering::SeqCst), 1);
 }

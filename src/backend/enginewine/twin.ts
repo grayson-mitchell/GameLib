@@ -113,14 +113,6 @@ export function isNonCrossover(
   return sel.kind !== 'crossover'
 }
 
-/** The exact engine and version launch-log line (D-14). Rust: `EngineSelection::log_label`. */
-export function engineLogLabel(sel: EngineSelection): string {
-  if (sel.kind === 'crossover') {
-    return `engine=crossover build=${sel.crossoverBuild ?? 'unknown'} reason=${sel.reason}`
-  }
-  return `engine=${sel.kind} name="${sel.label}" version=${sel.version} reason=${sel.reason}`
-}
-
 const WINE_MANAGER_VERSION_RE = /^[A-Za-z0-9._-]{1,64}$/
 
 /**
@@ -400,9 +392,9 @@ const ENGINE_MARKER_FILE = '.gamelib-engine.json'
 const DXVK_VERSION_FILE = 'current_dxvk-macOS'
 const PIN_MARKER_FILE = '.gamelib-pin.json'
 
-export type MarkerKind = 'crossover' | 'pinned' | 'wine-manager'
-export type MarkerDxvk = { dir: string; version: string } | 'failed'
-export type EngineMarker = {
+type MarkerKind = 'crossover' | 'pinned' | 'wine-manager'
+type MarkerDxvk = { dir: string; version: string } | 'failed'
+type EngineMarker = {
   kind: MarkerKind
   id: string
   wineserverBin: string
@@ -569,43 +561,8 @@ export function readBottleEngineMarkerSummary(
   }
 }
 
-/**
- * G22 (59-38): true when switching this bottle back to a HEALTHY CrossOver would have to
- * download a pin that is not installed (the same conditions resolveRestoreSource and
- * prepareBottleForEngine use, read-only). False whenever the restore needs no pin download,
- * and for any unreadable state.
- */
-export function restoreNeedsAbsentPin(
-  ctx: Pick<BottleReadContext, 'paths' | 'fallback'>,
-  bottleName: string
-): boolean {
-  try {
-    if (sanitizeBottleName(bottleName) !== bottleName) return false
-    const bottleDir = getBottleDir(ctx.paths, bottleName)
-    const prev = viewMarker(bottleDir, ctx)
-    if (!prev || prev.kind === 'crossover') return false
-    const restoreNeeded =
-      existsSync(join(bottleDir, DXVK_VERSION_FILE)) || prev.dxvk !== undefined
-    if (!restoreNeeded) return false
-    const pin =
-      (prev.kind === 'pinned' ? pinById(prev.id) : null) ?? ENGINE_PINS.current
-    if (ctx.fallback.isPinnedEngineInstalled(pin)) return false
-    // A healthy CrossOver restores from the marker's own DXVK copy without the pin.
-    if (
-      prev.dxvk &&
-      prev.dxvk !== 'failed' &&
-      existsSync(join(prev.dxvk.dir, 'x64'))
-    ) {
-      return false
-    }
-    return true
-  } catch {
-    return false
-  }
-}
-
 /** Where a pin's Wine and DXVK live under the pinned-engine root (`<toolsPath>/steam-engines`). */
-export type PinnedEnginePaths = {
+type PinnedEnginePaths = {
   wineDir: string
   wineBin: string
   wineserverBin: string

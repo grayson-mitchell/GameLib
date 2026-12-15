@@ -1,0 +1,43 @@
+{
+  "family": "hooks",
+  "case": "game_title--darwin--installed",
+  "platform": "darwin",
+  "entry": "launchManagerCall game_title",
+  "input": {
+    "op": "game_title",
+    "payload": {
+      "runner": "nile",
+      "appName": "amzn1.adg.product.oracle0001"
+    },
+    "game": {},
+    "gameSettings": {},
+    "settings": {},
+    "launcher": {}
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": "Oracle App"
+  },
+  "rust": [],
+  "threw": null,
+  "replyNote": "no nile call: the op answers from the library and the settings (nothing scripted)",
+  "launcherCalls": [],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "statusUpdates": [],
+  "dialogs": [],
+  "bus": [],
+  "logs": [
+    {
+      "step": 0,
+      "level": "info",
+      "prefix": "Nile",
+      "text": "Loading amzn1.adg.product.oracle0001 from metadata files"
+    }
+  ],
+  "writerLines": [],
+  "settingWrites": [],
+  "timeline": []
+}

@@ -6,10 +6,7 @@ import type {
   BottleOrBridgeRoute,
   BridgeRouteNotice
 } from '../bottleInstallRoute'
-import type {
-  DirectLaunchInput,
-  DirectLaunchVerdict
-} from '../bridge/directLaunchVerdictCore'
+import type { DirectLaunchVerdict } from '../bridge/directLaunchVerdictCore'
 
 /**
  * The strict parsers for what the `steamlaunch_*` ops answer (`launchShims.ts`, Phase 90.2, 90.2-23, D-23). Each reads
@@ -33,9 +30,6 @@ function strict<T>(op: string, schema: z.ZodType<T>, reply: unknown): T {
   }
   return parsed.data
 }
-
-/** A launch flight id as the funnel mints it: 32 lowercase hex digits. */
-const flightId = z.string().regex(/^[0-9a-f]{32}$/)
 
 /** The engine's CrossOver pre-flight (`CrossoverPreflight`, `gamelib-engine` `preflight.rs` `to_value`). */
 const crossoverPreflight = z.discriminatedUnion('kind', [
@@ -80,34 +74,11 @@ const readOnlyRoutes = [
   })
 ] as const
 
-/** The bridge arm of "Launch without Steam" (`direct.rs` `BridgeHandoff::to_json`): the TS `DirectLaunchInput`. */
-const bridgeLaunchInput = z.strictObject({
-  appId: z.string(),
-  host: z.enum(['darwin', 'linux', 'win32']),
-  kind: z.literal('bridge'),
-  installPath: z.string(),
-  buildid: z.string()
-}) satisfies z.ZodType<DirectLaunchInput>
-
-/** A Play hand-off (`play.rs` `Handoff::to_json`). */
-const playHandoff = z.discriminatedUnion('kind', [
-  handedBridgeRoute,
-  z.strictObject({
-    kind: z.literal('bridge-without-steam'),
-    input: bridgeLaunchInput,
-    once: z.boolean()
-  })
-])
-
 /**
  * What a Play answers (`play.rs` `PlayAnswer::to_json`): the launch's own boolean (started or already live, or the
- * value a joined leader settled), or the flight handed to the TS bridge branch, which ends `flightId` through
- * `launch_flight_end`.
+ * value a joined leader settled). The bridge head runs in Rust, so no hand-off rides the answer (97.3-09).
  */
-const playAnswer = z.union([
-  z.boolean(),
-  z.strictObject({ route: playHandoff, flightId })
-])
+const playAnswer = z.boolean()
 
 /** Parses `steamlaunch_play` (and `steamlaunch_launch_without_steam_once`, which answers the same). */
 export function parsePlayAnswer(
@@ -392,14 +363,11 @@ const directLaunchVerdict = z.discriminatedUnion('applies', [
   })
 ]) satisfies z.ZodType<DirectLaunchVerdict>
 
-/**
- * What the direct-launch verdict answers (`ops.rs` `direct_verdict_json`): the verdict, answered in Rust, or a bridge
- * install the router asks the TS bridge arm about with `input`.
- */
-const directVerdictAnswer = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('answered'), verdict: directLaunchVerdict }),
-  z.strictObject({ kind: z.literal('bridge'), input: bridgeLaunchInput })
-])
+/** What the direct-launch verdict answers (`ops.rs` `direct_verdict_json`): the verdict, answered in Rust. */
+const directVerdictAnswer = z.strictObject({
+  kind: z.literal('answered'),
+  verdict: directLaunchVerdict
+})
 
 /** Parses `steamlaunch_direct_launch_verdict`. */
 export function parseDirectLaunchVerdictAnswer(

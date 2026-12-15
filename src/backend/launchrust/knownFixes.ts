@@ -1,11 +1,7 @@
-import type { GameSettings, Runner } from 'common/types'
-import type { KnownFixReportKey, KnownFixReportOp } from 'common/knownFixReport'
+import type { Runner } from 'common/types'
 import {
-  RUST_KNOWNFIX_APPLY_REGISTRY,
   RUST_KNOWNFIX_FETCH_REMOTE,
-  RUST_KNOWNFIX_LAUNCH_OVERRIDES,
-  RUST_KNOWNFIX_REPORT_DETECTED,
-  RUST_KNOWNFIX_RESOLVE_OVERLAY_ENV
+  RUST_KNOWNFIX_LAUNCH_OVERRIDES
 } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
@@ -50,83 +46,5 @@ export async function fetchRemoteKnownFixes(
 ): Promise<unknown> {
   return deps.requestRustInvoke(RUST_KNOWNFIX_FETCH_REMOTE, [
     { appName, runner }
-  ])
-}
-
-/**
- * The Steam bridge's registry step: the Steam tier-2 profile's `registry` then `dllOverrides` applied into the
- * bridge's bottle (88-14). Rust reads the profile itself, so only the app id, the log `label` (`Steam <appId>`),
- * the bridge settings and the bottle folder cross; `bottleDir` is `null` when the folder is unknown (the values
- * already in the bottle's registry files are then not skipped). Each `reg add` is a helper in Rust, the prefix
- * check skipped. Resolves `null` whatever a command did (a failed `reg add` is a warning in the Rust log).
- * Rejects with Rust's category word when the call could not be made (an argument the crate refused, the shell not
- * ready). The channel is unbounded on the sidecar side: several 15 s commands can pass the 60 s cap.
- */
-export async function applyRegistryFixes(
-  deps: RustInvokeDeps,
-  appId: string,
-  label: string,
-  gameSettings: GameSettings,
-  bottleDir: string | null
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_KNOWNFIX_APPLY_REGISTRY, [
-    { appId, label, gameSettings, bottleDir }
-  ])
-}
-
-/**
- * The Steam bridge's overlay env: the Steam tier-2 profile's `overlays` resolved against `baseValues`, an overlay
- * installed on demand in Rust (88-14). `baseValues` holds only `KNOWN_FIX_OVERLAY_BASE_ENV_KEYS` that have a value,
- * each read as the bridge's merged env first and the sidecar's own env second, so Rust computes the game
- * environment from the same values the TS callback read; `wineType` is `null` when the bridge settings carry none.
- * Resolves the env map `{KEY: value}` as `unknown`, because the transport is untyped. Rejects with Rust's category
- * word when the call could not be made. The channel is unbounded on the sidecar side: the overlay download can take
- * 120 s.
- */
-export async function resolveKnownFixOverlayEnv(
-  deps: RustInvokeDeps,
-  appId: string,
-  label: string,
-  wineType: string | null,
-  baseValues: Record<string, string>
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_KNOWNFIX_RESOLVE_OVERLAY_ENV, [
-    { appId, label, wineType, baseValues }
-  ])
-}
-
-/**
- * One detection a detector hook reports: the Steam app id, the fix key and whether it is to be added or is no
- * longer needed, and which detector found it (`macho` for the post-install Mach-O check, `ceg` for the DRM probe).
- */
-export type DetectedFix = {
-  appId: string
-  key: KnownFixReportKey
-  op: KnownFixReportOp
-  detector: 'macho' | 'ceg'
-}
-
-/**
- * The opt-in report of a fix a detector found (88-15, D-03). `enabled` is the caller's `shareDetectedFixes === true`
- * setting fact: Rust reads no settings file, and nothing leaves the machine unless it is true and every gate in the
- * crate (platform, known fix, local layer, already sent, relay URL, the report's own schema) passes. Resolves the
- * outcome word as `unknown` (`sent`, `disabled`, `already-sent`, `retryable`, ...), because the transport is untyped;
- * the callers fire and forget it and log a rejection. Rejects with Rust's category word when the call could not be
- * made (an argument the crate refused, the shell not ready, the timeout). The one POST is bounded at 8 s in Rust, so
- * the channel stays inside the sidecar's 60 s cap.
- */
-export async function reportDetectedFix(
-  deps: RustInvokeDeps,
-  fix: DetectedFix,
-  enabled: boolean
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_KNOWNFIX_REPORT_DETECTED, [
-    {
-      appId: fix.appId,
-      key: fix.key,
-      op: fix.op,
-      detector: fix.detector,
-      enabled
-    }
   ])
 }

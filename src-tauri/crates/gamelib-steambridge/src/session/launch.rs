@@ -97,8 +97,9 @@ use crate::bottle::BottleFacts;
 use crate::head::wine_log::is_confined_wine_log;
 use crate::ops::utf16_len;
 
-/// The op's channel name, as its `bad-args` answer spells it (the wire arm is 96.2-11).
-pub const LAUNCH_OP: &str = "steambridge_launch";
+/// The word a refused launch input answers (`steambridge_launch:bad-args`). The wire op of that name is retired (97.3-17): the
+/// head decodes and runs its input in process, and the word stays the golden fixtures' and the gates' spelling.
+pub const LAUNCH_ERR_WORD: &str = "steambridge_launch";
 
 /// The registrant a launch holds while it runs, before and beside the session's own.
 const LAUNCH_REGISTRANT: &str = "steambridge-session-launch";
@@ -229,10 +230,10 @@ pub struct LaunchInput {
     pub overlay_shim_lines: Vec<String>,
     /// The reactions this launch runs in process (97.2-08, the operator's decision for RESEARCH Open Question 1). Never on
     /// the wire: `serde(skip)` means the decode neither reads nor admits it, so only an in-process caller (97.3) can set it,
-    /// and the IPC contract and `deny_unknown_fields` stay as they were. A launch without a plan sends the sidecar the
-    /// `steamBridgeSessionEvent` frames exactly as before; 97.3 deletes that frame path, and this `Option` with it.
+    /// and the IPC contract and `deny_unknown_fields` stay as they were. Every launch carries one (97.3-13): a plain
+    /// launch carries the default plan, which reacts to nothing, and a launch decoded from the wire op gets that default.
     #[serde(skip)]
-    pub plan: Option<ReactionPlan>,
+    pub plan: ReactionPlan,
 }
 
 impl LaunchInput {
@@ -327,9 +328,9 @@ pub fn prefix_confined(settings: &GameSettingsView, app_id: &str, home: &Path) -
 /// Decodes the op's one argument object, strictly and within bounds. A member the type does not name, a missing member,
 /// a wrong type and any bound exceeded answer `steambridge_launch:bad-args`, before any step runs.
 pub fn decode_launch_input(args: &[Value]) -> Result<LaunchInput, String> {
-    let input = crate::ops::decode::<LaunchInput>(LAUNCH_OP, args)?;
+    let input = crate::ops::decode::<LaunchInput>(LAUNCH_ERR_WORD, args)?;
     if !input.within_bounds() {
-        return Err(format!("{LAUNCH_OP}:bad-args"));
+        return Err(format!("{LAUNCH_ERR_WORD}:bad-args"));
     }
     Ok(input)
 }
@@ -548,7 +549,7 @@ fn still_going(ctx: &SessionCtx, app_id: &str, generation: Generation) -> bool {
 /// clear, the `done` and the dialog), and a session a newer launch or a Stop replaced is not this launch's to end; only
 /// a quit leaves a record the launch itself must drop.
 fn ends_here(ctx: &SessionCtx, app_id: &str, generation: Generation) -> LaunchAnswer {
-    // A launch that goes no further has no event to come: its reactions (when it had a plan) are dropped.
+    // A launch that goes no further has no event to come: its reactions are dropped.
     ctx.reactions.remove(app_id, generation);
     if quitting(ctx) {
         ctx.registry.end_if_current(app_id, generation);
@@ -566,16 +567,9 @@ async fn run_redist_step(ctx: &SessionCtx, input: &LaunchInput) {
     let run = ctx.redist.clone();
     let app_id = input.app_id.clone();
     let settings = input.redist_settings.clone();
-    let runner_dir = input.facts.drm_runner_bin_dir.clone();
     let ran = off_runtime(&ctx.shutdown, REDIST_REGISTRANT, move || {
         // Play passes no `allowLogon`: it can reuse an open session but never opens an authenticated logon (Phase 54).
-        redist_step(
-            &|args| run.run(args),
-            &app_id,
-            settings,
-            false,
-            runner_dir.as_deref(),
-        )
+        redist_step(&|args| run.run(args), &app_id, settings, false)
     })
     .await;
     if let Err(word) = ran {
@@ -639,17 +633,13 @@ fn watch_exit(
 }
 
 /// Holds the reactions of an in-process launch under `(app_id, generation)`, built over the context's effects, shutdown and
-/// session runtime. Nothing for a launch with no plan, and nothing (a warning) when the session runtime cannot be had: the
-/// launch then runs as a wire launch does.
-fn register_reactions(
+/// session runtime. Nothing (a warning) when the session runtime cannot be had: the launch then runs with no reactions.
+pub(super) fn register_reactions(
     ctx: &SessionCtx,
     app_id: &str,
     generation: Generation,
-    plan: Option<ReactionPlan>,
+    plan: ReactionPlan,
 ) {
-    let Some(plan) = plan else {
-        return;
-    };
     let Some(handle) = ctx.tasks() else {
         log::warn!("Steam {app_id}: launch: the session runtime is unavailable, the reactions are not registered");
         return;
@@ -710,8 +700,8 @@ pub async fn launch(ctx: &Arc<SessionCtx>, input: LaunchInput) -> LaunchAnswer {
     }
 
     // 8a. An in-process launch's reactions are registered before the monitor starts and the child is spawned, so no event
-    //     of the session can arrive unregistered (97.2-08). A wire launch carries no plan and registers nothing: it keeps
-    //     sending the frames the TypeScript residue reacts to (Pitfall 3).
+    //     of the session can arrive unregistered (97.2-08). A plain launch registers the default plan, which reacts to
+    //     nothing (97.3-13).
     register_reactions(ctx, app_id, generation, input.plan);
 
     // 8. The monitor starts before the wine child is spawned, so a game that starts at once is never missed (51-23).
@@ -770,7 +760,7 @@ pub async fn launch(ctx: &Arc<SessionCtx>, input: LaunchInput) -> LaunchAnswer {
         return ends_here(ctx, app_id, generation);
     }
     ctx.library.set_running(app_id, true);
-    // The arm and the monitor are kept with the record: the exit reactions and the sidecar events read them back.
+    // The arm and the monitor are kept with the record: the exit reactions read them back.
     ctx.registry.note_launch(
         app_id,
         generation,

@@ -1,0 +1,85 @@
+{
+  "family": "runner",
+  "case": "install-info--linux",
+  "platform": "linux",
+  "entry": "NileLibraryManager.getInstallInfo",
+  "input": {
+    "appName": "oracle-app-0001"
+  },
+  "reply": [
+    {
+      "label": "synthetic: the install size nile reports",
+      "argv": [
+        "install",
+        "--info",
+        "--json",
+        "oracle-app-0001"
+      ],
+      "result": {
+        "stdout": "{\"download_size\": 2048}",
+        "stderr": ""
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "install",
+        "--info",
+        "--json",
+        "oracle-app-0001"
+      ],
+      "runner": {
+        "name": "nile",
+        "bin": "nile",
+        "dir": "<BIN>/<ARCH>/linux",
+        "logPrefix": "Nile"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "nile"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "env": [
+        [
+          "NILE_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "abortId": "oracle-app-0001"
+    }
+  ],
+  "delivered": [
+    []
+  ],
+  "result": {
+    "returned": {
+      "game": {
+        "id": "oracle-app-0001",
+        "path": "<HOME>/Games/Oracle App",
+        "version": "1.0.0",
+        "launch_options": [],
+        "owned_dlc": [],
+        "app_name": "oracle-app-0001",
+        "cloud_saves_supported": false,
+        "external_activation": "",
+        "is_dlc": false,
+        "platform_versions": {
+          "Windows": "1.0.0"
+        },
+        "title": "Oracle App",
+        "size": 1024
+      },
+      "manifest": {
+        "download_size": 2048,
+        "disk_size": 2048
+      }
+    }
+  },
+  "rust": []
+}

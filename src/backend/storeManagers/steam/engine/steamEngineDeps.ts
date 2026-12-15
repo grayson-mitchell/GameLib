@@ -13,16 +13,17 @@ import type { EngineSelection, EngineState } from 'common/types/engine'
 import type { MonitorPhase } from 'backend/enginewine/decision'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import type { SteamEngineBottle } from '../bottle'
-import {
-  bridgeBottleNameFor,
-  findBridgeInstallBottle,
-  getBridgeBottleSettings
-} from '../bridgeBottle'
-import type { BridgeBottleDeps } from '../bridgeBottle'
+import { bridgeBottleNameFor, findBridgeInstallBottle } from '../bridgeBottle'
 import { steamWineToolsBottle } from '../bridgeWineTools'
 import { readBridgeVerdict } from '../bridge/bridgeVerdict'
-import { steambridgeSessionPhase } from '../session/bridgeShims'
-import { parseSessionPhaseReply } from '../session/bridgeReplies'
+import {
+  steambridgeBridgeBottleSettings,
+  steambridgeSessionPhase
+} from '../session/bridgeShims'
+import {
+  parseBridgeBottleSettingsReply,
+  parseSessionPhaseReply
+} from '../session/bridgeReplies'
 import type { SteamStoresDeps } from '../library/installRoot'
 import { readStoredTitleConfig } from '../titleSettings'
 
@@ -90,10 +91,27 @@ export async function steamEngineFacts(
  * missing check of a title with no engine key of its own (the bottled Steam client) take only these, and so do the callers
  * that want only the hints (the phase is a Rust question those never ask, 96.2-18).
  */
-export function steamWineBinHints(services: {
+function steamWineBinHints(services: {
   steamBottle: Pick<SteamEngineBottle['steamBottle'], 'persistedWineBins'>
 }): string[] {
   return services.steamBottle.persistedWineBins()
+}
+
+/**
+ * The settings a switch to CrossOver restores through (97.3-12): the composed bridge bottle settings Rust answers
+ * (`steambridge_bridge_bottle_settings`), which for a title whose selection the caller already set to CrossOver is
+ * the live runner's, else stock CrossOver. `undefined` when Rust cannot answer (one fixed word logged): the switch
+ * then refuses for want of settings rather than restoring under a guess.
+ */
+async function crossoverRestoreSettings(
+  services: RustInvokeDeps,
+  appId: string
+): Promise<GameSettings | undefined> {
+  const answer = await steambridgeBridgeBottleSettings(services, appId).then(
+    parseBridgeBottleSettingsReply,
+    parseBridgeBottleSettingsReply
+  )
+  return answer?.settings
 }
 
 /**
@@ -103,11 +121,9 @@ export function steamWineBinHints(services: {
  * `fallbackSettings` is the global game settings the DXVK step builds over.
  */
 export async function steamPrepareFacts(
-  services: SteamEngineBottle &
-    RustInvokeDeps & {
-      paths: BridgeBottleDeps['paths']
-      config: { getSettings(): GameSettings }
-    },
+  services: RustInvokeDeps & {
+    config: { getSettings(): GameSettings }
+  },
   appId: string,
   next: EngineSelection
 ): Promise<
@@ -125,22 +141,11 @@ export async function steamPrepareFacts(
     ownBottle: { name: bridgeBottleNameFor(appId) },
     crossoverSettings:
       next.kind === 'crossover'
-        ? getBridgeBottleSettings(
-            {
-              config: services.config,
-              steamBottle: services.steamBottle,
-              paths: services.paths,
-              steamLaunchRuntime: services.steamLaunchRuntime
-            },
-            appId
-          )
+        ? await crossoverRestoreSettings(services, appId)
         : undefined,
     fallbackSettings: services.config.getSettings()
   }
 }
-
-/** The Steam runner id the shared engine state is keyed by. */
-export const STEAM_ENGINE_RUNNER = 'steam'
 
 /**
  * WR-07: whether a persisted verdict means the engine override has no effect.

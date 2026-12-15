@@ -905,7 +905,9 @@ function missingMembers(files: readonly StrippedFile[]): string[] {
 }
 
 const backendWalk = walkStripped(['src/backend'], { ext: /\.tsx?$/ })
-const FILES_FLOOR = 400
+// 97.3-14: 400 -> 390; the DRM / overlay / bridge-runtime closure left 393 scanned files (anti-vacuity only).
+// 97.3-16: 390 -> 389 (engineSync.ts, selectionView.ts, offlineRefusal.ts and their tests deleted; measured 389).
+const FILES_FLOOR = 389
 
 describe('member-surface guard (T-92.1-17)', () => {
   test('anti-vacuity: the walk read a real src/backend tree', () => {

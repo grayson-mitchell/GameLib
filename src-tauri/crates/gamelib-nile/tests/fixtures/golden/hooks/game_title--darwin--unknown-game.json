@@ -1,0 +1,55 @@
+{
+  "family": "hooks",
+  "case": "game_title--darwin--unknown-game",
+  "platform": "darwin",
+  "entry": "launchManagerCall game_title",
+  "input": {
+    "op": "game_title",
+    "payload": {
+      "runner": "nile",
+      "appName": "amzn1.adg.product.unknown"
+    },
+    "game": {},
+    "gameSettings": {},
+    "settings": {},
+    "launcher": {}
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": "amzn1.adg.product.unknown"
+  },
+  "rust": [],
+  "threw": null,
+  "replyNote": "no nile call: the op answers from the library and the settings (nothing scripted)",
+  "launcherCalls": [],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "statusUpdates": [],
+  "dialogs": [],
+  "bus": [],
+  "logs": [
+    {
+      "step": 0,
+      "level": "info",
+      "prefix": "Nile",
+      "text": "Loading amzn1.adg.product.unknown from metadata files"
+    },
+    {
+      "step": 0,
+      "level": "error",
+      "prefix": "Nile",
+      "text": "Could not find game with id amzn1.adg.product.unknown in user's library"
+    },
+    {
+      "step": 0,
+      "level": "error",
+      "prefix": "Nile",
+      "text": "Could not get game info for amzn1.adg.product.unknown, returning empty object. Something is probably gonna go wrong soon"
+    }
+  ],
+  "writerLines": [],
+  "settingWrites": [],
+  "timeline": []
+}

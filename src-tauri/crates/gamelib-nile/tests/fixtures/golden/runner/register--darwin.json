@@ -1,0 +1,79 @@
+{
+  "family": "runner",
+  "case": "register--darwin",
+  "platform": "darwin",
+  "entry": "NileUser.login",
+  "input": {
+    "code": "synthetic-code-0001",
+    "code_verifier": "synthetic-verifier-0001",
+    "serial": "synthetic-serial-0001",
+    "client_id": "synthetic-client-0001"
+  },
+  "reply": [
+    {
+      "label": "synthetic: a register that prints no success line",
+      "argv": [
+        "register",
+        "--code",
+        "synthetic-code-0001",
+        "--code-verifier",
+        "synthetic-verifier-0001",
+        "--serial",
+        "synthetic-serial-0001",
+        "--client-id",
+        "synthetic-client-0001"
+      ],
+      "result": {
+        "stdout": "",
+        "stderr": "synthetic: no success line"
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "register",
+        "--code",
+        "synthetic-code-0001",
+        "--code-verifier",
+        "synthetic-verifier-0001",
+        "--serial",
+        "synthetic-serial-0001",
+        "--client-id",
+        "synthetic-client-0001"
+      ],
+      "runner": {
+        "name": "nile",
+        "bin": "nile",
+        "dir": "<BIN>/<ARCH>/darwin/nile",
+        "logPrefix": "Nile"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "nile"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "env": [
+        [
+          "NILE_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "abortId": "nile-login"
+    }
+  ],
+  "delivered": [
+    []
+  ],
+  "result": {
+    "returned": {
+      "status": "failed"
+    }
+  },
+  "rust": []
+}

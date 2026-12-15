@@ -14,6 +14,7 @@
 
 // ---- Step 1: load the platform layer FIRST, before `./handlers` (below) pulls
 //              in the backend module graph. --------------------------------
+import type { ConnectivityStatus } from 'common/types'
 import {
   createOutboundHttpTracker,
   type OutboundHttpTracker
@@ -45,10 +46,6 @@ import {
   type StoreRoot
 } from '../stores/storeRoot'
 import { createStoreManagers } from '../storeManagers'
-import {
-  createSteamProcesses,
-  type SteamProcesses
-} from '../storeManagers/steam/steamProcesses'
 import type { BootServices, ShellState, Stores } from '../services/types'
 // Phase 34.5 gap cycle 6 plan 44 (F-34.5-G6-09, REQ-34.5-01/05/12): `protocol.ts` reads
 // `dialog`/`app` from `backend/platform`, so this import is safe ONLY because `../platform`
@@ -83,7 +80,6 @@ import { randomUUID } from 'node:crypto'
 import { createOnlineMonitor } from '../online_monitor'
 import { checkConnectivityNow } from '../connectivityNow'
 import { createSteamLaunchRuntime } from '../storeManagers/steam/steamLaunchRuntime'
-import { createBridgeRuntime } from '../storeManagers/steam/bridge/bridgeRuntime'
 import { createGogRuntime } from '../storeManagers/gog/gogRuntime'
 import { createLegendaryRuntime } from '../storeManagers/legendary/legendaryRuntime'
 import { createNileRuntime } from '../storeManagers/nile/nileRuntime'
@@ -103,7 +99,6 @@ import { humbleSignInView } from '../humbleshortcuts/humbleSignIn'
 import { createSignInProbePass } from '../signInProbe/pass'
 import { createSignInProbeOutcomes } from '../signInProbe/outcomes'
 import { createSignInEpochs } from '../signInProbe/sessionEpoch'
-import { createAnonymousPicsSource } from '../storeManagers/steam/session/anonPics'
 import { createAuthTriggerShim } from '../storeManagers/steam/session/authTriggerShim'
 import { createSteamLibraryState } from '../storeManagers/steam/state'
 import { hydrateSteamLibraryMirror } from '../storeManagers/steam/mirror/SteamLibraryMirror'
@@ -189,13 +184,20 @@ import {
   runnerKill,
   trackedKillAll
 } from '../launchrust/runner'
-import { setEngineOnline } from '../enginewine/engineOnline'
-import { crossoverBinDirSync } from '../enginewine/twin'
 import {
-  createAbortRegistry,
-  type AbortRegistry
-} from '../utils/aborthandler/aborthandler'
+  setEngineOnline,
+  type EngineOnlineStatus
+} from '../enginewine/engineOnline'
+import { crossoverBinDirSync } from '../enginewine/twin'
+import { createAbortRegistry } from '../utils/aborthandler/aborthandler'
 import { createRustWindowRaiser } from '../launchrust/raise'
+
+/** The monitor's status as the engine's three words: only `check-online` (not yet probed) is unknown, never offline. */
+function engineOnlineStatus(status: ConnectivityStatus): EngineOnlineStatus {
+  if (status === 'online') return 'online'
+  if (status === 'offline') return 'offline'
+  return 'unknown'
+}
 
 // ---- Step 3: start the RPC server, wire the transport, signal READY -------
 
@@ -234,7 +236,6 @@ export const BOOT_STEP_NAMES = [
   'host-services',
   'sign-in-probe-state',
   'steam-session-state',
-  'steam-anonymous-client',
   'stores',
   'config',
   'secret-vault',
@@ -247,7 +248,6 @@ export const BOOT_STEP_NAMES = [
   'humble-services',
   'online-monitor-owner',
   'steam-launch-runtime',
-  'steam-bridge-runtime',
   'steam-install-runtime',
   'gog-runtime',
   'legendary-runtime',
@@ -349,14 +349,6 @@ interface BootState {
   rpc: SidecarRpc | null
 }
 
-function requireSteamProcesses(state: BootState): SteamProcesses {
-  const { steamProcesses } = state.services
-  if (!steamProcesses) {
-    throw new Error('store-managers step ran before the command-runner step')
-  }
-  return steamProcesses
-}
-
 function requireHost(state: BootState): HostServices {
   const { host } = state.services
   if (!host) throw new Error('host-services step has not run')
@@ -371,12 +363,6 @@ function requireShellState(state: BootState): ShellState {
 function requireRpc(state: BootState): SidecarRpc {
   if (!state.rpc) throw new Error('sidecar-rpc step has not run')
   return state.rpc
-}
-
-function requireAborts(state: BootState): AbortRegistry {
-  const { aborts } = state.services
-  if (!aborts) throw new Error('abort-registry step has not run')
-  return aborts
 }
 
 function requireStores(
@@ -410,7 +396,6 @@ function requireServices(state: BootState): BootServices {
     runnerStreams,
     runner,
     clock,
-    steamProcesses,
     spawnAsync,
     quit,
     downloadQueue,
@@ -421,7 +406,6 @@ function requireServices(state: BootState): BootServices {
     appInfo,
     onlineMonitor,
     steamLaunchRuntime,
-    bridgeRuntime,
     steamInstallRuntime,
     gogRuntime,
     legendaryRuntime,
@@ -433,7 +417,6 @@ function requireServices(state: BootState): BootServices {
     windowRaiser,
     signInProbe,
     steamSession,
-    anonymousClient,
     steamBottle,
     steamUser,
     loginWindowSeam
@@ -448,7 +431,6 @@ function requireServices(state: BootState): BootServices {
     !runnerStreams ||
     !runner ||
     !clock ||
-    !steamProcesses ||
     !spawnAsync ||
     !quit ||
     !downloadQueue ||
@@ -459,7 +441,6 @@ function requireServices(state: BootState): BootServices {
     !appInfo ||
     !onlineMonitor ||
     !steamLaunchRuntime ||
-    !bridgeRuntime ||
     !steamInstallRuntime ||
     !gogRuntime ||
     !legendaryRuntime ||
@@ -471,7 +452,6 @@ function requireServices(state: BootState): BootServices {
     !windowRaiser ||
     !signInProbe ||
     !steamSession ||
-    !anonymousClient ||
     !steamBottle ||
     !steamUser ||
     !loginWindowSeam
@@ -487,7 +467,6 @@ function requireServices(state: BootState): BootServices {
         'runnerStreams',
         'runner',
         'clock',
-        'steamProcesses',
         'spawnAsync',
         'quit',
         'downloadQueue',
@@ -498,7 +477,6 @@ function requireServices(state: BootState): BootServices {
         'appInfo',
         'onlineMonitor',
         'steamLaunchRuntime',
-        'bridgeRuntime',
         'steamInstallRuntime',
         'gogRuntime',
         'legendaryRuntime',
@@ -510,7 +488,6 @@ function requireServices(state: BootState): BootServices {
         'windowRaiser',
         'signInProbe',
         'steamSession',
-        'anonymousClient',
         'steamBottle',
         'steamUser',
         'loginWindowSeam'
@@ -528,7 +505,6 @@ function requireServices(state: BootState): BootServices {
     runnerStreams,
     runner,
     clock,
-    steamProcesses,
     spawnAsync,
     quit,
     downloadQueue,
@@ -539,7 +515,6 @@ function requireServices(state: BootState): BootServices {
     appInfo,
     onlineMonitor,
     steamLaunchRuntime,
-    bridgeRuntime,
     steamInstallRuntime,
     gogRuntime,
     legendaryRuntime,
@@ -551,7 +526,6 @@ function requireServices(state: BootState): BootServices {
     windowRaiser,
     signInProbe,
     steamSession,
-    anonymousClient,
     steamBottle,
     steamUser,
     loginWindowSeam
@@ -1095,20 +1069,6 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
       }
     },
     {
-      name: 'steam-anonymous-client',
-      // Builds the one anonymous PICS source of this boot (D-05, D-66.3-14). Construction
-      // connects nothing and arms no timer: the Rust anon actor owns the session, and the shell
-      // EOF / exit hook tears it down. Before 'stores' so every ManagerDeps carries the same
-      // instance.
-      run: (_ctx, _io, state) => {
-        state.services.anonymousClient =
-          prebuilt.anonymousClient ??
-          createAnonymousPicsSource({
-            requestRustInvoke: requireHost(state).requestRustInvoke
-          })
-      }
-    },
-    {
       name: 'stores',
       // Builds every store family against ONE per-boot registry (66.1 plan 25, A3); that registry
       // is what the name-keyed store RPC handlers resolve through. Store construction opens no
@@ -1301,21 +1261,8 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
           throw new Error('command-runner step ran before abort-registry')
         state.services.runner = prebuilt.runner ?? ctx.runner
         state.services.clock = ctx.clock
-        // Built once per boot; starts nothing, so the exit contract holds.
         const { config } = state.services
         if (!config) throw new Error('boot: config step must run first')
-        state.services.steamProcesses =
-          prebuilt.steamProcesses ??
-          createSteamProcesses({
-            runner: ctx.runner,
-            clock: ctx.clock,
-            platform: ctx.platform,
-            config,
-            paths: ctx.paths,
-            aborts,
-            sendFrontendMessage: requireHost(state).sendFrontendMessage,
-            requestRustInvoke: requireHost(state).requestRustInvoke
-          })
         // Every runner command and every spawnAsync child is Rust's (88.2-21, D-02, D-30): both adapters share the one stream
         // table the shell's `runnerOutput` and `runnerSpawned` frames feed (`registerRunnerOutputListener`, handlers.ts). The
         // host is read lazily, it exists only after boot; nothing here starts a timer, a watcher or a child.
@@ -1470,27 +1417,12 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
       }
     },
     {
-      name: 'steam-bridge-runtime',
-      // Builds the one Steam bridge runtime of this boot (D-05, 66.4-08): the DRM and overlay runner
-      // clone single-flight maps, the loader-entitlement plist counter and the shared-redist install
-      // map with its ledger tmp sequence. Construction allocates empty maps and counters only: no I/O,
-      // no timer, no handle, so the sidecar exit contract holds. After 'steam-launch-runtime' and before
-      // 'store-managers' so ManagerDeps carries it.
-      run: (_ctx, _io, state) => {
-        state.services.bridgeRuntime =
-          prebuilt.bridgeRuntime ??
-          createBridgeRuntime({
-            aborts: requireAborts(state)
-          })
-      }
-    },
-    {
       name: 'steam-install-runtime',
       // Builds the one Steam install runtime of this boot (D-05, 66.4-09): the shared-redist lock table,
       // the unattended-update marker, the notice seq and the adoption push state (S29; the depot appinfo
       // order tap and the Rust depot job registry left with depot/ and depotRust/ in 90.1-26). Construction
       // allocates empty maps and counters only: no I/O, no timer, no handle, so the sidecar exit contract
-      // holds. After 'steam-bridge-runtime' and before 'store-managers' so ManagerDeps carries it.
+      // holds. After 'steam-launch-runtime' and before 'store-managers' so ManagerDeps carries it.
       run: (_ctx, _io, state) => {
         state.services.steamInstallRuntime =
           prebuilt.steamInstallRuntime ?? createSteamInstallRuntime()
@@ -1544,7 +1476,6 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
           host,
           onlineMonitor,
           steamLaunchRuntime,
-          bridgeRuntime,
           steamInstallRuntime,
           gogRuntime,
           legendaryRuntime,
@@ -1556,7 +1487,6 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
           windowRaiser,
           signInProbe,
           steamSession,
-          anonymousClient,
           steamBottle,
           steamUser,
           loginWindowSeam
@@ -1573,7 +1503,6 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
           !host ||
           !onlineMonitor ||
           !steamLaunchRuntime ||
-          !bridgeRuntime ||
           !steamInstallRuntime ||
           !gogRuntime ||
           !legendaryRuntime ||
@@ -1585,7 +1514,6 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
           !windowRaiser ||
           !signInProbe ||
           !steamSession ||
-          !anonymousClient ||
           !steamBottle ||
           !steamUser ||
           !loginWindowSeam
@@ -1609,7 +1537,6 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
           spawnAsync,
           runner,
           clock: ctx.clock,
-          steamProcesses: requireSteamProcesses(state),
           getDownloadQueue: () => requireServices(state).downloadQueue,
           storeRoot: requireStoreRoot(state),
           config,
@@ -1625,7 +1552,6 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
           imageTools: host.imageTools,
           onlineMonitor,
           steamLaunchRuntime,
-          bridgeRuntime,
           steamInstallRuntime,
           gogRuntime,
           legendaryRuntime,
@@ -1637,7 +1563,6 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
           windowRaiser,
           signIn: signInProbe,
           steamSession,
-          anonymousClient,
           steamBottle,
           steamUser,
           loginWindowSeam
@@ -1695,7 +1620,6 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
             requestRustInvoke: host.requestRustInvoke,
             steamSession,
             steamBottle,
-            steamLaunchRuntime,
             aborts,
             appRuntime,
             paths
@@ -2089,7 +2013,9 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
         // last value, which a later change corrects). Deleted with the monitor in Phase 98.
         const host = requireHost(state)
         onlineMonitor.onConnectivityChange((status) => {
-          void setEngineOnline(host, status === 'online').catch(() => undefined)
+          void setEngineOnline(host, engineOnlineStatus(status)).catch(
+            () => undefined
+          )
         })
         onlineMonitor.start()
       }

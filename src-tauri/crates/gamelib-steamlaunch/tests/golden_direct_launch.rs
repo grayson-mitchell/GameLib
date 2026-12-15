@@ -15,12 +15,13 @@
 //!   records both terminals for a read the Rust made, the first alone when the seed has no anonymous
 //!   client (`no-client`), and answers the seeded reply (`no-entry`, `public-only`, `rejects`, an
 //!   `appinfo`).
-//! - **`bridge-verdict`.** A bridge install is answered [`DirectLaunchVerdict::Bridge`]: the replay
-//!   records the hand-off's input as the terminal and plays the TS bridge arm's answer
-//!   (`seed.bridge.bridgeVerdict`), as the router will hand it on (90.2-17).
-//! - **`bridge-launch` / `steam-launch`.** [`DirectLaunchOutcome::Bridge`] and
-//!   [`DirectLaunchOutcome::ViaSteam`] are the router's to act on; the replay plays what the TS did with
-//!   them (`seed.bridge.bridgeLaunch`, the normal Steam launch answering `true`).
+//! - **`bridge-verdict`.** Since 97.3-08 a bridge install's verdict is computed in Rust and answered, never
+//!   handed back. The replay's [`BridgeVerdicts`] port records the input the Rust computed it from as the
+//!   terminal and answers the TS bridge arm's recorded verdict (`seed.bridge.bridgeVerdict`); the verdict's own
+//!   probes are `golden_direct_bridge_verdict.rs`'s.
+//! - **`bridge-launch` / `steam-launch`.** [`DirectLaunchOutcome::Bridge`] is the Play's to act on (it runs the
+//!   bridge head) and [`DirectLaunchOutcome::ViaSteam`] the normal Steam launch; the replay plays what the TS
+//!   did with them (`seed.bridge.bridgeLaunch`, the normal Steam launch answering `true`).
 //! - **`run`.** The TS `runner.run` options are the replay's [`DirectGames`] record: `cwd` and `track` as
 //!   the Rust asked for them, and `timeout: {none}` and `resolveOn: 'exit'`, which [`DirectGames::start`]
 //!   always means (no bound, a leader exit). A run is recorded before it is spawned, so a failed spawn
@@ -41,8 +42,9 @@ use common::{
     build_ctx, golden_root, load_family_in, report, FakeHome, GoldenCase, GoldenStep, Scripted,
 };
 use gamelib_steamlaunch::direct::{
-    self, DirectExit, DirectGames, DirectHost, DirectLaunchOutcome, DirectLaunchVerdict, DirectRun,
-    FollowHost, KnownFixDrm, LaunchPics, NoticeSeq, OnDirectExit, SteamBottle,
+    self, BridgeInstall, BridgeVerdicts, DirectExit, DirectGames, DirectHost, DirectLaunchKind,
+    DirectLaunchOutcome, DirectLaunchVerdict, DirectRun, FollowHost, KnownFixDrm, LaunchPics,
+    LaunchPlan, NoticeSeq, OnDirectExit, Reason, SteamBottle, Verdict, Warning,
 };
 use gamelib_steamlaunch::ports::{GameSpawn, GameStarted, LaunchCtx, LaunchStoreName, ProcSpawn};
 use gamelib_steamlaunch::procscan::ProcFacts;
@@ -70,6 +72,54 @@ struct World {
 impl World {
     fn terminal(&self, name: &str, args: Value) {
         locked(&self.terminals).push(json!({ "name": name, "args": args }));
+    }
+}
+
+/// The recorded TS bridge verdict as a [`Verdict`] (`seed.bridge.bridgeVerdict`).
+fn recorded_verdict(recorded: &Value) -> Verdict {
+    if recorded["applies"] != json!(true) {
+        let reason = [
+            Reason::HostUnsupported,
+            Reason::RouteUnsupported,
+            Reason::NotInstalled,
+            Reason::SteamDrm,
+            Reason::MacArchUnsupported,
+        ]
+        .into_iter()
+        .find(|r| json!(r.as_str()) == recorded["reason"])
+        .unwrap_or_else(|| panic!("unscripted bridge reason {}", recorded["reason"]));
+        return Verdict::No(reason);
+    }
+    let warning = [Warning::None, Warning::SteamApi, Warning::Unknown]
+        .into_iter()
+        .find(|w| json!(w.as_str()) == recorded["warning"])
+        .unwrap_or_else(|| panic!("unscripted bridge warning {}", recorded["warning"]));
+    Verdict::Applies {
+        kind: DirectLaunchKind::Bridge,
+        warning,
+        launch: LaunchPlan {
+            binary_path: None,
+            args: recorded["launch"]["args"]
+                .as_array()
+                .map(|args| {
+                    args.iter()
+                        .filter_map(|a| a.as_str().map(str::to_string))
+                        .collect()
+                })
+                .unwrap_or_default(),
+            working_dir: None,
+        },
+    }
+}
+
+/// The bridge verdict port: records the input the Rust computed the verdict from, answers the recorded one.
+struct ScriptedBridge(Arc<World>);
+
+impl BridgeVerdicts for ScriptedBridge {
+    fn verdict(&self, _ctx: &LaunchCtx, handoff: &BridgeInstall) -> Verdict {
+        let world = &self.0;
+        world.terminal("bridge-verdict", handoff.to_json());
+        recorded_verdict(&world.scripted.bridge()["bridgeVerdict"])
     }
 }
 
@@ -316,17 +366,14 @@ fn view_of(verdict: &Value) -> Value {
     }
 }
 
-/// What the TS bridge arm and the router do with a bridge launch hand-off (90.2-17's to wire).
-fn play_bridge_launch(world: &World) -> bool {
+/// What the Play does with a bridge launch (97.3-08: the head runs in process; the replay plays the recorded
+/// `launchBridgeGame`): the `bridge-launch` terminal with the verdict's arguments, then the normal Steam launch
+/// when the head reported a late Steam DRM.
+fn play_bridge_launch(world: &World, args: &[String]) -> bool {
     let bridge = world.scripted.bridge();
-    let verdict = &bridge["bridgeVerdict"];
-    if verdict["applies"] != json!(true) {
-        world.terminal("steam-launch", json!({ "appId": APP }));
-        return true;
-    }
     world.terminal(
         "bridge-launch",
-        json!({ "appId": APP, "withoutSteam": { "args": verdict["launch"]["args"] } }),
+        json!({ "appId": APP, "withoutSteam": { "args": args } }),
     );
     let launched = bridge["bridgeLaunch"]["launched"] == json!(true);
     if !launched && bridge["bridgeLaunch"]["needsSteam"] == json!(true) {
@@ -357,6 +404,7 @@ fn replay(case: &GoldenCase) -> Vec<String> {
         games: Arc::new(Games(world.clone())),
         notice_seq: Arc::new(NoticeSeq::new()),
         follow: Some(follow),
+        bridge: Some(Arc::new(ScriptedBridge(world.clone()))),
     });
 
     let mut problems = Vec::new();
@@ -368,13 +416,9 @@ fn replay(case: &GoldenCase) -> Vec<String> {
         let app_id = step.input["appId"].as_str().unwrap_or(APP);
         let mut result = match step.op.as_str() {
             "verdict" => {
-                let verdict = match direct::direct_launch_verdict(&ctx, &host, app_id) {
-                    DirectLaunchVerdict::Answered(v) => v.to_json(),
-                    DirectLaunchVerdict::Bridge(handoff) => {
-                        world.terminal("bridge-verdict", handoff.to_json());
-                        scripted.bridge()["bridgeVerdict"].clone()
-                    }
-                };
+                let DirectLaunchVerdict::Answered(answered) =
+                    direct::direct_launch_verdict(&ctx, &host, app_id);
+                let verdict = answered.to_json();
                 json!({ "verdict": verdict, "view": view_of(&verdict) })
             }
             "launch" => {
@@ -385,10 +429,7 @@ fn replay(case: &GoldenCase) -> Vec<String> {
                         world.terminal("steam-launch", json!({ "appId": app_id }));
                         true
                     }
-                    DirectLaunchOutcome::Bridge(handoff) => {
-                        world.terminal("bridge-verdict", handoff.to_json());
-                        play_bridge_launch(&world)
-                    }
+                    DirectLaunchOutcome::Bridge { args } => play_bridge_launch(&world, &args),
                 };
                 let run = Value::Array(locked(&world.runs).drain(..).collect());
                 json!({ "answer": answer, "run": run })
@@ -472,6 +513,11 @@ fn the_documented_bridge_hand_off_deltas_are_exactly_those_this_replay_treats_di
             delta.id
         );
         assert!(
+            why.contains("97.3-08"),
+            "{}: the reason names no 97.3-08",
+            delta.id
+        );
+        assert!(
             why.contains("installPath"),
             "{}: the reason names no installPath",
             delta.id
@@ -542,6 +588,7 @@ fn a_bridge_manifest_without_a_usable_installdir_is_not_installed() {
             games: Arc::new(Games(world)),
             notice_seq: Arc::new(NoticeSeq::new()),
             follow: None,
+            bridge: None,
         };
         scripted.begin(&case.steps[0]);
         let verdict = direct::direct_launch_verdict(&ctx, &host, APP);

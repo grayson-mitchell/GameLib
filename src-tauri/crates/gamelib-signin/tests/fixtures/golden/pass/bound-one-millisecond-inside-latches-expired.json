@@ -1,0 +1,50 @@
+{
+  "family": "pass",
+  "case": "bound-one-millisecond-inside-latches-expired",
+  "boundMs": 45000,
+  "flagsBefore": {},
+  "passes": [
+    {
+      "startedAtMs": 0,
+      "settledAtMs": 44999,
+      "passSettled": true,
+      "probeStarts": [
+        {
+          "store": "gog",
+          "atMs": 0
+        }
+      ],
+      "aborts": [],
+      "publishes": [
+        {
+          "atMs": 44999,
+          "outcomes": {
+            "gog": "expired"
+          }
+        }
+      ],
+      "outcomesAfter": {
+        "gog": "expired"
+      },
+      "flagWrites": {
+        "gog": {
+          "sets": [
+            [
+              "expired",
+              true
+            ]
+          ],
+          "deletes": []
+        }
+      },
+      "pendingTimersAfter": 0
+    }
+  ],
+  "flagsAfter": {
+    "legendary": null,
+    "gog": true,
+    "nile": null,
+    "humble": null,
+    "steam": null
+  }
+}

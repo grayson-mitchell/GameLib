@@ -8,10 +8,22 @@
  * the bounded detection, the ack read, the copy) is pinned by its goldens (`gamelib-steaminstall`), not here.
  */
 import * as dialog from 'backend/dialog/dialog'
-import { gateBridgeLaunchOnUpdate } from '../bridgeLaunchUpdateGate'
+import * as titleSettings from '../../titleSettings'
+import { prepareBridgeLaunch } from '../bridgeLaunchUpdateGate'
 import type { SteamGameHandle } from '../../router/steamGameHandle'
 
 const APP = '1603180'
+
+const BRIDGE_ROUTE = {
+  kind: 'bridge',
+  bottle: 'GameLibSteamBridge-70',
+  retryAfterFailure: false
+}
+
+/** The gate through the scheduled pre-step (97.3-02: the gate itself is private to its file); `stop` is its abort. */
+async function gateBridgeLaunchOnUpdate(game: SteamGameHandle) {
+  return (await prepareBridgeLaunch(game)) === 'stop' ? 'abort' : 'launch'
+}
 
 interface Call {
   channel: string
@@ -42,6 +54,7 @@ function setup(
     queueState?: string
     inFlight?: { aborted: boolean }
     gameInfo?: unknown
+    route?: () => unknown
   } = {}
 ) {
   const calls: Call[] = []
@@ -52,6 +65,8 @@ function setup(
     calls.push({ channel, arg: args[0] })
     return Promise.resolve().then(() => {
       switch (channel) {
+        case 'steamlaunch_route':
+          return (opts.route ?? (() => BRIDGE_ROUTE))()
         case 'steaminstall_update_prompt_plan':
           return (opts.plan ?? (() => ASK))()
         case 'steaminstall_update_prompt_answer': {
@@ -77,7 +92,8 @@ function setup(
       gameSession: {
         nativeInstallsInFlight: new Map(
           opts.inFlight ? [[APP, opts.inFlight]] : []
-        )
+        ),
+        updateGatesInFlight: new Map()
       }
     },
     dialogs: { showMessageBox },
@@ -103,7 +119,11 @@ function setup(
 }
 
 let notify: jest.SpyInstance
+let readStoredTitleConfig: jest.SpyInstance
 beforeEach(() => {
+  readStoredTitleConfig = jest
+    .spyOn(titleSettings, 'readStoredTitleConfig')
+    .mockReturnValue(undefined)
   notify = jest.spyOn(dialog, 'notify').mockImplementation(() => undefined)
 })
 afterEach(() => {
@@ -271,6 +291,69 @@ describe('gateBridgeLaunchOnUpdate (90.1-25, user ruling 2)', () => {
 
     await expect(gateBridgeLaunchOnUpdate(t.game)).resolves.toBe('launch')
 
+    expect(t.sent('steaminstall_update_prompt_plan')).toEqual([])
+  })
+})
+
+describe('prepareBridgeLaunch (97.3-02, D-14, Pitfall 5)', () => {
+  it('a route that is not bridge (a live session) never gates', async () => {
+    const t = setup({
+      route: () => ({ kind: 'bottle-monitor-live', phase: 'running' })
+    })
+    await expect(prepareBridgeLaunch(t.game)).resolves.toBe('launch')
+    expect(t.sent('steaminstall_update_prompt_plan')).toEqual([])
+    expect(t.showMessageBox).not.toHaveBeenCalled()
+  })
+
+  it('a game with Launch without Steam on never gates (steamlaunch_play takes the direct arm)', async () => {
+    readStoredTitleConfig.mockReturnValue({ launchWithoutSteam: true })
+    const t = setup()
+    await expect(prepareBridgeLaunch(t.game)).resolves.toBe('launch')
+    expect(t.sent('steaminstall_update_prompt_plan')).toEqual([])
+  })
+
+  it('a cancelled gate (the update queued) answers stop', async () => {
+    const t = setup({ response: 1 })
+    await expect(prepareBridgeLaunch(t.game)).resolves.toBe('stop')
+    expect(t.addToQueue).toHaveBeenCalledTimes(1)
+  })
+
+  it('a second press while the first gate is open joins it: one queue read, one dialog, one answer for both', async () => {
+    const t = setup({ response: 1 })
+    const first = prepareBridgeLaunch(t.game)
+    const second = prepareBridgeLaunch(t.game)
+    await expect(Promise.all([first, second])).resolves.toEqual([
+      'stop',
+      'stop'
+    ])
+    expect(t.sent('steaminstall_update_prompt_plan')).toHaveLength(1)
+    expect(t.showMessageBox).toHaveBeenCalledTimes(1)
+    expect(t.addToQueue).toHaveBeenCalledTimes(1)
+  })
+
+  it('after the first gate settles a later press starts a new gate', async () => {
+    const t = setup({ response: 0 })
+    await expect(prepareBridgeLaunch(t.game)).resolves.toBe('launch')
+    await expect(prepareBridgeLaunch(t.game)).resolves.toBe('launch')
+    expect(t.sent('steaminstall_update_prompt_plan')).toHaveLength(2)
+  })
+
+  it('a failing route read launches', async () => {
+    const t = setup({
+      route: () => {
+        throw new Error('route read failed')
+      }
+    })
+    await expect(prepareBridgeLaunch(t.game)).resolves.toBe('launch')
+    expect(t.sent('steaminstall_update_prompt_plan')).toEqual([])
+  })
+
+  it('a failing setting read launches', async () => {
+    readStoredTitleConfig.mockImplementation(() => {
+      throw new Error('settings read failed')
+    })
+    const t = setup()
+    await expect(prepareBridgeLaunch(t.game)).resolves.toBe('launch')
     expect(t.sent('steaminstall_update_prompt_plan')).toEqual([])
   })
 })

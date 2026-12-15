@@ -1,0 +1,14 @@
+{
+  "family": "pass",
+  "case": "probe-gog-the-call-rejects",
+  "invokes": [
+    [
+      "gog_probe_session",
+      []
+    ]
+  ],
+  "result": {
+    "outcome": "unknown",
+    "epoch": null
+  }
+}

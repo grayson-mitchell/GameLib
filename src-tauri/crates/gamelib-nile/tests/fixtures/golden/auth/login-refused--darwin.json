@@ -1,0 +1,91 @@
+{
+  "family": "auth",
+  "case": "login-refused--darwin",
+  "platform": "darwin",
+  "entry": "NileUser.login",
+  "input": {
+    "code": "synthetic-code-0001",
+    "code_verifier": "synthetic-verifier-0001",
+    "serial": "synthetic-serial-0001",
+    "client_id": "synthetic-client-0001",
+    "expiredLatched": true
+  },
+  "reply": [
+    {
+      "label": "synthetic: register exits 0 with an ERROR line and no success line",
+      "argv": [
+        "register",
+        "--code",
+        "synthetic-code-0001",
+        "--code-verifier",
+        "synthetic-verifier-0001",
+        "--serial",
+        "synthetic-serial-0001",
+        "--client-id",
+        "synthetic-client-0001"
+      ],
+      "result": {
+        "stdout": "",
+        "stderr": "ERROR [AUTH_MANAGER]: synthetic: the code was refused"
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "register",
+        "--code",
+        "synthetic-code-0001",
+        "--code-verifier",
+        "synthetic-verifier-0001",
+        "--serial",
+        "synthetic-serial-0001",
+        "--client-id",
+        "synthetic-client-0001"
+      ],
+      "runner": {
+        "name": "nile",
+        "bin": "nile",
+        "dir": "<BIN>/<ARCH>/darwin/nile",
+        "logPrefix": "Nile"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "nile"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "env": [
+        [
+          "NILE_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "abortId": "nile-login"
+    }
+  ],
+  "delivered": [
+    []
+  ],
+  "result": {
+    "returned": {
+      "status": "failed"
+    }
+  },
+  "rust": [],
+  "emits": [],
+  "state": {
+    "userData": null,
+    "expired": true,
+    "probeOutcomes": {},
+    "seamCalls": []
+  },
+  "log": [
+    "DEBUG Nile: Got register data (redacted): {\n  \"code_len\": 19,\n  \"code_verifier_len\": 23,\n  \"serial_present\": true,\n  \"client_id_present\": true\n}",
+    "ERROR Nile: Authentication failed: ERROR [AUTH_MANAGER]: synthetic: the code was refused"
+  ]
+}

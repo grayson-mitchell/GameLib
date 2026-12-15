@@ -31,7 +31,6 @@ import type { AppInfo, AppPaths } from 'backend/process/context'
 import type { Clock, ProcessRunner } from 'backend/process/types'
 import type { OnlineMonitor } from 'backend/online_monitor'
 import type { SteamLaunchRuntime } from 'backend/storeManagers/steam/steamLaunchRuntime'
-import type { BridgeRuntime } from 'backend/storeManagers/steam/bridge/bridgeRuntime'
 import type { GogRuntime } from 'backend/storeManagers/gog/gogRuntime'
 import type { LegendaryRuntime } from 'backend/storeManagers/legendary/legendaryRuntime'
 import type { NileRuntime } from 'backend/storeManagers/nile/nileRuntime'
@@ -43,7 +42,6 @@ import type { SteamInstallRuntime } from 'backend/storeManagers/steam/steamInsta
 import type { SignInEpochs } from 'backend/signInProbe/sessionEpoch'
 import type { SignInProbeOutcomes } from 'backend/signInProbe/outcomes'
 import type { SignInProbePass } from 'backend/signInProbe/pass'
-import type { AnonymousPicsSource } from 'backend/storeManagers/steam/session/anonPics'
 import type { SteamSessionShim } from 'backend/storeManagers/steam/session/sessionShim'
 import type { LoginWindowSeamSlot } from 'backend/login/loginWindowSeam'
 import type { SteamBottle } from 'backend/storeManagers/steam/bottle'
@@ -57,7 +55,6 @@ import type { LegendaryRouterLibrary } from 'backend/storeManagers/legendary/rou
 import type NileLibraryManager from 'backend/storeManagers/nile/library'
 import type SideloadLibraryManager from 'backend/storeManagers/sideload/library'
 import type SteamLibraryManager from 'backend/storeManagers/steam/library'
-import type { SteamProcesses } from 'backend/storeManagers/steam/steamProcesses'
 
 /** One entry per store family; each is what the family's `createXStores` factory returns. */
 export interface Stores {
@@ -150,8 +147,6 @@ export interface ManagerDeps {
   runner: Pick<ProcessRunner, 'killTracked' | 'spawnLongLived' | 'run'>
   /** The boot clock; timers are unref'd by default (D-04). */
   clock: Clock
-  /** The process-wide Steam instances (running poller, download monitor), built once at boot. */
-  steamProcesses: SteamProcesses
   /**
    * A call-time accessor, never a queue value: the download queue is built by the
    * 'download-queue' boot step, after the managers exist.
@@ -172,10 +167,8 @@ export interface ManagerDeps {
   requestRustInvoke: HostServices['requestRustInvoke']
   /** Typed backend -> frontend push over this boot's transport (66.4-15). */
   sendFrontendMessage: HostServices['sendFrontendMessage']
-  /** The boot-owned Steam launch-path runtime: DRM runners, notice latch, capture chain (66.4-06). */
+  /** The boot-owned Steam launch-path runtime: the platform-capture chain (66.4-06; the DRM runners left in 97.3-14). */
   steamLaunchRuntime: SteamLaunchRuntime
-  /** The boot-owned Steam bridge runtime: runner clone flights, entitlement signer, shared-redist installer (66.4-08). */
-  bridgeRuntime: BridgeRuntime
   /** The boot-owned Steam install runtime: depot order tap, CDN schema, shared-redist locks, depot job registry, install and uninstall polls, restart hold (66.4-09). */
   steamInstallRuntime: SteamInstallRuntime
   /** The boot-owned GOG runtime: the read-only mirror of Rust's GOG library (92.1-16). */
@@ -200,8 +193,6 @@ export interface ManagerDeps {
   steamSession: SteamSessionServices
   /** The boot-owned Steam bottle helpers over the bottle config store (D-66.3-15). */
   steamBottle: SteamBottle
-  /** The boot-owned anonymous PICS source for public PICS reads (D-66.3-14, 90-17: over the Rust anon actor). */
-  anonymousClient: Pick<AnonymousPicsSource, 'get'>
   /** The boot-owned authenticated Steam session, as the slice the managers call (D-66.3-16). */
   steamUser: SteamUserSlice
   /** The boot-owned login-window seam slot the store user modules wipe cookies through (D-66.3-17). */
@@ -220,11 +211,7 @@ export interface ManagerDeps {
 /** The members of the boot-owned SteamSessionShim that production consumers call (D-66.3-16, P-01). */
 type SteamUserSlice = Pick<
   SteamSessionShim,
-  | 'acquireAuthenticated'
-  | 'acquireOpenAuthenticated'
-  | 'getClient'
-  | 'isLoggedIn'
-  | 'dropLeases'
+  'acquireAuthenticated' | 'isLoggedIn' | 'dropLeases'
 >
 
 /** What a Steam function reads from the boot-owned session shim: exactly the members it calls. */
@@ -289,8 +276,6 @@ export interface BootServices {
   runner: ManagerDeps['runner']
   /** ctx.clock: the boot clock, read by ManagerDeps.clock (66.2). */
   clock: ManagerDeps['clock']
-  /** The boot's Steam process instances, shared by every ManagerDeps built from these services. */
-  steamProcesses: ManagerDeps['steamProcesses']
   spawnAsync: SpawnAsync
   quit: QuitHandler
   downloadQueue: DownloadQueue
@@ -306,9 +291,7 @@ export interface BootServices {
   onlineMonitor: OnlineMonitor
   /** Built by the 'steam-launch-runtime' boot step, after 'online-monitor-owner' and before 'store-managers' (66.4-06). */
   steamLaunchRuntime: SteamLaunchRuntime
-  /** Built by the 'steam-bridge-runtime' boot step, after 'steam-launch-runtime' and before 'store-managers' (66.4-08). */
-  bridgeRuntime: BridgeRuntime
-  /** Built by the 'steam-install-runtime' boot step, after 'steam-bridge-runtime' and before 'store-managers' (66.4-09). */
+  /** Built by the 'steam-install-runtime' boot step, after 'steam-launch-runtime' and before 'store-managers' (66.4-09). */
   steamInstallRuntime: SteamInstallRuntime
   /** The boot-owned GOG runtime: the read-only mirror of Rust's GOG library (92.1-16). */
   gogRuntime: GogRuntime
@@ -330,8 +313,6 @@ export interface BootServices {
   signInProbe: SignInProbeServices
   /** Built by the 'steam-session-state' boot step, before 'store-managers' (D-66.3-13). */
   steamSession: SteamSessionServices
-  /** Built by the 'steam-anonymous-client' boot step, before 'store-managers' (D-66.3-14). */
-  anonymousClient: AnonymousPicsSource
   /** Built by the 'steam-bottle' boot step, before 'store-managers' (D-66.3-15). */
   steamBottle: SteamBottle
   /**

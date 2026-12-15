@@ -37,11 +37,13 @@ import { buildFallbackGameSettings } from 'backend/enginewine/twin'
 import type { NonCrossoverEngine } from 'common/types/engine'
 import { ensureBuiltInEngineForInstall } from './engine/pinnedEngine'
 import {
+  steambridgeBridgeBottleSettings,
   steambridgeDrmPrefetch,
   steambridgeInstall,
   steambridgeInstallFinish
 } from './session/bridgeShims'
 import {
+  parseBridgeBottleSettingsReply,
   parseBridgeInstallReply,
   parseDrmPrefetchReply,
   parseInstallFinishReply,
@@ -315,6 +317,22 @@ async function provisionBridgeBottleForInstall(
 }
 
 /**
+ * The composed bridge bottle settings for a CrossOver install step (97.3-12): Rust's answer (runner, then engine, then
+ * stock CrossOver), the one place that composes them. An answer Rust cannot give skips the wine steps with a fixed reason,
+ * as any other missing engine does; an install never fails over it.
+ */
+async function crossoverInstallSettings(
+  steamGame: SteamGameHandle
+): Promise<{ settings: GameSettings } | { skipped: string }> {
+  const answer = await steambridgeBridgeBottleSettings(
+    steamGame.deps,
+    steamGame.appId
+  ).then(parseBridgeBottleSettingsReply, parseBridgeBottleSettingsReply)
+  if (answer === null) return { skipped: 'bridge bottle settings unavailable' }
+  return { settings: answer.settings }
+}
+
+/**
  * 59-REVIEW CR-02 (D-01/D-04): the settings every install-time wine step
  * uses, from the engine that owns the bottle. null means no usable engine,
  * so the wine steps are skipped (they never fail an install).
@@ -324,14 +342,7 @@ export async function resolveInstallEngineSettings(
   bridgeBottleName: string,
   installEngine: NonCrossoverEngine | 'crossover' | null
 ): Promise<{ settings: GameSettings } | { skipped: string }> {
-  if (installEngine === 'crossover') {
-    return {
-      settings: bridgeBottle.getBridgeBottleSettings(
-        steamGame.deps,
-        steamGame.appId
-      )
-    }
-  }
+  if (installEngine === 'crossover') return crossoverInstallSettings(steamGame)
   if (installEngine !== null) {
     return {
       settings: buildFallbackGameSettings(
@@ -395,12 +406,7 @@ export async function resolveInstallEngineSettings(
       )
     }
   }
-  return {
-    settings: bridgeBottle.getBridgeBottleSettings(
-      steamGame.deps,
-      steamGame.appId
-    )
-  }
+  return crossoverInstallSettings(steamGame)
 }
 
 /** The category word of a rejection, or `unknown`; never a path (the same reading as `bridgeBottleLifecycle`). */
@@ -469,23 +475,6 @@ export function removalFactsFor(
 }
 
 /**
- * A registered DRM runner's bin dir, so the op's redist pass can end that runner's wineserver (Q4); never throws. Shared
- * with the maintenance driver (95.3-14).
- */
-export function drmWineserverBinDir(
-  steamGame: SteamGameHandle
-): string | undefined {
-  try {
-    const { drmRunners } = steamGame.deps.steamLaunchRuntime
-    return drmRunners.getDrmBridgeRunner(steamGame.appId)
-      ? drmRunners.drmRunnerBinDir(steamGame.appId)
-      : undefined
-  } catch {
-    return undefined
-  }
-}
-
-/**
  * The install itself, over the Rust op: the engine settings (OD-B), the removal facts (OD-C), then one flight joined
  * over a live install of the same app that runs the op, the DRM tail and the owed finish (D-03). A cancel that landed
  * before the op sends one `done` and answers `abort` without calling the op (Pitfall 3).
@@ -514,17 +503,13 @@ export async function runBridgeInstallFlight(
       LogPrefix.Steam
     )
   }
-  const wineserverBinDir = drmWineserverBinDir(steamGame)
   const opArgs = {
     appId,
     installArgs: { ...args },
     removal: { ...removalFactsFor(steamGame) },
     ...('skipped' in redistEngine
       ? { redistSkipped: redistEngine.skipped.slice(0, REDIST_SKIPPED_MAX) }
-      : {
-          bottleSettings: redistEngine.settings,
-          ...(wineserverBinDir ? { wineserverBinDir } : {})
-        })
+      : { bottleSettings: redistEngine.settings })
   }
 
   // Pitfall 3 (the WR-02 shape): a cancel that landed while the settings and facts were read stops here, synchronously

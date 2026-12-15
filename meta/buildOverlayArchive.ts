@@ -21,10 +21,7 @@ import { createHash } from 'crypto'
 import { lstatSync, readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { lookupKnownFixOverlay } from '../src/common/knownFixOverlayCatalogue'
-import {
-  buildOverlayTarGz,
-  readOverlayTarGz
-} from '../src/backend/launchrust/knownFixTwins'
+import { buildOverlayTarGz, readOverlayTarGz } from './steamBridgeArchives'
 
 const USAGE =
   'usage: pnpm build:overlay-archive --source <dir> --out <file> [--id <overlay id>]'

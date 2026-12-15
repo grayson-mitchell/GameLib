@@ -1,0 +1,104 @@
+{
+  "family": "launch",
+  "case": "stop-wineserver--linux",
+  "platform": "linux",
+  "entry": "SideloadGame.stop",
+  "input": {
+    "launch": {},
+    "spec": {
+      "platform": "Windows",
+      "executable": "Games/Oracle/game.exe"
+    },
+    "game": {},
+    "gameSettings": {
+      "wineVersion": {
+        "bin": "/opt/oracle-wine/wine/bin/wine",
+        "name": "Wine 9",
+        "type": "wine",
+        "wineserver": "/opt/oracle-wine/wine/bin/wineserver"
+      },
+      "winePrefix": "/opt/oracle-prefix"
+    },
+    "settings": {},
+    "launcher": {}
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": null
+  },
+  "rust": [
+    {
+      "channel": "launch_tracked_kill",
+      "args": [
+        {
+          "runner": "sideload",
+          "key": "sideload-oracle-0001"
+        }
+      ]
+    },
+    {
+      "channel": "launch_tracked_kill",
+      "args": [
+        {
+          "runner": "wine",
+          "key": "sideload-oracle-0001"
+        }
+      ]
+    },
+    {
+      "channel": "engine_launch_settings_get",
+      "args": [
+        {
+          "key": "sideload:sideload-oracle-0001",
+          "stored": {
+            "wineVersion": {
+              "bin": "/opt/oracle-wine/wine/bin/wine",
+              "name": "Wine 9",
+              "type": "wine",
+              "wineserver": "/opt/oracle-wine/wine/bin/wineserver"
+            },
+            "winePrefix": "/opt/oracle-prefix"
+          }
+        }
+      ]
+    }
+  ],
+  "threw": null,
+  "replyNote": "no runner call: stop asks Rust to end the tracked run (`launch_tracked_kill` answers 1, synthetic) and then the wine server",
+  "launcherCalls": [],
+  "wineCommands": [],
+  "spawnAsync": [
+    {
+      "bin": "/opt/oracle-wine/wine/bin/wineserver",
+      "args": [
+        "-k"
+      ],
+      "opts": {
+        "env": {
+          "WINEPREFIX": "/opt/oracle-prefix"
+        },
+        "timeout": 15000
+      }
+    }
+  ],
+  "statusUpdates": [],
+  "dialogs": [],
+  "bus": [],
+  "logs": [],
+  "writerLines": [],
+  "settingWrites": [],
+  "timeline": [
+    "rust launch_tracked_kill",
+    "rust launch_tracked_kill",
+    "rust engine_launch_settings_get",
+    "spawnAsync /opt/oracle-wine/wine/bin/wineserver"
+  ],
+  "windowRaises": [],
+  "chmodCalls": [],
+  "executableMode": {
+    "before": "0o644",
+    "after": "0o644"
+  }
+}

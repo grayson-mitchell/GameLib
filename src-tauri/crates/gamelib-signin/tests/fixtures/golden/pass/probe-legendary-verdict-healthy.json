@@ -1,0 +1,11 @@
+{
+  "family": "pass",
+  "case": "probe-legendary-verdict-healthy",
+  "invokes": [
+    [
+      "legendary_probe",
+      []
+    ]
+  ],
+  "result": "healthy"
+}

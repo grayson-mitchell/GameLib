@@ -1,0 +1,14 @@
+{
+  "family": "pass",
+  "case": "owner-request-before-start-runs-nothing",
+  "online": false,
+  "whenReady": "none",
+  "probe": {
+    "kind": "resolve",
+    "outcome": "healthy"
+  },
+  "listenersRegistered": 1,
+  "timeline": [],
+  "probeStarts": [],
+  "pendingTimersAfter": 0
+}

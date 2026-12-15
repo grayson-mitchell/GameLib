@@ -1,0 +1,13 @@
+{
+  "family": "verdict",
+  "store": "steam",
+  "flagKey": "credentialsMissing",
+  "prior": "false",
+  "outcome": "expired",
+  "epochAtStart": 0,
+  "epochMoved": true,
+  "result": "stale",
+  "flagWrites": {},
+  "flagAfter": false,
+  "frames": []
+}

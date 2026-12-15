@@ -422,7 +422,6 @@ fn placement(
         app,
         args.bottle_settings.as_ref(),
         args.redist_skipped.as_deref(),
-        args.wineserver_bin_dir.as_deref(),
     );
     send_status(ctx, app, "installing", Some(FINISHING_CONTEXT));
     let drm_prefetch = resolve_mode(bridge, ctx, app, bottle, &exe);
@@ -534,7 +533,6 @@ pub(crate) fn redist_step(
     app: &str,
     settings: Option<&Value>,
     skipped: Option<&str>,
-    wineserver_bin_dir: Option<&str>,
 ) -> bool {
     let Some(settings) = settings else {
         log::warn!(
@@ -547,7 +545,7 @@ pub(crate) fn redist_step(
         app_id: app.to_string(),
         bottle_settings: settings.clone(),
         allow_logon: Some(true),
-        wineserver_bin_dir: wineserver_bin_dir.map(str::to_string),
+        runner_bin_dir: None,
     };
     match ctx.steps.redist(&call) {
         Ok(reply) => {
@@ -1438,19 +1436,21 @@ mod tests {
     }
 
     #[test]
-    fn the_redist_call_carries_the_settings_the_bin_dir_and_the_one_logon_permission() {
+    fn the_redist_call_carries_the_settings_and_the_one_logon_permission() {
         let app = next_app();
         let app = app.as_str();
         let fake = Fake::new();
-        let mut call = install_call(app);
-        call["wineserverBinDir"] = json!("/opt/cx/bin");
+        let call = install_call(app);
         let out = run_over(&fake, MemStore::with_entries(&[app]), call);
         assert_eq!(out["result"]["status"], "done");
         let calls = fake.redist_calls.lock().unwrap().clone();
         assert_eq!(calls.len(), 1);
         assert_eq!(calls[0].app_id, app);
         assert_eq!(calls[0].allow_logon, Some(true));
-        assert_eq!(calls[0].wineserver_bin_dir.as_deref(), Some("/opt/cx/bin"));
+        assert_eq!(
+            calls[0].runner_bin_dir, None,
+            "the registry fills it in the op"
+        );
         assert_eq!(
             calls[0].bottle_settings,
             json!({ "wineCrossoverBottle": format!("GameLibSteamBridge-{app}") })

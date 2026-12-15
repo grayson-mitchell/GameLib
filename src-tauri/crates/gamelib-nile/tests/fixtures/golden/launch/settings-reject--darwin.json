@@ -1,0 +1,102 @@
+{
+  "family": "launch",
+  "case": "settings-reject--darwin",
+  "platform": "darwin",
+  "entry": "answerFunnelHook launch",
+  "input": {
+    "launch": {},
+    "game": {},
+    "gameSettings": {
+      "wineVersion": {
+        "bin": "/opt/oracle-wine/wine/bin/wine",
+        "name": "Wine 9",
+        "type": "wine"
+      },
+      "winePrefix": "/opt/oracle-prefix"
+    },
+    "settings": {},
+    "launcher": {}
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": {
+      "launched": false,
+      "rotated": true
+    }
+  },
+  "rust": [
+    {
+      "channel": "engine_launch_settings_get",
+      "args": [
+        {
+          "key": "nile:amzn1.adg.product.oracle0001",
+          "stored": {
+            "wineVersion": {
+              "bin": "/opt/oracle-wine/wine/bin/wine",
+              "name": "Wine 9",
+              "type": "wine"
+            },
+            "winePrefix": "/opt/oracle-prefix"
+          }
+        }
+      ]
+    }
+  ],
+  "threw": null,
+  "replyNote": "no nile call: the engine launch-settings channel answers a non-object and the launch throws before anything runs",
+  "launcherCalls": [],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "statusUpdates": [],
+  "dialogs": [],
+  "bus": [],
+  "logs": [
+    {
+      "step": 0,
+      "level": "info",
+      "prefix": "Nile",
+      "text": "Loading amzn1.adg.product.oracle0001 from metadata files"
+    },
+    {
+      "step": 1,
+      "level": "error",
+      "prefix": "Backend",
+      "text": "Error: engine_launch_settings_get: the answer is not an object"
+    }
+  ],
+  "writerLines": [
+    {
+      "target": {
+        "kind": "game",
+        "appName": "amzn1.adg.product.oracle0001",
+        "runner": "nile",
+        "type": "launch"
+      },
+      "rotate": true,
+      "level": "ERROR",
+      "prefix": "",
+      "text": "An exception occurred when launching the game:"
+    },
+    {
+      "target": {
+        "kind": "game",
+        "appName": "amzn1.adg.product.oracle0001",
+        "runner": "nile",
+        "type": "launch"
+      },
+      "rotate": false,
+      "level": "ERROR",
+      "prefix": "",
+      "text": "Error: engine_launch_settings_get: the answer is not an object"
+    }
+  ],
+  "settingWrites": [],
+  "timeline": [
+    "rust engine_launch_settings_get",
+    "writer ERROR An exception occurred when launching the game:",
+    "writer ERROR Error: engine_launch_settings_get: the answer is not an object",
+    "flushLogForwarder"
+  ]
+}

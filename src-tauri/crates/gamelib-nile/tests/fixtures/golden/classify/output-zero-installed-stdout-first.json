@@ -1,0 +1,13 @@
+{
+  "family": "classify",
+  "case": "output-zero-installed-stdout-first",
+  "fn": "classifyNileOutput",
+  "inputSource": "ts-test-vector",
+  "input": {
+    "output": "[]\nERROR [CLI]:\t No games installed\n",
+    "observed": true,
+    "errored": false,
+    "aborted": false
+  },
+  "result": "unknown"
+}

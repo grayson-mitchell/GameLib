@@ -1,0 +1,66 @@
+{
+  "family": "runner",
+  "case": "uninstall--linux",
+  "platform": "linux",
+  "entry": "NileGame.uninstall",
+  "input": {
+    "appName": "oracle-app-0001"
+  },
+  "reply": [
+    {
+      "label": "synthetic: an uninstall that fails",
+      "argv": [
+        "uninstall",
+        "oracle-app-0001"
+      ],
+      "result": {
+        "stdout": "",
+        "stderr": "",
+        "error": "Process exited with code 1"
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "uninstall",
+        "oracle-app-0001"
+      ],
+      "runner": {
+        "name": "nile",
+        "bin": "nile",
+        "dir": "<BIN>/<ARCH>/linux",
+        "logPrefix": "Nile"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "nile"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "env": [
+        [
+          "NILE_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "logMessagePrefix": "Uninstalling oracle-app-0001",
+      "abortId": "oracle-app-0001"
+    }
+  ],
+  "delivered": [
+    []
+  ],
+  "result": {
+    "returned": {
+      "stdout": "",
+      "stderr": "",
+      "error": "Process exited with code 1"
+    }
+  },
+  "rust": []
+}

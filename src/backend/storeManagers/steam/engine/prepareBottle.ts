@@ -11,7 +11,6 @@
  *   source. Without one the refusal stands.
  * - **The status update.** `onSwitching` ran inside the TS switch before the first stop; the reply's `changed` tells
  *   the caller a real change happened, so it runs once after a real change (late, but the same one status).
- * - **The selection view.** The reply's `selection` is what Rust registered; the sync reads see it through the view.
  */
 import type { GameSettings } from 'common/types'
 import { prepareBottleForEngine } from 'backend/enginewine/bottles'
@@ -19,7 +18,6 @@ import type {
   PrepareBottleReply,
   PrepareBottleRequest
 } from 'backend/enginewine/bottles'
-import { engineSelectionView } from 'backend/enginewine/selectionView'
 import {
   readBottleEngineMarkerSummary,
   ENGINE_PINS,
@@ -81,7 +79,6 @@ export async function prepareBottle(
     reply = await send()
   }
   if (!reply.ok) return reply
-  if (reply.selection) engineSelectionView.apply(request.key, reply.selection)
   if (reply.changed) onSwitching?.()
   return { ok: true, changed: reply.changed }
 }

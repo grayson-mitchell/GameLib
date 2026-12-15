@@ -1,0 +1,46 @@
+{
+  "family": "epochs",
+  "steps": [
+    {
+      "op": "bump",
+      "store": "legendary",
+      "answer": null
+    },
+    {
+      "op": "bump",
+      "store": "legendary",
+      "answer": null
+    },
+    {
+      "op": "capture",
+      "store": "legendary",
+      "as": "two",
+      "answer": 2
+    },
+    {
+      "op": "bump",
+      "store": "legendary",
+      "answer": null
+    },
+    {
+      "op": "isCurrent",
+      "store": "legendary",
+      "of": "two",
+      "epoch": 2,
+      "answer": false
+    },
+    {
+      "op": "capture",
+      "store": "gog",
+      "as": "gogZero",
+      "answer": 0
+    }
+  ],
+  "finalCaptures": {
+    "legendary": 3,
+    "gog": 0,
+    "nile": 0,
+    "humble": 0,
+    "steam": 0
+  }
+}

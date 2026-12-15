@@ -8,7 +8,6 @@ import { randomUUID } from 'node:crypto'
 import type { WineInstallation } from 'common/types'
 import type { GlobalConfigSlice } from 'backend/config'
 import { logError, logInfo, logWarning, LogPrefix } from 'backend/logger'
-import type { SteamLaunchRuntime } from './steamLaunchRuntime'
 import type {
   CROSSOVER_CREATE_FAILED,
   CROSSOVER_CREATE_TIMEOUT,
@@ -21,8 +20,6 @@ import type { ProcessRunner } from 'backend/process/types'
 import type { SpawnAsync } from 'backend/spawnAsync'
 import type { NonCrossoverEngine } from 'common/types/engine'
 import { removeBridgeBottle } from 'backend/enginewine/bottles'
-import { isNonCrossover } from 'backend/enginewine/twin'
-import { engineSelectionView } from 'backend/enginewine/selectionView'
 import type { RemovalReason, SafetyRequest } from 'common/types/safety'
 import { steamSafetyRequest, type SteamSafetyDeps } from './safeSteamRemove'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
@@ -30,12 +27,10 @@ import { crossoverHintWineBins } from './engine/crossoverBinDir'
 import {
   steambridgeBottleDiscard,
   steambridgeBottleProvision,
-  steambridgeBottleProvisionCancel,
-  steambridgeBottleStop
+  steambridgeBottleProvisionCancel
 } from './session/bridgeShims'
 import {
   parseBottleDiscardReply,
-  parseBottleKilledReply,
   parseBottleProvisionReply
 } from './session/bridgeReplies'
 
@@ -56,14 +51,14 @@ export type ProvisionBottleResult = {
 }
 
 /** The slice every spawning bottle helper receives (66.1 R5). */
-export type SpawnDeps = {
+type SpawnDeps = {
   spawnAsync: SpawnAsync
   /** The CrossOver Spotlight lookup (mdfind) runs through it (66.2-07). */
   runner: Pick<ProcessRunner, 'run'>
 }
 
 /** SpawnDeps plus the persisted wine-bin hint the CrossOver lookup reads (66.3-15). */
-export type KillBottleDeps = SpawnDeps & {
+type KillBottleDeps = SpawnDeps & {
   /** The path roots the bottle kill reads (66.4-05). */
   paths: Pick<AppPaths, 'userHome'>
   steamBottle: Pick<SteamBottle, 'persistedWineBins'>
@@ -74,7 +69,6 @@ export type KillBottleDeps = SpawnDeps & {
 /** SpawnDeps plus the config slice the shared-bottle guard reads (66.3-08). */
 export type BottleLifecycleDeps = KillBottleDeps & {
   requestRustInvoke: RustInvokeDeps['requestRustInvoke']
-  steamLaunchRuntime: Pick<SteamLaunchRuntime, 'drmRunners'>
   config: Pick<GlobalConfigSlice, 'getSettings'>
   steamBottle: Pick<SteamBottle, 'configStore' | 'persistedWineBins'>
 }
@@ -139,45 +133,6 @@ function protectedBottleNames(
     }
   }
   return protectedNames
-}
-
-/**
- * The facts the per-game bottle lifecycle ops decide on, as plain data (96.1 D-06): what the Rust ops take as input and
- * what the oracle records beside each step, so a replay never infers behaviour from an output (RESEARCH Pitfall 1).
- */
-export interface BridgeBottleFacts {
-  /** The stored Phase 17 bottle name and the shared GOG/Epic bottle, trimmed, empty ones dropped. */
-  protectedNames: string[]
-  /** The DRM runner's wineserver bin dir, only when a DRM runner is registered for the app; else `null`. */
-  drmRunnerBinDir: string | null
-  /** The registered non-CrossOver engine's wineserver, else `null` (CrossOver or none registered). */
-  registeredWineserverBin: string | null
-  /** The persisted CrossOver wineserver hint (bottled-Steam state, filled by TS until 96.3). */
-  hintWineBins: ReturnType<SteamBottle['persistedWineBins']>
-}
-
-/**
- * The one builder of the lifecycle facts. A pure read: no Rust call, no log, no spawn. An absent fact is `null` or `[]`,
- * never a missing member.
- */
-export function bridgeBottleFacts(
-  deps: Pick<
-    BottleLifecycleDeps,
-    'config' | 'steamBottle' | 'steamLaunchRuntime'
-  >,
-  appId: string
-): BridgeBottleFacts {
-  const { drmRunners } = deps.steamLaunchRuntime
-  const engine = engineSelectionView.get(appId)
-  return {
-    protectedNames: protectedBottleNames(deps),
-    drmRunnerBinDir: drmRunners.getDrmBridgeRunner(appId)
-      ? (drmRunners.drmRunnerBinDir(appId) ?? null)
-      : null,
-    registeredWineserverBin:
-      engine && isNonCrossover(engine) ? engine.wineserverBin : null,
-    hintWineBins: deps.steamBottle.persistedWineBins()
-  }
 }
 
 /**
@@ -278,95 +233,6 @@ function mapRemoveBridgeReply(
     default:
       return unexpected(typeof outcome === 'string' ? 'outcome' : 'shape')
   }
-}
-
-/**
- * The stop family's four callers keep their names and signatures and send one `steambridge_bottle_stop` each (96.1-08, D-03);
- * the guard chain (numeric appId, sanitize round-trip, the protected bottles, Bottles-root containment), the wineserver
- * choice (DRM runner, registered engine, the caller's hint, stock CrossOver), the kill and the survivor reap are Rust's
- * (`bottle::stop`). The adapters build `bridgeBottleFacts` (what only TS holds), send the mode and map the reply. They
- * never spawn, guard or read the engine registry for the kill themselves, and they never throw.
- */
-
-/** What the three kill modes add to the request: everything but the app and the facts the adapter builds. */
-type KillRequest = Omit<
-  Parameters<typeof steambridgeBottleStop>[1],
-  'appId' | 'facts'
->
-
-/**
- * One kill-mode request: the facts, the send and the `{ killed }` narrowing. A rejection or an unreadable answer is `false`
- * ("nothing ended") with one warn line holding the caller and the rejection's category word, never a path.
- */
-async function sendBottleKill(
-  deps: BottleLifecycleDeps,
-  caller: string,
-  appId: string,
-  request: KillRequest
-): Promise<boolean> {
-  try {
-    return parseBottleKilledReply(
-      await steambridgeBottleStop(deps, {
-        ...request,
-        appId,
-        facts: bridgeBottleFacts(deps, appId)
-      })
-    )
-  } catch (error) {
-    logWarning(
-      `${caller}: the kill call rejected for appId "${appId}" (${rejectionWord(error)})`,
-      LogPrefix.Steam
-    )
-    return false
-  }
-}
-
-/**
- * Phase 60 D-04: like endPerGameBridgeBottleSession, but stops with an explicit
- * wineserver bin dir (undefined = stock CrossOver). Used when the registered
- * runner changes after drmLaunchSetup has already cleared the entry, so the stop
- * must use the PREVIOUS runner's own wineserver (RESEARCH Pitfall 2): a clone
- * never joins a stock wineserver or the reverse. Same guards (Rust's); never throws.
- * Its last callers are `bridge/overlay/launchOverlay.ts` and `bridge/drm/drmLaunchSetup.ts` (97).
- */
-export async function endPerGameBridgeBottleSessionWith(
-  deps: BottleLifecycleDeps,
-  appId: string,
-  bottleName: string | undefined,
-  runnerBinDir: string | undefined,
-  timeoutMs: number
-): Promise<boolean> {
-  return sendBottleKill(deps, 'endPerGameBridgeBottleSessionWith', appId, {
-    mode: 'end-with',
-    ...(bottleName !== undefined ? { bottleName } : {}),
-    ...(runnerBinDir !== undefined ? { runnerBinDir } : {}),
-    timeoutMs
-  })
-}
-
-/**
- * Quick 261027-nd3: ends the wineserver session of this appId's OWN per-game
- * bridge bottle so a Wine driver change takes effect (and so the game starts a
- * fresh session). Per-game-only for the same reason as the per-game stop (Rust's, 96.2):
- * a shared-bottle game is never killed. Bounded by `timeoutMs`. Never throws;
- * resolves true only when a `wineserver -k` ran to completion. `engineHint` is
- * the CrossOver wineserver the caller knows (59-31 H2); Rust ignores an unusable
- * one. Its last callers are `bridge/drm/bottleProcesses.ts` and
- * `bridge/drm/drmLaunchSetup.ts` (97).
- */
-export async function endPerGameBridgeBottleSession(
-  deps: BottleLifecycleDeps,
-  appId: string,
-  bottleName: string | undefined,
-  timeoutMs: number,
-  engineHint?: { wineserverBin: string }
-): Promise<boolean> {
-  return sendBottleKill(deps, 'endPerGameBridgeBottleSession', appId, {
-    mode: 'end',
-    ...(bottleName !== undefined ? { bottleName } : {}),
-    timeoutMs,
-    ...(engineHint ? { engineHint: engineHint.wineserverBin } : {})
-  })
 }
 
 /**

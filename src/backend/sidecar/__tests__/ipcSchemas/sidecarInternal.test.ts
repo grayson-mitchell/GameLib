@@ -413,45 +413,6 @@ const libraryFrame = (over: Record<string, unknown> = {}) => ({
 const sendTable: FixtureTable<typeof sidecarInternalSendArgs> = {
   // main.rs SHELL_WINDOW_FOCUSED: empty args
   shellWindowFocused: noArgs,
-  // 87-42: Rust's engine registry changed by itself; `selection` null is a cleared key
-  engineSelectionChanged: {
-    valid: [
-      [{ key: '620', selection: null }],
-      [
-        {
-          key: '620',
-          selection: {
-            kind: 'crossover',
-            reason: 'cx-healthy',
-            crossoverBuild: null,
-            binDir: '/cx/bin'
-          }
-        }
-      ],
-      [
-        {
-          key: 'gog:1',
-          selection: {
-            kind: 'pinned',
-            pinId: 'p',
-            reason: 'cx-missing',
-            wineBin: '/w',
-            wineserverBin: '/ws',
-            label: 'Pinned',
-            version: '11.20',
-            dxvk: { dir: '/d', version: 'v1' }
-          }
-        }
-      ]
-    ],
-    invalid: [
-      [],
-      [{ key: '', selection: null }],
-      [{ key: '620' }],
-      [{ key: '620', selection: { kind: 'other' } }],
-      [{ key: '620', selection: null, extra: 1 }]
-    ]
-  },
   // 89-15: one rev of Rust's Steam library owner, for the sidecar's read-only mirror
   steamLibraryChanged: {
     valid: [
@@ -594,162 +555,6 @@ const sendTable: FixtureTable<typeof sidecarInternalSendArgs> = {
       [installProgressFrame({}, { diskSpeed: 2e9 })],
       [installProgressFrame({}, { bytes: 'x'.repeat(65) })],
       [installProgressFrame({}, { url: 'https://cdn/x' })]
-    ]
-  },
-  // 96.2-14: a bridge launch's session event, one-way from Rust's session (D-06, the arms 97 serves)
-  steamBridgeSessionEvent: {
-    valid: [
-      [
-        {
-          appId: '206060',
-          generation: 3,
-          atMs: 0,
-          event: 'spawned',
-          monitored: true
-        }
-      ],
-      [{ appId: '206060', generation: 0, atMs: 10, event: 'first-match' }],
-      [
-        {
-          appId: '206060',
-          generation: 3,
-          atMs: 900,
-          event: 'launcher-settled',
-          wrapperCode: 1
-        }
-      ],
-      [
-        {
-          appId: '206060',
-          generation: 3,
-          atMs: 900,
-          event: 'launcher-settled',
-          wrapperCode: -1
-        }
-      ],
-      [
-        { appId: '206060', generation: 3, atMs: 900, event: 'launcher-settled' }
-      ],
-      [
-        {
-          appId: '206060',
-          generation: 3,
-          atMs: 5000,
-          event: 'stopped',
-          reason: 'game-gone',
-          endedOnItsOwn: true
-        }
-      ],
-      [
-        {
-          appId: '206060',
-          generation: 3,
-          atMs: 5000,
-          event: 'stopped',
-          reason: 'launcher-exited-before-match',
-          endedOnItsOwn: false
-        }
-      ],
-      [
-        {
-          appId: '206060',
-          generation: 3,
-          atMs: 5000,
-          event: 'stopped',
-          reason: 'ps-unavailable',
-          endedOnItsOwn: false
-        }
-      ],
-      [
-        {
-          appId: '206060',
-          generation: 3,
-          atMs: 5,
-          event: 'launch-failed',
-          failure: 'wine-launch-failed'
-        }
-      ],
-      [
-        {
-          appId: '206060',
-          generation: 3,
-          atMs: 5,
-          event: 'launch-failed',
-          failure: 'wine-spawn-failed'
-        }
-      ]
-    ],
-    invalid: [
-      [],
-      // a member beside the event's own
-      [
-        {
-          appId: '206060',
-          generation: 3,
-          atMs: 0,
-          event: 'first-match',
-          monitored: true
-        }
-      ],
-      [
-        {
-          appId: '206060',
-          generation: 3,
-          atMs: 0,
-          event: 'spawned',
-          monitored: true,
-          extra: 1
-        }
-      ],
-      // an unknown event word and a missing member
-      [{ appId: '206060', generation: 3, atMs: 0, event: 'deadline' }],
-      [{ appId: '206060', generation: 3, atMs: 0, event: 'spawned' }],
-      [
-        {
-          appId: '206060',
-          generation: 3,
-          atMs: 0,
-          event: 'stopped',
-          reason: 'game-gone'
-        }
-      ],
-      // a closed word enum
-      [
-        {
-          appId: '206060',
-          generation: 3,
-          atMs: 0,
-          event: 'stopped',
-          reason: 'killed',
-          endedOnItsOwn: true
-        }
-      ],
-      [
-        {
-          appId: '206060',
-          generation: 3,
-          atMs: 0,
-          event: 'launch-failed',
-          failure: 'Error: wine said no'
-        }
-      ],
-      // negative, fractional and unsafe numbers
-      [{ appId: '206060', generation: -1, atMs: 0, event: 'first-match' }],
-      [{ appId: '206060', generation: 1.5, atMs: 0, event: 'first-match' }],
-      [{ appId: '206060', generation: 3, atMs: -1, event: 'first-match' }],
-      [
-        {
-          appId: '206060',
-          generation: 3,
-          atMs: 0,
-          event: 'launcher-settled',
-          wrapperCode: 1.5
-        }
-      ],
-      // an over-long or non-numeric appId
-      [{ appId: '12345678901', generation: 3, atMs: 0, event: 'first-match' }],
-      [{ appId: '', generation: 3, atMs: 0, event: 'first-match' }],
-      [{ appId: 'abc', generation: 3, atMs: 0, event: 'first-match' }]
     ]
   },
   // 88.2-15: a runner call's output chunk and its child's spawn, sent by the shell ahead of the call's reply
@@ -1140,7 +945,7 @@ describe('sidecarInternal schemas', () => {
   runFixtureTable(sidecarInternalInvokeArgs, invokeTable)
   runFixtureTable(sidecarInternalSendArgs, sendTable)
 
-  it('registers the twenty-five channels with the right kind and caller', () => {
+  it('registers the twenty-three channels with the right kind and caller', () => {
     const shell = [
       'health',
       'trayResolveRunner',
@@ -1148,14 +953,12 @@ describe('sidecarInternal schemas', () => {
       'shellWindowFocused',
       'storeMirrorEvent',
       'launchManagerCall',
-      'engineSelectionChanged',
       'steamLibraryChanged',
       'steamMacArchVerdict',
       'legendaryMacArchVerdict',
       'steamSignInChanged',
       'humbleSignInChanged',
       'steamInstallProgress',
-      'steamBridgeSessionEvent',
       'runnerOutput',
       'runnerSpawned',
       'legendaryProgress',
@@ -1190,10 +993,12 @@ describe('sidecarInternal schemas', () => {
     // 2026-12-13 (92.1-06): 19 -> 23, gogLibraryChanged, gogProgress, gogInstallAwaitingUser and gogSignInChanged, the
     // Rust GOG frames the sidecar listens for.
     // 2026-12-13 (92.1-11): 23 -> 25, gogRedistQueued and gogMacArchVerdict, the GOG boot's two hand-offs.
+    // 2026-12-15 (97.3-13): 25 -> 24, steamBridgeSessionEvent is deleted (the session reactions run in Rust).
+    // 2026-12-15 (97.3-16): 24 -> 23, engineSelectionChanged is deleted (the sidecar's engine selection view is gone; the shell no longer sends it).
     expect(
       Object.keys(sidecarInternalInvokeArgs).length +
         Object.keys(sidecarInternalSendArgs).length
-    ).toBe(25)
+    ).toBe(23)
   })
 
   it('pins the legendaryLibraryChanged frame keys against the Rust crate', () => {
@@ -1206,5 +1011,10 @@ describe('sidecarInternal schemas', () => {
     expect('engineDeadlineFired' in sidecarInternalSendArgs).toBe(false)
     expect('engineDeadlineFired' in sidecarInternalInvokeArgs).toBe(false)
     expect(channelSchemas['engineDeadlineFired']).toBeUndefined()
+  })
+
+  it('engineSelectionChanged is retired (97.3-16): the shell sends no frame and no schema names it', () => {
+    expect('engineSelectionChanged' in sidecarInternalSendArgs).toBe(false)
+    expect(channelSchemas['engineSelectionChanged']).toBeUndefined()
   })
 })

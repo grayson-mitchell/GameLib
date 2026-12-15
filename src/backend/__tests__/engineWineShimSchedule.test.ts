@@ -63,7 +63,9 @@ import {
 import { tmpdir } from 'os'
 import { dirname, join } from 'path'
 
-const BACKEND_FILES_FLOOR = 400
+// 97.3-14: 400 -> 390; the DRM / overlay / bridge-runtime closure left the walk reading 393 files (anti-vacuity only).
+// 97.3-16: 390 -> 389 (`engineSync.ts`, `selectionView.ts`, `offlineRefusal.ts` and their tests deleted; measured 389).
+const BACKEND_FILES_FLOOR = 389
 const ENGINEWINE_DIR = 'src/backend/enginewine'
 /**
  * Directories whose exported values and typed Rust calls are discovered as schedule rows. 88 adds
@@ -122,38 +124,20 @@ const ENGINE_TWIN_IMPORTERS: readonly string[] = [
   'src/backend/sidecar/engineWineResolvers.ts',
   'src/backend/sidecar/installFlowRegistration.ts',
   'src/backend/sidecar/settingsFlowRegistration.ts',
-  // 92.1-10: the GOG router's stop() (constructed from here on; deleted with 92.2).
+  // 92.1-10: the GOG router's stop() (constructed from here on; deleted in 98 with the router pair).
   'src/backend/storeManagers/gog/router/gogRouterGame.ts',
   // 91.2-11: the Epic router's stop().
   'src/backend/storeManagers/legendary/router/legendaryRouterGame.ts',
   'src/backend/storeManagers/nile/games.ts',
   'src/backend/storeManagers/sideload/games.ts',
   'src/backend/storeManagers/steam/bottle.ts',
-  'src/backend/storeManagers/steam/bridge/bridgeLaunchNotices.ts',
-  'src/backend/storeManagers/steam/bridge/directLaunchBridge.ts',
-  'src/backend/storeManagers/steam/bridge/drm/drmModeLaunch.ts',
-  'src/backend/storeManagers/steam/bridge/drm/stageDrmBottle.ts',
-  'src/backend/storeManagers/steam/bridge/overlay/launchOverlay.ts',
   'src/backend/storeManagers/steam/bridgeBottle.ts',
-  'src/backend/storeManagers/steam/bridgeBottleLifecycle.ts',
-  'src/backend/storeManagers/steam/bridgeKnownFixes.ts',
   'src/backend/storeManagers/steam/bridgeWineTools.ts',
-  'src/backend/storeManagers/steam/engine/engineSync.ts',
   'src/backend/storeManagers/steam/engine/pinnedEngine.ts',
   'src/backend/storeManagers/steam/engine/prepareBottle.ts',
-  'src/backend/storeManagers/steam/gameBridgeLaunch.ts',
-  'src/backend/storeManagers/steam/gameEngineDialogs.ts',
   'src/backend/storeManagers/steam/bridgeInstallDriver.ts',
   'src/backend/storeManagers/storeManagerCommon/games.ts',
   'src/backend/testUtils/testEngineTransport.ts'
-]
-/**
- * Every non-test importer of `enginewine/tools.ts` (the check is per file, so every row of that file lists them all):
- * the Steam bridge's known fixes (87-56c deleted the still-TS engine's `installRemove`, `services/engineServices.ts`; 88.1-15
- * moved the launcher's DXVK step and installed-packages line into Rust).
- */
-const TOOLS_SHIM_IMPORTERS: readonly string[] = [
-  'src/backend/storeManagers/steam/bridgeKnownFixes.ts'
 ]
 /**
  * Every non-test importer of `launchrust/builders.ts` (the check is per file, so every row of that file lists them
@@ -189,9 +173,7 @@ const LAUNCH_UTILS_SHIM_IMPORTERS: readonly string[] = [
  */
 const KNOWN_FIX_SHIM_IMPORTERS: readonly string[] = [
   'src/backend/downloadmanager/utils.ts',
-  'src/backend/storeManagers/nile/games.ts',
-  'src/backend/storeManagers/steam/bridgeInstallState.ts',
-  'src/backend/storeManagers/steam/bridgeKnownFixes.ts'
+  'src/backend/storeManagers/nile/games.ts'
 ]
 /**
  * Every non-test importer of `launchrust/knownFixTwins.ts` (the check is per file, so every row of that file lists them
@@ -199,24 +181,17 @@ const KNOWN_FIX_SHIM_IMPORTERS: readonly string[] = [
  * env lookup) and the steamclient layer install (the overlay archive reader) (88-14), and the Steam library's
  * synchronous readers (the DRM and macArch known-fix hints, the overlay launch gate; the shared-redist install read
  * them too until 95.1-18 deleted its TS runner) (88-15), and the two build scripts that write and verify overlay archives (`readOverlayTarGz`, `buildOverlayTarGz`),
- * which imported the deleted TS `knownFixOverlayArchive` module until 88-16.
+ * which imported the deleted TS `knownFixOverlayArchive` module until 88-16 (97.3-15 moved `readOverlayTarGz` and `buildOverlayTarGz` to
+ * `meta/steamBridgeArchives.ts`, so the two scripts no longer import this schedule's files).
  */
 const KNOWN_FIX_TWIN_IMPORTERS: readonly string[] = [
-  'meta/buildOverlayArchive.ts',
-  'meta/buildSteamClientLayerArchive.ts',
-  'src/backend/storeManagers/steam/bridge/drm/steamclientLayerInstall.ts',
-  'src/backend/storeManagers/steam/bridge/overlay/launchOverlay.ts',
-  'src/backend/storeManagers/steam/bridgeKnownFixes.ts',
-  'src/backend/storeManagers/steam/drmKnownFix.ts',
   'src/backend/storeManagers/steam/macArchKnownFix.ts',
   'src/backend/storeManagers/storeManagerCommon/games.ts'
 ]
 /** Every non-test importer of `enginewine/bottles.ts` (the check is per file, so every row of that file lists them all). */
 const BOTTLES_SHIM_IMPORTERS: readonly string[] = [
   'src/backend/storeManagers/steam/bridgeBottleLifecycle.ts',
-  'src/backend/storeManagers/steam/engine/engineSync.ts',
   'src/backend/storeManagers/steam/engine/prepareBottle.ts',
-  'src/backend/storeManagers/steam/gameBridgeLaunch.ts',
   // 87-65 (F3): shutdownWine routes a CrossOver bottle overlay's Stop to the bottle's wineserver kill.
   'src/backend/utils.ts',
   // 87-70 (F5): removePrefix routes a non-Steam game's own per-game bottle to the crate's removal op.
@@ -234,15 +209,11 @@ const LAUNCH_SHIM_IMPORTERS: readonly string[] = [
  * that took its types from here went with the engine directory in 87-56c.
  */
 const DECISION_SHIM_IMPORTERS: readonly string[] = [
-  'src/backend/enginewine/state.ts',
-  'src/backend/storeManagers/steam/bridge/bridgeLaunchNotices.ts',
   // 90.2-25: bridge/bridgeLaunchRoute.ts left the list with launchBridgeRoute (its bottled-Steam CrossOver pre-flight);
   // Rust's steamlaunch_play answers crossover-required itself.
   'src/backend/storeManagers/steam/engine/crossoverBinDir.ts',
   'src/backend/storeManagers/steam/engine/engineDecisionReply.ts',
   'src/backend/storeManagers/steam/engine/steamEngineDeps.ts',
-  'src/backend/storeManagers/steam/gameBridgeLaunch.ts',
-  'src/backend/storeManagers/steam/gameEngineDialogs.ts',
   'src/backend/storeManagers/steam/bridgeInstallDriver.ts'
 ]
 /**
@@ -250,8 +221,7 @@ const DECISION_SHIM_IMPORTERS: readonly string[] = [
  * factory over the two shims (87-55) and the pinned-engine download's cancel (87-56a, one cancel registry).
  */
 const RUN_TOOL_SHIM_IMPORTERS: readonly string[] = [
-  'src/backend/storeManagers/steam/engine/pinnedEngine.ts',
-  'src/backend/storeManagers/steam/engine/rustRunTool.ts'
+  'src/backend/storeManagers/steam/engine/pinnedEngine.ts'
 ]
 /**
  * Every non-test importer of `enginewine/toolSettings.ts` (the check is per file, so every row of that file lists them
@@ -270,16 +240,6 @@ const TOOL_SETTINGS_SHIM_IMPORTERS: readonly string[] = [
 const FALLBACK_SHIM_IMPORTERS: readonly string[] = [
   'src/backend/storeManagers/steam/engine/pinnedEngine.ts'
 ]
-/**
- * Every non-test importer of `enginewine/state.ts` (the check is per file, so every row of that file lists them all): the
- * Steam launch, its overlay policy and the wine launch that publishes the overlay exit notice.
- */
-const STATE_SHIM_IMPORTERS: readonly string[] = [
-  'src/backend/storeManagers/steam/bridge/bridgeLaunchNotices.ts',
-  // 96.2-14: the session reactions publish the overlay exit notice from Rust's session events (97 residue).
-  'src/backend/storeManagers/steam/bridge/bridgeSessionReactions.ts',
-  'src/backend/storeManagers/steam/bridge/overlay/launchOverlay.ts'
-]
 // 88.3-12: the importers of `launchrust/funnel.ts`, every one counted per file. The Launcher's `launchEventCallback` (in
 // `launchrust/launcher.ts` since 88.3-16) calls `launchRun`; the sidecar's `frontendReady` handler calls `announceReadoptedGames`.
 const FUNNEL_SHIM_IMPORTERS: readonly string[] = [
@@ -287,19 +247,14 @@ const FUNNEL_SHIM_IMPORTERS: readonly string[] = [
   'src/backend/sidecar/appShellFlowRegistration.ts'
 ]
 
-// 88.3-18: the importers of `launchrust/flights.ts`, every one counted per file. 90.2-24: the router's bridge branch
-// (`bridge/bridgeLaunchRoute.ts`) calls `launchFlightEnd` on the flight Rust adopted for it. 90.2-25: the app runtime left
-// the list with the `createRustLaunchFlights` glue it built, deleted with the `begin` and `wait` shims.
-const FLIGHTS_SHIM_IMPORTERS: readonly string[] = [
-  'src/backend/storeManagers/steam/bridge/bridgeLaunchRoute.ts'
-]
-
 // 88.3-16: the importers of `launchrust/launcher.ts`, every one counted per file. `createStoreManagers` builds the launcher, the
 // service types name its interface and the prepare adapters read its deps (88.3-17 deleted the test-facing TS funnel that extended them). 91.1-13 added the legendary oracle launch rig as an importer; it was deleted with the Epic TypeScript (91.2-14, 91.2-29).
 const LAUNCHER_IMPORTERS: readonly string[] = [
   'src/backend/launchAdapters.ts',
   'src/backend/services/types.ts',
-  'src/backend/storeManagers/index.ts'
+  'src/backend/storeManagers/index.ts',
+  // 92.2-10: the nile oracle launch rig names the `Launcher` type (goes with nile in 92.3).
+  'src/backend/testUtils/nileOracle/launchRig.ts'
 ]
 
 // 88.3-13: the importers of `launchrust/raise.ts`, every one counted per file. The sidecar bootstrap builds the raiser, and the
@@ -323,18 +278,24 @@ const RUNNER_SHIM_IMPORTERS: readonly string[] = [
   'src/backend/sidecar/bootstrap.ts',
   'src/backend/sidecar/handlers.ts',
   'src/backend/spawnAsync.ts',
-  // 92.1-10: the GOG router's stop() (`trackedKill`; constructed from here on, deleted with 92.2).
+  // 92.1-10: the GOG router's stop() (`trackedKill`; constructed from here on, deleted in 98 with the router pair).
   'src/backend/storeManagers/gog/router/gogRouterGame.ts',
   // 91.2-11: the Epic router's stop() (`trackedKill`).
   'src/backend/storeManagers/legendary/router/legendaryRouterGame.ts',
   'src/backend/storeManagers/nile/games.ts',
-  'src/backend/storeManagers/sideload/games.ts'
+  'src/backend/storeManagers/sideload/games.ts',
+  // 92.2-04/92.2-10: the nile oracle's scripted runner and launch rig record what the TS asks the runner shim; they go with
+  // the nile TypeScript in 92.3.
+  'src/backend/testUtils/nileOracle/launchRig.ts',
+  'src/backend/testUtils/nileOracle/scriptedRunner.ts'
 ]
 
 // 91.1-13: the importers of `launchrust/funnelHooks.ts`: the runner shim, and the legendary oracle launch rig (91.1-05) that
 // answers the funnel ops the way the TS funnel did.
 const FUNNEL_HOOK_IMPORTERS: readonly string[] = [
-  'src/backend/launchrust/runner.ts'
+  'src/backend/launchrust/runner.ts',
+  // 92.2-10: the nile oracle launch rig answers the funnel hooks the same way (goes with nile in 92.3).
+  'src/backend/testUtils/nileOracle/launchRig.ts'
 ]
 
 /**
@@ -434,37 +395,20 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     // 96.4-05 (D-03, D-964-01): 96.4 -> 98. The importer pass finds steam/bridgeBottleLifecycle.ts, the bottle lifecycle adapter under the install driver.
     deletedBy: 98
   },
-  {
-    name: 'reconcileBottleEngineMarker',
-    file: 'src/backend/enginewine/bottles.ts',
-    shape: 'shim',
-    channel: 'RUST_ENGINE_BOTTLE_RECONCILE_MARKER',
-    callers: BOTTLES_SHIM_IMPORTERS,
-    // 96.4-05 (D-03, D-964-01): 96.4 -> 97. The importer pass finds steam/gameBridgeLaunch.ts, the launch head, as its only caller.
-    deletedBy: 97
-  },
-  {
-    name: 'clearEngineSelection',
-    file: 'src/backend/enginewine/bottles.ts',
-    shape: 'shim',
-    channel: 'RUST_ENGINE_SELECTION_CLEAR',
-    callers: BOTTLES_SHIM_IMPORTERS,
-    // 96.4-05 (D-03, D-964-01): 96.4 -> 97. The importer pass finds bridge/bridgeLaunchNotices.ts and steam/engine/engineSync.ts (called only by the launch head), the launch head's engine step.
-    // 97-11 (D-01, D-03): 97 -> 97.3. The importer pass finds bridge/bridgeLaunchNotices.ts and engine/engineSync.ts (which only bridgeLaunchNotices.ts, gameBridgeLaunchGate.ts and gameBridgeWineLaunch.ts import); 97-09 ported it to `EnginePorts::clear_selection`.
-    deletedBy: 97.3
-  },
   // 87-52 (D-01, D-15): the launch shims. The launcher and the GOG and Amazon setup run the engine step of a non-Steam
   // launch in Rust through `launchEngineStep.ts` (which narrows the reply and writes its lines) while Phase 88 still builds
   // the argv and the environment in TS. The launcher's own arm of the deadline goes away with its launch (88); the setup
-  // runs, and the settings reads of every store manager, go in 92.2 (moved 92 -> 92.2; the GOG setup leaves in 92.1, the
-  // Amazon setup and the sideload and `storeManagerCommon` reads in 92.2).
+  // runs, and the settings reads of every store manager. `selectEngineForLaunch` and `endEngineLaunch` are called only by
+  // `runLaunchEngineStep` in `launchEngineStep.ts` (its one caller is `nile/setup.ts`), so they go in 92.3 with the Amazon setup
+  // (re-derived at 92.2-01; the plan said 98 for the file). `getLaunchSettings` outlives them: `launchSettingsFor` in the same file is
+  // still called by `legendaryRouterGame.ts` and `gogRouterGame.ts`'s `getGame` legs (98, 92-02 flag F-L).
   {
     name: 'selectEngineForLaunch',
     file: 'src/backend/enginewine/launch.ts',
     shape: 'shim',
     channel: 'RUST_ENGINE_LAUNCH_SELECT',
     callers: LAUNCH_SHIM_IMPORTERS,
-    deletedBy: 92.2
+    deletedBy: 92.3
   },
   {
     name: 'endEngineLaunch',
@@ -472,7 +416,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_ENGINE_LAUNCH_END',
     callers: LAUNCH_SHIM_IMPORTERS,
-    deletedBy: 92.2
+    deletedBy: 92.3
   },
   {
     name: 'getLaunchSettings',
@@ -480,9 +424,9 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_ENGINE_LAUNCH_SETTINGS_GET',
     callers: LAUNCH_SHIM_IMPORTERS,
-    // 92-02 flag F-L (moved 92 -> 92.2): reached through `launchSettingsFor`, which `legendaryRouterGame.ts` (98) still calls.
-    // The 92.2 planner owes a decision: remove that caller in 92.2, or move this row to 98.
-    deletedBy: 92.2
+    // 92-02 flag F-L, resolved at 92.2-01 by a move to 98: reached through `launchSettingsFor`, which `legendaryRouterGame.ts` (98)
+    // still calls (the cross-runner router keeps a Steam leg until 98, H2).
+    deletedBy: 98
   },
   // 87-53 (D-02): the renderer's `dialogDisplayed` send is still the app shell's, so an ack id Rust's engine dialogs
   // issued (the `engine:` prefix) is forwarded to Rust by the shell registration until the dialogs move native (98).
@@ -515,25 +459,6 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     // 96.4-05 (D-03, D-964-01): 96.4 -> 98. The importer pass finds bridgeInstallDriver.ts, the install driver, as its only caller.
     deletedBy: 98
   },
-  {
-    name: 'preflightCrossover',
-    file: 'src/backend/enginewine/decision.ts',
-    shape: 'shim',
-    channel: 'RUST_ENGINE_PREFLIGHT_CROSSOVER',
-    callers: DECISION_SHIM_IMPORTERS,
-    // 96.4-05 (D-03, D-964-01): 96.4 -> 97. The importer pass finds steam/gameBridgeLaunch.ts, the launch head, as its only caller.
-    deletedBy: 97
-  },
-  {
-    name: 'isCrossoverMissing',
-    file: 'src/backend/enginewine/decision.ts',
-    shape: 'shim',
-    channel: 'RUST_ENGINE_IS_CROSSOVER_MISSING',
-    callers: DECISION_SHIM_IMPORTERS,
-    // 96.4-05 (D-03, D-964-01): 96.4 -> 97. The importer pass finds bridge/bridgeLaunchNotices.ts and gameEngineDialogs.ts (called only by the launch head).
-    // 97-11 (D-01, D-03): 97 -> 97.3. The importer pass finds bridge/bridgeLaunchNotices.ts and gameEngineDialogs.ts (which only bridgeLaunchNotices.ts and gameBridgeLaunch.ts import); 97-09 ported it to `EnginePorts::is_crossover_missing`.
-    deletedBy: 97.3
-  },
   // 87-55 (D-04, D-15): where CrossOver's bin directory is. The bridge's call sites (`steam/engine/crossoverBinDir.ts`, which
   // folds a rejection into "not installed" as the TS locator did) and the app shell's App Management probe ask Rust; the
   // sync fast path `bottle.ts` reads inline is the twin `crossoverBinDirSync` (87-56b). Phase 98 moves the lookup's last
@@ -546,55 +471,14 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: DECISION_SHIM_IMPORTERS,
     deletedBy: 98
   },
-  // 87-54 (D-03, D-15): the Steam bridge's engine-state writes. The launch records what it used (`recordLaunchDecision`,
-  // with the bridge's facts as values) and the overlay setup and exit notices are pushed over the last state; Rust
-  // pushes `engineStateChanged` itself. Phase 96 moves the launch's decision record, Phase 97 the overlay's notices.
-  {
-    name: 'recordLaunchDecision',
-    file: 'src/backend/enginewine/state.ts',
-    shape: 'shim',
-    channel: 'RUST_ENGINE_STATE_RECORD_DECISION',
-    callers: STATE_SHIM_IMPORTERS,
-    // 96.4-05 (D-03, D-964-01): 96.4 -> 97. The importer pass finds bridge/bridgeLaunchNotices.ts, the launch head, as its only caller.
-    // 97-11 (D-01, D-03): 97 -> 97.3. The importer pass finds only bridge/bridgeLaunchNotices.ts; 97-09 ported it to `EnginePorts::record_decision`.
-    deletedBy: 97.3
-  },
-  {
-    name: 'publishOverlayNotice',
-    file: 'src/backend/enginewine/state.ts',
-    shape: 'shim',
-    channel: 'RUST_ENGINE_STATE_PUBLISH_OVERLAY_NOTICE',
-    callers: STATE_SHIM_IMPORTERS,
-    deletedBy: 97
-  },
-  {
-    name: 'publishOverlayExitNotice',
-    file: 'src/backend/enginewine/state.ts',
-    shape: 'shim',
-    channel: 'RUST_ENGINE_STATE_PUBLISH_OVERLAY_EXIT_NOTICE',
-    callers: STATE_SHIM_IMPORTERS,
-    deletedBy: 97
-  },
-  // 87-54 (D-17, D-24): a Steam bridge launch's deadline rows (`armBridgeDeadline`, `cancelBridgeDeadline`, `bridgeDeadlines`) were
-  // deleted in 96.2-20 with `enginewine/deadline.ts`: Rust's session owns the deadline and its effects (96.2-05).
-  // 87-55 (D-03, Pitfall 10): the Steam bridge's tool runs. The `RunTool` call signature `(tool, args, {timeoutMs, signal})`
-  // is kept by `steam/engine/rustRunTool.ts`, which names each run with a cancel id and sends `engine_cancel` for it when
-  // the signal aborts; Phase 97 moves the bridge's runner setup into Rust and deletes the shims.
-  {
-    name: 'rustRunTool',
-    file: 'src/backend/enginewine/runTool.ts',
-    shape: 'shim',
-    channel: 'RUST_ENGINE_RUN_TOOL',
-    callers: RUN_TOOL_SHIM_IMPORTERS,
-    deletedBy: 97
-  },
   {
     name: 'cancelRunTool',
     file: 'src/backend/enginewine/runTool.ts',
     shape: 'shim',
     channel: 'RUST_ENGINE_CANCEL',
     callers: RUN_TOOL_SHIM_IMPORTERS,
-    deletedBy: 97
+    // 97.3-16 (D-03): 97 -> 98, last caller `steam/engine/pinnedEngine.ts` (the engine pin download's cancel, reached from the 98 router and install driver).
+    deletedBy: 98
   },
   // 87-56a (D-03, D-23): the settings a Wine tool acts on for a game. Rust reads the live selection and the per-launch
   // overlay from its own registry, so a Winetricks apply or a Run EXE during a live fallback-engine launch acts on the
@@ -630,32 +514,6 @@ export const SCHEDULE: readonly ScheduleRow[] = [
   // 87-42 (D-24): the engine selection view, the write-through mirror of Rust's registry. The sync bridge reads
   // (`getBridgeBottleSettings` and the launch settings) stay sync; `registerEngineSelectionView` installs the one
   // `engineSelectionChanged` listener Rust's own registry changes reach it through.
-  {
-    name: 'engineSelectionView',
-    file: 'src/backend/enginewine/selectionView.ts',
-    shape: 'view',
-    vectors: 'src/backend/enginewine/__tests__/selectionView.test.ts',
-    wiring: ['registerEngineSelectionView'],
-    callers: [
-      'src/backend/sidecar/handlers.ts',
-      'src/backend/storeManagers/steam/bridgeBottle.ts',
-      'src/backend/storeManagers/steam/bridgeBottleLifecycle.ts',
-      'src/backend/storeManagers/steam/bridgeWineTools.ts',
-      'src/backend/storeManagers/steam/engine/engineSync.ts',
-      'src/backend/storeManagers/steam/engine/prepareBottle.ts',
-      // 90.2-16: moved out of gameLaunch.ts and gameLaunchOverlay.ts. 96.2-20: `bridgeLaunchNotices.ts` read the view only in
-      // the fired-deadline callback, deleted with it.
-      'src/backend/storeManagers/steam/bridge/overlay/launchOverlay.ts',
-      // 87-56c: the test transport empties the view per test.
-      // 96.2-18: the 96-25 deadline and Stop recorder (`sessionRig.ts`) retired with the TS it recorded.
-      'src/backend/testUtils/testEngineTransport.ts',
-      // 97.2-10: the overlay recorder rig (`overlayRig.ts`, 97.2-02/04) reads the view for the TS overlay preparation it
-      // records. It records the overlay the 97.3 cutover deletes, so it goes with it.
-      'src/backend/testUtils/steamBridgeOracle/overlayRig.ts'
-    ],
-    // 96.4-05 (D-03, D-964-01): 96.4 -> 98. The importer pass finds bridgeBottleLifecycle.ts (98), beside the launch head's launchOverlay.ts, bridgeBottle.ts and engine/engineSync.ts (97); the lifecycle adapter decides.
-    deletedBy: 98
-  },
   // 87-34 (D-23): the DXVK family's resolvers. `toggleDXVK` is the first, registered by
   // `registerEngineWineResolvers` (named in `wiring`, one owner, D-06); the TS-only input is the game's merged
   // settings. Phase 98 deletes the resolvers with the config and the game-config store they read.
@@ -698,22 +556,6 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     channel: 'RUST_ENGINE_STATE_GET',
     callers: ['src/backend/sidecar/handlers.ts'],
     deletedBy: 98
-  },
-  // 87-34 (D-15): the DXVK shim. The launcher's DXVK step and the Steam bridge's known fixes reach the Rust op through it
-  // (the still-TS engine's `installRemove` went with `services/engineServices.ts` in 87-56c); Phase 88
-  // moves launch into Rust and deletes it.
-  // 87-35 (D-15): the Winetricks shims. The launcher's known-fix install and its installed-packages log line, and the
-  // Steam bridge's known fixes, reach the Rust Winetricks ops through them with the settings they already hold; Phase
-  // 88 moves launch into Rust and deletes them. `callers` is every importer of the file (the check is per file).
-  {
-    name: 'winetricksInstallVerbs',
-    file: 'src/backend/enginewine/tools.ts',
-    shape: 'shim',
-    channel: 'RUST_WINE_WINETRICKS_INSTALL',
-    callers: TOOLS_SHIM_IMPORTERS,
-    // The Steam bridge still calls it (bridgeKnownFixes.ts:290), so it outlives 88.1's launcher.ts:1198 caller and goes with the bridge in 97 (88-02).
-    // 97-11 (D-01, D-03): 97 -> 97.3. The importer pass finds enginewine/tools.ts (its own file) and bridgeKnownFixes.ts; 97-07 ported its caller to `KnownFixPorts::winetricks_install` behind `head::known_fixes::apply`.
-    deletedBy: 97.3
   },
   // 87-35 (D-23): the Winetricks family's resolvers, registered by the same `registerEngineWineResolvers`. The
   // TS-only input is the Wine environment a game's tools act on (`target`: the tool settings or the reason there are
@@ -801,7 +643,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
   // goldens stay and `gamelib-wine`'s `golden_wine_core` replays them.
   // 87-28 (D-24 extended, for the checker and the operator): the non-bridge sync pure helpers of the engine
   // configuration. They are called synchronously from the launch paths (`engineKeyFor`: launcher.ts and the five
-  // games.ts, Phase 92.1 for gog's and 92.2 for the rest) and from the settings and install flows' engine-override validation (Phase 98), so they
+  // games.ts, Phase 92.1 for gog's and 92.3 for the rest) and from the settings and install flows' engine-override validation (Phase 98), so they
   // cannot become async shims; each lives once in `enginewine/twin.ts`, pinned to Rust by the shared
   // `engine_twin.json` vectors that `twinVectors.test.ts` and `gamelib-engine`'s `twin_vectors.rs` both replay.
   // `callers` is every importer of the file (the check is per file). `perGameBottleName` is the naming rule the
@@ -812,10 +654,10 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'twin',
     vectors: 'src/backend/enginewine/__tests__/twinVectors.test.ts',
     callers: ENGINE_TWIN_IMPORTERS,
-    // 92-02 flags F-L and F-S (moved 92 -> 92.2): gog (92.1), nile, sideload and `storeManagerCommon` leave by 92.2, but three
-    // callers outlive it: `legendaryRouterGame.ts` (98), `steam/engine/engineSync.ts` (96, the bottle lifecycle) and
-    // `sidecar/engineWineResolvers.ts` (98, the settings validation above). The 92.2 planner owes a decision per caller.
-    deletedBy: 92.2
+    // 92-02 flags F-L and F-S, resolved at 92.2-01 by a move to 98: gog (92.1), nile, sideload and `storeManagerCommon` leave by 92.3,
+    // but callers outlive it: `legendaryRouterGame.ts` and `gogRouterGame.ts` (98), `steam/engine/engineSync.ts` (96, the bottle
+    // lifecycle) and `sidecar/engineWineResolvers.ts` (98, the settings validation above). The latest is 98.
+    deletedBy: 98
   },
   // 87-55 (D-24): the engine selection's two pure helpers, which the bridge calls inline (a type guard in the bottle and
   // launch code, the launch-log line in the deadline handler). Rust owns them as `EngineSelection::engine` and
@@ -829,16 +671,6 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: ENGINE_TWIN_IMPORTERS,
     // 96.4-05 (D-03, D-964-01): 96.4 -> 98. The importer pass finds bridgeBottleLifecycle.ts and bridgeInstallDriver.ts (98), beside the launch head's bridgeLaunchNotices.ts, launchOverlay.ts, bridgeBottle.ts and engine/engineSync.ts (97); the install driver decides.
     deletedBy: 98
-  },
-  {
-    name: 'engineLogLabel',
-    file: 'src/backend/enginewine/twin.ts',
-    shape: 'twin',
-    vectors: 'src/backend/enginewine/__tests__/twinVectors.test.ts',
-    callers: ENGINE_TWIN_IMPORTERS,
-    // 96.4-05 (D-03, D-964-01): 96.4 -> 97. The importer pass finds steam/engine/engineSync.ts, which only the launch head (bridgeLaunchNotices.ts, gameBridgeLaunchGate.ts, gameBridgeWineLaunch.ts) imports.
-    // 97-11 (D-01, D-03): 97 -> 97.3. The importer pass finds only engine/engineSync.ts, which only bridgeLaunchNotices.ts, gameBridgeLaunchGate.ts and gameBridgeWineLaunch.ts import; 97-09 ported it to `EngineSelection::log_label`.
-    deletedBy: 97.3
   },
   {
     name: 'isWritableEngineOverride',
@@ -887,8 +719,10 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'twin',
     vectors: 'src/backend/enginewine/__tests__/twinVectors.test.ts',
     callers: ENGINE_TWIN_IMPORTERS,
-    // 96.4-05 (D-03, D-964-01): 96.4 -> 97. The importer pass finds bridge/drm/stageDrmBottle.ts, the DRM launch setup (97), as its only caller.
-    deletedBy: 97
+    // 96.4-05 (D-03, D-964-01): 96.4 -> 97. The importer pass found bridge/drm/stageDrmBottle.ts, the DRM launch setup, as its only caller.
+    // 97.3-15 (D-03): 97 -> 98. stageDrmBottle.ts is deleted (97.3-14). Its callers are now twin.ts's own `getBottleDir`, `isBottleProvisioned`
+    // and the other path helpers (98 rows, `steam/bottle.ts` wired at sidecar/bootstrap.ts), so the row goes with them.
+    deletedBy: 98
   },
   {
     name: 'isBottleProvisioned',
@@ -925,16 +759,6 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: ENGINE_TWIN_IMPORTERS,
     // 96.4-05 (D-03, D-964-01): 96.4 -> 98. The importer pass finds steam/engine/prepareBottle.ts, whose prepareBottle bridgeInstallDriver.ts (98) calls; the install driver decides.
     deletedBy: 98
-  },
-  {
-    name: 'restoreNeedsAbsentPin',
-    file: 'src/backend/enginewine/twin.ts',
-    shape: 'twin',
-    vectors: 'src/backend/enginewine/__tests__/twinVectors.test.ts',
-    callers: ENGINE_TWIN_IMPORTERS,
-    // 96.4-05 (D-03, D-964-01): 96.4 -> 97. The importer pass finds bridge/bridgeLaunchNotices.ts, engine/offlineRefusal.ts and gameEngineDialogs.ts, all reached only from the launch head.
-    // 97-11 (D-01, D-03): 97 -> 97.3. The importer pass finds bridge/bridgeLaunchNotices.ts and gameEngineDialogs.ts (and engine/offlineRefusal.ts, reached only from those two); 97-09 ported it to `EnginePorts::pin_facts`.
-    deletedBy: 97.3
   },
   {
     name: 'isPinnedEngineInstalled',
@@ -984,16 +808,16 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: ENGINE_TWIN_IMPORTERS,
     deletedBy: 98
   },
-  // 88-12 (D-01, D-03): the known-fix shims. The managers keep their `launch()` until 91, 92.1 and 92.2 and read the game's
-  // known-fix launch overrides from Rust through this shim (legendary leaves in 91, gog in 92.1 and nile in 92.2, so the row
-  // goes with the last of them); `settleKnownFixLaunchOverrides` narrows the untyped answer. `callers` is every importer.
+  // 88-12 (D-01, D-03): the known-fix shims. The managers keep their `launch()` until 91, 92.1 and 92.3 and read the game's
+  // known-fix launch overrides from Rust through this shim (legendary leaves in 91, gog in 92.1 and nile in 92.3, so the row
+  // goes with the last of them; its one remaining caller is `nile/games.ts`, re-derived at 92.2-01); `settleKnownFixLaunchOverrides` narrows the untyped answer. `callers` is every importer.
   {
     name: 'readKnownFixLaunchOverrides',
     file: 'src/backend/launchrust/knownFixes.ts',
     shape: 'shim',
     channel: 'RUST_KNOWNFIX_LAUNCH_OVERRIDES',
     callers: KNOWN_FIX_SHIM_IMPORTERS,
-    deletedBy: 92.2
+    deletedBy: 92.3
   },
   // 88-12 (D-01, D-03): the download manager's fire-and-forget remote fixes fetch at install time. It is called from
   // `downloadmanager/utils.ts`, which the download manager's own phase (93) deletes.
@@ -1005,58 +829,20 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: KNOWN_FIX_SHIM_IMPORTERS,
     deletedBy: 93
   },
-  // 88-13 (D-03): the launcher's per-launch tier-2 registry fixes and overlay env. `prepareWineLaunch` awaits both; 88.1
-  // moves `prepare_wine_launch` into Rust, which calls the two ops in-process, so both rows go with it
-  // (`settleKnownFixRegistry` and `settleKnownFixOverlayEnv` keep a rejected call from failing the launch).
-  // 88-14 (D-03): the Steam bridge's registry fixes and overlay env. `applySteamBridgeKnownFixes` awaits both inside its
-  // existing async body (`settleKnownFixRegistry` and `settleKnownFixOverlayEnv` keep a rejected call from failing a
-  // launch). The bridge's known-fix application is TS until 97 deletes the bridge's TS known-fix modules, so both rows go
-  // with it.
-  {
-    name: 'applyRegistryFixes',
-    file: 'src/backend/launchrust/knownFixes.ts',
-    shape: 'shim',
-    channel: 'RUST_KNOWNFIX_APPLY_REGISTRY',
-    callers: KNOWN_FIX_SHIM_IMPORTERS,
-    // 97-11 (D-01, D-03): stays 97. Its deleter is 97.3: the importer pass finds bridgeKnownFixes.ts (the file's other importers call other rows); 97-07 ported its caller to `head::known_fixes::apply`, which runs `gamelib_knownfix::registry::apply_registry_fixes` in process.
-    // The date 97.3 is refused here (knownFixSurvivors admits 88.1, 92, 93 or 97 for a known-fix row); the gate is not widened, so the 97.3 census dates it.
-    deletedBy: 97
-  },
-  {
-    name: 'resolveKnownFixOverlayEnv',
-    file: 'src/backend/launchrust/knownFixes.ts',
-    shape: 'shim',
-    channel: 'RUST_KNOWNFIX_RESOLVE_OVERLAY_ENV',
-    callers: KNOWN_FIX_SHIM_IMPORTERS,
-    // 97-11 (D-01, D-03): stays 97. Its deleter is 97.3: the importer pass finds bridgeKnownFixes.ts (the file's other importers call other rows); 97-07 ported its caller to `KnownFixPorts::resolve_overlay_env`.
-    // The date 97.3 is refused here (knownFixSurvivors admits 88.1, 92, 93 or 97 for a known-fix row); the gate is not widened, so the 97.3 census dates it.
-    deletedBy: 97
-  },
-  // 88-15 (D-03): the opt-in detected-fix report. The Steam library's detector hook (the CEG probe in
-  // `bridgeInstallState.persistBridgeDrmSignal`) calls it fire-and-forget with a logged rejection (the Mach-O check's
-  // hook left in 89-19: the Rust owner reports its own verdicts); `enabled` is their `shareDetectedFixes === true` setting fact (config is
-  // TS until 98). The bridge's launch files import bridgeInstallState, so the row goes with them in 97.
-  {
-    name: 'reportDetectedFix',
-    file: 'src/backend/launchrust/knownFixes.ts',
-    shape: 'shim',
-    channel: 'RUST_KNOWNFIX_REPORT_DETECTED',
-    callers: KNOWN_FIX_SHIM_IMPORTERS,
-    // 97-11 (D-01, D-03): stays 97. Its deleter is 97.3: the importer pass finds bridgeInstallState.ts, which only gameBridgeLaunch.ts, gameBridgeWineLaunch.ts and bridge/directLaunchBridge.ts import; 97-10 ported it to `HeadOps::report_ceg` over `gamelib_knownfix::report::report_detected_fix`.
-    // The date 97.3 is refused here (knownFixSurvivors admits 88.1, 92, 93 or 97 for a known-fix row); the gate is not widened, so the 97.3 census dates it.
-    deletedBy: 97
-  },
+  // 88-13, 88-14, 88-15 (D-03): the registry-fix, overlay-env and detected-fix report shims (`applyRegistryFixes`,
+  // `resolveKnownFixOverlayEnv`, `reportDetectedFix`) were deleted by 97.3-15: their last callers were the TS Steam bridge's
+  // known-fix application and detector hooks, gone since 97.3-09/14; `head::known_fixes` in Rust calls the ops in process.
   // 88.1-07 (D-01, D-19): the launch builders the managers call. The managers' `launch()` awaits each member of the
   // launcher, which `createLauncher` binds to these shims and narrows through `launchBuilderReply.ts`. They go when
-  // 91 (legendary), 92.1 (gog) and 92.2 (nile) move the launch flow into Rust, which calls the builders in process.
+  // 91 (legendary), 92.1 (gog) and 92.3 (nile) move the launch flow into Rust, which calls the builders in process.
   {
     name: 'setupWrapperEnvVars',
     file: 'src/backend/launchrust/builders.ts',
     shape: 'shim',
     channel: 'RUST_LAUNCH_SETUP_WRAPPER_ENV_VARS',
     callers: LAUNCH_BUILDER_SHIM_IMPORTERS,
-    // legendary's launch leaves in 91, gog's in 92.1 and nile's in 92.2 (the row goes with the last)
-    deletedBy: 92.2
+    // legendary's launch leaves in 91, gog's in 92.1 and nile's in 92.3 (the row goes with the last; callers re-derived at 92.2-01: nile and storeManagerCommon only)
+    deletedBy: 92.3
   },
   {
     name: 'setupEnvVars',
@@ -1064,8 +850,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_LAUNCH_SETUP_ENV_VARS',
     callers: LAUNCH_BUILDER_SHIM_IMPORTERS,
-    // legendary's launch leaves in 91, gog's in 92.1 and nile's in 92.2 (the row goes with the last)
-    deletedBy: 92.2
+    // legendary's launch leaves in 91, gog's in 92.1 and nile's in 92.3 (the row goes with the last; callers re-derived at 92.2-01: nile and storeManagerCommon only)
+    deletedBy: 92.3
   },
   {
     name: 'setupWrappers',
@@ -1073,8 +859,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_LAUNCH_SETUP_WRAPPERS',
     callers: LAUNCH_BUILDER_SHIM_IMPORTERS,
-    // legendary's launch leaves in 91, gog's in 92.1 and nile's in 92.2 (the row goes with the last)
-    deletedBy: 92.2
+    // legendary's launch leaves in 91, gog's in 92.1 and nile's in 92.3 (the row goes with the last; callers re-derived at 92.2-01: nile and storeManagerCommon only)
+    deletedBy: 92.3
   },
   {
     name: 'getKnownFixesEnvVariables',
@@ -1082,11 +868,11 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_LAUNCH_KNOWN_FIX_ENV',
     callers: LAUNCH_BUILDER_SHIM_IMPORTERS,
-    // legendary's launch leaves in 91, gog's in 92.1 and nile's in 92.2 (the row goes with the last)
-    deletedBy: 92.2
+    // legendary's launch leaves in 91, gog's in 92.1 and nile's in 92.3 (the row goes with the last; callers re-derived at 92.2-01: nile and storeManagerCommon only)
+    deletedBy: 92.3
   },
   // 88.1-08 (D-01, D-19, 87 D-22): the prefix check. The Amazon setup reaches it through the launcher's member, and the command
-  // runner's `wine` binding through `bootstrap.ts`; it goes when the setup modules leave (92.2). (`setupWineEnvVars`, whose one
+  // runner's `wine` binding through `bootstrap.ts`; it goes when the setup modules leave (92.3; its callers are `launcher.ts` for `nile/setup.ts` only, the `bridgeKnownFixes.ts` hit is a comment). (`setupWineEnvVars`, whose one
   // caller was the GOG save sync, was deleted with it in 92.1-17.)
   {
     name: 'verifyWinePrefix',
@@ -1094,20 +880,20 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_LAUNCH_VERIFY_WINE_PREFIX',
     callers: LAUNCH_BUILDER_SHIM_IMPORTERS,
-    // `nile/setup.ts` leaves in 92.2 (moved 92 -> 92.2; `save_sync.ts` and `gog/setup.ts` left in 92.1)
-    deletedBy: 92.2
+    // `nile/setup.ts` leaves in 92.3 ( `save_sync.ts` and `gog/setup.ts` left in 92.1)
+    deletedBy: 92.3
   },
   // 88.1-15 (D-01, D-19, D-30): the prepare step. The Launcher's `prepareLaunch` is bound to the interim adapter in
   // `launchAdapters.ts`, which gathers the TS-only facts, makes this one call and replays the log; 88.3 replaces the adapter
-  // and the managers' launch leaves in 91, 92.1 and 92.2.
+  // and the managers' launch leaves in 91, 92.1 and 92.3 (callers: `nile/games.ts` and `storeManagerCommon/games.ts` through `launcher.ts`).
   {
     name: 'prepareLaunch',
     file: 'src/backend/launchrust/prepare.ts',
     shape: 'shim',
     channel: 'RUST_LAUNCH_PREPARE',
     callers: LAUNCH_PREPARE_SHIM_IMPORTERS,
-    // legendary's launch leaves in 91, gog's in 92.1 and nile's in 92.2 (the row goes with the last)
-    deletedBy: 92.2
+    // legendary's launch leaves in 91, gog's in 92.1 and nile's in 92.3 (the row goes with the last; callers re-derived at 92.2-01: nile and storeManagerCommon only)
+    deletedBy: 92.3
   },
   {
     name: 'prepareWineLaunchBegin',
@@ -1115,8 +901,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_LAUNCH_PREPARE_WINE_BEGIN',
     callers: LAUNCH_PREPARE_SHIM_IMPORTERS,
-    // legendary's launch leaves in 91, gog's in 92.1 and nile's in 92.2 (the row goes with the last)
-    deletedBy: 92.2
+    // legendary's launch leaves in 91, gog's in 92.1 and nile's in 92.3 (the row goes with the last; callers re-derived at 92.2-01: nile and storeManagerCommon only)
+    deletedBy: 92.3
   },
   {
     name: 'prepareWineLaunchFinish',
@@ -1124,8 +910,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_LAUNCH_PREPARE_WINE_FINISH',
     callers: LAUNCH_PREPARE_SHIM_IMPORTERS,
-    // legendary's launch leaves in 91, gog's in 92.1 and nile's in 92.2 (the row goes with the last)
-    deletedBy: 92.2
+    // legendary's launch leaves in 91, gog's in 92.1 and nile's in 92.3 (the row goes with the last; callers re-derived at 92.2-01: nile and storeManagerCommon only)
+    deletedBy: 92.3
   },
   // 88.1-16 (D-01, D-19): whether Epic is down. Every caller asks Rust; the online answer is the engine's own flag, which the TS
   // monitor feeds through `setEngineOnline`. The sidecar flow registrations calling it leave at the shell cutover (98).
@@ -1154,8 +940,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
   // 88.2-15 (D-02, D-19): the runner command transport. `runnerCall` is `callRunner`'s helper path as one streaming call over
   // `launch_runner_call`; the output and spawn frames the shell writes ahead of the reply reach the stream that asked
   // through `registerRunnerOutputListener` (named in `wiring`, one owner). The adapter over these shims (88.2-16,
-  // `runnerAdapter.ts`) is the one importer; its boot wiring is 88.2-21. The managers' runner calls leave in 92.1 (gog) and 92.2
-  // (nile and `storeManagerCommon`), which move gog, nile and sideload into Rust (`winePathGet`'s three callers are all GOG, so it goes in 92.1).
+  // `runnerAdapter.ts`) is the one importer; its boot wiring is 88.2-21. The managers' runner calls leave in 92.1 (gog) and 92.3
+  // (nile and `storeManagerCommon`; `runnerCall`'s only callers are `nile/library.ts`, `storeManagerCommon/games.ts` and `signInProbe/`, re-derived at 92.2-01), which move gog, nile and sideload into Rust (`winePathGet`'s three callers are all GOG, so it goes in 92.1).
   {
     name: 'runnerCall',
     file: 'src/backend/launchrust/runner.ts',
@@ -1163,7 +949,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     channel: 'RUST_LAUNCH_RUNNER_CALL',
     wiring: ['registerRunnerOutputListener'],
     callers: RUNNER_SHIM_IMPORTERS,
-    deletedBy: 92.2
+    deletedBy: 92.3
   },
   // 88.2-15: ending a runner run. `runnerKill` is the spawned handle's `kill()` and spawnAsync's abort (both go with the shell
   // cutover in 98); `runnerAbort` is `abortController.abort()` for the download manager's cancel (93). Same file as
@@ -1195,11 +981,12 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_LAUNCH_WINE_COMMAND',
     callers: RUNNER_SHIM_IMPORTERS,
-    deletedBy: 97
+    // 97.3-16 (D-03): 97 -> 98, last caller `runnerAdapter.ts` (`runWineCommand`), kept: nile/setup.ts, storeManagerCommon/games.ts and utils.ts shutdownWine still call it through `commandRunner`.
+    deletedBy: 98
   },
   // 88.2-17 (D-02, D-07, D-19): spawnAsync, the tracked kills and the running-game query. `spawnAsyncRun` is `spawnAsync` over a
   // stream, and `trackedKillAll` and `gamesRunning` are the quit handler's reads of the Rust registry; all three go with the shell
-  // cutover in 98. `trackedKill` is `killTracked`, the managers' stop (92.2: nile and sideload; moved 92 -> 92.2). The same file as `runnerCall`, so the same `callers`.
+  // cutover in 98. `trackedKill` is `killTracked`, the managers' stop (nile and sideload leave in 92.3, but `legendaryRouterGame.ts` and `gogRouterGame.ts` keep it until 98). The same file as `runnerCall`, so the same `callers`.
   {
     name: 'spawnAsyncRun',
     file: 'src/backend/launchrust/runner.ts',
@@ -1214,12 +1001,12 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_LAUNCH_TRACKED_KILL',
     callers: RUNNER_SHIM_IMPORTERS,
-    // 92-02 flag F-L: `nile/games.ts` and `sideload/games.ts` leave in 92.2, but `legendaryRouterGame.ts` (98) still calls it.
-    // The 92.2 planner owes a decision: remove that caller in 92.2, or move this row to 98.
+    // 92-02 flag F-L, resolved at 92.2-01 by a move to 98: `nile/games.ts` and `sideload/games.ts` leave in 92.3, but
+    // `legendaryRouterGame.ts` and `gogRouterGame.ts` (98) still call it.
     // 92.1-17: also carries the `registerLaunchManagerHooks` wiring, which `askForceUninstall`'s row owned until 92.1 deleted it;
-    // the registration lives until 92.2 (D-16), so the 92.2 planner moves it again if this row goes to 98.
+    // the wiring stays here and follows the row to 98: it serves the Steam hook arm (operator 2026-12-12).
     wiring: ['registerLaunchManagerHooks'],
-    deletedBy: 92.2
+    deletedBy: 98
   },
   {
     name: 'trackedKillAll',
@@ -1248,19 +1035,19 @@ export const SCHEDULE: readonly ScheduleRow[] = [
   // 88.2-20 (D-26, D-19): the deleted-folder prompt. The TS `askForceUninstall` shim (one call to Rust, which asks the user and on Yes
   // asks the managers back through `launchManagerCall`) was deleted with the GOG TS in 92.1-17 (`gog/games.ts` was its one caller).
   // `registerLaunchManagerHooks`, which answers that call and the funnel's other manager hook ops, lives until the `ManagerHooks`
-  // channel is deleted (92.2, D-16), so its `wiring` moved to the 92.2 `trackedKill` row above.
+  // channel is deleted (92.3, D-16), so its `wiring` moved to the `trackedKill` row above (98).
   // 88.3-08 (D-26, D-29): the TS side of the Rust launch funnel's eight manager hook ops. `answerFunnelHook` answers each
   // `launchManagerCall` op as the TS funnel (`runLaunchEventCallback`) made the same call, `hookRefusal` is the one refusal text
   // that names only the op; `registerLaunchManagerHooks` (the `trackedKill` row's wiring) hands every funnel op to it. They
-  // are pinned by `managerHooks.test.ts`, which drives each op's answer and refusal against scripted managers. Both leave with
-  // the managers in 91, 92.1 and 92.2, which implement the hooks in Rust (the channel is deleted in 92.2, D-16).
+  // are pinned by `managerHooks.test.ts`, which drives each op's answer and refusal against scripted managers. Both go in 98:
+  // the Steam arm of the TS funnel hooks and `wine_settings_write` stay until then (operator 2026-12-12; 92.2-01 moved them off 92.2).
   {
     name: 'answerFunnelHook',
     file: 'src/backend/launchrust/funnelHooks.ts',
     shape: 'twin',
     vectors: 'src/backend/launchrust/__tests__/managerHooks.test.ts',
     callers: FUNNEL_HOOK_IMPORTERS,
-    deletedBy: 92.2
+    deletedBy: 98
   },
   {
     name: 'hookRefusal',
@@ -1268,7 +1055,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'twin',
     vectors: 'src/backend/launchrust/__tests__/managerHooks.test.ts',
     callers: FUNNEL_HOOK_IMPORTERS,
-    deletedBy: 92.2
+    deletedBy: 98
   },
   // 88.3-10 (D-01, D-04, D-25): one Play of a non-Steam game, through the Rust launch funnel. `launchRun` is the one typed
   // `RUST_LAUNCH_RUN` call, reached through the Launcher's `launchEventCallback` member from its two entry points: the sidecar
@@ -1308,27 +1095,6 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: FUNNEL_SHIM_IMPORTERS,
     deletedBy: 98
   },
-  // 88.3-18 (D-04, SC4): the one launch single-flight table is Rust's (88.3-11); the TS Steam dispatch joins it through three
-  // typed calls, the `launch_flight_begin`, `_wait` and `_end` channels (the first two retired in 96.4-06), reached only through the glue `createRustLaunchFlights` (the boot's
-  // `appRuntime.launchFlights`). Its three Steam callers are `dispatchSteamLaunch`, `dispatchSteamLaunchWithoutSteamOnce` and
-  // `restartSteamNowForAdoption`; 90.2 moves the Steam dispatch into Rust, the phase that deletes the shims and the glue. The glue is
-  // the same kind as `createRustWindowRaiser`: a twin of the TS table's `singleFlightLaunch` call shape, pinned by
-  // `flights.shims.test.ts` over a fake of the Rust table.
-  // 90.2-14 (D-16, ruling 6, D-07): `begin`, `wait` and the glue stay 90.2: their callers (launchDispatch.ts, the
-  // adoption restart in adoptionStatus.ts, directLaunch/) die, and Play, Restart and launch-without-Steam enter the flight
-  // in Rust (90.2-13, 90.2-17). `end` survives: the bridge launch branch ends the flight Rust adopted for it through this
-  // shim (D-16; bridge/bridgeLaunchRoute.ts, 96), and so does the bridge launch-without-Steam arm in
-  // bridge/directLaunchBridge.ts (ruling 6, 97), through that same one ending point (90.2-24: the arm runs inside
-  // `launchBridgeRouteInFlight`, which ends the flight once). The later caller wins: 90.2 -> 97.
-  // 90.2-25: `begin`, `wait` and the glue are deleted with their last callers (D-07); `end` is the file's one row.
-  {
-    name: 'launchFlightEnd',
-    file: 'src/backend/launchrust/flights.ts',
-    shape: 'shim',
-    channel: 'RUST_LAUNCH_FLIGHT_END',
-    callers: FLIGHTS_SHIM_IMPORTERS,
-    deletedBy: 97
-  },
   // 88.3-13 (D-19, D-21): the Wine window raiser. `createRustWindowRaiser` is the raiser the boot's 'abort-registry' step builds
   // (`bootstrap.ts`); `services/types.ts` imports the interface. The glue is a twin of the TS raiser's call shape (`raise(deps, opts)`,
   // never rejects), pinned by `raise.shims.test.ts`.
@@ -1346,7 +1112,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
   // 88-13 (87 D-24): the synchronous known-fix twins, for callers 88 cannot make async. The launcher's `installFixes`
   // and `getKnownFixesEnvVariables` read the tier-1 fix inline until 88.1-17 deleted them; the Steam bridge keeps its own
   // reads until 97. `withKnownFixEnv` builds the settings storeManagerCommon launches with, which the sideload and
-  // store-manager phase (92.2) replaces. Each is pinned to the Rust `golden/reader` and `golden/overlay_install` answers by
+  // store-manager phase (92.3) replaces; its one caller is `storeManagerCommon/games.ts`. Each is pinned to the Rust `golden/reader` and `golden/overlay_install` answers by
   // `knownFixTwins.vectors.test.ts`.
   {
     name: 'readKnownFixes',
@@ -1354,27 +1120,10 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'twin',
     vectors: 'src/backend/launchrust/__tests__/knownFixTwins.vectors.test.ts',
     callers: KNOWN_FIX_TWIN_IMPORTERS,
-    deletedBy: 97
-  },
-  {
-    name: 'formatKnownFixEnvLine',
-    file: 'src/backend/launchrust/knownFixTwins.ts',
-    shape: 'twin',
-    vectors: 'src/backend/launchrust/__tests__/knownFixTwins.vectors.test.ts',
-    callers: KNOWN_FIX_TWIN_IMPORTERS,
-    // 97-11 (D-01, D-03): stays 97. Its deleter is 97.3: the importer pass finds only knownFixTwins.ts itself, where logKnownFixEnv is its one caller; 97-07 ported it with its caller to the env line of `head::known_fixes::apply`.
-    // The date 97.3 is refused here (knownFixSurvivors admits 88.1, 92, 93 or 97 for a known-fix row); the gate is not widened, so the 97.3 census dates it.
-    deletedBy: 97
-  },
-  {
-    name: 'logKnownFixEnv',
-    file: 'src/backend/launchrust/knownFixTwins.ts',
-    shape: 'twin',
-    vectors: 'src/backend/launchrust/__tests__/knownFixTwins.vectors.test.ts',
-    callers: KNOWN_FIX_TWIN_IMPORTERS,
-    // 97-11 (D-01, D-03): stays 97. Its deleter is 97.3: the importer pass finds knownFixTwins.ts (its own file) and bridgeKnownFixes.ts; 97-07 ported it to the env line of `head::known_fixes::apply`.
-    // The date 97.3 is refused here (knownFixSurvivors admits 88.1, 92, 93 or 97 for a known-fix row); the gate is not widened, so the 97.3 census dates it.
-    deletedBy: 97
+    // 97.3-15 (D-03): stayed 97, the one row that plan could not date by its last caller: its live importers are `steam/macArchKnownFix.ts`
+    // (imported by `router/memberReads.ts`, which 98 cuts over) and the sideload launch oracle, and the known-fix gate admitted no 98.
+    // 97.3-16 (D-03): 97 -> 98. `launchPortComplete.test.ts`'s KNOWN_FIX_DELETED_BY now admits 98 (the router layer), so the row carries its last caller's phase.
+    deletedBy: 98
   },
   {
     name: 'withKnownFixEnv',
@@ -1382,60 +1131,20 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'twin',
     vectors: 'src/backend/launchrust/__tests__/knownFixTwins.vectors.test.ts',
     callers: KNOWN_FIX_TWIN_IMPORTERS,
-    deletedBy: 92.2
+    deletedBy: 92.3
   },
-  // 88-14 (87 D-24): the Steam bridge's synchronous known-fix reads, which `applySteamBridgeKnownFixes` and
-  // `steamBridgeLaunchCommandParts` make inline (the tier-2 profile for the shim-feature lines and the registry and
-  // overlay gates, the launch overrides for the wine command, the merged-env lookup for the overlay base values), the
-  // overlay archive reader the steamclient layer install verifies a download with and the writer its test builds
-  // fixture archives with. Each is pinned to the Rust `golden/reader`, `golden/launch_overrides`,
-  // `golden/overlay_install` and `golden/overlay_archive` answers by `knownFixTwins.vectors.test.ts`; 97 deletes the
-  // bridge's TS known-fix modules and these go with it.
-  {
-    name: 'readKnownFixProfile',
-    file: 'src/backend/launchrust/knownFixTwins.ts',
-    shape: 'twin',
-    vectors: 'src/backend/launchrust/__tests__/knownFixTwins.vectors.test.ts',
-    callers: KNOWN_FIX_TWIN_IMPORTERS,
-    // 97-11 (D-01, D-03): stays 97. Its deleter is 97.3: the importer pass finds knownFixTwins.ts (its own file) and bridgeKnownFixes.ts; 97-07 ported it to `gamelib_knownfix::reader::read_known_fix_profile`, called in process by `head::known_fixes`.
-    // The date 97.3 is refused here (knownFixSurvivors admits 88.1, 92, 93 or 97 for a known-fix row); the gate is not widened, so the 97.3 census dates it.
-    deletedBy: 97
-  },
+  // 88-14 (87 D-24): the Steam bridge's synchronous launch-override read, pinned to the Rust `golden/launch_overrides` answers by
+  // `knownFixTwins.vectors.test.ts`. The profile, env-line and merged-env reads and the overlay archive reader and writer left in 97.3-15.
   {
     name: 'readKnownFixLaunchOverridesSync',
     file: 'src/backend/launchrust/knownFixTwins.ts',
     shape: 'twin',
     vectors: 'src/backend/launchrust/__tests__/knownFixTwins.vectors.test.ts',
     callers: KNOWN_FIX_TWIN_IMPORTERS,
-    // 97-11 (D-01, D-03): stays 97. Its deleter is 97.3: the importer pass finds knownFixTwins.ts (its own file) and bridgeKnownFixes.ts; 97-07 ported it to the launch-override read of `head::known_fixes`.
-    // The date 97.3 is refused here (knownFixSurvivors admits 88.1, 92, 93 or 97 for a known-fix row); the gate is not widened, so the 97.3 census dates it.
-    deletedBy: 97
-  },
-  {
-    name: 'lastEnvOption',
-    file: 'src/backend/launchrust/knownFixTwins.ts',
-    shape: 'twin',
-    vectors: 'src/backend/launchrust/__tests__/knownFixTwins.vectors.test.ts',
-    callers: KNOWN_FIX_TWIN_IMPORTERS,
-    // 97-11 (D-01, D-03): stays 97. Its deleter is 97.3: the importer pass finds knownFixTwins.ts (its own file) and bridgeKnownFixes.ts; 97-07 ported it to `head::known_fixes::last_env`.
-    // The date 97.3 is refused here (knownFixSurvivors admits 88.1, 92, 93 or 97 for a known-fix row); the gate is not widened, so the 97.3 census dates it.
-    deletedBy: 97
-  },
-  {
-    name: 'readOverlayTarGz',
-    file: 'src/backend/launchrust/knownFixTwins.ts',
-    shape: 'twin',
-    vectors: 'src/backend/launchrust/__tests__/knownFixTwins.vectors.test.ts',
-    callers: KNOWN_FIX_TWIN_IMPORTERS,
-    deletedBy: 97
-  },
-  {
-    name: 'buildOverlayTarGz',
-    file: 'src/backend/launchrust/knownFixTwins.ts',
-    shape: 'twin',
-    vectors: 'src/backend/launchrust/__tests__/knownFixTwins.vectors.test.ts',
-    callers: KNOWN_FIX_TWIN_IMPORTERS,
-    deletedBy: 97
+    // 97.3-15 (D-03): 97 -> 92.3. bridgeKnownFixes.ts is deleted, but the sideload launch oracle (`sideload/__tests__/oracle/launch.oracle.test.ts`)
+    // still calls it and records its answer in the `gamelib-sideload` `golden/launch/known-fix-reader--*` goldens, which the Rust replay
+    // reads; that oracle retires with the TS sideload launch in 92.3. Deleting it now would mean re-recording those goldens (D-20).
+    deletedBy: 92.3
   }
 ]
 

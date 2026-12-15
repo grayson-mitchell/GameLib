@@ -1,0 +1,75 @@
+{
+  "family": "hooks",
+  "case": "launch_facts--darwin--unknown-game",
+  "platform": "darwin",
+  "entry": "launchManagerCall launch_facts",
+  "input": {
+    "op": "launch_facts",
+    "payload": {
+      "runner": "nile",
+      "appName": "amzn1.adg.product.unknown"
+    },
+    "game": {},
+    "gameSettings": {},
+    "settings": {},
+    "launcher": {}
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": {
+      "gameInfo": {
+        "app_name": "",
+        "runner": "nile",
+        "art_cover": "",
+        "art_square": "",
+        "install": {},
+        "is_installed": false,
+        "title": "",
+        "canRunOffline": false
+      },
+      "settings": {},
+      "isNative": false,
+      "global": {
+        "minimizeOnLaunch": false,
+        "noTrayIcon": false,
+        "disableLogs": false,
+        "disablePlaytimeSync": false
+      },
+      "cliNoGui": false
+    }
+  },
+  "rust": [],
+  "threw": null,
+  "replyNote": "no nile call: the op answers from the library and the settings (nothing scripted)",
+  "launcherCalls": [],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "statusUpdates": [],
+  "dialogs": [],
+  "bus": [],
+  "logs": [
+    {
+      "step": 0,
+      "level": "info",
+      "prefix": "Nile",
+      "text": "Loading amzn1.adg.product.unknown from metadata files"
+    },
+    {
+      "step": 0,
+      "level": "error",
+      "prefix": "Nile",
+      "text": "Could not find game with id amzn1.adg.product.unknown in user's library"
+    },
+    {
+      "step": 0,
+      "level": "error",
+      "prefix": "Nile",
+      "text": "Could not get game info for amzn1.adg.product.unknown, returning empty object. Something is probably gonna go wrong soon"
+    }
+  ],
+  "writerLines": [],
+  "settingWrites": [],
+  "timeline": []
+}

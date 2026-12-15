@@ -44,10 +44,8 @@ export function createInertTestSteamUser(
   const inert: Record<keyof SteamSessionShim, unknown> = {
     isLoggedIn: () => false,
     probeCredentialPresence: () => Promise.resolve('unknown'),
-    getClient: () => null,
     acquireAuthenticated: () =>
       Promise.resolve({ ok: false, reason: 'client-not-ready' }),
-    acquireOpenAuthenticated: () => Promise.resolve(null),
     dropLeases: () => undefined,
     releaseForShutdown: () => Promise.resolve()
   }
@@ -56,7 +54,7 @@ export function createInertTestSteamUser(
 
 /**
  * The inert SteamSessionShim with every member a jest.fn, defaulting to the inert behaviour, for suites
- * that script or assert on the session (`jest.mocked(steamUser.getClient).mockReturnValue(...)`).
+ * that script or assert on the session (`jest.mocked(steamUser.acquireAuthenticated).mockResolvedValue(...)`).
  * Jest-only: import it from a test file, never from production code. Two calls share nothing.
  */
 export function createMockSteamUser(

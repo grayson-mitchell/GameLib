@@ -1,0 +1,43 @@
+{
+  "family": "hooks",
+  "case": "force_uninstall--darwin--installed",
+  "platform": "darwin",
+  "entry": "launchManagerCall force_uninstall",
+  "input": {
+    "op": "force_uninstall",
+    "payload": {
+      "runner": "sideload",
+      "appName": "sideload-oracle-0001"
+    },
+    "game": {},
+    "gameSettings": {},
+    "settings": {},
+    "launcher": {}
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": true
+  },
+  "rust": [],
+  "threw": null,
+  "replyNote": "no runner call: the op answers from the library and the settings (nothing scripted)",
+  "launcherCalls": [],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "statusUpdates": [],
+  "dialogs": [],
+  "bus": [],
+  "logs": [
+    {
+      "step": 0,
+      "level": "warning",
+      "prefix": null,
+      "text": "forceUninstall not implemented on Sideload Game Manager. called for ID = sideload-oracle-0001"
+    }
+  ],
+  "writerLines": [],
+  "settingWrites": [],
+  "timeline": []
+}

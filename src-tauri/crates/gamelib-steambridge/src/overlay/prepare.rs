@@ -277,6 +277,19 @@ fn failure_of(outcome: CloneOutcome) -> Result<RunnerReady, PrepareFailure> {
     }
 }
 
+/// The failure of an outcome `runner_input` refused with. It only ever answers a failed outcome (a bad app folder); a ready one
+/// here is a defect, and is told as a clone-step failure rather than mapped to a quiet `Cancelled` that would drop the overlay
+/// without a notice (97.2 IN-05).
+fn refused_input(outcome: CloneOutcome) -> PrepareFailure {
+    match failure_of(outcome) {
+        Err(failure) => failure,
+        Ok(_) => PrepareFailure::Step(overlay_step_error(
+            OverlayStep::Clone,
+            "runner input refused with a ready outcome",
+        )),
+    }
+}
+
 fn env_args(
     ctx: &OverlayPrepareCtx,
     app_id: &str,
@@ -312,10 +325,21 @@ pub async fn prepare_overlay_launch(
     input_module: Option<&Path>,
     probe: Option<OverlayProbe>,
 ) -> Result<(RunnerReady, Vec<String>), PrepareFailure> {
+    // In flight from the first step to the answer, and no longer: the CrossOver locate and detect run work too (97.2 WR-03).
+    // The registrant is taken before the token is read, and a quit that began first refuses with nothing run.
+    let _registrant = ctx.shutdown.register(PREPARE_REGISTRANT);
+    let token = ctx.shutdown.token();
+    if token.is_cancelled() {
+        return Err(PrepareFailure::Cancelled);
+    }
     check_overlay_inputs(&ctx.context.shim, Path::new(&ctx.context.steam_bin_dir()))
         .map_err(PrepareFailure::Step)?;
-    let bin_dir = ctx.steps.crossover_bin_dir().await;
-    let crossover = detect_crossover(
+    let bin_dir = tokio::select! {
+        biased;
+        () = token.cancelled() => return Err(PrepareFailure::Cancelled),
+        bin_dir = ctx.steps.crossover_bin_dir() => bin_dir,
+    };
+    let detect = detect_crossover(
         &*ctx.tools,
         Policy::Overlay,
         DetectInput {
@@ -323,27 +347,22 @@ pub async fn prepare_overlay_launch(
             app_folder: Some(&ctx.context.app_folder),
             is_mac: ctx.context.platform == "darwin",
         },
-    )
-    .await
+    );
+    let crossover = tokio::select! {
+        biased;
+        () = token.cancelled() => return Err(PrepareFailure::Cancelled),
+        detected = detect => detected,
+    }
     .map_err(|refusal| {
         PrepareFailure::Step(overlay_step_error(
             OverlayStep::from_wire(refusal.step).unwrap_or(OverlayStep::CrossoverDetect),
             &refusal.cause,
         ))
     })?;
-    let input = match runner_input(Policy::Overlay, &ctx.context.app_folder, crossover, None) {
-        Ok(input) => input,
-        Err(outcome) => {
-            return Err(match failure_of(outcome) {
-                Err(failure) => failure,
-                Ok(_) => PrepareFailure::Cancelled,
-            })
-        }
-    };
+    // `runner_input` answers `Err` with only a failed outcome (a bad app folder); it is never the ready one.
+    let input = runner_input(Policy::Overlay, &ctx.context.app_folder, crossover, None)
+        .map_err(refused_input)?;
     let ready = {
-        // In flight from here to the answer, and no longer.
-        let _registrant = ctx.shutdown.register(PREPARE_REGISTRANT);
-        let token = ctx.shutdown.token();
         let clock = &*ctx.clock;
         let mut clone_ctx = CloneCtx::new(&*ctx.tools, &ctx.flights, &token, clock);
         let suffix = ctx.partial_suffix.as_deref();

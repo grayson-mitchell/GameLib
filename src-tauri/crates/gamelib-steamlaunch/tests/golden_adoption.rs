@@ -181,10 +181,6 @@ impl Flights for Turnstile {
     fn end(&self, flight_id: &str, result: Value) -> bool {
         self.turn(|| self.inner.end(flight_id, result))
     }
-
-    fn adopt_guard(&self, flight_id: &str) -> Result<String, String> {
-        self.inner.adopt_guard(flight_id)
-    }
 }
 
 impl PollOps for Turnstile {

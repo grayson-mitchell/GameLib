@@ -32,15 +32,15 @@ use common::overlay_steps::{
 };
 use common::{load_family_in, FakeHome, BASE_MS};
 use gamelib_core::process::BoxFuture;
-use gamelib_core::shutdown::{global, ExitBudget};
+use gamelib_core::shutdown::{global, ExitBudget, Shutdown};
 use gamelib_i18n::Catalog;
 use gamelib_steambridge::clone::flights::RunnerFlights;
 use gamelib_steambridge::clone::ports::{RunToolPort, ToolRun};
 use gamelib_steambridge::head::ports::SettingsSource;
 use gamelib_steambridge::head::settings::RunnerRegistry;
 use gamelib_steambridge::overlay::prepare::{
-    OverlayContext, OverlayEnv, OverlayPrepareCtx, RegisteredSelection, TcpPrepareInput,
-    PREPARE_REGISTRANT,
+    prepare_overlay_launch, OverlayContext, OverlayEnv, OverlayPrepareCtx, PrepareFailure,
+    RegisteredSelection, TcpPrepareInput, PREPARE_REGISTRANT,
 };
 use gamelib_wine::wine_cmd::env::GameSettingsView;
 use serde_json::{json, Value};
@@ -84,9 +84,18 @@ fn text<'a>(v: &'a Value, key: &str) -> &'a str {
         .unwrap_or_else(|| panic!("member `{key}` is not text"))
 }
 
-#[test]
-fn a_quit_during_the_overlay_clone_ends_the_preparation_inside_the_budget_with_no_overlay_and_nothing_held(
-) {
+/// Everything a preparation over the recorded fresh-build world needs, over the shutdown it is handed.
+struct World {
+    ctx: OverlayPrepareCtx,
+    request: TcpPrepareInput,
+    recorder: Arc<Recorder>,
+    tools: Arc<HangingCp>,
+    runners: Arc<RunnerRegistry>,
+    app_id: String,
+    _home: FakeHome,
+}
+
+fn world(shutdown: Shutdown) -> World {
     let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join(common::GOLDEN_ROOT);
     let (cases, _) = load_family_in(&golden, "overlay_prepare").expect("the family");
     let case = cases
@@ -158,7 +167,7 @@ fn a_quit_during_the_overlay_clone_ends_the_preparation_inside_the_budget_with_n
         settings: source,
         tools: tools.clone(),
         flights: Arc::new(RunnerFlights::new()),
-        shutdown: global().clone(),
+        shutdown,
         clock: Arc::new(|| BASE_MS),
         partial_suffix: Some(Arc::new(move || {
             suffixes
@@ -182,6 +191,30 @@ fn a_quit_during_the_overlay_clone_ends_the_preparation_inside_the_budget_with_n
         overlay_off: false,
         facts: None,
     };
+    World {
+        ctx,
+        request,
+        recorder,
+        tools,
+        runners,
+        app_id,
+        _home: home,
+    }
+}
+
+#[test]
+fn a_quit_during_the_overlay_clone_ends_the_preparation_inside_the_budget_with_no_overlay_and_nothing_held(
+) {
+    let World {
+        ctx,
+        request,
+        recorder,
+        tools,
+        runners,
+        app_id,
+        _home,
+    } = world(global().clone());
+
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_all()
@@ -255,4 +288,44 @@ async fn common_prepare(
     request: TcpPrepareInput,
 ) -> gamelib_steambridge::head::ports::TcpOverlay {
     gamelib_steambridge::overlay::prepare::prepare_tcp(&ctx, request).await
+}
+
+/// 97.2 WR-03: a quit before the preparation's CrossOver locate and detect refuses with nothing run. Over a local shutdown (the
+/// binary's one global-quit test is above): the locate port is never asked, no tool runs, and no registrant is left.
+#[test]
+fn a_quit_before_prepare_runs_no_crossover_locate() {
+    let shutdown = Shutdown::new();
+    let World {
+        ctx,
+        recorder,
+        tools,
+        runners,
+        app_id,
+        _home,
+        ..
+    } = world(shutdown.clone());
+    let held = shutdown.drain(Duration::ZERO);
+    assert!(held.is_empty(), "{held:?}");
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("build the test runtime");
+    let answer = runtime.block_on(prepare_overlay_launch(&ctx, &app_id, None, None));
+    assert!(
+        matches!(answer, Err(PrepareFailure::Cancelled)),
+        "a quit before the locate refuses as cancelled"
+    );
+    assert!(
+        recorder
+            .calls()
+            .iter()
+            .all(|call| call["kind"] != "cx-bin-dir"),
+        "the CrossOver locate ran after the quit: {:?}",
+        recorder.calls()
+    );
+    assert!(!tools.cp_started.load(Ordering::SeqCst), "a tool ran");
+    assert!(tools.cancelled.lock().unwrap().is_empty());
+    assert!(runners.get(&app_id).is_none());
+    let left = shutdown.drain(Duration::ZERO);
+    assert!(left.is_empty(), "a registrant was left: {left:?}");
 }

@@ -36,8 +36,8 @@ use gamelib_steambridge::prod::{
 };
 use gamelib_steambridge::redist::RedistCtx;
 use gamelib_steambridge::session::ports::{
-    PlaySessions, ProcessLister, RaiseTarget, SessionDeadline, SessionDialogs, SidecarFrames,
-    WindowRaiser, WineChild, WineExit, WineLaunch, WineLaunchSpec, WineSpawnClass,
+    PlaySessions, ProcessLister, RaiseTarget, SessionDeadline, SessionDialogs, WindowRaiser,
+    WineChild, WineExit, WineLaunch, WineLaunchSpec, WineSpawnClass,
 };
 use gamelib_steambridge::session::SessionCtx;
 use gamelib_steaminstall::ports::{Frontend, HelperRun, Opener};
@@ -921,17 +921,6 @@ impl WineLaunch for ShellWineLaunch {
     }
 }
 
-/// [`SidecarFrames`] over the shell's sidecar frame writer (`engine_dispatch::send_frame_to_sidecar`, the one the
-/// engine's UI uses): one `send` frame, the payload as its one argument. Best effort: no sidecar, or a dead pipe, is the
-/// sidecar being gone, which its EOF handling owns.
-struct ShellSidecarFrames;
-
-impl SidecarFrames for ShellSidecarFrames {
-    fn send(&self, channel: &str, payload: Value) {
-        engine_dispatch::send_frame_to_sidecar(channel, vec![payload]);
-    }
-}
-
 /// Where the session ports below find the engine context at every call (the boot order never matters, and a test hands
 /// its own).
 type EngineLookup = Box<dyn Fn() -> Option<Arc<gamelib_engine::ctx::EngineCtx>> + Send + Sync>;
@@ -1230,6 +1219,31 @@ fn bottled_settings_facts() -> gamelib_engine::config::SettingsFacts {
         steam_root_default: None,
         program_files_x86: std::env::var("PROGRAMFILES(X86)").ok(),
     }
+}
+
+/// The protected bottle names the head's per-game bottle guard sees, as the TypeScript passed them
+/// (`protectedBottleNames`): the stored Phase 17 `bottleName` (the `steam_store/config` row), then the merged global
+/// `wineCrossoverBottle`. [`install_bridge_head`] hands it to `ProdHeadOps`.
+fn bridge_protected_names(user_data: &Path) -> Vec<String> {
+    use gamelib_steambridge::bottled::BottleConfig;
+    let config = ShellBottleConfig {
+        store: {
+            let user_data = user_data.to_path_buf();
+            Box::new(move || open_steam_store(&user_data, BOTTLE_CONFIG_ROW))
+        },
+    };
+    let stored = config.get("bottleName");
+    let merged = engine_dispatch::engine_ctx().map(|engine| {
+        gamelib_engine::config::global_settings_merged(engine, &bottled_settings_facts())
+    });
+    let crossover = merged
+        .as_ref()
+        .and_then(|settings| settings.get("wineCrossoverBottle"))
+        .and_then(Value::as_str);
+    gamelib_steambridge::head::prod::protected_bottle_names(
+        stored.as_ref().and_then(Value::as_str),
+        crossover,
+    )
 }
 
 /// [`gamelib_steambridge::bottled::GlobalSettings`] over the engine context's merged global settings
@@ -1755,8 +1769,13 @@ fn bottled_ctx(
 /// until a launch uses it, no file is read, no task starts, no runtime is built (the session runtime is built on the
 /// first session task, never at boot) and nothing is spawned. The contexts the ports need (launch, engine, helper,
 /// bottle, redist, steamlib owner) are looked up at the call, so the install order at boot does not matter.
-fn session_ctx_over(frontend: Arc<dyn Frontend>, home: &Path) -> SessionCtx {
+fn session_ctx_over(
+    frontend: Arc<dyn Frontend>,
+    home: &Path,
+    reactions: Arc<dyn gamelib_steambridge::session::reactions::ReactionEffects>,
+) -> SessionCtx {
     SessionCtx::new(global().clone())
+        .with_reaction_effects(reactions)
         .with_frontend(frontend)
         .with_user_home(home.to_path_buf())
         .with_engine(Arc::new(ShellBridgeEngine))
@@ -1779,7 +1798,6 @@ fn session_ctx_over(frontend: Arc<dyn Frontend>, home: &Path) -> SessionCtx {
             engine: Box::new(|| engine_dispatch::engine_ctx().cloned()),
         }))
         .with_wine(Arc::new(ShellWineLaunch::production()))
-        .with_sidecar(Arc::new(ShellSidecarFrames))
         .with_killer(Arc::new(ProcGameKiller::production()))
         .with_quit_wineserver(Arc::new(ShellQuitWineserver))
 }
@@ -1787,10 +1805,16 @@ fn session_ctx_over(frontend: Arc<dyn Frontend>, home: &Path) -> SessionCtx {
 /// The session context over the shell's production ports. Plain handles only; see [`session_ctx_over`]. `app_folder`
 /// is the engine's `EnginePaths::app_folder` (the userData folder): the launch op confines the wine log to the trace
 /// roots under it (97-05, D-11).
-fn session_ctx(app: &AppHandle, home: &Path, app_folder: &Path) -> SessionCtx {
+fn session_ctx(
+    app: &AppHandle,
+    home: &Path,
+    app_folder: &Path,
+    reactions: Arc<dyn gamelib_steambridge::session::reactions::ReactionEffects>,
+) -> SessionCtx {
     session_ctx_over(
         Arc::new(steaminstall_dispatch::ShellFrontend::new(app)),
         home,
+        reactions,
     )
     .with_app_folder(app_folder.to_path_buf())
 }
@@ -1827,9 +1851,10 @@ fn build_drm_steps(
         steaminstall_dispatch::op_ctx,
         shutdown.clone(),
     ));
-    let settings = Arc::new(ProdSettingsSource::new(|| {
-        engine_dispatch::engine_ctx().cloned()
-    }));
+    let settings = Arc::new(ProdSettingsSource::new(
+        || engine_dispatch::engine_ctx().cloned(),
+        bottled_settings_facts,
+    ));
     Arc::new(ProdDrmSteps::new(ProdDrmParts::over_engine(
         engine,
         wine,
@@ -1870,6 +1895,266 @@ fn prefetch_host_over(
         app_folder: user_data.to_path_buf(),
         shutdown,
     }
+}
+
+/// What only the shell owns of the head's world, as plain handles (97.3-07): the renderer's frontend, the OS toast, the main
+/// window raise, the profile-language copies and the built dylib folder. [`bridge_head_parts_over`] takes it, so a test builds the
+/// whole graph without an `AppHandle`.
+struct HeadShell {
+    frontend: Arc<dyn Frontend>,
+    toast: Box<dyn Fn(&str, &str) + Send + Sync>,
+    raise: Arc<dyn Fn() + Send + Sync>,
+    copies: Arc<dyn gamelib_steambridge::maintenance::ports::Copies>,
+    /// `<public>/bin/<arch>/darwin`: the built shims and overlay dylibs.
+    built_dir: PathBuf,
+}
+
+/// The head's shared port graph (97.3-07): one notice-port set, one overlay seam and one runner registry, which the head, the
+/// DRM seam, the overlay seam and the session's reactions all hold, so the DRM-notice latch and the notice counter are one.
+struct BridgeHeadParts {
+    notices: Arc<gamelib_steambridge::head::prod::ProdNoticePorts>,
+    overlay: Arc<gamelib_steambridge::overlay::seam::ProdOverlaySeam>,
+    drm: Arc<gamelib_steambridge::drm::seam::ProdDrmSeam>,
+    runners: Arc<gamelib_steambridge::head::settings::RunnerRegistry>,
+    settings: Arc<gamelib_steambridge::head::prod::ProdSettingsSource>,
+    engine_ports: Arc<gamelib_steambridge::head::prod::ProdEnginePorts>,
+    known_fix_ports: Arc<gamelib_steambridge::head::prod::ProdKnownFixPorts>,
+    reactions: Arc<gamelib_steambridge::session::reactions::LazyReactionEffects>,
+    bridge: BridgeCtx,
+    known_fix: Arc<gamelib_knownfix::ctx::KnownFixCtx>,
+    app_folder: PathBuf,
+}
+
+/// The shell's own effects over `app`: no file is read and nothing starts until a notice uses them.
+fn head_shell(app: &AppHandle) -> HeadShell {
+    let toast_app = app.clone();
+    let raise_app = app.clone();
+    HeadShell {
+        frontend: Arc::new(steaminstall_dispatch::ShellFrontend::new(app)),
+        toast: Box::new(move |title, body| {
+            if let Err(e) =
+                crate::notification_show::show_notification(&toast_app, Some(title), Some(body))
+            {
+                shell_eprintln!("[shell] steambridge head toast failed: {e}");
+            }
+        }),
+        raise: Arc::new(move || {
+            let _ = crate::app_lifecycle::rpc_main_window_raise(&raise_app);
+        }),
+        copies: Arc::new(CatalogCopies::new(|| {
+            steaminstall_dispatch::op_ctx().map(|ctx| ctx.catalog)
+        })),
+        built_dir: built_bridge_shim(app, "steam_api.dll")
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_default(),
+    }
+}
+
+/// [`bridge_head_parts_over`] over the installed engine and known-fix contexts; `None` when either is missing (the boot order
+/// installs both before the bridge). Pure at install, like everything it builds.
+fn bridge_head_parts(app: &AppHandle, home: &Path, user_data: &Path) -> Option<BridgeHeadParts> {
+    let engine = Arc::clone(engine_dispatch::engine_ctx()?);
+    let known_fix = Arc::clone(knownfix_dispatch::knownfix_ctx()?);
+    let built = built_bridge_shim(app, "steam_api.dll");
+    let built64 = built_bridge_shim(app, "steam_api64.dll");
+    Some(bridge_head_parts_over(
+        head_shell(app),
+        engine,
+        known_fix,
+        bridge_ctx(home, built, built64),
+        home,
+        user_data,
+    ))
+}
+
+/// Builds the head's shared graph in this order: the runner registry; the notice host (set as `HEAD_NOTICE_HOST`, its ack timer
+/// the shell's registered task) and the one notice-port set; the overlay steps and state port and the one overlay seam; the DRM
+/// seam over the same notices and the same overlay `Arc`; the engine, settings and known-fix ports; the lazy reactions over the
+/// same notices and state port. Pure: nothing is read, started or built (the providers stay lazy closures).
+fn bridge_head_parts_over(
+    shell: HeadShell,
+    engine: Arc<gamelib_engine::ctx::EngineCtx>,
+    known_fix: Arc<gamelib_knownfix::ctx::KnownFixCtx>,
+    bridge: BridgeCtx,
+    home: &Path,
+    user_data: &Path,
+) -> BridgeHeadParts {
+    use gamelib_steambridge::clone::flights::RunnerFlights;
+    use gamelib_steambridge::clone::ports::{ProdRunTool, RunToolPort};
+    use gamelib_steambridge::drm::seam::{ProdDrmLaunchPorts, ProdDrmSeam, ProdDrmSeamParts};
+    use gamelib_steambridge::head::prod::{
+        HeadNoticeHost, HostEffects, ProdEnginePorts, ProdKnownFixPorts, ProdNoticePorts,
+        ProdSettingsSource,
+    };
+    use gamelib_steambridge::head::settings::RunnerRegistry;
+    use gamelib_steambridge::overlay::attach_watch::ProdAttachWatchPorts;
+    use gamelib_steambridge::overlay::prepare::{OverlayContext, OverlayEnv};
+    use gamelib_steambridge::overlay::seam::{
+        OverlayDylibs, ProdOverlaySeam, ProdOverlaySeamParts,
+    };
+    use gamelib_steambridge::overlay::steps::{
+        OverlayStepsParts, ProdOverlayStatePort, ProdOverlaySteps,
+    };
+    use gamelib_steambridge::session::reactions::LazyReactionEffects;
+
+    let shutdown = global().clone();
+    let runners = Arc::new(RunnerRegistry::new());
+    let raise_main = Arc::clone(&shell.raise);
+    let raise_dialog = Arc::clone(&shell.raise);
+    let host = Arc::new(HeadNoticeHost::new(HostEffects {
+        toast: shell.toast,
+        raise_main_window: Box::new(move || raise_main()),
+        raise_for_in_app_dialog: Box::new(move || raise_dialog()),
+        library_title: Box::new(|app_id| {
+            use gamelib_steambridge::install::ports::InstallLibrary;
+            OwnerInstallLibrary.title(app_id).unwrap_or_default()
+        }),
+        next_notice_seq: Box::new(|| gamelib_steampoll::dispatch("steampoll_next_notice_seq", &[])),
+        start_ack_timer: Arc::new(start_head_ack_timer),
+    }));
+    // The first host stays: a second install in one process (a test) answers `false` and keeps the first.
+    let _ = set_head_notice_host(Arc::clone(&host));
+    let notices = Arc::new(ProdNoticePorts::new(
+        shell.copies,
+        Arc::clone(&shell.frontend),
+        host,
+    ));
+
+    let engine_lookup = {
+        let engine = Arc::clone(&engine);
+        move || Some(Arc::clone(&engine))
+    };
+    let settings = Arc::new(ProdSettingsSource::new(
+        engine_lookup.clone(),
+        bottled_settings_facts,
+    ));
+    let bottle = bottle_ctx(home);
+    let state = Arc::new(ProdOverlayStatePort::new(Arc::clone(&engine)));
+    let dylibs = OverlayDylibs::under(&shell.built_dir);
+    let app_folder = user_data.to_path_buf();
+    let overlay = Arc::new(ProdOverlaySeam::new(ProdOverlaySeamParts {
+        context: OverlayContext {
+            platform: bridge_platform().to_string(),
+            app_folder: app_folder.clone(),
+            user_home: home.to_path_buf(),
+            shim: dylibs.shim,
+            input_dylib: dylibs.input,
+            probe_dylib: dylibs.input_probe,
+            env: OverlayEnv::from_process(),
+        },
+        steps: Arc::new(ProdOverlaySteps::new(OverlayStepsParts {
+            engine: Arc::clone(&engine),
+            known_fix: Arc::clone(&known_fix),
+            settings: settings.clone(),
+            runners: Arc::clone(&runners),
+            bottle,
+        })),
+        state: state.clone(),
+        notices: notices.clone(),
+        settings: settings.clone(),
+        runners: Arc::clone(&runners),
+        tools: {
+            let tools: Arc<dyn RunToolPort> = Arc::new(ProdRunTool::new(Arc::clone(&engine)));
+            tools
+        },
+        flights: Arc::new(RunnerFlights::new()),
+        shutdown: shutdown.clone(),
+        clock_ms: Arc::new(|| {
+            use gamelib_core::clock::Clock;
+            gamelib_core::clock::SystemClock.now_ms()
+        }),
+        partial_suffix: None,
+    }));
+
+    let engine_ports = Arc::new(ProdEnginePorts::new(
+        engine_lookup,
+        Arc::new(OwnerBridgeStore),
+    ));
+    let known_fix_ports = Arc::new(ProdKnownFixPorts::new(
+        {
+            let known_fix = Arc::clone(&known_fix);
+            move || Some(Arc::clone(&known_fix))
+        },
+        Arc::new(InProcessScans),
+        Arc::clone(&shell.frontend),
+    ));
+    let drm = Arc::new(ProdDrmSeam::new(ProdDrmSeamParts {
+        steps: build_drm_steps(Arc::clone(&engine), home, shutdown.clone()),
+        engine: engine_ports.clone(),
+        settings: settings.clone(),
+        notices: notices.clone(),
+        runners: Arc::clone(&runners),
+        launch: Arc::new(ProdDrmLaunchPorts::new(home.to_path_buf())),
+        shutdown: shutdown.clone(),
+        overlay: overlay.clone(),
+    }));
+    let reactions = Arc::new(LazyReactionEffects::new(
+        notices.clone(),
+        state,
+        Arc::new(ProdAttachWatchPorts::new(Arc::new(ShellLocalZone))),
+        home.to_path_buf(),
+        shutdown,
+    ));
+    BridgeHeadParts {
+        notices,
+        overlay,
+        drm,
+        runners,
+        settings,
+        engine_ports,
+        known_fix_ports,
+        reactions,
+        bridge,
+        known_fix,
+        app_folder,
+    }
+}
+
+/// Installs the head over `parts` and the installed `session` (97.3-07): the launch ops (`ProdHeadOps`, with the protected-names
+/// provider and the settings facts), the connectivity reading and the shared ports. Pure: the head builds no runtime and starts no
+/// task until a Play reaches it. `false` when a head was already installed (the first stays).
+fn install_bridge_head(parts: BridgeHeadParts, session: Arc<SessionCtx>, user_data: &Path) -> bool {
+    gamelib_steambridge::head::install(head_ctx_over(parts, session, user_data))
+}
+
+/// The head context over `parts` (the part of [`install_bridge_head`] that owns no process-wide slot).
+fn head_ctx_over(
+    parts: BridgeHeadParts,
+    session: Arc<SessionCtx>,
+    user_data: &Path,
+) -> Arc<gamelib_steambridge::head::run::HeadCtx> {
+    use gamelib_steambridge::head::prod::{ProdConnectivity, ProdHeadOps};
+    use gamelib_steambridge::head::run::{HeadCtx, InFlight};
+
+    let engine = || engine_dispatch::engine_ctx().cloned();
+    let protected: gamelib_steambridge::head::prod::ProtectedNamesProvider = {
+        let user_data = user_data.to_path_buf();
+        Arc::new(move || bridge_protected_names(&user_data))
+    };
+    let ops = Arc::new(ProdHeadOps::new(
+        parts.bridge.clone(),
+        session,
+        engine,
+        Arc::clone(&parts.runners),
+        Arc::new(ShellFixReporter),
+        protected,
+    ));
+    Arc::new(HeadCtx {
+        ops,
+        engine: parts.engine_ports,
+        settings: parts.settings,
+        notices: parts.notices,
+        connectivity: Arc::new(ProdConnectivity::new(engine)),
+        known_fix_ports: parts.known_fix_ports,
+        known_fix: (*parts.known_fix).clone(),
+        bridge: parts.bridge,
+        runners: parts.runners,
+        drm: parts.drm,
+        overlay: parts.overlay,
+        app_folder: parts.app_folder,
+        in_flight: InFlight::new(),
+    })
 }
 
 /// Boot (95-01): builds the one bridge context, and from 95.1-03 the one redist context, over the production
@@ -1943,11 +2228,16 @@ pub(crate) fn install_steambridge(app: &AppHandle, user_data: &Path) -> bool {
     );
     // 96.2-10: the session context over the shell's production ports. Pure: no file is read, no task starts, no runtime is
     // built (the session runtime is built on the first session task) and nothing is spawned.
-    let session = gamelib_steambridge::session::install(Arc::new(session_ctx(
-        app,
-        Path::new(&home),
-        user_data,
-    )));
+    // 97.3-07: the head's port graph first (one notice-port set, one overlay seam), so the session's reactions run over
+    // the head's own ports. `None` when the engine or known-fix context is not installed: the head then stays uninstalled.
+    let head_parts = bridge_head_parts(app, Path::new(&home), user_data);
+    let reactions: Arc<dyn gamelib_steambridge::session::reactions::ReactionEffects> =
+        match &head_parts {
+            Some(parts) => parts.reactions.clone(),
+            None => Arc::new(gamelib_steambridge::session::reactions::NoReactionEffects),
+        };
+    let session_ctx = Arc::new(session_ctx(app, Path::new(&home), user_data, reactions));
+    let session = gamelib_steambridge::session::install(Arc::clone(&session_ctx));
     shell_eprintln!(
         "[shell] steambridge session: {}",
         if session {
@@ -1975,6 +2265,22 @@ pub(crate) fn install_steambridge(app: &AppHandle, user_data: &Path) -> bool {
             "context was already installed"
         }
     );
+    match head_parts {
+        Some(parts) => {
+            let head = install_bridge_head(parts, session_ctx, user_data);
+            shell_eprintln!(
+                "[shell] steambridge head: {}",
+                if head {
+                    "context installed"
+                } else {
+                    "context was already installed"
+                }
+            );
+        }
+        None => shell_eprintln!(
+            "[shell] steambridge head: not installed (the engine or known-fix context is missing)"
+        ),
+    }
     let maintenance = gamelib_steambridge::maintenance::install(Arc::new(maintenance_ctx()));
     shell_eprintln!(
         "[shell] steambridge maintenance: {}",
@@ -2064,17 +2370,6 @@ pub(crate) fn rpc_steambridge_bottle_discard(args: &[Value]) -> Result<Value, St
     run_op("steambridge_bottle_discard", args)
 }
 
-/// `steambridge_bottle_settle`: the exit settle on the wire (96.1-06, D-05): `schedule` arms the 6 s settle of one app's own
-/// per-game bridge bottle (answers `{ scheduled }`, `false` for any other bottle's name), `cancel` drops a pending one and
-/// waits for a running reap (answers `{ cancelled }`, `true` when nothing is left running, `false` after a reap overran
-/// the 10 s wait). The generated decode runs first; the crate decodes strictly again. The wait is a blocking one on this
-/// worker thread, and the default 60 s ceiling covers it. Before the boot it answers `steambridge:not-ready`; once
-/// shutdown began `steambridge:shutting-down`.
-pub(crate) fn rpc_steambridge_bottle_settle(args: &[Value]) -> Result<Value, String> {
-    SteambridgeBottleSettleArgs::from_args(args)?;
-    run_op("steambridge_bottle_settle", args)
-}
-
 /// `steambridge_bottle_stop`: the stop family on the wire (96.1-06, D-05): the user's Stop, the deadline kill and the two
 /// end-of-session kills of one app's own per-game bridge bottle. The generated decode runs first (the shape zod sent); the
 /// crate decodes strictly again (`deny_unknown_fields`, UTF-16 bounds, the members each mode takes), derives the bottle from
@@ -2094,15 +2389,6 @@ pub(crate) fn rpc_steambridge_bottle_stop(args: &[Value]) -> Result<Value, Strin
 pub(crate) fn rpc_steambridge_helper_hosting(args: &[Value]) -> Result<Value, String> {
     SteambridgeHelperHostingArgs::from_args(args)?;
     run_op("steambridge_helper_hosting", args)
-}
-
-/// `steambridge_other_session`: one fresh other-session guard reading for the DRM-mode launch's check (96-15, the
-/// correction to D-02). Answers `{ kind: 'playing', otherAppId } | { kind: 'clear' } | { kind: 'unknown', reason }`.
-/// The generated decode runs first and the crate decodes strictly again. Before the boot it answers
-/// `steambridge:not-ready`.
-pub(crate) fn rpc_steambridge_other_session(args: &[Value]) -> Result<Value, String> {
-    SteambridgeOtherSessionArgs::from_args(args)?;
-    run_op("steambridge_other_session", args)
 }
 
 /// `steambridge_drm_prefetch`: the install-time warm-up of the DRM mode's downloads (97.1-11, D-15), separate from
@@ -2142,35 +2428,6 @@ pub(crate) fn rpc_steambridge_install_finish(args: &[Value]) -> Result<Value, St
     run_op("steambridge_install_finish", args)
 }
 
-/// `steambridge_place_shim`: places GameLib's `steam_api(64).dll` shim next to a bridge game's exe inside its
-/// bridge bottle and answers the `PlaceShimResult` object (95-10). The generated decode runs first (the shape zod
-/// sent); the crate decodes strictly again. The built shim paths are this shell's `BridgePaths` (set at boot), never
-/// an argument (T-95-28).
-pub(crate) fn rpc_steambridge_place_shim(args: &[Value]) -> Result<Value, String> {
-    SteambridgePlaceShimArgs::from_args(args)?;
-    run_op("steambridge_place_shim", args)
-}
-
-/// `steambridge_resolve_launch_exe`: a bridge title's Windows launch executable, from its stored
-/// `.bridge.launchTarget` under the title's bridge bottle. Answers `{ exe: string | null }`.
-pub(crate) fn rpc_steambridge_resolve_launch_exe(args: &[Value]) -> Result<Value, String> {
-    SteambridgeResolveLaunchExeArgs::from_args(args)?;
-    run_op("steambridge_resolve_launch_exe", args)
-}
-
-/// `steambridge_launch`: a bridged Play from the inputs the TypeScript head prepared (96.2-11, STM-04, D-06). The generated
-/// decode runs first (the shape zod sent; `settings` and `redistSettings` opaque), the crate decodes strictly again
-/// (`deny_unknown_fields`, every cap and UTF-16 bound) and runs the session launch on its session runtime: the helper ensure,
-/// the `gamelib_bridge.cfg` write, the deadline, the shared redist pass, the monitor and the wine child's spawn. Answers
-/// `{ started, generation?, helper? }` once the child is spawned, never when the game ends. The payload carries paths and
-/// settings, so only the channel and one outcome word are logged (`run_op`), never an argument or the answer. Before the boot
-/// it answers `steambridge:not-ready`; once shutdown began `steambridge:shutting-down`. The helper's Steam wait and the redist
-/// installers run inside, so the TS side puts the channel in `UNBOUNDED_RUST_CHANNELS`; Rust bounds every step.
-pub(crate) fn rpc_steambridge_launch(args: &[Value]) -> Result<Value, String> {
-    SteambridgeLaunchArgs::from_args(args)?;
-    run_op("steambridge_launch", args)
-}
-
 /// `steambridge_session_stop`: the user's Stop of one app's bridged session (96.2-11): the own-bottle stop, the helper stop,
 /// the bridge-running flag and the monitor's end. Answers `{ stopped }`, `false` when nothing of the bridge's was running. The
 /// generated decode runs first and the crate decodes strictly again (a digits-only appId of at most ten). Before the boot it
@@ -2178,6 +2435,112 @@ pub(crate) fn rpc_steambridge_launch(args: &[Value]) -> Result<Value, String> {
 pub(crate) fn rpc_steambridge_session_stop(args: &[Value]) -> Result<Value, String> {
     SteambridgeSessionStopArgs::from_args(args)?;
     run_op("steambridge_session_stop", args)
+}
+
+/// The one head notice host (97.3-05): set once by the shell's bridge-head install (97.3-07), read by the renderer's ack echo
+/// and by the 15 s expiry task. Until it is set both find nothing and answer `false`.
+static HEAD_NOTICE_HOST: std::sync::OnceLock<Arc<gamelib_steambridge::head::prod::HeadNoticeHost>> =
+    std::sync::OnceLock::new();
+
+/// Installs the head's notice host; `false` when one was already installed (the first stays).
+pub(crate) fn set_head_notice_host(
+    host: Arc<gamelib_steambridge::head::prod::HeadNoticeHost>,
+) -> bool {
+    HEAD_NOTICE_HOST.set(host).is_ok()
+}
+
+/// The longest ack id the op takes (the zod bound).
+const HEAD_ACK_ID_MAX: usize = 64;
+
+/// The registrant name of one head ack's expiry task.
+const HEAD_ACK_REGISTRANT: &str = "steambridge-head-ack";
+
+/// How long the renderer has to echo a head dialog before it is logged as unconfirmed (`displayAcks.ts`).
+const HEAD_ACK_TIMEOUT: Duration = Duration::from_millis(15_000);
+
+/// `HostEffects.start_ack_timer` in production: the 15 s expiry of `ack_id` on the shell runtime over the installed host and
+/// the app-wide shutdown. Nothing starts before the host is installed.
+pub(crate) fn start_head_ack_timer(ack_id: String) {
+    let Some(host) = HEAD_NOTICE_HOST.get() else {
+        return;
+    };
+    start_head_ack_timer_on(
+        tauri::async_runtime::handle().inner(),
+        Arc::clone(host),
+        ack_id,
+        global(),
+    );
+}
+
+/// The expiry task over an explicit runtime and shutdown (the tests' seam). The registrant is taken before the token is read, so
+/// a quit that begins after the read still waits for it; a quit already begun starts no task. The task races the token: a quit
+/// ends it with no `expire`, and it holds the name only while it sleeps, so the exit path has nothing to wait on.
+pub(crate) fn start_head_ack_timer_on(
+    handle: &tokio::runtime::Handle,
+    host: Arc<gamelib_steambridge::head::prod::HeadNoticeHost>,
+    ack_id: String,
+    shutdown: &gamelib_core::shutdown::Shutdown,
+) {
+    let registrant = shutdown.register(HEAD_ACK_REGISTRANT);
+    let token = shutdown.token();
+    if token.is_cancelled() {
+        return;
+    }
+    handle.spawn(async move {
+        let _registrant = registrant;
+        tokio::select! {
+            biased;
+            () = token.cancelled() => {}
+            () = tokio::time::sleep(HEAD_ACK_TIMEOUT) => {
+                host.expire(&ack_id, u64::try_from(HEAD_ACK_TIMEOUT.as_millis()).unwrap_or(u64::MAX));
+            }
+        }
+    });
+}
+
+/// `steambridge_dialog_displayed`: the renderer's echo of a `head:` ack id (97.3-05). The generated decode runs first (one
+/// strict `{ackId}` of at most 64 characters), then the head's host settles the ack it issued under that id. Answers
+/// `{ confirmed }`: `true` once, `false` for a repeated or unknown id or before the host is installed; never an error for those.
+pub(crate) fn rpc_steambridge_dialog_displayed(args: &[Value]) -> Result<Value, String> {
+    let bad = || "steambridge_dialog_displayed:bad-args".to_string();
+    // The generated decode ignores unknown members and bounds; this op is strict: exactly one object holding only `ackId`.
+    let [Value::Object(object)] = args else {
+        return Err(bad());
+    };
+    if object.len() != 1 {
+        return Err(bad());
+    }
+    let request = SteambridgeDialogDisplayedArgs::from_args(args)?;
+    if request.ack_id.chars().count() > HEAD_ACK_ID_MAX {
+        return Err(bad());
+    }
+    let confirmed = HEAD_NOTICE_HOST
+        .get()
+        .is_some_and(|host| host.confirm_now(&request.ack_id));
+    Ok(json!({ "confirmed": confirmed }))
+}
+
+/// `steambridge_bridge_bottle_settings`: the composed bridge bottle settings of one Steam app (97.3-12), what the TypeScript
+/// `getBridgeBottleSettings` and `hasLiveRunner` composed from registries the old head filled. The generated decode runs
+/// first (one `{appId}`), then the app id must be one to ten digits (`bad-args`). Answers `{ live, settings }`: the runner
+/// registered for the app, else the registered non-CrossOver engine, else stock CrossOver; `live` is true for the first
+/// two. Before the head is installed it answers `steambridge:not-ready`; a settings read that cannot answer returns its fixed
+/// word. The reply holds paths and goes to the sidecar only; nothing of it is logged.
+pub(crate) fn rpc_steambridge_bridge_bottle_settings(args: &[Value]) -> Result<Value, String> {
+    let bad = || "steambridge_bridge_bottle_settings:bad-args".to_string();
+    let [Value::Object(object)] = args else {
+        return Err(bad());
+    };
+    if object.len() != 1 {
+        return Err(bad());
+    }
+    let request = SteambridgeBridgeBottleSettingsArgs::from_args(args)?;
+    let app_id = request.app_id;
+    if app_id.is_empty() || app_id.len() > 10 || !app_id.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(bad());
+    }
+    let (live, settings) = gamelib_steambridge::head::bridge_settings_for(&app_id)?;
+    Ok(json!({ "live": live, "settings": settings }))
 }
 
 /// `steambridge_session_phase`: the phase of one app's live bridged launch session (96.2-11, Pitfall 8: what the TypeScript
@@ -2522,10 +2885,6 @@ mod tests {
         PathBuf::from("/gamelib-steambridge-test-home")
     }
 
-    fn call() -> Vec<Value> {
-        vec![json!({ "appId": "70", "offline": true })]
-    }
-
     #[test]
     fn steambridge_dispatch_channels_are_the_ts_channels_and_name_crate_ops() {
         let mut generated: Vec<&str> = RustInvokeChannel::ALL
@@ -2554,211 +2913,6 @@ mod tests {
         declared.sort_unstable();
         declared.dedup();
         assert_eq!(declared, generated);
-    }
-
-    #[test]
-    fn steambridge_dispatch_answers_not_ready_before_the_boot() {
-        let _turn = turn();
-        assert_eq!(
-            rpc_steambridge_resolve_launch_exe(&call()),
-            Err(gamelib_steambridge::ops::NOT_READY.to_string())
-        );
-    }
-
-    #[test]
-    fn steambridge_dispatch_decodes_twice_before_it_answers() {
-        let _turn = turn();
-        let home = fictional_home();
-        gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(home.as_path(), json!({}))));
-        let bad = "steambridge_resolve_launch_exe:bad-args".to_string();
-        // The generated decode refuses a missing member and a wrong type...
-        assert_eq!(rpc_steambridge_resolve_launch_exe(&[]), Err(bad.clone()));
-        assert_eq!(
-            rpc_steambridge_resolve_launch_exe(&[json!({ "appId": "70" })]),
-            Err(bad.clone())
-        );
-        assert_eq!(
-            rpc_steambridge_resolve_launch_exe(&[json!({ "appId": 70, "offline": true })]),
-            Err(bad.clone())
-        );
-        // ...and the crate's own strict decode refuses an unknown member the generated one tolerates.
-        assert_eq!(
-            rpc_steambridge_resolve_launch_exe(&[json!({
-                "appId": "70", "offline": true, "extra": 1
-            })]),
-            Err(bad)
-        );
-    }
-
-    #[test]
-    fn steambridge_dispatch_answers_the_stored_launch_target() {
-        let _turn = turn();
-        let home = fictional_home();
-        let record = json!({
-            "launchTarget": { "executable": "Binaries\\Win32\\Game.exe", "installdir": "Game" }
-        });
-        gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(home.as_path(), record)));
-        let out = rpc_steambridge_resolve_launch_exe(&call()).expect("answered");
-        let exe = PathBuf::from(out["exe"].as_str().expect("a string exe"));
-        assert!(exe.starts_with(home.as_path().join("Library")));
-        assert!(exe.ends_with(
-            Path::new("steamapps")
-                .join("common")
-                .join("Game")
-                .join("Binaries")
-                .join("Win32")
-                .join("Game.exe")
-        ));
-    }
-
-    #[test]
-    fn steambridge_dispatch_answers_a_null_exe_without_a_stored_target() {
-        let _turn = turn();
-        let home = fictional_home();
-        gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(
-            home.as_path(),
-            json!({ "steamApi": "x86" }),
-        )));
-        assert_eq!(
-            rpc_steambridge_resolve_launch_exe(&call()),
-            Ok(json!({ "exe": null }))
-        );
-    }
-
-    /// A scan port answering a plain x86 importer: the exe imports `SteamAPI_Init`, contained, not wrapped.
-    struct X86Importer;
-
-    impl gamelib_steambridge::ports::PeScans for X86Importer {
-        fn steam_api_imports(&self, _: &Path, _: &str) -> Result<Value, String> {
-            Ok(json!({
-                "status": "ok", "arch": "x86", "dll": "steam_api.dll", "symbols": ["SteamAPI_Init"]
-            }))
-        }
-        fn pe_imported_dlls(&self, _: &Path) -> Result<Value, String> {
-            Err("unscripted".to_string())
-        }
-        fn contained_real(&self, path: &Path, _: &Path) -> Result<Value, String> {
-            Ok(json!({ "real": path, "reason": null }))
-        }
-        fn steam_drm(&self, _: &Path) -> Result<Value, String> {
-            Ok(
-                json!({ "parsed": true, "cegMarkers": [], "hasBindSection": false, "readError": null }),
-            )
-        }
-        fn steamstub_section(&self, _: &Path) -> Result<Value, String> {
-            Ok(json!({ "drmWrapper": "none", "readError": null }))
-        }
-    }
-
-    fn place_call(exe: &Path) -> Vec<Value> {
-        vec![json!({ "appId": "1000000", "gameExePath": exe })]
-    }
-
-    #[test]
-    fn steambridge_place_shim_answers_not_ready_before_the_boot() {
-        let _turn = turn();
-        assert_eq!(
-            rpc_steambridge_place_shim(&place_call(Path::new("/b/g.exe"))),
-            Err(gamelib_steambridge::ops::NOT_READY.to_string())
-        );
-    }
-
-    #[test]
-    fn steambridge_place_shim_decodes_twice_before_it_answers() {
-        let _turn = turn();
-        gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(
-            fictional_home().as_path(),
-            json!({}),
-        )));
-        let bad = "steambridge_place_shim:bad-args".to_string();
-        // The generated decode refuses a missing member and a wrong type...
-        assert_eq!(rpc_steambridge_place_shim(&[]), Err(bad.clone()));
-        assert_eq!(
-            rpc_steambridge_place_shim(&[json!({ "appId": "1" })]),
-            Err(bad.clone())
-        );
-        assert_eq!(
-            rpc_steambridge_place_shim(&[json!({ "appId": 1, "gameExePath": "/b/g.exe" })]),
-            Err(bad.clone())
-        );
-        // ...and the crate's strict decode refuses what the generated one tolerates: an unknown member (the
-        // built shim paths are never an argument) and a persisted map of the wrong shape.
-        assert_eq!(
-            rpc_steambridge_place_shim(&[json!({
-                "appId": "1", "gameExePath": "/b/g.exe", "shimSourcePath": "/tmp/evil.dll"
-            })]),
-            Err(bad.clone())
-        );
-        assert_eq!(
-            rpc_steambridge_place_shim(&[json!({
-                "appId": "1", "gameExePath": "/b/g.exe", "persistedInterfaceVersions": { "a": 1 }
-            })]),
-            Err(bad)
-        );
-    }
-
-    #[test]
-    fn steambridge_place_shim_refuses_an_exe_outside_the_bottle_as_a_typed_result() {
-        let _turn = turn();
-        gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(
-            fictional_home().as_path(),
-            json!({}),
-        )));
-        let out = rpc_steambridge_place_shim(&place_call(Path::new("/elsewhere/g.exe")))
-            .expect("answered");
-        assert_eq!(out["status"], "error");
-        assert!(out["error"]
-            .as_str()
-            .unwrap_or_default()
-            .contains("outside the bridge bottle"));
-    }
-
-    #[test]
-    fn steambridge_place_shim_places_the_built_shim_from_the_shells_paths() {
-        let _turn = turn();
-        let home = gamelib_testutil::FakeHome::new("steambridge-place-");
-        let game = home
-            .root()
-            .join("Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000")
-            .join("drive_c/Program Files (x86)/Steam/steamapps/common/G");
-        std::fs::create_dir_all(&game).expect("create the game folder");
-        let exe = game.join("Game.exe");
-        std::fs::write(&exe, b"MZ").expect("write the exe");
-        std::fs::write(game.join("steam_api.dll"), b"game original SteamUser023")
-            .expect("write the original");
-        let built = home.root().join("built");
-        std::fs::create_dir_all(&built).expect("create the built folder");
-        std::fs::write(
-            built.join("steam_api.dll"),
-            b"MZ GameLibSteamBridgeShim/2 x86",
-        )
-        .expect("write the built shim");
-        let ctx = BridgeCtx {
-            store: Arc::new(Scripted(json!({}))),
-            paths: BridgePaths {
-                user_home: home.root().to_path_buf(),
-                built_shim86: built.join("steam_api.dll"),
-                built_shim64: built.join("steam_api64.dll"),
-            },
-            scans: Arc::new(X86Importer),
-            cm: Arc::new(DownCm),
-            shutdown: gamelib_core::shutdown::Shutdown::new(),
-        };
-        gamelib_steambridge::install_for_test(Arc::new(ctx));
-        let out = rpc_steambridge_place_shim(&place_call(&exe)).expect("answered");
-        assert_eq!(out["status"], "placed", "{out}");
-        assert_eq!(out["verdict"]["status"], "clean");
-        assert_eq!(out["verdict"]["arch"], "x86");
-        assert_eq!(out["exeArch"], Value::Null);
-        // The shim is the shell's built shim, the original is kept beside it.
-        assert_eq!(
-            std::fs::read(game.join("steam_api.dll")).expect("read the placed shim"),
-            b"MZ GameLibSteamBridgeShim/2 x86"
-        );
-        assert_eq!(
-            std::fs::read(game.join("steam_api.dll.gamelib-orig")).expect("read the backup"),
-            b"game original SteamUser023"
-        );
     }
 
     /// 96.4-06: the redist pass's wire channel is retired; the op still runs in process (the bridge install and launch
@@ -3635,7 +3789,7 @@ mod tests {
         gamelib_steambridge::helper::reset_for_test();
     }
 
-    /// 96-15 (T-96-35): `steambridge_other_session` and `steambridge_play_here` over the wire refuse a malformed payload
+    /// 96-15 (T-96-35): `steambridge_play_here` over the wire refuses a malformed payload
     /// before the crate, answer `not-ready` before the helper context is installed, and Play here answers `bad-app-id`
     /// for any appId that is not 1 to 10 digits.
     #[test]
@@ -3645,10 +3799,8 @@ mod tests {
         let home = fictional_home();
         gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(home.as_path(), json!({}))));
         let not_ready = Err(gamelib_steambridge::ops::NOT_READY.to_string());
-        let handlers: [(&str, RpcHandler); 2] = [
-            ("steambridge_other_session", rpc_steambridge_other_session),
-            ("steambridge_play_here", rpc_steambridge_play_here),
-        ];
+        let handlers: [(&str, RpcHandler); 1] =
+            [("steambridge_play_here", rpc_steambridge_play_here)];
         for (op, handler) in handlers {
             for args in [
                 vec![],
@@ -4317,127 +4469,6 @@ mod tests {
         gamelib_steambridge::session::reset_for_test();
     }
 
-    /// A well-formed `steambridge_launch` payload: no helper, no install root, nothing the crate would refuse.
-    fn launch_payload() -> Value {
-        json!({
-            "appId": "206060",
-            "offline": false,
-            "title": "Launch Fixture",
-            "exePath": "/bottle/drive_c/Game/Fixture.exe",
-            "installRoot": null,
-            "helper": null,
-            "settings": {
-                "wineVersion": {
-                    "bin": "/cx/bin/wine",
-                    "name": "CrossOver",
-                    "type": "crossover",
-                    "wineserver": "/cx/bin/wineserver"
-                },
-                "enviromentOptions": [],
-                "wineCrossoverBottle": "GameLibSteamBridge-206060"
-            },
-            "redistSettings": {},
-            "commandParts": ["/bottle/drive_c/Game/Fixture.exe"],
-            "startFolder": "/bottle/drive_c/Game",
-            "facts": {
-                "protectedNames": [],
-                "drmRunnerBinDir": null,
-                "registeredWineserverBin": null,
-                "hintWineBins": []
-            },
-            "arms": { "withoutSteam": false, "drm": false, "overlay": false },
-            "wineLog": null,
-            "overlayShimLines": []
-        })
-    }
-
-    /// 96.2-11: `steambridge_launch` over the wire from the shell's handler. The generated decode refuses a malformed
-    /// payload before the crate, the crate's strict decode refuses what the generated one ignores, the handler answers
-    /// `not-ready` until the session context is installed, and then a launch whose spawn is refused (this context's wine port
-    /// is the inert default) answers `{ started: false, generation }` with nothing else.
-    #[test]
-    fn steambridge_launch_refuses_malformed_waits_for_the_boot_and_answers_the_launch() {
-        let _turn = turn();
-        gamelib_steambridge::session::reset_for_test();
-        let home = fictional_home();
-        gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(home.as_path(), json!({}))));
-        let bad = Err("steambridge_launch:bad-args".to_string());
-        for args in [
-            vec![],
-            vec![json!({})],
-            vec![Value::Null],
-            vec![{
-                let mut p = launch_payload();
-                p["appId"] = json!(206060);
-                p
-            }],
-            vec![{
-                let mut p = launch_payload();
-                p.as_object_mut().unwrap().remove("arms");
-                p
-            }],
-        ] {
-            assert!(SteambridgeLaunchArgs::from_args(&args).is_err(), "{args:?}");
-            assert_eq!(rpc_steambridge_launch(&args), bad, "{args:?}");
-        }
-        // Members the generated struct ignores, or a bound it does not know, are the crate's strict decode.
-        for edit in [
-            |p: &mut Value| p["extra"] = json!(1),
-            |p: &mut Value| p["appId"] = json!("20606x"),
-            |p: &mut Value| p["title"] = json!("t".repeat(513)),
-            |p: &mut Value| p["commandParts"] = json!(vec!["a"; 257]),
-        ] {
-            let mut payload = launch_payload();
-            edit(&mut payload);
-            assert!(SteambridgeLaunchArgs::from_args(&[payload.clone()]).is_ok());
-            assert_eq!(rpc_steambridge_launch(&[payload]), bad);
-        }
-        assert_eq!(
-            rpc_steambridge_launch(&[launch_payload()]),
-            Err(gamelib_steambridge::ops::NOT_READY.to_string()),
-            "before the session context is installed"
-        );
-
-        let shutdown = gamelib_core::shutdown::Shutdown::new();
-        gamelib_steambridge::session::install_for_test(Arc::new(SessionCtx::new(shutdown.clone())));
-        assert_eq!(
-            rpc_steambridge_launch(&[launch_payload()]),
-            Ok(json!({ "started": false, "generation": 1 }))
-        );
-        shutdown.token().cancel();
-        gamelib_steambridge::session::reset_for_test();
-    }
-
-    /// CR-01 (97-12): the TypeScript stock shape with the stored global `winePrefix` (the factory shared prefix
-    /// `config.getSettings()` carries) crosses the wire on the CrossOver arm and passes the D-11 prefix check (the prefix is
-    /// inert there; the answer is the inert wine port's `started: false`). The same payload on a prefix-reading wine (type
-    /// `wine`) is still `bad-args`: its prefix is not the game's own bottle folder.
-    #[test]
-    fn steambridge_launch_accepts_the_stock_crossover_shape_with_a_stored_global_wine_prefix() {
-        let _turn = turn();
-        gamelib_steambridge::session::reset_for_test();
-        let home = fictional_home();
-        gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(home.as_path(), json!({}))));
-        let shutdown = gamelib_core::shutdown::Shutdown::new();
-        gamelib_steambridge::session::install_for_test(Arc::new(
-            SessionCtx::new(shutdown.clone()).with_user_home(home.clone()),
-        ));
-        let global_prefix = home.join("Games/GameLib/Prefixes/shared");
-        let mut payload = launch_payload();
-        payload["settings"]["winePrefix"] = json!(global_prefix.to_string_lossy());
-        assert_eq!(
-            rpc_steambridge_launch(&[payload.clone()]),
-            Ok(json!({ "started": false, "generation": 1 }))
-        );
-        payload["settings"]["wineVersion"]["type"] = json!("wine");
-        assert_eq!(
-            rpc_steambridge_launch(&[payload]),
-            Err("steambridge_launch:bad-args".to_string())
-        );
-        shutdown.token().cancel();
-        gamelib_steambridge::session::reset_for_test();
-    }
-
     /// 96.2-11: `steambridge_session_stop` over the wire from the shell's handler: it refuses a malformed payload, waits for
     /// the boot, and answers `{ stopped: false }` for an app with nothing running.
     #[test]
@@ -4576,93 +4607,6 @@ mod tests {
             calls,
             "a refused payload touches nothing"
         );
-        gamelib_steambridge::bottle::reset_for_test();
-    }
-
-    /// A settle timer that never fires: a scheduled settle stays pending until it is cancelled.
-    struct NeverTimer;
-
-    struct NeverHandle;
-
-    impl gamelib_steambridge::bottle::settle::TimerHandle for NeverHandle {
-        fn cancel(&self) {}
-    }
-
-    impl gamelib_steambridge::bottle::settle::SettleTimer for NeverTimer {
-        fn after(
-            &self,
-            _delay_ms: u64,
-            _fire: Box<dyn FnOnce() + Send>,
-        ) -> Box<dyn gamelib_steambridge::bottle::settle::TimerHandle> {
-            Box::new(NeverHandle)
-        }
-    }
-
-    /// 96.1-06 (T-96.1-16): `steambridge_bottle_settle` over the wire from the shell's handler. It answers `not-ready`
-    /// before the bottle context is installed, schedules only the app's own bottle, answers a cancel, and refuses a
-    /// payload the action does not take in the generated decode or the crate's strict decode.
-    #[test]
-    fn steambridge_bottle_settle_schedules_cancels_and_refuses_a_bad_payload() {
-        let _turn = turn();
-        gamelib_steambridge::bottle::reset_for_test();
-        let home = fictional_home();
-        gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(home.as_path(), json!({}))));
-        let schedule = json!({ "action": "schedule", "appId": "206060",
-            "bottleName": "GameLibSteamBridge-206060", "delayMs": 6000 });
-        assert_eq!(
-            rpc_steambridge_bottle_settle(std::slice::from_ref(&schedule)),
-            Err("steambridge:not-ready".to_string()),
-            "before the bottle context is installed"
-        );
-        let engine = Arc::new(RecordingEngine(Mutex::new(Vec::new())));
-        let ctx = BottleCtx::new(
-            engine.clone(),
-            home.clone(),
-            gamelib_core::shutdown::Shutdown::new(),
-        )
-        .with_settle_timer(Arc::new(NeverTimer));
-        assert!(gamelib_steambridge::bottle::install(Arc::new(ctx)));
-        assert_eq!(
-            rpc_steambridge_bottle_settle(std::slice::from_ref(&schedule)),
-            Ok(json!({ "scheduled": true }))
-        );
-        assert_eq!(
-            rpc_steambridge_bottle_settle(&[json!({ "action": "schedule", "appId": "206060",
-                "bottleName": "GameLibSteamBridge-1284190" })]),
-            Ok(json!({ "scheduled": false })),
-            "another app's bottle"
-        );
-        assert_eq!(
-            rpc_steambridge_bottle_settle(&[json!({ "action": "cancel", "appId": "206060" })]),
-            Ok(json!({ "cancelled": true }))
-        );
-        let bad = Err("steambridge_bottle_settle:bad-args".to_string());
-        // The generated decode: a wrong action word, a wrong type, no payload.
-        assert_eq!(
-            rpc_steambridge_bottle_settle(&[json!({ "action": "fire", "appId": "206060" })]),
-            bad
-        );
-        assert_eq!(
-            rpc_steambridge_bottle_settle(&[json!({ "action": "cancel", "appId": 7 })]),
-            bad
-        );
-        assert_eq!(rpc_steambridge_bottle_settle(&[]), bad);
-        // The crate's strict decode: a member the action does not take, a missing name, a delay over its ceiling.
-        assert_eq!(
-            rpc_steambridge_bottle_settle(&[json!({ "action": "cancel", "appId": "206060",
-                "delayMs": 1000 })]),
-            bad
-        );
-        assert_eq!(
-            rpc_steambridge_bottle_settle(&[json!({ "action": "schedule", "appId": "206060" })]),
-            bad
-        );
-        assert_eq!(
-            rpc_steambridge_bottle_settle(&[json!({ "action": "schedule", "appId": "206060",
-                "bottleName": "GameLibSteamBridge-206060", "delayMs": 600001 })]),
-            bad
-        );
-        assert!(engine.0.lock().unwrap().is_empty(), "no reap ran");
         gamelib_steambridge::bottle::reset_for_test();
     }
 
@@ -5012,6 +4956,7 @@ mod session_tests {
         let ctx = session_ctx_over(
             Arc::new(Silent),
             Path::new("/gamelib-steambridge-test-no-such-home"),
+            Arc::new(gamelib_steambridge::session::reactions::NoReactionEffects),
         );
         let ran = ctx
             .quit_wineserver
@@ -5029,6 +4974,7 @@ mod session_tests {
         let ctx = session_ctx_over(
             Arc::new(Silent),
             Path::new("/gamelib-steambridge-test-no-such-home"),
+            Arc::new(gamelib_steambridge::session::reactions::NoReactionEffects),
         );
         assert_eq!(
             ctx.user_home,
@@ -5282,7 +5228,13 @@ mod session_tests {
         // The session slot is process-wide: the wire-op tests of the `tests` module install into it under this turn.
         let _turn = super::tests::turn();
         gamelib_steambridge::session::reset_for_test();
-        let ctx = || Arc::new(session_ctx_over(Arc::new(Silent), Path::new("/h")));
+        let ctx = || {
+            Arc::new(session_ctx_over(
+                Arc::new(Silent),
+                Path::new("/h"),
+                Arc::new(gamelib_steambridge::session::reactions::NoReactionEffects),
+            ))
+        };
         assert!(gamelib_steambridge::session::install(ctx()));
         assert!(!gamelib_steambridge::session::install(ctx()));
         gamelib_steambridge::session::reset_for_test();
@@ -5945,6 +5897,389 @@ mod session_tests {
         assert!(
             killer.shutdown.drain(Duration::ZERO).is_empty(),
             "the call holds no registrant once it answered"
+        );
+    }
+
+    fn head_host_with_timer_log() -> (
+        Arc<gamelib_steambridge::head::prod::HeadNoticeHost>,
+        Arc<Mutex<Vec<String>>>,
+    ) {
+        use gamelib_steambridge::head::prod::{HeadNoticeHost, HostEffects};
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let host = Arc::new(HeadNoticeHost::new(HostEffects {
+            toast: Box::new(|_, _| {}),
+            raise_main_window: Box::new(|| {}),
+            raise_for_in_app_dialog: Box::new(|| {}),
+            library_title: Box::new(|_| String::new()),
+            next_notice_seq: Box::new(|| Ok(json!(1))),
+            start_ack_timer: Arc::new(|_| {}),
+        }));
+        (host, log)
+    }
+
+    /// Tracks `id` on `host` with a settle that records `confirmed:<ms>` or `unconfirmed:<ms>` into `log`.
+    fn track(
+        host: &gamelib_steambridge::head::prod::HeadNoticeHost,
+        id: &str,
+        log: &Arc<Mutex<Vec<String>>>,
+    ) {
+        use gamelib_steambridge::head::ports::{AckResult, NoticeHost};
+        let log = log.clone();
+        host.track_ack(
+            id,
+            Box::new(move |r| {
+                let word = match r {
+                    AckResult::Confirmed { elapsed_ms } => format!("confirmed:{elapsed_ms}"),
+                    AckResult::Unconfirmed { timeout_ms } => format!("unconfirmed:{timeout_ms}"),
+                };
+                log.lock().unwrap().push(word);
+            }),
+        );
+    }
+
+    #[test]
+    fn steambridge_bridge_bottle_settings_decodes_strictly_and_waits_for_the_head() {
+        let bad = Err("steambridge_bridge_bottle_settings:bad-args".to_string());
+        for args in [
+            vec![],
+            vec![json!({})],
+            vec![json!({"appId": "x"})],
+            vec![json!({"appId": ""})],
+            vec![json!({"appId": "12345678901"})],
+            vec![json!({"appId": "219990", "extra": 1})],
+            vec![json!({"appId": "219990"}), json!(1)],
+        ] {
+            assert_eq!(
+                rpc_steambridge_bridge_bottle_settings(&args),
+                bad,
+                "{args:?}"
+            );
+        }
+        // A well-formed ask before a head is installed in this test binary answers a word, never a value.
+        if gamelib_steambridge::head::current().is_none() {
+            assert_eq!(
+                rpc_steambridge_bridge_bottle_settings(&[json!({"appId": "219990"})]),
+                Err("steambridge:not-ready".to_string())
+            );
+        }
+    }
+
+    #[test]
+    fn steambridge_dialog_displayed_decodes_strictly_and_answers_false_for_nothing_tracked() {
+        let bad = Err("steambridge_dialog_displayed:bad-args".to_string());
+        for args in [
+            vec![],
+            vec![json!("head:ack-1")],
+            vec![json!({})],
+            vec![json!({"ackId": 1})],
+            vec![json!({"ackId": "head:ack-1", "extra": 1})],
+            vec![json!({"ackId": "h".repeat(65)})],
+            vec![json!({"ackId": "head:ack-1"}), json!(1)],
+        ] {
+            assert_eq!(rpc_steambridge_dialog_displayed(&args), bad, "{args:?}");
+        }
+        // A host not yet installed, or an id nobody issued, is `false`, never an error.
+        assert_eq!(
+            rpc_steambridge_dialog_displayed(&[json!({"ackId": "head:ack-404"})]),
+            Ok(json!({"confirmed": false}))
+        );
+    }
+
+    #[test]
+    fn steambridge_dialog_displayed_confirms_a_tracked_head_ack_once() {
+        let (host, log) = head_host_with_timer_log();
+        let _ = set_head_notice_host(host.clone());
+        // Another test may have installed its own host first; drive the one that is installed.
+        let installed = HEAD_NOTICE_HOST.get().unwrap().clone();
+        track(&installed, "head:ack-7001", &log);
+        let args = [json!({"ackId": "head:ack-7001"})];
+        assert_eq!(
+            rpc_steambridge_dialog_displayed(&args),
+            Ok(json!({"confirmed": true}))
+        );
+        assert_eq!(
+            rpc_steambridge_dialog_displayed(&args),
+            Ok(json!({"confirmed": false}))
+        );
+        let log = log.lock().unwrap();
+        assert_eq!(log.len(), 1);
+        assert!(log[0].starts_with("confirmed:"), "{log:?}");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn head_ack_timer_expires_an_unconfirmed_ack_at_15_s() {
+        let (host, log) = head_host_with_timer_log();
+        let shutdown = gamelib_core::shutdown::Shutdown::new();
+        track(&host, "head:ack-1", &log);
+        start_head_ack_timer_on(
+            &tokio::runtime::Handle::current(),
+            host.clone(),
+            "head:ack-1".into(),
+            &shutdown,
+        );
+        tokio::time::sleep(Duration::from_millis(14_999)).await;
+        assert!(log.lock().unwrap().is_empty(), "not before 15 s");
+        tokio::time::sleep(Duration::from_millis(2)).await;
+        for _ in 0..4 {
+            tokio::task::yield_now().await;
+        }
+        assert_eq!(*log.lock().unwrap(), vec!["unconfirmed:15000".to_string()]);
+        assert!(
+            shutdown.drain(Duration::ZERO).is_empty(),
+            "the name is released"
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn head_ack_timer_leaves_a_confirmed_ack() {
+        let (host, log) = head_host_with_timer_log();
+        let shutdown = gamelib_core::shutdown::Shutdown::new();
+        track(&host, "head:ack-2", &log);
+        start_head_ack_timer_on(
+            &tokio::runtime::Handle::current(),
+            host.clone(),
+            "head:ack-2".into(),
+            &shutdown,
+        );
+        tokio::time::sleep(Duration::from_millis(2_000)).await;
+        assert!(host.confirm_now("head:ack-2"));
+        tokio::time::sleep(Duration::from_millis(20_000)).await;
+        let log = log.lock().unwrap();
+        assert_eq!(log.len(), 1, "settled once: {log:?}");
+        assert!(log[0].starts_with("confirmed:"));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn head_ack_timer_ends_on_quit_with_no_expire() {
+        let (host, log) = head_host_with_timer_log();
+        let shutdown = gamelib_core::shutdown::Shutdown::new();
+        track(&host, "head:ack-3", &log);
+        start_head_ack_timer_on(
+            &tokio::runtime::Handle::current(),
+            host.clone(),
+            "head:ack-3".into(),
+            &shutdown,
+        );
+        tokio::time::sleep(Duration::from_millis(5_000)).await;
+        shutdown.token().cancel();
+        tokio::time::sleep(Duration::from_millis(20_000)).await;
+        assert!(log.lock().unwrap().is_empty(), "no expire after the cancel");
+        assert_eq!(host.pending(), 1, "the ack is left unsettled");
+        assert!(
+            shutdown.drain(Duration::ZERO).is_empty(),
+            "the registrant is released"
+        );
+        // A shutdown already begun starts no task.
+        start_head_ack_timer_on(
+            &tokio::runtime::Handle::current(),
+            host.clone(),
+            "head:ack-3".into(),
+            &shutdown,
+        );
+        tokio::time::sleep(Duration::from_millis(20_000)).await;
+        assert!(log.lock().unwrap().is_empty());
+        assert!(shutdown.drain(Duration::ZERO).is_empty());
+    }
+}
+
+/// 97.3-07: the head's shared port graph and its install at boot, over temp roots (no `AppHandle`).
+#[cfg(test)]
+mod head_install_tests {
+    use super::session_tests::engine_on;
+    use super::*;
+    use gamelib_engine::ctx::Platform;
+    use gamelib_knownfix::ctx::KnownFixCtx;
+    use gamelib_steambridge::head::run::{bridge_play, HeadOptions, HeadOutcome};
+    use gamelib_steambridge::session::runtime;
+    use std::sync::Mutex as StdMutex;
+
+    /// The session runtime is process-wide: the test that plays builds it, the purity test reads whether a build happened, so
+    /// the two never overlap.
+    static RUNTIME_USE: StdMutex<()> = StdMutex::new(());
+
+    struct Silent;
+
+    impl Frontend for Silent {
+        fn emit(&self, _: &str, _: Value) {}
+        fn bus(&self, _: &str, _: Value) {}
+    }
+
+    struct EnglishCopies;
+
+    impl gamelib_steambridge::maintenance::ports::Copies for EnglishCopies {
+        fn t(&self, _: &str, default: &str, _: &serde_json::Map<String, Value>) -> String {
+            default.to_string()
+        }
+        fn t_unescaped(
+            &self,
+            _: &str,
+            default: &str,
+            _: &serde_json::Map<String, Value>,
+        ) -> String {
+            default.to_string()
+        }
+    }
+
+    fn shell() -> HeadShell {
+        HeadShell {
+            frontend: Arc::new(Silent),
+            toast: Box::new(|_, _| {}),
+            raise: Arc::new(|| {}),
+            copies: Arc::new(EnglishCopies),
+            built_dir: PathBuf::from("/gamelib-head-test/built"),
+        }
+    }
+
+    fn parts_over(root: &Path) -> BridgeHeadParts {
+        let home = root.join("home");
+        let engine = engine_on(root, Platform::Linux, |ctx| ctx);
+        let known_fix = Arc::new(KnownFixCtx::new(
+            engine.clone(),
+            None,
+            "https://relay.test",
+            "0.0.0",
+        ));
+        bridge_head_parts_over(
+            shell(),
+            engine,
+            known_fix,
+            bridge_ctx(
+                &home,
+                root.join("built/steam_api.dll"),
+                root.join("built/steam_api64.dll"),
+            ),
+            &home,
+            root,
+        )
+    }
+
+    fn session_over(parts: &BridgeHeadParts, root: &Path) -> Arc<SessionCtx> {
+        Arc::new(
+            session_ctx_over(
+                Arc::new(Silent),
+                &root.join("home"),
+                parts.reactions.clone(),
+            )
+            .with_app_folder(root.to_path_buf()),
+        )
+    }
+
+    fn address<T: ?Sized>(arc: &Arc<T>) -> *const () {
+        Arc::as_ptr(arc).cast()
+    }
+
+    fn files_under(root: &Path) -> Vec<PathBuf> {
+        let mut found = Vec::new();
+        let mut pending = vec![root.to_path_buf()];
+        while let Some(dir) = pending.pop() {
+            for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    pending.push(path);
+                } else {
+                    found.push(path);
+                }
+            }
+        }
+        found
+    }
+
+    #[test]
+    fn install_steambridge_installs_the_bridge_head() {
+        let _serial = RUNTIME_USE.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = gamelib_testutil::FakeHome::new("steambridge-head-");
+        let parts = parts_over(dir.root());
+        let session = session_over(&parts, dir.root());
+        assert!(gamelib_steambridge::head::current().is_none());
+        assert!(install_bridge_head(parts, Arc::clone(&session), dir.root()));
+        assert!(gamelib_steambridge::head::current().is_some());
+        // A second install answers "was already installed" and replaces nothing.
+        let first = gamelib_steambridge::head::current().expect("the installed head");
+        let again = parts_over(dir.root());
+        assert!(!install_bridge_head(again, session, dir.root()));
+        let still = gamelib_steambridge::head::current().expect("the installed head");
+        assert!(Arc::ptr_eq(&first, &still));
+        // A Play from a plain thread for an app with no install reaches the head and ends without a launch.
+        let outcome = std::thread::spawn(|| bridge_play("206060", HeadOptions::default()))
+            .join()
+            .expect("the play thread");
+        assert_eq!(outcome, Ok(HeadOutcome::NotStarted));
+        assert!(first.in_flight.is_empty());
+    }
+
+    #[test]
+    fn install_bridge_head_is_pure_at_boot() {
+        let _serial = RUNTIME_USE.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = gamelib_testutil::FakeHome::new("steambridge-head-");
+        let built_before = runtime::is_built();
+        let parts = parts_over(dir.root());
+        let session = session_over(&parts, dir.root());
+        // The reactions are the lazy ones: the graph above built no runtime, read no file and started no task.
+        assert_eq!(
+            runtime::is_built(),
+            built_before,
+            "the build made a runtime"
+        );
+        assert!(
+            files_under(dir.root()).is_empty(),
+            "the build wrote a file: {:?}",
+            files_under(dir.root())
+        );
+        drop((parts, session));
+    }
+
+    #[test]
+    fn bridge_head_parts_share_one_notice_ports_and_one_overlay_seam() {
+        let dir = gamelib_testutil::FakeHome::new("steambridge-head-");
+        let parts = parts_over(dir.root());
+        let session = session_over(&parts, dir.root());
+        let installed = install_bridge_head_for_ctx(&parts, &session, dir.root());
+        // The head's notices and overlay are the parts' own `Arc`s; the DRM seam and the reactions were built from those
+        // same `Arc`s by `bridge_head_parts_over` (one construction site each).
+        assert_eq!(address(&installed.notices), address(&parts.notices));
+        assert_eq!(address(&installed.overlay), address(&parts.overlay));
+        assert_eq!(address(&installed.drm), address(&parts.drm));
+        assert_eq!(address(&installed.runners), address(&parts.runners));
+        assert_eq!(
+            address(&session.reaction_effects),
+            address(&parts.reactions),
+            "the session runs the parts' reactions"
+        );
+    }
+
+    /// The head context `install_bridge_head` would install over `parts`, without touching the process-wide slot.
+    fn install_bridge_head_for_ctx(
+        parts: &BridgeHeadParts,
+        session: &Arc<SessionCtx>,
+        user_data: &Path,
+    ) -> Arc<gamelib_steambridge::head::run::HeadCtx> {
+        head_ctx_over(
+            BridgeHeadParts {
+                notices: parts.notices.clone(),
+                overlay: parts.overlay.clone(),
+                drm: parts.drm.clone(),
+                runners: parts.runners.clone(),
+                settings: parts.settings.clone(),
+                engine_ports: parts.engine_ports.clone(),
+                known_fix_ports: parts.known_fix_ports.clone(),
+                reactions: parts.reactions.clone(),
+                bridge: parts.bridge.clone(),
+                known_fix: parts.known_fix.clone(),
+                app_folder: parts.app_folder.clone(),
+            },
+            Arc::clone(session),
+            user_data,
+        )
+    }
+
+    #[test]
+    fn dialog_displayed_reaches_the_installed_host() {
+        let dir = gamelib_testutil::FakeHome::new("steambridge-head-");
+        let _parts = parts_over(dir.root());
+        assert!(HEAD_NOTICE_HOST.get().is_some(), "the parts set the host");
+        assert_eq!(
+            rpc_steambridge_dialog_displayed(&[json!({"ackId": "head:ack-unknown-97307"})]),
+            Ok(json!({"confirmed": false}))
         );
     }
 }

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use gamelib_core::shutdown::Shutdown;
+use gamelib_core::shutdown::{Registrant, Shutdown};
 
 use crate::bottled::waiting::{stamped_ms, LocalZone};
 
@@ -215,7 +215,23 @@ pub async fn watch_overlay_attach(
         return AttachOutcome::NotAttached;
     }
     // Taken first and held to the end: a quit waits for the watch, and the watch ends itself at the cancel.
-    let _registrant = shutdown.register(WATCH_REGISTRANT);
+    let registrant = shutdown.register(WATCH_REGISTRANT);
+    watch_overlay_attach_registered(request, ports, shutdown, registrant).await
+}
+
+/// [`watch_overlay_attach`] for a caller that took the [`WATCH_REGISTRANT`] itself, before it spawned the watch (97.2 IN-03: a
+/// registrant taken inside the spawned future is not held until the task's first poll, so a drain started between the spawn
+/// and that poll would not see the watch). `registrant` is held to the end of the watch, however it ends.
+pub async fn watch_overlay_attach_registered(
+    request: AttachWatchRequest,
+    ports: Arc<dyn AttachWatchPorts>,
+    shutdown: Shutdown,
+    registrant: Registrant,
+) -> AttachOutcome {
+    let _registrant = registrant;
+    if !is_app_id(&request.app_id) {
+        return AttachOutcome::NotAttached;
+    }
     let token = shutdown.token();
     if token.is_cancelled() {
         return AttachOutcome::Aborted;

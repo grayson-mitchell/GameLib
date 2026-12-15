@@ -7,9 +7,7 @@ import type { EngineOverrideId } from 'common/types/engine'
 import {
   RUST_ENGINE_CX_RESOLVE_BIN_DIR,
   RUST_ENGINE_DECIDE_CREATION,
-  RUST_ENGINE_DECIDE_LAUNCH,
-  RUST_ENGINE_IS_CROSSOVER_MISSING,
-  RUST_ENGINE_PREFLIGHT_CROSSOVER
+  RUST_ENGINE_DECIDE_LAUNCH
 } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
@@ -101,25 +99,6 @@ export async function decideCreationEngine(
   return deps.requestRustInvoke(RUST_ENGINE_DECIDE_CREATION, [args])
 }
 
-/** The CrossOver pre-flight's arguments. */
-export interface PreflightRequest {
-  bottleName: string
-  /** The title's engine key when a launch is the caller: a running game or a busy bottle is then never stopped. */
-  key?: string
-  /** `false` for a page read (never stops a wineserver). */
-  killOnTimeout?: boolean
-  monitorPhase?: MonitorPhase | null
-  hintWineBins?: string[]
-}
-
-/** The CrossOver pre-flight (the G29 two-probe rule). Resolves a {@link CrossoverPreflight}. */
-export async function preflightCrossover(
-  deps: RustInvokeDeps,
-  args: PreflightRequest
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_ENGINE_PREFLIGHT_CROSSOVER, [args])
-}
-
 /** The CrossOver bin-dir lookup's argument: the wine binaries the caller already knows (the persisted `wineVersion.bin`). */
 export interface ResolveBinDirRequest {
   hintWineBins?: string[]
@@ -136,15 +115,4 @@ export async function resolveCrossoverBinDir(
   args: ResolveBinDirRequest
 ): Promise<unknown> {
   return deps.requestRustInvoke(RUST_ENGINE_CX_RESOLVE_BIN_DIR, [args])
-}
-
-/**
- * G25: whether CrossOver is not installed; never probes. Resolves `true` or `false` (an error in the lookup is "unknown",
- * which never produces a refusal, so it is `false`).
- */
-export async function isCrossoverMissing(
-  deps: RustInvokeDeps,
-  args: { hintWineBins?: string[] }
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_ENGINE_IS_CROSSOVER_MISSING, [args])
 }

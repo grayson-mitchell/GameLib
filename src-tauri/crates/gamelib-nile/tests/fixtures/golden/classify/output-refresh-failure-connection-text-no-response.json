@@ -1,0 +1,13 @@
+{
+  "family": "classify",
+  "case": "output-refresh-failure-connection-text-no-response",
+  "fn": "classifyNileOutput",
+  "inputSource": "ts-test-vector",
+  "input": {
+    "output": "Failed to refresh the token HTTPSConnectionPool(host=...): Max retries exceeded",
+    "observed": true,
+    "errored": false,
+    "aborted": false
+  },
+  "result": "unknown"
+}

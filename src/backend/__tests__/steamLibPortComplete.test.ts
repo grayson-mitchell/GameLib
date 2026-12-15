@@ -118,7 +118,6 @@ const CONVERTED_FILES = [
   // install and uninstall routes, the enrichment and the Steam Game are Rust's and the router's).
   'src/backend/storeManagers/steam/installFlight.ts',
   'src/backend/storeManagers/steam/library/uninstallPolling.ts',
-  'src/backend/storeManagers/steam/bridgeInstallState.ts',
   'src/backend/storeManagers/steam/bridgeInstallDriver.ts',
   // 90.1-24 (2026-12-04): gameUninstall.ts and removeAllCopies.ts are deleted (the native uninstall terminals are Rust's);
   // their survivors, the route shell and the bridge and bottle halves (the remove-all sweep is in the bottle half), write
@@ -561,7 +560,7 @@ const CENSUS: Readonly<Record<string, CensusDisposition>> = {
   // D-26 join tables: which installs and launches are in flight in this process.
   [`${STEAM}/gameSessionState.ts`]: {
     disposition: 'survivor',
-    rows: ['nativeInstallsInFlight', 'bridgeLaunchesInFlight', 'bottleSettles']
+    rows: ['nativeInstallsInFlight', 'bridgeLaunchesInFlight']
   },
   // Non-state helpers kept for Phase 90's Steam services. None holds a module-level collection.
   [`${LIB}/acfState.ts`]: {
@@ -917,7 +916,9 @@ describe('D-25 census (89-21): no TS state owner is left for a ported module', (
     // with the install cutover). 19 -> 18 at 95.3-18 (2026-12-10): steamlibUpdateInvalidate left with its last caller
     // (updateBridge.ts, deleted in 95.3-17). 18 -> 17 at 96.2-22 (2026-12-11): the `bridgeLaunchBottles` member left with its
     // last reader and writer (the Rust session registry replaced it).
-    expect(facts.length).toBeGreaterThanOrEqual(17)
+    // 17 -> 16 at 97.3-13 (2026-12-15): the `bottleSettles` member left with the launch gate's early cancel.
+    // 16 -> 14 at 97.3-17 (2026-12-15): steamlibBridgeRunningSet and steamlibBridgeRunningClear left with their channel.
+    expect(facts.length).toBeGreaterThanOrEqual(14)
   })
 
   it('the state-owner detector can fail: a module-level Map or Set is caught, a closure one and a type are not', () => {

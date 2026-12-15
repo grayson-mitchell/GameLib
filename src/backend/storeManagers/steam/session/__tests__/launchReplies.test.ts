@@ -18,32 +18,7 @@ function rejectionOf(parse: () => unknown): Error {
 }
 
 describe('parsePlayAnswer', () => {
-  const accepted: unknown[] = [
-    true,
-    false,
-    {
-      route: {
-        kind: 'bridge',
-        bottle: 'GameLibBridge-1',
-        retryAfterFailure: false
-      },
-      flightId: FLIGHT
-    },
-    {
-      route: {
-        kind: 'bridge-without-steam',
-        input: {
-          appId: '400',
-          host: 'darwin',
-          kind: 'bridge',
-          installPath: '/bottle/drive_c/Steam/steamapps/common',
-          buildid: ''
-        },
-        once: true
-      },
-      flightId: FLIGHT
-    }
-  ]
+  const accepted: unknown[] = [true, false]
 
   it.each(accepted.map((reply) => [JSON.stringify(reply), reply]))(
     'accepts %s unchanged',
@@ -58,71 +33,18 @@ describe('parsePlayAnswer', () => {
     'true',
     0,
     {},
-    // A route Play never hands on (native, a live monitor, setup) is not a hand-off.
-    { route: { kind: 'native' }, flightId: FLIGHT },
-    // 96.3-04: bottled Steam and CrossOver required are run by Play in Rust, so the hand-off wire cannot name them.
-    { route: { kind: 'bottled-steam' }, flightId: FLIGHT },
-    {
-      route: {
-        kind: 'crossover-required',
-        preflight: { kind: 'missing', detail: 'x' }
-      },
-      flightId: FLIGHT
-    },
-    {
-      route: {
-        kind: 'crossover-required',
-        preflight: {
-          kind: 'expired',
-          binDir: '/cx/bin',
-          build: null,
-          daysAgo: 3
-        }
-      },
-      flightId: FLIGHT
-    },
-    {
-      route: { kind: 'bottle-monitor-live', phase: 'running' },
-      flightId: FLIGHT
-    },
-    { route: { kind: 'bottle-setup-required' }, flightId: FLIGHT },
-    // A flight id that is not 32 lowercase hex digits.
+    // 97.3-09: the bridge head is Rust's, so Play no longer hands a route and flight to the TS.
     {
       route: { kind: 'bridge', bottle: 'B', retryAfterFailure: false },
-      flightId: 7
-    },
-    {
-      route: { kind: 'bridge', bottle: 'B', retryAfterFailure: false },
-      flightId: FLIGHT.toUpperCase()
-    },
-    { route: { kind: 'bridge', bottle: 'B', retryAfterFailure: false } },
-    // A member of the wrong type, and an unknown member.
-    {
-      route: { kind: 'bridge', bottle: 'B', retryAfterFailure: 'no' },
       flightId: FLIGHT
     },
-    {
-      route: {
-        kind: 'bridge',
-        bottle: 'B',
-        retryAfterFailure: false,
-        extra: 1
-      },
-      flightId: FLIGHT
-    },
-    {
-      route: { kind: 'bridge', bottle: 'B', retryAfterFailure: false },
-      flightId: FLIGHT,
-      extra: 1
-    },
-    // A without-Steam input that is not the bridge arm's.
     {
       route: {
         kind: 'bridge-without-steam',
         input: {
           appId: '400',
           host: 'darwin',
-          kind: 'mac-native',
+          kind: 'bridge',
           installPath: '/x',
           buildid: ''
         },
@@ -356,7 +278,12 @@ parserTable(
     {
       kind: 'answered',
       verdict: { applies: false, reason: 'mac-arch-unsupported' }
-    },
+    }
+  ],
+  [
+    { kind: 'answered', verdict: { applies: false, reason: 'error' } },
+    { kind: 'answered', verdict: { applies: true, kind: 'mac-native' } },
+    // 97.3-09: the bridge arm is Rust's; a hand-off input is no longer a documented answer.
     {
       kind: 'bridge',
       input: {
@@ -366,12 +293,7 @@ parserTable(
         installPath: '/b/steamapps/common',
         buildid: '123'
       }
-    }
-  ],
-  [
-    { kind: 'answered', verdict: { applies: false, reason: 'error' } },
-    { kind: 'answered', verdict: { applies: true, kind: 'mac-native' } },
-    { kind: 'bridge', input: { appId: '400' } },
+    },
     { applies: false, reason: 'steam-drm' }
   ]
 )

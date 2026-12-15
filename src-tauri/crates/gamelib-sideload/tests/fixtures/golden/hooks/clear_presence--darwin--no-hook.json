@@ -1,0 +1,35 @@
+{
+  "family": "hooks",
+  "case": "clear_presence--darwin--no-hook",
+  "platform": "darwin",
+  "entry": "launchManagerCall clear_presence",
+  "input": {
+    "op": "clear_presence",
+    "payload": {
+      "runner": "sideload"
+    },
+    "game": {},
+    "gameSettings": {},
+    "settings": {},
+    "launcher": {}
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": false
+  },
+  "rust": [],
+  "threw": null,
+  "replyNote": "no runner call: the op answers from the library and the settings (nothing scripted)",
+  "launcherCalls": [],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "statusUpdates": [],
+  "dialogs": [],
+  "bus": [],
+  "logs": [],
+  "writerLines": [],
+  "settingWrites": [],
+  "timeline": []
+}

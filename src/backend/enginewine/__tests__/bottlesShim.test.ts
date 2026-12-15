@@ -5,18 +5,11 @@
  */
 import {
   RUST_ENGINE_BOTTLE_KILL_WINESERVER,
-  RUST_ENGINE_BOTTLE_PREPARE,
-  RUST_ENGINE_BOTTLE_RECONCILE_MARKER,
-  RUST_ENGINE_SELECTION_CLEAR
+  RUST_ENGINE_BOTTLE_PREPARE
 } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import type { EngineSelection } from 'common/types/engine'
-import {
-  clearEngineSelection,
-  killBottleWineServerWith,
-  prepareBottleForEngine,
-  reconcileBottleEngineMarker
-} from '../bottles'
+import { killBottleWineServerWith, prepareBottleForEngine } from '../bottles'
 
 function fakeTransport(answer: unknown): RustInvokeDeps & {
   calls: Array<[string, unknown[]]>
@@ -89,18 +82,6 @@ describe('the other bottle, ledger and selection shims', () => {
         extraEnv: { USER: 'crossover' },
         timeoutMs: 15_000
       }
-    ],
-    [
-      'reconcileBottleEngineMarker',
-      (d: RustInvokeDeps) => reconcileBottleEngineMarker(d, 'GameLib-gog-1'),
-      RUST_ENGINE_BOTTLE_RECONCILE_MARKER,
-      { bottleName: 'GameLib-gog-1' }
-    ],
-    [
-      'clearEngineSelection',
-      (d: RustInvokeDeps) => clearEngineSelection(d, '620'),
-      RUST_ENGINE_SELECTION_CLEAR,
-      { key: '620' }
     ]
   ])(
     '%s sends one typed call with what the caller resolved',

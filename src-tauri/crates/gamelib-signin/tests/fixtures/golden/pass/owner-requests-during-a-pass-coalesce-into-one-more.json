@@ -1,0 +1,45 @@
+{
+  "family": "pass",
+  "case": "owner-requests-during-a-pass-coalesce-into-one-more",
+  "online": false,
+  "whenReady": "none",
+  "probe": {
+    "kind": "resolve",
+    "outcome": "healthy",
+    "afterMs": 100
+  },
+  "listenersRegistered": 1,
+  "timeline": [
+    {
+      "atMs": 0,
+      "request": true,
+      "probeStartsSoFar": 0
+    },
+    {
+      "atMs": 0,
+      "request": true,
+      "probeStartsSoFar": 1
+    },
+    {
+      "atMs": 10,
+      "request": true,
+      "probeStartsSoFar": 1
+    },
+    {
+      "atMs": 20,
+      "request": true,
+      "probeStartsSoFar": 1
+    }
+  ],
+  "probeStarts": [
+    {
+      "store": "gog",
+      "atMs": 0
+    },
+    {
+      "store": "gog",
+      "atMs": 100
+    }
+  ],
+  "pendingTimersAfter": 0
+}

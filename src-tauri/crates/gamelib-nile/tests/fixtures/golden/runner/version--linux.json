@@ -1,0 +1,56 @@
+{
+  "family": "runner",
+  "case": "version--linux",
+  "platform": "linux",
+  "entry": "getNileVersion",
+  "input": {},
+  "reply": [
+    {
+      "label": "synthetic: nile prints its version on stdout",
+      "argv": [
+        "--version"
+      ],
+      "result": {
+        "stdout": "1.2.0",
+        "stderr": ""
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "--version"
+      ],
+      "runner": {
+        "name": "nile",
+        "bin": "nile",
+        "dir": "<BIN>/<ARCH>/linux",
+        "logPrefix": "Nile"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "nile"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "env": [
+        [
+          "NILE_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "abortId": "nile-version"
+    }
+  ],
+  "delivered": [
+    []
+  ],
+  "result": {
+    "returned": "1.2.0"
+  },
+  "rust": []
+}

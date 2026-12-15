@@ -1,0 +1,45 @@
+{
+  "family": "pass",
+  "case": "bound-probe-that-answers-after-the-bound-is-unknown",
+  "boundMs": 45000,
+  "flagsBefore": {},
+  "passes": [
+    {
+      "startedAtMs": 0,
+      "settledAtMs": 45000,
+      "passSettled": true,
+      "probeStarts": [
+        {
+          "store": "nile",
+          "atMs": 0
+        }
+      ],
+      "aborts": [
+        {
+          "id": "signin-probe-nile",
+          "atMs": 45000
+        }
+      ],
+      "publishes": [
+        {
+          "atMs": 45000,
+          "outcomes": {
+            "nile": "unknown"
+          }
+        }
+      ],
+      "outcomesAfter": {
+        "nile": "unknown"
+      },
+      "flagWrites": {},
+      "pendingTimersAfter": 0
+    }
+  ],
+  "flagsAfter": {
+    "legendary": null,
+    "gog": null,
+    "nile": null,
+    "humble": null,
+    "steam": null
+  }
+}

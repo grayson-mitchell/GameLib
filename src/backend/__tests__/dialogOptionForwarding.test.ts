@@ -197,7 +197,6 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     'RUST_STEAMCM_DEPOT_KEY',
     'RUST_STEAMCM_MANIFEST_REQUEST_CODE',
     'RUST_STEAMCM_CONTENT_SERVERS',
-    'RUST_STEAMCM_ANON_PRODUCT_INFO',
     // Phase 82 WR-03: safety_remove_tree runs a guarded recursive delete whose duration scales
     // with the install tree, not a clock; a 60 s cut-off would report failed while Rust keeps
     // deleting (rustInvokeChannel.test.ts proves the channel is unbounded). The read-only
@@ -224,13 +223,9 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // Phase 87 plan 52: engine_launch_select is the whole launch-time engine step, which may download the 228 MB
     // pinned engine and run the bottle switch: no limit of its own beyond the shutdown. Not a dialog channel either.
     'RUST_ENGINE_LAUNCH_SELECT',
-    // Phase 87 plan 54: engine_decide_launch and engine_preflight_crossover run the G29 pre-flight, up to two 15 s probes
+    // Phase 87 plan 54: engine_decide_launch runs the G29 pre-flight, up to two 15 s probes
     // each followed by a capped wineserver stop, which together can pass the sidecar's 60 s cap. Not dialog channels.
     'RUST_ENGINE_DECIDE_LAUNCH',
-    'RUST_ENGINE_PREFLIGHT_CROSSOVER',
-    // Phase 87 plan 55: engine_run_tool runs one allowlisted tool with the caller's own timeoutMs (a CrossOver runner clone is a
-    // multi-minute cp -R), which can pass the sidecar's 60 s cap. Not a dialog channel.
-    'RUST_ENGINE_RUN_TOOL',
     // Phase 87 plan 56a: engine_resolve_tool_settings with ensureBottle may create the game's bottle (wineboot and the pinned
     // engine download, which the TS had no cap on); ended by its creation timeout or the shutdown. Not a dialog channel.
     'RUST_ENGINE_RESOLVE_TOOL_SETTINGS',
@@ -238,11 +233,10 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // caller's engine_cancel or the shutdown (D-17). Not a dialog channel.
     'RUST_ENGINE_FALLBACK_ENSURE',
     // Phase 87 plan 35: wine_winetricks_apply and wine_winetricks_available read the catalog, whose first read
-    // downloads the winetricks script and lists it; wine_winetricks_install runs one winetricks per verb. None
+    // downloads the winetricks script and lists it; None
     // has a limit of its own beyond the shutdown. Not a dialog channel either.
     'RUST_WINE_WINETRICKS_APPLY',
     'RUST_WINE_WINETRICKS_AVAILABLE',
-    'RUST_WINE_WINETRICKS_INSTALL',
     // Phase 87 plan 36: wine_run_command_for_game runs one wine command on a game (an installer, a known-fix
     // program with wait true), ended by the program or the shutdown. Not a dialog channel either.
     'RUST_WINE_RUN_COMMAND_FOR_GAME',
@@ -294,7 +288,6 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     'RUST_STEAMINSTALL_UNINSTALL_NATIVE',
     'RUST_STEAMINSTALL_VALIDATE',
     'RUST_STEAMINSTALL_HELPER_REQUEST',
-    'RUST_STEAMINSTALL_SELECT_FILES',
     // 95.3-20: RUST_STEAMINSTALL_DOWNLOAD_DEPOTS and RUST_STEAMINSTALL_VERIFY are retired; steambridge_update and steambridge_verify run
     // the depot jobs in process and carry the unbounded ceiling below.
     // 95.1-20: RUST_STEAMINSTALL_SHARED_REDIST is retired; the bridge runner downloads in process.
@@ -308,11 +301,6 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // clone ahead of the first Play, so it outlasts the 10-minute long ceiling. It holds a shutdown registrant. Not a dialog
     // channel.
     'RUST_STEAMBRIDGE_DRM_PREFETCH',
-    // 96.2-11: steambridge_launch runs a bridged Play: the helper's Steam wait (up to 60 s) and READY wait (20 s), then the shared
-    // redist pass with its 300 s installers, before the wine child is spawned and the op answers, so it outlasts the 10-minute long
-    // ceiling. Each wait is bounded in Rust, ends on shutdown, and the op holds a shutdown registrant. Not a dialog channel.
-    // steambridge_session_stop and steambridge_session_phase are not here and not long: a capped bottle stop and a registry read.
-    'RUST_STEAMBRIDGE_LAUNCH',
     // 95.3-10: steambridge_update and steambridge_verify run the unbounded depot jobs in process (a delta download, a verify that
     // re-reads and repairs the install), then the shim placement and the redist pass, so both outlast the 10-minute long ceiling. Each
     // registers with the cancel table, holds a shutdown registrant and runs one op per app id. Not dialog channels.
@@ -438,8 +426,6 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // 96.1-07: steambridge_bottle_provision runs a bottle create (the engine's 120 s cap, the built-in engine's wineboot longer);
     // Rust bounds it and ends it on a cancel or the shutdown token, so it is long and not unbounded.
     const STEAMBRIDGE = [
-      'RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE',
-      'RUST_STEAMBRIDGE_PLACE_SHIM',
       'RUST_STEAMBRIDGE_UNINSTALL',
       'RUST_STEAMBRIDGE_BOTTLE_PROVISION'
     ]
@@ -579,9 +565,6 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // 96.3-12: the sweep deletes every install copy of a title in turn, so it is an unbounded member and not long.
     expect(members).toContain('RUST_STEAMBRIDGE_REMOVE_ALL_COPIES')
     expect(longMembers).not.toContain('RUST_STEAMBRIDGE_REMOVE_ALL_COPIES')
-    // 96.2-11: the launch runs the helper's Steam wait and the redist installers, so it is an unbounded member and not long.
-    expect(members).toContain('RUST_STEAMBRIDGE_LAUNCH')
-    expect(longMembers).not.toContain('RUST_STEAMBRIDGE_LAUNCH')
     // 96.1-07: the provision is long and not unbounded; its cancel marks a flag and asks the engine to end its create, and the
     // discard runs one capped removal, so both stay on the default ceiling.
     expect(longMembers).toContain('RUST_STEAMBRIDGE_BOTTLE_PROVISION')
@@ -589,10 +572,8 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // 96.1-06: a bottle stop's kill is capped at 15 s plus a 2 s reap grace and a settle cancel waits at most 10 s, so
     // both bottle channels stay on the default 60 s ceiling: neither unbounded nor long.
     for (const channel of [
-      'RUST_STEAMBRIDGE_OTHER_SESSION',
       'RUST_STEAMBRIDGE_PLAY_HERE',
       'RUST_STEAMBRIDGE_BOTTLE_STOP',
-      'RUST_STEAMBRIDGE_BOTTLE_SETTLE',
       'RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL',
       'RUST_STEAMBRIDGE_BOTTLE_DISCARD',
       // 96.2-11: a session Stop is a capped bottle stop and a helper stop, the phase a registry read.

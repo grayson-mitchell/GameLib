@@ -19,6 +19,7 @@ use std::path::{Path, PathBuf};
 
 use super::paths::build_overlay_paths;
 use super::prepare::OverlayContext;
+use super::wine_log::make_trace_root;
 use crate::drm::paths::join_normalised;
 use crate::head::ports::NoticePorts;
 
@@ -131,18 +132,6 @@ pub fn log_overlay_input_outcome(
     }
 }
 
-/// `mkdirSync(traceRoot, { recursive: true, mode: 0o700 })`.
-fn make_trace_root(root: &Path) -> std::io::Result<()> {
-    let mut builder = fs::DirBuilder::new();
-    builder.recursive(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::DirBuilderExt;
-        builder.mode(0o700);
-    }
-    builder.create(root)
-}
-
 /// `overlayProbeArg` (60-11, G1): the dev-only input probe. Armed only when the process was started with
 /// `GAMELIB_OVERLAY_INPUT_PROBE=1`. Never blocks a launch and never raises a notice: a missing or unusable probe logs one
 /// warning of fixed words and the launch goes on without it. The trace root is made `0700` (it holds the probe's log).
@@ -170,6 +159,7 @@ pub fn overlay_probe_arg(
         ));
         return None;
     }
+    // The same root the wine log makes: an existing link or a loose mode is refused or tightened (97.2 IN-02, T-97.2-04).
     if make_trace_root(&trace_root).is_err() {
         notices.warn(&format!(
             "SteamGame: appId {app_id} overlay input probe=unavailable"

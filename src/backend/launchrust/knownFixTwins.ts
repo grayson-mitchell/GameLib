@@ -29,28 +29,24 @@
  * MUST NOT import `electron`, `backend/knownFixes`, `backend/knownFixLaunch`, `backend/knownFixOverlays` or
  * `backend/knownFixOverlayArchive`: the point of the file is that the launcher, the common store manager and the
  * Steam bridge stop importing those modules.
+ *
+ * The overlay archive writer and strict reader (`buildOverlayTarGz`, `readOverlayTarGz`) moved to
+ * `meta/steamBridgeArchives.ts` in 97.3-15, with their vectors in `meta/__tests__/steamBridgeArchives.test.ts`. The same plan
+ * deleted `readKnownFixProfile`, `lastEnvOption`, `formatKnownFixEnvLine` and `logKnownFixEnv` (no caller left once the TS
+ * Steam bridge was gone; `head::known_fixes` in Rust owns them) and kept `readKnownFixes`, `readKnownFixLaunchOverridesSync`
+ * and `withKnownFixEnv` for their live importers.
  */
 
 import { isAbsolute, posix, relative, resolve, sep, win32 } from 'path'
 import { existsSync } from 'graceful-fs'
 import { readFileSync, realpathSync, statSync } from 'fs'
-import { gunzip, gzipSync } from 'zlib'
-import { promisify } from 'util'
 
-import type {
-  EnviromentVariable,
-  GameSettings,
-  KnowFixesInfo,
-  KnownFixProfile,
-  Runner
-} from 'common/types'
+import type { GameSettings, KnowFixesInfo, Runner } from 'common/types'
 import { storeMap } from 'common/utils'
 import type { AppPaths } from 'backend/process/context'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 
 const TIER1_FILE_SUFFIX = '.json'
-const TIER2_FILE_SUFFIX = '.profile.json'
-const MAX_LOGGED_VALUE = 512
 
 /**
  * Keys a tier-1 file may carry, at any layer. An allow-list, so a newly added
@@ -258,36 +254,6 @@ function filterTier1KnownFixes(
   return out as unknown as KnowFixesInfo
 }
 
-function filterTier2Profile(
-  appName: string,
-  layerLabel: string,
-  parsed: unknown
-): KnownFixProfile | null {
-  if (!isPlainObject(parsed)) {
-    logWarning(
-      `Known fix profile for '${appName}' (${layerLabel} layer) is not an object, ignoring.`
-    )
-    return null
-  }
-  const allowed: readonly string[] = TIER2_PROFILE_KEYS
-  const tier1: readonly string[] = TIER1_KNOWN_FIX_KEYS
-  const out: Record<string, unknown> = {}
-  for (const [key, value] of Object.entries(parsed)) {
-    if (allowed.includes(key)) {
-      out[key] = value
-    } else if (tier1.includes(key)) {
-      logWarning(
-        `Known fix profile for '${appName}' (${layerLabel} layer): '${key}' is a tier-1 key that belongs in '${appName}-<store>.json', ignoring it here.`
-      )
-    } else {
-      logWarning(
-        `Known fix profile for '${appName}' (${layerLabel} layer): '${key}' is not a tier-2 key, ignoring it.`
-      )
-    }
-  }
-  return out as unknown as KnownFixProfile
-}
-
 /** The layer directories the known-fix readers walk, from the boot's paths (66.4-17). */
 export interface KnownFixPathsDeps {
   paths: Pick<AppPaths, 'fixesPath' | 'bundledFixesPath' | 'localFixesPath'>
@@ -314,39 +280,6 @@ export function readKnownFixes(
     )
     if (parsed === null) continue
     const filtered = filterTier1KnownFixes(appName, label, parsed)
-    if (filtered !== null) return filtered
-  }
-  return null
-}
-
-/** The local and bundled layers only: tier 2 and the status probe never read the remote directory. */
-export interface KnownFixLocalPathsDeps {
-  paths: Pick<AppPaths, 'bundledFixesPath' | 'localFixesPath'>
-}
-
-/**
- * Tier 2: `<appName>-<store>.profile.json`, local > bundled ONLY. The remote
- * `fixesPath` directory is deliberately absent from the layer list.
- */
-export function readKnownFixProfile(
-  deps: KnownFixLocalPathsDeps,
-  appName: string,
-  runner: Runner
-): KnownFixProfile | null {
-  const layers: [string, string][] = [
-    [deps.paths.localFixesPath, 'local'],
-    [deps.paths.bundledFixesPath, 'bundled']
-  ]
-  for (const [dir, label] of layers) {
-    const parsed = readFixesFileWithin(
-      dir,
-      appName,
-      runner,
-      TIER2_FILE_SUFFIX,
-      label
-    )
-    if (parsed === null) continue
-    const filtered = filterTier2Profile(appName, label, parsed)
     if (filtered !== null) return filtered
   }
   return null
@@ -438,40 +371,6 @@ export function readKnownFixLaunchOverridesSync(
   }
 }
 
-/** The last matching option wins, as setupEnvVars applies them. */
-export function lastEnvOption(
-  options: EnviromentVariable[] | undefined,
-  key: string
-): string | undefined {
-  let value: string | undefined
-  for (const o of options ?? []) if (o.key === key) value = o.value
-  return value
-}
-
-export function formatKnownFixEnvLine(
-  entries: Array<{ key: string; value: string; source: string }>
-): string | null {
-  if (entries.length === 0) return null
-  const items = entries.map((e) => {
-    const v =
-      e.value.length > MAX_LOGGED_VALUE
-        ? `${e.value.slice(0, MAX_LOGGED_VALUE)}...`
-        : e.value
-    return `${e.key}=${v} (${e.source})`
-  })
-  return `known-fix env applied: ${items.join('; ')}`
-}
-
-export function logKnownFixEnv(
-  label: string,
-  entries: Array<{ key: string; value: string; source: string }>,
-  logPrefix: LogPrefix
-): string | null {
-  const line = formatKnownFixEnvLine(entries)
-  if (line) logInfo(`${label}: ${line}`, logPrefix)
-  return line
-}
-
 export function withKnownFixEnv(
   gameSettings: GameSettings,
   env: Record<string, string>
@@ -485,184 +384,4 @@ export function withKnownFixEnv(
       ...entries.map(([key, value]) => ({ key, value }))
     ]
   }
-}
-
-// ---- the overlay archive writer and strict reader (`backend/knownFixOverlayArchive.ts`, 88-14) ----
-
-const gunzipAsync = promisify(gunzip)
-const BLOCK = 512
-const RECORD = 10240
-const MAX_NAME_BYTES = 99
-
-interface OverlayArchiveFile {
-  path: string
-  data: Buffer
-}
-
-function checkPath(path: string): string | null {
-  if (path === '') return 'empty path'
-  if (path.startsWith('/')) return 'absolute path'
-  if (path.includes('\\')) return 'backslash in path'
-  if (!/^[\x20-\x7e]+$/.test(path)) return 'non-ASCII path'
-  if (Buffer.byteLength(path) > MAX_NAME_BYTES) return 'path too long'
-  for (const seg of path.split('/')) {
-    if (seg === '') return 'empty path segment'
-    if (seg === '.') return '"." path segment'
-    if (seg === '..') return '".." path segment'
-  }
-  return null
-}
-
-function octal(value: number, digits: number): string {
-  return value.toString(8).padStart(digits, '0')
-}
-
-function headerChecksum(header: Buffer): number {
-  let sum = 0
-  for (let i = 0; i < BLOCK; i++) {
-    const byte = header[i]
-    if (byte === undefined) throw new Error('overlay archive: truncated header')
-    sum += i >= 148 && i < 156 ? 0x20 : byte
-  }
-  return sum
-}
-
-function buildHeader(path: string, size: number): Buffer {
-  const h = Buffer.alloc(BLOCK)
-  h.write(path, 0, 'ascii')
-  h.write('0000644\0', 100, 'ascii')
-  h.write('0000000\0', 108, 'ascii')
-  h.write('0000000\0', 116, 'ascii')
-  h.write(octal(size, 11) + '\0', 124, 'ascii')
-  h.write('00000000000\0', 136, 'ascii')
-  h.write('        ', 148, 'ascii')
-  h.write('0', 156, 'ascii')
-  h.write('ustar\0', 257, 'ascii')
-  h.write('00', 263, 'ascii')
-  h.write(octal(headerChecksum(h), 6) + '\0 ', 148, 'ascii')
-  return h
-}
-
-export function buildOverlayTarGz(
-  files: ReadonlyArray<OverlayArchiveFile>
-): Buffer {
-  const seen = new Set<string>()
-  for (const f of files) {
-    const bad = checkPath(f.path)
-    if (bad) throw new Error(`overlay archive: ${bad}: ${f.path}`)
-    if (seen.has(f.path)) {
-      throw new Error(`overlay archive: duplicate path: ${f.path}`)
-    }
-    seen.add(f.path)
-  }
-  const sorted = [...files].sort((a, b) =>
-    Buffer.compare(Buffer.from(a.path), Buffer.from(b.path))
-  )
-  const parts: Buffer[] = []
-  for (const f of sorted) {
-    parts.push(buildHeader(f.path, f.data.length), f.data)
-    const pad = (BLOCK - (f.data.length % BLOCK)) % BLOCK
-    if (pad) parts.push(Buffer.alloc(pad))
-  }
-  parts.push(Buffer.alloc(BLOCK * 2))
-  const body = Buffer.concat(parts)
-  const padded = Buffer.concat([
-    body,
-    Buffer.alloc((RECORD - (body.length % RECORD)) % RECORD)
-  ])
-  const gz = gzipSync(padded, { level: 9 })
-  // Node's zlib writes a per-platform OS byte (and zero mtime); pin both so the
-  // archive does not depend on the build host.
-  if (gz.readUInt32LE(4) !== 0) {
-    throw new Error('overlay archive: gzip mtime is not zero')
-  }
-  gz[9] = 0x03
-  return gz
-}
-
-function readCString(buf: Buffer, start: number, len: number): string {
-  const slice = buf.subarray(start, start + len)
-  const nul = slice.indexOf(0)
-  return slice.subarray(0, nul === -1 ? len : nul).toString('latin1')
-}
-
-function readOctal(buf: Buffer, start: number, len: number): number | null {
-  const text = readCString(buf, start, len).trim()
-  if (!/^[0-7]+$/.test(text)) return null
-  return parseInt(text, 8)
-}
-
-export async function readOverlayTarGz(
-  archive: Buffer,
-  expected: ReadonlyMap<string, number>,
-  maxUncompressedBytes: number
-): Promise<Map<string, Buffer>> {
-  let tar: Buffer
-  try {
-    tar = await gunzipAsync(archive, { maxOutputLength: maxUncompressedBytes })
-  } catch (err) {
-    throw new Error(
-      `overlay archive: gunzip failed or exceeded ${maxUncompressedBytes} bytes (${
-        err instanceof Error ? err.message : String(err)
-      })`
-    )
-  }
-  const out = new Map<string, Buffer>()
-  let pos = 0
-  while (pos + BLOCK <= tar.length) {
-    const header = tar.subarray(pos, pos + BLOCK)
-    if (header.every((b) => b === 0)) break
-
-    const stored = readOctal(header, 148, 8)
-    if (stored === null || stored !== headerChecksum(header)) {
-      throw new Error('overlay archive: bad header checksum')
-    }
-    const magic = header.subarray(257, 263).toString('latin1')
-    const version = header.subarray(263, 265).toString('latin1')
-    if (magic !== 'ustar\0' || version !== '00') {
-      throw new Error('overlay archive: not a POSIX ustar entry')
-    }
-    const typeflagByte = header[156]
-    if (typeflagByte === undefined) {
-      throw new Error('overlay archive: truncated header')
-    }
-    const typeflag = String.fromCharCode(typeflagByte)
-    if (typeflag !== '0') {
-      throw new Error(`overlay archive: unsupported entry type '${typeflag}'`)
-    }
-    if (readCString(header, 345, 155) !== '') {
-      throw new Error('overlay archive: ustar prefix field is not allowed')
-    }
-    const name = readCString(header, 0, 100)
-    const bad = checkPath(name)
-    if (bad) throw new Error(`overlay archive: ${bad}: ${name}`)
-    const size = readOctal(header, 124, 12)
-    if (size === null) throw new Error('overlay archive: bad size field')
-
-    const want = expected.get(name)
-    if (want === undefined) {
-      throw new Error(`overlay archive: unexpected path: ${name}`)
-    }
-    if (out.has(name)) {
-      throw new Error(`overlay archive: duplicate path: ${name}`)
-    }
-    if (size > want) {
-      throw new Error(`overlay archive: entry larger than expected: ${name}`)
-    }
-    if (size < want) {
-      throw new Error(`overlay archive: entry smaller than expected: ${name}`)
-    }
-    const dataStart = pos + BLOCK
-    if (dataStart + size > tar.length) {
-      throw new Error(`overlay archive: truncated data for ${name}`)
-    }
-    out.set(name, Buffer.from(tar.subarray(dataStart, dataStart + size)))
-    pos = dataStart + Math.ceil(size / BLOCK) * BLOCK
-  }
-  for (const path of expected.keys()) {
-    if (!out.has(path)) {
-      throw new Error(`overlay archive: missing expected path: ${path}`)
-    }
-  }
-  return out
 }

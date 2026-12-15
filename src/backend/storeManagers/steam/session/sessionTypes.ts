@@ -30,8 +30,3 @@ export interface AcquireAuthenticatedOpts {
 export type AuthenticatedLease =
   | { ok: true; client: SteamCmClient; release: () => void }
   | { ok: false; reason: AuthSessionRefusal }
-
-export interface OpenAuthenticatedLease {
-  client: SteamCmClient
-  release: () => void
-}

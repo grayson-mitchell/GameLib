@@ -29,8 +29,10 @@ import {
   machOX8664SignatureState,
   peMachine
 } from '../buildSteamClientLayerArchive'
-import { readOverlayTarGz } from '../../src/backend/launchrust/knownFixTwins'
-import { steamclientLayerComponentId } from '../../src/backend/storeManagers/steam/bridge/drm/drmPaths'
+import {
+  readOverlayTarGz,
+  steamclientLayerComponentId
+} from '../steamBridgeArchives'
 import {
   DETOUR_BUILD_ROWS,
   drmNativeOutputDir,

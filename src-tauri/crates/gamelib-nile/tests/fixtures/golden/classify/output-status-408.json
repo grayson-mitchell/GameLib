@@ -1,0 +1,13 @@
+{
+  "family": "classify",
+  "case": "output-status-408",
+  "fn": "classifyNileOutput",
+  "inputSource": "ts-test-vector",
+  "input": {
+    "output": "Failed to refresh the token <Response [408]>",
+    "observed": true,
+    "errored": false,
+    "aborted": false
+  },
+  "result": "unknown"
+}

@@ -1,0 +1,36 @@
+{
+  "family": "hooks",
+  "case": "force_uninstall--darwin--installed",
+  "platform": "darwin",
+  "entry": "launchManagerCall force_uninstall",
+  "input": {
+    "op": "force_uninstall",
+    "payload": {
+      "runner": "nile",
+      "appName": "amzn1.adg.product.oracle0001"
+    },
+    "game": {},
+    "gameSettings": {},
+    "settings": {},
+    "launcher": {}
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": true
+  },
+  "rust": [],
+  "threw": null,
+  "replyNote": "no nile call: the op answers from the library and the settings (nothing scripted)",
+  "launcherCalls": [],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "statusUpdates": [],
+  "dialogs": [],
+  "bus": [],
+  "logs": [],
+  "writerLines": [],
+  "settingWrites": [],
+  "timeline": []
+}

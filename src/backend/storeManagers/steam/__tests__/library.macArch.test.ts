@@ -11,7 +11,6 @@ import {
 } from 'common/types/sidecarTransport'
 import {
   createTestManagerDeps,
-  createInertSteamProcesses,
   createTestStores
 } from 'backend/testUtils/testServices'
 /**
@@ -28,7 +27,6 @@ import { verifyMacArchGroundTruth } from '../library/macArch'
 import { existsSync, readdirSync, readFileSync } from 'graceful-fs'
 import { mockedFsSteamFiles } from '../localFiles/__tests__/fixtures/mockedFsSteamFiles'
 import { getSteamLibraries, getFileSize } from 'backend/utils'
-import { reportDetectedFix } from 'backend/launchrust/knownFixes'
 const sendFrontendMessage = jest.fn()
 import { t as i18nextT } from 'i18next'
 import { listReadyBridgeBottleNames } from '../bridgeBottle'
@@ -112,7 +110,6 @@ const steamTestDeps = createTestManagerDeps({
     ...createTestHostServices().dialogs,
     showMessageBox: (...a: unknown[]) => dialog.showMessageBox(...a)
   },
-  steamProcesses: createInertSteamProcesses(),
   stores: createTestStores({ steam: steamStoresModule }),
   runner: archRunner
 })
@@ -126,10 +123,6 @@ jest.mock('../../../humbleshortcuts/shortcuts', () => ({
   addShortcuts: jest.fn(),
   removeShortcuts: jest.fn(),
   shortcutFiles: jest.fn()
-}))
-
-jest.mock('backend/launchrust/knownFixes', () => ({
-  reportDetectedFix: jest.fn()
 }))
 
 jest.mock('backend/logger', () => ({
@@ -250,8 +243,6 @@ beforeEach(() => {
   // isBridgeBottleReady()-returns-undefined default gave it, rather than a
   // TypeError from calling .length on an un-mocked return value.
   jest.mocked(listReadyBridgeBottleNames).mockReturnValue([])
-  // The detected-fix report is a promise the call site catches; an unset mock answers undefined and would throw there.
-  jest.mocked(reportDetectedFix).mockResolvedValue('disabled')
 })
 
 // ── MAC32-03: Mach-O classification primitives ───────────────────────────────
@@ -392,7 +383,6 @@ describe('verifyMacArchGroundTruth() — MAC32-03', () => {
 
     expect(steamMetadataStore.set).not.toHaveBeenCalled()
     expect(sendFrontendMessage).not.toHaveBeenCalled()
-    expect(reportDetectedFix).not.toHaveBeenCalled()
     expect(dialog.showMessageBox).not.toHaveBeenCalled()
   })
 

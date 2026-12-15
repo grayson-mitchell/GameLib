@@ -947,8 +947,7 @@ impl BottleControl for ProdBottleControl {
     }
 }
 
-/// [`RedistRun`] over `redist::install_op`, in process (96.2-10): the launch's `{ appId, bottleSettings, allowLogon,
-/// wineserverBinDir? }` decoded as the op's own strict arguments and run over the installed redist context. It may run
+/// [`RedistRun`] over `redist::install_op`, in process (96.2-10): the launch's `{ appId, bottleSettings, allowLogon }` decoded as the op's own strict arguments and run over the installed redist context. It may run
 /// for minutes (it downloads), so the launch calls it on a plain thread. An argument that does not decode answers
 /// `steambridge:bad-args`; before the redist context is installed the op's own `steambridge_redist_install:not-ready`.
 pub struct ProdRedistRun;

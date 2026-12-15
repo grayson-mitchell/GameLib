@@ -94,6 +94,9 @@ pub struct BottleStopArgs {
     /// `end-with` only: the runner's bin directory.
     #[serde(default)]
     runner_bin_dir: Option<String>,
+    /// Never on the wire (97.3-11): the op computes the facts from the head's Rust state, so a request that sends
+    /// `facts` is refused as an unknown member.
+    #[serde(skip)]
     facts: BottleFacts,
 }
 
@@ -126,12 +129,26 @@ impl BottleStopArgs {
 
 /// `steambridge_bottle_stop` over the installed bottle context (`NOT_READY` before the shell's boot).
 pub fn stop_op(args: &[Value]) -> Result<Value, String> {
-    let a: BottleStopArgs = decode(BOTTLE_STOP_OP, args)?;
+    let mut a: BottleStopArgs = decode(BOTTLE_STOP_OP, args)?;
     if !a.within_bounds() {
         return Err(bad_args(BOTTLE_STOP_OP));
     }
     let ctx = current().ok_or_else(|| NOT_READY.to_string())?;
-    stop_op_with(&ctx, &a)
+    stop_op_over(&ctx, &mut a, &crate::head::bottle_facts)
+}
+
+/// [`stop_op`] over an explicit context and facts source (a test's own): the facts are computed here, never decoded.
+/// `facts_of` answers [`NOT_READY`] before the head is installed.
+pub fn stop_op_over(
+    ctx: &BottleCtx,
+    a: &mut BottleStopArgs,
+    facts_of: &dyn Fn(&str) -> Result<BottleFacts, String>,
+) -> Result<Value, String> {
+    a.facts = facts_of(&a.app_id)?;
+    if !a.facts.within_bounds() {
+        return Err(bad_args(BOTTLE_STOP_OP));
+    }
+    stop_op_with(ctx, a)
 }
 
 /// [`stop_op`] over an explicit context (a test's own), the payload already decoded and bounded.
@@ -486,8 +503,15 @@ mod tests {
     }
 
     /// Runs the op over `ctx` exactly as the entry does: the strict decode, the bounds, then the context's run.
-    fn run(ctx: &BottleCtx, payload: Value) -> Result<Value, String> {
-        let a: BottleStopArgs = decode(BOTTLE_STOP_OP, &[payload])?;
+    ///
+    /// The payloads still carry the recorded `facts` object: the test lifts it out (the wire refuses it) and sets it as
+    /// the computed facts, which is what `stop_op` does from the head.
+    fn run(ctx: &BottleCtx, mut payload: Value) -> Result<Value, String> {
+        let facts = payload.as_object_mut().and_then(|o| o.remove("facts"));
+        let mut a: BottleStopArgs = decode(BOTTLE_STOP_OP, &[payload])?;
+        if let Some(facts) = facts {
+            a.facts = serde_json::from_value(facts).map_err(|_| bad_args(BOTTLE_STOP_OP))?;
+        }
         if !a.within_bounds() {
             return Err(bad_args(BOTTLE_STOP_OP));
         }
@@ -649,7 +673,7 @@ mod tests {
             ),
             bad
         );
-        // The bound's ceiling, a wrong mode word, a missing facts, a negative bound.
+        // The bound's ceiling, a wrong mode word, a negative bound.
         assert_eq!(
             run(
                 &ctx,
@@ -665,7 +689,6 @@ mod tests {
             ),
             bad
         );
-        assert_eq!(run(&ctx, json!({ "appId": "206060", "mode": "stop" })), bad);
         assert_eq!(
             run(
                 &ctx,
@@ -687,11 +710,16 @@ mod tests {
     fn the_op_is_not_ready_before_the_boot_and_refuses_once_shutdown_began() {
         let _turn = super::super::slot_turn();
         super::super::reset_for_test();
-        let valid = json!({ "appId": "206060", "mode": "stop", "facts": facts() });
+        let valid = json!({ "appId": "206060", "mode": "stop" });
         assert_eq!(
             stop_op(std::slice::from_ref(&valid)),
             Err(NOT_READY.to_string()),
             "no context installed"
+        );
+        // The facts are never on the wire (97.3-11): a request that carries them is refused.
+        assert_eq!(
+            stop_op(&[json!({ "appId": "206060", "mode": "stop", "facts": facts() })]),
+            Err(bad_args(BOTTLE_STOP_OP))
         );
         // The strict decode runs before the context is looked up.
         assert_eq!(
@@ -704,13 +732,22 @@ mod tests {
         super::super::install_for_test(Arc::new(ctx.clone()));
         assert_eq!(
             stop_op(std::slice::from_ref(&valid)),
+            Err(NOT_READY.to_string()),
+            "a context but no head: the facts have no source"
+        );
+        let mut a: BottleStopArgs = decode(BOTTLE_STOP_OP, std::slice::from_ref(&valid)).unwrap();
+        assert_eq!(
+            stop_op_over(&ctx, &mut a, &|_| Ok(BottleFacts::default())),
             Ok(json!({ "status": "stopped" })),
-            "the installed context answers"
+            "the installed context answers over computed facts"
         );
         ctx.shutdown.token().cancel();
         let calls = rec.ops().len();
         assert_eq!(
-            run(&ctx, valid),
+            run(
+                &ctx,
+                json!({ "appId": "206060", "mode": "stop", "facts": facts() })
+            ),
             Err(SHUTTING_DOWN.to_string()),
             "a cancelled shutdown refuses"
         );

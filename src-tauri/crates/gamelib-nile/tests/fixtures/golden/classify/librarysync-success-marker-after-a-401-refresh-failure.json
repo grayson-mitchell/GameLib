@@ -1,0 +1,13 @@
+{
+  "family": "classify",
+  "case": "librarysync-success-marker-after-a-401-refresh-failure",
+  "fn": "classifyNileLibrarySync",
+  "inputSource": "ts-test-vector",
+  "input": {
+    "output": "Failed to refresh the token <Response [401]>\nSuccessfully synced the library",
+    "observed": true,
+    "errored": false,
+    "aborted": false
+  },
+  "result": "unknown"
+}

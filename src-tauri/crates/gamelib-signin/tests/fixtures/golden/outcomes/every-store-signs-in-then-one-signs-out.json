@@ -1,0 +1,120 @@
+{
+  "family": "outcomes",
+  "steps": [
+    {
+      "op": "noteSignInSucceeded",
+      "store": "legendary",
+      "answer": null
+    },
+    {
+      "op": "noteSignInSucceeded",
+      "store": "gog",
+      "answer": null
+    },
+    {
+      "op": "noteSignInSucceeded",
+      "store": "nile",
+      "answer": null
+    },
+    {
+      "op": "noteSignInSucceeded",
+      "store": "humble",
+      "answer": null
+    },
+    {
+      "op": "noteSignInSucceeded",
+      "store": "steam",
+      "answer": null
+    },
+    {
+      "op": "noteSignedOut",
+      "store": "humble",
+      "answer": null
+    },
+    {
+      "op": "get",
+      "answer": {
+        "legendary": "healthy",
+        "gog": "healthy",
+        "nile": "healthy",
+        "steam": "healthy"
+      },
+      "mapAfter": {
+        "legendary": "healthy",
+        "gog": "healthy",
+        "nile": "healthy",
+        "steam": "healthy"
+      }
+    }
+  ],
+  "frames": [
+    {
+      "channel": "signInProbeOutcomes",
+      "payload": {
+        "outcomes": {
+          "legendary": "healthy"
+        }
+      }
+    },
+    {
+      "channel": "signInProbeOutcomes",
+      "payload": {
+        "outcomes": {
+          "legendary": "healthy",
+          "gog": "healthy"
+        }
+      }
+    },
+    {
+      "channel": "signInProbeOutcomes",
+      "payload": {
+        "outcomes": {
+          "legendary": "healthy",
+          "gog": "healthy",
+          "nile": "healthy"
+        }
+      }
+    },
+    {
+      "channel": "signInProbeOutcomes",
+      "payload": {
+        "outcomes": {
+          "legendary": "healthy",
+          "gog": "healthy",
+          "nile": "healthy",
+          "humble": "healthy"
+        }
+      }
+    },
+    {
+      "channel": "signInProbeOutcomes",
+      "payload": {
+        "outcomes": {
+          "legendary": "healthy",
+          "gog": "healthy",
+          "nile": "healthy",
+          "humble": "healthy",
+          "steam": "healthy"
+        }
+      }
+    },
+    {
+      "channel": "signInProbeOutcomes",
+      "payload": {
+        "outcomes": {
+          "legendary": "healthy",
+          "gog": "healthy",
+          "nile": "healthy",
+          "steam": "healthy"
+        }
+      }
+    }
+  ],
+  "handlerRegistrations": [],
+  "finalMap": {
+    "legendary": "healthy",
+    "gog": "healthy",
+    "nile": "healthy",
+    "steam": "healthy"
+  }
+}

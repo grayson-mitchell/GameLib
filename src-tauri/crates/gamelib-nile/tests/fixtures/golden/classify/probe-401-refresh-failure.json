@@ -1,0 +1,29 @@
+{
+  "family": "classify",
+  "case": "probe-401-refresh-failure",
+  "fn": "probeNileSession",
+  "inputSource": "ts-test-vector",
+  "chunkLengths": [
+    44
+  ],
+  "chunks": [
+    "Failed to refresh the token <Response [401]>"
+  ],
+  "runnerResult": {},
+  "runnerCalls": [
+    {
+      "argv": [
+        "list-updates",
+        "--json"
+      ],
+      "options": {
+        "abortId": "signin-probe-nile",
+        "skipErrorHandler": true,
+        "logMessagePrefix": "Sign-in probe",
+        "hasOnOutput": "function"
+      }
+    }
+  ],
+  "abortId": "signin-probe-nile",
+  "result": "expired"
+}

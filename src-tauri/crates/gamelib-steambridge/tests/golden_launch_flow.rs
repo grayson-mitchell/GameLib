@@ -77,18 +77,12 @@
 //! Each step is held to its recorded `rust` calls (in order, with arguments), `emits`, `notifies`, `settles` and the
 //! `state` it left (the launch record held or not, the engine selection held or cleared).
 //!
-//! **The residue's notices are translated** (seam translation, D-06): the without-Steam direct-launch notices
-//! (`steampoll_next_notice_seq`, the `steamRequestNotice` frame) are the TypeScript residue's until 97, so the Rust sends
-//! the sidecar one-way `steamBridgeSessionEvent` frames instead. The replay drops the two recorded entries and holds the
-//! Rust to the events: every frame is of an allowed shape, and the notice the residue would make of them (an own exit
-//! within 15 s of the start needs Steam; a failed wine launcher is a failed direct launch) is the recorded one.
-//!
-//! **The in-process mode (97.2-08).** A launch that hands the op a [`ReactionPlan`] runs the Rust reactions from the session
-//! effects instead of sending the residue frames, so the three without-Steam cases ([`IN_PROCESS_CASES`]) also replay with
-//! the recording held unstripped: the Rust makes exactly the recorded `steampoll_next_notice_seq` call and
-//! `steamRequestNotice` frame, through [`ProdReactionEffects`] over the head's notice ports, and sends no
-//! `steamBridgeSessionEvent` frame. The wire mode above is untouched (it is the live path until 97.3), and so is
-//! `deltas.json`.
+//! **The reactions run in process (97.3-13).** Every launch hands the op a [`ReactionPlan`], so the Rust reactions make the
+//! without-Steam direct-launch notices themselves: the recording is held unstripped, with the recorded
+//! `steampoll_next_notice_seq` call and `steamRequestNotice` frame, through [`ProdReactionEffects`] over the head's notice
+//! ports. The plan carries the case's without-Steam arm only: the recordings hold no overlay or DRM reaction, and those
+//! have their own goldens (`golden_session_reactions`, 97.2). The session sends the sidecar no frame; the former wire mode
+//! (the residue's notices stripped, the sidecar's events held to them) is gone.
 //!
 //! Unix only: a recorded path is `/`-separated.
 #![cfg(unix)]
@@ -111,9 +105,7 @@ use gamelib_steambridge::bottled::waiting::LocalZone;
 use gamelib_steambridge::overlay::attach_watch::AttachWatchPorts;
 use gamelib_steambridge::overlay::notice::OverlayStep;
 use gamelib_steambridge::overlay::steps::{OverlayStatePort, PushRefused};
-use gamelib_steambridge::session::effects::{
-    is_direct_launch_early_exit, SessionEvents, SESSION_EVENT_CHANNEL,
-};
+use gamelib_steambridge::session::effects::SessionEvents;
 use gamelib_steambridge::session::launch::{decode_launch_input, launch};
 use gamelib_steambridge::session::monitor::{
     derive_prefixes, stop_all_monitors, MonitorEvents, StopReason,
@@ -125,27 +117,11 @@ use gamelib_steambridge::session::SessionCtx;
 use gamelib_steaminstall::ports::Frontend;
 use head_ports::ReplayNoticePorts;
 use serde_json::{json, Value};
-use session_ports::{
-    DeadlineRig, HeldLister, RecordingSidecar, ReplayRedist, ReplayWine, Timeline,
-};
+use session_ports::{DeadlineRig, HeldLister, ReplayRedist, ReplayWine, Timeline};
 
 const FAMILY: &str = "launch_flow";
 
-/// How a case is replayed: through the wire launch (the residue's notices stripped and the sidecar's events held to them,
-/// the live path until 97.3) or in process (a [`ReactionPlan`] on the input, the Rust reactions making the notices).
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Mode {
-    Wire,
-    InProcess,
-}
-
-impl Mode {
-    fn in_process(self) -> bool {
-        self == Mode::InProcess
-    }
-}
-
-/// The cases the in-process mode replays: the three without-Steam ones whose recording holds a residue notice.
+/// The without-Steam cases whose recording holds a residue notice the Rust reactions must make.
 const IN_PROCESS_CASES: [&str; 3] = [
     "without-steam-early-exit-reported",
     "without-steam-wine-launch-rejects-does-not-poison-the-bridge",
@@ -283,7 +259,7 @@ const DELTA_NEEDLES: [(&str, &[&str]); 5] = [
     ),
     (
         "overlay-arm-hands-over-its-data",
-        &["overlay", "DYLD_INSERT_LIBRARIES", "session events"],
+        &["overlay", "DYLD_INSERT_LIBRARIES", "SteamOverlayGameId"],
     ),
     (
         "overlay-unavailable-launches-without-it",
@@ -514,24 +490,10 @@ struct Replayed {
     problems: Vec<String>,
 }
 
-/// The recorded call of the TypeScript residue's notice sequence number, and the frame it pushes: the without-Steam
-/// direct-launch notices are the residue's until 97, so the Rust sends the sidecar a session event instead and the replay
-/// holds Rust to the notice those events would make (see [`residue_notices`]).
+/// The recorded call of the notice sequence number, and the frame it pushes: the without-Steam direct-launch notices
+/// the Rust reactions make.
 const RESIDUE_NOTICE_SEQ: &str = "steampoll_next_notice_seq";
 const RESIDUE_NOTICE_FRAME: &str = "steamRequestNotice";
-
-/// The members a session event frame may carry (T-96.2-19): nothing else, so no path, setting or secret rides it.
-const EVENT_MEMBERS: [&str; 9] = [
-    "appId",
-    "generation",
-    "event",
-    "atMs",
-    "monitored",
-    "reason",
-    "endedOnItsOwn",
-    "wrapperCode",
-    "failure",
-];
 
 /// `true` when the recording ends the launch because the engine's deadline fired inside the shared-redist pass: the op's
 /// recorded call right after `steambridge_redist_install` is the deadline's kill (`steambridge_bottle_stop`, mode `kill`).
@@ -595,9 +557,7 @@ struct Run {
     redist: Arc<ReplayRedist>,
     wine: Arc<ReplayWine>,
     lister: Arc<HeldLister>,
-    sidecar: Arc<RecordingSidecar>,
     ctx: Arc<SessionCtx>,
-    mode: Mode,
 }
 
 /// The overlay's two engine pushes, never reached by a without-Steam case: both answer "not pushed".
@@ -640,7 +600,7 @@ impl AttachWatchPorts for NoWatch {
 }
 
 /// Builds the world for `case`. Runs inside the paused runtime.
-fn run_for(case: &Case, mode: Mode) -> Run {
+fn run_for(case: &Case) -> Run {
     let home = FakeHome::for_case(case);
     let scripted = Scripted::new(case, &home);
     // The launch's quit-kill resolution is no recorded call (96.4-15, see the module docs).
@@ -652,7 +612,6 @@ fn run_for(case: &Case, mode: Mode) -> Run {
     let redist = ReplayRedist::new(scripted.clone());
     let wine = ReplayWine::new(base.registry.clone());
     let lister = HeldLister::new();
-    let sidecar = RecordingSidecar::new();
     let mut ctx = base
         .with_platform(case.platform())
         .with_frontend(timeline.clone())
@@ -665,25 +624,21 @@ fn run_for(case: &Case, mode: Mode) -> Run {
         .with_redist(redist.clone())
         .with_wine(wine.clone())
         .with_lister(lister.clone())
-        .with_sidecar(sidecar.clone())
         .with_user_home(home.path().to_path_buf())
         .with_task_handle(tokio::runtime::Handle::current());
-    if mode.in_process() {
-        // The head's own notice ports, over the recording: the notice counter is the recorded `steampoll_next_notice_seq`
-        // call and the notice frame is the recorded `steamRequestNotice` emit (the library's title is empty, as recorded).
-        let notices = ReplayNoticePorts::new(scripted.clone(), Catalog::default(), String::new());
-        ctx = ctx.with_reaction_effects(Arc::new(ProdReactionEffects {
-            notices: Arc::new(notices),
-            state: Arc::new(NoOverlayState),
-            watch: Arc::new(NoWatch),
-            user_home: home.path().to_path_buf(),
-            shutdown,
-            handle: tokio::runtime::Handle::current(),
-        }));
-    }
+    // The head's own notice ports, over the recording: the notice counter is the recorded `steampoll_next_notice_seq`
+    // call and the notice frame is the recorded `steamRequestNotice` emit (the library's title is empty, as recorded).
+    let notices = ReplayNoticePorts::new(scripted.clone(), Catalog::default(), String::new());
+    ctx = ctx.with_reaction_effects(Arc::new(ProdReactionEffects {
+        notices: Arc::new(notices),
+        state: Arc::new(NoOverlayState),
+        watch: Arc::new(NoWatch),
+        user_home: home.path().to_path_buf(),
+        shutdown,
+        handle: tokio::runtime::Handle::current(),
+    }));
     let ctx = Arc::new(ctx);
     Run {
-        mode,
         home,
         scripted,
         timeline,
@@ -691,33 +646,8 @@ fn run_for(case: &Case, mode: Mode) -> Run {
         redist,
         wine,
         lister,
-        sidecar,
         ctx,
     }
-}
-
-/// `step` with the TypeScript residue's notices taken out: the recorded `steampoll_next_notice_seq` calls and the
-/// `steamRequestNotice` frames. Answers the notice kinds those frames carried, in order.
-fn strip_residue(step: &Step) -> (Step, Vec<String>) {
-    let mut out = step.clone();
-    let mut kinds = Vec::new();
-    if let Some(object) = out.value.as_object_mut() {
-        if let Some(Value::Array(calls)) = object.get_mut("rust") {
-            calls.retain(|c| c["channel"] != json!(RESIDUE_NOTICE_SEQ));
-        }
-        if let Some(Value::Array(emits)) = object.get_mut("emits") {
-            emits.retain(|e| {
-                if e["channel"] != json!(RESIDUE_NOTICE_FRAME) {
-                    return true;
-                }
-                if let Some(kind) = e["args"][0]["kind"].as_str() {
-                    kinds.push(kind.to_string());
-                }
-                false
-            });
-        }
-    }
-    (out, kinds)
 }
 
 /// The frames the session sent the renderer since the last call, in order, as the step's `emits`: the monitor's own
@@ -748,110 +678,10 @@ fn flush_frames(run: &Run) -> usize {
     monitor_done
 }
 
-/// The events a step sent the sidecar, as payloads, after holding each to the frame's shape: the one channel, an object of
-/// the allowed members, the session's app and generation and a number for `atMs`.
-fn take_events(
-    run: &Run,
-    at: &str,
-    app_id: &str,
-    generation: Option<Generation>,
-    problems: &mut Vec<String>,
-) -> Vec<Value> {
-    let mut events = Vec::new();
-    for (channel, payload) in run.sidecar.take() {
-        if channel != SESSION_EVENT_CHANNEL {
-            problems.push(format!("{at}: a sidecar frame on `{channel}`"));
-            continue;
-        }
-        let Some(object) = payload.as_object() else {
-            problems.push(format!("{at}: a session event that is not an object"));
-            continue;
-        };
-        if let Some(extra) = object.keys().find(|k| !EVENT_MEMBERS.contains(&k.as_str())) {
-            problems.push(format!("{at}: a session event carries `{extra}`"));
-        }
-        if object["appId"] != json!(app_id)
-            || generation.is_some_and(|g| object["generation"] != json!(g.value()))
-            || !object["atMs"].is_u64()
-        {
-            problems.push(format!(
-                "{at}: a session event with the wrong identity: {payload}"
-            ));
-        }
-        events.push(payload);
-    }
-    events
-}
-
-/// Holds the events a step sent to the ones it must send: `want` is each event's word and the members it must carry.
-fn hold_events(at: &str, got: &[Value], want: &[Value], problems: &mut Vec<String>) {
-    let words = |events: &[Value]| -> Vec<String> {
-        events
-            .iter()
-            .map(|e| e["event"].as_str().unwrap_or_default().to_string())
-            .collect()
-    };
-    if words(got) != words(want) {
-        problems.push(format!(
-            "{at}: session events {:?}, expected {:?}",
-            words(got),
-            words(want)
-        ));
-        return;
-    }
-    for (got, want) in got.iter().zip(want) {
-        for (member, value) in want.as_object().into_iter().flatten() {
-            if got.get(member) != Some(value) {
-                problems.push(format!(
-                    "{at}: event {} has {member} {}, expected {value}",
-                    got["event"],
-                    got.get(member).unwrap_or(&Value::Null)
-                ));
-            }
-        }
-        // `wrapperCode` is present only when a code ended the launcher.
-        if want.get("wrapperCode").is_none() && got.get("wrapperCode").is_some() {
-            problems.push(format!(
-                "{at}: event {} carries a wrapper code the launcher did not have",
-                got["event"]
-            ));
-        }
-    }
-}
-
-/// The residue notices the TypeScript would make from `step_events` (97 ports them): a without-Steam launch that ends on its
-/// own within 15 s of its start needs Steam (`direct-launch-needs-steam`), and one whose wine launcher fails is
-/// `direct-launch-failed`. `all` is every event so far, for the start time (`first-match`, else `spawned`).
-fn residue_notices(without_steam: bool, step_events: &[Value], all: &[Value]) -> Vec<String> {
-    if !without_steam {
-        return Vec::new();
-    }
-    let at = |word: &str| -> Option<u64> {
-        all.iter()
-            .find(|e| e["event"] == json!(word))
-            .and_then(|e| e["atMs"].as_u64())
-    };
-    let mut kinds = Vec::new();
-    for event in step_events {
-        match event["event"].as_str() {
-            Some("stopped") if event["endedOnItsOwn"] == json!(true) => {
-                let started = at("first-match").or_else(|| at("spawned")).unwrap_or(0);
-                if is_direct_launch_early_exit(started, event["atMs"].as_u64().unwrap_or(0)) {
-                    kinds.push("direct-launch-needs-steam".to_string());
-                }
-            }
-            Some("launch-failed") => kinds.push("direct-launch-failed".to_string()),
-            _ => {}
-        }
-    }
-    kinds
-}
-
 /// What a launch step answered.
 struct LaunchOut {
     head: Vec<String>,
     gate: Vec<String>,
-    arms_any: bool,
     started: bool,
     generation: Option<Generation>,
     app_id: String,
@@ -863,13 +693,11 @@ async fn launch_step(
     run: &Run,
     case: &Case,
     step: &Step,
-    index: usize,
     cleanup: bool,
     problems: &mut Vec<String>,
 ) -> Option<LaunchOut> {
     let ctx = &run.ctx;
     let first = case.steps().remove(0);
-    let at = format!("{} step {index} ({})", case.id, step.op());
     let calls = step.rust();
     let Some(start) = op_start(&calls) else {
         problems.push("the step holds no op channel: it is a head-only case".to_string());
@@ -882,13 +710,8 @@ async fn launch_step(
     // A fired deadline's own selection clear is the one recorded clear: the TypeScript gate's was a no-op after it.
     let gate_calls = if fires { 0 } else { gate_tail(&calls) };
     let head_notifies = if fires { Vec::new() } else { step.notifies() };
-    // The wire launch's recording is held with the residue's notices taken out; the in-process one holds them (the Rust
-    // reactions make them).
-    let mut loaded = if run.mode.in_process() {
-        step.clone()
-    } else {
-        strip_residue(step).0
-    };
+    // The recording is held whole, the notices in it: the Rust reactions make them.
+    let mut loaded = step.clone();
     if !fires {
         if let Some(object) = loaded.value.as_object_mut() {
             object.remove("notifies");
@@ -901,15 +724,13 @@ async fn launch_step(
     let input = launch_input_of(step, &first, &run.home);
     let app_id = input["appId"].as_str().unwrap_or_default().to_string();
     let arms = &input["arms"];
-    let arms_any = arms["withoutSteam"] == json!(true)
-        || arms["drm"] == json!(true)
-        || arms["overlay"] == json!(true);
-    let plan = run.mode.in_process().then(|| ReactionPlan {
+    // Only the without-Steam arm: the recordings hold no overlay or DRM reaction (see the module docs).
+    let plan = ReactionPlan {
         drm_trace: None,
-        overlay: arms["overlay"] == json!(true),
+        overlay: false,
         without_steam: arms["withoutSteam"] == json!(true),
         launch_started_ms: 0,
-    });
+    };
     let mut input = match decode_launch_input(&[input]) {
         Ok(input) => input,
         Err(word) => {
@@ -917,7 +738,6 @@ async fn launch_step(
             return Some(LaunchOut {
                 head,
                 gate,
-                arms_any,
                 started: false,
                 generation: None,
                 app_id,
@@ -993,7 +813,6 @@ async fn launch_step(
 
     let result = step.result();
     let launches = run.wine.take_seen();
-    let events = take_events(run, &at, &app_id, answer.generation, problems);
     if answer.started {
         let generation = answer.generation;
         // The session is `Starting`, its launch record held and its deadline armed.
@@ -1069,15 +888,6 @@ async fn launch_step(
             )),
         }
 
-        // The sidecar was told the launcher is spawned, for a launch with an arm set; a plain bridge launch is told nothing.
-        // An in-process launch is told nothing: its reactions hear of the spawn themselves.
-        let want: Vec<Value> = if arms_any && !run.mode.in_process() {
-            vec![json!({ "event": "spawned", "monitored": starts.len() == 1 })]
-        } else {
-            Vec::new()
-        };
-        hold_events(&at, &events, &want, problems);
-
         // The cfg files, as recorded: the same paths, the same lines (the secret is the helper's own).
         let cfgs = cfg_files_under(run.home.path());
         let recorded_cfgs: BTreeSet<String> = result["cfg"]
@@ -1125,12 +935,6 @@ async fn launch_step(
                 launches.len()
             ));
         }
-        if !events.is_empty() {
-            problems.push(format!(
-                "a launch that did not start sent {} event(s)",
-                events.len()
-            ));
-        }
         if fires && run.rig.deadline_states() != json!([{ "key": app_id, "state": "fired" }]) {
             problems.push(format!(
                 "deadlines: {}, the recording's deadline fired",
@@ -1154,7 +958,6 @@ async fn launch_step(
     Some(LaunchOut {
         head,
         gate,
-        arms_any,
         started: answer.started,
         generation: answer.generation,
         app_id,
@@ -1166,11 +969,6 @@ struct Drive {
     app_id: String,
     /// The generation of each launch, in order (`session` of a recorded step indexes it).
     generations: Vec<Generation>,
-    /// The arm of the case's launch (the first step's `opts`).
-    without_steam: bool,
-    arms_any: bool,
-    /// Every session event the case has sent, in order.
-    events: Vec<Value>,
 }
 
 /// Replays one follow-up step of a driven case: what the monitor, the wine child or the clock did after the launch
@@ -1188,12 +986,7 @@ async fn drive_step(
     let at = format!("{} step {index} ({})", case.id, step.op());
     let input = step.input();
     let app_id = drive.app_id.clone();
-    let (loaded, residue_kinds) = if run.mode.in_process() {
-        (step.clone(), Vec::new())
-    } else {
-        strip_residue(step)
-    };
-    run.scripted.begin(&loaded);
+    run.scripted.begin(step);
     run.timeline.take_late();
     run.timeline.take_order();
     if let Some(ms) = input["afterMs"].as_u64() {
@@ -1208,12 +1001,9 @@ async fn drive_step(
         problems.push(format!("{at}: no launch to drive"));
         return;
     };
-    let current = ctx.registry.is_current(&app_id, generation);
-    let held_before = current && ctx.registry.launch_bottle(&app_id).is_some();
     let events = SessionEvents::new(ctx.clone(), &app_id, generation);
     let lister_before = run.lister.calls();
     let recorded = step.result();
-    let mut want_events: Vec<Value> = Vec::new();
     let mut launcher_exited_asked = false;
     let mut server_pid: Option<Option<String>> = None;
     let fired_handle = ctx.registry.monitor_of(&app_id, generation);
@@ -1221,9 +1011,6 @@ async fn drive_step(
     match step.op() {
         "monitorFirstMatch" => {
             events.on_first_match();
-            if current && drive.arms_any {
-                want_events.push(json!({ "event": "first-match" }));
-            }
         }
         op @ ("monitorGameGone" | "monitorLauncherExitedBeforeMatch") => {
             let reason = if op == "monitorGameGone" {
@@ -1232,13 +1019,6 @@ async fn drive_step(
                 StopReason::LauncherExitedBeforeMatch
             };
             events.on_stopped(reason);
-            if current && drive.arms_any {
-                want_events.push(json!({
-                    "event": "stopped",
-                    "reason": reason.as_str(),
-                    "endedOnItsOwn": held_before,
-                }));
-            }
         }
         op @ ("wineSettles" | "wineRejects") => {
             let session = input["session"].as_u64().map(|s| s as usize);
@@ -1250,18 +1030,6 @@ async fn drive_step(
             };
             if !delivered {
                 problems.push(format!("{at}: the wine child had already ended"));
-            }
-            if current && drive.arms_any {
-                if op == "wineSettles" {
-                    let mut event = json!({ "event": "launcher-settled" });
-                    if let Some(code) = input["code"].as_i64() {
-                        event["wrapperCode"] = json!(code);
-                    }
-                    want_events.push(event);
-                } else {
-                    want_events
-                        .push(json!({ "event": "launch-failed", "failure": "wine-launch-failed" }));
-                }
             }
             launcher_exited_asked = true;
         }
@@ -1361,20 +1129,6 @@ async fn drive_step(
         ));
     }
 
-    // What the sidecar was told, and the notice the residue would make of it.
-    let sent = take_events(run, &at, &app_id, Some(generation), problems);
-    // An in-process session sends the sidecar no event: the notice is the Rust reactions' own, held by `finish` below.
-    if run.mode.in_process() {
-        want_events.clear();
-    }
-    hold_events(&at, &sent, &want_events, problems);
-    drive.events.extend(sent.iter().cloned());
-    let notices = residue_notices(drive.without_steam, &sent, &drive.events);
-    if !run.mode.in_process() && notices != residue_kinds {
-        problems.push(format!(
-            "{at}: the residue would report {notices:?} from the session events, the recording holds {residue_kinds:?}"
-        ));
-    }
     if let Err(found) = run.scripted.finish() {
         problems.extend(found.into_iter().map(|p| format!("{at}: {p}")));
     }
@@ -1383,11 +1137,6 @@ async fn drive_step(
 /// Replays one case through the Rust op on a paused current-thread runtime: its `launch` step, then every step the
 /// TypeScript rig drove after it.
 fn replay_case(case: &Case) -> Replayed {
-    replay_case_in(case, Mode::Wire)
-}
-
-/// [`replay_case`] in `mode`.
-fn replay_case_in(case: &Case, mode: Mode) -> Replayed {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_time()
         .start_paused(true)
@@ -1406,15 +1155,11 @@ fn replay_case_in(case: &Case, mode: Mode) -> Replayed {
                 problems,
             };
         }
-        let run = run_for(case, mode);
+        let run = run_for(case);
         let driven = steps.len() > 1;
-        let opts = steps[0].input()["opts"].clone();
         let mut drive = Drive {
             app_id: String::new(),
             generations: Vec::new(),
-            without_steam: opts["withoutSteam"].is_object(),
-            arms_any: false,
-            events: Vec::new(),
         };
         for (index, step) in steps.iter().enumerate() {
             match step.op() {
@@ -1425,8 +1170,7 @@ fn replay_case_in(case: &Case, mode: Mode) -> Replayed {
                             settle().await;
                         }
                     }
-                    let Some(out) =
-                        launch_step(&run, case, step, index, !driven, &mut problems).await
+                    let Some(out) = launch_step(&run, case, step, !driven, &mut problems).await
                     else {
                         break;
                     };
@@ -1438,7 +1182,6 @@ fn replay_case_in(case: &Case, mode: Mode) -> Replayed {
                     if let Some(generation) = out.generation.filter(|_| out.started) {
                         drive.generations.push(generation);
                     }
-                    drive.arms_any = out.arms_any;
                     if !out.started {
                         break;
                     }
@@ -1465,10 +1208,6 @@ fn replay_case_in(case: &Case, mode: Mode) -> Replayed {
             }) {
                 problems
                     .push("a superseded session's late exit touched the new session".to_string());
-            }
-            if !run.sidecar.take().is_empty() {
-                problems
-                    .push("a superseded session's late exit sent the sidecar a frame".to_string());
             }
             if let Err(found) = run.scripted.finish() {
                 problems.extend(
@@ -1659,7 +1398,7 @@ fn the_without_steam_cases_replay_in_process_with_the_rust_reactions_making_the_
                     .any(|e| e["channel"] == json!(RESIDUE_NOTICE_FRAME))
         });
         assert!(held, "{name} records no residue notice");
-        for problem in replay_case_in(case, Mode::InProcess).problems {
+        for problem in replay_case(case).problems {
             failures.push(format!("{}: {problem}", case.id));
         }
     }
@@ -2163,7 +1902,7 @@ fn a_tampered_notice_wine_exit_or_event_fails_the_replay_naming_what_differs() {
         "{found:?}"
     );
 
-    // A without-Steam launch's notice is the residue's: told by event, never a mark.
+    // A without-Steam launch's notice is the Rust reactions' own: never a mark.
     let direct_rejects = case_named(
         &cases,
         "without-steam-wine-launch-rejects-does-not-poison-the-bridge",
@@ -2184,10 +1923,7 @@ fn a_tampered_notice_wine_exit_or_event_fails_the_replay_naming_what_differs() {
         v["steps"][1]["emits"][0]["args"][0]["kind"] = json!("direct-launch-needs-steam")
     }))
     .problems;
-    assert!(
-        found.iter().any(|p| p.contains("the residue would report")),
-        "{found:?}"
-    );
+    assert!(found.iter().any(|p| p.contains("emits")), "{found:?}");
 
     // The early exit window: a without-Steam game that played 10 minutes is no early exit, one gone in 3 s is.
     let early = case_named(&cases, "without-steam-early-exit-reported");
@@ -2195,19 +1931,13 @@ fn a_tampered_notice_wine_exit_or_event_fails_the_replay_naming_what_differs() {
         v["steps"][2]["input"]["afterMs"] = json!(600000)
     }))
     .problems;
-    assert!(
-        found.iter().any(|p| p.contains("the residue would report")),
-        "{found:?}"
-    );
+    assert!(found.iter().any(|p| p.contains("emits")), "{found:?}");
     let long = case_named(&cases, "without-steam-long-session-reports-nothing");
     let found = replay_case(&tampered(long, |v| {
         v["steps"][2]["input"]["afterMs"] = json!(3000)
     }))
     .problems;
-    assert!(
-        found.iter().any(|p| p.contains("the residue would report")),
-        "{found:?}"
-    );
+    assert!(found.iter().any(|p| p.contains("emits")), "{found:?}");
 
     // The launcher's end after the game matched leaves the deadline alone: a recorded cancel here is caught.
     let matched = case_named(

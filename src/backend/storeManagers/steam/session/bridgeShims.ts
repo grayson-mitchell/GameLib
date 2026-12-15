@@ -3,18 +3,14 @@ import {
   RUST_STEAMBRIDGE_BOTTLE_DISCARD,
   RUST_STEAMBRIDGE_BOTTLE_PROVISION,
   RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL,
-  RUST_STEAMBRIDGE_BOTTLE_SETTLE,
-  RUST_STEAMBRIDGE_BOTTLE_STOP,
   RUST_STEAMBRIDGE_DRM_PREFETCH,
   RUST_STEAMBRIDGE_HELPER_HOSTING,
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_INSTALL_FINISH,
-  RUST_STEAMBRIDGE_LAUNCH,
-  RUST_STEAMBRIDGE_OTHER_SESSION,
-  RUST_STEAMBRIDGE_PLACE_SHIM,
   RUST_STEAMBRIDGE_PLAY_HERE,
+  RUST_STEAMBRIDGE_BRIDGE_BOTTLE_SETTINGS,
+  RUST_STEAMBRIDGE_DIALOG_DISPLAYED,
   RUST_STEAMBRIDGE_REMOVE_ALL_COPIES,
-  RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_STEAMBRIDGE_SESSION_PHASE,
   RUST_STEAMBRIDGE_SESSION_STOP,
   RUST_STEAMBRIDGE_UNINSTALL,
@@ -41,22 +37,6 @@ import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
 /** The one object a channel takes, as its zod tuple types it. */
 type OpArgs<C extends RustInvokeChannel> = RustInvokeArgsOf<C>[0]
-
-/**
- * The stop family of one app's own per-game bridge bottle in Rust (96.1-06; `steambridge_bottle_stop`): the TS shapes
- * (`endPerGameBridgeBottleSession` and `endPerGameBridgeBottleSessionWith`) ride one
- * channel, told apart by `mode`, and answer `{ killed }`; `parseBottleKilledReply` narrows it. The `stop` mode answers
- * `{ status, error? }`; its one TS caller, `stopPerGameBridgeBottle`, left in 96.2-18 when the user's Stop became the
- * session's (`steambridge_session_stop`), so only the crate's own session reads it. Callers until 97 ports them:
- * `bridge/drm/bottleProcesses.ts`, `bridge/drm/drmLaunchSetup.ts` and `bridge/overlay/launchOverlay.ts` (the two
- * end-of-session kills), which is why the shim goes with 97.
- */
-export async function steambridgeBottleStop(
-  rust: RustInvokeDeps,
-  args: OpArgs<typeof RUST_STEAMBRIDGE_BOTTLE_STOP>
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMBRIDGE_BOTTLE_STOP, [args])
-}
 
 /**
  * The creation of one app's own per-game bridge bottle in Rust (96.1-07; `steambridge_bottle_provision`): the CrossOver
@@ -95,44 +75,6 @@ export async function steambridgeBottleDiscard(
   args: OpArgs<typeof RUST_STEAMBRIDGE_BOTTLE_DISCARD>
 ): Promise<unknown> {
   return rust.requestRustInvoke(RUST_STEAMBRIDGE_BOTTLE_DISCARD, [args])
-}
-
-/**
- * The exit settle of one app's own per-game bridge bottle in Rust (96.1-06; `steambridge_bottle_settle`): `schedule` arms
- * the delayed idle-only reap and answers `{ scheduled }`, `cancel` drops it, waits for a reap already running and answers
- * `{ cancelled }`. `parseBottleSettleReply` narrows both. Rust schedules the exit settle in process (96.2-09); the one TS
- * caller is the early cancel in `bridgeBottleSettle.ts` that the launch gate makes before the Phase 97 head (97's).
- */
-export async function steambridgeBottleSettle(
-  rust: RustInvokeDeps,
-  args: OpArgs<typeof RUST_STEAMBRIDGE_BOTTLE_SETTLE>
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMBRIDGE_BOTTLE_SETTLE, [args])
-}
-
-/**
- * A bridge title's Windows launch executable, from the stored `.bridge.launchTarget` under the title's bridge bottle
- * (`resolveBridgeLaunchExe`'s stored arm: the offline arm and its last fallback). Answers `{ exe: string | null }`;
- * `parseResolveLaunchExeReply` narrows it.
- */
-export async function steambridgeResolveLaunchExe(
-  rust: RustInvokeDeps,
-  args: OpArgs<typeof RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE>
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE, [args])
-}
-
-/**
- * Places GameLib's `steam_api(64).dll` shim next to a bridge game's exe inside its bridge bottle (`placeShimForGame`: the
- * guards, the import scan, the coverage verdict, the withhold rules, the copy and the DRM stamp). The built shim paths are
- * the shell's, never an argument. Answers the `PlaceShimResult` object; `parsePlaceShimReply` narrows it and fails closed
- * to an `error` status.
- */
-export async function steambridgePlaceShim(
-  rust: RustInvokeDeps,
-  args: OpArgs<typeof RUST_STEAMBRIDGE_PLACE_SHIM>
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMBRIDGE_PLACE_SHIM, [args])
 }
 
 /**
@@ -233,18 +175,6 @@ export async function steambridgeHelperHosting(
 }
 
 /**
- * One fresh other-session guard reading (96-17; `steambridge_other_session`), the DRM-mode launch's check: is another
- * session of the account playing? Answers `{ kind: 'playing', otherAppId } | { kind: 'clear' } | { kind: 'unknown',
- * reason }`; `parseOtherSessionReply` narrows it. The DRM-mode launch in `gameBridgeLaunch.ts` calls it until 97.
- */
-export async function steambridgeOtherSession(
-  rust: RustInvokeDeps,
-  args: OpArgs<typeof RUST_STEAMBRIDGE_OTHER_SESSION>
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMBRIDGE_OTHER_SESSION, [args])
-}
-
-/**
  * "Play here" (96-17; `steambridge_play_here`): disconnects the other device's Steam session so this Mac may claim the
  * play slot. The kick is account-wide and nothing is launched. Answers `{ ok: true, outcome } | { ok: false, reason }`;
  * `parsePlayHereReply` narrows it to the `ok` flag. The `steamPlayHere` registration calls it until 98.
@@ -272,22 +202,6 @@ export async function steambridgeSessionPhase(
 }
 
 /**
- * Launches one bridged game's session in Rust (96.2-12; `steambridge_launch`): the cfg write, the helper wait, the wine spawn
- * and the session's monitors, answered at the wine spawn and never when the game ends. Every path, setting and command
- * part rides as data the shell gathered; the strict tuple refuses an unknown member. Answers `{ started, generation?,
- * helper? }`; `parseLaunchReply` narrows it. `appId` must be a Steam appId (one to ten digits): the crate answers
- * `steambridge_launch:bad-args` for anything else. The run holds a worker through the helper wait and the shared-redist
- * installers, so the channel is unbounded. The launch body (`gameBridgeWineLaunch.ts`, 96.2-16) calls it until 97, whose
- * residue that file is.
- */
-export async function steambridgeLaunch(
-  rust: RustInvokeDeps,
-  args: OpArgs<typeof RUST_STEAMBRIDGE_LAUNCH>
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMBRIDGE_LAUNCH, [args])
-}
-
-/**
  * The user's Stop of one app's bridged session in Rust (96.2-12; `steambridge_session_stop`): the own-bottle stop, the helper,
  * the flag and the monitors. Answers `{ stopped }`, `false` when nothing of the bridge's was running;
  * `parseSessionStopReply` narrows it. `appId` must be a Steam appId (one to ten digits): the crate answers
@@ -299,6 +213,20 @@ export async function steambridgeSessionStop(
   args: OpArgs<typeof RUST_STEAMBRIDGE_SESSION_STOP>
 ): Promise<unknown> {
   return rust.requestRustInvoke(RUST_STEAMBRIDGE_SESSION_STOP, [args])
+}
+
+/**
+ * Tells Rust the renderer has a dialog of the Rust head's on screen (97.3-05; `steambridge_dialog_displayed`): the
+ * renderer's `dialogDisplayed` echo of a `head:` ack id. Rust settles the head's own ack for that id once and logs the
+ * display. Resolves `{ confirmed }`: `true` when Rust was waiting on the id, `false` for a repeated, unknown or forged one;
+ * rejects with Rust's category word for a malformed argument. The sidecar's `dialogDisplayed` handler is its one caller
+ * until 98 moves that registration, and reads nothing from the reply.
+ */
+export async function steambridgeDialogDisplayed(
+  rust: RustInvokeDeps,
+  ackId: string
+): Promise<unknown> {
+  return rust.requestRustInvoke(RUST_STEAMBRIDGE_DIALOG_DISPLAYED, [{ ackId }])
 }
 
 /**
@@ -315,4 +243,20 @@ export async function steambridgeDrmPrefetch(
   args: OpArgs<typeof RUST_STEAMBRIDGE_DRM_PREFETCH>
 ): Promise<unknown> {
   return rust.requestRustInvoke(RUST_STEAMBRIDGE_DRM_PREFETCH, [args])
+}
+
+/**
+ * Asks Rust for the composed bridge bottle settings of one Steam app (97.3-12; `steambridge_bridge_bottle_settings`): the
+ * wine its bottle runs under now, the runner the head registered first, then the registered non-CrossOver engine, then
+ * stock CrossOver. Resolves `{ live, settings }`, `live` true when a runner or engine is registered; `parseBridgeBottleSettingsReply`
+ * narrows it. `appId` must be a Steam appId (one to ten digits): Rust answers `steambridge_bridge_bottle_settings:bad-args`
+ * for anything else. The wine tools, the engine deps and the install driver are its callers until 98.
+ */
+export async function steambridgeBridgeBottleSettings(
+  rust: RustInvokeDeps,
+  appId: string
+): Promise<unknown> {
+  return rust.requestRustInvoke(RUST_STEAMBRIDGE_BRIDGE_BOTTLE_SETTINGS, [
+    { appId }
+  ])
 }

@@ -1,0 +1,184 @@
+//! The Rust replay of `golden/launch` (92.2-12 recorded it from the deployed `launchGame`, `SideloadGame.stop` and
+//! `resolveLaunchUmuId`, D-13): every case, through [`gamelib_sideload::launch`] over a fake profile with the game's entry in the
+//! library and its executable on disk.
+//!
+//! The launcher steps are SCRIPTED (`replyNote`: a sideload spawns no runner binary, so no capture exists, D-05): they answer what
+//! the TS rig's launcher answered and record each call in the TS shape. What is pinned is what the launch does with them: the
+//! order, the arguments each step is handed, the runner call (its binary, directory, wrappers, environment, track key and spawn
+//! class), the wine command, the permission probe and change on the real file, the status frame, the dialog, the general log, the
+//! game's own log and its rotation, and the tracked kills.
+//!
+//! Every comparison is proved able to fail by editing a copy of a case (82 D-05).
+mod common;
+
+use common::{build_rig, compare_effects, Rig};
+use gamelib_launch::funnel::log::{LogHandOffWire, LogTargetWire};
+use gamelib_sideload::launch::{
+    known_fix_facts, launch, resolve_launch_umu_id, stop, LaunchRequest,
+};
+use gamelib_sideload::testing::{assert_floor, golden_cases, golden_dir, manifest_of};
+use serde_json::{json, Value};
+
+const FAMILY: &str = "launch";
+/// The cases the oracle records (`CASE_FLOOR` of `launch.oracle.test.ts`): the committed MANIFEST says no fewer.
+const CASE_FLOOR: usize = 40;
+const TRACER: &str = "native-linux--linux";
+
+fn check(condition: bool, what: impl FnOnce() -> String) -> Result<(), String> {
+    if condition {
+        Ok(())
+    } else {
+        Err(what())
+    }
+}
+
+/// The funnel's `launch` frame for a case: the log hand-off the case set (the default is a writer that is on and owes the
+/// rotation) and the caller's arguments.
+fn request_of(rig: &Rig) -> LaunchRequest {
+    let input = &rig.world.input;
+    let log = &input["launch"]["log"];
+    let wire = LogHandOffWire {
+        target: LogTargetWire {
+            kind: "game",
+            app_name: common::APP.to_string(),
+            runner: "sideload",
+            log_type: "launch",
+        },
+        disabled: log["disabled"].as_bool().unwrap_or(false),
+        rotate: log["rotate"].as_bool().unwrap_or(true),
+    };
+    LaunchRequest {
+        app_name: common::APP.to_string(),
+        args: input["launch"]["args"]
+            .as_array()
+            .map(|list| {
+                list.iter()
+                    .filter_map(|a| a.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default(),
+        no_gui: false,
+        log: wire.to_runner_hand_off(),
+        host: rig.host.clone(),
+    }
+}
+
+async fn run_case(name: &str, golden: &Value) -> Result<(), String> {
+    let rig = build_rig(name, golden)?;
+    let mode_before = rig.mode();
+    let entry = golden["entry"].as_str().unwrap_or_default();
+    let steps = rig.steps.as_ref();
+    let ctx = &rig.world.ctx;
+
+    let got = match entry {
+        "answerFunnelHook launch" => launch(ctx, steps, request_of(&rig)).await.to_value(),
+        "SideloadGame.stop" => {
+            stop(ctx, steps, common::APP).await;
+            Value::Null
+        }
+        "resolveLaunchUmuId" => resolve_launch_umu_id(ctx, steps, common::APP)
+            .await
+            .map_or(Value::Null, Value::String),
+        "readKnownFixes, readKnownFixLaunchOverridesSync" => {
+            known_fix_facts(ctx, common::APP, None)
+        }
+        other => {
+            return Err(format!(
+                "{name}: an entry this replay does not know: {other}"
+            ))
+        }
+    };
+
+    let want = &golden["result"]["returned"];
+    check(common::same_on_host(&got, want), || {
+        format!("{name}: answered {got}, the recording answered {want}")
+    })?;
+    check(golden["threw"].is_null(), || {
+        format!("{name}: the recording threw {}", golden["threw"])
+    })?;
+    compare_effects(name, &rig, golden, &mode_before, false)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_tracer_case_replays() {
+    let cases = golden_cases(FAMILY);
+    let (_, golden) = cases
+        .iter()
+        .find(|(name, _)| name == TRACER)
+        .expect("the tracer case is committed");
+    run_case(TRACER, golden).await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn every_launch_golden_replays() {
+    let cases = golden_cases(FAMILY);
+    let (count, floor) = manifest_of(&golden_dir(FAMILY));
+    assert!(
+        floor >= CASE_FLOOR && count >= floor,
+        "the manifest's floor was lowered"
+    );
+    assert_eq!(cases.len(), count, "the manifest's count is the corpus");
+    let mut failures = Vec::new();
+    for (name, golden) in &cases {
+        if let Err(text) = run_case(name, golden).await {
+            failures.push(text);
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    assert_floor(FAMILY, cases.len(), count);
+}
+
+/// A comparison that cannot fail proves nothing (82 D-05): editing a copy of a case makes the replay fail.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_changed_recording_fails_the_replay() {
+    let cases = golden_cases(FAMILY);
+    let (_, golden) = cases
+        .iter()
+        .find(|(name, _)| name == TRACER)
+        .expect("the tracer case is committed");
+    for edit in [
+        |g: &mut Value| g["result"]["returned"]["rotated"] = json!(false),
+        |g: &mut Value| g["runnerCalls"][0]["runner"]["bin"] = json!("other"),
+        |g: &mut Value| g["runnerCalls"][0]["spawnClass"] = json!("helper"),
+        |g: &mut Value| g["statusUpdates"] = json!([]),
+        |g: &mut Value| g["logs"][0]["text"] = json!("x"),
+        |g: &mut Value| g["timeline"] = json!([]),
+        |g: &mut Value| g["rust"] = json!([]),
+        |g: &mut Value| g["launcherCalls"][1]["step"] = json!("setupEnvVars"),
+        |g: &mut Value| g["chmodCalls"] = json!([]),
+        |g: &mut Value| g["executableMode"]["after"] = json!("0o644"),
+    ] {
+        let mut copy = golden.clone();
+        edit(&mut copy);
+        // The mode and the permission calls are Unix-only comparisons.
+        if !cfg!(unix)
+            && (copy["chmodCalls"] != golden["chmodCalls"]
+                || copy["executableMode"] != golden["executableMode"])
+        {
+            continue;
+        }
+        assert!(
+            run_case(TRACER, &copy).await.is_err(),
+            "an edited recording passed"
+        );
+    }
+}
+
+/// The game is a `SpawnClass::Game` child (D-05, D-17): the recorded runner call says so, and so does the crate's source.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_game_is_a_game_class_child() {
+    let cases = golden_cases(FAMILY);
+    for (name, golden) in &cases {
+        for call in golden["runnerCalls"].as_array().into_iter().flatten() {
+            assert_eq!(call["spawnClass"], json!("game"), "{name}");
+        }
+    }
+    let rig = {
+        let (_, golden) = cases.iter().find(|(n, _)| n == TRACER).unwrap();
+        build_rig(TRACER, golden).unwrap()
+    };
+    launch(&rig.world.ctx, rig.steps.as_ref(), request_of(&rig)).await;
+    let calls = rig.records.runner_calls.lock().unwrap().clone();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0]["spawnClass"], json!("game"));
+}

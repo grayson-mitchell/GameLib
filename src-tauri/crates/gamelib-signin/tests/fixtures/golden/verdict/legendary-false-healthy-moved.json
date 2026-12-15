@@ -1,0 +1,13 @@
+{
+  "family": "verdict",
+  "store": "legendary",
+  "flagKey": "expired",
+  "prior": "false",
+  "outcome": "healthy",
+  "epochAtStart": 0,
+  "epochMoved": true,
+  "result": "stale",
+  "flagWrites": {},
+  "flagAfter": false,
+  "frames": []
+}

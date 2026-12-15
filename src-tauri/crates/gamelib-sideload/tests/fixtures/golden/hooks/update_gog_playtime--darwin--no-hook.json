@@ -1,0 +1,37 @@
+{
+  "family": "hooks",
+  "case": "update_gog_playtime--darwin--no-hook",
+  "platform": "darwin",
+  "entry": "launchManagerCall update_gog_playtime",
+  "input": {
+    "op": "update_gog_playtime",
+    "payload": {
+      "appName": "sideload-oracle-0001",
+      "start": "2026-12-11T11:50:00.000Z",
+      "end": "2026-12-11T11:52:30.000Z"
+    },
+    "game": {},
+    "gameSettings": {},
+    "settings": {},
+    "launcher": {}
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": false
+  },
+  "rust": [],
+  "threw": null,
+  "replyNote": "no runner call: the op answers from the library and the settings (nothing scripted)",
+  "launcherCalls": [],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "statusUpdates": [],
+  "dialogs": [],
+  "bus": [],
+  "logs": [],
+  "writerLines": [],
+  "settingWrites": [],
+  "timeline": []
+}

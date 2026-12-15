@@ -102,6 +102,28 @@ function multiCrateStepTestsGog(text: string): boolean {
   )
 }
 
+// Phase 92.2 (STO-03): the Amazon services are a Tauri-free library crate with a headless CLI, and both run in the
+// multi-crate step.
+function multiCrateStepTestsNile(text: string): boolean {
+  const line = multiCrateRunLine(text)
+  return (
+    /(^|\s)-p gamelib-nile(\s|$)/.test(line) &&
+    /(^|\s)-p gamelib-nile-cli(\s|$)/.test(line)
+  )
+}
+
+// Phase 92.2 (STO-03): the sign-in probe's state is a Tauri-free leaf crate and runs in the multi-crate step.
+function multiCrateStepTestsSignin(text: string): boolean {
+  const line = multiCrateRunLine(text)
+  return /(^|\s)-p gamelib-signin(\s|$)/.test(line)
+}
+
+// Phase 92.2 (STO-03): the sideload services are a Tauri-free crate with no binary and no CLI and run in the multi-crate step.
+function multiCrateStepTestsSideload(text: string): boolean {
+  const line = multiCrateRunLine(text)
+  return /(^|\s)-p gamelib-sideload(\s|$)/.test(line)
+}
+
 function hasSafetyCrateStep(text: string): boolean {
   const block = steps(text).find((s) => s.includes(SAFETY_TEST_RUN))
   if (!block) return false
@@ -209,6 +231,18 @@ describe('rust-test.yml covers the gamelib-scan crates', () => {
     expect(multiCrateStepTestsGog(workflow)).toBe(true)
   })
 
+  test('the multi-crate step tests gamelib-nile and gamelib-nile-cli (Phase 92.2)', () => {
+    expect(multiCrateStepTestsNile(workflow)).toBe(true)
+  })
+
+  test('the multi-crate step tests gamelib-signin (Phase 92.2)', () => {
+    expect(multiCrateStepTestsSignin(workflow)).toBe(true)
+  })
+
+  test('the multi-crate step tests gamelib-sideload (Phase 92.2)', () => {
+    expect(multiCrateStepTestsSideload(workflow)).toBe(true)
+  })
+
   test('clippy ratchet lints the whole workspace', () => {
     expect(hasWorkspaceClippy(workflow)).toBe(true)
   })
@@ -250,8 +284,8 @@ describe('anti-vacuity: the predicates reject mutated workflows', () => {
 
   test('rejects a workflow whose step is conditional', () => {
     const mutated = workflow.replace(
-      '- name: cargo test (gamelib-core, gamelib-scan, gamelib-depot, gamelib-steamfiles, gamelib-steamcm, gamelib-steampoll, gamelib-steamlib, gamelib-steamsvc, gamelib-steaminstall, gamelib-steambridge, gamelib-steamlaunch, gamelib-i18n, gamelib-log, gamelib-store, gamelib-info, gamelib-engine, gamelib-wine, gamelib-knownfix, gamelib-launch, gamelib-humble, gamelib-shortcuts, gamelib-legendary and gamelib-gog crates)\n',
-      "- name: cargo test (gamelib-core, gamelib-scan, gamelib-depot, gamelib-steamfiles, gamelib-steamcm, gamelib-steampoll, gamelib-steamlib, gamelib-steamsvc, gamelib-steaminstall, gamelib-steambridge, gamelib-steamlaunch, gamelib-i18n, gamelib-log, gamelib-store, gamelib-info, gamelib-engine, gamelib-wine, gamelib-knownfix, gamelib-launch, gamelib-humble, gamelib-shortcuts, gamelib-legendary and gamelib-gog crates)\n        if: runner.os == 'macOS'\n"
+      '- name: cargo test (gamelib-core, gamelib-scan, gamelib-depot, gamelib-steamfiles, gamelib-steamcm, gamelib-steampoll, gamelib-steamlib, gamelib-steamsvc, gamelib-steaminstall, gamelib-steambridge, gamelib-steamlaunch, gamelib-i18n, gamelib-log, gamelib-store, gamelib-info, gamelib-engine, gamelib-wine, gamelib-knownfix, gamelib-launch, gamelib-humble, gamelib-shortcuts, gamelib-legendary, gamelib-gog, gamelib-nile, gamelib-signin and gamelib-sideload crates)\n',
+      "- name: cargo test (gamelib-core, gamelib-scan, gamelib-depot, gamelib-steamfiles, gamelib-steamcm, gamelib-steampoll, gamelib-steamlib, gamelib-steamsvc, gamelib-steaminstall, gamelib-steambridge, gamelib-steamlaunch, gamelib-i18n, gamelib-log, gamelib-store, gamelib-info, gamelib-engine, gamelib-wine, gamelib-knownfix, gamelib-launch, gamelib-humble, gamelib-shortcuts, gamelib-legendary, gamelib-gog, gamelib-nile, gamelib-signin and gamelib-sideload crates)\n        if: runner.os == 'macOS'\n"
     )
     expect(mutated).not.toBe(workflow)
     expect(hasScanCrateStep(mutated)).toBe(false)
@@ -327,6 +361,27 @@ describe('anti-vacuity: the predicates reject mutated workflows', () => {
     const noGogCli = workflow.replace(' -p gamelib-gog-cli', '')
     expect(noGogCli).not.toBe(workflow)
     expect(multiCrateStepTestsGog(noGogCli)).toBe(false)
+  })
+
+  test('rejects a workflow whose multi-crate step omits gamelib-nile or gamelib-nile-cli', () => {
+    const noNile = workflow.replace(' -p gamelib-nile -p', ' -p')
+    expect(noNile).not.toBe(workflow)
+    expect(multiCrateStepTestsNile(noNile)).toBe(false)
+    const noNileCli = workflow.replace(' -p gamelib-nile-cli', '')
+    expect(noNileCli).not.toBe(workflow)
+    expect(multiCrateStepTestsNile(noNileCli)).toBe(false)
+  })
+
+  test('rejects a workflow whose multi-crate step omits gamelib-signin', () => {
+    const noSignin = workflow.replace(' -p gamelib-signin', '')
+    expect(noSignin).not.toBe(workflow)
+    expect(multiCrateStepTestsSignin(noSignin)).toBe(false)
+  })
+
+  test('rejects a workflow whose multi-crate step omits gamelib-sideload', () => {
+    const noSideload = workflow.replace(' -p gamelib-sideload', '')
+    expect(noSideload).not.toBe(workflow)
+    expect(multiCrateStepTestsSideload(noSideload)).toBe(false)
   })
 
   test('rejects a workflow without the safety step', () => {

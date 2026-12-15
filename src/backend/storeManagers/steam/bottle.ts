@@ -22,7 +22,6 @@ import type { Stores } from 'backend/services/types'
 import { DEFAULT_STEAM_BOTTLE_NAME } from './constants'
 import { getBottleDir, isBottleProvisioned } from 'backend/enginewine/twin'
 import type { AppPaths } from 'backend/process/context'
-import type { SteamLaunchRuntime } from './steamLaunchRuntime'
 
 // ── Phase 24 (24-04): dedicated bridge bottle (macOS native Steam bridge) ──
 // D-08/R6/Pitfall 1: the per-game bridge bottle name prefix (`<prefix>-<appId>`).
@@ -292,7 +291,6 @@ export type SteamBottle = ReturnType<typeof createSteamBottle>
 /** What a consumer that only resolves the bottle's settings (for example its steamapps dir) needs. */
 export type BottleSettingsDeps = {
   paths: Pick<AppPaths, 'userHome'>
-  steamLaunchRuntime: Pick<SteamLaunchRuntime, 'drmRunners'>
   steamBottle: Pick<
     SteamBottle,
     'getSteamBottleSettings' | 'resolveCrossoverWine'
@@ -302,6 +300,4 @@ export type BottleSettingsDeps = {
 /** The bottle slice the Steam engine deps add to the generic engine services (66.3-15). */
 export type SteamEngineBottle = {
   steamBottle: Pick<SteamBottle, 'persistedWineBins' | 'resolveCrossoverWine'>
-  /** The boot's DRM runner registry the steam engine paths read (66.4-06). */
-  steamLaunchRuntime: Pick<SteamLaunchRuntime, 'drmRunners'>
 }

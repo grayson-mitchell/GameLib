@@ -1182,10 +1182,13 @@ fn prefetch_real_warm_cache() {
         )),
         bottle,
         gamelib_steambridge::bottle::BottleFacts::default,
-        Arc::new(gamelib_steambridge::head::prod::ProdSettingsSource::new({
-            let engine = Arc::clone(&real.ctx);
-            move || Some(Arc::clone(&engine))
-        })),
+        Arc::new(gamelib_steambridge::head::prod::ProdSettingsSource::new(
+            {
+                let engine = Arc::clone(&real.ctx);
+                move || Some(Arc::clone(&engine))
+            },
+            gamelib_engine::config::SettingsFacts::default,
+        )),
         home,
         shutdown.clone(),
     );

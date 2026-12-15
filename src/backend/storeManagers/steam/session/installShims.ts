@@ -6,7 +6,6 @@ import {
   RUST_STEAMINSTALL_HELPER_REQUEST,
   RUST_STEAMINSTALL_LIBRARY_TARGETS,
   RUST_STEAMINSTALL_QUEUE_HEAD_INSTALLED,
-  RUST_STEAMINSTALL_SELECT_FILES,
   RUST_STEAMINSTALL_UPDATE_PROMPT_ANSWER,
   RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN,
   RUST_STEAMINSTALL_VALIDATE,
@@ -128,12 +127,4 @@ export async function steaminstallLibraryTargets(
   rust: RustInvokeDeps
 ): Promise<unknown> {
   return rust.requestRustInvoke(RUST_STEAMINSTALL_LIBRARY_TARGETS, [])
-}
-
-/** Downloads only the selected depot files (the original-file restore). Answers `{ status, files, error? }`. */
-export async function steaminstallSelectFiles(
-  rust: RustInvokeDeps,
-  args: OpArgs<typeof RUST_STEAMINSTALL_SELECT_FILES>
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMINSTALL_SELECT_FILES, [args])
 }

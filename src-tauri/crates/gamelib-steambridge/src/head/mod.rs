@@ -37,3 +37,79 @@ pub mod prod;
 pub mod run;
 pub mod settings;
 pub mod wine_log;
+
+use std::sync::{Arc, RwLock};
+
+use run::HeadCtx;
+
+/// The word for a call before the shell installed the head's context.
+pub const NOT_READY: &str = crate::ops::NOT_READY;
+/// The word for a call once the quit began.
+pub const SHUTTING_DOWN: &str = crate::ops::SHUTTING_DOWN;
+/// The word for a call made from inside a tokio runtime: the caller waits on a channel, so a runtime thread would block.
+pub const WRONG_THREAD: &str = "steambridge:wrong-thread";
+/// The word for a head run whose task ended without an answer (a panic, or the runtime dropped).
+pub const HEAD_DROPPED: &str = "steambridge:head-dropped";
+
+static HEAD: RwLock<Option<Arc<HeadCtx>>> = RwLock::new(None);
+
+/// Installs the process's one head context (97.3-06). Installing does no I/O and builds no runtime. `false` when one is
+/// already installed (the first stays).
+pub fn install(ctx: Arc<HeadCtx>) -> bool {
+    let mut slot = HEAD.write().unwrap_or_else(|e| e.into_inner());
+    if slot.is_some() {
+        return false;
+    }
+    *slot = Some(ctx);
+    true
+}
+
+/// The installed head context, `None` before the shell's boot installed it.
+pub fn current() -> Option<Arc<HeadCtx>> {
+    HEAD.read().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+/// The runner registered for `app_id` in the installed head's registry (a DRM or overlay clone), `None` before the head
+/// is installed or when the app has none. The redist pass reads it so its session end stops the runner's wineserver and
+/// the pass runs under the runner's bottle settings (97.3-11, T-97.1-47).
+pub fn runner_for(app_id: &str) -> Option<settings::RunnerEntry> {
+    current().and_then(|ctx| runner_for_with(&ctx, app_id))
+}
+
+/// [`runner_for`] over an explicit head context (a test's own).
+pub fn runner_for_with(ctx: &HeadCtx, app_id: &str) -> Option<settings::RunnerEntry> {
+    ctx.runners.get(app_id)
+}
+
+/// The composed bridge bottle settings of `app_id` over the installed head, with whether a runner or engine is live for
+/// it (97.3-12): the runner registered since 97.3-08, then the registered non-CrossOver engine, then stock CrossOver.
+/// `Err` is [`NOT_READY`] before the head is installed, else the read's fixed word (a non-Steam app id, or settings with no
+/// wine to run).
+pub fn bridge_settings_for(app_id: &str) -> Result<(bool, serde_json::Value), String> {
+    let ctx = current().ok_or_else(|| NOT_READY.to_string())?;
+    bridge_settings_with(&ctx, app_id)
+}
+
+/// [`bridge_settings_for`] over an explicit head context (a test's own).
+pub fn bridge_settings_with(
+    ctx: &HeadCtx,
+    app_id: &str,
+) -> Result<(bool, serde_json::Value), String> {
+    settings::composed_bridge_settings(&*ctx.settings, &ctx.runners, app_id).map_err(str::to_string)
+}
+
+/// `bridgeBottleFacts` for `app_id` over the installed head: the protected names, the registered runner's wineserver
+/// directory, the registered engine's wineserver and the wine-bin hints, all read from Rust state (97.3-11). `Err` is
+/// [`NOT_READY`] before the head is installed, else the read's own word.
+pub fn bottle_facts(app_id: &str) -> Result<crate::bottle::BottleFacts, String> {
+    let ctx = current().ok_or_else(|| NOT_READY.to_string())?;
+    bottle_facts_with(&ctx, app_id)
+}
+
+/// [`bottle_facts`] over an explicit head context (a test's own).
+pub fn bottle_facts_with(
+    ctx: &HeadCtx,
+    app_id: &str,
+) -> Result<crate::bottle::BottleFacts, String> {
+    ctx.ops.bottle_facts(app_id)
+}

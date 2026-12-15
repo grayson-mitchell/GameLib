@@ -1,0 +1,13 @@
+{
+  "family": "classify",
+  "case": "output-unobserved-joined-spawn",
+  "fn": "classifyNileOutput",
+  "inputSource": "ts-test-vector",
+  "input": {
+    "output": "",
+    "observed": false,
+    "errored": false,
+    "aborted": false
+  },
+  "result": "unknown"
+}

@@ -19,16 +19,27 @@
 //! `global()` token cannot be reset, so this is the only test of the binary (the `shutdown_head.rs` shape).
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use gamelib_core::shutdown::{global, ExitBudget};
+use gamelib_core::clock::SystemClock;
+use gamelib_core::shutdown::{global, ExitBudget, Shutdown};
+use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform};
+use gamelib_knownfix::ctx::KnownFixCtx;
+use gamelib_steambridge::bottle::{BottleCtx, BottleFacts};
 use gamelib_steambridge::bottled::waiting::LocalZone;
+use gamelib_steambridge::head::prod::ProdSettingsSource;
+use gamelib_steambridge::head::settings::RunnerRegistry;
 use gamelib_steambridge::overlay::attach_watch::{
     watch_overlay_attach, AttachOutcome, AttachWatchPorts, AttachWatchRequest, TAIL_BYTES,
     WATCH_REGISTRANT,
 };
+use gamelib_steambridge::overlay::steps::{
+    OverlaySteps, OverlayStepsParts, ProdOverlaySteps, END_SESSION_REGISTRANT,
+};
+use gamelib_steambridge::ports::BridgeEngine;
+use gamelib_store::host::StoreHost;
 
 const WAIT: Duration = Duration::from_secs(15);
 
@@ -168,4 +179,131 @@ fn a_quit_during_a_watch_ends_it_inside_the_budget_silent_and_the_next_watch_is_
         let end = global().drain(Duration::ZERO);
         assert!(end.is_empty(), "{end:?}");
     });
+}
+
+/// A bottle engine whose first op blocks until the test lets it go: a `wineserver -k` that is slow to end.
+struct SlowEngine {
+    ops: AtomicUsize,
+    inside: AtomicBool,
+    release: Mutex<std::sync::mpsc::Receiver<()>>,
+}
+
+impl BridgeEngine for SlowEngine {
+    fn op(&self, _op: &str, _args: serde_json::Value) -> Result<serde_json::Value, String> {
+        if self.ops.fetch_add(1, Ordering::SeqCst) > 0 {
+            return Err("slow".to_string());
+        }
+        self.inside.store(true, Ordering::SeqCst);
+        // Bounded, so a failed assertion never leaves the blocking thread for good.
+        let _ = self
+            .release
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .recv_timeout(WAIT);
+        Err("slow".to_string())
+    }
+}
+
+/// 97.2 WR-04: the end-of-session `wineserver -k` holds a registrant while it runs, is abandoned (not waited out) when the quit
+/// begins, and a quit that began first runs nothing. A local shutdown: the global quit is the test above, and this one makes no
+/// "overlay attach" line the capturing logger reads.
+#[test]
+fn the_end_session_wineserver_stop_is_registered_and_quit_aware() {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    let root = dir.path();
+    let shutdown = Shutdown::new();
+    let engine = Arc::new(EngineCtx::new(
+        Arc::new(StoreHost::new()),
+        Arc::new(SystemClock),
+        Platform::Mac,
+        EnginePaths {
+            tools_path: root.join("tools"),
+            user_data: root.join("app"),
+            app_folder: root.join("app"),
+            user_home: root.join("home"),
+            temp: root.join("tmp"),
+        },
+        Shutdown::new(),
+    ));
+    // The pre-checks want the app's own bottle on disk before they ask the engine for anything.
+    std::fs::create_dir_all(gamelib_steaminstall::bridge_facts::bottle_dir(
+        &engine.paths.user_home,
+        "GameLibSteamBridge-206060",
+    ))
+    .expect("make the bottle");
+    let (release, gate) = std::sync::mpsc::channel();
+    let slow = Arc::new(SlowEngine {
+        ops: AtomicUsize::new(0),
+        inside: AtomicBool::new(false),
+        release: Mutex::new(gate),
+    });
+    let settings_engine = Arc::clone(&engine);
+    let steps = ProdOverlaySteps::new(OverlayStepsParts {
+        engine: Arc::clone(&engine),
+        known_fix: Arc::new(KnownFixCtx::new(
+            Arc::clone(&engine),
+            None,
+            "https://relay.test",
+            "0.0.0",
+        )),
+        settings: Arc::new(ProdSettingsSource::new(
+            move || Some(Arc::clone(&settings_engine)),
+            gamelib_engine::config::SettingsFacts::default,
+        )),
+        runners: Arc::new(RunnerRegistry::new()),
+        bottle: BottleCtx::new(
+            slow.clone(),
+            engine.paths.user_home.clone(),
+            shutdown.clone(),
+        ),
+    });
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .expect("build the test runtime");
+    let end = |steps: &ProdOverlaySteps| {
+        steps.end_session_with(
+            "206060".to_string(),
+            Some("GameLibSteamBridge-206060".to_string()),
+            Some(BottleFacts::default()),
+            None,
+            15_000,
+        )
+    };
+
+    // The end is in flight, inside the engine's slow op, holding its registrant.
+    let task = runtime.spawn(end(&steps));
+    let began = Instant::now();
+    while !slow.inside.load(Ordering::SeqCst) {
+        std::thread::sleep(Duration::from_millis(5));
+        assert!(began.elapsed() < WAIT, "the wineserver end never started");
+    }
+    assert!(!task.is_finished(), "the end finished before the quit");
+
+    // The quit begins: the end is named, and it lets go inside the drain budget although the engine op is still blocked.
+    let held = shutdown.drain(Duration::ZERO);
+    assert_eq!(held, vec![END_SESSION_REGISTRANT], "{held:?}");
+    let bound = ExitBudget::DEFAULT.drain_budget();
+    let began = Instant::now();
+    runtime
+        .block_on(async { tokio::time::timeout(bound, task).await })
+        .expect("the wineserver end was waited out past the exit budget")
+        .expect("the end task did not panic");
+    assert!(began.elapsed() < bound, "{:?}", began.elapsed());
+    let left = shutdown.drain(Duration::ZERO);
+    assert!(left.is_empty(), "a registrant was left: {left:?}");
+
+    // A wineserver end asked after the quit began runs nothing.
+    let ops_at_quit = slow.ops.load(Ordering::SeqCst);
+    runtime.block_on(end(&steps));
+    assert_eq!(
+        slow.ops.load(Ordering::SeqCst),
+        ops_at_quit,
+        "an end after the quit asked the engine"
+    );
+
+    // Let the abandoned blocking thread finish, so nothing of it outlives the test.
+    release.send(()).expect("release the engine op");
+    drop(runtime);
 }

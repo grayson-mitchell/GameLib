@@ -1,0 +1,74 @@
+{
+  "family": "pass",
+  "case": "sign-in-between-passes-moves-the-epoch-and-the-next-pass-is-current",
+  "boundMs": 45000,
+  "flagsBefore": {
+    "legendary": true
+  },
+  "passes": [
+    {
+      "startedAtMs": 0,
+      "settledAtMs": 0,
+      "passSettled": true,
+      "probeStarts": [
+        {
+          "store": "legendary",
+          "atMs": 0
+        }
+      ],
+      "aborts": [],
+      "publishes": [
+        {
+          "atMs": 0,
+          "outcomes": {
+            "legendary": "expired"
+          }
+        }
+      ],
+      "outcomesAfter": {
+        "legendary": "expired"
+      },
+      "flagWrites": {},
+      "pendingTimersAfter": 0
+    },
+    {
+      "startedAtMs": 0,
+      "settledAtMs": 0,
+      "passSettled": true,
+      "probeStarts": [
+        {
+          "store": "legendary",
+          "atMs": 0
+        }
+      ],
+      "aborts": [],
+      "publishes": [
+        {
+          "atMs": 0,
+          "outcomes": {
+            "legendary": "healthy"
+          }
+        }
+      ],
+      "outcomesAfter": {
+        "legendary": "healthy"
+      },
+      "flagWrites": {
+        "legendary": {
+          "sets": [],
+          "deletes": [
+            "expired"
+          ]
+        }
+      },
+      "pendingTimersAfter": 0
+    }
+  ],
+  "flagsAfter": {
+    "legendary": null,
+    "gog": null,
+    "nile": null,
+    "humble": null,
+    "steam": null
+  }
+}

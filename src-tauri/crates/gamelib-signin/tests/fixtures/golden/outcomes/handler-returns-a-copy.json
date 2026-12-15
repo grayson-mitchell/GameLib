@@ -1,0 +1,32 @@
+{
+  "family": "outcomes",
+  "steps": [
+    {
+      "op": "registerHandler",
+      "answer": null
+    },
+    {
+      "op": "record",
+      "store": "gog",
+      "outcome": "expired",
+      "answer": null
+    },
+    {
+      "op": "callHandler",
+      "mutateResult": true,
+      "answer": {
+        "gog": "expired"
+      },
+      "mapAfter": {
+        "gog": "expired"
+      }
+    }
+  ],
+  "frames": [],
+  "handlerRegistrations": [
+    "getSignInProbeOutcomes"
+  ],
+  "finalMap": {
+    "gog": "expired"
+  }
+}

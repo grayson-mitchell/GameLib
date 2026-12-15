@@ -1,0 +1,26 @@
+{
+  "family": "auth",
+  "case": "user-data-missing--darwin",
+  "platform": "darwin",
+  "entry": "NileUser.getUserData",
+  "input": {
+    "file": null
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": null
+  },
+  "rust": [],
+  "emits": [],
+  "state": {
+    "userData": null,
+    "expired": null,
+    "probeOutcomes": {},
+    "seamCalls": []
+  },
+  "log": [
+    "ERROR Nile: current_user.json does not exist"
+  ]
+}

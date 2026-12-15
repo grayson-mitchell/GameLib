@@ -1,0 +1,36 @@
+{
+  "family": "outcomes",
+  "steps": [
+    {
+      "op": "capture",
+      "store": "nile",
+      "as": "nile",
+      "answer": 0
+    },
+    {
+      "op": "noteSignInSucceeded",
+      "store": "gog",
+      "answer": null
+    },
+    {
+      "op": "isCurrent",
+      "store": "nile",
+      "of": "nile",
+      "answer": true
+    }
+  ],
+  "frames": [
+    {
+      "channel": "signInProbeOutcomes",
+      "payload": {
+        "outcomes": {
+          "gog": "healthy"
+        }
+      }
+    }
+  ],
+  "handlerRegistrations": [],
+  "finalMap": {
+    "gog": "healthy"
+  }
+}

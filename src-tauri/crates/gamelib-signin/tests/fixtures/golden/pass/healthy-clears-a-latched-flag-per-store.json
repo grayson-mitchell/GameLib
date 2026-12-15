@@ -1,0 +1,124 @@
+{
+  "family": "pass",
+  "case": "healthy-clears-a-latched-flag-per-store",
+  "boundMs": 45000,
+  "flagsBefore": {
+    "legendary": true,
+    "gog": true,
+    "nile": true,
+    "steam": true
+  },
+  "passes": [
+    {
+      "startedAtMs": 0,
+      "settledAtMs": 0,
+      "passSettled": true,
+      "probeStarts": [
+        {
+          "store": "legendary",
+          "atMs": 0
+        },
+        {
+          "store": "gog",
+          "atMs": 0
+        },
+        {
+          "store": "nile",
+          "atMs": 0
+        },
+        {
+          "store": "humble",
+          "atMs": 0
+        },
+        {
+          "store": "steam",
+          "atMs": 0
+        }
+      ],
+      "aborts": [],
+      "publishes": [
+        {
+          "atMs": 0,
+          "outcomes": {
+            "legendary": "healthy"
+          }
+        },
+        {
+          "atMs": 0,
+          "outcomes": {
+            "legendary": "healthy",
+            "gog": "healthy"
+          }
+        },
+        {
+          "atMs": 0,
+          "outcomes": {
+            "legendary": "healthy",
+            "gog": "healthy",
+            "nile": "healthy"
+          }
+        },
+        {
+          "atMs": 0,
+          "outcomes": {
+            "legendary": "healthy",
+            "gog": "healthy",
+            "nile": "healthy",
+            "steam": "healthy"
+          }
+        },
+        {
+          "atMs": 0,
+          "outcomes": {
+            "legendary": "healthy",
+            "gog": "healthy",
+            "nile": "healthy",
+            "steam": "healthy",
+            "humble": "healthy"
+          }
+        }
+      ],
+      "outcomesAfter": {
+        "legendary": "healthy",
+        "gog": "healthy",
+        "nile": "healthy",
+        "steam": "healthy",
+        "humble": "healthy"
+      },
+      "flagWrites": {
+        "legendary": {
+          "sets": [],
+          "deletes": [
+            "expired"
+          ]
+        },
+        "gog": {
+          "sets": [],
+          "deletes": [
+            "expired"
+          ]
+        },
+        "nile": {
+          "sets": [],
+          "deletes": [
+            "expired"
+          ]
+        },
+        "steam": {
+          "sets": [],
+          "deletes": [
+            "credentialsMissing"
+          ]
+        }
+      },
+      "pendingTimersAfter": 0
+    }
+  ],
+  "flagsAfter": {
+    "legendary": null,
+    "gog": null,
+    "nile": null,
+    "humble": null,
+    "steam": null
+  }
+}

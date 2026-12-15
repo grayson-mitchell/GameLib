@@ -4,7 +4,7 @@
  *
  * `steamMetadataStore` is a real, stateful in-memory Map passed through the
  * deps slice (not a bare per-call jest.fn() mockReturnValue) -- the behavior under test IS a
- * read-modify-write round trip (writeBridgeScanVerdict then
+ * read-modify-write round trip (a seeded scan then
  * readBridgeVerdict; two sequential writes preserving each other's
  * sibling fields), which a stateless mock cannot model.
  */
@@ -20,7 +20,6 @@ import type { SteamStoresDeps } from '../../library/installRoot'
 import type { SteamBridgeScanVerdict } from '../../stores'
 import {
   readBridgeVerdict,
-  writeBridgeScanVerdict,
   clearBridgeScanVerdict,
   setBridgeSteamApiPrescreen,
   setBridgeUserRoute,
@@ -28,8 +27,6 @@ import {
   markBridgeLimitedNoticeShown,
   setBridgeIdentityFallback,
   setBridgeLaunchTarget,
-  writeBridgeDrmVerdict,
-  writeBridgeModeVerdict,
   readBridgeModeVerdict
 } from '../bridgeVerdict'
 
@@ -66,51 +63,29 @@ function makeScanVerdict(
   }
 }
 
+/** Seeds `bridge.scan` the way the deleted writer did (97.3-16): over the existing entry, every other `bridge.*` key kept. */
+function seedBridge(bridge: Record<string, unknown>): void {
+  const existing = mockedStore.get(APP_ID) ?? {
+    art_cover: '',
+    art_square: '',
+    extra: { reqs: [] }
+  }
+  mockedStore.set(APP_ID, {
+    ...existing,
+    bridge: { ...(existing.bridge as object | undefined), ...bridge }
+  })
+}
+function seedScan(
+  _deps: SteamStoresDeps,
+  _appId: string,
+  scan: SteamBridgeScanVerdict
+): void {
+  seedBridge({ scan })
+}
+
 beforeEach(() => {
   mockedStore.__resetForTests()
   jest.clearAllMocks()
-})
-
-describe('writeBridgeScanVerdict', () => {
-  it('keeps every prior field (art/forcedWindowsViaBottle) and sets bridge.scan', () => {
-    mockedStore.set(APP_ID, {
-      art_cover: 'cover.jpg',
-      art_square: 'square.jpg',
-      extra: { reqs: [] },
-      forcedWindowsViaBottle: true
-    })
-
-    writeBridgeScanVerdict(DEPS, APP_ID, makeScanVerdict())
-
-    const stored = mockedStore.get(APP_ID) as Record<string, unknown>
-    expect(stored.art_cover).toBe('cover.jpg')
-    expect(stored.art_square).toBe('square.jpg')
-    expect(stored.forcedWindowsViaBottle).toBe(true)
-    expect(stored.bridge).toEqual({ scan: makeScanVerdict() })
-  })
-
-  it('a second write replaces bridge.scan but keeps bridge.userRoute', () => {
-    writeBridgeScanVerdict(DEPS, APP_ID, makeScanVerdict())
-    setBridgeUserRoute(DEPS, APP_ID, 'bottle')
-
-    writeBridgeScanVerdict(
-      DEPS,
-      APP_ID,
-      makeScanVerdict({ status: 'clean', missingSymbols: [] })
-    )
-
-    const verdict = readBridgeVerdict(DEPS, APP_ID)
-    expect(verdict?.scan?.status).toBe('clean')
-    expect(verdict?.scan?.missingSymbols).toEqual([])
-    expect(verdict?.userRoute).toBe('bottle')
-  })
-
-  it('rejects a non-numeric appId without touching the store', () => {
-    writeBridgeScanVerdict(DEPS, NON_NUMERIC_APP_ID, makeScanVerdict())
-
-    expect(mockedStore.get(NON_NUMERIC_APP_ID)).toBeUndefined()
-    expect(mockedLogWarning).toHaveBeenCalled()
-  })
 })
 
 describe('setBridgeUserRoute', () => {
@@ -204,7 +179,7 @@ describe('readBridgeVerdict: a scan stamped with a pre-D-20 export-set version',
 
 describe('clearBridgeScanVerdict', () => {
   it('removes scan but keeps the rest of the bridge verdict', () => {
-    writeBridgeScanVerdict(DEPS, APP_ID, makeScanVerdict())
+    seedScan(DEPS, APP_ID, makeScanVerdict())
     setBridgeUserRoute(DEPS, APP_ID, 'bridge')
 
     clearBridgeScanVerdict(DEPS, APP_ID)
@@ -215,7 +190,7 @@ describe('clearBridgeScanVerdict', () => {
   })
 
   it('51-REVIEW WR-01: retains the cleared scan interfaceVersions pool at the top level, and it survives a read', () => {
-    writeBridgeScanVerdict(DEPS, APP_ID, makeScanVerdict())
+    seedScan(DEPS, APP_ID, makeScanVerdict())
 
     clearBridgeScanVerdict(DEPS, APP_ID)
 
@@ -225,13 +200,9 @@ describe('clearBridgeScanVerdict', () => {
   })
 
   it('51-REVIEW WR-01: an empty cleared pool does not overwrite a previously retained one', () => {
-    writeBridgeScanVerdict(DEPS, APP_ID, makeScanVerdict())
+    seedScan(DEPS, APP_ID, makeScanVerdict())
     clearBridgeScanVerdict(DEPS, APP_ID)
-    writeBridgeScanVerdict(
-      DEPS,
-      APP_ID,
-      makeScanVerdict({ interfaceVersions: {} })
-    )
+    seedScan(DEPS, APP_ID, makeScanVerdict({ interfaceVersions: {} }))
 
     clearBridgeScanVerdict(DEPS, APP_ID)
 
@@ -242,11 +213,7 @@ describe('clearBridgeScanVerdict', () => {
 
   it('quick 261026-u1a: retains the cleared scan originalFingerprints (and interfaceVersions) at the top level', () => {
     const fps = { 'drive_c/game/steam_api64.dll': { size: 1, sha1: 'aa' } }
-    writeBridgeScanVerdict(
-      DEPS,
-      APP_ID,
-      makeScanVerdict({ originalFingerprints: fps })
-    )
+    seedScan(DEPS, APP_ID, makeScanVerdict({ originalFingerprints: fps }))
 
     clearBridgeScanVerdict(DEPS, APP_ID)
 
@@ -258,11 +225,7 @@ describe('clearBridgeScanVerdict', () => {
 
   it('quick 261026-u1a: scan.originalFingerprints survives a read (not stripped by the schema)', () => {
     const fps = { 'drive_c/game/steam_api64.dll': { size: 1, sha1: 'aa' } }
-    writeBridgeScanVerdict(
-      DEPS,
-      APP_ID,
-      makeScanVerdict({ originalFingerprints: fps })
-    )
+    seedScan(DEPS, APP_ID, makeScanVerdict({ originalFingerprints: fps }))
 
     expect(readBridgeVerdict(DEPS, APP_ID)?.scan?.originalFingerprints).toEqual(
       fps
@@ -271,19 +234,11 @@ describe('clearBridgeScanVerdict', () => {
 
   it('quick 261026-u1a: an absent or empty cleared fingerprint map does not overwrite a retained one', () => {
     const fps = { 'drive_c/game/steam_api64.dll': { size: 1, sha1: 'aa' } }
-    writeBridgeScanVerdict(
-      DEPS,
-      APP_ID,
-      makeScanVerdict({ originalFingerprints: fps })
-    )
+    seedScan(DEPS, APP_ID, makeScanVerdict({ originalFingerprints: fps }))
     clearBridgeScanVerdict(DEPS, APP_ID)
-    writeBridgeScanVerdict(DEPS, APP_ID, makeScanVerdict())
+    seedScan(DEPS, APP_ID, makeScanVerdict())
     clearBridgeScanVerdict(DEPS, APP_ID)
-    writeBridgeScanVerdict(
-      DEPS,
-      APP_ID,
-      makeScanVerdict({ originalFingerprints: {} })
-    )
+    seedScan(DEPS, APP_ID, makeScanVerdict({ originalFingerprints: {} }))
 
     clearBridgeScanVerdict(DEPS, APP_ID)
 
@@ -291,7 +246,7 @@ describe('clearBridgeScanVerdict', () => {
   })
 
   it('quick 261026-u1a: clearing a scan with no fingerprints fabricates no originalFingerprints key', () => {
-    writeBridgeScanVerdict(DEPS, APP_ID, makeScanVerdict())
+    seedScan(DEPS, APP_ID, makeScanVerdict())
 
     clearBridgeScanVerdict(DEPS, APP_ID)
 
@@ -421,10 +376,6 @@ describe('setBridgeLaunchTarget', () => {
 describe('every writer rejects a non-numeric appId without touching the store', () => {
   it.each([
     [
-      'writeBridgeScanVerdict',
-      () => writeBridgeScanVerdict(DEPS, NON_NUMERIC_APP_ID, makeScanVerdict())
-    ],
-    [
       'clearBridgeScanVerdict',
       () => clearBridgeScanVerdict(DEPS, NON_NUMERIC_APP_ID)
     ],
@@ -447,10 +398,6 @@ describe('every writer rejects a non-numeric appId without touching the store', 
     [
       'setBridgeIdentityFallback',
       () => setBridgeIdentityFallback(DEPS, NON_NUMERIC_APP_ID, true)
-    ],
-    [
-      'writeBridgeDrmVerdict',
-      () => writeBridgeDrmVerdict(DEPS, NON_NUMERIC_APP_ID, 'ceg')
     ]
   ])('%s', (_name, fn) => {
     fn()
@@ -459,53 +406,7 @@ describe('every writer rejects a non-numeric appId without touching the store', 
   })
 })
 
-describe('writeBridgeDrmVerdict (quick 261024-br4)', () => {
-  it("persists bridge.drm 'ceg' and keeps scan, userRoute and the other fields", () => {
-    mockedStore.set(APP_ID, {
-      art_cover: 'cover.jpg',
-      art_square: '',
-      extra: { reqs: [] },
-      bridge: {
-        scan: makeScanVerdict(),
-        userRoute: 'bottle',
-        noticeAcknowledgedFor: 'known-bad',
-        identityFallback: true
-      }
-    })
-
-    writeBridgeDrmVerdict(DEPS, APP_ID, 'ceg')
-
-    const stored = mockedStore.get(APP_ID) as Record<string, unknown>
-    expect(stored.art_cover).toBe('cover.jpg')
-    expect(readBridgeVerdict(DEPS, APP_ID)).toEqual({
-      scan: makeScanVerdict(),
-      userRoute: 'bottle',
-      noticeAcknowledgedFor: 'known-bad',
-      identityFallback: true,
-      drm: 'ceg'
-    })
-  })
-
-  it('removes the key entirely when passed undefined', () => {
-    writeBridgeDrmVerdict(DEPS, APP_ID, 'ceg')
-    setBridgeUserRoute(DEPS, APP_ID, 'bridge')
-
-    writeBridgeDrmVerdict(DEPS, APP_ID, undefined)
-
-    const stored = mockedStore.get(APP_ID) as {
-      bridge: Record<string, unknown>
-    }
-    expect('drm' in stored.bridge).toBe(false)
-    expect(readBridgeVerdict(DEPS, APP_ID)).toEqual({ userRoute: 'bridge' })
-  })
-
-  it('undefined is a no-op (no fabricated entry) when nothing is stored', () => {
-    writeBridgeDrmVerdict(DEPS, APP_ID, undefined)
-
-    expect(mockedStore.get(APP_ID)).toBeUndefined()
-    expect(mockedLogInfo).not.toHaveBeenCalled()
-  })
-
+describe('bridge.drm (quick 261024-br4)', () => {
   it('an unknown stored drm value makes the whole verdict read as invalid', () => {
     mockedStore.set(APP_ID, {
       art_cover: '',
@@ -520,23 +421,10 @@ describe('writeBridgeDrmVerdict (quick 261024-br4)', () => {
 })
 
 describe('bridge mode verdict (59-15 WR-04)', () => {
-  it('round-trips and survives strip-on-read', () => {
-    writeBridgeModeVerdict(DEPS, APP_ID, 'steamclient-layer')
+  it('reads back a stored mode and survives strip-on-read', () => {
+    seedBridge({ mode: 'steamclient-layer' })
     expect(readBridgeModeVerdict(DEPS, APP_ID)).toBe('steamclient-layer')
     expect(readBridgeVerdict(DEPS, APP_ID)?.mode).toBe('steamclient-layer')
-  })
-  it('leaves drm, steamApi and launchTarget unchanged', () => {
-    writeBridgeDrmVerdict(DEPS, APP_ID, 'ceg')
-    setBridgeSteamApiPrescreen(DEPS, APP_ID, 'x64')
-    const target = { executable: 'a.exe', installdir: 'A' }
-    setBridgeLaunchTarget(DEPS, APP_ID, target)
-    const before = readBridgeVerdict(DEPS, APP_ID)
-    writeBridgeModeVerdict(DEPS, APP_ID, 'tcp')
-    expect(readBridgeVerdict(DEPS, APP_ID)).toEqual({ ...before, mode: 'tcp' })
-  })
-  it('rejects a non-numeric appId', () => {
-    writeBridgeModeVerdict(DEPS, NON_NUMERIC_APP_ID, 'tcp')
-    expect(mockedStore.get(NON_NUMERIC_APP_ID)).toBeUndefined()
   })
   it('an invalid stored value reads as undefined', () => {
     mockedStore.set(APP_ID, {
@@ -551,15 +439,11 @@ describe('bridge mode verdict (59-15 WR-04)', () => {
 
 describe('scan.drmWrapper round trip (Phase 52 Pitfall 2)', () => {
   it('reads back drmWrapper steamstub intact', () => {
-    writeBridgeScanVerdict(
-      DEPS,
-      APP_ID,
-      makeScanVerdict({ drmWrapper: 'steamstub' })
-    )
+    seedScan(DEPS, APP_ID, makeScanVerdict({ drmWrapper: 'steamstub' }))
     expect(readBridgeVerdict(DEPS, APP_ID)?.scan?.drmWrapper).toBe('steamstub')
   })
   it('leaves the key absent when not set', () => {
-    writeBridgeScanVerdict(DEPS, APP_ID, makeScanVerdict())
+    seedScan(DEPS, APP_ID, makeScanVerdict())
     const scan = readBridgeVerdict(DEPS, APP_ID)?.scan
     expect(scan).toBeDefined()
     expect('drmWrapper' in (scan as object)).toBe(false)
@@ -580,7 +464,7 @@ describe('scan.managedScan round trip (Phase 53 D-53-04)', () => {
       assemblies: 3,
       unservedFamilyImports: 7
     }
-    writeBridgeScanVerdict(DEPS, APP_ID, makeScanVerdict({ managedScan }))
+    seedScan(DEPS, APP_ID, makeScanVerdict({ managedScan }))
     expect(readBridgeVerdict(DEPS, APP_ID)?.scan?.managedScan).toEqual(
       managedScan
     )
@@ -591,7 +475,7 @@ describe('scan.managedScan round trip (Phase 53 D-53-04)', () => {
       kind: 'il2cpp' as const,
       reason: 'il2cpp: not scanned' as const
     }
-    writeBridgeScanVerdict(DEPS, APP_ID, makeScanVerdict({ managedScan }))
+    seedScan(DEPS, APP_ID, makeScanVerdict({ managedScan }))
     expect(readBridgeVerdict(DEPS, APP_ID)?.scan?.managedScan).toEqual(
       managedScan
     )

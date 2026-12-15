@@ -67,22 +67,18 @@ fn rejection_word(message: &str) -> &str {
 /// and returns it.
 ///
 /// `bottle_settings` must name the game's own per-game bridge bottle (the op refuses any other, the shared bottle
-/// included). `allow_logon` is always sent as a boolean. `drm_runner_bin_dir` is a registered DRM runner's bin directory
-/// and rides along as `wineserverBinDir` only when `Some` and not empty, so the op can end that runner's wineserver.
+/// included). `allow_logon` is always sent as a boolean. The op reads a registered runner's wineserver from the Rust
+/// runner registry itself (97.3-11), so no directory rides along.
 pub fn redist_step(
     run: &dyn Fn(&Value) -> Result<Value, String>,
     app_id: &str,
     bottle_settings: Value,
     allow_logon: bool,
-    drm_runner_bin_dir: Option<&str>,
 ) -> RedistStepLine {
     let mut args = Map::new();
     args.insert("appId".to_string(), json!(app_id));
     args.insert("bottleSettings".to_string(), bottle_settings);
     args.insert("allowLogon".to_string(), json!(allow_logon));
-    if let Some(dir) = drm_runner_bin_dir.filter(|d| !d.is_empty()) {
-        args.insert("wineserverBinDir".to_string(), json!(dir));
-    }
     let logged = if bridge_bottle_name_for(app_id).is_some() {
         app_id
     } else {
@@ -131,17 +127,13 @@ mod tests {
     }
 
     /// Runs the step against a canned reply and returns the line and the arguments the run port saw.
-    fn step(
-        reply: Result<Value, String>,
-        allow_logon: bool,
-        dir: Option<&str>,
-    ) -> (RedistStepLine, Value) {
+    fn step(reply: Result<Value, String>, allow_logon: bool) -> (RedistStepLine, Value) {
         let seen = RefCell::new(Value::Null);
         let run = |args: &Value| {
             *seen.borrow_mut() = args.clone();
             reply.clone()
         };
-        let line = redist_step(&run, "206060", settings(), allow_logon, dir);
+        let line = redist_step(&run, "206060", settings(), allow_logon);
         (line, seen.into_inner())
     }
 
@@ -150,18 +142,14 @@ mod tests {
     }
 
     #[test]
-    fn a_drm_runner_dir_rides_along_and_without_one_the_member_is_absent() {
-        let (_, with) = step(settled(), false, Some("/fixed/drm-runner/bin"));
+    fn the_arguments_carry_no_runner_dir_and_allow_logon_is_always_a_boolean() {
+        let (_, sent) = step(settled(), true);
         assert_eq!(
-            with,
+            sent,
             json!({ "appId": "206060", "bottleSettings": { "wineCrossoverBottle": SETTINGS },
-                    "allowLogon": false, "wineserverBinDir": "/fixed/drm-runner/bin" })
+                    "allowLogon": true })
         );
-        for dir in [None, Some("")] {
-            let (_, without) = step(settled(), true, dir);
-            assert!(without.get("wineserverBinDir").is_none(), "{without}");
-            assert_eq!(without["allowLogon"], json!(true));
-        }
+        assert_eq!(step(settled(), false).1["allowLogon"], json!(false));
     }
 
     #[test]
@@ -174,7 +162,7 @@ mod tests {
             ("unsettled", log::Level::Warn),
         ] {
             let reply = Ok(json!({ "status": status, "installed": ["a"], "failed": ["b", "c"] }));
-            let (line, _) = step(reply, false, None);
+            let (line, _) = step(reply, false);
             assert_eq!(line.level, level, "{status}");
             assert_eq!(
                 line.text,
@@ -193,7 +181,7 @@ mod tests {
             json!(null),
             json!("settled"),
         ] {
-            let (line, _) = step(Ok(reply.clone()), false, None);
+            let (line, _) = step(Ok(reply.clone()), false);
             assert_eq!(line.level, log::Level::Warn, "{reply}");
             assert_eq!(
                 line.text, "Steam 206060: shared redist step unsettled (0 installed, 0 failed)",
@@ -207,7 +195,6 @@ mod tests {
         let (line, _) = step(
             Err("steambridge:not-ready the shell has not booted".to_string()),
             false,
-            None,
         );
         assert_eq!(line.level, log::Level::Warn);
         assert_eq!(
@@ -224,18 +211,18 @@ mod tests {
             "/Users/someone/engine failed",
             "C:\\engine\\wine gone",
         ] {
-            let (line, _) = step(Err(message.to_string()), false, None);
+            let (line, _) = step(Err(message.to_string()), false);
             assert!(line.text.ends_with(": failed"), "{message}: {}", line.text);
         }
         let long = "x".repeat(WORD_MAX + 1);
-        let (line, _) = step(Err(long), false, None);
+        let (line, _) = step(Err(long), false);
         assert!(line.text.ends_with(": failed"));
     }
 
     #[test]
     fn an_app_id_that_is_not_numeric_is_not_logged() {
         let run = |_: &Value| settled();
-        let line = redist_step(&run, "/Users/someone/x", settings(), false, None);
+        let line = redist_step(&run, "/Users/someone/x", settings(), false);
         assert!(line.text.starts_with("Steam unknown:"), "{}", line.text);
     }
 }

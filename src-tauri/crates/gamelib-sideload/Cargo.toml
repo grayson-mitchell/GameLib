@@ -1,0 +1,56 @@
+[package]
+name = "gamelib-sideload"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.77.2"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+# Tauri-free sideloaded-game services (Phase 92.2, STO-03, operator decision 2026-12-15: its own crate, no binary and no CLI):
+# the `sideload_apps/library.json` library, the uninstall through the safety check, `launchGame` and the `ManagerHooks`
+# implementation, ported from the TypeScript sidecar (`storeManagers/sideload`, `storeManagerCommon/games.ts`). Every dependency
+# is a workspace crate or one the lockfile already holds, so no package enters it. No `tauri`, no `keyring`, no `shlex` crate
+# (Pitfall 12 in gamelib-launch's Cargo.toml: lexing uses `gamelib_launch::builders::wrappers::{split, join}`), no binary, no
+# CLI, and no environment reads: the roots arrive in `SideloadCtx`.
+# May depend on `gamelib-launch`, `gamelib-safety`, `gamelib-store`, `gamelib-proc`, `gamelib-core`, `gamelib-engine`,
+# `gamelib-info`, `gamelib-wine`, `gamelib-knownfix` and `gamelib-log`; none of them ever depends on this crate (the one-way
+# rule, proved with `cargo tree -i gamelib-sideload`).
+gamelib-launch = { path = "../gamelib-launch" }
+# The spawn seam: a sideloaded game is a `SpawnClass::Game` child (D-17) started through the launch crate's runner, which spawns
+# through this crate; this crate spawns nothing of its own.
+gamelib-proc = { path = "../gamelib-proc" }
+# Persisted state goes through the one store owner (Phase 85), never file I/O of this crate's own.
+gamelib-store = { path = "../gamelib-store" }
+gamelib-core = { path = "../gamelib-core" }
+gamelib-engine = { path = "../gamelib-engine" }
+# The umu id lookup (`gamelib_info::umu::get`).
+gamelib-info = { path = "../gamelib-info" }
+gamelib-wine = { path = "../gamelib-wine" }
+gamelib-knownfix = { path = "../gamelib-knownfix" }
+gamelib-log = { path = "../gamelib-log" }
+# The guarded removal of the game's folder.
+gamelib-safety = { path = "../gamelib-safety" }
+# `rt-multi-thread` like the other service crates: the shell calls `dispatch_sync` from several plain worker threads.
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync"] }
+# The shutdown token an op races (`Shutdown::token()` is this type). Already locked.
+tokio-util = "0.7"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[features]
+# Test seams: the launch crate's, gamelib-info's `Replay` and gamelib-engine's `FixedClock`, and the golden loaders.
+testing = ["gamelib-launch/testing", "gamelib-info/testing", "gamelib-engine/testing"]
+
+[dev-dependencies]
+gamelib-sideload = { path = ".", features = ["testing"] }
+gamelib-testutil = { path = "../gamelib-testutil" }
+tempfile = "3"
+# The paused clock the bound tests drive; a feature on the dependency above, no new package.
+tokio = { version = "1", features = ["test-util"] }
+
+[lints.clippy]
+dbg_macro = "deny"
+todo = "deny"

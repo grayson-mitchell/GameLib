@@ -1,0 +1,185 @@
+{
+  "family": "launch",
+  "case": "native-linux-executable--linux",
+  "platform": "linux",
+  "entry": "answerFunnelHook launch",
+  "input": {
+    "launch": {},
+    "spec": {
+      "platform": "linux",
+      "executable": "Games/Oracle/game",
+      "mode": 493
+    },
+    "game": {},
+    "gameSettings": {},
+    "settings": {},
+    "launcher": {}
+  },
+  "reply": [
+    {
+      "label": "synthetic: the game exits cleanly",
+      "result": {
+        "stdout": "",
+        "stderr": ""
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [],
+      "runner": {
+        "name": "sideload",
+        "bin": "game",
+        "dir": "<HOME>/Games/Oracle",
+        "logPrefix": "Backend"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "game",
+            "appName": "sideload-oracle-0001",
+            "runner": "sideload",
+            "type": "launch"
+          },
+          "disabled": false,
+          "rotate": true
+        },
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "sideload"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "env": [],
+      "wrappers": [],
+      "logMessagePrefix": "Backend",
+      "trackKey": "sideload-oracle-0001",
+      "spawnClass": "game"
+    }
+  ],
+  "delivered": [
+    []
+  ],
+  "result": {
+    "returned": {
+      "launched": true,
+      "rotated": true
+    }
+  },
+  "rust": [
+    {
+      "channel": "engine_launch_settings_get",
+      "args": [
+        {
+          "key": "sideload:sideload-oracle-0001",
+          "stored": {}
+        }
+      ]
+    }
+  ],
+  "threw": null,
+  "replyNote": "synthetic sideload run (D-05): the game exits cleanly; a sideload spawns no runner binary, so no capture exists",
+  "launcherCalls": [
+    {
+      "step": "prepareLaunch",
+      "args": {
+        "gameSettings": {},
+        "logWriter": {
+          "kind": "game",
+          "appName": "sideload-oracle-0001",
+          "runner": "sideload",
+          "type": "launch"
+        },
+        "gameInfo": {
+          "runner": "sideload",
+          "app_name": "sideload-oracle-0001",
+          "title": "Oracle Sideload",
+          "install": {
+            "executable": "<HOME>/Games/Oracle/game",
+            "platform": "linux",
+            "is_dlc": false
+          },
+          "folder_name": "<HOME>/Games/Oracle",
+          "art_cover": "https://example.invalid/cover.png",
+          "art_square": "https://example.invalid/square.png",
+          "is_installed": true,
+          "canRunOffline": true
+        }
+      }
+    },
+    {
+      "step": "setupWrappers",
+      "args": {
+        "gameSettings": {}
+      }
+    },
+    {
+      "step": "setupWrapperEnvVars",
+      "args": {
+        "wrapperEnv": {
+          "appName": "sideload-oracle-0001",
+          "appRunner": "sideload"
+        }
+      }
+    },
+    {
+      "step": "setupEnvVars",
+      "args": {
+        "gameSettings": {}
+      }
+    },
+    {
+      "step": "getKnownFixesEnvVariables",
+      "args": {
+        "appName": "sideload-oracle-0001",
+        "runner": "sideload"
+      }
+    }
+  ],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "statusUpdates": [
+    {
+      "appName": "sideload-oracle-0001",
+      "runner": "sideload",
+      "status": "playing"
+    }
+  ],
+  "dialogs": [],
+  "bus": [],
+  "logs": [
+    {
+      "step": 4,
+      "level": "info",
+      "prefix": "Backend",
+      "text": "launching native sideloaded game: <HOME>/Games/Oracle/game "
+    }
+  ],
+  "writerLines": [],
+  "settingWrites": [],
+  "timeline": [
+    "rust engine_launch_settings_get",
+    "launcher.prepareLaunch",
+    "launcher.setupWrappers",
+    "frontend gameStatusUpdate playing",
+    "launcher.setupWrapperEnvVars",
+    "launcher.setupEnvVars",
+    "launcher.getKnownFixesEnvVariables",
+    "runner undefined",
+    "flushLogForwarder"
+  ],
+  "windowRaises": [],
+  "chmodCalls": [
+    {
+      "path": "<HOME>/Games/Oracle/game",
+      "mode": "0o775"
+    }
+  ],
+  "executableMode": {
+    "before": "0o755",
+    "after": "0o775"
+  }
+}

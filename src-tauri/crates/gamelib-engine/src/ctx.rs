@@ -2,7 +2,7 @@
 //! the shell (or the CLI) builds one `EngineCtx` and every op takes `&EngineCtx`.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::{Arc, OnceLock, Weak};
 
 use gamelib_core::clock::Clock;
@@ -194,6 +194,10 @@ pub struct EngineCtx {
     /// (`check-online`, not yet probed, behaves as not online). The DXMT fetch reads it; offline, a
     /// tool is not looked up.
     pub online: Arc<AtomicBool>,
+    /// The monitor's last definite word (`OnlineStatus`, a `u8`): `Offline` only when it said offline, `Unknown`
+    /// otherwise. `online` stays the one flag every existing reader loads; [`EngineCtx::connectivity`] derives the
+    /// tri-state from the two.
+    connectivity: Arc<AtomicU8>,
     /// When the online monitor first reported (`clock` ms; 0 until it has). Its first report is the
     /// `check-online` it starts in, sent before its first probe round has answered, so for
     /// [`MONITOR_FIRST_ROUND_MS`] after it "not online" means "not known yet", not "offline"
@@ -260,6 +264,7 @@ impl EngineCtx {
             default_wine: Arc::new(|| None),
             crossover_bin_dir: Arc::new(|| Box::pin(async { None })),
             online: Arc::new(AtomicBool::new(false)),
+            connectivity: Arc::new(AtomicU8::new(OnlineStatus::Unknown as u8)),
             monitor_first_report_ms: Arc::new(AtomicU64::new(0)),
             ledger: Ledger::new(),
             registry: Registry::new(),
@@ -361,6 +366,14 @@ impl EngineCtx {
     /// monitor report: no first-round window opens ([`EngineCtx::known_offline`]).
     pub fn with_online(self, online: bool) -> EngineCtx {
         self.online.store(online, Ordering::Release);
+        self.connectivity.store(
+            if online {
+                OnlineStatus::Online
+            } else {
+                OnlineStatus::Offline
+            } as u8,
+            Ordering::Release,
+        );
         self
     }
 
@@ -369,9 +382,21 @@ impl EngineCtx {
         self.online.load(Ordering::Acquire)
     }
 
-    /// Records the online monitor's answer (op `engine_set_online`). The first one opens the monitor's
-    /// first-round window ([`MONITOR_FIRST_ROUND_MS`]).
-    pub fn set_online(&self, online: bool) {
+    /// The monitor's three-state word: online when the flag is up, offline only when the monitor said offline,
+    /// unknown otherwise (not yet probed, or checking).
+    pub fn connectivity(&self) -> OnlineStatus {
+        if self.is_online() {
+            OnlineStatus::Online
+        } else if self.connectivity.load(Ordering::Acquire) == OnlineStatus::Offline as u8 {
+            OnlineStatus::Offline
+        } else {
+            OnlineStatus::Unknown
+        }
+    }
+
+    /// Records the online monitor's word (op `engine_set_online`). The first one opens the monitor's
+    /// first-round window ([`MONITOR_FIRST_ROUND_MS`]). `is_online()` is true only for `Online`.
+    pub fn set_connectivity(&self, status: OnlineStatus) {
         let now = self.clock.now_ms().max(1);
         let _ = self.monitor_first_report_ms.compare_exchange(
             0,
@@ -379,7 +404,19 @@ impl EngineCtx {
             Ordering::AcqRel,
             Ordering::Acquire,
         );
-        self.online.store(online, Ordering::Release);
+        self.connectivity.store(status as u8, Ordering::Release);
+        self.online
+            .store(status == OnlineStatus::Online, Ordering::Release);
+    }
+
+    /// The two-state report (a CLI run, a test): `true` is `Online`, `false` is `Unknown` (the monitor's
+    /// `check-online`), never a definite offline.
+    pub fn set_online(&self, online: bool) {
+        self.set_connectivity(if online {
+            OnlineStatus::Online
+        } else {
+            OnlineStatus::Unknown
+        });
     }
 
     /// Whether the app is known to be offline: not online, and not inside the online monitor's first
@@ -390,8 +427,11 @@ impl EngineCtx {
     /// itself (the Epic status page) should (91.2-32). A context the monitor never reported to (a CLI
     /// run, a test, [`EngineCtx::with_online`]) has no window.
     pub fn known_offline(&self) -> bool {
-        if self.is_online() {
-            return false;
+        match self.connectivity() {
+            OnlineStatus::Online => return false,
+            // The monitor said offline: no first-round window applies.
+            OnlineStatus::Offline => return true,
+            OnlineStatus::Unknown => {}
         }
         let first = self.monitor_first_report_ms.load(Ordering::Acquire);
         if first == 0 {
@@ -399,6 +439,16 @@ impl EngineCtx {
         }
         self.clock.now_ms().saturating_sub(first) >= MONITOR_FIRST_ROUND_MS
     }
+}
+
+/// The online monitor's word over `engine_set_online`: online, offline, or not known (checking, not yet probed).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+#[repr(u8)]
+pub enum OnlineStatus {
+    Unknown = 0,
+    Online = 1,
+    Offline = 2,
 }
 
 /// How long the online monitor's first probe round may take after its first report: the TS monitor's own

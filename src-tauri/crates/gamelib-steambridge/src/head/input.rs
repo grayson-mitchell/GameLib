@@ -16,7 +16,7 @@ use serde_json::{json, Value};
 
 use super::known_fixes::settings_value;
 use crate::bottle::BottleFacts;
-use crate::session::launch::{decode_launch_input, LaunchInput, LAUNCH_OP};
+use crate::session::launch::{decode_launch_input, LaunchInput, LAUNCH_ERR_WORD};
 use crate::session::reactions::ReactionPlan;
 
 /// The helper-side parts: only a launch that has a helper has them (`BridgeLaunchHelperParts`).
@@ -115,23 +115,23 @@ impl LaunchParts {
     }
 
     /// The reactions' plan for these parts (`BridgeSessionArms`): the DRM trace, whether the overlay arm is set and whether
-    /// this is the without-Steam arm. `None` when no arm is set (a plain bridge launch has no reaction to run).
+    /// this is the without-Steam arm. A plain bridge launch (no arm set) gets the default plan, which reacts to nothing.
     ///
     /// `launch_started_ms` is wall time in Unix milliseconds the caller takes just before the launch (RESEARCH A6), for the
     /// attach watch's console-log match; it is not the session clock. Only an in-process caller hands the plan to the op
     /// (`LaunchInput::plan`); it is never on the wire.
-    pub fn reaction_plan(&self, launch_started_ms: i64) -> Option<ReactionPlan> {
+    pub fn reaction_plan(&self, launch_started_ms: i64) -> ReactionPlan {
         let overlay = self.overlay.is_some();
         let without_steam = self.without_steam.is_some();
         if self.drm_trace.is_none() && !overlay && !without_steam {
-            return None;
+            return ReactionPlan::default();
         }
-        Some(ReactionPlan {
+        ReactionPlan {
             drm_trace: self.drm_trace.clone(),
             overlay,
             without_steam,
             launch_started_ms,
-        })
+        }
     }
 }
 
@@ -152,7 +152,7 @@ pub fn build_confined_launch_input(
 ) -> Result<LaunchInput, String> {
     let input = build_launch_input(parts)?;
     if !input.within_paths(home, app_folder) {
-        return Err(format!("{LAUNCH_OP}:bad-args"));
+        return Err(format!("{LAUNCH_ERR_WORD}:bad-args"));
     }
     Ok(input)
 }
@@ -199,8 +199,10 @@ mod tests {
     }
 
     #[test]
-    fn a_launch_with_no_arm_has_no_reaction_plan() {
-        assert!(parts().reaction_plan(1_700_000_000_000).is_none());
+    fn a_launch_with_no_arm_has_the_default_reaction_plan() {
+        let plan = parts().reaction_plan(1_700_000_000_000);
+        assert!(!plan.overlay && !plan.without_steam && plan.drm_trace.is_none());
+        assert_eq!(plan.launch_started_ms, 0);
     }
 
     #[test]
@@ -209,7 +211,7 @@ mod tests {
         p.overlay = Some(Vec::new());
         p.without_steam = Some(vec!["-windowed".to_string()]);
         p.drm_trace = Some(PathBuf::from("/app/steam-bridge/drm/trace/206060-1.log"));
-        let plan = p.reaction_plan(1_700_000_000_000).expect("arms are set");
+        let plan = p.reaction_plan(1_700_000_000_000);
         assert!(plan.overlay && plan.without_steam);
         assert_eq!(
             plan.drm_trace,
@@ -219,7 +221,7 @@ mod tests {
         // One arm alone is a plan too.
         let mut overlay_only = parts();
         overlay_only.overlay = Some(Vec::new());
-        let plan = overlay_only.reaction_plan(5).expect("the overlay arm");
+        let plan = overlay_only.reaction_plan(5);
         assert!(plan.overlay && !plan.without_steam && plan.drm_trace.is_none());
     }
 

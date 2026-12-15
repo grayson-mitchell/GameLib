@@ -1,0 +1,114 @@
+{
+  "family": "launch",
+  "case": "prepare-fails--linux",
+  "platform": "linux",
+  "entry": "answerFunnelHook launch",
+  "input": {
+    "launch": {},
+    "spec": {
+      "platform": "linux",
+      "executable": "Games/Oracle/game"
+    },
+    "game": {},
+    "gameSettings": {},
+    "settings": {},
+    "launcher": {
+      "prepareLaunch": {
+        "success": false,
+        "failureReason": "synthetic refusal"
+      }
+    }
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": {
+      "launched": false,
+      "rotated": true
+    }
+  },
+  "rust": [
+    {
+      "channel": "engine_launch_settings_get",
+      "args": [
+        {
+          "key": "sideload:sideload-oracle-0001",
+          "stored": {}
+        }
+      ]
+    }
+  ],
+  "threw": null,
+  "replyNote": "no runner call: the prepare step refuses",
+  "launcherCalls": [
+    {
+      "step": "prepareLaunch",
+      "args": {
+        "gameSettings": {},
+        "logWriter": {
+          "kind": "game",
+          "appName": "sideload-oracle-0001",
+          "runner": "sideload",
+          "type": "launch"
+        },
+        "gameInfo": {
+          "runner": "sideload",
+          "app_name": "sideload-oracle-0001",
+          "title": "Oracle Sideload",
+          "install": {
+            "executable": "<HOME>/Games/Oracle/game",
+            "platform": "linux",
+            "is_dlc": false
+          },
+          "folder_name": "<HOME>/Games/Oracle",
+          "art_cover": "https://example.invalid/cover.png",
+          "art_square": "https://example.invalid/square.png",
+          "is_installed": true,
+          "canRunOffline": true
+        }
+      }
+    }
+  ],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "statusUpdates": [],
+  "dialogs": [
+    {
+      "title": "Launch aborted",
+      "message": "synthetic refusal",
+      "type": "ERROR"
+    }
+  ],
+  "bus": [],
+  "logs": [],
+  "writerLines": [
+    {
+      "target": {
+        "kind": "game",
+        "appName": "sideload-oracle-0001",
+        "runner": "sideload",
+        "type": "launch"
+      },
+      "rotate": true,
+      "level": "ERROR",
+      "prefix": "",
+      "text": "Launch aborted: synthetic refusal"
+    }
+  ],
+  "settingWrites": [],
+  "timeline": [
+    "rust engine_launch_settings_get",
+    "launcher.prepareLaunch",
+    "writer ERROR Launch aborted: synthetic refusal",
+    "appState.raiseMainWindowForInAppDialog",
+    "frontend showDialog Launch aborted",
+    "flushLogForwarder"
+  ],
+  "windowRaises": [],
+  "chmodCalls": [],
+  "executableMode": {
+    "before": "0o644",
+    "after": "0o644"
+  }
+}

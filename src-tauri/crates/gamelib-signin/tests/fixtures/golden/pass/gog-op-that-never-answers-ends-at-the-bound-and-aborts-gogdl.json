@@ -1,0 +1,45 @@
+{
+  "family": "pass",
+  "case": "gog-op-that-never-answers-ends-at-the-bound-and-aborts-gogdl",
+  "boundMs": 45000,
+  "flagsBefore": {},
+  "passes": [
+    {
+      "startedAtMs": 0,
+      "settledAtMs": 45000,
+      "passSettled": true,
+      "probeStarts": [
+        {
+          "store": "gog",
+          "atMs": 0
+        }
+      ],
+      "aborts": [
+        {
+          "id": "gogdl-get-credentials",
+          "atMs": 45000
+        }
+      ],
+      "publishes": [
+        {
+          "atMs": 45000,
+          "outcomes": {
+            "gog": "unknown"
+          }
+        }
+      ],
+      "outcomesAfter": {
+        "gog": "unknown"
+      },
+      "flagWrites": {},
+      "pendingTimersAfter": 0
+    }
+  ],
+  "flagsAfter": {
+    "legendary": null,
+    "gog": null,
+    "nile": null,
+    "humble": null,
+    "steam": null
+  }
+}

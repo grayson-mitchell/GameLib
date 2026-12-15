@@ -17,6 +17,7 @@ import { createTestAbortRegistry } from 'backend/testUtils/testAbortRegistry'
 import { createSteamGameSessionState } from '../gameSessionState'
 import {
   installBridgeGame,
+  resolveInstallEngineSettings,
   runBridgeInstallFlight
 } from '../bridgeInstallDriver'
 import type { SteamGameHandle } from '../router/steamGameHandle'
@@ -80,7 +81,6 @@ interface FakeOptions {
   userHome?: string
   lease?: { ok: true } | { ok: false; reason: string }
   withRemovalReaders?: boolean
-  drmRunnerBinDir?: string
   noSession?: boolean
 }
 
@@ -120,12 +120,6 @@ function gameOver(
     },
     paths: { userHome: options.userHome ?? '/home/nobody' },
     config: { getSettings: () => ({ wineVersion: undefined }) },
-    steamLaunchRuntime: {
-      drmRunners: {
-        getDrmBridgeRunner: () => options.drmRunnerBinDir !== undefined,
-        drmRunnerBinDir: () => options.drmRunnerBinDir
-      }
-    },
     libraryManagers: {},
     ...(options.withRemovalReaders === false
       ? {}
@@ -392,7 +386,7 @@ describe('bridgeInstallDriver.runBridgeInstallFlight', () => {
 
 describe('bridgeInstallDriver op arguments', () => {
   it('sends the settings with the bottle inside them only, the removal facts and the install args', async () => {
-    const { game, rust } = gameOver(ok(), { drmRunnerBinDir: '/runner/bin' })
+    const { game, rust } = gameOver(ok())
 
     await runBridgeInstallFlight(game, ARGS, BOTTLE, ENGINE)
 
@@ -403,11 +397,9 @@ describe('bridgeInstallDriver op arguments', () => {
       'appId',
       'bottleSettings',
       'installArgs',
-      'removal',
-      'wineserverBinDir'
+      'removal'
     ])
     expect(sent.installArgs).toEqual({ ...ARGS })
-    expect(sent.wineserverBinDir).toBe('/runner/bin')
     expect(sent.removal).toEqual({
       knownInstalls: [],
       selfKey: 'steam:100',
@@ -506,5 +498,43 @@ describe('bridgeInstallDriver.installBridgeGame', () => {
     await expect(installBridgeGame(game, ARGS)).rejects.toThrow()
     expect(dones(f.sent)).toHaveLength(1)
     expect(release).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('resolveInstallEngineSettings reads the composed bottle settings from Rust (97.3-12)', () => {
+  const SETTINGS_CHANNEL = 'steambridge_bridge_bottle_settings'
+  const SETTINGS = {
+    wineVersion: { bin: '/r/wine', name: 'Runner', type: 'crossover' },
+    wineCrossoverBottle: BOTTLE
+  }
+
+  it('answers the settings of the op for a CrossOver install, asking for the app only', async () => {
+    const { game, rust } = gameOver({
+      [SETTINGS_CHANNEL]: { live: true, settings: SETTINGS }
+    })
+    await expect(
+      resolveInstallEngineSettings(game, BOTTLE, 'crossover')
+    ).resolves.toEqual({ settings: SETTINGS })
+    expect(rust.calls).toEqual([
+      { channel: SETTINGS_CHANNEL, args: [{ appId: APP_ID }] }
+    ])
+  })
+
+  it('skips the wine steps with a fixed reason when Rust cannot answer, and never throws', async () => {
+    const { game } = gameOver({
+      [SETTINGS_CHANNEL]: new Error('steambridge:not-ready')
+    })
+    const warn = jest.spyOn(logger, 'logWarning').mockImplementation(() => {})
+    await expect(
+      resolveInstallEngineSettings(game, BOTTLE, 'crossover')
+    ).resolves.toEqual({ skipped: 'bridge bottle settings unavailable' })
+    warn.mockRestore()
+  })
+
+  it('asks nothing of the op for a non-CrossOver engine', async () => {
+    const { game, rust } = gameOver({})
+    const result = await resolveInstallEngineSettings(game, BOTTLE, ENGINE)
+    expect('settings' in result).toBe(true)
+    expect(rust.calls).toEqual([])
   })
 })

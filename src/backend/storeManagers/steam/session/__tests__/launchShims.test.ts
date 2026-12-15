@@ -18,8 +18,6 @@ function rustAnswering(reply: unknown) {
   return { rust, calls }
 }
 
-const FLIGHT = 'fedcba9876543210fedcba9876543210'
-
 /** Each shim: how it is called, the one `[channel, args]` it must send, and a well-formed reply it answers. */
 const CASES: ReadonlyArray<{
   name: keyof typeof shims
@@ -37,17 +35,10 @@ const CASES: ReadonlyArray<{
   },
   {
     name: 'steamlaunchPlay',
-    call: (rust) => shims.steamlaunchPlay(rust, '400', FLIGHT),
+    call: (rust) => shims.steamlaunchPlay(rust, '400'),
     channel: 'steamlaunch_play',
-    args: [{ appId: '400', flightId: FLIGHT }],
-    reply: {
-      route: {
-        kind: 'bridge',
-        bottle: 'GameLibSteamBridge-400',
-        retryAfterFailure: false
-      },
-      flightId: FLIGHT
-    }
+    args: [{ appId: '400' }],
+    reply: false
   },
   {
     name: 'steamlaunchLaunchWithoutSteamOnce',

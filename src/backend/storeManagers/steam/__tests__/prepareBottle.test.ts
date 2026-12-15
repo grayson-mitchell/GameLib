@@ -5,7 +5,6 @@
  */
 import { RUST_ENGINE_BOTTLE_PREPARE } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
-import { engineSelectionView } from 'backend/enginewine/selectionView'
 import { prepareBottle } from '../engine/prepareBottle'
 import type { EngineSelection } from 'common/types/engine'
 import { ENGINE_PINS } from 'backend/enginewine/twin'
@@ -37,9 +36,7 @@ function services(replies: unknown[]) {
 }
 
 describe('prepareBottle', () => {
-  beforeEach(() => engineSelectionView.reset())
-
-  it('sends the values with the selection registered, applies the reply selection and reports a real change', async () => {
+  it('sends the values with the selection registered, reports a real change', async () => {
     const s = services([{ ok: true, changed: true, selection: CROSSOVER }])
     const onSwitching = jest.fn()
     const out = await prepareBottle(s.value, {
@@ -64,7 +61,6 @@ describe('prepareBottle', () => {
         ]
       ]
     ])
-    expect(engineSelectionView.get('620')).toEqual(CROSSOVER)
     expect(onSwitching).toHaveBeenCalledTimes(1)
   })
 
@@ -87,7 +83,6 @@ describe('prepareBottle', () => {
       detail: 'another game is running in bottle "b"'
     }
     const s = services([refusal])
-    engineSelectionView.apply('620', CROSSOVER)
     const out = await prepareBottle(s.value, {
       key: '620',
       bottleName: 'b',
@@ -95,7 +90,6 @@ describe('prepareBottle', () => {
     })
     expect(out).toEqual(refusal)
     expect(s.calls).toHaveLength(1)
-    expect(engineSelectionView.get('620')).toEqual(CROSSOVER)
   })
 
   it('downloads the pin and asks once more when the restore has no DXVK source', async () => {

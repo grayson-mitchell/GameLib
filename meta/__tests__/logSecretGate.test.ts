@@ -443,20 +443,19 @@ describe('logSecretGate', () => {
     // module (Rust's bottled setup creates the bottle now). A deletion, not a loosened gate.
     // Down to 6 after the merge of main (2026-12-15): main's Phase 92.1 Plan 16 (D-19) deleted the REDmod deploy stdout exemption in
     // storeManagers/gog/games.ts; 7 - 1 = 6. A deletion, not a loosened gate.
-    it('carries exactly 6 exemptions — adding a 7th must be a conscious act', () => {
+    // Down to 5 by Phase 97.3 Plan 09: the stderr of the fixed `reg add` DllOverrides write in steam/bridge/bottleDllOverrides.ts
+    // was deleted with the TS bridge launch head that called it (Rust's head writes the overrides now). A deletion, not a loosened gate.
+    it('carries exactly 5 exemptions — adding a 6th must be a conscious act', () => {
       const report = auditReport()
 
-      expect(report.exemptions).toHaveLength(6)
+      expect(report.exemptions).toHaveLength(5)
     })
 
     it('pins WHICH files hold them, so a silent swap at the same count still fails', () => {
       const report = auditReport()
       const files = [...new Set(report.exemptions.map((e) => e.file))].sort()
 
-      expect(files).toEqual([
-        'src/backend/storeManagers/steam/bridge/bottleDllOverrides.ts',
-        'src/backend/utils.ts'
-      ])
+      expect(files).toEqual(['src/backend/utils.ts'])
     })
 
     it('every exemption names the command whose output it is', () => {

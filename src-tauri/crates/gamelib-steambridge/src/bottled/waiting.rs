@@ -21,9 +21,10 @@
 //!
 //! Secret hygiene (T-28-04): nothing here logs a path or a log line; the one log line names an appId and a cause word.
 
-use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
+
+use crate::drm::trace::open_regular_nofollow;
 
 /// No "Waiting for Steam" state before this much time with no matched game process (`WAITING_FOR_STEAM_GRACE_MS`). LD-4
 /// forbids a deadline on the first match; this only says when the waiting state may first appear.
@@ -113,17 +114,15 @@ pub fn log_paths(bottle_dir: &Path) -> LogPaths {
 }
 
 /// At most `max` bytes from the END of the file at `path` (`readBoundedTail`), as text (invalid UTF-8 becomes U+FFFD, as
-/// Node's `toString('utf8')`). An empty string for a file that is missing, is not a regular file (a pipe would block the
-/// open), or fails at any step: an unreadable log is "no signal", never an error.
+/// Node's `toString('utf8')`). An empty string for a file that is missing, is a link, is not a regular file, or fails at any
+/// step: an unreadable log is "no signal", never an error.
+///
+/// The file is opened once, `O_NONBLOCK|O_NOFOLLOW`, and checked on the opened descriptor ([`open_regular_nofollow`]): a FIFO
+/// swapped in for the log can never block the open (the attach watch's read is on a blocking thread the quit cannot join) and
+/// there is no window between a check by name and the open (97.2 IN-04).
 pub fn read_tail(path: &Path, max: u64) -> String {
-    let regular = std::fs::metadata(path)
-        .map(|m| m.is_file())
-        .unwrap_or(false);
-    if !regular {
-        return String::new();
-    }
     let read = || -> std::io::Result<Vec<u8>> {
-        let mut file = File::open(path)?;
+        let mut file = open_regular_nofollow(path)?;
         let size = file.metadata()?.len();
         let start = size.saturating_sub(max);
         let length = size - start;
@@ -570,5 +569,33 @@ mod tests {
         );
         // A directory is not a log.
         assert_eq!(read_tail(dir.path(), MAX_TAIL_BYTES), "");
+    }
+
+    /// 97.2 IN-04: a FIFO swapped in for the log never blocks the open, and a link is refused at the final component.
+    #[cfg(unix)]
+    #[test]
+    fn a_tail_read_of_a_fifo_returns_without_blocking_and_a_link_is_refused() {
+        use std::os::unix::ffi::OsStrExt;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let fifo = dir.path().join("console_log.txt");
+        let c_path = std::ffi::CString::new(fifo.as_os_str().as_bytes()).expect("a path");
+        // SAFETY: `c_path` is a valid NUL-terminated path that outlives the call.
+        assert_eq!(unsafe { libc::mkfifo(c_path.as_ptr(), 0o600) }, 0);
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let path = fifo.clone();
+        std::thread::spawn(move || {
+            let _ = sender.send(read_tail(&path, MAX_TAIL_BYTES));
+        });
+        let answer = receiver
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("the read of a FIFO blocked");
+        assert_eq!(answer, "");
+
+        let real = dir.path().join("real.txt");
+        std::fs::write(&real, "line").expect("write");
+        let link = dir.path().join("link.txt");
+        std::os::unix::fs::symlink(&real, &link).expect("symlink");
+        assert_eq!(read_tail(&link, MAX_TAIL_BYTES), "");
+        assert_eq!(read_tail(&real, MAX_TAIL_BYTES), "line");
     }
 }

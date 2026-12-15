@@ -1,0 +1,13 @@
+{
+  "family": "classify",
+  "case": "output-errored-no-marker",
+  "fn": "classifyNileOutput",
+  "inputSource": "ts-test-vector",
+  "input": {
+    "output": "boom",
+    "observed": true,
+    "errored": true,
+    "aborted": false
+  },
+  "result": "unknown"
+}

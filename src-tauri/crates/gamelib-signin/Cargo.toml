@@ -1,0 +1,29 @@
+[package]
+name = "gamelib-signin"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.77.2"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+# The sign-in probe's state, ported from `src/backend/signInProbe` (Phase 92.2, D-22): per-store epochs, the verdict
+# decide table and the outcomes store. A leaf: only `gamelib-core` (the `FrontendEmitter` seam), serde and tokio (the
+# probe pass of 92.2-11 runs on it). No store crate, no runner crate, no `tauri`: the flag writes arrive through the
+# `FlagStore` trait, so 92.3 wires the real stores without touching the decide table.
+gamelib-core = { path = "../gamelib-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt", "macros", "time", "sync"] }
+# `join_all` for the five parallel probes; already in the lockfile (gamelib-engine, -steamcm), no new package.
+futures-util = "0.3"
+
+[dev-dependencies]
+# Paused time (`start_paused`) replays the pass goldens on a virtual clock (D-22).
+tokio = { version = "1", features = ["test-util"] }
+
+[lints.clippy]
+dbg_macro = "deny"
+todo = "deny"

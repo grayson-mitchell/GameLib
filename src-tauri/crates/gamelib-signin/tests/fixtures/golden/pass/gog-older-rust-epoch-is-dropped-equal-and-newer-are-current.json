@@ -1,0 +1,125 @@
+{
+  "family": "pass",
+  "case": "gog-older-rust-epoch-is-dropped-equal-and-newer-are-current",
+  "boundMs": 45000,
+  "flagsBefore": {},
+  "passes": [
+    {
+      "startedAtMs": 0,
+      "settledAtMs": 0,
+      "passSettled": true,
+      "probeStarts": [
+        {
+          "store": "gog",
+          "atMs": 0
+        }
+      ],
+      "aborts": [],
+      "publishes": [
+        {
+          "atMs": 0,
+          "outcomes": {
+            "gog": "healthy"
+          }
+        }
+      ],
+      "outcomesAfter": {
+        "gog": "healthy"
+      },
+      "flagWrites": {},
+      "pendingTimersAfter": 0
+    },
+    {
+      "startedAtMs": 0,
+      "settledAtMs": 0,
+      "passSettled": true,
+      "probeStarts": [
+        {
+          "store": "gog",
+          "atMs": 0
+        }
+      ],
+      "aborts": [],
+      "publishes": [],
+      "outcomesAfter": {
+        "gog": "healthy"
+      },
+      "flagWrites": {},
+      "pendingTimersAfter": 0
+    },
+    {
+      "startedAtMs": 0,
+      "settledAtMs": 0,
+      "passSettled": true,
+      "probeStarts": [
+        {
+          "store": "gog",
+          "atMs": 0
+        }
+      ],
+      "aborts": [],
+      "publishes": [
+        {
+          "atMs": 0,
+          "outcomes": {
+            "gog": "expired"
+          }
+        }
+      ],
+      "outcomesAfter": {
+        "gog": "expired"
+      },
+      "flagWrites": {
+        "gog": {
+          "sets": [
+            [
+              "expired",
+              true
+            ]
+          ],
+          "deletes": []
+        }
+      },
+      "pendingTimersAfter": 0
+    },
+    {
+      "startedAtMs": 0,
+      "settledAtMs": 0,
+      "passSettled": true,
+      "probeStarts": [
+        {
+          "store": "gog",
+          "atMs": 0
+        }
+      ],
+      "aborts": [],
+      "publishes": [
+        {
+          "atMs": 0,
+          "outcomes": {
+            "gog": "healthy"
+          }
+        }
+      ],
+      "outcomesAfter": {
+        "gog": "healthy"
+      },
+      "flagWrites": {
+        "gog": {
+          "sets": [],
+          "deletes": [
+            "expired"
+          ]
+        }
+      },
+      "pendingTimersAfter": 0
+    }
+  ],
+  "flagsAfter": {
+    "legendary": null,
+    "gog": null,
+    "nile": null,
+    "humble": null,
+    "steam": null
+  }
+}

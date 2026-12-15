@@ -9,13 +9,12 @@
  * goldens recorded.
  *
  * Slices (all under `gamelib-knownfix/tests/fixtures/golden/`):
- *   reader/          every `read` step that asks for `readKnownFixes` or `readKnownFixProfile` is run on the same
- *                    seeded layers
+ *   reader/          every `read` step that asks for `readKnownFixes` is run on the same seeded layers
+ *                    (`readKnownFixProfile` was deleted with its Steam bridge caller, 97.3-15)
  *   launch_overrides/ every `overrides` step runs `readKnownFixLaunchOverridesSync` on its seeded tree; every
  *                    `resolve` step runs through it too, as a tier-1 fix carrying that `exeOverride`
- *   overlay_install/ the pure env helpers (`formatKnownFixEnvLine`, `logKnownFixEnv`, `withKnownFixEnv`,
- *                    `lastEnvOption`)
- *   overlay_archive/ `buildOverlayTarGz` and `readOverlayTarGz` over every recorded step
+ *   overlay_install/ `withKnownFixEnv` (`formatKnownFixEnvLine`, `logKnownFixEnv` and `lastEnvOption` were deleted, 97.3-15)
+ *   overlay_archive/ moved to `meta/__tests__/steamBridgeArchives.test.ts` with its helpers (97.3-15)
  *
  * A twin that differs from a golden is a todo, never an edit to the twin or the golden (D-20). There are two
  * decided differences, both in `reader/deltas.json`, and the recorded reader goldens stay as the TS wrote them:
@@ -28,11 +27,9 @@
  * Isolation (D-12, D-13, D-22): every reader case runs on a fresh fake HOME with `withPinnedBaseEnv`; nothing
  * reads the real profile. The logger is spied on, with the real writer never reached.
  */
-import { createHash } from 'crypto'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join, resolve } from 'path'
-import { gunzipSync } from 'zlib'
 import { describeSkipOnWindows } from 'backend/__tests__/skip'
 import {
   expandPlaceholders,
@@ -49,27 +46,16 @@ import {
   withInjected
 } from 'backend/testUtils/launchOracle/probes'
 import * as logger from 'backend/logger'
-import { LogPrefix } from 'backend/logger'
 import type { GameSettings, Runner } from 'common/types'
 import { fix } from 'backend/__tests__/oracle/knownFixReader.cases'
 import type {
   ReaderCase,
   Step
 } from 'backend/__tests__/oracle/knownFixReader.cases'
-import type {
-  ArchiveCase,
-  FileSpec
-} from 'backend/__tests__/oracle/knownFixOverlay.cases'
 
 import {
-  buildOverlayTarGz,
-  formatKnownFixEnvLine,
-  lastEnvOption,
-  logKnownFixEnv,
   readKnownFixes,
   readKnownFixLaunchOverridesSync,
-  readKnownFixProfile,
-  readOverlayTarGz,
   withKnownFixEnv
 } from '../knownFixTwins'
 
@@ -140,6 +126,7 @@ function sideloadHasNoFixFile(
   }
 }
 
+/** The golden still records the tier-2 reader's answers (the Rust crate replays them); only the tier-1 twin is left here (97.3-15). */
 type ReaderCall = 'readKnownFixes' | 'readKnownFixProfile'
 
 const asks =
@@ -147,7 +134,6 @@ const asks =
   (step: Step): boolean =>
     step.op === 'read' && step.calls.includes(call)
 const asksForTier1 = asks('readKnownFixes')
-const asksForProfile = asks('readKnownFixProfile')
 
 /** True on a host where a backslash is an ordinary filename character. */
 const POSIX_HOST = process.platform !== 'win32'
@@ -209,10 +195,9 @@ const view = (c: ReaderCase, g: ReaderGolden, call: ReaderCall) => ({
  */
 async function runReaderCase(
   c: ReaderCase,
-  call: ReaderCall = 'readKnownFixes'
+  call: 'readKnownFixes' = 'readKnownFixes'
 ): Promise<{ answers: unknown[]; events: ReaderEvent[] }> {
-  const readTwin =
-    call === 'readKnownFixes' ? readKnownFixes : readKnownFixProfile
+  const readTwin = readKnownFixes
   return withEngineOracleProfile(async (profile) => {
     const deps = {
       paths: {
@@ -363,7 +348,6 @@ describe('the sideload delta (quick 261129-cn3), which reads only recorded JSON 
       put('remote', 'app1-undefined.json', tier1)
       const deps = { paths: dirs() }
       expect(readKnownFixes(deps, 'app1', 'sideload')).toBeNull()
-      expect(readKnownFixProfile(deps, 'app1', 'sideload')).toBeNull()
       expect(
         readKnownFixLaunchOverridesSync(deps, 'app1', 'sideload', undefined)
           .launchArgs
@@ -459,7 +443,6 @@ describe('the two-dot delta (quick 261204-5kv), which reads only recorded JSON a
       )
       const deps = { paths: dirs() }
       expect(readKnownFixes(deps, '..x', 'gog')).toEqual({ title: 'dots' })
-      expect(readKnownFixProfile(deps, '..x', 'gog')).not.toBeNull()
       expect(warn).not.toHaveBeenCalled()
     })
 
@@ -529,57 +512,6 @@ describeSkipOnWindows(
         expect(got.answers[0]).toEqual(planted)
         planted.title = `${planted.title} (planted)`
         expect(got.answers[0]).not.toEqual(planted)
-      })
-    })
-
-    describe('readKnownFixProfile against golden/reader (88-14)', () => {
-      const cases = loadCases<ReaderCase>(CRATE, 'reader')
-      const comparable = cases.filter((c) => c.steps.some(asksForProfile))
-
-      it('compares every recorded case that asks for the tier-2 reader', () => {
-        // anti-vacuity: the pairwise rows ask for it, so a comparison that skipped them would be hollow
-        expect(comparable.length).toBeGreaterThanOrEqual(100)
-      })
-
-      it.each(comparable)('$id', async (c) => {
-        const expected = wantReader(c)
-        const got = await runReaderCase(c, 'readKnownFixProfile')
-        c.steps.forEach((s, index) => {
-          if (!asksForProfile(s)) return
-          expect(got.answers[index]).toEqual(
-            expected.result.steps[index]?.answers?.readKnownFixProfile
-          )
-        })
-        expect(got.events).toEqual(
-          expected.events.filter((e) => e.call === 'readKnownFixProfile')
-        )
-      })
-
-      it('self-test: a planted mismatch (one expected profile altered in memory) fails the comparison', async () => {
-        const derived = (x: ReaderCase): ReaderGolden => wantReader(x)
-        const c = comparable.find((x) =>
-          x.steps.some(
-            (s, i) =>
-              asksForProfile(s) &&
-              derived(x).result.steps[i]?.answers?.readKnownFixProfile != null
-          )
-        )
-        if (!c) throw new Error('no golden/reader case answers a profile')
-        const expected = derived(c)
-        const index = c.steps.findIndex(
-          (s, i) =>
-            asksForProfile(s) &&
-            expected.result.steps[i]?.answers?.readKnownFixProfile != null
-        )
-        const got = await runReaderCase(c, 'readKnownFixProfile')
-        const planted = JSON.parse(
-          JSON.stringify(
-            expected.result.steps[index]?.answers?.readKnownFixProfile
-          )
-        ) as Record<string, unknown>
-        expect(got.answers[index]).toEqual(planted)
-        planted['plantedKey'] = true
-        expect(got.answers[index]).not.toEqual(planted)
       })
     })
 
@@ -758,281 +690,6 @@ describeSkipOnWindows(
       })
     })
 
-    describe('lastEnvOption against golden/overlay_install (88-14)', () => {
-      const ID = 'knownFixOverlays--env-helpers-lastenvoption-last-match-wins'
-      interface EnvStep {
-        op: string
-        options: Array<{ key: string; value: string }> | null
-        key: string
-        result: string | null
-      }
-      const steps = (): EnvStep[] =>
-        (
-          JSON.parse(
-            readFileSync(
-              join(
-                goldenDir(CRATE, 'overlay_install'),
-                'expected',
-                ID,
-                'result.json'
-              ),
-              'utf8'
-            )
-          ) as { steps: EnvStep[] }
-        ).steps
-
-      it('answers what the golden recorded, an absent options list included', () => {
-        const recorded = steps()
-        expect(recorded.length).toBeGreaterThanOrEqual(2)
-        for (const s of recorded) {
-          expect(s.op).toBe('lastEnvOption')
-          expect(lastEnvOption(s.options ?? undefined, s.key) ?? null).toEqual(
-            s.result
-          )
-        }
-      })
-
-      it('self-test: a planted mismatch (one expected value altered in memory) fails the comparison', () => {
-        const first = steps()[0]
-        if (!first) throw new Error('the golden has no first step')
-        const got = lastEnvOption(first.options ?? undefined, first.key)
-        expect(got).toEqual(first.result)
-        expect(got).not.toEqual(`${first.result}-planted`)
-      })
-    })
-
-    describe('buildOverlayTarGz and readOverlayTarGz against golden/overlay_archive (88-14)', () => {
-      const SLICE = 'overlay_archive'
-      const ARCHIVE_FLOOR = 25
-
-      const sha256 = (data: Buffer): string =>
-        createHash('sha256').update(data).digest('hex')
-      const dataOf = (f: FileSpec): Buffer =>
-        f.base64 !== undefined
-          ? Buffer.from(f.base64, 'base64')
-          : Buffer.from(f.text ?? '')
-      /** The text after "bytes (" in a gunzip failure is the zlib build's own; the golden holds a token. */
-      const normaliseMessage = (message: string): string =>
-        message.startsWith('overlay archive: gunzip failed or exceeded')
-          ? message.replace(/\([\s\S]*\)$/, '(<ZLIB-MESSAGE>)')
-          : message
-      const filesOf = (files: FileSpec[]) =>
-        files.map((f) => ({ path: f.path, data: dataOf(f) }))
-      const listOf = (map: Map<string, Buffer>) =>
-        [...map].map(([path, data]) => ({
-          path,
-          size: data.length,
-          sha256: sha256(data)
-        }))
-
-      async function runStep(
-        s: ArchiveCase['steps'][number]
-      ): Promise<Record<string, unknown>> {
-        switch (s.op) {
-          case 'build': {
-            try {
-              const out = buildOverlayTarGz(filesOf(s.files))
-              const tar = gunzipSync(out)
-              return {
-                op: s.op,
-                label: s.label ?? null,
-                error: null,
-                size: out.length,
-                sha256: sha256(out),
-                tarSize: tar.length,
-                tarSha256: sha256(tar),
-                base64: out.length < 64 * 1024 ? out.toString('base64') : null
-              }
-            } catch (error) {
-              return {
-                op: s.op,
-                label: s.label ?? null,
-                error: (error as Error).message
-              }
-            }
-          }
-          case 'buildPair': {
-            const one = buildOverlayTarGz(filesOf(s.files))
-            const two = buildOverlayTarGz([...filesOf(s.files)].reverse())
-            return {
-              op: s.op,
-              identical: one.equals(two),
-              size: one.length,
-              sha256: sha256(one)
-            }
-          }
-          case 'buildHeader': {
-            const arc = buildOverlayTarGz(filesOf(s.files))
-            const tar = gunzipSync(arc)
-            const h = tar.subarray(0, 512)
-            const cString = (start: number, len: number) => {
-              const slice = h.subarray(start, start + len)
-              const nul = slice.indexOf(0)
-              return slice
-                .subarray(0, nul === -1 ? len : nul)
-                .toString('latin1')
-            }
-            return {
-              op: s.op,
-              gzipMtime: arc.readUInt32LE(4),
-              gzipOsByte: arc[9],
-              tarLengthModulo10240: tar.length % 10240,
-              tarSize: tar.length,
-              tarSha256: sha256(tar),
-              firstEntry: {
-                name: cString(0, 100),
-                mode: cString(100, 8),
-                uid: cString(108, 8),
-                gid: cString(116, 8),
-                size: cString(124, 12),
-                mtime: cString(136, 12),
-                checksum: h.subarray(148, 156).toString('latin1'),
-                typeflag: h.subarray(156, 157).toString('latin1'),
-                linkname: cString(157, 100),
-                magic: h.subarray(257, 263).toString('latin1'),
-                version: h.subarray(263, 265).toString('latin1'),
-                unameAndGnameAreZero: h
-                  .subarray(265, 329)
-                  .every((b) => b === 0),
-                prefixIsZero: h.subarray(345, 500).every((b) => b === 0)
-              }
-            }
-          }
-          case 'roundTrip': {
-            const files = filesOf(s.files)
-            const out = await readOverlayTarGz(
-              buildOverlayTarGz(files),
-              new Map(Object.entries(s.expected)),
-              s.cap
-            )
-            return {
-              op: s.op,
-              files: listOf(out),
-              byteExact: files.every(
-                (f) => out.get(f.path)?.equals(f.data) === true
-              )
-            }
-          }
-          case 'read': {
-            try {
-              const out = await readOverlayTarGz(
-                Buffer.from(s.archiveBase64, 'base64'),
-                new Map(Object.entries(s.expected)),
-                s.cap
-              )
-              return { op: s.op, label: s.label, ok: true, files: listOf(out) }
-            } catch (error) {
-              return {
-                op: s.op,
-                label: s.label,
-                ok: false,
-                message: normaliseMessage((error as Error).message)
-              }
-            }
-          }
-        }
-      }
-
-      const runCase = async (
-        c: ArchiveCase
-      ): Promise<{ steps: Array<Record<string, unknown>> }> => {
-        const steps: Array<Record<string, unknown>> = []
-        for (const s of c.steps) steps.push(await runStep(s))
-        return { steps }
-      }
-      const golden = (id: string): { steps: Array<Record<string, unknown>> } =>
-        JSON.parse(
-          readFileSync(
-            join(goldenDir(CRATE, SLICE), 'expected', id, 'result.json'),
-            'utf8'
-          )
-        )
-
-      const cases = loadCases<ArchiveCase>(CRATE, SLICE)
-
-      /**
-       * The goldens hold the gzip bytes the recorded Node's zlib produced. Another zlib build deflates the same tar
-       * to other bytes (Node on the Linux CI runner gave 134 bytes where the macOS recording has 127), which is the
-       * zlib build and not the twin. Rust's replay compares the gzip bytes only for the cases whose bytes match the golden (and requires at least one to). So the compressed-only
-       * fields (size, sha256, base64 of the gzip) are compared only where this Node's zlib reproduces the recorded
-       * archive of a reference case; elsewhere they are dropped from both sides, and everything that is not
-       * compression (the tar bytes and their digest, the header fields, the gzip header, round trips, errors) is
-       * still compared.
-       */
-      const exactGzip = ((): boolean => {
-        const ref = cases.find(
-          (x) => x.id === 'build-three-files-sorted-by-bytes'
-        )
-        // A renamed or removed reference case must fail loudly: returning false here would drop the gzip
-        // fields from the comparison on every OS, macOS included, and nothing would notice (WR-09).
-        if (!ref) {
-          throw new Error(
-            'reference case build-three-files-sorted-by-bytes missing from golden/overlay_archive'
-          )
-        }
-        const step = ref.steps[0]
-        const want = golden(ref.id).steps[0]
-        if (step?.op !== 'build' || !want) return false
-        return (
-          buildOverlayTarGz(filesOf(step.files)).toString('base64') ===
-          want['base64']
-        )
-      })()
-      const comparable = (result: {
-        steps: Array<Record<string, unknown>>
-      }) => {
-        if (exactGzip) return result
-        return {
-          steps: result.steps.map((st) => {
-            const { size, sha256: gz, base64, ...rest } = st
-            void size
-            void gz
-            void base64
-            return st['op'] === 'build' || st['op'] === 'buildPair' ? rest : st
-          })
-        }
-      }
-
-      it('reports whether the gzip bytes were compared on this leg', () => {
-        // Surfaced so a degraded leg (another zlib build) is visible in the log and not silent.
-        console.info(
-          exactGzip
-            ? 'overlay archive twin: gzip bytes compared against the golden'
-            : 'overlay archive twin: gzip bytes NOT compared on this leg (zlib build differs); Rust compares them'
-        )
-        expect(typeof exactGzip).toBe('boolean')
-      })
-
-      it('visits every recorded case, and every step kind is among them', () => {
-        expect(cases.length).toBeGreaterThanOrEqual(ARCHIVE_FLOOR)
-        const ops = new Set(cases.flatMap((c) => c.steps.map((s) => s.op)))
-        expect([...ops].sort()).toEqual([
-          'build',
-          'buildHeader',
-          'buildPair',
-          'read',
-          'roundTrip'
-        ])
-      })
-
-      it.each(cases)('$id', async (c) => {
-        expect(comparable(await runCase(c))).toEqual(comparable(golden(c.id)))
-      })
-
-      it('self-test: a planted mismatch (one expected digest altered in memory) fails the comparison', async () => {
-        const id = 'build-three-files-sorted-by-bytes'
-        const c = cases.find((x) => x.id === id)
-        if (!c) throw new Error(`${id} is missing from golden/overlay_archive`)
-        const want = golden(id)
-        expect(comparable(await runCase(c))).toEqual(comparable(want))
-        const planted = JSON.parse(JSON.stringify(want)) as typeof want
-        const first = planted.steps[0]
-        if (!first) throw new Error('the golden has no first step')
-        first['tarSha256'] = `${String(first['tarSha256'])}-planted`
-        expect(comparable(await runCase(c))).not.toEqual(comparable(planted))
-      })
-    })
-
     describe('the pure env helpers against golden/overlay_install', () => {
       const OVERLAY_FORMAT =
         'knownFixOverlays--env-helpers-formatknownfixenvline-logknownfixenv'
@@ -1071,50 +728,6 @@ describeSkipOnWindows(
         const ids = loadCases(CRATE, 'overlay_install').map((c) => c.id)
         expect(ids).toContain(OVERLAY_FORMAT)
         expect(ids).toContain(OVERLAY_WITH_ENV)
-      })
-
-      it('formatKnownFixEnvLine and logKnownFixEnv answer and log what the golden recorded', () => {
-        const expected = golden(OVERLAY_FORMAT)
-        const info = jest.spyOn(logger, 'logInfo').mockImplementation(() => {
-          return undefined
-        })
-        try {
-          const logged: Array<{ step: number; text: string; prefix: string }> =
-            []
-          let index = 0
-          info.mockImplementation((message: unknown, prefix?: unknown) => {
-            logged.push({
-              step: index,
-              text: String(message),
-              prefix: String(prefix)
-            })
-          })
-          expected.result.steps.forEach((s, i) => {
-            index = i
-            const entries = s.entries ?? []
-            if (s.op === 'formatLine') {
-              expect(formatKnownFixEnvLine(entries)).toEqual(s.result)
-            } else if (s.op === 'logLine') {
-              expect(
-                logKnownFixEnv(s.label ?? '', entries, LogPrefix.Backend)
-              ).toEqual(s.result)
-            } else {
-              throw new Error(`unexpected op ${s.op} in ${OVERLAY_FORMAT}`)
-            }
-          })
-          expect(logged).toEqual(
-            expected.events.map((e) => ({
-              step: e.step,
-              text: e.text,
-              prefix: e.prefix
-            }))
-          )
-          // anti-vacuity: the golden holds a truncated value and a logged line
-          expect(String(expected.result.steps[1]?.result)).toContain('... (')
-          expect(logged.length).toBeGreaterThanOrEqual(1)
-        } finally {
-          info.mockRestore()
-        }
       })
 
       it('withKnownFixEnv answers what the golden recorded and never mutates its input', () => {

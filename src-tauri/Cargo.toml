@@ -40,6 +40,9 @@ gamelib-legendary = { path = "crates/gamelib-legendary" }
 # `gamelib-launch`; never the reverse. The `testing` and `harness` features are the crate's own dev-dependencies, so no
 # shipped build has them.
 gamelib-gog = { path = "crates/gamelib-gog" }
+# Phase 92.2 (STO-03): Tauri-free Amazon services over nile (`gamelib-nile`, with a `gamelib-nile-cli`). CLI-only until
+# 92.3 adds the `nile_*` shell arms, so the shell does not depend on it yet: the dependency line goes here with those arms.
+# `gamelib-nile` may depend on the same in-repo crates `gamelib-gog` does; none of them ever depends on it.
 # Phase 94 (SVC-04, SVC-05): Tauri-free Humble Bundle and shortcut services, behind the humble_* and
 # shortcuts_* arms from the plans that follow. Neither depends on the other, on `tauri` or on `keyring`.
 # `gamelib-shortcuts` has its own `rust-version` (1.87, for `icns`), like `gamelib-depot`.
@@ -506,6 +509,8 @@ windows = "0.61"
 
 # Phase 82 (D-07): the shell round-trip test for the safety arm builds its tree in a FakeHome.
 [dev-dependencies]
+# 97.3-05: the head ack timer's tests run on a paused clock. Features of the tokio already in the tree, no new package.
+tokio = { version = "1", features = ["rt", "test-util"] }
 gamelib-testutil = { path = "crates/gamelib-testutil" }
 # Phase 91 (91-19): the legendary shell tests drive the scripted runner and the committed golden seeds.
 gamelib-legendary = { path = "crates/gamelib-legendary", features = ["testing"] }
@@ -569,5 +574,9 @@ members = [
   "crates/gamelib-legendary-cli",
   "crates/gamelib-gog",
   "crates/gamelib-gog-cli",
+  "crates/gamelib-nile",
+  "crates/gamelib-nile-cli",
+  "crates/gamelib-signin",
+  "crates/gamelib-sideload",
 ]
 resolver = "2"

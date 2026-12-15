@@ -13,6 +13,7 @@
 //!   session runs for it.
 //! - **The DRM relog** happens once, at the stop with a monitor and at the settle with none.
 //! - **The attach watch** starts once, at the first match with a monitor and at the spawn with none; a DRM clone waits longer.
+//! - **The table is bounded (97.2 WR-01).** A Stop and the launch deadline each leave no entry behind.
 //! - **Pitfall 3, the wire.** A launch with no plan keeps sending the `steamBridgeSessionEvent` frames and runs no reaction;
 //!   one with a plan sends no frame.
 #![cfg(unix)]
@@ -29,6 +30,7 @@ use gamelib_steambridge::session::launch::{launch, LaunchAnswer, LaunchInput};
 use gamelib_steambridge::session::monitor::{stop_all_monitors, MonitorEvents, StopReason};
 use gamelib_steambridge::session::reactions::ReactionPlan;
 use gamelib_steambridge::session::registry::Generation;
+use gamelib_steambridge::session::stop::stop_session;
 use gamelib_steambridge::session::SessionCtx;
 use session_rig::{launch_input_with, make_game, Launcher, RecordingEffects, Rig};
 
@@ -372,7 +374,7 @@ async fn a_drm_launch_with_the_overlay_waits_longer_for_the_attach() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_launch_with_no_plan_keeps_sending_the_frames_and_runs_no_reaction() {
+async fn a_launch_with_no_plan_runs_the_default_plan_which_reacts_to_nothing() {
     let w = world();
     let generation = w.started(w.input((false, false, true), true, None)).await;
     let events = w.events(generation);
@@ -381,12 +383,9 @@ async fn a_launch_with_no_plan_keeps_sending_the_frames_and_runs_no_reaction() {
     events.on_stopped(StopReason::GameGone);
     settle().await;
 
-    assert_eq!(
-        w.rig
-            .calls_starting("sidecar steamBridgeSessionEvent")
-            .len(),
-        3,
-        "spawned, first-match and stopped: {:?}",
+    assert!(
+        w.rig.calls_starting("sidecar").is_empty(),
+        "no frame: {:?}",
         w.rig.calls_starting("sidecar")
     );
     assert!(w.effects.lines().is_empty(), "no reaction ran");
@@ -409,6 +408,35 @@ async fn a_launch_with_a_plan_sends_no_frame() {
         w.rig.calls_starting("sidecar").is_empty(),
         "an in-process session told the sidecar something: {:?}",
         w.rig.calls_starting("sidecar")
+    );
+    stop_all_monitors(&w.ctx);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stopped_session_leaves_no_reactions_entry() {
+    let w = world();
+    w.started(w.input((false, false, true), true, Some(overlay_plan())))
+        .await;
+    assert_eq!(w.ctx.reactions.len(), 1, "the launch holds its reactions");
+    assert!(stop_session(&w.ctx, APP).await.stopped);
+    settle().await;
+    assert_eq!(w.ctx.reactions.len(), 0, "a Stop left its entry behind");
+    stop_all_monitors(&w.ctx);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_deadline_session_leaves_no_reactions_entry() {
+    let w = world();
+    w.started(w.input((false, false, true), true, Some(overlay_plan())))
+        .await;
+    assert_eq!(w.ctx.reactions.len(), 1, "the launch holds its reactions");
+    assert!(w.rig.fire_deadline(APP), "the launch armed a deadline");
+    settle().await;
+    tick(1000).await;
+    assert_eq!(
+        w.ctx.reactions.len(),
+        0,
+        "the deadline left its entry behind"
     );
     stop_all_monitors(&w.ctx);
 }

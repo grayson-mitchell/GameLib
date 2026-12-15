@@ -1,0 +1,26 @@
+{
+  "family": "outcomes",
+  "steps": [
+    {
+      "op": "record",
+      "store": "gog",
+      "outcome": "expired",
+      "answer": null
+    },
+    {
+      "op": "get",
+      "mutateResult": true,
+      "answer": {
+        "gog": "expired"
+      },
+      "mapAfter": {
+        "gog": "expired"
+      }
+    }
+  ],
+  "frames": [],
+  "handlerRegistrations": [],
+  "finalMap": {
+    "gog": "expired"
+  }
+}

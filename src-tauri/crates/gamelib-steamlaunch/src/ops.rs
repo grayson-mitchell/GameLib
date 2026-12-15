@@ -14,8 +14,8 @@
 //! the next sidecar; [`OpRegistry::exit_drain`] (exit) closes the registry, cancels the session and joins
 //! what is left within the bound it is handed. Nothing here starts a thread or waits at load.
 //!
-//! The adopted flights the TS bridge arm holds are not this registry's: the shell's sidecar-EOF hook
-//! releases them (`release_owned_by_sidecar`), and it empties the owner's `bridge_running` set (90.2-07).
+//! The shell's sidecar-EOF hook empties the owner's `bridge_running` set (90.2-07). No flight is handed to
+//! the sidecar since 97.3-10: every Play's flight is Rust's own.
 //!
 //! Secret hygiene (T-28-04): nothing here logs an argument; errors are fixed codes.
 
@@ -235,19 +235,6 @@ pub fn valid_app_id(app_id: &str) -> bool {
     route::u32_app_id(app_id)
 }
 
-/// A launch flight id as the funnel mints it: 32 lowercase hex digits.
-fn valid_flight_id(id: &str) -> bool {
-    id.len() == 32 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct PlayArgs {
-    app_id: String,
-    #[serde(default)]
-    flight_id: Option<String>,
-}
-
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct AppArgs {
@@ -311,39 +298,15 @@ pub enum RouteOp {
 /// One decoded request.
 #[derive(Debug, PartialEq)]
 pub enum Request {
-    Play {
-        app_id: String,
-        flight_id: Option<String>,
-    },
-    LaunchWithoutSteamOnce {
-        app_id: String,
-    },
-    Stop {
-        app_id: String,
-        phase: StopPhase,
-    },
-    Install {
-        app_id: String,
-        args: Value,
-    },
-    Uninstall {
-        app_id: String,
-        facts: RemovalFacts,
-    },
-    Update {
-        app_id: String,
-        args: Value,
-    },
-    Route {
-        app_id: String,
-        op: RouteOp,
-    },
-    DirectLaunchVerdict {
-        app_id: String,
-    },
-    Enrich {
-        app_id: String,
-    },
+    Play { app_id: String },
+    LaunchWithoutSteamOnce { app_id: String },
+    Stop { app_id: String, phase: StopPhase },
+    Install { app_id: String, args: Value },
+    Uninstall { app_id: String, facts: RemovalFacts },
+    Update { app_id: String, args: Value },
+    Route { app_id: String, op: RouteOp },
+    DirectLaunchVerdict { app_id: String },
+    Enrich { app_id: String },
 }
 
 /// The one argument object of `args`, decoded as `T`; anything else is `<op>:bad-args`.
@@ -388,16 +351,9 @@ fn route_op(op: &str, word: &str, windows_build_chosen: Option<bool>) -> Result<
 pub fn decode(op: &str, args: &[Value]) -> Result<Request, String> {
     Ok(match op {
         "steamlaunch_play" => {
-            let a: PlayArgs = one(op, args)?;
-            if a.flight_id
-                .as_deref()
-                .is_some_and(|id| !valid_flight_id(id))
-            {
-                return Err(bad_args(op));
-            }
+            let a: AppArgs = one(op, args)?;
             Request::Play {
                 app_id: app_id(op, a.app_id)?,
-                flight_id: a.flight_id,
             }
         }
         "steamlaunch_launch_without_steam_once" => {
@@ -511,13 +467,12 @@ pub fn uninstall_route_json(route: &UninstallRoute) -> Value {
     }
 }
 
-/// `direct_launch_verdict`'s answer: `{ kind: 'answered', verdict }` or `{ kind: 'bridge', input }`.
+/// `direct_launch_verdict`'s answer: `{ kind: 'answered', verdict }`.
 pub fn direct_verdict_json(verdict: &DirectLaunchVerdict) -> Value {
     match verdict {
         DirectLaunchVerdict::Answered(verdict) => {
             json!({ "kind": "answered", "verdict": verdict.to_json() })
         }
-        DirectLaunchVerdict::Bridge(input) => json!({ "kind": "bridge", "input": input.to_json() }),
     }
 }
 
@@ -565,11 +520,12 @@ pub fn dispatch(
 fn run(ctx: &LaunchCtx, installed: &Installed, request: Request) -> Result<Value, String> {
     let hosts = &installed.hosts;
     match request {
-        Request::Play { app_id, flight_id } => {
-            play::play(ctx, &hosts.play, &app_id, flight_id.as_deref()).map(|a| a.to_json())
+        Request::Play { app_id } => {
+            play::play(ctx, &hosts.play, &app_id).map(|launched| json!(launched))
         }
         Request::LaunchWithoutSteamOnce { app_id } => {
-            play::launch_without_steam_once(ctx, &hosts.play, &app_id).map(|a| a.to_json())
+            play::launch_without_steam_once(ctx, &hosts.play, &app_id)
+                .map(|launched| json!(launched))
         }
         Request::Stop { app_id, phase } => {
             Ok(stop::stop_native(ctx, &hosts.stop, &app_id, phase).to_json())
@@ -723,24 +679,11 @@ mod tests {
     }
 
     #[test]
-    fn play_takes_an_app_and_an_optional_minted_flight_id() {
-        let id = "0123456789abcdef0123456789abcdef";
+    fn play_takes_an_app_and_nothing_else() {
         assert_eq!(
             decode("steamlaunch_play", &[json!({"appId": "70"})]).unwrap(),
             Request::Play {
-                app_id: "70".into(),
-                flight_id: None
-            }
-        );
-        assert_eq!(
-            decode(
-                "steamlaunch_play",
-                &[json!({"appId": "70", "flightId": id})]
-            )
-            .unwrap(),
-            Request::Play {
-                app_id: "70".into(),
-                flight_id: Some(id.into())
+                app_id: "70".into()
             }
         );
         for bad in [
@@ -749,7 +692,7 @@ mod tests {
             vec![json!({"appId": 70})],
             vec![json!({"appId": "7x"})],
             vec![json!({"appId": "70", "x": 1})],
-            vec![json!({"appId": "70", "flightId": "ABC"})],
+            vec![json!({"appId": "70", "flightId": "0123456789abcdef0123456789abcdef"})],
             vec![json!({"appId": "70", "flightId": 7})],
             vec![json!({"appId": "70"}), json!({})],
         ] {

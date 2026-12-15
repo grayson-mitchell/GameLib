@@ -279,6 +279,8 @@ pub async fn run(ctx: &Arc<HeadCtx>, app_id: &str, opts: HeadOptions) -> HeadOut
             .info("SteamGame: a bridge launch was not started: GameLib is quitting");
         return HeadOutcome::NotStarted;
     }
+    // The one fixed start line the live gate greps for: the app id and no path (T-28-04).
+    ctx.notices.info(&format!("bridge head [{app_id}]: start"));
     let slot = match ctx.in_flight.enter(app_id) {
         Entered::Joined(rx) => {
             ctx.notices.info(&format!(
@@ -307,6 +309,40 @@ pub async fn run(ctx: &Arc<HeadCtx>, app_id: &str, opts: HeadOptions) -> HeadOut
     // `syncBridgeRunning` after the run: the flag follows the live session, which a started launch has.
     ctx.ops.set_running(app_id, ctx.ops.session_live(app_id));
     outcome
+}
+
+/// One bridged Play from a plain thread over the installed head context: `Err(steambridge:not-ready)` before the shell
+/// installed it, otherwise [`bridge_play_with`].
+pub fn bridge_play(app_id: &str, opts: HeadOptions) -> Result<HeadOutcome, String> {
+    let ctx = super::current().ok_or_else(|| super::NOT_READY.to_string())?;
+    bridge_play_with(&ctx, app_id, opts)
+}
+
+/// One bridged Play from a plain thread over `ctx`: the head runs on the session runtime and the caller waits on a std
+/// channel, never `block_on` inside a tokio context (97.3 RESEARCH Pitfall 4).
+///
+/// `Err(steambridge:wrong-thread)` when the caller is inside a tokio runtime (nothing is spawned),
+/// `Err(steambridge:shutting-down)` once the quit began, `Err(steambridge:head-dropped)` when the run's task ended without
+/// an answer. The head ends itself on the quit (its registrant and token), so the wait is bounded by the token.
+pub fn bridge_play_with(
+    ctx: &Arc<HeadCtx>,
+    app_id: &str,
+    opts: HeadOptions,
+) -> Result<HeadOutcome, String> {
+    if tokio::runtime::Handle::try_current().is_ok() {
+        return Err(super::WRONG_THREAD.to_string());
+    }
+    if ctx.bridge.shutdown.token().is_cancelled() {
+        return Err(super::SHUTTING_DOWN.to_string());
+    }
+    let runtime = crate::session::runtime::runtime()?;
+    let (tx, rx) = std::sync::mpsc::channel();
+    let (ctx, app_id) = (Arc::clone(ctx), app_id.to_string());
+    runtime.spawn(async move {
+        let outcome = run(&ctx, &app_id, opts).await;
+        let _ = tx.send(outcome);
+    });
+    rx.recv().map_err(|_| super::HEAD_DROPPED.to_string())
 }
 
 /// `runBridgeLaunch`: the settle's cancel, the running flag, the body, and the engine selection dropped for a launch that did

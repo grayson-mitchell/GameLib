@@ -156,6 +156,184 @@ const DELETED: readonly Deleted[] = [
   {
     source: `${STEAM}/playHere.ts`,
     tests: [`${STEAM_TESTS}/playHere.test.ts`]
+  },
+  // 97.3-09: the TypeScript bridge launch head and its direct-launch arm, with the closure only they imported (Play and
+  // Launch without Steam run in Rust since 97.3-08). The behaviour is `gamelib-steambridge`'s `launch`, `drm` and `overlay` modules;
+  // the replay of each recorder below is its crate's golden test.
+  {
+    source: 'src/backend/enginewine/tools.ts',
+    tests: ['src/backend/enginewine/__tests__/winetricksShim.test.ts']
+  },
+  {
+    source: 'src/backend/launchrust/flights.ts',
+    tests: ['src/backend/launchrust/__tests__/flights.shims.test.ts']
+  },
+  {
+    source: 'src/backend/scanners/rustScan.ts',
+    tests: ['src/backend/scanners/__tests__/rustScan.test.ts']
+  },
+  {
+    source: 'src/backend/storeManagers/steam/bridge/bottleDllOverrides.ts',
+    tests: [
+      'src/backend/storeManagers/steam/bridge/__tests__/bottleDllOverrides.test.ts'
+    ]
+  },
+  {
+    source: 'src/backend/storeManagers/steam/bridge/bridgeLaunchOp.ts',
+    tests: [
+      'src/backend/storeManagers/steam/bridge/__tests__/bridgeLaunchOp.test.ts'
+    ]
+  },
+  {
+    source: 'src/backend/storeManagers/steam/bridge/bridgeLaunchRoute.ts',
+    tests: [
+      'src/backend/storeManagers/steam/bridge/__tests__/bridgeLaunchRoute.test.ts'
+    ]
+  },
+  {
+    source: 'src/backend/storeManagers/steam/bridge/directLaunchBridge.ts',
+    tests: []
+  },
+  {
+    source: 'src/backend/storeManagers/steam/bridge/drm/drmModeLaunch.ts',
+    tests: []
+  },
+  {
+    source: 'src/backend/storeManagers/steam/bridge/drm/drmScanExe.ts',
+    tests: [
+      'src/backend/storeManagers/steam/bridge/drm/__tests__/drmScanExe.test.ts'
+    ]
+  },
+  {
+    source: 'src/backend/storeManagers/steam/bridge/gameMakerRunner.ts',
+    tests: [
+      'src/backend/storeManagers/steam/bridge/__tests__/gameMakerRunner.test.ts'
+    ]
+  },
+  {
+    source: 'src/backend/storeManagers/steam/bridge/importScan.ts',
+    tests: [
+      'src/backend/storeManagers/steam/bridge/__tests__/importScan.test.ts'
+    ]
+  },
+  {
+    source: 'src/backend/storeManagers/steam/bridge/launchTarget.ts',
+    tests: [
+      'src/backend/storeManagers/steam/bridge/__tests__/launchTarget.test.ts'
+    ]
+  },
+  {
+    source: 'src/backend/storeManagers/steam/bridge/livePhase.ts',
+    tests: [
+      'src/backend/storeManagers/steam/bridge/__tests__/livePhase.test.ts'
+    ]
+  },
+  {
+    source: 'src/backend/storeManagers/steam/bridge/overlay/launchOverlay.ts',
+    tests: [
+      'src/backend/storeManagers/steam/bridge/overlay/__tests__/launchOverlay.stockStop.test.ts'
+    ]
+  },
+  {
+    source: 'src/backend/storeManagers/steam/bridge/overlay/overlayWineLog.ts',
+    tests: [
+      'src/backend/storeManagers/steam/bridge/overlay/__tests__/overlayWineLog.test.ts'
+    ]
+  },
+  {
+    source: 'src/backend/storeManagers/steam/bridge/peScan.ts',
+    tests: ['src/backend/storeManagers/steam/bridge/__tests__/peScan.test.ts']
+  },
+  {
+    source: 'src/backend/storeManagers/steam/bridge/shimDrmWrapper.ts',
+    tests: []
+  },
+  {
+    source: 'src/backend/storeManagers/steam/bridgeInstallState.ts',
+    tests: []
+  },
+  {
+    source: 'src/backend/storeManagers/steam/bridgeKnownFixes.ts',
+    tests: ['src/backend/__tests__/steamBridgeKnownFixes.test.ts']
+  },
+  {
+    source: 'src/backend/storeManagers/steam/drmKnownFix.ts',
+    tests: ['src/backend/storeManagers/steam/__tests__/drmKnownFix.test.ts']
+  },
+  {
+    source: 'src/backend/storeManagers/steam/engine/rustRunTool.ts',
+    tests: ['src/backend/storeManagers/steam/__tests__/rustRunTool.test.ts']
+  },
+  {
+    source: 'src/backend/storeManagers/steam/gameBridgeLaunch.ts',
+    tests: [
+      'src/backend/storeManagers/steam/__tests__/bridgeHelperStops.test.ts'
+    ]
+  },
+  {
+    source: 'src/backend/storeManagers/steam/gameBridgeLaunchGate.ts',
+    tests: [
+      'src/backend/storeManagers/steam/__tests__/gameBridgeLaunchGate.running.test.ts',
+      'src/backend/storeManagers/steam/__tests__/gameBridgeLaunchGate.settle.test.ts'
+    ]
+  },
+  {
+    source: 'src/backend/storeManagers/steam/gameBridgeWineLaunch.ts',
+    tests: [
+      'src/backend/storeManagers/steam/__tests__/bridgeUserGameEnv.test.ts',
+      'src/backend/storeManagers/steam/__tests__/fireBridgeWineLaunch.test.ts'
+    ]
+  },
+  {
+    source: 'src/backend/storeManagers/steam/session/anonPics.ts',
+    tests: [
+      'src/backend/storeManagers/steam/session/__tests__/anonPics.test.ts'
+    ]
+  },
+  {
+    source: 'src/backend/testUtils/steamBridgeOracle/overlayRig.ts',
+    tests: []
+  },
+  { source: 'src/backend/testUtils/testAnonymousClient.ts', tests: [] },
+  // 97.3-13: the session reactions (carry-forward (b)) and the closure only they imported. Rust runs the reactions in process, so
+  // the `steamBridgeSessionEvent` frame, its registration and the gameSessionState table are gone with them.
+  {
+    source: 'src/backend/storeManagers/steam/bridge/bridgeSessionReactions.ts',
+    tests: [
+      'src/backend/storeManagers/steam/bridge/__tests__/bridgeSessionReactions.test.ts'
+    ]
+  },
+  {
+    source:
+      'src/backend/storeManagers/steam/bridge/bridgeDirectLaunchOutcome.ts',
+    tests: []
+  },
+  {
+    source: 'src/backend/storeManagers/steam/bridge/bridgeLaunchNotices.ts',
+    tests: []
+  },
+  {
+    source:
+      'src/backend/storeManagers/steam/bridge/overlay/overlayAttachWatch.ts',
+    tests: [
+      'src/backend/storeManagers/steam/bridge/overlay/__tests__/overlayAttachWatch.test.ts'
+    ]
+  },
+  {
+    source: 'src/backend/storeManagers/steam/bottleLaunchSignals.ts',
+    tests: [
+      'src/backend/storeManagers/steam/__tests__/bottleLaunchSignals.test.ts'
+    ]
+  },
+  {
+    source: 'src/backend/enginewine/state.ts',
+    tests: ['src/backend/enginewine/__tests__/stateShim.test.ts']
+  },
+  {
+    source: 'src/backend/storeManagers/steam/bridgeBottleSettle.ts',
+    tests: [
+      'src/backend/storeManagers/steam/__tests__/bridgeBottleSettle.test.ts'
+    ]
   }
 ]
 
@@ -171,7 +349,21 @@ const DELETED_RECORDERS: readonly string[] = [
   `${ORACLE}/steamLaunchDirect.oracle.test.ts`,
   `${ORACLE}/steamLaunchEnrich.oracle.test.ts`,
   `${ORACLE}/steamLaunchRoute.oracle.test.ts`,
-  `${ORACLE}/steamLaunchUpdateRoute.oracle.test.ts`
+  `${ORACLE}/steamLaunchUpdateRoute.oracle.test.ts`,
+  // 97.3-09: the recorders of the TS bridge launch head, direct-launch verdict, known fixes and overlay files (their
+  // goldens stay under `gamelib-steambridge/tests/fixtures/golden/`, replayed by the crate).
+  'src/backend/__tests__/oracle/steamBridgeDirectVerdict.oracle.test.ts',
+  'src/backend/__tests__/oracle/steamBridgeDrmLaunch.oracle.test.ts',
+  'src/backend/__tests__/oracle/steamBridgeInstallRoot.oracle.test.ts',
+  'src/backend/__tests__/oracle/steamBridgeKnownFixes.oracle.test.ts',
+  'src/backend/__tests__/oracle/steamBridgeLaunchHead.oracle.test.ts',
+  'src/backend/__tests__/oracle/steamBridgeOverlayFiles.oracle.test.ts',
+  'src/backend/__tests__/oracle/steamBridgeOverlayPrepare.oracle.test.ts',
+  'src/backend/__tests__/oracle/steamBridgeNotices.oracle.test.ts',
+  // 97.3-13: the recorders of the session reactions and the overlay attach watch (their goldens stay under
+  // `gamelib-steambridge/tests/fixtures/golden/`, replayed by the crate).
+  'src/backend/__tests__/oracle/steamBridgeSessionReactions.oracle.test.ts',
+  'src/backend/__tests__/oracle/steamBridgeOverlayWatch.oracle.test.ts'
 ]
 
 /** The goldens the deleted recorders wrote: kept, so the Rust replays have their fixtures. */
@@ -511,7 +703,11 @@ describe('steam launch port complete: the 90.2 row census (90.2-25, SC4, D-07)',
     assertAtOrAboveFloor('launch shim rows', rows.shims, 2)
     // 95.3-17 (2026-12-10): 20 -> 19. The update's two rows (bridgeUpdateRoute.ts, in the schedule and in ROUTER_BRANCHES) left
     // with the deleted route; driveBridgeUpdate's rows name bridgeMaintenanceDriver.ts (STEAM_DIR), as the uninstall's do.
-    assertAtOrAboveFloor('bridge rows', rows.bridge, 19)
+    // 97.3-09: 19 -> 9. The TS bridge head's schedule rows (23 before, 13 after, 4 over the floor each time) are deleted with the
+    // head; the floor follows by exactly the 10 rows deleted, not to turn a run green.
+    // 97.3-13 (2026-12-15): 9 -> 8. The session-reactions rows (the notice, the direct-launch outcome pair and the residue rows) are
+    // deleted with bridgeSessionReactions.ts; the census reads 8 after, and the floor follows the measured count.
+    assertAtOrAboveFloor('bridge rows', rows.bridge, 8)
   })
 
   it('self-test: a planted 90.2 row literal is found, an inline self-test row is not, and an empty census is refused', () => {
@@ -859,5 +1055,137 @@ describe('steam launch port complete: the 96.4 row census (96.4-07, D-964-02)', 
     expect(phase964Rows(ownLine)).toBe(phase964Rows(real) + 1)
     expect(phase964Rows(inline)).toBe(phase964Rows(real) + 1)
     expect(phase964Rows(ownLine)).not.toBe(0)
+  })
+})
+
+/**
+ * 97.3-10 (SC4): the hand-off wire, the flight id and `launch_flight_end` are retired end to end. No non-test `src` file
+ * may name one of these again; comment lines are skipped (a comment may say what was removed). Rust's twin is
+ * `gamelib-steamlaunch/tests/retired_names.rs`. 97.3-12 added the live-runner boolean and the engine-view arm. 97.3-16 added the dead exports and the engine selection view. 97.3-17 added the retired rustInvoke channels.
+ */
+const RETIRED_TS_NAMES: readonly string[] = [
+  'launchBridgeRouteInFlight',
+  'bridgeDirectLaunchVerdict',
+  'launchFlightEnd',
+  'RUST_LAUNCH_FLIGHT_END',
+  // 97.3-12: the live-runner boolean of the wine tools and the engine-view arm of the bridge bottle settings; Rust answers both.
+  'hasLiveRunner',
+  'fallbackBridgeBottleSettings',
+  // 97.3-13: the session-reactions wire (the frame, its registration, the table) and the exit-settle's early cancel; Rust runs
+  // the reactions in process.
+  'steamBridgeSessionEvent',
+  'SteamBridgeSessionEvent',
+  'registerBridgeSessionEvents',
+  'expectBridgeSessionReactions',
+  'bindBridgeSessionGeneration',
+  'maybeNotifyDrmModeFailed',
+  'createBottleSettles',
+  'steambridgeBottleSettle',
+  'parseBottleSettleReply',
+  // 97.3-16: the dead exports and the engine selection view deleted with their last callers (the TS DRM stage, the verdict-store writers,
+  // the anonymous PICS client, the session shim's lease table reads and the engine write-through mirror).
+  'writeBridgeScanVerdict',
+  'writeBridgeModeVerdict',
+  'writeBridgeDrmVerdict',
+  'findRuntimeLoadedSteamApiDlls',
+  'findUnrealLayout',
+  'resolveWalkRoot',
+  'createRustAnonClient',
+  'createLiveLeaseClient',
+  'acquireOpenAuthenticated',
+  'syncBridgeRunning',
+  'engineSelectionView',
+  'registerEngineSelectionView',
+  'dropEngineSelection',
+  'setSteamEngineSelection',
+  'reconcileBottleEngineMarker',
+  'clearEngineSelection',
+  'preflightCrossover',
+  'isCrossoverMissing',
+  'restoreNeedsAbsentPin',
+  'engineLogLabel',
+  'offlineLaunchCertainlyBlocked',
+  // 97.3-17: the rustInvoke channels the deletions orphaned, and the shims that were their last senders. Each is retired end to end
+  // (constant, zod, shell rpc route and arm); the crate ops stay for Rust's in-process callers.
+  'RUST_STEAMBRIDGE_LAUNCH',
+  'RUST_STEAMBRIDGE_PLACE_SHIM',
+  'RUST_STEAMBRIDGE_OTHER_SESSION',
+  'RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE',
+  'RUST_STEAMBRIDGE_BOTTLE_SETTLE',
+  'RUST_ENGINE_RUN_TOOL',
+  'RUST_WINE_WINETRICKS_INSTALL',
+  'RUST_ENGINE_STATE_RECORD_DECISION',
+  'RUST_ENGINE_STATE_PUBLISH_OVERLAY_NOTICE',
+  'RUST_ENGINE_STATE_PUBLISH_OVERLAY_EXIT_NOTICE',
+  'RUST_STEAMSVC_SESSION_ACQUIRE_OPEN',
+  'RUST_STEAMLIB_BRIDGE_RUNNING',
+  'RUST_ENGINE_BOTTLE_RECONCILE_MARKER',
+  'RUST_ENGINE_SELECTION_CLEAR',
+  'RUST_ENGINE_PREFLIGHT_CROSSOVER',
+  'RUST_ENGINE_IS_CROSSOVER_MISSING',
+  'RUST_STEAMCM_ANON_PRODUCT_INFO',
+  'RUST_STEAMINSTALL_SELECT_FILES',
+  'steamsvcSessionAcquireOpen',
+  'steamlibBridgeRunningSet',
+  'steamlibBridgeRunningClear',
+  'steambridgeLaunch',
+  'steambridgePlaceShim',
+  'steambridgeOtherSession',
+  'steambridgeResolveLaunchExe',
+  'steaminstallSelectFiles'
+]
+
+/** Floor on the non-test `src` files the retired-names census reads (measured on the day it landed, rounded well down). */
+const RETIRED_CENSUS_FILES_FLOOR = 500
+
+const isTestPath = (p: string): boolean =>
+  /(^|\/)(__tests__|testUtils)\//.test(p) || /\.test\.[a-z]+$/.test(p)
+
+/** The `file: name` hits of `names` (whole words) in `files`' code, comments excluded. */
+function retiredHits(
+  files: readonly { path: string; text: string }[],
+  names: readonly string[]
+): string[] {
+  const hits: string[] = []
+  for (const { path, text } of files) {
+    const code = stripComments(text)
+    for (const name of names) {
+      if (new RegExp(`(?<![\\w$])${name}(?![\\w$])`).test(code)) {
+        hits.push(`${path}: ${name}`)
+      }
+    }
+  }
+  return hits
+}
+
+describe('steam launch port complete: the retired TS names census (97.3-10)', () => {
+  const all: string[] = []
+  walk(join(ROOT, 'src'), all)
+  const files = all
+    .map((f) => relative(ROOT, f).split('\\').join('/'))
+    .filter((f) => !isTestPath(f))
+    .map((path) => ({ path, text: readFileSync(join(ROOT, path), 'utf8') }))
+
+  it('anti-vacuity: the census reads at least the floor of non-test src files', () => {
+    assertAtOrAboveFloor(
+      'retired-names census files',
+      files.length,
+      RETIRED_CENSUS_FILES_FLOOR
+    )
+  })
+
+  it('no non-test src file names a retired hand-off, flight or launch_flight_end identifier', () => {
+    expect(retiredHits(files, RETIRED_TS_NAMES)).toEqual([])
+  })
+
+  it('self-test: a planted name in code is caught; comments and longer identifiers are not', () => {
+    const planted = [
+      { path: 'a.ts', text: 'export const x = RUST_LAUNCH_FLIGHT_END\n' },
+      { path: 'b.ts', text: '// launchFlightEnd was removed\nconst y = 1\n' },
+      { path: 'c.ts', text: 'const launchFlightEndAll = 1\n' }
+    ]
+    expect(retiredHits(planted, RETIRED_TS_NAMES)).toEqual([
+      'a.ts: RUST_LAUNCH_FLIGHT_END'
+    ])
   })
 })

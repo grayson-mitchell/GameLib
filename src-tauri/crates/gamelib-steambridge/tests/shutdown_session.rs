@@ -29,6 +29,7 @@ use std::time::{Duration, Instant};
 use gamelib_core::shutdown::{global, ExitBudget};
 use gamelib_proc::kill_tree::StampedPid;
 use gamelib_steambridge::ops;
+use gamelib_steambridge::session::launch::{decode_launch_input, launch};
 use gamelib_steambridge::session::registry::{PidKind, SessionPid};
 use gamelib_steambridge::session::stop::exit_stop;
 use install_ports::bridge_ctx;
@@ -73,13 +74,16 @@ fn a_quit_during_a_run_ends_the_launcher_the_wineserver_and_the_game_inside_the_
     gamelib_steambridge::session::install_for_test(ctx.clone());
     let bridge = bridge_ctx(global().clone());
 
-    // A bridged game is launched through the real op: the wine launcher is a real helper child.
-    let answer = ops::dispatch(
-        "steambridge_launch",
-        Some(&bridge),
-        &[launch_json(APP, &exe, &root)],
-    )
-    .expect("the launch op answers");
+    // A bridged game is launched through the in-process session launch (the wire op is retired, 97.3-17): the wine launcher
+    // is a real helper child.
+    let input = decode_launch_input(&[launch_json(APP, &exe, &root)]).expect("the input decodes");
+    let (tx, rx) = std::sync::mpsc::channel();
+    let task_ctx = ctx.clone();
+    ctx.tasks().expect("the session runtime").spawn(async move {
+        let _ = tx.send(launch(&task_ctx, input).await);
+    });
+    let launched = rx.recv().expect("the launch answers");
+    let answer = json!({ "started": launched.started });
     assert_eq!(answer["started"], json!(true), "{answer}");
     let generation = ctx.registry.generation_of(APP).expect("a live session");
 

@@ -42,7 +42,6 @@ function snakeToPascal(s: string): string {
 
 /** The ops that stay rustInvoke channels: a lease release and the lease-bound and anonymous reads (90-19). */
 const KEPT_OPS = [
-  'steamcm_anon_product_info',
   'steamcm_content_servers',
   'steamcm_depot_key',
   'steamcm_manifest_request_code',
@@ -57,13 +56,14 @@ describe('steamcm channel parity (CF-01, P-11)', () => {
   it('anti-vacuity: extraction found the ops and the extractor rejects a missing name', () => {
     expect(CLI_ONLY).toEqual(['steamcm_capture_anon_pics'])
     expect(OPS).toHaveLength(28)
-    expect(RETIRED_OPS).toHaveLength(20)
+    // 97.3-17: 20 -> 21, steamcm_anon_product_info lost its last TS sender and its channel.
+    expect(RETIRED_OPS).toHaveLength(21)
     expect(() => extractConst(libRs, 'NO_SUCH_CONST')).toThrow('not found')
   })
 
-  it('RUST_STEAMCM_CHANNELS is exactly the eight kept ops, all of them crate ops', () => {
+  it('RUST_STEAMCM_CHANNELS is exactly the seven kept ops, all of them crate ops', () => {
     expect([...RUST_STEAMCM_CHANNELS].sort()).toEqual([...KEPT_OPS].sort())
-    expect(RUST_STEAMCM_CHANNELS).toHaveLength(8)
+    expect(RUST_STEAMCM_CHANNELS).toHaveLength(7)
     for (const c of RUST_STEAMCM_CHANNELS) expect(OPS).toContain(c)
   })
 

@@ -25,7 +25,7 @@
 //!
 //! 96.2-09 adds the exit half of a launch replay: [`HeldLister`] (a listing that never answers, so the real monitor
 //! stays quiet and the replay fires its callbacks by hand, as the TypeScript rig's fake monitor was driven),
-//! [`RecordingSidecar`] (the one-way session event frames the residue is told) and [`ReplayWine`]'s children, whose
+//! and [`ReplayWine`]'s children, whose
 //! exits the replay delivers (`settle`, `reject`) at the recorded step.
 //!
 //! Nothing here reads a path or spawns a process, and nothing derives `Debug` (T-28-04).
@@ -48,8 +48,8 @@ use gamelib_steambridge::session::monitor::{
 };
 use gamelib_steambridge::session::ports::{
     BottleControl, EnsureAnswer, HelperControl, PlaySessions, ProcessLister, RaiseTarget,
-    RedistRun, SessionDeadline, SessionDialogs, SessionLibrary, SidecarFrames, WindowRaiser,
-    WineChild, WineExit, WineLaunch, WineLaunchSpec, LISTING_UNAVAILABLE,
+    RedistRun, SessionDeadline, SessionDialogs, SessionLibrary, WindowRaiser, WineChild, WineExit,
+    WineLaunch, WineLaunchSpec, LISTING_UNAVAILABLE,
 };
 use gamelib_steambridge::session::registry::Registry;
 use gamelib_steambridge::session::server_watch::ServerWatch;
@@ -921,29 +921,5 @@ impl ProcessLister for HeldLister {
     fn list(&self) -> BoxFuture<Result<String, &'static str>> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         Box::pin(std::future::pending())
-    }
-}
-
-/// The sidecar frames a session sent, in order: `(channel, payload)` each.
-pub struct RecordingSidecar {
-    frames: Mutex<Vec<(String, Value)>>,
-}
-
-impl RecordingSidecar {
-    pub fn new() -> Arc<RecordingSidecar> {
-        Arc::new(RecordingSidecar {
-            frames: Mutex::new(Vec::new()),
-        })
-    }
-
-    /// The frames sent since the last call.
-    pub fn take(&self) -> Vec<(String, Value)> {
-        std::mem::take(&mut *locked(&self.frames))
-    }
-}
-
-impl SidecarFrames for RecordingSidecar {
-    fn send(&self, channel: &str, payload: Value) {
-        locked(&self.frames).push((channel.to_string(), payload));
     }
 }

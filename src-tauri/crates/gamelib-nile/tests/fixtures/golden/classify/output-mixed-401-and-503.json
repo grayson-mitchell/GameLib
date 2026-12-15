@@ -1,0 +1,13 @@
+{
+  "family": "classify",
+  "case": "output-mixed-401-and-503",
+  "fn": "classifyNileOutput",
+  "inputSource": "ts-test-vector",
+  "input": {
+    "output": "Failed to refresh the token <Response [401]>\nFailed to refresh the token <Response [503]>",
+    "observed": true,
+    "errored": false,
+    "aborted": false
+  },
+  "result": "unknown"
+}

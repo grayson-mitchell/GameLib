@@ -212,10 +212,14 @@ import {
 } from '../../common/trayIconVariant'
 import { logSendHandlerReached } from './sendChannelObservable'
 import { engineDialogDisplayed } from '../enginewine/launch'
+import { steambridgeDialogDisplayed } from '../storeManagers/steam/session/bridgeShims'
 import { announceReadoptedGames } from '../launchrust/funnel'
 
 /** The prefix of an ack id Rust's engine dialogs issue (`gamelib-engine` `launch::dialogs`); the TS table's ids never start with it. */
 const ENGINE_ACK_PREFIX = 'engine:'
+
+/** The prefix of an ack id the Rust head's dialogs issue (`gamelib-steambridge` `head::prod::HEAD_ACK_PREFIX`); neither the TS table's ids nor the engine's start with it. */
+const HEAD_ACK_PREFIX = 'head:'
 
 function logSendFailure(channel: string, error: unknown): void {
   console.warn(
@@ -428,13 +432,19 @@ export function registerAppShellFlows(deps: AppShellFlowDeps): void {
 
   // The renderer echoes the correlation id of a showDialog frame once the dialog is on screen
   // (see ../dialog/displayAck.ts). An unknown or repeated id is ignored. An id that starts with
-  // `engine:` is one Rust's engine dialogs issued (87-50): it is forwarded to Rust, which logs the
-  // display; every other id is the TS table's own and is acknowledged there.
+  // `engine:` is one Rust's engine dialogs issued (87-50), and one that starts with `head:` is one the Rust head issued
+  // (97.3-05): each is forwarded to Rust, which logs the display; every other id is the TS table's own and is acknowledged there.
   deps.ipc.on('dialogDisplayed', (_event: unknown, ...args: unknown[]) => {
     try {
       const ackId = args[0]
       if (typeof ackId === 'string' && ackId.startsWith(ENGINE_ACK_PREFIX)) {
         engineDialogDisplayed(deps, ackId).catch((error) =>
+          logSendFailure('dialogDisplayed', error)
+        )
+        return
+      }
+      if (typeof ackId === 'string' && ackId.startsWith(HEAD_ACK_PREFIX)) {
+        steambridgeDialogDisplayed(deps, ackId).catch((error) =>
           logSendFailure('dialogDisplayed', error)
         )
         return

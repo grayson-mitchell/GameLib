@@ -619,7 +619,10 @@ pub struct ReplaySettings {
 impl ReplaySettings {
     pub fn new(ctx: Arc<EngineCtx>, global: Value, crossover: Option<Value>) -> ReplaySettings {
         ReplaySettings {
-            local: ProdSettingsSource::new(move || Some(Arc::clone(&ctx))),
+            local: ProdSettingsSource::new(
+                move || Some(Arc::clone(&ctx)),
+                gamelib_engine::config::SettingsFacts::default,
+            ),
             global,
             crossover,
         }
@@ -869,7 +872,12 @@ impl HeadOps for ReplayHeadOps {
             return Err("scripted:the-bottle-facts-could-not-be-read".to_string());
         }
         // The production fill's own rule over the case's registries.
-        Ok(bottle_facts_of(Some(&self.engine), &self.runners, app_id))
+        Ok(bottle_facts_of(
+            Some(&self.engine),
+            &self.runners,
+            app_id,
+            Vec::new(),
+        ))
     }
 
     fn user_game_env(&self, app_id: &str) -> Result<Vec<EnvEntry>, String> {

@@ -54,7 +54,7 @@ use serde_json::Value;
 pub const TIMEOUT: &str = "timeout";
 
 /// The `Err` a production port answers for a method whose backing function a later 90.2 plan wires
-/// (`StampedKill::signal`: 90.2-11; `Flights::adopt_guard`: 90.2-17), or whose shell hook is not
+/// (`StampedKill::signal`: 90.2-11), or whose shell hook is not
 /// installed yet.
 pub const NOT_READY: &str = "steamlaunch:not-ready";
 
@@ -178,7 +178,7 @@ pub trait AuthTrigger: Send + Sync + 'static {
 #[derive(Clone, PartialEq, Eq)]
 pub enum FlightBegin {
     /// Nothing was in flight for the key: the caller leads and settles the flight with this id
-    /// through [`Flights::end`] (or hands it on with [`Flights::adopt_guard`]).
+    /// through [`Flights::end`].
     Lead(String),
     /// A launch is in flight: the caller waits for its result with this id ([`Flights::wait`]).
     Join(String),
@@ -194,17 +194,14 @@ pub trait Flights: Send + Sync + 'static {
     fn wait(&self, join_id: &str) -> Result<Value, String>;
     /// `launch_flight_end`: settles a flight this caller leads. `false` for an id it does not hold.
     fn end(&self, flight_id: &str, result: Value) -> bool;
-    /// Hands a lead to a leader outside Rust: answers the id the TS bridge branch ends it with through
-    /// the existing `launch_flight_end` shim (90.2-06's `LaunchFlights::adopt_guard`).
-    fn adopt_guard(&self, flight_id: &str) -> Result<String, String>;
 }
 
-/// Settles a flight this caller leads when it goes out of scope without having ended or handed it on
+/// Settles a flight this caller leads when it goes out of scope without having ended it
 /// (WR-01, Phase 90.2 code review). `ops::dispatch` runs every op under `catch_unwind`, so a panic in a
 /// leader skips its explicit [`Flights::end`]; the lead's guard stays in the funnel's `leads` map, its
 /// `Drop` never runs, and every later Play joins a flight that never settles. This guard settles the
 /// flight with `value` on every way out, an unwind included. Call [`EndOnDrop::disarm`] after the
-/// explicit `end` or `adopt_guard` on each normal path.
+/// explicit `end` on each normal path.
 pub struct EndOnDrop<'a> {
     flights: &'a dyn Flights,
     flight_id: &'a str,
@@ -221,7 +218,7 @@ impl<'a> EndOnDrop<'a> {
         }
     }
 
-    /// The flight was ended or handed on by the caller: drop does nothing.
+    /// The flight was ended by the caller: drop does nothing.
     pub fn disarm(&mut self) {
         self.value = None;
     }
@@ -619,9 +616,6 @@ mod tests {
                 .unwrap()
                 .push((flight_id.to_string(), result));
             true
-        }
-        fn adopt_guard(&self, _flight_id: &str) -> Result<String, String> {
-            Err("unused".to_string())
         }
     }
 

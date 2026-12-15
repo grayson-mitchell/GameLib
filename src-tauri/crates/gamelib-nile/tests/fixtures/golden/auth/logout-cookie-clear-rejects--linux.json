@@ -1,0 +1,75 @@
+{
+  "family": "auth",
+  "case": "logout-cookie-clear-rejects--linux",
+  "platform": "linux",
+  "entry": "NileUser.logout",
+  "input": {
+    "cookieClear": "rejects"
+  },
+  "reply": [
+    {
+      "label": "synthetic: the sign-out succeeds",
+      "argv": [
+        "auth",
+        "--logout"
+      ],
+      "result": {
+        "stdout": "",
+        "stderr": ""
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "auth",
+        "--logout"
+      ],
+      "runner": {
+        "name": "nile",
+        "bin": "nile",
+        "dir": "<BIN>/<ARCH>/linux",
+        "logPrefix": "Nile"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "nile"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "env": [
+        [
+          "NILE_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "abortId": "nile-logout"
+    }
+  ],
+  "delivered": [
+    []
+  ],
+  "result": {
+    "returned": null
+  },
+  "rust": [
+    {
+      "channel": "info_wiki_cache_clear",
+      "args": [
+        {}
+      ]
+    }
+  ],
+  "emits": [],
+  "state": {
+    "userData": null,
+    "expired": null,
+    "probeOutcomes": {},
+    "seamCalls": []
+  },
+  "log": []
+}

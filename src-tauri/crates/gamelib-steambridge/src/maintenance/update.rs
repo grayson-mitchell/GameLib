@@ -60,7 +60,6 @@ use crate::install::flow::{generic_install_error, send_status};
 use crate::install::{self, InstallCtx, REDIST_SKIPPED_MAX};
 use crate::ops::{ID_MAX, NOT_READY, SHUTTING_DOWN};
 use crate::ports::BridgeCtx;
-use crate::redist::BIN_DIR_MAX;
 
 /// `steambridge_update`'s channel name.
 pub const UPDATE_OP: &str = "steambridge_update";
@@ -96,7 +95,7 @@ fn bad_args() -> String {
 /// `steambridge_update`'s one argument object. The bottle is not an argument: it is derived from the numeric app
 /// id, and `bottleSettings.wineCrossoverBottle` is only checked against it.
 ///
-/// The `Debug` derive is deliberately absent (T-28-04): `bottleSettings` and `wineserverBinDir` can carry paths.
+/// The `Debug` derive is deliberately absent (T-28-04): `bottleSettings` can carry paths.
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UpdateArgs {
@@ -115,9 +114,6 @@ pub struct UpdateArgs {
     /// [`UpdateArgs::redist_skipped`] is sent.
     #[serde(default)]
     pub bottle_settings: Option<Value>,
-    /// The wineserver's bin directory for the session end, absolute. Only valid with `bottle_settings`.
-    #[serde(default)]
-    pub wineserver_bin_dir: Option<String>,
     /// Why the redist pass is skipped (the caller's reason), sent instead of `bottle_settings`.
     #[serde(default)]
     pub redist_skipped: Option<String>,
@@ -125,7 +121,7 @@ pub struct UpdateArgs {
 
 impl UpdateArgs {
     /// Every string within its bound (UTF-16 code units, as zod counts); exactly one of `bottleSettings` and
-    /// `redistSkipped`; `wineserverBinDir`, when sent, with settings, absolute and free of NUL; the opt-in DLC ids
+    /// `redistSkipped`; the opt-in DLC ids
     /// each 1 to 10 ASCII digits, none repeated, at most [`OPT_IN_MAX`].
     pub fn within_bounds(&self) -> bool {
         utf16_len(&self.app_id) <= ID_MAX
@@ -134,12 +130,6 @@ impl UpdateArgs {
                 .redist_skipped
                 .as_deref()
                 .is_none_or(|reason| utf16_len(reason) <= REDIST_SKIPPED_MAX)
-            && self.wineserver_bin_dir.as_deref().is_none_or(|dir| {
-                self.bottle_settings.is_some()
-                    && utf16_len(dir) <= BIN_DIR_MAX
-                    && !dir.contains('\0')
-                    && std::path::Path::new(dir).is_absolute()
-            })
             && self.opt_in_dlc.as_deref().is_none_or(opt_in_within_bounds)
     }
 
@@ -747,7 +737,6 @@ fn run_flow(
         RedistInput {
             settings: args.bottle_settings.as_ref(),
             skipped: args.redist_skipped.as_deref(),
-            wineserver_bin_dir: args.wineserver_bin_dir.as_deref(),
         },
         full_reconcile,
         changed_paths,
@@ -966,6 +955,8 @@ mod tests {
             with("unattended", json!(1)),
             with("optInDlc", json!("900301")),
             with("appId", json!(830005)),
+            // The retired wire member: a runner's wineserver is read from the Rust registry now (97.3-11).
+            with("wineserverBinDir", json!("/opt/bin")),
         ] {
             assert!(
                 serde_json::from_value::<UpdateArgs>(v.clone()).is_err(),
@@ -984,22 +975,11 @@ mod tests {
             .unwrap()
             .remove("redistSkipped");
         other_bottle["bottleSettings"] = settings("GameLibSteamBridge");
-        let mut bin_without_settings = call("830005");
-        bin_without_settings["wineserverBinDir"] = json!("/opt/bin");
-        let mut relative_bin = call("830005");
-        relative_bin
-            .as_object_mut()
-            .unwrap()
-            .remove("redistSkipped");
-        relative_bin["bottleSettings"] = settings("GameLibSteamBridge-830005");
-        relative_bin["wineserverBinDir"] = json!("bin");
         let mut neither = call("830005");
         neither.as_object_mut().unwrap().remove("redistSkipped");
         for (why, v) in [
             ("both settings and a skip reason", both),
             ("settings naming the shared bottle", other_bottle),
-            ("a bin directory without settings", bin_without_settings),
-            ("a relative bin directory", relative_bin),
             ("neither settings nor a skip reason", neither),
             ("a non-numeric app id", call("7x")),
             ("an over-long app id", call(&"9".repeat(ID_MAX + 1))),

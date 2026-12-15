@@ -38,7 +38,7 @@
  * that discovery finds: `createRustLoginWindowSeam`, the Phase 91 login-window seam implementation, whose
  * methods call the `RUST_HUMBLE_LOGIN_*` channels (it had a reveal-post method until 94-32 deleted it, D-26). It is scheduled
  * below as a relocated row; 94-04 moved the factory to `sidecar/loginSeamRegistration.ts`, repointed the
- * row and added the rows for the seam module, its install and the user agent (all deletedBy 92.2; moved 92 -> 92.2 by 92-02).
+ * row and added the rows for the seam module, its install and the user agent (all deletedBy 98: 92.2-01 resolved the 92-02 F-D flags, `oauthLoginCapture.ts` and the store embed outlive nile).
  * The planted fixtures keep each detector proven rather than vacuous (82 D-05).
  *
  * Floor: the walk reads the non-test .ts/.tsx files under src/backend; 611 when measured on 2026-11-22
@@ -70,14 +70,16 @@ import { tmpdir } from 'os'
 import { dirname, join } from 'path'
 import * as ts from 'typescript'
 
-const BACKEND_FILES_FLOOR = 400
+// 97.3-14: 400 -> 390; the DRM / overlay / bridge-runtime closure left the walk reading 393 files (anti-vacuity only).
+// 97.3-16: 390 -> 389 (engineSync.ts, selectionView.ts, offlineRefusal.ts and their tests are deleted; measured 389).
+const BACKEND_FILES_FLOOR = 389
 const HUMBLESHORTCUTS_DIR = 'src/backend/humbleshortcuts'
 const RESOLVERS_FILE = 'src/backend/sidecar/shortcutsResolvers.ts'
 const CHANNEL_PREFIXES = ['RUST_HUMBLE_', 'RUST_SHORTCUTS_'] as const
 
 /**
  * The phases a row may be deleted by: 88 to 99, with the two inserted 90.x phases, and (92-02, D-20) every
- * sub-phase of one of those integers that the ROADMAP declares (92.1 and 92.2). 94 is this phase, so
+ * sub-phase of one of those integers that the ROADMAP declares (92.1, 92.2 and 92.3). 94 is this phase, so
  * a 94 row is intra-phase and `noIntraPhaseRowsLeft` fails while one exists.
  */
 export const ALLOWED_DELETED_BY: ReadonlySet<number> = withDeclaredSubphases(
@@ -134,6 +136,8 @@ const LOGIN_SEAM_CALLERS: readonly string[] = [
   'src/backend/sidecar/oauthLoginCapture.ts',
   'src/backend/sidecar/oauthLoginFlowRegistration.ts',
   'src/backend/storeManagers/nile/user.ts',
+  // 92.2-04: the nile oracle's scripted runner seeds the login-window seam slot for the auth goldens (goes with nile in 92.3).
+  'src/backend/testUtils/nileOracle/scriptedRunner.ts',
   'src/backend/testUtils/testServices.ts'
 ]
 
@@ -147,12 +151,12 @@ const HUMBLE_SIGN_IN_CALLERS: readonly string[] = [
 /**
  * The non-test importers of `src/backend/humbleshortcuts/shortcuts.ts` (94-22): the renderer handles' module and
  * the five store managers (D-04). The schedule checks a file's callers as a set, so every row of the file lists all
- * of them; the phase that deletes a row is the last caller's owner (steam 90.2, gog 92.1, nile and sideload 92.2; the Epic router, whose `games.ts`
+ * of them; the phase that deletes a row is the last caller's owner (steam 90.2, gog 92.1, nile and sideload 92.3; the Epic router, the Steam router and the GOG router go in 98, so the rows go in 98; the Epic router, whose `games.ts`
  * predecessor left in 91.2, calls them cross-store like the Steam router).
  */
 const SHORTCUT_RESOLVER_CALLERS: readonly string[] = [
   'src/backend/sidecar/shortcutsResolvers.ts',
-  // 92.1-10: the GOG router (constructed from here on) adds and removes shortcuts on install and uninstall (deleted with 92.2).
+  // 92.1-10: the GOG router (constructed from here on) adds and removes shortcuts on install and uninstall (deleted in 98 with the router pair, H2).
   'src/backend/storeManagers/gog/router/gogRouterGame.ts',
   // 91.2-11: the Epic router's addShortcuts/removeShortcuts and uninstall post-steps (91.2-14 deleted legendary/games.ts).
   'src/backend/storeManagers/legendary/router/legendaryRouterGame.ts',
@@ -166,38 +170,38 @@ const SHORTCUT_RESOLVER_CALLERS: readonly string[] = [
 
 export const SCHEDULE: readonly ScheduleRow[] = [
   // The Phase 91 login-window seam implementation (D-03). 94-04 moved the factory verbatim to
-  // `src/backend/sidecar/loginSeamRegistration.ts` and repointed this row at the new file, deletedBy 92 (moved 92 -> 92.2 by 92-02).
+  // `src/backend/sidecar/loginSeamRegistration.ts` and repointed this row at the new file, deletedBy 98 (92-02 flag F-D, resolved at 92.2-01).
   {
     name: 'createRustLoginWindowSeam',
     file: 'src/backend/sidecar/loginSeamRegistration.ts',
     shape: 'relocated',
     callers: ['src/backend/sidecar/handlers.ts'],
-    // 92-02 flag F-D (the seam rows below carry the same): `oauthLoginCapture.ts`, `oauthLoginFlowRegistration.ts` and
-    // `runnerAuthFlowRegistration.ts` still read the seam (no schedule row of their own), and `devEpicCookieSweepRegistration.ts`
-    // (98) does. gog's `user.ts` leaves in 92.1, nile's in 92.2. The 92.2 planner owes a decision per caller.
-    deletedBy: 92.2
+    // 92-02 flag F-D (the seam rows below carry the same), resolved at 92.2-01 by a move to 98 (operator decision 2026-12-15, H3):
+    // `oauthLoginCapture.ts`, `oauthLoginFlowRegistration.ts` and `runnerAuthFlowRegistration.ts` read the seam, and the store embed
+    // and `devEpicCookieSweepRegistration.ts` (98) do. They outlive nile's `user.ts` (92.3), so the seam's last caller is 98.
+    deletedBy: 98
   },
   // The install registration (94-04, D-03): installs the seam into the boot slot and carries the
   // GAMELIB_LOGIN_SEAM_SMOKE hook. Called first in handlers.ts so it outlives registerHumbleLoginFlows
-  // (deleted with the Humble TypeScript in 94). 92.2 deletes it when the last OAuth flows port (moved 92 -> 92.2).
+  // (deleted with the Humble TypeScript in 94). it goes with the seam it installs (98; F-D, H3).
   {
     name: 'registerLoginWindowSeam',
     file: 'src/backend/sidecar/loginSeamRegistration.ts',
     shape: 'relocated',
     callers: ['src/backend/sidecar/handlers.ts'],
     // 92-02 flag F-D: see `createRustLoginWindowSeam`.
-    deletedBy: 92.2
+    deletedBy: 98
   },
   // The login-window seam module (94-04, D-03), moved unchanged from src/backend/humble/. The GOG,
   // Epic and Amazon sign-in flows (oauthLoginCapture and the three user.ts) still drive it until the
-  // last OAuth flows port in 92.2, so the Humble deletion in 94 must not take it.
+  // `oauthCaptureLogin` and the store embed outlive the OAuth ports (98, H3), so the Humble deletion in 94 must not take it.
   {
     name: 'createLoginWindowSeamSlot',
     file: 'src/backend/login/loginWindowSeam.ts',
     shape: 'relocated',
     callers: LOGIN_SEAM_CALLERS,
     // 92-02 flag F-D: see `createRustLoginWindowSeam` (the slot's one non-test caller is the boot).
-    deletedBy: 92.2
+    deletedBy: 98
   },
   {
     name: 'classifyCookieRead',
@@ -205,11 +209,11 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'relocated',
     callers: LOGIN_SEAM_CALLERS,
     // 92-02 flag F-D: see `createRustLoginWindowSeam`; the file's own seam is its only user, so it goes with the slot.
-    deletedBy: 92.2
+    deletedBy: 98
   },
   // The DEV-ONLY Epic cookie-host sweep channel (`devSweepEpicCookieDomain`, D-35-19-15). It imports no Epic TypeScript, so
   // it survives the Epic TypeScript deletion (91.2-14) and is scheduled here (91.2-29). Its one caller is the sidecar
-  // registration list; it reads the login-window seam, so it goes with the shell cutover in 98, not with the OAuth flows in 92.2.
+  // registration list; it reads the login-window seam, so it goes with the shell cutover in 98, like the seam it reads.
   {
     name: 'registerDevEpicCookieSweepFlow',
     file: 'src/backend/sidecar/devEpicCookieSweepRegistration.ts',
@@ -218,20 +222,19 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     deletedBy: 98
   },
   // The browser user agent helper (94-04, D-03), moved unchanged. The Epic sign-in flow that read it
-  // was deleted in 91.2-14; the login-seam registration reads it until 92.2. The Rust user agent port (94-17) is pinned to the vectors in the moved test.
+  // was deleted in 91.2-14; the login-seam registration reads it until 98 (H3). The Rust user agent port (94-17) is pinned to the vectors in the moved test.
   {
     name: 'standardBrowserUserAgent',
     file: 'src/backend/login/userAgent.ts',
     shape: 'twin',
     vectors: 'src/backend/login/__tests__/userAgent.test.ts',
     callers: ['src/backend/sidecar/loginSeamRegistration.ts'],
-    deletedBy: 92.2
+    deletedBy: 98
   },
   // 94-11, the shortcuts tracer: `shortcutsExists` is a RESOLVER (D-24), not a shim. The path rules, the
   // sanitize port and the registry Desktop read are Rust; the one input Rust cannot gather is the game's
   // title, which lives in a TypeScript library manager's memory, so the resolver reads it (`const title`) and
-  // makes the one call. Phase 92.2 ports the last store whose game data is TypeScript, after which Rust holds
-  // the library itself and the handle goes native. 94-22 moved it from `sidecar/shortcutsResolvers.ts` to
+  // makes the one call. The cross-runner routers (`legendaryRouterGame.ts`, `gogRouterGame.ts`, `steamRouter.ts`) still supply the title until 98, so the row goes in 98 (92.2-01, H2). 94-22 moved it from `sidecar/shortcutsResolvers.ts` to
   // `humbleshortcuts/shortcuts.ts`, where every shortcut resolver lives.
   {
     name: 'resolveShortcutsExists',
@@ -240,7 +243,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     inputs: ['title'],
     channel: 'RUST_SHORTCUTS_EXIST',
     callers: SHORTCUT_RESOLVER_CALLERS,
-    deletedBy: 92.2
+    deletedBy: 98
   },
   // 94-22, the renderer's `addShortcut` (D-04, D-24): the game and the settings are the inputs only TypeScript
   // holds (`const game`, then `const inputs` from the one non-exported input helper), and Rust writes the files
@@ -252,7 +255,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     inputs: ['game', 'inputs'],
     channel: 'RUST_SHORTCUTS_ADD',
     callers: SHORTCUT_RESOLVER_CALLERS,
-    deletedBy: 92.2
+    deletedBy: 98
   },
   // 94-22, the rest of the renderer's channels: remove, Add to Steam, Remove from Steam and is-added. Each gathers the
   // game and the settings through the one non-exported input helper and makes the one call; `registerShortcutsResolvers`
@@ -264,7 +267,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     inputs: ['game', 'inputs'],
     channel: 'RUST_SHORTCUTS_REMOVE',
     callers: SHORTCUT_RESOLVER_CALLERS,
-    deletedBy: 92.2
+    deletedBy: 98
   },
   {
     name: 'resolveAddToSteam',
@@ -273,7 +276,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     inputs: ['game', 'inputs'],
     channel: 'RUST_SHORTCUTS_STEAM_ADD',
     callers: SHORTCUT_RESOLVER_CALLERS,
-    deletedBy: 92.2
+    deletedBy: 98
   },
   {
     name: 'resolveRemoveFromSteam',
@@ -282,7 +285,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     inputs: ['game', 'inputs'],
     channel: 'RUST_SHORTCUTS_STEAM_REMOVE',
     callers: SHORTCUT_RESOLVER_CALLERS,
-    deletedBy: 92.2
+    deletedBy: 98
   },
   {
     name: 'resolveIsAddedToSteam',
@@ -291,14 +294,14 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     inputs: ['game', 'inputs'],
     channel: 'RUST_SHORTCUTS_STEAM_IS_ADDED',
     callers: SHORTCUT_RESOLVER_CALLERS,
-    deletedBy: 92.2
+    deletedBy: 98
   },
   // 94-22, the store managers' same-signature resolvers (D-04): they take the `Game` itself (`addShortcuts(deps, game,
   // fromMenu?)`, `removeShortcuts(deps, game)`, `removeNonSteamGame(deps, game)`), pass `notify: false` and keep their
   // method signatures at the callers: steam/games.ts, gog/games.ts, nile/games.ts,
   // sideload/games.ts and sideload/library.ts. `addShortcuts` rejects on a partial failure as the TS did, because Rust
   // answers an add that wrote less than was asked with the TS's own message. The last caller's owner deletes them: steam
-  // 90.2, gog 92.1, nile and sideload 92.2 (legendary/games.ts went in 91.2-14; the Epic router calls them like the Steam router).
+  // 90.2, gog 92.1, nile and sideload 92.3, the routers 98 (legendary/games.ts went in 91.2-14; the Epic router calls them like the Steam router).
   {
     name: 'addShortcuts',
     file: 'src/backend/humbleshortcuts/shortcuts.ts',
@@ -306,9 +309,9 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     inputs: ['inputs'],
     channel: 'RUST_SHORTCUTS_ADD',
     callers: SHORTCUT_RESOLVER_CALLERS,
-    // 92-02 flags F-L and F-S (moved 92 -> 92.2): gog (92.1), nile and sideload leave by 92.2, but `legendaryRouterGame.ts` (98) and
-    // `steam/router/steamRouter.ts` (98) still call it. The 92.2 planner owes a decision per caller.
-    deletedBy: 92.2
+    // 92-02 flags F-L and F-S, resolved at 92.2-01 by a move to 98: gog (92.1), nile and sideload leave by 92.3, but
+    // `legendaryRouterGame.ts` and `steam/router/steamRouter.ts` (98) still call it.
+    deletedBy: 98
   },
   {
     name: 'removeShortcuts',
@@ -318,7 +321,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     channel: 'RUST_SHORTCUTS_REMOVE',
     callers: SHORTCUT_RESOLVER_CALLERS,
     // 92-02 flags F-L and F-S: as `addShortcuts` (`legendaryRouterGame.ts` and `steam/router/steamRouter.ts`, both 98).
-    deletedBy: 92.2
+    deletedBy: 98
   },
   {
     name: 'removeNonSteamGame',
@@ -327,8 +330,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     inputs: ['inputs'],
     channel: 'RUST_SHORTCUTS_STEAM_REMOVE',
     callers: SHORTCUT_RESOLVER_CALLERS,
-    // 92-02 flag F-L: `legendaryRouterGame.ts` (98) still calls it after gog, nile and sideload leave. The 92.2 planner owes a decision.
-    deletedBy: 92.2
+    // 92-02 flag F-L, resolved at 92.2-01 by a move to 98: `legendaryRouterGame.ts` (98) still calls it after gog, nile and sideload leave.
+    deletedBy: 98
   },
   // 94-22, D-27: the ctrl+q/k/j/l hotkey channel `processShortcut` is not a game-shortcut channel and is not ported: it
   // quits through the quit path or asks the renderer to open a screen. It moved UNCHANGED from the deleted
@@ -347,8 +350,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     ],
     deletedBy: 98
   },
-  // 94-29 (D-24): the sidecar's three remaining Humble calls, each a one-call seam to Rust's Humble owner until Phase 92.2
-  // ports the sign-in probe pass and the Steam refresh trigger. The signed-in view is a write-through mirror of Rust's flag
+  // 94-29 (D-24): the sidecar's three remaining Humble calls, each a one-call seam to Rust's Humble owner until the TS sign-in probe pass (92.3) is deleted
+  // and the Steam refresh trigger (98) moves. The signed-in view is a write-through mirror of Rust's flag
   // (the boot seed, then the `humbleSignInChanged` frames `registerHumbleSignInView` installs), pinned to Rust's frame
   // vectors; the probe and the seed are shims; the ownership recompute is a shim the Steam refresh flow calls.
   {
@@ -358,7 +361,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     vectors: 'src/backend/humbleshortcuts/__tests__/humbleSignIn.test.ts',
     wiring: ['registerHumbleSignInView'],
     callers: HUMBLE_SIGN_IN_CALLERS,
-    deletedBy: 92.2
+    deletedBy: 92.3
   },
   {
     name: 'seedHumbleSignInView',
@@ -366,7 +369,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_HUMBLE_IS_LOGGED_IN',
     callers: HUMBLE_SIGN_IN_CALLERS,
-    deletedBy: 92.2
+    deletedBy: 92.3
   },
   {
     name: 'probeHumbleSignIn',
@@ -374,7 +377,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_HUMBLE_SIGN_IN_PROBE',
     callers: HUMBLE_SIGN_IN_CALLERS,
-    deletedBy: 92.2
+    deletedBy: 92.3
   },
   {
     name: 'recomputeHumbleOwnership',
@@ -382,19 +385,19 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_HUMBLE_RECOMPUTE_OWNERSHIP',
     callers: ['src/backend/sidecar/steamFlowRegistration.ts'],
-    // 92-02 flag F-S (moved 92 -> 92.2): its one caller `steamFlowRegistration.ts` (`handleRefreshLibrary`, 98) outlives 92.2.
-    // The 92.2 planner owes a decision: remove that call in 92.2, or move this row to 98.
-    deletedBy: 92.2
+    // 92-02 flag F-S, resolved at 92.2-01 by a move to 98: its one caller `steamFlowRegistration.ts` (`handleRefreshLibrary`, 98)
+    // outlives 92.3.
+    deletedBy: 98
   },
   // 94-22: the renderer-facing handles of every shortcut resolver. It holds no logic of its own (each handle
   // calls its resolver and projects the answer), so it is scheduled with the resolvers it installs and goes with
-  // them when Rust holds the library (92.2).
+  // them in 98 (the routers call the resolvers).
   {
     name: 'registerShortcutsResolvers',
     file: 'src/backend/sidecar/shortcutsResolvers.ts',
     shape: 'relocated',
     callers: ['src/backend/sidecar/handlers.ts'],
-    deletedBy: 92.2
+    deletedBy: 98
   }
 ]
 
@@ -1239,13 +1242,13 @@ describe('humbleShortcutsShimSchedule detector (planted fixtures)', () => {
   it('self-test: a roadmap-declared sub-phase is a legal deletedBy and an undeclared one is not (92-02, D-20)', () => {
     const planted = withDeclaredSubphases(
       [88, 92, 99],
-      '### Phase 92.1: a\n### Phase 92.2: b\n'
+      '### Phase 92.1: a\n### Phase 92.3: b\n'
     )
     expect(planted.has(92.1)).toBe(true)
-    expect(planted.has(92.2)).toBe(true)
+    expect(planted.has(92.3)).toBe(true)
     expect(planted.has(92.5)).toBe(false)
     expect(ALLOWED_DELETED_BY.has(92.1)).toBe(true)
-    expect(ALLOWED_DELETED_BY.has(92.2)).toBe(true)
+    expect(ALLOWED_DELETED_BY.has(92.3)).toBe(true)
     expect(ALLOWED_DELETED_BY.has(92.5)).toBe(false)
     const rowAt = (deletedBy: number): ScheduleRow => ({
       name: 'f',
@@ -1255,7 +1258,7 @@ describe('humbleShortcutsShimSchedule detector (planted fixtures)', () => {
       callers: [],
       deletedBy
     })
-    expect(deletedByProblems([rowAt(92.2)])).toEqual([])
+    expect(deletedByProblems([rowAt(92.3)])).toEqual([])
     expect(deletedByProblems([rowAt(92.5)])).toHaveLength(1)
   })
 

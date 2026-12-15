@@ -4,7 +4,7 @@
 //! **The deadline's effects are Rust's (D-05, SC2).** The launch arms the engine's one timer with a callback
 //! ([`deadline_effect`] builds it, [`arm_deadline`] arms it); when the 180 s pass with no game process seen the engine
 //! runs the callback once, the callback hands [`on_deadline`] to the session runtime and returns (the engine's task is
-//! never held), and nothing is sent to the sidecar. The effects run in the recorded order:
+//! never held). The effects run in the recorded order:
 //!
 //! 1. stop the session's monitor (one terminal `done` from the monitor, as the TypeScript's Stop did),
 //! 2. kill the bottle's wineserver through the 96.1 stop family, capped at [`DEADLINE_KILL_TIMEOUT_MS`], with the facts
@@ -41,14 +41,9 @@
 //! CrossOver the wrapper can exit while the game keeps running), so a clean exit leaves the record and the helper to a
 //! Stop or the quit drain, as the TypeScript did (96.2 WR-04).
 //!
-//! **What the TypeScript residue is told** (D-06, 95 D-03): the DRM, overlay and without-Steam reactions stay
-//! TypeScript until 97 ports them, and Rust never calls TypeScript, so a launch whose arms has any flag set sends the
-//! sidecar one-way [`SESSION_EVENT_CHANNEL`] frames: `{ appId, generation, event, atMs, .. }` where `event` is
-//! `spawned` (`monitored`), `first-match`, `stopped` (`reason`, `endedOnItsOwn`), `launcher-settled` (`wrapperCode`
-//! when a code, not a signal, ended it) or `launch-failed` (`failure`, a fixed word). `atMs` is milliseconds on the
-//! session's own clock (from its record's start), so the residue can tell an early exit from the times alone. A frame
-//! carries no path, setting or secret (T-96.2-19); a plain bridge launch sends none; no deadline effect is ever a
-//! frame.
+//! **The reactions run in Rust** (97.3-13): every launch carries a reaction plan (a plain launch the default one, which
+//! reacts to nothing), the five hooks below hand each event to that session's reactions, and the session sends the
+//! sidecar no frame about it. No deadline effect is ever a frame.
 //!
 //! Secret hygiene (T-28-04): a log line names an appId and an engine label, never a path or a command.
 
@@ -96,9 +91,6 @@ const END_REGISTRANT: &str = "steambridge-session-end";
 
 /// The registrant the wine child's exit reactions hold while they run.
 const WINE_EXIT_REGISTRANT: &str = "steambridge-wine-exit";
-
-/// The channel of the one-way session event frames the TypeScript residue reacts to (96.2-09).
-pub const SESSION_EVENT_CHANNEL: &str = "steamBridgeSessionEvent";
 
 /// A game launched without Steam whose process is gone sooner than this after it started probably needed the Steam
 /// app (`DIRECT_LAUNCH_EARLY_EXIT_MS` of `bridgeDirectLaunchOutcome.ts`).
@@ -285,6 +277,9 @@ pub async fn on_deadline(
     // 4. The record. A launch that began since (a newer generation now holds the appId) owns the selection, the flag
     //    and the frame, so nothing after this touches them.
     let ended = ctx.registry.end_if_current(app_id, generation);
+    // The deadline ends the session without a stop reaction (the monitor was stopped above): its reactions entry goes with it
+    // (97.2 WR-01), whether or not a newer launch now holds the appId.
+    forget_ended_session(ctx, app_id, generation);
     if ended.is_none() && ctx.registry.phase(app_id).is_some() {
         log::info!(
             "Steam {app_id}: a newer launch began while the deadline's effects ran; stopping here"
@@ -415,54 +410,22 @@ fn forget_if_settled(
     }
 }
 
-/// Sends the sidecar one session event, for a launch whose arms asked for them. `extra` members ride beside the common
-/// four. Best effort.
-fn send_event(
-    ctx: &SessionCtx,
-    app_id: &str,
-    generation: Generation,
-    event: &str,
-    at_ms: u64,
-    extra: Value,
-) {
-    let mut frame = Map::<String, Value>::new();
-    frame.insert("appId".to_string(), json!(app_id));
-    frame.insert("generation".to_string(), json!(generation.value()));
-    frame.insert("event".to_string(), json!(event));
-    frame.insert("atMs".to_string(), json!(at_ms));
-    if let Value::Object(members) = extra {
-        frame.extend(members);
-    }
-    ctx.sidecar
-        .send(SESSION_EVENT_CHANNEL, Value::Object(frame));
+/// Drops `generation`'s reactions entry for a session that ended without a stop reaction (the user's Stop, the launch
+/// deadline: the monitor is cancelled, so `stopped` never comes). An entry whose grace timer is still pending is kept until it
+/// settles ([`super::reactions::ReactionsTable::remove_when_settled`]). 97.2 WR-01.
+pub(super) fn forget_ended_session(ctx: &SessionCtx, app_id: &str, generation: Generation) {
+    ctx.reactions.remove_when_settled(app_id, generation);
 }
 
-/// Sends the `spawned` event of a session whose wine launcher has just been started. `monitored` says whether a process
-/// monitor watches the game. A no-op for a plain bridge launch.
+/// Tells the session's reactions its wine launcher has just been started. `monitored` says whether a process monitor
+/// watches the game.
 pub fn send_spawned(ctx: &SessionCtx, app_id: &str, generation: Generation, monitored: bool) {
     let Some(at_ms) = ctx.registry.note_spawned(app_id, generation) else {
         return;
     };
-    // An in-process launch's reactions hear of the spawn and no frame is sent; a wire launch sends the residue its event.
-    let reactions = ctx.reactions.get(app_id, generation);
-    if let Some(reactions) = &reactions {
+    if let Some(reactions) = ctx.reactions.get(app_id, generation) {
         reactions.on_spawned(at_ms, monitored);
-        forget_if_settled(ctx, app_id, generation, reactions);
-        return;
-    }
-    let arms = ctx
-        .registry
-        .notes_of(app_id, generation)
-        .map(|notes| notes.arms);
-    if arms.is_some_and(|arms| arms.any()) {
-        send_event(
-            ctx,
-            app_id,
-            generation,
-            "spawned",
-            at_ms,
-            json!({ "monitored": monitored }),
-        );
+        forget_if_settled(ctx, app_id, generation, &reactions);
     }
 }
 
@@ -490,7 +453,7 @@ pub fn on_game_stopped<'a>(
         };
         let on_its_own = ended.launch_held;
         let notes = ended.notes;
-        // The in-process reactions of this session, when it has them (see the frame below).
+        // The reactions of this session, when it has them.
         let reactions = ctx.reactions.get(app_id, generation);
 
         // 2. The helper, then 3. the engine selection, then 4. the running-games ledger.
@@ -514,11 +477,14 @@ pub fn on_game_stopped<'a>(
         }
 
         // 6. The notices. A without-Steam game that ends on its own within 15 s of its start probably needed the client:
-        //    the residue reports that from this event's times, and the didn't-start notice stands aside for it.
-        let started_ms = notes.first_match_ms.or(notes.spawned_ms).unwrap_or(0);
+        //    the reactions report that from this stop's times, and the didn't-start notice stands aside for it.
+        // An unknown start (no spawn and no match noted) is not time zero: it reports no early exit (the TypeScript's
+        // `startedAtMs !== undefined`, 97.2 IN-01).
+        let started_ms = notes.first_match_ms.or(notes.spawned_ms);
         let direct_early_exit_reported = notes.arms.without_steam
             && on_its_own
-            && is_direct_launch_early_exit(started_ms, ended.ended_ms);
+            && started_ms
+                .is_some_and(|started| is_direct_launch_early_exit(started, ended.ended_ms));
         let facts = ExitFacts {
             reason,
             ended_on_its_own: on_its_own,
@@ -540,24 +506,15 @@ pub fn on_game_stopped<'a>(
                 &params,
             );
         }
-        // An in-process launch runs the Rust reactions here, from the one `direct_early_exit_reported` computation above
-        // (so the dialog's skip and the notice cannot disagree), and sends no frame; a wire launch sends the residue its
-        // `stopped` event exactly as before (Pitfall 3).
+        // The reactions run here, from the one `direct_early_exit_reported` computation above (so the dialog's skip and
+        // the notice cannot disagree).
         if let Some(reactions) = &reactions {
-            let direct_early_exit_ms =
-                direct_early_exit_reported.then(|| ended.ended_ms.saturating_sub(started_ms));
+            let direct_early_exit_ms = started_ms
+                .filter(|_| direct_early_exit_reported)
+                .map(|started| ended.ended_ms.saturating_sub(started));
             let stopped = reactions.on_stopped(ended.ended_ms, on_its_own, direct_early_exit_ms);
             stopped.await;
             forget_if_settled(ctx, app_id, generation, reactions);
-        } else if notes.arms.any() {
-            send_event(
-                ctx,
-                app_id,
-                generation,
-                "stopped",
-                ended.ended_ms,
-                json!({ "reason": reason.as_str(), "endedOnItsOwn": on_its_own }),
-            );
         }
         if quitting(ctx) {
             return;
@@ -571,8 +528,7 @@ pub fn on_game_stopped<'a>(
     }
 }
 
-/// Reports a failed launch by arm (`reportLaunchFailure`): a launch with an arm set tells the residue with a
-/// `launch-failed` event; a without-Steam or DRM launch marks nothing (a direct-launch failure must not poison the
+/// Reports a failed launch by arm (`reportLaunchFailure`): the session's reactions report it by arm; a without-Steam or DRM launch marks nothing (a direct-launch failure must not poison the
 /// bridge route, and DRM mode has its own notice); a plain bridge launch is marked failed for the session and sends
 /// `steamBridgeSetupRequired { reason: 'bridge-launch-failed', fallbackAvailable: true }`.
 pub async fn launch_failure(
@@ -587,22 +543,10 @@ pub async fn launch_failure(
         .notes_of(app_id, generation)
         .map(|notes| notes.arms)
         .unwrap_or_default();
-    // An in-process launch's reactions report the failure by arm (the direct-launch notice, the DRM notice) and no frame is
-    // sent; a wire launch tells the residue with a `launch-failed` event.
-    let reactions = ctx.reactions.get(app_id, generation);
-    if let Some(reactions) = &reactions {
+    // The reactions report the failure by arm (the direct-launch notice, the DRM notice).
+    if let Some(reactions) = ctx.reactions.get(app_id, generation) {
         reactions.on_launch_failed(failure).await;
-        forget_if_settled(ctx, app_id, generation, reactions);
-    } else if arms.any() {
-        let at_ms = ctx.registry.elapsed_ms(app_id, generation).unwrap_or(0);
-        send_event(
-            ctx,
-            app_id,
-            generation,
-            "launch-failed",
-            at_ms,
-            json!({ "failure": failure }),
-        );
+        forget_if_settled(ctx, app_id, generation, &reactions);
     }
     if arms.without_steam || arms.drm {
         return;
@@ -686,7 +630,7 @@ pub(super) async fn end_unmonitored(ctx: &SessionCtx, app_id: &str, generation: 
 /// Routes the wine child's end (the TypeScript wine promise's two arms). A session that is no longer current changes
 /// nothing: a superseded launch's late exit must not touch its successor (T-96.2-20).
 ///
-/// - **Settled** (`exit.error` is `None`): the launcher's code is noted and sent as `launcher-settled`; with a monitor
+/// - **Settled** (`exit.error` is `None`): the launcher's code is noted and the reactions told; with a monitor
 ///   the deadline is cancelled with `launcher-exited` unless the game is already running, and the monitor is told the
 ///   launcher is gone (a launcher that exits says nothing about the game); with none the session ends here.
 /// - **Rejected** (`exit.error` is `Some`): [`on_launch_rejected`] with [`FAILURE_WINE_LAUNCH`].
@@ -728,24 +672,12 @@ pub fn on_wine_exit<'a>(
             generation.value(),
             exit.code
         );
-        let Some(at_ms) = ctx
+        if ctx
             .registry
             .note_wrapper_settled(app_id, generation, exit.code)
-        else {
+            .is_none()
+        {
             return;
-        };
-        let arms = ctx
-            .registry
-            .notes_of(app_id, generation)
-            .map(|notes| notes.arms)
-            .unwrap_or_default();
-        // A session with reactions has told them above and sends no frame.
-        if reactions.is_none() && arms.any() {
-            let extra = match exit.code {
-                Some(code) => json!({ "wrapperCode": code }),
-                None => json!({}),
-            };
-            send_event(ctx, app_id, generation, "launcher-settled", at_ms, extra);
         }
         match ctx.registry.monitor_of(app_id, generation) {
             Some(handle) => {
@@ -799,27 +731,9 @@ impl MonitorEvents for SessionEvents {
         else {
             return;
         };
-        // An in-process launch's reactions hear of the first match and no frame is sent (see `send_spawned`).
-        let reactions = self.ctx.reactions.get(&self.app_id, self.generation);
-        if let Some(reactions) = &reactions {
+        if let Some(reactions) = self.ctx.reactions.get(&self.app_id, self.generation) {
             reactions.on_first_match(at_ms);
-            forget_if_settled(&self.ctx, &self.app_id, self.generation, reactions);
-            return;
-        }
-        let arms = self
-            .ctx
-            .registry
-            .notes_of(&self.app_id, self.generation)
-            .map(|notes| notes.arms);
-        if arms.is_some_and(|arms| arms.any()) {
-            send_event(
-                &self.ctx,
-                &self.app_id,
-                self.generation,
-                "first-match",
-                at_ms,
-                json!({}),
-            );
+            forget_if_settled(&self.ctx, &self.app_id, self.generation, &reactions);
         }
     }
 
@@ -869,8 +783,7 @@ mod tests {
     use crate::bottle::stop::StopAnswer;
     use crate::ports::BridgeEngine;
     use crate::session::ports::{
-        BottleControl, EnsureAnswer, HelperControl, SessionDeadline, SessionDialogs,
-        SessionLibrary, SidecarFrames,
+        BottleControl, EnsureAnswer, HelperControl, SessionDeadline, SessionDialogs, SessionLibrary,
     };
 
     /// Every port a fired deadline reaches, in one fake: each call is one line of `calls`, in order.
@@ -883,8 +796,6 @@ mod tests {
         kill_cap: AtomicU64,
         /// Runs when the helper stop is called (a newer launch beginning while the effects run).
         on_helper_stop: Mutex<Option<Box<dyn Fn() + Send + Sync>>>,
-        /// The frames the session sent the sidecar.
-        sidecar: Mutex<Vec<(String, Value)>>,
     }
 
     impl Probe {
@@ -901,15 +812,6 @@ mod tests {
 
         fn calls(&self) -> Vec<String> {
             self.calls.lock().unwrap().clone()
-        }
-    }
-
-    impl SidecarFrames for Probe {
-        fn send(&self, channel: &str, payload: Value) {
-            self.sidecar
-                .lock()
-                .unwrap()
-                .push((channel.to_string(), payload));
         }
     }
 
@@ -1017,7 +919,6 @@ mod tests {
                 .with_library(probe.clone())
                 .with_dialogs(probe.clone())
                 .with_engine(probe.clone())
-                .with_sidecar(probe.clone())
                 .with_task_handle(Handle::current()),
         )
     }
@@ -1323,20 +1224,6 @@ mod tests {
 
     use crate::session::registry::SessionArms;
 
-    /// What the sidecar was sent, in order.
-    fn sent(probe: &Probe) -> Vec<Value> {
-        probe
-            .sidecar
-            .lock()
-            .unwrap()
-            .iter()
-            .map(|(channel, payload)| {
-                assert_eq!(channel, SESSION_EVENT_CHANNEL);
-                payload.clone()
-            })
-            .collect()
-    }
-
     fn arms_without_steam() -> SessionArms {
         SessionArms {
             without_steam: true,
@@ -1477,8 +1364,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_without_steam_exit_within_the_window_reports_its_direct_notice_through_the_event_alone(
-    ) {
+    async fn a_without_steam_exit_within_the_window_stands_aside_for_its_direct_notice() {
         let probe = Probe::new();
         let ctx = ctx_over(&probe);
         let generation = begin(&ctx, BottleFacts::default());
@@ -1496,114 +1382,66 @@ mod tests {
         .await;
         // The didn't-start notice stands aside for the direct-launch one (a session that ended on its own within 15 s).
         assert!(!probe.calls().iter().any(|c| c.starts_with("dialog")));
-        let events = sent(&probe);
-        assert_eq!(events.len(), 1);
-        assert_eq!(events[0]["event"], "stopped");
-        assert_eq!(events[0]["reason"], "launcher-exited-before-match");
-        assert_eq!(events[0]["endedOnItsOwn"], true);
-        assert_eq!(events[0]["appId"], "206060");
-        assert_eq!(events[0]["generation"], json!(generation.value()));
-        assert!(events[0]["atMs"].is_u64());
     }
 
     #[tokio::test]
-    async fn a_plain_bridge_launch_sends_the_sidecar_nothing() {
+    async fn a_without_steam_exit_with_an_unknown_start_reports_no_early_exit() {
+        // 97.2 IN-01: no spawn and no first match noted: the start is unknown, not time zero, so the direct-launch notice is
+        // not due and the didn't-start notice does not stand aside for it.
+        let probe = Probe::new();
+        let ctx = ctx_over(&probe);
+        let generation = begin(&ctx, BottleFacts::default());
+        ctx.registry
+            .note_launch("206060", generation, arms_without_steam(), true);
+        ctx.registry
+            .note_wrapper_settled("206060", generation, Some(1));
+        on_game_stopped(
+            &ctx,
+            "206060",
+            generation,
+            StopReason::LauncherExitedBeforeMatch,
+        )
+        .await;
+        assert!(
+            probe.calls().iter().any(|c| c.starts_with("dialog")),
+            "{:?}",
+            probe.calls()
+        );
+    }
+
+    #[tokio::test]
+    async fn a_plain_bridge_launch_registers_a_reactions_entry_that_does_nothing() {
         let probe = Probe::new();
         let ctx = ctx_over(&probe);
         let generation = begin(&ctx, BottleFacts::default());
         ctx.registry
             .note_launch("206060", generation, SessionArms::default(), true);
+        crate::session::launch::register_reactions(
+            &ctx,
+            "206060",
+            generation,
+            crate::session::reactions::ReactionPlan::default(),
+        );
+        assert!(
+            ctx.reactions.get("206060", generation).is_some(),
+            "a plain launch registers its (default-plan) reactions"
+        );
         let events = crate::session::effects::SessionEvents::new(ctx.clone(), "206060", generation);
         events.on_first_match();
         send_spawned(&ctx, "206060", generation, true);
         on_game_stopped(&ctx, "206060", generation, StopReason::GameGone).await;
-        assert!(sent(&probe).is_empty());
-    }
-
-    #[tokio::test]
-    async fn the_event_frames_carry_only_their_allowed_members_and_a_launcher_code_only_when_one_ended_it(
-    ) {
-        let probe = Probe::new();
-        let ctx = ctx_over(&probe);
-        let generation = begin(&ctx, BottleFacts::default());
-        ctx.registry.note_launch(
-            "206060",
-            generation,
-            SessionArms {
-                overlay: true,
-                ..SessionArms::default()
-            },
-            true,
-        );
-        let events = crate::session::effects::SessionEvents::new(ctx.clone(), "206060", generation);
-        send_spawned(&ctx, "206060", generation, true);
-        events.on_first_match();
-        events.on_first_match();
-        on_wine_exit(
-            &ctx,
-            "206060",
-            generation,
-            WineExit {
-                code: Some(0),
-                error: None,
-            },
-        )
-        .await;
-        // With no monitor the first exit ended the session: a signal's exit is a second launch's.
-        let second = begin(&ctx, BottleFacts::default());
-        ctx.registry.note_launch(
-            "206060",
-            second,
-            SessionArms {
-                overlay: true,
-                ..SessionArms::default()
-            },
-            true,
-        );
-        on_wine_exit(
-            &ctx,
-            "206060",
-            second,
-            WineExit {
-                code: None,
-                error: None,
-            },
-        )
-        .await;
-        let sent = sent(&probe);
-        let words: Vec<&str> = sent.iter().map(|e| e["event"].as_str().unwrap()).collect();
+        // The default plan reacts to nothing: the stop's own effects are all the probe heard, and no entry is left.
         assert_eq!(
-            words,
+            probe.calls(),
             [
-                "spawned",
-                "first-match",
-                "launcher-settled",
-                "launcher-settled"
-            ],
-            "a second first match is no event"
+                "helper-stop 206060",
+                "selection-clear 206060",
+                "engine engine_ledger_mark_stopped",
+                "settle 206060 GameLibSteamBridge-206060",
+                "running 206060 false",
+            ]
         );
-        assert_eq!(sent[0]["monitored"], true);
-        assert_eq!(sent[2]["wrapperCode"], 0);
-        assert!(sent[3].get("wrapperCode").is_none(), "a signal has no code");
-        let allowed = [
-            "appId",
-            "generation",
-            "event",
-            "atMs",
-            "monitored",
-            "reason",
-            "endedOnItsOwn",
-            "wrapperCode",
-            "failure",
-        ];
-        for event in &sent {
-            for member in event.as_object().unwrap().keys() {
-                assert!(
-                    allowed.contains(&member.as_str()),
-                    "{member} is not allowed"
-                );
-            }
-        }
+        assert!(ctx.reactions.get("206060", generation).is_none());
     }
 
     #[tokio::test]
@@ -1713,13 +1551,12 @@ mod tests {
                 "running 206060 false",
             ]
         );
-        assert!(sent(&probe).is_empty(), "a plain launch sends no event");
         assert!(
             ctx.registry.is_current("206060", generation),
             "the record is released, not ended: the monitor's own end is what ends it"
         );
         assert!(ctx.registry.launch_bottle("206060").is_none());
-        // A without-Steam launch is never marked failed: it tells the residue instead.
+        // A without-Steam launch is never marked failed (its reactions report the failure).
         let probe = Probe::new();
         let ctx = ctx_over(&probe);
         let generation = begin(&ctx, BottleFacts::default());
@@ -1731,10 +1568,6 @@ mod tests {
             .calls()
             .iter()
             .any(|c| c.contains("steamBridgeSetupRequired")));
-        let events = sent(&probe);
-        assert_eq!(events.len(), 1);
-        assert_eq!(events[0]["event"], "launch-failed");
-        assert_eq!(events[0]["failure"], "wine-spawn-failed");
         // And a DRM launch likewise.
         let probe = Probe::new();
         let ctx = ctx_over(&probe);
@@ -1750,7 +1583,6 @@ mod tests {
         );
         on_launch_rejected(&ctx, "206060", generation, FAILURE_WINE_LAUNCH).await;
         assert!(!probe.calls().iter().any(|c| c.starts_with("mark-failed")));
-        assert_eq!(sent(&probe)[0]["failure"], "wine-launch-failed");
     }
 
     #[tokio::test]
@@ -1774,7 +1606,6 @@ mod tests {
             on_wine_exit(&ctx, "206060", first, exit).await;
         }
         assert_eq!(probe.calls(), Vec::<String>::new());
-        assert!(sent(&probe).is_empty());
         assert!(ctx.registry.is_current("206060", second));
         assert!(ctx.registry.launch_bottle("206060").is_some());
     }

@@ -12,7 +12,7 @@
 //! | [`InstallOps`] | [`SteaminstallOps`]: `gamelib_steaminstall::ops::dispatch` over the installed ctx |
 //! | [`StoreEnrich`] | [`SteamcmStoreEnrich`]: `gamelib_steamcm::dispatch("steamcm_store_enrich")` |
 //! | [`AuthTrigger`] | [`SteamsvcAuthTrigger`]: the installed Steam services |
-//! | [`Flights`], [`AdoptedFlights`] (`play`) | [`FunnelFlights`]: `gamelib_launch` `LaunchFlights` |
+//! | [`Flights`] | [`FunnelFlights`]: `gamelib_launch` `LaunchFlights` |
 //! | [`Recent`] | [`InfoRecent`]: `gamelib_info::recent::add` |
 //! | [`ProcSpawn`] | [`ProcSpawner`]: `gamelib_proc` (`SpecProcRunner`, `ProcGameSpawner`) |
 //! | [`StampedKill`] | [`ProcStampedKill`]: `gamelib_proc::probe` and `signal_stamped_pid` (90.2-11) |
@@ -29,10 +29,7 @@
 //! [`NetworkState`](crate::ports::NetworkState) and [`EngineOps`](crate::ports::EngineOps) are the
 //! shell's (90.2-20), as are the [`LaunchPaths`](crate::ports::LaunchPaths).
 //!
-//! [`StampedKill::signal`] is 90.2-06's `signal_stamped_pid` (wired by 90.2-11). [`Flights::adopt_guard`]
-//! is 90.2-06's `LaunchFlights::adopt_guard` (wired by 90.2-17): a lead this crate took moves into the
-//! table's owned side table under a fresh id the TS bridge branch ends through `launch_flight_end`, and
-//! [`FunnelFlights`] is also Play's [`AdoptedFlights`]. [`LaunchOwner::running_bridged_app_id`] reads 90.2-07's owner
+//! [`StampedKill::signal`] is 90.2-06's `signal_stamped_pid` (wired by 90.2-11). [`LaunchOwner::running_bridged_app_id`] reads 90.2-07's owner
 //! `running_bridged_app_id` and answers [`NOT_READY`] only before the owner is installed, so a caller
 //! that needs the running bridged app refuses then.
 //!
@@ -58,7 +55,7 @@ use gamelib_core::shutdown::Shutdown;
 use gamelib_info::cache_view::js_date_string;
 use gamelib_info::ctx::InfoCtx;
 use gamelib_info::recent::{self, AddArgs};
-use gamelib_launch::funnel::flights::{Enter, FlightGuard, FlightId, FlightJoin, LaunchFlights};
+use gamelib_launch::funnel::flights::{Enter, FlightGuard, FlightJoin, LaunchFlights};
 use gamelib_launch::game::spawn::{GameSpawn as LaunchGameSpawn, GameSpawner, ProcGameSpawner};
 use gamelib_proc::{
     probe, signal_stamped_pid, SpecProcRunner, StampedOutcome, StampedPid, StampedSignal,
@@ -84,15 +81,15 @@ use gamelib_store::table::row_for_key;
 use serde_json::Value;
 
 use crate::direct::{
-    known_fix_says_ceg, read_launch_entry, BridgeProbes, KnownFixDrm, LaunchEntry, LaunchPics,
-    PeDrm, PeImports,
+    bridge_direct_launch_verdict, known_fix_says_ceg, read_launch_entry, BridgeInstall,
+    BridgeProbes, BridgeVerdicts, KnownFixDrm, LaunchEntry, LaunchPics, PeDrm, PeImports, Reason,
+    Verdict,
 };
-use crate::play::AdoptedFlights;
 use crate::ports::{
     AuthTrigger, Clock, FileStat, Files, FlightBegin, Flights, GameExit, GameSpawn, GameStarted,
-    InstallOps, LaunchOwner, LaunchStore, LaunchStoreName, NetworkState, OnGameExit, PollOps,
-    ProcSpawn, Recent, Signal, Signalled, SpawnClass, SpawnOutput, SpawnRequest, SpawnWait,
-    StampedKill, StoreEnrich, NOT_READY, TIMEOUT,
+    InstallOps, LaunchCtx, LaunchOwner, LaunchStore, LaunchStoreName, NetworkState, OnGameExit,
+    PollOps, ProcSpawn, Recent, Signal, Signalled, SpawnClass, SpawnOutput, SpawnRequest,
+    SpawnWait, StampedKill, StoreEnrich, NOT_READY, TIMEOUT,
 };
 use crate::procscan::ProcFacts;
 use crate::stop::{SteamLibraries, TrackedRuns};
@@ -107,8 +104,6 @@ pub const BAD_KEY: &str = "steamlaunch:bad-key";
 pub const STORE_WRITE: &str = "steamlaunch:store-write";
 /// The `Err` of a spawn the OS refused (the game binary, a thread).
 pub const SPAWN_FAILED: &str = "steamlaunch:spawn-failed";
-/// The `Err` [`Flights::adopt_guard`] answers for an id that is not a lead this crate holds.
-pub const NOT_A_LEAD: &str = "steamlaunch:not-a-lead";
 
 /// How long a [`SpawnWait::Detached`] helper may run before it is ended. Only `open -g` is detached
 /// today, which hands the URL to the OS and exits at once.
@@ -297,8 +292,6 @@ pub struct FunnelFlights {
     leads: Mutex<HashMap<String, FlightGuard>>,
     joins: Mutex<VecDeque<(String, FlightJoin)>>,
     minted: Mutex<u64>,
-    /// The table ids of the leads [`Flights::adopt_guard`] handed on, while the table still holds them.
-    adopted: Mutex<Vec<String>>,
 }
 
 impl FunnelFlights {
@@ -310,18 +303,7 @@ impl FunnelFlights {
             leads: Mutex::new(HashMap::new()),
             joins: Mutex::new(VecDeque::new()),
             minted: Mutex::new(0),
-            adopted: Mutex::new(Vec::new()),
         }
-    }
-
-    /// The (runner, app name) the table holds `flight_id` under, `None` once it was ended or released.
-    fn owned_key(&self, flight_id: &str) -> Option<(String, String)> {
-        FlightId::parse(flight_id).and_then(|id| self.flights.owned_key(&id))
-    }
-
-    /// Drops the adopted ids the table no longer holds (ended by the TS, or released at sidecar EOF).
-    fn prune_adopted(&self, adopted: &mut Vec<String>) {
-        adopted.retain(|id| self.owned_key(id).is_some());
     }
 
     fn mint(&self, kind: &str) -> String {
@@ -370,32 +352,7 @@ impl Flights for FunnelFlights {
             guard.settle(result);
             return true;
         }
-        // A lead a TS leader took through `launch_flight_begin`.
-        match FlightId::parse(flight_id) {
-            Some(id) => self.flights.end(&id, result),
-            None => false,
-        }
-    }
-
-    fn adopt_guard(&self, flight_id: &str) -> Result<String, String> {
-        // Only a lead this crate holds moves; the guard is moved in, so there is never a second owner.
-        let guard = locked(&self.leads)
-            .remove(flight_id)
-            .ok_or_else(|| NOT_A_LEAD.to_string())?;
-        let id = self.flights.adopt_guard(guard).as_str().to_string();
-        let mut adopted = locked(&self.adopted);
-        self.prune_adopted(&mut adopted);
-        adopted.push(id.clone());
-        Ok(id)
-    }
-}
-
-impl AdoptedFlights for FunnelFlights {
-    fn is_adopted(&self, flight_id: &str, runner: &str, app_id: &str) -> bool {
-        let mut adopted = locked(&self.adopted);
-        self.prune_adopted(&mut adopted);
-        adopted.iter().any(|id| id == flight_id)
-            && self.owned_key(flight_id) == Some((runner.to_string(), app_id.to_string()))
+        false
     }
 }
 
@@ -951,6 +908,42 @@ impl ProdBridgeProbes {
     }
 }
 
+/// [`BridgeVerdicts`] over [`ProdBridgeProbes`] built per verdict from the installed bridge head's context
+/// (`gamelib_steambridge::head::current`, the one `BridgeCtx` the boot built, 97.3-07). The head is read at the
+/// question, not at build time, so the host may be assembled before the head is installed. A question before the
+/// head is installed answers `route-unsupported` (nothing can launch then either), with a fixed-word warning.
+pub struct ProdBridgeVerdicts {
+    known_fix: Arc<dyn KnownFixDrm>,
+    pics: Arc<dyn LaunchPics>,
+}
+
+impl ProdBridgeVerdicts {
+    pub fn new(known_fix: Arc<dyn KnownFixDrm>, pics: Arc<dyn LaunchPics>) -> ProdBridgeVerdicts {
+        ProdBridgeVerdicts { known_fix, pics }
+    }
+}
+
+impl BridgeVerdicts for ProdBridgeVerdicts {
+    fn verdict(&self, ctx: &LaunchCtx, install: &BridgeInstall) -> Verdict {
+        let Some(head) = gamelib_steambridge::head::current() else {
+            log::warn!(
+                "direct-launch: the bridge head is not installed; appId {} answers route-unsupported",
+                install.app_id
+            );
+            return Verdict::No(Reason::RouteUnsupported);
+        };
+        let probes = ProdBridgeProbes::new(
+            &install.app_id,
+            Arc::clone(&self.known_fix),
+            Arc::clone(&self.pics),
+            Arc::clone(&ctx.network),
+            Arc::new(head.bridge.clone()),
+        );
+        let now_ms = i64::try_from(ctx.clock.now_ms()).unwrap_or(i64::MAX);
+        bridge_direct_launch_verdict(ctx, &probes, install, now_ms)
+    }
+}
+
 impl BridgeProbes for ProdBridgeProbes {
     fn known_fix_ceg(&self) -> bool {
         known_fix_says_ceg(self.known_fix.as_ref(), &self.app_id)
@@ -1024,48 +1017,25 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    /// 90.2-17: an adopted lead is ended by the table id the TS gets, its joiner hears that result, and
-    /// it counts as adopted for its own (runner, app) only while the table holds it.
+    /// A lead this crate took is ended by its minted id and its joiner hears that result; the crate's id
+    /// ends it once.
     #[test]
-    fn an_adopted_lead_is_ended_by_the_table_id_and_checked_while_live() {
+    fn a_lead_is_ended_by_its_minted_id_and_its_joiner_hears_the_result() {
         let table = LaunchFlights::new();
-        let flights = Arc::new(FunnelFlights::new(table.clone(), Shutdown::new()));
-        assert_eq!(
-            flights.adopt_guard("anything").err(),
-            Some(NOT_A_LEAD.to_string())
-        );
+        let flights = Arc::new(FunnelFlights::new(table, Shutdown::new()));
         let Ok(FlightBegin::Lead(lead)) = flights.begin("steam", "900200") else {
             panic!("the first begin leads");
         };
         let Ok(FlightBegin::Join(join)) = flights.begin("steam", "900200") else {
             panic!("the second begin joins");
         };
-        let adopted = flights.adopt_guard(&lead).expect("the lead is adopted");
-        assert_ne!(adopted, lead, "the TS gets the table's own id");
-        assert!(
-            !flights.end(&lead, json!(true)),
-            "the crate's id no longer ends it"
-        );
-        assert_eq!(
-            flights.adopt_guard(&lead).err(),
-            Some(NOT_A_LEAD.to_string()),
-            "a lead moves once"
-        );
-        assert!(flights.is_adopted(&adopted, "steam", "900200"));
-        assert!(!flights.is_adopted(&adopted, "steam", "900201"));
-        assert!(!flights.is_adopted(&lead, "steam", "900200"));
         let waiter = {
             let flights = flights.clone();
             std::thread::spawn(move || flights.wait(&join))
         };
-        // The TS ends it through `launch_flight_end`, on the shell's table.
-        let id = FlightId::parse(&adopted).expect("a table id");
-        assert!(table.end(&id, json!(true)));
+        assert!(flights.end(&lead, json!(true)));
+        assert!(!flights.end(&lead, json!(true)), "a lead ends once");
         assert_eq!(waiter.join().expect("the waiter"), Ok(json!(true)));
-        assert!(
-            !flights.is_adopted(&adopted, "steam", "900200"),
-            "an ended flight is not adopted"
-        );
         assert!(matches!(
             flights.begin("steam", "900200"),
             Ok(FlightBegin::Lead(_))

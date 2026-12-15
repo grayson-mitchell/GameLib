@@ -13,11 +13,25 @@
 import type { GameSettings } from 'common/types'
 import type { SteamGameHandle } from '../router/steamGameHandle'
 import { readStoredTitleConfig, pickTitleSettings } from '../titleSettings'
-// Phase 60: Steam overlay in bridged games (macOS).
-import {
-  readStoredOverlayOverride,
-  parseOverlayOverride
-} from './overlay/overlayPolicy'
+
+// Phase 60: Steam overlay in bridged games (macOS). The per-game override helpers live here since 97.3-14 (the TS
+// overlay policy is deleted; the Rust `parse_overlay_override` is the launch-side twin).
+type OverlayOverride = 'automatic' | 'on' | 'off'
+
+function parseOverlayOverride(value: unknown): OverlayOverride {
+  return value === 'on' || value === 'off' ? value : 'automatic'
+}
+
+/**
+ * The title's stored overlay override (file-read rationale: titleSettings.ts).
+ * Unvalidated: pass through parseOverlayOverride.
+ */
+function readStoredOverlayOverride(
+  appId: string,
+  deps: Parameters<typeof readStoredTitleConfig>[1]
+): unknown {
+  return readStoredTitleConfig(appId, deps)?.steamOverlayOverride
+}
 
 /**
  * The bottle's GameSettings with this title's own engine and overlay overrides and title settings merged over them.

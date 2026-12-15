@@ -103,8 +103,6 @@ pub struct SessionCtx {
     pub redist: Arc<dyn ports::RedistRun>,
     /// The wine launcher the launch spawns the game's child through.
     pub wine: Arc<dyn ports::WineLaunch>,
-    /// The one-way frames to the TypeScript sidecar (96.2-09).
-    pub sidecar: Arc<dyn ports::SidecarFrames>,
     /// Ends the game processes of a bottled session on Stop (96.3-06, OD-B).
     pub killer: Arc<dyn ports::GameKiller>,
     /// The quit's per-bottle `wineserver -k` (96.4-15, D-964-07): called by the exit drain only.
@@ -139,7 +137,6 @@ impl SessionCtx {
             engine: Arc::new(ports::NoEngine),
             redist: Arc::new(ports::NoRedistRun),
             wine: Arc::new(ports::NoWineLaunch),
-            sidecar: Arc::new(ports::NoSidecarFrames),
             killer: Arc::new(ports::NoGameKiller),
             quit_wineserver: Arc::new(ports::NoQuitWineserver),
             reactions: Arc::new(reactions::ReactionsTable::new()),
@@ -243,12 +240,6 @@ impl SessionCtx {
     /// The `wine` launcher.
     pub fn with_wine(mut self, wine: Arc<dyn ports::WineLaunch>) -> SessionCtx {
         self.wine = wine;
-        self
-    }
-
-    /// The `sidecar` frames sink.
-    pub fn with_sidecar(mut self, sidecar: Arc<dyn ports::SidecarFrames>) -> SessionCtx {
-        self.sidecar = sidecar;
         self
     }
 

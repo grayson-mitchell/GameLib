@@ -1,0 +1,55 @@
+{
+  "family": "launch",
+  "case": "stop-native--linux",
+  "platform": "linux",
+  "entry": "SideloadGame.stop",
+  "input": {
+    "launch": {},
+    "spec": {
+      "platform": "linux",
+      "executable": "Games/Oracle/game",
+      "mode": 493
+    },
+    "game": {},
+    "gameSettings": {},
+    "settings": {},
+    "launcher": {}
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": null
+  },
+  "rust": [
+    {
+      "channel": "launch_tracked_kill",
+      "args": [
+        {
+          "runner": "sideload",
+          "key": "sideload-oracle-0001"
+        }
+      ]
+    }
+  ],
+  "threw": null,
+  "replyNote": "no runner call: stop asks Rust to end the tracked run (`launch_tracked_kill` answers 1, synthetic) and then the wine server",
+  "launcherCalls": [],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "statusUpdates": [],
+  "dialogs": [],
+  "bus": [],
+  "logs": [],
+  "writerLines": [],
+  "settingWrites": [],
+  "timeline": [
+    "rust launch_tracked_kill"
+  ],
+  "windowRaises": [],
+  "chmodCalls": [],
+  "executableMode": {
+    "before": "0o755",
+    "after": "0o755"
+  }
+}

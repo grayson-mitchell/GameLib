@@ -24,23 +24,19 @@ const exportedNames = (file: string): string[] => {
 const MOVED_OWNERS = [
   'gameConstants.ts',
   'gameSessionState.ts',
-  'gameRequirements.ts',
-  'gameDrmLaunch.ts'
+  'gameRequirements.ts'
+  // 97.3-14: gameDrmLaunch.ts (the TS DRM mode) is deleted.
 ]
 
 // Lifted method clusters (62-06..62-08): free functions taking the Steam game handle. 90.2-25 deleted gameEligibility.ts,
 // installRouteShell.ts, gameLaunch.ts, uninstallRouteShell.ts and gameMetadata.ts (the router's members call Rust).
 const LIFTED_OWNERS = [
-  'bridgeInstallState.ts',
   'installFlight.ts',
   'bridgeInstallDriver.ts',
   // 90.2-19: the bottle-or-bridge branch of the install route (96).
   'bottleInstallRoute.ts',
-  // 90.2-16: gameLaunchOverlay.ts moved to bridge/overlay/launchOverlay.ts.
-  'gameBridgeLaunch.ts',
-  'gameBridgeLaunchGate.ts',
-  'gameBridgeWineLaunch.ts',
-  'gameEngineDialogs.ts',
+  // 97.3-09: gameBridgeLaunch.ts, gameBridgeLaunchGate.ts, gameBridgeWineLaunch.ts, gameEngineDialogs.ts and bridgeInstallState.ts
+  // (the TS bridge launch head and what only it imported) are deleted.
   'gameMaintenance.ts',
   // 90.1-24: the bridge half (95) and the bottle half (96) of the uninstall. The native terminals are Rust's.
   // 95.3-15: the bridge half is bridgeMaintenanceDriver.ts (the uninstall, verify and update drivers over the Rust ops).
@@ -69,27 +65,18 @@ describe('the modules lifted out of steam/games.ts (D-05)', () => {
   })
 
   it('lifted modules import siblings forward only, bar the named cycle edges', () => {
-    // installFlight and bridgeInstallState are leaves; bridgeInstallDriver (renamed in 95.2-14) sits above them and bottleInstallRoute above
-    // it. gameEngineDialogs (78-05) sits below gameBridgeLaunch, which imports it. The uninstall halves and
-    // gameMaintenance sit beside them, and nothing game* imports them.
+    // installFlight is a leaf; bridgeInstallDriver (renamed in 95.2-14) sits above it and bottleInstallRoute above
+    // it. The uninstall halves and gameMaintenance sit beside them, and nothing game* imports them.
     const FORWARD: Record<string, number> = {
-      bridgeInstallState: 0,
       installFlight: 0,
-      gameEngineDialogs: 1,
       bridgeInstallDriver: 2,
       bottleInstallRoute: 3,
-      gameBridgeLaunch: 3,
-      gameBridgeLaunchGate: 3,
-      gameBridgeWineLaunch: 4,
       bridgeMaintenanceDriver: 4,
       gameMaintenance: 4
     }
     // Edges that point against the order above. Every use is inside a function
     // body, so the CJS cycle resolves by call time (checked in quick-261108-ca6).
-    const CYCLE_EDGES = new Set<string>([
-      'gameBridgeLaunch->gameBridgeWineLaunch',
-      'gameBridgeLaunchGate->gameBridgeLaunch'
-    ])
+    const CYCLE_EDGES = new Set<string>([])
     for (const owner of LIFTED_OWNERS) {
       const ownerName = owner.replace(/\.ts$/, '')
       expect(FORWARD[ownerName]).toBeDefined()

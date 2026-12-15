@@ -72,3 +72,9 @@ src-tauri/crates/gamelib-steambridge/tests/fixtures
 src-tauri/crates/gamelib-scan/tests/fixtures/readers
 # Byte-exact fixtures written by the 92 capture tool and TS oracles (redacted gogdl transcripts, recorded library exchanges, goldens and the leak-hash file); prettier must never reformat them.
 src-tauri/crates/gamelib-gog/tests/fixtures
+# Byte-exact fixtures written by the 92.2 capture tool and TS oracles (redacted nile transcripts, goldens and the leak-hash file); prettier must never reformat them.
+src-tauri/crates/gamelib-nile/tests/fixtures
+# Byte-exact fixtures written by the 92.2 TS oracles (sign-in probe goldens for the gamelib-signin crate); prettier must never reformat them.
+src-tauri/crates/gamelib-signin/tests/fixtures
+# Byte-exact fixtures written by the 92.2 TS oracles (sideload and storeManagerCommon goldens for the gamelib-sideload crate); prettier must never reformat them.
+src-tauri/crates/gamelib-sideload/tests/fixtures

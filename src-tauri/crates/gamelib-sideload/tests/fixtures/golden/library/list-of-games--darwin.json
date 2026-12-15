@@ -1,0 +1,113 @@
+{
+  "family": "library",
+  "case": "list-of-games--darwin",
+  "platform": "darwin",
+  "entry": "SideloadLibraryManager.getListOfGames",
+  "input": {
+    "library": [
+      {
+        "runner": "sideload",
+        "app_name": "sideload-first",
+        "title": "First Game",
+        "install": {
+          "executable": "<HOME>/Games/First/first.exe",
+          "platform": "Windows",
+          "is_dlc": false
+        },
+        "folder_name": "<HOME>/Games/First",
+        "art_cover": "https://example.invalid/cover.png",
+        "art_square": "https://example.invalid/square.png",
+        "is_installed": true,
+        "canRunOffline": true
+      },
+      {
+        "runner": "sideload",
+        "app_name": "sideload-second",
+        "title": "Second Game",
+        "install": {
+          "platform": "Browser",
+          "is_dlc": false
+        },
+        "art_cover": "https://example.invalid/cover.png",
+        "art_square": "https://example.invalid/square.png",
+        "is_installed": true,
+        "canRunOffline": false,
+        "browserUrl": "https://example.invalid/play"
+      }
+    ],
+    "replyNote": "synthetic: Rust answers the shortcut add with its result record (D-05); 92.2-14 owns the real shortcuts call"
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": [
+      {
+        "runner": "sideload",
+        "app_name": "sideload-first",
+        "title": "First Game",
+        "install": {
+          "executable": "<HOME>/Games/First/first.exe",
+          "platform": "Windows",
+          "is_dlc": false
+        },
+        "folder_name": "<HOME>/Games/First",
+        "art_cover": "https://example.invalid/cover.png",
+        "art_square": "https://example.invalid/square.png",
+        "is_installed": true,
+        "canRunOffline": true
+      },
+      {
+        "runner": "sideload",
+        "app_name": "sideload-second",
+        "title": "Second Game",
+        "install": {
+          "platform": "Browser",
+          "is_dlc": false
+        },
+        "art_cover": "https://example.invalid/cover.png",
+        "art_square": "https://example.invalid/square.png",
+        "is_installed": true,
+        "canRunOffline": false,
+        "browserUrl": "https://example.invalid/play"
+      }
+    ]
+  },
+  "rust": [],
+  "emits": [],
+  "state": {
+    "library": [
+      {
+        "runner": "sideload",
+        "app_name": "sideload-first",
+        "title": "First Game",
+        "install": {
+          "executable": "<HOME>/Games/First/first.exe",
+          "platform": "Windows",
+          "is_dlc": false
+        },
+        "folder_name": "<HOME>/Games/First",
+        "art_cover": "https://example.invalid/cover.png",
+        "art_square": "https://example.invalid/square.png",
+        "is_installed": true,
+        "canRunOffline": true
+      },
+      {
+        "runner": "sideload",
+        "app_name": "sideload-second",
+        "title": "Second Game",
+        "install": {
+          "platform": "Browser",
+          "is_dlc": false
+        },
+        "art_cover": "https://example.invalid/cover.png",
+        "art_square": "https://example.invalid/square.png",
+        "is_installed": true,
+        "canRunOffline": false,
+        "browserUrl": "https://example.invalid/play"
+      }
+    ],
+    "notified": []
+  },
+  "log": []
+}

@@ -142,7 +142,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::SteampollUninstallStop => rpc_steampoll_uninstall_stop(args),
         RustInvokeChannel::SteamlibApplyEnrichment => rpc_steamlib_apply_enrichment(args),
         RustInvokeChannel::SteamlibBridgeFailed => rpc_steamlib_bridge_failed(args),
-        RustInvokeChannel::SteamlibBridgeRunning => rpc_steamlib_bridge_running(args),
         RustInvokeChannel::SteamlibInstallClear => rpc_steamlib_install_clear(args),
         RustInvokeChannel::SteamlibInstallSet => rpc_steamlib_install_set(args),
         RustInvokeChannel::SteamlibMacArch => rpc_steamlib_mac_arch(args),
@@ -152,7 +151,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::SteamlibUninstallObserve => rpc_steamlib_uninstall_observe(args),
         RustInvokeChannel::SteamsvcProbeCredential => rpc_steamsvc_probe_credential(args),
         RustInvokeChannel::SteamsvcSessionAcquire => rpc_steamsvc_session_acquire(args),
-        RustInvokeChannel::SteamsvcSessionAcquireOpen => rpc_steamsvc_session_acquire_open(args),
         RustInvokeChannel::SteamsvcNoteAuthTrigger => rpc_steamsvc_note_auth_trigger(args),
         RustInvokeChannel::SteamsvcNoteRefreshTrigger => rpc_steamsvc_note_refresh_trigger(args),
         RustInvokeChannel::SteamsvcRefresh => rpc_steamsvc_refresh(args),
@@ -178,7 +176,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::SteaminstallReadAcfInstalldir => {
             rpc_steaminstall_read_acf_installdir(args)
         }
-        RustInvokeChannel::SteaminstallSelectFiles => rpc_steaminstall_select_files(args),
         RustInvokeChannel::SteaminstallPrescreen => rpc_steaminstall_prescreen(args),
         RustInvokeChannel::SteamlaunchPlay => rpc_steamlaunch_play(args),
         RustInvokeChannel::SteamlaunchLaunchWithoutSteamOnce => {
@@ -198,24 +195,22 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::SteambridgeBottleProvisionCancel => {
             rpc_steambridge_bottle_provision_cancel(args)
         }
-        RustInvokeChannel::SteambridgeBottleSettle => rpc_steambridge_bottle_settle(args),
         RustInvokeChannel::SteambridgeBottleStop => rpc_steambridge_bottle_stop(args),
         RustInvokeChannel::SteambridgeDrmPrefetch => rpc_steambridge_drm_prefetch(args),
         RustInvokeChannel::SteambridgeHelperHosting => rpc_steambridge_helper_hosting(args),
         RustInvokeChannel::SteambridgeInstall => rpc_steambridge_install(args),
         RustInvokeChannel::SteambridgeInstallFinish => rpc_steambridge_install_finish(args),
-        RustInvokeChannel::SteambridgeLaunch => rpc_steambridge_launch(args),
-        RustInvokeChannel::SteambridgeOtherSession => rpc_steambridge_other_session(args),
         RustInvokeChannel::SteambridgePlayHere => rpc_steambridge_play_here(args),
-        RustInvokeChannel::SteambridgePlaceShim => rpc_steambridge_place_shim(args),
         RustInvokeChannel::SteambridgeRemoveAllCopies => rpc_steambridge_remove_all_copies(args),
-        RustInvokeChannel::SteambridgeResolveLaunchExe => rpc_steambridge_resolve_launch_exe(args),
         RustInvokeChannel::SteambridgeSessionPhase => rpc_steambridge_session_phase(args),
+        RustInvokeChannel::SteambridgeDialogDisplayed => rpc_steambridge_dialog_displayed(args),
+        RustInvokeChannel::SteambridgeBridgeBottleSettings => {
+            rpc_steambridge_bridge_bottle_settings(args)
+        }
         RustInvokeChannel::SteambridgeSessionStop => rpc_steambridge_session_stop(args),
         RustInvokeChannel::SteambridgeUninstall => rpc_steambridge_uninstall(args),
         RustInvokeChannel::SteambridgeUpdate => rpc_steambridge_update(args),
         RustInvokeChannel::SteambridgeVerify => rpc_steambridge_verify(args),
-        RustInvokeChannel::SteamcmAnonProductInfo => rpc_steamcm_anon_product_info(args),
         RustInvokeChannel::SteamcmContentServers => rpc_steamcm_content_servers(args),
         RustInvokeChannel::SteamcmDepotKey => rpc_steamcm_depot_key(args),
         RustInvokeChannel::SteamcmManifestRequestCode => rpc_steamcm_manifest_request_code(args),
@@ -268,9 +263,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::WineWinetricksInstalled => {
             wine_dispatch::rpc_wine_winetricks_installed(args)
         }
-        RustInvokeChannel::WineWinetricksInstall => {
-            wine_dispatch::rpc_wine_winetricks_install(args)
-        }
         RustInvokeChannel::WineRunCommandForGame => {
             wine_dispatch::rpc_wine_run_command_for_game(args)
         }
@@ -286,10 +278,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::EngineBottleRemovePerGame => {
             engine_dispatch::rpc_bottle_remove_per_game(args)
         }
-        RustInvokeChannel::EngineBottleReconcileMarker => {
-            engine_dispatch::rpc_bottle_reconcile_marker(args)
-        }
-        RustInvokeChannel::EngineSelectionClear => engine_dispatch::rpc_selection_clear(args),
         RustInvokeChannel::EngineLaunchSelect => engine_dispatch::rpc_launch_select(args),
         RustInvokeChannel::EngineLaunchEnd => engine_dispatch::rpc_launch_end(args),
         RustInvokeChannel::EngineLaunchSettingsGet => {
@@ -299,23 +287,7 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::EngineDialogDisplayed => engine_dispatch::rpc_dialog_displayed(args),
         RustInvokeChannel::EngineDecideLaunch => engine_dispatch::rpc_decide_launch(args),
         RustInvokeChannel::EngineDecideCreation => engine_dispatch::rpc_decide_creation(args),
-        RustInvokeChannel::EnginePreflightCrossover => {
-            engine_dispatch::rpc_preflight_crossover(args)
-        }
-        RustInvokeChannel::EngineIsCrossoverMissing => {
-            engine_dispatch::rpc_is_crossover_missing(args)
-        }
         RustInvokeChannel::EngineCxResolveBinDir => engine_dispatch::rpc_cx_resolve_bin_dir(args),
-        RustInvokeChannel::EngineStateRecordDecision => {
-            engine_dispatch::rpc_state_record_decision(args)
-        }
-        RustInvokeChannel::EngineStatePublishOverlayNotice => {
-            engine_dispatch::rpc_state_publish_overlay_notice(args)
-        }
-        RustInvokeChannel::EngineStatePublishOverlayExitNotice => {
-            engine_dispatch::rpc_state_publish_overlay_exit_notice(args)
-        }
-        RustInvokeChannel::EngineRunTool => engine_dispatch::rpc_run_tool(args),
         RustInvokeChannel::EngineCancel => engine_dispatch::rpc_cancel(args),
         RustInvokeChannel::EngineResolveToolSettings => {
             engine_dispatch::rpc_resolve_tool_settings(args)
@@ -365,7 +337,6 @@ pub(crate) fn dispatch_rust_channel(
             launch_dispatch::rpc_launch_check_wine_before_launch(args)
         }
         RustInvokeChannel::LaunchRun => launch_dispatch::rpc_launch_run(args),
-        RustInvokeChannel::LaunchFlightEnd => launch_dispatch::rpc_launch_flight_end(args),
         RustInvokeChannel::LaunchReadoptedAnnounce => {
             launch_dispatch::rpc_launch_readopted_announce(args)
         }

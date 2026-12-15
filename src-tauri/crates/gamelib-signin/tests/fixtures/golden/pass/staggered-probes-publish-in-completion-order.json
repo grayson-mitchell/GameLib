@@ -1,0 +1,104 @@
+{
+  "family": "pass",
+  "case": "staggered-probes-publish-in-completion-order",
+  "boundMs": 45000,
+  "flagsBefore": {},
+  "passes": [
+    {
+      "startedAtMs": 0,
+      "settledAtMs": 50,
+      "passSettled": true,
+      "probeStarts": [
+        {
+          "store": "legendary",
+          "atMs": 0
+        },
+        {
+          "store": "gog",
+          "atMs": 0
+        },
+        {
+          "store": "nile",
+          "atMs": 0
+        },
+        {
+          "store": "humble",
+          "atMs": 0
+        },
+        {
+          "store": "steam",
+          "atMs": 0
+        }
+      ],
+      "aborts": [],
+      "publishes": [
+        {
+          "atMs": 10,
+          "outcomes": {
+            "nile": "unknown"
+          }
+        },
+        {
+          "atMs": 20,
+          "outcomes": {
+            "nile": "unknown",
+            "gog": "expired"
+          }
+        },
+        {
+          "atMs": 30,
+          "outcomes": {
+            "nile": "unknown",
+            "gog": "expired",
+            "steam": "healthy"
+          }
+        },
+        {
+          "atMs": 40,
+          "outcomes": {
+            "nile": "unknown",
+            "gog": "expired",
+            "steam": "healthy",
+            "humble": "healthy"
+          }
+        },
+        {
+          "atMs": 50,
+          "outcomes": {
+            "nile": "unknown",
+            "gog": "expired",
+            "steam": "healthy",
+            "humble": "healthy",
+            "legendary": "healthy"
+          }
+        }
+      ],
+      "outcomesAfter": {
+        "nile": "unknown",
+        "gog": "expired",
+        "steam": "healthy",
+        "humble": "healthy",
+        "legendary": "healthy"
+      },
+      "flagWrites": {
+        "gog": {
+          "sets": [
+            [
+              "expired",
+              true
+            ]
+          ],
+          "deletes": []
+        }
+      },
+      "pendingTimersAfter": 0
+    }
+  ],
+  "flagsAfter": {
+    "legendary": null,
+    "gog": true,
+    "nile": null,
+    "humble": null,
+    "steam": null
+  }
+}

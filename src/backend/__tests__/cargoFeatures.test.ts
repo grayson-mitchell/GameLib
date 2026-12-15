@@ -193,7 +193,10 @@ describe('Phase 34.4.2 Plan 13 (operator decision D-A) objc2-app-kit NSGraphicsC
  * decision 2026-12-07), and by Phase 91-02 (gamelib-legendary and
  * gamelib-legendary-cli alone: tokio, serde, serde_json and tempfile were already locked, so no
  * third-party name enters the tree), and by Phase 92-03 (gamelib-gog and gamelib-gog-cli alone:
- * every dependency was already locked, so no third-party name enters the tree).
+ * every dependency was already locked, so no third-party name enters the tree), and by Phase 92.2-02
+ * (gamelib-nile and gamelib-nile-cli alone: the same dependency set as gamelib-gog, all already locked), and by Phase 92.2-08
+ * (gamelib-signin alone: gamelib-core, serde, serde_json and tokio, all already locked), and by Phase 92.2-14
+ * (gamelib-sideload alone: workspace crates and the dependency set gamelib-gog locks, all already locked).
  */
 const CARGO_LOCK_PATH = join(
   __dirname,
@@ -245,8 +248,8 @@ const EXPECTED_LOCKFILE_CRATE_NAMES = [
   "find-msvc-tools", "fixedbitset", "flate2", "fnv", "foldhash", "foreign-types",
   "foreign-types-macros", "foreign-types-shared", "form_urlencoded", "fs_extra", "futures-channel", "futures-core",
   "futures-executor", "futures-io", "futures-lite", "futures-macro", "futures-sink", "futures-task",
-  "futures-util", "gamelib-core", "gamelib-depot", "gamelib-depot-cli", "gamelib-engine", "gamelib-engine-cli", "gamelib-gog", "gamelib-gog-cli", "gamelib-humble", "gamelib-i18n", "gamelib-info", "gamelib-info-cli", "gamelib-knownfix", "gamelib-knownfix-cli", "gamelib-launch", "gamelib-launch-cli", "gamelib-legendary", "gamelib-legendary-cli", "gamelib-log", "gamelib-proc", "gamelib-safety", "gamelib-scan", "gamelib-scan-cli", "gamelib-shell", "gamelib-shortcuts",
-  "gamelib-steambridge", "gamelib-steambridge-cli", "gamelib-steamcm", "gamelib-steamcm-cli", "gamelib-steamfiles", "gamelib-steamfiles-cli", "gamelib-steaminstall", "gamelib-steamlaunch", "gamelib-steamlib", "gamelib-steampoll", "gamelib-steampoll-cli", "gamelib-steamsvc", "gamelib-store", "gamelib-store-cli", "gamelib-testutil", "gamelib-wine", "gamelib-wine-cli", "gdk", "gdk-pixbuf",
+  "futures-util", "gamelib-core", "gamelib-depot", "gamelib-depot-cli", "gamelib-engine", "gamelib-engine-cli", "gamelib-gog", "gamelib-gog-cli", "gamelib-humble", "gamelib-i18n", "gamelib-info", "gamelib-info-cli", "gamelib-knownfix", "gamelib-knownfix-cli", "gamelib-launch", "gamelib-launch-cli", "gamelib-legendary", "gamelib-legendary-cli", "gamelib-log", "gamelib-nile", "gamelib-nile-cli", "gamelib-proc", "gamelib-safety", "gamelib-scan", "gamelib-scan-cli", "gamelib-shell", "gamelib-shortcuts",
+  "gamelib-sideload", "gamelib-signin", "gamelib-steambridge", "gamelib-steambridge-cli", "gamelib-steamcm", "gamelib-steamcm-cli", "gamelib-steamfiles", "gamelib-steamfiles-cli", "gamelib-steaminstall", "gamelib-steamlaunch", "gamelib-steamlib", "gamelib-steampoll", "gamelib-steampoll-cli", "gamelib-steamsvc", "gamelib-store", "gamelib-store-cli", "gamelib-testutil", "gamelib-wine", "gamelib-wine-cli", "gdk", "gdk-pixbuf",
   "gdk-pixbuf-sys", "gdk-sys", "gdkwayland-sys", "gdkx11", "gdkx11-sys", "generic-array",
   "gethostname", "getrandom", "gilrs", "gilrs-core", "gio", "gio-sys",
   "glib", "glib-macros", "glib-sys", "glob", "gobject-sys", "gtk",

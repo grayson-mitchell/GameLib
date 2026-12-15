@@ -40,18 +40,11 @@ import {
  */
 
 /**
- * One press of Play (`dispatchSteamLaunch`): the launch's boolean, or the flight handed to the TS bridge branch.
- * `flightId` is the late-Steam-DRM fallback's: an adopted flight of this app the TS bridge arm still holds.
+ * One press of Play (`dispatchSteamLaunch`): the launch's boolean. The flight is Rust's own; no id travels.
  */
-export async function steamlaunchPlay(
-  rust: RustInvokeDeps,
-  appId: string,
-  flightId?: string
-) {
+export async function steamlaunchPlay(rust: RustInvokeDeps, appId: string) {
   return parsePlayAnswer(
-    await rust.requestRustInvoke(RUST_STEAMLAUNCH_PLAY, [
-      flightId === undefined ? { appId } : { appId, flightId }
-    ])
+    await rust.requestRustInvoke(RUST_STEAMLAUNCH_PLAY, [{ appId }])
   )
 }
 

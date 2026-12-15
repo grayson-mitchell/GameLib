@@ -1,0 +1,82 @@
+{
+  "family": "library",
+  "case": "add-new-app-shortcuts-reject--linux",
+  "platform": "linux",
+  "entry": "SideloadLibraryManager.addNewApp",
+  "input": {
+    "gameInfo": {
+      "runner": "sideload",
+      "app_name": "sideload-oracle-0001",
+      "title": "Oracle Sideload",
+      "install": {
+        "executable": "<HOME>/Games/Oracle/game",
+        "platform": "linux",
+        "is_dlc": false
+      },
+      "folder_name": "<HOME>/Games/Oracle",
+      "art_cover": "https://example.invalid/cover.png",
+      "art_square": "https://example.invalid/square.png",
+      "is_installed": true,
+      "canRunOffline": true
+    },
+    "shortcuts": "rejects",
+    "replyNote": "synthetic: Rust answers the shortcut add with its result record (D-05); 92.2-14 owns the real shortcuts call"
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": null
+  },
+  "rust": [
+    {
+      "channel": "shortcuts_add",
+      "args": [
+        {
+          "game": {
+            "title": "",
+            "isDlc": false,
+            "canAddSteamShortcut": false
+          },
+          "settings": {
+            "addDesktopShortcuts": false,
+            "addStartMenuShortcuts": false,
+            "addSteamShortcuts": false
+          },
+          "notify": false
+        }
+      ]
+    }
+  ],
+  "emits": [
+    {
+      "channel": "refreshLibrary",
+      "args": [
+        "sideload"
+      ]
+    }
+  ],
+  "state": {
+    "library": [
+      {
+        "runner": "sideload",
+        "app_name": "sideload-oracle-0001",
+        "title": "Oracle Sideload",
+        "install": {
+          "executable": "<HOME>/Games/Oracle/game",
+          "platform": "linux",
+          "is_dlc": false
+        },
+        "folder_name": "<HOME>/Games/Oracle",
+        "art_cover": "https://example.invalid/cover.png",
+        "is_installed": true,
+        "art_square": "https://example.invalid/square.png",
+        "canRunOffline": true
+      }
+    ],
+    "notified": []
+  },
+  "log": [
+    "WARNING -: Could not add shortcuts for sideload-oracle-0001 Error: synthetic: the shortcut add failed"
+  ]
+}

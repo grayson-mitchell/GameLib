@@ -1,0 +1,9 @@
+{
+  "family": "pass",
+  "case": "probe-abort-ids",
+  "abortIds": {
+    "legendary": "signin-probe-legendary",
+    "nile": "signin-probe-nile",
+    "gog": "gogdl-get-credentials"
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "family": "hooks",
+  "case": "wine_settings_write--darwin--game-only",
+  "platform": "darwin",
+  "entry": "launchManagerCall wine_settings_write",
+  "input": {
+    "op": "wine_settings_write",
+    "payload": {
+      "appName": "sideload-oracle-0001",
+      "game": {
+        "bin": "/opt/oracle-wine/crossover/bin/wine",
+        "name": "CrossOver 24",
+        "type": "crossover"
+      }
+    },
+    "game": {},
+    "gameSettings": {},
+    "settings": {},
+    "launcher": {}
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": true
+  },
+  "rust": [],
+  "threw": null,
+  "replyNote": "no runner call: the op answers from the library and the settings (nothing scripted)",
+  "launcherCalls": [],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "statusUpdates": [],
+  "dialogs": [],
+  "bus": [],
+  "logs": [],
+  "writerLines": [],
+  "settingWrites": [
+    {
+      "scope": "game",
+      "appName": "sideload-oracle-0001",
+      "key": "wineVersion",
+      "value": {
+        "bin": "/opt/oracle-wine/crossover/bin/wine",
+        "name": "CrossOver 24",
+        "type": "crossover"
+      }
+    }
+  ],
+  "timeline": [
+    "setting game wineVersion"
+  ]
+}

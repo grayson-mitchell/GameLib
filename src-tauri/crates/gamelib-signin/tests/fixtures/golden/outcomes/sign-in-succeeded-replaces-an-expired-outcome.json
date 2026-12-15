@@ -1,0 +1,39 @@
+{
+  "family": "outcomes",
+  "steps": [
+    {
+      "op": "record",
+      "store": "legendary",
+      "outcome": "expired",
+      "answer": null
+    },
+    {
+      "op": "noteSignInSucceeded",
+      "store": "legendary",
+      "answer": null
+    },
+    {
+      "op": "get",
+      "answer": {
+        "legendary": "healthy"
+      },
+      "mapAfter": {
+        "legendary": "healthy"
+      }
+    }
+  ],
+  "frames": [
+    {
+      "channel": "signInProbeOutcomes",
+      "payload": {
+        "outcomes": {
+          "legendary": "healthy"
+        }
+      }
+    }
+  ],
+  "handlerRegistrations": [],
+  "finalMap": {
+    "legendary": "healthy"
+  }
+}

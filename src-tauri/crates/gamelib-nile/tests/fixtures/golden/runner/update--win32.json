@@ -1,0 +1,76 @@
+{
+  "family": "runner",
+  "case": "update--win32",
+  "platform": "win32",
+  "entry": "NileGame.update",
+  "input": {
+    "appName": "oracle-app-0001"
+  },
+  "reply": [
+    {
+      "label": "synthetic: an update cancelled by the app quit",
+      "argv": [
+        "update",
+        "oracle-app-0001"
+      ],
+      "result": {
+        "stdout": "",
+        "stderr": "",
+        "abort": true
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "update",
+        "oracle-app-0001"
+      ],
+      "runner": {
+        "name": "nile",
+        "bin": "nile.exe",
+        "dir": "<BIN>/<ARCH>/win32",
+        "logPrefix": "Nile"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "game",
+            "appName": "oracle-app-0001",
+            "runner": "nile",
+            "type": "update"
+          },
+          "disabled": false,
+          "rotate": true
+        },
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "nile"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "streamId": "runner-stream-1",
+      "observe": true,
+      "env": [
+        [
+          "NILE_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "logMessagePrefix": "Updating oracle-app-0001",
+      "abortId": "oracle-app-0001"
+    }
+  ],
+  "delivered": [
+    []
+  ],
+  "result": {
+    "returned": {
+      "status": "abort"
+    }
+  },
+  "rust": []
+}

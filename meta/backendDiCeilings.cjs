@@ -93,8 +93,20 @@ const SKIP_PATHS = ['src/backend/testUtils']
 // 383 -> 378 at Phase 96.3 (2026-12-12): plans 96.3-15/16/17 deleted 7 non-test backend files (the bottled-Steam
 // TypeScript Rust replaced); measured, the census walk reads 378.
 // 378 -> 377 at the merge of main into phase/95 (2026-12-15): main's Phase 92.1 GOG TypeScript deletion applies too; measured, the census walk reads 377.
-const DEFAULT_MIN_BACKEND_FILES = 377
-const DEFAULT_MIN_SRC_FILES = 1765
+// 377 -> 351 and 1765 -> 1704 at Phase 97.3 plan 97.3-09 (2026-12-15): the plan deleted exactly 26 non-test backend files this walk
+// reads and 61 files under src/ in all (the TS bridge launch head, its direct-launch arm, their exclusive closure, the anonymous
+// PICS client and the recorders and rigs that drove them); measured, the census walk reads 351 and the src walk 2147 (2208
+// before). The floors track the tree the plan shrank; they are not lowered to turn a run green.
+// 351 -> 344 at Phase 97.3 plan 97.3-13 (2026-12-15): the plan deleted exactly 7 non-test backend files this walk reads
+// (bridgeSessionReactions.ts and its closure); measured, the census walk reads 344. The floor tracks the tree the plan shrank.
+// 344 -> 314 and 1704 -> 1637 at Phase 97.3 plan 97.3-14 (2026-12-15): the plan deleted exactly 30 non-test backend files this walk
+// reads (the TS DRM mode, overlay, bridge runtime and the files only they imported) and 68 ts files under src/ in all, tests, rigs and
+// recorders included, and added 1 test (bottleGameSettingsOverlayOverride.test.ts); measured, the census walk reads 314 and the src
+// walk 2066. The floors track the tree the plan shrank; they are not lowered to turn a run green.
+// 314 -> 313 at 97.3-15 (2026-12-15): drmPaths.ts deleted (its one export moved to meta/); measured, the census walk reads 313.
+// 313 -> 310 at 97.3-16 (2026-12-15): engineSync.ts, selectionView.ts and offlineRefusal.ts are deleted; measured, the census walk reads 310.
+const DEFAULT_MIN_BACKEND_FILES = 310
+const DEFAULT_MIN_SRC_FILES = 1637
 
 const SECTIONS = ['childProcess', 'jestMock']
 const SHARD_KEYS = new Set([...SECTIONS, 'sanctioned'])

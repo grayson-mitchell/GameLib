@@ -84,7 +84,11 @@ const DELETED_MODULES: readonly string[] = [
   `${STEAM}/bridgeServerWatch.ts`,
   // 96.2-20 (SC2): the TS arm of a bridge launch deadline and its handle. Rust's session owns the deadline and its effects
   // (96.2-05), so nothing in TS arms, cancels or stores one. A re-created file or an import fails here.
-  `${STEAM}/engine/bridgeDeadline.ts`
+  `${STEAM}/engine/bridgeDeadline.ts`,
+  // 97.3-14: the TS originals guard and restore (the shim-bytes marker check and the original backup probe) went with the TS DRM
+  // mode that was their last caller; Rust's `gamelib-steambridge` owns both.
+  `${STEAM}/bridge/shimOriginals.ts`,
+  `${STEAM}/bridge/originalRestore.ts`
 ]
 
 /** The unit tests that went with a deleted module: its behaviour lives in the goldens Rust replays. */
@@ -634,15 +638,9 @@ const KEPT = [
   // managed-PE readers `gamelib-scan`'s `tests/readers.rs` replays.
   'src-tauri/crates/gamelib-scan/tests/fixtures/readers/interface_versions.json',
   'src-tauri/crates/gamelib-scan/tests/fixtures/readers/managed.json',
-  // What of the TS launch-exe and DRM code 96 and 97 still import (95-13): the working-dir read and the two detectors.
-  // Each goes with its caller, behind a survivor row in steamServicesShimSchedule.test.ts.
-  `${STEAM}/bridge/launchTarget.ts`, // resolveBridgeLaunchWorkingDir only; deleted by 96 (the bridge Wine launch)
-  `${STEAM}/bridge/shimDrmWrapper.ts`, // detectDrmWrapper and detectExeSteamDrm only; deleted by 97 (the launch routing)
   // What of the TS scan, originals and import-scan files 97, 101 and 95.3 still import (95-14): each export is a survivor
   // row in steamServicesShimSchedule.test.ts with its exact callers.
-  `${STEAM}/bridge/bridgeScan.ts`, // isContainedWithin (101), findRuntimeLoadedSteamApiDlls, findUnrealLayout and resolveWalkRoot (97)
-  `${STEAM}/bridge/shimOriginals.ts`, // isGameLibShimBytes and probeOriginalBackup (97)
-  `${STEAM}/bridge/importScan.ts`, // scanSteamApiImports only; deleted by 97 (the direct-launch scan)
+  `${STEAM}/bridge/bridgeScan.ts`, // isContainedWithin (101); the three walk exports were deleted in 97.3-16
   // The shim layer over the steambridge channels: one schedule row each, deleted by the later phase that owns the caller.
   `${STEAM}/session/bridgeShims.ts`,
   `${STEAM}/session/bridgeReplies.ts`

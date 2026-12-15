@@ -1,0 +1,36 @@
+{
+  "family": "hooks",
+  "case": "launch_facts--darwin--unknown-game",
+  "platform": "darwin",
+  "entry": "launchManagerCall launch_facts",
+  "input": {
+    "op": "launch_facts",
+    "payload": {
+      "runner": "sideload",
+      "appName": "sideload-unknown"
+    },
+    "game": {},
+    "gameSettings": {},
+    "settings": {},
+    "launcher": {}
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": null
+  },
+  "rust": [],
+  "threw": "TypeError: Cannot read properties of undefined (reading 'platform')",
+  "replyNote": "no runner call: the op answers from the library and the settings (nothing scripted)",
+  "launcherCalls": [],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "statusUpdates": [],
+  "dialogs": [],
+  "bus": [],
+  "logs": [],
+  "writerLines": [],
+  "settingWrites": [],
+  "timeline": []
+}

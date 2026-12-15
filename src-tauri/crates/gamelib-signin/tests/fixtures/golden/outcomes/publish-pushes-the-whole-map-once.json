@@ -1,0 +1,37 @@
+{
+  "family": "outcomes",
+  "steps": [
+    {
+      "op": "record",
+      "store": "legendary",
+      "outcome": "healthy",
+      "answer": null
+    },
+    {
+      "op": "record",
+      "store": "humble",
+      "outcome": "unknown",
+      "answer": null
+    },
+    {
+      "op": "publish",
+      "answer": null
+    }
+  ],
+  "frames": [
+    {
+      "channel": "signInProbeOutcomes",
+      "payload": {
+        "outcomes": {
+          "legendary": "healthy",
+          "humble": "unknown"
+        }
+      }
+    }
+  ],
+  "handlerRegistrations": [],
+  "finalMap": {
+    "legendary": "healthy",
+    "humble": "unknown"
+  }
+}

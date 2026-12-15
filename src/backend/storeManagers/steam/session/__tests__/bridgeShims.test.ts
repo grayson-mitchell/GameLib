@@ -20,29 +20,6 @@ function rustReturning(reply: unknown) {
   return { rust, calls }
 }
 
-/** A well-formed launch payload (96.2-12): the launch shim passes it on untouched. */
-const LAUNCH_ARGS = {
-  appId: '206060',
-  offline: false,
-  title: 'Portal 2',
-  exePath: '/b/drive_c/portal2.exe',
-  installRoot: null,
-  helper: null,
-  settings: {},
-  redistSettings: {},
-  commandParts: ['wine', 'portal2.exe'],
-  startFolder: '/b/drive_c',
-  facts: {
-    protectedNames: [],
-    drmRunnerBinDir: null,
-    registeredWineserverBin: null,
-    hintWineBins: []
-  },
-  arms: { withoutSteam: false, drm: false, overlay: false },
-  wineLog: null,
-  overlayShimLines: []
-}
-
 /** Each shim: how it is called, and the one `[channel, args]` it must send. */
 const CASES: ReadonlyArray<{
   name: keyof typeof shims
@@ -50,37 +27,6 @@ const CASES: ReadonlyArray<{
   channel: string
   args: unknown[]
 }> = [
-  {
-    name: 'steambridgeResolveLaunchExe',
-    call: (rust) =>
-      shims.steambridgeResolveLaunchExe(rust, {
-        appId: '200510',
-        offline: true
-      }),
-    channel: 'steambridge_resolve_launch_exe',
-    args: [{ appId: '200510', offline: true }]
-  },
-  {
-    name: 'steambridgePlaceShim',
-    call: (rust) =>
-      shims.steambridgePlaceShim(rust, {
-        appId: '200510',
-        gameExePath: '/b/Game.exe',
-        bottleName: 'GameLibSteamBridge-200510',
-        persistedInterfaceVersions: { SteamUser: 'SteamUser023' },
-        gameInstallRoot: '/b/g'
-      }),
-    channel: 'steambridge_place_shim',
-    args: [
-      {
-        appId: '200510',
-        gameExePath: '/b/Game.exe',
-        bottleName: 'GameLibSteamBridge-200510',
-        persistedInterfaceVersions: { SteamUser: 'SteamUser023' },
-        gameInstallRoot: '/b/g'
-      }
-    ]
-  },
   {
     name: 'steambridgeInstall',
     call: (rust) =>
@@ -199,61 +145,10 @@ const CASES: ReadonlyArray<{
     args: []
   },
   {
-    name: 'steambridgeOtherSession',
-    call: (rust) => shims.steambridgeOtherSession(rust, { appId: '200510' }),
-    channel: 'steambridge_other_session',
-    args: [{ appId: '200510' }]
-  },
-  {
     name: 'steambridgePlayHere',
     call: (rust) => shims.steambridgePlayHere(rust, { appId: '206060' }),
     channel: 'steambridge_play_here',
     args: [{ appId: '206060' }]
-  },
-  // 96.1-08: the bottle stop family and the exit settle.
-  {
-    name: 'steambridgeBottleStop',
-    call: (rust) =>
-      shims.steambridgeBottleStop(rust, {
-        appId: '206060',
-        mode: 'stop',
-        facts: {
-          protectedNames: [],
-          drmRunnerBinDir: null,
-          registeredWineserverBin: null,
-          hintWineBins: []
-        }
-      }),
-    channel: 'steambridge_bottle_stop',
-    args: [
-      {
-        appId: '206060',
-        mode: 'stop',
-        facts: {
-          protectedNames: [],
-          drmRunnerBinDir: null,
-          registeredWineserverBin: null,
-          hintWineBins: []
-        }
-      }
-    ]
-  },
-  {
-    name: 'steambridgeBottleSettle',
-    call: (rust) =>
-      shims.steambridgeBottleSettle(rust, {
-        action: 'schedule',
-        appId: '206060',
-        bottleName: 'GameLibSteamBridge-206060'
-      }),
-    channel: 'steambridge_bottle_settle',
-    args: [
-      {
-        action: 'schedule',
-        appId: '206060',
-        bottleName: 'GameLibSteamBridge-206060'
-      }
-    ]
   },
   // 96.1-09: the creation family.
   {
@@ -292,10 +187,16 @@ const CASES: ReadonlyArray<{
     args: [{ bottleName: 'GameLibSteamBridge-206060' }]
   },
   {
-    name: 'steambridgeLaunch',
-    call: (rust) => shims.steambridgeLaunch(rust, LAUNCH_ARGS),
-    channel: 'steambridge_launch',
-    args: [LAUNCH_ARGS]
+    name: 'steambridgeBridgeBottleSettings',
+    call: (rust) => shims.steambridgeBridgeBottleSettings(rust, '219990'),
+    channel: 'steambridge_bridge_bottle_settings',
+    args: [{ appId: '219990' }]
+  },
+  {
+    name: 'steambridgeDialogDisplayed',
+    call: (rust) => shims.steambridgeDialogDisplayed(rust, 'head:ack-1'),
+    channel: 'steambridge_dialog_displayed',
+    args: [{ ackId: 'head:ack-1' }]
   },
   {
     name: 'steambridgeSessionStop',
@@ -348,21 +249,14 @@ describe('steambridge shims (95-01)', () => {
   })
 })
 
-describe('parseResolveLaunchExeReply (95-01)', () => {
-  let warn: jest.SpyInstance
-  beforeEach(() => {
-    warn = jest.spyOn(logger, 'logWarning').mockImplementation(() => undefined)
-  })
-  afterEach(() => {
-    warn.mockRestore()
-  })
-
+describe('the bridge reply narrowers (95-01)', () => {
   it('the narrower table covers every exported narrower', () => {
+    // 97.3-09: parseLaunchReply, parseOtherSessionReply, parsePlaceShimReply and parseResolveLaunchExeReply are deleted with the
+    // TS bridge head that was their only caller.
     expect(Object.keys(replies).sort()).toEqual([
       'parseBottleDiscardReply',
-      'parseBottleKilledReply',
       'parseBottleProvisionReply',
-      'parseBottleSettleReply',
+      'parseBridgeBottleSettingsReply',
       'parseBridgeInstallReply',
       'parseBridgeUninstallReply',
       'parseBridgeUpdateReply',
@@ -370,178 +264,12 @@ describe('parseResolveLaunchExeReply (95-01)', () => {
       'parseDrmPrefetchReply',
       'parseHelperHostingReply',
       'parseInstallFinishReply',
-      'parseLaunchReply',
-      'parseOtherSessionReply',
-      'parsePlaceShimReply',
       'parsePlayHereReply',
       'parseRemoveAllCopiesReply',
-      'parseResolveLaunchExeReply',
       'parseSessionPhaseReply',
       'parseSessionStopReply'
     ])
   })
-
-  it('reads the executable path out of { exe }, dropping unknown members, with no warning', () => {
-    expect(
-      replies.parseResolveLaunchExeReply({ exe: '/b/steamapps/common/G/g.exe' })
-    ).toBe('/b/steamapps/common/G/g.exe')
-    expect(
-      replies.parseResolveLaunchExeReply({ exe: '/g.exe', extra: 1 })
-    ).toBe('/g.exe')
-    expect(warn).not.toHaveBeenCalled()
-  })
-
-  it.each([
-    ['{ exe: null }', { exe: null }],
-    ['an empty exe', { exe: '' }],
-    ['a non-string exe', { exe: 7 }],
-    ['no exe member', {}],
-    ['an array', ['/g.exe']],
-    ['a bare string', '/g.exe'],
-    ['null', null],
-    ['undefined', undefined],
-    ['a rejection', new Error('steambridge:not-ready')]
-  ])('fails closed to undefined with one warning on %s', (_label, raw) => {
-    expect(replies.parseResolveLaunchExeReply(raw)).toBeUndefined()
-    expect(warn).toHaveBeenCalledTimes(1)
-  })
-})
-
-describe('parsePlaceShimReply (95-10)', () => {
-  let warn: jest.SpyInstance
-  beforeEach(() => {
-    warn = jest.spyOn(logger, 'logWarning').mockImplementation(() => undefined)
-  })
-  afterEach(() => {
-    warn.mockRestore()
-  })
-
-  const verdict = {
-    status: 'clean',
-    arch: 'x86',
-    missingSymbols: [],
-    interfaceVersions: { SteamUser: 'SteamUser023' },
-    stubbedInterfaces: [],
-    shimExportSetVersion: '53858936e3f3',
-    scannedAt: '2026-11-29T12:00:00.000Z'
-  }
-  const malformed = {
-    status: 'error',
-    error: 'steambridge_place_shim answered a malformed reply'
-  }
-
-  it.each([
-    [
-      'placed with a stamp',
-      {
-        status: 'placed',
-        shimPath: '/b/steam_api.dll',
-        verdict,
-        exeArch: 'x86',
-        drmWrapper: 'none',
-        drm: null
-      }
-    ],
-    [
-      'placed with CEG markers',
-      {
-        status: 'placed',
-        shimPath: '/b/steam_api.dll',
-        verdict,
-        exeArch: null,
-        drm: { kind: 'ceg', markers: ['SteamAPI_RestartAppIfNecessary'] }
-      }
-    ],
-    [
-      'already-placed',
-      { status: 'already-placed', shimPath: '/b/steam_api.dll' }
-    ],
-    [
-      'already-placed over several runtime-loaded dlls',
-      {
-        status: 'already-placed',
-        shimPath: '/b/a/steam_api.dll',
-        shimPaths: ['/b/a/steam_api.dll', '/b/b/steam_api64.dll']
-      }
-    ],
-    [
-      'placed-miss',
-      {
-        status: 'placed-miss',
-        shimPaths: ['/b/steam_api64.dll'],
-        verdict: { ...verdict, status: 'miss', arch: 'x64' },
-        exeArch: 'x64',
-        drmWrapper: 'steamstub'
-      }
-    ],
-    ['no-steam-api', { status: 'no-steam-api', verdict, exeArch: 'x86' }],
-    [
-      'withheld',
-      { status: 'withheld', verdict, restored: ['/b/steam_api.dll'] }
-    ],
-    ['shim-not-built', { status: 'shim-not-built', arch: 'x64', drm: null }],
-    ['error', { status: 'error', error: 'Invalid appId: "x"' }]
-  ])(
-    'passes a well-formed %s reply through, with no warning',
-    (_label, raw) => {
-      expect(replies.parsePlaceShimReply(raw)).toEqual(raw)
-      expect(warn).not.toHaveBeenCalled()
-    }
-  )
-
-  it.each([
-    ['a rejection', new Error('steambridge:not-ready')],
-    ['null', null],
-    ['undefined', undefined],
-    ['a bare string', 'placed'],
-    ['an array', [{ status: 'placed' }]],
-    ['no status', { shimPath: '/b/steam_api.dll' }],
-    ['an unknown status', { status: 'rejected', error: 'x' }],
-    ['placed with no shimPath', { status: 'placed' }],
-    ['placed with an empty shimPath', { status: 'placed', shimPath: '' }],
-    [
-      'placed with a non-list shimPaths',
-      { status: 'placed', shimPath: '/b/s.dll', shimPaths: '/b/s.dll' }
-    ],
-    [
-      'placed with a malformed verdict',
-      { status: 'placed', shimPath: '/b/s.dll', verdict: { status: 'clean' } }
-    ],
-    [
-      'placed with an unknown arch in its verdict',
-      {
-        status: 'placed',
-        shimPath: '/b/s.dll',
-        verdict: { ...verdict, arch: 'arm64' }
-      }
-    ],
-    ['placed-miss with no verdict', { status: 'placed-miss', shimPaths: [] }],
-    ['withheld with no restored list', { status: 'withheld', verdict }],
-    ['no-steam-api with no verdict', { status: 'no-steam-api' }],
-    [
-      'shim-not-built with an unknown arch',
-      { status: 'shim-not-built', arch: 'arm64' }
-    ],
-    ['error with no message', { status: 'error' }],
-    [
-      'an unknown exeArch',
-      { status: 'already-placed', shimPath: '/b/s.dll', exeArch: 'arm64' }
-    ],
-    [
-      'an unknown drmWrapper',
-      { status: 'already-placed', shimPath: '/b/s.dll', drmWrapper: 'cef' }
-    ],
-    [
-      'a drm that is not null or a CEG object',
-      { status: 'already-placed', shimPath: '/b/s.dll', drm: { kind: 'x' } }
-    ]
-  ])(
-    'fails closed to an error status with one warning on %s',
-    (_label, raw) => {
-      expect(replies.parsePlaceShimReply(raw)).toEqual(malformed)
-      expect(warn).toHaveBeenCalledTimes(1)
-    }
-  )
 })
 
 describe('parseBridgeInstallReply (95.2-11)', () => {
@@ -975,38 +703,6 @@ describe('parseHelperHostingReply (96-17, T-96-41)', () => {
   })
 })
 
-describe('parseOtherSessionReply (96-17)', () => {
-  it('reads the three verdict shapes', () => {
-    expect(
-      replies.parseOtherSessionReply({ kind: 'playing', otherAppId: 570 })
-    ).toEqual({ kind: 'playing', otherAppId: 570 })
-    expect(
-      replies.parseOtherSessionReply({ kind: 'playing', otherAppId: null })
-    ).toEqual({ kind: 'playing', otherAppId: null })
-    expect(replies.parseOtherSessionReply({ kind: 'clear' })).toEqual({
-      kind: 'clear'
-    })
-    expect(
-      replies.parseOtherSessionReply({ kind: 'unknown', reason: 'signed-out' })
-    ).toEqual({ kind: 'unknown', reason: 'signed-out' })
-  })
-
-  it.each([
-    ['playing with a string appId', { kind: 'playing', otherAppId: '570' }],
-    ['playing with no otherAppId', { kind: 'playing' }],
-    ['unknown with no reason', { kind: 'unknown' }],
-    ['an unknown kind', { kind: 'busy' }],
-    ['null', null],
-    ['an array', []],
-    ['a rejection', new Error('steambridge:not-ready')]
-  ])('answers unknown bad-reply on %s', (_label, raw) => {
-    expect(replies.parseOtherSessionReply(raw)).toEqual({
-      kind: 'unknown',
-      reason: 'bad-reply'
-    })
-  })
-})
-
 describe('parsePlayHereReply (96-17)', () => {
   it('answers true only for { ok: true }', () => {
     expect(replies.parsePlayHereReply({ ok: true, outcome: 'cleared' })).toBe(
@@ -1027,40 +723,59 @@ describe('parsePlayHereReply (96-17)', () => {
   })
 })
 
-describe('the bottle kill and settle narrowers (96.1-08)', () => {
-  it('parseBottleKilledReply is true only for exactly { killed: true }', () => {
-    expect(replies.parseBottleKilledReply({ killed: true })).toBe(true)
-    for (const raw of [
-      { killed: false },
-      { killed: 1 },
-      {},
-      null,
-      [{ killed: true }],
-      new Error('steambridge:not-ready')
-    ]) {
-      expect(replies.parseBottleKilledReply(raw)).toBe(false)
-    }
+describe('parseBridgeBottleSettingsReply (97.3-12)', () => {
+  let warn: jest.SpyInstance
+  beforeEach(() => {
+    warn = jest.spyOn(logger, 'logWarning').mockImplementation(() => undefined)
+  })
+  afterEach(() => {
+    warn.mockRestore()
   })
 
-  it('parseBottleSettleReply reads the key it is asked for, true only for a true boolean', () => {
+  const settings = {
+    wineVersion: { bin: '/r/wine', name: 'Runner', type: 'crossover' },
+    wineCrossoverBottle: 'GameLibSteamBridge-219990'
+  }
+
+  it('reads a live and a stock answer, with no warning', () => {
     expect(
-      replies.parseBottleSettleReply({ scheduled: true }, 'scheduled')
-    ).toBe(true)
+      replies.parseBridgeBottleSettingsReply({ live: true, settings })
+    ).toEqual({ live: true, settings })
     expect(
-      replies.parseBottleSettleReply({ cancelled: true }, 'cancelled')
-    ).toBe(true)
+      replies.parseBridgeBottleSettingsReply({ live: false, settings })
+    ).toEqual({ live: false, settings })
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['no live member', { settings }],
+    ['a string live', { live: 'yes', settings }],
+    ['no settings', { live: true }],
+    [
+      'settings with no wine',
+      { live: true, settings: { wineCrossoverBottle: 'b' } }
+    ],
+    [
+      'settings with no bottle',
+      { live: true, settings: { wineVersion: { bin: '/w' } } }
+    ],
+    ['an extra member', { live: true, settings, extra: 1 }],
+    ['a string', 'x'],
+    ['null', null],
+    ['an array', [{ live: true, settings }]]
+  ])('answers null and warns once on %s', (_label, raw) => {
+    expect(replies.parseBridgeBottleSettingsReply(raw)).toBeNull()
+    expect(warn).toHaveBeenCalledTimes(1)
+  })
+
+  it('answers null for a rejection and warns with its category word only', () => {
     expect(
-      replies.parseBottleSettleReply({ cancelled: true }, 'scheduled')
-    ).toBe(false)
-    for (const raw of [
-      { scheduled: false },
-      { scheduled: 1 },
-      null,
-      [{ scheduled: true }],
-      new Error('steambridge:not-ready')
-    ]) {
-      expect(replies.parseBottleSettleReply(raw, 'scheduled')).toBe(false)
-    }
+      replies.parseBridgeBottleSettingsReply(new Error('steambridge:not-ready'))
+    ).toBeNull()
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(String(warn.mock.calls[0][0])).toContain('steambridge:not-ready')
+    replies.parseBridgeBottleSettingsReply(new Error('/Users/p/secret path'))
+    expect(String(warn.mock.calls[1][0])).not.toContain('secret')
   })
 })
 
@@ -1110,86 +825,6 @@ describe('parseSessionPhaseReply (96.2-12)', () => {
       'steambridge_session_phase:bad-args'
     )
     replies.parseSessionPhaseReply(new Error('/Users/someone/secret path'))
-    expect(JSON.stringify(warn.mock.calls[1])).not.toContain('/Users')
-    expect(JSON.stringify(warn.mock.calls[1])).toContain('unknown')
-  })
-})
-
-describe('parseLaunchReply (96.2-12)', () => {
-  let warn: jest.SpyInstance
-  beforeEach(() => {
-    warn = jest.spyOn(logger, 'logWarning').mockImplementation(() => undefined)
-  })
-  afterEach(() => {
-    warn.mockRestore()
-  })
-
-  it('reads a started launch with its generation and helper word, with no warning', () => {
-    expect(
-      replies.parseLaunchReply({
-        started: true,
-        generation: 3,
-        helper: 'ready'
-      })
-    ).toEqual({ started: true, generation: 3, helper: 'ready' })
-    expect(
-      replies.parseLaunchReply({
-        started: true,
-        generation: 0,
-        helper: 'fallback-identity'
-      })
-    ).toEqual({ started: true, generation: 0, helper: 'fallback-identity' })
-    expect(warn).not.toHaveBeenCalled()
-  })
-
-  it('reads a started launch with no helper as helper null, and drops members it does not know', () => {
-    expect(
-      replies.parseLaunchReply({
-        started: true,
-        generation: 7,
-        extra: '/Users/someone/secret'
-      })
-    ).toEqual({ started: true, generation: 7, helper: null })
-    expect(warn).not.toHaveBeenCalled()
-  })
-
-  it('reads a refused launch as { started: false }, with or without its generation, silently', () => {
-    expect(replies.parseLaunchReply({ started: false })).toEqual({
-      started: false
-    })
-    expect(replies.parseLaunchReply({ started: false, generation: 4 })).toEqual(
-      { started: false }
-    )
-    expect(warn).not.toHaveBeenCalled()
-  })
-
-  it.each([
-    ['started with no generation', { started: true }],
-    ['a fractional generation', { started: true, generation: 1.5 }],
-    ['a negative generation', { started: true, generation: -1 }],
-    ['a string generation', { started: true, generation: '3' }],
-    ['an unknown helper word', { started: true, generation: 1, helper: 'x' }],
-    ['a non-string helper', { started: true, generation: 1, helper: 5 }],
-    ['a non-boolean started', { started: 'true', generation: 1 }],
-    ['no started member', { generation: 1 }],
-    ['null', null],
-    ['an array', [{ started: true, generation: 1 }]],
-    ['a string', 'started'],
-    ['undefined', undefined]
-  ])('answers { started: false } and warns once on %s', (_label, raw) => {
-    expect(replies.parseLaunchReply(raw)).toEqual({ started: false })
-    expect(warn).toHaveBeenCalledTimes(1)
-  })
-
-  it('reads a rejection as { started: false } with one warn word, never a path', () => {
-    expect(
-      replies.parseLaunchReply(new Error('steambridge_launch:bad-args'))
-    ).toEqual({ started: false })
-    expect(JSON.stringify(warn.mock.calls[0])).toContain(
-      'steambridge_launch:bad-args'
-    )
-    replies.parseLaunchReply(new Error('/Users/someone/secret path'))
-    expect(warn).toHaveBeenCalledTimes(2)
     expect(JSON.stringify(warn.mock.calls[1])).not.toContain('/Users')
     expect(JSON.stringify(warn.mock.calls[1])).toContain('unknown')
   })

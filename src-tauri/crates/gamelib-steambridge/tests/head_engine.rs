@@ -155,12 +155,49 @@ fn owned_logs(step: &Step, home: &FakeHome) -> Vec<(String, String)> {
         .collect()
 }
 
-/// A recorded line as the Rust prints it: a rejected call's `Error: ` prefix is the JavaScript `Error`'s `toString`.
+/// A recorded line as the Rust prints it: a rejected call's `Error: ` prefix is the JavaScript `Error`'s `toString`, and the
+/// free text of a port's error or detail (which may carry a path, T-28-04, 97.3-03) is not formatted into a line: the fixed
+/// step word stands where the text was.
 fn rust_line_of(line: &str) -> String {
-    line.replace(
+    let line = line.replace(
         "could not record the launch decision: Error: ",
         "could not record the launch decision: ",
+    );
+    // The text after a marker, up to its terminator (or the end of the line), is replaced.
+    let cut = |line: String, marker: &str, end: &str, word: &str| -> String {
+        let Some(at) = line.find(marker) else {
+            return line;
+        };
+        let from = at + marker.len();
+        let to = line[from..].find(end).map_or(line.len(), |i| from + i);
+        format!("{}{}{}", &line[..from], word, &line[to..])
+    };
+    let line = cut(
+        line,
+        "could not record the launch decision: ",
+        "\n",
+        "(unspecified)",
     )
+    .replace("decision: (unspecified)", "decision (unspecified)");
+    let line =
+        cut(line, "is unavailable: ", "\n", "").replace("is unavailable: ", "is unavailable");
+    let line = cut(
+        line,
+        "could not switch back to CrossOver (",
+        ")",
+        "switch-failed",
+    );
+    let line = cut(line, "DXVK setup failed (", ")", "dxvk-failed");
+    // `cannot switch engine (<reason>: <detail>)` keeps the reason.
+    match line.find("cannot switch engine (") {
+        Some(at) => {
+            let from = at + "cannot switch engine (".len();
+            let close = line[from..].find(')').map_or(line.len(), |i| from + i);
+            let reason = line[from..close].split(':').next().unwrap_or_default();
+            format!("{}{}{}", &line[..from], reason, &line[close..])
+        }
+        None => line,
+    }
 }
 
 /// `settings` without the members that are `false`: the view omits a flag that is off, a recording keeps it

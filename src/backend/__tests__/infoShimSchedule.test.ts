@@ -8,7 +8,7 @@
  *
  * `deletedBy` is the phase that deletes the row: the largest owning phase among its callers by the
  * ROADMAP goals (88 launch and gamedetails, 89/90 Steam, 91 Epic, 92 GOG/Amazon/sideload, 94
- * shortcuts, 98 shell), an integer in 87..99, or (92-02, D-20) a roadmap-declared sub-phase of one: 92.1 (GOG) or 92.2 (Amazon and sideload).
+ * shortcuts, 98 shell), an integer in 87..99, or (92-02, D-20) a roadmap-declared sub-phase of one: 92.1 (GOG), 92.2 (Amazon and sideload, Rust only) or 92.3 (their cut-over).
  *
  * The discovered set is every exported function in non-test src/backend/info/ plus the function
  * holding every `requestRustInvoke(RUST_INFO_<X>` call site outside src/backend/info/. It must equal
@@ -37,7 +37,9 @@ import { mkdtempSync, readFileSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
-const BACKEND_FILES_FLOOR = 400
+// 97.3-14: 400 -> 390; the DRM / overlay / bridge-runtime closure left the walk reading 393 files (anti-vacuity only).
+// 97.3-16: 390 -> 389 (engineSync.ts, selectionView.ts, offlineRefusal.ts and their tests are deleted; measured 389).
+const BACKEND_FILES_FLOOR = 389
 const INFO_DIR = 'src/backend/info'
 
 /** The integer phases a row may be deleted by (87..99). */
@@ -95,11 +97,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: 'src/backend/info/recentGames.ts',
     shape: 'shim',
     channel: 'RUST_INFO_RECENT_ADD',
-    callers: [
-      'src/backend/storeManagers/sideload/games.ts',
-      // 90.2-24: the bridge branch of the router's Play writes the recent game Rust does not (a handed-off launch).
-      'src/backend/storeManagers/steam/bridge/bridgeLaunchRoute.ts'
-    ],
+    // 97.3-09: bridge/bridgeLaunchRoute.ts (the bridge branch of the router's Play) is deleted; Rust's Play writes the recent game.
+    callers: ['src/backend/storeManagers/sideload/games.ts'],
     deletedBy: 90
   },
   {
@@ -107,12 +106,9 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: 'src/backend/info/recentGames.ts',
     shape: 'shim',
     channel: 'RUST_INFO_RECENT_REMOVE',
-    callers: [
-      'src/backend/storeManagers/sideload/games.ts',
-      // 90.2-24: the bridge branch of the router's Play writes the recent game Rust does not (a handed-off launch).
-      'src/backend/storeManagers/steam/bridge/bridgeLaunchRoute.ts'
-    ],
-    deletedBy: 92.2
+    callers: ['src/backend/storeManagers/sideload/games.ts'],
+    // 92.2-01: the bridge file imports another function of the file; `removeRecentGame`'s one caller is `sideload/games.ts` (92.3).
+    deletedBy: 92.3
   },
   // 86-11, per-game overrides: four one-call shims over `gamelib-info` `overrides`. Every function
   // answers a Promise now, so the two callers gained an `await` (Pitfall 9): `getGameInfo` awaits
@@ -186,8 +182,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
   // cache, the back-off and the lookups are Rust; the one input Rust cannot gather is the library's game
   // list, which lives in every library manager's memory, so the resolver reads it (`const games`) and
   // makes the one call. `getCrossoverIndex` stays TS-registered for that reason (and in main.rs's
-  // LONG_RUNNING_CHANNELS); phase 92.2 ports the last library manager (Amazon/sideload; GOG is 92.1), after which
-  // Rust holds the library itself and the registration goes native.
+  // LONG_RUNNING_CHANNELS); it gathers every manager's games, Steam included, so the registration goes native in 98 (92.2-01: the Steam leg outlives the
+  // Amazon and sideload cut-over in 92.3).
   {
     name: 'getCrossoverIndex',
     file: 'src/backend/info/crossover.ts',
@@ -195,13 +191,13 @@ const SCHEDULE: readonly ScheduleRow[] = [
     inputs: ['games'],
     channel: 'RUST_INFO_CROSSOVER_RATING_MAP',
     callers: ['src/backend/sidecar/enrichmentFlowRegistration.ts'],
-    deletedBy: 92.2
+    deletedBy: 98
   },
   // 86-23, wiki game info and umu. Both functions live in `info/wiki.ts`, and `callers` is per
   // FILE, so each row lists every importer: `resolveLaunchUmuId`, the best-effort helper the GOG, Epic and
   // Amazon store managers call for the Linux launch GAMEID (86-27, WR-41), and `utils.ts` (`clearCache`'s
   // wiki cache clear). `getUmuId` is a one-call shim; its callers are the last library managers to port,
-  // so phase 92.2 deletes it (moved 92 -> 92.2; `storeManagerCommon/umuGameId.ts` is its one caller). `clearWikiGameInfoCache` is a one-call shim behind `clearCache`, a synchronous
+  // so phase 92.3 deletes it (`storeManagerCommon/umuGameId.ts` is its one caller, reached from `nile/games.ts` only; `utils.ts` calls `clearWikiGameInfoCache`, not this, re-derived at 92.2-01). `clearWikiGameInfoCache` is a one-call shim behind `clearCache`, a synchronous
   // function in `utils.ts` that the shell-files, GOG, Nile and Legendary paths call; phase 98 (shell)
   // deletes it. Phase 94 plan 24 deleted the third row, the `getWikiGameInfo` resolver: the Rust
   // shortcuts crate reaches the wiki lookup in-process through the shell's `WikiLookup`.
@@ -211,7 +207,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_INFO_UMU_GET',
     callers: WIKI_CALLERS,
-    deletedBy: 92.2
+    deletedBy: 92.3
   },
   {
     name: 'clearWikiGameInfoCache',
@@ -314,13 +310,13 @@ describe('infoShimSchedule', () => {
   it('self-test: a roadmap-declared sub-phase is legal and an undeclared one is not (92-02, D-20)', () => {
     const planted = withDeclaredSubphases(
       PHASES_87_TO_99,
-      '### Phase 92.1: a\n### Phase 92.2: b\n'
+      '### Phase 92.1: a\n### Phase 92.3: b\n'
     )
     expect(planted.has(92.1)).toBe(true)
-    expect(planted.has(92.2)).toBe(true)
+    expect(planted.has(92.3)).toBe(true)
     expect(planted.has(92.5)).toBe(false)
     expect(DELETED_BY.has(92.1)).toBe(true)
-    expect(DELETED_BY.has(92.2)).toBe(true)
+    expect(DELETED_BY.has(92.3)).toBe(true)
     expect(DELETED_BY.has(92.5)).toBe(false)
   })
 

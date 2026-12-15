@@ -1,0 +1,88 @@
+{
+  "family": "auth",
+  "case": "logout--darwin",
+  "platform": "darwin",
+  "entry": "NileUser.logout",
+  "input": {
+    "cookieJar": 3
+  },
+  "reply": [
+    {
+      "label": "synthetic: the sign-out succeeds",
+      "argv": [
+        "auth",
+        "--logout"
+      ],
+      "result": {
+        "stdout": "",
+        "stderr": ""
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "auth",
+        "--logout"
+      ],
+      "runner": {
+        "name": "nile",
+        "bin": "nile",
+        "dir": "<BIN>/<ARCH>/darwin/nile",
+        "logPrefix": "Nile"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "nile"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "env": [
+        [
+          "NILE_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "abortId": "nile-logout"
+    }
+  ],
+  "delivered": [
+    []
+  ],
+  "result": {
+    "returned": null
+  },
+  "rust": [
+    {
+      "channel": "info_wiki_cache_clear",
+      "args": [
+        {}
+      ]
+    }
+  ],
+  "emits": [],
+  "state": {
+    "userData": null,
+    "expired": null,
+    "probeOutcomes": {},
+    "seamCalls": [
+      {
+        "op": "cookiesForDomain",
+        "label": "amazon-cookie-clear-no-window",
+        "domain": "amazon.com"
+      },
+      {
+        "op": "clearCookies",
+        "label": "amazon-cookie-clear-no-window",
+        "domain": "amazon.com"
+      }
+    ]
+  },
+  "log": [
+    "INFO Nile: Amazon logout: cleared 3 cookie(s) for amazon.com"
+  ]
+}

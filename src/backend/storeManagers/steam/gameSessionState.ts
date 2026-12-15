@@ -2,14 +2,10 @@ import { InstallResult } from 'common/types/game_manager'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import type { SteamStoresDeps } from './library/installRoot'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
-import { createBottleSettles, type BottleSettles } from './bridgeBottleSettle'
-import type { LaunchReactions } from './bridge/bridgeSessionReactions'
 import type { SteamLibraryStateDeps } from 'backend/services/types'
 import { RUST_STEAMLIB_SESSION_NATIVE } from 'common/types/sidecarTransport'
 import {
   steamlibBridgeFailed,
-  steamlibBridgeRunningClear,
-  steamlibBridgeRunningSet,
   steamlibSessionNative,
   type SessionNativeOp
 } from './mirror/sessionShims'
@@ -49,28 +45,16 @@ export interface SteamGameSessionState {
    * concurrent engine switch in the same bottle (UAT 38: DXVK removal failed,
    * marker dxvk:"failed"). One launch per appId at a time, released when it
    * settles. This is the Phase 97 head's join and the only bridge table TS keeps (96.2-22): a launched
-   * session is Rust's alone (its registry, 96.2-10), and `syncBridgeRunning` reports this table into
-   * the owner's bridge-running set beside Rust's session set.
+   * session is Rust's alone (its registry, 96.2-10). (97.3-16: `syncBridgeRunning`, which reported this table into the
+   * owner's bridge-running set, is deleted: nothing writes the table, so no file called it.)
    */
   bridgeLaunchesInFlight: Map<string, Promise<boolean>>
   /**
-   * The early cancel of a bridged game's exit settle (debug orphan-winedevice-stale-claim). Rust schedules the settle
-   * (96.2-09); the gate cancels before the 97 head runs. Stateless: see `bridgeBottleSettle.ts`.
+   * 97.3-02 (D-14, Pitfall 5): appId -> the pre-launch update gate a Play press is waiting on. A second press while
+   * the first gate's dialog is open joins it (one dialog, one answer); the key is deleted when the gate settles. A
+   * plain per-boot Map: no timer, no handle.
    */
-  bottleSettles: BottleSettles
-  /**
-   * 96.2-14 (D-06, Phase 97 residue): appId -> the session-time reactions of the live launch's DRM, overlay and without-Steam
-   * arms, driven by Rust's `steamBridgeSessionEvent` frames. A later launch of the same app replaces its entry. See
-   * `bridge/bridgeSessionReactions.ts`.
-   */
-  bridgeSessionReactions: Map<string, LaunchReactions>
-  /**
-   * 90.2-07 (ruling 5): the tail of the {@link syncBridgeRunning} chain. Each sync waits for the one before it, so the
-   * owner receives this boot's set and clear calls in the order the tables changed: the shell runs every rustInvoke
-   * on its own worker thread, so two calls in flight at once could land in either order and leave a stale `set`.
-   * Never rejects.
-   */
-  bridgeRunningSync: Promise<void>
+  updateGatesInFlight: Map<string, Promise<'launch' | 'abort'>>
   /**
    * Quick task 260905-luf (D-01): appIds for which `getGameInfo()`'s double
    * cache miss (the library mirror missed; the persisted store fallback it once had is gone, 89-20) has already been
@@ -230,59 +214,6 @@ export async function markBridgeFailedThisSession(
   await settleBridgeFailed(deps, appId, 'mark')
 }
 
-/**
- * Tells the owner whether the TS head's bridged launch of `appId` is still in flight (90.2-07, ruling 5, D-17; 96.2-22):
- * `set` when the appId is in `bridgeLaunchesInFlight`, `clear` when it is not. Call it right after every `set` or
- * `delete` on the table. It writes only the owner's TS set; Rust's sessions live in their own set (96.2-10), so a clear
- * here never wipes a live Rust session's running flag, and the Mac Steam restart check reads the union in Rust without
- * asking the TS (Rust never calls TS).
- *
- * Fire and forget: it returns at once and never throws, so it never holds up a launch or a stop. The call joins the
- * session's sync chain ({@link SteamGameSessionState.bridgeRunningSync}) with the answer the tables give now, and goes
- * out after every call before it, so the owner's last op for an appId is the one made after the last table change. A
- * rejection from Rust is logged and the chain goes on: the owner keeps what it had, and the shell empties the set when
- * the sidecar's stdout ends. A session that cannot be read (a partial test double) is logged and sends nothing.
- */
-export function syncBridgeRunning(
-  deps: RustInvokeDeps & {
-    steamSession: {
-      gameSession: Pick<
-        SteamGameSessionState,
-        'bridgeLaunchesInFlight' | 'bridgeRunningSync'
-      >
-    }
-  },
-  appId: string
-): void {
-  try {
-    const session = deps.steamSession.gameSession
-    const running = session.bridgeLaunchesInFlight.has(appId)
-    const send = async (): Promise<void> => {
-      try {
-        if (running) await steamlibBridgeRunningSet(deps, appId)
-        else await steamlibBridgeRunningClear(deps, appId)
-      } catch (error) {
-        logWarning(
-          [
-            `steamlib bridge-running ${running ? 'set' : 'clear'} for appId ${appId} did not reach the owner; the owner keeps its previous answer:`,
-            error
-          ],
-          LogPrefix.Steam
-        )
-      }
-    }
-    session.bridgeRunningSync = session.bridgeRunningSync.then(send)
-  } catch (error) {
-    logWarning(
-      [
-        `steamlib bridge-running sync for appId ${appId} could not read the bridge table; nothing was sent:`,
-        error
-      ],
-      LogPrefix.Steam
-    )
-  }
-}
-
 /** One instance per boot (D-05, D-66.3-13): every map and set is per-instance, so two boots never share a session. */
 export function createSteamGameSessionState(
   rust?: Partial<RustInvokeDeps>
@@ -291,9 +222,7 @@ export function createSteamGameSessionState(
   return {
     nativeInstallsInFlight,
     bridgeLaunchesInFlight: new Map<string, Promise<boolean>>(),
-    bottleSettles: createBottleSettles(),
-    bridgeSessionReactions: new Map<string, LaunchReactions>(),
-    bridgeRunningSync: Promise.resolve(),
+    updateGatesInFlight: new Map<string, Promise<'launch' | 'abort'>>(),
     loggedEmptyGameInfoMisses: new Set<string>(),
     isNativeInstallInFlight: (appId) => nativeInstallsInFlight.has(appId)
   }

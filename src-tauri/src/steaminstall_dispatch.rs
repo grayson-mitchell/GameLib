@@ -778,12 +778,6 @@ pub(crate) fn rpc_steaminstall_read_acf_installdir(args: &[Value]) -> Result<Val
     run_op("steaminstall_read_acf_installdir", args)
 }
 
-/// `steaminstall_select_files`: downloads selected depot files (the original-DLL restore).
-pub(crate) fn rpc_steaminstall_select_files(args: &[Value]) -> Result<Value, String> {
-    SteaminstallSelectFilesArgs::from_args(args)?;
-    run_op("steaminstall_select_files", args)
-}
-
 /// `steaminstall_prescreen`: the bridge's steam_api prescreen.
 pub(crate) fn rpc_steaminstall_prescreen(args: &[Value]) -> Result<Value, String> {
     SteaminstallPrescreenArgs::from_args(args)?;
@@ -1779,11 +1773,6 @@ pub(crate) mod tests {
             ),
             ("steaminstall_resume", rpc_steaminstall_resume, app()),
             (
-                "steaminstall_select_files",
-                rpc_steaminstall_select_files,
-                vec![json!({ "appId": "70", "opts": depot_opts(), "selectPaths": ["bin/a.dll"] })],
-            ),
-            (
                 "steaminstall_uninstall_native",
                 rpc_steaminstall_uninstall_native,
                 vec![json!({ "appId": "70", "mode": "direct", "roots": { "steamRoot": "/s" } })],
@@ -1995,14 +1984,6 @@ pub(crate) mod tests {
                 SteaminstallReadAcfInstalldirArgs::from_args(&[json!({
                     "steamappsDir": secret,
                     "appId": "70",
-                })])
-            ),
-            format!(
-                "{:?}",
-                SteaminstallSelectFilesArgs::from_args(&[json!({
-                    "appId": "70",
-                    "opts": opts,
-                    "selectPaths": [secret],
                 })])
             ),
             format!(

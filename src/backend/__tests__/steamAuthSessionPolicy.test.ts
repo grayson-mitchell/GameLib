@@ -45,8 +45,7 @@ const MIN_FILES_SCANNED = 420
 
 const S = 'src/backend/storeManagers/steam/'
 // Phase 90 (90-17): user.ts, userSignIn.ts, userSignInState.ts, userRedeem.ts and anonymousClient.ts are deleted. The
-// session is Rust's; the one TS face of it is the shim below, and the anonymous PICS view lives in session/anonPics.ts.
-const ANON = `${S}session/anonPics.ts`
+// session is Rust's; the one TS face of it is the shim below. 97.3-09 deleted session/anonPics.ts, the anonymous PICS view.
 // 90.2-25: games.ts is deleted; the Steam Game is the router (90.2-24), whose getExtraInfo reads the mirror through
 // router/memberReads.ts's steamExtraInfo.
 const ROUTER = `${S}router/steamRouter.ts`
@@ -66,7 +65,7 @@ const GAME_MODULES = readdirSync(join(REPO_ROOT, S))
   .map((f) => `${S}${f}`)
 
 // Phase 90 (90-16): session/sessionShim.ts is the scheduled TS face of the Rust-owned session. It DEFINES
-// acquireAuthenticated and acquireOpenAuthenticated (one steamsvc call each) and holds no policy. It is the only
+// acquireAuthenticated (one steamsvc call) and holds no policy. It is the only
 // definition now that user.ts is gone (90-17).
 const SESSION_SHIM = `${S}session/sessionShim.ts`
 
@@ -77,19 +76,10 @@ const ACQUIRE_AUTH_ALLOW = [
   // (gamelib-steaminstall).
   INSTALL_DRIVER
 ]
-const ACQUIRE_OPEN_ALLOW = [
-  SESSION_SHIM
-  // 90.1-26 (2026-12-04): depot/sharedRedist.ts, installLocation.ts and optInDlc.ts (quick 261122-rgi's opt-in DLC
-  // listing) are deleted. 95-11: the launch-target backfill moved into Rust's Refresh (refreshShim.ts leases nothing);
-  // 95-13: the launch-exe resolver left bridge/launchTarget.ts for Rust, so no file calls it but the shim's own member.
-]
+// 97.3-16: acquireOpenAuthenticated is deleted (no production caller since 95-13); Rule F now says it appears nowhere.
 // 90.1-26 (2026-12-04): installLocation.ts left this list when it was deleted (the install target is Rust's).
-const LAUNCH_PATH = [
-  `${S}bridge/launchTarget.ts`,
-  `${S}platformCapture.ts`,
-  ANON,
-  `${S}session/authTriggerShim.ts`
-]
+// 97.3-09: bridge/launchTarget.ts and session/anonPics.ts are deleted.
+const LAUNCH_PATH = [`${S}platformCapture.ts`, `${S}session/authTriggerShim.ts`]
 
 function toRepoRel(abs: string): string {
   return relative(REPO_ROOT, abs).split(sep).join('/')
@@ -149,8 +139,10 @@ describe('Steam authenticated-session policy (Phase 54 ROADMAP SC3)', () => {
 
   // 90.2-25: games.ts, gameLaunch.ts, gameEligibility.ts, gameMetadata.ts and gameProtocolUrl.ts are deleted, leaving 10;
   // 95.2-14 renamed gameInstallBridge.ts to bridgeInstallDriver.ts, which the game*.ts walk no longer finds, leaving 9.
+  // 97.3-09 deleted gameBridgeLaunch.ts, gameBridgeLaunchGate.ts, gameBridgeWineLaunch.ts (the TS bridge launch head) and gameEngineDialogs.ts, leaving 5.
+  // 97.3-14 deleted gameDrmLaunch.ts (the TS DRM mode), leaving 4.
   it('floor: every game*.ts module is discovered (anti-vacuity)', () => {
-    expect(GAME_MODULES.length).toBeGreaterThanOrEqual(9)
+    expect(GAME_MODULES.length).toBeGreaterThanOrEqual(4)
   })
 
   it('floor: the install driver (outside game*.ts) is in the scanned set (95.2-14)', () => {
@@ -159,13 +151,11 @@ describe('Steam authenticated-session policy (Phase 54 ROADMAP SC3)', () => {
 
   it('must-scan: every allow-listed and launch-path file is in the scanned set', () => {
     const must = new Set([
-      ANON,
       ROUTER,
       MEMBER_READS,
       ...GAME_MODULES,
       INSTALL_DRIVER,
       ...ACQUIRE_AUTH_ALLOW,
-      ...ACQUIRE_OPEN_ALLOW,
       ...LAUNCH_PATH
     ])
     const missing = [...must].filter((f) => !scannedRelPaths.includes(f))
@@ -198,12 +188,10 @@ describe('Steam authenticated-session policy (Phase 54 ROADMAP SC3)', () => {
     expect(offendersOutside(re, ACQUIRE_AUTH_ALLOW, 'E')).toEqual([])
   })
 
-  it('Rule F: acquireOpenAuthenticated( appears only in its allow-list', () => {
-    const re = /\bacquireOpenAuthenticated\(/
-    for (const f of ACQUIRE_OPEN_ALLOW) {
-      expect({ f, n: countIn(f, re) > 0 }).toEqual({ f, n: true })
-    }
-    expect(offendersOutside(re, ACQUIRE_OPEN_ALLOW, 'F')).toEqual([])
+  it('Rule F: acquireOpenAuthenticated( appears nowhere (the member is deleted, 97.3-16)', () => {
+    expect([...filesMatching(/\bacquireOpenAuthenticated\(/).keys()]).toEqual(
+      []
+    )
   })
 
   it('Rule L: acquireAuthenticatedWithToken( appears nowhere (a token never crosses into TS: sign-in is Rust, 90-15)', () => {

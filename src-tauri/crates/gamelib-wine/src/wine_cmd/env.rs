@@ -5,7 +5,7 @@
 
 use super::{js_dirname, js_join, WineInstallation, WineKind};
 use gamelib_engine::ctx::Platform;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -46,7 +46,7 @@ impl EnvSnapshot {
 }
 
 /// One `{ key, value }` of `GameSettings.enviromentOptions` (the TS spelling).
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct EnvEntry {
     pub key: String,
     pub value: String,
@@ -54,7 +54,7 @@ pub struct EnvEntry {
 
 /// The `GameSettings` fields the two builders and `runWineCommand` read; every other field of the
 /// settings object is ignored (the full merge stays TS until Phase 98).
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct GameSettingsView {
     #[serde(rename = "nvidiaPrime", default)]
     pub nvidia_prime: bool,

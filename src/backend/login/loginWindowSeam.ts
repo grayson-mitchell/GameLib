@@ -1,7 +1,7 @@
 /**
- * Phase 94 D-03: moved here unchanged from `backend/humble/` -- a scheduled survivor, deleted by Phase 92.2 (moved 92 -> 92.2).
+ * Phase 94 D-03: moved here unchanged from `backend/humble/` -- a scheduled survivor, deleted by Phase 98 (operator decision 2026-12-15, H3).
  * `oauthLoginCapture.ts` and the GOG, Epic and Amazon `user.ts` sign-in flows still drive this seam
- * until the last OAuth flows port in 92.2, so it must outlive the Humble TypeScript (deleted by 94).
+ * and the store embed outlive nile's sign-in (92.3), so it must outlive the Humble TypeScript (deleted by 94).
  *
  * Login-window seam (Phase 34.4.1 Plan 02, D-01/D-02, REQ-34.4.1-02/REQ-34.4.1-13; header rewritten
  * Phase 39 Plan 02, REQ-39-03, once the single-shell reality replaced the dual-build one this header
@@ -229,8 +229,8 @@ export function createLoginWindowSeamSlot(): LoginWindowSeamSlot {
  * `.claude/skills/spike-findings-gamelib/references/tauri-login-webview-cookies.md` §
  * "Liveness proof before any poll".
  *
- * @public a scheduled survivor (`humbleShortcutsShimSchedule.test.ts`, `deletedBy: 92.2`): its one caller was the deleted
- * Epic `user.ts` (91.2-14), and the Rust login window's own classifier replaces it with Phase 92.2.
+ * @public a scheduled survivor (`humbleShortcutsShimSchedule.test.ts`, `deletedBy: 98`): its one caller was the deleted
+ * Epic `user.ts` (91.2-14), and the Rust login window's own classifier replaces it with Phase 98.
  */
 export type CookieReadVerdict =
   | 'SUPPORTED_NONEMPTY'
@@ -261,8 +261,8 @@ export type CookieReadVerdict =
  * proof D-09's rejected option asked for: the classifier's correctness can be proven once, on any
  * platform, independent of whatever Rust cookie API each platform's wry backend actually has.
  *
- * @public a scheduled survivor (`humbleShortcutsShimSchedule.test.ts`, `deletedBy: 92.2`): its one caller was the deleted
- * Epic `user.ts` (91.2-14), and the Rust login window's own classifier replaces it with Phase 92.2.
+ * @public a scheduled survivor (`humbleShortcutsShimSchedule.test.ts`, `deletedBy: 98`): its one caller was the deleted
+ * Epic `user.ts` (91.2-14), and the Rust login window's own classifier replaces it with Phase 98.
  */
 export function classifyCookieRead(input: {
   total: number | null

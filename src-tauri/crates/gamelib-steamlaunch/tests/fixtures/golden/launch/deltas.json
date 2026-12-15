@@ -1,0 +1,4 @@
+{
+  "launch--bridge-route-stubbed": "97.3-08: A Play of a bridge game now runs the bridge launch inside GameLib instead of handing the flight to the TypeScript bridge branch. The answer, the recent game, the flight's end and the bridge-launch terminal are the recorded ones; the bridge-update-gate terminal is now the router's step before Play (97.3-02), which the replay records ahead of the Play. The recorded Rust calls are unchanged.",
+  "launch--bridge-update-gate-aborts": "97.3-08: The update prompt now runs in the router before Play (97.3-02), so a player who cancels it never reaches the Rust Play: nothing is called there (no flight begins, no auth trigger, no arch seed, no flight end). The answer false and the single bridge-update-gate terminal are the recorded ones."
+}

@@ -120,7 +120,7 @@ interface ValvePackage {
   size: number
 }
 
-export interface ValveManifestResult {
+interface ValveManifestResult {
   ok: boolean
   reason: string | null
   pkg: ValvePackage | null

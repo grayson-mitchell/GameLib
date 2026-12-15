@@ -13,7 +13,6 @@ import {
 } from 'fs'
 import { join } from 'path'
 import { createFakeHomeProfile } from 'backend/testUtils/fakeHomeProfile'
-import { isGameLibShimBytes } from 'backend/storeManagers/steam/bridge/shimOriginals'
 import {
   bottlesManifest,
   seedBridgeBottle,
@@ -21,6 +20,12 @@ import {
   writeBuiltShims,
   writeGamePe
 } from '../fixtureTrees'
+
+// The marker check the deleted TS `shimOriginals.ts` made (97.3-14): GameLib's bridge shim bytes carry either marker.
+function isGameLibShimBytes(buf: Buffer): boolean {
+  const text = buf.toString('latin1')
+  return text.includes('GameLibSteamBridgeShim') || text.includes('127.0.0.1')
+}
 
 describe('steam bridge oracle fixture trees', () => {
   let fake: ReturnType<typeof createFakeHomeProfile>

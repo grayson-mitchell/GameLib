@@ -1,6 +1,5 @@
 import {
   createTestManagerDeps,
-  createInertSteamProcesses,
   createTestStores
 } from 'backend/testUtils/testServices'
 /**
@@ -46,7 +45,6 @@ import { join } from 'path'
 import { bridgeAllowlist } from '../bridge/allowlist'
 import type { Stores } from 'backend/services/types'
 
-import { createTestAnonymousClient } from 'backend/testUtils/testAnonymousClient'
 import { createTestGlobalConfig } from 'backend/testUtils/testConfig'
 
 const libDeps = {
@@ -58,7 +56,6 @@ const { steamMetadataStore } = jest.requireMock<Stores['steam']>('../stores')
 const steamStoresModule = jest.requireMock<Stores['steam']>('../stores')
 
 // The boot-owned anonymous client (D-66.3-14): a scripted `get`, no CM connection.
-const getAnonymousPicsClient = jest.fn()
 // The steam:// hand-off goes through deps.openExternal; this recording fake is what it calls.
 const shell = { openExternal: jest.fn() }
 // The library owner is a recording double (Phase 89): init() is one boot reconcile, with its reply scripted.
@@ -75,8 +72,6 @@ const steamTestDeps = createTestManagerDeps({
     ...createTestHostServices().openExternal,
     openExternal: (...a: unknown[]) => shell.openExternal(...a)
   },
-  anonymousClient: createTestAnonymousClient({ get: getAnonymousPicsClient }),
-  steamProcesses: createInertSteamProcesses(),
   stores: createTestStores({ steam: steamStoresModule })
 })
 
@@ -90,10 +85,6 @@ jest.mock('../../../humbleshortcuts/shortcuts', () => ({
   addShortcuts: jest.fn(),
   removeShortcuts: jest.fn(),
   shortcutFiles: jest.fn()
-}))
-
-jest.mock('backend/launchrust/knownFixes', () => ({
-  reportDetectedFix: jest.fn()
 }))
 
 jest.mock('backend/logger', () => ({
@@ -225,17 +216,15 @@ describe('SteamLibraryManager', () => {
   beforeEach(() => {
     jest.clearAllMocks()
     manager = new SteamLibraryManager(steamTestDeps)
-    // Default lease: the client the test installed via steamUser.getClient().
+    // Default lease: no client (the inert session hands none out).
     leaseRelease = jest.fn()
-    jest.mocked(steamUser.acquireOpenAuthenticated).mockResolvedValue(null)
     jest.mocked(steamUser.acquireAuthenticated).mockImplementation(() =>
       Promise.resolve({
         ok: true,
-        client: steamUser.getClient(),
+        client: null,
         release: leaseRelease
       } as never)
     )
-    jest.mocked(getAnonymousPicsClient).mockResolvedValue(null)
     // Default: getSteamLibraries returns empty so buildInstalledMap is fast
     jest.mocked(getSteamLibraries).mockResolvedValue([])
     // Default: metadata store returns undefined (no cached artwork)

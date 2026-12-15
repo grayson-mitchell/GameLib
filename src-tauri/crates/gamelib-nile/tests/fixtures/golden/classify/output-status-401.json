@@ -1,0 +1,13 @@
+{
+  "family": "classify",
+  "case": "output-status-401",
+  "fn": "classifyNileOutput",
+  "inputSource": "ts-test-vector",
+  "input": {
+    "output": "Failed to refresh the token <Response [401]>",
+    "observed": true,
+    "errored": false,
+    "aborted": false
+  },
+  "result": "expired"
+}

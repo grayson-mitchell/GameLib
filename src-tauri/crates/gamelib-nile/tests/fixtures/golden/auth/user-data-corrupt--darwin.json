@@ -1,0 +1,25 @@
+{
+  "family": "auth",
+  "case": "user-data-corrupt--darwin",
+  "platform": "darwin",
+  "entry": "NileUser.getUserData",
+  "input": {
+    "file": "current_user.json",
+    "shape": "empty file"
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "threw": "Unexpected end of JSON input"
+  },
+  "rust": [],
+  "emits": [],
+  "state": {
+    "userData": null,
+    "expired": null,
+    "probeOutcomes": {},
+    "seamCalls": []
+  },
+  "log": []
+}
