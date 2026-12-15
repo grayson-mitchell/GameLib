@@ -702,13 +702,12 @@ fn bottle_settings(app: &str) -> Value {
     })
 }
 
-/// Adds the redist members of a run: the bottle settings and the wineserver's bin dir, or the skip reason.
+/// Adds the redist members of a run: the bottle settings, or the skip reason.
 fn with_redist(mut args: Value, s: &Scenario) -> Value {
     if s.skip_redist {
         args["redistSkipped"] = json!(SKIP_REASON);
     } else {
         args["bottleSettings"] = bottle_settings(&s.app_id);
-        args["wineserverBinDir"] = json!(format!("/{WINESERVER_BIN}/bin"));
     }
     args
 }

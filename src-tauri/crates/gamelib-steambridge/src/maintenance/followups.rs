@@ -44,8 +44,6 @@ pub(crate) struct RedistInput<'a> {
     pub settings: Option<&'a Value>,
     /// Why there are none, for the log.
     pub skipped: Option<&'a str>,
-    /// The wineserver's bin directory for the session end, absolute.
-    pub wineserver_bin_dir: Option<&'a str>,
 }
 
 /// What the follow-ups did.
@@ -106,19 +104,13 @@ pub(crate) fn run_followups(
     }
 
     if redist.settings.is_some() {
-        report.redist_ran = redist_step(
-            ictx,
-            app,
-            redist.settings,
-            redist.skipped,
-            redist.wineserver_bin_dir,
-        );
+        report.redist_ran = redist_step(ictx, app, redist.settings, redist.skipped);
         if !report.redist_ran {
             fail(&mut report, "shared-redists", "failed");
         }
     } else {
         // Logs why it was skipped (the install's own word), and is no failure.
-        redist_step(ictx, app, None, redist.skipped, redist.wineserver_bin_dir);
+        redist_step(ictx, app, None, redist.skipped);
     }
 
     if let Some(exe) = &exe {
@@ -212,7 +204,6 @@ mod tests {
             RedistInput {
                 settings,
                 skipped: Some("no engine"),
-                wineserver_bin_dir: Some("/opt/bin"),
             },
             false,
             &[],
@@ -260,7 +251,6 @@ mod tests {
                 RedistInput {
                     settings: None,
                     skipped: None,
-                    wineserver_bin_dir: None,
                 },
                 full,
                 &paths,
@@ -401,7 +391,7 @@ mod tests {
         assert_eq!(calls[0].app_id, app);
         assert_eq!(calls[0].bottle_settings, settings);
         assert_eq!(calls[0].allow_logon, Some(true));
-        assert_eq!(calls[0].wineserver_bin_dir.as_deref(), Some("/opt/bin"));
+        assert_eq!(calls[0].runner_bin_dir, None);
     }
 
     #[test]

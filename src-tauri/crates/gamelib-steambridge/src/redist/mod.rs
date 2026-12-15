@@ -36,7 +36,7 @@ pub mod pure;
 pub mod run;
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, RwLock};
 
@@ -107,7 +107,10 @@ pub fn reset_for_test() {
 /// `steambridge_redist_install`'s one argument object. The bottle is not an argument: it is derived from the
 /// numeric app id, and `bottleSettings.wineCrossoverBottle` is only checked against it.
 ///
-/// The `Debug` derive is deliberately absent (T-28-04): `bottleSettings` and `wineserverBinDir` can carry paths.
+/// The `Debug` derive is deliberately absent (T-28-04): `bottleSettings` can carry paths.
+///
+/// There is no wire member for a runner's wineserver: since 97.3-11 Rust reads the registered runner from its own
+/// registry ([`crate::head::runner_for`]) and a request that carries `wineserverBinDir` is refused as an unknown member.
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RedistInstallArgs {
@@ -117,26 +120,20 @@ pub struct RedistInstallArgs {
     /// This pass may open a Steam logon for the depot keys. Absent means no.
     #[serde(default)]
     pub allow_logon: Option<bool>,
-    /// The wineserver's bin directory for the session end (the engine hint), absolute.
-    #[serde(default)]
-    pub wineserver_bin_dir: Option<String>,
+    /// The registered runner's wineserver bin directory for the session end. Never on the wire: the op fills it from
+    /// the runner registry ([`install_op_with_runner`]).
+    #[serde(skip)]
+    pub runner_bin_dir: Option<String>,
 }
-
-/// The longest `wineserverBinDir`, in UTF-16 code units (zod's `.length`).
-pub const BIN_DIR_MAX: usize = 4096;
 
 fn utf16_len(s: &str) -> usize {
     s.encode_utf16().count()
 }
 
 impl RedistInstallArgs {
-    /// Every string within its bound (UTF-16 code units, as zod counts) and `wineserverBinDir`, when sent,
-    /// absolute and free of NUL.
+    /// Every string within its bound (UTF-16 code units, as zod counts).
     pub fn within_bounds(&self) -> bool {
         utf16_len(&self.app_id) <= ID_MAX
-            && self.wineserver_bin_dir.as_deref().is_none_or(|dir| {
-                utf16_len(dir) <= BIN_DIR_MAX && !dir.contains('\0') && Path::new(dir).is_absolute()
-            })
     }
 
     /// The per-game rule: the per-game bottle name the numeric app id names, `None` unless
@@ -282,6 +279,30 @@ pub fn install_op(args: &RedistInstallArgs) -> Result<Value, String> {
 
 /// [`install_op`] over an explicit context (a test's own).
 pub fn install_op_with(ctx: &RedistCtx, args: &RedistInstallArgs) -> Result<Value, String> {
+    let runner = crate::head::runner_for(&args.app_id);
+    install_op_with_runner(ctx, args, runner.as_ref())
+}
+
+/// [`install_op_with`] over an explicit runner (what the head's registry holds for the app, a test's own). A registered
+/// DRM or overlay runner wins, as the TypeScript `getBridgeBottleSettings` had it: the pass runs with the runner's
+/// bottle settings (every spawn of the title shares one wineserver) and the session end stops the runner's own
+/// wineserver first (T-97.1-47). The bottle is still the per-game one the caller's settings named.
+pub fn install_op_with_runner(
+    ctx: &RedistCtx,
+    args: &RedistInstallArgs,
+    runner: Option<&crate::head::settings::RunnerEntry>,
+) -> Result<Value, String> {
+    let resolved;
+    let args = match runner {
+        Some(entry) => {
+            let mut own = args.clone();
+            own.bottle_settings = crate::head::known_fixes::settings_value(&entry.settings);
+            own.runner_bin_dir = crate::head::settings::runner_bin_dir(entry);
+            resolved = own;
+            &resolved
+        }
+        None => args,
+    };
     // The per-game rule first, on every platform: a payload naming any other bottle is refused the same way
     // everywhere, and the refusal touches nothing.
     let Some(bottle_name) = args.per_game_bottle() else {
@@ -311,6 +332,7 @@ mod tests {
     use crate::ports::WineOutcome;
     use gamelib_core::clock::SystemClock;
     use gamelib_steaminstall::plan::CancelToken;
+    use std::path::Path;
     use std::time::Duration;
 
     struct Nothing;
@@ -802,27 +824,96 @@ mod tests {
         rig.kill_args.lock().unwrap()[0].clone()
     }
 
+    /// A registered DRM runner whose wineserver is `<dir>/wineserver` and whose settings name the per-game bottle.
+    fn runner_at(dir: &str, app_id: &str) -> crate::head::settings::RunnerEntry {
+        crate::head::settings::RunnerEntry {
+            kind: crate::head::settings::RunnerKind::Drm,
+            settings: serde_json::from_value(json!({
+                "wineVersion": { "bin": format!("{dir}/wine"), "name": "runner", "type": "crossover",
+                                 "wineserver": format!("{dir}/wineserver") },
+                "wineCrossoverBottle": format!("GameLibSteamBridge-{app_id}"),
+                "enviromentOptions": [],
+            }))
+            .unwrap(),
+        }
+    }
+
     #[test]
-    fn the_session_end_picks_the_bin_dir_hint_first_and_asks_crossover_for_nothing() {
+    fn a_registered_runners_wineserver_ends_first_from_the_registry_and_crossover_is_not_asked() {
         let home = tempfile::tempdir().unwrap();
         let rig = Arc::new(Rig::new(Some("null")));
         let ctx = ctx_with_rig(home.path(), &rig);
         let bottle = bottle_of(home.path(), "9510717");
         seed_marker(&bottle, Some("mac"), Some(settled_at(&[])));
-        let args = args_with(
-            "9510717",
-            json!({ "wineserverBinDir": "/opt/drm/runner/bin" }),
-        );
-        install_op_with(&ctx, &args).unwrap();
-        assert!(!rig
-            .calls()
-            .contains(&"engine:engine_cx_resolve_bin_dir".to_string()));
+        let args = args_with("9510717", json!({}));
+        let runner = runner_at("/opt/drm/runner/bin", "9510717");
+        install_op_with_runner(&ctx, &args, Some(&runner)).unwrap();
+        let calls = rig.calls();
+        assert!(!calls.contains(&"engine:engine_cx_resolve_bin_dir".to_string()));
         let kill = kill_of(&rig);
         assert_eq!(
             kill["wineserverBin"],
             json!("/opt/drm/runner/bin/wineserver")
         );
         assert_eq!(kill["extraEnv"], json!({ "CX_ROOT": "/opt/drm/runner" }));
+        // The runner's wineserver stop is the pass's first engine step: it never trails a redist or wine step that
+        // would run beside it, because the display restore ends the session before it touches the bottle's Wine.
+        let stop = calls
+            .iter()
+            .position(|c| c == "engine:engine_bottle_kill_wineserver")
+            .expect("the session end ran");
+        assert!(
+            calls[..stop].iter().all(|c| c.starts_with("wine:")),
+            "{calls:?}"
+        );
+    }
+
+    #[test]
+    fn a_registered_runners_settings_win_over_the_callers_and_a_wire_dir_is_refused() {
+        let home = tempfile::tempdir().unwrap();
+        let engine_bin = home.path().join("engine-wineserver");
+        std::fs::write(&engine_bin, b"").unwrap();
+        let rig = Arc::new(Rig::new(Some("null")));
+        let ctx = ctx_with_rig(home.path(), &rig);
+        seed_marker(
+            &bottle_of(home.path(), "9510721"),
+            Some("mac"),
+            Some(settled_at(&[])),
+        );
+        // The caller names an engine wineserver; the registered runner's own wineserver wins over it.
+        let args = args_with(
+            "9510721",
+            json!({ "bottleSettings": {
+                "wineCrossoverBottle": "GameLibSteamBridge-9510721",
+                "wineVersion": { "type": "wine", "wineserver": engine_bin.to_string_lossy() }
+            } }),
+        );
+        let runner = runner_at("/opt/ov/bin", "9510721");
+        install_op_with_runner(&ctx, &args, Some(&runner)).unwrap();
+        assert_eq!(
+            kill_of(&rig)["wineserverBin"],
+            json!("/opt/ov/bin/wineserver")
+        );
+        // With no runner the caller's engine wineserver is used, as before.
+        let rig2 = Arc::new(Rig::new(Some("null")));
+        let ctx2 = ctx_with_rig(home.path(), &rig2);
+        seed_marker(
+            &bottle_of(home.path(), "9510721"),
+            Some("mac"),
+            Some(settled_at(&[])),
+        );
+        install_op_with_runner(&ctx2, &args, None).unwrap();
+        assert_eq!(
+            kill_of(&rig2)["wineserverBin"],
+            json!(engine_bin.to_string_lossy())
+        );
+        // The retired wire member is an unknown member now.
+        let refused = serde_json::from_value::<RedistInstallArgs>(json!({
+            "appId": "9510721",
+            "bottleSettings": { "wineCrossoverBottle": "GameLibSteamBridge-9510721" },
+            "wineserverBinDir": "/opt/cx/bin"
+        }));
+        assert!(refused.is_err());
     }
 
     #[test]
@@ -1038,7 +1129,7 @@ mod tests {
     }
 
     #[test]
-    fn the_bounds_refuse_an_over_long_id_and_a_bad_bin_dir() {
+    fn the_bounds_refuse_an_over_long_id() {
         let mk = |extra: Value| -> RedistInstallArgs {
             let mut v = json!({
                 "appId": "70",
@@ -1050,18 +1141,6 @@ mod tests {
             serde_json::from_value(v).expect("decodes")
         };
         assert!(mk(json!({})).within_bounds());
-        assert!(mk(json!({ "wineserverBinDir": "/opt/cx/bin" })).within_bounds());
-        for bad in [
-            "relative/bin".to_string(),
-            "".to_string(),
-            "/opt/cx\0/bin".to_string(),
-            format!("/{}", "a".repeat(BIN_DIR_MAX)),
-        ] {
-            assert!(
-                !mk(json!({ "wineserverBinDir": bad })).within_bounds(),
-                "{bad:?}"
-            );
-        }
         let long = "9".repeat(ID_MAX + 1);
         let args: RedistInstallArgs = serde_json::from_value(json!({
             "appId": long,

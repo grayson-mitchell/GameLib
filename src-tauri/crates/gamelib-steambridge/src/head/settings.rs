@@ -43,6 +43,14 @@ pub struct RunnerEntry {
     pub settings: GameSettingsView,
 }
 
+/// The directory of the registered runner's wineserver (its `bin`), when its settings name one.
+pub fn runner_bin_dir(entry: &RunnerEntry) -> Option<String> {
+    let wineserver = entry.settings.wine_version.wineserver.as_deref()?;
+    std::path::Path::new(wineserver)
+        .parent()
+        .map(|dir| dir.to_string_lossy().into_owned())
+}
+
 /// A Steam app id: one to ten digits (`/^[0-9]{1,10}$/`).
 fn is_steam_app_id(app_id: &str) -> bool {
     !app_id.is_empty() && app_id.len() <= 10 && app_id.bytes().all(|b| b.is_ascii_digit())

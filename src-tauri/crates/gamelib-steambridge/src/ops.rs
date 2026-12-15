@@ -1073,11 +1073,7 @@ mod tests {
         let shutdown = Shutdown::new();
         let mut c = ctx(home.path(), Arc::new(One(None)));
         c.shutdown = shutdown.clone();
-        let facts = json!({
-            "protectedNames": [], "drmRunnerBinDir": null,
-            "registeredWineserverBin": null, "hintWineBins": []
-        });
-        let stop = json!({ "appId": "206060", "mode": "stop", "facts": facts });
+        let stop = json!({ "appId": "206060", "mode": "stop" });
         assert_eq!(
             dispatch(BOTTLE_STOP_OP, Some(&c), std::slice::from_ref(&stop)),
             Err(NOT_READY.to_string())

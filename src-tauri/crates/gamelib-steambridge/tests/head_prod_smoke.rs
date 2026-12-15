@@ -30,8 +30,10 @@ use gamelib_steambridge::head::prod::{
 use gamelib_steambridge::head::run::{
     bridge_play, bridge_play_with, HeadCtx, HeadOptions, HeadOutcome, InFlight,
 };
-use gamelib_steambridge::head::settings::RunnerRegistry;
-use gamelib_steambridge::head::{install, SHUTTING_DOWN, WRONG_THREAD};
+use gamelib_steambridge::head::settings::{RunnerEntry, RunnerKind, RunnerRegistry};
+use gamelib_steambridge::head::{
+    bottle_facts_with, install, runner_for_with, SHUTTING_DOWN, WRONG_THREAD,
+};
 use gamelib_steambridge::install::ports::FixReporter;
 use gamelib_steambridge::maintenance::ports::Copies;
 use gamelib_steambridge::overlay::prepare::{OverlayContext, OverlayEnv};
@@ -377,4 +379,40 @@ fn the_head_over_the_production_ports_runs_one_play_from_a_plain_thread_and_ends
         bridge_play_with(&ctx, APP_ID, HeadOptions::default()),
         Err(SHUTTING_DOWN.to_string())
     );
+}
+
+/// 97.3-11: the redist and bottle ops read a DRM runner from the head's own registry, not from a caller's facts.
+#[test]
+fn a_runner_registered_in_the_heads_registry_is_what_the_redist_and_bottle_ops_read() {
+    let dir = tempfile::tempdir().expect("a temp profile");
+    let ctx = production_head(dir.path(), Shutdown::new());
+    assert!(runner_for_with(&ctx, APP_ID).is_none());
+    assert_eq!(
+        bottle_facts_with(&ctx, APP_ID)
+            .expect("facts")
+            .drm_runner_bin_dir,
+        None
+    );
+    let entry = RunnerEntry {
+        kind: RunnerKind::Drm,
+        settings: serde_json::from_value(json!({
+            "wineVersion": { "bin": "/r/bin/wine", "name": "runner", "type": "crossover",
+                             "wineserver": "/r/bin/wineserver" },
+            "wineCrossoverBottle": format!("GameLibSteamBridge-{APP_ID}"),
+            "enviromentOptions": [],
+        }))
+        .expect("settings"),
+    };
+    assert!(ctx.runners.set(APP_ID, entry));
+    let found = runner_for_with(&ctx, APP_ID).expect("the registered runner");
+    assert_eq!(found.kind, RunnerKind::Drm);
+    assert_eq!(
+        bottle_facts_with(&ctx, APP_ID)
+            .expect("facts")
+            .drm_runner_bin_dir
+            .as_deref(),
+        Some("/r/bin")
+    );
+    ctx.runners.clear(APP_ID);
+    assert!(runner_for_with(&ctx, APP_ID).is_none());
 }

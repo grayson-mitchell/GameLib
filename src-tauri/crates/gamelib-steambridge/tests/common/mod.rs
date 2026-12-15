@@ -708,7 +708,15 @@ impl Scripted {
         };
         let want_channel = next["channel"].as_str().unwrap_or_default();
         let args = Value::Array(args);
-        if want_channel != channel || next["args"] != args {
+        // The recordings are the TypeScript's: its redist call carried `wineserverBinDir`, which Rust now reads from its own
+        // runner registry (97.3-11), so the member is no part of what the Rust sends and is dropped from the recording.
+        let mut recorded = next["args"].clone();
+        if channel == "steambridge_redist_install" {
+            if let Some(first) = recorded.get_mut(0).and_then(Value::as_object_mut) {
+                first.remove("wineserverBinDir");
+            }
+        }
+        if want_channel != channel || recorded != args {
             st.problems.push(format!(
                 "{channel}: the next recorded call is {want_channel} with {}, the Rust made {channel} with {}",
                 self.normalise(&next["args"]),
@@ -1658,9 +1666,6 @@ fn redist_args_json(args: &RedistInstallArgs) -> Value {
     out.insert("bottleSettings".to_string(), args.bottle_settings.clone());
     if let Some(allow) = args.allow_logon {
         out.insert("allowLogon".to_string(), json!(allow));
-    }
-    if let Some(dir) = &args.wineserver_bin_dir {
-        out.insert("wineserverBinDir".to_string(), json!(dir));
     }
     Value::Object(out)
 }

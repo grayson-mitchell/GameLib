@@ -33,7 +33,7 @@ pub mod root;
 pub(crate) mod test_fakes;
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 
 use gamelib_core::shutdown::Shutdown;
@@ -46,7 +46,6 @@ use serde_json::{json, Value};
 use crate::flight::{single_flight, FlightKind};
 use crate::ops::{ID_MAX, NOT_READY, SHUTTING_DOWN};
 use crate::ports::{BridgeCtx, BridgeEngine};
-use crate::redist::BIN_DIR_MAX;
 use ports::{DepotInstall, FixReporter, InstallLibrary, InstallPollOps, InstallSteps, Notifier};
 
 /// The finished toast's catalogue key.
@@ -199,7 +198,7 @@ impl RemovalFacts {
 /// `steambridge_install`'s one argument object. The bottle is not an argument: it is derived from the numeric
 /// app id, and `bottleSettings.wineCrossoverBottle` is only checked against it.
 ///
-/// The `Debug` derive is deliberately absent (T-28-04): `installArgs`, `bottleSettings` and `wineserverBinDir`
+/// The `Debug` derive is deliberately absent (T-28-04): `installArgs` and `bottleSettings`
 /// can carry paths.
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -211,9 +210,6 @@ pub struct InstallArgs {
     /// [`InstallArgs::redist_skipped`] is sent.
     #[serde(default)]
     pub bottle_settings: Option<Value>,
-    /// The wineserver's bin directory for the session end, absolute. Only valid with `bottle_settings`.
-    #[serde(default)]
-    pub wineserver_bin_dir: Option<String>,
     /// Why the redist pass is skipped (the caller's reason), sent instead of `bottle_settings`.
     #[serde(default)]
     pub redist_skipped: Option<String>,
@@ -223,7 +219,7 @@ pub struct InstallArgs {
 
 impl InstallArgs {
     /// Every string within its bound (UTF-16 code units, as zod counts); exactly one of `bottleSettings` and
-    /// `redistSkipped`; `wineserverBinDir`, when sent, with settings, absolute and free of NUL; the removal facts
+    /// `redistSkipped`; the removal facts
     /// within their bounds.
     pub fn within_bounds(&self) -> bool {
         utf16_len(&self.app_id) <= ID_MAX
@@ -232,12 +228,6 @@ impl InstallArgs {
                 .redist_skipped
                 .as_deref()
                 .is_none_or(|reason| utf16_len(reason) <= REDIST_SKIPPED_MAX)
-            && self.wineserver_bin_dir.as_deref().is_none_or(|dir| {
-                self.bottle_settings.is_some()
-                    && utf16_len(dir) <= BIN_DIR_MAX
-                    && !dir.contains('\0')
-                    && Path::new(dir).is_absolute()
-            })
             && self.removal.within_bounds()
     }
 
@@ -442,20 +432,8 @@ mod tests {
                 with("700100", "bottleSettings", json!("x")),
             ),
             (
-                "a relative bin dir",
-                with("700100", "wineserverBinDir", json!("relative/bin")),
-            ),
-            (
-                "a NUL in the bin dir",
-                with("700100", "wineserverBinDir", json!("/opt/cx\0/bin")),
-            ),
-            (
-                "an over-long bin dir",
-                with(
-                    "700100",
-                    "wineserverBinDir",
-                    json!(format!("/{}", "a".repeat(4096))),
-                ),
+                "the retired wineserverBinDir member",
+                with("700100", "wineserverBinDir", json!("/opt/cx/bin")),
             ),
             ("a missing removal", without("700100", "removal")),
             ("a null removal", with("700100", "removal", json!(null))),
@@ -509,12 +487,6 @@ mod tests {
                 v["redistSkipped"] = json!("r".repeat(REDIST_SKIPPED_MAX + 1));
                 v
             }),
-            ("a bin dir with no settings", {
-                let mut v = without("700100", "bottleSettings");
-                v["redistSkipped"] = json!("no redists");
-                v["wineserverBinDir"] = json!("/opt/cx/bin");
-                v
-            }),
         ];
         bad.push((
             "a number for the app id",
@@ -531,11 +503,10 @@ mod tests {
             assert!(fake.nothing_sent(), "{what}");
             assert_eq!(fake.depot_count(), 0, "{what}");
         }
-        // The good shapes: settings with a bin dir, and a skip reason instead of settings.
-        let good_a = with("700100", "wineserverBinDir", json!("/opt/cx/bin"));
+        // The good shapes: settings, and a skip reason instead of settings.
         let mut good_b = without("700100", "bottleSettings");
         good_b["redistSkipped"] = json!("no redists");
-        for v in [install_call("700100"), good_a, good_b] {
+        for v in [install_call("700100"), good_b] {
             let fake = Fake::new();
             assert!(call(&fake, "darwin", v).is_ok());
         }

@@ -566,16 +566,9 @@ async fn run_redist_step(ctx: &SessionCtx, input: &LaunchInput) {
     let run = ctx.redist.clone();
     let app_id = input.app_id.clone();
     let settings = input.redist_settings.clone();
-    let runner_dir = input.facts.drm_runner_bin_dir.clone();
     let ran = off_runtime(&ctx.shutdown, REDIST_REGISTRANT, move || {
         // Play passes no `allowLogon`: it can reuse an open session but never opens an authenticated logon (Phase 54).
-        redist_step(
-            &|args| run.run(args),
-            &app_id,
-            settings,
-            false,
-            runner_dir.as_deref(),
-        )
+        redist_step(&|args| run.run(args), &app_id, settings, false)
     })
     .await;
     if let Err(word) = ran {

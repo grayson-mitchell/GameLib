@@ -357,7 +357,6 @@ fn run_scenario(home: &FakeHome, scenario: &Scenario) -> Result<Value, String> {
                 "type": "crossover",
             },
         });
-        args["wineserverBinDir"] = json!(format!("/{WINESERVER_BIN}/bin"));
     }
 
     let before = install::finish::owed_count_for(app);

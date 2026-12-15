@@ -48,7 +48,7 @@ use super::ports::{
     AckResult, ConnectivityPort, EnginePorts, EnsureOutcome, HeadOps, KnownFixPorts, LaunchDrm,
     NoticeHost, NoticePorts, PinFacts, SettingsSource, WineRun,
 };
-use super::settings::RunnerRegistry;
+use super::settings::{runner_bin_dir, RunnerRegistry};
 use crate::bottle::BottleFacts;
 use crate::drm_stamp::{detect_exe_steam_drm, detect_launch_drm_wrapper, DrmSignal, Wrapper};
 use crate::install::ports::FixReporter;
@@ -869,14 +869,7 @@ pub fn bottle_facts_of(
     let registered_wineserver_bin = engine
         .and_then(|ctx| ctx.registry.get_engine_selection(app_id))
         .and_then(|selection| selection.engine().map(|e| e.wineserver_bin.clone()));
-    let drm_runner_bin_dir = runners
-        .get(app_id)
-        .and_then(|entry| entry.settings.wine_version.wineserver)
-        .and_then(|wineserver| {
-            Path::new(&wineserver)
-                .parent()
-                .map(|dir| dir.to_string_lossy().into_owned())
-        });
+    let drm_runner_bin_dir = runners.get(app_id).and_then(|entry| runner_bin_dir(&entry));
     BottleFacts {
         protected_names,
         drm_runner_bin_dir,

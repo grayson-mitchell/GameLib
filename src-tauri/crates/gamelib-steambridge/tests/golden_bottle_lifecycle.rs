@@ -490,7 +490,6 @@ fn take_captured_redist_logs() -> Vec<(log::Level, String)> {
 /// arguments held to the recording, its reply or rejection answered). Returns the line it logged.
 fn redist_call(run: &CaseRun, step: &Step) -> RedistStepLine {
     let input = step.input();
-    let facts = run.home.expand(&input["facts"]);
     let scripted = run.scripted.clone();
     let port = move |args: &Value| scripted.take("steambridge_redist_install", vec![args.clone()]);
     redist_step(
@@ -498,7 +497,6 @@ fn redist_call(run: &CaseRun, step: &Step) -> RedistStepLine {
         input["appId"].as_str().unwrap_or_default(),
         run.home.expand(&input["bottleSettings"]),
         input["allowLogon"] == json!(true),
-        facts["drmRunnerBinDir"].as_str(),
     )
 }
 
@@ -1289,11 +1287,10 @@ fn a_tampered_redist_recording_fails_the_step_naming_the_case() {
     );
 
     const DRM: &str = "bottle_lifecycle--redist-adapter-with-a-drm-runner-names-its-wineserver-dir";
+    // The recorded DRM runner dir is no part of the Rust's call any more (97.3-11), so the member is dropped from the
+    // recording and the bottle settings are what a tamper changes.
     let dir = tampered(DRM, |s| {
-        s["rust"][0]["args"][0]
-            .as_object_mut()
-            .unwrap()
-            .remove("wineserverBinDir");
+        s["rust"][0]["args"][0]["bottleSettings"] = json!({ "wineCrossoverBottle": "Other" });
     });
     assert!(
         dir.iter().any(|m| m.contains("steambridge_redist_install")),

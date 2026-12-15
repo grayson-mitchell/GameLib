@@ -68,3 +68,31 @@ pub fn install(ctx: Arc<HeadCtx>) -> bool {
 pub fn current() -> Option<Arc<HeadCtx>> {
     HEAD.read().unwrap_or_else(|e| e.into_inner()).clone()
 }
+
+/// The runner registered for `app_id` in the installed head's registry (a DRM or overlay clone), `None` before the head
+/// is installed or when the app has none. The redist pass reads it so its session end stops the runner's wineserver and
+/// the pass runs under the runner's bottle settings (97.3-11, T-97.1-47).
+pub fn runner_for(app_id: &str) -> Option<settings::RunnerEntry> {
+    current().and_then(|ctx| runner_for_with(&ctx, app_id))
+}
+
+/// [`runner_for`] over an explicit head context (a test's own).
+pub fn runner_for_with(ctx: &HeadCtx, app_id: &str) -> Option<settings::RunnerEntry> {
+    ctx.runners.get(app_id)
+}
+
+/// `bridgeBottleFacts` for `app_id` over the installed head: the protected names, the registered runner's wineserver
+/// directory, the registered engine's wineserver and the wine-bin hints, all read from Rust state (97.3-11). `Err` is
+/// [`NOT_READY`] before the head is installed, else the read's own word.
+pub fn bottle_facts(app_id: &str) -> Result<crate::bottle::BottleFacts, String> {
+    let ctx = current().ok_or_else(|| NOT_READY.to_string())?;
+    bottle_facts_with(&ctx, app_id)
+}
+
+/// [`bottle_facts`] over an explicit head context (a test's own).
+pub fn bottle_facts_with(
+    ctx: &HeadCtx,
+    app_id: &str,
+) -> Result<crate::bottle::BottleFacts, String> {
+    ctx.ops.bottle_facts(app_id)
+}

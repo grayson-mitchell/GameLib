@@ -69,7 +69,6 @@ use crate::install::{self, InstallCtx, REDIST_SKIPPED_MAX};
 use crate::ops::{ID_MAX, NOT_READY, SHUTTING_DOWN};
 use crate::originals::{restore_original_if_backed_up, RestoreOutcome};
 use crate::ports::BridgeCtx;
-use crate::redist::BIN_DIR_MAX;
 use crate::walk::{find_runtime_loaded_steam_api_dlls, find_unreal_layout, lexical_resolve};
 
 /// `steambridge_verify`'s channel name.
@@ -89,7 +88,7 @@ fn bad_args() -> String {
 /// `steambridge_verify`'s one argument object. The bottle is not an argument: it is derived from the numeric app
 /// id, and `bottleSettings.wineCrossoverBottle` is only checked against it.
 ///
-/// The `Debug` derive is deliberately absent (T-28-04): `bottleSettings` and `wineserverBinDir` can carry paths.
+/// The `Debug` derive is deliberately absent (T-28-04): `bottleSettings` can carry paths.
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct VerifyArgs {
@@ -103,9 +102,6 @@ pub struct VerifyArgs {
     /// [`VerifyArgs::redist_skipped`] is sent.
     #[serde(default)]
     pub bottle_settings: Option<Value>,
-    /// The wineserver's bin directory for the session end, absolute. Only valid with `bottle_settings`.
-    #[serde(default)]
-    pub wineserver_bin_dir: Option<String>,
     /// Why the redist pass is skipped (the caller's reason), sent instead of `bottle_settings`.
     #[serde(default)]
     pub redist_skipped: Option<String>,
@@ -113,7 +109,7 @@ pub struct VerifyArgs {
 
 impl VerifyArgs {
     /// Every string within its bound (UTF-16 code units, as zod counts); exactly one of `bottleSettings` and
-    /// `redistSkipped`; `wineserverBinDir`, when sent, with settings, absolute and free of NUL.
+    /// `redistSkipped`.
     pub fn within_bounds(&self) -> bool {
         utf16_len(&self.app_id) <= ID_MAX
             && self.bottle_settings.is_some() != self.redist_skipped.is_some()
@@ -121,12 +117,6 @@ impl VerifyArgs {
                 .redist_skipped
                 .as_deref()
                 .is_none_or(|reason| utf16_len(reason) <= REDIST_SKIPPED_MAX)
-            && self.wineserver_bin_dir.as_deref().is_none_or(|dir| {
-                self.bottle_settings.is_some()
-                    && utf16_len(dir) <= BIN_DIR_MAX
-                    && !dir.contains('\0')
-                    && std::path::Path::new(dir).is_absolute()
-            })
     }
 
     /// The per-game rule: the per-game bottle name the numeric app id names, `None` unless `bottleSettings`, when
@@ -351,7 +341,6 @@ fn run(
         RedistInput {
             settings: args.bottle_settings.as_ref(),
             skipped: args.redist_skipped.as_deref(),
-            wineserver_bin_dir: args.wineserver_bin_dir.as_deref(),
         },
         true,
         &[],
