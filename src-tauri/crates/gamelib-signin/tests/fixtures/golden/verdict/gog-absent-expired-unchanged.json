@@ -1,0 +1,23 @@
+{
+  "family": "verdict",
+  "store": "gog",
+  "flagKey": "expired",
+  "prior": "absent",
+  "outcome": "expired",
+  "epochAtStart": 0,
+  "epochMoved": false,
+  "result": "latched",
+  "flagWrites": {
+    "gog": {
+      "sets": [
+        [
+          "expired",
+          true
+        ]
+      ],
+      "deletes": []
+    }
+  },
+  "flagAfter": true,
+  "frames": []
+}

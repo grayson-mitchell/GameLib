@@ -1,0 +1,20 @@
+{
+  "family": "verdict",
+  "store": "legendary",
+  "flagKey": "expired",
+  "prior": "true",
+  "outcome": "healthy",
+  "epochAtStart": 0,
+  "epochMoved": false,
+  "result": "cleared",
+  "flagWrites": {
+    "legendary": {
+      "sets": [],
+      "deletes": [
+        "expired"
+      ]
+    }
+  },
+  "flagAfter": null,
+  "frames": []
+}

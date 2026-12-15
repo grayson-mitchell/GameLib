@@ -1,0 +1,20 @@
+{
+  "family": "verdict",
+  "store": "steam",
+  "flagKey": "credentialsMissing",
+  "prior": "true",
+  "outcome": "healthy",
+  "epochAtStart": 0,
+  "epochMoved": false,
+  "result": "cleared",
+  "flagWrites": {
+    "steam": {
+      "sets": [],
+      "deletes": [
+        "credentialsMissing"
+      ]
+    }
+  },
+  "flagAfter": null,
+  "frames": []
+}
