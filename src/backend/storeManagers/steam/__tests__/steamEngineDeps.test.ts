@@ -19,8 +19,7 @@ jest.mock('backend/storeManagers/steam/bottle', () => ({
   persistedWineBins: jest.fn(() => [])
 }))
 jest.mock('backend/storeManagers/steam/bridgeBottle', () => ({
-  bridgeBottleNameFor: jest.fn(),
-  getBridgeBottleSettings: jest.fn()
+  bridgeBottleNameFor: jest.fn()
 }))
 
 import {
@@ -112,8 +111,7 @@ describe('the engine facts read the live launch phase (96.2-18, T-96.2-37)', () 
         asked.push([channel, ...args])
         return rust
       },
-      steamBottle: { persistedWineBins: () => ['/cx/bin/wine'] },
-      steamLaunchRuntime: { drmRunners: {} }
+      steamBottle: { persistedWineBins: () => ['/cx/bin/wine'] }
     }
     return { services, asked }
   }
@@ -153,5 +151,58 @@ describe('the engine facts read the live launch phase (96.2-18, T-96.2-37)', () 
     expect(
       (await steamPrepareFacts(b.services as never, APP, PINNED)).monitorPhase
     ).toBe('running')
+  })
+
+  describe('crossoverSettings come from the Rust bridge bottle settings (97.3-12)', () => {
+    const CROSSOVER = {
+      kind: 'crossover'
+    } as unknown as Parameters<typeof steamPrepareFacts>[2]
+    const SETTINGS = {
+      wineVersion: { bin: '/r/wine', name: 'Runner', type: 'crossover' },
+      wineCrossoverBottle: `GameLibSteamBridge-${APP}`
+    }
+    const byChannel = (answer: () => Promise<unknown>) => {
+      const asked: unknown[][] = []
+      const services = {
+        config: { getSettings: () => ({}) },
+        requestRustInvoke: (channel: string, args: unknown[]) => {
+          asked.push([channel, ...args])
+          return channel === 'steambridge_session_phase'
+            ? Promise.resolve({ phase: null })
+            : answer()
+        }
+      }
+      return { services, asked }
+    }
+
+    it('a switch to CrossOver restores under the settings Rust composed', async () => {
+      const a = byChannel(() =>
+        Promise.resolve({ live: true, settings: SETTINGS })
+      )
+      const facts = await steamPrepareFacts(a.services as never, APP, CROSSOVER)
+      expect(facts.crossoverSettings).toEqual(SETTINGS)
+      expect(a.asked).toContainEqual([
+        'steambridge_bridge_bottle_settings',
+        { appId: APP }
+      ])
+    })
+
+    it('a switch to anything else asks nothing of the op', async () => {
+      const a = byChannel(() =>
+        Promise.resolve({ live: true, settings: SETTINGS })
+      )
+      const facts = await steamPrepareFacts(a.services as never, APP, PINNED)
+      expect(facts.crossoverSettings).toBeUndefined()
+      expect(a.asked.map((c) => c[0])).toEqual(['steambridge_session_phase'])
+    })
+
+    it('a rejected op leaves the settings out, and the facts still resolve', async () => {
+      const a = byChannel(() =>
+        Promise.reject(new Error('steambridge:not-ready'))
+      )
+      const facts = await steamPrepareFacts(a.services as never, APP, CROSSOVER)
+      expect(facts.crossoverSettings).toBeUndefined()
+      expect(facts.monitorPhase).toBeNull()
+    })
   })
 })

@@ -976,7 +976,10 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'parseBridgeBottleSettingsReply',
     file: `${SESSION_DIR}/bridgeReplies.ts`,
     why: 'narrows steambridge_bridge_bottle_settings to { live, settings }, reading a rejection or any other shape as null with one fixed word logged (never as stock settings: the callers answer unavailable)',
-    wiredIn: '97.3-12',
+    usedBy: [
+      `${STEAM_DIR}/bridgeWineTools.ts`,
+      `${STEAM_DIR}/engine/steamEngineDeps.ts`
+    ],
     deletedBy: 98
   },
   {
@@ -1005,8 +1008,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: "answers which wine a bridged title's bottle runs under now and whether a runner or engine is live, from the head's own registries, so the TS wine tools no longer compose it from registries nothing fills",
     usedBy: [
       'src/backend/storeManagers/steam/bridgeWineTools.ts',
-      'src/backend/storeManagers/steam/engine/steamEngineDeps.ts',
-      'src/backend/storeManagers/steam/bridgeInstallDriver.ts'
+      'src/backend/storeManagers/steam/engine/steamEngineDeps.ts'
     ],
     deletedBy: 98
   },

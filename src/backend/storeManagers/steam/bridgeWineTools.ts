@@ -13,7 +13,6 @@
  *
  * Sidecar exit contract: nothing runs at import, no timers.
  */
-import { engineSelectionView } from 'backend/enginewine/selectionView'
 import { resolveNonCrossoverEngine } from 'backend/enginewine/toolSettings'
 import type { AppPaths } from 'backend/process/context'
 import type { GameSettings } from 'common/types'
@@ -32,11 +31,9 @@ import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import type { SteamEngineBottle } from './bottle'
 import { readSteamEngineOverride } from './engine/steamEngineDeps'
 import { pinnedEngineReader } from './engine/pinnedEngine'
-import {
-  bridgeBottleNameFor,
-  findBridgeInstallBottle,
-  getBridgeBottleSettings
-} from './bridgeBottle'
+import { bridgeBottleNameFor, findBridgeInstallBottle } from './bridgeBottle'
+import { steambridgeBridgeBottleSettings } from './session/bridgeShims'
+import { parseBridgeBottleSettingsReply } from './session/bridgeReplies'
 import type { BridgeBottleDeps } from './bridgeBottle'
 
 /**
@@ -56,8 +53,10 @@ export interface SteamWineToolsDeps {
   isMac: boolean
   ownBottleName(appId: string): string | null
   findInstallBottle(appId: string): string | null
-  hasLiveRunner(appId: string): boolean
-  bridgeSettings(appId: string): GameSettings
+  /** Rust's composed bridge bottle settings (runner, engine, stock) and whether a runner or engine is live; rejects when Rust cannot answer. */
+  liveBridgeSettings(
+    appId: string
+  ): Promise<{ live: boolean; settings: GameSettings }>
   markerKind(bottle: string): 'crossover' | 'non-crossover' | null
   engineId(appId: string): string
   nonCrossoverEngine(engineId: string): Promise<NonCrossoverEngine | null>
@@ -89,20 +88,16 @@ function defaultSteamWineToolsDeps(
     ownBottleName: bridgeBottleNameFor,
     findInstallBottle: (appId) =>
       findBridgeInstallBottle(services.paths, appId),
-    hasLiveRunner: (appId) =>
-      engineSelectionView.get(appId) !== undefined ||
-      services.steamLaunchRuntime.drmRunners.getDrmBridgeRunner(appId) !==
-        undefined,
-    bridgeSettings: (appId) =>
-      getBridgeBottleSettings(
-        {
-          config: services.config,
-          steamBottle: services.steamBottle,
-          paths: services.paths,
-          steamLaunchRuntime: services.steamLaunchRuntime
-        },
+    liveBridgeSettings: async (appId) => {
+      const answer = await steambridgeBridgeBottleSettings(
+        services,
         appId
-      ),
+      ).then(parseBridgeBottleSettingsReply, parseBridgeBottleSettingsReply)
+      if (answer === null) {
+        throw new Error('steambridge_bridge_bottle_settings:unavailable')
+      }
+      return answer
+    },
     markerKind: (bottle) =>
       readBottleEngineMarkerKind(
         { paths: services.paths, fallback: pinnedEngineReader(services.paths) },
@@ -165,9 +160,17 @@ export async function resolveSteamWineToolSettings(
   const bottle = steamWineToolsBottle(appId, d)
   if (bottle === null) return { kind: 'unavailable', reason: 'not-own-bottle' }
 
+  let bridge: { live: boolean; settings: GameSettings }
+  try {
+    bridge = await d.liveBridgeSettings(appId)
+  } catch {
+    d.logError(`Steam ${appId}: the bridge bottle settings could not be read`)
+    return { kind: 'unavailable', reason: 'no-engine' }
+  }
+
   let settings: GameSettings
-  if (d.hasLiveRunner(appId)) {
-    settings = d.bridgeSettings(appId)
+  if (bridge.live) {
+    settings = bridge.settings
   } else {
     const id = d.engineId(appId)
     const wantsNonCrossover =
@@ -179,7 +182,7 @@ export async function resolveSteamWineToolSettings(
       if (!engine) return { kind: 'unavailable', reason: 'no-engine' }
       settings = d.fallbackSettings(bottle, engine)
     } else {
-      settings = d.bridgeSettings(appId)
+      settings = bridge.settings
       if (settings.wineVersion?.type !== 'crossover') {
         return { kind: 'unavailable', reason: 'no-engine' }
       }
