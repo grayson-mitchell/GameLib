@@ -55,7 +55,8 @@ import { tmpdir } from 'os'
 import { dirname, join } from 'path'
 
 // 97.3-14: 400 -> 390; the DRM / overlay / bridge-runtime closure left the walk reading 393 files (anti-vacuity only).
-const BACKEND_FILES_FLOOR = 390
+// 97.3-16: 390 -> 389 (engineSync.ts, selectionView.ts, offlineRefusal.ts and their tests are deleted; measured 389).
+const BACKEND_FILES_FLOOR = 389
 const GOGRUST_FILES_FLOOR = 6
 const SCHEDULE_ROWS_FLOOR = 28
 const GOGRUST_DIR = 'src/backend/gogrust'

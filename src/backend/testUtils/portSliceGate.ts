@@ -40,7 +40,8 @@ export const RUST_FILES_FLOOR = 40
 // (bridgeSessionReactions.ts and its closure); it read 357 before and 350 after.
 // 347 -> 317 at Phase 97.3 plan 97.3-14 (2026-12-15): the plan deleted exactly 30 production backend files this walk reads (the TS DRM
 // mode, overlay and bridge runtime and what only they imported); it read 350 before and 320 after.
-export const BACKEND_FILES_FLOOR = 317
+// 317 -> 316 at Phase 97.3 plan 97.3-16: the plan deleted the production files engineSync.ts, selectionView.ts and offlineRefusal.ts, of which this walk read one more than the other; measured 316.
+export const BACKEND_FILES_FLOOR = 316
 
 export interface SliceSpec {
   /** Repo-relative TS files the port deleted. */

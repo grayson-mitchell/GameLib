@@ -193,11 +193,12 @@ const KNOWN_FIX_SURVIVOR_FILES = [
 
 /**
  * The phases that may delete a known-fix survivor (88-16, D-25): 88.1 (the launch step moves into Rust), 92 (the
- * managers' own phase, or its sub-phases 92.1, 92.2 and 92.3), 93 (the download manager) and 97 (the Steam bridge and its TS known-fix application). None is
+ * managers' own phase, or its sub-phases 92.1, 92.2 and 92.3), 93 (the download manager), 97 (the Steam bridge and its TS known-fix application)
+ * and, since 97.3-16, 98 (the Steam router layer: `readKnownFixes`' last caller is `steam/macArchKnownFix.ts`, which `router/memberReads.ts` imports). None is
  * 88, so nothing the sub-phase 88 ports leaves a survivor due inside it.
  */
 const KNOWN_FIX_DELETED_BY: ReadonlySet<number> = withDeclaredSubphases(
-  [88.1, 92, 93, 97],
+  [88.1, 92, 93, 97, 98],
   roadmapText()
 )
 
@@ -265,7 +266,7 @@ describe('knownFixSurvivors', () => {
     expect(rowsDueIn(SCHEDULE, 88)).toEqual([])
   })
 
-  it('every known-fix row names a deletion phase of 88.1, 92, 93 or 97', () => {
+  it('every known-fix row names a deletion phase of 88.1, 92, 93, 97 or 98', () => {
     expect(
       rows
         .filter((r) => !KNOWN_FIX_DELETED_BY.has(r.deletedBy))
@@ -975,7 +976,7 @@ const RUNNER_SURVIVOR_FILES = ['src/backend/launchrust/runner.ts'] as const
  * These are not schedule rows: they are adapters and a stream table around the shims, not shims themselves.
  * `runnerAdapter.ts` gives every manager the old `commandRunner` shape over the runner transport (`createRunnerAdapter`, the
  * two reply settlers, and the types `RunnerProps`, `WineCommandResult`, `RunnerAdapter` and the call-option types), and
- * leaves with the launchers' Steam bridge in 97; `runnerStream.ts` (`createRunnerStreams` and the stream types)
+ * leaves with the 98 managers and boot glue (97.3-16: the sidecar `commandRunner` has live consumers, so it is kept and dated by them); `runnerStream.ts` (`createRunnerStreams` and the stream types)
  * holds the callbacks a caller of `callRunner` or `runWineCommand` watches its output through, and `spawnAsync.ts`
  * (`createSpawnAsync` and the `SpawnAsync` type) is the `spawnAsync` adapter over `launch_spawn_async`; both leave with the
  * managers' own phase (98). A type export is no value, so the walk behind `survivorDiff` does not list it.
@@ -984,17 +985,20 @@ const RUNNER_INTERIM_GLUE: readonly SurvivorRow[] = [
   {
     file: 'src/backend/runnerAdapter.ts',
     name: 'createRunnerAdapter',
-    deletedBy: 97
+    // 97.3-16 (D-03): 97 -> 98, last caller the adapter (runnerAdapter.ts), which the 98 boot glue and managers retire.
+    deletedBy: 98
   },
   {
     file: 'src/backend/runnerAdapter.ts',
     name: 'settleExecResult',
-    deletedBy: 97
+    // 97.3-16 (D-03): 97 -> 98. The adapter is built at sidecar/bootstrap.ts and still serves `commandRunner.callRunner` and `runWineCommand` (nile/library.ts, nile/setup.ts, storeManagerCommon/games.ts, utils.ts shutdownWine); `settleExecResult` is called only inside it.
+    deletedBy: 98
   },
   {
     file: 'src/backend/runnerAdapter.ts',
     name: 'settleWineCommandResult',
-    deletedBy: 97
+    // 97.3-16 (D-03): 97 -> 98, last caller the adapter (runnerAdapter.ts), which the 98 boot glue and managers retire.
+    deletedBy: 98
   },
   {
     file: 'src/backend/runnerStream.ts',
@@ -1716,7 +1720,7 @@ describe('noRollbackFlag', () => {
 describe('launchPortComplete deletion phases', () => {
   const PLANTED = '### Phase 92.1: a\n### Phase 92.3: b\n'
   const lists: readonly [string, readonly number[], ReadonlySet<number>][] = [
-    ['KNOWN_FIX_DELETED_BY', [88.1, 92, 93, 97], KNOWN_FIX_DELETED_BY],
+    ['KNOWN_FIX_DELETED_BY', [88.1, 92, 93, 97, 98], KNOWN_FIX_DELETED_BY],
     ['INTERIM_GLUE_DELETED_BY', [92, 96, 97], INTERIM_GLUE_DELETED_BY],
     ['LAUNCH_GLUE_DELETED_BY', [92, 96, 97, 98], LAUNCH_GLUE_DELETED_BY]
   ]

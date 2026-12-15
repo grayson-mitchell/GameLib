@@ -413,45 +413,6 @@ const libraryFrame = (over: Record<string, unknown> = {}) => ({
 const sendTable: FixtureTable<typeof sidecarInternalSendArgs> = {
   // main.rs SHELL_WINDOW_FOCUSED: empty args
   shellWindowFocused: noArgs,
-  // 87-42: Rust's engine registry changed by itself; `selection` null is a cleared key
-  engineSelectionChanged: {
-    valid: [
-      [{ key: '620', selection: null }],
-      [
-        {
-          key: '620',
-          selection: {
-            kind: 'crossover',
-            reason: 'cx-healthy',
-            crossoverBuild: null,
-            binDir: '/cx/bin'
-          }
-        }
-      ],
-      [
-        {
-          key: 'gog:1',
-          selection: {
-            kind: 'pinned',
-            pinId: 'p',
-            reason: 'cx-missing',
-            wineBin: '/w',
-            wineserverBin: '/ws',
-            label: 'Pinned',
-            version: '11.20',
-            dxvk: { dir: '/d', version: 'v1' }
-          }
-        }
-      ]
-    ],
-    invalid: [
-      [],
-      [{ key: '', selection: null }],
-      [{ key: '620' }],
-      [{ key: '620', selection: { kind: 'other' } }],
-      [{ key: '620', selection: null, extra: 1 }]
-    ]
-  },
   // 89-15: one rev of Rust's Steam library owner, for the sidecar's read-only mirror
   steamLibraryChanged: {
     valid: [
@@ -984,7 +945,7 @@ describe('sidecarInternal schemas', () => {
   runFixtureTable(sidecarInternalInvokeArgs, invokeTable)
   runFixtureTable(sidecarInternalSendArgs, sendTable)
 
-  it('registers the twenty-five channels with the right kind and caller', () => {
+  it('registers the twenty-three channels with the right kind and caller', () => {
     const shell = [
       'health',
       'trayResolveRunner',
@@ -992,7 +953,6 @@ describe('sidecarInternal schemas', () => {
       'shellWindowFocused',
       'storeMirrorEvent',
       'launchManagerCall',
-      'engineSelectionChanged',
       'steamLibraryChanged',
       'steamMacArchVerdict',
       'legendaryMacArchVerdict',
@@ -1034,10 +994,11 @@ describe('sidecarInternal schemas', () => {
     // Rust GOG frames the sidecar listens for.
     // 2026-12-13 (92.1-11): 23 -> 25, gogRedistQueued and gogMacArchVerdict, the GOG boot's two hand-offs.
     // 2026-12-15 (97.3-13): 25 -> 24, steamBridgeSessionEvent is deleted (the session reactions run in Rust).
+    // 2026-12-15 (97.3-16): 24 -> 23, engineSelectionChanged is deleted (the sidecar's engine selection view is gone; the shell no longer sends it).
     expect(
       Object.keys(sidecarInternalInvokeArgs).length +
         Object.keys(sidecarInternalSendArgs).length
-    ).toBe(24)
+    ).toBe(23)
   })
 
   it('pins the legendaryLibraryChanged frame keys against the Rust crate', () => {
@@ -1050,5 +1011,10 @@ describe('sidecarInternal schemas', () => {
     expect('engineDeadlineFired' in sidecarInternalSendArgs).toBe(false)
     expect('engineDeadlineFired' in sidecarInternalInvokeArgs).toBe(false)
     expect(channelSchemas['engineDeadlineFired']).toBeUndefined()
+  })
+
+  it('engineSelectionChanged is retired (97.3-16): the shell sends no frame and no schema names it', () => {
+    expect('engineSelectionChanged' in sidecarInternalSendArgs).toBe(false)
+    expect(channelSchemas['engineSelectionChanged']).toBeUndefined()
   })
 })

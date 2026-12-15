@@ -169,7 +169,8 @@ const SELF = join(__dirname, 'steamServicesPortComplete.test.ts')
 // 97.3-09: 1200 -> 1171, the exact 29 files the walk lost (1211 -> 1182) when the TS bridge launch head and its closure were
 // deleted; the margin under the measurement is unchanged. Not lowered to turn a run green.
 // 97.3-14: 1171 -> 1143, measured after the DRM / overlay / bridge-runtime closure left.
-const SCANNED_FILES_FLOOR = 1143
+// 97.3-16: 1143 -> 1140, engineSync.ts, selectionView.ts, offlineRefusal.ts and their tests deleted; measured 1140.
+const SCANNED_FILES_FLOOR = 1140
 
 function walk(dir: string, out: string[]): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

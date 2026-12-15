@@ -33,12 +33,8 @@ const SANCTIONED: Readonly<Record<string, number>> = Object.freeze({
   'src/backend/process/runner.ts': 0,
   'src/backend/logger/index.ts': 2,
   'src/backend/sidecar/bootstrap.ts': 1,
-  // 87-42 (D-24): the engine selection view, a write-through mirror of Rust's registry. The synchronous bridge reads
-  // import it directly, so it is one process-lifetime Map (a sidecar boot is a process); it holds only what Rust
-  // answered. Deleted with the Steam bridge callers in Phase 96.
-  'src/backend/enginewine/selectionView.ts': 1,
   // 94-29 (D-24): the Humble signed-in view, a write-through mirror of Rust's sign-in flag so the synchronous
-  // `isLoggedIn` read of the sign-in probe pass stays synchronous (the `selectionView.ts` precedent above). It is one
+  // `isLoggedIn` read of the sign-in probe pass stays synchronous (the engine selection view precedent, deleted 97.3-16). It is one
   // process-lifetime boolean (a sidecar boot is a process) holding only what Rust sent (the boot seed, then the
   // `humbleSignInChanged` frames); no timer, no handle. Deleted in Phase 92.2 with the sign-in probe pass.
   'src/backend/humbleshortcuts/humbleSignIn.ts': 1
@@ -90,7 +86,8 @@ function violations(
 // 344 -> 314 at Phase 97.3 plan 97.3-14 (2026-12-15): the plan deleted exactly 30 non-test backend files this walk reads;
 // measured, the census walk reads 314.
 // 314 -> 313 at Phase 97.3 plan 97.3-15 (2026-12-15): drmPaths.ts is deleted (its one export moved to meta/); measured, 313.
-const BACKEND_FILES_FLOOR = 313
+// 313 -> 310 at 97.3-16 (2026-12-15): engineSync.ts, selectionView.ts and offlineRefusal.ts are deleted; measured, 310.
+const BACKEND_FILES_FLOOR = 310
 
 describe('module-state census is zero outside the sanctioned list (D-66.4-02)', () => {
   const current = ceilings.census()
@@ -101,7 +98,7 @@ describe('module-state census is zero outside the sanctioned list (D-66.4-02)', 
       current.backendFiles,
       BACKEND_FILES_FLOOR
     )
-    expect(current.backendFiles).toBeGreaterThanOrEqual(313)
+    expect(current.backendFiles).toBeGreaterThanOrEqual(310)
   })
 
   describe('cannot pass vacuously (D-05)', () => {
@@ -155,7 +152,6 @@ describe('module-state census is zero outside the sanctioned list (D-66.4-02)', 
       throw new Error(`${bad.join('\n')}\nsites:\n${rows.join('\n')}`)
     }
     expect(current.moduleState).toEqual({
-      'src/backend/enginewine/selectionView.ts': 1,
       'src/backend/humbleshortcuts/humbleSignIn.ts': 1,
       'src/backend/logger/index.ts': 2,
       'src/backend/sidecar/bootstrap.ts': 1
@@ -180,9 +176,6 @@ describe('module-state census is zero outside the sanctioned list (D-66.4-02)', 
         'src/backend/x.ts: 1 site(s), not a sanctioned file'
       ),
       expect.stringContaining(
-        'src/backend/enginewine/selectionView.ts: 0 sites < sanctioned 1'
-      ),
-      expect.stringContaining(
         'src/backend/humbleshortcuts/humbleSignIn.ts: 0 sites < sanctioned 1'
       ),
       expect.stringContaining(
@@ -194,7 +187,6 @@ describe('module-state census is zero outside the sanctioned list (D-66.4-02)', 
         {
           'src/backend/logger/index.ts': 2,
           'src/backend/sidecar/bootstrap.ts': 1,
-          'src/backend/enginewine/selectionView.ts': 1,
           'src/backend/humbleshortcuts/humbleSignIn.ts': 1
         },
         SANCTIONED

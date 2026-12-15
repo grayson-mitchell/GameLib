@@ -452,7 +452,9 @@ const SCHEDULE: readonly ScheduleRow[] = [
     from: `${STEAM_DIR}/games.ts`,
     why: 'the bridge and bottle modules take appId, deps, getGameInfo, findGameInfo and restorePinEngine through it instead of the SteamGame class; SteamGame implements it until the router class does',
     usedBy: HANDLE_USERS,
-    deletedBy: 97
+    // 97.3-16 (D-03): 97 -> 98. The importer pass finds the install and maintenance drivers, `steamRouter.ts`, `pinnedEngine.ts`, `moveNative.ts`
+    // and the bottle settings (HANDLE_USERS), all 98's; no bridge-launch module takes it any more.
+    deletedBy: 98
   },
   // D-23 (90.2-23): the steamlaunch shims. One per op, each one call and one strict parse; their caller is the router
   // (90.2-24), which goes with `LibraryManager.getGame` (98).
@@ -476,7 +478,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
       from: `${STEAM_DIR}/gameEligibility.ts`,
       why,
       usedBy: MEMBER_READ_USERS[name],
-      deletedBy: 97
+      // 97.3-16 (D-03): 97 -> 98. The one importer left is `router/steamRouter.ts` (MEMBER_READ_USERS), which 98 cuts over.
+      deletedBy: 98
     })
   ),
   // 90.2-23: the library mirror reads, lifted out of games.ts; findGameInfo's metadata fetch is the Rust enrichment now.
@@ -543,7 +546,9 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // 96.4-04 (D-03, D-964-01): 96.4 -> 97. The importer pass finds one caller, the setSteamBridgeUserRoute registration in
     // sidecar/steamAuthFlowRegistration.ts; the channel writes the verdict store 97 owns (RESEARCH section E), so the
     // registration and this row go with the verdict store, not with the sidecar's boot glue (98).
-    deletedBy: 97
+    // 97.3-16 (D-03): 97 -> 98. The importer pass finds `sidecar/steamAuthFlowRegistration.ts` (the setSteamBridgeUserRoute registration) as the
+    // one caller; the channel stays on the sidecar (`native_router.rs`), so the registration and this row go with the 98 boot glue.
+    deletedBy: 98
   },
   // 90.2-24 (SC3, D-04): the Steam Game itself. LibraryManager.getGame answers it; it goes with getGame (98). The D-04
   // source gate below holds it thin.

@@ -38,7 +38,8 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 
 // 97.3-14: 400 -> 390; the DRM / overlay / bridge-runtime closure left the walk reading 393 files (anti-vacuity only).
-const BACKEND_FILES_FLOOR = 390
+// 97.3-16: 390 -> 389 (engineSync.ts, selectionView.ts, offlineRefusal.ts and their tests are deleted; measured 389).
+const BACKEND_FILES_FLOOR = 389
 const INFO_DIR = 'src/backend/info'
 
 /** The integer phases a row may be deleted by (87..99). */

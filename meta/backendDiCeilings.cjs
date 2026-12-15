@@ -104,7 +104,8 @@ const SKIP_PATHS = ['src/backend/testUtils']
 // recorders included, and added 1 test (bottleGameSettingsOverlayOverride.test.ts); measured, the census walk reads 314 and the src
 // walk 2066. The floors track the tree the plan shrank; they are not lowered to turn a run green.
 // 314 -> 313 at 97.3-15 (2026-12-15): drmPaths.ts deleted (its one export moved to meta/); measured, the census walk reads 313.
-const DEFAULT_MIN_BACKEND_FILES = 313
+// 313 -> 310 at 97.3-16 (2026-12-15): engineSync.ts, selectionView.ts and offlineRefusal.ts are deleted; measured, the census walk reads 310.
+const DEFAULT_MIN_BACKEND_FILES = 310
 const DEFAULT_MIN_SRC_FILES = 1637
 
 const SECTIONS = ['childProcess', 'jestMock']

@@ -135,7 +135,8 @@ describe('66.1 end state: removed collaborators', () => {
     // the files only they imported: gameDrmLaunch.ts, bridgeRuntime.ts, bridge/drm/* bar drmPaths.ts, bridge/overlay/*, bridgeConfig.ts,
     // containedWrite.ts, originalRestore.ts, shimOriginals.ts, steamProcesses.ts); measured 343 before and 313 after.
     // 313 -> 312 by 97.3-15, which deleted drmPaths.ts (its one export moved to meta/steamBridgeArchives.ts); measured 313 before and 312 after.
-    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 312)
+    // 312 -> 309 by 97.3-16 (engineSync.ts, selectionView.ts and offlineRefusal.ts deleted); measured 309.
+    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 309)
   })
 
   const FORBIDDEN = [
@@ -403,7 +404,8 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     // the files only they imported: gameDrmLaunch.ts, bridgeRuntime.ts, bridge/drm/* bar drmPaths.ts, bridge/overlay/*, bridgeConfig.ts,
     // containedWrite.ts, originalRestore.ts, shimOriginals.ts, steamProcesses.ts); measured 343 before and 313 after.
     // 313 -> 312 by 97.3-15 (drmPaths.ts deleted); measured 313 before and 312 after.
-    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 312)
+    // 312 -> 309 by 97.3-16 (engineSync.ts, selectionView.ts and offlineRefusal.ts deleted); measured 309.
+    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 309)
   })
 
   it('importsPlatformShim fires on shim imports and not on comments or siblings', () => {

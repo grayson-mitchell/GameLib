@@ -640,7 +640,7 @@ const KEPT = [
   'src-tauri/crates/gamelib-scan/tests/fixtures/readers/managed.json',
   // What of the TS scan, originals and import-scan files 97, 101 and 95.3 still import (95-14): each export is a survivor
   // row in steamServicesShimSchedule.test.ts with its exact callers.
-  `${STEAM}/bridge/bridgeScan.ts`, // isContainedWithin (101), findRuntimeLoadedSteamApiDlls, findUnrealLayout and resolveWalkRoot (97)
+  `${STEAM}/bridge/bridgeScan.ts`, // isContainedWithin (101); the three walk exports were deleted in 97.3-16
   // The shim layer over the steambridge channels: one schedule row each, deleted by the later phase that owns the caller.
   `${STEAM}/session/bridgeShims.ts`,
   `${STEAM}/session/bridgeReplies.ts`

@@ -81,7 +81,8 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 
 // 97.3-14: 400 -> 390; the DRM / overlay / bridge-runtime closure left the walk reading 393 files (anti-vacuity only).
-const BACKEND_FILES_FLOOR = 390
+// 97.3-16: 390 -> 389 (engineSync.ts, selectionView.ts, offlineRefusal.ts and their tests are deleted; measured 389).
+const BACKEND_FILES_FLOOR = 389
 const STEAM_DIR = 'src/backend/storeManagers/steam'
 const SESSION_DIR = `${STEAM_DIR}/session`
 /** Directories whose exported values and typed Rust calls are discovered as schedule rows. */
@@ -175,7 +176,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
       // 90.1-25: moveNative.ts's abort listener ends a MoveApp helper wait (90.2, before 97).
       `${STEAM_DIR}/moveNative.ts`
     ],
-    deletedBy: 97
+    // 97.3-16 (D-03): 97 -> 98, last caller `moveNative.ts`, `installFlight.ts` and `bridgeMaintenanceDriver.ts`, the install and maintenance drivers.
+    deletedBy: 98
   },
   {
     shape: 'survivor',
@@ -454,7 +456,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
       'src/backend/sidecar/bootstrap.ts',
       'src/backend/testUtils/testSteamUser.ts'
     ],
-    deletedBy: 97
+    // 97.3-16 (D-03): 97 -> 98, last caller `sidecar/bootstrap.ts`, the boot wiring.
+    deletedBy: 98
   },
   {
     shape: 'survivor',
@@ -466,7 +469,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
       'src/backend/services/types.ts',
       'src/backend/signInProbe/pass.ts'
     ],
-    deletedBy: 97
+    // 97.3-16 (D-03): 97 -> 98, last caller `services/types.ts` and `signInProbe/pass.ts`, the manager deps and the sign-in probe.
+    deletedBy: 98
   },
   {
     shape: 'survivor',
@@ -484,18 +488,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // 96.4-05 (D-03, D-964-01): 96.4 -> 98. The importer pass finds bridgeInstallDriver.ts and session/sessionShim.ts (wired at sidecar/bootstrap.ts), the install driver and the boot wiring.
     deletedBy: 98
   },
-  {
-    shape: 'survivor',
-    name: 'getClient',
-    file: `${SESSION_DIR}/sessionShim.ts`,
-    member: true,
-    why: 'the live client over the latest held lease (79 C1/CR-01). Its one production caller, depot/plan.ts, is deleted; the member stays because the Phase 90 lease-table goldens (session--two-leases-latest-wins, session--no-lease-unknown) replay through it, so it goes with the session shim object and createLiveLeaseClient (97)',
-    usedBy: [],
-    // 90.1-26 (2026-12-04): re-scheduled 90.1 -> 97. The 90.1-03 census held 90.1 because depot/ was its only caller;
-    // deleting the member would retire those goldens' TS replay, which is not this phase's to do.
-    lastCallerDeletedIn: '90.1-26',
-    deletedBy: 97
-  },
   // 90-16 Task 3: the other six shims and the rest of the SteamSessionShim members. `usedBy` on a shim row names the
   // callers 90-17 and 90-18 wire (it is not checked, only a survivor's is); until they land the callers are named in `why`.
   {
@@ -503,8 +495,11 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'steamsvcSessionAcquireOpen',
     file: `${SESSION_DIR}/steamsvcShims.ts`,
     channel: 'RUST_STEAMSVC_SESSION_ACQUIRE_OPEN',
-    why: "a lease on an already-open session, never opening one. Its only TS caller is the SteamSessionShim's acquireOpenAuthenticated, which no file calls since launchTarget.ts's resolver went to Rust (95-13); it goes with the session shim (97)",
-    usedBy: [`${SESSION_DIR}/sessionShim.ts`],
+    why: "a lease on an already-open session, never opening one. Its only TS caller, the SteamSessionShim's acquireOpenAuthenticated, is deleted (97.3-16); 97.3-17 retires the shim with its channel",
+    usedBy: [],
+    // 97.3-16: `acquireOpenAuthenticated`, its one caller, is deleted with `getClient` (no production caller of either). The shim
+    // and its channel stay dated 97 for 97.3-17, which retires the pair end to end (RUST_STEAMSVC_SESSION_ACQUIRE_OPEN).
+    lastCallerDeletedIn: '97.3-16',
     deletedBy: 97
   },
   {
@@ -592,17 +587,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
     usedBy: [`${STEAM_DIR}/library/index.ts`],
     deletedBy: 98
   },
-  {
-    shape: 'survivor',
-    name: 'acquireOpenAuthenticated',
-    file: `${SESSION_DIR}/sessionShim.ts`,
-    member: true,
-    why: 'one steamsvc_session_acquire_open on the SteamSessionShim; the bridge launch-exe resolver (launchTarget.ts) was its last caller and it left for Rust in 95-13, so no TS file calls it and it goes with the shim at 97',
-    usedBy: [],
-    // 90.1-26 (2026-12-04): depot/sharedRedist.ts, installLocation.ts and optInDlc.ts are deleted.
-    lastCallerDeletedIn: '95-13',
-    deletedBy: 97
-  },
   // 90.1-26 (2026-12-04): the getPersistedSteamId64 member is deleted with its last callers (depot/plan.ts and
   // depotRust/{install,secondary,verify}.ts), as the 90.1-03 census scheduled.
   {
@@ -633,7 +617,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     member: true,
     why: 'forgets every TS-held lease without telling Rust, for a sign-out the Rust session has already fenced; the sign-in frame listener calls it on signedOut (P-10); the lease table goes with the shim object (97), when the last TS that holds a lease does',
     usedBy: [`${SESSION_DIR}/signInFrames.ts`],
-    deletedBy: 97
+    // 97.3-16 (D-03): 97 -> 98, last caller `session/signInFrames.ts`, the sign-in frame handler.
+    deletedBy: 98
   },
   {
     shape: 'survivor',
@@ -642,7 +627,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     member: true,
     why: 'stdin EOF: drops the leases with no IPC (the shell owns the teardown). The sidecar bootstrap calls it through stdinEofRelease; it goes with the shim object (97)',
     usedBy: ['src/backend/sidecar/bootstrap.ts'],
-    deletedBy: 97
+    // 97.3-16 (D-03): 97 -> 98, last caller `sidecar/bootstrap.ts`, the boot shutdown wiring.
+    deletedBy: 98
   },
   // 90-19 (D-08, SC3): the CM client the depot and bridge code use, relocated out of the deleted cm/ directory.
   // Each deletedBy is the phase of the row's last caller, read at HEAD.
@@ -652,23 +638,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${SESSION_DIR}/leaseClient.ts`,
     from: `${STEAM_DIR}/cm/RustCmClient.ts`,
     why: 'the lease-bound SteamCmClient over one Rust CM lease; the session shim builds one per acquire, and the bridge install (97) is the last TS to hold a lease',
-    deletedBy: 97
-  },
-  {
-    shape: 'relocated',
-    name: 'createLiveLeaseClient',
-    file: `${SESSION_DIR}/leaseClient.ts`,
-    from: `${STEAM_DIR}/cm/liveLeaseClient.ts`,
-    why: 'the client getClient() hands out, over whichever lease is held at the call (79 C1/CR-01); goes with the session shim object (97)',
-    deletedBy: 97
-  },
-  {
-    shape: 'relocated',
-    name: 'createRustAnonClient',
-    file: `${SESSION_DIR}/leaseClient.ts`,
-    from: `${STEAM_DIR}/cm/RustAnonClient.ts`,
-    why: 'the anonymous PICS client over steamcm_anon_product_info behind createAnonymousPicsSource; the bridge is the last reader of the anonymous view (97)',
-    deletedBy: 97
+    // 97.3-16 (D-03): 97 -> 98, last caller `session/sessionShim.ts` (`acquireAuthenticated`), the install driver's lease.
+    deletedBy: 98
   },
   {
     shape: 'relocated',
@@ -692,7 +663,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     from: `${STEAM_DIR}/cm/steamCmTypes.ts`,
     member: true,
     why: 'the wire envelope and result types of the lease-bound and anonymous CM channels; the lease client and the depot and metadata TS that read them (the bridge, 97, is last)',
-    deletedBy: 97
+    // 97.3-16 (D-03): 97 -> 98, last caller `session/leaseClient.ts`, which `sessionShim.ts` builds the lease client from.
+    deletedBy: 98
   },
   // 90.1-03 (Research Wave 0): the content-server shape the steamcm_content_servers result and the lease client type, moved
   // out of depot/planModel.ts (90.1 deletes depot/) so nothing in session/ imports from a file this phase deletes.
@@ -703,7 +675,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     from: `${STEAM_DIR}/depot/planModel.ts`,
     member: true,
     why: 'the per-server shape of the steamcm_content_servers result; the lease client types its content-server callback with it, and goes with the session shim object and the other CM result types (97)',
-    deletedBy: 97
+    // 97.3-16 (D-03): 97 -> 98, last caller `session/leaseClient.ts`, which `sessionShim.ts` builds the lease client from.
+    deletedBy: 98
   },
   {
     shape: 'relocated',
@@ -712,7 +685,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     from: `${STEAM_DIR}/userTypes.ts`,
     member: true,
     why: 'the reason a lease is acquired for; the session shim and the depot plan model name it until the bridge install (97) ports',
-    deletedBy: 97
+    // 97.3-16 (D-03): 97 -> 98, last caller `session/steamsvcShims.ts`, `sessionShim.ts` and `common/types/ipc/rustInvoke.ts`.
+    deletedBy: 98
   },
   {
     shape: 'relocated',
@@ -721,7 +695,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     from: `${STEAM_DIR}/userTypes.ts`,
     member: true,
     why: 'why an acquire was refused; the session shim and installFlight.ts (95) name it, the bridge install (97) is last',
-    deletedBy: 97
+    // 97.3-16 (D-03): 97 -> 98, last caller `session/sessionShim.ts` and `installFlight.ts`, the install driver's flight.
+    deletedBy: 98
   },
   {
     shape: 'relocated',
@@ -730,7 +705,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     from: `${STEAM_DIR}/userTypes.ts`,
     member: true,
     why: 'the options of an acquire; the session shim and the shims type their parameters with it',
-    deletedBy: 97
+    // 97.3-16 (D-03): 97 -> 98, last caller `session/sessionShim.ts` and `steamsvcShims.ts`, the acquire call.
+    deletedBy: 98
   },
   {
     shape: 'relocated',
@@ -739,16 +715,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     from: `${STEAM_DIR}/userTypes.ts`,
     member: true,
     why: 'the result of an acquire; the depot and bridge install files read it until the bridge install (97) ports',
-    deletedBy: 97
-  },
-  {
-    shape: 'relocated',
-    name: 'OpenAuthenticatedLease',
-    file: `${SESSION_DIR}/sessionTypes.ts`,
-    from: `${STEAM_DIR}/userTypes.ts`,
-    member: true,
-    why: 'the result of an acquire on an already-open session; the launch-path and DLC files read it until the bridge (97) ports',
-    deletedBy: 97
+    // 97.3-16 (D-03): 97 -> 98, last caller `session/sessionShim.ts`, which hands the install driver its lease.
+    deletedBy: 98
   },
   {
     shape: 'relocated',
@@ -1112,36 +1080,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: "the resolve-and-relative bottle containment check (never a string prefix); the DRM stage and restore, the original restore, the contained atomic writer (containedWrite.ts, 95 WR-07) and the move-install path guard call it, and moveNative.ts, the last of them, is Phase 101's",
     usedBy: [`${STEAM_DIR}/moveNative.ts`],
     deletedBy: 101
-  },
-  {
-    shape: 'survivor',
-    name: 'findRuntimeLoadedSteamApiDlls',
-    file: `${STEAM_DIR}/bridge/bridgeScan.ts`,
-    why: 'the TS walk its oracle and unit tests still drive (the Rust walk replays the goldens); every production caller (the DRM stage and restore, the original restore and the direct-launch scan) is deleted, so nothing but those tests names it until 97.3-16 deletes the export',
-    usedBy: [],
-    // 97.3-14: the TS DRM mode and the original restore, its callers, are deleted.
-    lastCallerDeletedIn: '97.3-14',
-    deletedBy: 97
-  },
-  {
-    shape: 'survivor',
-    name: 'findUnrealLayout',
-    file: `${STEAM_DIR}/bridge/bridgeScan.ts`,
-    why: 'the TS walk its oracle and unit tests still drive (the Rust walk replays the goldens); every production caller (the DRM stage and restore, the original restore and the direct-launch scan) is deleted, so nothing but those tests names it until 97.3-16 deletes the export',
-    usedBy: [],
-    // 97.3-14: the TS DRM mode and the original restore, its callers, are deleted.
-    lastCallerDeletedIn: '97.3-14',
-    deletedBy: 97
-  },
-  {
-    shape: 'survivor',
-    name: 'resolveWalkRoot',
-    file: `${STEAM_DIR}/bridge/bridgeScan.ts`,
-    why: 'the TS walk its oracle and unit tests still drive (the Rust walk replays the goldens); every production caller (the DRM stage and restore, the original restore and the direct-launch scan) is deleted, so nothing but those tests names it until 97.3-16 deletes the export',
-    usedBy: [],
-    // 97.3-14: the TS DRM mode and the original restore, its callers, are deleted.
-    lastCallerDeletedIn: '97.3-14',
-    deletedBy: 97
   }
 ]
 
@@ -1485,18 +1423,15 @@ describe('steamServicesShimSchedule', () => {
 
   it("the rows a 90.1 deletion touches carry their last caller's phase (re-scheduled 90.1-03, D-07)", () => {
     const touched = [
-      'getClient',
       'steamsvcNoteAuthTrigger',
       'noteSteamAuthTrigger',
       'acquireAuthenticated',
       'steamsvcSessionAcquireOpen',
-      'acquireOpenAuthenticated',
       'RawContentServer'
     ]
     const rows = SCHEDULE.filter((r) => touched.includes(r.name))
     expect(Object.fromEntries(rows.map((r) => [r.name, r.deletedBy]))).toEqual({
-      // 90.1-26 (2026-12-04): getClient re-scheduled 90.1 -> 97 (its row says why); getPersistedSteamId64 is deleted.
-      getClient: 97,
+      // 97.3-16: `getClient` and `acquireOpenAuthenticated` are deleted (no production caller).
       // 90.2-26 (2026-12-05): steamsvcEnsureClientReady (90.1) is deleted with its shim and channel.
       steamsvcNoteAuthTrigger: 98,
       noteSteamAuthTrigger: 98,
@@ -1504,8 +1439,7 @@ describe('steamServicesShimSchedule', () => {
       // 96.4-05 (D-964-01): 96 -> 98; the importer pass finds bridgeInstallDriver.ts and the sessionShim.ts wiring at sidecar/bootstrap.ts.
       acquireAuthenticated: 98,
       steamsvcSessionAcquireOpen: 97,
-      acquireOpenAuthenticated: 97,
-      RawContentServer: 97
+      RawContentServer: 98
     })
   })
 
@@ -1515,7 +1449,8 @@ describe('steamServicesShimSchedule', () => {
     )
     expect(Object.fromEntries(rows.map((r) => [r.name, r.deletedBy]))).toEqual({
       // 90.1-23 (D-07): bridge/originalRestore.ts (97) sends the cancel for its select-files job, so 95 -> 97.
-      steaminstallCancel: 97,
+      // 97.3-16 (D-03): 97 -> 98, last callers the 98 install and maintenance drivers.
+      steaminstallCancel: 98,
       steaminstallDeleteCancelled: 93,
       steaminstallQueueHeadInstalled: 93,
       steaminstallDetectUpdates: 98,

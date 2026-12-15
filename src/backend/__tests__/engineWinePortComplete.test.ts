@@ -499,8 +499,6 @@ const ENGINE: SliceSpec = {
     'src-tauri/crates/gamelib-engine/tests/fixtures/golden/switch',
     'src-tauri/crates/gamelib-engine/tests/fixtures/vectors',
     'src/backend/storeManagers/steam/engine/prepareBottle.ts',
-    'src/backend/storeManagers/steam/engine/engineSync.ts',
-    'src/backend/storeManagers/steam/engine/offlineRefusal.ts',
     'src/backend/__tests__/launcherOverlayCensus.test.ts',
     'src/backend/__tests__/managerOverlayCensus.test.ts'
   ],
@@ -747,12 +745,10 @@ const EXPECTED_SURVIVORS: readonly Survivor[] = [
     'buildFallbackGameSettings',
     'readBottleEngineMarkerKind',
     'readBottleEngineMarkerSummary',
-    'restoreNeedsAbsentPin',
     'isPinnedEngineInstalled',
     'ENGINE_PINS',
     'pinById',
     'isNonCrossover',
-    'engineLogLabel',
     'crossoverBinDirSync',
     'parseEngineOverride'
   ]),
@@ -764,16 +760,8 @@ const EXPECTED_SURVIVORS: readonly Survivor[] = [
     'removeGameBottle',
     // 95.1-15: the one-call shim of the bridge bottle removal op (`RUST_ENGINE_BOTTLE_REMOVE_BRIDGE`); its caller is
     // `steam/bridgeBottleLifecycle.ts`. Scheduled with `deletedBy: 96`.
-    'removeBridgeBottle',
-    'reconcileBottleEngineMarker',
-    'clearEngineSelection'
+    'removeBridgeBottle'
   ]),
-  {
-    file: `${ENGINEWINE}/selectionView.ts`,
-    name: 'engineSelectionView',
-    shape: 'view',
-    wiring: ['registerEngineSelectionView']
-  },
   ...rowsOf(`${ENGINEWINE}/launch.ts`, 'shim', [
     'selectEngineForLaunch',
     'endEngineLaunch',
@@ -783,8 +771,6 @@ const EXPECTED_SURVIVORS: readonly Survivor[] = [
   ...rowsOf(`${ENGINEWINE}/decision.ts`, 'shim', [
     'decideLaunchEngine',
     'decideCreationEngine',
-    'preflightCrossover',
-    'isCrossoverMissing',
     'resolveCrossoverBinDir'
   ]),
   ...rowsOf(`${ENGINEWINE}/runTool.ts`, 'shim', ['cancelRunTool']),
@@ -820,14 +806,13 @@ const D24_BRIDGE_HELPERS: readonly string[] = [
   'buildFallbackGameSettings',
   'readBottleEngineMarkerKind',
   'readBottleEngineMarkerSummary',
-  'restoreNeedsAbsentPin',
   'isPinnedEngineInstalled',
   'ENGINE_PINS',
   'pinById'
 ]
 
 /** D-24: the write-through view (the selection read; the bridge deadline callbacks view left in 96.2-20). */
-const D24_VIEWS: readonly string[] = ['engineSelectionView']
+const D24_VIEWS: readonly string[] = []
 
 /** D-24 extensions, each flagged by the plan that added it (87-28, 87-55, 87-56a, 87-56b). */
 const D24_EXTENSIONS: readonly string[] = [
@@ -836,7 +821,6 @@ const D24_EXTENSIONS: readonly string[] = [
   'importEngineSettings',
   'getPerGameBottleNameFor',
   'isNonCrossover',
-  'engineLogLabel',
   'crossoverBinDirSync',
   'parseEngineOverride'
 ]
@@ -917,16 +901,18 @@ describe('engineWineSurvivors', () => {
 
   // 97.3-09: 57 -> 55 rows (`winetricksInstallVerbs` and `rustRunTool` are deleted with the TS bridge head that called them).
   // 97.3-13: 55 -> 52 rows (`enginewine/state.ts` and its three shims are deleted with the session reactions).
-  it('the table holds 52 rows, two of them naming a wiring helper (anti-vacuity)', () => {
+  // 97.3-16: 52 -> 45 rows (`reconcileBottleEngineMarker`, `clearEngineSelection`, `preflightCrossover`, `isCrossoverMissing`,
+  // `engineLogLabel`, `restoreNeedsAbsentPin` and the `engineSelectionView` row are deleted).
+  it('the table holds 45 rows, two of them naming a wiring helper (anti-vacuity)', () => {
     assertAtOrAboveFloor(
       'EXPECTED_SURVIVORS rows',
       EXPECTED_SURVIVORS.length,
-      52
+      45
     )
-    expect(EXPECTED_SURVIVORS).toHaveLength(52)
+    expect(EXPECTED_SURVIVORS).toHaveLength(45)
     expect(
       EXPECTED_SURVIVORS.filter((r) => r.wiring).map((r) => r.name)
-    ).toEqual(['toggleDXVK', 'engineSelectionView'])
+    ).toEqual(['toggleDXVK'])
   })
 
   it('SCHEDULE equals EXPECTED_SURVIVORS by (file, name, shape, wiring), in both directions', () => {
@@ -1020,9 +1006,10 @@ describe('engineWineSurvivors', () => {
     assertAtOrAboveFloor(
       // 97.3-09: 37 -> 35 calls (the winetricks install and the tool run each lost their one TS caller and their shim).
       // 97.3-13: 35 -> 32 calls (the three `enginewine/state.ts` shims; measured 32).
+      // 97.3-16: 32 -> 28 calls (`reconcileBottleEngineMarker`, `clearEngineSelection`, `preflightCrossover`, `isCrossoverMissing`).
       'engineWineSurvivors engine and wine channel calls',
       calls.length,
-      32
+      28
     )
     expect(
       calls.filter((c) => !survivorFiles.includes(c.path)).map((c) => c.path)
@@ -1064,7 +1051,7 @@ describe('engineWineSurvivors', () => {
       expect(shapeChanged.missing).toHaveLength(1)
       expect(shapeChanged.extra).toHaveLength(1)
 
-      const wired = base.findIndex((r) => r.name === 'engineSelectionView')
+      const wired = base.findIndex((r) => r.name === 'toggleDXVK')
       const wiringChanged = compareSurvivors(EXPECTED_SURVIVORS, [
         ...base.slice(0, wired),
         { ...base[wired]!, wiring: ['registerSomethingElse'] },

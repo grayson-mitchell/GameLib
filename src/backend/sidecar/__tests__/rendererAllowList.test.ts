@@ -125,7 +125,7 @@ describe('renderer channel allow-list', () => {
       'shellWindowFocused',
       'handleProtocolUrl',
       'minimizeWindow',
-      // 87-42 (T-87-41): Rust to sidecar only; the renderer cannot send it.
+      // 87-42 (T-87-41), retired in 97.3-16: the channel is gone and must stay unreachable.
       'engineSelectionChanged',
       // 96.2-14 (T-96.2-31), retired in 97.3-13: the channel is gone and must stay unreachable.
       'steamBridgeSessionEvent',
@@ -150,10 +150,8 @@ describe('renderer channel allow-list', () => {
     }
   })
 
-  test('engineSelectionChanged is a shell-originated send channel the renderer cannot reach (T-87-41)', () => {
-    const entry = channelSchemas['engineSelectionChanged']
-    expect(entry?.kind).toBe('send')
-    expect(entry?.caller).toBe('shell')
+  test('engineSelectionChanged is retired (97.3-16): no schema, and the renderer cannot reach it', () => {
+    expect(channelSchemas['engineSelectionChanged']).toBeUndefined()
     expect(allowed.has('engineSelectionChanged')).toBe(false)
     expect(preloadChannels().has('engineSelectionChanged')).toBe(false)
   })

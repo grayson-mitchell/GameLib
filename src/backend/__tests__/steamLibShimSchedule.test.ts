@@ -81,7 +81,8 @@ import { dirname, join } from 'path'
 import * as ts from 'typescript'
 
 // 97.3-14: 400 -> 390; the DRM / overlay / bridge-runtime closure left the walk reading 393 files (anti-vacuity only).
-const BACKEND_FILES_FLOOR = 390
+// 97.3-16: 390 -> 389 (engineSync.ts, selectionView.ts, offlineRefusal.ts and their tests are deleted; measured 389).
+const BACKEND_FILES_FLOOR = 389
 const MIRROR_DIR = 'src/backend/storeManagers/steam/mirror'
 /** Directories whose exported values and typed Rust calls are discovered as schedule rows. */
 const SHIM_DIRS = [MIRROR_DIR] as const
@@ -154,7 +155,9 @@ const SCHEDULE: readonly ScheduleRow[] = [
       'src/backend/sidecar/handlers.ts',
       'src/backend/storeManagers/steam/state.ts'
     ],
-    deletedBy: 97
+    // 97.3-16 (D-03): 97 -> 98. The bridge modules no longer read the mirror; the importer pass finds `sidecar/bootstrap.ts`, `sidecar/handlers.ts` and
+    // `steam/state.ts`, the boot wiring and the router layer 98 cuts over.
+    deletedBy: 98
   },
   // 89-15 (D-27): the two ack-less shell frames for the state that stays TS-side (the adoption page status and the i386
   // recovery prompt). Each listener is deleted with the TS it feeds: 90.2 for both (90-03, D-07: `adoptionStatus.ts` and
@@ -257,7 +260,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     usedBy: [SESSION_FILE],
     // 96.4-04 (D-03, D-964-01): 96.4 -> 97. The importer pass finds gameSessionState.ts (its sync into the session mirror)
     // and mirror/sessionShims.ts, both in the launch head's session state; the launch head (97) is the last caller.
-    deletedBy: 97
+    // 97.3-16 (D-03): 97 -> 98. gameSessionState.ts's `markBridgeFailedThisSession` is called by `bridgeInstallDriver.ts` (98).
+    deletedBy: 98
   },
   // 90.2-07 (ruling 5, D-17), 96.2-22: the owner's TS bridge-running set mirrors `bridgeLaunchesInFlight` alone, written by
   // `syncBridgeRunning` (gameSessionState.ts) after each table change so the Rust Mac Steam restart check reads it without a
@@ -268,9 +272,11 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: SESSION_SHIMS,
     shape: 'push-shim',
     channel: 'RUST_STEAMLIB_BRIDGE_RUNNING',
-    usedBy: [SESSION_FILE],
+    usedBy: [],
     // 96.4-04 (D-03, D-964-01): 96.4 -> 97. The importer pass finds gameSessionState.ts (its sync into the session mirror)
     // and mirror/sessionShims.ts, both in the launch head's session state; the launch head (97) is the last caller.
+    // 97.3-16: its one caller, `syncBridgeRunning` (gameSessionState.ts), is deleted: nothing wrote the table it reported. The shim stays dated 97 for
+    // 97.3-17, which retires it with its channel (RUST_STEAMLIB_BRIDGE_RUNNING).
     deletedBy: 97
   },
   {
@@ -278,9 +284,11 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: SESSION_SHIMS,
     shape: 'push-shim',
     channel: 'RUST_STEAMLIB_BRIDGE_RUNNING',
-    usedBy: [SESSION_FILE],
+    usedBy: [],
     // 96.4-04 (D-03, D-964-01): 96.4 -> 97. The importer pass finds gameSessionState.ts (its sync into the session mirror)
     // and mirror/sessionShims.ts, both in the launch head's session state; the launch head (97) is the last caller.
+    // 97.3-16: its one caller, `syncBridgeRunning` (gameSessionState.ts), is deleted: nothing wrote the table it reported. The shim stays dated 97 for
+    // 97.3-17, which retires it with its channel (RUST_STEAMLIB_BRIDGE_RUNNING).
     deletedBy: 97
   },
   // 89-19 (D-03 group 3, D-24, D-31): the update-state cache is the owner's. `detectSteamUpdates` keeps the ACF read, the
@@ -845,7 +853,8 @@ describe('steamLibShimSchedule', () => {
     // 2026-12-10 (95.3-18): steamlibUpdateInvalidate is deleted (95.3-17 removed its last caller; the channel retires in 95.3-20).
     expect(Object.fromEntries(rows.map((r) => [r.name, r.deletedBy]))).toEqual({
       // 96.4-04: 96.4 -> 97, the launch head's session state is the last caller.
-      steamlibBridgeFailed: 97,
+      // 97.3-16: 97 -> 98, `bridgeInstallDriver.ts` is the last caller.
+      steamlibBridgeFailed: 98,
       // 90.2-14 (D-07): the router's forceUninstall (ruling 4, 98); the i386 listener's consumer (96); moveNative.ts's
       // reconcile collaborator (ruling 7, 101).
       steamlibInstallClear: 98,
@@ -904,7 +913,8 @@ describe('steamLibShimSchedule', () => {
     const expected: Record<string, number> = {
       steamlibSessionNative: 101,
       // 96.4-04: 96.4 -> 97, the launch head's session state is the last caller.
-      steamlibBridgeFailed: 97,
+      // 97.3-16: 97 -> 98, `bridgeInstallDriver.ts` is the last caller.
+      steamlibBridgeFailed: 98,
       // 90.2-07 (ruling 5).
       steamlibBridgeRunningSet: 97,
       steamlibBridgeRunningClear: 97

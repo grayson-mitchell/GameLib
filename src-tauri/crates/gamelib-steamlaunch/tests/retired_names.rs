@@ -6,7 +6,7 @@
 //! needle matches on whole-word boundaries, so `Handoff::Bridge` is flagged while the unrelated `watch::Handoff` and
 //! `InstallRoute::Handoff` are not.
 //!
-//! 97.3-12 added the TypeScript live-runner boolean and engine-view arm; 97.3-13 the session-reactions frame names. Later plans extend [`RETIRED`] (97.3-16). Each scan asserts it read at least [`MIN_FILES`] files, so a
+//! 97.3-12 added the TypeScript live-runner boolean and engine-view arm; 97.3-13 the session-reactions frame names. 97.3-16 added the dead exports and the engine selection view. Each scan asserts it read at least [`MIN_FILES`] files, so a
 //! gate that scanned nothing cannot pass, and a planted fixture proves a retired name in code is caught.
 
 use std::fs;
@@ -32,6 +32,25 @@ const RETIRED: &[&str] = &[
     "SidecarFrames",
     "ShellSidecarFrames",
     "steamBridgeSessionEvent",
+    // 97.3-16: the TypeScript names deleted with their last callers; Rust owns each behaviour. (`restoreNeedsAbsentPin` and the three
+    // `writeBridge*Verdict` names are left out: Rust keeps them as golden field names and log labels.)
+    "findRuntimeLoadedSteamApiDlls",
+    "findUnrealLayout",
+    "resolveWalkRoot",
+    "createRustAnonClient",
+    "createLiveLeaseClient",
+    "acquireOpenAuthenticated",
+    "syncBridgeRunning",
+    "engineSelectionView",
+    "registerEngineSelectionView",
+    "dropEngineSelection",
+    "setSteamEngineSelection",
+    "reconcileBottleEngineMarker",
+    "clearEngineSelection",
+    "preflightCrossover",
+    "isCrossoverMissing",
+    "engineLogLabel",
+    "offlineLaunchCertainlyBlocked",
 ];
 
 /// The fewest `.rs` files a scan of the tree may read.
