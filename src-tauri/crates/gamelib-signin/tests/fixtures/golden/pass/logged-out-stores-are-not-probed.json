@@ -1,0 +1,65 @@
+{
+  "family": "pass",
+  "case": "logged-out-stores-are-not-probed",
+  "boundMs": 45000,
+  "flagsBefore": {},
+  "passes": [
+    {
+      "startedAtMs": 0,
+      "settledAtMs": 0,
+      "passSettled": true,
+      "probeStarts": [
+        {
+          "store": "legendary",
+          "atMs": 0
+        },
+        {
+          "store": "gog",
+          "atMs": 0
+        },
+        {
+          "store": "nile",
+          "atMs": 0
+        }
+      ],
+      "aborts": [],
+      "publishes": [
+        {
+          "atMs": 0,
+          "outcomes": {
+            "legendary": "healthy"
+          }
+        },
+        {
+          "atMs": 0,
+          "outcomes": {
+            "legendary": "healthy",
+            "gog": "healthy"
+          }
+        },
+        {
+          "atMs": 0,
+          "outcomes": {
+            "legendary": "healthy",
+            "gog": "healthy",
+            "nile": "healthy"
+          }
+        }
+      ],
+      "outcomesAfter": {
+        "legendary": "healthy",
+        "gog": "healthy",
+        "nile": "healthy"
+      },
+      "flagWrites": {},
+      "pendingTimersAfter": 0
+    }
+  ],
+  "flagsAfter": {
+    "legendary": null,
+    "gog": null,
+    "nile": null,
+    "humble": null,
+    "steam": null
+  }
+}

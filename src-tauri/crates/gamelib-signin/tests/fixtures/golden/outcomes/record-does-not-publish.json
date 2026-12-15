@@ -1,0 +1,23 @@
+{
+  "family": "outcomes",
+  "steps": [
+    {
+      "op": "record",
+      "store": "nile",
+      "outcome": "healthy",
+      "answer": null
+    },
+    {
+      "op": "record",
+      "store": "steam",
+      "outcome": "expired",
+      "answer": null
+    }
+  ],
+  "frames": [],
+  "handlerRegistrations": [],
+  "finalMap": {
+    "nile": "healthy",
+    "steam": "expired"
+  }
+}

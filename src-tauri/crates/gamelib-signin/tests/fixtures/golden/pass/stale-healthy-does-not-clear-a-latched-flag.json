@@ -1,0 +1,33 @@
+{
+  "family": "pass",
+  "case": "stale-healthy-does-not-clear-a-latched-flag",
+  "boundMs": 45000,
+  "flagsBefore": {
+    "nile": true
+  },
+  "passes": [
+    {
+      "startedAtMs": 0,
+      "settledAtMs": 100,
+      "passSettled": true,
+      "probeStarts": [
+        {
+          "store": "nile",
+          "atMs": 0
+        }
+      ],
+      "aborts": [],
+      "publishes": [],
+      "outcomesAfter": {},
+      "flagWrites": {},
+      "pendingTimersAfter": 0
+    }
+  ],
+  "flagsAfter": {
+    "legendary": null,
+    "gog": null,
+    "nile": true,
+    "humble": null,
+    "steam": null
+  }
+}

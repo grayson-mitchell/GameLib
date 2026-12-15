@@ -1,0 +1,19 @@
+{
+  "family": "pass",
+  "case": "owner-start-twice-registers-one-listener",
+  "online": true,
+  "whenReady": "none",
+  "probe": {
+    "kind": "resolve",
+    "outcome": "healthy"
+  },
+  "listenersRegistered": 1,
+  "timeline": [],
+  "probeStarts": [
+    {
+      "store": "gog",
+      "atMs": 0
+    }
+  ],
+  "pendingTimersAfter": 0
+}

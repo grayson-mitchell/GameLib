@@ -1,0 +1,94 @@
+{
+  "family": "pass",
+  "case": "parallel-all-five-start-before-any-resolves",
+  "boundMs": 45000,
+  "flagsBefore": {},
+  "passes": [
+    {
+      "startedAtMs": 0,
+      "settledAtMs": 104,
+      "passSettled": true,
+      "probeStarts": [
+        {
+          "store": "legendary",
+          "atMs": 0
+        },
+        {
+          "store": "gog",
+          "atMs": 0
+        },
+        {
+          "store": "nile",
+          "atMs": 0
+        },
+        {
+          "store": "humble",
+          "atMs": 0
+        },
+        {
+          "store": "steam",
+          "atMs": 0
+        }
+      ],
+      "aborts": [],
+      "publishes": [
+        {
+          "atMs": 100,
+          "outcomes": {
+            "legendary": "healthy"
+          }
+        },
+        {
+          "atMs": 101,
+          "outcomes": {
+            "legendary": "healthy",
+            "gog": "healthy"
+          }
+        },
+        {
+          "atMs": 102,
+          "outcomes": {
+            "legendary": "healthy",
+            "gog": "healthy",
+            "nile": "healthy"
+          }
+        },
+        {
+          "atMs": 103,
+          "outcomes": {
+            "legendary": "healthy",
+            "gog": "healthy",
+            "nile": "healthy",
+            "humble": "healthy"
+          }
+        },
+        {
+          "atMs": 104,
+          "outcomes": {
+            "legendary": "healthy",
+            "gog": "healthy",
+            "nile": "healthy",
+            "humble": "healthy",
+            "steam": "healthy"
+          }
+        }
+      ],
+      "outcomesAfter": {
+        "legendary": "healthy",
+        "gog": "healthy",
+        "nile": "healthy",
+        "humble": "healthy",
+        "steam": "healthy"
+      },
+      "flagWrites": {},
+      "pendingTimersAfter": 0
+    }
+  ],
+  "flagsAfter": {
+    "legendary": null,
+    "gog": null,
+    "nile": null,
+    "humble": null,
+    "steam": null
+  }
+}

@@ -1,0 +1,59 @@
+{
+  "family": "pass",
+  "case": "owner-edges-repeat-offline-check-online",
+  "online": true,
+  "whenReady": "none",
+  "probe": {
+    "kind": "resolve",
+    "outcome": "healthy"
+  },
+  "listenersRegistered": 1,
+  "timeline": [
+    {
+      "atMs": 10,
+      "fire": [
+        "online",
+        "online"
+      ],
+      "probeStartsSoFar": 1
+    },
+    {
+      "atMs": 20,
+      "fire": [
+        "offline",
+        "online"
+      ],
+      "probeStartsSoFar": 1
+    },
+    {
+      "atMs": 30,
+      "fire": [
+        "check-online",
+        "online"
+      ],
+      "probeStartsSoFar": 2
+    },
+    {
+      "atMs": 40,
+      "fire": [
+        "online"
+      ],
+      "probeStartsSoFar": 3
+    }
+  ],
+  "probeStarts": [
+    {
+      "store": "gog",
+      "atMs": 0
+    },
+    {
+      "store": "gog",
+      "atMs": 20
+    },
+    {
+      "store": "gog",
+      "atMs": 30
+    }
+  ],
+  "pendingTimersAfter": 0
+}

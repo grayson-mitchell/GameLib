@@ -1,0 +1,11 @@
+{
+  "family": "pass",
+  "case": "probe-legendary-the-call-rejects",
+  "invokes": [
+    [
+      "legendary_probe",
+      []
+    ]
+  ],
+  "result": "unknown"
+}

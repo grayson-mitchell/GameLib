@@ -1,0 +1,14 @@
+{
+  "family": "pass",
+  "case": "probe-gog-verdict-outside-the-three",
+  "invokes": [
+    [
+      "gog_probe_session",
+      []
+    ]
+  ],
+  "result": {
+    "outcome": "unknown",
+    "epoch": null
+  }
+}

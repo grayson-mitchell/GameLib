@@ -1,0 +1,11 @@
+{
+  "family": "pass",
+  "case": "probe-legendary-verdict-expired",
+  "invokes": [
+    [
+      "legendary_probe",
+      []
+    ]
+  ],
+  "result": "expired"
+}

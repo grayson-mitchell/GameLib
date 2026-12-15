@@ -1,0 +1,18 @@
+{
+  "family": "outcomes",
+  "steps": [
+    {
+      "op": "registerHandler",
+      "answer": null
+    },
+    {
+      "op": "registerHandler",
+      "answer": null
+    }
+  ],
+  "frames": [],
+  "handlerRegistrations": [
+    "getSignInProbeOutcomes"
+  ],
+  "finalMap": {}
+}

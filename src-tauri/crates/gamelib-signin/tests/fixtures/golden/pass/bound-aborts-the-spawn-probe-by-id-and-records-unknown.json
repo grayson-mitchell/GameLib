@@ -1,0 +1,57 @@
+{
+  "family": "pass",
+  "case": "bound-aborts-the-spawn-probe-by-id-and-records-unknown",
+  "boundMs": 45000,
+  "flagsBefore": {},
+  "passes": [
+    {
+      "startedAtMs": 0,
+      "settledAtMs": 45000,
+      "passSettled": true,
+      "probeStarts": [
+        {
+          "store": "legendary",
+          "atMs": 0
+        },
+        {
+          "store": "steam",
+          "atMs": 0
+        }
+      ],
+      "aborts": [
+        {
+          "id": "signin-probe-legendary",
+          "atMs": 45000
+        }
+      ],
+      "publishes": [
+        {
+          "atMs": 45000,
+          "outcomes": {
+            "legendary": "unknown"
+          }
+        },
+        {
+          "atMs": 45000,
+          "outcomes": {
+            "legendary": "unknown",
+            "steam": "unknown"
+          }
+        }
+      ],
+      "outcomesAfter": {
+        "legendary": "unknown",
+        "steam": "unknown"
+      },
+      "flagWrites": {},
+      "pendingTimersAfter": 0
+    }
+  ],
+  "flagsAfter": {
+    "legendary": null,
+    "gog": null,
+    "nile": null,
+    "humble": null,
+    "steam": null
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "family": "pass",
+  "case": "owner-when-ready-settled-then-an-online-edge-starts-at-once",
+  "online": false,
+  "whenReady": "resolved",
+  "probe": {
+    "kind": "resolve",
+    "outcome": "healthy"
+  },
+  "listenersRegistered": 1,
+  "timeline": [
+    {
+      "atMs": 50,
+      "fire": [
+        "online"
+      ],
+      "probeStartsSoFar": 0
+    }
+  ],
+  "probeStarts": [
+    {
+      "store": "gog",
+      "atMs": 50
+    }
+  ],
+  "pendingTimersAfter": 0
+}

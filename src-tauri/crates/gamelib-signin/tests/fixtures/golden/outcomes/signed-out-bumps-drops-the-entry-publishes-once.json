@@ -1,0 +1,43 @@
+{
+  "family": "outcomes",
+  "steps": [
+    {
+      "op": "record",
+      "store": "gog",
+      "outcome": "healthy",
+      "answer": null
+    },
+    {
+      "op": "capture",
+      "store": "gog",
+      "as": "before",
+      "answer": 0
+    },
+    {
+      "op": "noteSignedOut",
+      "store": "gog",
+      "answer": null
+    },
+    {
+      "op": "isCurrent",
+      "store": "gog",
+      "of": "before",
+      "answer": false
+    },
+    {
+      "op": "get",
+      "answer": {},
+      "mapAfter": {}
+    }
+  ],
+  "frames": [
+    {
+      "channel": "signInProbeOutcomes",
+      "payload": {
+        "outcomes": {}
+      }
+    }
+  ],
+  "handlerRegistrations": [],
+  "finalMap": {}
+}

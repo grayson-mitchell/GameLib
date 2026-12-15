@@ -1,0 +1,34 @@
+{
+  "family": "pass",
+  "case": "owner-offline-starts-nothing-until-the-first-online-edge",
+  "online": false,
+  "whenReady": "none",
+  "probe": {
+    "kind": "resolve",
+    "outcome": "healthy"
+  },
+  "listenersRegistered": 1,
+  "timeline": [
+    {
+      "atMs": 10,
+      "fire": [
+        "check-online"
+      ],
+      "probeStartsSoFar": 0
+    },
+    {
+      "atMs": 20,
+      "fire": [
+        "online"
+      ],
+      "probeStartsSoFar": 0
+    }
+  ],
+  "probeStarts": [
+    {
+      "store": "gog",
+      "atMs": 20
+    }
+  ],
+  "pendingTimersAfter": 0
+}

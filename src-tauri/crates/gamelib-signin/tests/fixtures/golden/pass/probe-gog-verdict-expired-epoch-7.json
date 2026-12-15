@@ -1,0 +1,14 @@
+{
+  "family": "pass",
+  "case": "probe-gog-verdict-expired-epoch-7",
+  "invokes": [
+    [
+      "gog_probe_session",
+      []
+    ]
+  ],
+  "result": {
+    "outcome": "expired",
+    "epoch": 7
+  }
+}

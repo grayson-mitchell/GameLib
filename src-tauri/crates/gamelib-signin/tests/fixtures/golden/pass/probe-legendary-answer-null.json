@@ -1,0 +1,11 @@
+{
+  "family": "pass",
+  "case": "probe-legendary-answer-null",
+  "invokes": [
+    [
+      "legendary_probe",
+      []
+    ]
+  ],
+  "result": "unknown"
+}

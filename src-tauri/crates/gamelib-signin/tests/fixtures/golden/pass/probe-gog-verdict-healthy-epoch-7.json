@@ -1,0 +1,14 @@
+{
+  "family": "pass",
+  "case": "probe-gog-verdict-healthy-epoch-7",
+  "invokes": [
+    [
+      "gog_probe_session",
+      []
+    ]
+  ],
+  "result": {
+    "outcome": "healthy",
+    "epoch": 7
+  }
+}

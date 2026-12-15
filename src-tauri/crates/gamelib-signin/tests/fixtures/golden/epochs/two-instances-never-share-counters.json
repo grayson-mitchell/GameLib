@@ -1,0 +1,40 @@
+{
+  "family": "epochs",
+  "steps": [
+    {
+      "op": "capture",
+      "store": "humble",
+      "as": "humble",
+      "owner": "a",
+      "answer": 0
+    },
+    {
+      "op": "bump",
+      "store": "humble",
+      "owner": "b",
+      "answer": null
+    },
+    {
+      "op": "isCurrent",
+      "store": "humble",
+      "of": "humble",
+      "owner": "a",
+      "epoch": 0,
+      "answer": true
+    },
+    {
+      "op": "capture",
+      "store": "humble",
+      "as": "humbleB",
+      "owner": "b",
+      "answer": 1
+    }
+  ],
+  "finalCaptures": {
+    "legendary": 0,
+    "gog": 0,
+    "nile": 0,
+    "humble": 0,
+    "steam": 0
+  }
+}

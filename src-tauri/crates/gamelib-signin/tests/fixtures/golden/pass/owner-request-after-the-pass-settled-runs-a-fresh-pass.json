@@ -1,0 +1,35 @@
+{
+  "family": "pass",
+  "case": "owner-request-after-the-pass-settled-runs-a-fresh-pass",
+  "online": false,
+  "whenReady": "none",
+  "probe": {
+    "kind": "resolve",
+    "outcome": "healthy",
+    "afterMs": 100
+  },
+  "listenersRegistered": 1,
+  "timeline": [
+    {
+      "atMs": 0,
+      "request": true,
+      "probeStartsSoFar": 0
+    },
+    {
+      "atMs": 300,
+      "request": true,
+      "probeStartsSoFar": 1
+    }
+  ],
+  "probeStarts": [
+    {
+      "store": "gog",
+      "atMs": 0
+    },
+    {
+      "store": "gog",
+      "atMs": 300
+    }
+  ],
+  "pendingTimersAfter": 0
+}

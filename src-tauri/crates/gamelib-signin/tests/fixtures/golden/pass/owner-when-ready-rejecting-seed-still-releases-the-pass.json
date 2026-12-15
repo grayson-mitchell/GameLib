@@ -1,0 +1,25 @@
+{
+  "family": "pass",
+  "case": "owner-when-ready-rejecting-seed-still-releases-the-pass",
+  "online": true,
+  "whenReady": "deferred",
+  "probe": {
+    "kind": "resolve",
+    "outcome": "healthy"
+  },
+  "listenersRegistered": 1,
+  "timeline": [
+    {
+      "atMs": 100,
+      "rejectSeed": true,
+      "probeStartsSoFar": 0
+    }
+  ],
+  "probeStarts": [
+    {
+      "store": "gog",
+      "atMs": 100
+    }
+  ],
+  "pendingTimersAfter": 0
+}

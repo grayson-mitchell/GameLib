@@ -1,0 +1,35 @@
+{
+  "family": "pass",
+  "case": "owner-two-owners-never-share-a-single-flight-latch",
+  "online": false,
+  "whenReady": "none",
+  "probe": {
+    "kind": "resolve",
+    "outcome": "healthy",
+    "afterMs": 100
+  },
+  "listenersRegistered": 1,
+  "timeline": [
+    {
+      "atMs": 0,
+      "request": true,
+      "probeStartsSoFar": 0
+    },
+    {
+      "atMs": 0,
+      "requestOther": true,
+      "probeStartsSoFar": 1
+    }
+  ],
+  "probeStarts": [
+    {
+      "store": "gog",
+      "atMs": 0
+    },
+    {
+      "store": "nile",
+      "atMs": 0
+    }
+  ],
+  "pendingTimersAfter": 0
+}

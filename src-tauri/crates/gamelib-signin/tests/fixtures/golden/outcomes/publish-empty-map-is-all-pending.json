@@ -1,0 +1,19 @@
+{
+  "family": "outcomes",
+  "steps": [
+    {
+      "op": "publish",
+      "answer": null
+    }
+  ],
+  "frames": [
+    {
+      "channel": "signInProbeOutcomes",
+      "payload": {
+        "outcomes": {}
+      }
+    }
+  ],
+  "handlerRegistrations": [],
+  "finalMap": {}
+}
