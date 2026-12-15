@@ -2207,6 +2207,91 @@ pub(crate) fn rpc_steambridge_session_stop(args: &[Value]) -> Result<Value, Stri
     run_op("steambridge_session_stop", args)
 }
 
+/// The one head notice host (97.3-05): set once by the shell's bridge-head install (97.3-07), read by the renderer's ack echo
+/// and by the 15 s expiry task. Until it is set both find nothing and answer `false`.
+static HEAD_NOTICE_HOST: std::sync::OnceLock<Arc<gamelib_steambridge::head::prod::HeadNoticeHost>> =
+    std::sync::OnceLock::new();
+
+/// Installs the head's notice host; `false` when one was already installed (the first stays).
+#[allow(dead_code)] // 97.3-07's `install_bridge_head` is its one caller.
+pub(crate) fn set_head_notice_host(
+    host: Arc<gamelib_steambridge::head::prod::HeadNoticeHost>,
+) -> bool {
+    HEAD_NOTICE_HOST.set(host).is_ok()
+}
+
+/// The longest ack id the op takes (the zod bound).
+const HEAD_ACK_ID_MAX: usize = 64;
+
+/// The registrant name of one head ack's expiry task.
+const HEAD_ACK_REGISTRANT: &str = "steambridge-head-ack";
+
+/// How long the renderer has to echo a head dialog before it is logged as unconfirmed (`displayAcks.ts`).
+const HEAD_ACK_TIMEOUT: Duration = Duration::from_millis(15_000);
+
+/// `HostEffects.start_ack_timer` in production: the 15 s expiry of `ack_id` on the shell runtime over the installed host and
+/// the app-wide shutdown. Nothing starts before the host is installed.
+#[allow(dead_code)] // 97.3-07 passes it as `HostEffects.start_ack_timer`.
+pub(crate) fn start_head_ack_timer(ack_id: String) {
+    let Some(host) = HEAD_NOTICE_HOST.get() else {
+        return;
+    };
+    start_head_ack_timer_on(
+        tauri::async_runtime::handle().inner(),
+        Arc::clone(host),
+        ack_id,
+        global(),
+    );
+}
+
+/// The expiry task over an explicit runtime and shutdown (the tests' seam). The registrant is taken before the token is read, so
+/// a quit that begins after the read still waits for it; a quit already begun starts no task. The task races the token: a quit
+/// ends it with no `expire`, and it holds the name only while it sleeps, so the exit path has nothing to wait on.
+pub(crate) fn start_head_ack_timer_on(
+    handle: &tokio::runtime::Handle,
+    host: Arc<gamelib_steambridge::head::prod::HeadNoticeHost>,
+    ack_id: String,
+    shutdown: &gamelib_core::shutdown::Shutdown,
+) {
+    let registrant = shutdown.register(HEAD_ACK_REGISTRANT);
+    let token = shutdown.token();
+    if token.is_cancelled() {
+        return;
+    }
+    handle.spawn(async move {
+        let _registrant = registrant;
+        tokio::select! {
+            biased;
+            () = token.cancelled() => {}
+            () = tokio::time::sleep(HEAD_ACK_TIMEOUT) => {
+                host.expire(&ack_id, u64::try_from(HEAD_ACK_TIMEOUT.as_millis()).unwrap_or(u64::MAX));
+            }
+        }
+    });
+}
+
+/// `steambridge_dialog_displayed`: the renderer's echo of a `head:` ack id (97.3-05). The generated decode runs first (one
+/// strict `{ackId}` of at most 64 characters), then the head's host settles the ack it issued under that id. Answers
+/// `{ confirmed }`: `true` once, `false` for a repeated or unknown id or before the host is installed; never an error for those.
+pub(crate) fn rpc_steambridge_dialog_displayed(args: &[Value]) -> Result<Value, String> {
+    let bad = || "steambridge_dialog_displayed:bad-args".to_string();
+    // The generated decode ignores unknown members and bounds; this op is strict: exactly one object holding only `ackId`.
+    let [Value::Object(object)] = args else {
+        return Err(bad());
+    };
+    if object.len() != 1 {
+        return Err(bad());
+    }
+    let request = SteambridgeDialogDisplayedArgs::from_args(args)?;
+    if request.ack_id.chars().count() > HEAD_ACK_ID_MAX {
+        return Err(bad());
+    }
+    let confirmed = HEAD_NOTICE_HOST
+        .get()
+        .is_some_and(|host| host.confirm_now(&request.ack_id));
+    Ok(json!({ "confirmed": confirmed }))
+}
+
 /// `steambridge_session_phase`: the phase of one app's live bridged launch session (96.2-11, Pitfall 8: what the TypeScript
 /// sync readers of the monitor phase await once the bridge monitor is Rust's). Answers `{ phase: 'starting' | 'running' |
 /// null }`, `null` for an app with no session. The generated decode runs first (the shape zod sent); the crate decodes
@@ -5973,5 +6058,159 @@ mod session_tests {
             killer.shutdown.drain(Duration::ZERO).is_empty(),
             "the call holds no registrant once it answered"
         );
+    }
+
+    fn head_host_with_timer_log() -> (
+        Arc<gamelib_steambridge::head::prod::HeadNoticeHost>,
+        Arc<Mutex<Vec<String>>>,
+    ) {
+        use gamelib_steambridge::head::prod::{HeadNoticeHost, HostEffects};
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let host = Arc::new(HeadNoticeHost::new(HostEffects {
+            toast: Box::new(|_, _| {}),
+            raise_main_window: Box::new(|| {}),
+            raise_for_in_app_dialog: Box::new(|| {}),
+            library_title: Box::new(|_| String::new()),
+            next_notice_seq: Box::new(|| Ok(json!(1))),
+            start_ack_timer: Arc::new(|_| {}),
+        }));
+        (host, log)
+    }
+
+    /// Tracks `id` on `host` with a settle that records `confirmed:<ms>` or `unconfirmed:<ms>` into `log`.
+    fn track(
+        host: &gamelib_steambridge::head::prod::HeadNoticeHost,
+        id: &str,
+        log: &Arc<Mutex<Vec<String>>>,
+    ) {
+        use gamelib_steambridge::head::ports::{AckResult, NoticeHost};
+        let log = log.clone();
+        host.track_ack(
+            id,
+            Box::new(move |r| {
+                let word = match r {
+                    AckResult::Confirmed { elapsed_ms } => format!("confirmed:{elapsed_ms}"),
+                    AckResult::Unconfirmed { timeout_ms } => format!("unconfirmed:{timeout_ms}"),
+                };
+                log.lock().unwrap().push(word);
+            }),
+        );
+    }
+
+    #[test]
+    fn steambridge_dialog_displayed_decodes_strictly_and_answers_false_for_nothing_tracked() {
+        let bad = Err("steambridge_dialog_displayed:bad-args".to_string());
+        for args in [
+            vec![],
+            vec![json!("head:ack-1")],
+            vec![json!({})],
+            vec![json!({"ackId": 1})],
+            vec![json!({"ackId": "head:ack-1", "extra": 1})],
+            vec![json!({"ackId": "h".repeat(65)})],
+            vec![json!({"ackId": "head:ack-1"}), json!(1)],
+        ] {
+            assert_eq!(rpc_steambridge_dialog_displayed(&args), bad, "{args:?}");
+        }
+        // A host not yet installed, or an id nobody issued, is `false`, never an error.
+        assert_eq!(
+            rpc_steambridge_dialog_displayed(&[json!({"ackId": "head:ack-404"})]),
+            Ok(json!({"confirmed": false}))
+        );
+    }
+
+    #[test]
+    fn steambridge_dialog_displayed_confirms_a_tracked_head_ack_once() {
+        let (host, log) = head_host_with_timer_log();
+        let _ = set_head_notice_host(host.clone());
+        // Another test may have installed its own host first; drive the one that is installed.
+        let installed = HEAD_NOTICE_HOST.get().unwrap().clone();
+        track(&installed, "head:ack-7001", &log);
+        let args = [json!({"ackId": "head:ack-7001"})];
+        assert_eq!(
+            rpc_steambridge_dialog_displayed(&args),
+            Ok(json!({"confirmed": true}))
+        );
+        assert_eq!(
+            rpc_steambridge_dialog_displayed(&args),
+            Ok(json!({"confirmed": false}))
+        );
+        let log = log.lock().unwrap();
+        assert_eq!(log.len(), 1);
+        assert!(log[0].starts_with("confirmed:"), "{log:?}");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn head_ack_timer_expires_an_unconfirmed_ack_at_15_s() {
+        let (host, log) = head_host_with_timer_log();
+        let shutdown = gamelib_core::shutdown::Shutdown::new();
+        track(&host, "head:ack-1", &log);
+        start_head_ack_timer_on(
+            &tokio::runtime::Handle::current(),
+            host.clone(),
+            "head:ack-1".into(),
+            &shutdown,
+        );
+        tokio::time::sleep(Duration::from_millis(14_999)).await;
+        assert!(log.lock().unwrap().is_empty(), "not before 15 s");
+        tokio::time::sleep(Duration::from_millis(2)).await;
+        for _ in 0..4 {
+            tokio::task::yield_now().await;
+        }
+        assert_eq!(*log.lock().unwrap(), vec!["unconfirmed:15000".to_string()]);
+        assert!(
+            shutdown.drain(Duration::ZERO).is_empty(),
+            "the name is released"
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn head_ack_timer_leaves_a_confirmed_ack() {
+        let (host, log) = head_host_with_timer_log();
+        let shutdown = gamelib_core::shutdown::Shutdown::new();
+        track(&host, "head:ack-2", &log);
+        start_head_ack_timer_on(
+            &tokio::runtime::Handle::current(),
+            host.clone(),
+            "head:ack-2".into(),
+            &shutdown,
+        );
+        tokio::time::sleep(Duration::from_millis(2_000)).await;
+        assert!(host.confirm_now("head:ack-2"));
+        tokio::time::sleep(Duration::from_millis(20_000)).await;
+        let log = log.lock().unwrap();
+        assert_eq!(log.len(), 1, "settled once: {log:?}");
+        assert!(log[0].starts_with("confirmed:"));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn head_ack_timer_ends_on_quit_with_no_expire() {
+        let (host, log) = head_host_with_timer_log();
+        let shutdown = gamelib_core::shutdown::Shutdown::new();
+        track(&host, "head:ack-3", &log);
+        start_head_ack_timer_on(
+            &tokio::runtime::Handle::current(),
+            host.clone(),
+            "head:ack-3".into(),
+            &shutdown,
+        );
+        tokio::time::sleep(Duration::from_millis(5_000)).await;
+        shutdown.token().cancel();
+        tokio::time::sleep(Duration::from_millis(20_000)).await;
+        assert!(log.lock().unwrap().is_empty(), "no expire after the cancel");
+        assert_eq!(host.pending(), 1, "the ack is left unsettled");
+        assert!(
+            shutdown.drain(Duration::ZERO).is_empty(),
+            "the registrant is released"
+        );
+        // A shutdown already begun starts no task.
+        start_head_ack_timer_on(
+            &tokio::runtime::Handle::current(),
+            host.clone(),
+            "head:ack-3".into(),
+            &shutdown,
+        );
+        tokio::time::sleep(Duration::from_millis(20_000)).await;
+        assert!(log.lock().unwrap().is_empty());
+        assert!(shutdown.drain(Duration::ZERO).is_empty());
     }
 }

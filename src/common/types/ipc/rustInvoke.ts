@@ -91,6 +91,7 @@ import {
   RUST_STEAMBRIDGE_REMOVE_ALL_COPIES,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_STEAMBRIDGE_SESSION_PHASE,
+  RUST_STEAMBRIDGE_DIALOG_DISPLAYED,
   RUST_STEAMBRIDGE_SESSION_STOP,
   RUST_STEAMBRIDGE_UNINSTALL,
   RUST_STEAMBRIDGE_UPDATE,
@@ -1641,6 +1642,12 @@ export const rustInvokeArgs = {
   // bridge's was running. `.strict()`: an unknown member is refused.
   [RUST_STEAMBRIDGE_SESSION_STOP]: z.tuple([
     z.object({ appId: steamsvcText(64) }).strict()
+  ]),
+  // Phase 97.3 (97.3-05): the renderer's echo of a `head:` ack id the Rust head's in-app dialog was shown under. `ackId` is
+  // bounded text; the head settles only an id it issued, once, so a forged, repeated or unknown id answers `confirmed: false`.
+  // `.strict()`: an unknown member is refused.
+  [RUST_STEAMBRIDGE_DIALOG_DISPLAYED]: z.tuple([
+    z.object({ ackId: steamsvcText(64) }).strict()
   ]),
   // Phase 95.3 (95.3-07): the bridge uninstall. `appId` is bounded text, not a digit pattern: a non-numeric id reaches the
   // engine's name guard and answers `error`, as the TS did. The bottle is never an argument (the engine derives

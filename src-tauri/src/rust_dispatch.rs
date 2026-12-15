@@ -211,6 +211,7 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::SteambridgeRemoveAllCopies => rpc_steambridge_remove_all_copies(args),
         RustInvokeChannel::SteambridgeResolveLaunchExe => rpc_steambridge_resolve_launch_exe(args),
         RustInvokeChannel::SteambridgeSessionPhase => rpc_steambridge_session_phase(args),
+        RustInvokeChannel::SteambridgeDialogDisplayed => rpc_steambridge_dialog_displayed(args),
         RustInvokeChannel::SteambridgeSessionStop => rpc_steambridge_session_stop(args),
         RustInvokeChannel::SteambridgeUninstall => rpc_steambridge_uninstall(args),
         RustInvokeChannel::SteambridgeUpdate => rpc_steambridge_update(args),

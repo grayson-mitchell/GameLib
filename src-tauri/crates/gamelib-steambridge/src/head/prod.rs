@@ -24,7 +24,7 @@ use std::net::ToSocketAddrs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gamelib_core::process::BoxFuture;
 use gamelib_engine::bottles::registry::EngineSelection;
@@ -1091,21 +1091,35 @@ pub struct HostEffects {
     pub library_title: TitleFn,
     /// `steampoll_next_notice_seq`.
     pub next_notice_seq: SeqFn,
+    /// Starts the 15 s expiry for one tracked ack (`ack_id` is the `head:` id): a task on the shell's runtime that holds a
+    /// shutdown registrant and calls [`HeadNoticeHost::expire`] when nothing confirmed it. Called once per tracked ack,
+    /// after the ack is in the table.
+    pub start_ack_timer: Arc<dyn Fn(String) + Send + Sync>,
 }
+
+/// The prefix of an ack id the head issues, so the TypeScript `dialogDisplayed` handler forwards it to Rust and keeps its own
+/// ids (and the engine's `engine:` ids) where they were.
+pub const HEAD_ACK_PREFIX: &str = "head:";
 
 /// The settle of one tracked display ack.
 type AckSettle = Box<dyn FnOnce(AckResult) + Send>;
+
+/// One tracked ack: when it was issued, and its settle.
+struct TrackedAck {
+    issued_at: Instant,
+    settle: AckSettle,
+}
 
 /// [`NoticeHost`] over [`HostEffects`], with the head's own display-ack table and DRM notice latch (`displayAcks.ts`,
 /// `drmNotice.claim`).
 ///
 /// The table holds an ack's settle until the renderer confirms it ([`HeadNoticeHost::confirm`]) or the caller's timer runs out
 /// ([`HeadNoticeHost::expire`]). The 15 s timer is not here: a timer is a task, and a task belongs to the shell's runtime with a
-/// shutdown registrant; the 97.3 cutover owns it and calls `expire`. Until then an unconfirmed ack stays pending, which logs
-/// nothing (the notice's own `display=pending` line says so).
+/// shutdown registrant; the shell supplies it as [`HostEffects::start_ack_timer`], which [`NoticeHost::track_ack`] calls once
+/// per tracked ack, and it calls `expire`.
 pub struct HeadNoticeHost {
     effects: HostEffects,
-    acks: Mutex<BTreeMap<String, AckSettle>>,
+    acks: Mutex<BTreeMap<String, TrackedAck>>,
     latch: Mutex<BTreeSet<String>>,
     issued: AtomicU64,
 }
@@ -1120,7 +1134,7 @@ impl HeadNoticeHost {
         }
     }
 
-    fn take_ack(&self, ack_id: &str) -> Option<AckSettle> {
+    fn take_ack(&self, ack_id: &str) -> Option<TrackedAck> {
         self.acks
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -1130,14 +1144,26 @@ impl HeadNoticeHost {
     /// The renderer echoed `ack_id` back after `elapsed_ms`: the dialog was shown. `false` for an id nobody tracks.
     pub fn confirm(&self, ack_id: &str, elapsed_ms: u64) -> bool {
         self.take_ack(ack_id)
-            .map(|settle| settle(AckResult::Confirmed { elapsed_ms }))
+            .map(|ack| (ack.settle)(AckResult::Confirmed { elapsed_ms }))
+            .is_some()
+    }
+
+    /// The renderer echoed `ack_id` back: the dialog was shown. The elapsed time is the head's own, from the instant it issued
+    /// the ack. `false` for an id nobody tracks or one already settled.
+    pub fn confirm_now(&self, ack_id: &str) -> bool {
+        self.take_ack(ack_id)
+            .map(|ack| {
+                let elapsed_ms =
+                    u64::try_from(ack.issued_at.elapsed().as_millis()).unwrap_or(u64::MAX);
+                (ack.settle)(AckResult::Confirmed { elapsed_ms });
+            })
             .is_some()
     }
 
     /// Nothing came back within `timeout_ms`. `false` for an id nobody tracks.
     pub fn expire(&self, ack_id: &str, timeout_ms: u64) -> bool {
         self.take_ack(ack_id)
-            .map(|settle| settle(AckResult::Unconfirmed { timeout_ms }))
+            .map(|ack| (ack.settle)(AckResult::Unconfirmed { timeout_ms }))
             .is_some()
     }
 
@@ -1161,14 +1187,22 @@ impl NoticeHost for HeadNoticeHost {
     }
 
     fn new_ack_id(&self) -> String {
-        format!("ack-{}", self.issued.fetch_add(1, Ordering::SeqCst) + 1)
+        format!(
+            "{HEAD_ACK_PREFIX}ack-{}",
+            self.issued.fetch_add(1, Ordering::SeqCst) + 1
+        )
     }
 
     fn track_ack(&self, ack_id: &str, on_settle: Box<dyn FnOnce(AckResult) + Send>) {
-        self.acks
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(ack_id.to_string(), on_settle);
+        self.acks.lock().unwrap_or_else(|e| e.into_inner()).insert(
+            ack_id.to_string(),
+            TrackedAck {
+                issued_at: Instant::now(),
+                settle: on_settle,
+            },
+        );
+        // After the insert and with the lock released: the timer's expire takes the same lock.
+        (self.effects.start_ack_timer)(ack_id.to_string());
     }
 
     fn claim_drm_notice(&self, key: &str) -> bool {
@@ -1354,6 +1388,7 @@ mod head_tests {
             raise_for_in_app_dialog: Box::new(|| {}),
             library_title: Box::new(|_| "Fixture".to_string()),
             next_notice_seq: Box::new(|| Ok(json!(7))),
+            start_ack_timer: Arc::new(|_| {}),
         }));
         let frames = Arc::new(Frames::default());
         let ports = ProdNoticePorts::new(Arc::new(Plain), frames.clone(), host.clone());
@@ -1369,8 +1404,8 @@ mod head_tests {
         notices::notify_drm_mode_failed(&ports, "206060", notices::DrmStep::BottleStage, "boom");
         assert_eq!(toasts.load(Ordering::SeqCst), 1);
 
-        assert!(host.confirm("ack-1", 12));
-        assert!(!host.confirm("ack-1", 12), "an ack settles once");
+        assert!(host.confirm("head:ack-1", 12));
+        assert!(!host.confirm("head:ack-1", 12), "an ack settles once");
         assert_eq!(host.pending(), 0);
         assert_eq!(ports.library_title("206060"), "Fixture");
     }
@@ -1716,5 +1751,30 @@ mod tests {
             none["perGameBottleName"],
             json!("GameLibSteamBridge-206060")
         );
+    }
+
+    #[test]
+    fn head_acks_carry_the_prefix_start_one_timer_each_and_confirm_once() {
+        let started = Arc::new(Mutex::new(Vec::<String>::new()));
+        let sink = started.clone();
+        let host = HeadNoticeHost::new(HostEffects {
+            toast: Box::new(|_, _| {}),
+            raise_main_window: Box::new(|| {}),
+            raise_for_in_app_dialog: Box::new(|| {}),
+            library_title: Box::new(|_| String::new()),
+            next_notice_seq: Box::new(|| Ok(json!(1))),
+            start_ack_timer: Arc::new(move |id| sink.lock().unwrap().push(id)),
+        });
+        let id = host.new_ack_id();
+        assert!(id.starts_with(HEAD_ACK_PREFIX), "{id}");
+        let settled = Arc::new(Mutex::new(Vec::new()));
+        let out = settled.clone();
+        host.track_ack(&id, Box::new(move |r| out.lock().unwrap().push(r)));
+        assert_eq!(*started.lock().unwrap(), vec![id.clone()]);
+        assert!(!host.confirm_now("head:ack-99"), "an unknown id is false");
+        assert!(host.confirm_now(&id));
+        assert!(!host.confirm_now(&id), "a repeated id is false");
+        assert!(!host.expire(&id, 15_000), "a confirmed ack is not expired");
+        assert_eq!(settled.lock().unwrap().len(), 1);
     }
 }
