@@ -1,0 +1,84 @@
+{
+  "family": "library",
+  "case": "add-new-app-browser--win32",
+  "platform": "win32",
+  "entry": "SideloadLibraryManager.addNewApp",
+  "input": {
+    "gameInfo": {
+      "runner": "sideload",
+      "app_name": "sideload-oracle-0001",
+      "title": "Oracle Sideload",
+      "install": {
+        "platform": "Browser",
+        "is_dlc": false
+      },
+      "art_cover": "https://example.invalid/cover.png",
+      "art_square": "https://example.invalid/square.png",
+      "is_installed": true,
+      "canRunOffline": false,
+      "browserUrl": "https://example.invalid/play",
+      "customUserAgent": "OracleAgent/1.0",
+      "launchFullScreen": true,
+      "description": "A synthetic browser game"
+    },
+    "quirk": "addNewApp starts the shortcut add before it stores the game, so the shortcuts_add request carries the empty sentinel (no app name, an empty title)",
+    "replyNote": "synthetic: Rust answers the shortcut add with its result record (D-05); 92.2-14 owns the real shortcuts call"
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": null
+  },
+  "rust": [
+    {
+      "channel": "shortcuts_add",
+      "args": [
+        {
+          "game": {
+            "title": "",
+            "isDlc": false,
+            "canAddSteamShortcut": false
+          },
+          "settings": {
+            "addDesktopShortcuts": false,
+            "addStartMenuShortcuts": false,
+            "addSteamShortcuts": false
+          },
+          "notify": false
+        }
+      ]
+    }
+  ],
+  "emits": [
+    {
+      "channel": "refreshLibrary",
+      "args": [
+        "sideload"
+      ]
+    }
+  ],
+  "state": {
+    "library": [
+      {
+        "runner": "sideload",
+        "app_name": "sideload-oracle-0001",
+        "title": "Oracle Sideload",
+        "install": {
+          "platform": "Browser",
+          "is_dlc": false
+        },
+        "art_cover": "https://example.invalid/cover.png",
+        "is_installed": true,
+        "art_square": "https://example.invalid/square.png",
+        "canRunOffline": false,
+        "browserUrl": "https://example.invalid/play",
+        "description": "A synthetic browser game",
+        "customUserAgent": "OracleAgent/1.0",
+        "launchFullScreen": true
+      }
+    ],
+    "notified": []
+  },
+  "log": []
+}

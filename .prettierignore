@@ -73,3 +73,5 @@ src-tauri/crates/gamelib-gog/tests/fixtures
 src-tauri/crates/gamelib-nile/tests/fixtures
 # Byte-exact fixtures written by the 92.2 TS oracles (sign-in probe goldens for the gamelib-signin crate); prettier must never reformat them.
 src-tauri/crates/gamelib-signin/tests/fixtures
+# Byte-exact fixtures written by the 92.2 TS oracles (sideload and storeManagerCommon goldens for the gamelib-sideload crate); prettier must never reformat them.
+src-tauri/crates/gamelib-sideload/tests/fixtures

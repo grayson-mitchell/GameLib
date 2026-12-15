@@ -60,9 +60,14 @@ export const PINNED_NOW_MS = Date.UTC(2026, 10, 29, 12, 0, 0)
 /** @public the mode of `NileGoldenOptions`, named for a later oracle's own options */
 export type NileGoldenMode = 'write' | 'compare'
 
+/** The crates whose `tests/fixtures` an oracle records into. */
+export type NileOracleCrate = 'gamelib-nile' | 'gamelib-sideload'
+
 /** Where a golden lives and which mode it runs in; the default root is the crate's fixtures. */
 export interface NileGoldenOptions {
   mode?: NileGoldenMode
+  /** The crate whose fixtures hold the goldens (default `gamelib-nile`; 92.2-12 records `gamelib-sideload`). */
+  crate?: NileOracleCrate
   /** Overrides the fixtures root (the harness's own test points it at a scratch directory). */
   root?: string
 }
@@ -70,17 +75,11 @@ export interface NileGoldenOptions {
 /** The repo root, so `publicDir` points at the real `public/` tree. */
 const REPO_ROOT = join(__dirname, '..', '..', '..', '..')
 
-const DEFAULT_FIXTURES_ROOT = join(
-  REPO_ROOT,
-  'src-tauri',
-  'crates',
-  'gamelib-nile',
-  'tests',
-  'fixtures'
-)
+const fixturesRootFor = (crate: NileOracleCrate): string =>
+  join(REPO_ROOT, 'src-tauri', 'crates', crate, 'tests', 'fixtures')
 
 const fixturesRootOf = (options?: NileGoldenOptions): string =>
-  options?.root ?? DEFAULT_FIXTURES_ROOT
+  options?.root ?? fixturesRootFor(options?.crate ?? 'gamelib-nile')
 
 const goldenDir = (slice: string, options?: NileGoldenOptions): string =>
   join(fixturesRootOf(options), 'golden', slice)
