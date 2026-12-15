@@ -203,7 +203,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 91.1: Epic sign-in, launch hooks and native channels** — 26/26 plans executed; UAT gaps G-91.1-3 and G-91.1-4 closed by 91.1-25 and 91.1-26; verified 2026-12-09 (split 2026-12-08 at the Rust/TS boundary; 91.2 runs the 91 live gate)
 - [x] **Phase 91.2: Epic stub cut-over, TS deletion and the live gate** — 37/37 plans executed; live gate passed 6/6 on signed v0.15.5; gap round 33-37 closed CR-30; verified 2026-12-12 (runs the 91 live gate)
 - [x] **Phase 92: GOG runner (Rust side)** — completed 2026-12-15, 36/36 plans (split 2026-11-27, `92-CONTEXT.md` D-01; re-split 2026-12-11, D-20; 92.1 and 92.2 share the CONTEXT)
-- [ ] **Phase 92.1: GOG cut-over and TS deletion** — not planned (D-20)
+- [x] **Phase 92.1: GOG cut-over and TS deletion** — completed 2026-12-15, 18/18 plans (D-20; two pre-92 CI reds carved out, STO-02 stays Pending until the 92.2 gate)
 - [ ] **Phase 92.2: Amazon, sideload and sign-in probe, Rust side** — planned, 22 plans over 10 waves (was 92.1 before D-20)
 - [ ] **Phase 92.3: Amazon and sideload cut-over, ManagerHooks deletion and the gate** — not planned
 - [ ] **Phase 93: Download manager** — not planned
@@ -1844,7 +1844,7 @@ Plans:
   2. The gog TypeScript, `save_sync` and their sidecar registrations are deleted by name behind a port-complete gate test
   3. Schedules, ownership and knip follow the deletion; three-OS CI is green
 
-**Plans:** 18/18 plans executed (planned 2026-12-13; 13 waves; shares `92-CONTEXT.md`; every `## 92.1` line of `92-HANDOFF.md` is landed in a plan and closed by 92.1-18)
+**Plans:** 18/18 plans complete (planned 2026-12-13; 13 waves; shares `92-CONTEXT.md`; every `## 92.1` line of `92-HANDOFF.md` is landed in a plan and closed by 92.1-18)
 
 Plans:
 **Wave 1**

@@ -2,14 +2,14 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: "92.1"
-current_phase_name: GOG cut-over and TS deletion
-status: verifying
-stopped_at: Completed 92.1-18-PLAN.md
-last_updated: "2026-12-15T09:08:06.251Z"
-last_activity: 2026-12-13
-last_activity_desc: Phase 92.1 execution started
-state_head: f96a24ee410916d70498c3f0e082773efb737919
+current_phase: "92.2"
+current_phase_name: Amazon, sideload and sign-in probe, Rust side
+status: ready_to_execute
+stopped_at: Phase 92.1 complete; 92.2 planned (22 plans), ready to execute
+last_updated: "2026-12-15T09:35:41.529Z"
+last_activity: 2026-12-15
+last_activity_desc: Phase 92.1 complete, next 92.2
+state_head: 9bac5e084477797b0ba241799ed11d5cb7b54aad
 progress:
   total_phases: 32
   completed_phases: 25
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 
 ## Current Position
 
-Phase: 92.1 (GOG cut-over and TS deletion) — EXECUTING
-Plan: 18 of 18
-Status: Phase complete — ready for verification
-Last activity: 2026-12-13 — Phase 92.1 execution started
+Phase: 92.2 (Amazon, sideload and sign-in probe, Rust side)
+Plan: 0 of 22
+Status: Ready to execute
+Last activity: 2026-12-15 — Phase 92.1 complete, next 92.2
 Progress: [███████████████████░] 334/344 plans ([████████░░] 78%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -2434,7 +2434,7 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 ## Session Continuity
 
 Last session: 2026-12-15T09:07:52.788Z
-Stopped at: Completed 92.1-18-PLAN.md
+Stopped at: Phase 92.1 complete; 92.2 planned, ready to execute
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
