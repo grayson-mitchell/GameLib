@@ -1015,7 +1015,6 @@ export const RUST_STEAMBRIDGE_INSTALL = 'steambridge_install' as const
 export const RUST_STEAMBRIDGE_INSTALL_FINISH =
   'steambridge_install_finish' as const
 /** Rust-side channel name: `steambridge_launch`. A bridged Play, from the inputs the TypeScript head prepared (96.2-11, D-06): the helper ensure, the `gamelib_bridge.cfg` write, the launch deadline, the shared redist pass, the process monitor and the wine child's spawn. Args: one strict object `{ appId, offline, title, exePath, installRoot, helper, settings, redistSettings, commandParts, startFolder, facts, arms, wineLog, overlayShimLines }` (every list capped, every string bounded; `helper`, `installRoot` and `wineLog` are `null` for a launch without them). Answers `{ started, generation?, helper? }` once the wine child is spawned, never when the game ends: `started: false` is a launch that refused (a refusal sends its own `steamBridgeSetupRequired` frame), `helper` the ready helper's status word. Unbounded ceiling: the helper's Steam wait and the shared-redist installers outlast the long one; each is bounded in Rust and ends on quit. */
-export const RUST_STEAMBRIDGE_LAUNCH = 'steambridge_launch' as const
 /** Rust-side channel name: `steambridge_other_session`. One fresh guard reading for the DRM-mode launch's check (96-15, the correction to D-02; its TS caller is 97's): answers `{ kind: 'playing', otherAppId } | { kind: 'clear' } | { kind: 'unknown', reason }`. Args `{ appId }`. Default ceiling: the helper's own bound is 12 s. */
 export const RUST_STEAMBRIDGE_OTHER_SESSION =
   'steambridge_other_session' as const
@@ -2448,7 +2447,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMBRIDGE_HELPER_HOSTING,
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_INSTALL_FINISH,
-  RUST_STEAMBRIDGE_LAUNCH,
   RUST_STEAMBRIDGE_OTHER_SESSION,
   RUST_STEAMBRIDGE_PLACE_SHIM,
   RUST_STEAMBRIDGE_PLAY_HERE,
@@ -2755,7 +2753,6 @@ export const RUST_STEAMBRIDGE_CHANNELS = [
   RUST_STEAMBRIDGE_HELPER_HOSTING,
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_INSTALL_FINISH,
-  RUST_STEAMBRIDGE_LAUNCH,
   RUST_STEAMBRIDGE_OTHER_SESSION,
   RUST_STEAMBRIDGE_PLACE_SHIM,
   RUST_STEAMBRIDGE_PLAY_HERE,

@@ -112,7 +112,6 @@ import {
   RUST_STEAMBRIDGE_BOTTLE_PROVISION,
   RUST_STEAMBRIDGE_DRM_PREFETCH,
   RUST_STEAMBRIDGE_INSTALL,
-  RUST_STEAMBRIDGE_LAUNCH,
   RUST_STEAMBRIDGE_PLACE_SHIM,
   RUST_STEAMBRIDGE_REMOVE_ALL_COPIES,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
@@ -394,11 +393,7 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  * TS side while Rust carried on. Each registers with the cancel table (`steaminstall_cancel` by app id reaches it) and holds a
  * shutdown registrant, and one op per app id runs at a time. Not dialog channels.
  *
- * Forty-second (Phase 96.2, 96.2-11): `steambridge_launch` runs a bridged Play from its prepared inputs: the helper's Steam
- * wait (up to 60 s) and READY wait (20 s), then the shared redist pass, whose installers run up to 300 s each, before the wine
- * child is spawned and the op answers. Together they outlast the 10-minute LONG ceiling, so a finite one would reject on the TS
- * side while Rust carried on. Each wait is bounded in Rust and ends on shutdown (the op holds a shutdown registrant), and the
- * op answers at the spawn, never when the game ends. Not a dialog channel. `steambridge_session_stop` and
+ * Forty-second (Phase 96.2, 96.2-11): `steambridge_session_stop` and
  * `steambridge_session_phase` stay on the default ceiling: a stop is a capped bottle stop and a helper stop, the phase a
  * registry read.
  *
@@ -466,7 +461,6 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_STEAMINSTALL_SELECT_FILES,
   RUST_STEAMBRIDGE_DRM_PREFETCH,
   RUST_STEAMBRIDGE_INSTALL,
-  RUST_STEAMBRIDGE_LAUNCH,
   RUST_STEAMBRIDGE_REMOVE_ALL_COPIES,
   RUST_STEAMBRIDGE_UPDATE,
   RUST_STEAMBRIDGE_VERIFY,

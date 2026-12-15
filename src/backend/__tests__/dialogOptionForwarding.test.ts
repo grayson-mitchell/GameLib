@@ -308,11 +308,6 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // clone ahead of the first Play, so it outlasts the 10-minute long ceiling. It holds a shutdown registrant. Not a dialog
     // channel.
     'RUST_STEAMBRIDGE_DRM_PREFETCH',
-    // 96.2-11: steambridge_launch runs a bridged Play: the helper's Steam wait (up to 60 s) and READY wait (20 s), then the shared
-    // redist pass with its 300 s installers, before the wine child is spawned and the op answers, so it outlasts the 10-minute long
-    // ceiling. Each wait is bounded in Rust, ends on shutdown, and the op holds a shutdown registrant. Not a dialog channel.
-    // steambridge_session_stop and steambridge_session_phase are not here and not long: a capped bottle stop and a registry read.
-    'RUST_STEAMBRIDGE_LAUNCH',
     // 95.3-10: steambridge_update and steambridge_verify run the unbounded depot jobs in process (a delta download, a verify that
     // re-reads and repairs the install), then the shim placement and the redist pass, so both outlast the 10-minute long ceiling. Each
     // registers with the cancel table, holds a shutdown registrant and runs one op per app id. Not dialog channels.
@@ -579,9 +574,6 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // 96.3-12: the sweep deletes every install copy of a title in turn, so it is an unbounded member and not long.
     expect(members).toContain('RUST_STEAMBRIDGE_REMOVE_ALL_COPIES')
     expect(longMembers).not.toContain('RUST_STEAMBRIDGE_REMOVE_ALL_COPIES')
-    // 96.2-11: the launch runs the helper's Steam wait and the redist installers, so it is an unbounded member and not long.
-    expect(members).toContain('RUST_STEAMBRIDGE_LAUNCH')
-    expect(longMembers).not.toContain('RUST_STEAMBRIDGE_LAUNCH')
     // 96.1-07: the provision is long and not unbounded; its cancel marks a flag and asks the engine to end its create, and the
     // discard runs one capped removal, so both stay on the default ceiling.
     expect(longMembers).toContain('RUST_STEAMBRIDGE_BOTTLE_PROVISION')

@@ -97,8 +97,9 @@ use crate::bottle::BottleFacts;
 use crate::head::wine_log::is_confined_wine_log;
 use crate::ops::utf16_len;
 
-/// The op's channel name, as its `bad-args` answer spells it (the wire arm is 96.2-11).
-pub const LAUNCH_OP: &str = "steambridge_launch";
+/// The word a refused launch input answers (`steambridge_launch:bad-args`). The wire op of that name is retired (97.3-17): the
+/// head decodes and runs its input in process, and the word stays the golden fixtures' and the gates' spelling.
+pub const LAUNCH_ERR_WORD: &str = "steambridge_launch";
 
 /// The registrant a launch holds while it runs, before and beside the session's own.
 const LAUNCH_REGISTRANT: &str = "steambridge-session-launch";
@@ -327,9 +328,9 @@ pub fn prefix_confined(settings: &GameSettingsView, app_id: &str, home: &Path) -
 /// Decodes the op's one argument object, strictly and within bounds. A member the type does not name, a missing member,
 /// a wrong type and any bound exceeded answer `steambridge_launch:bad-args`, before any step runs.
 pub fn decode_launch_input(args: &[Value]) -> Result<LaunchInput, String> {
-    let input = crate::ops::decode::<LaunchInput>(LAUNCH_OP, args)?;
+    let input = crate::ops::decode::<LaunchInput>(LAUNCH_ERR_WORD, args)?;
     if !input.within_bounds() {
-        return Err(format!("{LAUNCH_OP}:bad-args"));
+        return Err(format!("{LAUNCH_ERR_WORD}:bad-args"));
     }
     Ok(input)
 }

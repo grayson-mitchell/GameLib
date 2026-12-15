@@ -587,7 +587,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 97.1-11 (2026-12-14): 275 -> 276, steambridge_drm_prefetch (D-15).
     // 97.3-05 (2026-12-15): 304 -> 305, steambridge_dialog_displayed.
     // 97.3-10 (2026-12-15): 305 -> 304, launch_flight_end retired.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(305)
+    // 97.3-17 (2026-12-15): 305 -> 304, steambridge_launch retired end to end.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(304)
     expect(router).not.toContain('_ =>')
   })
 
@@ -1054,7 +1055,7 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'steambridge_bottle_provision',
       'steambridge_bottle_provision_cancel',
       'steambridge_bottle_discard',
-      // 96.2-11: the bridged launch session on the wire: the launch, the user's Stop and the phase query. PROVEN:
+      // 96.2-11: the bridged launch session on the wire: the user's Stop and the phase query (the launch op retired in 97.3-17). PROVEN:
       // `gamelib-steambridge`'s `session::ops` tests hold the strict decode of all three (every member, the digits-only appId,
       // the launch's caps and UTF-16 bounds), the launch answering `started` at the wine spawn with the generation and no other
       // member while the child still runs, a refused spawn answering `started: false` with the session ended, the Stop ending the
@@ -1063,7 +1064,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // `steambridge_dispatch::tests` drives each arm's generated and strict decodes and the answers over the installed session
       // context. NOT ATTEMPTED here: a live rustInvoke round trip (no TS caller until 96.2-12 gives the shims and 96.2-16 and
       // 96.2-18 move the callers).
-      'steambridge_launch',
       'steambridge_session_phase',
       // 97.3-05: the renderer's echo of a `head:` ack id. PROVEN: `steambridge_dispatch::session_tests` drives the strict decode, the not-installed
       // and unknown-id `false`, and the once-only confirm; `head_ack_timer_*` drive the 15 s expiry on a paused clock.

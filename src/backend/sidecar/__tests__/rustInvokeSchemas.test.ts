@@ -38,7 +38,6 @@ import {
   RUST_STEAMBRIDGE_HELPER_HOSTING,
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_INSTALL_FINISH,
-  RUST_STEAMBRIDGE_LAUNCH,
   RUST_STEAMBRIDGE_OTHER_SESSION,
   RUST_STEAMBRIDGE_PLACE_SHIM,
   RUST_STEAMBRIDGE_PLAY_HERE,
@@ -233,7 +232,8 @@ describe('rustInvokeArgs', () => {
     // 97.3-05 (2026-12-15): 304 -> 305, steambridge_dialog_displayed (the renderer's echo of a head: ack id).
     // 97.3-10 (2026-12-15): 305 -> 304, launch_flight_end retired end to end (no flight is handed to TS any more).
     // 97.3-12 (2026-12-15): 304 -> 305, steambridge_bridge_bottle_settings (the composed bridge bottle settings of one app).
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(305)
+    // 97.3-17 (2026-12-15): 305 -> 304, steambridge_launch retired end to end.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(304)
   })
 
   it('accepts only one strict bounded appId for steambridge_bridge_bottle_settings (97.3-12)', () => {
@@ -1159,46 +1159,6 @@ describe('rustInvokeArgs', () => {
   })
 
   describe('steam bridge ops (Phase 95, 95-01)', () => {
-    // 96.2-11: a well-formed launch payload (the crate's `LaunchInput`), `over` applied on top. A launch with a helper, an
-    // install root and a wine log; the drift cases below each break one member or one bound.
-    const launchPayload = (over: Record<string, unknown> = {}) => ({
-      appId: '206060',
-      offline: false,
-      title: 'Launch Fixture',
-      exePath: '/bottle/drive_c/Game/Fixture.exe',
-      installRoot: '/bottle/drive_c/Game',
-      helper: {
-        shimPaths: ['/bottle/drive_c/Game/steam_api.dll'],
-        fixLines: ['fix.wgl.hideExtensions=WGL_ARB_create_context*'],
-        interfaceVersions: [{ family: 'SteamUser', version: 'SteamUser019' }]
-      },
-      settings: {
-        wineVersion: { bin: '/cx/bin/wine', name: 'CrossOver' },
-        enviromentOptions: [{ key: 'A', value: '1' }],
-        wineCrossoverBottle: 'GameLibSteamBridge-206060'
-      },
-      redistSettings: { wineCrossoverBottle: 'GameLibSteamBridge-206060' },
-      commandParts: ['/bottle/drive_c/Game/Fixture.exe', '-windowed'],
-      startFolder: '/bottle/drive_c/Game',
-      facts: {
-        protectedNames: ['GameLibSteam'],
-        drmRunnerBinDir: null,
-        registeredWineserverBin: null,
-        hintWineBins: []
-      },
-      arms: { withoutSteam: false, drm: false, overlay: false },
-      wineLog: { path: '/logs/206060.wine.log' },
-      overlayShimLines: ['DYLD_INSERT_LIBRARIES=/shim.dylib'],
-      ...over
-    })
-    const withoutMember = (member: string) => {
-      const { [member]: _gone, ...rest } = launchPayload() as Record<
-        string,
-        unknown
-      >
-      return rest
-    }
-
     const CASES: [
       (typeof RUST_STEAMBRIDGE_CHANNELS)[number],
       unknown[][],
@@ -1832,134 +1792,9 @@ describe('rustInvokeArgs', () => {
           [{ appId: '70', offline: true }, {}]
         ]
       ],
-      // 96.2-11: the launch takes one strict object whose lists carry the crate's caps; `helper`, `installRoot` and `wineLog` are
-      // null for a launch without them. The Stop and the phase query take one strict { appId } (the crate checks the digits).
-      [
-        RUST_STEAMBRIDGE_LAUNCH,
-        [
-          [launchPayload()],
-          [launchPayload({ helper: null, installRoot: null, wineLog: null })],
-          [
-            launchPayload({
-              commandParts: Array.from({ length: 256 }, () => 'a'),
-              overlayShimLines: Array.from({ length: 64 }, () => 'x'),
-              title: 't'.repeat(512),
-              helper: {
-                shimPaths: Array.from({ length: 8 }, () => '/a'),
-                fixLines: Array.from({ length: 64 }, () => 'f'.repeat(1024)),
-                interfaceVersions: Array.from({ length: 64 }, () => ({
-                  family: 'F'.repeat(256),
-                  version: 'V'.repeat(256)
-                }))
-              }
-            })
-          ]
-        ],
-        [
-          [],
-          [{}],
-          [null],
-          [launchPayload(), {}],
-          [launchPayload({ extra: 1 })],
-          [withoutMember('arms')],
-          [withoutMember('settings')],
-          [withoutMember('installRoot')],
-          [launchPayload({ appId: 206060 })],
-          [launchPayload({ appId: '9'.repeat(65) })],
-          [launchPayload({ offline: 'no' })],
-          [launchPayload({ title: 't'.repeat(513) })],
-          [launchPayload({ exePath: 'p'.repeat(4097) })],
-          [launchPayload({ startFolder: 7 })],
-          [
-            launchPayload({
-              commandParts: Array.from({ length: 257 }, () => 'a')
-            })
-          ],
-          [launchPayload({ commandParts: ['a'.repeat(4097)] })],
-          [
-            launchPayload({
-              overlayShimLines: Array.from({ length: 65 }, () => 'x')
-            })
-          ],
-          [
-            launchPayload({
-              helper: {
-                shimPaths: [],
-                fixLines: [],
-                interfaceVersions: [],
-                extra: 1
-              }
-            })
-          ],
-          [
-            launchPayload({
-              helper: {
-                shimPaths: Array.from({ length: 9 }, () => '/a'),
-                fixLines: [],
-                interfaceVersions: []
-              }
-            })
-          ],
-          [
-            launchPayload({
-              helper: {
-                shimPaths: [],
-                fixLines: Array.from({ length: 65 }, () => 'f'),
-                interfaceVersions: []
-              }
-            })
-          ],
-          [
-            launchPayload({
-              helper: {
-                shimPaths: [],
-                fixLines: [],
-                interfaceVersions: Array.from({ length: 65 }, () => ({
-                  family: 'F',
-                  version: 'V'
-                }))
-              }
-            })
-          ],
-          [
-            launchPayload({
-              helper: {
-                shimPaths: [],
-                fixLines: [],
-                interfaceVersions: [{ family: 'F', version: 'V', extra: 1 }]
-              }
-            })
-          ],
-          [launchPayload({ settings: [] })],
-          [launchPayload({ settings: null })],
-          [launchPayload({ redistSettings: 'x' })],
-          [launchPayload({ redistSettings: { blob: 'x'.repeat(65536) } })],
-          [launchPayload({ arms: { withoutSteam: false, drm: false } })],
-          [
-            launchPayload({
-              arms: {
-                withoutSteam: false,
-                drm: false,
-                overlay: false,
-                extra: 1
-              }
-            })
-          ],
-          [launchPayload({ wineLog: { path: 7 } })],
-          [launchPayload({ wineLog: { path: '/l', extra: 1 } })],
-          [
-            launchPayload({
-              facts: {
-                protectedNames: Array.from({ length: 9 }, () => 'n'),
-                drmRunnerBinDir: null,
-                registeredWineserverBin: null,
-                hintWineBins: []
-              }
-            })
-          ],
-          [launchPayload({ facts: {} })]
-        ]
-      ],
+      // 96.2-11: the Stop and the phase query take one strict { appId } (the crate checks the digits). The launch has no channel
+      // (97.3-17): it starts only through the in-process head.
+
       [
         RUST_STEAMBRIDGE_SESSION_PHASE,
         [[{ appId: '206060' }], [{ appId: 'not-numeric' }]],

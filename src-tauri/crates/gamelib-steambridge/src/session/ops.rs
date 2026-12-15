@@ -1,6 +1,6 @@
-//! The bridged launch session's wire ops (Phase 96.2-11, STM-04): `steambridge_launch`, the launch the 97-prepared inputs
-//! arrive at as data (D-06), `steambridge_session_stop`, the user's Stop, and `steambridge_session_phase`, the phase query
-//! the TS sync readers of the monitor phase await once the bridge monitor is Rust's (Pitfall 8).
+//! The bridged launch session's wire ops (Phase 96.2-11, STM-04): `steambridge_session_stop`, the user's Stop, and
+//! `steambridge_session_phase`, the phase query the TS sync readers of the monitor phase await once the bridge monitor is
+//! Rust's (Pitfall 8). The `steambridge_launch` op is retired (97.3-17): a launch starts only through the in-process head.
 //!
 //! They run behind [`crate::ops::dispatch`], which answers `steambridge:not-ready` before the shell installed the bridge
 //! context and `steambridge:shutting-down` once shutdown began, and holds the `steambridge` registrant for the op's
@@ -16,14 +16,11 @@ use std::future::Future;
 use std::sync::mpsc;
 
 use serde::Deserialize;
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 
-use super::launch::{decode_launch_input, launch, LaunchAnswer};
 use super::stop::stop_session;
 use super::SessionCtx;
 use crate::ops::{decode, NOT_READY, SHUTTING_DOWN};
-
-pub use super::launch::LAUNCH_OP;
 
 /// The op: the user's Stop of one app's bridged session.
 pub const SESSION_STOP_OP: &str = "steambridge_session_stop";
@@ -80,47 +77,6 @@ fn run_on_session_runtime<T: Send + 'static>(
     rx.recv().map_err(|_| format!("{op}:panic"))
 }
 
-/// `steambridge_launch`'s reply: `{ started, generation?, helper? }`. `generation` is the session the launch began (absent
-/// when it refused before beginning one) and `helper` the ready helper's status word; nothing else, so no path, setting
-/// or secret leaves the crate (T-96.2-27).
-fn launch_answer_json(answer: &LaunchAnswer) -> Value {
-    let mut out = Map::new();
-    out.insert("started".to_string(), json!(answer.started));
-    if let Some(generation) = answer.generation {
-        out.insert("generation".to_string(), json!(generation.value()));
-    }
-    if let Some(helper) = answer.helper {
-        out.insert("helper".to_string(), json!(helper));
-    }
-    Value::Object(out)
-}
-
-/// `steambridge_launch`: a bridged Play, from the data the TypeScript head prepared (96.2 plan-time decision Q1, D-06).
-/// The payload decodes through [`decode_launch_input`] (`steambridge_launch:bad-args` for anything but one strict, bounded
-/// object), then the session [`launch`] runs on the session runtime. It answers `{ started, generation?, helper? }` once the
-/// wine child is spawned, never when the game ends; a launch that refused answers `started: false`. Before the session
-/// context is installed it answers `steambridge:not-ready`; once shutdown began `steambridge:shutting-down`. The op runs the
-/// helper's Steam wait and the shared-redist installers, so the TypeScript side classifies the channel as unbounded; each
-/// wait is bounded inside and ends on shutdown.
-pub fn launch_op(args: &[Value]) -> Result<Value, String> {
-    let input = decode_launch_input(args)?;
-    let ctx = super::current().ok_or_else(|| NOT_READY.to_string())?;
-    // The wine log and the prefix are checked against the places GameLib owns before any session begins (D-11).
-    if !input.within_paths(&ctx.user_home, &ctx.app_folder) {
-        return Err(format!("{LAUNCH_OP}:bad-args"));
-    }
-    if ctx.shutdown.token().is_cancelled() {
-        return Err(SHUTTING_DOWN.to_string());
-    }
-    let task_ctx = ctx.clone();
-    let answer = run_on_session_runtime(
-        LAUNCH_OP,
-        &ctx,
-        async move { launch(&task_ctx, input).await },
-    )?;
-    Ok(launch_answer_json(&answer))
-}
-
 /// `steambridge_session_stop`: the user's Stop of `appId`'s bridged session (the own-bottle stop, the helper, the flag and
 /// the monitor). Answers `{ stopped }`, `false` when there was nothing of the bridge's to end. A payload that is not one
 /// strict `{ appId }` object with a digits-only appId of at most ten answers `steambridge_session_stop:bad-args`; before the
@@ -163,8 +119,10 @@ mod tests {
     use crate::bottle::BottleFacts;
     use crate::ops::dispatch;
     use crate::ports::{BridgeCtx, BridgePaths, BridgeStore};
+    use crate::session::launch::{decode_launch_input, launch, LaunchAnswer, LAUNCH_ERR_WORD};
     use crate::session::registry::Phase;
     use crate::session::{install_for_test, reset_for_test, slot_turn, SessionCtx};
+    use serde_json::Map;
 
     /// A store with no record for any app: the session ops read none.
     struct NoStore;
@@ -353,6 +311,40 @@ mod tests {
                 exit: Box::pin(std::future::pending::<WineExit>()),
             })
         }
+    }
+
+    /// The launch as the retired wire op ran it, kept as the tests' harness: the strict decode, the confinement to the
+    /// context's home and app folder, then the session launch on the session runtime (97.3-17 retired the op itself; the
+    /// head's `launch` port runs the same steps in process).
+    fn launch_op(args: &[Value]) -> Result<Value, String> {
+        let input = decode_launch_input(args)?;
+        let ctx = crate::session::current().ok_or_else(|| NOT_READY.to_string())?;
+        if !input.within_paths(&ctx.user_home, &ctx.app_folder) {
+            return Err(format!("{LAUNCH_ERR_WORD}:bad-args"));
+        }
+        if ctx.shutdown.token().is_cancelled() {
+            return Err(SHUTTING_DOWN.to_string());
+        }
+        let task_ctx = ctx.clone();
+        let answer = run_on_session_runtime("steambridge_launch", &ctx, async move {
+            launch(&task_ctx, input).await
+        })?;
+        Ok(launch_answer_json(&answer))
+    }
+
+    /// `steambridge_launch`'s reply: `{ started, generation?, helper? }`. `generation` is the session the launch began (absent
+    /// when it refused before beginning one) and `helper` the ready helper's status word; nothing else, so no path, setting
+    /// or secret leaves the crate (T-96.2-27).
+    fn launch_answer_json(answer: &LaunchAnswer) -> Value {
+        let mut out = Map::new();
+        out.insert("started".to_string(), json!(answer.started));
+        if let Some(generation) = answer.generation {
+            out.insert("generation".to_string(), json!(generation.value()));
+        }
+        if let Some(helper) = answer.helper {
+            out.insert("helper".to_string(), json!(helper));
+        }
+        Value::Object(out)
     }
 
     /// A well-formed launch payload with no helper and no install root (so no monitor), `edit` applied.
@@ -625,14 +617,14 @@ mod tests {
     }
 
     #[test]
-    fn the_dispatcher_routes_all_three_ops() {
+    fn the_dispatcher_routes_the_session_ops() {
         let _turn = slot_turn();
         let shutdown = Shutdown::new();
         let ctx = Arc::new(SessionCtx::new(shutdown.clone()).with_wine(Arc::new(PendingWine)));
         install_for_test(ctx.clone());
         let bridge = bridge_ctx(shutdown.clone());
 
-        let launched = dispatch(LAUNCH_OP, Some(&bridge), &launch_args(|_| {})).expect("launches");
+        let launched = launch_op(&launch_args(|_| {})).expect("launches");
         assert_eq!(launched["started"], json!(true));
         assert_eq!(
             dispatch(SESSION_PHASE_OP, Some(&bridge), &phase_args("206060")),

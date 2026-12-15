@@ -37,7 +37,7 @@ use crate::maintenance::verify::{self, VerifyArgs};
 use crate::place::{self, PlaceArgs};
 use crate::ports::BridgeCtx;
 use crate::redist::{self, RedistInstallArgs};
-use crate::session::ops::{self as session_ops, LAUNCH_OP, SESSION_PHASE_OP, SESSION_STOP_OP};
+use crate::session::ops::{self as session_ops, SESSION_PHASE_OP, SESSION_STOP_OP};
 
 /// Every op, sorted: the `steambridge_*` rustInvoke channels (`RUST_STEAMBRIDGE_*` in
 /// `sidecarTransport.ts`) are a subset. A channel retired for lack of a TypeScript sender (96.4-06:
@@ -55,7 +55,6 @@ pub const OPS: &[&str] = &[
     "steambridge_helper_stop",
     "steambridge_install",
     "steambridge_install_finish",
-    "steambridge_launch",
     "steambridge_other_session",
     "steambridge_place_shim",
     "steambridge_play_here",
@@ -137,7 +136,6 @@ fn route(op: &str, ctx: &BridgeCtx, args: &[Value]) -> Result<Value, String> {
         HELPER_ENSURE_OP => helper_ops::ensure_op(args),
         OTHER_SESSION_OP => helper_ops::other_session_op(args),
         PLAY_HERE_OP => helper_ops::play_here_op(args),
-        LAUNCH_OP => session_ops::launch_op(args),
         SESSION_PHASE_OP => session_ops::session_phase_op(args),
         SESSION_STOP_OP => session_ops::session_stop_op(args),
         "steambridge_install" => {
@@ -266,7 +264,7 @@ mod tests {
     const VERIFY_OP: &str = "steambridge_verify";
 
     #[test]
-    fn the_op_list_is_sorted_and_names_all_twenty_three_ops() {
+    fn the_op_list_is_sorted_and_names_all_twenty_two_ops() {
         assert_eq!(
             OPS,
             &[
@@ -281,7 +279,6 @@ mod tests {
                 HELPER_STOP_OP,
                 INSTALL_OP,
                 FINISH_OP,
-                LAUNCH_OP,
                 OTHER_SESSION_OP,
                 PLACE_OP,
                 PLAY_HERE_OP,

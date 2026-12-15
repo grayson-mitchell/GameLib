@@ -84,7 +84,6 @@ import {
   RUST_STEAMBRIDGE_HELPER_HOSTING,
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_INSTALL_FINISH,
-  RUST_STEAMBRIDGE_LAUNCH,
   RUST_STEAMBRIDGE_OTHER_SESSION,
   RUST_STEAMBRIDGE_PLACE_SHIM,
   RUST_STEAMBRIDGE_PLAY_HERE,
@@ -1397,100 +1396,6 @@ export const rustInvokeArgs = {
   ]),
   // Phase 96 (96-13): the quit dialog's bridged-session question. No arguments; answers `{ hosting }`.
   [RUST_STEAMBRIDGE_HELPER_HOSTING]: z.tuple([]),
-  // Phase 96.2 (96.2-11): a bridged Play, from the inputs the TypeScript head prepared (D-06; the crate's `LaunchInput`, whose
-  // strict decode and `within_bounds` run again). Every list is capped with the crate's constants (`SHIM_PATHS_MAX` 8,
-  // `FIX_LINES_MAX` 64, `INTERFACE_VERSIONS_MAX` 64, `COMMAND_PARTS_MAX` 256, `OVERLAY_LINES_MAX` 64) and every string is bounded
-  // in UTF-16 code units (`TITLE_MAX` 512, `FIX_LINE_MAX` 1024, `INTERFACE_TEXT_MAX` 256, `COMMAND_PART_MAX` 4096, `PATH_MAX`
-  // 4096). `appId` is bounded text and the crate checks the digits (one to ten). `helper`, `installRoot` and `wineLog` are
-  // `null` for a launch without them. `settings` (the final launch settings, whose environment the crate caps at 256 entries of
-  // at most 4096) and `redistSettings` (at most 65536 bytes of JSON, the crate's bound) are opaque objects to the generated
-  // decode (`x-rust-value`, `x-secret`: they carry paths); the wine command reads the fields it needs. `facts` is the bottle
-  // facts of the stop family. `.strict()`: an unknown member is refused. Answers `{ started, generation?, helper? }` once the
-  // wine child is spawned.
-  [RUST_STEAMBRIDGE_LAUNCH]: z.tuple([
-    z
-      .object({
-        appId: steamsvcText(64),
-        offline: z.boolean(),
-        title: steamsvcText(512),
-        exePath: steamsvcText(4096).meta({ 'x-secret': true }),
-        installRoot: steamsvcText(4096).nullable().meta({ 'x-secret': true }),
-        helper: z
-          .object({
-            shimPaths: z
-              .array(steamsvcText(4096))
-              .max(8)
-              .meta({ 'x-secret': true }),
-            fixLines: z.array(steamsvcText(1024)).max(64),
-            interfaceVersions: z
-              .array(
-                z
-                  .object({
-                    family: steamsvcText(256),
-                    version: steamsvcText(256)
-                  })
-                  .strict()
-              )
-              .max(64)
-          })
-          .strict()
-          .nullable(),
-        settings: z
-          .unknown()
-          .refine(
-            (value) =>
-              typeof value === 'object' &&
-              value !== null &&
-              !Array.isArray(value),
-            'settings must be an object'
-          )
-          .meta({
-            title: 'settings',
-            'x-rust-value': true,
-            'x-secret': true
-          }),
-        redistSettings: z
-          .unknown()
-          .refine(
-            (value) =>
-              typeof value === 'object' &&
-              value !== null &&
-              !Array.isArray(value),
-            'redistSettings must be an object'
-          )
-          .refine(
-            launchRedistSettingsFit,
-            `redistSettings must serialize to at most ${STEAMBRIDGE_LAUNCH_REDIST_SETTINGS_MAX} characters`
-          )
-          .meta({
-            title: 'redistSettings',
-            'x-rust-value': true,
-            'x-secret': true
-          }),
-        commandParts: z
-          .array(steamsvcText(4096))
-          .max(256)
-          .meta({ 'x-secret': true }),
-        startFolder: steamsvcText(4096).meta({ 'x-secret': true }),
-        facts: steambridgeBottleFacts,
-        arms: z
-          .object({
-            withoutSteam: z.boolean(),
-            drm: z.boolean(),
-            overlay: z.boolean()
-          })
-          .strict(),
-        wineLog: z
-          .object({ path: steamsvcText(4096).meta({ 'x-secret': true }) })
-          .strict()
-          .nullable(),
-        overlayShimLines: z
-          .array(steamsvcText(1024))
-          .max(64)
-          .meta({ 'x-secret': true })
-      })
-      .strict()
-  ]),
   // Phase 97.1 (97.1-11, D-15): the install-time warm-up of the DRM mode's downloads. `appId` is bounded text (the crate answers
   // a non-numeric one `component-missing`, as the TypeScript did); `drmWrapper` is `'steamstub'` or `'none'` (absent is an exe
   // that did not read, which stays on `tcp`); `cegMarkers` is the launch exe's CEG markers, at most 64 of at most 256 units.

@@ -16,7 +16,7 @@ use serde_json::{json, Value};
 
 use super::known_fixes::settings_value;
 use crate::bottle::BottleFacts;
-use crate::session::launch::{decode_launch_input, LaunchInput, LAUNCH_OP};
+use crate::session::launch::{decode_launch_input, LaunchInput, LAUNCH_ERR_WORD};
 use crate::session::reactions::ReactionPlan;
 
 /// The helper-side parts: only a launch that has a helper has them (`BridgeLaunchHelperParts`).
@@ -152,7 +152,7 @@ pub fn build_confined_launch_input(
 ) -> Result<LaunchInput, String> {
     let input = build_launch_input(parts)?;
     if !input.within_paths(home, app_folder) {
-        return Err(format!("{LAUNCH_OP}:bad-args"));
+        return Err(format!("{LAUNCH_ERR_WORD}:bad-args"));
     }
     Ok(input)
 }
